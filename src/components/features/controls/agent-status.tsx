@@ -1,4 +1,4 @@
-import { useOptionalConversationId } from "#/hooks/use-conversation-id";
+﻿import { useOptionalConversationId } from "#/hooks/use-conversation-id";
 import {
   CONVERSATION_LAUNCH_PREFIX,
   useConversationLaunchStore,
@@ -11,6 +11,7 @@ import { useActiveConversation } from "#/hooks/query/use-active-conversation";
 import { getStatusCode } from "#/utils/status";
 import { ChatStopButton } from "../chat/chat-stop-button";
 import { AgentState } from "#/types/agent-state";
+import { ExecutionStatus } from "#/types/agent-server/core/base/common";
 import ClockIcon from "#/icons/u-clock-three.svg?react";
 import { ChatResumeAgentButton } from "../chat/chat-play-button";
 import { cn, isTaskPolling } from "#/utils/utils";
@@ -95,9 +96,17 @@ export function AgentStatus({
     ? !launchError
     : shouldShownAgentLoading || isPausing;
 
+  // A turn can fail with AgentState.ERROR while the execution is in ERROR;
+  // the session is still resumable, so surface the retry affordance instead
+  // of a dead-end error indicator.
+  const isRetryableAgentError =
+    !isLaunching &&
+    curAgentState === AgentState.ERROR &&
+    executionStatus === ExecutionStatus.ERROR;
+
   const shouldShownAgentError = isLaunching
     ? !!launchError
-    : curAgentState === AgentState.ERROR ||
+    : (curAgentState === AgentState.ERROR && !isRetryableAgentError) ||
       curAgentState === AgentState.RATE_LIMITED ||
       webSocketStatus === "CLOSED" ||
       taskStatus === "ERROR";
@@ -111,7 +120,8 @@ export function AgentStatus({
     !isLaunching &&
     !shouldShownAgentError &&
     (curAgentState === AgentState.STOPPED ||
-      curAgentState === AgentState.PAUSED);
+      curAgentState === AgentState.PAUSED ||
+      isRetryableAgentError);
   const isInteractive =
     !isLoading && (shouldShownAgentStop || shouldShownAgentResume);
   const compactStatus =
