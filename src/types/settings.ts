@@ -34,12 +34,7 @@ export type SettingsValue =
   | { [key: string]: SettingsValue };
 
 export type SettingsValueType =
-  | "string"
-  | "integer"
-  | "number"
-  | "boolean"
-  | "array"
-  | "object";
+  "string" | "integer" | "number" | "boolean" | "array" | "object";
 
 export type SettingProminence = "critical" | "major" | "minor";
 
@@ -140,6 +135,7 @@ export type Settings = {
   enable_default_condenser: boolean;
   condenser_max_size: number | null;
   enable_sound_notifications: boolean;
+  enable_os_notifications: boolean;
   enable_proactive_conversation_starters: boolean;
   enable_solvability_analysis: boolean;
   /**
