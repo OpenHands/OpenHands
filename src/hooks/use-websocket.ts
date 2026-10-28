@@ -9,13 +9,21 @@ export interface WebSocketHookOptions {
    * advances on every frame would otherwise re-render the owner per event.
    */
   queryParams?:
-    | Record<string, string | boolean>
-    | (() => Record<string, string | boolean>);
+    Record<string, string | boolean> | (() => Record<string, string | boolean>);
   sessionApiKey?: string | null;
   onOpen?: (event: Event) => void;
   onClose?: (event: CloseEvent) => void;
   onMessage?: (event: MessageEvent) => void;
   onError?: (event: Event) => void;
+  /**
+   * Fired when the server closes the socket with code 4001 (auth failed,
+   * typically because the session key was rotated — sandbox resume on Cloud).
+   * The consumer should refresh whatever data supplies `sessionApiKey`
+   * (e.g. re-fetch the conversation) and the hook will reconnect with the
+   * updated key once it resolves. The consumer's return value may be a
+   * Promise — the hook waits for it before reconnecting.
+   */
+  onAuthRevoked?: () => Promise<void> | void;
   reconnect?: {
     enabled?: boolean;
     maxAttempts?: number;
@@ -120,6 +128,34 @@ export const useWebSocket = (url: string, options?: WebSocketHookOptions) => {
       const reconnectEnabled = optionsRef.current?.reconnect?.enabled ?? false;
       const maxAttempts =
         optionsRef.current?.reconnect?.maxAttempts ?? Infinity;
+
+      // Code 4001 = auth failed (session key rotated by sandbox resume on
+      // Cloud). Before reconnecting with the same rejected key, give the
+      // consumer a chance to refresh the key — it typically re-fetches the
+      // conversation which returns the runtime's rotated session_api_key.
+      if (event.code === 4001) {
+        const refreshAuth = optionsRef.current?.onAuthRevoked?.();
+        Promise.resolve(refreshAuth).finally(() => {
+          if (
+            reconnectEnabled &&
+            canReconnect &&
+            shouldReconnectRef.current &&
+            attemptCountRef.current < maxAttempts
+          ) {
+            // Reset attempt count — this is a fresh auth attempt, not a
+            // network retry. The server already told us the old key is dead,
+            // so an incremented backoff would just delay recovery.
+            attemptCountRef.current = 0;
+            setIsReconnecting(true);
+            reconnectTimeoutRef.current = setTimeout(() => {
+              connectWebSocket();
+            }, 500); // Short pause to let the consumer's refresh settle.
+          } else {
+            setIsReconnecting(false);
+          }
+        });
+        return; // The refresh path handles reconnect; don't fall through below.
+      }
 
       if (
         reconnectEnabled &&
