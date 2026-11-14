@@ -338,6 +338,45 @@ describe("ConversationOverviewGitItemsPanel pull request status", () => {
     ).toBeInTheDocument();
   });
 
+  it("keeps at most four status requests in flight for a long list", async () => {
+    // Arrange
+    const numbers = [51, 52, 53, 54, 55, 56];
+    vi.spyOn(GitProviderItemsService, "listPullRequests").mockResolvedValue(
+      numbers.map((number) => gitItem(number, `PR ${number}`)),
+    );
+    let inFlight = 0;
+    let maxInFlight = 0;
+    let release: () => void = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const requests = serveStatuses(async (number) => {
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await released;
+      inFlight -= 1;
+      return HttpResponse.json(
+        prStatusBody(number, { state: "open", checks: "success" }),
+      );
+    });
+
+    // Act
+    renderPanel();
+    await waitFor(() => expect(requests).toHaveLength(4));
+    release();
+
+    // Assert
+    for (const number of numbers) {
+      expect(
+        await within(rowLink(number)).findByText(
+          I18nKey.CONVERSATION$OVERVIEW_PULL_REQUEST_STATE_OPEN,
+        ),
+      ).toBeInTheDocument();
+    }
+    expect(requests).toHaveLength(numbers.length);
+    expect(maxInFlight).toBe(4);
+  });
+
   it.each([
     ["GitLab merge requests", "pull_requests", "gitlab", "local"],
     ["GitHub issues", "issues", "github", "local"],

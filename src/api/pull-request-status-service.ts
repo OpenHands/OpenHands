@@ -21,6 +21,35 @@ export interface PullRequestStatus {
 /** `detail.code` of the 409 the route answers when no GitHub token is set. */
 const MISSING_PROVIDER_TOKEN_CODE = "missing_provider_token";
 
+/**
+ * Each status costs the server several GitHub calls, and the drawer lists up
+ * to 30 pull requests. Capping in-flight requests keeps the burst within
+ * GitHub's concurrency limits and leaves browser connections to the same
+ * origin free for the rest of Canvas.
+ */
+const MAX_CONCURRENT_STATUS_REQUESTS = 4;
+
+/** Fail a stalled status fast; the row keeps its plain link. */
+const STATUS_REQUEST_TIMEOUT_MS = 30_000;
+
+let activeStatusRequests = 0;
+const queuedStatusRequests: Array<() => void> = [];
+
+async function withStatusRequestSlot<T>(request: () => Promise<T>) {
+  if (activeStatusRequests >= MAX_CONCURRENT_STATUS_REQUESTS) {
+    await new Promise<void>((resolve) => {
+      queuedStatusRequests.push(resolve);
+    });
+  }
+  activeStatusRequests += 1;
+  try {
+    return await request();
+  } finally {
+    activeStatusRequests -= 1;
+    queuedStatusRequests.shift()?.();
+  }
+}
+
 function pullRequestStatusPath(owner: string, repo: string, number: number) {
   return `/api/git/repositories/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pull-requests/${number}`;
 }
@@ -92,8 +121,8 @@ class PullRequestStatusService {
    *
    * Resolves `null` when the status is unavailable (see
    * {@link isStatusUnavailable}) or the payload is not one the Overview can
-   * label. Other failures, such as a 429 rate limit or a 502/504 provider
-   * failure, reject.
+   * label. Other failures, such as a 429 rate limit, a 502/504 provider
+   * failure or a timeout, reject.
    */
   static async getGithubPullRequestStatus(
     repository: string,
@@ -102,27 +131,30 @@ class PullRequestStatusService {
     const [owner, repo, ...extraSegments] = repository.split("/");
     if (!owner || !repo || extraSegments.length > 0) return null;
 
-    const { host, apiKey } = getAgentServerClientOptions();
-    const client = new AgentServerClient({
-      host,
-      ...(apiKey ? { apiKey } : {}),
+    return withStatusRequestSlot(async () => {
+      const { host, apiKey } = getAgentServerClientOptions();
+      const client = new AgentServerClient({
+        host,
+        ...(apiKey ? { apiKey } : {}),
+        timeout: STATUS_REQUEST_TIMEOUT_MS,
+      });
+      try {
+        const data = await client.get<unknown>(
+          pullRequestStatusPath(owner, repo, number),
+          {
+            params: { provider: "github" },
+            acceptableStatusCodes: new Set([200]),
+            responseType: "json",
+          },
+        );
+        return normalizePullRequestStatus(data);
+      } catch (error) {
+        if (isStatusUnavailable(error)) return null;
+        throw error;
+      } finally {
+        client.close();
+      }
     });
-    try {
-      const data = await client.get<unknown>(
-        pullRequestStatusPath(owner, repo, number),
-        {
-          params: { provider: "github" },
-          acceptableStatusCodes: new Set([200]),
-          responseType: "json",
-        },
-      );
-      return normalizePullRequestStatus(data);
-    } catch (error) {
-      if (isStatusUnavailable(error)) return null;
-      throw error;
-    } finally {
-      client.close();
-    }
   }
 }
 
