@@ -123,8 +123,14 @@ export function usePullRequestStatus(
       repository ?? "",
       number,
     ),
-    queryFn: () =>
-      PullRequestStatusService.getGithubPullRequestStatus(repository!, number),
+    // Consuming `signal` lets React Query cancel the request when the row
+    // unmounts, so a closed drawer stops queueing status requests.
+    queryFn: ({ signal }) =>
+      PullRequestStatusService.getGithubPullRequestStatus(
+        repository!,
+        number,
+        signal,
+      ),
     enabled: isLocalBackend && provider === "github" && Boolean(repository),
     staleTime: 60_000,
     retry: false,

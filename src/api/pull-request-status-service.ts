@@ -33,21 +33,37 @@ const MAX_CONCURRENT_STATUS_REQUESTS = 4;
 const STATUS_REQUEST_TIMEOUT_MS = 30_000;
 
 let activeStatusRequests = 0;
-const queuedStatusRequests: Array<() => void> = [];
+const statusRequestWaiters: Array<() => void> = [];
 
-async function withStatusRequestSlot<T>(request: () => Promise<T>) {
-  if (activeStatusRequests >= MAX_CONCURRENT_STATUS_REQUESTS) {
-    await new Promise<void>((resolve) => {
-      queuedStatusRequests.push(resolve);
-    });
+/**
+ * Hold one of the request slots. A waiter whose `signal` aborts (its row
+ * unmounted, e.g. the drawer closed) leaves the queue without sending.
+ */
+function acquireStatusRequestSlot(signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.reject(signal.reason);
+  if (activeStatusRequests < MAX_CONCURRENT_STATUS_REQUESTS) {
+    activeStatusRequests += 1;
+    return Promise.resolve();
   }
-  activeStatusRequests += 1;
-  try {
-    return await request();
-  } finally {
-    activeStatusRequests -= 1;
-    queuedStatusRequests.shift()?.();
-  }
+  return new Promise<void>((resolve, reject) => {
+    const onAbort = () => {
+      statusRequestWaiters.splice(statusRequestWaiters.indexOf(grant), 1);
+      reject(signal?.reason);
+    };
+    function grant() {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }
+    statusRequestWaiters.push(grant);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+/** Hand the slot straight to the next waiter so the cap is never exceeded. */
+function releaseStatusRequestSlot() {
+  const next = statusRequestWaiters.shift();
+  if (next) next();
+  else activeStatusRequests -= 1;
 }
 
 function pullRequestStatusPath(owner: string, repo: string, number: number) {
@@ -122,39 +138,44 @@ class PullRequestStatusService {
    * Resolves `null` when the status is unavailable (see
    * {@link isStatusUnavailable}) or the payload is not one the Overview can
    * label. Other failures, such as a 429 rate limit, a 502/504 provider
-   * failure or a timeout, reject.
+   * failure or a timeout, reject. An aborted `signal` drops a request that is
+   * still waiting for a slot; `AgentServerClient` cannot abort one already
+   * sent, which the timeout bounds instead.
    */
   static async getGithubPullRequestStatus(
     repository: string,
     number: number,
+    signal?: AbortSignal,
   ): Promise<PullRequestStatus | null> {
     const [owner, repo, ...extraSegments] = repository.split("/");
     if (!owner || !repo || extraSegments.length > 0) return null;
 
-    return withStatusRequestSlot(async () => {
+    await acquireStatusRequestSlot(signal);
+    let client: AgentServerClient | undefined;
+    try {
+      signal?.throwIfAborted();
       const { host, apiKey } = getAgentServerClientOptions();
-      const client = new AgentServerClient({
+      client = new AgentServerClient({
         host,
         ...(apiKey ? { apiKey } : {}),
         timeout: STATUS_REQUEST_TIMEOUT_MS,
       });
-      try {
-        const data = await client.get<unknown>(
-          pullRequestStatusPath(owner, repo, number),
-          {
-            params: { provider: "github" },
-            acceptableStatusCodes: new Set([200]),
-            responseType: "json",
-          },
-        );
-        return normalizePullRequestStatus(data);
-      } catch (error) {
-        if (isStatusUnavailable(error)) return null;
-        throw error;
-      } finally {
-        client.close();
-      }
-    });
+      const data = await client.get<unknown>(
+        pullRequestStatusPath(owner, repo, number),
+        {
+          params: { provider: "github" },
+          acceptableStatusCodes: new Set([200]),
+          responseType: "json",
+        },
+      );
+      return normalizePullRequestStatus(data);
+    } catch (error) {
+      if (isStatusUnavailable(error)) return null;
+      throw error;
+    } finally {
+      client?.close();
+      releaseStatusRequestSlot();
+    }
   }
 }
 

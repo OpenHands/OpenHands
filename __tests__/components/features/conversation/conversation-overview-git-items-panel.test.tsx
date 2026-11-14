@@ -97,14 +97,14 @@ function serveStatuses(respond: StatusResponder) {
 
 function renderPanel(kind: "pull_requests" | "issues" = "pull_requests") {
   const client = createAgentServerQueryClient();
-  render(
+  const { unmount } = render(
     <QueryClientProvider client={client}>
       <ActiveBackendProvider>
         <ConversationOverviewGitItemsPanel kind={kind} />
       </ActiveBackendProvider>
     </QueryClientProvider>,
   );
-  return client;
+  return { client, unmount };
 }
 
 function rowLink(number: number) {
@@ -280,7 +280,7 @@ describe("ConversationOverviewGitItemsPanel pull request status", () => {
       );
 
       // Act
-      const client = renderPanel();
+      const { client } = renderPanel();
 
       // Assert
       await waitFor(() =>
@@ -377,6 +377,77 @@ describe("ConversationOverviewGitItemsPanel pull request status", () => {
     expect(maxInFlight).toBe(4);
   });
 
+  it("frees a request slot when a status request fails", async () => {
+    // Arrange
+    vi.spyOn(GitProviderItemsService, "listPullRequests").mockResolvedValue(
+      [81, 82, 83, 84, 85].map((number) => gitItem(number, `PR ${number}`)),
+    );
+    serveStatuses((number) =>
+      number === 85
+        ? HttpResponse.json(
+            prStatusBody(number, { state: "merged", checks: "success" }),
+          )
+        : HttpResponse.json({ detail: "GitHub API error" }, { status: 502 }),
+    );
+
+    // Act
+    renderPanel();
+
+    // Assert
+    const row = await screen.findByTestId(
+      "conversation-overview-pull_requests-item-85",
+    );
+    expect(
+      await within(row).findByText(
+        I18nKey.CONVERSATION$OVERVIEW_PULL_REQUEST_STATE_MERGED,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("drops queued status requests when the drawer closes, so the next drawer is served first", async () => {
+    // Arrange
+    const listPullRequests = vi
+      .spyOn(GitProviderItemsService, "listPullRequests")
+      .mockResolvedValue(
+        [61, 62, 63, 64, 65, 66].map((number) =>
+          gitItem(number, `PR ${number}`),
+        ),
+      );
+    let release: () => void = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const requests = serveStatuses(async (number) => {
+      if (number !== 71) await released;
+      return HttpResponse.json(
+        prStatusBody(number, { state: "open", checks: "success" }),
+      );
+    });
+    const requestedNumbers = () =>
+      requests.map((request) =>
+        Number(new URL(request.url).pathname.split("/").pop()),
+      );
+
+    // Act: close the drawer while four requests are in flight and two queue,
+    // then open another drawer.
+    const { unmount } = renderPanel();
+    await waitFor(() => expect(requests).toHaveLength(4));
+    unmount();
+    listPullRequests.mockResolvedValue([gitItem(71, "Next drawer")]);
+    renderPanel();
+    await screen.findByTestId("conversation-overview-pull_requests-item-71");
+    release();
+
+    // Assert
+    expect(
+      await within(rowLink(71)).findByText(
+        I18nKey.CONVERSATION$OVERVIEW_PULL_REQUEST_STATE_OPEN,
+      ),
+    ).toBeInTheDocument();
+    // 65 and 66 were still queued when the drawer closed: never sent.
+    expect([...requestedNumbers()].sort()).toEqual([61, 62, 63, 64, 71]);
+  });
+
   it.each([
     ["GitLab merge requests", "pull_requests", "gitlab", "local"],
     ["GitHub issues", "issues", "github", "local"],
@@ -404,7 +475,7 @@ describe("ConversationOverviewGitItemsPanel pull request status", () => {
       );
 
       // Act
-      const client = renderPanel(kind);
+      const { client } = renderPanel(kind);
 
       // Assert
       const link = await screen.findByTestId(
