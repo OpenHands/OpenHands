@@ -11,6 +11,7 @@ import { I18nKey } from "#/i18n/declaration";
 import { cn, getProviderName } from "#/utils/utils";
 import { extensionModuleEmptyStateClassName } from "#/utils/extension-module-card-classes";
 import { CONVERSATION_OVERVIEW_DRAWER_SECTION } from "./conversation-overview-drawer.types";
+import { ConversationOverviewPullRequestStatus } from "./conversation-overview-pull-request-status";
 
 interface ConversationOverviewGitItemsPanelProps {
   kind: "pull_requests" | "issues";
@@ -132,6 +133,13 @@ export function ConversationOverviewGitItemsPanel({
                 <span className="min-w-0 flex-1 truncate text-sm text-foreground">
                   {item.title}
                 </span>
+                {kind === CONVERSATION_OVERVIEW_DRAWER_SECTION.pull_requests ? (
+                  <ConversationOverviewPullRequestStatus
+                    repository={repository}
+                    provider={provider}
+                    number={item.number}
+                  />
+                ) : null}
                 <ExternalLink
                   className={EXTERNAL_LINK_ICON_CLASSNAME}
                   aria-hidden

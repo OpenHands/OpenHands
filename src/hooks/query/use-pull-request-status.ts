@@ -1,15 +1,20 @@
 import { useEffect } from "react";
 import {
   useQueries,
+  useQuery,
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
+import { isNoBackend } from "#/api/backend-registry/active-store";
+import PullRequestStatusService from "#/api/pull-request-status-service";
 import type { ProjectPullRequest } from "#/api/projects-service/projects-service.api";
 import {
   getPullRequestStatus,
   type PullRequestStatus,
 } from "#/api/git-service/pull-request-status.api";
 import { useActiveBackend } from "#/contexts/active-backend-context";
+import { PULL_REQUEST_STATUS_QUERY_KEYS } from "#/hooks/query/query-keys";
+import type { Provider } from "#/types/settings";
 import { isUserIdle, watchUserActivity } from "#/utils/user-activity";
 
 /** `owner/repo#number`, the key a pull request goes by in Canvas. */
@@ -92,5 +97,37 @@ export function usePullRequestStatuses(
       });
       return statuses;
     },
+  });
+}
+
+/**
+ * State and CI result of one pull request, from the active local Agent
+ * Server's PR status route. Only GitHub pull requests are requested: the
+ * route is GitHub-only, and Cloud backends do not expose it.
+ *
+ * The status is supplementary to the pull request link, so failures are
+ * neither retried nor toasted; the row keeps its plain link instead.
+ */
+export function usePullRequestStatus(
+  repository: string | null | undefined,
+  provider: Provider | null | undefined,
+  number: number,
+) {
+  const { backend } = useActiveBackend();
+  const isLocalBackend = backend.kind === "local" && !isNoBackend(backend);
+
+  return useQuery({
+    queryKey: PULL_REQUEST_STATUS_QUERY_KEYS.detail(
+      backend.id,
+      backend.connectionRevision ?? 0,
+      repository ?? "",
+      number,
+    ),
+    queryFn: () =>
+      PullRequestStatusService.getGithubPullRequestStatus(repository!, number),
+    enabled: isLocalBackend && provider === "github" && Boolean(repository),
+    staleTime: 60_000,
+    retry: false,
+    meta: { disableToast: true },
   });
 }
