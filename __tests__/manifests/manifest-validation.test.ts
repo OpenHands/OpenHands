@@ -104,6 +104,30 @@ describe("validateSetupEntry", () => {
     },
   );
 
+  it("lets an assisted entry ask nothing up front but still requires a direct entry to ask something", () => {
+    // Arrange — an assisted setup can leave every question to the agent.
+    const assisted = createSetupEntry({
+      setup: {
+        version: "1.0",
+        mode: "assisted",
+        form: { args: {} },
+        message: "Set this up in a conversation.",
+      },
+    });
+    const direct = createSetupEntry({
+      setup: createSetup({ form: { ...createSetup().form, args: {} } }),
+    });
+
+    // Act
+    const results = [validateSetupEntry(assisted), validateSetupEntry(direct)];
+
+    // Assert
+    expect(results).toEqual([
+      { valid: true, errors: [] },
+      { valid: false, errors: ["setup.form.args: must be a non-empty object"] },
+    ]);
+  });
+
   it("admits a direct entry with selectable cron and event trigger kinds", () => {
     // Arrange
     const entry = createSetupEntry({

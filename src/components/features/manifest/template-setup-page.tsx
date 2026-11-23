@@ -6,7 +6,7 @@ import {
   type RecommendedAutomation,
 } from "@openhands/extensions/automations";
 import { INTEGRATION_CATALOG as MCP_MARKETPLACE } from "@openhands/extensions/integrations";
-import { CalendarDays, ChevronDown, Clock, Zap } from "lucide-react";
+import { Bot, CalendarDays, ChevronDown, Clock, Zap } from "lucide-react";
 import CalendarIcon from "#/icons/calendar.svg?react";
 import CogIcon from "#/icons/cog.svg?react";
 import TerminalIcon from "#/icons/terminal.svg?react";
@@ -32,7 +32,6 @@ import { BrandButton } from "#/components/features/settings/brand-button";
 import { SettingsDropdownInput } from "#/components/features/settings/settings-dropdown-input";
 import { AppearancePortal } from "#/components/shared/appearance-portal";
 import { LoadingSpinner } from "#/components/shared/loading-spinner";
-import { NavigationLink } from "#/components/shared/navigation-link";
 import { ComposerDockedProvider } from "#/context/composer-docked-context";
 import { I18nKey } from "#/i18n/declaration";
 import { buildAssistedMessage } from "#/manifests/automation-setup";
@@ -47,9 +46,12 @@ import type {
   SetupFormFields,
 } from "#/manifests/types";
 import {
+  findAutomationCommand,
+  findAutomationSkill,
   getAutomationIcon,
   getEntryDiagram,
   getTemplateLogoIds,
+  getTemplateTriggerKinds,
 } from "#/utils/automation-catalog";
 import {
   cronToScheduleFields,
@@ -64,13 +66,12 @@ import { displayErrorToast } from "#/utils/custom-toast-handlers";
 import { getMarketplaceEntryById } from "#/utils/mcp-marketplace-utils";
 import { cn } from "#/utils/utils";
 import { SetupFormField } from "./manifest-form-field";
+import { TemplateConnections } from "./template-connections";
 import {
   useTemplateSetup,
   type TemplateSetupState,
 } from "./use-template-setup";
 
-/** Where the user goes to connect an integration. */
-const INTEGRATIONS_PATH = "/mcp";
 /** The editor a customized template opens in. */
 const AUTOMATION_EDITOR_PATH = "/automations/setup";
 /** A polling template runs repeatedly, so "once" is not offered. */
@@ -157,6 +158,9 @@ export function TemplateSetupPage({
   const isBusy = setup.isSubmitting || isAskingForHelp;
   const isReady = !setup.isLoading && !setup.isUnsupported;
   const isBlocked = setup.prerequisites.isBlocked;
+  // An assisted template is built in a conversation, so the page explains it
+  // and starts that conversation instead of creating anything itself.
+  const isAgentSetup = entry.setup.mode === "assisted";
 
   return (
     <div
@@ -186,7 +190,12 @@ export function TemplateSetupPage({
             variant="primary"
             testId="setup-create-button"
             className={toolbarButtonClassName}
-            isDisabled={isBlocked || setup.isLoadingLlmProfileOptions || isBusy}
+            isDisabled={
+              isAgentSetup ||
+              isBlocked ||
+              setup.isLoadingLlmProfileOptions ||
+              isBusy
+            }
             aria-busy={setup.isSubmitting}
             onClick={() => void setup.create()}
           >
@@ -212,8 +221,13 @@ export function TemplateSetupPage({
 
             {isReady ? (
               <>
-                <RequirementsCard setup={setup} />
-                <TemplateForm entry={entry} setup={setup} disabled={isBusy} />
+                <TemplateConnections prerequisites={setup.prerequisites} />
+                <TemplateForm
+                  entry={entry}
+                  catalogEntry={catalogEntry}
+                  setup={setup}
+                  disabled={isBusy}
+                />
                 {setup.formErrors.map((message) => (
                   <p
                     key={message}
@@ -231,14 +245,26 @@ export function TemplateSetupPage({
 
         <div className="automation-setup-scroll-gutter custom-scrollbar-always pointer-events-none absolute inset-0 z-20 overflow-y-scroll px-5 [&::-webkit-scrollbar-thumb]:bg-transparent">
           <div className="automation-setup-content relative mx-auto h-full w-full min-w-0">
-            <div
-              ref={setComposerTarget}
-              data-testid="template-setup-docked-composer"
-              className="automation-setup-composer-dock pointer-events-auto absolute inset-x-0 bottom-5 overflow-visible"
-            />
+            {isAgentSetup ? (
+              <div className="automation-setup-composer-dock pointer-events-auto absolute inset-x-0 bottom-5">
+                {isReady ? (
+                  <AgentSetupCallToAction
+                    isDisabled={isBlocked || isBusy}
+                    isPending={setup.isSubmitting}
+                    onStart={() => void setup.create()}
+                  />
+                ) : null}
+              </div>
+            ) : (
+              <div
+                ref={setComposerTarget}
+                data-testid="template-setup-docked-composer"
+                className="automation-setup-composer-dock pointer-events-auto absolute inset-x-0 bottom-5 overflow-visible"
+              />
+            )}
           </div>
         </div>
-        {composerTarget ? (
+        {composerTarget && !isAgentSetup ? (
           <AppearancePortal container={composerTarget}>
             <ComposerDockedProvider enabled minimal>
               <InteractiveChatBox
@@ -346,52 +372,6 @@ function TemplateHero({
   );
 }
 
-function RequirementsCard({ setup }: { setup: TemplateSetupState }) {
-  const { t } = useTranslation("openhands");
-  const { blockingIntegrations, warningIntegrations } = setup.prerequisites;
-  const missing = [...blockingIntegrations, ...warningIntegrations];
-  if (missing.length === 0) return null;
-
-  return (
-    <section
-      data-testid="setup-prerequisites"
-      className="flex flex-col divide-y divide-border rounded-2xl border border-border bg-surface"
-    >
-      {missing.map(({ id, requirement, entry }) => (
-        <div
-          key={id}
-          data-testid={`setup-prerequisite-${id}`}
-          className="flex flex-wrap items-center gap-3 px-5 py-4"
-        >
-          <McpLogoBadge entry={entry} size="base" />
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="text-sm text-content">
-              {t(I18nKey.TEMPLATE_SETUP$INTEGRATION_NOT_CONNECTED, {
-                name: entry?.name ?? id,
-              })}
-            </span>
-            <span className="text-xs text-muted">{requirement.message}</span>
-          </div>
-          <NavigationLink
-            to={INTEGRATIONS_PATH}
-            className="inline-flex h-7 items-center rounded-md bg-surface-raised px-2.5 text-xs text-content hover:bg-interactive-hover"
-          >
-            {t(I18nKey.TEMPLATE_SETUP$CONNECT)}
-          </NavigationLink>
-        </div>
-      ))}
-      {setup.prerequisites.isBlocked ? (
-        <p
-          data-testid="template-setup-blocked-hint"
-          className="px-5 py-3 text-xs text-muted"
-        >
-          {t(I18nKey.TEMPLATE_SETUP$BLOCKED_HINT)}
-        </p>
-      ) : null}
-    </section>
-  );
-}
-
 function UnsupportedCard({
   setup,
   disabled,
@@ -440,14 +420,17 @@ function UnsupportedCard({
 
 function TemplateForm({
   entry,
+  catalogEntry,
   setup,
   disabled,
 }: {
   entry: SetupEntry;
+  catalogEntry: RecommendedAutomation | null;
   setup: TemplateSetupState;
   disabled: boolean;
 }) {
   const { t } = useTranslation("openhands");
+  const isAgentSetup = entry.setup.mode === "assisted";
   const triggerFieldNames = useMemo(() => {
     const kind = setup.selectedTrigger as "cron" | "event" | null;
     return new Set(
@@ -469,7 +452,9 @@ function TemplateForm({
   );
 
   const hasTrigger =
-    setup.triggerOptions.length > 0 || Object.keys(triggerFields).length > 0;
+    isAgentSetup ||
+    setup.triggerOptions.length > 0 ||
+    Object.keys(triggerFields).length > 0;
   const selectedAction = setup.selectedAction as
     keyof NonNullable<typeof entry.setup.actions> | null;
   const actionHelp = selectedAction
@@ -514,6 +499,9 @@ function TemplateForm({
               title={t(I18nKey.AUTOMATIONS$DETAIL$TRIGGER)}
             >
               <div className="flex flex-col gap-5">
+                {isAgentSetup ? (
+                  <AgentTriggerHint catalogEntry={catalogEntry} />
+                ) : null}
                 {setup.triggerOptions.length > 1 ? (
                   <div
                     role="radiogroup"
@@ -600,7 +588,16 @@ function TemplateForm({
             {Object.entries(essential).map(([name, field]) =>
               renderField(name, field),
             )}
-            {!showActionChoice &&
+            {isAgentSetup ? (
+              <p
+                data-testid="template-setup-agent-action-hint"
+                className="text-sm text-muted"
+              >
+                {t(I18nKey.TEMPLATE_SETUP$AGENT_ACTION_HINT)}
+              </p>
+            ) : null}
+            {!isAgentSetup &&
+            !showActionChoice &&
             !setup.canSelectAgentProfile &&
             Object.keys(essential).length === 0 ? (
               <p className="text-sm text-muted">
@@ -611,8 +608,16 @@ function TemplateForm({
         </SectionCard>
       </div>
 
-      {Object.keys(options).length > 0 ? (
-        <TemplateOptionsCard forceOpen={optionsHaveError}>
+      {isAgentSetup || Object.keys(options).length > 0 ? (
+        <TemplateOptionsCard
+          forceOpen={optionsHaveError}
+          hint={t(
+            isAgentSetup
+              ? I18nKey.TEMPLATE_SETUP$AGENT_OPTIONS_HINT
+              : I18nKey.TEMPLATE_SETUP$OPTIONS_HINT,
+          )}
+        >
+          {isAgentSetup ? <AgentSetupDetails entry={entry} /> : null}
           {Object.entries(options).map(([name, field]) =>
             renderField(name, field),
           )}
@@ -760,9 +765,11 @@ function TemplateScheduleControl({
 
 function TemplateOptionsCard({
   forceOpen,
+  hint,
   children,
 }: {
   forceOpen: boolean;
+  hint: string;
   children: React.ReactNode;
 }) {
   const { t } = useTranslation("openhands");
@@ -791,9 +798,7 @@ function TemplateOptionsCard({
           <span className="text-sm font-medium text-content">
             {t(I18nKey.TEMPLATE_SETUP$OPTIONS)}
           </span>
-          <span className="text-xs text-muted">
-            {t(I18nKey.TEMPLATE_SETUP$OPTIONS_HINT)}
-          </span>
+          <span className="text-xs text-muted">{hint}</span>
         </span>
         <ChevronDown
           className={cn(
@@ -808,6 +813,140 @@ function TemplateOptionsCard({
       <div className={cn("flex flex-col gap-5 px-5 py-5", !open && "hidden")}>
         {children}
       </div>
+    </section>
+  );
+}
+
+/** What the agent can set up as the trigger, from the catalog's trigger kinds. */
+function AgentTriggerHint({
+  catalogEntry,
+}: {
+  catalogEntry: RecommendedAutomation | null;
+}) {
+  const { t } = useTranslation("openhands");
+  const kinds = catalogEntry ? getTemplateTriggerKinds(catalogEntry) : [];
+  return (
+    <div
+      data-testid="template-setup-agent-trigger-hint"
+      className="flex flex-col gap-2"
+    >
+      <p className="text-sm text-muted">
+        {t(I18nKey.TEMPLATE_SETUP$AGENT_TRIGGER_HINT)}
+      </p>
+      {kinds.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+          <span>{t(I18nKey.TEMPLATE_SETUP$AGENT_TRIGGER_KINDS)}</span>
+          {kinds.map((kind) => (
+            <span
+              key={kind}
+              className="inline-flex items-center gap-1 rounded-md bg-surface-raised px-2 py-0.5 text-content"
+            >
+              {kind === "event" ? (
+                <Zap className="size-3.5" aria-hidden />
+              ) : (
+                <CalendarDays className="size-3.5" aria-hidden />
+              )}
+              {kind === "event"
+                ? t(I18nKey.AUTOMATIONS$DETAIL$TRIGGER_EVENT)
+                : t(I18nKey.AUTOMATION_SETUP$SCHEDULE)}
+            </span>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * The slash command the conversation starts with and the skill it loads, as
+ * the catalog publishes them. The command and skill name are identifiers and
+ * the skill description is the catalog's own copy, so neither is translated.
+ */
+function AgentSetupDetails({ entry }: { entry: SetupEntry }) {
+  const { t } = useTranslation("openhands");
+  const command = findAutomationCommand(entry);
+  const skill = findAutomationSkill(entry);
+  return (
+    <dl
+      data-testid="template-setup-agent-details"
+      className="flex flex-col gap-4"
+    >
+      {command ? (
+        <div className="flex flex-col gap-1">
+          <dt className="text-sm text-content">
+            {t(I18nKey.TEMPLATE_SETUP$COMMAND)}
+          </dt>
+          <dd className="flex flex-col gap-1">
+            <code
+              data-testid="template-setup-agent-command"
+              className="w-fit rounded-md bg-surface-raised px-2 py-0.5 font-mono text-xs text-content"
+            >
+              {command}
+            </code>
+            <span className="text-xs text-muted">
+              {t(I18nKey.TEMPLATE_SETUP$COMMAND_HINT)}
+            </span>
+          </dd>
+        </div>
+      ) : null}
+      {skill ? (
+        <div className="flex flex-col gap-1">
+          <dt className="text-sm text-content">
+            {t(I18nKey.TEMPLATE_SETUP$SKILL)}
+          </dt>
+          <dd className="flex flex-col gap-1">
+            <code
+              data-testid="template-setup-agent-skill"
+              className="w-fit rounded-md bg-surface-raised px-2 py-0.5 font-mono text-xs text-content"
+            >
+              {skill.name}
+            </code>
+            <span className="text-xs text-muted">{skill.description}</span>
+            <span className="text-xs text-muted">
+              {t(I18nKey.TEMPLATE_SETUP$SKILL_HINT)}
+            </span>
+          </dd>
+        </div>
+      ) : null}
+    </dl>
+  );
+}
+
+/** Takes the composer's place when the template is built with an agent. */
+function AgentSetupCallToAction({
+  isDisabled,
+  isPending,
+  onStart,
+}: {
+  isDisabled: boolean;
+  isPending: boolean;
+  onStart: () => void;
+}) {
+  const { t } = useTranslation("openhands");
+  return (
+    <section
+      data-testid="template-setup-agent-cta"
+      className="flex flex-wrap items-center gap-4 rounded-2xl border border-border bg-surface px-5 py-4 shadow-lg"
+    >
+      <Bot className="size-5 shrink-0 text-muted" aria-hidden />
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <h3 className="text-sm font-medium text-content">
+          {t(I18nKey.TEMPLATE_SETUP$AGENT_CTA_TITLE)}
+        </h3>
+        <p className="text-xs text-muted">
+          {t(I18nKey.TEMPLATE_SETUP$AGENT_CTA_BODY)}
+        </p>
+      </div>
+      <BrandButton
+        type="button"
+        variant="primary"
+        testId="template-setup-agent-start"
+        isDisabled={isDisabled}
+        aria-busy={isPending}
+        onClick={onStart}
+      >
+        {t(I18nKey.TEMPLATE_SETUP$AGENT_CTA_BUTTON)}
+      </BrandButton>
     </section>
   );
 }

@@ -449,8 +449,14 @@ export function splitBySuggestion<T extends { id: string }>(
 export function findAutomationCommand(
   automation: Pick<RecommendedAutomation, "id" | "skill">,
 ): string | null {
-  const skill = SKILL_BY_NAME.get(automation.skill ?? automation.id);
-  return skill?.triggers[0] ?? null;
+  return findAutomationSkill(automation)?.triggers[0] ?? null;
+}
+
+/** The skill that builds this automation, or null when none is published. */
+export function findAutomationSkill(
+  automation: Pick<RecommendedAutomation, "id" | "skill">,
+): SkillCatalogEntry | null {
+  return SKILL_BY_NAME.get(automation.skill ?? automation.id) ?? null;
 }
 
 /**

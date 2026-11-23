@@ -126,6 +126,54 @@ describe("useSetupPrerequisites", () => {
     }).toEqual({ isBlocked: false, blocking: [] });
   });
 
+  it("reports every named integration with its status, reading the top-level MCP config Cloud settings carry", async () => {
+    // Arrange
+    // Already parsed, keyed by server name.
+    vi.mocked(SettingsService.getSettings).mockResolvedValue({
+      mcp_config: { github: { url: GITHUB_MCP_URL } },
+    } as never);
+    const entry = withIntegrations({
+      github: { message: "Reads pull requests." },
+      notion: { message: "Publishes the result.", required: false },
+    });
+
+    // Act
+    const { result } = renderPrerequisites(entry);
+
+    // Assert
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(
+      result.current.integrations.map(({ id, isConnected }) => [
+        id,
+        isConnected,
+      ]),
+    ).toEqual([
+      ["github", true],
+      ["notion", false],
+    ]);
+  });
+
+  it("does not count a disabled MCP server as connected", async () => {
+    // Arrange — a disabled server is withheld from the agent.
+    vi.mocked(SettingsService.getSettings).mockResolvedValue({
+      agent_settings: {
+        mcp_config: {
+          mcpServers: { github: { url: GITHUB_MCP_URL, enabled: false } },
+        },
+      },
+    } as never);
+    const entry = withIntegrations({
+      github: { message: "Reads pull requests." },
+    });
+
+    // Act
+    const { result } = renderPrerequisites(entry);
+
+    // Assert
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.isBlocked).toBe(true);
+  });
+
   it("has nothing to block on when the integration is connected natively on cloud", async () => {
     // Arrange
     setRegisteredBackends([cloudBackend]);

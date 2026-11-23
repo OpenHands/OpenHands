@@ -15,7 +15,6 @@ import SettingsService from "#/api/settings-service/settings-service.api";
 import McpService from "#/api/mcp-service/mcp-service.api";
 import { SecretsService } from "#/api/secrets-service";
 import { I18nKey } from "#/i18n/declaration";
-import { getConversationState } from "#/utils/conversation-local-storage";
 import {
   __resetActiveStoreForTests,
   setActiveSelection,
@@ -594,29 +593,6 @@ describe("recommended automations", () => {
     };
   }
 
-  /**
-   * Takes Bitbucket's MCP connection option away again.
-   *
-   * Bitbucket only had its native connection until @openhands/extensions 0.30.0
-   * added one through the Atlassian Rovo MCP server, and no catalog entry is
-   * native-only any more. The native-only case below is about such an entry, so,
-   * like `requireNonMcpIntegration`, the property is restored for its duration.
-   *
-   * @returns the restore function, which the caller must run in a `finally`.
-   */
-  function removeBitbucketMcpOption(): () => void {
-    const bitbucket = INTEGRATION_CATALOG.find(
-      (entry) => entry.id === "bitbucket",
-    )!;
-    const original = bitbucket.connectionOptions;
-    bitbucket.connectionOptions = original.filter(
-      (option) => option.provider !== "mcp",
-    );
-    return () => {
-      bitbucket.connectionOptions = original;
-    };
-  }
-
   it("keeps a non-MCP-installable integration visible on its card instead of dropping it", () => {
     const restoreRequirement = requireNonMcpIntegration();
     // SkillCardPillRow folds pills behind "+N more" when it measures zero
@@ -746,26 +722,6 @@ describe("recommended automations", () => {
     }
   });
 
-  it("queues installs only for MCP-installable required integrations", async () => {
-    const restoreRequirement = requireNonMcpIntegration();
-
-    try {
-      renderLauncher();
-
-      fireEvent.click(
-        screen.getByTestId("recommended-automation-card-jira-issue-to-pr"),
-      );
-
-      // jira cannot go through the local MCP install flow, so the queue starts
-      // directly at github rather than failing or skipping the automation.
-      const modal = await screen.findByTestId("mcp-install-modal");
-      expect(modal).toHaveAttribute("data-marketplace-id", "github");
-      expect(mockCreateConversationMutate).not.toHaveBeenCalled();
-    } finally {
-      restoreRequirement();
-    }
-  });
-
   it("shows a decorative plus badge on each card without toggle behavior", () => {
     render(
       <RecommendedAutomationsSection
@@ -804,26 +760,43 @@ describe("recommended automations", () => {
     expect(onSelect).toHaveBeenCalledWith(automation);
   });
 
-  it("opens the MCP install modal instead of launching when the required MCP is missing", async () => {
+  it("opens a setup template's page after the responder choice without asking for its missing MCP", async () => {
+    // Arrange — the GitHub MCP server the template names is not installed.
     renderLauncher();
 
+    // Act
     fireEvent.click(
       screen.getByTestId("recommended-automation-card-github-repo-monitor"),
     );
     fireEvent.click(screen.getByTestId("responder-deployment-continue-local"));
 
-    const modal = await screen.findByTestId("mcp-install-modal");
-    expect(modal).toHaveAttribute("data-marketplace-id", "github");
-    expect(screen.getByTestId("mcp-install-field-url")).toHaveValue(
-      GITHUB_HOSTED_MCP_URL,
+    // Assert — the setup page connects it instead.
+    await waitFor(() =>
+      expect(mockNavigate).toHaveBeenCalledWith(
+        "/automations/new/github-repo-monitor",
+      ),
     );
-    expect(screen.getByTestId("mcp-install-field-api_key")).toBeInTheDocument();
-    expect(
-      screen.queryByTestId("mcp-install-field-command-readonly"),
-    ).toBeNull();
-    expect(
-      screen.queryByTestId("mcp-install-field-GITHUB_PERSONAL_ACCESS_TOKEN"),
-    ).toBeNull();
+    expect(screen.queryByTestId("mcp-install-modal")).not.toBeInTheDocument();
+  });
+
+  it("opens the setup page for a template that publishes no setup form, without asking for its missing MCP", async () => {
+    // Arrange — Linear and GitHub, which the template names, are not connected.
+    renderLauncher();
+
+    // Act
+    fireEvent.click(
+      screen.getByTestId(
+        "recommended-automation-card-linear-issue-to-github-pr",
+      ),
+    );
+
+    // Assert — its page connects them and starts the agent conversation.
+    await waitFor(() =>
+      expect(mockNavigate).toHaveBeenCalledWith(
+        "/automations/new/linear-issue-to-github-pr",
+      ),
+    );
+    expect(screen.queryByTestId("mcp-install-modal")).not.toBeInTheDocument();
     expect(mockCreateConversationMutate).not.toHaveBeenCalled();
   });
 
@@ -978,30 +951,6 @@ describe("recommended automations", () => {
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 
-  it("launches an automation that ships no setup form with its slash command", () => {
-    // Arrange
-    mockUseSettings.mockReturnValue({
-      data: settingsWithMcpConfig({
-        linear: { url: "https://mcp.linear.app/mcp" },
-      }),
-    });
-
-    renderLauncher();
-
-    // Act
-    fireEvent.click(
-      screen.getByTestId("recommended-automation-card-linear-triage-assistant"),
-    );
-
-    // Assert
-    expect(mockCreateConversationMutate).toHaveBeenCalledTimes(1);
-    const [, options] = mockCreateConversationMutate.mock.calls[0];
-    options.onSuccess({ conversation_id: "conversation-1" });
-
-    const draft = getConversationState("conversation-1").draftMessage;
-    expect(draft).toBe("/linear-triage:setup");
-  });
-
   it("launches without waiting for an integration the automation can start without", () => {
     // Arrange — Slack and Linear are connected; Notion, which the entry marks
     // as connectable later, is not.
@@ -1024,30 +973,6 @@ describe("recommended automations", () => {
     // Assert — nothing stands between the click and the launch.
     expect(screen.queryByTestId("mcp-install-modal")).not.toBeInTheDocument();
     expect(mockNavigate).toHaveBeenCalledTimes(1);
-  });
-
-  it("prompts to install when the required MCP server is disabled", async () => {
-    // A disabled server is withheld from the agent, so treating it as
-    // installed would launch an automation that then fails at runtime.
-    mockUseSettings.mockReturnValue({
-      data: settingsWithMcpConfig({
-        github: {
-          url: GITHUB_HOSTED_MCP_URL,
-          auth: { strategy: "bearer", value: "github-token" },
-          enabled: false,
-        },
-      }),
-    });
-
-    renderLauncher();
-
-    fireEvent.click(
-      screen.getByTestId("recommended-automation-card-github-repo-monitor"),
-    );
-    fireEvent.click(screen.getByTestId("responder-deployment-continue-local"));
-
-    await screen.findByTestId("mcp-install-modal");
-    expect(mockCreateConversationMutate).not.toHaveBeenCalled();
   });
 
   it("ignores repeated launches once a responder deployment choice is in flight", async () => {
@@ -1183,40 +1108,6 @@ describe("recommended automations", () => {
       ),
     );
     expect(screen.queryByTestId("mcp-install-modal")).not.toBeInTheDocument();
-  });
-
-  it("asks to connect native Bitbucket on cloud when the instance enables it", async () => {
-    // Arrange: Atlassian Rovo, which the template asks for first, is connected.
-    const restoreBitbucket = removeBitbucketMcpOption();
-    try {
-      await activateCloudBackend({
-        providersConfigured: ["bitbucket"],
-        settings: settingsWithMcpConfig({
-          "atlassian-rovo": { url: "https://mcp.atlassian.com/v2/mcp" },
-        }),
-      });
-      renderLauncher({ withBackendProvider: true });
-      await within(
-        await screen.findByTestId(
-          "recommended-automation-pills-jira-issue-to-bitbucket-pr-wrap",
-        ),
-      ).findByText("RECOMMENDED_AUTOMATIONS$MISSING_CONNECT:1");
-
-      // Act
-      fireEvent.click(
-        screen.getByTestId(
-          "recommended-automation-card-jira-issue-to-bitbucket-pr",
-        ),
-      );
-
-      // Assert
-      const modal = await screen.findByTestId("mcp-install-modal");
-      expect(modal).toHaveAttribute("data-marketplace-id", "bitbucket");
-      expect(within(modal).getByTestId("mcp-native-panel")).toBeInTheDocument();
-      expect(mockCreateConversationMutate).not.toHaveBeenCalled();
-    } finally {
-      restoreBitbucket();
-    }
   });
 
   it.each([
@@ -1648,7 +1539,7 @@ describe("recommended automations", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("connects the integration through its MCP server when the polling automation is chosen", async () => {
+  it("opens the setup page when the polling automation is chosen", async () => {
     // Arrange
     await activateCloudBackend({ providersConfigured: ["gitlab"] });
     renderLauncher({ withBackendProvider: true });
@@ -1666,21 +1557,19 @@ describe("recommended automations", () => {
       await screen.findByTestId("built-in-integration-choice-continue-polling"),
     );
 
-    // Assert
-    const modal = await screen.findByTestId("mcp-install-modal");
-    expect(modal).toHaveAttribute("data-marketplace-id", "gitlab");
-    expect(
-      within(modal).queryByTestId("mcp-install-tab-native"),
-    ).not.toBeInTheDocument();
-    expect(
-      within(modal).queryByTestId("mcp-native-panel"),
-    ).not.toBeInTheDocument();
+    // Assert — the page connects GitLab, so no install modal opens first.
+    await waitFor(() =>
+      expect(mockNavigate).toHaveBeenCalledWith(
+        "/automations/new/gitlab-issue-to-mr",
+      ),
+    );
+    expect(screen.queryByTestId("mcp-install-modal")).not.toBeInTheDocument();
     expect(
       screen.queryByTestId("built-in-integration-choice-modal"),
     ).not.toBeInTheDocument();
   });
 
-  it("connects a git provider through its MCP server for a template without a setup choice", async () => {
+  it("opens the setup page for a git provider template without a setup choice", async () => {
     // Arrange
     await activateCloudBackend({ providersConfigured: ["github"] });
     renderLauncher({ withBackendProvider: true });
@@ -1693,14 +1582,12 @@ describe("recommended automations", () => {
     );
 
     // Assert
-    const modal = await screen.findByTestId("mcp-install-modal");
-    expect(modal).toHaveAttribute("data-marketplace-id", "github");
-    expect(
-      within(modal).queryByTestId("mcp-install-tab-native"),
-    ).not.toBeInTheDocument();
-    expect(
-      within(modal).queryByTestId("mcp-native-panel"),
-    ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(mockNavigate).toHaveBeenCalledWith(
+        "/automations/new/github-repo-monitor",
+      ),
+    );
+    expect(screen.queryByTestId("mcp-install-modal")).not.toBeInTheDocument();
     expect(
       screen.queryByTestId("built-in-integration-choice-modal"),
     ).not.toBeInTheDocument();
@@ -1828,28 +1715,34 @@ describe("recommended automations", () => {
     });
   });
 
-  it("launches the recommendation after the missing MCP is installed", async () => {
+  it("opens the setup page once the provider the notice asked for is installed", async () => {
+    // Arrange
     const createSpy = vi
       .spyOn(SettingsService, "createMcpServer")
       .mockResolvedValue(true);
-
-    renderLauncher();
-
+    await activateCloudBackend({ deploymentMode: "self_hosted" });
+    renderLauncher({ withBackendProvider: true });
     fireEvent.click(
-      screen.getByTestId("recommended-automation-card-github-repo-monitor"),
+      await screen.findByTestId(
+        "recommended-automation-card-github-pr-reviewer",
+      ),
     );
-    fireEvent.click(screen.getByTestId("responder-deployment-continue-local"));
+    fireEvent.click(
+      await screen.findByTestId("provider-setup-notice-continue"),
+    );
     await screen.findByTestId("mcp-install-modal");
 
+    // Act
     fireEvent.change(screen.getByTestId("mcp-install-field-api_key"), {
       target: { value: "github-token" },
     });
     fireEvent.click(screen.getByTestId("mcp-install-submit"));
 
+    // Assert
     await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
     await waitFor(() =>
       expect(mockNavigate).toHaveBeenCalledWith(
-        "/automations/new/github-repo-monitor",
+        "/automations/new/github-pr-reviewer",
       ),
     );
   });

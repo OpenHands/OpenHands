@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AUTOMATION_CATALOG } from "@openhands/extensions/automations";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AutomationService from "#/api/automation-service/automation-service.api";
@@ -14,7 +14,14 @@ import {
 import type { useNativeGitIntegrations } from "#/hooks/query/use-native-git-integrations";
 import { SUPER_ADMIN_SETUP_STEP_EVENT } from "#/components/features/setup-guide/super-admin-setup-step-event";
 import { I18nKey } from "#/i18n/declaration";
-import type { SetupPrerequisitesResult } from "#/hooks/query/use-manifest-prerequisites";
+import type {
+  SetupIntegrationStatus,
+  SetupPrerequisitesResult,
+} from "#/hooks/query/use-manifest-prerequisites";
+import { INTEGRATION_CATALOG } from "@openhands/extensions/integrations";
+import { getMarketplaceEntryById } from "#/utils/mcp-marketplace-utils";
+import { SETUP_REGISTRY } from "#/manifests/manifest-sources";
+import { findAutomationCommand } from "#/utils/automation-catalog";
 import type { DeploymentCapabilities, SetupEntry } from "#/manifests/types";
 import {
   createSetup,
@@ -133,6 +140,26 @@ vi.mock("#/components/features/chat/interactive-chat-box", () => ({
   ),
 }));
 
+// The install modal has its own tests; here it only has to report which
+// integration it was opened for and close when the install finishes.
+vi.mock("#/components/features/mcp-page/install-server-modal", () => ({
+  InstallServerModal: ({
+    entry,
+    onSuccess,
+  }: {
+    entry: { id: string };
+    onSuccess: () => void;
+  }) => (
+    <div data-testid="mcp-install-modal" data-marketplace-id={entry.id}>
+      <button
+        type="button"
+        data-testid="mcp-install-submit"
+        onClick={onSuccess}
+      />
+    </div>
+  ),
+}));
+
 vi.mock("#/hooks/use-tracking", () => ({
   useTracking: () => mocks.tracking,
 }));
@@ -142,11 +169,37 @@ vi.mock("#/api/automation-service/automation-service.api", () => ({
 }));
 
 const NOTHING_TO_CONNECT: SetupPrerequisitesResult = {
+  integrations: [],
+  installedServers: [],
   blockingIntegrations: [],
   warningIntegrations: [],
   isBlocked: false,
   isLoading: false,
 };
+
+/** What the prerequisites hook reports for these manifest integrations. */
+function prerequisitesFor(
+  integrations: SetupIntegrationStatus[],
+): SetupPrerequisitesResult {
+  const missing = integrations.filter(({ isConnected }) => !isConnected);
+  const blockingIntegrations = missing.filter(
+    ({ requirement }) => requirement.required !== false,
+  );
+  return {
+    ...NOTHING_TO_CONNECT,
+    integrations,
+    blockingIntegrations,
+    warningIntegrations: missing.filter(
+      ({ requirement }) => requirement.required === false,
+    ),
+    isBlocked: blockingIntegrations.length > 0,
+  };
+}
+
+const GITHUB_CATALOG_ENTRY = getMarketplaceEntryById(
+  "github",
+  INTEGRATION_CATALOG,
+)!;
 
 type NativeGitIntegrations = ReturnType<typeof useNativeGitIntegrations>;
 
@@ -442,49 +495,135 @@ describe("TemplateSetupPage", () => {
     });
   });
 
-  it("shows a missing required integration above the form and holds Create back", () => {
-    // Arrange
-    mocks.prerequisites.mockReturnValue({
-      ...NOTHING_TO_CONNECT,
-      blockingIntegrations: [
+  it("lists the manifest's integrations under Connections and holds Create back until a required one connects", () => {
+    // Arrange — GitHub is required and missing; Slack is already connected.
+    mocks.prerequisites.mockReturnValue(
+      prerequisitesFor([
         {
           id: "github",
           requirement: { message: "Used to read widgets." },
-          entry: null,
+          entry: GITHUB_CATALOG_ENTRY,
+          isConnected: false,
+          hasNativeOption: false,
         },
-      ],
-      isBlocked: true,
-    });
+        {
+          id: "slack",
+          requirement: { message: "Posts the summary." },
+          entry: null,
+          isConnected: true,
+          hasNativeOption: false,
+        },
+      ]),
+    );
 
     // Act
     renderPage();
 
     // Assert — the form is still there to read, but nothing can be created.
+    expect(screen.getByTestId("setup-prerequisites")).toHaveTextContent(
+      "TEMPLATE_SETUP$CONNECTIONS",
+    );
     expect(screen.getByTestId("setup-prerequisite-github")).toHaveTextContent(
       "Used to read widgets.",
     );
+    expect(screen.getByTestId("setup-prerequisite-slack")).toHaveAttribute(
+      "data-connected",
+      "true",
+    );
+    expect(
+      screen.queryByTestId("setup-prerequisite-connect-slack"),
+    ).not.toBeInTheDocument();
     expect(screen.getByTestId("setup-field-widgetName")).toBeInTheDocument();
     expect(screen.getByTestId("setup-create-button")).toBeDisabled();
   });
 
-  it("lists an optional integration without blocking setup", () => {
-    // Arrange — an advisory integration, which is shown but does not block.
-    mocks.prerequisites.mockReturnValue({
-      ...NOTHING_TO_CONNECT,
-      warningIntegrations: [
+  it("connects a missing MCP integration from the page", async () => {
+    // Arrange
+    mocks.prerequisites.mockReturnValue(
+      prerequisitesFor([
         {
           id: "github",
-          requirement: { message: "Used to read widgets.", required: false },
-          entry: null,
+          requirement: { message: "Used to read widgets." },
+          entry: GITHUB_CATALOG_ENTRY,
+          isConnected: false,
+          hasNativeOption: false,
         },
-      ],
-    });
+      ]),
+    );
+    const { user } = renderPage();
+
+    // Act
+    await user.click(screen.getByTestId("setup-prerequisite-connect-github"));
+
+    // Assert — the install opens in place, without leaving setup.
+    expect(screen.getByTestId("mcp-install-modal")).toHaveAttribute(
+      "data-marketplace-id",
+      "github",
+    );
+    expect(screen.getByTestId("template-setup-page")).toBeInTheDocument();
+
+    await user.click(screen.getByTestId("mcp-install-submit"));
+    expect(screen.queryByTestId("mcp-install-modal")).not.toBeInTheDocument();
+  });
+
+  it("offers a native-only integration through the install modal and links anything else to the MCP page", () => {
+    // Arrange — Jira has no MCP option this host installs; the cloud instance
+    // offers it natively for one row and not for the other.
+    const jira = getMarketplaceEntryById("jira", INTEGRATION_CATALOG)!;
+    mocks.prerequisites.mockReturnValue(
+      prerequisitesFor([
+        {
+          id: "jira",
+          requirement: { message: "Reads issues." },
+          entry: jira,
+          isConnected: false,
+          hasNativeOption: true,
+        },
+        {
+          id: "jira-elsewhere",
+          requirement: { message: "Reads issues elsewhere." },
+          entry: jira,
+          isConnected: false,
+          hasNativeOption: false,
+        },
+      ]),
+    );
 
     // Act
     renderPage();
 
     // Assert
-    expect(screen.getByTestId("setup-prerequisites")).toBeInTheDocument();
+    expect(
+      screen.getByTestId("setup-prerequisite-connect-jira"),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("setup-prerequisite-jira-elsewhere")).getByRole(
+        "link",
+      ),
+    ).toHaveAttribute("href", "/mcp");
+  });
+
+  it("lists an optional integration without blocking setup", () => {
+    // Arrange — an advisory integration, which is shown but does not block.
+    mocks.prerequisites.mockReturnValue(
+      prerequisitesFor([
+        {
+          id: "github",
+          requirement: { message: "Used to read widgets.", required: false },
+          entry: null,
+          isConnected: false,
+          hasNativeOption: false,
+        },
+      ]),
+    );
+
+    // Act
+    renderPage();
+
+    // Assert
+    expect(screen.getByTestId("setup-prerequisite-github")).toHaveTextContent(
+      "COMMON$OPTIONAL",
+    );
     expect(screen.queryByTestId("template-setup-blocked-hint")).toBeNull();
     expect(screen.getByTestId("setup-create-button")).toBeEnabled();
   });
@@ -870,6 +1009,65 @@ describe("TemplateSetupPage", () => {
     );
     expect(onSetupStep).not.toHaveBeenCalled();
     window.removeEventListener(SUPER_ADMIN_SETUP_STEP_EVENT, onSetupStep);
+  });
+
+  it("builds a skill-only template with an agent instead of creating it", async () => {
+    // Arrange — the catalog publishes no setup form for this template, so its
+    // page hands the skill's command to an agent.
+    mocks.runAction.mockResolvedValue({
+      response: { conversation_id: "conv-1" },
+    });
+    const entry = SETUP_REGISTRY.findById("linear-issue-to-github-pr")!;
+    const { user } = renderPage(entry);
+
+    // Assert — nothing is created from the page, and the composer gives way
+    // to the agent call to action, with what the agent starts from.
+    expect(screen.getByTestId("setup-create-button")).toBeDisabled();
+    expect(screen.queryByTestId("template-setup-question")).toBeNull();
+    expect(
+      screen.getByTestId("template-setup-agent-command"),
+    ).toHaveTextContent(findAutomationCommand(entry)!);
+    expect(screen.getByTestId("template-setup-agent-skill")).toHaveTextContent(
+      "ticket-to-code-change",
+    );
+
+    // Act
+    await user.click(screen.getByTestId("template-setup-agent-start"));
+
+    // Assert — the conversation starts with no payload and setup lands there.
+    expect(mocks.runAction).toHaveBeenCalledWith(
+      entry,
+      expect.anything(),
+      null,
+      null,
+      null,
+    );
+    await waitFor(() =>
+      expect(mocks.navigate).toHaveBeenCalledWith("/conversations/conv-1", {
+        replace: true,
+      }),
+    );
+  });
+
+  it("holds the agent back until a required integration connects", () => {
+    // Arrange
+    mocks.prerequisites.mockReturnValue(
+      prerequisitesFor([
+        {
+          id: "github",
+          requirement: { message: "Opens the pull request." },
+          entry: GITHUB_CATALOG_ENTRY,
+          isConnected: false,
+          hasNativeOption: false,
+        },
+      ]),
+    );
+
+    // Act
+    renderPage(SETUP_REGISTRY.findById("linear-issue-to-github-pr")!);
+
+    // Assert
+    expect(screen.getByTestId("template-setup-agent-start")).toBeDisabled();
   });
 
   it("offers nothing to do on an unsupported deployment without a fallback", () => {

@@ -4,7 +4,6 @@ import {
 } from "@openhands/extensions/automations";
 import { getFeaturedAutomationIds } from "#/manifests/automation-interface";
 import { splitBySuggestion } from "#/utils/automation-catalog";
-import { SETUP_REGISTRY } from "#/manifests/manifest-sources";
 import type { Automation } from "#/types/automation";
 
 export function getAutomationsByPopularity(
@@ -58,11 +57,14 @@ function isProvenAutomation(entry: RecommendedAutomation): boolean {
   return getFeaturedAutomationIds().includes(entry.id);
 }
 
-/** Catalog cards that launch a conversation instead of a host setup form. */
+/**
+ * Catalog cards set up only through a conversation: they publish no setup
+ * form, so their setup page hands the skill's command to an agent.
+ */
 export function isConversationLaunchAutomation(
   entry: RecommendedAutomation,
 ): boolean {
-  return SETUP_REGISTRY.findById(entry.id) == null;
+  return entry.setup === undefined;
 }
 
 export interface RecommendedRailGroups {

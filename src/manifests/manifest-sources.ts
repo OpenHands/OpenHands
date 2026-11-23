@@ -2,9 +2,9 @@
  * The one place that decides which manifests this host is offered.
  *
  * Setup manifests are published by `@openhands/extensions` as an optional
- * `setup` block on a catalog entry, so the catalog is the whole source. Entries
- * without one are skipped, which means the pinned package deciding to ship them
- * is the only step left — there is no wiring to add here.
+ * `setup` block on a catalog entry, so the catalog is the whole source. An
+ * entry without one is set up in an agent conversation, so it is given the
+ * assisted block that implies and every template opens the same setup page.
  *
  * The catalog is passed as `unknown[]` on purpose: admission is a trust
  * boundary, so the host validates the published data rather than trusting the
@@ -13,10 +13,11 @@
 
 import * as automationsModule from "@openhands/extensions/automations";
 import { AUTOMATION_CATALOG } from "@openhands/extensions/automations";
+import { withConversationSetup } from "./conversation-setup";
 import { createSetupRegistry, type SetupRegistry } from "./manifest-registry";
 
 export const SETUP_REGISTRY: SetupRegistry = createSetupRegistry(
-  AUTOMATION_CATALOG as readonly unknown[],
+  (AUTOMATION_CATALOG as readonly unknown[]).map(withConversationSetup),
 );
 
 /**

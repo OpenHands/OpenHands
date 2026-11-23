@@ -10,6 +10,7 @@ import {
 } from "#/utils/mcp-marketplace-utils";
 import { flattenMcpConfig } from "#/utils/mcp-installed-servers";
 import { parseMcpConfig } from "#/utils/mcp-config";
+import type { MCPServerConfig } from "#/types/mcp-server";
 import type {
   SetupEntry,
   SetupIntegrationRequirement,
@@ -24,7 +25,18 @@ export interface MissingSetupIntegration {
   entry: MarketplaceEntry | null;
 }
 
+export interface SetupIntegrationStatus extends MissingSetupIntegration {
+  /** Connected natively, or through an installed and enabled MCP server. */
+  isConnected: boolean;
+  /** The active cloud instance offers this integration natively. */
+  hasNativeOption: boolean;
+}
+
 export interface SetupPrerequisitesResult {
+  /** Every integration the manifest names, in manifest order. */
+  integrations: SetupIntegrationStatus[];
+  /** The enabled MCP servers, for an install started from setup. */
+  installedServers: MCPServerConfig[];
   /** Unconnected integrations the manifest declares as required. */
   blockingIntegrations: MissingSetupIntegration[];
   /** Unconnected integrations the manifest is willing to proceed without. */
@@ -48,27 +60,37 @@ export function useSetupPrerequisites(
   const { getNativeIntegration, isLoading: isNativeIntegrationsLoading } =
     useNativeGitIntegrations();
 
+  // Cloud settings carry the config at the top level; a disabled server is
+  // withheld from the agent, so it does not satisfy a requirement.
   const installedServers = useMemo(
     () =>
-      flattenMcpConfig(parseMcpConfig(settings?.agent_settings?.mcp_config)),
-    [settings?.agent_settings?.mcp_config],
+      flattenMcpConfig(
+        settings?.mcp_config ??
+          parseMcpConfig(settings?.agent_settings?.mcp_config),
+      ).filter((server) => server.enabled !== false),
+    [settings?.agent_settings?.mcp_config, settings?.mcp_config],
   );
 
-  const missingIntegrations = useMemo<MissingSetupIntegration[]>(() => {
+  const statuses = useMemo<SetupIntegrationStatus[]>(() => {
     const catalog = getMcpMarketplaceCatalog(MCP_MARKETPLACE);
-    return Object.entries(integrations)
-      .map(([id, requirement]) => ({
+    return Object.entries(integrations).map(([id, requirement]) => {
+      const catalogEntry = getMarketplaceEntryById(id, catalog) ?? null;
+      const native = getNativeIntegration(id);
+      return {
         id,
         requirement,
-        entry: getMarketplaceEntryById(id, catalog) ?? null,
-      }))
-      .filter(
-        ({ id, entry: catalogEntry }) =>
-          !getNativeIntegration(id)?.isConnected &&
-          (!catalogEntry ||
-            !findInstalledEntryMatch(catalogEntry, installedServers)),
-      );
+        entry: catalogEntry,
+        hasNativeOption: native !== null,
+        isConnected:
+          native?.isConnected === true ||
+          (!!catalogEntry &&
+            !!findInstalledEntryMatch(catalogEntry, installedServers)),
+      };
+    });
   }, [getNativeIntegration, integrations, installedServers]);
+  const missingIntegrations = statuses.filter(
+    ({ isConnected }) => !isConnected,
+  );
 
   const blockingIntegrations = missingIntegrations.filter(
     ({ requirement }) => requirement.required !== false,
@@ -78,6 +100,8 @@ export function useSetupPrerequisites(
   );
 
   return {
+    integrations: statuses,
+    installedServers,
     blockingIntegrations,
     warningIntegrations,
     isBlocked: blockingIntegrations.length > 0,

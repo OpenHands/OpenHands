@@ -35,6 +35,7 @@ import {
 import CalendarIcon from "#/icons/calendar.svg?react";
 import CogIcon from "#/icons/cog.svg?react";
 import TerminalIcon from "#/icons/terminal.svg?react";
+import { TemplateConnectionsById } from "#/components/features/manifest/template-connections";
 import { SectionCard } from "#/components/features/automations/detail/section-card";
 import { SectionConnector } from "#/components/features/automations/detail/section-connector";
 import AutomationService, {
@@ -2297,6 +2298,8 @@ export function AutomationSetupPanel({
                   {t(I18nKey.AUTOMATION_SETUP$DRAFT_MISSING)}
                 </p>
               ) : null}
+
+              <TemplateConnectionsById templateId={initialDraft.templateId} />
 
               <div className="flex flex-col">
                 <SectionCard
