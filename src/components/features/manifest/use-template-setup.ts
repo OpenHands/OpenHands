@@ -1,16 +1,8 @@
-import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
-import { AutomationAgentProfileSelector } from "#/components/features/automations/agent-profile-selector";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
-import { ModalBackdrop } from "#/components/shared/modals/modal-backdrop";
-import { ModalCloseButton } from "#/components/shared/modals/modal-close-button";
-import { BrandButton } from "#/components/features/settings/brand-button";
-import { SettingsDropdownInput } from "#/components/features/settings/settings-dropdown-input";
-import { LoadingSpinner } from "#/components/shared/loading-spinner";
+import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
 import { I18nKey } from "#/i18n/declaration";
-import { cn } from "#/utils/utils";
-import { modalTitleLgClassName } from "#/utils/modal-classes";
 import { getApiErrorBody } from "#/utils/api-error-message";
 import { useTracking } from "#/hooks/use-tracking";
 import { notifySuperAdminSetupStep } from "#/components/features/setup-guide/super-admin-setup-step-event";
@@ -20,11 +12,7 @@ import { useNativeGitIntegrations } from "#/hooks/query/use-native-git-integrati
 import { useLlmProfiles } from "#/hooks/query/use-llm-profiles";
 import { useSetupPreflight } from "#/hooks/use-manifest-preflight";
 import { useSetupAction } from "#/manifests/manifest-actions";
-import { MermaidDiagram } from "#/components/features/markdown/mermaid-diagram";
-import {
-  getEntryDiagram,
-  findAutomationCommand,
-} from "#/utils/automation-catalog";
+import { findAutomationCommand } from "#/utils/automation-catalog";
 import {
   supportedActionKinds,
   supportedTriggerKinds,
@@ -38,7 +26,6 @@ import {
 import {
   actionKinds,
   collectFields,
-  getFieldOptions,
   getInitialFormValues,
   initialActionKind,
   initialTriggerKind,
@@ -59,16 +46,12 @@ import type { GitRepository } from "#/types/git";
 import type { Provider } from "#/types/settings";
 import type {
   SetupEntry,
+  SetupFormFields,
   SetupFormValue,
   SetupFormValues,
   SetupMode,
   SetupRequestBody,
 } from "#/manifests/types";
-import { SetupFormField } from "./manifest-form-field";
-import { SetupPrerequisitesStep } from "./manifest-prerequisites-step";
-import { SetupReviewStep } from "./manifest-review-step";
-
-type SetupStep = "prerequisites" | "form" | "review";
 
 /** How long a field rests after a blur before the draft is sent for checking. */
 const PREFLIGHT_DEBOUNCE_MS = 400;
@@ -105,22 +88,52 @@ function getDestination(response: Record<string, unknown>): string | null {
   return null;
 }
 
-export interface SetupDialogProps {
-  entry: SetupEntry;
-  onClose: () => void;
+type Translate = (key: I18nKey, options?: Record<string, unknown>) => string;
+
+function formatFieldError(error: SetupFieldError, t: Translate): string {
+  switch (error.code) {
+    case "required":
+      return t(I18nKey.SETUP$VALIDATION_REQUIRED);
+    case "minLength":
+      return t(I18nKey.SETUP$VALIDATION_MIN_LENGTH, { length: error.length });
+    case "maxLength":
+      return t(I18nKey.SETUP$VALIDATION_MAX_LENGTH, { length: error.length });
+    case "min":
+      return `Must be at least ${error.value}.`;
+    case "max":
+      return `Must be at most ${error.value}.`;
+    case "invalidOption":
+      return t(I18nKey.SETUP$VALIDATION_INVALID_OPTION);
+    case "unsafeExpressionLiteral":
+      return t(I18nKey.SETUP$VALIDATION_UNSAFE_VALUE);
+    default: {
+      // A code added to `SetupFieldError` without a message here is a compile
+      // error rather than a field that silently reads "this field is required".
+      const exhaustive: never = error;
+      return exhaustive;
+    }
+  }
+}
+
+export interface UseTemplateSetupOptions {
+  /** Called when a finished setup has nowhere to navigate to. */
+  onDone: () => void;
 }
 
 /**
- * The setup host: capabilities check, prerequisites, form, review, and the
- * action the manifest's mode selects, rendered as a dialog.
+ * Everything a template's setup does, apart from how it looks: capability
+ * discovery, prerequisites, the trigger and action variants, the answers, the
+ * local check, the debounced preflight, and creating what the entry's mode
+ * selects. The template setup page renders it.
  *
  * The host runs the stages and owns everything the same for every entry; the
- * manifest supplies only what varies. Any string the user reads here is either
- * manifest-authored or host chrome.
+ * manifest supplies only what varies.
  */
-export function SetupDialog({ entry, onClose }: SetupDialogProps) {
+export function useTemplateSetup(
+  entry: SetupEntry,
+  { onDone }: UseTemplateSetupOptions,
+) {
   const { t } = useTranslation("openhands");
-  const diagram = getEntryDiagram(entry);
   const navigate = useNavigate();
 
   const capabilities = useSetupCapabilities(entry);
@@ -136,7 +149,6 @@ export function SetupDialog({ entry, onClose }: SetupDialogProps) {
     trackAutomationSetupFailed,
   } = useTracking();
 
-  const [step, setStep] = useState<SetupStep>("prerequisites");
   const allTriggerOptions = useMemo(() => triggerKinds(entry.setup), [entry]);
   const triggerOptions = useMemo(() => {
     if (allTriggerOptions.length === 0) return [];
@@ -203,13 +215,12 @@ export function SetupDialog({ entry, onClose }: SetupDialogProps) {
   );
   const effectiveValuesRef = useRef(effectiveValues);
   effectiveValuesRef.current = effectiveValues;
-  const reviewedValuesRef = useRef<SetupFormValues | null>(null);
   useEffect(() => {
     if (blurTimerRef.current) window.clearTimeout(blurTimerRef.current);
-    if (reviewedValuesRef.current) setStep("form");
   }, [canSelectAgentProfile]);
+
   const hidesConnectedProviderSecrets = deploymentMode === "self_hosted";
-  const visibleFields = Object.fromEntries(
+  const visibleFields: SetupFormFields = Object.fromEntries(
     Object.entries(fields).filter(([name, field]) => {
       if (effectiveValues.agent_profile_id && field.type === "llm-profile")
         return false;
@@ -292,7 +303,7 @@ export function SetupDialog({ entry, onClose }: SetupDialogProps) {
     emittedOpenRef.current = true;
     trackAutomationSetupOpened({
       automationId: entry.id,
-      entryPoint: "setup_dialog",
+      entryPoint: "setup_page",
     });
   }, [entry.id, trackAutomationSetupOpened]);
 
@@ -360,13 +371,6 @@ export function SetupDialog({ entry, onClose }: SetupDialogProps) {
     unmet,
     trackAutomationSetupBlocked,
   ]);
-  const showPrerequisites =
-    prerequisites.blockingIntegrations.length > 0 ||
-    prerequisites.warningIntegrations.length > 0;
-  // Prerequisites resolve asynchronously; deriving the step keeps an entry with
-  // nothing to check from flashing an empty first screen.
-  const currentStep: SetupStep =
-    step === "prerequisites" && !showPrerequisites ? "form" : step;
 
   const setTriggerValue = (kind: string) => {
     setSelectedTrigger(kind);
@@ -428,6 +432,9 @@ export function SetupDialog({ entry, onClose }: SetupDialogProps) {
     });
   };
 
+  const setRepository = (name: string, repository: GitRepository | null) =>
+    setRepositories((current) => ({ ...current, [name]: repository }));
+
   const handleFieldBlur = () => {
     if (blurTimerRef.current) window.clearTimeout(blurTimerRef.current);
     blurTimerRef.current = window.setTimeout(() => {
@@ -442,79 +449,16 @@ export function SetupDialog({ entry, onClose }: SetupDialogProps) {
     }, PREFLIGHT_DEBOUNCE_MS);
   };
 
-  const handleContinue = async () => {
-    if (currentStep === "prerequisites") {
-      setStep("form");
-      return;
-    }
-
-    const failures = validateFormValues(
-      entry.setup,
-      effectiveValues,
-      overrides,
-      selectedTrigger,
-      selectedAction,
-    );
-    if (Object.keys(failures).length > 0) {
-      setLocalErrors(failures);
-      Object.entries(failures).forEach(([field, error]) => {
-        trackAutomationSetupBlocked({
-          automationId: entry.id,
-          stage: "form",
-          reason: "local_validation",
-          field,
-          errorCode: error.code,
-        });
-      });
-      return;
-    }
-    setLocalErrors({});
-
-    const result = await runPreflight(
-      effectiveValues,
-      selectedTrigger,
-      selectedAction,
-      cloneProviders,
-    );
-    // A policy response can change the execution inputs while preflight runs.
-    if (effectiveValuesRef.current !== effectiveValues) return;
-    if (result && hasAnyError(result)) {
-      setServiceErrors(result);
-      Object.entries(result.fieldErrors).forEach(([field]) => {
-        trackAutomationSetupBlocked({
-          automationId: entry.id,
-          stage: "preflight",
-          reason: "service_validation",
-          field,
-          errorCode: "service_error",
-        });
-      });
-      result.formErrors.forEach(() => {
-        trackAutomationSetupBlocked({
-          automationId: entry.id,
-          stage: "preflight",
-          reason: "service_validation",
-          errorCode: "service_error",
-        });
-      });
-      return;
-    }
-
-    setServiceErrors(NO_SERVICE_ERRORS);
-    trackAutomationSetupValidated({ automationId: entry.id });
-    reviewedValuesRef.current = effectiveValues;
-    setStep("review");
-  };
-
   const submitAction = async (
     actionPayload: SetupRequestBody | null,
     setupMode: SetupMode,
+    submittedValues: SetupFormValues,
   ) => {
     setIsSubmitting(true);
     try {
       const { response } = await runAction(
         entry,
-        effectiveValues,
+        submittedValues,
         actionPayload,
         selectedTrigger,
         selectedAction,
@@ -527,7 +471,7 @@ export function SetupDialog({ entry, onClose }: SetupDialogProps) {
       if (setupMode === "direct") notifySuperAdminSetupStep("first-automation");
       const destination = getDestination(response);
       if (destination) navigate(destination, { replace: true });
-      else onClose();
+      else onDone();
     } catch (error) {
       trackAutomationSetupFailed({
         automationId: entry.id,
@@ -562,24 +506,86 @@ export function SetupDialog({ entry, onClose }: SetupDialogProps) {
               formErrors: [t(I18nKey.SETUP$SUBMIT_FAILED)],
             },
       );
-      setStep("form");
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const handleConfirm = () => {
-    if (reviewedValuesRef.current !== effectiveValues) {
-      setStep("form");
+  /**
+   * Check the answers locally, then with the service, then create. There is no
+   * separate review screen: the page already shows every answer, and a
+   * rejection lands on the field it is about.
+   */
+  const create = async () => {
+    const submittedValues = effectiveValues;
+    const submittedPayload = payload;
+    const failures = validateFormValues(
+      entry.setup,
+      submittedValues,
+      overrides,
+      selectedTrigger,
+      selectedAction,
+    );
+    if (Object.keys(failures).length > 0) {
+      setLocalErrors(failures);
+      Object.entries(failures).forEach(([field, error]) => {
+        trackAutomationSetupBlocked({
+          automationId: entry.id,
+          stage: "form",
+          reason: "local_validation",
+          field,
+          errorCode: error.code,
+        });
+      });
       return;
     }
-    void submitAction(payload, entry.setup.mode);
+    setLocalErrors({});
+
+    setIsSubmitting(true);
+    const result = await runPreflight(
+      submittedValues,
+      selectedTrigger,
+      selectedAction,
+      cloneProviders,
+    );
+    // A policy response can change the execution inputs while preflight runs.
+    if (effectiveValuesRef.current !== submittedValues) {
+      setIsSubmitting(false);
+      return;
+    }
+    if (result && hasAnyError(result)) {
+      setIsSubmitting(false);
+      setServiceErrors(result);
+      Object.entries(result.fieldErrors).forEach(([field]) => {
+        trackAutomationSetupBlocked({
+          automationId: entry.id,
+          stage: "preflight",
+          reason: "service_validation",
+          field,
+          errorCode: "service_error",
+        });
+      });
+      result.formErrors.forEach(() => {
+        trackAutomationSetupBlocked({
+          automationId: entry.id,
+          stage: "preflight",
+          reason: "service_validation",
+          errorCode: "service_error",
+        });
+      });
+      return;
+    }
+
+    setServiceErrors(NO_SERVICE_ERRORS);
+    trackAutomationSetupValidated({ automationId: entry.id });
+    await submitAction(submittedPayload, entry.setup.mode, submittedValues);
   };
 
   // A direct entry whose deployment cannot run the direct path degrades to the
   // assisted outcome: the skill command and the entry's fallback message seed
   // a conversation that finishes setup instead.
-  const handleFallbackConversation = () => submitAction(null, "assisted");
+  const fallBackToConversation = () =>
+    submitAction(null, "assisted", effectiveValues);
   const canFallBackToConversation =
     entry.setup.mode === "direct" &&
     (findAutomationCommand(entry) !== null ||
@@ -592,279 +598,36 @@ export function SetupDialog({ entry, onClose }: SetupDialogProps) {
 
   const isLoadingLlmProfileOptions = hasLlmProfileField && isLoadingProfiles;
 
-  const title = (() => {
-    if (isUnsupported) return t(I18nKey.SETUP$UNAVAILABLE_TITLE);
-    if (currentStep === "prerequisites")
-      return t(I18nKey.SETUP$PREREQUISITES_TITLE);
-    if (currentStep === "review") return t(I18nKey.SETUP$REVIEW_TITLE);
-    return entry.name;
-  })();
-
-  return (
-    <ModalBackdrop onClose={onClose} aria-label={entry.name}>
-      <div
-        data-testid="setup-dialog"
-        className="relative flex setup-dialog-height setup-dialog-width max-w-lg flex-col rounded-xl border border-border bg-base-secondary"
-      >
-        <ModalCloseButton
-          onClose={onClose}
-          testId="setup-dialog-close"
-          disabled={isSubmitting}
-        />
-        <header className="flex-shrink-0 px-6 pb-4 pt-6">
-          <h2 className={cn("pr-6", modalTitleLgClassName)}>{title}</h2>
-        </header>
-
-        <div className="min-h-0 flex-1 overflow-y-auto px-6">
-          {isLoading && (
-            <div className="flex justify-center py-6">
-              <LoadingSpinner size="small" />
-            </div>
-          )}
-
-          {!isLoading && isUnsupported && (
-            <div className="flex flex-col gap-2">
-              <p className="text-sm text-muted">
-                {t(I18nKey.SETUP$UNSUPPORTED_MESSAGE)}
-              </p>
-              {/* The unmet requirements are the names both sides of the
-                  contract already use, so they are printed rather than
-                  translated. Without them the block is undiagnosable: the
-                  deployment answered, and the host would be discarding the
-                  one thing it learned. */}
-              {unmet.length > 0 && (
-                <p
-                  data-testid="setup-unmet-requirements"
-                  className="text-sm text-muted"
-                >
-                  {unmet.join(", ")}
-                </p>
-              )}
-            </div>
-          )}
-
-          {!isLoading && !isUnsupported && currentStep === "prerequisites" && (
-            <SetupPrerequisitesStep prerequisites={prerequisites} />
-          )}
-
-          {!isLoading && !isUnsupported && currentStep === "form" && (
-            <div className="flex flex-col gap-5">
-              <p className="text-sm text-muted">{entry.description}</p>
-              {diagram && (
-                // The dialog scrolls, so the diagram keeps its full height
-                // instead of shrinking its labels to fit the default cap.
-                <MermaidDiagram
-                  source={diagram}
-                  fallback={null}
-                  className="[&_svg]:max-h-none"
-                />
-              )}
-              {entry.setup.form.note && (
-                <p className="text-sm text-muted">{entry.setup.form.note}</p>
-              )}
-              {allActionOptions.length > 1 && actionOptions.length > 1 && (
-                <div className="flex w-full flex-col gap-2.5">
-                  <SettingsDropdownInput
-                    testId="setup-action-kind"
-                    name="actionKind"
-                    label={t(I18nKey.SETUP$ACTION_LABEL)}
-                    items={actionOptions.map((kind) => {
-                      const action = entry.setup.actions?.[kind];
-                      return {
-                        key: kind,
-                        label: action?.label ?? kind,
-                      };
-                    })}
-                    selectedKey={selectedAction ?? undefined}
-                    isDisabled={isSubmitting}
-                    required
-                    onSelectionChange={(key) => {
-                      if (key !== null) setActionValue(String(key));
-                    }}
-                  />
-                  {selectedAction &&
-                    entry.setup.actions?.[
-                      selectedAction as keyof typeof entry.setup.actions
-                    ] && (
-                      <p className="text-xs text-muted">
-                        {
-                          entry.setup.actions[
-                            selectedAction as keyof typeof entry.setup.actions
-                          ]?.help
-                        }
-                      </p>
-                    )}
-                </div>
-              )}
-              {triggerOptions.length > 1 && (
-                <div className="flex w-full flex-col gap-2.5">
-                  <SettingsDropdownInput
-                    testId="setup-trigger-kind"
-                    name="triggerKind"
-                    label={t(I18nKey.SETUP$TRIGGER_LABEL)}
-                    items={triggerOptions.map((kind) => ({
-                      key: kind,
-                      label: kind === "cron" ? "Scheduled" : "Event",
-                    }))}
-                    selectedKey={selectedTrigger ?? undefined}
-                    isDisabled={isSubmitting}
-                    required
-                    onSelectionChange={(key) => {
-                      if (key !== null) setTriggerValue(String(key));
-                    }}
-                  />
-                  <p className="text-xs text-muted">
-                    {t(I18nKey.SETUP$TRIGGER_HELP)}
-                  </p>
-                </div>
-              )}
-              {canSelectAgentProfile && (
-                <AutomationAgentProfileSelector
-                  // The form stores "no profile" as "", but the selector only
-                  // reads null/undefined as Default; "" would render it blank.
-                  value={
-                    typeof values.agent_profile_id === "string" &&
-                    values.agent_profile_id !== ""
-                      ? values.agent_profile_id
-                      : null
-                  }
-                  onChange={(value) =>
-                    setFieldValue("agent_profile_id", value ?? "")
-                  }
-                />
-              )}
-              {Object.entries(visibleFields).map(([name, field]) => (
-                <SetupFormField
-                  key={name}
-                  name={name}
-                  field={field}
-                  value={values[name] ?? ""}
-                  error={resolveFieldError(name)}
-                  options={getFieldOptions(name, field, overrides)}
-                  repository={repositories[name] ?? null}
-                  disabled={isSubmitting}
-                  isOptionsLoading={
-                    field.type === "llm-profile" && isLoadingLlmProfileOptions
-                  }
-                  onChange={(value) => setFieldValue(name, value)}
-                  onRepositoryChange={(repository) =>
-                    setRepositories((current) => ({
-                      ...current,
-                      [name]: repository,
-                    }))
-                  }
-                  onBlur={handleFieldBlur}
-                />
-              ))}
-            </div>
-          )}
-
-          {!isLoading && !isUnsupported && currentStep === "review" && (
-            <SetupReviewStep
-              setup={entry.setup}
-              fields={visibleFields}
-              values={values}
-              selectedAction={selectedAction}
-            />
-          )}
-
-          {serviceErrors.formErrors.map((message) => (
-            <p
-              key={message}
-              role="alert"
-              data-testid="setup-form-error"
-              className="pt-4 text-sm text-feedback-error"
-            >
-              {message}
-            </p>
-          ))}
-        </div>
-
-        <footer className="flex flex-shrink-0 justify-end gap-2 px-6 pb-6 pt-4">
-          {currentStep === "review" && (
-            <BrandButton
-              testId="setup-back-button"
-              type="button"
-              variant="secondary"
-              isDisabled={isSubmitting}
-              onClick={() => setStep("form")}
-            >
-              {t(I18nKey.BUTTON$BACK)}
-            </BrandButton>
-          )}
-
-          {isUnsupported ? (
-            <>
-              <BrandButton
-                type="button"
-                variant="secondary"
-                isDisabled={isSubmitting}
-                onClick={onClose}
-              >
-                {t(I18nKey.BUTTON$CLOSE)}
-              </BrandButton>
-              {canFallBackToConversation && (
-                <BrandButton
-                  testId="setup-fallback-conversation"
-                  type="button"
-                  variant="primary"
-                  isDisabled={isSubmitting}
-                  onClick={handleFallbackConversation}
-                >
-                  {t(I18nKey.SETUP$FALLBACK_CONVERSATION)}
-                </BrandButton>
-              )}
-            </>
-          ) : (
-            <BrandButton
-              testId="setup-continue-button"
-              type="button"
-              variant="primary"
-              isDisabled={
-                isLoading ||
-                isLoadingLlmProfileOptions ||
-                isSubmitting ||
-                (currentStep === "prerequisites" && prerequisites.isBlocked)
-              }
-              onClick={
-                currentStep === "review" ? handleConfirm : handleContinue
-              }
-            >
-              {currentStep === "review"
-                ? t(I18nKey.SETUP$CONFIRM)
-                : t(I18nKey.BUTTON$CONTINUE)}
-            </BrandButton>
-          )}
-        </footer>
-      </div>
-    </ModalBackdrop>
-  );
+  return {
+    isLoading,
+    isUnsupported,
+    unmet,
+    prerequisites,
+    triggerOptions,
+    selectedTrigger,
+    setTrigger: setTriggerValue,
+    allActionOptions,
+    actionOptions,
+    selectedAction,
+    setAction: setActionValue,
+    canSelectAgentProfile,
+    values,
+    effectiveValues,
+    payload,
+    visibleFields,
+    overrides,
+    repositories,
+    setRepository,
+    setFieldValue,
+    handleFieldBlur,
+    resolveFieldError,
+    formErrors: serviceErrors.formErrors,
+    isSubmitting,
+    isLoadingLlmProfileOptions,
+    create,
+    canFallBackToConversation,
+    fallBackToConversation,
+  };
 }
 
-function formatFieldError(
-  error: SetupFieldError,
-  t: (key: I18nKey, options?: Record<string, unknown>) => string,
-): string {
-  switch (error.code) {
-    case "required":
-      return t(I18nKey.SETUP$VALIDATION_REQUIRED);
-    case "minLength":
-      return t(I18nKey.SETUP$VALIDATION_MIN_LENGTH, { length: error.length });
-    case "maxLength":
-      return t(I18nKey.SETUP$VALIDATION_MAX_LENGTH, { length: error.length });
-    case "min":
-      return `Must be at least ${error.value}.`;
-    case "max":
-      return `Must be at most ${error.value}.`;
-    case "invalidOption":
-      return t(I18nKey.SETUP$VALIDATION_INVALID_OPTION);
-    case "unsafeExpressionLiteral":
-      return t(I18nKey.SETUP$VALIDATION_UNSAFE_VALUE);
-    default: {
-      // A code added to `SetupFieldError` without a message here is a compile
-      // error rather than a field that silently reads "this field is required".
-      const exhaustive: never = error;
-      return exhaustive;
-    }
-  }
-}
+export type TemplateSetupState = ReturnType<typeof useTemplateSetup>;

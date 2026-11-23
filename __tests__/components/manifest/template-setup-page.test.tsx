@@ -4,7 +4,13 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AutomationService from "#/api/automation-service/automation-service.api";
-import { SetupDialog } from "#/components/features/manifest/manifest-setup-dialog";
+import { MemoryRouter } from "react-router";
+import { TemplateSetupPage } from "#/components/features/manifest/template-setup-page";
+import {
+  PENDING_AUTOMATION_SETUP_ID,
+  clearAutomationFormSession,
+  getAutomationFormSession,
+} from "#/api/automation-form-session";
 import type { useNativeGitIntegrations } from "#/hooks/query/use-native-git-integrations";
 import { SUPER_ADMIN_SETUP_STEP_EVENT } from "#/components/features/setup-guide/super-admin-setup-step-event";
 import { I18nKey } from "#/i18n/declaration";
@@ -16,7 +22,7 @@ import {
 } from "../../manifests/manifest-test-data";
 
 /**
- * The dialog is the part of setup that is not pure: it owns the step order, the
+ * The template setup page is the part of setup that is not pure: it owns the
  * local check that has to pass before the service is asked anything, what the
  * action is handed, and where a finished setup lands. Each stage it drives has
  * its own test, so those are stubbed here and only the wiring is exercised.
@@ -24,6 +30,7 @@ import {
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   runAction: vi.fn(),
+  startConversation: vi.fn(),
   prerequisites: vi.fn(),
   capabilities: vi.fn(),
   llmProfiles: vi.fn(),
@@ -95,6 +102,35 @@ vi.mock("#/manifests/automation-setup", async (importOriginal) => ({
 
 vi.mock("#/manifests/manifest-actions", () => ({
   useSetupAction: () => mocks.runAction,
+  useStartSetupConversation: () => mocks.startConversation,
+}));
+
+// The docked composer is the chat box the rest of the app uses; here it only
+// has to hand its text to the page.
+vi.mock("#/components/features/chat/interactive-chat-box", () => ({
+  InteractiveChatBox: ({
+    onSubmit,
+    placeholder,
+  }: {
+    onSubmit: (content: string) => void;
+    placeholder?: string;
+  }) => (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        const input = event.currentTarget.elements.namedItem(
+          "question",
+        ) as HTMLInputElement;
+        onSubmit(input.value);
+      }}
+    >
+      <input
+        name="question"
+        data-testid="template-setup-question"
+        placeholder={placeholder}
+      />
+    </form>
+  ),
 }));
 
 vi.mock("#/hooks/use-tracking", () => ({
@@ -153,18 +189,29 @@ const CUSTOM_AUTOMATION_ENTRY = AUTOMATION_CATALOG.find(
   (entry) => entry.id === "custom-automation",
 ) as SetupEntry;
 
-function renderDialog(entry: SetupEntry = ENTRY) {
+function renderPage(entry: SetupEntry = ENTRY) {
   const user = userEvent.setup();
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  const dialog = () => (
+  const page = () => (
     <QueryClientProvider client={client}>
-      <SetupDialog entry={entry} onClose={vi.fn()} />
+      <MemoryRouter>
+        <TemplateSetupPage
+          entry={entry}
+          backTo="/automations/templates"
+          onDone={vi.fn()}
+        />
+      </MemoryRouter>
     </QueryClientProvider>
   );
-  const view = render(dialog());
-  return { user, rerender: () => view.rerender(dialog()) };
+  const view = render(page());
+  return { user, rerender: () => view.rerender(page()) };
+}
+
+/** Create, with no separate review step in between. */
+async function create(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByTestId("setup-create-button"));
 }
 
 /** Answer the two required fields the entry ships without a default. */
@@ -178,6 +225,7 @@ async function fillForm(user: ReturnType<typeof userEvent.setup>) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  clearAutomationFormSession(PENDING_AUTOMATION_SETUP_ID);
   // clearAllMocks resets calls, not implementations, so the one case that
   // stubs a manifest without the bundle endpoints would leak into the rest.
   mocks.missingCreateEndpoints.mockReturnValue([]);
@@ -346,7 +394,21 @@ const LLM_PROFILE_ENTRY: SetupEntry = (() => {
   });
 })();
 
-describe("SetupDialog", () => {
+const PROMPT_PAYLOAD = {
+  name: "Widget monitor - OpenHands/agent-server-gui",
+  prompt: "Report on Widgets in OpenHands/agent-server-gui.",
+  repos: [{ url: "OpenHands/agent-server-gui", provider: "github" }],
+  trigger: { type: "cron", schedule: "*/15 * * * *" },
+};
+
+const ACTION_DISCOVERED = {
+  capabilities: ACTION_CAPABILITIES,
+  supported: true as const,
+  unmet: [],
+  isLoading: false,
+};
+
+describe("TemplateSetupPage", () => {
   it("does not count unresolved prerequisites as a blocked setup", () => {
     const blocked = {
       ...NOTHING_TO_CONNECT,
@@ -360,7 +422,7 @@ describe("SetupDialog", () => {
       isBlocked: true,
     };
     mocks.prerequisites.mockReturnValue({ ...blocked, isLoading: true });
-    const { rerender } = renderDialog();
+    const { rerender } = renderPage();
     expect(mocks.tracking.trackAutomationSetupBlocked).not.toHaveBeenCalled();
 
     mocks.prerequisites.mockReturnValue(NOTHING_TO_CONNECT);
@@ -378,6 +440,53 @@ describe("SetupDialog", () => {
       reason: "github",
       errorCode: "prerequisites_blocked",
     });
+  });
+
+  it("shows a missing required integration above the form and holds Create back", () => {
+    // Arrange
+    mocks.prerequisites.mockReturnValue({
+      ...NOTHING_TO_CONNECT,
+      blockingIntegrations: [
+        {
+          id: "github",
+          requirement: { message: "Used to read widgets." },
+          entry: null,
+        },
+      ],
+      isBlocked: true,
+    });
+
+    // Act
+    renderPage();
+
+    // Assert — the form is still there to read, but nothing can be created.
+    expect(screen.getByTestId("setup-prerequisite-github")).toHaveTextContent(
+      "Used to read widgets.",
+    );
+    expect(screen.getByTestId("setup-field-widgetName")).toBeInTheDocument();
+    expect(screen.getByTestId("setup-create-button")).toBeDisabled();
+  });
+
+  it("lists an optional integration without blocking setup", () => {
+    // Arrange — an advisory integration, which is shown but does not block.
+    mocks.prerequisites.mockReturnValue({
+      ...NOTHING_TO_CONNECT,
+      warningIntegrations: [
+        {
+          id: "github",
+          requirement: { message: "Used to read widgets.", required: false },
+          entry: null,
+        },
+      ],
+    });
+
+    // Act
+    renderPage();
+
+    // Assert
+    expect(screen.getByTestId("setup-prerequisites")).toBeInTheDocument();
+    expect(screen.queryByTestId("template-setup-blocked-hint")).toBeNull();
+    expect(screen.getByTestId("setup-create-button")).toBeEnabled();
   });
 
   it("does not count an initial action that discovery replaces as unsupported", () => {
@@ -410,15 +519,10 @@ describe("SetupDialog", () => {
       supported: "unknown",
       isLoading: true,
     });
-    const { rerender } = renderDialog(entry);
+    const { rerender } = renderPage(entry);
     expect(mocks.tracking.trackAutomationSetupBlocked).not.toHaveBeenCalled();
 
-    mocks.capabilities.mockReturnValue({
-      capabilities: ACTION_CAPABILITIES,
-      supported: true,
-      unmet: [],
-      isLoading: false,
-    });
+    mocks.capabilities.mockReturnValue(ACTION_DISCOVERED);
     rerender();
     expect(screen.getByTestId("setup-field-widgetName")).toBeInTheDocument();
     expect(mocks.tracking.trackAutomationSetupBlocked).not.toHaveBeenCalled();
@@ -426,7 +530,7 @@ describe("SetupDialog", () => {
 
   it("waits for capability discovery before counting an unsupported setup", () => {
     mocks.capabilities.mockReturnValue({ ...UNSUPPORTED, isLoading: true });
-    const { rerender } = renderDialog();
+    const { rerender } = renderPage();
     expect(mocks.tracking.trackAutomationSetupBlocked).not.toHaveBeenCalled();
 
     mocks.capabilities.mockReturnValue(UNSUPPORTED);
@@ -443,13 +547,8 @@ describe("SetupDialog", () => {
   });
 
   it("offers agent profiles only for actions that accept them", async () => {
-    mocks.capabilities.mockReturnValue({
-      capabilities: ACTION_CAPABILITIES,
-      supported: true,
-      unmet: [],
-      isLoading: false,
-    });
-    const { user } = renderDialog(CUSTOM_AUTOMATION_ENTRY);
+    mocks.capabilities.mockReturnValue(ACTION_DISCOVERED);
+    const { user } = renderPage(CUSTOM_AUTOMATION_ENTRY);
 
     await waitFor(() =>
       expect(screen.getByTestId("setup-action-kind")).toBeInTheDocument(),
@@ -480,13 +579,8 @@ describe("SetupDialog", () => {
   });
 
   it("shows Default after a pass through Prompt and back to Upload tarball", async () => {
-    mocks.capabilities.mockReturnValue({
-      capabilities: ACTION_CAPABILITIES,
-      supported: true,
-      unmet: [],
-      isLoading: false,
-    });
-    const { user } = renderDialog(CUSTOM_AUTOMATION_ENTRY);
+    mocks.capabilities.mockReturnValue(ACTION_DISCOVERED);
+    const { user } = renderPage(CUSTOM_AUTOMATION_ENTRY);
 
     await waitFor(() =>
       expect(screen.getByTestId("setup-action-kind")).toBeInTheDocument(),
@@ -511,64 +605,6 @@ describe("SetupDialog", () => {
     await waitFor(() =>
       expect(selector).toHaveValue(I18nKey.SETTINGS$PROFILE_DEFAULT),
     );
-    await user.click(selector);
-    expect(
-      await screen.findByRole("option", {
-        name: I18nKey.SETTINGS$PROFILE_DEFAULT,
-      }),
-    ).toHaveAttribute("aria-selected", "true");
-  });
-
-  it("keeps Default selected after choosing it from the list", async () => {
-    mocks.capabilities.mockReturnValue({
-      capabilities: ACTION_CAPABILITIES,
-      supported: true,
-      unmet: [],
-      isLoading: false,
-    });
-    const { user } = renderDialog(CUSTOM_AUTOMATION_ENTRY);
-
-    await waitFor(() =>
-      expect(screen.getByTestId("setup-action-kind")).toBeInTheDocument(),
-    );
-    await user.click(screen.getByTestId("setup-action-kind"));
-    await user.click(await screen.findByText("Upload tarball"));
-
-    // Choose a saved profile first, so the return to Default is a real
-    // selection change rather than the form's initial state.
-    const selector = await screen.findByTestId("automation-agent-profile");
-    await user.click(selector);
-    await user.click(await screen.findByText("Reviewer"));
-    await waitFor(() => expect(selector).toHaveValue("Reviewer"));
-
-    await user.click(selector);
-    await user.click(await screen.findByText(I18nKey.SETTINGS$PROFILE_DEFAULT));
-    await waitFor(() =>
-      expect(selector).toHaveValue(I18nKey.SETTINGS$PROFILE_DEFAULT),
-    );
-  });
-
-  it("asks about an unconnected integration before it asks anything else", async () => {
-    // Arrange — an advisory integration, which is shown but does not block.
-    mocks.prerequisites.mockReturnValue({
-      ...NOTHING_TO_CONNECT,
-      warningIntegrations: [
-        {
-          id: "github",
-          requirement: { message: "Used to read widgets.", required: false },
-          entry: null,
-        },
-      ],
-    });
-    const { user } = renderDialog();
-
-    // Act
-    expect(screen.getByTestId("setup-prerequisites")).toBeInTheDocument();
-    await user.click(screen.getByTestId("setup-continue-button"));
-
-    // Assert
-    expect(screen.getByTestId("setup-field-widgetName")).toBeInTheDocument();
-    expect(screen.queryByTestId("setup-prerequisites")).toBeNull();
   });
 
   it("hides trigger variants unsupported by the deployment", async () => {
@@ -579,7 +615,7 @@ describe("SetupDialog", () => {
       isLoading: false,
     });
     mocks.runAction.mockResolvedValue({ response: { id: "automation-1" } });
-    const { user } = renderDialog(EVENT_FIRST_MIXED_TRIGGER_ENTRY);
+    const { user } = renderPage(EVENT_FIRST_MIXED_TRIGGER_ENTRY);
 
     await waitFor(() =>
       expect(screen.getByTestId("setup-field-schedule")).toBeInTheDocument(),
@@ -588,25 +624,68 @@ describe("SetupDialog", () => {
     expect(screen.queryByTestId("setup-field-source")).toBeNull();
     await fillForm(user);
 
-    await user.click(screen.getByTestId("setup-continue-button"));
-    await waitFor(() =>
-      expect(screen.getByTestId("setup-review")).toBeInTheDocument(),
-    );
-    await user.click(screen.getByTestId("setup-continue-button"));
+    await create(user);
 
     await waitFor(() => expect(mocks.runAction).toHaveBeenCalled());
-    expect(mocks.runAction.mock.calls[0][2]).toEqual({
-      name: "Widget monitor - OpenHands/agent-server-gui",
-      prompt: "Report on Widgets in OpenHands/agent-server-gui.",
-      repos: [{ url: "OpenHands/agent-server-gui", provider: "github" }],
-      trigger: { type: "cron", schedule: "*/15 * * * *" },
-    });
+    expect(mocks.runAction.mock.calls[0][2]).toEqual(PROMPT_PAYLOAD);
     expect(mocks.runAction.mock.calls[0][3]).toBe("cron");
   });
 
-  it("draws the entry's diagram under its description", async () => {
+  it("offers each supported trigger variant as a card and sends the chosen one", async () => {
+    // Arrange
+    mocks.capabilities.mockReturnValue(ACTION_DISCOVERED);
+    mocks.runAction.mockResolvedValue({ response: { id: "automation-1" } });
+    const { user } = renderPage(EVENT_FIRST_MIXED_TRIGGER_ENTRY);
+    await screen.findByTestId("setup-field-source");
+
     // Act
-    renderDialog({ ...ENTRY, diagram: ENTRY_DIAGRAM });
+    await user.click(
+      screen.getByRole("radio", { name: /AUTOMATION_SETUP\$SCHEDULE/ }),
+    );
+    await fillForm(user);
+    await create(user);
+
+    // Assert
+    expect(screen.queryByTestId("setup-field-source")).toBeNull();
+    await waitFor(() => expect(mocks.runAction).toHaveBeenCalled());
+    expect(mocks.runAction.mock.calls[0][3]).toBe("cron");
+  });
+
+  it("edits a cron field with the editor's frequency tabs", async () => {
+    // Arrange
+    mocks.runAction.mockResolvedValue({ response: { id: "automation-1" } });
+    const { user } = renderPage();
+    // A cron the tabs cannot name opens on Custom, showing the expression.
+    expect(
+      screen.getByTestId("automation-setup-frequency-custom"),
+    ).toBeChecked();
+    expect(screen.getByTestId("automation-setup-custom-schedule")).toHaveValue(
+      "*/15 * * * *",
+    );
+    // An entry without a timezone field has no timezone to pick.
+    expect(screen.queryByTestId("automation-setup-timezone")).toBeNull();
+    // A template polls repeatedly, so a one-off run is not offered.
+    expect(screen.queryByTestId("automation-setup-frequency-once")).toBeNull();
+
+    // Act
+    await user.click(screen.getByTestId("automation-setup-frequency-weekdays"));
+    await fillForm(user);
+    await create(user);
+
+    // Assert
+    await waitFor(() => expect(mocks.runAction).toHaveBeenCalled());
+    expect(mocks.runAction.mock.calls[0][2]).toMatchObject({
+      trigger: { type: "cron", schedule: "0 9 * * 1-5" },
+    });
+  });
+
+  it("draws the entry's diagram when asked how it works", async () => {
+    // Arrange
+    const { user } = renderPage({ ...ENTRY, diagram: ENTRY_DIAGRAM });
+    expect(screen.queryByTestId("mermaid-diagram")).toBeNull();
+
+    // Act
+    await user.click(screen.getByTestId("template-setup-diagram-toggle"));
 
     // Assert
     expect(await screen.findByTestId("mermaid-diagram")).toContainElement(
@@ -614,22 +693,21 @@ describe("SetupDialog", () => {
     );
   });
 
-  it("draws no diagram for an entry without one", () => {
+  it("offers no diagram for an entry without one", () => {
     // Act
-    renderDialog();
+    renderPage();
 
     // Assert
-    expect(screen.getByTestId("setup-continue-button")).toBeInTheDocument();
-    expect(screen.queryByTestId("mermaid-diagram-pending")).toBeNull();
-    expect(screen.queryByTestId("mermaid-diagram")).toBeNull();
+    expect(screen.getByTestId("setup-create-button")).toBeInTheDocument();
+    expect(screen.queryByTestId("template-setup-diagram-toggle")).toBeNull();
   });
 
   it("holds an unanswered required field back from the service", async () => {
     // Arrange — nothing typed, so two required fields are still empty.
-    const { user } = renderDialog();
+    const { user } = renderPage();
 
     // Act
-    await user.click(screen.getByTestId("setup-continue-button"));
+    await create(user);
 
     // Assert — the local check reports the field's own code rather than
     // collapsing every failure into one message, and nothing was sent.
@@ -637,7 +715,7 @@ describe("SetupDialog", () => {
       screen.getByTestId("setup-field-widgetName-error"),
     ).toHaveTextContent("SETUP$VALIDATION_REQUIRED");
     expect(AutomationService.validateDraft).not.toHaveBeenCalled();
-    expect(screen.queryByTestId("setup-review")).toBeNull();
+    expect(mocks.runAction).not.toHaveBeenCalled();
     expect(mocks.tracking.trackAutomationSetupBlocked).toHaveBeenCalledWith({
       automationId: ENTRY.id,
       stage: "form",
@@ -650,15 +728,11 @@ describe("SetupDialog", () => {
   it("creates from the derived payload and opens what was created", async () => {
     // Arrange
     mocks.runAction.mockResolvedValue({ response: { id: "automation-1" } });
-    const { user } = renderDialog();
+    const { user } = renderPage();
     await fillForm(user);
 
     // Act
-    await user.click(screen.getByTestId("setup-continue-button"));
-    await waitFor(() =>
-      expect(screen.getByTestId("setup-review")).toBeInTheDocument(),
-    );
-    await user.click(screen.getByTestId("setup-continue-button"));
+    await create(user);
 
     // Assert — the action is handed the derived request body, not the raw
     // answers, and the new automation is where setup lands.
@@ -667,12 +741,10 @@ describe("SetupDialog", () => {
         replace: true,
       }),
     );
-    expect(mocks.runAction.mock.calls[0][2]).toEqual({
-      name: "Widget monitor - OpenHands/agent-server-gui",
-      prompt: "Report on Widgets in OpenHands/agent-server-gui.",
-      repos: [{ url: "OpenHands/agent-server-gui", provider: "github" }],
-      trigger: { type: "cron", schedule: "*/15 * * * *" },
-    });
+    expect(mocks.runAction.mock.calls[0][2]).toEqual(PROMPT_PAYLOAD);
+    expect(
+      mocks.tracking.trackAutomationSetupValidated,
+    ).toHaveBeenCalledExactlyOnceWith({ automationId: ENTRY.id });
   });
 
   it("leaves a repository the deployment's runs cannot clone out of repos", async () => {
@@ -685,75 +757,60 @@ describe("SetupDialog", () => {
       isLoading: false,
     });
     mocks.runAction.mockResolvedValue({ response: { id: "automation-1" } });
-    const { user } = renderDialog();
+    const { user } = renderPage();
     await fillForm(user);
 
     // Act
-    await user.click(screen.getByTestId("setup-continue-button"));
-    await waitFor(() =>
-      expect(screen.getByTestId("setup-review")).toBeInTheDocument(),
-    );
-    await user.click(screen.getByTestId("setup-continue-button"));
+    await create(user);
 
     // Assert — neither preflight nor creation is sent the repository.
     await waitFor(() => expect(mocks.runAction).toHaveBeenCalled());
     expect(
       vi.mocked(AutomationService.validateDraft).mock.calls[0][0].draft,
     ).not.toHaveProperty("repos");
-    expect(mocks.runAction.mock.calls[0][2]).toEqual({
-      name: "Widget monitor - OpenHands/agent-server-gui",
-      prompt: "Report on Widgets in OpenHands/agent-server-gui.",
-      trigger: { type: "cron", schedule: "*/15 * * * *" },
-    });
+    const { repos: _repos, ...withoutRepos } = PROMPT_PAYLOAD;
+    expect(mocks.runAction.mock.calls[0][2]).toEqual(withoutRepos);
   });
 
-  it("waits for LLM profiles before continuing", () => {
+  it("waits for LLM profiles before creating", () => {
     // Arrange — profile names come from the backend, not the manifest, so the
     // form should not validate while that closed set is still unknown.
     mocks.llmProfiles.mockReturnValue({ data: undefined, isLoading: true });
 
     // Act
-    renderDialog(LLM_PROFILE_ENTRY);
+    renderPage(LLM_PROFILE_ENTRY);
 
     // Assert
     expect(mocks.llmProfiles).toHaveBeenCalledWith({ enabled: true });
-    expect(screen.getByTestId("setup-continue-button")).toBeDisabled();
-    expect(screen.getByTestId("setup-field-model")).toHaveAttribute(
-      "role",
-      "combobox",
-    );
+    expect(screen.getByTestId("setup-create-button")).toBeDisabled();
     expect(screen.getByTestId("setup-field-model")).toBeDisabled();
   });
 
-  it("submits a selected backend LLM profile name", async () => {
+  it("submits a backend LLM profile picked under Template Options", async () => {
     // Arrange
     mocks.llmProfiles.mockReturnValue({
       data: { profiles: [{ name: "Fast" }, { name: "Smart" }] },
       isLoading: false,
     });
     mocks.runAction.mockResolvedValue({ response: { id: "automation-1" } });
-    const { user } = renderDialog(LLM_PROFILE_ENTRY);
+    const { user } = renderPage(LLM_PROFILE_ENTRY);
 
-    // Act
-    const modelInput = screen.getByTestId("setup-field-model");
-    expect(modelInput).toHaveAttribute("role", "combobox");
-    await user.click(modelInput);
+    // Act — an optional field sits in the Template Options card, which
+    // starts open.
+    expect(screen.getByTestId("template-setup-options-toggle")).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    await user.click(screen.getByTestId("setup-field-model"));
     await user.click(await screen.findByText("Smart"));
     await fillForm(user);
-    await user.click(screen.getByTestId("setup-continue-button"));
-    await waitFor(() =>
-      expect(screen.getByTestId("setup-review")).toBeInTheDocument(),
-    );
-    await user.click(screen.getByTestId("setup-continue-button"));
+    await create(user);
 
     // Assert
     await waitFor(() => expect(mocks.runAction).toHaveBeenCalled());
     expect(mocks.runAction.mock.calls[0][2]).toEqual({
-      name: "Widget monitor - OpenHands/agent-server-gui",
+      ...PROMPT_PAYLOAD,
       model: "Smart",
-      prompt: "Report on Widgets in OpenHands/agent-server-gui.",
-      repos: [{ url: "OpenHands/agent-server-gui", provider: "github" }],
-      trigger: { type: "cron", schedule: "*/15 * * * *" },
     });
   });
 
@@ -762,15 +819,11 @@ describe("SetupDialog", () => {
     const onSetupStep = vi.fn();
     window.addEventListener(SUPER_ADMIN_SETUP_STEP_EVENT, onSetupStep);
     mocks.runAction.mockResolvedValue({ response: { id: "automation-1" } });
-    const { user } = renderDialog();
+    const { user } = renderPage();
     await fillForm(user);
 
     // Act
-    await user.click(screen.getByTestId("setup-continue-button"));
-    await waitFor(() =>
-      expect(screen.getByTestId("setup-review")).toBeInTheDocument(),
-    );
-    await user.click(screen.getByTestId("setup-continue-button"));
+    await create(user);
 
     // Assert
     await waitFor(() => expect(onSetupStep).toHaveBeenCalledTimes(1));
@@ -780,34 +833,11 @@ describe("SetupDialog", () => {
     window.removeEventListener(SUPER_ADMIN_SETUP_STEP_EVENT, onSetupStep);
   });
 
-  it("does not report an automation that a conversation will create", async () => {
-    // Arrange
-    const onSetupStep = vi.fn();
-    window.addEventListener(SUPER_ADMIN_SETUP_STEP_EVENT, onSetupStep);
-    mocks.capabilities.mockReturnValue(UNSUPPORTED);
-    mocks.runAction.mockResolvedValue({
-      response: { conversation_id: "conv-1" },
-    });
-    const { user } = renderDialog(
-      createSetupEntry({
-        setup: createSetup({
-          message: "Set this up in a conversation instead.",
-        }),
-      }),
-    );
-
-    // Act
-    await user.click(screen.getByTestId("setup-fallback-conversation"));
-
-    // Assert
-    await waitFor(() => expect(mocks.navigate).toHaveBeenCalled());
-    expect(onSetupStep).not.toHaveBeenCalled();
-    window.removeEventListener(SUPER_ADMIN_SETUP_STEP_EVENT, onSetupStep);
-  });
-
   it("offers the conversation fallback when the deployment cannot run a direct entry", async () => {
     // Arrange — capabilities answered and came up short, and the entry ships
     // a fallback-conversation seed.
+    const onSetupStep = vi.fn();
+    window.addEventListener(SUPER_ADMIN_SETUP_STEP_EVENT, onSetupStep);
     mocks.capabilities.mockReturnValue(UNSUPPORTED);
     mocks.runAction.mockResolvedValue({
       response: { conversation_id: "conv-1" },
@@ -817,13 +847,15 @@ describe("SetupDialog", () => {
         message: "Set this up in a conversation instead.",
       }),
     });
-    const { user } = renderDialog(entry);
+    const { user } = renderPage(entry);
+    expect(screen.queryByTestId("setup-create-button")).toBeNull();
 
     // Act
     await user.click(screen.getByTestId("setup-fallback-conversation"));
 
     // Assert — the action runs with no payload, the assisted outcome, and
-    // setup lands in the conversation that will finish it.
+    // setup lands in the conversation that will finish it, which is not yet
+    // an automation for the setup guide to count.
     await waitFor(() =>
       expect(mocks.navigate).toHaveBeenCalledWith("/conversations/conv-1", {
         replace: true,
@@ -836,15 +868,20 @@ describe("SetupDialog", () => {
       "cron",
       null,
     );
+    expect(onSetupStep).not.toHaveBeenCalled();
+    window.removeEventListener(SUPER_ADMIN_SETUP_STEP_EVENT, onSetupStep);
   });
 
-  it("keeps the unsupported screen close-only when there is nothing to fall back to", () => {
+  it("offers nothing to do on an unsupported deployment without a fallback", () => {
     // Arrange — no skill command resolves for this entry and it declares no
     // fallback message, so a conversation would open empty-handed.
     mocks.capabilities.mockReturnValue(UNSUPPORTED);
-    renderDialog();
+    renderPage();
 
     // Assert
+    expect(
+      screen.getByTestId("template-setup-unsupported"),
+    ).toBeInTheDocument();
     expect(screen.queryByTestId("setup-fallback-conversation")).toBeNull();
     expect(mocks.tracking.trackAutomationSetupBlocked).toHaveBeenCalledWith({
       automationId: ENTRY.id,
@@ -854,35 +891,34 @@ describe("SetupDialog", () => {
     });
   });
 
-  it("carries a repository typed but not added through to the review step", async () => {
+  it("creates with a repository typed but not added", async () => {
     // Arrange — the list is built by adding entries, and the input still shows
-    // what was typed when the user reaches for Continue.
-    const { user } = renderDialog(MULTI_REPO_ENTRY);
+    // what was typed when the user reaches for Create.
+    mocks.runAction.mockResolvedValue({ response: { id: "automation-1" } });
+    const { user } = renderPage(MULTI_REPO_ENTRY);
     await user.type(screen.getByTestId("setup-field-widgetName"), "Widgets");
     await user.type(
       screen.getByTestId("setup-field-repository"),
       "OpenHands/automation",
     );
 
-    // Act — Continue, without pressing Add or Enter first.
-    await user.click(screen.getByTestId("setup-continue-button"));
+    // Act — Create, without pressing Add or Enter first.
+    await create(user);
 
-    // Assert — the answer the user could still see is the one being confirmed.
-    await waitFor(() =>
-      expect(screen.getByTestId("setup-review")).toBeInTheDocument(),
-    );
-    expect(screen.getByTestId("setup-review")).toHaveTextContent(
-      "OpenHands/automation",
-    );
+    // Assert — the answer the user could still see is the one created.
+    await waitFor(() => expect(mocks.runAction).toHaveBeenCalled());
+    expect(mocks.runAction.mock.calls[0][1]).toMatchObject({
+      repository: ["OpenHands/automation"],
+    });
   });
 
-  it("refuses an entry the published interface declares no way to create", async () => {
+  it("refuses an entry the published interface declares no way to create", () => {
     // Arrange — a bundle entry against an interface manifest published before
     // bundles: neither endpoint it needs exists, and no answer supplies them.
     mocks.missingCreateEndpoints.mockReturnValue(["createBundle", "uploads"]);
-    renderDialog(BUNDLE_ENTRY);
+    renderPage(BUNDLE_ENTRY);
 
-    // Assert — said before the form, rather than as a Continue button that
+    // Assert — said before the form, rather than as a Create button that
     // silently does nothing once the form is filled in.
     expect(screen.getByTestId("setup-unmet-requirements")).toHaveTextContent(
       "createBundle, uploads",
@@ -913,25 +949,21 @@ describe("SetupDialog", () => {
         },
       }),
     );
-    const { user } = renderDialog();
+    const { user } = renderPage();
     await fillForm(user);
 
     // Act
-    await user.click(screen.getByTestId("setup-continue-button"));
-    await waitFor(() =>
-      expect(screen.getByTestId("setup-review")).toBeInTheDocument(),
-    );
-    await user.click(screen.getByTestId("setup-continue-button"));
+    await create(user);
 
-    // Assert — back on the form, with the message against `schedule` rather
-    // than against the form as a whole.
+    // Assert — the message sits against `schedule` rather than against the
+    // form as a whole, and setup stays on the page.
     await waitFor(() =>
       expect(
         screen.getByTestId("setup-field-schedule-error"),
       ).toHaveTextContent("Interval is too short"),
     );
-    expect(screen.queryByTestId("setup-review")).toBeNull();
     expect(mocks.navigate).not.toHaveBeenCalled();
+    expect(screen.getByTestId("setup-create-button")).toBeEnabled();
     expect(mocks.tracking.trackAutomationSetupBlocked).toHaveBeenCalledWith({
       automationId: ENTRY.id,
       stage: "submit",
@@ -941,27 +973,54 @@ describe("SetupDialog", () => {
     });
   });
 
+  it("reopens a collapsed Template Options card when a defaulted field is rejected", async () => {
+    // Arrange — the defaulted secret name is the field the service blames.
+    mocks.runAction.mockRejectedValue(
+      Object.assign(new Error("Unprocessable Entity"), {
+        name: "HttpError",
+        status: 422,
+        response: {
+          detail: [
+            {
+              loc: ["body", "template", "config", "github_token_secret"],
+              msg: "No such secret",
+            },
+          ],
+        },
+      }),
+    );
+    const { user } = renderPage(SECRET_NAME_BUNDLE_ENTRY);
+    const toggle = screen.getByTestId("template-setup-options-toggle");
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await fillForm(user);
+
+    // Act
+    await create(user);
+
+    // Assert
+    await waitFor(() =>
+      expect(toggle).toHaveAttribute("aria-expanded", "true"),
+    );
+    expect(
+      screen.getByTestId("setup-field-githubTokenSecret-error"),
+    ).toHaveTextContent("No such secret");
+  });
+
   it("omits a connected provider's secret-name field on a self-hosted instance and still names the default", async () => {
     // Arrange — OpenHands Enterprise with GitHub connected under
     // Settings > Integrations: the bundle will use that account's token, so
     // there is nothing to ask, but its config must still name a secret.
     mocks.nativeIntegrations.mockReturnValue(selfHostedGithub(true));
     mocks.runAction.mockResolvedValue({ response: { id: "automation-1" } });
-    const { user } = renderDialog(SECRET_NAME_BUNDLE_ENTRY);
+    const { user } = renderPage(SECRET_NAME_BUNDLE_ENTRY);
 
-    // Assert — not asked, on the form or on the review step.
+    // Assert — not asked.
     expect(screen.queryByTestId("setup-field-githubTokenSecret")).toBeNull();
     await fillForm(user);
-    await user.click(screen.getByTestId("setup-continue-button"));
-    await waitFor(() =>
-      expect(screen.getByTestId("setup-review")).toBeInTheDocument(),
-    );
-    expect(screen.getByTestId("setup-review")).not.toHaveTextContent(
-      "GitHub token secret",
-    );
 
     // Act
-    await user.click(screen.getByTestId("setup-continue-button"));
+    await create(user);
 
     // Assert — the declared default still reaches the bundle and its config.
     await waitFor(() => expect(mocks.runAction).toHaveBeenCalled());
@@ -984,28 +1043,79 @@ describe("SetupDialog", () => {
       "GitHub is connected on OpenHands Cloud",
       { ...selfHostedGithub(true), deploymentMode: "cloud" },
     ],
-  ])(
-    "keeps asking for the secret name when %s",
-    async (_case, integrations) => {
-      // Arrange — without the connected account's token to fall back on, or
-      // outside Enterprise, the field is shown as the manifest declares it.
-      mocks.nativeIntegrations.mockReturnValue(integrations);
-      const { user } = renderDialog(SECRET_NAME_BUNDLE_ENTRY);
+  ])("keeps asking for the secret name when %s", (_case, integrations) => {
+    // Arrange — without the connected account's token to fall back on, or
+    // outside Enterprise, the field is shown as the manifest declares it.
+    mocks.nativeIntegrations.mockReturnValue(integrations);
+    renderPage(SECRET_NAME_BUNDLE_ENTRY);
 
-      // Assert
-      expect(screen.getByTestId("setup-field-githubTokenSecret")).toHaveValue(
-        "GITHUB_PERSONAL_ACCESS_TOKEN",
-      );
-      await fillForm(user);
-      await user.click(screen.getByTestId("setup-continue-button"));
-      await waitFor(() =>
-        expect(screen.getByTestId("setup-review")).toBeInTheDocument(),
-      );
-      expect(screen.getByTestId("setup-review")).toHaveTextContent(
-        "GitHub token secret",
-      );
-    },
-  );
+    // Assert — a defaulted field, so it is under Template Options.
+    expect(screen.getByTestId("template-setup-options")).toContainElement(
+      screen.getByTestId("setup-field-githubTokenSecret"),
+    );
+    expect(screen.getByTestId("setup-field-githubTokenSecret")).toHaveValue(
+      "GITHUB_PERSONAL_ACCESS_TOKEN",
+    );
+  });
+
+  it("hands a prompt template's answers to the automation editor", async () => {
+    // Arrange
+    const { user } = renderPage();
+    await fillForm(user);
+
+    // Act
+    await user.click(screen.getByTestId("template-setup-customize"));
+
+    // Assert
+    expect(mocks.navigate).toHaveBeenCalledWith("/automations/setup");
+    expect(getAutomationFormSession(PENDING_AUTOMATION_SETUP_ID)).toMatchObject(
+      {
+        kind: "prompt",
+        prompt: PROMPT_PAYLOAD.prompt,
+        form: {
+          name: PROMPT_PAYLOAD.name,
+          repository: "OpenHands/agent-server-gui",
+          triggerKind: "cron",
+          frequency: "custom",
+          customSchedule: "*/15 * * * *",
+        },
+      },
+    );
+  });
+
+  it("offers no Customize for a template that ships a script", () => {
+    // Act
+    renderPage(BUNDLE_ENTRY);
+
+    // Assert
+    expect(screen.getByTestId("setup-create-button")).toBeInTheDocument();
+    expect(screen.queryByTestId("template-setup-customize")).toBeNull();
+  });
+
+  it("asks for help in a setup conversation seeded with the template", async () => {
+    // Arrange
+    mocks.startConversation.mockResolvedValue({
+      response: { conversation_id: "conv-help" },
+    });
+    const entry = createSetupEntry({
+      setup: createSetup({ message: "Configure the widget monitor." }),
+    });
+    const { user } = renderPage(entry);
+
+    // Act
+    await user.type(
+      screen.getByTestId("template-setup-question"),
+      "Which repository should I pick?{Enter}",
+    );
+
+    // Assert
+    await waitFor(() =>
+      expect(mocks.navigate).toHaveBeenCalledWith("/conversations/conv-help"),
+    );
+    expect(mocks.startConversation).toHaveBeenCalledWith(
+      "Which repository should I pick?\n\nConfigure the widget monitor.",
+    );
+  });
 });
 
 it("creates a bundle with an optional selected agent profile", async () => {
@@ -1018,6 +1128,7 @@ it("creates a bundle with an optional selected agent profile", async () => {
     unmet: [],
     isLoading: false,
   });
+  mocks.runAction.mockResolvedValue({ response: { id: "automation-1" } });
   const entry = {
     ...BUNDLE_ENTRY,
     requires: {
@@ -1025,15 +1136,12 @@ it("creates a bundle with an optional selected agent profile", async () => {
       features: ["agentProfiles", "customTarball"],
     },
   };
-  const { user } = renderDialog(entry);
+  const { user } = renderPage(entry);
   await fillForm(user);
   await user.click(screen.getByTestId("automation-agent-profile"));
   await user.click(await screen.findByRole("option", { name: "Reviewer" }));
-  await user.click(screen.getByTestId("setup-continue-button"));
-  await waitFor(() =>
-    expect(screen.getByTestId("setup-review")).toBeInTheDocument(),
-  );
-  await user.click(screen.getByTestId("setup-continue-button"));
+  await create(user);
+  await waitFor(() => expect(mocks.runAction).toHaveBeenCalled());
   expect(mocks.runAction.mock.calls[0][1]).toMatchObject({
     agent_profile_id: "review-profile",
   });
@@ -1045,27 +1153,18 @@ it.each([false, true])(
     mocks.instanceConfig.mockReturnValue({
       data: { deploymentMode: "self_hosted", isAgentProfilesEnabled: enabled },
     });
-    mocks.capabilities.mockReturnValue({
-      capabilities: ACTION_CAPABILITIES,
-      supported: true,
-      unmet: [],
-      isLoading: false,
-    });
-    renderDialog(BUNDLE_ENTRY);
+    mocks.capabilities.mockReturnValue(ACTION_DISCOVERED);
+    renderPage(BUNDLE_ENTRY);
     expect(Boolean(screen.queryByTestId("automation-agent-profile"))).toBe(
       enabled,
     );
   },
 );
 
-it("drops a selected profile from review and submission when backend availability changes", async () => {
-  mocks.capabilities.mockReturnValue({
-    capabilities: ACTION_CAPABILITIES,
-    supported: true,
-    unmet: [],
-    isLoading: false,
-  });
-  const { user } = renderDialog(BUNDLE_ENTRY);
+it("drops a selected profile from submission when backend availability changes", async () => {
+  mocks.capabilities.mockReturnValue(ACTION_DISCOVERED);
+  mocks.runAction.mockResolvedValue({ response: { id: "automation-1" } });
+  const { user } = renderPage(BUNDLE_ENTRY);
   await fillForm(user);
   await user.click(screen.getByTestId("automation-agent-profile"));
   await user.click(await screen.findByRole("option", { name: "Reviewer" }));
@@ -1076,9 +1175,8 @@ it("drops a selected profile from review and submission when backend availabilit
   expect(
     screen.queryByTestId("automation-agent-profile"),
   ).not.toBeInTheDocument();
-  await user.click(screen.getByTestId("setup-continue-button"));
-  await screen.findByTestId("setup-review");
-  await user.click(screen.getByTestId("setup-continue-button"));
+  await create(user);
+  await waitFor(() => expect(mocks.runAction).toHaveBeenCalled());
   expect(mocks.runAction.mock.calls[0][1].agent_profile_id).toBe("");
   expect(mocks.runAction.mock.calls[0][2]).not.toHaveProperty(
     "agent_profile_id",
@@ -1086,13 +1184,8 @@ it("drops a selected profile from review and submission when backend availabilit
 });
 
 it("cancels queued profile preflight when eligibility changes", async () => {
-  mocks.capabilities.mockReturnValue({
-    capabilities: ACTION_CAPABILITIES,
-    supported: true,
-    unmet: [],
-    isLoading: false,
-  });
-  const { user, rerender } = renderDialog(BUNDLE_ENTRY);
+  mocks.capabilities.mockReturnValue(ACTION_DISCOVERED);
+  const { user, rerender } = renderPage(BUNDLE_ENTRY);
   await fillForm(user);
   await user.click(screen.getByTestId("automation-agent-profile"));
   await user.click(await screen.findByRole("option", { name: "Reviewer" }));
@@ -1107,23 +1200,39 @@ it("cancels queued profile preflight when eligibility changes", async () => {
   expect(AutomationService.validateDraft).not.toHaveBeenCalled();
 });
 
-it("returns to form when reviewed execution inputs change", async () => {
-  mocks.capabilities.mockReturnValue({
-    capabilities: ACTION_CAPABILITIES,
-    supported: true,
-    unmet: [],
-    isLoading: false,
-  });
-  const { user, rerender } = renderDialog(BUNDLE_ENTRY);
+it("does not create when execution inputs change while preflight runs", async () => {
+  // Arrange — preflight is held open while the backend withdraws profiles.
+  mocks.capabilities.mockReturnValue(ACTION_DISCOVERED);
+  let finishPreflight: (value: {
+    valid: boolean;
+    errors: [];
+  }) => void = () => {};
+  vi.mocked(AutomationService.validateDraft).mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finishPreflight = resolve;
+      }),
+  );
+  const { user, rerender } = renderPage(BUNDLE_ENTRY);
   await fillForm(user);
   await user.click(screen.getByTestId("automation-agent-profile"));
   await user.click(await screen.findByRole("option", { name: "Reviewer" }));
-  await user.click(screen.getByTestId("setup-continue-button"));
-  await screen.findByTestId("setup-review");
+  vi.mocked(AutomationService.validateDraft).mockClear();
+
+  // Act
+  await create(user);
+  await waitFor(() =>
+    expect(AutomationService.validateDraft).toHaveBeenCalled(),
+  );
   mocks.instanceConfig.mockReturnValue({
     data: { deploymentMode: "self_hosted", isAgentProfilesEnabled: false },
   });
   rerender();
-  expect(screen.queryByTestId("setup-review")).not.toBeInTheDocument();
+  finishPreflight({ valid: true, errors: [] });
+
+  // Assert — what was checked is no longer what would be sent.
+  await waitFor(() =>
+    expect(screen.getByTestId("setup-create-button")).toBeEnabled(),
+  );
   expect(mocks.runAction).not.toHaveBeenCalled();
 });

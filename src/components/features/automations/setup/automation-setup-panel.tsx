@@ -28,7 +28,6 @@ import {
   ChevronDown,
   Code2,
   FileText,
-  Globe2,
   Info,
   X,
   Zap,
@@ -38,7 +37,6 @@ import CogIcon from "#/icons/cog.svg?react";
 import TerminalIcon from "#/icons/terminal.svg?react";
 import { SectionCard } from "#/components/features/automations/detail/section-card";
 import { SectionConnector } from "#/components/features/automations/detail/section-connector";
-import { describeSchedule } from "#/utils/automation-trigger-description";
 import AutomationService, {
   type CustomWebhookCreateResponse,
 } from "#/api/automation-service/automation-service.api";
@@ -161,10 +159,18 @@ import {
   buildAutomationRepoSources,
 } from "#/utils/automation-repo-sources";
 import { EVENT_SOURCE_GUIDES } from "#/utils/automation-event-sources";
+import {
+  DEFAULT_CUSTOM_SCHEDULE,
+  scheduleToCron,
+} from "#/utils/automation-schedule";
+import { Field, streamingHighlightClassName, TriggerCard } from "./setup-field";
+import {
+  defaultScheduleDateTimeLocal,
+  ScheduleFields,
+} from "./schedule-fields";
 
 const DEFAULT_TIMEZONE = "America/New_York";
 const DEFAULT_TIME = "09:00";
-const DEFAULT_CUSTOM_SCHEDULE = "0 9 * * *";
 const DEFAULT_EVENT_SOURCE = "github";
 // Capability feature: preset repositories can be changed with PATCH.
 const REPO_UPDATE_FEATURE = "repoUpdate";
@@ -201,29 +207,6 @@ const PREFLIGHT_TARBALL_PATH =
 export const AGENT_FIELD_STREAM_CHARACTER_DELAY_MS = 12;
 export const AGENT_FIELD_STREAM_SETTLE_DELAY_MS = 160;
 
-const FREQUENCIES = [
-  "once",
-  "hourly",
-  "daily",
-  "weekdays",
-  "weekly",
-  "custom",
-] as const;
-const TIMEZONE_OPTIONS = [
-  "America/New_York",
-  "America/Chicago",
-  "America/Denver",
-  "America/Los_Angeles",
-  "America/Sao_Paulo",
-  "Europe/London",
-  "Europe/Paris",
-  "Europe/Berlin",
-  "Asia/Tokyo",
-  "Asia/Shanghai",
-  "Asia/Kolkata",
-  "Australia/Sydney",
-  "UTC",
-] as const;
 const AUTOMATION_SETUP_FIELD_RENDER_ORDER: AutomationSetupField[] = [
   "kind",
   "name",
@@ -286,8 +269,6 @@ const NON_CHARACTER_STREAM_FIELDS = new Set<AutomationSetupField>([
   "pluginList",
   "pluginConfig",
 ]);
-const streamingFieldHighlightClassName =
-  "rounded-xl ring-2 ring-[#D5C76B]/80 ring-offset-2 ring-offset-base shadow-[0_0_24px_rgba(213,199,107,0.24)]";
 
 export function parseAutomationSetupRepositories(value: string): string[] {
   const seen = new Set<string>();
@@ -301,7 +282,6 @@ export function parseAutomationSetupRepositories(value: string): string[] {
     });
 }
 
-type Frequency = (typeof FREQUENCIES)[number];
 type StatusMessage = { kind: "success" | "error"; text: string } | null;
 
 interface AutomationSetupPanelProps {
@@ -337,30 +317,6 @@ function deriveName(prompt: string): string {
   return name || "New Automation";
 }
 
-function defaultScheduleDateTimeLocal(): string {
-  const date = new Date();
-  date.setSeconds(0, 0);
-  date.setMinutes(0);
-  date.setHours(date.getHours() + 1);
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  const hour = String(date.getHours()).padStart(2, "0");
-  const minute = String(date.getMinutes()).padStart(2, "0");
-  return `${date.getFullYear()}-${month}-${day}T${hour}:${minute}`;
-}
-
-function onceCron(scheduleDateTime: string): string {
-  const match = scheduleDateTime.match(
-    /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/,
-  );
-  if (!match) return DEFAULT_CUSTOM_SCHEDULE;
-  const minute = Number(match[5]);
-  const hour = Number(match[4]);
-  const day = Number(match[3]);
-  const month = Number(match[2]);
-  return `${minute} ${hour} ${day} ${month} *`;
-}
-
 function eventKeyPayload(value: string): string | string[] {
   const keys = value
     .split(",")
@@ -368,30 +324,6 @@ function eventKeyPayload(value: string): string | string[] {
     .filter(Boolean);
   if (keys.length <= 1) return keys[0] ?? DEFAULT_EVENT_KEY;
   return keys;
-}
-
-function cronWeekday(weekday: string): number {
-  const value = Number(weekday);
-  if (!Number.isInteger(value) || value < 0 || value > 6) return 1;
-  return value;
-}
-
-function toCron(
-  time: string,
-  frequency: Frequency,
-  customSchedule: string,
-  scheduleDateTime: string,
-  weekday: string,
-): string {
-  if (frequency === "custom") return customSchedule || DEFAULT_CUSTOM_SCHEDULE;
-  if (frequency === "once") return onceCron(scheduleDateTime);
-  if (frequency === "hourly") return "0 * * * *";
-
-  const [hour = "9", minute = "0"] = time.split(":");
-  const cronTime = `${Number(minute)} ${Number(hour)}`;
-  if (frequency === "weekdays") return `${cronTime} * * 1-5`;
-  if (frequency === "weekly") return `${cronTime} * * ${cronWeekday(weekday)}`;
-  return `${cronTime} * * *`;
 }
 
 function buildStarterPython(prompt: string): string {
@@ -437,10 +369,6 @@ function shouldCharacterStreamField(
   value: AutomationSetupFormValues[AutomationSetupField],
 ): value is string {
   return typeof value === "string" && !NON_CHARACTER_STREAM_FIELDS.has(field);
-}
-
-function streamingHighlightClassName(isStreaming: boolean) {
-  return isStreaming ? streamingFieldHighlightClassName : undefined;
 }
 
 /**
@@ -739,23 +667,6 @@ function DraftRunsPage({
       )}
     </section>
   );
-}
-
-function frequencyLabelKey(frequency: Frequency): I18nKey {
-  switch (frequency) {
-    case "once":
-      return I18nKey.AUTOMATION_SETUP$FREQUENCY_ONCE;
-    case "hourly":
-      return I18nKey.AUTOMATION_SETUP$FREQUENCY_HOURLY;
-    case "daily":
-      return I18nKey.AUTOMATIONS$FREQUENCY_DAILY;
-    case "weekdays":
-      return I18nKey.AUTOMATION_SETUP$FREQUENCY_WEEKDAYS;
-    case "weekly":
-      return I18nKey.AUTOMATION_SETUP$FREQUENCY_WEEKLY;
-    case "custom":
-      return I18nKey.AUTOMATION_SETUP$TYPE_CUSTOM;
-  }
 }
 
 /** Marks a field the agent filled in. */
@@ -1493,13 +1404,13 @@ export function AutomationSetupPanel({
         }
       : {
           type: "cron",
-          schedule: toCron(
+          schedule: scheduleToCron({
             time,
             frequency,
-            customSchedule.trim(),
+            customSchedule: customSchedule.trim(),
             scheduleDateTime,
             weekday,
-          ),
+          }),
           timezone: timezone.trim() || DEFAULT_TIMEZONE,
         };
   // Only a new automation picks who it runs as; an existing one uses Change Runs As.
@@ -2456,14 +2367,15 @@ export function AutomationSetupPanel({
                             // Start Custom from the preset the user configured.
                             updateField(
                               "customSchedule",
-                              toCron(
+                              scheduleToCron({
                                 time,
                                 frequency,
                                 customSchedule,
-                                scheduleDateTime ||
+                                scheduleDateTime:
+                                  scheduleDateTime ||
                                   defaultScheduleDateTimeLocal(),
                                 weekday,
-                              ),
+                              }),
                             );
                           }
                           updateField("frequency", value);
@@ -3418,273 +3330,6 @@ function CustomDetailsReveal({
   );
 }
 
-function frequencyTabClassName(selected: boolean) {
-  return cn(
-    "inline-flex h-8 shrink-0 items-center rounded-md px-1.5 text-sm",
-    formControlTransitionClassName,
-    selected
-      ? cn(
-          formControlBorderClassName,
-          formControlSurfaceClassName,
-          "border-interactive-hover text-content",
-        )
-      : "border border-transparent text-muted hover:text-content",
-  );
-}
-
-const WEEKDAY_KEYS: I18nKey[] = [
-  I18nKey.AUTOMATIONS$WEEKDAY_SUN,
-  I18nKey.AUTOMATIONS$WEEKDAY_MON,
-  I18nKey.AUTOMATIONS$WEEKDAY_TUE,
-  I18nKey.AUTOMATIONS$WEEKDAY_WED,
-  I18nKey.AUTOMATIONS$WEEKDAY_THU,
-  I18nKey.AUTOMATIONS$WEEKDAY_FRI,
-  I18nKey.AUTOMATIONS$WEEKDAY_SAT,
-];
-
-function ScheduleFields({
-  frequency,
-  time,
-  weekday,
-  scheduleDateTime,
-  timezone,
-  customSchedule,
-  updatedSuffixes,
-  streamingField,
-  setFrequency,
-  setTime,
-  setWeekday,
-  setScheduleDateTime,
-  setTimezone,
-  setCustomSchedule,
-}: {
-  frequency: Frequency;
-  time: string;
-  weekday: string;
-  scheduleDateTime: string;
-  timezone: string;
-  customSchedule: string;
-  updatedSuffixes: Partial<
-    Record<
-      "frequency" | "time" | "scheduleDateTime" | "timezone" | "customSchedule",
-      string | undefined
-    >
-  >;
-  streamingField: AutomationSetupField | null;
-  setFrequency: (value: Frequency) => void;
-  setTime: (value: string) => void;
-  setWeekday: (value: string) => void;
-  setScheduleDateTime: (value: string) => void;
-  setTimezone: (value: string) => void;
-  setCustomSchedule: (value: string) => void;
-}) {
-  const { t, i18n } = useTranslation("openhands");
-  // The detail page and list card word this cron the same way. A cron with
-  // no plainer wording falls back to itself, which the input already shows.
-  const describedCustomSchedule =
-    frequency === "custom"
-      ? describeSchedule(
-          { type: "cron", schedule: customSchedule },
-          t,
-          i18n.language,
-        )
-      : null;
-  const customSchedulePreview =
-    describedCustomSchedule !== customSchedule.trim()
-      ? describedCustomSchedule
-      : null;
-  const atUpdatedSuffix =
-    updatedSuffixes.time ??
-    updatedSuffixes.scheduleDateTime ??
-    updatedSuffixes.timezone;
-  const showTime =
-    frequency === "daily" || frequency === "weekdays" || frequency === "weekly";
-  const timezoneChoices = TIMEZONE_OPTIONS.includes(
-    timezone as (typeof TIMEZONE_OPTIONS)[number],
-  )
-    ? TIMEZONE_OPTIONS
-    : [timezone, ...TIMEZONE_OPTIONS];
-
-  return (
-    <section className="flex flex-col gap-2.5">
-      {/* Both rows wrap rather than scroll: the tabs drop under the label,
-          and the time, day and timezone controls drop onto their own lines. */}
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <span className="flex shrink-0 items-center gap-2 text-sm">
-          <span>{t(I18nKey.AUTOMATION_SETUP$FREQUENCY)}</span>
-          {updatedSuffixes.frequency && (
-            <span className="text-xs font-normal text-muted">
-              {updatedSuffixes.frequency}
-            </span>
-          )}
-        </span>
-        <div
-          role="radiogroup"
-          aria-label={t(I18nKey.AUTOMATION_SETUP$FREQUENCY)}
-          className={cn(
-            formControlRadiusClassName,
-            "inline-flex min-h-9 max-w-full min-w-0 flex-wrap items-center gap-0.5 bg-surface-raised p-0.5",
-            streamingHighlightClassName(streamingField === "frequency"),
-          )}
-        >
-          {FREQUENCIES.map((item) => (
-            <button
-              key={item}
-              type="button"
-              role="radio"
-              data-testid={`automation-setup-frequency-${item}`}
-              aria-checked={frequency === item}
-              onClick={() => setFrequency(item)}
-              className={frequencyTabClassName(frequency === item)}
-            >
-              {t(frequencyLabelKey(item))}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div
-        data-testid="automation-setup-at-row"
-        className="automation-setup-schedule-row flex w-full min-w-0 flex-wrap items-center gap-x-4 gap-y-2.5"
-      >
-        {frequency === "custom" ? (
-          <label className="flex min-w-0 max-w-full items-center gap-2.5">
-            <span className="shrink-0 text-sm text-content">
-              {t(I18nKey.AUTOMATION_SETUP$TYPE_CUSTOM)}
-            </span>
-            <input
-              data-testid="automation-setup-custom-schedule"
-              value={customSchedule}
-              onChange={(event) => setCustomSchedule(event.target.value)}
-              className={cn(
-                formControlFieldClassName,
-                "w-(--automation-setup-cron-width) min-w-0 max-w-full",
-              )}
-            />
-          </label>
-        ) : null}
-        {frequency === "once" ? (
-          <div className="flex min-w-0 max-w-full items-center gap-2.5">
-            <span className="shrink-0 text-sm text-content">
-              {t(I18nKey.AUTOMATION_SETUP$AT)}
-            </span>
-            <input
-              aria-label={t(I18nKey.AUTOMATION_SETUP$AT)}
-              data-testid="automation-setup-datetime"
-              type="datetime-local"
-              value={scheduleDateTime || defaultScheduleDateTimeLocal()}
-              onChange={(event) => setScheduleDateTime(event.target.value)}
-              className={cn(
-                formControlFieldClassName,
-                "w-(--automation-setup-datetime-width) min-w-0 max-w-full",
-              )}
-            />
-          </div>
-        ) : null}
-        {/* Weekly reads "Friday at 5:00 PM", so the day comes first. */}
-        {frequency === "weekly" ? (
-          <div
-            className={cn(
-              "relative w-fit shrink-0",
-              streamingHighlightClassName(streamingField === "weekday"),
-            )}
-          >
-            <select
-              aria-label={t(I18nKey.AUTOMATIONS$WEEKDAY)}
-              data-testid="automation-setup-weekday"
-              value={weekday}
-              onChange={(event) => setWeekday(event.target.value)}
-              className={cn(
-                formControlFieldClassName,
-                "w-auto appearance-none pr-8",
-              )}
-            >
-              {WEEKDAY_KEYS.map((key, index) => (
-                <option key={key} value={String(index)}>
-                  {t(key)}
-                </option>
-              ))}
-            </select>
-            <ChevronDown
-              className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted"
-              aria-hidden
-            />
-          </div>
-        ) : null}
-        {showTime ? (
-          <div className="flex min-w-0 max-w-full items-center gap-2.5">
-            <span
-              className={cn(
-                "shrink-0 text-sm text-content",
-                frequency === "weekly" && "lowercase",
-              )}
-            >
-              {t(I18nKey.AUTOMATION_SETUP$AT)}
-            </span>
-            <input
-              aria-label={t(I18nKey.AUTOMATION_SETUP$AT)}
-              data-testid="automation-setup-time"
-              type="time"
-              value={time}
-              onChange={(event) => setTime(event.target.value)}
-              className={cn(
-                formControlFieldClassName,
-                "w-(--automation-setup-time-width) min-w-0 max-w-full",
-              )}
-            />
-          </div>
-        ) : null}
-        <div
-          data-streaming-active={
-            streamingField === "timezone" ? "true" : undefined
-          }
-          className={cn(
-            "relative w-(--automation-setup-timezone-width) min-w-0 max-w-full",
-            streamingHighlightClassName(streamingField === "timezone"),
-          )}
-        >
-          <Globe2
-            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
-            aria-hidden
-          />
-          <select
-            aria-label={t(I18nKey.AUTOMATIONS$TIMEZONE)}
-            data-testid="automation-setup-timezone"
-            value={timezone}
-            onChange={(event) => setTimezone(event.target.value)}
-            className={cn(
-              formControlFieldClassName,
-              "appearance-none pl-9 pr-8",
-            )}
-          >
-            {timezoneChoices.map((option) => (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            ))}
-          </select>
-          <ChevronDown
-            className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted"
-            aria-hidden
-          />
-        </div>
-        {atUpdatedSuffix && (
-          <span className="shrink-0 text-xs font-normal text-muted">
-            {atUpdatedSuffix}
-          </span>
-        )}
-      </div>
-      {customSchedulePreview ? (
-        <p
-          data-testid="automation-setup-custom-schedule-preview"
-          className="text-xs text-muted"
-        >
-          {customSchedulePreview}
-        </p>
-      ) : null}
-    </section>
-  );
-}
-
 function knownEventSources(options: string[]) {
   return options.length > 0 ? options : FALLBACK_EVENT_SOURCES;
 }
@@ -4302,101 +3947,5 @@ function EventFields({
         </div>
       </section>
     </div>
-  );
-}
-
-function Field({
-  label,
-  showLabel = true,
-  labelClassName,
-  suffix,
-  horizontal = false,
-  isStreaming = false,
-  errorText,
-  children,
-}: {
-  label: string;
-  showLabel?: boolean;
-  labelClassName?: string;
-  suffix?: string;
-  horizontal?: boolean;
-  isStreaming?: boolean;
-  errorText?: string;
-  children: ReactNode;
-}) {
-  return (
-    <label
-      data-streaming-active={isStreaming ? "true" : undefined}
-      className={cn(
-        "flex gap-2",
-        horizontal ? "items-center" : "flex-col",
-        streamingHighlightClassName(isStreaming),
-      )}
-    >
-      {showLabel ? (
-        <span
-          className={cn(
-            "flex shrink-0 items-center gap-2 text-sm",
-            labelClassName,
-          )}
-        >
-          <span>{label}</span>
-          {suffix && (
-            <span
-              data-testid="automation-setup-field-suffix"
-              className="font-normal text-muted"
-            >
-              {suffix}
-            </span>
-          )}
-        </span>
-      ) : null}
-      <div className="min-w-0 flex-1">{children}</div>
-      {errorText ? (
-        <span role="alert" className="text-xs leading-5 text-warning">
-          {errorText}
-        </span>
-      ) : null}
-    </label>
-  );
-}
-
-function TriggerCard({
-  icon,
-  title,
-  description,
-  selected,
-  onClick,
-}: {
-  icon: ReactNode;
-  title: string;
-  description: string;
-  selected: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={selected}
-      onClick={onClick}
-      className={cn(
-        "rounded-lg border px-3 py-2.5 text-left",
-        formControlTransitionClassName,
-        selected
-          ? "border-interactive-hover bg-surface-raised text-content"
-          : "border-border bg-transparent text-content hover:border-interactive-hover hover:bg-surface-raised",
-      )}
-    >
-      <span className="flex items-start gap-2">
-        <span className="mt-0.5 text-muted">{icon}</span>
-        <span className="min-w-0">
-          <span className="block text-sm font-medium">{title}</span>
-          <span className="mt-1 block text-xs text-text-tertiary">
-            {description}
-          </span>
-        </span>
-      </span>
-    </button>
   );
 }
