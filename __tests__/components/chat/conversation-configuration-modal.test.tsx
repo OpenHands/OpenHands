@@ -7,11 +7,18 @@ import SettingsService from "#/api/settings-service/settings-service.api";
 import { server } from "#/mocks/node";
 import { I18nKey } from "#/i18n/declaration";
 import { ConversationConfigurationModal } from "#/components/features/chat/conversation-configuration-modal";
+import { useFreeModelsStore } from "#/stores/free-models-store";
 
 const conversationId = "11111111-1111-4111-8111-111111111111";
 
 describe("conversation additions", () => {
-  beforeEach(() => SettingsService.invalidateCache());
+  beforeEach(() => {
+    SettingsService.invalidateCache();
+    useFreeModelsStore.getState().setFlags({
+      freeModels: new Set(),
+      defaultModel: "openai/gpt-4o",
+    });
+  });
 
   it("adds a secret only to the current conversation without revealing it", async () => {
     const requests: unknown[] = [];
@@ -170,6 +177,60 @@ describe("conversation additions", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("marks saved MCPs that are already attached to the conversation", async () => {
+    server.use(
+      http.get("*/api/settings", () =>
+        HttpResponse.json({
+          agent_settings: {
+            mcp_config: {
+              fetch: {
+                command: "python3",
+                args: ["-m", "fetch"],
+                enabled: true,
+              },
+            },
+          },
+        }),
+      ),
+      http.get("*/api/conversations/:id", () =>
+        HttpResponse.json({
+          id: conversationId,
+          created_at: "2024-01-01T00:00:00Z",
+          updated_at: "2024-01-01T00:00:00Z",
+          agent: {
+            kind: "Agent",
+            llm: { model: "openai/gpt-4o" },
+            mcp_config: {
+              fetch: {
+                transport: "stdio",
+                command: "python3",
+                args: ["-m", "fetch"],
+              },
+            },
+          },
+        }),
+      ),
+    );
+    renderWithProviders(
+      <ConversationConfigurationModal
+        conversationId={conversationId}
+        section="mcp"
+        onClose={() => {}}
+      />,
+    );
+
+    const item = await screen.findByTestId("conversation-mcp-fetch");
+    const checkbox = within(item).getByRole("checkbox");
+    await waitFor(() => expect(checkbox).toBeDisabled());
+    expect(checkbox).toBeChecked();
+    expect(
+      within(item).getByText(
+        I18nKey.CHAT$CONVERSATION_CONFIGURATION_ALREADY_ADDED,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("conversation-mcp-add-selected")).toBeDisabled();
+  });
+
   it("installs a marketplace template into this conversation without saving settings", async () => {
     const requests: unknown[] = [];
     server.use(
@@ -310,11 +371,9 @@ describe("conversation additions", () => {
       />,
     );
 
+    await screen.findByTestId("llm-settings-screen");
+    await user.clear(screen.getByTestId("conversation-llm-name"));
     await user.type(screen.getByTestId("conversation-llm-name"), "test-model");
-    await user.type(
-      screen.getByTestId("conversation-llm-model"),
-      "openai/gpt-4o",
-    );
     await user.click(
       screen.getByRole("button", { name: I18nKey.SETTINGS$ADD_LLM_PROFILE }),
     );
@@ -323,7 +382,6 @@ describe("conversation additions", () => {
       expect(actions).toEqual([
         "save:openai/gpt-4o:true",
         "add-route:test-model",
-        "switch-route:test-model",
       ]),
     );
   });

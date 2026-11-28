@@ -47573,6 +47573,24 @@
     "ca": "No s’ha pogut afegir a aquesta conversa. Comprova els permisos i torna-ho a provar.",
     "id": "Tidak dapat ditambahkan ke percakapan ini. Periksa izin dan coba lagi."
   },
+  "CHAT$CONVERSATION_CONFIGURATION_ALREADY_ADDED": {
+    "en": "Already added",
+    "ja": "追加済み",
+    "zh-CN": "已添加",
+    "zh-TW": "已新增",
+    "ko-KR": "이미 추가됨",
+    "no": "Allerede lagt til",
+    "it": "Già aggiunto",
+    "pt": "Já adicionado",
+    "es": "Ya añadido",
+    "ar": "تمت الإضافة بالفعل",
+    "fr": "Déjà ajouté",
+    "tr": "Zaten eklendi",
+    "de": "Bereits hinzugefügt",
+    "uk": "Уже додано",
+    "ca": "Ja afegit",
+    "id": "Sudah ditambahkan"
+  },
   "MCP$ATTACH_TO_CONVERSATION": {
     "en": "Add {{name}} to this conversation",
     "ja": "{{name}} をこの会話に追加",

@@ -3,6 +3,8 @@ import {
   type ACPModelInfo,
   ConversationSortOrder,
   type ForkConversationRequest,
+  type MCPConfig,
+  type ModelRouterStatus,
   type VSCodeStatusResponse,
 } from "@openhands/typescript-client";
 import {
@@ -1498,18 +1500,53 @@ class AgentServerConversationService {
       return;
     }
 
+    await this.addModelRouterRoute(conversationId, profileName);
+    const conversationClient = new ConversationClient(
+      getAgentServerClientOptions(),
+    );
+    await conversationClient.switchModelRouter(conversationId, profileName);
+  }
+
+  static async getConversationMcpConfig(
+    conversationId: string,
+  ): Promise<MCPConfig> {
+    if (getActiveBackend().backend.kind === "cloud") return {};
+    const info = await new ConversationClient(
+      getAgentServerClientOptions(),
+    ).getConversation<
+      DirectConversationInfo & {
+        agent?: { mcp_config?: MCPConfig | null } | null;
+      }
+    >(conversationId);
+    return info.agent?.mcp_config ?? {};
+  }
+
+  static async getModelRouter(
+    conversationId: string,
+  ): Promise<ModelRouterStatus | null> {
+    if (getActiveBackend().backend.kind === "cloud") return null;
+    return new ConversationClient(getAgentServerClientOptions()).getModelRouter(
+      conversationId,
+    );
+  }
+
+  static async addModelRouterRoute(
+    conversationId: string,
+    profileName: string,
+  ): Promise<ModelRouterStatus | null> {
+    if (getActiveBackend().backend.kind === "cloud") return null;
     const conversationClient = new ConversationClient(
       getAgentServerClientOptions(),
     );
     const router = await conversationClient.getModelRouter(conversationId);
-    if (!router.routes?.some((route) => route.name === profileName)) {
-      await conversationClient.addModelRouterRoute(
-        conversationId,
-        profileName,
-        profileName,
-      );
+    if (router.routes?.some((route) => route.name === profileName)) {
+      return router;
     }
-    await conversationClient.switchModelRouter(conversationId, profileName);
+    return conversationClient.addModelRouterRoute(
+      conversationId,
+      profileName,
+      profileName,
+    );
   }
 
   /**

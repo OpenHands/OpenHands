@@ -11,6 +11,7 @@ import {
   selectConversationMcpServers,
   updateConversationSecrets,
 } from "#/api/conversation-configuration-service";
+import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import { BrandButton } from "#/components/features/settings/brand-button";
 import { SettingsInput } from "#/components/features/settings/settings-input";
 import { MCPServerForm } from "#/components/features/settings/mcp-settings/mcp-server-form";
@@ -24,7 +25,13 @@ import {
 } from "#/components/shared/modals/modal-body";
 import { ModalCloseButton } from "#/components/shared/modals/modal-close-button";
 import { NavigationLink } from "#/components/shared/navigation-link";
+import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useSettings } from "#/hooks/query/use-settings";
+import { useAgentSettingsSchema } from "#/hooks/query/use-agent-settings-schema";
+import {
+  useDefaultModel,
+  useDefaultModelReady,
+} from "#/hooks/query/use-free-models";
 import McpService from "#/api/mcp-service/mcp-service.api";
 import { I18nKey } from "#/i18n/declaration";
 import type { MCPServerConfig } from "#/types/mcp-server";
@@ -42,9 +49,29 @@ import {
 import { retrieveAxiosErrorMessage } from "#/utils/retrieve-axios-error-message";
 import { useLlmProfiles } from "#/hooks/query/use-llm-profiles";
 import { useSaveLlmProfile } from "#/hooks/mutation/use-save-llm-profile";
-import { useSwitchLlmProfile } from "#/hooks/mutation/use-switch-llm-profile";
-import { isProfileNameValid } from "#/utils/derive-profile-name";
+import {
+  deriveProfileNameFromModel,
+  isProfileNameValid,
+} from "#/utils/derive-profile-name";
 import type { SaveProfileRequest } from "#/api/profiles-service/profiles-service.api";
+import { LlmSettingsScreen } from "#/routes/llm-settings";
+import { LLM_PROVIDER_CONNECTION_KEY } from "#/constants/llm-provider-connection";
+import {
+  LLM_AUTH_TYPE_API_KEY,
+  LLM_AUTH_TYPE_KEY,
+  LLM_SUBSCRIPTION_VENDOR_KEY,
+  OPENAI_SUBSCRIPTION_VENDOR,
+} from "#/constants/llm-subscription";
+import { DEFAULT_SETTINGS } from "#/services/settings";
+import type { SdkSectionSaveControl } from "#/components/features/settings/sdk-settings/sdk-section-page";
+import { LlmSettingsInputsSkeleton } from "#/components/features/settings/llm-settings/llm-settings-inputs-skeleton";
+import { buildProfileLlmConfig } from "#/components/features/settings/llm-profiles/llm-profile-form";
+import { ProfileNameInput } from "#/components/features/settings/llm-profiles/profile-name-input";
+import {
+  buildSdkSettingsPayload,
+  getAgentSettingValue,
+  type SettingsFormValues,
+} from "#/utils/sdk-settings-schema";
 
 export type ConversationConfigurationSection = "secrets" | "mcp" | "models";
 
@@ -120,6 +147,7 @@ function SavedMcpSection({
             {servers.map((server) => {
               const entry = findCatalogEntryForServer(server, catalog);
               const title = getInstalledServerTitle(server, entry);
+              const isAttached = attached.has(server.id);
               return (
                 <li
                   key={server.id}
@@ -129,10 +157,8 @@ function SavedMcpSection({
                     <input
                       type="checkbox"
                       className="size-4 shrink-0 accent-primary"
-                      checked={
-                        attached.has(server.id) || selected.has(server.id)
-                      }
-                      disabled={pending || attached.has(server.id)}
+                      checked={isAttached || selected.has(server.id)}
+                      disabled={pending || isAttached}
                       onChange={(event) =>
                         toggle(server.id, event.target.checked)
                       }
@@ -151,6 +177,13 @@ function SavedMcpSection({
                     >
                       {title}
                     </span>
+                    {isAttached ? (
+                      <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-xs text-tertiary-light">
+                        {t(
+                          I18nKey.CHAT$CONVERSATION_CONFIGURATION_ALREADY_ADDED,
+                        )}
+                      </span>
+                    ) : null}
                   </label>
                 </li>
               );
@@ -177,14 +210,25 @@ export function ConversationConfigurationModal({
   onClose,
 }: ConversationConfigurationModalProps) {
   const { t } = useTranslation("openhands");
+  const { backend, orgId } = useActiveBackend();
+  const supportsConnections =
+    backend.kind === "local" || (backend.kind === "cloud" && !!orgId);
   const { data: settings } = useSettings();
+  const { data: agentSchema } = useAgentSettingsSchema(
+    settings?.agent_settings_schema,
+  );
   const { data: llmProfiles } = useLlmProfiles();
   const saveProfile = useSaveLlmProfile();
-  const switchProfile = useSwitchLlmProfile();
+  const createProfileDefaultModel =
+    useDefaultModel() ?? DEFAULT_SETTINGS.llm_model;
+  const isDefaultModelReady = useDefaultModelReady();
   const [profileName, setProfileName] = React.useState("");
-  const [model, setModel] = React.useState("");
-  const [apiKey, setApiKey] = React.useState("");
-  const [baseUrl, setBaseUrl] = React.useState("");
+  const [isProfileNameUserEdited, setIsProfileNameUserEdited] =
+    React.useState(false);
+  const [saveControl, setSaveControl] =
+    React.useState<SdkSectionSaveControl | null>(null);
+  const automaticCreateBooleanKeys = React.useRef<Set<string> | null>(null);
+  const [modelRoutes, setModelRoutes] = React.useState(() => new Set<string>());
   const [installQueue, setInstallQueue] = React.useState<MarketplaceEntry[]>(
     [],
   );
@@ -203,6 +247,64 @@ export function ConversationConfigurationModal({
     () => getMcpMarketplaceCatalog(INTEGRATION_CATALOG),
     [],
   );
+
+  const existingProfileNames = React.useMemo(
+    () => new Set(llmProfiles?.profiles.map((profile) => profile.name) ?? []),
+    [llmProfiles],
+  );
+  const trimmedProfileName = profileName.trim();
+  const isProfileNameFormatValid = isProfileNameValid(trimmedProfileName, {
+    isRequired: true,
+  });
+  const isProfileNameAvailable =
+    isProfileNameFormatValid && !existingProfileNames.has(trimmedProfileName);
+  const createProfileInitialValues = React.useMemo<SettingsFormValues>(
+    () => ({
+      ...Object.fromEntries(
+        (agentSchema?.sections ?? []).flatMap((schemaSection) =>
+          schemaSection.fields
+            .filter((field) => field.secret)
+            .map((field) => [field.key, ""]),
+        ),
+      ),
+      "llm.model": createProfileDefaultModel,
+      "llm.api_key": "",
+      "llm.base_url": "",
+      [LLM_PROVIDER_CONNECTION_KEY]: "",
+      [LLM_AUTH_TYPE_KEY]: LLM_AUTH_TYPE_API_KEY,
+      [LLM_SUBSCRIPTION_VENDOR_KEY]: OPENAI_SUBSCRIPTION_VENDOR,
+    }),
+    [agentSchema, createProfileDefaultModel],
+  );
+
+  React.useEffect(() => {
+    if (section !== "mcp") return;
+    let cancelled = false;
+    void AgentServerConversationService.getConversationMcpConfig(conversationId)
+      .then((mcpConfig) => {
+        if (!cancelled) setAttached(new Set(Object.keys(mcpConfig)));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [conversationId, section]);
+
+  React.useEffect(() => {
+    if (section !== "models") return;
+    let cancelled = false;
+    void AgentServerConversationService.getModelRouter(conversationId)
+      .then((router) => {
+        if (!cancelled && router?.routes) {
+          setModelRoutes(new Set(router.routes.map((route) => route.name)));
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [conversationId, section]);
+
   const valueId = React.useId();
 
   const applySecret = async (secretName: string, secretValue: string) => {
@@ -315,35 +417,141 @@ export function ConversationConfigurationModal({
     void applySecret(trimmedName, value);
   };
 
-  const handleProfileSubmit = async (
-    event: React.FormEvent<HTMLFormElement>,
-  ) => {
-    event.preventDefault();
-    const trimmedName = profileName.trim();
-    if (
-      !isProfileNameValid(trimmedName, { isRequired: true }) ||
-      !model.trim() ||
-      llmProfiles?.profiles.some((profile) => profile.name === trimmedName) ||
-      pending
-    )
+  const handleSaveControlChange = React.useCallback(
+    (control: SdkSectionSaveControl) => {
+      setSaveControl(control);
+      if (
+        automaticCreateBooleanKeys.current === null &&
+        settings &&
+        agentSchema &&
+        "llm.model" in control.values
+      ) {
+        automaticCreateBooleanKeys.current = new Set(
+          agentSchema.sections.flatMap((schemaSection) =>
+            schemaSection.fields
+              .filter(
+                (field) =>
+                  field.value_type === "boolean" &&
+                  field.default === null &&
+                  getAgentSettingValue(settings, field.key) === null,
+              )
+              .map((field) => field.key),
+          ),
+        );
+      }
+
+      if (!isProfileNameUserEdited) {
+        const modelValue = control.values["llm.model"];
+        if (typeof modelValue === "string" && modelValue) {
+          const derived = deriveProfileNameFromModel(modelValue);
+          setProfileName(existingProfileNames.has(derived) ? "" : derived);
+        }
+      }
+    },
+    [agentSchema, existingProfileNames, isProfileNameUserEdited, settings],
+  );
+
+  const addProfileRoute = async (nameToAdd: string) => {
+    if (pending || modelRoutes.has(nameToAdd)) return;
+    setPending(true);
+    setResult(null);
+    try {
+      const router = await AgentServerConversationService.addModelRouterRoute(
+        conversationId,
+        nameToAdd,
+      );
+      setModelRoutes((current) => {
+        const next = new Set(current);
+        next.add(nameToAdd);
+        for (const route of router?.routes ?? []) next.add(route.name);
+        return next;
+      });
+      setResult({ type: "success", name: nameToAdd });
+    } catch (error) {
+      setResult({ type: "error", message: retrieveAxiosErrorMessage(error) });
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const handleProfileSubmit = async () => {
+    if (!saveControl || !isProfileNameAvailable || pending) return;
+
+    let dirtyLlm: Record<string, unknown>;
+    try {
+      const initialPayload = agentSchema
+        ? buildSdkSettingsPayload(
+            agentSchema,
+            saveControl.values,
+            Object.fromEntries(
+              agentSchema.sections.flatMap((schemaSection) =>
+                schemaSection.fields
+                  .filter((field) => field.key in saveControl.values)
+                  .map((field) => [
+                    field.key,
+                    !field.secret &&
+                      !automaticCreateBooleanKeys.current?.has(field.key),
+                  ]),
+              ),
+            ),
+          )
+        : {};
+      dirtyLlm = {
+        ...((initialPayload.llm ?? {}) as Record<string, unknown>),
+        ...((saveControl.getDirtyPayload().llm ?? {}) as Record<
+          string,
+          unknown
+        >),
+      };
+    } catch (error) {
+      setResult({
+        type: "error",
+        message:
+          error instanceof Error ? error.message : t(I18nKey.ERROR$GENERIC),
+      });
       return;
+    }
+
+    const { llmConfig } = buildProfileLlmConfig({
+      baseConfig: {},
+      dirtyLlm,
+      values: saveControl.values,
+      view: saveControl.view,
+      supportsConnections,
+      isCloud: backend.kind === "cloud",
+    });
+    const modelValue =
+      typeof llmConfig.model === "string" ? llmConfig.model : "";
+    if (!modelValue) {
+      setResult({ type: "error", message: t(I18nKey.SETTINGS$MODEL_REQUIRED) });
+      return;
+    }
 
     setPending(true);
     setResult(null);
     try {
-      const llm: SaveProfileRequest["llm"] = {
-        model: model.trim(),
-        stream: true,
-        ...(apiKey ? { api_key: apiKey } : {}),
-        ...(baseUrl.trim() ? { base_url: baseUrl.trim() } : {}),
-      };
-      await saveProfile.mutateAsync({ name: trimmedName, request: { llm } });
-      await switchProfile.mutateAsync({
-        conversationId,
-        profileName: trimmedName,
+      await saveProfile.mutateAsync({
+        name: trimmedProfileName,
+        request: {
+          llm: llmConfig as SaveProfileRequest["llm"],
+          include_secrets: true,
+        },
       });
-      setApiKey("");
-      setResult({ type: "success", name: trimmedName });
+      const router = await AgentServerConversationService.addModelRouterRoute(
+        conversationId,
+        trimmedProfileName,
+      );
+      setModelRoutes((current) => {
+        const next = new Set(current);
+        next.add(trimmedProfileName);
+        for (const route of router?.routes ?? []) next.add(route.name);
+        return next;
+      });
+      setProfileName("");
+      setIsProfileNameUserEdited(false);
+      setSaveControl(null);
+      automaticCreateBooleanKeys.current = null;
+      setResult({ type: "success", name: trimmedProfileName });
     } catch (error) {
       setResult({ type: "error", message: retrieveAxiosErrorMessage(error) });
     } finally {
@@ -544,95 +752,68 @@ export function ConversationConfigurationModal({
               {t(I18nKey.SETTINGS$AVAILABLE_PROFILES)}
             </h3>
             <ul className="max-h-44 space-y-2 overflow-y-auto">
-              {llmProfiles?.profiles.map((profile) => (
-                <li key={profile.name}>
-                  <BrandButton
-                    type="button"
-                    variant="secondary"
-                    isDisabled={pending}
-                    onClick={() => {
-                      setPending(true);
-                      setResult(null);
-                      void switchProfile
-                        .mutateAsync({
-                          conversationId,
-                          profileName: profile.name,
-                        })
-                        .then(() =>
-                          setResult({ type: "success", name: profile.name }),
-                        )
-                        .catch((error: unknown) =>
-                          setResult({
-                            type: "error",
-                            message: retrieveAxiosErrorMessage(error),
-                          }),
-                        )
-                        .finally(() => setPending(false));
-                    }}
-                  >
-                    {profile.name} · {profile.model}
-                  </BrandButton>
-                </li>
-              ))}
+              {llmProfiles?.profiles.map((profile) => {
+                const isAdded = modelRoutes.has(profile.name);
+                return (
+                  <li key={profile.name}>
+                    <BrandButton
+                      type="button"
+                      variant="secondary"
+                      isDisabled={pending || isAdded}
+                      onClick={() => void addProfileRoute(profile.name)}
+                    >
+                      {profile.name} · {profile.model}
+                      {isAdded
+                        ? ` · ${t(
+                            I18nKey.CHAT$CONVERSATION_CONFIGURATION_ALREADY_ADDED,
+                          )}`
+                        : ""}
+                    </BrandButton>
+                  </li>
+                );
+              })}
             </ul>
-            <form
-              onSubmit={(event) => void handleProfileSubmit(event)}
-              className="space-y-3"
-            >
+            <div className="space-y-3">
               <h3 className="text-sm font-semibold text-contrast">
                 {t(I18nKey.SETTINGS$ADD_LLM_PROFILE)}
               </h3>
-              <SettingsInput
+              <ProfileNameInput
                 testId="conversation-llm-name"
-                name="profile-name"
-                type="text"
-                label={t(I18nKey.SETTINGS$PROFILE_NAME_LABEL)}
                 value={profileName}
-                onChange={setProfileName}
-                required
-              />
-              <SettingsInput
-                testId="conversation-llm-model"
-                name="model"
-                type="text"
-                label={t(I18nKey.SCHEMA$LLM$MODEL$LABEL)}
-                value={model}
-                onChange={setModel}
-                required
-              />
-              <SettingsInput
-                testId="conversation-llm-api-key"
-                name="api-key"
-                type="password"
-                label={t(I18nKey.SCHEMA$LLM$API_KEY$LABEL)}
-                value={apiKey}
-                onChange={setApiKey}
-              />
-              <SettingsInput
-                testId="conversation-llm-base-url"
-                name="base-url"
-                type="url"
-                label={t(I18nKey.SETTINGS$BASE_URL)}
-                value={baseUrl}
-                onChange={setBaseUrl}
-              />
-              <BrandButton
-                type="submit"
-                variant="primary"
-                isDisabled={
-                  pending ||
-                  !isProfileNameValid(profileName.trim(), {
-                    isRequired: true,
-                  }) ||
-                  !model.trim() ||
-                  !!llmProfiles?.profiles.some(
-                    (profile) => profile.name === profileName.trim(),
-                  )
+                onChange={(nextName) => {
+                  setProfileName(nextName);
+                  setIsProfileNameUserEdited(nextName !== "");
+                }}
+                isRequired
+                error={
+                  isProfileNameFormatValid &&
+                  existingProfileNames.has(trimmedProfileName)
+                    ? t(I18nKey.SETTINGS$LLM_PROFILE_NAME_TAKEN)
+                    : undefined
                 }
+              />
+              {!isDefaultModelReady ? (
+                <LlmSettingsInputsSkeleton />
+              ) : (
+                <LlmSettingsScreen
+                  key="conversation-new-profile"
+                  embedded
+                  hideSaveButton
+                  markInitialOverridesDirty={false}
+                  initialValueOverrides={createProfileInitialValues}
+                  showProviderConnection={supportsConnections}
+                  onSaveControlChange={handleSaveControlChange}
+                />
+              )}
+              <BrandButton
+                type="button"
+                variant="primary"
+                isDisabled={pending || !isProfileNameAvailable || !saveControl}
+                onClick={() => void handleProfileSubmit()}
               >
                 {t(I18nKey.SETTINGS$ADD_LLM_PROFILE)}
               </BrandButton>
-            </form>
+            </div>
             <NavigationLink
               to="/settings/llm"
               target="_blank"
