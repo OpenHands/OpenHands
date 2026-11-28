@@ -35,13 +35,25 @@ function useConfigurationCapabilities(enabled: boolean) {
 }
 
 export function useConversationConfigurationCapability(enabled: boolean) {
+  const { backend } = useActiveBackend();
   const { data } = useConfigurationCapabilities(enabled);
-  return { data: data?.includes(CONFIGURATION_ADDITIONS_CAPABILITY) };
+  return {
+    data:
+      enabled && backend.kind === "cloud"
+        ? true
+        : data?.includes(CONFIGURATION_ADDITIONS_CAPABILITY),
+  };
 }
 
 export function useConversationMcpCapabilities(enabled: boolean) {
+  const { backend } = useActiveBackend();
   const { data } = useConfigurationCapabilities(enabled);
-  return { canInstall: data?.includes(MCP_INSTALL_CAPABILITY) === true };
+  return {
+    canInstall:
+      enabled && backend.kind === "cloud"
+        ? true
+        : data?.includes(MCP_INSTALL_CAPABILITY) === true,
+  };
 }
 
 export function useConversationLlmCapabilities(enabled: boolean) {

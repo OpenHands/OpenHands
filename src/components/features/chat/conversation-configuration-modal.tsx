@@ -509,13 +509,18 @@ export function ConversationConfigurationModal({
   const applyMcpServers = async (
     mcpServers: MCPConfig,
     labels: string[],
-    options: { throwOnError?: boolean } = {},
+    options: { throwOnError?: boolean; mcpServerNames?: string[] } = {},
   ) => {
     setPending(true);
     setResult(null);
     try {
       await addConversationMcpServers(conversationId, {
-        mcp_servers: mcpServers,
+        ...(Object.keys(mcpServers).length > 0
+          ? { mcp_servers: mcpServers }
+          : {}),
+        ...(options.mcpServerNames
+          ? { mcp_server_names: options.mcpServerNames }
+          : {}),
       });
       setAttached((current) => {
         const next = new Set(current);
@@ -537,6 +542,13 @@ export function ConversationConfigurationModal({
   const attachSelected = async (refs: string[]) => {
     const mcpConfig = settings?.mcp_config as MCPConfig | undefined;
     for (const ref of refs) {
+      if (backend.kind === "cloud") {
+        if (!(await applyMcpServers({}, [ref], { mcpServerNames: [ref] }))) {
+          break;
+        }
+        continue;
+      }
+
       const mcpServers = selectConversationMcpServers(mcpConfig, [ref]);
       if (Object.keys(mcpServers).length === 0) {
         setResult({ type: "error" });
