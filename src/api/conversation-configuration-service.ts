@@ -1,5 +1,9 @@
-import type { MCPConfig } from "@openhands/typescript-client";
+import type { MCPConfig, SecretObject } from "@openhands/typescript-client";
 import { AgentServerClient } from "@openhands/typescript-client/clients";
+import {
+  buildCustomSecrets,
+  type CustomSecretInput,
+} from "./agent-server-adapter";
 import { getAgentServerClientOptions } from "./agent-server-client-options";
 
 // Temporary mirrors of software-agent-sdk endpoints until its TypeScript client is published.
@@ -8,7 +12,7 @@ export interface AddConversationMcpServersRequest {
 }
 
 export interface UpdateConversationSecretsRequest {
-  secrets: Record<string, string>;
+  secrets: Record<string, string | SecretObject>;
 }
 
 export interface ConversationConfigurationSuccess {
@@ -55,4 +59,13 @@ export async function updateConversationSecrets(
   } finally {
     client.close();
   }
+}
+
+export async function addConversationSecretRefs(
+  conversationId: string,
+  secretsToAdd: CustomSecretInput[],
+): Promise<ConversationConfigurationSuccess> {
+  const secrets = buildCustomSecrets(secretsToAdd);
+  if (!secrets) return { success: true };
+  return updateConversationSecrets(conversationId, { secrets });
 }

@@ -111,6 +111,83 @@ describe("conversation additions", () => {
     ]);
   });
 
+  it("attaches saved global secrets that were not launched with the conversation", async () => {
+    const requests: unknown[] = [];
+    server.use(
+      http.get("*/api/settings/secrets", () =>
+        HttpResponse.json({
+          secrets: [
+            { name: "EXISTING_TOKEN", description: "Already scoped" },
+            { name: "NEW_TOKEN", description: "Available globally" },
+          ],
+        }),
+      ),
+      http.get("*/api/conversations/:id", () =>
+        HttpResponse.json({
+          id: conversationId,
+          created_at: "2024-01-01T00:00:00Z",
+          updated_at: "2024-01-01T00:00:00Z",
+          agent: { kind: "Agent", llm: { model: "openai/gpt-4o" } },
+          launched_agent_profile: {
+            agent_profile_id: "restricted-profile",
+            revision: 1,
+            secret_refs: ["EXISTING_TOKEN"],
+          },
+        }),
+      ),
+      http.post("*/api/conversations/:id/secrets", async ({ request }) => {
+        requests.push(await request.json());
+        return HttpResponse.json({ success: true });
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(
+      <ConversationConfigurationModal
+        conversationId={conversationId}
+        section="secrets"
+        onClose={() => {}}
+      />,
+    );
+
+    const existing = await screen.findByTestId(
+      "conversation-secret-EXISTING_TOKEN",
+    );
+    const available = await screen.findByTestId(
+      "conversation-secret-NEW_TOKEN",
+    );
+    expect(within(existing).getByRole("checkbox")).toBeChecked();
+    expect(within(existing).getByRole("checkbox")).toBeDisabled();
+    expect(
+      within(existing).getByText(
+        I18nKey.CHAT$CONVERSATION_CONFIGURATION_ALREADY_ADDED,
+      ),
+    ).toBeInTheDocument();
+
+    await user.click(within(available).getByRole("checkbox"));
+    await user.click(screen.getByTestId("conversation-secret-add-selected"));
+
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests).toEqual([
+      {
+        secrets: {
+          NEW_TOKEN: expect.objectContaining({
+            kind: "LookupSecret",
+            url: "/api/settings/secrets/NEW_TOKEN",
+            description: "Available globally",
+          }),
+        },
+      },
+    ]);
+    await waitFor(() =>
+      expect(within(available).getByRole("checkbox")).toBeDisabled(),
+    );
+    expect(
+      within(available).getByText(
+        I18nKey.CHAT$CONVERSATION_CONFIGURATION_ALREADY_ADDED,
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("attaches only enabled, supported saved MCPs without updating settings", async () => {
     server.use(
       http.get("*/api/settings", () =>

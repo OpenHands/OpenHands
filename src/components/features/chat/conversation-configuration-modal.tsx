@@ -8,6 +8,7 @@ import {
 import type { MCPConfig, MCPServer } from "@openhands/typescript-client";
 import {
   addConversationMcpServers,
+  addConversationSecretRefs,
   selectConversationMcpServers,
   updateConversationSecrets,
 } from "#/api/conversation-configuration-service";
@@ -71,6 +72,8 @@ import {
   getAgentSettingValue,
   type SettingsFormValues,
 } from "#/utils/sdk-settings-schema";
+import { useSearchSecrets } from "#/hooks/query/use-get-secrets";
+import type { CustomSecretWithoutValue } from "#/api/secrets-service.types";
 
 export type ConversationConfigurationSection = "secrets" | "mcp" | "models";
 
@@ -85,6 +88,120 @@ type AppliedChange = {
   name?: string;
   message?: string;
 };
+
+function SavedSecretsSection({
+  onAttach,
+  pending,
+  attached,
+  allSavedSecretsAttached,
+}: {
+  onAttach: (secrets: CustomSecretWithoutValue[]) => void;
+  pending: boolean;
+  attached: Set<string>;
+  allSavedSecretsAttached: boolean;
+}) {
+  const { t } = useTranslation("openhands");
+  const { data: secrets, isLoading, isError, refetch } = useSearchSecrets();
+  const [selected, setSelected] = React.useState(() => new Set<string>());
+
+  const isAttached = (name: string) =>
+    allSavedSecretsAttached || attached.has(name);
+  const pendingSecrets = (secrets ?? []).filter(
+    (secret) => selected.has(secret.name) && !isAttached(secret.name),
+  );
+
+  const toggle = (name: string, checked: boolean) => {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (checked) next.add(name);
+      else next.delete(name);
+      return next;
+    });
+  };
+
+  return (
+    <section
+      data-testid="conversation-saved-secrets-section"
+      className="w-full space-y-3"
+    >
+      <h3 className="text-sm font-semibold text-contrast">
+        {t(I18nKey.SETTINGS$NAV_SECRETS)}
+      </h3>
+      {isLoading ? (
+        <p className="text-sm text-muted">{t(I18nKey.HOME$LOADING)}</p>
+      ) : isError ? (
+        <BrandButton
+          variant="secondary"
+          type="button"
+          onClick={() => void refetch()}
+        >
+          {t(I18nKey.MCP$HEALTH_RETRY)}
+        </BrandButton>
+      ) : !secrets?.length ? (
+        <p className="text-sm text-muted">{t(I18nKey.SECRETS$EMPTY)}</p>
+      ) : (
+        <>
+          <ul className="max-h-44 space-y-2 overflow-y-auto">
+            {secrets.map((secret) => {
+              const secretAttached = isAttached(secret.name);
+              return (
+                <li
+                  key={secret.name}
+                  data-testid={`conversation-secret-${secret.name}`}
+                >
+                  <label className="flex items-center gap-3 rounded-lg border border-border p-2">
+                    <input
+                      type="checkbox"
+                      className="size-4 shrink-0 accent-primary"
+                      checked={secretAttached || selected.has(secret.name)}
+                      disabled={pending || secretAttached}
+                      onChange={(event) =>
+                        toggle(secret.name, event.target.checked)
+                      }
+                      aria-label={secret.name}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span
+                        className="block truncate text-sm"
+                        title={secret.name}
+                      >
+                        {secret.name}
+                      </span>
+                      {secret.description ? (
+                        <span
+                          className="block truncate text-xs text-muted"
+                          title={secret.description}
+                        >
+                          {secret.description}
+                        </span>
+                      ) : null}
+                    </span>
+                    {secretAttached ? (
+                      <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-xs text-tertiary-light">
+                        {t(
+                          I18nKey.CHAT$CONVERSATION_CONFIGURATION_ALREADY_ADDED,
+                        )}
+                      </span>
+                    ) : null}
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+          <BrandButton
+            testId="conversation-secret-add-selected"
+            variant="secondary"
+            type="button"
+            isDisabled={pending || pendingSecrets.length === 0}
+            onClick={() => onAttach(pendingSecrets)}
+          >
+            {t(I18nKey.BUTTON$ADD)} ({pendingSecrets.length})
+          </BrandButton>
+        </>
+      )}
+    </section>
+  );
+}
 
 function SavedMcpSection({
   onAttach,
@@ -243,6 +360,12 @@ export function ConversationConfigurationModal({
   const [pending, setPending] = React.useState(false);
   const [result, setResult] = React.useState<AppliedChange | null>(null);
   const [attached, setAttached] = React.useState(() => new Set<string>());
+  const [attachedSecrets, setAttachedSecrets] = React.useState(
+    () => new Set<string>(),
+  );
+  const [allSavedSecretsAttached, setAllSavedSecretsAttached] =
+    React.useState(false);
+
   const catalog = React.useMemo(
     () => getMcpMarketplaceCatalog(INTEGRATION_CATALOG),
     [],
@@ -291,6 +414,24 @@ export function ConversationConfigurationModal({
   }, [conversationId, section]);
 
   React.useEffect(() => {
+    if (section !== "secrets") return;
+    let cancelled = false;
+    void AgentServerConversationService.getConversationSecretRefs(
+      conversationId,
+    )
+      .then(({ names, includesAllSavedSecrets }) => {
+        if (!cancelled) {
+          setAttachedSecrets(new Set(names));
+          setAllSavedSecretsAttached(includesAllSavedSecrets);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [conversationId, section]);
+
+  React.useEffect(() => {
     if (section !== "models") return;
     let cancelled = false;
     void AgentServerConversationService.getModelRouter(conversationId)
@@ -314,6 +455,11 @@ export function ConversationConfigurationModal({
       await updateConversationSecrets(conversationId, {
         secrets: { [secretName]: secretValue },
       });
+      setAttachedSecrets((current) => {
+        const next = new Set(current);
+        next.add(secretName);
+        return next;
+      });
       setName("");
       setValue("");
       setShowValue(false);
@@ -322,6 +468,30 @@ export function ConversationConfigurationModal({
     } catch {
       setResult({ type: "error" });
       return false;
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const attachSavedSecrets = async (
+    secretsToAdd: CustomSecretWithoutValue[],
+  ) => {
+    if (pending || secretsToAdd.length === 0) return;
+    setPending(true);
+    setResult(null);
+    try {
+      await addConversationSecretRefs(conversationId, secretsToAdd);
+      setAttachedSecrets((current) => {
+        const next = new Set(current);
+        for (const secret of secretsToAdd) next.add(secret.name);
+        return next;
+      });
+      setResult({
+        type: "success",
+        name: secretsToAdd.map((secret) => secret.name).join(", "),
+      });
+    } catch (error) {
+      setResult({ type: "error", message: retrieveAxiosErrorMessage(error) });
     } finally {
       setPending(false);
     }
@@ -619,6 +789,14 @@ export function ConversationConfigurationModal({
             </p>
           )}
         </div>
+        {section === "secrets" && (
+          <SavedSecretsSection
+            onAttach={(secretsToAdd) => void attachSavedSecrets(secretsToAdd)}
+            pending={pending}
+            attached={attachedSecrets}
+            allSavedSecretsAttached={allSavedSecretsAttached}
+          />
+        )}
         {section === "secrets" && (
           <form onSubmit={handleSecretSubmit} className="w-full space-y-3">
             <h3 className="text-sm font-semibold text-contrast">

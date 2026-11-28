@@ -1521,6 +1521,29 @@ class AgentServerConversationService {
     return info.agent?.mcp_config ?? {};
   }
 
+  static async getConversationSecretRefs(
+    conversationId: string,
+  ): Promise<{ names: string[]; includesAllSavedSecrets: boolean }> {
+    if (getActiveBackend().backend.kind === "cloud") {
+      return { names: [], includesAllSavedSecrets: false };
+    }
+    const info = await new ConversationClient(
+      getAgentServerClientOptions(),
+    ).getConversation<DirectConversationInfo>(conversationId);
+    const secretSources = info.secret_registry?.secret_sources;
+    if (secretSources) {
+      return {
+        names: Object.keys(secretSources),
+        includesAllSavedSecrets: false,
+      };
+    }
+    const launchRefs = info.launched_agent_profile?.secret_refs;
+    return {
+      names: Array.isArray(launchRefs) ? launchRefs : [],
+      includesAllSavedSecrets: launchRefs === null,
+    };
+  }
+
   static async getModelRouter(
     conversationId: string,
   ): Promise<ModelRouterStatus | null> {
