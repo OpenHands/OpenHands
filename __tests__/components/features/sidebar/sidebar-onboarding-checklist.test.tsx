@@ -7,7 +7,7 @@ import {
   type MockInstance,
   vi,
 } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
@@ -19,6 +19,8 @@ import {
 import SuperAdminSetupGuide from "#/components/features/setup-guide/super-admin-setup-guide";
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
 import { server } from "#/mocks/node";
+import SettingsService from "#/api/settings-service/settings-service.api";
+import { DEFAULT_SETTINGS } from "#/services/settings";
 import { ONBOARDING_COMPLETED_STORAGE_KEY } from "#/components/features/onboarding/use-onboarding-completion";
 import { GettingStartedChecklistSwitch } from "#/components/features/settings/app-settings/getting-started-checklist-switch";
 import { SidebarOnboardingChecklist } from "#/components/features/sidebar/sidebar-onboarding-checklist";
@@ -29,7 +31,6 @@ import {
   SIDEBAR_ONBOARDING_CHECKLIST_SLACK_JOINED_STORAGE_KEY,
 } from "#/components/features/sidebar/sidebar-onboarding-checklist.constants";
 import {
-  readSidebarOnboardingChecklistDismissed,
   readSidebarOnboardingChecklistMinimized,
   readSidebarOnboardingChecklistSlackJoined,
 } from "#/components/features/sidebar/sidebar-onboarding-checklist-storage";
@@ -341,45 +342,115 @@ describe("SidebarOnboardingChecklist", () => {
     expect(readSidebarOnboardingChecklistMinimized()).toBe(false);
   });
 
-  it.each([
-    ["expanded", false],
-    ["minimized", true],
-  ] as const)(
-    "dismisses from the %s state and updates the Application switch",
-    async (_label, minimized) => {
-      if (minimized) {
-        window.localStorage.setItem(
-          SIDEBAR_ONBOARDING_CHECKLIST_MINIMIZED_STORAGE_KEY,
-          "true",
+  describe("with the preference stored on the agent-server", () => {
+    /** The preference the mocked agent-server holds. */
+    let serverDismissed: boolean | undefined;
+    let getSettings: MockInstance<typeof SettingsService.getSettings>;
+    let saveSettings: MockInstance<typeof SettingsService.saveSettings>;
+
+    beforeEach(async () => {
+      serverDismissed = undefined;
+      const { useSettings } = await vi.importActual<
+        typeof import("#/hooks/query/use-settings")
+      >("#/hooks/query/use-settings");
+      mockUseSettings.mockImplementation(useSettings);
+      getSettings = vi
+        .spyOn(SettingsService, "getSettings")
+        .mockImplementation(async () => ({
+          ...DEFAULT_SETTINGS,
+          getting_started_checklist_dismissed: serverDismissed,
+        }));
+      saveSettings = vi
+        .spyOn(SettingsService, "saveSettings")
+        .mockImplementation(async (update) => {
+          serverDismissed = update.getting_started_checklist_dismissed;
+          return true;
+        });
+    });
+
+    afterEach(() => {
+      getSettings.mockRestore();
+      saveSettings.mockRestore();
+    });
+
+    it.each([
+      ["expanded", false],
+      ["minimized", true],
+    ] as const)(
+      "dismisses from the %s state and updates the Application switch",
+      async (_label, minimized) => {
+        // Arrange
+        if (minimized) {
+          window.localStorage.setItem(
+            SIDEBAR_ONBOARDING_CHECKLIST_MINIMIZED_STORAGE_KEY,
+            "true",
+          );
+        }
+        const user = userEvent.setup();
+        renderChecklist({ withSettingsSwitch: true });
+        const switchControl = screen.getByTestId(
+          "show-getting-started-checklist-switch",
         );
-      }
-      const user = userEvent.setup();
+
+        // Act
+        await user.click(
+          await screen.findByRole("button", {
+            name: I18nKey.SIDEBAR$ONBOARDING_CHECKLIST_DISMISS,
+          }),
+        );
+
+        // Assert
+        await waitFor(() => expect(serverDismissed).toBe(true));
+        expect(readSidebarOnboardingChecklistMinimized()).toBe(minimized);
+        expect(
+          screen.queryByTestId("sidebar-onboarding-checklist"),
+        ).not.toBeInTheDocument();
+        expect(switchControl).not.toBeChecked();
+
+        // Act + Assert: the switch brings the checklist back.
+        await user.click(switchControl);
+
+        await waitFor(() => expect(serverDismissed).toBe(false));
+        expect(
+          screen.getByTestId("sidebar-onboarding-checklist"),
+        ).toHaveAttribute("data-minimized", String(minimized));
+      },
+    );
+
+    it("stays hidden while a saved dismissal is still loading", async () => {
+      // Arrange: the settings request stays open until the test releases it.
+      serverDismissed = true;
+      let releaseSettings = () => {};
+      getSettings.mockImplementation(
+        () =>
+          new Promise((resolveSettings) => {
+            releaseSettings = () =>
+              resolveSettings({
+                ...DEFAULT_SETTINGS,
+                getting_started_checklist_dismissed: serverDismissed,
+              });
+          }),
+      );
+
+      // Act
       renderChecklist({ withSettingsSwitch: true });
+      await waitFor(() => expect(getSettings).toHaveBeenCalled());
 
-      const switchControl = screen.getByTestId(
-        "show-getting-started-checklist-switch",
-      );
-      await user.click(
-        screen.getByRole("button", {
-          name: I18nKey.SIDEBAR$ONBOARDING_CHECKLIST_DISMISS,
-        }),
-      );
-
-      expect(readSidebarOnboardingChecklistDismissed()).toBe(true);
-      expect(readSidebarOnboardingChecklistMinimized()).toBe(minimized);
+      // Assert
       expect(
         screen.queryByTestId("sidebar-onboarding-checklist"),
       ).not.toBeInTheDocument();
-      expect(switchControl).not.toBeChecked();
-
-      await user.click(switchControl);
-
-      expect(readSidebarOnboardingChecklistDismissed()).toBe(false);
+      releaseSettings();
+      await waitFor(() =>
+        expect(
+          screen.getByTestId("show-getting-started-checklist-switch"),
+        ).not.toBeChecked(),
+      );
       expect(
-        screen.getByTestId("sidebar-onboarding-checklist"),
-      ).toHaveAttribute("data-minimized", String(minimized));
-    },
-  );
+        screen.queryByTestId("sidebar-onboarding-checklist"),
+      ).not.toBeInTheDocument();
+    });
+  });
 
   it("hides when collapsed", () => {
     const queryClient = new QueryClient({
