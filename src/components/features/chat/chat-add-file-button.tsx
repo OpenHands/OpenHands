@@ -155,7 +155,7 @@ export function ChatAddFileButton({
                   {
                     testId: "conversation-add-mcp-button",
                     icon: <Puzzle className="size-4" aria-hidden />,
-                    label: t(I18nKey.MCP$INSTALL_BUTTON),
+                    label: t(I18nKey.CHAT$CONVERSATION_CONFIGURATION_ADD_MCP),
                     onClick: () => setConfigurationSection("mcp" as const),
                   },
                 ]

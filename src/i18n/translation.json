@@ -47591,6 +47591,24 @@
     "ca": "Ja afegit",
     "id": "Sudah ditambahkan"
   },
+  "CHAT$CONVERSATION_CONFIGURATION_ADD_MCP": {
+    "en": "Add MCP",
+    "ja": "MCP を追加",
+    "zh-CN": "添加 MCP",
+    "zh-TW": "新增 MCP",
+    "ko-KR": "MCP 추가",
+    "no": "Legg til MCP",
+    "it": "Aggiungi MCP",
+    "pt": "Adicionar MCP",
+    "es": "Añadir MCP",
+    "ar": "إضافة MCP",
+    "fr": "Ajouter MCP",
+    "tr": "MCP ekle",
+    "de": "MCP hinzufügen",
+    "uk": "Додати MCP",
+    "ca": "Afegeix MCP",
+    "id": "Tambahkan MCP"
+  },
   "MCP$ATTACH_TO_CONVERSATION": {
     "en": "Add {{name}} to this conversation",
     "ja": "{{name}} をこの会話に追加",

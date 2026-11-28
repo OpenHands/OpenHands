@@ -588,7 +588,7 @@ export function ConversationConfigurationModal({
         section === "secrets"
           ? I18nKey.SECRETS$ADD_SECRET
           : section === "mcp"
-            ? I18nKey.MCP$INSTALL_BUTTON
+            ? I18nKey.CHAT$CONVERSATION_CONFIGURATION_ADD_MCP
             : I18nKey.SETTINGS$ADD_LLM_PROFILE,
       )}
     >
@@ -604,7 +604,7 @@ export function ConversationConfigurationModal({
               section === "secrets"
                 ? I18nKey.SECRETS$ADD_SECRET
                 : section === "mcp"
-                  ? I18nKey.MCP$INSTALL_BUTTON
+                  ? I18nKey.CHAT$CONVERSATION_CONFIGURATION_ADD_MCP
                   : I18nKey.SETTINGS$ADD_LLM_PROFILE,
             )}
           </h2>
@@ -731,7 +731,7 @@ export function ConversationConfigurationModal({
                       )
                     }
                   >
-                    {t(I18nKey.MCP$INSTALL_BUTTON)} ({selectedMarketplace.size})
+                    {`${t(I18nKey.CHAT$CONVERSATION_CONFIGURATION_ADD_MCP)} (${selectedMarketplace.size})`}
                   </BrandButton>
                   <BrandButton
                     type="button"
