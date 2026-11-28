@@ -91,10 +91,12 @@ function renderChecklist({ withSettingsSwitch = false } = {}) {
   return {
     ...render(
       <QueryClientProvider client={queryClient}>
-        <NavigationProvider value={navigation}>
-          <SidebarOnboardingChecklist collapsed={false} />
-          {withSettingsSwitch ? <GettingStartedChecklistSwitch /> : null}
-        </NavigationProvider>
+        <ActiveBackendProvider>
+          <NavigationProvider value={navigation}>
+            <SidebarOnboardingChecklist collapsed={false} />
+            {withSettingsSwitch ? <GettingStartedChecklistSwitch /> : null}
+          </NavigationProvider>
+        </ActiveBackendProvider>
       </QueryClientProvider>,
     ),
     navigate,
@@ -103,6 +105,7 @@ function renderChecklist({ withSettingsSwitch = false } = {}) {
 
 describe("SidebarOnboardingChecklist", () => {
   beforeEach(() => {
+    __resetActiveStoreForTests();
     window.localStorage.clear();
     window.localStorage.setItem(ONBOARDING_COMPLETED_STORAGE_KEY, "1");
     window.localStorage.removeItem(
@@ -347,6 +350,16 @@ describe("SidebarOnboardingChecklist", () => {
   ] as const)(
     "dismisses from the %s state and updates the Application switch",
     async (_label, minimized) => {
+      setRegisteredBackends([
+        {
+          id: "cloud-1",
+          name: "Cloud",
+          host: "https://example.com",
+          apiKey: "",
+          kind: "cloud",
+        },
+      ]);
+      setActiveSelection({ backendId: "cloud-1", orgId: null });
       if (minimized) {
         window.localStorage.setItem(
           SIDEBAR_ONBOARDING_CHECKLIST_MINIMIZED_STORAGE_KEY,
