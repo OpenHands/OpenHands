@@ -323,6 +323,93 @@ describe("conversation additions", () => {
     );
   });
 
+  it("adds an existing LLM profile and confirms the conversation-scoped route", async () => {
+    const actions: string[] = [];
+    server.use(
+      http.get("*/api/profiles", () =>
+        HttpResponse.json({
+          profiles: [{ name: "qa-profile", model: "openai/gpt-4o" }],
+          active_profile: null,
+        }),
+      ),
+      http.get("*/api/conversations/:id/model_router", () =>
+        HttpResponse.json({ enabled: true, routes: [] }),
+      ),
+      http.post(
+        "*/api/conversations/:id/model_router/routes",
+        async ({ request }) => {
+          const body = (await request.json()) as { profile_name: string };
+          actions.push(`add-route:${body.profile_name}`);
+          return HttpResponse.json({
+            enabled: true,
+            routes: [{ name: body.profile_name }],
+          });
+        },
+      ),
+      http.patch(
+        "*/api/conversations/:id/model_router",
+        async ({ request }) => {
+          const body = (await request.json()) as {
+            selection: { manual_route_name?: string };
+          };
+          actions.push(`switch-route:${body.selection.manual_route_name}`);
+          return HttpResponse.json({
+            enabled: true,
+            selection: body.selection,
+          });
+        },
+      ),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(
+      <ConversationConfigurationModal
+        conversationId={conversationId}
+        section="models"
+        onClose={() => {}}
+      />,
+    );
+
+    expect(
+      await screen.findByText(
+        I18nKey.CHAT$CONVERSATION_CONFIGURATION_ADD_AVAILABLE_LLM_PROFILE,
+      ),
+    ).toBeInTheDocument();
+    await user.click(
+      await screen.findByRole("button", { name: "qa-profile · openai/gpt-4o" }),
+    );
+
+    await waitFor(() => expect(actions).toEqual(["add-route:qa-profile"]));
+    expect(await screen.findByRole("status")).toBeInTheDocument();
+    const addedProfileButton = await screen.findByRole("button", {
+      name: /qa-profile/,
+    });
+    expect(addedProfileButton).toHaveTextContent(
+      I18nKey.CHAT$CONVERSATION_CONFIGURATION_ALREADY_ADDED,
+    );
+    expect(addedProfileButton).toBeDisabled();
+  });
+
+  it("opens and cancels the new LLM profile form from a secondary action", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <ConversationConfigurationModal
+        conversationId={conversationId}
+        section="models"
+        onClose={() => {}}
+      />,
+    );
+
+    expect(screen.queryByTestId("llm-settings-screen")).not.toBeInTheDocument();
+    await user.click(screen.getByTestId("conversation-llm-open-new"));
+
+    expect(
+      await screen.findByTestId("llm-settings-screen"),
+    ).toBeInTheDocument();
+    await user.click(screen.getByTestId("conversation-llm-cancel-new"));
+
+    expect(screen.queryByTestId("llm-settings-screen")).not.toBeInTheDocument();
+  });
+
   it("saves a new LLM profile then routes the conversation through the model router", async () => {
     const actions: string[] = [];
     server.use(
@@ -371,12 +458,15 @@ describe("conversation additions", () => {
       />,
     );
 
+    expect(screen.queryByTestId("llm-settings-screen")).not.toBeInTheDocument();
+    await user.click(screen.getByTestId("conversation-llm-open-new"));
     await screen.findByTestId("llm-settings-screen");
-    await user.clear(screen.getByTestId("conversation-llm-name"));
-    await user.type(screen.getByTestId("conversation-llm-name"), "test-model");
-    await user.click(
-      screen.getByRole("button", { name: I18nKey.SETTINGS$ADD_LLM_PROFILE }),
-    );
+    const profileNameInput = screen.getByTestId("conversation-llm-name");
+    await waitFor(() => expect(profileNameInput).toHaveValue("gpt-4o"));
+    await user.clear(profileNameInput);
+    await waitFor(() => expect(profileNameInput).toHaveValue(""));
+    await user.type(profileNameInput, "test-model");
+    await user.click(screen.getByTestId("conversation-llm-submit-new"));
 
     await waitFor(() =>
       expect(actions).toEqual([
@@ -384,5 +474,7 @@ describe("conversation additions", () => {
         "add-route:test-model",
       ]),
     );
+    expect(screen.queryByTestId("llm-settings-screen")).not.toBeInTheDocument();
+    expect(await screen.findByRole("status")).toBeInTheDocument();
   });
 });

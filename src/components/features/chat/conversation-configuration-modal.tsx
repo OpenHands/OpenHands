@@ -236,6 +236,7 @@ export function ConversationConfigurationModal({
     () => new Set<string>(),
   );
   const [editingCustom, setEditingCustom] = React.useState(false);
+  const [editingNewProfile, setEditingNewProfile] = React.useState(false);
   const [marketplaceSearch, setMarketplaceSearch] = React.useState("");
   const [name, setName] = React.useState("");
   const [value, setValue] = React.useState("");
@@ -474,6 +475,14 @@ export function ConversationConfigurationModal({
     }
   };
 
+  const closeNewProfileForm = () => {
+    setEditingNewProfile(false);
+    setProfileName("");
+    setIsProfileNameUserEdited(false);
+    setSaveControl(null);
+    automaticCreateBooleanKeys.current = null;
+  };
+
   const handleProfileSubmit = async () => {
     if (!saveControl || !isProfileNameAvailable || pending) return;
 
@@ -547,10 +556,7 @@ export function ConversationConfigurationModal({
         for (const route of router?.routes ?? []) next.add(route.name);
         return next;
       });
-      setProfileName("");
-      setIsProfileNameUserEdited(false);
-      setSaveControl(null);
-      automaticCreateBooleanKeys.current = null;
+      closeNewProfileForm();
       setResult({ type: "success", name: trimmedProfileName });
     } catch (error) {
       setResult({ type: "error", message: retrieveAxiosErrorMessage(error) });
@@ -749,7 +755,9 @@ export function ConversationConfigurationModal({
         {section === "models" && (
           <section className="w-full space-y-4">
             <h3 className="text-sm font-semibold text-contrast">
-              {t(I18nKey.SETTINGS$AVAILABLE_PROFILES)}
+              {t(
+                I18nKey.CHAT$CONVERSATION_CONFIGURATION_ADD_AVAILABLE_LLM_PROFILE,
+              )}
             </h3>
             <ul className="max-h-44 space-y-2 overflow-y-auto">
               {llmProfiles?.profiles.map((profile) => {
@@ -773,47 +781,73 @@ export function ConversationConfigurationModal({
                 );
               })}
             </ul>
-            <div className="space-y-3">
-              <h3 className="text-sm font-semibold text-contrast">
-                {t(I18nKey.SETTINGS$ADD_LLM_PROFILE)}
-              </h3>
-              <ProfileNameInput
-                testId="conversation-llm-name"
-                value={profileName}
-                onChange={(nextName) => {
-                  setProfileName(nextName);
-                  setIsProfileNameUserEdited(nextName !== "");
-                }}
-                isRequired
-                error={
-                  isProfileNameFormatValid &&
-                  existingProfileNames.has(trimmedProfileName)
-                    ? t(I18nKey.SETTINGS$LLM_PROFILE_NAME_TAKEN)
-                    : undefined
-                }
-              />
-              {!isDefaultModelReady ? (
-                <LlmSettingsInputsSkeleton />
-              ) : (
-                <LlmSettingsScreen
-                  key="conversation-new-profile"
-                  embedded
-                  hideSaveButton
-                  markInitialOverridesDirty={false}
-                  initialValueOverrides={createProfileInitialValues}
-                  showProviderConnection={supportsConnections}
-                  onSaveControlChange={handleSaveControlChange}
+            {editingNewProfile ? (
+              <div className="space-y-3">
+                <h3 className="text-sm font-semibold text-contrast">
+                  {t(I18nKey.SETTINGS$ADD_LLM_PROFILE)}
+                </h3>
+                <ProfileNameInput
+                  testId="conversation-llm-name"
+                  value={profileName}
+                  onChange={(nextName) => {
+                    setProfileName(nextName);
+                    setIsProfileNameUserEdited(nextName !== "");
+                  }}
+                  isRequired
+                  error={
+                    isProfileNameFormatValid &&
+                    existingProfileNames.has(trimmedProfileName)
+                      ? t(I18nKey.SETTINGS$LLM_PROFILE_NAME_TAKEN)
+                      : undefined
+                  }
                 />
-              )}
+                {!isDefaultModelReady ? (
+                  <LlmSettingsInputsSkeleton />
+                ) : (
+                  <LlmSettingsScreen
+                    key="conversation-new-profile"
+                    embedded
+                    hideSaveButton
+                    markInitialOverridesDirty={false}
+                    initialValueOverrides={createProfileInitialValues}
+                    showProviderConnection={supportsConnections}
+                    onSaveControlChange={handleSaveControlChange}
+                  />
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <BrandButton
+                    testId="conversation-llm-submit-new"
+                    type="button"
+                    variant="primary"
+                    isDisabled={
+                      pending || !isProfileNameAvailable || !saveControl
+                    }
+                    onClick={() => void handleProfileSubmit()}
+                  >
+                    {t(I18nKey.SETTINGS$ADD_LLM_PROFILE)}
+                  </BrandButton>
+                  <BrandButton
+                    testId="conversation-llm-cancel-new"
+                    type="button"
+                    variant="secondary"
+                    isDisabled={pending}
+                    onClick={closeNewProfileForm}
+                  >
+                    {t(I18nKey.BUTTON$CANCEL)}
+                  </BrandButton>
+                </div>
+              </div>
+            ) : (
               <BrandButton
+                testId="conversation-llm-open-new"
                 type="button"
-                variant="primary"
-                isDisabled={pending || !isProfileNameAvailable || !saveControl}
-                onClick={() => void handleProfileSubmit()}
+                variant="secondary"
+                onClick={() => setEditingNewProfile(true)}
+                isDisabled={pending}
               >
                 {t(I18nKey.SETTINGS$ADD_LLM_PROFILE)}
               </BrandButton>
-            </div>
+            )}
             <NavigationLink
               to="/settings/llm"
               target="_blank"

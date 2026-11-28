@@ -47591,6 +47591,24 @@
     "ca": "Ja afegit",
     "id": "Sudah ditambahkan"
   },
+  "CHAT$CONVERSATION_CONFIGURATION_ADD_AVAILABLE_LLM_PROFILE": {
+    "en": "Add available LLM profile to this conversation",
+    "ja": "利用可能な LLM プロファイルをこの会話に追加",
+    "zh-CN": "将可用的 LLM 配置文件添加到此对话",
+    "zh-TW": "將可用的 LLM 設定檔新增至此對話",
+    "ko-KR": "사용 가능한 LLM 프로필을 이 대화에 추가",
+    "no": "Legg til tilgjengelig LLM-profil i denne samtalen",
+    "it": "Aggiungi un profilo LLM disponibile a questa conversazione",
+    "pt": "Adicionar perfil LLM disponível a esta conversa",
+    "es": "Añadir perfil LLM disponible a esta conversación",
+    "ar": "إضافة ملف تعريف LLM متاح إلى هذه المحادثة",
+    "fr": "Ajouter un profil LLM disponible à cette conversation",
+    "tr": "Kullanılabilir LLM profilini bu konuşmaya ekle",
+    "de": "Verfügbares LLM-Profil zu dieser Unterhaltung hinzufügen",
+    "uk": "Додати доступний профіль LLM до цієї розмови",
+    "ca": "Afegeix un perfil LLM disponible a aquesta conversa",
+    "id": "Tambahkan profil LLM yang tersedia ke percakapan ini"
+  },
   "CHAT$CONVERSATION_CONFIGURATION_ADD_MCP": {
     "en": "Add MCP",
     "ja": "MCP を追加",
