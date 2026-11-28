@@ -44,6 +44,10 @@ import {
 } from "#/hooks/query/use-backends-health";
 import { TOAST_OPTIONS } from "#/utils/custom-toast-handlers";
 import { LoadingSpinner } from "#/components/shared/loading-spinner";
+import { BrandButton } from "#/components/features/settings/brand-button";
+import { I18nKey } from "#/i18n/declaration";
+import { useTranslation } from "react-i18next";
+import { cn } from "#/utils/utils";
 import { useConfig } from "#/hooks/query/use-config";
 import { useSettings } from "#/hooks/query/use-settings";
 import { useRestoreMarsTunnels } from "#/hooks/use-mars-tunnel-backend";
@@ -148,12 +152,17 @@ function AgentServerBootstrapLoading() {
  */
 function MissingAgentServerScreen() {
   const queryClient = useQueryClient();
+  const { t } = useTranslation("openhands");
+
+  const [dismissed, setDismissed] = React.useState(false);
+  const reopenButtonRef = React.useRef<HTMLButtonElement>(null);
 
   // The modal is the no-backend gate. Selecting or adding a reachable
   // backend must re-run the /server_info probe; otherwise the app stays
   // behind the recovery screen because the failed bootstrap query will not
   // re-fire on its own. Re-fetch only when a backend now exists.
   const handleClose = React.useCallback(() => {
+    setDismissed(true);
     if (getEffectiveLocalBackend()) {
       clearCachedAgentServerInfo();
       void queryClient.invalidateQueries({
@@ -162,14 +171,36 @@ function MissingAgentServerScreen() {
     }
   }, [queryClient]);
 
+  // With the gate gone, the reopen button is the only control left; starting
+  // focus on it keeps the keyboard user from landing back on the document.
+  React.useEffect(() => {
+    if (dismissed) reopenButtonRef.current?.focus();
+  }, [dismissed]);
+
   return (
     <main
       data-testid="agent-server-onboarding-screen"
-      className="min-h-screen bg-canvas-base"
+      className={cn(
+        "min-h-screen bg-canvas-base",
+        dismissed && "flex items-center justify-center",
+      )}
     >
-      <React.Suspense fallback={null}>
-        <ManageBackendsModal onClose={handleClose} recoveryMode />
-      </React.Suspense>
+      {dismissed ? (
+        // Still no backend once the gate is gone, so the button brings it
+        // back instead of leaving an empty page.
+        <BrandButton
+          ref={reopenButtonRef}
+          type="button"
+          variant="primary"
+          onClick={() => setDismissed(false)}
+        >
+          {t(I18nKey.BACKEND$MANAGE)}
+        </BrandButton>
+      ) : (
+        <React.Suspense fallback={null}>
+          <ManageBackendsModal onClose={handleClose} recoveryMode />
+        </React.Suspense>
+      )}
     </main>
   );
 }
