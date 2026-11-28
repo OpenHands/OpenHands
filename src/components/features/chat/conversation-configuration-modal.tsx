@@ -753,33 +753,37 @@ export function ConversationConfigurationModal({
         )}
         {section === "models" && (
           <section className="w-full space-y-4">
-            <h3 className="text-sm font-semibold text-contrast">
-              {t(
-                I18nKey.CHAT$CONVERSATION_CONFIGURATION_ADD_AVAILABLE_LLM_PROFILE,
-              )}
-            </h3>
-            <ul className="max-h-44 space-y-2 overflow-y-auto">
-              {llmProfiles?.profiles.map((profile) => {
-                const isAdded = modelRoutes.has(profile.name);
-                return (
-                  <li key={profile.name}>
-                    <BrandButton
-                      type="button"
-                      variant="secondary"
-                      isDisabled={pending || isAdded}
-                      onClick={() => void addProfileRoute(profile.name)}
-                    >
-                      {profile.name} · {profile.model}
-                      {isAdded
-                        ? ` · ${t(
-                            I18nKey.CHAT$CONVERSATION_CONFIGURATION_ALREADY_ADDED,
-                          )}`
-                        : ""}
-                    </BrandButton>
-                  </li>
-                );
-              })}
-            </ul>
+            {!editingNewProfile && (
+              <>
+                <h3 className="text-sm font-semibold text-contrast">
+                  {t(
+                    I18nKey.CHAT$CONVERSATION_CONFIGURATION_ADD_AVAILABLE_LLM_PROFILE,
+                  )}
+                </h3>
+                <ul className="max-h-44 space-y-2 overflow-y-auto">
+                  {llmProfiles?.profiles.map((profile) => {
+                    const isAdded = modelRoutes.has(profile.name);
+                    return (
+                      <li key={profile.name}>
+                        <BrandButton
+                          type="button"
+                          variant="secondary"
+                          isDisabled={pending || isAdded}
+                          onClick={() => void addProfileRoute(profile.name)}
+                        >
+                          {profile.name} · {profile.model}
+                          {isAdded
+                            ? ` · ${t(
+                                I18nKey.CHAT$CONVERSATION_CONFIGURATION_ALREADY_ADDED,
+                              )}`
+                            : ""}
+                        </BrandButton>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            )}
             {editingNewProfile ? (
               <div className="space-y-3">
                 <h3 className="text-sm font-semibold text-contrast">

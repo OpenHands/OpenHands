@@ -403,14 +403,29 @@ describe("conversation additions", () => {
     expect(
       screen.queryByRole("link", { name: I18nKey.SETTINGS$AVAILABLE_PROFILES }),
     ).not.toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        I18nKey.CHAT$CONVERSATION_CONFIGURATION_ADD_AVAILABLE_LLM_PROFILE,
+      ),
+    ).toBeInTheDocument();
     await user.click(screen.getByTestId("conversation-llm-open-new"));
 
     expect(
       await screen.findByTestId("llm-settings-screen"),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        I18nKey.CHAT$CONVERSATION_CONFIGURATION_ADD_AVAILABLE_LLM_PROFILE,
+      ),
+    ).not.toBeInTheDocument();
     await user.click(screen.getByTestId("conversation-llm-cancel-new"));
 
     expect(screen.queryByTestId("llm-settings-screen")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        I18nKey.CHAT$CONVERSATION_CONFIGURATION_ADD_AVAILABLE_LLM_PROFILE,
+      ),
+    ).toBeInTheDocument();
   });
 
   it("saves a new LLM profile then routes the conversation through the model router", async () => {
