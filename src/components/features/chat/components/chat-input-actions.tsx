@@ -53,6 +53,7 @@ interface ChatInputActionsProps {
   hasStartedConversation?: boolean;
   onAddFileClick?: () => void;
   showButton?: boolean;
+  showModelSelector?: boolean;
   buttonClassName?: string;
   handleSubmit?: () => void;
   onDictationTranscript?: (text: string) => void;
@@ -66,6 +67,7 @@ export function ChatInputActions({
   hasStartedConversation,
   onAddFileClick = () => {},
   showButton = true,
+  showModelSelector = true,
   buttonClassName = "",
   handleSubmit = () => {},
   onDictationTranscript,
@@ -131,7 +133,7 @@ export function ChatInputActions({
       !rowEl ||
       !rightEl ||
       !addEl ||
-      !modelEl ||
+      (showModelSelector && !modelEl) ||
       (showChangeAgentButton && !codeEl) ||
       typeof ResizeObserver === "undefined"
     ) {
@@ -145,8 +147,10 @@ export function ChatInputActions({
       if (nextRowWidth > 0) setActionsRowWidth(nextRowWidth);
       if (nextRightWidth > 0) setRightSectionWidth(nextRightWidth);
       if (nextAddWidth > 0) setAddFileWidth(nextAddWidth);
-      const nextModelWidth = modelEl.getBoundingClientRect().width;
-      if (nextModelWidth > 0) setModelWidth(nextModelWidth);
+      if (modelEl) {
+        const nextModelWidth = modelEl.getBoundingClientRect().width;
+        if (nextModelWidth > 0) setModelWidth(nextModelWidth);
+      }
 
       if (codeEl) {
         const nextCodeWidth = codeEl.getBoundingClientRect().width;
@@ -165,7 +169,9 @@ export function ChatInputActions({
     observer.observe(rowEl);
     observer.observe(rightEl);
     observer.observe(addEl);
-    observer.observe(modelEl);
+    if (modelEl) {
+      observer.observe(modelEl);
+    }
     if (codeEl) {
       observer.observe(codeEl);
     }
@@ -176,7 +182,7 @@ export function ChatInputActions({
     syncWidths();
 
     return () => observer.disconnect();
-  }, [showChangeAgentButton, showAgentProfileSwitch]);
+  }, [showChangeAgentButton, showAgentProfileSwitch, showModelSelector]);
 
   const handlePauseAgent = () => {
     if (!conversationId) return;
@@ -209,7 +215,7 @@ export function ChatInputActions({
         remaining -= codeWidth + INLINE_GAP;
       }
 
-      if (remaining >= modelWidth) {
+      if (showModelSelector && remaining >= modelWidth) {
         next.showModelInline = true;
         remaining -= modelWidth + INLINE_GAP;
       }
@@ -223,6 +229,7 @@ export function ChatInputActions({
     [
       showChangeAgentButton,
       codeWidth,
+      showModelSelector,
       modelWidth,
       showAgentProfileSwitch,
       agentProfileWidth,
@@ -235,7 +242,7 @@ export function ChatInputActions({
   const fitWithoutOverflow = fitOptionalItems(leftBaseWidth);
   const allOptionalFit =
     (!showChangeAgentButton || fitWithoutOverflow.showCodeInline) &&
-    fitWithoutOverflow.showModelInline;
+    (!showModelSelector || fitWithoutOverflow.showModelInline);
 
   const fitWithOverflow = allOptionalFit
     ? fitWithoutOverflow
@@ -266,7 +273,9 @@ export function ChatInputActions({
         (!llmProfileState.canSwitchProfile &&
           Boolean(llmProfileState.currentProfileName));
   const showOverflowModel =
-    !showModelInline && (getLockedCloudHost() === null || hasModelMenuRows);
+    showModelSelector &&
+    !showModelInline &&
+    (getLockedCloudHost() === null || hasModelMenuRows);
 
   const hasOverflowItems =
     !showAddFileInline ||
@@ -526,13 +535,15 @@ export function ChatInputActions({
               <ChatInputAgentProfilePicker />
             </div>
           )}
-          <div ref={modelRef} className={cn(!showModelInline && "hidden")}>
-            {pickerKind === "model" ? (
-              <ChatInputModel />
-            ) : (
-              <ChatInputLlmProfilePicker />
-            )}
-          </div>
+          {showModelSelector && (
+            <div ref={modelRef} className={cn(!showModelInline && "hidden")}>
+              {pickerKind === "model" ? (
+                <ChatInputModel />
+              ) : (
+                <ChatInputLlmProfilePicker />
+              )}
+            </div>
+          )}
 
           {hasOverflowItems && (
             <div className="relative shrink-0">

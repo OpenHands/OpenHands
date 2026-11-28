@@ -135,15 +135,18 @@ vi.mock("#/components/features/chat/custom-chat-input", () => ({
     onSubmit,
     disabled,
     placeholder,
+    showModelSelector,
   }: {
     onSubmit: (msg: string) => void;
     disabled?: boolean;
     placeholder?: string;
+    showModelSelector?: boolean;
   }) => (
     <button
       type="button"
       data-testid="stub-chat-submit"
       data-placeholder={placeholder}
+      data-show-model-selector={showModelSelector}
       disabled={disabled}
       onClick={() => onSubmit("hello world")}
     >
@@ -534,6 +537,15 @@ describe("HomeChatLauncher", () => {
         );
       }
     }
+  });
+
+  it("hides the model selector in the homepage composer", () => {
+    renderLauncher();
+
+    expect(screen.getByTestId("stub-chat-submit")).toHaveAttribute(
+      "data-show-model-selector",
+      "false",
+    );
   });
 
   it("defaults to Code mode and switches to Automate mode", async () => {

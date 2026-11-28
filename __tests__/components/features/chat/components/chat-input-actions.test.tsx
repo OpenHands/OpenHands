@@ -133,7 +133,7 @@ describe("ChatInputActions", () => {
   });
 
   it.each(["local", "cloud"])(
-    "offers both agent and LLM profiles on the %s home page",
+    "shows only the agent profile selector on the %s home page",
     async (backend) => {
       listAgentProfilesMock.mockResolvedValue({
         profiles: [{ id: "p1", name: "default", agent_kind: "openhands" }],
@@ -145,7 +145,7 @@ describe("ChatInputActions", () => {
       }
       renderWithProviders(
         <ActiveBackendProvider>
-          <ChatInputActions disabled={false} />
+          <ChatInputActions disabled={false} showModelSelector={false} />
         </ActiveBackendProvider>,
         { navigation: { conversationId: null } },
       );
@@ -153,7 +153,7 @@ describe("ChatInputActions", () => {
       expect(
         await screen.findByTestId("agent-profile-pill-stub"),
       ).toBeVisible();
-      expect(screen.getByTestId("llm-profile-picker-stub")).toBeVisible();
+      expect(screen.queryByTestId("llm-profile-picker-stub")).toBeNull();
       expect(screen.queryByTestId("chat-input-llm-model")).toBeNull();
     },
   );
@@ -632,14 +632,14 @@ describe("ChatInputActions — More input actions overflow menu (#17925)", () =>
     });
   };
 
-  it("keeps the LLM profile available in a narrow home menu", () => {
+  it("keeps the LLM profile available in a narrow unstarted conversation", () => {
     setRegisteredBackends([cloudBackend]);
     setActiveSelection({ backendId: cloudBackend.id });
     renderWithProviders(
       <ActiveBackendProvider>
-        <ChatInputActions disabled={false} />
+        <ChatInputActions disabled={false} hasStartedConversation={false} />
       </ActiveBackendProvider>,
-      { navigation: { conversationId: null } },
+      { navigation: { conversationId: "conv-blank" } },
     );
 
     clickTrigger();
@@ -653,6 +653,23 @@ describe("ChatInputActions — More input actions overflow menu (#17925)", () =>
         "llm-profile-menu-stub",
       ),
     ).toBeInTheDocument();
+  });
+
+  it("omits the LLM profile from the narrow home overflow menu", () => {
+    setRegisteredBackends([cloudBackend]);
+    setActiveSelection({ backendId: cloudBackend.id });
+    renderWithProviders(
+      <ActiveBackendProvider>
+        <ChatInputActions disabled={false} showModelSelector={false} />
+      </ActiveBackendProvider>,
+      { navigation: { conversationId: null } },
+    );
+
+    clickTrigger();
+
+    expect(screen.getByTestId("overflow-agent-button")).toBeInTheDocument();
+    expect(screen.queryByTestId("overflow-model-button")).toBeNull();
+    expect(screen.queryByTestId("llm-profile-picker-stub")).toBeNull();
   });
 
   it("closes on a second trigger click and on a click outside", () => {
