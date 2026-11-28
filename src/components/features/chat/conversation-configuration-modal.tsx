@@ -24,7 +24,6 @@ import {
   MODAL_MAX_WIDTH_VIEWPORT,
 } from "#/components/shared/modals/modal-body";
 import { ModalCloseButton } from "#/components/shared/modals/modal-close-button";
-import { NavigationLink } from "#/components/shared/navigation-link";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useSettings } from "#/hooks/query/use-settings";
 import { useAgentSettingsSchema } from "#/hooks/query/use-agent-settings-schema";
@@ -848,14 +847,6 @@ export function ConversationConfigurationModal({
                 {t(I18nKey.SETTINGS$ADD_LLM_PROFILE)}
               </BrandButton>
             )}
-            <NavigationLink
-              to="/settings/llm"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-sm text-primary underline"
-            >
-              {t(I18nKey.SETTINGS$AVAILABLE_PROFILES)}
-            </NavigationLink>
           </section>
         )}
         {result?.type === "success" && (

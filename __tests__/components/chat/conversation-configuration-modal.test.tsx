@@ -400,6 +400,9 @@ describe("conversation additions", () => {
     );
 
     expect(screen.queryByTestId("llm-settings-screen")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: I18nKey.SETTINGS$AVAILABLE_PROFILES }),
+    ).not.toBeInTheDocument();
     await user.click(screen.getByTestId("conversation-llm-open-new"));
 
     expect(
