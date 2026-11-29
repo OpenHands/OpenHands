@@ -1332,6 +1332,28 @@ describe("OnboardingModal", () => {
     });
   });
 
+  describe("accessibility live regions", () => {
+    it("renders an sr-only aria-live region for step announcements", async () => {
+      renderModal();
+      await waitForConfiguredBackendToBeSkipped();
+
+      const liveRegion = screen.getByTestId("onboarding-modal").querySelector(
+        '[aria-live="polite"][aria-atomic="true"]',
+      );
+      expect(liveRegion).toBeInTheDocument();
+      expect(liveRegion).toHaveClass("sr-only");
+    });
+
+    it("sets aria-label on the progress bar", async () => {
+      renderModal();
+      await waitForConfiguredBackendToBeSkipped();
+
+      expect(screen.getByTestId("onboarding-progress-bar")).toHaveAttribute(
+        "aria-label",
+      );
+    });
+  });
+
   describe("Getting Started checklist skip", () => {
     it("renders a centered skip checkbox below the modal on Say Hello", async () => {
       renderModal(vi.fn(), { initialStep: 3 });
