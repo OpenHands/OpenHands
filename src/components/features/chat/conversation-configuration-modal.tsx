@@ -353,6 +353,8 @@ export function ConversationConfigurationModal({
   );
   const [editingCustom, setEditingCustom] = React.useState(false);
   const [editingNewProfile, setEditingNewProfile] = React.useState(false);
+  const [editingNewSecret, setEditingNewSecret] = React.useState(false);
+
   const [marketplaceSearch, setMarketplaceSearch] = React.useState("");
   const [name, setName] = React.useState("");
   const [value, setValue] = React.useState("");
@@ -448,6 +450,13 @@ export function ConversationConfigurationModal({
 
   const valueId = React.useId();
 
+  const closeNewSecretForm = () => {
+    setEditingNewSecret(false);
+    setName("");
+    setValue("");
+    setShowValue(false);
+  };
+
   const applySecret = async (secretName: string, secretValue: string) => {
     setPending(true);
     setResult(null);
@@ -460,9 +469,7 @@ export function ConversationConfigurationModal({
         next.add(secretName);
         return next;
       });
-      setName("");
-      setValue("");
-      setShowValue(false);
+      closeNewSecretForm();
       setResult({ type: "success", name: secretName });
       return true;
     } catch {
@@ -790,72 +797,99 @@ export function ConversationConfigurationModal({
           )}
         </div>
         {section === "secrets" && (
-          <SavedSecretsSection
-            onAttach={(secretsToAdd) => void attachSavedSecrets(secretsToAdd)}
-            pending={pending}
-            attached={attachedSecrets}
-            allSavedSecretsAttached={allSavedSecretsAttached}
-          />
-        )}
-        {section === "secrets" && (
-          <form onSubmit={handleSecretSubmit} className="w-full space-y-3">
-            <h3 className="text-sm font-semibold text-contrast">
-              {t(I18nKey.SECRETS$ADD_SECRET)}
-            </h3>
-            <SettingsInput
-              testId="conversation-secret-name"
-              name="secret-name"
-              type="text"
-              label={t(I18nKey.SETTINGS$NAME)}
-              value={name}
-              onChange={setName}
-              required
-              pattern="[a-zA-Z][a-zA-Z0-9_]{0,63}"
-              title={t(I18nKey.SETTINGS$SECRET_NAME_PATTERN_TITLE)}
-            />
-            <div className="w-full space-y-2">
-              <label htmlFor={valueId} className="text-sm">
-                {t(I18nKey.FORM$VALUE)}
-              </label>
-              <div className="flex items-center gap-2">
-                <input
-                  id={valueId}
-                  name="secret-value"
-                  data-testid="conversation-secret-value"
-                  type={showValue ? "text" : "password"}
-                  autoComplete="new-password"
+          <section className="w-full space-y-4">
+            {editingNewSecret ? (
+              <form onSubmit={handleSecretSubmit} className="w-full space-y-3">
+                <h3 className="text-sm font-semibold text-contrast">
+                  {t(I18nKey.SECRETS$ADD_SECRET)}
+                </h3>
+                <SettingsInput
+                  testId="conversation-secret-name"
+                  name="secret-name"
+                  type="text"
+                  label={t(I18nKey.SETTINGS$NAME)}
+                  value={name}
+                  onChange={setName}
                   required
-                  value={value}
-                  onChange={(event) => setValue(event.currentTarget.value)}
-                  className={formControlSettingsFieldClassName}
+                  pattern="[a-zA-Z][a-zA-Z0-9_]{0,63}"
+                  title={t(I18nKey.SETTINGS$SECRET_NAME_PATTERN_TITLE)}
+                />
+                <div className="w-full space-y-2">
+                  <label htmlFor={valueId} className="text-sm">
+                    {t(I18nKey.FORM$VALUE)}
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      id={valueId}
+                      name="secret-value"
+                      data-testid="conversation-secret-value"
+                      type={showValue ? "text" : "password"}
+                      autoComplete="new-password"
+                      required
+                      value={value}
+                      onChange={(event) => setValue(event.currentTarget.value)}
+                      className={formControlSettingsFieldClassName}
+                    />
+                    <BrandButton
+                      type="button"
+                      variant="secondary"
+                      ariaLabel={t(
+                        showValue
+                          ? I18nKey.SECRETS$HIDE_VALUE
+                          : I18nKey.SECRETS$SHOW_VALUE,
+                      )}
+                      onClick={() => setShowValue((visible) => !visible)}
+                    >
+                      {showValue ? (
+                        <EyeOff size={16} aria-hidden />
+                      ) : (
+                        <Eye size={16} aria-hidden />
+                      )}
+                    </BrandButton>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <BrandButton
+                    type="submit"
+                    variant="primary"
+                    isDisabled={pending}
+                    aria-busy={pending}
+                  >
+                    {t(I18nKey.SECRETS$ADD_SECRET)}
+                  </BrandButton>
+                  <BrandButton
+                    testId="conversation-secret-cancel-new"
+                    type="button"
+                    variant="secondary"
+                    isDisabled={pending}
+                    onClick={closeNewSecretForm}
+                  >
+                    {t(I18nKey.BUTTON$CANCEL)}
+                  </BrandButton>
+                </div>
+              </form>
+            ) : (
+              <>
+                <SavedSecretsSection
+                  onAttach={(secretsToAdd) =>
+                    void attachSavedSecrets(secretsToAdd)
+                  }
+                  pending={pending}
+                  attached={attachedSecrets}
+                  allSavedSecretsAttached={allSavedSecretsAttached}
                 />
                 <BrandButton
+                  testId="conversation-secret-open-new"
                   type="button"
                   variant="secondary"
-                  ariaLabel={t(
-                    showValue
-                      ? I18nKey.SECRETS$HIDE_VALUE
-                      : I18nKey.SECRETS$SHOW_VALUE,
-                  )}
-                  onClick={() => setShowValue((visible) => !visible)}
+                  isDisabled={pending}
+                  onClick={() => setEditingNewSecret(true)}
                 >
-                  {showValue ? (
-                    <EyeOff size={16} aria-hidden />
-                  ) : (
-                    <Eye size={16} aria-hidden />
-                  )}
+                  {t(I18nKey.SECRETS$ADD_NEW_SECRET)}
                 </BrandButton>
-              </div>
-            </div>
-            <BrandButton
-              type="submit"
-              variant="primary"
-              isDisabled={pending}
-              aria-busy={pending}
-            >
-              {t(I18nKey.SECRETS$ADD_SECRET)}
-            </BrandButton>
-          </form>
+              </>
+            )}
+          </section>
         )}
         {section === "mcp" && (
           <SavedMcpSection

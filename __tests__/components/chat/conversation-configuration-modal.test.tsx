@@ -41,6 +41,9 @@ describe("conversation additions", () => {
       />,
     );
 
+    await user.click(
+      screen.getByRole("button", { name: I18nKey.SECRETS$ADD_NEW_SECRET }),
+    );
     await user.type(screen.getByTestId("conversation-secret-name"), "MY_TOKEN");
     await user.type(
       screen.getByTestId("conversation-secret-value"),
@@ -79,6 +82,9 @@ describe("conversation additions", () => {
       />,
     );
 
+    await user.click(
+      screen.getByRole("button", { name: I18nKey.SECRETS$ADD_NEW_SECRET }),
+    );
     await user.type(
       screen.getByTestId("conversation-secret-name"),
       "RETRY_TOKEN",
@@ -152,9 +158,9 @@ describe("conversation additions", () => {
     const existing = await screen.findByTestId(
       "conversation-secret-EXISTING_TOKEN",
     );
-    const available = await screen.findByTestId(
-      "conversation-secret-NEW_TOKEN",
-    );
+    expect(
+      await screen.findByTestId("conversation-secret-NEW_TOKEN"),
+    ).toBeInTheDocument();
     expect(within(existing).getByRole("checkbox")).toBeChecked();
     expect(within(existing).getByRole("checkbox")).toBeDisabled();
     expect(
@@ -162,8 +168,27 @@ describe("conversation additions", () => {
         I18nKey.CHAT$CONVERSATION_CONFIGURATION_ALREADY_ADDED,
       ),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("conversation-secret-name"),
+    ).not.toBeInTheDocument();
 
-    await user.click(within(available).getByRole("checkbox"));
+    await user.click(
+      screen.getByRole("button", { name: I18nKey.SECRETS$ADD_NEW_SECRET }),
+    );
+    expect(
+      screen.queryByTestId("conversation-saved-secrets-section"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("conversation-secret-name")).toBeInTheDocument();
+
+    await user.click(screen.getByTestId("conversation-secret-cancel-new"));
+    expect(
+      await screen.findByTestId("conversation-saved-secrets-section"),
+    ).toBeInTheDocument();
+
+    const availableAfterCancel = await screen.findByTestId(
+      "conversation-secret-NEW_TOKEN",
+    );
+    await user.click(within(availableAfterCancel).getByRole("checkbox"));
     await user.click(screen.getByTestId("conversation-secret-add-selected"));
 
     await waitFor(() => expect(requests).toHaveLength(1));
@@ -179,10 +204,10 @@ describe("conversation additions", () => {
       },
     ]);
     await waitFor(() =>
-      expect(within(available).getByRole("checkbox")).toBeDisabled(),
+      expect(within(availableAfterCancel).getByRole("checkbox")).toBeDisabled(),
     );
     expect(
-      within(available).getByText(
+      within(availableAfterCancel).getByText(
         I18nKey.CHAT$CONVERSATION_CONFIGURATION_ALREADY_ADDED,
       ),
     ).toBeInTheDocument();
