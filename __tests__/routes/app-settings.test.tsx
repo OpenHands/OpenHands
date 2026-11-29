@@ -217,11 +217,12 @@ describe("AppSettingsScreen", () => {
       ),
     ).toEqual({
       baseUrl: "http://127.0.0.1:9/v1",
+      apiKey: "fake-whisper-key",
       model: "fake-whisper-model",
     });
     expect(
       window.sessionStorage.getItem(TRANSCRIPTION_API_KEY_STORAGE_KEY),
-    ).toBe("fake-whisper-key");
+    ).toBeNull();
 
     unmount();
     renderAppSettingsScreen();
@@ -236,6 +237,52 @@ describe("AppSettingsScreen", () => {
       "fake-whisper-model",
     );
     expect(screen.getByTestId("submit-button")).toBeDisabled();
+  });
+
+  it("migrates legacy sessionStorage voice input API key into localStorage on read", async () => {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    window.localStorage.setItem(
+      TRANSCRIPTION_ENDPOINT_STORAGE_KEY,
+      JSON.stringify({
+        baseUrl: "http://127.0.0.1:9/v1",
+        model: "fake-whisper-model",
+      }),
+    );
+    window.sessionStorage.setItem(
+      TRANSCRIPTION_API_KEY_STORAGE_KEY,
+      "legacy-session-key",
+    );
+    vi.spyOn(SettingsService, "getSettings").mockResolvedValue(buildSettings());
+
+    const user = userEvent.setup();
+    renderAppSettingsScreen();
+
+    const apiKeyInput = await screen.findByTestId("transcription-api-key-input");
+    expect(apiKeyInput).toHaveValue("legacy-session-key");
+    expect(
+      JSON.parse(
+        window.localStorage.getItem(TRANSCRIPTION_ENDPOINT_STORAGE_KEY) ?? "{}",
+      ),
+    ).toEqual({
+      baseUrl: "http://127.0.0.1:9/v1",
+      apiKey: "legacy-session-key",
+      model: "fake-whisper-model",
+    });
+    expect(
+      window.sessionStorage.getItem(TRANSCRIPTION_API_KEY_STORAGE_KEY),
+    ).toBeNull();
+
+    await user.clear(apiKeyInput);
+    expect(
+      JSON.parse(
+        window.localStorage.getItem(TRANSCRIPTION_ENDPOINT_STORAGE_KEY) ?? "{}",
+      ),
+    ).toEqual({
+      baseUrl: "http://127.0.0.1:9/v1",
+      apiKey: "",
+      model: "fake-whisper-model",
+    });
   });
 
   it("renders the analytics toggle as checked and disabled for cloud backends", async () => {

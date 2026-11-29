@@ -1,7 +1,7 @@
 export const TRANSCRIPTION_ENDPOINT_STORAGE_KEY =
   "openhands-transcription-endpoint";
 
-/** The API key lives in sessionStorage so it is not persisted at rest. */
+/** Legacy sessionStorage key migrated into localStorage on read. */
 export const TRANSCRIPTION_API_KEY_STORAGE_KEY =
   "openhands-transcription-api-key";
 
@@ -30,12 +30,28 @@ export function readTranscriptionEndpoint(): TranscriptionEndpoint {
     const stored = JSON.parse(
       window.localStorage.getItem(TRANSCRIPTION_ENDPOINT_STORAGE_KEY) ?? "{}",
     );
+    const baseUrl = readString(stored?.baseUrl);
+    const model = readString(stored?.model);
+    const storedApiKey = readString(stored?.apiKey);
+    const legacyApiKey = readString(
+      window.sessionStorage.getItem(TRANSCRIPTION_API_KEY_STORAGE_KEY),
+    );
+    const apiKey = storedApiKey || legacyApiKey;
+
+    if (legacyApiKey) {
+      if (!storedApiKey) {
+        window.localStorage.setItem(
+          TRANSCRIPTION_ENDPOINT_STORAGE_KEY,
+          JSON.stringify({ baseUrl, apiKey: legacyApiKey, model }),
+        );
+      }
+      window.sessionStorage.removeItem(TRANSCRIPTION_API_KEY_STORAGE_KEY);
+    }
+
     return {
-      baseUrl: readString(stored?.baseUrl),
-      apiKey: readString(
-        window.sessionStorage.getItem(TRANSCRIPTION_API_KEY_STORAGE_KEY),
-      ),
-      model: readString(stored?.model),
+      baseUrl,
+      apiKey,
+      model,
     };
   } catch {
     return EMPTY_TRANSCRIPTION_ENDPOINT;
@@ -46,12 +62,12 @@ export function writeTranscriptionEndpoint(
   update: Partial<TranscriptionEndpoint>,
 ): void {
   try {
-    const { apiKey, ...rest } = { ...readTranscriptionEndpoint(), ...update };
+    const next = { ...readTranscriptionEndpoint(), ...update };
     window.localStorage.setItem(
       TRANSCRIPTION_ENDPOINT_STORAGE_KEY,
-      JSON.stringify(rest),
+      JSON.stringify(next),
     );
-    window.sessionStorage.setItem(TRANSCRIPTION_API_KEY_STORAGE_KEY, apiKey);
+    window.sessionStorage.removeItem(TRANSCRIPTION_API_KEY_STORAGE_KEY);
   } catch {
     // Ignore storage failures; dictation falls back to browser recognition.
   }
