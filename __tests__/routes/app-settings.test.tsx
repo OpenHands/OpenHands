@@ -11,10 +11,7 @@ import {
   displayErrorToast,
   displaySuccessToast,
 } from "#/utils/custom-toast-handlers";
-import {
-  LEGACY_TRANSCRIPTION_API_KEY_STORAGE_KEY,
-  TRANSCRIPTION_ENDPOINT_STORAGE_KEY,
-} from "#/utils/transcription-endpoint-storage";
+import { TRANSCRIPTION_ENDPOINT_STORAGE_KEY } from "#/utils/transcription-endpoint-storage";
 
 vi.mock("#/utils/custom-toast-handlers", () => ({
   displayErrorToast: vi.fn(),
@@ -236,34 +233,6 @@ describe("AppSettingsScreen", () => {
       "fake-whisper-model",
     );
     expect(screen.getByTestId("submit-button")).toBeDisabled();
-  });
-
-  it("migrates a voice input API key saved in sessionStorage to localStorage", async () => {
-    const user = userEvent.setup();
-    window.localStorage.clear();
-    window.sessionStorage.clear();
-    window.sessionStorage.setItem(
-      LEGACY_TRANSCRIPTION_API_KEY_STORAGE_KEY,
-      "legacy-whisper-key",
-    );
-    vi.spyOn(SettingsService, "getSettings").mockResolvedValue(buildSettings());
-
-    renderAppSettingsScreen();
-    const apiKeyInput = await screen.findByTestId(
-      "transcription-api-key-input",
-    );
-    expect(apiKeyInput).toHaveValue("legacy-whisper-key");
-
-    await user.type(screen.getByTestId("transcription-model-input"), "m");
-
-    expect(
-      JSON.parse(
-        window.localStorage.getItem(TRANSCRIPTION_ENDPOINT_STORAGE_KEY) ?? "{}",
-      ),
-    ).toMatchObject({ apiKey: "legacy-whisper-key" });
-    expect(
-      window.sessionStorage.getItem(LEGACY_TRANSCRIPTION_API_KEY_STORAGE_KEY),
-    ).toBeNull();
   });
 
   it("renders the analytics toggle as checked and disabled for cloud backends", async () => {

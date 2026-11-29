@@ -1,10 +1,6 @@
 export const TRANSCRIPTION_ENDPOINT_STORAGE_KEY =
   "openhands-transcription-endpoint";
 
-/** Older builds kept the API key in sessionStorage; migrated on read. */
-export const LEGACY_TRANSCRIPTION_API_KEY_STORAGE_KEY =
-  "openhands-transcription-api-key";
-
 export const DEFAULT_TRANSCRIPTION_MODEL = "whisper-1";
 
 /** OpenAI-compatible `/audio/transcriptions` provider, kept in this browser only. */
@@ -32,13 +28,7 @@ export function readTranscriptionEndpoint(): TranscriptionEndpoint {
     );
     return {
       baseUrl: readString(stored?.baseUrl),
-      apiKey:
-        readString(stored?.apiKey) ||
-        readString(
-          window.sessionStorage.getItem(
-            LEGACY_TRANSCRIPTION_API_KEY_STORAGE_KEY,
-          ),
-        ),
+      apiKey: readString(stored?.apiKey),
       model: readString(stored?.model),
     };
   } catch {
@@ -54,7 +44,6 @@ export function writeTranscriptionEndpoint(
       TRANSCRIPTION_ENDPOINT_STORAGE_KEY,
       JSON.stringify({ ...readTranscriptionEndpoint(), ...update }),
     );
-    window.sessionStorage.removeItem(LEGACY_TRANSCRIPTION_API_KEY_STORAGE_KEY);
   } catch {
     // Ignore storage failures; dictation falls back to browser recognition.
   }
