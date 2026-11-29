@@ -74,10 +74,10 @@ export function ActivityLogItem({ run, automation }: ActivityLogItemProps) {
     run.status === AutomationRunStatus.FAILED ||
     run.status === AutomationRunStatus.CANCELLED ||
     run.status === AutomationRunStatus.SKIPPED;
-  // Script runs never have a conversation; the runs section says so once
-  // instead of on every row.
+  // Prompt presets also get a command ID for logs. The prompt identifies
+  // runs that should start a conversation even when setup fails first.
   const showNoConversationLabel =
-    !hasConversation && !hasBashCommand && isTerminal;
+    !hasConversation && isTerminal && (!hasBashCommand || !!automation?.prompt);
   const showPhase = shouldShowRunPhase(run.status);
   const [logsOpen, setLogsOpen] = useState(false);
   // The backend leaves started_at unset (epoch/zero) while a run is Pending

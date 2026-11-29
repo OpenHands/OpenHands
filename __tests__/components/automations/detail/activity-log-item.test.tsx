@@ -4,7 +4,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 
 import { ActivityLogItem } from "#/components/features/automations/detail/activity-log-item";
-import { AutomationRunStatus, type AutomationRun } from "#/types/automation";
+import {
+  AutomationRunStatus,
+  type Automation,
+  type AutomationRun,
+} from "#/types/automation";
 import {
   __resetActiveStoreForTests,
   setActiveSelection,
@@ -55,6 +59,16 @@ const localBackend: Backend = {
   kind: "local",
 };
 
+const promptAutomation: Automation = {
+  id: "automation-1",
+  name: "Test prompt automation",
+  trigger: { type: "cron", schedule: "0 9 * * *", timezone: "UTC" },
+  enabled: true,
+  created_at: "2026-01-01T00:00:00Z",
+  updated_at: "2026-01-01T00:00:00Z",
+  prompt: "Summarize the test results.",
+};
+
 function makeRun(overrides: Partial<AutomationRun> = {}): AutomationRun {
   return {
     id: "run-1",
@@ -68,7 +82,7 @@ function makeRun(overrides: Partial<AutomationRun> = {}): AutomationRun {
   };
 }
 
-function renderItem(run: AutomationRun) {
+function renderItem(run: AutomationRun, automation?: Automation) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -76,7 +90,7 @@ function renderItem(run: AutomationRun) {
     <QueryClientProvider client={queryClient}>
       <ActiveBackendProvider>
         <MemoryRouter>
-          <ActivityLogItem run={run} />
+          <ActivityLogItem run={run} automation={automation} />
         </MemoryRouter>
       </ActiveBackendProvider>
     </QueryClientProvider>,
@@ -205,6 +219,23 @@ describe("ActivityLogItem — Conversation not created label", () => {
     expect(
       screen.queryByText((content) => content.includes("NO_CONVERSATION")),
     ).toBeInTheDocument();
+  });
+
+  it("shows the missing conversation and keeps logs for a failed prompt run with a command", () => {
+    const run = makeRun({
+      status: AutomationRunStatus.FAILED,
+      conversation_id: null,
+      bash_command_id: "cmd-1",
+    });
+
+    renderItem(run, promptAutomation);
+
+    expect(
+      screen.getByText(I18nKey.AUTOMATIONS$DETAIL$NO_CONVERSATION),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: LOGS_BUTTON_NAME }),
+    ).toBeVisible();
   });
 });
 
@@ -599,7 +630,7 @@ describe("ActivityLogItem — script runs (a command but no conversation)", () =
     });
 
     // Act
-    renderItem(run);
+    renderItem(run, { ...promptAutomation, prompt: null });
 
     // Assert: the section says it once; the row keeps only the logs button.
     expect(
