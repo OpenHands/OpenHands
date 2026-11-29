@@ -54,7 +54,13 @@ describe("conversation additions", () => {
     );
 
     await waitFor(() =>
-      expect(requests).toEqual([{ secrets: { MY_TOKEN: "private-value" } }]),
+      expect(requests).toEqual([
+        {
+          secrets: {
+            MY_TOKEN: { kind: "StaticSecret", value: "private-value" },
+          },
+        },
+      ]),
     );
     expect(screen.queryByText("private-value")).not.toBeInTheDocument();
     expect(
@@ -112,8 +118,16 @@ describe("conversation additions", () => {
     await waitFor(() => expect(requests).toHaveLength(2));
     expect(await screen.findByRole("status")).toBeInTheDocument();
     expect(requests).toEqual([
-      { secrets: { RETRY_TOKEN: "retry-value" } },
-      { secrets: { RETRY_TOKEN: "retry-value" } },
+      {
+        secrets: {
+          RETRY_TOKEN: { kind: "StaticSecret", value: "retry-value" },
+        },
+      },
+      {
+        secrets: {
+          RETRY_TOKEN: { kind: "StaticSecret", value: "retry-value" },
+        },
+      },
     ]);
   });
 

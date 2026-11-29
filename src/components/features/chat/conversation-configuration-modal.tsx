@@ -462,7 +462,9 @@ export function ConversationConfigurationModal({
     setResult(null);
     try {
       await updateConversationSecrets(conversationId, {
-        secrets: { [secretName]: secretValue },
+        secrets: {
+          [secretName]: { kind: "StaticSecret", value: secretValue },
+        },
       });
       setAttachedSecrets((current) => {
         const next = new Set(current);

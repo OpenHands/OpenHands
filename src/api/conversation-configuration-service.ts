@@ -1,5 +1,8 @@
 import type { MCPConfig, SecretObject } from "@openhands/typescript-client";
-import { AgentServerClient } from "@openhands/typescript-client/clients";
+import {
+  AgentServerClient,
+  ConversationClient,
+} from "@openhands/typescript-client/clients";
 import {
   buildCustomSecrets,
   type CustomSecretInput,
@@ -12,7 +15,7 @@ export interface AddConversationMcpServersRequest {
 }
 
 export interface UpdateConversationSecretsRequest {
-  secrets: Record<string, string | SecretObject>;
+  secrets: Record<string, SecretObject>;
 }
 
 export interface ConversationConfigurationSuccess {
@@ -50,15 +53,10 @@ export async function updateConversationSecrets(
   conversationId: string,
   request: UpdateConversationSecretsRequest,
 ): Promise<ConversationConfigurationSuccess> {
-  const client = new AgentServerClient(getAgentServerClientOptions());
-  try {
-    return await client.post<ConversationConfigurationSuccess>(
-      `/api/conversations/${encodeURIComponent(conversationId)}/secrets`,
-      request,
-    );
-  } finally {
-    client.close();
-  }
+  return new ConversationClient(getAgentServerClientOptions()).updateSecrets(
+    conversationId,
+    request,
+  );
 }
 
 export async function addConversationSecretRefs(
