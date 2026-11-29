@@ -4,7 +4,7 @@ import {
 } from "@openhands/typescript-client/clients";
 import React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, render, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SEEDED_DEFAULT_BACKEND_ID } from "#/api/backend-registry/default-backend";
 import {
@@ -297,6 +297,69 @@ describe("useBackendsHealth", () => {
     await waitFor(() =>
       expect(result.current[localBackend.id].isConnected).toBe(true),
     );
+  });
+
+  it("keeps the failed verdict while a second observer re-probes the errored query", async () => {
+    // Live repro of the stuck first-run spinner: the onboarding modal mounts
+    // its own useBackendsHealth observer, and TanStack resets an errored
+    // query that has no data back to `pending` when the refetch-on-mount
+    // fires. Reporting `null` for that in-flight re-probe yanked consumers
+    // (the first-run gate) back to "connecting" and unmounted the onboarding
+    // screen it had just handed over to. The recorded failure verdict must
+    // hold until a probe actually succeeds.
+    const seenVerdicts = new Set<boolean | null>();
+    let firstProbeSettled = false;
+    let latestA: boolean | null = null;
+    let latestB: boolean | null = null;
+    let latestFailuresA = 0;
+
+    function ObserverA() {
+      const health = useBackendsHealth([localBackend])[localBackend.id];
+      if (firstProbeSettled) seenVerdicts.add(health.isConnected);
+      latestA = health.isConnected;
+      latestFailuresA = health.consecutiveFailures;
+      return null;
+    }
+
+    function ObserverB() {
+      const health = useBackendsHealth([localBackend])[localBackend.id];
+      latestB = health.isConnected;
+      return null;
+    }
+
+    getSettingsMock.mockRejectedValue(new Error("ECONNREFUSED"));
+    const view = render(<ObserverA />, { wrapper });
+    await waitFor(
+      () => expect(latestA).toBe(false),
+      // The probe's internal quick-retry delays the settle.
+      { timeout: 3000 },
+    );
+    firstProbeSettled = true;
+
+    // A second consumer mounts onto the errored, data-less query — this is
+    // exactly what OnboardingModal does. The refetch-on-mount re-runs the
+    // probe; the reported verdict must stay `false` throughout.
+    const probesBeforeSecondObserver = getSettingsMock.mock.calls.length;
+    view.rerender(
+      <>
+        <ObserverA />
+        <ObserverB />
+      </>,
+    );
+    await waitFor(
+      () =>
+        expect(getSettingsMock.mock.calls.length).toBeGreaterThan(
+          probesBeforeSecondObserver,
+        ),
+      { timeout: 3000 },
+    );
+    // The re-probe settles into a second recorded failure; waiting for it
+    // keeps this test from leaving an in-flight probe whose late failure
+    // record would leak into the next test's shared health store.
+    await waitFor(() => expect(latestFailuresA).toBe(2), { timeout: 3000 });
+    expect(latestA).toBe(false);
+    expect(latestB).toBe(false);
+    expect(seenVerdicts.has(null)).toBe(false);
   });
 
   it("records the failure count and last error to the health store after a failed probe", async () => {

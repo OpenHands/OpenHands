@@ -314,7 +314,15 @@ export function useBackendsHealth(
       isConnected = false;
     } else if (r.isSuccess) isConnected = true;
     else if (r.isError) isConnected = false;
-    else isConnected = null;
+    else if (consecutiveFailures > 0) {
+      // A probe is re-running after a settled failure (a new observer
+      // mounted, or the poll tick fired). TanStack resets an errored query
+      // with no data to `pending` when that happens, which would flip the
+      // verdict back to `null` ("connecting") even though the last settled
+      // probe failed — that flip dragged the first-run screen back onto the
+      // bootstrap spinner. Hold the recorded failure until a probe succeeds.
+      isConnected = false;
+    } else isConnected = null;
 
     out[b.id] = { isConnected, consecutiveFailures, lastError, disabled };
   });
