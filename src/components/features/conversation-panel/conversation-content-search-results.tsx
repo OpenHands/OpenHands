@@ -10,13 +10,16 @@ import type { ContentSearchHit } from "#/api/conversation-service/content-search
 const MATCH_COUNT_KEY = "CONVERSATION_PANEL$CONTENT_SEARCH_MATCH_COUNT";
 
 /**
- * Split a snippet on the [ ] markers the API puts around matched words and
- * render the marked parts emphasized. Markers are unbalanced-proof: a stray
- * opening or closing bracket simply renders literally.
+ * Split a snippet on the U+E000/U+E001 sentinel markers the API wraps
+ * around matched words and render the marked parts emphasized. The
+ * markers are unbalanced-proof: a stray sentinel simply renders
+ * literally (it is a private-use char the backend never emits alone).
  */
+const SNIPPET_MARK_PATTERN = /(\ue000[^\ue001]*\ue001)/g;
+
 function renderSnippetWithMarks(snippet: string): React.ReactNode[] {
-  return snippet.split(/(\[[^\]]*\])/g).map((part, i) => {
-    if (part.startsWith("[") && part.endsWith("]") && part.length > 2) {
+  return snippet.split(SNIPPET_MARK_PATTERN).map((part, i) => {
+    if (part.startsWith("\ue000") && part.endsWith("\ue001")) {
       return (
         <b key={i} className="font-semibold text-accent">
           {part.slice(1, -1)}

@@ -15,7 +15,7 @@ const hit = (over: Partial<ContentSearchHit> = {}): ContentSearchHit => ({
   event_id: "event-1",
   source: "user",
   timestamp: "2026-11-01T00:00:00Z",
-  snippet: "the [wombat] climbed",
+  snippet: "the wombat climbed",
   ...over,
 });
 
@@ -39,7 +39,7 @@ describe("ConversationContentSearchResults", () => {
   it("renders snippets with unbalanced markers literally", () => {
     render(
       <ConversationContentSearchResults
-        hits={[hit({ snippet: "see [wombat and no close" })]}
+        hits={[hit({ snippet: "see wombat and no close" })]}
         isPending={false}
         error={false}
         capped={false}
@@ -47,9 +47,38 @@ describe("ConversationContentSearchResults", () => {
         onSelect={() => {}}
       />,
     );
-    // No bold element: the stray bracket renders as plain text.
+    // No bold element: the stray sentinel renders as plain text.
     expect(screen.queryByRole("bold")).not.toBeInTheDocument();
-    expect(screen.getByText(/see \[wombat/)).toBeInTheDocument();
+    expect(screen.getByText(/see .wombat and no close/)).toBeInTheDocument();
+  });
+
+  it("renders literal brackets in prose without false emphasis", () => {
+    // A snippet containing ordinary prose brackets (e.g. a markdown link)
+    // must render literally — only sentinel-marked words are emphasized.
+    render(
+      <ConversationContentSearchResults
+        hits={[
+          hit({
+            snippet:
+              "see [docs](https://example.com) and \ue000notes\ue001 here",
+          }),
+        ]}
+        isPending={false}
+        error={false}
+        capped={false}
+        total={1}
+        onSelect={() => {}}
+      />,
+    );
+    const bold = screen.getByText("notes");
+    expect(bold.tagName).toBe("B");
+    expect(
+      screen.getByText(/see \[docs\]\(https:\/\/example\.com\)/),
+    ).toBeInTheDocument();
+    // The bracketed prose text is NOT inside a bold element.
+    expect(document.querySelector("b")?.textContent ?? "").not.toContain(
+      "[docs]",
+    );
   });
 
   it("passes the whole hit to onSelect when clicked", () => {
