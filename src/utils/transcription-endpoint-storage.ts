@@ -1,8 +1,8 @@
 export const TRANSCRIPTION_ENDPOINT_STORAGE_KEY =
   "openhands-transcription-endpoint";
 
-/** The API key lives in sessionStorage so it is not persisted at rest. */
-export const TRANSCRIPTION_API_KEY_STORAGE_KEY =
+/** Older builds kept the API key in sessionStorage; migrated on read. */
+export const LEGACY_TRANSCRIPTION_API_KEY_STORAGE_KEY =
   "openhands-transcription-api-key";
 
 export const DEFAULT_TRANSCRIPTION_MODEL = "whisper-1";
@@ -32,9 +32,13 @@ export function readTranscriptionEndpoint(): TranscriptionEndpoint {
     );
     return {
       baseUrl: readString(stored?.baseUrl),
-      apiKey: readString(
-        window.sessionStorage.getItem(TRANSCRIPTION_API_KEY_STORAGE_KEY),
-      ),
+      apiKey:
+        readString(stored?.apiKey) ||
+        readString(
+          window.sessionStorage.getItem(
+            LEGACY_TRANSCRIPTION_API_KEY_STORAGE_KEY,
+          ),
+        ),
       model: readString(stored?.model),
     };
   } catch {
@@ -46,12 +50,11 @@ export function writeTranscriptionEndpoint(
   update: Partial<TranscriptionEndpoint>,
 ): void {
   try {
-    const { apiKey, ...rest } = { ...readTranscriptionEndpoint(), ...update };
     window.localStorage.setItem(
       TRANSCRIPTION_ENDPOINT_STORAGE_KEY,
-      JSON.stringify(rest),
+      JSON.stringify({ ...readTranscriptionEndpoint(), ...update }),
     );
-    window.sessionStorage.setItem(TRANSCRIPTION_API_KEY_STORAGE_KEY, apiKey);
+    window.sessionStorage.removeItem(LEGACY_TRANSCRIPTION_API_KEY_STORAGE_KEY);
   } catch {
     // Ignore storage failures; dictation falls back to browser recognition.
   }
