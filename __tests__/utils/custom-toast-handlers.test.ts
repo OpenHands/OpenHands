@@ -8,6 +8,7 @@ import {
   displayErrorToast,
   displaySuccessToastWithLink,
   ERROR_TOAST_OPTIONS,
+  TOAST_OPTIONS,
 } from "#/utils/custom-toast-handlers";
 
 const { toastMock } = vi.hoisted(() => ({
@@ -146,6 +147,12 @@ describe("custom-toast-handlers", () => {
         role: "alert",
         "aria-live": "assertive",
       });
+    });
+  });
+
+  describe("TOAST_OPTIONS", () => {
+    it("does not override ariaProps so success and warning toasts keep the polite default", () => {
+      expect(TOAST_OPTIONS.ariaProps).toBeUndefined();
     });
   });
 
