@@ -11,27 +11,27 @@ import {
   resolvePickerKind,
 } from "#/components/features/chat/components/resolve-picker-kind";
 
-describe("chat-input-field", () => {
-  function Harness({
-    disabled,
-    placeholder,
-  }: {
-    disabled: boolean;
-    placeholder?: string;
-  }) {
-    const ref = React.useRef<HTMLDivElement | null>(null);
-    return (
-      <ChatInputField
-        chatInputRef={ref}
-        disabled={disabled}
-        placeholder={placeholder}
-        onInput={vi.fn()}
-        onPaste={vi.fn()}
-        onKeyDown={vi.fn()}
-      />
-    );
-  }
+function Harness({
+  disabled,
+  placeholder,
+}: {
+  disabled: boolean;
+  placeholder?: string;
+}) {
+  const ref = React.useRef<HTMLDivElement | null>(null);
+  return (
+    <ChatInputField
+      chatInputRef={ref}
+      disabled={disabled}
+      placeholder={placeholder}
+      onInput={vi.fn()}
+      onPaste={vi.fn()}
+      onKeyDown={vi.fn()}
+    />
+  );
+}
 
+describe("chat-input-field", () => {
   describe("ChatInputField auto-focus", () => {
     it("focuses the chat input on mount when enabled", () => {
       renderWithProviders(<Harness disabled={false} />);
@@ -116,10 +116,6 @@ describe("ChatInputField accessibility semantics", () => {
     expect(input).toHaveAttribute("tabindex", "-1");
   });
 });
-
-function describeEngineeringTask() {
-  return "Describe an engineering task…";
-}
 
 describe("context-window-ring", () => {
   const MIN_RATIO = 3;
