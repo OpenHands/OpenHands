@@ -62,9 +62,30 @@ export function ChatAddFileButton({
     conversation?.id === conversationId &&
     !disabled &&
     !isArchived;
-  const { data: canConfigure } = useConversationConfigurationCapability(canAdd);
-  const { canInstall } = useConversationMcpCapabilities(canAdd);
-  const { canRoute } = useConversationLlmCapabilities(canAdd);
+  const conversationRuntime = React.useMemo(
+    () => ({
+      conversationUrl: conversation?.conversation_url,
+      sessionApiKey: conversation?.session_api_key,
+      sandboxStatus: conversation?.sandbox_status,
+    }),
+    [
+      conversation?.conversation_url,
+      conversation?.session_api_key,
+      conversation?.sandbox_status,
+    ],
+  );
+  const { data: canConfigure } = useConversationConfigurationCapability(
+    canAdd,
+    conversationRuntime,
+  );
+  const { canInstall } = useConversationMcpCapabilities(
+    canAdd,
+    conversationRuntime,
+  );
+  const { canRoute } = useConversationLlmCapabilities(
+    canAdd,
+    conversationRuntime,
+  );
   const [configurationSection, setConfigurationSection] =
     React.useState<ConversationConfigurationSection | null>(null);
   const [menuOpen, setMenuOpen] = React.useState(false);

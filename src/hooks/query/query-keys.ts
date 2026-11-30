@@ -13,8 +13,23 @@ export const QUERY_KEYS = {
 } as const;
 
 export const CONVERSATION_CONFIGURATION_QUERY_KEYS = {
-  capability: (backendId: string, revision?: number) =>
-    ["conversation-configuration-capability", backendId, revision] as const,
+  cloudCapability: (backendId: string, revision?: number) =>
+    [
+      "conversation-configuration-cloud-capability",
+      backendId,
+      revision,
+    ] as const,
+  runtimeCapability: (
+    backendId: string,
+    revision: number | undefined,
+    runtimeUrl: string | null,
+  ) =>
+    [
+      "conversation-configuration-runtime-capability",
+      backendId,
+      revision,
+      runtimeUrl,
+    ] as const,
 } as const;
 
 export const SETTINGS_QUERY_KEYS = {
