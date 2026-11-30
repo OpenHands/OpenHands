@@ -1,6 +1,16 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import {
+  animate,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useTransform,
+  type AnimationPlaybackControls,
+  type MotionStyle,
+  type PanInfo,
+} from "framer-motion";
+import {
   SidebarRailBody,
   type SidebarRailBodyProps,
 } from "./sidebar-rail-body";
@@ -49,26 +59,62 @@ const ManageBackendsModal = React.lazy(() =>
 );
 
 const MOBILE_DRAWER_TRANSITION_MS = 250;
-const MOBILE_DRAWER_TRANSITION_STYLE = {
-  "--mobile-drawer-transition-duration": `${MOBILE_DRAWER_TRANSITION_MS}ms`,
-} as React.CSSProperties;
+/** The drawer's CSS width, `min(300px, 85vw)`, before it has been measured. */
+const MOBILE_DRAWER_MAX_WIDTH_PX = 300;
+const MOBILE_DRAWER_MAX_VIEWPORT_FRACTION = 0.85;
+/** A release at least this fast settles the drawer its way, in px/s. */
+const MOBILE_DRAWER_FLICK_VELOCITY = 500;
+/** A touch swipe at least this long expands or collapses the desktop rail. */
+const RAIL_SWIPE_MIN_PX = 40;
+const SWIPE_HORIZONTAL_RATIO = 1.5;
+
+/**
+ * Whether a dragged drawer, released at `x` (0 open, `-width` closed), settles
+ * open: a flick goes its way, and otherwise the nearer side wins.
+ */
+function drawerSettlesOpen(x: number, width: number, velocity: number) {
+  if (Math.abs(velocity) >= MOBILE_DRAWER_FLICK_VELOCITY) return velocity > 0;
+  return x > -width / 2;
+}
 
 type MobileSidebarDrawerRailBodyProps = Omit<
   SidebarRailBodyProps,
   "collapsed" | "showCollapseToggle" | "showMobileCloseButton" | "onCloseMobile"
 >;
 
+/** A touch drag on the drawer or its backdrop, through Motion's pan gesture. */
+interface MobileDrawerPanHandlers {
+  onPanStart: (event: PointerEvent) => void;
+  onPan: (event: PointerEvent, info: PanInfo) => void;
+  onPanEnd: (event: PointerEvent, info: PanInfo) => void;
+}
+
 function MobileSidebarDrawer({
   visible,
   onClose,
   railBodyProps,
+  style,
+  pan,
+  onElement,
 }: {
   visible: boolean;
   onClose: () => void;
   railBodyProps: MobileSidebarDrawerRailBodyProps;
+  /** Places the drawer through `--mobile-drawer-x`. */
+  style: MotionStyle;
+  pan: MobileDrawerPanHandlers;
+  onElement: (element: HTMLElement | null) => void;
 }) {
   const { t } = useTranslation("openhands");
   const focus = useModalFocus<HTMLElement>({ elevated: false });
+  const { rootRef } = focus;
+  const setRef = React.useCallback(
+    (element: HTMLElement | null) => {
+      rootRef.current = element;
+      onElement(element);
+    },
+    [rootRef, onElement],
+  );
   const handleKeyDown = React.useCallback(
     (event: React.KeyboardEvent) => {
       focus.onKeyDown(event);
@@ -77,9 +123,8 @@ function MobileSidebarDrawer({
   );
 
   return (
-    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- role=dialog owns its keyboard focus trap while the mobile drawer is modal.
-    <aside
-      ref={focus.rootRef}
+    <motion.aside
+      ref={setRef}
       role="dialog"
       aria-modal={visible}
       aria-label={t(I18nKey.SIDEBAR$NAVIGATION_LABEL)}
@@ -88,13 +133,16 @@ function MobileSidebarDrawer({
       onFocus={focus.onFocus}
       onKeyDown={handleKeyDown}
       aria-hidden={!visible}
+      {...pan}
+      style={style}
       className={cn(
         "fixed inset-y-0 left-0 z-50 flex min-h-0 mobile-sidebar-width flex-col bg-canvas-base sidebar-text-scale",
         "border-r border-border md:hidden mobile-sidebar-drawer-safe-area",
-        "transition-transform duration-(--mobile-drawer-transition-duration) ease-in-out motion-reduce:transition-none",
-        visible ? "translate-x-0" : "-translate-x-full",
+        // A touch pans the drawer sideways and its lists still scroll
+        // vertically: nested scrollers would otherwise take horizontal pans.
+        "translate-x-(--mobile-drawer-x)",
+        "touch-pan-y touch-pinch-zoom **:touch-pan-y **:touch-pinch-zoom",
       )}
-      style={MOBILE_DRAWER_TRANSITION_STYLE}
     >
       <SidebarRailBody
         collapsed={false}
@@ -103,7 +151,7 @@ function MobileSidebarDrawer({
         onCloseMobile={onClose}
         {...railBodyProps}
       />
-    </aside>
+    </motion.aside>
   );
 }
 
@@ -139,11 +187,98 @@ export function Sidebar() {
   const [, refreshCollapsedExpandGate] = React.useReducer((n) => n + 1, 0);
   const {
     isOpen: isMobileNavOpen,
+    open: openMobileNav,
     close: closeMobileNav,
     toggleButtonRef: mobileNavToggleRef,
+    registerDrawerDrag,
   } = useSidebarMobileNav();
   const [mobileDrawerMounted, setMobileDrawerMounted] = React.useState(false);
   const [mobileDrawerVisible, setMobileDrawerVisible] = React.useState(false);
+  // The drawer's offset from open, 0, to closed, minus its width: buttons,
+  // drags on the drawer or its backdrop, and swipes from the chat all move it.
+  const mobileDrawerRef = React.useRef<HTMLElement | null>(null);
+  const setMobileDrawerElement = React.useCallback(
+    (element: HTMLElement | null) => {
+      mobileDrawerRef.current = element;
+    },
+    [],
+  );
+  const mobileDrawerWidth = React.useCallback(
+    () =>
+      mobileDrawerRef.current?.offsetWidth ||
+      Math.min(
+        MOBILE_DRAWER_MAX_WIDTH_PX,
+        window.innerWidth * MOBILE_DRAWER_MAX_VIEWPORT_FRACTION,
+      ),
+    [],
+  );
+  const mobileDrawerX = useMotionValue(-MOBILE_DRAWER_MAX_WIDTH_PX);
+  const mobileDrawerStyle = {
+    "--mobile-drawer-x": useTransform(mobileDrawerX, (x) => `${x}px`),
+  } as MotionStyle;
+  // The backdrop's shade follows the drawer in and out.
+  const mobileBackdropStyle = {
+    "--mobile-backdrop-opacity": useTransform(mobileDrawerX, (x) =>
+      Math.min(1, Math.max(0, 1 + x / mobileDrawerWidth())),
+    ),
+  } as MotionStyle;
+  const reduceMotion = useReducedMotion();
+  const animateMobileDrawer = !reduceMotion && import.meta.env.MODE !== "test";
+  const mobileDrawerSettleRef = React.useRef<AnimationPlaybackControls | null>(
+    null,
+  );
+  // A swipe from outside the drawer is placing it under the finger.
+  const mobileDrawerSwipingRef = React.useRef(false);
+  const settleMobileDrawer = React.useCallback(
+    (open: boolean, velocity = 0) => {
+      mobileDrawerSettleRef.current?.stop();
+      const target = open ? 0 : -mobileDrawerWidth();
+      if (!animateMobileDrawer) {
+        mobileDrawerX.set(target);
+        return;
+      }
+      mobileDrawerSettleRef.current = animate(mobileDrawerX, target, {
+        type: "tween",
+        ease: "easeOut",
+        duration: MOBILE_DRAWER_TRANSITION_MS / 1000,
+        velocity,
+      });
+    },
+    [animateMobileDrawer, mobileDrawerX, mobileDrawerWidth],
+  );
+  const settleDraggedMobileDrawer = React.useCallback(
+    (velocity: number) => {
+      if (
+        drawerSettlesOpen(mobileDrawerX.get(), mobileDrawerWidth(), velocity)
+      ) {
+        settleMobileDrawer(true, velocity);
+      } else {
+        closeMobileNav();
+      }
+    },
+    [closeMobileNav, mobileDrawerX, mobileDrawerWidth, settleMobileDrawer],
+  );
+  // A touch drag on the drawer or its backdrop moves the drawer with it.
+  const mobileDrawerPanStartRef = React.useRef<number | null>(null);
+  const mobileDrawerPan: MobileDrawerPanHandlers = {
+    onPanStart: (event) => {
+      if (event.pointerType !== "touch") return;
+      mobileDrawerSettleRef.current?.stop();
+      mobileDrawerPanStartRef.current = mobileDrawerX.get();
+    },
+    onPan: (_event, { offset }) => {
+      const start = mobileDrawerPanStartRef.current;
+      if (start === null) return;
+      mobileDrawerX.set(
+        Math.min(0, Math.max(-mobileDrawerWidth(), start + offset.x)),
+      );
+    },
+    onPanEnd: (_event, { velocity }) => {
+      if (mobileDrawerPanStartRef.current === null) return;
+      mobileDrawerPanStartRef.current = null;
+      settleDraggedMobileDrawer(velocity.x);
+    },
+  };
   const shouldReturnMobileNavFocusRef = React.useRef(false);
   const closeMobileNavAndReturnFocus = React.useCallback(() => {
     shouldReturnMobileNavFocusRef.current = true;
@@ -175,18 +310,54 @@ export function Sidebar() {
   React.useEffect(() => {
     if (isMobileNavOpen) {
       setMobileDrawerMounted(true);
-      const frame = requestAnimationFrame(() => {
-        setMobileDrawerVisible(true);
-      });
-      return () => cancelAnimationFrame(frame);
+      setMobileDrawerVisible(true);
+      // A swipe places the drawer itself; a button slides it in from closed.
+      if (!mobileDrawerSwipingRef.current) {
+        mobileDrawerX.set(Math.max(mobileDrawerX.get(), -mobileDrawerWidth()));
+        settleMobileDrawer(true);
+      }
+      return undefined;
     }
 
     setMobileDrawerVisible(false);
+    settleMobileDrawer(false);
     const timer = window.setTimeout(() => {
       setMobileDrawerMounted(false);
     }, MOBILE_DRAWER_TRANSITION_MS);
     return () => window.clearTimeout(timer);
-  }, [isMobileNavOpen]);
+  }, [isMobileNavOpen, mobileDrawerX, mobileDrawerWidth, settleMobileDrawer]);
+
+  // A swipe from the chat's edge drags the drawer open under the finger.
+  React.useEffect(
+    () =>
+      registerDrawerDrag({
+        start: () => {
+          mobileDrawerSwipingRef.current = true;
+          mobileDrawerSettleRef.current?.stop();
+          mobileDrawerX.set(-mobileDrawerWidth());
+          openMobileNav();
+        },
+        move: (offset) => {
+          mobileDrawerX.set(Math.min(0, offset - mobileDrawerWidth()));
+        },
+        end: (_offset, velocity) => {
+          mobileDrawerSwipingRef.current = false;
+          settleDraggedMobileDrawer(velocity * 1000);
+        },
+        cancel: () => {
+          mobileDrawerSwipingRef.current = false;
+          closeMobileNav();
+        },
+      }),
+    [
+      registerDrawerDrag,
+      openMobileNav,
+      closeMobileNav,
+      mobileDrawerX,
+      mobileDrawerWidth,
+      settleDraggedMobileDrawer,
+    ],
+  );
 
   React.useEffect(() => {
     if (
@@ -279,6 +450,18 @@ export function Sidebar() {
   }, [setCollapsed]);
   const showCollapsedExpandButton =
     collapsed && collapsedRailHovered && !suppressCollapsedExpandRef.current;
+  // On a touch screen, a sideways swipe on the rail expands or collapses it.
+  const handleRailPanEnd = (event: PointerEvent, { offset }: PanInfo) => {
+    if (event.pointerType !== "touch") return;
+    if (
+      Math.abs(offset.x) < RAIL_SWIPE_MIN_PX ||
+      Math.abs(offset.x) < Math.abs(offset.y) * SWIPE_HORIZONTAL_RATIO
+    ) {
+      return;
+    }
+    if (offset.x > 0 && collapsed) setCollapsed(false);
+    else if (offset.x < 0 && !collapsed) handleCollapse();
+  };
 
   const isExtensionsActive =
     currentPath === "/customize" ||
@@ -306,12 +489,13 @@ export function Sidebar() {
 
   return (
     <>
-      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the aside acts as a hit-area for the collapsed rail; nested controls handle their own keyboard interactions. */}
-      <aside
+      {/* The aside acts as a hit-area for the collapsed rail; nested controls handle their own keyboard interactions. */}
+      <motion.aside
         ref={desktopSidebarRef}
         aria-label={t(I18nKey.SIDEBAR$NAVIGATION_LABEL)}
         data-collapsed={collapsed ? "true" : "false"}
         onClick={handleCollapsedRailClick}
+        onPanEnd={handleRailPanEnd}
         onMouseEnter={() => {
           if (collapsed) {
             setCollapsedRailHovered(true);
@@ -322,6 +506,8 @@ export function Sidebar() {
         }}
         className={cn(
           "max-md:hidden relative flex bg-canvas-base flex-col min-h-0 sidebar-text-scale",
+          // A touch swipes the rail sideways; its lists still scroll vertically.
+          "touch-pan-y touch-pinch-zoom **:touch-pan-y **:touch-pinch-zoom",
           !isResizingSidebar && "transition-sidebar-width duration-200",
           "md:border-r md:border-border md:h-full",
           collapsed
@@ -348,19 +534,19 @@ export function Sidebar() {
             isDragging={isResizingSidebar}
           />
         )}
-      </aside>
+      </motion.aside>
 
       {mobileDrawerMounted ? (
         <>
-          <div
+          {/* A touch drag on the backdrop moves the drawer, as on the drawer. */}
+          <motion.div
             className={cn(
               "fixed inset-0 z-40 bg-black/50 md:hidden",
-              "transition-opacity duration-(--mobile-drawer-transition-duration) ease-in-out motion-reduce:transition-none",
-              mobileDrawerVisible
-                ? "opacity-100"
-                : "pointer-events-none opacity-0",
+              "opacity-(--mobile-backdrop-opacity) touch-none",
+              !mobileDrawerVisible && "pointer-events-none",
             )}
-            style={MOBILE_DRAWER_TRANSITION_STYLE}
+            style={mobileBackdropStyle}
+            {...mobileDrawerPan}
             onClick={closeMobileNavAndReturnFocus}
             aria-hidden={!mobileDrawerVisible}
           />
@@ -368,6 +554,9 @@ export function Sidebar() {
             visible={mobileDrawerVisible}
             onClose={closeMobileNavAndReturnFocus}
             railBodyProps={railBodyProps}
+            style={mobileDrawerStyle}
+            pan={mobileDrawerPan}
+            onElement={setMobileDrawerElement}
           />
         </>
       ) : null}
