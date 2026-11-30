@@ -221,6 +221,9 @@ export function MCPServerForm({
     if (timeout <= 0) {
       return t(I18nKey.SETTINGS$MCP_ERROR_TIMEOUT_POSITIVE);
     }
+    if (timeout < 1) {
+      return t(I18nKey.SETTINGS$MCP_ERROR_TIMEOUT_MIN);
+    }
     if (timeout > 3600) {
       return t(I18nKey.SETTINGS$MCP_ERROR_TIMEOUT_MAX_EXCEEDED);
     }
@@ -266,6 +269,16 @@ export function MCPServerForm({
 
       // Validate timeout for SHTTP servers only
       if (serverType === "shttp") {
+        // A number input reports text it cannot parse (Firefox: "1,5") as
+        // "", which would otherwise read as a cleared field and remove the
+        // saved timeout.
+        const timeoutInput = formRef.current?.elements.namedItem("timeout");
+        if (
+          timeoutInput instanceof HTMLInputElement &&
+          timeoutInput.validity.badInput
+        ) {
+          return t(I18nKey.SETTINGS$MCP_ERROR_TIMEOUT_INVALID_NUMBER);
+        }
         const timeoutStr = formData.get("timeout")?.toString() || "";
         const timeoutError = validateTimeout(timeoutStr);
         if (timeoutError) return timeoutError;
@@ -450,24 +463,7 @@ export function MCPServerForm({
       setError(validationError);
       return;
     }
-    const config = buildConfig(formData);
-    if (serverType === "shttp") {
-      const timeoutStr = formData.get("timeout")?.toString().trim();
-      if (timeoutStr) {
-        const timeoutSeconds = Number(timeoutStr);
-        if (!Number.isNaN(timeoutSeconds)) {
-          const isNonOAuth = config.auth?.strategy !== "oauth2";
-          onTest({
-            ...config,
-            timeout: isNonOAuth
-              ? Math.min(timeoutSeconds, 120)
-              : timeoutSeconds,
-          });
-          return;
-        }
-      }
-    }
-    onTest(config);
+    onTest(buildConfig(formData));
   };
 
   const formTestId =

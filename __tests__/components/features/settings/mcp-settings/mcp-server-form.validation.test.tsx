@@ -660,7 +660,7 @@ describe("MCPServerForm validation", () => {
       expect(onSubmit).not.toHaveBeenCalled();
     });
 
-    it("sends timeout in seconds capped at 120s on Test Connection", () => {
+    it("gives Test Connection the saved milliseconds, like Save", () => {
       const onTest = vi.fn();
       render(
         <MCPServerForm
@@ -681,19 +681,109 @@ describe("MCPServerForm validation", () => {
 
       fireEvent.click(screen.getByTestId("mcp-test-connection"));
 
+      // McpService converts to seconds (and caps) for the probe request.
       expect(onTest).toHaveBeenCalledTimes(1);
-      // Stored 60000 ms sent as 60 seconds
-      expect(onTest.mock.calls[0][0].timeout).toBe(60);
+      expect(onTest.mock.calls[0][0].timeout).toBe(60000);
 
-      // Change timeout to 180 seconds (> 120s limit)
       fireEvent.change(screen.getByTestId("timeout-input"), {
         target: { value: "180" },
       });
       fireEvent.click(screen.getByTestId("mcp-test-connection"));
 
       expect(onTest).toHaveBeenCalledTimes(2);
-      // 180 seconds capped at 120 seconds for test connection
-      expect(onTest.mock.calls[1][0].timeout).toBe(120);
+      expect(onTest.mock.calls[1][0].timeout).toBe(180000);
+    });
+
+    it.each(["0.5", "0.0004"])(
+      "rejects a timeout below 1 second (%s)",
+      (value) => {
+        const onSubmit = vi.fn();
+        render(
+          <MCPServerForm
+            mode="add"
+            server={{ id: "tmp", type: "shttp" }}
+            existingServers={[]}
+            onSubmit={onSubmit}
+            onCancel={noop}
+          />,
+        );
+
+        fireEvent.change(screen.getByTestId("url-input"), {
+          target: { value: "https://api.example.com" },
+        });
+        fireEvent.change(screen.getByTestId("timeout-input"), {
+          target: { value },
+        });
+        fireEvent.click(screen.getByTestId("submit-button"));
+
+        expect(
+          screen.getByText("SETTINGS$MCP_ERROR_TIMEOUT_MIN"),
+        ).toBeInTheDocument();
+        expect(onSubmit).not.toHaveBeenCalled();
+      },
+    );
+
+    it("rejects a stored sub-second timeout instead of probing with it", () => {
+      // The previous form saved seconds as-is, so `timeout: 30` meant 30 s
+      // but FastMCP applies 30 ms. It prefills as 0.03 and must be fixed
+      // before saving rather than probed with a 0.03 s deadline.
+      const onSubmit = vi.fn();
+      render(
+        <MCPServerForm
+          mode="edit"
+          server={{
+            id: "shttp-1",
+            type: "shttp",
+            name: "test-server",
+            url: "https://api.example.com",
+            timeout: 30,
+          }}
+          existingServers={[]}
+          onSubmit={onSubmit}
+          onCancel={noop}
+        />,
+      );
+
+      fireEvent.click(screen.getByTestId("submit-button"));
+
+      expect(
+        screen.getByText("SETTINGS$MCP_ERROR_TIMEOUT_MIN"),
+      ).toBeInTheDocument();
+      expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    it("does not clear the saved timeout when the browser cannot parse the input", () => {
+      // Firefox reports unparseable text such as "1,5" as value "" with
+      // validity.badInput, which would otherwise read as a cleared field.
+      const onSubmit = vi.fn();
+      render(
+        <MCPServerForm
+          mode="edit"
+          server={{
+            id: "shttp-1",
+            type: "shttp",
+            name: "test-server",
+            url: "https://api.example.com",
+            timeout: 60000,
+          }}
+          existingServers={[]}
+          onSubmit={onSubmit}
+          onCancel={noop}
+        />,
+      );
+      const input = screen.getByTestId("timeout-input") as HTMLInputElement;
+      fireEvent.change(input, { target: { value: "" } });
+      Object.defineProperty(input, "validity", {
+        configurable: true,
+        value: { ...input.validity, badInput: true },
+      });
+
+      fireEvent.click(screen.getByTestId("submit-button"));
+
+      expect(
+        screen.getByText("SETTINGS$MCP_ERROR_TIMEOUT_INVALID_NUMBER"),
+      ).toBeInTheDocument();
+      expect(onSubmit).not.toHaveBeenCalled();
     });
   });
 });

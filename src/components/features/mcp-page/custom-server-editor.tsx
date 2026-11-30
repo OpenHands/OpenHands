@@ -164,14 +164,7 @@ export function CustomServerEditor({
         .finally(() => setIsOauthTesting(false));
       return;
     }
-    const testPayload =
-      payload.type === "shttp" && payload.timeout !== undefined
-        ? {
-            ...payload,
-            timeout: Math.min(payload.timeout / 1000, 120),
-          }
-        : payload;
-    testServer(testPayload, {
+    testServer(payload, {
       onSuccess: (result) => {
         if (!result.ok) {
           // Test failed — modal stays open, error shown via testMessage.
