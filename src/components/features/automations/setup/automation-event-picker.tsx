@@ -87,6 +87,7 @@ export function AutomationEventPicker({ value, options, onChange }: Props) {
           };
         case useCombobox.stateChangeTypes.InputKeyDownEnter:
         case useCombobox.stateChangeTypes.ItemClick:
+          if (!changes.selectedItem) return { ...changes, isOpen: true };
           return {
             ...changes,
             isOpen: true,

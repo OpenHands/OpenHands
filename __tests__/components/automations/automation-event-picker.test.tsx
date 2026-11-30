@@ -72,6 +72,25 @@ describe("automation event picker", () => {
     },
   );
 
+  it("keeps a typed custom key when Enter has no highlighted option", async () => {
+    const user = userEvent.setup();
+    render(<Editor initial="pr:opened" />);
+    const input = screen.getByRole("combobox");
+    await user.type(input, "custom:foo");
+
+    await user.keyboard("{Enter}");
+
+    expect(input).toHaveValue("custom:foo");
+    expect(screen.getByRole("option", { name: /custom:foo/ })).toBeVisible();
+    expect(screen.getByTestId("saved-keys")).toHaveTextContent(/^pr:opened$/);
+
+    await user.keyboard("{ArrowDown}{Enter}");
+    expect(screen.getByTestId("saved-keys")).toHaveTextContent(
+      /^pr:opened, custom:foo$/,
+    );
+    expect(input).toHaveValue("");
+  });
+
   it("requires explicit custom-key selection and preserves unknown existing keys", async () => {
     const user = userEvent.setup();
     render(<Editor initial="custom:old" />);
