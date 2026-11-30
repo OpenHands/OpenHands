@@ -50,32 +50,41 @@ async function capture(scenario, { endpoint, denyMedia }) {
   await page.waitForSelector('[data-testid="chat-interface"]', {
     timeout: 60_000,
   });
-  // The composer stays read-only until the mock backend has an LLM profile.
-  await page.evaluate(async () => {
-    const post = (path, body) =>
-      fetch(path, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
+  // The composer stays read-only until the mock backend has an LLM profile;
+  // retry, since the app may refetch before the mock has it.
+  const llmBanner = page.getByText("Your LLM isn't set up yet");
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    await page.evaluate(async () => {
+      const post = (path, body) =>
+        fetch(path, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        });
+      await post("/api/profiles/mock", {
+        llm: { model: "openai/gpt-4o", api_key: "mock" },
       });
-    await post("/api/profiles/mock", {
-      llm: { model: "openai/gpt-4o", api_key: "mock" },
+      await post("/api/profiles/mock/activate", {});
+      const { queryClient } = await import("/src/query-client-config.ts");
+      await queryClient.invalidateQueries();
     });
-    await post("/api/profiles/mock/activate", {});
-    const { queryClient } = await import("/src/query-client-config.ts");
-    await queryClient.invalidateQueries();
-  });
+    await page.waitForTimeout(5_000);
+    if ((await llmBanner.count()) === 0) break;
+  }
   const consent = page.getByRole("button", { name: "Confirm preferences" });
-  await consent.click({ timeout: 20_000 }).catch(() => {});
-  await page.waitForTimeout(2_000);
+  await consent.click({ timeout: 30_000 }).catch(() => {});
+  await consent.waitFor({ state: "hidden", timeout: 30_000 });
 
   const mic = page.getByTestId("chat-dictation-button");
   const hasMic = (await mic.count()) > 0;
   let toast = "";
   if (hasMic) {
-    await mic.click({ timeout: 15_000 });
+    await mic.click({ timeout: 60_000 }).catch(async (error) => {
+      await page.screenshot({ path: `${dir}${scenario}-${label}-failure.png` });
+      throw error;
+    });
     const alert = page.getByText(/Dictation failed|Microphone access/);
-    await alert.first().waitFor({ timeout: 15_000 });
+    await alert.first().waitFor({ timeout: 30_000 });
     toast = await alert.first().innerText();
     await page.waitForTimeout(1_000); // let the toast finish sliding in
   }
