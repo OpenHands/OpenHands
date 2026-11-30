@@ -935,6 +935,34 @@ describe("AgentSettingsScreen", () => {
       await screen.findByTestId("settings-acp-auth-detected"),
     ).toBeInTheDocument();
   });
+
+  it("renders no clear button for selects whose values have no empty option", async () => {
+    profileSupportsInstructionsMock.mockReturnValue(true);
+    renderAgentSettingsScreen({
+      agentSettingsOverride: { agent_kind: "openhands", mcp_server_refs: null },
+    });
+    await screen.findByTestId("agent-settings-screen");
+
+    // Selects without an empty value (agent type, system prompt mode, model
+    // router, tools mode, MCP mode and secrets mode) only ever hold listed
+    // options, so none of them may offer clearing.
+    expect(screen.getByTestId("agent-type-selector")).toBeInTheDocument();
+    expect(
+      screen.getByTestId("agent-settings-system-prompt-mode"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByTestId("agent-settings-router-select"),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("agent-settings-tools-mode")).toBeInTheDocument();
+    expect(screen.getByTestId("agent-settings-mcp-mode")).toBeInTheDocument();
+    expect(
+      screen.getByTestId("agent-settings-secrets-mode"),
+    ).toBeInTheDocument();
+
+    expect(
+      screen.queryByRole("button", { name: "COMMON$CLEAR_SELECTION" }),
+    ).not.toBeInTheDocument();
+  });
 });
 
 describe("AgentSettingsScreen — MCP server scope", () => {

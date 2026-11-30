@@ -433,6 +433,7 @@ export function AgentProfilesLocalView() {
             label: p.model ? `${p.name} (${p.model})` : p.name,
           }))}
           selectedKey={llmProfileRef}
+          isClearable={false}
           onSelectionChange={(key) => key && setLlmProfileRef(String(key))}
         />
         {isEditingDefault ? (
