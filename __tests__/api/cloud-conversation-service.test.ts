@@ -9,6 +9,7 @@ import { setStoredConversationMetadata } from "#/api/conversation-metadata-store
 import {
   batchGetCloudConversations,
   createCloudAppConversation,
+  listCloudConversationFiles,
   pickCloudBackendForLaunch,
   searchCloudConversations,
 } from "#/api/cloud/conversation-service.api";
@@ -43,6 +44,23 @@ describe("cloud conversation-service overlay", () => {
     window.localStorage.clear();
     __resetActiveStoreForTests();
     mockCallCloudProxy.mockReset();
+  });
+
+  it("allows a queued Cloud file listing to outlast the default request timeout", async () => {
+    mockCallCloudProxy.mockResolvedValueOnce(["new.txt"]);
+
+    const files = await listCloudConversationFiles(
+      "conv-1",
+      "/workspace/project",
+    );
+
+    expect(files).toEqual(["new.txt"]);
+    expect(mockCallCloudProxy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        path: "/api/v1/app-conversations/conv-1/files?path=%2Fworkspace%2Fproject",
+        timeoutSeconds: 90,
+      }),
+    );
   });
 
   it("marks Cloud conversation starts as originating from Agent Canvas", async () => {

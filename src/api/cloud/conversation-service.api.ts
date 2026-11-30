@@ -364,6 +364,7 @@ export async function listCloudConversationFiles(
     backend,
     method: "GET",
     path: `/api/v1/app-conversations/${conversationId}/files?${params.toString()}`,
+    timeoutSeconds: 90,
   });
   return Array.isArray(data) ? data : [];
 }
