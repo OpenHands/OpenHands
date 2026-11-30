@@ -1,91 +1,92 @@
-import { Tooltip as HeroTooltip } from "@heroui/react";
-import React, { type ReactElement, type ReactNode } from "react";
-import { mergeProps, mergeRefs } from "react-aria";
-import { cn } from "#/utils/utils";
+import { Tooltip as HeroTooltip } from "@hero ui/react";
+import React, { type ReactElement,  type ReactNode } from "react";
+import { merg eProps, mergeRefs } from "react-aria";
+import  { cn } from "#/utils/utils";
 
-export interface TooltipProps {
+export interfa ce TooltipProps {
   children: ReactNode;
-  content: ReactNode;
+  co ntent: ReactNode;
   placement?:
-    | React.ComponentProps<typeof HeroTooltip.Content>["placement"]
+    | React.C omponentProps<typeof HeroTooltip.Content>["pl acement"]
     | "top-start"
     | "top-end"
-    | "bottom-start"
+     | "bottom-start"
     | "bottom-end"
-    | "left-start"
+    |  "left-start"
     | "left-end"
-    | "right-start"
+    | "right-st art"
     | "right-end";
   offset?: number;
-  shouldFlip?: boolean;
+   shouldFlip?: boolean;
   showArrow?: boolean;
-  delay?: number;
+   delay?: number;
   closeDelay?: number;
-  isOpen?: boolean;
+  is Open?: boolean;
   isDisabled?: boolean;
-  disableAnimation?: boolean;
-  className?: string;
+  dis ableAnimation?: boolean;
+  className?: string ;
   classNames?: { content?: string };
 }
 
-export function Tooltip({
+exp ort function Tooltip({
   children,
-  content,
+  content, 
   placement,
   offset,
   shouldFlip,
-  showArrow,
+  showA rrow,
   delay = 0,
   closeDelay,
   isOpen,
-  isDisabled,
+   isDisabled,
   disableAnimation,
   className,
-  classNames,
+   classNames,
 }: TooltipProps) {
-  const child = (
-    React.isValidElement(children) ? children : <span>{children}</span>
-  ) as ReactElement<
-    React.HTMLAttributes<HTMLElement> & { ref?: React.Ref<HTMLElement> }
+  const chil d = (
+    React.isValidElement(children) ? ch ildren : <span>{children}</span>
+  ) as React Element<
+    React.HTMLAttributes<HTMLElement > & { ref?: React.Ref<HTMLElement> }
   >;
 
-  return (
+   return (
     <HeroTooltip
-      delay={delay}
+      delay={delay} 
       closeDelay={closeDelay}
-      isOpen={isOpen}
+      isOpen={ isOpen}
       isDisabled={isDisabled}
-      shouldSkipAnimation={disableAnimation}
+      s houldSkipAnimation={disableAnimation}
     >
-      <HeroTooltip.Trigger
+       <HeroTooltip.Trigger
         render={({
-          ref,
+           ref,
           role: _role,
-          tabIndex: _tabIndex,
-          className: _className,
+           tabIndex: _tabIndex,
+          className:  _className,
           ...triggerProps
-        }) =>
-          // Keep the child's semantics, tab order and layout; only compose tooltip events.
-          React.cloneElement(child, {
-            ...mergeProps(triggerProps, child.props),
-            ref: mergeRefs(ref, child.props.ref),
+         }) =>
+          // Keep the child's semantic s, tab order and layout; only compose tooltip  events.
+          React.cloneElement(child,  {
+            ...mergeProps(triggerProps, chi ld.props),
+            ref: mergeRefs(ref, ch ild.props.ref),
           })
         }
-      />
+       />
       <HeroTooltip.Content
-        placement={
-          placement?.replace("-", " ") as React.ComponentProps<
-            typeof HeroTooltip.Content
+        placeme nt={
+          placement?.replace("-", " ") a s React.ComponentProps<
+            typeof He roTooltip.Content
           >["placement"]
-        }
+         }
         offset={offset}
-        shouldFlip={shouldFlip}
-        showArrow={showArrow}
-        className={cn(className, classNames?.content)}
+        shoul dFlip={shouldFlip}
+        showArrow={showArr ow}
+        className={cn(className, classNam es?.content)}
       >
-        {showArrow && <HeroTooltip.Arrow />}
+        {showArrow && < HeroTooltip.Arrow />}
         {content}
-      </HeroTooltip.Content>
+       </HeroTooltip.Content>
     </HeroTooltip>
-  );
+   );
 }
+ 
