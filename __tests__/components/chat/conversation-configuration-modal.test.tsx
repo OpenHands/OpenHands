@@ -505,6 +505,39 @@ describe("conversation additions", () => {
     expect(addedProfileButton).toBeDisabled();
   });
 
+  it("marks an LLM profile already added when a route uses the same model", async () => {
+    server.use(
+      http.get("*/api/profiles", () =>
+        HttpResponse.json({
+          profiles: [{ name: "custom-gpt-52", model: "openhands/gpt-5.2" }],
+          active_profile: null,
+        }),
+      ),
+      http.get("*/api/conversations/:id/model_router", () =>
+        HttpResponse.json({
+          enabled: true,
+          routes: [{ name: "managed-route", model: "openhands/gpt-5.2" }],
+        }),
+      ),
+    );
+
+    renderWithProviders(
+      <ConversationConfigurationModal
+        conversationId={conversationId}
+        section="models"
+        onClose={() => {}}
+      />,
+    );
+
+    const profileButton = await screen.findByRole("button", {
+      name: /custom-gpt-52 · openhands\/gpt-5\.2/,
+    });
+    await waitFor(() => expect(profileButton).toBeDisabled());
+    expect(profileButton).toHaveTextContent(
+      I18nKey.CHAT$CONVERSATION_CONFIGURATION_ALREADY_ADDED,
+    );
+  });
+
   it("opens and cancels the new LLM profile form from a secondary action", async () => {
     const user = userEvent.setup();
     renderWithProviders(

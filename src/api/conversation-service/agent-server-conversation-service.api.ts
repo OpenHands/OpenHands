@@ -135,8 +135,52 @@ const INVALID_CONVERSATION_RESPONSE_MESSAGE =
   "Unable to load conversations because the selected agent server returned " +
   "data this UI does not understand. Check the backend URL/session key and " +
   "update the agent server if needed.";
+const CONVERSATION_SANDBOX_STARTING_MESSAGE =
+  "Conversation sandbox is still starting. Wait for it to finish, then try again.";
 function invalidConversationResponse(): Error {
   return new Error(INVALID_CONVERSATION_RESPONSE_MESSAGE);
+}
+
+async function resolveCloudConversationRuntime(
+  conversationId: string,
+  runtime?: ConversationRuntimeContext | null,
+): Promise<
+  ConversationRuntimeContext & {
+    conversationUrl: string;
+    sessionApiKey: string;
+  }
+> {
+  let conversationUrl = runtime?.conversationUrl?.trim() ?? null;
+  let sessionApiKey = runtime?.sessionApiKey?.trim() ?? null;
+
+  if (!conversationUrl || !sessionApiKey) {
+    const [conversation] = await batchGetCloudConversations([conversationId]);
+    conversationUrl = conversation?.conversation_url?.trim() ?? null;
+    sessionApiKey = conversation?.session_api_key?.trim() ?? null;
+  }
+
+  if (!conversationUrl || !sessionApiKey) {
+    throw new Error(CONVERSATION_SANDBOX_STARTING_MESSAGE);
+  }
+
+  return { conversationUrl, sessionApiKey };
+}
+
+async function getConversationRuntimeClient(
+  conversationId: string,
+  runtime?: ConversationRuntimeContext | null,
+): Promise<ConversationClient> {
+  if (getActiveBackend().backend.kind !== "cloud") {
+    return new ConversationClient(getAgentServerClientOptions());
+  }
+
+  const cloudRuntime = await resolveCloudConversationRuntime(
+    conversationId,
+    runtime,
+  );
+  return new ConversationClient(
+    getAgentServerClientOptions({ conversationId, ...cloudRuntime }),
+  );
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -609,9 +653,7 @@ class AgentServerConversationService {
       }
 
       if (!conversationUrl || !sessionApiKey) {
-        throw new Error(
-          "Conversation sandbox is still starting. Wait for it to finish, then try again.",
-        );
+        throw new Error(CONVERSATION_SANDBOX_STARTING_MESSAGE);
       }
     }
 
@@ -1546,20 +1588,23 @@ class AgentServerConversationService {
 
   static async getModelRouter(
     conversationId: string,
+    runtime?: ConversationRuntimeContext | null,
   ): Promise<ModelRouterStatus | null> {
-    if (getActiveBackend().backend.kind === "cloud") return null;
-    return new ConversationClient(getAgentServerClientOptions()).getModelRouter(
+    const conversationClient = await getConversationRuntimeClient(
       conversationId,
+      runtime,
     );
+    return conversationClient.getModelRouter(conversationId);
   }
 
   static async addModelRouterRoute(
     conversationId: string,
     profileName: string,
+    runtime?: ConversationRuntimeContext | null,
   ): Promise<ModelRouterStatus | null> {
-    if (getActiveBackend().backend.kind === "cloud") return null;
-    const conversationClient = new ConversationClient(
-      getAgentServerClientOptions(),
+    const conversationClient = await getConversationRuntimeClient(
+      conversationId,
+      runtime,
     );
     const router = await conversationClient.getModelRouter(conversationId);
     if (router.routes?.some((route) => route.name === profileName)) {

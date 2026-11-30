@@ -2236,6 +2236,74 @@ describe("AgentServerConversationService", () => {
       expect(result).toEqual(message);
     });
 
+    it("loads a cloud model router from the conversation runtime", async () => {
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id });
+      mockGetModelRouter.mockResolvedValue({
+        enabled: true,
+        routes: [{ name: "runtime-route", model: "openhands/gpt-5.2" }],
+      });
+
+      await expect(
+        AgentServerConversationService.getModelRouter("conv-cloud", {
+          conversationUrl:
+            "http://runtime.example/api/conversations/conv-cloud",
+          sessionApiKey: "session-key",
+        }),
+      ).resolves.toEqual({
+        enabled: true,
+        routes: [{ name: "runtime-route", model: "openhands/gpt-5.2" }],
+      });
+
+      expect(ConversationClient).toHaveBeenCalledWith(
+        expect.objectContaining({
+          host: "http://runtime.example",
+          apiKey: "session-key",
+          conversationId: "conv-cloud",
+        }),
+      );
+      expect(mockGetModelRouter).toHaveBeenCalledWith("conv-cloud");
+    });
+
+    it("adds a cloud model router route through the conversation runtime", async () => {
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id });
+      mockGetModelRouter.mockResolvedValue({ enabled: true, routes: [] });
+      mockAddModelRouterRoute.mockResolvedValue({
+        enabled: true,
+        routes: [{ name: "custom-gpt-52", model: "openhands/gpt-5.2" }],
+      });
+
+      await expect(
+        AgentServerConversationService.addModelRouterRoute(
+          "conv-cloud",
+          "custom-gpt-52",
+          {
+            conversationUrl:
+              "http://runtime.example/api/conversations/conv-cloud",
+            sessionApiKey: "session-key",
+          },
+        ),
+      ).resolves.toEqual({
+        enabled: true,
+        routes: [{ name: "custom-gpt-52", model: "openhands/gpt-5.2" }],
+      });
+
+      expect(ConversationClient).toHaveBeenCalledWith(
+        expect.objectContaining({
+          host: "http://runtime.example",
+          apiKey: "session-key",
+          conversationId: "conv-cloud",
+        }),
+      );
+      expect(mockGetModelRouter).toHaveBeenCalledWith("conv-cloud");
+      expect(mockAddModelRouterRoute).toHaveBeenCalledWith(
+        "conv-cloud",
+        "custom-gpt-52",
+        "custom-gpt-52",
+      );
+    });
+
     it("loads missing cloud runtime credentials before sending a message", async () => {
       setRegisteredBackends([cloudBackend]);
       setActiveSelection({ backendId: cloudBackend.id });

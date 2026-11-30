@@ -5,7 +5,11 @@ import {
   INTEGRATION_CATALOG,
   type IntegrationCatalogEntry as MarketplaceEntry,
 } from "@openhands/extensions/integrations";
-import type { MCPConfig, MCPServer } from "@openhands/typescript-client";
+import type {
+  MCPConfig,
+  MCPServer,
+  ModelRouterStatus,
+} from "@openhands/typescript-client";
 import {
   addConversationMcpServers,
   addConversationSecretRefs,
@@ -73,7 +77,9 @@ import {
   type SettingsFormValues,
 } from "#/utils/sdk-settings-schema";
 import { useSearchSecrets } from "#/hooks/query/use-get-secrets";
+import { useActiveConversation } from "#/hooks/query/use-active-conversation";
 import type { CustomSecretWithoutValue } from "#/api/secrets-service.types";
+import type { ConversationRuntimeContext } from "#/api/conversation-file-upload.api";
 
 export type ConversationConfigurationSection = "secrets" | "mcp" | "models";
 
@@ -88,6 +94,75 @@ type AppliedChange = {
   name?: string;
   message?: string;
 };
+
+type ModelRouterRoute = NonNullable<ModelRouterStatus["routes"]>[number];
+
+type ModelRouteState = {
+  names: Set<string>;
+  models: Set<string>;
+};
+
+type LlmProfileRouteCandidate = {
+  name: string;
+  model?: string | null;
+};
+
+function createEmptyModelRouteState(): ModelRouteState {
+  return { names: new Set(), models: new Set() };
+}
+
+function normalizeRouteValue(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+function copyModelRouteState(state: ModelRouteState): ModelRouteState {
+  return { names: new Set(state.names), models: new Set(state.models) };
+}
+
+function addModelRouteStateEntry(
+  state: ModelRouteState,
+  route: { name?: unknown; model?: unknown },
+) {
+  const name = normalizeRouteValue(route.name);
+  if (name) state.names.add(name);
+  const model = normalizeRouteValue(route.model);
+  if (model) state.models.add(model);
+}
+
+function mergeModelRouteState(
+  state: ModelRouteState,
+  routes: ModelRouterRoute[] = [],
+  extraRoutes: Array<{ name?: unknown; model?: unknown }> = [],
+): ModelRouteState {
+  const next = copyModelRouteState(state);
+  for (const route of routes) addModelRouteStateEntry(next, route);
+  for (const route of extraRoutes) addModelRouteStateEntry(next, route);
+  return next;
+}
+
+function areEquivalentRouteModels(routeModel: string, profileModel: string) {
+  if (routeModel === profileModel) return true;
+  const openHandsModelPrefix = "openhands/";
+  if (
+    profileModel.startsWith(openHandsModelPrefix) &&
+    !routeModel.includes("/")
+  ) {
+    return routeModel === profileModel.slice(openHandsModelPrefix.length);
+  }
+  return false;
+}
+
+function isProfileAlreadyRouted(
+  modelRoutes: ModelRouteState,
+  profile: LlmProfileRouteCandidate,
+) {
+  if (modelRoutes.names.has(profile.name)) return true;
+  const profileModel = normalizeRouteValue(profile.model);
+  if (!profileModel) return false;
+  return [...modelRoutes.models].some((routeModel) =>
+    areEquivalentRouteModels(routeModel, profileModel),
+  );
+}
 
 function SavedSecretsSection({
   onAttach,
@@ -334,6 +409,7 @@ export function ConversationConfigurationModal({
     settings?.agent_settings_schema,
   );
   const { data: llmProfiles } = useLlmProfiles();
+  const activeConversation = useActiveConversation();
   const saveProfile = useSaveLlmProfile();
   const createProfileDefaultModel =
     useDefaultModel() ?? DEFAULT_SETTINGS.llm_model;
@@ -344,7 +420,9 @@ export function ConversationConfigurationModal({
   const [saveControl, setSaveControl] =
     React.useState<SdkSectionSaveControl | null>(null);
   const automaticCreateBooleanKeys = React.useRef<Set<string> | null>(null);
-  const [modelRoutes, setModelRoutes] = React.useState(() => new Set<string>());
+  const [modelRoutes, setModelRoutes] = React.useState(
+    createEmptyModelRouteState,
+  );
   const [installQueue, setInstallQueue] = React.useState<MarketplaceEntry[]>(
     [],
   );
@@ -377,6 +455,20 @@ export function ConversationConfigurationModal({
     () => new Set(llmProfiles?.profiles.map((profile) => profile.name) ?? []),
     [llmProfiles],
   );
+  const activeConversationRuntime =
+    React.useMemo<ConversationRuntimeContext | null>(() => {
+      const conversation = activeConversation.data;
+      if (conversation?.id !== conversationId) return null;
+      return {
+        conversationUrl: conversation.conversation_url,
+        sessionApiKey: conversation.session_api_key,
+      };
+    }, [
+      activeConversation.data?.conversation_url,
+      activeConversation.data?.id,
+      activeConversation.data?.session_api_key,
+      conversationId,
+    ]);
   const trimmedProfileName = profileName.trim();
   const isProfileNameFormatValid = isProfileNameValid(trimmedProfileName, {
     isRequired: true,
@@ -436,17 +528,22 @@ export function ConversationConfigurationModal({
   React.useEffect(() => {
     if (section !== "models") return;
     let cancelled = false;
-    void AgentServerConversationService.getModelRouter(conversationId)
+    void AgentServerConversationService.getModelRouter(
+      conversationId,
+      activeConversationRuntime,
+    )
       .then((router) => {
         if (!cancelled && router?.routes) {
-          setModelRoutes(new Set(router.routes.map((route) => route.name)));
+          setModelRoutes(
+            mergeModelRouteState(createEmptyModelRouteState(), router.routes),
+          );
         }
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [conversationId, section]);
+  }, [activeConversationRuntime, conversationId, section]);
 
   const valueId = React.useId();
 
@@ -642,22 +739,20 @@ export function ConversationConfigurationModal({
     [agentSchema, existingProfileNames, isProfileNameUserEdited, settings],
   );
 
-  const addProfileRoute = async (nameToAdd: string) => {
-    if (pending || modelRoutes.has(nameToAdd)) return;
+  const addProfileRoute = async (profile: LlmProfileRouteCandidate) => {
+    if (pending || isProfileAlreadyRouted(modelRoutes, profile)) return;
     setPending(true);
     setResult(null);
     try {
       const router = await AgentServerConversationService.addModelRouterRoute(
         conversationId,
-        nameToAdd,
+        profile.name,
+        activeConversationRuntime,
       );
-      setModelRoutes((current) => {
-        const next = new Set(current);
-        next.add(nameToAdd);
-        for (const route of router?.routes ?? []) next.add(route.name);
-        return next;
-      });
-      setResult({ type: "success", name: nameToAdd });
+      setModelRoutes((current) =>
+        mergeModelRouteState(current, router?.routes ?? [], [profile]),
+      );
+      setResult({ type: "success", name: profile.name });
     } catch (error) {
       setResult({ type: "error", message: retrieveAxiosErrorMessage(error) });
     } finally {
@@ -736,16 +831,24 @@ export function ConversationConfigurationModal({
           include_secrets: true,
         },
       });
+      const newProfile = { name: trimmedProfileName, model: modelValue };
+      if (isProfileAlreadyRouted(modelRoutes, newProfile)) {
+        setModelRoutes((current) =>
+          mergeModelRouteState(current, [], [newProfile]),
+        );
+        closeNewProfileForm();
+        setResult({ type: "success", name: trimmedProfileName });
+        return;
+      }
+
       const router = await AgentServerConversationService.addModelRouterRoute(
         conversationId,
         trimmedProfileName,
+        activeConversationRuntime,
       );
-      setModelRoutes((current) => {
-        const next = new Set(current);
-        next.add(trimmedProfileName);
-        for (const route of router?.routes ?? []) next.add(route.name);
-        return next;
-      });
+      setModelRoutes((current) =>
+        mergeModelRouteState(current, router?.routes ?? [], [newProfile]),
+      );
       closeNewProfileForm();
       setResult({ type: "success", name: trimmedProfileName });
     } catch (error) {
@@ -988,14 +1091,17 @@ export function ConversationConfigurationModal({
                 </h3>
                 <ul className="max-h-44 space-y-2 overflow-y-auto">
                   {llmProfiles?.profiles.map((profile) => {
-                    const isAdded = modelRoutes.has(profile.name);
+                    const isAdded = isProfileAlreadyRouted(
+                      modelRoutes,
+                      profile,
+                    );
                     return (
                       <li key={profile.name}>
                         <BrandButton
                           type="button"
                           variant="secondary"
                           isDisabled={pending || isAdded}
-                          onClick={() => void addProfileRoute(profile.name)}
+                          onClick={() => void addProfileRoute(profile)}
                         >
                           {profile.name} · {profile.model}
                           {isAdded
