@@ -55,6 +55,7 @@ import { FactoryAutomationsEmptyState } from "#/components/features/factories/fa
 import { ShowFactoryAutomationsToggle } from "#/components/features/factories/show-factory-automations-toggle";
 import { ErrorState } from "#/components/features/automations/error-state";
 import { BackendNotConfigured } from "#/components/features/automations/backend-not-configured";
+import { ChangeAutomationFactoryModal } from "#/components/features/automations/change-automation-factory-modal";
 import { DeleteConfirmationModal } from "#/components/features/automations/delete-confirmation-modal";
 import { useOpenAutomationEditor } from "#/hooks/use-open-automation-editor";
 import { useStartAutomationSetup } from "#/hooks/use-start-automation-setup";
@@ -357,6 +358,8 @@ export function AutomationsDashboard({
   } | null>(null);
   const [deleteDraftTarget, setDeleteDraftTarget] =
     useState<AutomationDraftApiResponse | null>(null);
+  const [changeFactoryTarget, setChangeFactoryTarget] =
+    useState<Automation | null>(null);
   const { openEditor } = useOpenAutomationEditor();
   const { startSetup } = useStartAutomationSetup({ factoryId });
   const [importSpec, setImportSpec] = useState<AutomationSpec | null>(null);
@@ -367,6 +370,8 @@ export function AutomationsDashboard({
   // Git Sync is org-level config, so its entry point requires
   // manage_automations (admins/owners) on every backend kind.
   const { canManage } = useAutomationPermissions();
+  // Moving an automation between factories needs manage_automations, even for
+  // the automation's owner.
   const creatorFilterUserId = useAutomationCreatorFilterUserId();
   // The owner (run-as identity) the server filters by; undefined while the
   // filter is hidden or set to "all".
@@ -395,6 +400,7 @@ export function AutomationsDashboard({
   // first request from listing them, only to hide them a moment later.
   const { isLoading: isFactoriesLoading, isSupported: isFactoriesSupported } =
     useFactoriesSupported();
+  const canChangeFactory = isFactoriesSupported && canManage;
   const canHideFactoryAutomations =
     factoryId === undefined && isFactoriesSupported;
   const hideFactoryAutomations =
@@ -645,6 +651,11 @@ export function AutomationsDashboard({
     if (automation) {
       setDeleteTarget({ id, name: automation.name });
     }
+  };
+
+  const handleChangeFactoryRequest = (id: string) => {
+    const automation = data?.automations.find((a) => a.id === id);
+    if (automation) setChangeFactoryTarget(automation);
   };
 
   const handleEditRequest = (id: string) => {
@@ -1057,6 +1068,9 @@ export function AutomationsDashboard({
                   onDelete={handleDeleteRequest}
                   onExport={handleExport}
                   onEdit={handleEditRequest}
+                  onChangeFactory={
+                    canChangeFactory ? handleChangeFactoryRequest : undefined
+                  }
                   insights={groupInsights}
                 />
               ))}
@@ -1099,6 +1113,13 @@ export function AutomationsDashboard({
         onConfirm={handleDeleteConfirm}
         onCancel={() => setDeleteTarget(null)}
       />
+
+      {changeFactoryTarget ? (
+        <ChangeAutomationFactoryModal
+          automation={changeFactoryTarget}
+          onClose={() => setChangeFactoryTarget(null)}
+        />
+      ) : null}
 
       <DeleteConfirmationModal
         automationName={deleteDraftName}
