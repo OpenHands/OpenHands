@@ -14,7 +14,8 @@ const mocks = vi.hoisted(() => ({
   },
   automationsState: {
     data: { automations: [], total: 0 } as
-      { automations: Automation[]; total: number } | undefined,
+      | { automations: Automation[]; total: number }
+      | undefined,
     isLoading: false,
     isError: false,
     refetch: vi.fn(),
@@ -99,7 +100,7 @@ vi.mock("#/hooks/query/use-cloud-integrations-config", () => ({
   useCloudIntegrationsConfig: () => ({ data: undefined }),
 }));
 
-// This plain list renders without a QueryClient, and Factories is off here.
+// Factories are off here, so the list never hides their automations.
 vi.mock("#/hooks/query/use-factories", () => ({
   useFactoriesSupported: () => ({ isLoading: false, isSupported: false }),
 }));
