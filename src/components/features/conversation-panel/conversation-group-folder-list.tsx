@@ -36,7 +36,10 @@ interface ConversationGroupFolderListProps {
   isCreatingConversationFlow: boolean;
   activeConversationId?: string | null;
   onLaunchFromGroup: (launch: ConversationGroupLaunch) => void;
-  renderConversationCard: (conversation: AppConversation) => ReactNode;
+  renderConversationCard: (
+    conversation: AppConversation,
+    groupId: string,
+  ) => ReactNode;
 }
 
 export function ConversationGroupFolderList({

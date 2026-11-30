@@ -187,7 +187,12 @@ export function AdvancedConversationOptionsModal({
               label={t(I18nKey.CONVERSATION_PANEL$CHRONOLOGICAL)}
               selected={preferences.organizeMode === "chronological"}
               testId="organize-chronological"
-              onClick={() => preferences.setOrganizeMode("chronological")}
+              onClick={() =>
+                preferences.applyLayoutSettings({
+                  organizeMode: "chronological",
+                  groupBy: "location",
+                })
+              }
             />
 
             <MenuSeparator />

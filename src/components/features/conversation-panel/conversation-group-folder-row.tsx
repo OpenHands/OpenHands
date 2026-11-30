@@ -36,7 +36,10 @@ interface ConversationGroupFolderRowProps {
   onDrop: (event: DragEvent<HTMLElement>) => void;
   onTogglePreviewExpanded: () => void;
   onLaunchFromGroup: () => void;
-  renderConversationCard: (conversation: AppConversation) => ReactNode;
+  renderConversationCard: (
+    conversation: AppConversation,
+    groupId: string,
+  ) => ReactNode;
 }
 
 export function ConversationGroupFolderRow({
@@ -221,7 +224,9 @@ export function ConversationGroupFolderRow({
             id={`thread-folder-content-${groupTestIdSuffix}`}
             className="mt-0.5 space-y-0.5"
           >
-            {visibleConversations.map(renderConversationCard)}
+            {visibleConversations.map((conversation) =>
+              renderConversationCard(conversation, group.id),
+            )}
             {isPreviewTruncated ? (
               <div className="pl-2">
                 <button

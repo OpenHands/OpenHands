@@ -1352,7 +1352,7 @@ export function ConversationPanel({
   const renderConversationCard = React.useCallback(
     (
       conversation: (typeof conversations)[number],
-      options?: { inPinnedSection?: boolean },
+      options?: { inPinnedSection?: boolean; folderId?: string },
     ) => {
       if (conversation.broken_reason) {
         return (
@@ -1372,6 +1372,10 @@ export function ConversationPanel({
         conversation.id,
         conversation.title,
       );
+      // A conversation can be listed in several folders at once (By tag).
+      const contextMenuId = options?.folderId
+        ? `${options.folderId}:${conversation.id}`
+        : conversation.id;
       const isPinned = pinnedIds.includes(conversation.id);
       // Presentation: a row looks archived when the user archived it or its
       // runtime is missing and non-resumable. This single predicate drives list
@@ -1436,7 +1440,8 @@ export function ConversationPanel({
           isPinned={isPinned}
           isArchived={isArchived}
           explicitlyArchived={explicitlyArchived}
-          contextMenuOpen={openContextMenuId === conversation.id}
+          contextMenuOpen={openContextMenuId === contextMenuId}
+          contextMenuId={contextMenuId}
           isInMobileDrawer={isInMobileDrawer}
           inPinnedSection={!!options?.inPinnedSection}
           allowEditTags={activeBackend.kind === "local"}
@@ -1831,7 +1836,7 @@ export function ConversationPanel({
             isCreatingConversationFlow={isCreatingConversationFlow}
             activeConversationId={activeRootConversationId}
             onLaunchFromGroup={launchFromGroup}
-            renderConversationCard={(conversation) => (
+            renderConversationCard={(conversation, folderId) => (
               <ConversationSubConversationGroup
                 key={conversation.id}
                 conversation={conversation}
@@ -1840,14 +1845,16 @@ export function ConversationPanel({
                 }
                 expandedIds={expandedSubConversationParentIds}
                 onToggle={toggleSubConversationParentExpanded}
-                renderParent={(parent) => renderConversationCard(parent)}
+                renderParent={(parent) =>
+                  renderConversationCard(parent, { folderId })
+                }
                 renderChild={(child) => (
                   <div
                     key={child.id}
                     data-testid="sub-conversation-row"
                     data-conversation-id={child.id}
                   >
-                    {renderConversationCard(child)}
+                    {renderConversationCard(child, { folderId })}
                   </div>
                 )}
               />
