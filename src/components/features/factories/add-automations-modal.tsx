@@ -45,7 +45,7 @@ function AddAutomationsDialog({
     hasNextPage,
     isFetchingNextPage,
     fetchNextPage,
-  } = useAutomations();
+  } = useAutomations({ inFactory: false });
   const addAutomations = useAddAutomationsToFactory();
 
   // The list is filtered by name here, so every page is loaded up front; a
@@ -54,6 +54,8 @@ function AddAutomationsDialog({
     if (hasNextPage && !isFetchingNextPage && !isError) void fetchNextPage();
   }, [hasNextPage, isFetchingNextPage, isError, fetchNextPage]);
 
+  // The server lists only ungrouped automations; the client filter covers a
+  // service that predates `in_factory`.
   const candidates = useMemo(
     () =>
       (data?.automations ?? []).filter(
