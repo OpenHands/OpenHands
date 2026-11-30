@@ -419,8 +419,9 @@ export function AutomationsDashboard({
     factoryId,
     inFactory: hideFactoryAutomations ? false : undefined,
   });
-  // The overview tiles summarize the org list above the filters, so they read
-  // it unfiltered; with no creator selected this is the same query as above.
+  // The org list above the filters: it still holds the automations the factory
+  // switch hides, because the empty states below need to tell "no automations"
+  // from "all of them are in factories". Creator and tag filters do not apply.
   const { data: orgData } = useAutomations({
     enabled: isBackendHealthy,
     factoryId,
@@ -463,6 +464,12 @@ export function AutomationsDashboard({
   const orgAutomations = useMemo(
     () => withoutDraftAutomations(orgData?.automations),
     [orgData?.automations],
+  );
+  // The overview tiles follow the factory switch so they agree with the list.
+  const tileAutomations = useMemo(
+    () =>
+      orgAutomations.filter((a) => !hideFactoryAutomations || !a.factory_id),
+    [orgAutomations, hideFactoryAutomations],
   );
   const runSummaryAutomations = useMemo(
     () => uniqueById([...orgAutomations, ...listedAutomations]),
@@ -730,7 +737,7 @@ export function AutomationsDashboard({
     return dashboardSpec.overview.tiles.map((tile) => {
       const value = computeOverviewTile(
         tile.metric,
-        orgAutomations,
+        tileAutomations,
         runSummaries,
       );
       const template =
@@ -743,7 +750,7 @@ export function AutomationsDashboard({
         Icon: MANIFEST_ICON_BY_SLUG[tile.icon],
       };
     });
-  }, [dashboardSpec, orgAutomations, runSummaries]);
+  }, [dashboardSpec, tileAutomations, runSummaries]);
 
   const groupInsights = dashboard
     ? { spec: dashboard.spec.insights, byId: runSummaries }
@@ -768,8 +775,12 @@ export function AutomationsDashboard({
       </div>
     );
 
+  // An owner or tag filter can empty the server list on its own; that case
+  // belongs to the filtered empty state, which offers Clear filters.
   const isEveryAutomationInAFactory =
     hideFactoryAutomations &&
+    serverRunAs === undefined &&
+    tagFilter === null &&
     listedAutomations.length === 0 &&
     orgAutomations.some((a) => a.factory_id);
   const hasMoreDrafts = draftsData

@@ -663,6 +663,68 @@ describe("Automate list and automations in factories", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("offers Clear filters, not the all-in-factories notice, when a tag matches none of the ungrouped automations", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    vi.mocked(AutomationService.listAutomationTags).mockResolvedValue([
+      { tag: "code-review", count: 1 },
+    ]);
+    vi.mocked(AutomationService.getAutomations).mockImplementation(
+      async (_limit, _offset, _runAs, tag, _factoryId, inFactory) => {
+        const automations = tag
+          ? []
+          : [
+              reviewer,
+              triager,
+              createAutomation({ id: "a-org", name: "Org digest" }),
+            ].filter((a) => inFactory !== false || !a.factory_id);
+        return { automations, total: automations.length };
+      },
+    );
+    renderAt("/automate");
+    await screen.findByTestId("automation-card-a-org");
+
+    // Act
+    await user.click(
+      within(screen.getByTestId("automations-filters")).getByTestId(
+        "dropdown-trigger",
+      ),
+    );
+    await user.click(
+      within(await screen.findByTestId("automations-filter-tag")).getByTestId(
+        "dropdown-trigger",
+      ),
+    );
+    await user.click(screen.getByTestId("automations-filter-tag-code-review"));
+
+    // Assert
+    expect(
+      await screen.findByTestId("automations-filtered-empty"),
+    ).toBeVisible();
+    expect(screen.getByTestId("automations-clear-filters")).toBeVisible();
+    expect(
+      screen.queryByTestId("automations-all-in-factories"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("counts only the listed automations in the overview tile, and all of them once the toggle is on", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    renderAt("/automate");
+    await screen.findByTestId("automation-card-a-org");
+    const tile = () => screen.getByTestId("overview-tile-automations");
+
+    // Assert
+    expect(within(tile()).getByText("1", { exact: true })).toBeInTheDocument();
+
+    // Act
+    await user.click(await openFactoryAutomationsSwitch(user));
+
+    // Assert
+    await screen.findByTestId("automation-card-a-reviewer");
+    expect(within(tile()).getByText("3", { exact: true })).toBeInTheDocument();
+  });
+
   it("lists every automation, with no toggle, when factories are off", async () => {
     // Arrange
     vi.mocked(AutomationService.supportsFactories).mockReturnValue(false);
