@@ -299,6 +299,76 @@ describe("useBackendsHealth", () => {
     );
   });
 
+  it("does not report a persisted sub-cap failure as disconnected before the first probe of a page load settles", async () => {
+    // The failure count lives in localStorage with no TTL. After a reload the
+    // backend may well be up again, so its first probe must read as
+    // "connecting", not as the previous session's failure.
+    window.localStorage.setItem(
+      BACKEND_HEALTH_STORAGE_KEY,
+      JSON.stringify({
+        [localBackend.id]: {
+          consecutiveFailures: 2,
+          lastError: "Network Error",
+          lastFailureAt: 1,
+          disabled: false,
+        },
+      }),
+    );
+    __resetHealthStoreForTests();
+    let resolveProbe!: (value: unknown) => void;
+    getSettingsMock.mockReturnValue(
+      new Promise((resolve) => {
+        resolveProbe = resolve;
+      }),
+    );
+
+    const { result } = renderHook(
+      () => useBackendsHealth([localBackend])[localBackend.id],
+      { wrapper },
+    );
+
+    await waitFor(() => expect(getSettingsMock).toHaveBeenCalled());
+    expect(result.current.isConnected).toBeNull();
+
+    await act(async () => {
+      resolveProbe({});
+    });
+    await waitFor(() => expect(result.current.isConnected).toBe(true));
+  });
+
+  it("goes straight from disconnected to connected when a re-probe recovers", async () => {
+    const seen: Array<boolean | null> = [];
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    function Observer() {
+      const health = useBackendsHealth([localBackend])[localBackend.id];
+      if (seen[seen.length - 1] !== health.isConnected) {
+        seen.push(health.isConnected);
+      }
+      return null;
+    }
+
+    getSettingsMock.mockRejectedValue(new Error("ECONNREFUSED"));
+    render(
+      <QueryClientProvider client={client}>
+        <Observer />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(seen[seen.length - 1]).toBe(false), {
+      timeout: 3000,
+    });
+
+    getSettingsMock.mockReset();
+    getSettingsMock.mockResolvedValue({});
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["backend-health"] });
+    });
+
+    await waitFor(() => expect(seen[seen.length - 1]).toBe(true));
+    expect(seen.slice(seen.indexOf(false))).toEqual([false, true]);
+  });
+
   it("keeps the failed verdict while a second observer re-probes the errored query", async () => {
     // Live repro of the stuck first-run spinner: the onboarding modal mounts
     // its own useBackendsHealth observer, and TanStack resets an errored
