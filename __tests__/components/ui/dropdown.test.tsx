@@ -420,6 +420,26 @@ describe("Dropdown", () => {
       expect(input).toHaveValue("Option 1");
       expect(onChange).not.toHaveBeenCalled();
     });
+
+    it("still clears a clearable dropdown on Escape with the menu closed", async () => {
+      const user = userEvent.setup();
+      const onChange = vi.fn();
+      render(
+        <Dropdown
+          options={mockOptions}
+          defaultValue={mockOptions[0]}
+          onChange={onChange}
+          clearable
+        />,
+      );
+
+      const input = screen.getByRole("combobox");
+      input.focus();
+      await user.keyboard("{Escape}");
+
+      expect(input).toHaveValue("");
+      expect(onChange).toHaveBeenCalledWith(null);
+    });
   });
 
   describe("onChange", () => {
