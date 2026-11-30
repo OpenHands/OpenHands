@@ -50,7 +50,7 @@ Preconditions:
 - A local stack whose Agent Server serves Projects (`POST /api/projects`
   with `coordinator`) and meets the UI's minimum Agent Server version:
   `control-openhands api GET /api/settings/experimental` must list the key
-  `projects`. The pinned Agent Server (1.64.1) lists it, so a default
+  `projects`. The pinned Agent Server (1.65.0) lists it, so a default
   `control-openhands launch --new` runs every F32 recipe. On an Agent Server
   that does not list it, only `F32.off` can run; record the rest `blocked`.
 - Canvas reads the flag through `@openhands/typescript-client`'s
