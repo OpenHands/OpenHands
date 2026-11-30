@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useOnboardingCompletion } from "#/components/features/onboarding/use-onboarding-completion";
 import { useSuperAdminSetupGuide } from "#/components/features/setup-guide/use-super-admin-setup-guide";
 import { useNavigation } from "#/context/navigation-context";
@@ -18,14 +18,12 @@ import {
   type SidebarOnboardingChecklistItemId,
 } from "./sidebar-onboarding-checklist.constants";
 import { isConfigureLlmChecklistItemComplete } from "./sidebar-onboarding-checklist-llm-complete";
+import { useSidebarOnboardingChecklistDismissed } from "./use-sidebar-onboarding-checklist-dismissed";
 import {
   readSidebarOnboardingChecklistCustomizeExplored,
   readSidebarOnboardingChecklistMinimized,
   readSidebarOnboardingChecklistSlackJoined,
-  subscribeSidebarOnboardingChecklistDismissed,
-  getSidebarOnboardingChecklistDismissedSnapshot,
   writeSidebarOnboardingChecklistCustomizeExplored,
-  writeSidebarOnboardingChecklistDismissed,
   writeSidebarOnboardingChecklistMinimized,
   writeSidebarOnboardingChecklistSlackJoined,
 } from "./sidebar-onboarding-checklist-storage";
@@ -43,11 +41,7 @@ export function useSidebarOnboardingChecklist() {
   const { isCompleted: onboardingCompleted } = useOnboardingCompletion();
   const setupGuide = useSuperAdminSetupGuide();
   const { currentPath } = useNavigation();
-  const isDismissed = useSyncExternalStore(
-    subscribeSidebarOnboardingChecklistDismissed,
-    getSidebarOnboardingChecklistDismissedSnapshot,
-    () => false,
-  );
+  const { isDismissed, dismiss } = useSidebarOnboardingChecklistDismissed();
   const [isMinimized, setIsMinimized] = useState(
     readSidebarOnboardingChecklistMinimized,
   );
@@ -145,10 +139,6 @@ export function useSidebarOnboardingChecklist() {
     !isAllComplete &&
     !setupGuide.isLoading &&
     !setupGuide.visible;
-
-  const dismiss = () => {
-    writeSidebarOnboardingChecklistDismissed(true);
-  };
 
   const toggleMinimized = () => {
     setIsMinimized((current) => {
