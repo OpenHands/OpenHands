@@ -13,7 +13,11 @@ import {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Sidebar } from "#/components/features/sidebar/sidebar";
-import { SidebarMobileNavProvider } from "#/components/features/sidebar/sidebar-mobile-nav-context";
+import {
+  SidebarMobileNavProvider,
+  useSidebarMobileNav,
+  type SidebarMobileDrawerDrag,
+} from "#/components/features/sidebar/sidebar-mobile-nav-context";
 import { SidebarMobileMenuBar } from "#/components/features/sidebar/sidebar-mobile-menu-bar";
 import { useCloseOnEscape } from "#/hooks/use-close-on-escape";
 import { useSidebarStore } from "#/stores/sidebar-store";
@@ -257,6 +261,58 @@ function getDesktopSidebar(collapsed?: boolean): HTMLElement {
   return sidebar;
 }
 
+/**
+ * A one-finger drag from `fromX` to `toX` through Motion's pointer handling,
+ * one move every `stepMs`, so its release speed is `(toX - fromX) / time`.
+ */
+async function pointerSwipe(
+  element: Element,
+  fromX: number,
+  toX: number,
+  { steps = 4, stepMs = 20, pointerType = "touch", dy = 0 } = {},
+) {
+  const at = (type: string, x: number, y: number) =>
+    new PointerEvent(type, {
+      bubbles: true,
+      clientX: x,
+      clientY: 300 + y,
+      pointerType,
+      isPrimary: true,
+      button: 0,
+      buttons: 1,
+    });
+  act(() => {
+    element.dispatchEvent(at("pointerdown", fromX, 0));
+  });
+  for (let step = 1; step <= steps; step += 1) {
+    await act(async () => {
+      window.dispatchEvent(
+        at(
+          "pointermove",
+          fromX + ((toX - fromX) * step) / steps,
+          (dy * step) / steps,
+        ),
+      );
+      await new Promise((done) => {
+        setTimeout(done, stepMs);
+      });
+    });
+  }
+  await act(async () => {
+    window.dispatchEvent(at("pointerup", toX, dy));
+    await new Promise((done) => {
+      setTimeout(done, stepMs);
+    });
+  });
+}
+
+// The drawer drag a swipe from the chat's edge drives.
+let chatEdgeDrag: SidebarMobileDrawerDrag;
+function ChatEdgeDragProbe() {
+  chatEdgeDrag = useSidebarMobileNav().drawerDrag;
+  return null;
+}
+
 function renderSidebar(currentPath: string, currentSearch = "") {
   const navigate = vi.fn();
   const value: NavigationContextValue = {
@@ -273,6 +329,7 @@ function renderSidebar(currentPath: string, currentSearch = "") {
         <SidebarMobileNavProvider>
           <Sidebar />
           <SidebarMobileMenuBar />
+          <ChatEdgeDragProbe />
         </SidebarMobileNavProvider>
       </NavigationProvider>
     </QueryClientProvider>,
@@ -329,64 +386,182 @@ describe("Sidebar", () => {
     expect(drawer).not.toHaveClass("pb-2", "pl-2.5", "pr-0");
   });
 
-  it("keeps the CSS drawer and backdrop timing in step with removal", async () => {
-    // Arrange: compile the production stylesheet, then drive the real drawer.
-    const compiler = await compile(
-      await readFile(resolve("src/tailwind.css"), "utf8"),
-      { base: resolve("src"), onDependency: () => {} },
-    );
+  it("hides the closing drawer at once and removes it once it has slid out", () => {
     vi.useFakeTimers();
     try {
       renderSidebar("/conversations");
       fireEvent.click(screen.getByTestId("sidebar-mobile-menu-toggle"));
-      act(() => vi.advanceTimersToNextFrame());
       const drawer = screen.getByTestId("sidebar-mobile-drawer");
       const backdrop = drawer.previousElementSibling as HTMLElement;
       expect(drawer).toHaveAttribute("aria-hidden", "false");
-      expect(backdrop).toHaveAttribute("aria-hidden", "false");
+      expect(backdrop).not.toHaveClass("pointer-events-none");
 
-      // Act: use only duration classes actually emitted by each element.
-      const durations = [drawer, backdrop].map((element) => {
-        const css = compiler.build(
-          [...element.classList].filter((candidate) =>
-            candidate.startsWith("duration-"),
-          ),
-        );
-        const declarations = [
-          ...css.matchAll(/\.((?:\\.|[\w-])+)\s*\{([^}]+)\}/g),
-        ]
-          .filter(([, selector]) =>
-            element.classList.contains(selector.replace(/\\(.)/g, "$1")),
-          )
-          .map(([, , body]) => body)
-          .join("\n");
-        const property = declarations.match(
-          /transition-duration:\s*var\((--[\w-]+)\);/,
-        )?.[1];
-        expect(property).toBeDefined();
-        const value = element.style.getPropertyValue(property!);
-        expect(value).toMatch(/^\d+ms$/);
-        return Number.parseFloat(value);
-      });
-
-      // Assert: the visible CSS duration and the lifecycle timer agree.
-      const [duration] = durations;
-      expect(duration).toBeGreaterThan(0);
-      expect(durations[1]).toBe(duration);
       fireEvent.click(
         within(drawer).getByTestId("sidebar-mobile-drawer-close"),
       );
+
+      // Closing, it no longer takes taps or announces itself.
       expect(drawer).toHaveAttribute("aria-hidden", "true");
-      expect(backdrop).toHaveAttribute("aria-hidden", "true");
-      act(() => vi.advanceTimersByTime(duration - 1));
+      expect(backdrop).toHaveClass("pointer-events-none");
       expect(drawer).toBeInTheDocument();
-      expect(backdrop).toBeInTheDocument();
-      act(() => vi.advanceTimersByTime(1));
+      act(() => vi.runAllTimers());
       expect(drawer).not.toBeInTheDocument();
       expect(backdrop).not.toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("places the drawer and shades its backdrop from the values Motion sets", async () => {
+    // Arrange: compile the production stylesheet and open the drawer.
+    const compiler = await compile(
+      await readFile(resolve("src/tailwind.css"), "utf8"),
+      { base: resolve("src"), onDependency: () => {} },
+    );
+    renderSidebar("/conversations");
+    fireEvent.click(screen.getByTestId("sidebar-mobile-menu-toggle"));
+    const drawer = screen.getByTestId("sidebar-mobile-drawer");
+    const backdrop = drawer.previousElementSibling as HTMLElement;
+
+    // Act: build only the classes each element carries.
+    const css = (element: HTMLElement) =>
+      compiler.build([...element.classList]);
+
+    // Assert: the drawer's position and the backdrop's shade read them.
+    expect(css(drawer)).toMatch(/--tw-translate-x:\s*var\(--mobile-drawer-x\)/);
+    expect(css(drawer)).toMatch(/translate:\s*var\(--tw-translate-x\)/);
+    expect(css(backdrop)).toMatch(
+      /opacity:\s*var\(--mobile-backdrop-opacity\)/,
+    );
+  });
+
+  describe("dragged by touch", () => {
+    const openDrawer = () => {
+      fireEvent.click(screen.getByTestId("sidebar-mobile-menu-toggle"));
+      return screen.getByTestId("sidebar-mobile-drawer");
+    };
+
+    it("closes when the drawer or its backdrop is swiped left past halfway", async () => {
+      renderSidebar("/conversations");
+      const toggle = screen.getByTestId("sidebar-mobile-menu-toggle");
+
+      await pointerSwipe(openDrawer(), 250, 50, { steps: 8, stepMs: 60 });
+      expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+      const backdrop = openDrawer().previousElementSibling!;
+      await pointerSwipe(backdrop, 350, 150, { steps: 8, stepMs: 60 });
+      expect(toggle).toHaveAttribute("aria-expanded", "false");
+    });
+
+    it("closes on a short flick, and stays open after a short slow drag", async () => {
+      renderSidebar("/conversations");
+      const toggle = screen.getByTestId("sidebar-mobile-menu-toggle");
+      const drawer = openDrawer();
+
+      // 60px over half a second.
+      await pointerSwipe(drawer, 250, 190, { steps: 6, stepMs: 80 });
+      expect(toggle).toHaveAttribute("aria-expanded", "true");
+
+      // 60px in a few frames.
+      await pointerSwipe(drawer, 250, 190, { steps: 3, stepMs: 16 });
+      expect(toggle).toHaveAttribute("aria-expanded", "false");
+    });
+
+    it("leaves mouse drags on the drawer alone", async () => {
+      renderSidebar("/conversations");
+      const toggle = screen.getByTestId("sidebar-mobile-menu-toggle");
+
+      await pointerSwipe(openDrawer(), 250, 20, { pointerType: "mouse" });
+
+      expect(toggle).toHaveAttribute("aria-expanded", "true");
+    });
+  });
+
+  describe("rail swiped on a touch screen", () => {
+    it("expands when collapsed and collapses when expanded", async () => {
+      useSidebarStore.setState({ collapsed: true });
+      renderSidebar("/conversations");
+
+      await pointerSwipe(getDesktopSidebar(true), 20, 180);
+      expect(useSidebarStore.getState().collapsed).toBe(false);
+
+      await pointerSwipe(getDesktopSidebar(false), 250, 40);
+      expect(useSidebarStore.getState().collapsed).toBe(true);
+    });
+
+    it.each<[string, Parameters<typeof pointerSwipe>[3]]>([
+      ["a mouse drag", { pointerType: "mouse" }],
+      ["a mostly vertical swipe", { dy: 300 }],
+    ])("leaves %s alone", async (_name, options) => {
+      useSidebarStore.setState({ collapsed: true });
+      renderSidebar("/conversations");
+
+      await pointerSwipe(getDesktopSidebar(true), 20, 180, options);
+
+      expect(useSidebarStore.getState().collapsed).toBe(true);
+    });
+  });
+
+  describe("dragged from the chat's edge", () => {
+    const drawerX = () =>
+      Number.parseFloat(
+        screen
+          .getByTestId("sidebar-mobile-drawer")
+          .style.getPropertyValue("--mobile-drawer-x"),
+      );
+
+    it("follows the finger as it opens", async () => {
+      renderSidebar("/conversations");
+
+      act(() => {
+        chatEdgeDrag.start();
+        chatEdgeDrag.move(120);
+      });
+
+      // 300px wide, so 120px in leaves it 180px from open, its shade 40% in.
+      await waitFor(() => expect(drawerX()).toBe(-180));
+      const backdrop = screen.getByTestId("sidebar-mobile-drawer")
+        .previousElementSibling as HTMLElement;
+      expect(
+        Number(backdrop.style.getPropertyValue("--mobile-backdrop-opacity")),
+      ).toBeCloseTo(0.4);
+      expect(screen.getByTestId("sidebar-mobile-drawer")).toHaveAttribute(
+        "aria-hidden",
+        "false",
+      );
+    });
+
+    it.each<[string, number, number, boolean]>([
+      ["past halfway", 200, 0, true],
+      ["short of halfway", 100, 0, false],
+      ["short of halfway with a flick", 100, 1, true],
+      ["past halfway, flicked back", 200, -1, false],
+    ])("settles %s", async (_name, offset, velocity, open) => {
+      renderSidebar("/conversations");
+      const toggle = screen.getByTestId("sidebar-mobile-menu-toggle");
+
+      act(() => {
+        chatEdgeDrag.start();
+        chatEdgeDrag.move(offset);
+        chatEdgeDrag.end(offset, velocity);
+      });
+
+      expect(toggle).toHaveAttribute("aria-expanded", String(open));
+      if (open) await waitFor(() => expect(drawerX()).toBe(0));
+    });
+
+    it("closes when the swipe is cancelled", () => {
+      renderSidebar("/conversations");
+      const toggle = screen.getByTestId("sidebar-mobile-menu-toggle");
+
+      act(() => {
+        chatEdgeDrag.start();
+        chatEdgeDrag.move(200);
+        chatEdgeDrag.cancel();
+      });
+
+      expect(toggle).toHaveAttribute("aria-expanded", "false");
+    });
   });
 
   it("renders sidebar text one step above the app's small text sizes", async () => {

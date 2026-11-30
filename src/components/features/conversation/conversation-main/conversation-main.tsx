@@ -31,7 +31,10 @@ import {
 } from "#/hooks/use-breakpoint";
 import { SidebarMobileMenuToggle } from "#/components/features/sidebar/sidebar-mobile-menu-toggle";
 import { useSidebarMobileNavOptional } from "#/components/features/sidebar/sidebar-mobile-nav-context";
-import { useLeftEdgeSwipe } from "#/hooks/use-left-edge-swipe";
+import {
+  type LeftEdgeSwipeDrag,
+  useLeftEdgeSwipe,
+} from "#/hooks/use-left-edge-swipe";
 import { ConversationOverviewDrawer } from "../conversation-overview-drawer";
 import { useConversationOverviewDrawerOptional } from "../conversation-overview-drawer-context";
 import { useActiveConversation } from "#/hooks/query/use-active-conversation";
@@ -86,6 +89,14 @@ function AutomationSetupDockedComposer({
   );
 }
 
+// Outside the app shell there is no drawer to drag.
+const NO_DRAWER_DRAG: LeftEdgeSwipeDrag = {
+  start: () => {},
+  move: () => {},
+  end: () => {},
+  cancel: () => {},
+};
+
 function getDesktopTabPanelClass(isRightPanelShown: boolean) {
   return isRightPanelShown
     ? "translate-x-0 opacity-100"
@@ -100,10 +111,11 @@ export function ConversationMain({ children }: { children?: ReactNode } = {}) {
   const isSidebarRailHidden = useBreakpoint(SIDEBAR_RAIL_COLLAPSE_MAX_WIDTH);
   const mobileNav = useSidebarMobileNavOptional();
   // Where the rail is hidden, a rightward swipe from the chat's left third
-  // opens the drawer as a one-handed alternative to the header menu button.
+  // drags the drawer open as a one-handed alternative to the header menu
+  // button, following the finger.
   const chatEdgeSwipeHandlers = useLeftEdgeSwipe({
     enabled: isSidebarRailHidden && mobileNav !== null,
-    onSwipe: () => mobileNav?.open(),
+    drag: mobileNav?.drawerDrag ?? NO_DRAWER_DRAG,
   });
   const { isRightPanelShown, setHasRightPanelToggled, setIsRightPanelShown } =
     useConversationStore();
