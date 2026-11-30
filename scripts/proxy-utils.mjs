@@ -63,7 +63,10 @@ function forwardClientOrigin(req) {
   req.headers["x-forwarded-host"] = host;
   req.headers["x-forwarded-proto"] = proto;
   if (!hasPort) {
-    req.headers["x-forwarded-port"] = proto === "https" ? "443" : "80";
+    // Traefik reports "wss" on upgrades.
+    req.headers["x-forwarded-port"] = /^(https|wss)$/i.test(proto)
+      ? "443"
+      : "80";
   }
 }
 

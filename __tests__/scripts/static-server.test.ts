@@ -1150,11 +1150,13 @@ describe("static-server.mjs", () => {
       return { url: await startHttpServer(upstream), seen };
     }
 
-    function startCanvas(routes: Record<string, string>) {
+    // The loopback guard answers a foreign Host or Origin itself, so the cases
+    // that need the upstream's answer bind like the Docker image.
+    function startCanvas(routes: Record<string, string>, host = "127.0.0.1") {
       const dir = mkdtempSync(path.join(tmpdir(), "agent-canvas-build-"));
       tempDirs.push(dir);
       writeFileSync(path.join(dir, "index.html"), "<html></html>");
-      return startServer(dir, { routes });
+      return startServer(dir, { routes, host });
     }
 
     function upgrade(
@@ -1191,7 +1193,7 @@ describe("static-server.mjs", () => {
 
     it("still rejects an upgrade from another origin", async () => {
       const editor = await startEditor();
-      const origin = await startCanvas({ "/vscode": editor.url });
+      const origin = await startCanvas({ "/vscode": editor.url }, "0.0.0.0");
       const result = await upgrade(
         `${origin.replace("http", "ws")}/vscode/?reconnectionToken=t`,
         { origin: "http://evil.example" },
@@ -1200,23 +1202,32 @@ describe("static-server.mjs", () => {
       expect(result.status).toBe(401);
     });
 
-    it("uses the client-facing port behind a TLS reverse proxy", async () => {
-      const editor = await startEditor();
-      const origin = await startCanvas({ "/vscode": editor.url });
-      const result = await upgrade(
-        `${origin.replace("http", "ws")}/vscode/?reconnectionToken=t`,
-        {
-          origin: "https://canvas.example.com",
-          host: "canvas.example.com",
-          "x-forwarded-host": "canvas.example.com",
-          "x-forwarded-proto": "https",
-        },
-      );
+    it.each<{ proxy: string; forwarded: Record<string, string> }>([
+      { proxy: "nginx or Caddy", forwarded: { "x-forwarded-proto": "https" } },
+      {
+        proxy: "Traefik",
+        forwarded: { "x-forwarded-proto": "wss", "x-forwarded-port": "443" },
+      },
+    ])(
+      "uses the client-facing port behind a TLS reverse proxy ($proxy)",
+      async ({ forwarded }) => {
+        const editor = await startEditor();
+        const origin = await startCanvas({ "/vscode": editor.url }, "0.0.0.0");
+        const result = await upgrade(
+          `${origin.replace("http", "ws")}/vscode/?reconnectionToken=t`,
+          {
+            origin: "https://canvas.example.com",
+            host: "canvas.example.com",
+            "x-forwarded-host": "canvas.example.com",
+            ...forwarded,
+          },
+        );
 
-      expect(result).toEqual({ opened: true });
-      expect(editor.seen.some((req) => req.headers.upgrade)).toBe(true);
-      expect(editor.seen.at(-1)?.headers["x-forwarded-port"]).toBe("443");
-    });
+        expect(result).toEqual({ opened: true });
+        expect(editor.seen.some((req) => req.headers.upgrade)).toBe(true);
+        expect(editor.seen.at(-1)?.headers["x-forwarded-port"]).toBe("443");
+      },
+    );
 
     it("keeps HTTP requests on the editor route working", async () => {
       const editor = await startEditor();
