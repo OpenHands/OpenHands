@@ -6,7 +6,7 @@ import {
   type RecommendedAutomation,
 } from "@openhands/extensions/automations";
 import { INTEGRATION_CATALOG as MCP_MARKETPLACE } from "@openhands/extensions/integrations";
-import { Bot, CalendarDays, ChevronDown, Clock, Zap } from "lucide-react";
+import { CalendarDays, ChevronDown, Clock, Zap } from "lucide-react";
 import CalendarIcon from "#/icons/calendar.svg?react";
 import CogIcon from "#/icons/cog.svg?react";
 import TerminalIcon from "#/icons/terminal.svg?react";
@@ -16,6 +16,10 @@ import {
 } from "#/api/automation-form-session";
 import { AutomationPageHeader } from "#/components/features/automations/automation-page-header";
 import { AutomationAgentProfileSelector } from "#/components/features/automations/agent-profile-selector";
+import {
+  AgentCallToAction,
+  type AgentCallToActionState,
+} from "#/components/features/automations/setup/agent-call-to-action";
 import { SectionCard } from "#/components/features/automations/detail/section-card";
 import { SectionConnector } from "#/components/features/automations/detail/section-connector";
 import { TriggerCard } from "#/components/features/automations/setup/setup-field";
@@ -25,14 +29,11 @@ import {
   TIMEZONE_OPTIONS,
   type Frequency,
 } from "#/components/features/automations/setup/schedule-fields";
-import { InteractiveChatBox } from "#/components/features/chat/interactive-chat-box";
 import { MermaidDiagram } from "#/components/features/markdown/mermaid-diagram";
 import { McpLogoBadge } from "#/components/features/mcp-logo-badge";
 import { BrandButton } from "#/components/features/settings/brand-button";
 import { SettingsDropdownInput } from "#/components/features/settings/settings-dropdown-input";
-import { AppearancePortal } from "#/components/shared/appearance-portal";
 import { LoadingSpinner } from "#/components/shared/loading-spinner";
-import { ComposerDockedProvider } from "#/context/composer-docked-context";
 import { I18nKey } from "#/i18n/declaration";
 import { buildAssistedMessage } from "#/manifests/automation-setup";
 import { useStartSetupConversation } from "#/manifests/manifest-actions";
@@ -118,9 +119,6 @@ export function TemplateSetupPage({
   const setup = useTemplateSetup(entry, { onDone });
   const startConversation = useStartSetupConversation();
   const [isAskingForHelp, setIsAskingForHelp] = useState(false);
-  const [composerTarget, setComposerTarget] = useState<HTMLDivElement | null>(
-    null,
-  );
   const catalogEntry = useMemo(() => findCatalogEntry(entry.id), [entry.id]);
 
   const customizedDraft = useMemo(
@@ -137,14 +135,18 @@ export function TemplateSetupPage({
     navigate(AUTOMATION_EDITOR_PATH);
   };
 
-  const handleAskForHelp = async (question: string) => {
-    const trimmed = question.trim();
-    if (!trimmed || isAskingForHelp) return;
+  // Help starts from what the user has entered so far, and the conversation
+  // keeps the template so its connections show beside it.
+  const handleAskForHelp = async () => {
+    if (isAskingForHelp) return;
     setIsAskingForHelp(true);
     try {
       const context = buildAssistedMessage(entry, setup.effectiveValues);
       const { response } = await startConversation(
-        [trimmed, context].filter(Boolean).join("\n\n"),
+        [t(I18nKey.TEMPLATE_SETUP$AGENT_HELP_MESSAGE), context]
+          .filter(Boolean)
+          .join("\n\n"),
+        entry.id,
       );
       if (typeof response.conversation_id === "string") {
         navigate(`/conversations/${response.conversation_id}`);
@@ -161,6 +163,11 @@ export function TemplateSetupPage({
   // An assisted template is built in a conversation, so the page explains it
   // and starts that conversation instead of creating anything itself.
   const isAgentSetup = entry.setup.mode === "assisted";
+  const callToActionState = getCallToActionState(
+    isAgentSetup,
+    isBlocked,
+    setup.isFormComplete,
+  );
 
   return (
     <div
@@ -245,38 +252,23 @@ export function TemplateSetupPage({
 
         <div className="automation-setup-scroll-gutter custom-scrollbar-always pointer-events-none absolute inset-0 z-20 overflow-y-scroll px-5 [&::-webkit-scrollbar-thumb]:bg-transparent">
           <div className="automation-setup-content relative mx-auto h-full w-full min-w-0">
-            {isAgentSetup ? (
-              <div className="automation-setup-composer-dock pointer-events-auto absolute inset-x-0 bottom-5">
-                {isReady ? (
-                  <AgentSetupCallToAction
-                    isDisabled={isBlocked || isBusy}
-                    isPending={setup.isSubmitting}
-                    onStart={() => void setup.create()}
-                  />
-                ) : null}
-              </div>
-            ) : (
-              <div
-                ref={setComposerTarget}
-                data-testid="template-setup-docked-composer"
-                className="automation-setup-composer-dock pointer-events-auto absolute inset-x-0 bottom-5 overflow-visible"
-              />
-            )}
+            <div
+              data-testid="template-setup-docked-composer"
+              className="automation-setup-composer-dock pointer-events-auto absolute inset-x-0 bottom-5"
+            >
+              {isReady ? (
+                <AgentCallToAction
+                  state={callToActionState}
+                  isDisabled={isBusy}
+                  isPending={setup.isSubmitting || isAskingForHelp}
+                  onStart={() =>
+                    void (isAgentSetup ? setup.create() : handleAskForHelp())
+                  }
+                />
+              ) : null}
+            </div>
           </div>
         </div>
-        {composerTarget && !isAgentSetup ? (
-          <AppearancePortal container={composerTarget}>
-            <ComposerDockedProvider enabled minimal>
-              <InteractiveChatBox
-                onSubmit={(content) => void handleAskForHelp(content)}
-                disabled={isBusy}
-                persistDraft={false}
-                showGitControlBar={false}
-                placeholder={t(I18nKey.TEMPLATE_SETUP$COMPOSER_PLACEHOLDER)}
-              />
-            </ComposerDockedProvider>
-          </AppearancePortal>
-        ) : null}
       </div>
     </div>
   );
@@ -912,41 +904,16 @@ function AgentSetupDetails({ entry }: { entry: SetupEntry }) {
   );
 }
 
-/** Takes the composer's place when the template is built with an agent. */
-function AgentSetupCallToAction({
-  isDisabled,
-  isPending,
-  onStart,
-}: {
-  isDisabled: boolean;
-  isPending: boolean;
-  onStart: () => void;
-}) {
-  const { t } = useTranslation("openhands");
-  return (
-    <section
-      data-testid="template-setup-agent-cta"
-      className="flex flex-wrap items-center gap-4 rounded-2xl border border-border bg-surface px-5 py-4 shadow-lg"
-    >
-      <Bot className="size-5 shrink-0 text-muted" aria-hidden />
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <h3 className="text-sm font-medium text-content">
-          {t(I18nKey.TEMPLATE_SETUP$AGENT_CTA_TITLE)}
-        </h3>
-        <p className="text-xs text-muted">
-          {t(I18nKey.TEMPLATE_SETUP$AGENT_CTA_BODY)}
-        </p>
-      </div>
-      <BrandButton
-        type="button"
-        variant="primary"
-        testId="template-setup-agent-start"
-        isDisabled={isDisabled}
-        aria-busy={isPending}
-        onClick={onStart}
-      >
-        {t(I18nKey.TEMPLATE_SETUP$AGENT_CTA_BUTTON)}
-      </BrandButton>
-    </section>
-  );
+/** What the docked call to action says, from where setup stands. */
+function getCallToActionState(
+  isAgentSetup: boolean,
+  isBlocked: boolean,
+  isFormComplete: boolean,
+): AgentCallToActionState {
+  if (isAgentSetup) {
+    if (isBlocked) return "build-needs-connections";
+    return isFormComplete ? "build" : "build-needs-fields";
+  }
+  if (isBlocked) return "help-needs-connections";
+  return isFormComplete ? "help-ready" : "help-needs-fields";
 }

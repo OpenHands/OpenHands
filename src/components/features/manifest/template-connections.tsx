@@ -13,6 +13,7 @@ import {
 import { I18nKey } from "#/i18n/declaration";
 import { SETUP_REGISTRY } from "#/manifests/manifest-sources";
 import type { SetupEntry } from "#/manifests/types";
+import { BUILT_IN_INTEGRATION_NAMES } from "#/utils/automation-catalog";
 import { isMcpInstallableEntry } from "#/utils/mcp-marketplace-utils";
 
 /** Where the user goes to connect an integration. */
@@ -45,55 +46,87 @@ export function TemplateConnections({
     >
       <div className="flex flex-col divide-y divide-border">
         {integrations.map(
-          ({ id, requirement, entry, isConnected, hasNativeOption }) => (
-            <div
-              key={id}
-              data-testid={`setup-prerequisite-${id}`}
-              data-connected={isConnected}
-              className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0"
-            >
-              <McpLogoBadge entry={entry} size="base" />
-              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="flex items-center gap-2 text-sm text-content">
-                  {isConnected
-                    ? (entry?.name ?? id)
-                    : t(I18nKey.TEMPLATE_SETUP$INTEGRATION_NOT_CONNECTED, {
-                        name: entry?.name ?? id,
+          ({
+            id,
+            requirement,
+            entry,
+            isConnected,
+            hasNativeOption,
+            derivedFromField,
+            tokenSecret,
+          }) => {
+            const name = entry?.name ?? BUILT_IN_INTEGRATION_NAMES[id] ?? id;
+            return (
+              <div
+                key={id}
+                data-testid={`setup-prerequisite-${id}`}
+                data-connected={isConnected}
+                className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0"
+              >
+                <McpLogoBadge entry={entry} size="base" />
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="flex items-center gap-2 text-sm text-content">
+                    {isConnected
+                      ? name
+                      : t(I18nKey.TEMPLATE_SETUP$INTEGRATION_NOT_CONNECTED, {
+                          name,
+                        })}
+                    {requirement.required === false ? (
+                      <span className="text-xs text-muted">
+                        {t(I18nKey.COMMON$OPTIONAL)}
+                      </span>
+                    ) : null}
+                  </span>
+                  {derivedFromField ? (
+                    // The manifest does not name this one, so say why it is here.
+                    <span
+                      data-testid={`setup-prerequisite-reason-${id}`}
+                      className="text-xs text-muted"
+                    >
+                      {t(I18nKey.TEMPLATE_SETUP$DERIVED_CONNECTION, {
+                        field: derivedFromField,
+                        name,
                       })}
-                  {requirement.required === false ? (
+                    </span>
+                  ) : (
                     <span className="text-xs text-muted">
-                      {t(I18nKey.COMMON$OPTIONAL)}
+                      {requirement.message}
+                    </span>
+                  )}
+                  {tokenSecret ? (
+                    <span className="text-xs text-muted">
+                      {t(I18nKey.TEMPLATE_SETUP$TOKEN_SECRET, {
+                        secret: tokenSecret,
+                      })}
                     </span>
                   ) : null}
-                </span>
-                <span className="text-xs text-muted">
-                  {requirement.message}
-                </span>
+                </div>
+                {isConnected ? (
+                  <span className="inline-flex items-center gap-1 text-xs text-muted">
+                    <Check className="size-3.5" aria-hidden />
+                    {t(I18nKey.RECOMMENDED_AUTOMATIONS$CONNECTED)}
+                  </span>
+                ) : entry &&
+                  (hasNativeOption || isMcpInstallableEntry(entry)) ? (
+                  <button
+                    type="button"
+                    data-testid={`setup-prerequisite-connect-${id}`}
+                    onClick={() => setInstalling(entry)}
+                    className={connectButtonClassName}
+                  >
+                    {t(I18nKey.TEMPLATE_SETUP$CONNECT)}
+                  </button>
+                ) : (
+                  <NavigationLink
+                    to={INTEGRATIONS_PATH}
+                    className={connectButtonClassName}
+                  >
+                    {t(I18nKey.TEMPLATE_SETUP$CONNECT)}
+                  </NavigationLink>
+                )}
               </div>
-              {isConnected ? (
-                <span className="inline-flex items-center gap-1 text-xs text-muted">
-                  <Check className="size-3.5" aria-hidden />
-                  {t(I18nKey.RECOMMENDED_AUTOMATIONS$CONNECTED)}
-                </span>
-              ) : entry && (hasNativeOption || isMcpInstallableEntry(entry)) ? (
-                <button
-                  type="button"
-                  data-testid={`setup-prerequisite-connect-${id}`}
-                  onClick={() => setInstalling(entry)}
-                  className={connectButtonClassName}
-                >
-                  {t(I18nKey.TEMPLATE_SETUP$CONNECT)}
-                </button>
-              ) : (
-                <NavigationLink
-                  to={INTEGRATIONS_PATH}
-                  className={connectButtonClassName}
-                >
-                  {t(I18nKey.TEMPLATE_SETUP$CONNECT)}
-                </NavigationLink>
-              )}
-            </div>
-          ),
+            );
+          },
         )}
       </div>
       {isBlocked ? (

@@ -112,34 +112,6 @@ vi.mock("#/manifests/manifest-actions", () => ({
   useStartSetupConversation: () => mocks.startConversation,
 }));
 
-// The docked composer is the chat box the rest of the app uses; here it only
-// has to hand its text to the page.
-vi.mock("#/components/features/chat/interactive-chat-box", () => ({
-  InteractiveChatBox: ({
-    onSubmit,
-    placeholder,
-  }: {
-    onSubmit: (content: string) => void;
-    placeholder?: string;
-  }) => (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        const input = event.currentTarget.elements.namedItem(
-          "question",
-        ) as HTMLInputElement;
-        onSubmit(input.value);
-      }}
-    >
-      <input
-        name="question"
-        data-testid="template-setup-question"
-        placeholder={placeholder}
-      />
-    </form>
-  ),
-}));
-
 // The install modal has its own tests; here it only has to report which
 // integration it was opened for and close when the install finishes.
 vi.mock("#/components/features/mcp-page/install-server-modal", () => ({
@@ -200,6 +172,20 @@ const GITHUB_CATALOG_ENTRY = getMarketplaceEntryById(
   "github",
   INTEGRATION_CATALOG,
 )!;
+
+/**
+ * GitHub as the prerequisites hook reports it for an entry whose
+ * `githubTokenSecret` field defaults to the secret GitHub saves its token as.
+ */
+const GITHUB_TOKEN_SECRET_ROW: SetupIntegrationStatus = {
+  id: "github",
+  requirement: { message: "Reads pull requests." },
+  entry: null,
+  isConnected: true,
+  hasNativeOption: true,
+  tokenSecretField: "githubTokenSecret",
+  tokenSecret: "GITHUB_PERSONAL_ACCESS_TOKEN",
+};
 
 type NativeGitIntegrations = ReturnType<typeof useNativeGitIntegrations>;
 
@@ -601,6 +587,34 @@ describe("TemplateSetupPage", () => {
         "link",
       ),
     ).toHaveAttribute("href", "/mcp");
+  });
+
+  it("explains a connection the manifest does not name", () => {
+    // Arrange — listed because a repository field picks from GitHub.
+    mocks.prerequisites.mockReturnValue(
+      prerequisitesFor([
+        {
+          id: "github",
+          requirement: { message: "" },
+          entry: GITHUB_CATALOG_ENTRY,
+          isConnected: false,
+          hasNativeOption: false,
+          derivedFromField: "Repositories",
+          tokenSecret: "GITHUB_TOKEN_REVIEW",
+        },
+      ]),
+    );
+
+    // Act
+    renderPage();
+
+    // Assert
+    expect(
+      screen.getByTestId("setup-prerequisite-reason-github"),
+    ).toHaveTextContent("TEMPLATE_SETUP$DERIVED_CONNECTION");
+    expect(screen.getByTestId("setup-prerequisite-github")).toHaveTextContent(
+      "TEMPLATE_SETUP$TOKEN_SECRET",
+    );
   });
 
   it("lists an optional integration without blocking setup", () => {
@@ -1023,7 +1037,10 @@ describe("TemplateSetupPage", () => {
     // Assert — nothing is created from the page, and the composer gives way
     // to the agent call to action, with what the agent starts from.
     expect(screen.getByTestId("setup-create-button")).toBeDisabled();
-    expect(screen.queryByTestId("template-setup-question")).toBeNull();
+    expect(screen.getByTestId("agent-call-to-action")).toHaveAttribute(
+      "data-state",
+      "build",
+    );
     expect(
       screen.getByTestId("template-setup-agent-command"),
     ).toHaveTextContent(findAutomationCommand(entry)!);
@@ -1032,7 +1049,7 @@ describe("TemplateSetupPage", () => {
     );
 
     // Act
-    await user.click(screen.getByTestId("template-setup-agent-start"));
+    await user.click(screen.getByTestId("agent-call-to-action-start"));
 
     // Assert — the conversation starts with no payload and setup lands there.
     expect(mocks.runAction).toHaveBeenCalledWith(
@@ -1066,8 +1083,12 @@ describe("TemplateSetupPage", () => {
     // Act
     renderPage(SETUP_REGISTRY.findById("linear-issue-to-github-pr")!);
 
-    // Assert
-    expect(screen.getByTestId("template-setup-agent-start")).toBeDisabled();
+    // Assert — the call to action says the connection comes first.
+    expect(screen.getByTestId("agent-call-to-action")).toHaveAttribute(
+      "data-state",
+      "build-needs-connections",
+    );
+    expect(screen.getByTestId("agent-call-to-action-start")).toBeDisabled();
   });
 
   it("offers nothing to do on an unsupported deployment without a fallback", () => {
@@ -1210,6 +1231,9 @@ describe("TemplateSetupPage", () => {
     // Settings > Integrations: the bundle will use that account's token, so
     // there is nothing to ask, but its config must still name a secret.
     mocks.nativeIntegrations.mockReturnValue(selfHostedGithub(true));
+    mocks.prerequisites.mockReturnValue(
+      prerequisitesFor([GITHUB_TOKEN_SECRET_ROW]),
+    );
     mocks.runAction.mockResolvedValue({ response: { id: "automation-1" } });
     const { user } = renderPage(SECRET_NAME_BUNDLE_ENTRY);
 
@@ -1245,6 +1269,9 @@ describe("TemplateSetupPage", () => {
     // Arrange — without the connected account's token to fall back on, or
     // outside Enterprise, the field is shown as the manifest declares it.
     mocks.nativeIntegrations.mockReturnValue(integrations);
+    mocks.prerequisites.mockReturnValue(
+      prerequisitesFor([GITHUB_TOKEN_SECRET_ROW]),
+    );
     renderPage(SECRET_NAME_BUNDLE_ENTRY);
 
     // Assert — a defaulted field, so it is under Template Options.
@@ -1290,7 +1317,7 @@ describe("TemplateSetupPage", () => {
     expect(screen.queryByTestId("template-setup-customize")).toBeNull();
   });
 
-  it("asks for help in a setup conversation seeded with the template", async () => {
+  it("says what is left before Create, then asks an agent for help seeded with the template", async () => {
     // Arrange
     mocks.startConversation.mockResolvedValue({
       response: { conversation_id: "conv-help" },
@@ -1299,19 +1326,21 @@ describe("TemplateSetupPage", () => {
       setup: createSetup({ message: "Configure the widget monitor." }),
     });
     const { user } = renderPage(entry);
+    const callToAction = screen.getByTestId("agent-call-to-action");
+    expect(callToAction).toHaveAttribute("data-state", "help-needs-fields");
 
     // Act
-    await user.type(
-      screen.getByTestId("template-setup-question"),
-      "Which repository should I pick?{Enter}",
-    );
+    await fillForm(user);
+    await user.click(screen.getByTestId("agent-call-to-action-start"));
 
-    // Assert
+    // Assert — the form is ready to create, and help starts from it.
+    expect(callToAction).toHaveAttribute("data-state", "help-ready");
     await waitFor(() =>
       expect(mocks.navigate).toHaveBeenCalledWith("/conversations/conv-help"),
     );
     expect(mocks.startConversation).toHaveBeenCalledWith(
-      "Which repository should I pick?\n\nConfigure the widget monitor.",
+      "TEMPLATE_SETUP$AGENT_HELP_MESSAGE\n\nConfigure the widget monitor.",
+      entry.id,
     );
   });
 });

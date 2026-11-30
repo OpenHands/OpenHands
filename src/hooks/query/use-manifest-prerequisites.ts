@@ -5,6 +5,7 @@ import {
 } from "@openhands/extensions/integrations";
 import {
   findInstalledEntryMatch,
+  getIntegrationCredentialSecretNames,
   getMarketplaceEntryById,
   getMcpMarketplaceCatalog,
 } from "#/utils/mcp-marketplace-utils";
@@ -13,9 +14,18 @@ import { parseMcpConfig } from "#/utils/mcp-config";
 import type { MCPServerConfig } from "#/types/mcp-server";
 import type {
   SetupEntry,
+  SetupFormValues,
   SetupIntegrationRequirement,
 } from "#/manifests/types";
 import { useSettings } from "./use-settings";
+import { useSearchSecrets } from "./use-get-secrets";
+import { useUserProviders } from "#/hooks/use-user-providers";
+import { fieldText } from "#/manifests/manifest-local-validation";
+import type { Provider } from "#/types/settings";
+import {
+  findTokenSecretField,
+  getRepositoryProviderConnections,
+} from "#/utils/automation-template-setup";
 import { useNativeGitIntegrations } from "./use-native-git-integrations";
 
 export interface MissingSetupIntegration {
@@ -26,10 +36,22 @@ export interface MissingSetupIntegration {
 }
 
 export interface SetupIntegrationStatus extends MissingSetupIntegration {
-  /** Connected natively, or through an installed and enabled MCP server. */
+  /**
+   * Connected natively or with the connected account; otherwise through the
+   * token secret the script reads, or an installed and enabled MCP server.
+   */
   isConnected: boolean;
   /** The active cloud instance offers this integration natively. */
   hasNativeOption: boolean;
+  /**
+   * Set when the manifest does not name this connection and it is listed
+   * because a repository field picks from this provider: that field's label.
+   */
+  derivedFromField?: string;
+  /** The form field naming the secret the automation reads the token from. */
+  tokenSecretField?: string;
+  /** The secret the automation reads this integration's token from, if any. */
+  tokenSecret?: string;
 }
 
 export interface SetupPrerequisitesResult {
@@ -54,11 +76,59 @@ export interface SetupPrerequisitesResult {
  */
 export function useSetupPrerequisites(
   entry: SetupEntry,
+  /** The current answers; a token secret's name can be one of them. */
+  values?: SetupFormValues,
 ): SetupPrerequisitesResult {
   const integrations = entry.requires.integrations;
   const { data: settings, isLoading } = useSettings();
   const { getNativeIntegration, isLoading: isNativeIntegrationsLoading } =
     useNativeGitIntegrations();
+  const { providers: connectedProviders } = useUserProviders();
+  // The rows: every integration the manifest names, then any repository
+  // provider it names nowhere, which its repository field shows is needed.
+  // Each row reads a token secret when the form has a field defaulting to the
+  // secret that integration's connection saves its token as.
+  const rows = useMemo(() => {
+    const catalog = getMcpMarketplaceCatalog(MCP_MARKETPLACE);
+    const named = Object.entries(integrations).map(([id, requirement]) => ({
+      id,
+      requirement,
+      entry: getMarketplaceEntryById(id, catalog) ?? null,
+      derivedFromField: undefined as string | undefined,
+    }));
+    const derived = getRepositoryProviderConnections(entry.setup, [
+      ...Object.keys(integrations),
+      ...(entry.requires.builtInIntegrations ?? []),
+    ]).map(({ id, fieldLabel }) => {
+      const catalogEntry = getMarketplaceEntryById(id, catalog) ?? null;
+      return {
+        id,
+        // One this page cannot connect (no catalog entry) is listed without
+        // blocking, since nothing here could unblock it.
+        requirement: {
+          message: "",
+          ...(catalogEntry ? {} : { required: false as const }),
+        },
+        entry: catalogEntry,
+        derivedFromField: fieldLabel as string | undefined,
+      };
+    });
+    return [...named, ...derived].map((row) => ({
+      ...row,
+      tokenSecretField: row.entry
+        ? findTokenSecretField(
+            entry.setup,
+            getIntegrationCredentialSecretNames(row.entry),
+          )
+        : null,
+    }));
+  }, [entry, integrations]);
+  const readsTokenSecret = rows.some(
+    ({ tokenSecretField }) => tokenSecretField !== null,
+  );
+  const { data: secrets, isLoading: isSecretsLoading } = useSearchSecrets({
+    enabled: readsTokenSecret,
+  });
 
   // Cloud settings carry the config at the top level; a disabled server is
   // withheld from the agent, so it does not satisfy a requirement.
@@ -71,24 +141,57 @@ export function useSetupPrerequisites(
     [settings?.agent_settings?.mcp_config, settings?.mcp_config],
   );
 
-  const statuses = useMemo<SetupIntegrationStatus[]>(() => {
-    const catalog = getMcpMarketplaceCatalog(MCP_MARKETPLACE);
-    return Object.entries(integrations).map(([id, requirement]) => {
-      const catalogEntry = getMarketplaceEntryById(id, catalog) ?? null;
-      const native = getNativeIntegration(id);
-      return {
-        id,
-        requirement,
-        entry: catalogEntry,
-        hasNativeOption: native !== null,
-        isConnected:
-          native?.isConnected === true ||
-          (!!catalogEntry &&
-            !!findInstalledEntryMatch(catalogEntry, installedServers)),
-      };
-    });
-  }, [getNativeIntegration, integrations, installedServers]);
-  const missingIntegrations = statuses.filter(
+  // The connected account always counts. A script that reads a token secret
+  // needs that secret, since an MCP server alone gives it no token; anything
+  // else counts as connected through its installed MCP server.
+  const allStatuses = useMemo<SetupIntegrationStatus[]>(
+    () =>
+      rows.map(
+        ({
+          id,
+          requirement,
+          entry: catalogEntry,
+          derivedFromField,
+          tokenSecretField,
+        }) => {
+          const native = getNativeIntegration(id);
+          const tokenSecret = tokenSecretField
+            ? fieldText(values?.[tokenSecretField.name]).trim() ||
+              tokenSecretField.defaultName
+            : "";
+          const isAccountConnected =
+            native?.isConnected === true ||
+            connectedProviders.includes(id as Provider);
+          const isConnected =
+            isAccountConnected ||
+            (tokenSecret
+              ? secrets.some((secret) => secret.name === tokenSecret)
+              : !!catalogEntry &&
+                !!findInstalledEntryMatch(catalogEntry, installedServers));
+          return {
+            id,
+            requirement,
+            entry: catalogEntry,
+            hasNativeOption: native !== null,
+            isConnected,
+            ...(derivedFromField ? { derivedFromField } : {}),
+            ...(tokenSecretField
+              ? { tokenSecretField: tokenSecretField.name, tokenSecret }
+              : {}),
+          };
+        },
+      ),
+    [
+      connectedProviders,
+      getNativeIntegration,
+      installedServers,
+      rows,
+      secrets,
+      values,
+    ],
+  );
+
+  const missingIntegrations = allStatuses.filter(
     ({ isConnected }) => !isConnected,
   );
 
@@ -100,11 +203,14 @@ export function useSetupPrerequisites(
   );
 
   return {
-    integrations: statuses,
+    integrations: allStatuses,
     installedServers,
     blockingIntegrations,
     warningIntegrations,
     isBlocked: blockingIntegrations.length > 0,
-    isLoading: isLoading || isNativeIntegrationsLoading,
+    isLoading:
+      isLoading ||
+      isNativeIntegrationsLoading ||
+      (readsTokenSecret && isSecretsLoading),
   };
 }

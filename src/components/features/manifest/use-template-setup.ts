@@ -43,7 +43,6 @@ import {
 import { automationDetailPath } from "#/manifests/automation-interface";
 import { automationCloneProviders } from "#/utils/automation-repo-sources";
 import type { GitRepository } from "#/types/git";
-import type { Provider } from "#/types/settings";
 import type {
   SetupEntry,
   SetupFormFields,
@@ -59,18 +58,6 @@ const PREFLIGHT_DEBOUNCE_MS = 400;
 const NO_SERVICE_ERRORS: MappedManifestErrors = {
   fieldErrors: {},
   formErrors: [],
-};
-
-/**
- * Fields naming the secret a bundle reads only when the user has not connected
- * the provider under Settings > Integrations; once connected, the bundle uses
- * that account's token. On an OpenHands Enterprise instance (`self_hosted`)
- * the field therefore has nothing to ask and is not shown while the provider
- * is connected. It keeps its default, so the config still names a secret.
- * OpenHands Cloud and local backends show it as declared.
- */
-const CONNECTED_PROVIDER_SECRET_FIELDS: Record<string, Provider> = {
-  githubTokenSecret: "github",
 };
 
 function hasAnyError(errors: MappedManifestErrors): boolean {
@@ -137,7 +124,6 @@ export function useTemplateSetup(
   const navigate = useNavigate();
 
   const capabilities = useSetupCapabilities(entry);
-  const prerequisites = useSetupPrerequisites(entry);
   const runPreflight = useSetupPreflight(entry);
   const runAction = useSetupAction();
   const { getNativeIntegration, deploymentMode } = useNativeGitIntegrations();
@@ -170,6 +156,9 @@ export function useTemplateSetup(
       initialActionKind(entry.setup),
     ),
   );
+  // The answers can name the secret a repository provider's token is read
+  // from, so connection status follows them.
+  const prerequisites = useSetupPrerequisites(entry, values);
   const [repositories, setRepositories] = useState<
     Record<string, GitRepository | null>
   >({});
@@ -219,17 +208,28 @@ export function useTemplateSetup(
     if (blurTimerRef.current) window.clearTimeout(blurTimerRef.current);
   }, [canSelectAgentProfile]);
 
-  const hidesConnectedProviderSecrets = deploymentMode === "self_hosted";
+  // A field naming the secret a script reads a provider's token from is read
+  // only while that provider is not connected under Settings > Integrations;
+  // once it is, the script uses that account's token. On an OpenHands
+  // Enterprise instance (`self_hosted`) such a field therefore has nothing to
+  // ask while the provider is connected and is not shown. It keeps its
+  // default, so the config still names a secret. OpenHands Cloud and local
+  // backends show it as declared. Which field reads which token comes from the
+  // connection list, so no field name is assumed here.
+  const connectedTokenSecretFields = new Set(
+    deploymentMode === "self_hosted"
+      ? prerequisites.integrations.flatMap(({ id, tokenSecretField }) =>
+          tokenSecretField && getNativeIntegration(id)?.isConnected === true
+            ? [tokenSecretField]
+            : [],
+        )
+      : [],
+  );
   const visibleFields: SetupFormFields = Object.fromEntries(
     Object.entries(fields).filter(([name, field]) => {
       if (effectiveValues.agent_profile_id && field.type === "llm-profile")
         return false;
-      if (!hidesConnectedProviderSecrets) return true;
-      if (!Object.hasOwn(CONNECTED_PROVIDER_SECRET_FIELDS, name)) return true;
-      return (
-        getNativeIntegration(CONNECTED_PROVIDER_SECRET_FIELDS[name])
-          ?.isConnected !== true
-      );
+      return !connectedTokenSecretFields.has(name);
     }),
   );
   const hasLlmProfileField = useMemo(
@@ -598,6 +598,22 @@ export function useTemplateSetup(
 
   const isLoadingLlmProfileOptions = hasLlmProfileField && isLoadingProfiles;
 
+  // Whether the answers would pass the local check, asked quietly so the page
+  // can say what is left without marking fields before the user tries.
+  const isFormComplete = useMemo(
+    () =>
+      Object.keys(
+        validateFormValues(
+          entry.setup,
+          effectiveValues,
+          overrides,
+          selectedTrigger,
+          selectedAction,
+        ),
+      ).length === 0,
+    [entry, effectiveValues, overrides, selectedTrigger, selectedAction],
+  );
+
   return {
     isLoading,
     isUnsupported,
@@ -624,6 +640,7 @@ export function useTemplateSetup(
     formErrors: serviceErrors.formErrors,
     isSubmitting,
     isLoadingLlmProfileOptions,
+    isFormComplete,
     create,
     canFallBackToConversation,
     fallBackToConversation,

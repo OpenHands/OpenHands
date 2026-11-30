@@ -193,6 +193,8 @@ export interface SetupPrerequisites {
   integrations: Record<string, SetupIntegrationRequirement>;
   /** Deployment capabilities this entry cannot run without. */
   features?: string[];
+  /** Integrations an OpenHands Enterprise instance builds in, by provider name. */
+  builtInIntegrations?: string[];
 }
 
 /**

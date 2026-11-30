@@ -42,10 +42,6 @@ vi.mock("#/hooks/use-start-automation-setup", () => ({
   }),
 }));
 
-vi.mock("#/components/features/chat/interactive-chat-box", () => ({
-  InteractiveChatBox: () => <div data-testid="mock-chat-box" />,
-}));
-
 vi.mock(
   "#/components/features/automations/setup/automation-setup-panel",
   () => ({
@@ -167,6 +163,19 @@ describe("AutomationSetupNew", () => {
     expect(draft.serverDraftId).toBe("draft-1");
     expect(draft.form.repository).toBe("acme/one, acme/two");
     expect(draft.form.eventKey).toBe("issues,push");
+  });
+
+  it("starts a help conversation from the docked call to action", async () => {
+    // Arrange
+    renderRoute("/automations/setup");
+
+    // Act
+    fireEvent.click(await screen.findByTestId("agent-call-to-action-start"));
+
+    // Assert
+    expect(mockStartConversationFromPrompt).toHaveBeenCalledWith(
+      "TEMPLATE_SETUP$AGENT_HELP_MESSAGE",
+    );
   });
 
   it("hands the Ask Agent prompt to the setup conversation starter", async () => {

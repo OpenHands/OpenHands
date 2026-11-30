@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  findTokenSecretField,
+  getRepositoryProviderConnections,
   groupTemplateFields,
   templatePayloadToSetupDraft,
 } from "#/utils/automation-template-setup";
 import type { SetupFormFields } from "#/manifests/types";
+import { createSetup } from "../manifests/manifest-test-data";
 
 describe("groupTemplateFields", () => {
   it("asks what has no answer yet and groups defaulted fields under Template Options", () => {
@@ -100,5 +103,63 @@ describe("templatePayloadToSetupDraft", () => {
     ],
   ])("offers no draft for %s", (_case, payload) => {
     expect(templatePayloadToSetupDraft(payload)).toBeNull();
+  });
+});
+
+describe("getRepositoryProviderConnections", () => {
+  it("lists a repository provider only while the manifest names it nowhere", () => {
+    // Arrange — the repository picker lists GitHub.
+    const setup = createSetup();
+
+    // Act
+    const unnamed = getRepositoryProviderConnections(setup, []);
+    const named = getRepositoryProviderConnections(setup, ["github"]);
+
+    // Assert — once named, it is listed as declared instead.
+    expect(unnamed).toEqual([{ id: "github", fieldLabel: "Repository" }]);
+    expect(named).toEqual([]);
+  });
+});
+
+describe("findTokenSecretField", () => {
+  it("recognises the token secret field by its default, not its name", () => {
+    // Arrange — one field defaults to the secret GitHub saves its token as;
+    // another names a secret no connection saves.
+    const base = createSetup();
+    const setup = createSetup({
+      form: {
+        ...base.form,
+        args: {
+          ...base.form.args,
+          reviewToken: {
+            type: "text",
+            label: "Token secret",
+            help: "Secret holding the token.",
+            default: "GITHUB_PERSONAL_ACCESS_TOKEN",
+            required: true,
+          },
+          webhookSecret: {
+            type: "text",
+            label: "Webhook secret",
+            help: "Secret signing the webhook.",
+            default: "WEBHOOK_SECRET",
+            required: true,
+          },
+        },
+      },
+    });
+
+    // Act
+    const github = findTokenSecretField(setup, [
+      "GITHUB_PERSONAL_ACCESS_TOKEN",
+    ]);
+    const gitlab = findTokenSecretField(setup, ["GITLAB_TOKEN"]);
+
+    // Assert
+    expect(github).toEqual({
+      name: "reviewToken",
+      defaultName: "GITHUB_PERSONAL_ACCESS_TOKEN",
+    });
+    expect(gitlab).toBeNull();
   });
 });

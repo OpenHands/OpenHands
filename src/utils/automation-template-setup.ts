@@ -9,6 +9,7 @@ import type {
 } from "#/api/automation-setup-types";
 import type { AutomationRepository } from "#/types/automation";
 import type {
+  SetupBlock,
   SetupFieldType,
   SetupFormFields,
   SetupRequestBody,
@@ -130,4 +131,75 @@ export function templatePayloadToSetupDraft(
     ...triggerForm(payload.trigger),
   };
   return { kind: "prompt", prompt, form };
+}
+
+/**
+ * A connection a template needs without naming it: the provider its repository
+ * picker lists. The setup page lists it beside the integrations the manifest
+ * names, saying which field it comes from.
+ */
+export interface RepositoryProviderConnection {
+  /** The provider, which is also its integration catalog id. */
+  id: string;
+  /** The label of the repository field that lists its repositories. */
+  fieldLabel: string;
+}
+
+/** Every field a setup can show, whichever trigger and action are chosen. */
+function allSetupFields(setup: SetupBlock): SetupFormFields {
+  return Object.assign(
+    {},
+    ...Object.values(setup.form.triggers ?? {}),
+    setup.form.args,
+    ...Object.values(setup.actions ?? {}).map((action) => action?.args ?? {}),
+  );
+}
+
+/**
+ * The repository providers a template needs but its manifest names nowhere,
+ * neither as an integration nor as a built-in one. Once a manifest names the
+ * provider, it is listed as declared and this returns nothing for it.
+ */
+export function getRepositoryProviderConnections(
+  setup: SetupBlock,
+  namedIds: readonly string[],
+): RepositoryProviderConnection[] {
+  const connections = new Map<string, RepositoryProviderConnection>();
+  Object.values(allSetupFields(setup)).forEach((field) => {
+    if (field.type !== "repo-picker" || !field.provider) return;
+    if (namedIds.includes(field.provider)) return;
+    if (connections.has(field.provider)) return;
+    connections.set(field.provider, {
+      id: field.provider,
+      fieldLabel: field.label,
+    });
+  });
+  return [...connections.values()];
+}
+
+/** A form field that names the secret a script reads an integration's token from. */
+export interface TokenSecretField {
+  name: string;
+  /** The secret name used until the user answers the field. */
+  defaultName: string;
+}
+
+/**
+ * The field naming the secret a template's script reads an integration's
+ * token from, recognised by its data rather than its name: its default is a
+ * secret name that integration's connection saves the token as. Null when the
+ * template reads no such secret.
+ */
+export function findTokenSecretField(
+  setup: SetupBlock,
+  credentialSecretNames: readonly string[],
+): TokenSecretField | null {
+  const match = Object.entries(allSetupFields(setup)).find(
+    ([, field]) =>
+      typeof field.default === "string" &&
+      credentialSecretNames.includes(field.default),
+  );
+  return match
+    ? { name: match[0], defaultName: match[1].default as string }
+    : null;
 }
