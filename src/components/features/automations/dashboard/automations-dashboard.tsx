@@ -21,6 +21,7 @@ import {
   useImportAutomation,
 } from "#/hooks/query/use-automations";
 import { useAutomationHealth } from "#/hooks/query/use-automation-health";
+import { useFactoriesSupported } from "#/hooks/query/use-factories";
 import {
   PENDING_AUTOMATION_SETUP_ID,
   initializeAutomationFormSession,
@@ -51,8 +52,10 @@ import { EnumFilterDropdown } from "#/components/shared/filters/enum-filter-drop
 import { AutomationCardSkeleton } from "#/components/features/automations/automation-card-skeleton";
 import { EmptyState } from "#/components/features/automations/empty-state";
 import { FactoryAutomationsEmptyState } from "#/components/features/factories/factory-automations-empty-state";
+import { ShowFactoryAutomationsToggle } from "#/components/features/factories/show-factory-automations-toggle";
 import { ErrorState } from "#/components/features/automations/error-state";
 import { BackendNotConfigured } from "#/components/features/automations/backend-not-configured";
+import { ChangeAutomationFactoryModal } from "#/components/features/automations/change-automation-factory-modal";
 import { DeleteConfirmationModal } from "#/components/features/automations/delete-confirmation-modal";
 import { useOpenAutomationEditor } from "#/hooks/use-open-automation-editor";
 import { useStartAutomationSetup } from "#/hooks/use-start-automation-setup";
@@ -98,6 +101,7 @@ import type {
   DashboardTriggerValue,
 } from "#/manifests/types";
 import { useAutomationRunSummaries } from "#/hooks/query/use-automation-run-summaries";
+import { useOwnerSections } from "#/components/features/automations/dashboard/use-owner-sections";
 import { useAutomationSubPageNav } from "#/components/features/automations/dashboard/use-automation-sub-page-nav";
 import { AutomationsDashboardControls } from "#/components/features/automations/dashboard/automations-dashboard-controls";
 import { AutomationsFilteredEmptyState } from "#/components/features/automations/dashboard/automations-filtered-empty-state";
@@ -120,6 +124,7 @@ const NO_SAVED_DRAFTS: AutomationDraftListResponse = { drafts: [], total: 0 };
 const GROUP_BY_LABEL_KEYS: Record<AutomationGroupBy, I18nKey> = {
   status: I18nKey.AUTOMATIONS$GROUP_BY_STATUS,
   tag: I18nKey.AUTOMATIONS$GROUP_BY_TAG,
+  owner: I18nKey.AUTOMATIONS$GROUP_BY_OWNER,
 };
 
 function withoutDraftAutomations(
@@ -345,6 +350,7 @@ export function AutomationsDashboard({
   const [groupBy, setGroupBy] = useState<AutomationGroupBy>(() =>
     readStoredAutomationGroupBy(),
   );
+  const [showFactoryAutomations, setShowFactoryAutomations] = useState(false);
   const [draftLimit, setDraftLimit] = useState(PAGE_SIZE);
   const [deleteTarget, setDeleteTarget] = useState<{
     id: string;
@@ -352,6 +358,8 @@ export function AutomationsDashboard({
   } | null>(null);
   const [deleteDraftTarget, setDeleteDraftTarget] =
     useState<AutomationDraftApiResponse | null>(null);
+  const [changeFactoryTarget, setChangeFactoryTarget] =
+    useState<Automation | null>(null);
   const { openEditor } = useOpenAutomationEditor();
   const { startSetup } = useStartAutomationSetup({ factoryId });
   const [importSpec, setImportSpec] = useState<AutomationSpec | null>(null);
@@ -362,6 +370,8 @@ export function AutomationsDashboard({
   // Git Sync is org-level config, so its entry point requires
   // manage_automations (admins/owners) on every backend kind.
   const { canManage } = useAutomationPermissions();
+  // Moving an automation between factories needs manage_automations, even for
+  // the automation's owner.
   const creatorFilterUserId = useAutomationCreatorFilterUserId();
   // The owner (run-as identity) the server filters by; undefined while the
   // filter is hidden or set to "all".
@@ -385,6 +395,17 @@ export function AutomationsDashboard({
 
   const isBackendHealthy = healthData?.status === "ok";
 
+  // Each factory's page lists its own automations, so the org-wide list leaves
+  // them out until asked. Waiting for the factories switch to answer keeps the
+  // first request from listing them, only to hide them a moment later.
+  const { isLoading: isFactoriesLoading, isSupported: isFactoriesSupported } =
+    useFactoriesSupported();
+  const canChangeFactory = isFactoriesSupported && canManage;
+  const canHideFactoryAutomations =
+    factoryId === undefined && isFactoriesSupported;
+  const hideFactoryAutomations =
+    canHideFactoryAutomations && !showFactoryAutomations;
+
   // Only fetch automations if the backend is healthy
   const {
     data,
@@ -396,7 +417,7 @@ export function AutomationsDashboard({
     isFetching,
     isPlaceholderData,
   } = useAutomations({
-    enabled: isBackendHealthy,
+    enabled: isBackendHealthy && !isFactoriesLoading,
     // The server filters by owner so pages and `total` cover only matches;
     // the client predicate in applyDashboardView stays as the fallback for
     // an automation service that ignores the param.
@@ -404,9 +425,11 @@ export function AutomationsDashboard({
     // Same for the tag: the server filters, the client predicate backs it up.
     tag: tagFilter ?? undefined,
     factoryId,
+    inFactory: hideFactoryAutomations ? false : undefined,
   });
-  // The overview tiles summarize the org list above the filters, so they read
-  // it unfiltered; with no creator selected this is the same query as above.
+  // The org list above the filters: it still holds the automations the factory
+  // switch hides, because the empty states below need to tell "no automations"
+  // from "all of them are in factories". Creator and tag filters do not apply.
   const { data: orgData } = useAutomations({
     enabled: isBackendHealthy,
     factoryId,
@@ -419,9 +442,20 @@ export function AutomationsDashboard({
     [tagCounts],
   );
   // Grouping by tag is offered where the tag filter is: only when the org has
-  // tags. Without them a stored choice falls back to the status sections.
+  // tags. Grouping by owner is offered where the creator filter is: a team
+  // workspace. Without either, a stored choice falls back to the status sections.
   const canGroupByTag = tagOptions.length > 0;
-  const isGroupedByTag = canGroupByTag && groupBy === "tag";
+  const canGroupByOwner = creatorFilterUserId !== null;
+  const groupByOptions = AUTOMATION_GROUP_BY_VALUES.filter(
+    (value) =>
+      value === "status" ||
+      (value === "tag" && canGroupByTag) ||
+      (value === "owner" && canGroupByOwner),
+  );
+  const canChooseGroupBy = groupByOptions.length > 1;
+  const activeGroupBy = groupByOptions.includes(groupBy) ? groupBy : "status";
+  const isGroupedByTag = activeGroupBy === "tag";
+  const isGroupedByOwner = activeGroupBy === "owner";
   const {
     data: orgDraftsData,
     isLoading: isDraftsLoading,
@@ -437,13 +471,24 @@ export function AutomationsDashboard({
   // lists saved drafts in their own group and never lists these test
   // artifacts, so the groups, tiles, run summaries, and empty state all
   // leave them out.
+  // A service that predates the in-factory filter lists the factory automations
+  // anyway, so the page drops them as well.
   const listedAutomations = useMemo(
-    () => withoutDraftAutomations(data?.automations),
-    [data?.automations],
+    () =>
+      withoutDraftAutomations(data?.automations).filter(
+        (a) => !hideFactoryAutomations || !a.factory_id,
+      ),
+    [data?.automations, hideFactoryAutomations],
   );
   const orgAutomations = useMemo(
     () => withoutDraftAutomations(orgData?.automations),
     [orgData?.automations],
+  );
+  // The overview tiles follow the factory switch so they agree with the list.
+  const tileAutomations = useMemo(
+    () =>
+      orgAutomations.filter((a) => !hideFactoryAutomations || !a.factory_id),
+    [orgAutomations, hideFactoryAutomations],
   );
   const runSummaryAutomations = useMemo(
     () => uniqueById([...orgAutomations, ...listedAutomations]),
@@ -509,7 +554,11 @@ export function AutomationsDashboard({
     [visible],
   );
   const inactive = useMemo(() => visible.filter((a) => !a.enabled), [visible]);
+  const ownerSections = useOwnerSections(visible, {
+    enabled: isGroupedByOwner,
+  });
   const sections = useMemo(() => {
+    if (isGroupedByOwner) return ownerSections;
     if (!isGroupedByTag) {
       return [
         {
@@ -537,7 +586,15 @@ export function AutomationsDashboard({
         automations: untagged,
       },
     ];
-  }, [isGroupedByTag, visible, activeAutomations, inactive, t]);
+  }, [
+    isGroupedByOwner,
+    ownerSections,
+    isGroupedByTag,
+    visible,
+    activeAutomations,
+    inactive,
+    t,
+  ]);
 
   const handleToggle = (id: string, currentEnabled: boolean) => {
     const willEnable = !currentEnabled;
@@ -594,6 +651,11 @@ export function AutomationsDashboard({
     if (automation) {
       setDeleteTarget({ id, name: automation.name });
     }
+  };
+
+  const handleChangeFactoryRequest = (id: string) => {
+    const automation = data?.automations.find((a) => a.id === id);
+    if (automation) setChangeFactoryTarget(automation);
   };
 
   const handleEditRequest = (id: string) => {
@@ -711,7 +773,7 @@ export function AutomationsDashboard({
     return dashboardSpec.overview.tiles.map((tile) => {
       const value = computeOverviewTile(
         tile.metric,
-        orgAutomations,
+        tileAutomations,
         runSummaries,
       );
       const template =
@@ -724,7 +786,7 @@ export function AutomationsDashboard({
         Icon: MANIFEST_ICON_BY_SLUG[tile.icon],
       };
     });
-  }, [dashboardSpec, orgAutomations, runSummaries]);
+  }, [dashboardSpec, tileAutomations, runSummaries]);
 
   const groupInsights = dashboard
     ? { spec: dashboard.spec.insights, byId: runSummaries }
@@ -749,6 +811,14 @@ export function AutomationsDashboard({
       </div>
     );
 
+  // An owner or tag filter can empty the server list on its own; that case
+  // belongs to the filtered empty state, which offers Clear filters.
+  const isEveryAutomationInAFactory =
+    hideFactoryAutomations &&
+    serverRunAs === undefined &&
+    tagFilter === null &&
+    listedAutomations.length === 0 &&
+    orgAutomations.some((a) => a.factory_id);
   const hasMoreDrafts = draftsData
     ? draftsData.total > draftsData.drafts.length
     : false;
@@ -857,8 +927,8 @@ export function AutomationsDashboard({
       {/* Search */}
       <div
         className={cn(
-          "flex items-stretch gap-2",
-          dashboard ? "flex-wrap" : "mt-6",
+          "flex flex-wrap items-stretch gap-2",
+          !dashboard && "mt-6",
         )}
       >
         <SearchInput
@@ -866,7 +936,7 @@ export function AutomationsDashboard({
           onChange={setSearchQuery}
           // Beside the group-by control the search keeps a basis, so a narrow
           // row wraps its controls instead of squeezing the search to its icon.
-          className={canGroupByTag ? "basis-40" : undefined}
+          className={canChooseGroupBy ? "basis-40" : undefined}
         />
         {dashboard && (
           <AutomationsDashboardControls
@@ -884,17 +954,31 @@ export function AutomationsDashboard({
             onCreatedByChange={setCreatedByFilter}
             onTagChange={setTagFilter}
             onSortChange={setSortValue}
+            factoryAutomations={
+              canHideFactoryAutomations
+                ? {
+                    checked: showFactoryAutomations,
+                    onChange: setShowFactoryAutomations,
+                  }
+                : undefined
+            }
           />
         )}
-        {canGroupByTag && (
+        {canChooseGroupBy && (
           <EnumFilterDropdown
             testId="automations-group-by"
-            value={groupBy}
+            value={activeGroupBy}
             onChange={handleGroupByChange}
-            options={AUTOMATION_GROUP_BY_VALUES}
+            options={groupByOptions}
             labelKeyByValue={GROUP_BY_LABEL_KEYS}
             ariaLabel={t(I18nKey.AUTOMATIONS$GROUP_BY)}
             triggerClassName="h-9 py-0"
+          />
+        )}
+        {canHideFactoryAutomations && !dashboard && (
+          <ShowFactoryAutomationsToggle
+            checked={showFactoryAutomations}
+            onChange={setShowFactoryAutomations}
           />
         )}
         <AutomationViewToggle
@@ -937,10 +1021,19 @@ export function AutomationsDashboard({
           !hasNoAutomations &&
           (dashboard &&
           visible.length === 0 &&
-          visibleSavedDrafts.length === 0 ? (
+          visibleSavedDrafts.length === 0 &&
+          !isEveryAutomationInAFactory ? (
             <AutomationsFilteredEmptyState onClear={handleClearFilters} />
           ) : (
             <>
+              {isEveryAutomationInAFactory && (
+                <p
+                  data-testid="automations-all-in-factories"
+                  className="text-sm text-muted"
+                >
+                  {t(I18nKey.AUTOMATIONS$FACTORY_AUTOMATIONS_HIDDEN)}
+                </p>
+              )}
               <SavedDraftsGroup
                 drafts={visibleSavedDrafts}
                 onResume={handleResumeDraft}
@@ -975,6 +1068,9 @@ export function AutomationsDashboard({
                   onDelete={handleDeleteRequest}
                   onExport={handleExport}
                   onEdit={handleEditRequest}
+                  onChangeFactory={
+                    canChangeFactory ? handleChangeFactoryRequest : undefined
+                  }
                   insights={groupInsights}
                 />
               ))}
@@ -1017,6 +1113,13 @@ export function AutomationsDashboard({
         onConfirm={handleDeleteConfirm}
         onCancel={() => setDeleteTarget(null)}
       />
+
+      {changeFactoryTarget ? (
+        <ChangeAutomationFactoryModal
+          automation={changeFactoryTarget}
+          onClose={() => setChangeFactoryTarget(null)}
+        />
+      ) : null}
 
       <DeleteConfirmationModal
         automationName={deleteDraftName}
