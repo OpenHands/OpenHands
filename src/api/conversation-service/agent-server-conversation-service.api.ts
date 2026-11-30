@@ -12,7 +12,7 @@ import {
   ProfilesClient,
   VSCodeClient,
 } from "@openhands/typescript-client/clients";
-import { v4 as uuidv4 } from "uuid";
+import { randomUUID } from "#/utils/random-uuid";
 import { AgentKind, Provider } from "#/types/settings";
 import type { ConversationRuntimeContext } from "#/api/conversation-file-upload.api";
 import { getAgentServerWorkingDir } from "../agent-server-config";
@@ -83,7 +83,10 @@ import {
   toAcpEffortChoices,
   toAcpModelOptions,
 } from "#/constants/acp-providers";
-import { isPlannerConversationOf } from "#/utils/plan-file";
+import {
+  isPlannerConversationOf,
+  LOCAL_PLANNER_PARENT_TAG_KEY,
+} from "#/utils/plan-file";
 import { buildAutomationSetupModeTags } from "#/utils/automation-draft-tags";
 import {
   AUTOMATION_SETUP_SYSTEM_SUFFIX,
@@ -374,8 +377,14 @@ function requirePathInsideDirectory(path: string, directory: string): string {
   return normalizedPath;
 }
 
+function hasConversationId(
+  item: unknown,
+): item is Record<string, unknown> & { id: string } {
+  return isRecord(item) && typeof item.id === "string" && !!item.id.trim();
+}
+
 function requireDirectConversationInfo(item: unknown): DirectConversationInfo {
-  if (!isRecord(item) || typeof item.id !== "string" || !item.id.trim()) {
+  if (!hasConversationId(item)) {
     throw invalidConversationResponse();
   }
 
@@ -399,6 +408,7 @@ function requireDirectConversationInfo(item: unknown): DirectConversationInfo {
     sub_conversation_ids: normalizeSubConversationIds(
       item.sub_conversation_ids,
     ),
+    parent_conversation_id: stringOrNull(item.parent_conversation_id),
     // SDK-runtime ACP model fields (populated when the agent-server supports
     // ``ConversationInfo.current_model_*``). Consumed by the conversation
     // adapter to drive the per-card chip's model text. Older agent-servers
@@ -409,15 +419,6 @@ function requireDirectConversationInfo(item: unknown): DirectConversationInfo {
     current_effort: stringOrNull(item.current_effort),
     available_efforts: normalizeAcpEfforts(item.available_efforts),
   };
-}
-
-function requireDirectConversationItems(
-  items: unknown,
-): DirectConversationInfo[] {
-  if (!Array.isArray(items)) {
-    throw invalidConversationResponse();
-  }
-  return items.map(requireDirectConversationInfo);
 }
 
 /**
@@ -436,26 +437,48 @@ function requireDirectConversationBatch(
   );
 }
 
-function requireConversationSearchPage(page: unknown): {
-  items: DirectConversationInfo[];
-  next_page_id: string | null;
-} {
-  if (Array.isArray(page)) {
-    return {
-      items: requireDirectConversationItems(page),
-      next_page_id: null,
-    };
-  }
-
-  if (!isRecord(page)) {
+function readConversationSearchPage(response: unknown): AppConversationPage {
+  const page = Array.isArray(response) ? { items: response } : response;
+  if (!isRecord(page) || !Array.isArray(page.items)) {
     throw invalidConversationResponse();
   }
 
-  return {
-    items: requireDirectConversationItems(page.items),
+  const result = toConversationPage({
+    items: page.items
+      .filter(hasConversationId)
+      .map(requireDirectConversationInfo),
     next_page_id:
       typeof page.next_page_id === "string" ? page.next_page_id : null,
-  };
+  });
+  if (!Array.isArray(page.broken_items)) return result;
+
+  const healthyCount = result.items.length;
+  const existingIds = new Set(result.items.map(({ id }) => id));
+  for (const rawItem of page.broken_items) {
+    if (!hasConversationId(rawItem)) continue;
+    const { reason } = rawItem;
+    if (reason !== "metadata" && reason !== "state") continue;
+    const item = requireDirectConversationInfo(rawItem);
+    if (existingIds.has(item.id) || item.tags?.[LOCAL_PLANNER_PARENT_TAG_KEY]) {
+      continue;
+    }
+    existingIds.add(item.id);
+    result.items.push({
+      ...toAppConversation(item),
+      broken_reason: reason,
+      conversation_url: null,
+      session_api_key: null,
+      execution_status: null,
+      llm_model: null,
+    });
+  }
+  if (result.items.length > healthyCount) {
+    result.items.sort(
+      (left, right) =>
+        Date.parse(right.updated_at) - Date.parse(left.updated_at),
+    );
+  }
+  return result;
 }
 
 const RUNTIME_STATUSES = new Set<string>([
@@ -547,6 +570,23 @@ export interface CreateConversationOptions {
 }
 
 class AgentServerConversationService {
+  static async answerAskUser(
+    conversationId: string,
+    askId: string,
+    answer: { optionIndex?: number; text?: string },
+    runtime?: ConversationRuntimeContext | null,
+  ) {
+    if (
+      getActiveBackend().backend.kind === "cloud" &&
+      (!runtime?.conversationUrl || !runtime.sessionApiKey)
+    ) {
+      throw new Error("Conversation sandbox is still starting.");
+    }
+    return new ConversationClient(
+      getAgentServerClientOptions(runtime ?? {}),
+    ).answerAskUser(conversationId, askId, answer);
+  }
+
   static async sendMessage(
     conversationId: string,
     message: SendMessageRequest,
@@ -647,6 +687,9 @@ class AgentServerConversationService {
         selected_repository: metadata?.selected_repository ?? null,
         selected_branch: metadata?.selected_branch ?? null,
         git_provider: metadata?.git_provider ?? null,
+        ...(metadata?.git_provider_id != null
+          ? { git_provider_id: metadata.git_provider_id }
+          : {}),
         plugins: plugins ?? null,
         parent_conversation_id: parentConversationId ?? null,
         agent_type: agentType,
@@ -697,7 +740,7 @@ class AgentServerConversationService {
       profiles,
       agentLlmProfileRef,
     );
-    const conversationId = uuidv4();
+    const conversationId = randomUUID();
     const resolvedWorkspaceMode =
       workspaceMode ?? (workingDirOverride ? "local_repo" : "new_worktree");
     const inContainer = resolvedWorkspaceMode === "docker_container";
@@ -1031,6 +1074,7 @@ class AgentServerConversationService {
     repository: string | null,
     branch?: string | null,
     gitProvider?: Provider | null,
+    gitProviderId?: number | null,
   ): Promise<AppConversation> {
     // Cloud conversations keep the repository on the server, so other
     // browsers and server features see it. Best effort: an older server can
@@ -1043,6 +1087,7 @@ class AgentServerConversationService {
           repository,
           branch ?? null,
           gitProvider ?? null,
+          gitProviderId,
         );
       } catch (error) {
         console.warn(
@@ -1052,12 +1097,15 @@ class AgentServerConversationService {
       }
     }
     if (repository) {
-      const existing = getStoredConversationMetadata(conversationId);
+      // The previous id belongs to the previous repository, so drop it.
+      const { git_provider_id: _previous, ...existing } =
+        getStoredConversationMetadata(conversationId) ?? {};
       setStoredConversationMetadata(conversationId, {
-        ...(existing ?? {}),
+        ...existing,
         selected_repository: repository,
         selected_branch: branch ?? null,
         git_provider: gitProvider ?? null,
+        ...(gitProviderId != null ? { git_provider_id: gitProviderId } : {}),
       });
     } else {
       removeStoredConversationMetadata(conversationId);
@@ -1197,7 +1245,7 @@ class AgentServerConversationService {
       sort_order: ConversationSortOrder.UPDATED_AT_DESC,
     });
 
-    return toConversationPage(requireConversationSearchPage(data));
+    return readConversationSearchPage(data);
   }
 
   static createConversationDeletionScope(): ConversationDeletionScope {
@@ -1220,6 +1268,7 @@ class AgentServerConversationService {
   static async deleteConversation(
     conversationId: string,
     scope: ConversationDeletionScope = this.createConversationDeletionScope(),
+    { broken = false }: { broken?: boolean } = {},
   ): Promise<void> {
     if (scope.kind === "cloud") {
       await deleteCloudConversation(conversationId, scope);
@@ -1231,10 +1280,12 @@ class AgentServerConversationService {
     // planner helper is hidden from the conversation list by its
     // `plannerparent` tag — so without this it would survive its parent as an
     // invisible, unreachable conversation (plus its events and state).
-    const planningConversationIds = await this.getLocalPlanningConversationIds(
-      conversationId,
-      scope.client,
-    );
+    const planningConversationIds = broken
+      ? []
+      : await this.getLocalPlanningConversationIds(
+          conversationId,
+          scope.client,
+        );
 
     const { client } = scope;
     await Promise.all(
@@ -1472,7 +1523,7 @@ class AgentServerConversationService {
       // the profile config would otherwise default it to stream=False.
       stream: true,
       // Avoid stale first-write-wins entries in the backend LLM registry.
-      usage_id: `profile:${profileName}:${uuidv4()}`,
+      usage_id: `profile:${profileName}:${randomUUID()}`,
     } as LLMConfig);
   }
 

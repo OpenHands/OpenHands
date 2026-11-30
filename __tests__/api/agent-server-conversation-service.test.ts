@@ -1974,6 +1974,101 @@ describe("AgentServerConversationService", () => {
       });
     });
 
+    describe("git provider connection", () => {
+      const startedTask = {
+        id: "task-git",
+        status: "WORKING",
+        app_conversation_id: null,
+        agent_server_url: null,
+        request: {},
+        created_at: "2024-01-01",
+        updated_at: "2024-01-01",
+      };
+
+      it("names the connection the repository was picked from in the start request", async () => {
+        const requests = captureRequests(["post"], startedTask);
+
+        await AgentServerConversationService.createConversation({
+          metadata: {
+            selected_repository: "team/app",
+            selected_branch: "main",
+            git_provider: "gitlab",
+            git_provider_id: 9,
+          },
+        });
+
+        expect(requests[0].body).toMatchObject({
+          selected_repository: "team/app",
+          git_provider: "gitlab",
+          git_provider_id: 9,
+        });
+      });
+
+      it("leaves git_provider_id out of the start request when no connection was picked", async () => {
+        const requests = captureRequests(["post"], startedTask);
+
+        await AgentServerConversationService.createConversation({
+          metadata: {
+            selected_repository: "team/app",
+            selected_branch: "main",
+            git_provider: "gitlab",
+            git_provider_id: null,
+          },
+        });
+
+        expect(requests[0].body).not.toHaveProperty("git_provider_id");
+      });
+
+      it("saves the connection with a connected repository", async () => {
+        const requests = captureRequests(
+          ["patch", "get"],
+          [{ id: "conv-cloud-1" }],
+        );
+
+        await AgentServerConversationService.updateConversationRepository(
+          "conv-cloud-1",
+          "team/app",
+          "main",
+          "gitlab",
+          9,
+        );
+
+        expect(
+          requests.find((request) => request.method === "PATCH")?.body,
+        ).toEqual({
+          selected_repository: "team/app",
+          selected_branch: "main",
+          git_provider: "gitlab",
+          git_provider_id: 9,
+        });
+      });
+
+      it("keeps the connection on the stored selection and replaces it with the next repository", async () => {
+        captureRequests(["patch", "get"], [{ id: "conv-cloud-1" }]);
+
+        await AgentServerConversationService.updateConversationRepository(
+          "conv-cloud-1",
+          "team/app",
+          "main",
+          "gitlab",
+          9,
+        );
+        expect(
+          getStoredConversationMetadata("conv-cloud-1")?.git_provider_id,
+        ).toBe(9);
+
+        await AgentServerConversationService.updateConversationRepository(
+          "conv-cloud-1",
+          "OpenHands/agent-canvas",
+          "main",
+          "github",
+        );
+        expect(getStoredConversationMetadata("conv-cloud-1")).not.toHaveProperty(
+          "git_provider_id",
+        );
+      });
+    });
+
     it("leaves an ordinary cloud conversation's system message alone", async () => {
       const requests = captureRequests(["post"], {
         id: "task-chat",
@@ -2460,6 +2555,19 @@ describe("AgentServerConversationService", () => {
       expect(result.next_page_id).toBeNull();
     });
 
+    it("preserves the parent conversation link from conversation search", async () => {
+      mockSearchConversations.mockResolvedValue([
+        makeDirectConversation({
+          id: "child-conv",
+          parent_conversation_id: "parent-conv",
+        }),
+      ]);
+
+      const result = await AgentServerConversationService.searchConversations();
+
+      expect(result.items[0]?.parent_conversation_id).toBe("parent-conv");
+    });
+
     it("preserves a string cursor from a paginated conversation search", async () => {
       mockSearchConversations.mockResolvedValue({
         items: [makeDirectConversation({ id: "page-conv" })],
@@ -2477,6 +2585,47 @@ describe("AgentServerConversationService", () => {
         page_id: "current-page",
         sort_order: "UPDATED_AT_DESC",
       });
+    });
+
+    it("keeps healthy and identifiable broken rows when another row is malformed", async () => {
+      mockSearchConversations.mockResolvedValue({
+        items: [
+          null,
+          makeDirectConversation({ id: "healthy" }),
+          { title: "No ID" },
+        ],
+        broken_items: [
+          {
+            id: "damaged",
+            title: "Forked conversation",
+            reason: "state",
+            updated_at: "2099-01-01T00:00:00Z",
+          },
+        ],
+        next_page_id: "next-page",
+      });
+
+      const page = await AgentServerConversationService.searchConversations();
+
+      expect(page.items).toMatchObject([
+        {
+          id: "damaged",
+          title: "Forked conversation",
+          broken_reason: "state",
+          conversation_url: null,
+        },
+        { id: "healthy" },
+      ]);
+      expect(page.next_page_id).toBe("next-page");
+    });
+
+    it("propagates a backend error during conversation search", async () => {
+      const error = new Error("Unauthorized");
+      mockSearchConversations.mockRejectedValue(error);
+
+      await expect(
+        AgentServerConversationService.searchConversations(),
+      ).rejects.toBe(error);
     });
 
     it.each([
