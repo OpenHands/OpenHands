@@ -180,16 +180,8 @@ class SkillsService {
    * using `getSkills(projectDir)`, whose agent-server call already scopes to
    * the conversation's workspace.
    */
-  static async getConversationSkills(
-    conversationId: string,
-  ): Promise<SkillInfo[]> {
-    const cloudSkills = await fetchCloudConversationSkills(conversationId);
-    const customSkills = loadCustomSkills();
-    const customNames = new Set(customSkills.map((s) => s.name));
-    return [
-      ...customSkills,
-      ...cloudSkills.filter((s) => !customNames.has(s.name)),
-    ];
+  static getConversationSkills(conversationId: string): Promise<SkillInfo[]> {
+    return fetchCloudConversationSkills(conversationId);
   }
 
   static saveCustomSkill(skill: CustomSkillInput): SkillInfo {

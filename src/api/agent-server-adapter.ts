@@ -1002,18 +1002,23 @@ function buildAgentContext(
   const isSkillEnabled = buildSkillEnablementFilter(enablement);
 
   const customSkills = buildCustomSkills();
+  const customNames = new Set(customSkills.map((skill) => skill.name));
 
   // The bundled catalog is allow-listed, not deny-listed: it is a build-time
   // snapshot of ~60 skills, so a deny-list puts every future addition into
   // every system prompt (OpenHands#16302). Skills the agent context already
-  // carries are user-authored and stay opt-out.
+  // carries are user-authored and stay opt-out. Custom skills take precedence
+  // over bundled skills with colliding names.
   const mergedSkills = [
     ...existingSkills.filter(
       (skill) =>
-        typeof skill.name !== "string" || !disabledSkillNames.has(skill.name),
+        typeof skill.name !== "string" ||
+        (!disabledSkillNames.has(skill.name) && !customNames.has(skill.name)),
     ),
     ...customSkills.filter((skill) => !disabledSkillNames.has(skill.name)),
-    ...buildBundledSkills().filter((skill) => isSkillEnabled(skill.name)),
+    ...buildBundledSkills().filter(
+      (skill) => isSkillEnabled(skill.name) && !customNames.has(skill.name),
+    ),
   ];
 
   return {
@@ -1255,7 +1260,12 @@ export function buildStartConversationRequest(
   const isEnabled = buildSkillEnablementFilter(
     options.skillEnablement ?? toSkillEnablement(options.settings),
   );
-  const allBundledSkills = [...buildBundledSkills(), ...buildCustomSkills()];
+  const customSkills = buildCustomSkills();
+  const customNames = new Set(customSkills.map((s) => s.name));
+  const allBundledSkills = [
+    ...customSkills,
+    ...buildBundledSkills().filter((skill) => !customNames.has(skill.name)),
+  ];
   const launchSkills = allBundledSkills.filter(
     (skill) =>
       skill.name === invokedSkillName ||
