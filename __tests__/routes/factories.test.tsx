@@ -750,6 +750,98 @@ describe("adding automations to a factory", () => {
       await within(modal).findByTestId("add-automations-check-a-late"),
     ).toBeInTheDocument();
   });
+
+  it("stays open while the save runs, so its result is reported", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let finishSave: () => void = () => {};
+    vi.mocked(AutomationService.updateAutomation).mockImplementation(
+      (id) =>
+        new Promise((resolve) => {
+          finishSave = () =>
+            resolve(createAutomation({ id, factory_id: "f-core" }));
+        }),
+    );
+    const modal = await openAddAutomations(user);
+    await user.click(
+      await within(modal).findByTestId("add-automations-check-a-org"),
+    );
+
+    // Act
+    await user.click(within(modal).getByTestId("add-automations-submit"));
+    await user.keyboard("{Escape}");
+
+    // Assert
+    expect(screen.getByTestId("add-automations-modal")).toBeInTheDocument();
+    expect(
+      within(modal).getByRole("button", { name: I18nKey.BUTTON$CLOSE }),
+    ).toBeDisabled();
+    expect(
+      within(modal).getByRole("button", { name: I18nKey.AUTOMATIONS$CANCEL }),
+    ).toBeDisabled();
+
+    // Act
+    finishSave();
+
+    // Assert
+    await waitFor(() =>
+      expect(displaySuccessToast).toHaveBeenCalledWith(
+        I18nKey.FACTORIES$ADD_AUTOMATIONS_SUCCESS,
+      ),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId("add-automations-modal"),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it("says so when a later page fails to load, and loads the rest on retry", async () => {
+    // Arrange
+    const filler = Array.from({ length: 50 }, (_, index) =>
+      createAutomation({ id: `a-filler-${index}`, name: `Filler ${index}` }),
+    );
+    const late = createAutomation({ id: "a-late", name: "Late arrival" });
+    let secondPageFails = true;
+    vi.mocked(AutomationService.getAutomations).mockImplementation(
+      async (_limit, offset, _runAs, _tag, factoryId) => {
+        if (factoryId === "f-core")
+          return { automations: [reviewer], total: 1 };
+        if (offset === 0) return { automations: filler, total: 51 };
+        if (secondPageFails) throw new Error("Service unavailable");
+        return { automations: [late], total: 51 };
+      },
+    );
+    const user = userEvent.setup();
+    const modal = await openAddAutomations(user);
+
+    // Assert
+    const alert = await within(modal).findByTestId(
+      "add-automations-partial-error",
+    );
+    expect(
+      within(modal).getByTestId("add-automations-check-a-filler-0"),
+    ).toBeInTheDocument();
+    expect(
+      within(modal).queryByTestId("add-automations-check-a-late"),
+    ).not.toBeInTheDocument();
+
+    // Act
+    secondPageFails = false;
+    await user.click(
+      within(alert).getByRole("button", {
+        name: I18nKey.AUTOMATIONS$ERROR_RETRY,
+      }),
+    );
+
+    // Assert
+    expect(
+      await within(modal).findByTestId("add-automations-check-a-late"),
+    ).toBeInTheDocument();
+    expect(
+      within(modal).queryByTestId("add-automations-partial-error"),
+    ).not.toBeInTheDocument();
+  });
 });
 
 describe("FactoryDetail", () => {

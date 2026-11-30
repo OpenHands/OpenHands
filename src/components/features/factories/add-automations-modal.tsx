@@ -74,6 +74,9 @@ function AddAutomationsDialog({
     visible.every((automation) => selected.has(automation.id));
   const isPending = addAutomations.isPending;
   const isListLoading = isLoading || (hasNextPage && !isError);
+  // A save outlives the dialog's callbacks: closing it mid-save would drop the
+  // success and partial-failure toasts, so it stays open until the save ends.
+  const handleClose = isPending ? undefined : onClose;
   const title = t(I18nKey.FACTORIES$ADD_AUTOMATIONS);
 
   const toggle = (id: string, checked: boolean) =>
@@ -197,7 +200,7 @@ function AddAutomationsDialog({
   };
 
   return (
-    <ModalBackdrop onClose={onClose} aria-label={title}>
+    <ModalBackdrop onClose={handleClose} aria-label={title}>
       <div
         data-testid="add-automations-modal"
         className={cn(
@@ -209,7 +212,8 @@ function AddAutomationsDialog({
         <button
           type="button"
           onClick={onClose}
-          className="absolute right-4 top-4 text-muted hover:text-foreground"
+          disabled={isPending}
+          className="absolute right-4 top-4 text-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
           aria-label={t(I18nKey.BUTTON$CLOSE)}
         >
           <XMarkIcon className="size-5" />
@@ -231,12 +235,29 @@ function AddAutomationsDialog({
           onChange={(event) => setFilter(event.target.value)}
           className="rounded-lg border border-border bg-base-secondary px-3 py-2 text-sm text-content"
         />
+        {isError && data && (
+          <div
+            role="alert"
+            data-testid="add-automations-partial-error"
+            className="flex items-center justify-between gap-3 text-sm text-feedback-error"
+          >
+            <span>{t(I18nKey.AUTOMATIONS$ERROR_TITLE)}</span>
+            <button
+              type="button"
+              onClick={() => void fetchNextPage()}
+              className="shrink-0 rounded-lg border border-border px-3 py-1 text-contrast hover:bg-surface-raised"
+            >
+              {t(I18nKey.AUTOMATIONS$ERROR_RETRY)}
+            </button>
+          </div>
+        )}
         {renderList()}
         <div className="flex justify-end gap-3">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-border px-4 py-2 text-sm text-contrast hover:bg-surface-raised"
+            disabled={isPending}
+            className="rounded-lg border border-border px-4 py-2 text-sm text-contrast hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-50"
           >
             {t(I18nKey.AUTOMATIONS$CANCEL)}
           </button>
