@@ -1,23 +1,80 @@
 import { http, HttpResponse } from "msw";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { renderWithProviders } from "test-utils";
 import SettingsService from "#/api/settings-service/settings-service.api";
 import { server } from "#/mocks/node";
 import { I18nKey } from "#/i18n/declaration";
 import { ConversationConfigurationModal } from "#/components/features/chat/conversation-configuration-modal";
 import { useFreeModelsStore } from "#/stores/free-models-store";
+import { ActiveBackendProvider } from "#/contexts/active-backend-context";
+import {
+  __resetActiveStoreForTests,
+  setActiveSelection,
+  setRegisteredBackends,
+} from "#/api/backend-registry/active-store";
 
 const conversationId = "11111111-1111-4111-8111-111111111111";
+const cloudBackend = {
+  id: "cloud-backend",
+  name: "Cloud",
+  host: "https://cloud.example",
+  apiKey: "cloud-api-key",
+  kind: "cloud" as const,
+};
+const cloudRuntimeUrl = `https://runtime.example/api/conversations/${conversationId}`;
+
+function renderCloudConfigurationModal() {
+  setRegisteredBackends([cloudBackend]);
+  setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
+  return renderWithProviders(
+    <ActiveBackendProvider>
+      <ConversationConfigurationModal
+        conversationId={conversationId}
+        section="models"
+        onClose={() => {}}
+      />
+    </ActiveBackendProvider>,
+  );
+}
+
+function mockCloudRuntimeConversation() {
+  server.use(
+    http.get("https://cloud.example/api/v1/app-conversations", () =>
+      HttpResponse.json([
+        {
+          id: conversationId,
+          conversation_url: cloudRuntimeUrl,
+          session_api_key: "runtime-session-key",
+        },
+      ]),
+    ),
+  );
+}
 
 describe("conversation additions", () => {
   beforeEach(() => {
+    __resetActiveStoreForTests();
+    setRegisteredBackends([
+      {
+        id: "local-backend",
+        name: "Local",
+        host: "http://localhost:3000",
+        apiKey: "test-key",
+        kind: "local",
+      },
+    ]);
+    setActiveSelection({ backendId: "local-backend" });
     SettingsService.invalidateCache();
     useFreeModelsStore.getState().setFlags({
       freeModels: new Set(),
       defaultModel: "openai/gpt-4o",
     });
+  });
+
+  afterEach(() => {
+    __resetActiveStoreForTests();
   });
 
   it("adds a secret only to the current conversation without revealing it", async () => {
@@ -575,6 +632,114 @@ describe("conversation additions", () => {
         I18nKey.CHAT$CONVERSATION_CONFIGURATION_ADD_AVAILABLE_LLM_PROFILE,
       ),
     ).toBeInTheDocument();
+  });
+
+  it("shows Cloud profiles from the conversation runtime", async () => {
+    const globalProfileRequests: string[] = [];
+    mockCloudRuntimeConversation();
+    server.use(
+      http.get("https://runtime.example/api/profiles", () =>
+        HttpResponse.json({
+          profiles: [{ name: "runtime-gpt-52", model: "openhands/gpt-5.2" }],
+          active_profile: null,
+        }),
+      ),
+      http.get("https://cloud.example/api/organizations/org-1/profiles", () => {
+        globalProfileRequests.push("list-global-profiles");
+        return HttpResponse.json({
+          profiles: [{ name: "global-only", model: "openai/gpt-4o" }],
+          active_profile: null,
+        });
+      }),
+      http.get(
+        "https://runtime.example/api/conversations/:id/model_router",
+        () => HttpResponse.json({ enabled: true, routes: [] }),
+      ),
+    );
+
+    renderCloudConfigurationModal();
+
+    expect(
+      await screen.findByRole("button", {
+        name: "runtime-gpt-52 · openhands/gpt-5.2",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/global-only/)).not.toBeInTheDocument();
+    expect(globalProfileRequests).toEqual([]);
+  });
+
+  it("saves a new Cloud LLM profile only to the conversation runtime", async () => {
+    const actions: string[] = [];
+    mockCloudRuntimeConversation();
+    server.use(
+      http.get("https://runtime.example/api/profiles", () =>
+        HttpResponse.json({ profiles: [], active_profile: null }),
+      ),
+      http.post(
+        "https://runtime.example/api/profiles/:name",
+        async ({ params, request }) => {
+          expect(request.headers.get("X-Session-API-Key")).toBe(
+            "runtime-session-key",
+          );
+          const body = (await request.json()) as {
+            llm: { model: string; stream: boolean };
+            include_secrets: boolean;
+          };
+          actions.push(
+            `save-runtime:${String(params.name)}:${body.llm.model}:${body.llm.stream}:${body.include_secrets}`,
+          );
+          return HttpResponse.json({
+            name: String(params.name),
+            message: "Saved",
+          });
+        },
+      ),
+      http.post(
+        "https://cloud.example/api/organizations/org-1/profiles/:name",
+        async ({ params }) => {
+          actions.push(`save-global:${String(params.name)}`);
+          return HttpResponse.json({ status: "unexpected" });
+        },
+      ),
+      http.get(
+        "https://runtime.example/api/conversations/:id/model_router",
+        () => HttpResponse.json({ enabled: true, routes: [] }),
+      ),
+      http.post(
+        "https://runtime.example/api/conversations/:id/model_router/routes",
+        async ({ request }) => {
+          expect(request.headers.get("X-Session-API-Key")).toBe(
+            "runtime-session-key",
+          );
+          const body = (await request.json()) as { profile_name: string };
+          actions.push(`add-runtime-route:${body.profile_name}`);
+          return HttpResponse.json({
+            enabled: true,
+            routes: [{ name: body.profile_name }],
+          });
+        },
+      ),
+    );
+    const user = userEvent.setup();
+    renderCloudConfigurationModal();
+
+    await user.click(await screen.findByTestId("conversation-llm-open-new"));
+    await screen.findByTestId("llm-settings-screen");
+    const profileNameInput = screen.getByTestId("conversation-llm-name");
+    await waitFor(() => expect(profileNameInput).toHaveValue("gpt-4o"));
+    await user.clear(profileNameInput);
+    await waitFor(() => expect(profileNameInput).toHaveValue(""));
+    await user.type(profileNameInput, "test-model");
+    await user.click(screen.getByTestId("conversation-llm-submit-new"));
+
+    await waitFor(() =>
+      expect(actions).toEqual([
+        "save-runtime:test-model:openai/gpt-4o:true:true",
+        "add-runtime-route:test-model",
+      ]),
+    );
+    expect(screen.queryByTestId("llm-settings-screen")).not.toBeInTheDocument();
+    expect(await screen.findByRole("status")).toBeInTheDocument();
   });
 
   it("saves a new LLM profile then routes the conversation through the model router", async () => {

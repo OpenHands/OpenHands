@@ -29,7 +29,11 @@ import {
 } from "../backend-registry/active-store";
 import { callCloudProxy } from "../cloud/proxy";
 import { activeOrgForBackend } from "../cloud/client";
-import ProfilesService from "../profiles-service/profiles-service.api";
+import ProfilesService, {
+  type ProfileListResponse,
+  type ProfileMutationResponse,
+  type SaveProfileRequest,
+} from "../profiles-service/profiles-service.api";
 import {
   batchGetCloudConversations,
   createCloudAppConversation,
@@ -179,6 +183,23 @@ async function getConversationRuntimeClient(
     runtime,
   );
   return new ConversationClient(
+    getAgentServerClientOptions({ conversationId, ...cloudRuntime }),
+  );
+}
+
+async function getConversationProfilesClient(
+  conversationId: string,
+  runtime?: ConversationRuntimeContext | null,
+): Promise<ProfilesClient> {
+  if (getActiveBackend().backend.kind !== "cloud") {
+    return new ProfilesClient(getAgentServerClientOptions());
+  }
+
+  const cloudRuntime = await resolveCloudConversationRuntime(
+    conversationId,
+    runtime,
+  );
+  return new ProfilesClient(
     getAgentServerClientOptions({ conversationId, ...cloudRuntime }),
   );
 }
@@ -1584,6 +1605,30 @@ class AgentServerConversationService {
       names: Array.isArray(launchRefs) ? launchRefs : [],
       includesAllSavedSecrets: launchRefs === null,
     };
+  }
+
+  static async listConversationLlmProfiles(
+    conversationId: string,
+    runtime?: ConversationRuntimeContext | null,
+  ): Promise<ProfileListResponse> {
+    const profilesClient = await getConversationProfilesClient(
+      conversationId,
+      runtime,
+    );
+    return profilesClient.listProfiles();
+  }
+
+  static async saveConversationLlmProfile(
+    conversationId: string,
+    profileName: string,
+    request: SaveProfileRequest,
+    runtime?: ConversationRuntimeContext | null,
+  ): Promise<ProfileMutationResponse> {
+    const profilesClient = await getConversationProfilesClient(
+      conversationId,
+      runtime,
+    );
+    return profilesClient.saveProfile(profileName, request);
   }
 
   static async getModelRouter(

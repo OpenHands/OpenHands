@@ -1,4 +1,5 @@
 import React from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Eye, EyeOff, Puzzle } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
@@ -51,8 +52,6 @@ import {
   getMcpMarketplaceCatalog,
 } from "#/utils/mcp-marketplace-utils";
 import { retrieveAxiosErrorMessage } from "#/utils/retrieve-axios-error-message";
-import { useLlmProfiles } from "#/hooks/query/use-llm-profiles";
-import { useSaveLlmProfile } from "#/hooks/mutation/use-save-llm-profile";
 import {
   deriveProfileNameFromModel,
   isProfileNameValid,
@@ -80,6 +79,7 @@ import { useSearchSecrets } from "#/hooks/query/use-get-secrets";
 import { useActiveConversation } from "#/hooks/query/use-active-conversation";
 import type { CustomSecretWithoutValue } from "#/api/secrets-service.types";
 import type { ConversationRuntimeContext } from "#/api/conversation-file-upload.api";
+import { CONVERSATION_CONFIGURATION_QUERY_KEYS } from "#/hooks/query/query-keys";
 
 export type ConversationConfigurationSection = "secrets" | "mcp" | "models";
 
@@ -408,9 +408,8 @@ export function ConversationConfigurationModal({
   const { data: agentSchema } = useAgentSettingsSchema(
     settings?.agent_settings_schema,
   );
-  const { data: llmProfiles } = useLlmProfiles();
   const activeConversation = useActiveConversation();
-  const saveProfile = useSaveLlmProfile();
+  const queryClient = useQueryClient();
   const createProfileDefaultModel =
     useDefaultModel() ?? DEFAULT_SETTINGS.llm_model;
   const isDefaultModelReady = useDefaultModelReady();
@@ -451,10 +450,6 @@ export function ConversationConfigurationModal({
     [],
   );
 
-  const existingProfileNames = React.useMemo(
-    () => new Set(llmProfiles?.profiles.map((profile) => profile.name) ?? []),
-    [llmProfiles],
-  );
   const activeConversationRuntime =
     React.useMemo<ConversationRuntimeContext | null>(() => {
       const conversation = activeConversation.data;
@@ -469,6 +464,34 @@ export function ConversationConfigurationModal({
       activeConversation.data?.session_api_key,
       conversationId,
     ]);
+  const llmProfilesQueryKey = React.useMemo(
+    () =>
+      CONVERSATION_CONFIGURATION_QUERY_KEYS.llmProfiles(
+        backend.id,
+        backend.connectionRevision,
+        conversationId,
+        activeConversationRuntime?.conversationUrl ?? null,
+      ),
+    [
+      activeConversationRuntime?.conversationUrl,
+      backend.connectionRevision,
+      backend.id,
+      conversationId,
+    ],
+  );
+  const { data: llmProfiles } = useQuery({
+    queryKey: llmProfilesQueryKey,
+    queryFn: () =>
+      AgentServerConversationService.listConversationLlmProfiles(
+        conversationId,
+      ),
+    enabled: section === "models",
+    meta: { disableToast: true },
+  });
+  const existingProfileNames = React.useMemo(
+    () => new Set(llmProfiles?.profiles.map((profile) => profile.name) ?? []),
+    [llmProfiles],
+  );
   const trimmedProfileName = profileName.trim();
   const isProfileNameFormatValid = isProfileNameValid(trimmedProfileName, {
     isRequired: true,
@@ -824,13 +847,16 @@ export function ConversationConfigurationModal({
     setPending(true);
     setResult(null);
     try {
-      await saveProfile.mutateAsync({
-        name: trimmedProfileName,
-        request: {
+      await AgentServerConversationService.saveConversationLlmProfile(
+        conversationId,
+        trimmedProfileName,
+        {
           llm: llmConfig as SaveProfileRequest["llm"],
           include_secrets: true,
         },
-      });
+        activeConversationRuntime,
+      );
+      await queryClient.invalidateQueries({ queryKey: llmProfilesQueryKey });
       const newProfile = { name: trimmedProfileName, model: modelValue };
       if (isProfileAlreadyRouted(modelRoutes, newProfile)) {
         setModelRoutes((current) =>

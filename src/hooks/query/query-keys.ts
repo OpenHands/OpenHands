@@ -30,6 +30,19 @@ export const CONVERSATION_CONFIGURATION_QUERY_KEYS = {
       revision,
       runtimeUrl,
     ] as const,
+  llmProfiles: (
+    backendId: string,
+    revision: number | undefined,
+    conversationId: string,
+    runtimeUrl: string | null,
+  ) =>
+    [
+      "conversation-configuration-llm-profiles",
+      backendId,
+      revision,
+      conversationId,
+      runtimeUrl,
+    ] as const,
 } as const;
 
 export const SETTINGS_QUERY_KEYS = {
