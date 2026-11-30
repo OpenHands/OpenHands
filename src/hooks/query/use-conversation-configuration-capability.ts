@@ -57,13 +57,13 @@ function useRuntimeConfigurationCapabilities(
   runtime: ConversationRuntimeCapabilityOptions = {},
 ) {
   const { backend } = useActiveBackend();
-  const host =
+  const runtimeUrl =
     backend.kind === "cloud" ? runtime.conversationUrl : backend.host;
   const apiKey =
     backend.kind === "cloud" ? runtime.sessionApiKey : backend.apiKey;
   const isRuntimeReachable =
     backend.kind === "local" || runtime.sandboxStatus === "RUNNING";
-  const shouldQuery = enabled && !!host && isRuntimeReachable;
+  const shouldQuery = enabled && !!runtimeUrl && isRuntimeReachable;
 
   // The connection revision/runtime URL change with credentials; keep API keys out of the cache key.
   // eslint-disable-next-line @tanstack/query/exhaustive-deps
@@ -71,12 +71,14 @@ function useRuntimeConfigurationCapabilities(
     queryKey: CONVERSATION_CONFIGURATION_QUERY_KEYS.runtimeCapability(
       backend.id,
       backend.connectionRevision,
-      host ?? null,
+      runtimeUrl ?? null,
     ),
     queryFn: async () => {
       const info = await new ServerClient(
         getAgentServerClientOptions({
-          host: host as string,
+          ...(backend.kind === "cloud"
+            ? { conversationUrl: runtime.conversationUrl }
+            : { host: backend.host }),
           apiKey,
           sessionApiKey: apiKey,
         }),

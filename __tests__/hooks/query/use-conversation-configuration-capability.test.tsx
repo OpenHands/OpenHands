@@ -127,7 +127,13 @@ describe("conversation configuration capability hooks", () => {
     expect(callCloudProxy).toHaveBeenCalledWith(
       expect.objectContaining({ path: "/server_info" }),
     );
-    expect(ServerClient).toHaveBeenCalled();
+    expect(ServerClient).toHaveBeenCalledWith(
+      expect.objectContaining({
+        host: "https://runtime.example.test",
+        conversationId: "conv-1",
+        apiKey: "session-key",
+      }),
+    );
   });
 
   it("hides Cloud LLM additions when the Enterprise server lacks the route capability", async () => {
