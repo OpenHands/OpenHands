@@ -591,6 +591,31 @@ describe("assigning an automation to a factory from the Automate list", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("reuses the factory list when cards mount again", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    renderAt("/automate");
+    const first = await screen.findByTestId("automation-card-a-reviewer");
+    await within(first).findByTestId("automation-factory-pill");
+    const search = screen.getByLabelText(
+      I18nKey.AUTOMATIONS$SEARCH_PLACEHOLDER,
+    );
+
+    // Act
+    await user.type(search, "zzz");
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId("automation-card-a-reviewer"),
+      ).not.toBeInTheDocument(),
+    );
+    await user.clear(search);
+    const again = await screen.findByTestId("automation-card-a-reviewer");
+    await within(again).findByTestId("automation-factory-pill");
+
+    // Assert
+    expect(AutomationService.listFactories).toHaveBeenCalledTimes(1);
+  });
+
   it("leaves the factory name off the automations on that factory's own page", async () => {
     // Act
     renderAt("/factories/f-core");

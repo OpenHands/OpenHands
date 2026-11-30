@@ -52,6 +52,7 @@ vi.mock("#/api/automation-service/automation-service.api", () => ({
     changeRunAs: vi.fn(),
     supportsFactories: vi.fn(),
     listFactories: vi.fn(),
+    getFactory: vi.fn(),
   },
 }));
 
@@ -1236,6 +1237,7 @@ describe("AutomationDetail — runs as a service account", () => {
         factories: [coreFactory],
         total: 1,
       });
+      vi.mocked(AutomationService.getFactory).mockResolvedValue(coreFactory);
       vi.mocked(AutomationService.updateAutomation).mockResolvedValue(
         automation,
       );
@@ -1292,6 +1294,70 @@ describe("AutomationDetail — runs as a service account", () => {
         "href",
         expect.stringContaining("/factories/f-core"),
       );
+    });
+
+    it("shows a neutral label, not Loading, when the factory cannot be loaded", async () => {
+      // Arrange
+      vi.mocked(AutomationService.getAutomation).mockResolvedValue({
+        ...automation,
+        factory_id: "f-core",
+      });
+      vi.mocked(AutomationService.getFactory).mockRejectedValue(
+        new Error("Service unavailable"),
+      );
+
+      // Act
+      renderDetail();
+      await screen.findByText(automation.name);
+
+      // Assert
+      const link = await screen.findByTestId("automation-factory-link");
+      await waitFor(() =>
+        expect(link).toHaveTextContent(
+          I18nKey.AUTOMATIONS$CHANGE_FACTORY_TARGET,
+        ),
+      );
+      expect(link).not.toHaveTextContent(I18nKey.HOME$LOADING);
+    });
+
+    it("stays open while the change is saved, so its result is reported", async () => {
+      // Arrange
+      let finishSave: () => void = () => {};
+      vi.mocked(AutomationService.updateAutomation).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            finishSave = () => resolve(automation);
+          }),
+      );
+      const user = await openChangeFactory();
+      await screen.findByRole("option", { name: coreFactory.name });
+      await user.selectOptions(
+        screen.getByTestId("change-factory-target"),
+        coreFactory.name,
+      );
+
+      // Act
+      await user.click(screen.getByTestId("change-factory-confirm"));
+      await user.keyboard("{Escape}");
+
+      // Assert
+      expect(screen.getByTestId("change-factory-target")).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: I18nKey.AUTOMATIONS$CANCEL }),
+      ).toBeDisabled();
+
+      // Act
+      finishSave();
+
+      // Assert
+      await waitFor(() =>
+        expect(displaySuccessToast).toHaveBeenCalledWith(
+          I18nKey.AUTOMATIONS$CHANGE_FACTORY_SUCCESS,
+        ),
+      );
+      expect(
+        screen.queryByTestId("change-factory-target"),
+      ).not.toBeInTheDocument();
     });
 
     it("puts the automation in the chosen factory", async () => {

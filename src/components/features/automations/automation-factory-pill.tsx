@@ -6,6 +6,10 @@ import {
 import { extensionModuleCardPillClassName } from "#/utils/extension-module-card-classes";
 import { cn } from "#/utils/utils";
 
+// Cards remount often (search, view and grouping changes, Load more); factory
+// mutations invalidate the list, so a pill need not refetch it on every mount.
+const FACTORY_LIST_STALE_TIME_MS = 60_000;
+
 interface AutomationFactoryPillProps {
   factoryId: string;
   className?: string;
@@ -17,9 +21,10 @@ export function AutomationFactoryPill({
   className,
 }: AutomationFactoryPillProps) {
   const { isSupported } = useFactoriesSupported();
-  const name = useFactories({ enabled: isSupported }).data?.find(
-    (factory) => factory.id === factoryId,
-  )?.name;
+  const name = useFactories({
+    enabled: isSupported,
+    staleTime: FACTORY_LIST_STALE_TIME_MS,
+  }).data?.find((factory) => factory.id === factoryId)?.name;
   if (!name) return null;
 
   return (

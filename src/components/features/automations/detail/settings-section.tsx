@@ -36,11 +36,13 @@ interface SettingsSectionProps {
   /**
    * The factory the automation is in. Omitted hides the field (Factories is
    * off). `id` is null when it is in none, and `name` is unset until the
-   * factory list has loaded. `onChange` shows a Change factory button.
+   * factory has loaded, or when it could not be loaded (`isLoading` false).
+   * `onChange` shows a Change factory button.
    */
   factory?: {
     id: string | null;
     name?: string;
+    isLoading?: boolean;
     onChange?: () => void;
   };
 }
@@ -110,7 +112,12 @@ export function SettingsSection({
                   data-testid="automation-factory-link"
                   className="break-all underline-offset-2 hover:underline"
                 >
-                  {factory.name ?? t(I18nKey.HOME$LOADING)}
+                  {factory.name ??
+                    t(
+                      factory.isLoading
+                        ? I18nKey.HOME$LOADING
+                        : I18nKey.AUTOMATIONS$CHANGE_FACTORY_TARGET,
+                    )}
                 </NavigationLink>
               )}
               {factory.onChange ? (

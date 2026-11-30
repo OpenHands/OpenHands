@@ -39,14 +39,17 @@ export function useFactoriesSupported() {
   };
 }
 
-/** The org's factories, newest first. */
-export function useFactories({ enabled = true } = {}) {
+/**
+ * The org's factories, newest first. Factory mutations invalidate this query,
+ * so a caller that mounts many times can pass a `staleTime` to reuse the list.
+ */
+export function useFactories({ enabled = true, staleTime = 0 } = {}) {
   const active = useActiveBackend();
   return useQuery({
     queryKey: [...FACTORIES_QUERY_KEY, active.backend.id, active.orgId],
     queryFn: () => AutomationService.listFactories(),
     select: (response) => response.factories,
-    staleTime: 0,
+    staleTime,
     enabled,
   });
 }

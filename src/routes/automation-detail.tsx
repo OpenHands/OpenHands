@@ -25,10 +25,7 @@ import { useCloudOrgMember } from "#/hooks/query/use-cloud-org-member";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useNavigation } from "#/context/navigation-context";
 import { factoryPath, withFactoryContext } from "#/constants/factories";
-import {
-  useFactories,
-  useFactoriesSupported,
-} from "#/hooks/query/use-factories";
+import { useFactory, useFactoriesSupported } from "#/hooks/query/use-factories";
 import { useFactoryContext } from "#/hooks/use-factory-context";
 import {
   automationDetailPath,
@@ -159,7 +156,9 @@ export default function AutomationDetail() {
   const keepAliveMutation = useUpdateAutomationKeepAlive();
   const changeRunAsMutation = useChangeRunAs();
   const { isSupported: isFactoriesSupported } = useFactoriesSupported();
-  const factoriesQuery = useFactories({ enabled: isFactoriesSupported });
+  const factoryQuery = useFactory(automation?.factory_id ?? "", {
+    enabled: isFactoriesSupported,
+  });
   // Change Runs As and the service-account name need the service account list,
   // which only managers on a cloud team workspace with the capability can read.
   const serviceAccountRunAsEnabled = useServiceAccountRunAsEnabled();
@@ -450,9 +449,8 @@ export default function AutomationDetail() {
               isFactoriesSupported
                 ? {
                     id: automation.factory_id ?? null,
-                    name: factoriesQuery.data?.find(
-                      (factory) => factory.id === automation.factory_id,
-                    )?.name,
+                    name: factoryQuery.data?.name,
+                    isLoading: factoryQuery.isLoading,
                     onChange: canChangeFactory
                       ? () => setShowChangeFactoryModal(true)
                       : undefined,
