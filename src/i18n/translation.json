@@ -18233,6 +18233,24 @@
     "ca": "El temps d'espera ha de ser positiu",
     "id": "Batas waktu harus positif"
   },
+  "SETTINGS$MCP_ERROR_TIMEOUT_MIN": {
+    "en": "Timeout must be at least 1 second",
+    "ja": "タイムアウトは1秒以上である必要があります",
+    "zh-CN": "超时必须至少为 1 秒",
+    "zh-TW": "超時必須至少為 1 秒",
+    "ko-KR": "타임아웃은 최소 1초여야 합니다",
+    "no": "Timeout må være minst 1 sekund",
+    "it": "Il timeout deve essere di almeno 1 secondo",
+    "pt": "O timeout deve ser de pelo menos 1 segundo",
+    "es": "El timeout debe ser de al menos 1 segundo",
+    "ar": "يجب ألا تقل المهلة الزمنية عن ثانية واحدة",
+    "fr": "Le timeout doit être d'au moins 1 seconde",
+    "tr": "Zaman aşımı en az 1 saniye olmalıdır",
+    "de": "Timeout muss mindestens 1 Sekunde betragen",
+    "uk": "Таймаут повинен бути щонайменше 1 секунду",
+    "ca": "El temps d'espera ha de ser d'almenys 1 segon",
+    "id": "Batas waktu minimal 1 detik"
+  },
   "SETTINGS$MCP_ERROR_TIMEOUT_MAX_EXCEEDED": {
     "en": "Timeout cannot exceed 3600 seconds (1 hour)",
     "ja": "タイムアウトは3600秒（1時間）を超えることはできません",
