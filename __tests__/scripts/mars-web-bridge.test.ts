@@ -43,7 +43,7 @@ const SESSION_ID = "sess_a";
 // connects, which MSW's interceptor never signals for a request it bypasses.
 // Everything here talks to real loopback servers, so take MSW out of the way.
 beforeAll(() => mswServer.close());
-afterAll(() => mswServer.listen({ onUnhandledRequest: "bypass" }));
+afterAll(() => mswServer.listen({ onUnhandledFrame: "bypass" }));
 
 function listen(server: Server): Promise<string> {
   return new Promise((resolve) => {
@@ -366,6 +366,9 @@ describe("createMarsWebBridge", () => {
     expect(seen.headers.host).toBe(new URL(upstream.origin).host);
     expect(seen.headers["accept-encoding"]).toBe("identity");
     expect(seen.headers["x-forwarded-for"]).toBeUndefined();
+    expect(seen.headers["x-forwarded-host"]).toBeUndefined();
+    expect(seen.headers["x-forwarded-port"]).toBeUndefined();
+    expect(seen.headers["x-forwarded-proto"]).toBeUndefined();
     const proxyBase = `${web.origin}/mars/sessions/${SESSION_ID}`;
     expect(body).toEqual({
       id: "c1",
@@ -453,6 +456,9 @@ describe("createMarsWebBridge", () => {
     const seen = upstream.seen.ws[0];
     expect(seen.url).toBe("/sockets/session/c1?after_seq=0");
     expect(seen.headers.authorization).toBeUndefined();
+    expect(seen.headers["x-forwarded-host"]).toBeUndefined();
+    expect(seen.headers["x-forwarded-port"]).toBeUndefined();
+    expect(seen.headers["x-forwarded-proto"]).toBeUndefined();
     client.close();
   });
 
@@ -495,6 +501,55 @@ describe("createMarsWebBridge", () => {
         .end();
     });
     expect(status).toBe(403);
+  });
+
+  it("refuses a Host header containing URL userinfo on a loopback bind", async () => {
+    const { port } = new URL(web.origin);
+    const status = await new Promise<number>((resolve, reject) => {
+      httpRequest(
+        {
+          host: "127.0.0.1",
+          port,
+          path: "/mars/health",
+          headers: { Host: `evil.example@127.0.0.1:${port}` },
+        },
+        (res) => {
+          res.resume();
+          resolve(res.statusCode ?? 0);
+        },
+      )
+        .on("error", reject)
+        .end();
+    });
+    expect(status).toBe(403);
+
+    const caseInsensitive = await fetch(`${web.origin}/mars/health`, {
+      headers: { Origin: `http://LOCALHOST:${port}` },
+    });
+    // web.origin uses 127.0.0.1, so a LOCALHOST Origin against a 127.0.0.1 Host
+    // is cross-origin; the matching case-variant pair below must succeed.
+    expect(caseInsensitive.status).toBe(403);
+
+    const matchingCaseStatus = await new Promise<number>((resolve, reject) => {
+      httpRequest(
+        {
+          host: "127.0.0.1",
+          port,
+          path: "/mars/health",
+          headers: {
+            Host: `LOCALHOST:${port}`,
+            Origin: `http://localhost:${port}`,
+          },
+        },
+        (res) => {
+          res.resume();
+          resolve(res.statusCode ?? 0);
+        },
+      )
+        .on("error", reject)
+        .end();
+    });
+    expect(matchingCaseStatus).toBe(200);
   });
 
   it("streams a JSON body past the rewrite limit through untouched instead of truncating it", async () => {

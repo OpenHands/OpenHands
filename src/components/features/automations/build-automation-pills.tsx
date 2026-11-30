@@ -10,18 +10,28 @@ import { cn } from "#/utils/utils";
 import { extensionModuleCardPillClassName } from "#/utils/extension-module-card-classes";
 import { getMarketplaceEntryById } from "#/utils/mcp-marketplace-utils";
 import { automationRepositoryLabel } from "#/utils/automation-repo-sources";
+import { getIntegrationLogoId } from "#/utils/automation-catalog";
 import {
   formatTriggerSourceLabel,
   getTriggerEventLabel,
   getTriggerSource,
 } from "#/components/features/home/featured-automations/automation-run-health";
+import { AutomationFactoryPill } from "./automation-factory-pill";
 import { AutomationTagPill } from "./automation-tag-pill";
 
 export function buildAutomationMetadataPills(
   automation: Automation,
   scheduleLabel: string,
+  { showFactory = false }: { showFactory?: boolean } = {},
 ): SkillCardPill[] {
   const pills: SkillCardPill[] = [];
+
+  if (showFactory && automation.factory_id) {
+    pills.push({
+      id: "factory",
+      node: <AutomationFactoryPill factoryId={automation.factory_id} />,
+    });
+  }
 
   // The service returns repositories, lifted from preset metadata; only an
   // imported file shape carries the single `repository`.
@@ -63,7 +73,7 @@ export function buildAutomationMetadataPills(
     const source = getTriggerSource(automation);
     if (source) {
       const sourceEntry = getMarketplaceEntryById(
-        source.toLowerCase(),
+        getIntegrationLogoId(source.toLowerCase()),
         MCP_MARKETPLACE,
       );
       pills.push({
