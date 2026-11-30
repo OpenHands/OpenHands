@@ -1171,6 +1171,8 @@ export function AutomationSetupPanel({
     showTimeout,
     timeoutSeconds,
   } = form;
+  const isEventSelectionMissing =
+    triggerKind === "event" && parseAutomationEventKeys(eventKey).length === 0;
   const eventTypeOptions = eventTypeOptionsForSource(
     deploymentCapabilities.data,
     eventSource,
@@ -1795,6 +1797,7 @@ export function AutomationSetupPanel({
     });
   };
   const validateRequiredFields = (): boolean => {
+    if (isEventSelectionMissing) return false;
     if (existingPluginSpec)
       return (
         pluginConfigEditable && parsePluginConfig(form.pluginConfig) !== null
@@ -1851,6 +1854,7 @@ export function AutomationSetupPanel({
     return true;
   };
   const handleSaveDraft = async () => {
+    if (isEventSelectionMissing) return;
     setIsSubmitting(true);
     setSaveState("saving");
     try {
@@ -2198,7 +2202,8 @@ export function AutomationSetupPanel({
   // Server drafts have to be saved before a test can run. Until then the
   // toolbar button stays visible and inactive.
   const canTestDraft =
-    !draftsSupported || (serverDraft !== null && !isDraftDirty);
+    !isEventSelectionMissing &&
+    (!draftsSupported || (serverDraft !== null && !isDraftDirty));
 
   const renderToolbarActions = () => (
     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -2230,6 +2235,7 @@ export function AutomationSetupPanel({
             className={compactToolbarButtonClassName}
             isDisabled={
               isSubmitting ||
+              isEventSelectionMissing ||
               (!!existingPluginSpec &&
                 (!pluginConfigEditable ||
                   parsePluginConfig(form.pluginConfig) === null))
@@ -2256,7 +2262,7 @@ export function AutomationSetupPanel({
             variant="secondary"
             testId="automation-setup-save-draft"
             className={compactToolbarButtonClassName}
-            isDisabled={isSubmitting}
+            isDisabled={isSubmitting || isEventSelectionMissing}
             onClick={handleSaveDraft}
           >
             {t(I18nKey.AUTOMATION_SETUP$SAVE_DRAFT)}
@@ -2280,7 +2286,7 @@ export function AutomationSetupPanel({
             variant="primary"
             testId="automation-setup-create"
             className={compactToolbarButtonClassName}
-            isDisabled={isSubmitting}
+            isDisabled={isSubmitting || isEventSelectionMissing}
             aria-busy={isSubmitting}
             onClick={handleCreate}
           >

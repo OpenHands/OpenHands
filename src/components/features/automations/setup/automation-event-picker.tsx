@@ -143,6 +143,7 @@ export function AutomationEventPicker({ value, options, onChange }: Props) {
             id: EVENT_KEY_INPUT_ID,
             "aria-label": t(I18nKey.AUTOMATION_SETUP$EVENT_KEY),
             "aria-describedby": SELECTION_HINT_ID,
+            "aria-invalid": selected.length === 0,
             "data-testid": EVENT_KEY_INPUT_ID,
             placeholder: t(I18nKey.AUTOMATION_SETUP$SEARCH_EVENTS),
             className:
@@ -194,7 +195,13 @@ export function AutomationEventPicker({ value, options, onChange }: Props) {
             </li>
           ))}
       </ul>
-      <p id={SELECTION_HINT_ID} className="mt-1.5 text-xs text-muted">
+      <p
+        id={SELECTION_HINT_ID}
+        className={cn(
+          "mt-1.5 text-xs",
+          selected.length === 0 ? "text-danger" : "text-muted",
+        )}
+      >
         {t(
           selected.includes("*")
             ? I18nKey.AUTOMATION_SETUP$ALL_EVENTS_HINT

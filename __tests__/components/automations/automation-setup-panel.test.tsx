@@ -886,6 +886,33 @@ describe("AutomationSetupPanel", () => {
     expect(repositoryTrigger).toHaveFocus();
   });
 
+  it("requires an event selection to save a draft or create an event automation", async () => {
+    const user = userEvent.setup();
+    renderPanel();
+    await user.click(screen.getByText("AUTOMATIONS$DETAIL$TRIGGER_EVENT"));
+    const save = screen.getByTestId("automation-setup-save-draft");
+    const create = screen.getByTestId("automation-setup-create");
+    const picker = screen.getByRole("combobox", {
+      name: "AUTOMATION_SETUP$EVENT_KEY",
+    });
+
+    await user.click(
+      screen.getByRole("button", { name: /REMOVE.*issue_comment.created/ }),
+    );
+    expect(save).toBeDisabled();
+    expect(create).toBeDisabled();
+    expect(picker).toBeInvalid();
+    expect(picker).toHaveAccessibleDescription(
+      "AUTOMATION_SETUP$MULTIPLE_EVENTS_HINT",
+    );
+
+    await user.type(picker, "custom.event");
+    expect(save).toBeDisabled();
+    await user.click(screen.getByRole("option", { name: /custom.event/ }));
+    expect(save).toBeEnabled();
+    expect(create).toBeEnabled();
+  });
+
   it("lets users explicitly select a custom event without a reported catalog", async () => {
     const user = userEvent.setup();
     renderPanel();

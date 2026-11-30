@@ -63,7 +63,7 @@ function getEventKeyField(
     .filter((item): item is string => typeof item === "string")
     .map((item) => item.trim())
     .filter(Boolean);
-  return eventKeys.length > 0 ? eventKeys.join(",") : undefined;
+  return eventKeys.join(",");
 }
 
 function getPluginEntries(
