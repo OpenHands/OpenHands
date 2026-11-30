@@ -69,7 +69,11 @@ export interface AutomationSetupDraft {
   /** Request last saved to `serverDraftId`, to tell unsaved edits apart. */
   savedDraftRequestKey?: string;
   materializedAutomationId?: string | null;
-  /** The factory a new automation is created in, when the form was opened from one. */
+  /**
+   * The factory the form was opened from. It is the form's starting factory
+   * and where Back returns to; the form's own `factoryId` decides where a new
+   * automation is created.
+   */
   factoryId?: string;
   existingCustomTarballPath?: string;
   existingPluginSpec?: AutomationPluginSpec;

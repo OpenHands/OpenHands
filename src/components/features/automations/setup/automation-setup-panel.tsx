@@ -920,7 +920,8 @@ export function AutomationSetupPanel({
   const { isSupported: isFactoriesSupported } = useFactoriesSupported();
   const showFactoryPicker =
     isFactoriesSupported && canManage && !isEditingExisting;
-  const factories = useFactories({ enabled: showFactoryPicker }).data;
+  const factoriesQuery = useFactories({ enabled: showFactoryPicker });
+  const factories = factoriesQuery.data;
   const [existingPluginSpec, setExistingPluginSpec] = useState(
     draft.existingPluginSpec,
   );
@@ -1515,7 +1516,7 @@ export function AutomationSetupPanel({
   // Only the final create runs enabled: drafts and preflight validation must
   // stay inert, so the flag travels with the caller's intent.
   // Only a new automation is placed in a factory; an edit leaves it where it is.
-  const newAutomationFactoryId = isEditingExisting ? "" : factoryId.trim();
+  const newAutomationFactoryId = showFactoryPicker ? factoryId.trim() : "";
   const buildPresetBody = (enabled: boolean): SetupRequestBody => {
     const trimmedPrompt = prompt.trim();
     const body: SetupRequestBody = {
@@ -2965,11 +2966,15 @@ export function AutomationSetupPanel({
                     </Field>
                   ) : null}
                   {showFactoryPicker ? (
-                    <Field label={t(I18nKey.AUTOMATIONS$CHANGE_FACTORY_TARGET)}>
+                    <Field
+                      label={t(I18nKey.AUTOMATIONS$CHANGE_FACTORY_TARGET)}
+                      errorText={fieldError("factory_id")}
+                    >
                       <div className="relative">
                         <select
                           data-testid="automation-setup-factory"
                           value={factoryId}
+                          disabled={factoriesQuery.isLoading}
                           onChange={(event) =>
                             updateField("factoryId", event.target.value)
                           }
@@ -2987,7 +2992,13 @@ export function AutomationSetupPanel({
                           !(factories ?? []).some(
                             (factory) => factory.id === factoryId,
                           ) ? (
-                            <option value={factoryId}>{factoryId}</option>
+                            <option value={factoryId}>
+                              {t(
+                                factoriesQuery.isLoading
+                                  ? I18nKey.HOME$LOADING
+                                  : I18nKey.AUTOMATION_SETUP$FACTORY_UNKNOWN,
+                              )}
+                            </option>
                           ) : null}
                           {(factories ?? []).map((factory) => (
                             <option key={factory.id} value={factory.id}>

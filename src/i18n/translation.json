@@ -40013,6 +40013,24 @@
     "ca": "Automatització creada a {{factory}}.",
     "id": "Otomasi dibuat di {{factory}}."
   },
+  "AUTOMATION_SETUP$FACTORY_UNKNOWN": {
+    "en": "Unknown factory",
+    "zh-CN": "未知工厂",
+    "zh-TW": "未知工廠",
+    "de": "Unbekannte Fabrik",
+    "ko-KR": "알 수 없는 팩토리",
+    "no": "Ukjent fabrikk",
+    "it": "Factory sconosciuta",
+    "pt": "Fábrica desconhecida",
+    "es": "Fábrica desconocida",
+    "ar": "مصنع غير معروف",
+    "fr": "Factory inconnue",
+    "tr": "Bilinmeyen fabrika",
+    "ja": "不明なファクトリー",
+    "uk": "Невідома фабрика",
+    "ca": "Fàbrica desconeguda",
+    "id": "Pabrik tidak dikenal"
+  },
   "AUTOMATION_SETUP$ENTRYPOINT": {
     "ar": "نقطة الدخول",
     "ca": "Punt d’entrada",
