@@ -19,6 +19,16 @@
 @import "@heroui/styles/components/spinner.css" layer(components);
 @import "@heroui/styles/utilities";
 
+/* Override HeroUI v3 tooltip word-break: break-all so tooltip prose wraps
+   between whole words instead of splitting "exter|nal", "serv|er", etc.
+   Long unspaced tokens like paths still break via overflow-wrap. */
+@layer components {
+  .tooltip {
+    word-break: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 @config "../tailwind.config.js";
 @source '../node_modules/@heroui/styles/dist/**/*.{js,ts,jsx,tsx}';
 
@@ -1347,3 +1357,4 @@ code .token {
 @utility run-log-detail-columns {
   grid-template-columns: 5rem minmax(0, 1fr);
 }
+
