@@ -1141,6 +1141,43 @@ describe("AutomationsList — group by owner", () => {
     ).toBeInTheDocument();
   });
 
+  it("puts service accounts that cannot be named in one section", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const otherServiceRun = createAutomation({
+      id: "a-other-service",
+      name: "Zeta widget",
+      user_id: "svc-2",
+      run_as_kind: "service",
+    });
+    vi.mocked(AutomationService.getAutomations).mockResolvedValue({
+      automations: [serviceRun, mine, otherServiceRun],
+      total: 3,
+    });
+    renderAt("/automations", <AutomationsList />);
+    await screen.findByTestId("automation-card-a-mine");
+
+    // Act
+    await groupByOwner(user);
+
+    // Assert
+    await screen.findByRole("heading", {
+      level: 2,
+      name: I18nKey.AUTOMATIONS$SERVICE_ACCOUNT_LABEL,
+    });
+    expect(sectionTitles()).toEqual([
+      I18nKey.AUTOMATIONS$OWNER_YOU,
+      I18nKey.AUTOMATIONS$SERVICE_ACCOUNT_LABEL,
+    ]);
+    const serviceSection = sectionOf(I18nKey.AUTOMATIONS$SERVICE_ACCOUNT_LABEL);
+    expect(
+      serviceSection.getByTestId("automation-card-a-service"),
+    ).toBeInTheDocument();
+    expect(
+      serviceSection.getByTestId("automation-card-a-other-service"),
+    ).toBeInTheDocument();
+  });
+
   it("names an owner by id when the member lookup fails", async () => {
     // Arrange
     vi.mocked(getCloudOrganizationMember).mockRejectedValue(

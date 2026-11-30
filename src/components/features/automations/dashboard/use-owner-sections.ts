@@ -44,10 +44,13 @@ export function useOwnerSections(
     const sections = groups.map((group) => {
       const { ownerId } = group;
       let title = t(I18nKey.AUTOMATIONS$NO_OWNER);
+      let isUnnamedServiceAccount = false;
       if (ownerId && group.isServiceAccount) {
-        title =
-          serviceAccounts?.find((account) => account.id === ownerId)?.name ??
-          t(I18nKey.AUTOMATIONS$SERVICE_ACCOUNT_LABEL);
+        const name = serviceAccounts?.find(
+          (account) => account.id === ownerId,
+        )?.name;
+        isUnnamedServiceAccount = name === undefined;
+        title = name ?? t(I18nKey.AUTOMATIONS$SERVICE_ACCOUNT_LABEL);
       } else if (ownerId) {
         const member = members.get(ownerId);
         // A member who left the org, or an app server without the member
@@ -66,6 +69,7 @@ export function useOwnerSections(
       })();
       return {
         rank,
+        isUnnamedServiceAccount,
         section: {
           key: `owner:${ownerId ?? ""}`,
           title,
@@ -73,11 +77,32 @@ export function useOwnerSections(
         },
       };
     });
-    return sections
+    // Service accounts whose names are unknown (a member cannot read the list)
+    // would each get the same title, so they share one section.
+    const unnamed = sections.filter((entry) => entry.isUnnamedServiceAccount);
+    const combined =
+      unnamed.length > 1
+        ? [
+            ...sections.filter((entry) => !entry.isUnnamedServiceAccount),
+            {
+              ...unnamed[0]!,
+              section: {
+                key: "owner:service-accounts",
+                title: unnamed[0]!.section.title,
+                automations: unnamed
+                  .flatMap((entry) => entry.section.automations)
+                  .sort(
+                    (a, b) => automations.indexOf(a) - automations.indexOf(b),
+                  ),
+              },
+            },
+          ]
+        : sections;
+    return combined
       .sort(
         (a, b) =>
           a.rank - b.rank || a.section.title.localeCompare(b.section.title),
       )
       .map(({ section }) => section);
-  }, [groups, members, serviceAccounts, currentUserId, t]);
+  }, [groups, members, serviceAccounts, currentUserId, automations, t]);
 }
