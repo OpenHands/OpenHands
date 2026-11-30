@@ -12,6 +12,7 @@ const entry = (
 ): UsageBreakdownEntry => ({
   modelName: "anthropic/claude-sonnet-4-5",
   accumulatedCost: 0.003,
+  hasUnpricedUsage: false,
   usage: {
     prompt_tokens: 19_747_245,
     completion_tokens: 415_535,

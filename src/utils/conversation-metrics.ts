@@ -42,6 +42,7 @@ export function buildUsageBreakdown(
     const entry = byModel.get(modelName) ?? {
       modelName,
       accumulatedCost: 0,
+      hasUnpricedUsage: false,
       usage: {
         prompt_tokens: 0,
         completion_tokens: 0,
@@ -56,6 +57,15 @@ export function buildUsageBreakdown(
       entry.usage.completion_tokens += tokens.completion_tokens;
       entry.usage.cache_read_tokens += tokens.cache_read_tokens;
       entry.usage.cache_write_tokens += tokens.cache_write_tokens;
+    }
+    // Checked per usage id: once summed, a priced id hides an unpriced one.
+    if (
+      isUnpricedUsage(
+        metrics.accumulated_cost,
+        (tokens?.prompt_tokens ?? 0) + (tokens?.completion_tokens ?? 0),
+      )
+    ) {
+      entry.hasUnpricedUsage = true;
     }
     byModel.set(modelName, entry);
   }
