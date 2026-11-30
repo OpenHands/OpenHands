@@ -81,6 +81,11 @@ interface RecommendedAutomationsLauncherProps {
  */
 function getRequiredEntries(automation: RecommendedAutomation) {
   return getRequiredIntegrationIds(automation)
+    .filter(
+      // Worker templates read this secret directly; they do not use an MCP server.
+      (id) =>
+        !(id === "github" && automation.setup?.form.args.githubTokenSecret),
+    )
     .map((id) => getMarketplaceEntryById(id, MCP_MARKETPLACE))
     .filter((entry): entry is MarketplaceEntry => !!entry);
 }
