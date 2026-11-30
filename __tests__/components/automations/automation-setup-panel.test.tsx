@@ -886,70 +886,19 @@ describe("AutomationSetupPanel", () => {
     expect(repositoryTrigger).toHaveFocus();
   });
 
-  it("opens the full event catalog for a nonmatching key and keeps custom entry editable", async () => {
-    vi.mocked(useDeploymentCapabilities).mockReturnValue({
-      data: {
-        ready: true,
-        features: [],
-        triggerKinds: ["cron", "event"],
-        eventSources: ["github"],
-        eventTypes: ["issues.*", "push"],
-        triggers: {},
-      },
-      isLoading: false,
-    } as never);
+  it("lets users explicitly select a custom event without a reported catalog", async () => {
     const user = userEvent.setup();
     renderPanel();
     await user.click(screen.getByText("AUTOMATIONS$DETAIL$TRIGGER_EVENT"));
-    const input = screen.getByTestId("automation-setup-event-key");
-    await user.clear(input);
-    await user.type(input, "issues.opened");
-    const toggle = screen.getByTestId("automation-setup-event-key-toggle");
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    const menu = screen.getByTestId("automation-setup-event-key-menu");
-    expect(
-      within(menu).getByRole("button", { name: "issues.*" }),
-    ).toBeVisible();
-    expect(within(menu).getByRole("button", { name: "push" })).toBeVisible();
-    expect(input).toHaveValue("issues.opened");
-    await user.keyboard("{Escape}");
-    expect(
-      screen.queryByTestId("automation-setup-event-key-menu"),
-    ).not.toBeInTheDocument();
-    expect(toggle).toHaveFocus();
-    await user.click(toggle);
-    await user.click(
-      within(screen.getByTestId("automation-setup-event-key-menu")).getByRole(
-        "button",
-        { name: "push" },
-      ),
+    await user.type(
+      screen.getByTestId("automation-setup-event-key"),
+      "custom.*",
     );
-    expect(input).toHaveValue("push");
-    expect(
-      screen.queryByTestId("automation-setup-event-key-menu"),
-    ).not.toBeInTheDocument();
-    await user.clear(input);
-    await user.type(input, "custom.event, issues.opened");
-    expect(input).toHaveValue("custom.event, issues.opened");
-    await user.click(toggle);
-    await user.click(screen.getByTestId("automation-setup-settings-group"));
-    expect(
-      screen.queryByTestId("automation-setup-event-key-menu"),
-    ).not.toBeInTheDocument();
-  });
+    await user.click(screen.getByRole("option", { name: /custom\.\*/ }));
 
-  it("keeps the event key editable without a dropdown when no catalog is reported", async () => {
-    const user = userEvent.setup();
-    renderPanel();
-    await user.click(screen.getByText("AUTOMATIONS$DETAIL$TRIGGER_EVENT"));
-    expect(
-      screen.queryByTestId("automation-setup-event-key-toggle"),
-    ).not.toBeInTheDocument();
-    const input = screen.getByTestId("automation-setup-event-key");
-    await user.clear(input);
-    await user.type(input, "custom.*");
-    expect(input).toHaveValue("custom.*");
+    expect(screen.getByTestId("automation-event-picker")).toHaveTextContent(
+      "custom.*",
+    );
   });
 
   it("closes the event source menu on Escape and returns focus to its toggle", async () => {
@@ -2576,10 +2525,6 @@ describe("AutomationSetupPanel", () => {
       screen.queryByTestId("automation-setup-event-filter"),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByTestId("automation-setup-event-key").parentElement
-        ?.parentElement,
-    ).toContainElement(screen.getByTestId("automation-setup-add-event-filter"));
-    expect(
       screen.getByTestId("automation-setup-add-event-filter"),
     ).toHaveTextContent("AUTOMATION_SETUP$ADD_FILTER");
 
@@ -4148,20 +4093,7 @@ describe("AutomationSetupPanel", () => {
           .getByTestId("automation-setup-event-source-option-github")
           .compareDocumentPosition(custom) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
-      await user.click(screen.getByTestId("automation-setup-event-key-toggle"));
-      expect(
-        within(screen.getByTestId("automation-setup-event-key-menu")).getByRole(
-          "button",
-          { name: "issues.*" },
-        ),
-      ).toBeVisible();
-      await user.keyboard("{Escape}");
-      await user.click(
-        screen.getByTestId("automation-setup-event-source-toggle"),
-      );
-      await user.click(
-        screen.getByTestId("automation-setup-event-source-custom"),
-      );
+      await user.click(custom);
       const sourceInput = screen.getByTestId("automation-setup-event-source");
       expect(sourceInput).toHaveValue("");
       expect(sourceInput).toHaveAttribute(
@@ -4238,19 +4170,18 @@ describe("AutomationSetupPanel", () => {
         isLoading: false,
       } as never);
       mockSavedDraftEcho();
-      const eventTypeOptions = async (
+      const selectKey = async (
         user: ReturnType<typeof userEvent.setup>,
+        key: string,
       ) => {
+        const input = screen.getByTestId("automation-setup-event-key");
+        await user.type(input, key);
         await user.click(
-          screen.getByTestId("automation-setup-event-key-toggle"),
+          screen.getByRole("option", {
+            name: `${key}${key}`,
+          }),
         );
-        const options = within(
-          screen.getByTestId("automation-setup-event-key-menu"),
-        )
-          .getAllByRole("button")
-          .map((option) => option.textContent);
         await user.keyboard("{Escape}");
-        return options;
       };
       const pickSource = async (
         user: ReturnType<typeof userEvent.setup>,
@@ -4267,23 +4198,15 @@ describe("AutomationSetupPanel", () => {
       const user = userEvent.setup();
       renderPanel();
       await user.click(screen.getByText("AUTOMATIONS$DETAIL$TRIGGER_EVENT"));
-      expect(await eventTypeOptions(user)).toEqual([
-        "issues.*",
-        "issue_comment.*",
-      ]);
-      // GitHub's default key still matches a GitHub pattern.
-      expect(screen.getByTestId("automation-setup-event-key")).toHaveValue(
+      expect(screen.getByTestId("automation-event-picker")).toHaveTextContent(
         "issue_comment.created",
       );
-
       await pickSource(user, "jira_dc");
-      expect(await eventTypeOptions(user)).toEqual([
-        "comment_created",
-        "jira:issue_created",
-      ]);
-      expect(screen.getByTestId("automation-setup-event-key")).toHaveValue(
-        "comment_created",
+      // Changing source preserves existing keys until the user edits the selection.
+      await user.click(
+        screen.getByRole("button", { name: /REMOVE.*issue_comment.created/ }),
       );
+      await selectKey(user, "comment_created");
       await user.click(
         screen.getByTestId("automation-setup-event-test-payload-toggle"),
       );
@@ -4298,17 +4221,10 @@ describe("AutomationSetupPanel", () => {
       ).toMatchObject({ webhookEvent: "comment_created" });
 
       await pickSource(user, "bitbucket_data_center");
-      expect(await eventTypeOptions(user)).toEqual([
-        "pr:comment:added",
-        "pr:opened",
-      ]);
-      await user.click(screen.getByTestId("automation-setup-event-key-toggle"));
       await user.click(
-        within(screen.getByTestId("automation-setup-event-key-menu")).getByRole(
-          "button",
-          { name: "pr:opened" },
-        ),
+        screen.getByRole("button", { name: /REMOVE.*comment_created/ }),
       );
+      await selectKey(user, "pr:opened");
       expect(
         JSON.parse(
           (
@@ -4731,7 +4647,7 @@ describe("AutomationSetupPanel", () => {
     );
   });
 
-  it("keeps an event trigger's destination when saving an existing automation", async () => {
+  it("removes a cleared event filter while preserving the existing destination", async () => {
     vi.mocked(AutomationService.updateAutomation).mockResolvedValue({
       id: "auto-1",
     } as never);
@@ -4749,11 +4665,15 @@ describe("AutomationSetupPanel", () => {
           type: "event",
           source: "github",
           on: "issues.opened",
+          filter: "repository.full_name == 'acme/app'",
           destination: "continue_conversation",
         },
       }),
     );
 
+    await user.click(
+      screen.getByTestId("automation-setup-event-filter-remove"),
+    );
     await user.click(screen.getByTestId("automation-setup-save"));
 
     await waitFor(() =>

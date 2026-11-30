@@ -93,6 +93,23 @@ describe("Automation MSW Handlers", () => {
           repoProviders: ["bitbucket", "github", "gitlab"],
           // And the built-in Data Center sources, with their own event keys.
           eventSources: ["bitbucket_data_center", "github", "jira_dc"],
+          eventOptionsBySource: {
+            github: expect.arrayContaining([
+              expect.objectContaining({
+                key: "pull_request.opened",
+                kind: "event",
+              }),
+            ]),
+            bitbucket_data_center: expect.arrayContaining([
+              expect.objectContaining({ key: "pr:opened", kind: "event" }),
+            ]),
+            jira_dc: expect.arrayContaining([
+              expect.objectContaining({
+                key: "jira:issue_created",
+                kind: "event",
+              }),
+            ]),
+          },
           eventTypesBySource: {
             github: capabilitiesFixture.responses.supported.body.eventTypes,
             bitbucket_data_center: expect.arrayContaining([
