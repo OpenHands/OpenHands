@@ -95,6 +95,7 @@ const saasInstanceConfig: CloudIntegrationsConfig = {
   isAgentProfilesEnabled: false,
   isServiceAccountsEnabled: false,
   isOauthV2LoginEnabled: false,
+  isModelRouterEnabled: false,
   isFactoriesEnabled: false,
 };
 const fetchCloudIntegrationsConfigMock = vi.fn(async () => saasInstanceConfig);

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ServerClient } from "@openhands/typescript-client/clients";
 import { getAgentServerClientOptions } from "#/api/agent-server-client-options";
 import { useActiveBackend } from "#/contexts/active-backend-context";
+import { useCloudIntegrationsConfig } from "./use-cloud-integrations-config";
 import { CONVERSATION_CONFIGURATION_QUERY_KEYS } from "./query-keys";
 
 const CONFIGURATION_ADDITIONS_CAPABILITY =
@@ -57,6 +58,15 @@ export function useConversationMcpCapabilities(enabled: boolean) {
 }
 
 export function useConversationLlmCapabilities(enabled: boolean) {
+  const { backend } = useActiveBackend();
   const { data } = useConfigurationCapabilities(enabled);
-  return { canRoute: data?.includes(MODEL_ROUTER_ROUTES_CAPABILITY) === true };
+  const { data: cloudConfig } = useCloudIntegrationsConfig({
+    enabled: enabled && backend.kind === "cloud",
+  });
+  return {
+    canRoute:
+      backend.kind === "cloud"
+        ? cloudConfig?.isModelRouterEnabled === true
+        : data?.includes(MODEL_ROUTER_ROUTES_CAPABILITY) === true,
+  };
 }
