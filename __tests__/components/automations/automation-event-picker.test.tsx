@@ -50,6 +50,28 @@ describe("automation event picker", () => {
     expect(screen.getByTestId("saved-keys")).toHaveTextContent(/^pr:merged$/);
   });
 
+  it.each([false, true])(
+    "keeps the search and selection when tabbing away (shift: %s)",
+    async (shift) => {
+      const user = userEvent.setup();
+      render(<Editor initial="pr:opened" />);
+      const input = screen.getByRole("combobox");
+      await user.type(input, "merged");
+      await user.keyboard("{ArrowDown}");
+      expect(input).toHaveAttribute(
+        "aria-activedescendant",
+        screen.getByRole("option", { name: /Pull request merged/ }).id,
+      );
+
+      await user.tab({ shift });
+
+      expect(input).not.toHaveFocus();
+      expect(input).toHaveAttribute("aria-expanded", "false");
+      expect(input).toHaveValue("merged");
+      expect(screen.getByTestId("saved-keys")).toHaveTextContent(/^pr:opened$/);
+    },
+  );
+
   it("requires explicit custom-key selection and preserves unknown existing keys", async () => {
     const user = userEvent.setup();
     render(<Editor initial="custom:old" />);

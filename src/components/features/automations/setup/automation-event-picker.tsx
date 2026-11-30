@@ -77,8 +77,14 @@ export function AutomationEventPicker({ value, options, onChange }: Props) {
     onSelectedItemChange: ({ selectedItem }) => {
       if (selectedItem) toggle(selectedItem.key);
     },
-    stateReducer: (_state, { type, changes }) => {
+    stateReducer: (state, { type, changes }) => {
       switch (type) {
+        case useCombobox.stateChangeTypes.InputBlur:
+          return {
+            ...changes,
+            selectedItem: null,
+            inputValue: state.inputValue,
+          };
         case useCombobox.stateChangeTypes.InputKeyDownEnter:
         case useCombobox.stateChangeTypes.ItemClick:
           return {
