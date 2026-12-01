@@ -203,28 +203,22 @@ function validateDraftTrigger(
   // unregistered type. A source without a catalog accepts any key.
   const registered =
     REGISTERED_EVENT_TYPES_BY_SOURCE[trigger.source ?? "github"];
-  const keys = Array.isArray(trigger.on) ? trigger.on : [trigger.on ?? ""];
-  if (
-    trigger.type === "event" &&
-    trigger.on &&
-    registered &&
-    !keys.some(
-      (key) =>
-        key === "*" ||
-        registered.some((type) => eventPatternMatches(key, type)),
-    )
-  ) {
-    const source = trigger.source === "github" ? "GitHub" : trigger.source;
-    return [
-      {
-        field: "trigger.on",
-        code: "event_type_not_delivered",
-        message: `No ${source} webhook delivering ${trigger.on} is registered for this organization.`,
-      },
-    ];
-  }
+  if (trigger.type !== "event" || !trigger.on || !registered) return [];
 
-  return [];
+  const keys = Array.isArray(trigger.on) ? trigger.on : [trigger.on];
+  const source =
+    (trigger.source ?? "github") === "github" ? "GitHub" : trigger.source;
+  return keys
+    .filter(
+      (key) =>
+        key !== "*" &&
+        !registered.some((type) => eventPatternMatches(key, type)),
+    )
+    .map((key) => ({
+      field: "trigger.on",
+      code: "event_type_not_delivered",
+      message: `No ${source} webhook delivering ${key} is registered for this organization.`,
+    }));
 }
 
 // Mutable copy for CRUD operations within the mock session

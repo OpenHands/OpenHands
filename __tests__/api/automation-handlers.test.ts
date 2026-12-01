@@ -150,6 +150,16 @@ describe("Automation MSW Handlers", () => {
       { source: "bitbucket_data_center", on: "pr:*", errors: [] },
       { source: "bitbucket_data_center", on: "pr:opened", errors: [] },
       { source: "jira_dc", on: "jira:issue_updated", errors: [] },
+      { source: "jira_dc", on: [], errors: [] },
+      {
+        source: "jira_dc",
+        on: ["jira:issue_updated", "pr:opened", "bogus.key"],
+        errors: ["pr:opened", "bogus.key"].map((key) => ({
+          field: "trigger.on",
+          code: "event_type_not_delivered",
+          message: `No jira_dc webhook delivering ${key} is registered for this organization.`,
+        })),
+      },
       {
         source: "jira_dc",
         on: "pr:opened",
