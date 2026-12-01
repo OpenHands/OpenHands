@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import MarketplaceScreen from "#/routes/marketplace";
@@ -17,6 +18,7 @@ import {
 import type { Backend } from "#/api/backend-registry/types";
 import { MOCK_DEFAULT_USER_SETTINGS } from "#/mocks/handlers";
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
+import { server } from "#/mocks/node";
 
 const navigateMock = vi.fn();
 const managed = {
@@ -59,6 +61,14 @@ vi.mock("#/context/navigation-context", () => ({
   }),
   NavigationProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
+
+const cloudBackend: Backend = {
+  id: "cloud",
+  name: "Cloud",
+  host: "https://app.example.test",
+  apiKey: "",
+  kind: "cloud",
+};
 
 const localBackend: Backend = {
   id: "local",
@@ -253,5 +263,122 @@ describe("MarketplaceScreen", () => {
     expect(navigateMock.mock.calls[1][0]).toMatch(
       /^\/automations\/templates\?q=/,
     );
+  });
+
+  it.each<[string, boolean, string[]]>([
+    ["local", false, ["plugin", "app"]],
+    ["cloud with Apps", true, ["app"]],
+    ["cloud without Apps", false, []],
+  ])(
+    "on a %s backend shows only the kinds it installs",
+    async (label, appsEnabled, shown) => {
+      if (label !== "local") {
+        setRegisteredBackends([cloudBackend]);
+        setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
+        server.use(
+          http.get("*/api/v1/web-client/config", () =>
+            HttpResponse.json({
+              providers_configured: [],
+              feature_flags: { enable_canvas_apps: appsEnabled },
+            }),
+          ),
+        );
+      }
+      renderScreen();
+
+      expect(
+        await screen.findByTestId("catalog-entry-skill-github"),
+      ).toBeVisible();
+      await waitFor(() => {
+        for (const [kind, testId] of [
+          ["plugin", "catalog-entry-plugin-pr-review"],
+          ["app", "catalog-entry-app-whiteboard"],
+        ]) {
+          expect(Boolean(screen.queryByTestId(testId))).toBe(
+            shown.includes(kind),
+          );
+        }
+      });
+    },
+  );
+
+  it("falls back to the catalog's coordinates for a plugin the server does not list", async () => {
+    vi.spyOn(PluginsService, "getPluginsMarketplace").mockResolvedValue([]);
+    const install = vi
+      .spyOn(PluginsManagementService, "installPlugin")
+      .mockResolvedValue(installedPlugin("pr-review"));
+    renderScreen();
+    const user = await search("pr-review");
+
+    await user.click(
+      await screen.findByTestId("catalog-entry-action-plugin-pr-review"),
+    );
+
+    expect(install).toHaveBeenCalledWith({
+      source: "github:OpenHands/extensions",
+      ref: null,
+      repo_path: "plugins/pr-review",
+    });
+  });
+
+  it("installs once while a request is running and frees the card when it fails", async () => {
+    let fail: (error: Error) => void = () => {};
+    const install = vi
+      .spyOn(PluginsManagementService, "installPlugin")
+      .mockImplementation(
+        () =>
+          new Promise((_resolve, reject) => {
+            fail = reject;
+          }),
+      );
+    renderScreen();
+    const user = await search("pr-review");
+    const action = await screen.findByTestId(
+      "catalog-entry-action-plugin-pr-review",
+    );
+
+    await user.click(action);
+    await user.click(action);
+    expect(action).toBeDisabled();
+    fail(new Error("clone failed"));
+
+    await waitFor(() => expect(action).toBeEnabled());
+    expect(install).toHaveBeenCalledTimes(1);
+    expect(
+      screen.queryByTestId("catalog-entry-installed-plugin-pr-review"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("does not offer Install before it knows what is installed", async () => {
+    vi.spyOn(PluginsManagementService, "listInstalledPlugins").mockReturnValue(
+      new Promise(() => {}),
+    );
+    const install = vi.spyOn(PluginsManagementService, "installPlugin");
+    renderScreen();
+    const user = await search("pr-review");
+
+    const action = await screen.findByTestId(
+      "catalog-entry-action-plugin-pr-review",
+    );
+    await user.click(action);
+
+    expect(action).toBeDisabled();
+    expect(install).not.toHaveBeenCalled();
+    // Skills have no install state and stay usable.
+    await search("github");
+    expect(
+      await screen.findByTestId("catalog-entry-action-skill-github"),
+    ).toBeEnabled();
+  });
+
+  it("says so when nothing matches the search", async () => {
+    renderScreen();
+
+    await search("no extension is called this");
+
+    expect(
+      screen.queryByTestId("catalog-entry-skill-github"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("MARKETPLACES$NO_MATCH")).toBeVisible();
   });
 });

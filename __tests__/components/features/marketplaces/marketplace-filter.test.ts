@@ -5,6 +5,9 @@ import {
   EMPTY_MARKETPLACE_FILTER,
   filterEntries,
   toggleFacet,
+  type KindTab,
+  type MarketplaceFacetGroupId,
+  type MarketplaceFilterState,
 } from "#/components/features/marketplaces/marketplace-filter";
 import type { MarketplaceCardEntry } from "#/types/marketplaces";
 
@@ -13,8 +16,8 @@ function entry(
     Pick<MarketplaceCardEntry, "kind" | "name">,
 ): MarketplaceCardEntry {
   return {
-    id: `${overrides.kind}:${overrides.name}@openhands-extensions`,
-    marketplace: "openhands-extensions",
+    id: `${overrides.kind}:${overrides.name}@m`,
+    marketplace: "m",
     title: overrides.name,
     description: null,
     tags: [],
@@ -31,7 +34,12 @@ function entry(
 const ENTRIES = [
   entry({ kind: "mcp", name: "github", title: "GitHub", installed: true }),
   entry({ kind: "mcp", name: "local-db", runs_code: true, installed: false }),
-  entry({ kind: "skill", name: "lint", tags: ["code", "review"] }),
+  entry({
+    kind: "skill",
+    name: "lint",
+    description: "Checks Style",
+    tags: ["code", "review"],
+  }),
   entry({
     kind: "plugin",
     name: "pr-review",
@@ -46,56 +54,117 @@ const ENTRIES = [
   }),
 ];
 
-describe("marketplace filter", () => {
-  it("narrows by kind tab and by query over title and tags", () => {
+function filter(
+  overrides: Partial<Record<"query", string>> &
+    Partial<Record<MarketplaceFacetGroupId, string[]>> = {},
+): MarketplaceFilterState {
+  let state: MarketplaceFilterState = {
+    ...EMPTY_MARKETPLACE_FILTER,
+    query: overrides.query ?? "",
+  };
+  for (const group of ["status", "content", "tag"] as const) {
+    for (const value of overrides[group] ?? []) {
+      state = toggleFacet(state, group, value);
+    }
+  }
+  return state;
+}
+
+const names = (tab: KindTab, state: MarketplaceFilterState) =>
+  filterEntries(ENTRIES, tab, state).map((e) => e.name);
+
+describe("filterEntries", () => {
+  it.each<[KindTab, string[]]>([
+    ["all", ["github", "local-db", "lint", "pr-review", "triage"]],
+    ["mcp", ["github", "local-db"]],
+    ["skill", ["lint"]],
+    ["app", []],
+  ])("tab %s", (tab, expected) => {
+    expect(names(tab, EMPTY_MARKETPLACE_FILTER)).toEqual(expected);
+  });
+
+  it.each<[string, string[]]>([
+    ["GitHub", ["github"]],
+    ["github", ["github"]],
+    ["style", ["lint"]],
+    ["review", ["lint", "pr-review"]],
+    ["   ", ["github", "local-db", "lint", "pr-review", "triage"]],
+    ["no such thing", []],
+  ])(
+    "query %j matches name, title, description and tags",
+    (query, expected) => {
+      expect(names("all", filter({ query }))).toEqual(expected);
+    },
+  );
+
+  it.each<[string[], string[]]>([
+    [["installed"], ["github"]],
+    [["not_installed"], ["local-db", "pr-review"]],
+    [
+      ["installed", "not_installed"],
+      ["github", "local-db", "pr-review"],
+    ],
+  ])(
+    "status %j never matches skills and templates, which have none",
+    (status, expected) => {
+      expect(names("all", filter({ status }))).toEqual(expected);
+    },
+  );
+
+  it.each<[Partial<Record<MarketplaceFacetGroupId, string[]>>, string[]]>([
+    [{ content: ["runs_code"] }, ["local-db", "pr-review", "triage"]],
+    [{ content: ["no_code"] }, ["github", "lint"]],
+    [
+      { content: ["runs_code", "no_code"] },
+      ["github", "local-db", "lint", "pr-review", "triage"],
+    ],
+    [{ tag: ["code"] }, ["lint", "triage"]],
+    [{ tag: ["code", "review"] }, ["lint", "triage"]],
+    [{ content: ["runs_code"], tag: ["code"] }, ["triage"]],
+    [{ status: ["installed"], tag: ["code"] }, []],
+    [{ tag: ["unknown"] }, []],
+  ])("facets %j: OR within a group, AND across groups", (facets, expected) => {
+    expect(names("all", filter(facets))).toEqual(expected);
+  });
+
+  it("applies the tab, the query and the facets together", () => {
     expect(
-      filterEntries(ENTRIES, "mcp", EMPTY_MARKETPLACE_FILTER),
-    ).toHaveLength(2);
-    const query = { ...EMPTY_MARKETPLACE_FILTER, query: "GitHub" };
-    expect(filterEntries(ENTRIES, "all", query).map((e) => e.name)).toEqual([
-      "github",
-    ]);
-    const tagQuery = { ...EMPTY_MARKETPLACE_FILTER, query: "review" };
-    expect(filterEntries(ENTRIES, "all", tagQuery).map((e) => e.name)).toEqual([
-      "lint",
-      "pr-review",
-    ]);
+      names("mcp", filter({ query: "git", content: ["no_code"] })),
+    ).toEqual(["github"]);
+    expect(names("skill", filter({ content: ["runs_code"] }))).toEqual([]);
+  });
+});
+
+describe("toggleFacet and countActiveFacets", () => {
+  it.each<[MarketplaceFacetGroupId, string]>([
+    ["status", "installed"],
+    ["content", "runs_code"],
+    ["tag", "code"],
+  ])("toggles %s %s on and off without touching the input", (group, value) => {
+    const on = toggleFacet(EMPTY_MARKETPLACE_FILTER, group, value);
+    const off = toggleFacet(on, group, value);
+
+    expect(countActiveFacets(on)).toBe(1);
+    expect(countActiveFacets(off)).toBe(0);
+    expect(countActiveFacets(EMPTY_MARKETPLACE_FILTER)).toBe(0);
   });
 
-  it("matches status only for kinds that are installed", () => {
-    const installed = toggleFacet(
-      EMPTY_MARKETPLACE_FILTER,
-      "status",
-      "installed",
-    );
-    const notInstalled = toggleFacet(
-      EMPTY_MARKETPLACE_FILTER,
-      "status",
-      "not_installed",
-    );
+  it("ignores a group it does not know", () => {
+    const state = filter({ tag: ["code"] });
 
-    expect(filterEntries(ENTRIES, "all", installed).map((e) => e.name)).toEqual(
-      ["github"],
+    expect(toggleFacet(state, "other" as MarketplaceFacetGroupId, "x")).toBe(
+      state,
     );
-    expect(
-      filterEntries(ENTRIES, "all", notInstalled).map((e) => e.name),
-    ).toEqual(["local-db", "pr-review"]);
   });
+});
 
-  it("ORs within a group and ANDs across groups", () => {
-    let filter = toggleFacet(EMPTY_MARKETPLACE_FILTER, "content", "runs_code");
-    filter = toggleFacet(filter, "tag", "code");
-
-    expect(filterEntries(ENTRIES, "all", filter).map((e) => e.name)).toEqual([
-      "triage",
-    ]);
-    expect(countActiveFacets(filter)).toBe(2);
-    expect(countActiveFacets(toggleFacet(filter, "tag", "code"))).toBe(1);
-  });
-
-  it("counts facet rows over the tab and query, ignoring the facets", () => {
-    const filter = toggleFacet(EMPTY_MARKETPLACE_FILTER, "status", "installed");
-    const [status, content, tags] = buildFacetGroups(ENTRIES, "all", filter);
+describe("buildFacetGroups", () => {
+  it("counts rows over the tab and query, not over the facets themselves", () => {
+    const [status, content, tags] = buildFacetGroups(
+      ENTRIES,
+      "all",
+      filter({ status: ["installed"] }),
+    );
 
     expect(status.rows.map((r) => [r.value, r.count, r.checked])).toEqual([
       ["installed", 1, true],
@@ -109,5 +178,42 @@ describe("marketplace filter", () => {
       ["code", 2],
       ["review", 1],
     ]);
+  });
+
+  it("has no tag group when nothing in scope has tags", () => {
+    const groups = buildFacetGroups(ENTRIES, "mcp", EMPTY_MARKETPLACE_FILTER);
+
+    expect(groups.map((g) => g.id)).toEqual(["status", "content"]);
+  });
+
+  it("shows the twelve most used tags and keeps a selected rarer one", () => {
+    const many = Array.from({ length: 14 }, (_, i) =>
+      entry({
+        kind: "skill",
+        name: `s${i}`,
+        tags: [`tag-${String(i).padStart(2, "0")}`, "common"],
+      }),
+    );
+
+    const [, , unselected] = buildFacetGroups(
+      many,
+      "all",
+      EMPTY_MARKETPLACE_FILTER,
+    );
+    const [, , selected] = buildFacetGroups(
+      many,
+      "all",
+      filter({ tag: ["tag-13"] }),
+    );
+
+    expect(unselected.rows).toHaveLength(12);
+    expect(unselected.rows[0]).toMatchObject({ label: "common", count: 14 });
+    expect(unselected.rows.map((r) => r.label)).not.toContain("tag-13");
+    expect(selected.rows).toHaveLength(13);
+    expect(selected.rows.at(-1)).toMatchObject({
+      label: "tag-13",
+      count: 1,
+      checked: true,
+    });
   });
 });
