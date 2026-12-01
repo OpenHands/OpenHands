@@ -27,6 +27,8 @@ interface ConversationCardActionsProps {
   isUnread?: boolean;
   onMarkAsRead?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onMarkAsUnread?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  isShared?: boolean;
+  onToggleShared?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   executionStatus?: ExecutionStatus | null;
   sandboxStatus?: SandboxStatus | null;
   conversationId?: string;
@@ -48,6 +50,8 @@ export function ConversationCardActions({
   isUnread,
   onMarkAsRead,
   onMarkAsUnread,
+  isShared,
+  onToggleShared,
   executionStatus,
   sandboxStatus,
   conversationId,
@@ -150,6 +154,8 @@ export function ConversationCardActions({
             isUnread={isUnread}
             onMarkAsRead={onMarkAsRead}
             onMarkAsUnread={onMarkAsUnread}
+            isShared={isShared}
+            onToggleShared={onToggleShared}
             position="bottom"
           />
         </AppearancePortal>
