@@ -13,6 +13,7 @@ export const QUERY_KEYS = {
 } as const;
 
 export const CONVERSATION_CONFIGURATION_QUERY_KEYS = {
+  modelRouterAll: ["conversation-configuration-model-router"] as const,
   cloudCapability: (backendId: string, revision?: number) =>
     [
       "conversation-configuration-cloud-capability",
@@ -38,6 +39,19 @@ export const CONVERSATION_CONFIGURATION_QUERY_KEYS = {
   ) =>
     [
       "conversation-configuration-llm-profiles",
+      backendId,
+      revision,
+      conversationId,
+      runtimeUrl,
+    ] as const,
+  modelRouter: (
+    backendId: string,
+    revision: number | undefined,
+    conversationId: string,
+    runtimeUrl: string | null,
+  ) =>
+    [
+      ...CONVERSATION_CONFIGURATION_QUERY_KEYS.modelRouterAll,
       backendId,
       revision,
       conversationId,

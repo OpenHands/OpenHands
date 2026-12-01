@@ -4,6 +4,7 @@ import AgentServerConversationService from "#/api/conversation-service/agent-ser
 import type { ConversationRuntimeContext } from "#/api/conversation-file-upload.api";
 import SettingsService from "#/api/settings-service/settings-service.api";
 import {
+  CONVERSATION_CONFIGURATION_QUERY_KEYS,
   LLM_PROFILES_QUERY_KEYS,
   SETTINGS_QUERY_KEYS,
 } from "#/hooks/query/query-keys";
@@ -92,6 +93,9 @@ export const useSwitchLlmProfile = () => {
       });
       if (conversationId) {
         invalidateConversationQueries(queryClient, conversationId);
+        queryClient.invalidateQueries({
+          queryKey: CONVERSATION_CONFIGURATION_QUERY_KEYS.modelRouterAll,
+        });
         recordModelSwitchMessage(
           conversationId,
           profileName,

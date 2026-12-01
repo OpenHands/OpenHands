@@ -10,11 +10,13 @@ const useOptionalConversationIdMock = vi.fn();
 const useActiveConversationMock = vi.fn();
 const useLlmProfilesMock = vi.fn();
 const listConversationLlmProfilesMock = vi.hoisted(() => vi.fn());
+const getModelRouterMock = vi.hoisted(() => vi.fn());
 vi.mock(
   "#/api/conversation-service/agent-server-conversation-service.api",
   () => ({
     default: {
       listConversationLlmProfiles: listConversationLlmProfilesMock,
+      getModelRouter: getModelRouterMock,
     },
   }),
 );
@@ -144,6 +146,13 @@ describe("useChatInputLlmProfileState", () => {
     listConversationLlmProfilesMock.mockResolvedValue({
       profiles: PROFILES,
       active_profile: "Fast",
+    });
+    getModelRouterMock.mockReset();
+    getModelRouterMock.mockResolvedValue({
+      enabled: true,
+      routes: [],
+      selection: null,
+      last_route_name: null,
     });
     useCanManageOrgProfilesMock.mockReset();
     // Local backends always own their profiles.
@@ -342,6 +351,24 @@ describe("useChatInputLlmProfileState", () => {
     const { result } = renderState();
     // Both profiles have model "gpt-4o-mini", stamp "Fast-B" matches model so it wins.
     expect(result.current.currentProfileName).toBe("Fast-B");
+  });
+
+  it("uses the active model-router route over stale conversation fields", async () => {
+    useActiveConversationMock.mockReturnValue({
+      data: { active_profile: "Fast", llm_model: "gpt-4o-mini" },
+      isFetching: false,
+    });
+    getModelRouterMock.mockResolvedValue({
+      enabled: true,
+      selection: { mode: "manual", manual_route_name: "Smart" },
+      routes: [{ name: "Smart", model: "claude-opus" }],
+    });
+
+    const { result } = renderState();
+
+    await waitFor(() => {
+      expect(result.current.currentProfileName).toBe("Smart");
+    });
   });
 
   it("falls back to the profile whose model matches the running llm_model", () => {

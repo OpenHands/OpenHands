@@ -136,6 +136,31 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     ...CONFIG_CACHE_OPTIONS,
     meta: { disableToast: true },
   });
+  // The model-router status names the active manual route; keep session API keys out of the cache key.
+  // eslint-disable-next-line @tanstack/query/exhaustive-deps
+  const modelRouterQuery = useQuery({
+    queryKey: conversationId
+      ? CONVERSATION_CONFIGURATION_QUERY_KEYS.modelRouter(
+          backend.id,
+          backend.connectionRevision,
+          conversationId,
+          activeConversationRuntime?.conversationUrl ?? null,
+        )
+      : CONVERSATION_CONFIGURATION_QUERY_KEYS.modelRouter(
+          backend.id,
+          backend.connectionRevision,
+          "",
+          null,
+        ),
+    queryFn: () =>
+      AgentServerConversationService.getModelRouter(
+        conversationId as string,
+        activeConversationRuntime,
+      ),
+    enabled: useConversationProfiles,
+    ...CONFIG_CACHE_OPTIONS,
+    meta: { disableToast: true },
+  });
   const data =
     useConversationProfiles && conversationProfilesQuery.data
       ? conversationProfilesQuery.data
@@ -165,6 +190,29 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   const setHomeLlmProfile = useModelStore((s) => s.setHomeLlmProfile);
 
   const profiles = data?.profiles ?? [];
+  const modelRouterStatus = modelRouterQuery.data ?? null;
+  const routerActiveProfile = useMemo(() => {
+    const routes = modelRouterStatus?.routes ?? [];
+    const selectedRouteName =
+      modelRouterStatus?.selection?.mode === "manual"
+        ? (modelRouterStatus.selection.manual_route_name ?? null)
+        : (modelRouterStatus?.last_route_name ?? null);
+    if (!selectedRouteName) return null;
+
+    const selectedRoute = routes.find(
+      (route) => route.name === selectedRouteName,
+    );
+    if (profiles.some((profile) => profile.name === selectedRouteName)) {
+      return selectedRouteName;
+    }
+    const selectedModel = selectedRoute?.model;
+    return typeof selectedModel === "string"
+      ? (profiles.find((profile) => profile.model === selectedModel)?.name ??
+          null)
+      : null;
+  }, [modelRouterStatus, profiles]);
+  const routerSelectionConfirmed =
+    modelRouterStatus !== null && !modelRouterQuery.isFetching;
   const conversationModel = conversation?.llm_model ?? null;
   // The conversation query serves stale cached `llm_model` during the
   // background refetch a successful switch triggers (invalidateQueries in
@@ -195,9 +243,14 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   const isOptimisticConflicting =
     !isSwitching &&
     Boolean(
-      conversationModelConfirmed &&
-      optimisticProfileObj &&
-      optimisticProfileObj.model !== conversationModel,
+      (routerSelectionConfirmed &&
+        routerActiveProfile &&
+        rawOptimistic &&
+        rawOptimistic !== routerActiveProfile) ||
+      (conversationModelConfirmed &&
+        !routerActiveProfile &&
+        optimisticProfileObj &&
+        optimisticProfileObj.model !== conversationModel),
     );
   const optimisticActiveProfile = isOptimisticConflicting
     ? undefined
@@ -289,6 +342,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     );
   const currentProfileName =
     optimisticActiveProfile ??
+    routerActiveProfile ??
     conversationProfile ??
     (conversationModel
       ? (profiles.find((p) => p.model === conversationModel)?.name ?? null)
