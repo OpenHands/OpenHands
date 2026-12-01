@@ -282,6 +282,7 @@ const NON_CHARACTER_STREAM_FIELDS = new Set<AutomationSetupField>([
   "runAsUserId",
   "factoryId",
   "triggerKind",
+  "eventKey",
   "frequency",
   "weekday",
   "model",

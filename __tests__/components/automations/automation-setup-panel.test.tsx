@@ -1572,6 +1572,41 @@ describe("AutomationSetupPanel", () => {
     );
   });
 
+  it("shows all agent-filled event chips in one update", async () => {
+    vi.useFakeTimers();
+    const conversationId = "conv-agent-events";
+    const draft: AutomationSetupDraft = {
+      prompt: "Watch issues",
+      kind: "prompt",
+      form: { triggerKind: "event" },
+    };
+    initializeAutomationFormSession(conversationId, draft);
+    renderPanel(draft, conversationId);
+
+    await act(async () => {
+      handleAutomationFormUpdateAction(
+        {
+          kind: AUTOMATION_FORM_UPDATE_ACTION_KIND,
+          fields: { eventKey: "issues.opened, issues.closed" },
+        },
+        conversationId,
+        "agent-event-1",
+        "2026-01-01T00:00:00.000Z",
+      );
+    });
+
+    const picker = within(screen.getByTestId("automation-event-picker"));
+    expect(
+      picker.getByRole("button", { name: /REMOVE.*issues.opened/ }),
+    ).toBeVisible();
+    expect(
+      picker.getByRole("button", { name: /REMOVE.*issues.closed/ }),
+    ).toBeVisible();
+    expect(
+      picker.queryByRole("button", { name: /REMOVE.*issue_comment.created/ }),
+    ).not.toBeInTheDocument();
+  });
+
   it("streams agent form updates field by field without overwriting user edits", async () => {
     vi.useFakeTimers();
     const conversationId = "conv-agent-updates";
