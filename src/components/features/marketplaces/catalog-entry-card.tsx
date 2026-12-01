@@ -18,6 +18,8 @@ interface CatalogEntryCardProps {
   entry: MarketplaceCardEntry;
   actionLabel: string;
   isBusy?: boolean;
+  /** Why the action is not available here; the button is disabled. */
+  blockedReason?: string;
   onAction: () => void;
 }
 
@@ -30,6 +32,7 @@ export function CatalogEntryCard({
   entry,
   actionLabel,
   isBusy = false,
+  blockedReason,
   onAction,
 }: CatalogEntryCardProps) {
   const { t } = useTranslation("openhands");
@@ -111,7 +114,7 @@ export function CatalogEntryCard({
               type="button"
               variant={entry.installed === false ? "primary" : "secondary"}
               testId={`catalog-entry-action-${testId}`}
-              isDisabled={isBusy}
+              isDisabled={isBusy || blockedReason !== undefined}
               onClick={onAction}
             >
               {actionLabel}
@@ -121,6 +124,15 @@ export function CatalogEntryCard({
           {entry.description ? (
             <p className="line-clamp-3 text-xs leading-relaxed text-tertiary-light">
               {entry.description}
+            </p>
+          ) : null}
+
+          {blockedReason ? (
+            <p
+              data-testid={`catalog-entry-blocked-${testId}`}
+              className="text-xs text-warning"
+            >
+              {blockedReason}
             </p>
           ) : null}
 

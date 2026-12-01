@@ -9,6 +9,7 @@ import PluginsManagementService, {
   type InstalledPluginInfo,
 } from "#/api/plugins-management-service";
 import CanvasExtensionsService from "#/api/canvas-extensions-service";
+import MarketplacesService from "#/api/marketplaces-service";
 import {
   __resetActiveStoreForTests,
   setActiveSelection,
@@ -17,6 +18,11 @@ import {
 import type { Backend } from "#/api/backend-registry/types";
 import { MOCK_DEFAULT_USER_SETTINGS } from "#/mocks/handlers";
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
+import type {
+  CatalogEntry,
+  CombinedMarketplaceCatalog,
+  MarketplaceSource,
+} from "#/types/marketplaces";
 
 const navigateMock = vi.fn();
 
@@ -74,32 +80,37 @@ async function search(text: string) {
   return user;
 }
 
+function setUpLocalBackend() {
+  vi.restoreAllMocks();
+  navigateMock.mockReset();
+  __resetActiveStoreForTests();
+  setRegisteredBackends([localBackend]);
+  setActiveSelection({ backendId: localBackend.id });
+  vi.spyOn(SettingsService, "getSettings").mockResolvedValue(
+    MOCK_DEFAULT_USER_SETTINGS,
+  );
+  vi.spyOn(PluginsService, "getPluginsMarketplace").mockResolvedValue([
+    {
+      name: "pr-review",
+      description: null,
+      source: "github:OpenHands/extensions",
+      ref: "main",
+      repo_path: "plugins/pr-review",
+      installed: false,
+    },
+  ]);
+  vi.spyOn(PluginsManagementService, "listInstalledPlugins").mockResolvedValue([
+    installedPlugin("release-notes"),
+  ]);
+  vi.spyOn(CanvasExtensionsService, "listInstalled").mockResolvedValue([]);
+  // An agent-server without /api/marketplaces: the bundled catalog.
+  vi.spyOn(MarketplacesService, "list").mockRejectedValue(
+    new Error("HTTP 404"),
+  );
+}
+
 describe("MarketplaceScreen", () => {
-  beforeEach(() => {
-    vi.restoreAllMocks();
-    navigateMock.mockReset();
-    __resetActiveStoreForTests();
-    setRegisteredBackends([localBackend]);
-    setActiveSelection({ backendId: localBackend.id });
-    vi.spyOn(SettingsService, "getSettings").mockResolvedValue(
-      MOCK_DEFAULT_USER_SETTINGS,
-    );
-    vi.spyOn(PluginsService, "getPluginsMarketplace").mockResolvedValue([
-      {
-        name: "pr-review",
-        description: null,
-        source: "github:OpenHands/extensions",
-        ref: "main",
-        repo_path: "plugins/pr-review",
-        installed: false,
-      },
-    ]);
-    vi.spyOn(
-      PluginsManagementService,
-      "listInstalledPlugins",
-    ).mockResolvedValue([installedPlugin("release-notes")]);
-    vi.spyOn(CanvasExtensionsService, "listInstalled").mockResolvedValue([]);
-  });
+  beforeEach(setUpLocalBackend);
 
   it("lists every kind of the default catalog in one place", async () => {
     renderScreen();
@@ -189,5 +200,165 @@ describe("MarketplaceScreen", () => {
     expect(navigateMock.mock.calls[1][0]).toMatch(
       /^\/automations\/templates\?q=/,
     );
+  });
+});
+
+function source(overrides: Partial<MarketplaceSource>): MarketplaceSource {
+  return {
+    name: "acme",
+    source: "github:acme/extensions",
+    ref: null,
+    repo_path: null,
+    scope: "personal",
+    trusted: false,
+    auto_load: false,
+    token_secret: null,
+    is_default: false,
+    resolved_ref: "a".repeat(40),
+    last_refreshed_at: null,
+    counts: {},
+    error_count: 0,
+    ...overrides,
+  };
+}
+
+function catalogEntry(
+  overrides: Partial<CatalogEntry> & Pick<CatalogEntry, "kind" | "name">,
+): CatalogEntry {
+  return {
+    id: `${overrides.kind}:${overrides.name}@${overrides.marketplace ?? "acme"}`,
+    marketplace: "acme",
+    title: overrides.name,
+    description: null,
+    tags: [],
+    version: null,
+    runs_code: false,
+    install_source: null,
+    requires: [],
+    manifest: null,
+    ...overrides,
+  };
+}
+
+describe("MarketplaceScreen with agent-server marketplaces", () => {
+  const catalog: CombinedMarketplaceCatalog = {
+    marketplaces: [],
+    entries: [
+      catalogEntry({
+        kind: "plugin",
+        name: "pr-review",
+        marketplace: "openhands-extensions",
+        runs_code: true,
+      }),
+      catalogEntry({ kind: "skill", name: "lint" }),
+      catalogEntry({ kind: "plugin", name: "hooky", runs_code: true }),
+      catalogEntry({ kind: "automation", name: "nightly", runs_code: true }),
+    ],
+    errors: [
+      {
+        marketplace: "acme",
+        kind: "mcp",
+        entry: "broken.json",
+        message: "Cannot read JSON",
+      },
+    ],
+  };
+
+  beforeEach(() => {
+    setUpLocalBackend();
+    vi.spyOn(MarketplacesService, "list").mockResolvedValue([
+      source({
+        name: "openhands-extensions",
+        scope: "instance",
+        trusted: true,
+        is_default: true,
+      }),
+      source({}),
+    ]);
+    vi.spyOn(MarketplacesService, "getCatalog").mockResolvedValue(catalog);
+  });
+
+  it("shows every marketplace together, with their errors", async () => {
+    renderScreen();
+
+    expect(await screen.findByTestId("catalog-entry-skill-lint")).toBeVisible();
+    expect(screen.getByTestId("catalog-entry-plugin-pr-review")).toBeVisible();
+    expect(screen.getByTestId("marketplace-picker-bar")).toBeVisible();
+    expect(screen.getByTestId("marketplace-catalog-errors")).toHaveTextContent(
+      "broken.json",
+    );
+    expect(
+      screen.queryByTestId("marketplace-needs-newer-server"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("installs a skill from an added marketplace through the agent-server", async () => {
+    const install = vi
+      .spyOn(MarketplacesService, "installEntry")
+      .mockResolvedValue();
+    const user = userEvent.setup();
+    renderScreen();
+
+    await user.click(
+      await screen.findByTestId("catalog-entry-action-skill-lint"),
+    );
+
+    expect(install).toHaveBeenCalledWith("acme", "skill", "lint");
+  });
+
+  it("blocks code from an untrusted marketplace and templates from added ones", async () => {
+    renderScreen();
+
+    expect(
+      await screen.findByTestId("catalog-entry-blocked-plugin-hooky"),
+    ).toHaveTextContent("MARKETPLACES$TRUST_REQUIRED");
+    expect(
+      screen.getByTestId("catalog-entry-action-plugin-hooky"),
+    ).toBeDisabled();
+    expect(
+      screen.getByTestId("catalog-entry-blocked-automation-nightly"),
+    ).toHaveTextContent("MARKETPLACES$TEMPLATE_FROM_ADDED_REPO");
+    expect(
+      screen.queryByTestId("catalog-entry-blocked-plugin-pr-review"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("adds a marketplace untrusted by default", async () => {
+    const add = vi
+      .spyOn(MarketplacesService, "add")
+      .mockResolvedValue(source({ name: "tools" }));
+    const user = userEvent.setup();
+    renderScreen();
+
+    await user.click(await screen.findByTestId("marketplace-add-button"));
+    await user.type(
+      screen.getByTestId("add-marketplace-source-input"),
+      "github:acme/tools",
+    );
+    await user.click(screen.getByTestId("add-marketplace-submit"));
+
+    expect(add).toHaveBeenCalledWith({
+      source: "github:acme/tools",
+      name: undefined,
+      ref: null,
+      trusted: false,
+      token_secret: null,
+    });
+  });
+});
+
+describe("MarketplaceScreen on an older agent-server", () => {
+  beforeEach(setUpLocalBackend);
+
+  it("keeps the bundled catalog and says why repositories cannot be added", async () => {
+    renderScreen();
+
+    expect(
+      await screen.findByTestId("marketplace-needs-newer-server"),
+    ).toBeVisible();
+    expect(await screen.findByTestId("catalog-entry-mcp-github")).toBeVisible();
+    expect(
+      screen.queryByTestId("marketplace-add-button"),
+    ).not.toBeInTheDocument();
   });
 });
