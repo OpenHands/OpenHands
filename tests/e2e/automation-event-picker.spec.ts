@@ -11,9 +11,7 @@ async function typeInto(field: Locator, value: string) {
   if (value) await field.pressSequentially(value, { delay: 35 });
 }
 
-test("edits multiple event keys without changing the shared filter", async ({
-  page,
-}) => {
+test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("analytics-consent", "false");
     localStorage.setItem("openhands-telemetry-consent", "denied");
@@ -42,6 +40,11 @@ test("edits multiple event keys without changing the shared filter", async ({
     .uncheck();
   await page.getByTestId("confirm-telemetry-preferences").click();
   await expect(page.getByTestId("telemetry-consent-form")).toHaveCount(0);
+});
+
+test("edits multiple event keys without changing the shared filter", async ({
+  page,
+}) => {
   await typeInto(
     page.getByTestId("automation-setup-name"),
     "Review pull request updates",
@@ -115,4 +118,25 @@ test("edits multiple event keys without changing the shared filter", async ({
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+});
+
+test("drops the untouched GitHub default when switching to Jira", async ({
+  page,
+}) => {
+  const picker = page.getByTestId("automation-event-picker");
+  const search = page.getByTestId("automation-setup-event-key");
+  await page.getByRole("radio", { name: /^Event/ }).click();
+  await expect(picker.getByRole("button", { name: /^Remove / })).toHaveCount(1);
+  await page.getByTestId("automation-setup-event-source-toggle").click();
+  await page
+    .getByTestId("automation-setup-event-source-option-jira_dc")
+    .click();
+  await expect(picker.getByRole("button", { name: /^Remove / })).toHaveCount(0);
+  await page.getByTestId("automation-setup-event-test-payload-toggle").click();
+  const payload = page.getByTestId("automation-setup-event-test-payload");
+  await expect(payload).toHaveValue(/Example issue/);
+  await expect(payload).not.toHaveValue(/webhookEvent|issue_comment.created/);
+  await search.fill("jira:issue_created");
+  await page.getByRole("option", { name: /jira:issue_created/ }).click();
+  await expect(payload).toHaveValue(/"webhookEvent": "jira:issue_created"/);
 });

@@ -802,6 +802,8 @@ export function AutomationSetupPanel({
     ? (getAutomationFormSession(conversationId) ?? draft)
     : draft;
   const [form, setForm] = useState(() => buildInitialForm(initialDraft));
+  // The new setup route echoes the initialized form back through the draft prop.
+  const hadInitialEventKey = useRef(initialDraft.form?.eventKey !== undefined);
   const editedEventKeyRef = useRef(false);
   const serviceAccountRunAsEnabled = useServiceAccountRunAsEnabled();
   const serviceAccounts = useServiceAccounts().data;
@@ -1409,8 +1411,8 @@ export function AutomationSetupPanel({
       eventKey === DEFAULT_EVENT_KEY &&
       !editedEventKeyRef.current &&
       !fieldMetadata.eventKey &&
-      draft.form?.eventKey === undefined &&
-      !serverDraft &&
+      !hadInitialEventKey.current &&
+      !serverDraftId &&
       !isEditingExisting;
     updateFields({
       eventSource: source,
