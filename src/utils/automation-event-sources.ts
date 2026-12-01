@@ -12,7 +12,7 @@ export interface EventSourceGuide {
   /** Top-level payload field that names the event; its value is the event key. */
   eventKeyField: string;
   /** A payload shaped like the source's webhook for `eventKey`. */
-  samplePayload: (eventKey: string) => Record<string, unknown>;
+  samplePayload: (eventKey?: string) => Record<string, unknown>;
   /**
    * A trigger that an automation template for the source ships or has
    * shipped, so it has been run.

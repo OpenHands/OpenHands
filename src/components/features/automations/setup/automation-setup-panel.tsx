@@ -458,7 +458,7 @@ function eventTypeOptionsForSource(
 
 function buildDefaultEventTestPayload(
   eventSource: string = DEFAULT_EVENT_SOURCE,
-  eventKey: string = DEFAULT_EVENT_KEY,
+  eventKey?: string,
 ): string {
   // A source Canvas knows gets a payload shaped like its webhook.
   const sample = EVENT_SOURCE_GUIDES[eventSource]?.samplePayload;
@@ -467,7 +467,7 @@ function buildDefaultEventTestPayload(
       ? sample(eventKey)
       : {
           source: eventSource || DEFAULT_EVENT_SOURCE,
-          event: eventKey || DEFAULT_EVENT_KEY,
+          event: eventKey,
           action: "test",
         },
     null,
@@ -813,6 +813,7 @@ export function AutomationSetupPanel({
     ? (getAutomationFormSession(conversationId) ?? draft)
     : draft;
   const [form, setForm] = useState(() => buildInitialForm(initialDraft));
+  const editedEventKeyRef = useRef(false);
   const serviceAccountRunAsEnabled = useServiceAccountRunAsEnabled();
   const serviceAccounts = useServiceAccounts().data;
   const { backend, orgId } = useActiveBackend();
@@ -1395,20 +1396,37 @@ export function AutomationSetupPanel({
     );
   }, [clearQueuedStreams, conversationId, streamingField]);
 
+  const updateFields = (patch: AutomationSetupFormPatch) => {
+    clearQueuedStreams();
+    setStatusMessage(null);
+    setSaveState("idle");
+    setForm((previous) => ({ ...previous, ...patch }));
+    if (!conversationId) return;
+    patchAutomationFormSession(conversationId, patch, { source: "user" });
+  };
+
   const updateField = <FieldName extends AutomationSetupField>(
     field: FieldName,
     value: AutomationSetupFormValues[FieldName],
   ) => {
-    clearQueuedStreams();
-    setStatusMessage(null);
-    setSaveState("idle");
-    setForm((previous) => ({ ...previous, [field]: value }));
-    if (!conversationId) return;
-    patchAutomationFormSession(
-      conversationId,
-      { [field]: value } as AutomationSetupFormPatch,
-      { source: "user" },
-    );
+    if (field === "eventKey") editedEventKeyRef.current = true;
+    updateFields({ [field]: value } as AutomationSetupFormPatch);
+  };
+
+  const updateEventSource = (source: string) => {
+    const leavingUntouchedDefault =
+      eventSource === DEFAULT_EVENT_SOURCE &&
+      source.trim().toLowerCase() !== DEFAULT_EVENT_SOURCE &&
+      eventKey === DEFAULT_EVENT_KEY &&
+      !editedEventKeyRef.current &&
+      !fieldMetadata.eventKey &&
+      draft.form?.eventKey === undefined &&
+      !serverDraft &&
+      !isEditingExisting;
+    updateFields({
+      eventSource: source,
+      ...(leavingUntouchedDefault ? { eventKey: "" } : {}),
+    });
   };
 
   const pluginEntries = useMemo(
@@ -2505,9 +2523,7 @@ export function AutomationSetupPanel({
                           eventFilter: agentUpdatedSuffix("eventFilter"),
                         }}
                         streamingField={streamingField}
-                        setEventSource={(value) => {
-                          updateField("eventSource", value);
-                        }}
+                        setEventSource={updateEventSource}
                         setEventKey={(value) => updateField("eventKey", value)}
                         setEventFilter={(value) =>
                           updateField("eventFilter", value)

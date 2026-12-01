@@ -4190,6 +4190,13 @@ describe("AutomationSetupPanel", () => {
         screen.getByTestId("automation-setup-custom-webhook-signature-header"),
         { target: { value: "X-Incident-Signature" } },
       );
+      await user.type(
+        screen.getByTestId("automation-setup-event-key"),
+        "incident.created",
+      );
+      await user.click(
+        screen.getByRole("option", { name: /incident.created/ }),
+      );
       await saveDraftAndWaitForTest(user);
       await user.click(screen.getByTestId("automation-setup-test"));
 
@@ -4264,14 +4271,17 @@ describe("AutomationSetupPanel", () => {
         "issue_comment.created",
       );
       await pickSource(user, "jira_dc");
-      // Changing source preserves existing keys until the user edits the selection.
-      await user.click(
-        screen.getByRole("button", { name: /REMOVE.*issue_comment.created/ }),
-      );
-      await selectKey(user, "comment_created");
+      expect(
+        screen.queryByRole("button", { name: /REMOVE.*issue_comment.created/ }),
+      ).not.toBeInTheDocument();
       await user.click(
         screen.getByTestId("automation-setup-event-test-payload-toggle"),
       );
+      const sample = screen.getByTestId(
+        "automation-setup-event-test-payload",
+      ) as HTMLTextAreaElement;
+      expect(JSON.parse(sample.value)).not.toHaveProperty("webhookEvent");
+      await selectKey(user, "comment_created");
       expect(
         JSON.parse(
           (
