@@ -430,8 +430,11 @@ describe("conversation additions", () => {
       ),
     );
     await user.click(screen.getByTestId("conversation-mcp-install-selected"));
+    await screen.findByTestId("mcp-install-modal");
+    const apiOption = screen.queryByTestId("mcp-install-option-api");
+    if (apiOption) await user.click(apiOption);
     await user.type(
-      screen.getByTestId("mcp-install-field-SLACK_BOT_TOKEN"),
+      await screen.findByTestId("mcp-install-field-SLACK_BOT_TOKEN"),
       "scoped-token",
     );
     await user.type(
