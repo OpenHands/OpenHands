@@ -19,6 +19,20 @@ import { MOCK_DEFAULT_USER_SETTINGS } from "#/mocks/handlers";
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
 
 const navigateMock = vi.fn();
+const managed = {
+  canManageApps: true,
+  orgMcpSettingsUrl: null as string | null,
+};
+
+vi.mock("#/hooks/use-can-manage-canvas-apps", () => ({
+  useCanManageCanvasApps: () => managed.canManageApps,
+}));
+vi.mock("#/hooks/use-cloud-mcp-settings-url", () => ({
+  useCloudMcpSettingsUrl: () => ({
+    url: managed.orgMcpSettingsUrl,
+    isLoading: false,
+  }),
+}));
 
 vi.mock("#/context/navigation-context", () => ({
   useNavigation: () => ({
@@ -78,6 +92,8 @@ describe("MarketplaceScreen", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     navigateMock.mockReset();
+    managed.canManageApps = true;
+    managed.orgMcpSettingsUrl = null;
     __resetActiveStoreForTests();
     setRegisteredBackends([localBackend]);
     setActiveSelection({ backendId: localBackend.id });
@@ -161,6 +177,25 @@ describe("MarketplaceScreen", () => {
       ref: null,
       repo_path: "apps/whiteboard",
     });
+  });
+
+  it("sends organization-managed MCP servers and Apps to their pages", async () => {
+    managed.orgMcpSettingsUrl = "https://ohe.example/settings/mcp";
+    managed.canManageApps = false;
+    const install = vi.spyOn(CanvasExtensionsService, "install");
+    renderScreen();
+    let user = await search("linear");
+    await user.click(
+      await screen.findByTestId("catalog-entry-action-mcp-linear"),
+    );
+    user = await search("whiteboard");
+    await user.click(
+      await screen.findByTestId("catalog-entry-action-app-whiteboard"),
+    );
+
+    expect(screen.queryByTestId("mcp-install-modal")).not.toBeInTheDocument();
+    expect(install).not.toHaveBeenCalled();
+    expect(navigateMock.mock.calls).toEqual([["/mcp"], ["/apps"]]);
   });
 
   it("opens the MCP install form in place", async () => {

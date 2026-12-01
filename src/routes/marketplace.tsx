@@ -23,6 +23,9 @@ import {
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useNavigation } from "#/context/navigation-context";
 import { useCanvasExtensionsSupported } from "#/hooks/query/use-canvas-extensions";
+import { useNativeGitIntegrations } from "#/hooks/query/use-native-git-integrations";
+import { useCanManageCanvasApps } from "#/hooks/use-can-manage-canvas-apps";
+import { useCloudMcpSettingsUrl } from "#/hooks/use-cloud-mcp-settings-url";
 import { usePluginsMarketplace } from "#/hooks/query/use-plugins-marketplace";
 import { useInstallPlugin } from "#/hooks/mutation/use-install-plugin";
 import { useInstallCanvasExtension } from "#/hooks/mutation/use-manage-canvas-extensions";
@@ -32,6 +35,7 @@ import {
   buildDefaultMarketplaceCatalog,
   countByKind,
 } from "#/utils/default-marketplace-catalog";
+import { getAutomationAvailability } from "#/utils/automation-catalog";
 import { cn } from "#/utils/utils";
 import { settingsLikeMainScrollClassName } from "#/utils/settings-like-page-layout-classes";
 import {
@@ -67,7 +71,10 @@ export default function MarketplaceScreen() {
   const { navigate } = useNavigation();
   const { backend } = useActiveBackend();
   const { isSupported: appsSupported } = useCanvasExtensionsSupported();
-  const { isInstalled, mcpServers } = useMarketplaceInstallState();
+  const canManageApps = useCanManageCanvasApps();
+  const { url: orgMcpSettingsUrl } = useCloudMcpSettingsUrl();
+  const { deploymentMode, builtInIntegrations } = useNativeGitIntegrations();
+  const { isInstalled, mcpServers, isReady } = useMarketplaceInstallState();
   const { data: pluginCatalog } = usePluginsMarketplace();
   const installPlugin = useInstallPlugin();
   const installApp = useInstallCanvasExtension();
@@ -78,7 +85,7 @@ export default function MarketplaceScreen() {
   );
   const [mcpEntry, setMcpEntry] =
     React.useState<IntegrationCatalogEntry | null>(null);
-  const [busyId, setBusyId] = React.useState<string | null>(null);
+  const [busyIds, setBusyIds] = React.useState<ReadonlySet<string>>(new Set());
 
   // Plugins and Apps are installed on the agent-server, which a Cloud backend
   // offers for Apps only when its instance serves them.
@@ -91,12 +98,21 @@ export default function MarketplaceScreen() {
     return hidden;
   }, [backend.kind, appsSupported]);
 
+  // Templates the Templates page never offers on this backend.
+  const hiddenTemplates = React.useMemo(
+    () =>
+      getAutomationAvailability({ deploymentMode, builtInIntegrations }).hidden,
+    [deploymentMode, builtInIntegrations],
+  );
+
   const catalog = React.useMemo(
     () =>
       buildDefaultMarketplaceCatalog().filter(
-        (entry) => !hiddenKinds.has(entry.kind),
+        (entry) =>
+          !hiddenKinds.has(entry.kind) &&
+          !(entry.kind === "automation" && hiddenTemplates.has(entry.name)),
       ),
-    [hiddenKinds],
+    [hiddenKinds, hiddenTemplates],
   );
   const entries = React.useMemo<MarketplaceCardEntry[]>(
     () => catalog.map((entry) => ({ ...entry, installed: isInstalled(entry) })),
@@ -113,7 +129,17 @@ export default function MarketplaceScreen() {
   );
   const activeFacets = countActiveFacets(filter);
 
-  const settle = { onSettled: () => setBusyId(null) };
+  const track = (id: string) => {
+    setBusyIds((ids) => new Set(ids).add(id));
+    return {
+      onSettled: () =>
+        setBusyIds((ids) => {
+          const next = new Set(ids);
+          next.delete(id);
+          return next;
+        }),
+    };
+  };
 
   const handleAction = (entry: MarketplaceCardEntry) => {
     if (entry.kind === "skill") {
@@ -129,7 +155,13 @@ export default function MarketplaceScreen() {
       );
       return;
     }
-    if (entry.installed !== false) {
+    // Installed, or managed elsewhere: an organization's MCP servers live in
+    // its settings, and only App managers install Apps on Cloud.
+    if (
+      entry.installed !== false ||
+      (entry.kind === "mcp" && orgMcpSettingsUrl) ||
+      (entry.kind === "app" && !canManageApps)
+    ) {
       navigate(KIND_PAGES[entry.kind]);
       return;
     }
@@ -144,21 +176,19 @@ export default function MarketplaceScreen() {
       );
       const source = served ?? entry.install_source;
       if (source) {
-        setBusyId(entry.id);
         installPlugin.mutate(
           {
             source: source.source,
             ref: source.ref,
             repo_path: source.repo_path,
           },
-          settle,
+          track(entry.id),
         );
       }
       return;
     }
     if (entry.kind === "app" && entry.install_source) {
-      setBusyId(entry.id);
-      installApp.mutate(entry.install_source, settle);
+      installApp.mutate(entry.install_source, track(entry.id));
     }
   };
 
@@ -239,7 +269,10 @@ export default function MarketplaceScreen() {
                         key={entry.id}
                         entry={entry}
                         actionLabel={t(actionLabelKey(entry))}
-                        isBusy={busyId === entry.id}
+                        isBusy={
+                          busyIds.has(entry.id) ||
+                          (entry.installed !== null && !isReady)
+                        }
                         onAction={() => handleAction(entry)}
                       />
                     ))}
