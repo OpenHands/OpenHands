@@ -127,6 +127,13 @@ export interface Automation {
    */
   visibility?: AutomationVisibility;
   /**
+   * All Hands Mode: every member of the organization can send follow-up
+   * messages to the conversations this automation's runs start. Only an
+   * automation that runs as a service account can have it on. Absent on an
+   * automation service older than All Hands Mode; treat it as off.
+   */
+  all_hands_mode?: boolean;
+  /**
    * Single repository in the import/export file's shape. The automation
    * service does not return it; read `repositories` for what an automation
    * clones.

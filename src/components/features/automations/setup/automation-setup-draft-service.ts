@@ -108,6 +108,8 @@ export function setupDraftFromServerDraft(
   if (savedFactoryId !== undefined) form.factoryId = savedFactoryId;
   // The form sends `visibility` only for a private automation.
   if (body.visibility === "private") form.visibility = "private";
+  // The form sends `all_hands_mode` only when it is on.
+  if (body.all_hands_mode === true) form.allHandsMode = true;
   const savedPrompt = getStringField(body, "prompt");
   if (savedPrompt !== undefined) form.prompt = savedPrompt;
   const savedRepository = getRepositoryField(body);
@@ -192,6 +194,8 @@ export function formFromServerDraft(
     // Sent only for a private automation, so a draft without it keeps the
     // form's value: an edited automation's own visibility, or the default.
     visibility: body.visibility === "private" ? "private" : base.visibility,
+    // Sent only when it is on, like `visibility` above.
+    allHandsMode: body.all_hands_mode === true ? true : base.allHandsMode,
     prompt: getStringField(body, "prompt") ?? base.prompt,
     repository: getRepositoryField(body) ?? base.repository,
     pluginSource: savedPlugins[0]?.source ?? "",

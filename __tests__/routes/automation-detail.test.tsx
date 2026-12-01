@@ -1742,6 +1742,10 @@ describe("AutomationDetail — keep sandbox alive", () => {
         },
       },
     },
+    {
+      reason: "All Hands Mode, which keeps the sandbox",
+      overrides: { keep_alive: true, all_hands_mode: true },
+    },
     { reason: "a service without the field", overrides: {} },
   ])(
     "leaves the item out of the menu for $reason",

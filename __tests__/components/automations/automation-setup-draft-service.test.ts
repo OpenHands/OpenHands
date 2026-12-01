@@ -245,6 +245,24 @@ describe("setupDraftFromServerDraft", () => {
     expect(draft.form?.visibility).toBe("private");
   });
 
+  it("reopens a draft with All Hands Mode on", () => {
+    // Arrange
+    const saved = {
+      ...baseSavedDraft,
+      draft: {
+        prompt: "Triage issues",
+        run_as_user_id: "sa-1",
+        all_hands_mode: true,
+      },
+    } satisfies AutomationDraftApiResponse;
+
+    // Act
+    const draft = setupDraftFromServerDraft(saved);
+
+    // Assert
+    expect(draft.form?.allHandsMode).toBe(true);
+  });
+
   it("keeps a private automation private when its saved draft does not say", () => {
     // Arrange: a draft saved without a visibility, restored over the form of
     // a private automation that is being edited.

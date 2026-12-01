@@ -2567,6 +2567,144 @@ describe("AutomationSetupPanel", () => {
     });
   });
 
+  describe("All Hands Mode", () => {
+    const teamBackend: Backend = {
+      id: "cloud-1",
+      name: "Enterprise",
+      host: "https://app.example.test",
+      apiKey: "bearer-token",
+      kind: "cloud",
+    };
+
+    /**
+     * Renders the panel for an admin of the team org `org-1`, on an automation
+     * service that stores All Hands Mode and can run as a service account.
+     */
+    function renderForAdmin(
+      draft: AutomationSetupDraft = {
+        prompt: "Triage new issues",
+        kind: "prompt",
+      },
+    ) {
+      serviceAccountMocks.enabled = true;
+      setRegisteredBackends([teamBackend]);
+      setActiveSelection({ backendId: teamBackend.id, orgId: "org-1" });
+      server.use(
+        http.get(`${teamBackend.host}/api/organizations/org-1/me`, () =>
+          HttpResponse.json({
+            org_id: "org-1",
+            user_id: "user-1",
+            role: "admin",
+            permissions: ["view_automations", "manage_automations"],
+          }),
+        ),
+      );
+      vi.mocked(useDeploymentCapabilities).mockReturnValue({
+        data: { features: ["allHandsMode"] },
+        isLoading: false,
+      } as never);
+      const navigation: NavigationContextValue = {
+        currentPath: "/conversations/conv-1",
+        conversationId: "conv-1",
+        isNavigating: false,
+        navigate: mockNavigate,
+      };
+
+      return render(
+        <QueryClientProvider
+          client={
+            new QueryClient({ defaultOptions: { queries: { retry: false } } })
+          }
+        >
+          <ActiveBackendProvider>
+            <NavigationProvider value={navigation}>
+              <AutomationSetupPanel
+                draft={draft}
+                conversationId="conv-1"
+                conversationTags={null}
+              />
+            </NavigationProvider>
+          </ActiveBackendProvider>
+        </QueryClientProvider>,
+      );
+    }
+
+    afterEach(() => {
+      window.localStorage.clear();
+      __resetActiveStoreForTests();
+    });
+
+    it("creates a service account automation with All Hands Mode on", async () => {
+      // Arrange
+      vi.mocked(AutomationService.createAutomationDraft).mockResolvedValue({
+        id: "automation-1",
+      });
+      const user = userEvent.setup();
+      renderForAdmin();
+      await user.selectOptions(
+        await screen.findByTestId("automation-setup-run-as"),
+        "sa-1",
+      );
+
+      // Act
+      await user.click(screen.getByTestId("automation-setup-all-hands-mode"));
+      await user.click(screen.getByTestId("automation-setup-create"));
+
+      // Assert
+      await waitFor(() =>
+        expect(AutomationService.createAutomationDraft).toHaveBeenCalledWith(
+          expect.objectContaining({
+            run_as_user_id: "sa-1",
+            all_hands_mode: true,
+          }),
+          expect.anything(),
+        ),
+      );
+    });
+
+    it("offers no All Hands Mode for an automation that runs as the caller", async () => {
+      // Arrange
+      renderForAdmin();
+
+      // Act
+      const runAs = await screen.findByTestId("automation-setup-run-as");
+
+      // Assert
+      expect(runAs).toHaveValue("");
+      expect(
+        screen.queryByTestId("automation-setup-all-hands-mode"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("saves All Hands Mode turned on for an existing service account automation", async () => {
+      // Arrange
+      const serviceRun = savedReviewer({
+        user_id: "sa-1",
+        run_as_kind: "service",
+        all_hands_mode: false,
+      });
+      vi.mocked(AutomationService.updateAutomation).mockResolvedValue(
+        serviceRun,
+      );
+      const user = userEvent.setup();
+      renderForAdmin(setupDraftFromAutomation(serviceRun));
+
+      // Act
+      await user.click(
+        await screen.findByTestId("automation-setup-all-hands-mode"),
+      );
+      await user.click(screen.getByTestId("automation-setup-save"));
+
+      // Assert
+      await waitFor(() =>
+        expect(AutomationService.updateAutomation).toHaveBeenCalledWith(
+          "auto-1",
+          expect.objectContaining({ all_hands_mode: true }),
+        ),
+      );
+    });
+  });
+
   it("hides the event filter until Add Event Filter is clicked", async () => {
     const user = userEvent.setup();
     renderPanel();

@@ -74,6 +74,7 @@ import { AvailableLanguages } from "#/i18n";
 import { I18nKey } from "#/i18n/declaration";
 import SparkleIcon from "#/icons/sparkle.svg?react";
 import { BrandButton } from "#/components/features/settings/brand-button";
+import { SettingsSwitch } from "#/components/features/settings/settings-switch";
 import { BackNavButton } from "#/components/shared/buttons/back-nav-button";
 import { StyledTooltip } from "#/components/shared/buttons/styled-tooltip";
 import { OptionalTag } from "#/components/features/settings/optional-tag";
@@ -173,6 +174,9 @@ const AGENT_PROFILES_FEATURE = "agentProfiles";
 const PRESET_AGENT_PROFILES_FEATURE = "presetAgentProfiles";
 // Capability feature: an automation that runs as a person can be private.
 const AUTOMATION_VISIBILITY_FEATURE = "automationVisibility";
+// Capability feature: an automation that runs as a service account can let
+// every member of the organization follow up on its conversations.
+const ALL_HANDS_MODE_FEATURE = "allHandsMode";
 /**
  * Used when the deployment has not advertised its event sources yet. These are
  * the automation service's built-in providers, which it reserves as source
@@ -511,6 +515,7 @@ function buildInitialForm(
     runAsUserId: form.runAsUserId ?? "",
     factoryId: form.factoryId ?? draft.factoryId ?? "",
     visibility: form.visibility ?? draft.existingVisibility ?? "organization",
+    allHandsMode: form.allHandsMode ?? draft.existingAllHandsMode ?? false,
     prompt,
     repository: form.repository ?? "",
     pluginSource: pluginEntries[0]?.source ?? "",
@@ -837,6 +842,11 @@ export function AutomationSetupPanel({
     (deploymentCapabilities.data?.features ?? []).includes(
       AUTOMATION_VISIBILITY_FEATURE,
     );
+  const allHandsModeSupported =
+    backend.kind === "cloud" &&
+    (deploymentCapabilities.data?.features ?? []).includes(
+      ALL_HANDS_MODE_FEATURE,
+    );
   const [eventTestPayload, setEventTestPayload] = useState(() =>
     buildDefaultEventTestPayload(DEFAULT_EVENT_SOURCE, DEFAULT_EVENT_KEY),
   );
@@ -1157,6 +1167,7 @@ export function AutomationSetupPanel({
     runAsUserId,
     factoryId,
     visibility = "organization",
+    allHandsMode = false,
     prompt,
     repository,
     pluginSource,
@@ -1513,6 +1524,14 @@ export function AutomationSetupPanel({
       ? initialDraft.existingVisibility !== undefined
       : !newAutomationRunAsId);
   const newAutomationIsPrivate = showVisibility && visibility === "private";
+  // Only an automation that runs as a service account has All Hands Mode: a
+  // new one with a service account picked, or an existing one that reported it.
+  const showAllHandsMode =
+    allHandsModeSupported &&
+    (isEditingExisting
+      ? initialDraft.existingAllHandsMode !== undefined
+      : !!newAutomationRunAsId);
+  const newAutomationAllHandsMode = showAllHandsMode && allHandsMode;
   // Only the final create runs enabled: drafts and preflight validation must
   // stay inert, so the flag travels with the caller's intent.
   // Only a new automation is placed in a factory; an edit leaves it where it is.
@@ -1545,6 +1564,7 @@ export function AutomationSetupPanel({
     if (newAutomationRunAsId) body.run_as_user_id = newAutomationRunAsId;
     if (newAutomationFactoryId) body.factory_id = newAutomationFactoryId;
     if (newAutomationIsPrivate) body.visibility = "private";
+    if (newAutomationAllHandsMode) body.all_hands_mode = true;
     return body;
   };
   const buildCustomBody = (
@@ -1570,6 +1590,7 @@ export function AutomationSetupPanel({
       ...(newAutomationRunAsId ? { run_as_user_id: newAutomationRunAsId } : {}),
       ...(newAutomationFactoryId ? { factory_id: newAutomationFactoryId } : {}),
       ...(newAutomationIsPrivate ? { visibility: "private" } : {}),
+      ...(newAutomationAllHandsMode ? { all_hands_mode: true } : {}),
     }) as SetupRequestBody;
   /**
    * The request body sent to a server-backed draft. Custom drafts reference a
@@ -1652,6 +1673,7 @@ export function AutomationSetupPanel({
       timeoutSeconds,
       newAutomationRunAsId,
       newAutomationIsPrivate,
+      newAutomationAllHandsMode,
     ],
   );
   const isDraftDirty = savedDraftRequestKey
@@ -2090,6 +2112,7 @@ export function AutomationSetupPanel({
       timeout:
         showTimeout && timeoutSeconds.trim() ? Number(timeoutSeconds) : null,
       ...(showVisibility ? { visibility } : {}),
+      ...(showAllHandsMode ? { all_hands_mode: allHandsMode } : {}),
     };
     if (existingPluginSpec) {
       delete body.model;
@@ -2964,6 +2987,20 @@ export function AutomationSetupPanel({
                         />
                       </div>
                     </Field>
+                  ) : null}
+                  {showAllHandsMode ? (
+                    <div className="flex flex-col gap-2">
+                      <SettingsSwitch
+                        testId="automation-setup-all-hands-mode"
+                        isToggled={allHandsMode}
+                        onToggle={(value) => updateField("allHandsMode", value)}
+                      >
+                        {t(I18nKey.AUTOMATION_SETUP$ALL_HANDS_MODE)}
+                      </SettingsSwitch>
+                      <p className="text-xs text-muted">
+                        {t(I18nKey.AUTOMATION_SETUP$ALL_HANDS_MODE_HELP)}
+                      </p>
+                    </div>
                   ) : null}
                   {showFactoryPicker ? (
                     <Field

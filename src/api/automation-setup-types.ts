@@ -19,6 +19,8 @@ export interface AutomationSetupFormValues {
   factoryId: string;
   /** Who can see the automation; absent means the whole organization. */
   visibility?: AutomationVisibility;
+  /** All Hands Mode, for an automation that runs as a service account; absent means off. */
+  allHandsMode?: boolean;
   prompt: string;
   repository: string;
   pluginSource: string;
@@ -91,6 +93,11 @@ export interface AutomationSetupDraft {
    * automation runs as a person and the service reports its visibility.
    */
   existingVisibility?: AutomationVisibility;
+  /**
+   * The edited automation's All Hands Mode. Set only when it can be changed:
+   * the automation runs as a service account and the service reports it.
+   */
+  existingAllHandsMode?: boolean;
   form?: AutomationSetupFormPatch;
   fieldMetadata?: Partial<
     Record<AutomationSetupField, AutomationSetupFieldMetadata>

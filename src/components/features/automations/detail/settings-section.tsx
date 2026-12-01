@@ -1,4 +1,4 @@
-import { Factory } from "lucide-react";
+import { Factory, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { I18nKey } from "#/i18n/declaration";
 import type { Automation } from "#/types/automation";
@@ -140,6 +140,23 @@ export function SettingsSection({
             label={t(I18nKey.AUTOMATION_SETUP$VISIBILITY)}
           >
             {t(I18nKey.AUTOMATION_SETUP$VISIBILITY_PRIVATE)}
+          </ConfigField>
+        ) : null}
+
+        {/* Only an automation that runs as a service account has the setting. */}
+        {automation.run_as_kind === "service" &&
+        automation.all_hands_mode !== undefined ? (
+          <ConfigField
+            icon={<Users className="size-3.5" aria-hidden />}
+            label={t(I18nKey.AUTOMATION_SETUP$ALL_HANDS_MODE)}
+          >
+            <span data-testid="automation-all-hands-mode">
+              {t(
+                automation.all_hands_mode
+                  ? I18nKey.AUTOMATIONS$GIT_SYNC$ENABLED
+                  : I18nKey.AUTOMATIONS$GIT_SYNC$DISABLED,
+              )}
+            </span>
           </ConfigField>
         ) : null}
 

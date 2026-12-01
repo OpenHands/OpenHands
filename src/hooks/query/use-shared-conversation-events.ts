@@ -7,7 +7,11 @@ import {
   type SharedEventPage,
 } from "#/api/cloud/shared-conversation-service.api";
 
-export const useSharedConversationEvents = (conversationId?: string) =>
+export const useSharedConversationEvents = (
+  conversationId?: string,
+  /** Refetch on this interval, for a conversation that is still changing. */
+  refetchInterval?: number,
+) =>
   useInfiniteQuery({
     queryKey: ["shared-conversation-events", conversationId],
     queryFn: ({ pageParam }): Promise<SharedEventPage> => {
@@ -25,6 +29,7 @@ export const useSharedConversationEvents = (conversationId?: string) =>
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.next_page_id ?? undefined,
     enabled: !!conversationId,
+    refetchInterval,
     retry: false, // Don't retry for shared conversations
     // The shared page renders its own not-found state.
     meta: { disableToast: true },
