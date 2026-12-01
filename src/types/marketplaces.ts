@@ -54,3 +54,56 @@ export interface CatalogEntry {
 export interface MarketplaceCardEntry extends CatalogEntry {
   installed: boolean | null;
 }
+
+/**
+ * Agent-server `/api/marketplaces` shapes. Mirrored here until the published
+ * `@openhands/typescript-client` ships `MarketplacesClient`.
+ */
+export type MarketplaceScope = "instance" | "org" | "personal";
+
+export interface MarketplaceSource {
+  name: string;
+  source: string;
+  ref: string | null;
+  repo_path: string | null;
+  scope: MarketplaceScope;
+  /** Entries that run code may only be installed from a trusted source. */
+  trusted: boolean;
+  auto_load: boolean | string[];
+  /** Name of the secret holding the repository token; never its value. */
+  token_secret: string | null;
+  is_default: boolean;
+  resolved_ref: string | null;
+  last_refreshed_at: string | null;
+  counts: Partial<Record<CatalogKind, number>>;
+  error_count: number;
+}
+
+export interface CatalogError {
+  marketplace: string;
+  kind: CatalogKind | null;
+  /** Entry name or file; null when the whole marketplace failed. */
+  entry: string | null;
+  message: string;
+}
+
+export interface CombinedMarketplaceCatalog {
+  marketplaces: MarketplaceSource[];
+  entries: CatalogEntry[];
+  errors: CatalogError[];
+}
+
+export interface AddMarketplaceRequest {
+  name?: string;
+  source: string;
+  ref?: string | null;
+  trusted?: boolean;
+  token_secret?: string | null;
+}
+
+export interface UpdateMarketplaceRequest {
+  trusted?: boolean;
+}
+
+/** Kinds the agent-server installs itself; MCP servers and templates do not. */
+export type ServerInstalledKind = "skill" | "plugin" | "app";
