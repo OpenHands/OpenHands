@@ -9,6 +9,15 @@ import {
 const useOptionalConversationIdMock = vi.fn();
 const useActiveConversationMock = vi.fn();
 const useLlmProfilesMock = vi.fn();
+const listConversationLlmProfilesMock = vi.hoisted(() => vi.fn());
+vi.mock(
+  "#/api/conversation-service/agent-server-conversation-service.api",
+  () => ({
+    default: {
+      listConversationLlmProfiles: listConversationLlmProfilesMock,
+    },
+  }),
+);
 const switchAndLog = vi.fn();
 const setHomeLlmProfile = vi.fn();
 const clearActiveProfile = vi.fn((id: string) => {
@@ -131,6 +140,11 @@ describe("useChatInputLlmProfileState", () => {
       data: { profiles: PROFILES, active_profile: "Fast" },
       isLoading: false,
     });
+    listConversationLlmProfilesMock.mockReset();
+    listConversationLlmProfilesMock.mockResolvedValue({
+      profiles: PROFILES,
+      active_profile: "Fast",
+    });
     useCanManageOrgProfilesMock.mockReset();
     // Local backends always own their profiles.
     useCanManageOrgProfilesMock.mockReturnValue(true);
@@ -244,6 +258,44 @@ describe("useChatInputLlmProfileState", () => {
 
       expect(switchAndLog).toHaveBeenCalledWith(null, "Smart");
       expect(updateAgentProfileMock).not.toHaveBeenCalled();
+    });
+  });
+
+  it("uses conversation runtime profiles inside a conversation", async () => {
+    const runtimeOnlyProfile = {
+      name: "RuntimeOnly",
+      model: "openhands/glm-5.2",
+      base_url: null,
+      api_key_set: true,
+    };
+    useLlmProfilesMock.mockReturnValue({
+      data: { profiles: [PROFILES[0]], active_profile: "Fast" },
+      isLoading: false,
+    });
+    useActiveConversationMock.mockReturnValue({
+      data: {
+        id: "c1",
+        conversation_url: "https://runtime.example.com",
+        session_api_key: "runtime-session-key",
+        llm_model: null,
+      },
+      isFetching: false,
+    });
+    listConversationLlmProfilesMock.mockResolvedValue({
+      profiles: [PROFILES[0], runtimeOnlyProfile],
+      active_profile: "Fast",
+    });
+
+    const { result } = renderState();
+
+    await waitFor(() =>
+      expect(result.current.profiles.map((profile) => profile.name)).toContain(
+        "RuntimeOnly",
+      ),
+    );
+    expect(listConversationLlmProfilesMock).toHaveBeenCalledWith("c1", {
+      conversationUrl: "https://runtime.example.com",
+      sessionApiKey: "runtime-session-key",
     });
   });
 
@@ -372,9 +424,7 @@ describe("useChatInputLlmProfileState", () => {
     expect(stored?.stamped_at).toBe("2026-11-09T00:00:00.000Z");
     expect(stored?.selected_repository).toBe("owner/repo");
     // The optimistic entry is NOT cleared.
-    expect(
-      modelStoreState.activeProfileByConversation.c1,
-    ).toBe("Smart");
+    expect(modelStoreState.activeProfileByConversation.c1).toBe("Smart");
   });
 
   it("runs the repair once the post-switch refetch lands and the stamp still conflicts", () => {

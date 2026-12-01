@@ -1,5 +1,5 @@
-import { useCallback, useEffect } from "react";
-import { useIsMutating, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo } from "react";
+import { useIsMutating, useQuery, useQueryClient } from "@tanstack/react-query";
 import { WELL_KNOWN_DEFAULT_AGENT_PROFILE_NAME } from "#/api/agent-profiles-service/agent-profiles-service.api";
 import { mergeStoredConversationMetadata } from "#/api/conversation-metadata-store";
 import { useActiveBackend } from "#/contexts/active-backend-context";
@@ -13,6 +13,12 @@ import type { ProfileInfo } from "@openhands/typescript-client";
 import { useOptionalConversationId } from "#/hooks/use-conversation-id";
 import { useActiveConversation } from "#/hooks/query/use-active-conversation";
 import { useLlmProfiles } from "#/hooks/query/use-llm-profiles";
+import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
+import {
+  CONFIG_CACHE_OPTIONS,
+  CONVERSATION_CONFIGURATION_QUERY_KEYS,
+} from "#/hooks/query/query-keys";
+import type { ConversationRuntimeContext } from "#/api/conversation-file-upload.api";
 import { useCanManageOrgProfiles } from "#/hooks/use-can-manage-org-profiles";
 import { useSwitchLlmProfileAndLog } from "#/hooks/mutation/use-switch-llm-profile-and-log";
 import { SWITCH_LLM_PROFILE_MUTATION_KEY } from "#/hooks/mutation/use-switch-llm-profile";
@@ -90,9 +96,54 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   const { conversationId } = useOptionalConversationId();
   const { data: conversation, isFetching: isConversationFetching } =
     useActiveConversation();
-  const { data, isLoading } = useLlmProfiles();
-  const queryClient = useQueryClient();
   const { backend, orgId } = useActiveBackend();
+  // A cloud `task-…` route has no real conversation id yet, so the
+  // per-conversation /switch_profile would 404 and there is no runtime profile
+  // store to read. Keep it on the launch/global profile list.
+  const isTaskRoute = conversationId?.startsWith("task-") ?? false;
+  const useConversationProfiles = Boolean(conversationId && !isTaskRoute);
+  const globalProfilesQuery = useLlmProfiles();
+  const activeConversationRuntime =
+    useMemo<ConversationRuntimeContext | null>(() => {
+      if (!conversationId || conversation?.id !== conversationId) return null;
+      return {
+        conversationUrl: conversation.conversation_url,
+        sessionApiKey: conversation.session_api_key,
+      };
+    }, [
+      conversation?.conversation_url,
+      conversation?.id,
+      conversation?.session_api_key,
+      conversationId,
+    ]);
+  // The runtime URL changes with the session key; keep session API keys out of the cache key.
+  // eslint-disable-next-line @tanstack/query/exhaustive-deps
+  const conversationProfilesQuery = useQuery({
+    queryKey: conversationId
+      ? CONVERSATION_CONFIGURATION_QUERY_KEYS.llmProfiles(
+          backend.id,
+          backend.connectionRevision,
+          conversationId,
+          activeConversationRuntime?.conversationUrl ?? null,
+        )
+      : ["conversation-configuration-llm-profiles", backend.id, null],
+    queryFn: () =>
+      AgentServerConversationService.listConversationLlmProfiles(
+        conversationId as string,
+        activeConversationRuntime,
+      ),
+    enabled: useConversationProfiles,
+    ...CONFIG_CACHE_OPTIONS,
+    meta: { disableToast: true },
+  });
+  const data =
+    useConversationProfiles && conversationProfilesQuery.data
+      ? conversationProfilesQuery.data
+      : globalProfilesQuery.data;
+  const isLoading = useConversationProfiles
+    ? conversationProfilesQuery.isLoading && !globalProfilesQuery.data
+    : globalProfilesQuery.isLoading;
+  const queryClient = useQueryClient();
   const { data: agentProfiles } = useAgentProfiles({
     enabled: !conversationId,
   });
@@ -126,9 +177,6 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   // fetch is not in flight.
   const conversationModelConfirmed =
     conversationModel !== null && !isConversationFetching;
-  // A cloud `task-…` route has no real conversation id yet, so the
-  // per-conversation /switch_profile would 404.
-  const isTaskRoute = conversationId?.startsWith("task-") ?? false;
   // A cloud member's home pick names the profile the home launch (and its
   // start-task route) runs, until that profile is gone.
   const homePick =

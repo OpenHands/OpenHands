@@ -479,11 +479,14 @@ export function ConversationConfigurationModal({
       conversationId,
     ],
   );
+  // The runtime URL changes with the session key; keep session API keys out of the cache key.
+  // eslint-disable-next-line @tanstack/query/exhaustive-deps
   const { data: llmProfiles } = useQuery({
     queryKey: llmProfilesQueryKey,
     queryFn: () =>
       AgentServerConversationService.listConversationLlmProfiles(
         conversationId,
+        activeConversationRuntime,
       ),
     enabled: section === "models",
     meta: { disableToast: true },
