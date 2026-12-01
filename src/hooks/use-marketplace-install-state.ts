@@ -1,5 +1,4 @@
 import React from "react";
-import type { IntegrationCatalogEntry } from "@openhands/extensions/integrations";
 import { useSettings } from "#/hooks/query/use-settings";
 import { usePlugins } from "#/hooks/query/use-plugins";
 import { useCanvasExtensions } from "#/hooks/query/use-canvas-extensions";
@@ -7,7 +6,10 @@ import { useSkillCatalog } from "#/hooks/query/use-skill-catalog";
 import { DEFAULT_MARKETPLACE_NAME } from "#/utils/default-marketplace-catalog";
 import { parseMcpConfig } from "#/utils/mcp-config";
 import { flattenMcpConfig } from "#/utils/mcp-installed-servers";
-import { findInstalledEntryMatch } from "#/utils/mcp-marketplace-utils";
+import {
+  findInstalledEntryMatch,
+  isIntegrationCatalogEntry,
+} from "#/utils/mcp-marketplace-utils";
 import type { MCPServerConfig } from "#/types/mcp-server";
 import type { CatalogEntry } from "#/types/marketplaces";
 
@@ -48,12 +50,10 @@ export function useMarketplaceInstallState(): MarketplaceInstallState {
     (entry: CatalogEntry): boolean | null => {
       switch (entry.kind) {
         case "mcp":
-          return entry.manifest
-            ? findInstalledEntryMatch(
-                entry.manifest as unknown as IntegrationCatalogEntry,
-                mcpServers,
-              ) !== null
-            : false;
+          return (
+            isIntegrationCatalogEntry(entry.manifest) &&
+            findInstalledEntryMatch(entry.manifest, mcpServers) !== null
+          );
         case "plugin":
           return (plugins ?? []).some((plugin) => plugin.name === entry.name);
         case "app":

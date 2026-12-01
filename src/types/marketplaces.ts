@@ -42,8 +42,12 @@ export interface CatalogEntry {
   install_source: CatalogInstallSource | null;
   /** Automation templates: integration ids they need connected. */
   requires: string[];
-  /** MCP servers, Apps and templates: their catalog JSON, unchanged. */
-  manifest: Record<string, unknown> | null;
+  /**
+   * MCP servers, Apps and templates: their catalog JSON, unchanged. A
+   * marketplace someone added can put anything here, so read it through a
+   * type guard such as `isIntegrationCatalogEntry`.
+   */
+  manifest: unknown;
 }
 
 /** An entry as the page shows it: `installed` is null for kinds with no install. */

@@ -12,7 +12,9 @@ interface CatalogEntryBadgeProps {
 }
 
 function manifestString(entry: CatalogEntry, key: string): string | undefined {
-  const value = entry.manifest?.[key];
+  const { manifest } = entry;
+  if (typeof manifest !== "object" || manifest === null) return undefined;
+  const value: unknown = Reflect.get(manifest, key);
   return typeof value === "string" && value ? value : undefined;
 }
 

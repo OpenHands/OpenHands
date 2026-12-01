@@ -54,8 +54,11 @@ import {
   countByKind,
   DEFAULT_MARKETPLACE_NAME,
 } from "#/utils/default-marketplace-catalog";
-import { getMcpMarketplaceCatalog } from "#/utils/mcp-marketplace-utils";
 import { getAutomationAvailability } from "#/utils/automation-catalog";
+import {
+  getMcpMarketplaceCatalog,
+  isIntegrationCatalogEntry,
+} from "#/utils/mcp-marketplace-utils";
 import { cn } from "#/utils/utils";
 import { isSdkHttpStatusError } from "#/api/agent-server-compatibility";
 import { settingsLikeMainScrollClassName } from "#/utils/settings-like-page-layout-classes";
@@ -84,10 +87,8 @@ function installableEntries(entries: CatalogEntry[]): CatalogEntry[] {
   return entries.filter(
     (entry) =>
       entry.kind !== "mcp" ||
-      (entry.manifest !== null &&
-        getMcpMarketplaceCatalog([
-          entry.manifest as unknown as IntegrationCatalogEntry,
-        ]).length > 0),
+      (isIntegrationCatalogEntry(entry.manifest) &&
+        getMcpMarketplaceCatalog([entry.manifest]).length > 0),
   );
 }
 
@@ -289,7 +290,9 @@ export default function MarketplaceScreen() {
       return;
     }
     if (entry.kind === "mcp") {
-      setMcpEntry(entry.manifest as unknown as IntegrationCatalogEntry);
+      if (isIntegrationCatalogEntry(entry.manifest)) {
+        setMcpEntry(entry.manifest);
+      }
       return;
     }
     if (isDefault(entry)) {
