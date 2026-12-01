@@ -20,7 +20,13 @@ const MOCK_SKILLS = [
     description: "Initialise a repository",
     triggers: ["/init"],
   },
-  { name: "releasenotes", type: "repo", source: null, triggers: [] },
+  {
+    name: "releasenotes",
+    type: "repo",
+    source: null,
+    triggers: [],
+    content: "Full skill instructions",
+  },
 ];
 
 const setup = (conversationId: string | null) => {
@@ -57,6 +63,7 @@ describe("useSkillsInterceptor", () => {
     expect(body).toContain("`init` (agentskills)");
     expect(body).toContain("Initialise a repository");
     expect(body).toContain("`releasenotes` (repo)");
+    expect(body).not.toContain("Full skill instructions");
   });
 
   it("notes when no skills are loaded", () => {

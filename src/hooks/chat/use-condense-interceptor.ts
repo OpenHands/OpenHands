@@ -1,25 +1,23 @@
 import { useCallback } from "react";
-import { condenseConversation } from "#/hooks/mutation/conversation-mutation-utils";
-import {
-  displayErrorToast,
-  displaySuccessToast,
-} from "#/utils/custom-toast-handlers";
+import { useTranslation } from "react-i18next";
+import { useCompactContextAction } from "#/hooks/use-compact-context-action";
+import { I18nKey } from "#/i18n/declaration";
+import { displayErrorToast } from "#/utils/custom-toast-handlers";
 import { CONDENSE_COMMAND } from "#/utils/constants";
 
 const CONDENSE_PREFIX = `${CONDENSE_COMMAND} `;
 
 /**
- * Intercepts "/condense" and forces condensation ("compact") of the
- * conversation history via the agent-server condensation endpoint
- * (`POST /api/conversations/{id}/condense`, exposed to the client as
- * `AgentServerConversationService.condenseConversation()`). A failure is
- * surfaced as an error toast instead of failing silently. Everything else
- * falls through to `onSubmit`. Passthrough when `conversationId` is null.
+ * Runs the same context compaction as the composer and Usage panel. Other
+ * messages and submissions without a conversation pass through to `onSubmit`.
  */
 export const useCondenseInterceptor = (
   conversationId: string | null | undefined,
   onSubmit: (message: string) => void,
 ) => {
+  const { t } = useTranslation("openhands");
+  const { handleCompact, isCompacting, isDisabled } = useCompactContextAction();
+
   return useCallback(
     (message: string) => {
       const trimmed = message.trim();
@@ -30,16 +28,13 @@ export const useCondenseInterceptor = (
         return;
       }
 
-      condenseConversation(conversationId)
-        .then(() => displaySuccessToast("Conversation history condensed."))
-        .catch((err: unknown) =>
-          displayErrorToast(
-            err instanceof Error && err.message
-              ? err.message
-              : "Failed to condense the conversation.",
-          ),
-        );
+      if (isCompacting) return;
+      if (isDisabled) {
+        displayErrorToast(t(I18nKey.CONVERSATION$COMPACT_CONTEXT_FAILED));
+        return;
+      }
+      handleCompact();
     },
-    [conversationId, onSubmit],
+    [conversationId, onSubmit, handleCompact, isCompacting, isDisabled, t],
   );
 };

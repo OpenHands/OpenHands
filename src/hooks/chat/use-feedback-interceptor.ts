@@ -25,7 +25,7 @@ export const useFeedbackInterceptor = (
         return;
       }
 
-      window.open(FEEDBACK_FORM_URL, "_blank");
+      window.open(FEEDBACK_FORM_URL, "_blank", "noopener,noreferrer");
     },
     [conversationId, onSubmit],
   );

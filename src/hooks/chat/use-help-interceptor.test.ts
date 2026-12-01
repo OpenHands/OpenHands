@@ -65,6 +65,11 @@ describe("useHelpInterceptor", () => {
       expect(body).toContain(`\`${command}\``);
     }
     expect(body).toContain("Display all available commands");
+    expect(body).toContain("`/new` — Start a new conversation");
+    expect(body).toContain(
+      "`/skills` — Display loaded skills in the chat area",
+    );
+    expect(body).toContain("/model \\<name\\>");
     // /new appears once: the skill-derived duplicate is filtered out.
     expect(body.match(/`\/new`/g)).toHaveLength(1);
   });

@@ -33,10 +33,14 @@ describe("useFeedbackInterceptor", () => {
     expect(openSpy).not.toHaveBeenCalled();
   });
 
-  it("opens the anonymous feedback form in a new tab", () => {
+  it("opens the anonymous feedback form in a protected new tab", () => {
     const { intercept, onSubmit } = setup(CONV);
     intercept("/feedback");
-    expect(openSpy).toHaveBeenCalledWith(FEEDBACK_FORM_URL, "_blank");
+    expect(openSpy).toHaveBeenCalledWith(
+      FEEDBACK_FORM_URL,
+      "_blank",
+      "noopener,noreferrer",
+    );
     expect(onSubmit).not.toHaveBeenCalled();
   });
 

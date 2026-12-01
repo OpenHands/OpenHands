@@ -5,6 +5,7 @@ import { BUILT_IN_COMMANDS, MODEL_COMMAND } from "#/utils/constants";
 import { useLlmProfiles } from "#/hooks/query/use-llm-profiles";
 import { useFreeModels } from "#/hooks/query/use-free-models";
 import { formatModelNameForDisplay } from "#/utils/format-model-name";
+import { getSkillSlashCommands } from "#/utils/skill-slash-commands";
 
 export type SlashCommandSkill = SkillInfo;
 
@@ -30,7 +31,7 @@ function getCursorOffset(element: HTMLElement): number {
 /**
  * Hook for managing slash command autocomplete in the chat input.
  * Detects when user types "/" and provides filtered skill suggestions.
- * Only skills with explicit "/" triggers (TaskTrigger) appear in the menu.
+ * Includes explicit slash triggers and derived commands for AgentSkills.
  */
 export const useSlashCommand = (
   chatInputRef: React.RefObject<HTMLDivElement | null>,
@@ -46,38 +47,13 @@ export const useSlashCommand = (
     useState<SlashCompletionKind>("command");
   const [selectedIndex, setSelectedIndex] = useState(0);
 
-  // Build slash command items from built-in commands + skills:
-  // - Built-in commands (like /new) are included for V1 conversations
-  // - /new is available on every backend. The mutation in
-  //   use-new-conversation-command.ts already handles both paths: cloud
-  //   returns a WORKING task (navigate to /conversations/task-{id} and poll),
-  //   local creates synchronously (app_conversation_id is already set).
-  // - /model lists/switches LLM profiles; both local and cloud support them
-  // - Skills with explicit "/" triggers use those triggers
-  // - AgentSkills without "/" triggers get a derived "/<name>" command
-  const slashItems = useMemo(() => {
-    const items: SlashCommandItem[] = [...BUILT_IN_COMMANDS];
-
-    // Wait for skills to finish initial load so all commands appear together
-    if (isSkillsLoading) return items;
-
-    if (!skills) return items;
-    skills.forEach((skill) => {
-      const triggers = skill.triggers || [];
-      const slashTriggers = triggers.filter((t) => t.startsWith("/"));
-
-      if (slashTriggers.length > 0) {
-        // Skill has explicit slash triggers
-        slashTriggers.forEach((trigger) => {
-          items.push({ skill, command: trigger });
-        });
-      } else if (skill.type === "agentskills") {
-        // AgentSkills without slash triggers get a derived command
-        items.push({ skill, command: `/${skill.name}` });
-      }
-    });
-    return items;
-  }, [skills, isSkillsLoading]);
+  const slashItems = useMemo(
+    () => [
+      ...BUILT_IN_COMMANDS,
+      ...getSkillSlashCommands(isSkillsLoading ? undefined : skills),
+    ],
+    [skills, isSkillsLoading],
+  );
 
   const modelProfileItems = useMemo<SlashCommandItem[]>(() => {
     return (profilesData?.profiles ?? []).map((profile) => {

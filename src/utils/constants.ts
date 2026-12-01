@@ -56,7 +56,7 @@ export const HELP_COMMAND = "/help";
 /** The /condense slash command — condenses (summarises) the conversation history. */
 export const CONDENSE_COMMAND = "/condense";
 
-/** The /skills slash command — displays loaded skills, hooks, and MCPs in the chat area. */
+/** The /skills slash command — displays loaded skills in the chat area. */
 export const SKILLS_COMMAND = "/skills";
 
 /** The /feedback slash command — opens the anonymous feedback form. */
@@ -69,7 +69,7 @@ export const BUILT_IN_COMMANDS: SlashCommandItem[] = [
       name: "new",
       type: "agentskills",
       source: null,
-      content: "Creates a new conversation using the same runtime",
+      content: "Start a new conversation",
       triggers: ["/new"],
     },
     command: "/new",
@@ -153,7 +153,7 @@ export const BUILT_IN_COMMANDS: SlashCommandItem[] = [
       name: "skills",
       type: "agentskills",
       source: null,
-      content: "Display loaded skills, hooks, and MCPs in the chat area",
+      content: "Display loaded skills in the chat area",
       triggers: [SKILLS_COMMAND],
     },
     command: SKILLS_COMMAND,

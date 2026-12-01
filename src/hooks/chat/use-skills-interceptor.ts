@@ -6,8 +6,7 @@ import { useSlashCommandInfoStore } from "#/stores/slash-command-info-store";
 const SKILLS_PREFIX = `${SKILLS_COMMAND} `;
 
 /**
- * Intercepts "/skills" and renders the list already fetched by
- * `useConversationSkills()` inline in the chat — skills, hooks, and MCPs.
+ * Intercepts "/skills" and renders the conversation's skill catalog inline.
  * Display-only: no backend call beyond the existing fetch. Everything else
  * falls through to `onSubmit`. Passthrough when `conversationId` is null.
  */
@@ -31,7 +30,7 @@ export const useSkillsInterceptor = (
       const lines =
         skills && skills.length > 0
           ? skills.map((skill) => {
-              const detail = skill.description ?? skill.content ?? "";
+              const detail = skill.description ?? "";
               return `- \`${skill.name}\` (${skill.type})${detail ? ` — ${detail}` : ""}`;
             })
           : ["- _No skills loaded_"];

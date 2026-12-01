@@ -2,45 +2,21 @@ import { useCallback } from "react";
 import { BUILT_IN_COMMANDS, HELP_COMMAND } from "#/utils/constants";
 import { useConversationSkills } from "#/hooks/query/use-conversation-skills";
 import { useSlashCommandInfoStore } from "#/stores/slash-command-info-store";
+import { getSkillSlashCommands } from "#/utils/skill-slash-commands";
 
 const HELP_PREFIX = `${HELP_COMMAND} `;
 
 /**
- * Derive the slash commands a skill contributes to the autocomplete menu,
- * using the same source the menu itself uses (see use-slash-command.ts):
- * explicit "/" triggers, or a derived "/<name>" for AgentSkills.
- */
-export const getSkillDerivedCommands = (
-  skills: { name: string; type: string; triggers?: string[] }[] | undefined,
-): string[] => {
-  if (!skills) return [];
-  const builtIn = new Set(BUILT_IN_COMMANDS.map((cmd) => cmd.command));
-  const commands = new Set<string>();
-  skills.forEach((skill) => {
-    const slashTriggers = (skill.triggers ?? []).filter((t) =>
-      t.startsWith("/"),
-    );
-    if (slashTriggers.length > 0) {
-      slashTriggers.forEach((trigger) => commands.add(trigger));
-    } else if (skill.type === "agentskills") {
-      commands.add(`/${skill.name}`);
-    }
-  });
-  return [...commands].filter((command) => !builtIn.has(command)).sort();
-};
-
-/**
  * Intercepts "/help" and renders every built-in command with its description
  * plus every skill-derived command in the chat, followed by the note that "/"
- * shows the autocomplete menu. This is the single source of truth for what
- * commands exist. Everything else falls through to `onSubmit`. Passthrough
- * when `conversationId` is null.
+ * shows the autocomplete menu. Everything else falls through to `onSubmit`.
+ * Passthrough when `conversationId` is null.
  */
 export const useHelpInterceptor = (
   conversationId: string | null | undefined,
   onSubmit: (message: string) => void,
 ) => {
-  const { data: skills } = useConversationSkills();
+  const { data: skills, isLoading } = useConversationSkills();
   const addInfo = useSlashCommandInfoStore((s) => s.addInfo);
 
   return useCallback(
@@ -53,10 +29,16 @@ export const useHelpInterceptor = (
         return;
       }
 
-      const builtInLines = BUILT_IN_COMMANDS.map(
-        (cmd) => `- \`${cmd.command}\` — ${cmd.skill.content ?? ""}`,
-      );
-      const skillCommands = getSkillDerivedCommands(skills);
+      const builtInLines = BUILT_IN_COMMANDS.map((cmd) => {
+        // Preserve argument placeholders such as <name> as Markdown text.
+        const description = cmd.skill.content?.replace(/[<>]/g, "\\$&") ?? "";
+        return `- \`${cmd.command}\` — ${description}`;
+      });
+      const skillCommands = getSkillSlashCommands(
+        isLoading ? undefined : skills,
+      )
+        .map((item) => item.command)
+        .sort();
       const skillLines =
         skillCommands.length > 0
           ? skillCommands.map((command) => `- \`${command}\``)
@@ -76,6 +58,6 @@ export const useHelpInterceptor = (
         ].join("\n"),
       );
     },
-    [conversationId, onSubmit, skills, addInfo],
+    [conversationId, onSubmit, skills, isLoading, addInfo],
   );
 };
