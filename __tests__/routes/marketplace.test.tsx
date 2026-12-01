@@ -22,11 +22,27 @@ const navigateMock = vi.fn();
 const managed = {
   canManageApps: true,
   orgMcpSettingsUrl: null as string | null,
+  selfHosted: false,
 };
 
 vi.mock("#/hooks/use-can-manage-canvas-apps", () => ({
   useCanManageCanvasApps: () => managed.canManageApps,
 }));
+vi.mock("#/hooks/query/use-native-git-integrations", async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import("#/hooks/query/use-native-git-integrations")
+    >();
+  return {
+    ...actual,
+    useNativeGitIntegrations: () => {
+      const real = actual.useNativeGitIntegrations();
+      return managed.selfHosted
+        ? { ...real, deploymentMode: "self_hosted" as const }
+        : real;
+    },
+  };
+});
 vi.mock("#/hooks/use-cloud-mcp-settings-url", () => ({
   useCloudMcpSettingsUrl: () => ({
     url: managed.orgMcpSettingsUrl,
@@ -94,6 +110,7 @@ describe("MarketplaceScreen", () => {
     navigateMock.mockReset();
     managed.canManageApps = true;
     managed.orgMcpSettingsUrl = null;
+    managed.selfHosted = false;
     __resetActiveStoreForTests();
     setRegisteredBackends([localBackend]);
     setActiveSelection({ backendId: localBackend.id });
@@ -196,6 +213,18 @@ describe("MarketplaceScreen", () => {
     expect(screen.queryByTestId("mcp-install-modal")).not.toBeInTheDocument();
     expect(install).not.toHaveBeenCalled();
     expect(navigateMock.mock.calls).toEqual([["/mcp"], ["/apps"]]);
+  });
+
+  it("hides the templates a self-hosted instance does not offer", async () => {
+    managed.selfHosted = true;
+    renderScreen();
+
+    expect(
+      await screen.findByTestId("catalog-entry-automation-github-pr-reviewer"),
+    ).toBeVisible();
+    expect(
+      screen.queryByTestId("catalog-entry-automation-custom-automation"),
+    ).not.toBeInTheDocument();
   });
 
   it("opens the MCP install form in place", async () => {
