@@ -166,6 +166,7 @@ export function AutomationEventPicker({ value, options, onChange }: Props) {
       </div>
       <ul
         {...getMenuProps({
+          tabIndex: -1,
           "aria-multiselectable": true,
           style: { maxHeight: menuHeight },
           className: cn(

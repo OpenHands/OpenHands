@@ -54,14 +54,20 @@ test("edits multiple event keys without changing the shared filter", async ({
   await page.getByRole("radio", { name: /^Event/ }).click();
   const picker = page.getByTestId("automation-event-picker");
   const search = page.getByTestId("automation-setup-event-key");
+  const addFilter = page.getByTestId("automation-setup-add-event-filter");
+  await search.click();
+  await search.press("ArrowDown");
+  await expect(page.getByRole("listbox")).toBeVisible();
+  await search.press("Tab");
+  await expect(addFilter).toBeFocused();
   await picker.getByRole("button", { name: /^Remove / }).click();
-  await typeInto(search, "Pull request");
+  await search.fill("Pull request");
   await expect(
     page.getByRole("option", { name: /Pull request opened/ }),
   ).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("01-event-search.png") });
   await page.getByRole("option", { name: /Pull request opened/ }).click();
-  await typeInto(search, "commits updated");
+  await search.fill("commits updated");
   await page
     .getByRole("option", { name: /Pull request commits updated/ })
     .click();
@@ -72,12 +78,12 @@ test("edits multiple event keys without changing the shared filter", async ({
   await expect(
     picker.getByRole("button", { name: "Remove Pull request commits updated" }),
   ).toBeVisible();
-  await page.getByTestId("automation-setup-add-event-filter").click();
+  await addFilter.click();
   const filter = page.getByTestId("automation-setup-event-filter");
   await typeInto(filter, "repository.full_name == 'acme/app'");
-  await typeInto(search, "custom:*");
+  await search.fill("custom:*");
   await search.press("Escape");
-  await typeInto(search, "");
+  await search.fill("");
   await search.press("Escape");
   await page.screenshot({
     path: testInfo.outputPath("02-selected-events-and-filter.png"),
@@ -103,7 +109,7 @@ test("edits multiple event keys without changing the shared filter", async ({
     page.getByRole("button", { name: "Save draft", exact: true }),
   ).toBeEnabled();
   await page.setViewportSize({ width: 390, height: 844 });
-  await typeInto(search, "Pull request");
+  await search.fill("Pull request");
   await expect(
     page.getByRole("option", { name: /Pull request opened/ }),
   ).toBeVisible();
