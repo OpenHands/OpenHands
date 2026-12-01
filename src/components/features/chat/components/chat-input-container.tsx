@@ -134,6 +134,9 @@ export function ChatInputContainer({
           insertTextAtCaret(chatInputRef.current, text)
         }
         isDictationDisabled={isNewConversationPending}
+        onEpicPoemName={() =>
+          insertTextAtCaret(chatInputRef.current, "/epic-poem ")
+        }
       />
     </div>
   );
