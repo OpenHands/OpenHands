@@ -23,8 +23,8 @@ export function CatalogErrors({ errors }: CatalogErrorsProps) {
         {t(I18nKey.MARKETPLACES$ERRORS_TITLE, { count: errors.length })}
       </h3>
       <ul className="mt-2 flex flex-col gap-1 text-xs text-tertiary-light">
-        {errors.map((error) => (
-          <li key={`${error.marketplace}:${error.kind ?? ""}:${error.entry}`}>
+        {errors.map((error, index) => (
+          <li key={`${error.marketplace}:${error.entry}:${index}`}>
             <span className="text-contrast">
               {error.entry ?? error.marketplace}
             </span>

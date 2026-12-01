@@ -3,6 +3,8 @@ import type { IntegrationCatalogEntry } from "@openhands/extensions/integrations
 import { useSettings } from "#/hooks/query/use-settings";
 import { usePlugins } from "#/hooks/query/use-plugins";
 import { useCanvasExtensions } from "#/hooks/query/use-canvas-extensions";
+import { useSkillCatalog } from "#/hooks/query/use-skill-catalog";
+import { DEFAULT_MARKETPLACE_NAME } from "#/utils/default-marketplace-catalog";
 import { parseMcpConfig } from "#/utils/mcp-config";
 import { flattenMcpConfig } from "#/utils/mcp-installed-servers";
 import { findInstalledEntryMatch } from "#/utils/mcp-marketplace-utils";
@@ -10,7 +12,8 @@ import type { MCPServerConfig } from "#/types/mcp-server";
 import type { CatalogEntry } from "#/types/marketplaces";
 
 export interface MarketplaceInstallState {
-  /** null for kinds that are not installed (skills, templates). */
+  /** null for kinds that are not installed: templates, and skills of the
+   * default marketplace, which ship with the agent-server. */
   isInstalled: (entry: CatalogEntry) => boolean | null;
   /** The configured MCP servers, which the MCP install form needs. */
   mcpServers: MCPServerConfig[];
@@ -26,9 +29,11 @@ export function useMarketplaceInstallState(): MarketplaceInstallState {
   const settingsQuery = useSettings();
   const pluginsQuery = usePlugins();
   const appsQuery = useCanvasExtensions();
+  const skillsQuery = useSkillCatalog();
   const settings = settingsQuery.data;
   const plugins = pluginsQuery.data;
   const apps = appsQuery.data;
+  const skills = skillsQuery.data;
 
   const mcpServers = React.useMemo(
     () =>
@@ -53,14 +58,22 @@ export function useMarketplaceInstallState(): MarketplaceInstallState {
           return (plugins ?? []).some((plugin) => plugin.name === entry.name);
         case "app":
           return (apps ?? []).some((app) => app.name === entry.name);
+        case "skill":
+          // An installed skill is a user skill; public ones come with the server.
+          return entry.marketplace === DEFAULT_MARKETPLACE_NAME
+            ? null
+            : (skills ?? []).some(
+                (skill) =>
+                  skill.name === entry.name && skill.origin !== "public",
+              );
         default:
           return null;
       }
     },
-    [mcpServers, plugins, apps],
+    [mcpServers, plugins, apps, skills],
   );
 
-  const isReady = ![settingsQuery, pluginsQuery, appsQuery].some(
+  const isReady = ![settingsQuery, pluginsQuery, appsQuery, skillsQuery].some(
     (query) => query.isLoading,
   );
 

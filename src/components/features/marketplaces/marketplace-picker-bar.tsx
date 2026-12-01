@@ -62,8 +62,8 @@ export function MarketplacePickerBar({
               label: `${m.name} · ${t(MARKETPLACE_SCOPE_LABEL_KEYS[m.scope])}`,
             })),
           ]}
-          defaultSelectedKey={selected?.name ?? ALL_MARKETPLACES}
           selectedKey={selected?.name ?? ALL_MARKETPLACES}
+          isClearable={false}
           onSelectionChange={(key) => {
             if (key) onSelect(String(key));
           }}

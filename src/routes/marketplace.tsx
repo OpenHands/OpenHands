@@ -57,6 +57,7 @@ import {
 import { getMcpMarketplaceCatalog } from "#/utils/mcp-marketplace-utils";
 import { getAutomationAvailability } from "#/utils/automation-catalog";
 import { cn } from "#/utils/utils";
+import { isSdkHttpStatusError } from "#/api/agent-server-compatibility";
 import { settingsLikeMainScrollClassName } from "#/utils/settings-like-page-layout-classes";
 import {
   extensionModuleCardGridClassName,
@@ -119,7 +120,7 @@ export default function MarketplaceScreen() {
   const removeMarketplace = useRemoveMarketplace();
 
   const marketplacesQuery = useMarketplaces();
-  const serverCatalog = marketplacesQuery.isSuccess;
+  const serverCatalog = marketplacesQuery.data !== undefined;
   const catalogQuery = useMarketplaceCatalog(serverCatalog);
   const marketplaces = React.useMemo(
     () => marketplacesQuery.data ?? [],
@@ -136,6 +137,7 @@ export default function MarketplaceScreen() {
   const [busyIds, setBusyIds] = React.useState<ReadonlySet<string>>(new Set());
   const [showAddModal, setShowAddModal] = React.useState(false);
   const [confirmRemove, setConfirmRemove] = React.useState(false);
+  const [confirmTrust, setConfirmTrust] = React.useState(false);
 
   const selected = marketplaces.find((m) => m.name === selectedName) ?? null;
   const trusted = React.useMemo(
@@ -235,9 +237,6 @@ export default function MarketplaceScreen() {
   const actionLabelKey = (entry: MarketplaceCardEntry): I18nKey => {
     if (entry.kind === "automation") return I18nKey.MARKETPLACES$ACTION_SET_UP;
     if (entry.installed === false) return I18nKey.MARKETPLACES$ACTION_INSTALL;
-    if (entry.kind === "skill" && !isDefault(entry)) {
-      return I18nKey.MARKETPLACES$ACTION_INSTALL;
-    }
     return I18nKey.MARKETPLACES$ACTION_MANAGE;
   };
 
@@ -346,7 +345,8 @@ export default function MarketplaceScreen() {
             ) : null}
           </div>
 
-          {backend.kind === "local" && marketplacesQuery.isError ? (
+          {backend.kind === "local" &&
+          isSdkHttpStatusError(marketplacesQuery.error, 404) ? (
             <p
               data-testid="marketplace-needs-newer-server"
               className="text-xs text-tertiary-light"
@@ -365,13 +365,17 @@ export default function MarketplaceScreen() {
                 removeMarketplace.isPending
               }
               onSelect={selectMarketplace}
-              onToggleTrusted={() =>
-                selected &&
-                updateMarketplace.mutate({
-                  name: selected.name,
-                  request: { trusted: !selected.trusted },
-                })
-              }
+              onToggleTrusted={() => {
+                if (!selected) return;
+                if (selected.trusted) {
+                  updateMarketplace.mutate({
+                    name: selected.name,
+                    request: { trusted: false },
+                  });
+                } else {
+                  setConfirmTrust(true);
+                }
+              }}
               onRefresh={() =>
                 selected && refreshMarketplace.mutate(selected.name)
               }
@@ -423,6 +427,27 @@ export default function MarketplaceScreen() {
                 ) : null}
               </div>
 
+              {serverCatalog && catalogQuery.isError ? (
+                <div
+                  data-testid="marketplace-catalog-load-error"
+                  className={extensionModuleEmptyStateClassName}
+                >
+                  <p className="text-sm text-tertiary-light">
+                    {catalogQuery.error instanceof Error
+                      ? catalogQuery.error.message
+                      : t(I18nKey.ERROR$GENERIC)}
+                  </p>
+                  <BrandButton
+                    type="button"
+                    variant="secondary"
+                    className="mt-3"
+                    onClick={() => catalogQuery.refetch()}
+                  >
+                    {t(I18nKey.BUTTON$REFRESH)}
+                  </BrandButton>
+                </div>
+              ) : null}
+
               {serverCatalog && catalogQuery.isLoading ? (
                 <div
                   data-testid="marketplace-loading"
@@ -430,8 +455,10 @@ export default function MarketplaceScreen() {
                 />
               ) : null}
 
-              {!(serverCatalog && catalogQuery.isLoading) &&
-              visible.length === 0 ? (
+              {!(
+                serverCatalog &&
+                (catalogQuery.isLoading || catalogQuery.isError)
+              ) && visible.length === 0 ? (
                 <div
                   data-testid="marketplace-no-match"
                   className={extensionModuleEmptyStateClassName}
@@ -478,6 +505,21 @@ export default function MarketplaceScreen() {
         <AddMarketplaceModal
           onClose={() => setShowAddModal(false)}
           onAdded={(marketplace) => selectMarketplace(marketplace.name)}
+        />
+      )}
+
+      {confirmTrust && selected && (
+        <ConfirmationModal
+          text={t(I18nKey.MARKETPLACES$TRUST_CONFIRM, { name: selected.name })}
+          confirmText={t(I18nKey.MARKETPLACES$TRUSTED_LABEL)}
+          isConfirming={updateMarketplace.isPending}
+          onCancel={() => setConfirmTrust(false)}
+          onConfirm={() =>
+            updateMarketplace.mutate(
+              { name: selected.name, request: { trusted: true } },
+              { onSettled: () => setConfirmTrust(false) },
+            )
+          }
         />
       )}
 

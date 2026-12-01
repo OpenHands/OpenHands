@@ -5,6 +5,7 @@ import {
   CANVAS_EXTENSIONS_QUERY_KEYS,
   MARKETPLACES_QUERY_KEYS,
   PLUGINS_QUERY_KEYS,
+  SKILL_CATALOG_QUERY_KEYS,
 } from "#/hooks/query/query-keys";
 import { I18nKey } from "#/i18n/declaration";
 import {
@@ -72,6 +73,9 @@ export function useInstallMarketplaceEntry() {
       MarketplacesService.installEntry(marketplace, kind, name),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["skills"] });
+      void queryClient.invalidateQueries({
+        queryKey: SKILL_CATALOG_QUERY_KEYS.all,
+      });
       void queryClient.invalidateQueries({
         queryKey: PLUGINS_QUERY_KEYS.installed,
       });

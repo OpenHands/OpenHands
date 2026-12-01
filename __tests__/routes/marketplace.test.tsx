@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { HttpError } from "@openhands/typescript-client";
 import MarketplaceScreen from "#/routes/marketplace";
 import SettingsService from "#/api/settings-service/settings-service.api";
 import PluginsService from "#/api/plugins-service";
@@ -10,6 +11,7 @@ import PluginsManagementService, {
 } from "#/api/plugins-management-service";
 import CanvasExtensionsService from "#/api/canvas-extensions-service";
 import MarketplacesService from "#/api/marketplaces-service";
+import SkillsService from "#/api/skills-service";
 import {
   __resetActiveStoreForTests,
   setActiveSelection,
@@ -121,8 +123,9 @@ function setUpLocalBackend() {
   vi.spyOn(CanvasExtensionsService, "listInstalled").mockResolvedValue([]);
   // An agent-server without /api/marketplaces: the bundled catalog.
   vi.spyOn(MarketplacesService, "list").mockRejectedValue(
-    new Error("HTTP 404"),
+    new HttpError(404, "Not Found", {}, "HTTP request failed (404 Not Found)"),
   );
+  vi.spyOn(SkillsService, "getSkillCatalog").mockResolvedValue([]);
 }
 
 describe("MarketplaceScreen", () => {
@@ -371,6 +374,55 @@ describe("MarketplaceScreen with agent-server marketplaces", () => {
     ).toBeDisabled();
   });
 
+  it("shows a skill installed from an added marketplace as installed", async () => {
+    vi.spyOn(SkillsService, "getSkillCatalog").mockResolvedValue([
+      { name: "lint", origin: "user" } as never,
+    ]);
+    const user = userEvent.setup();
+    renderScreen();
+
+    const action = await screen.findByTestId("catalog-entry-action-skill-lint");
+    await screen.findByTestId("catalog-entry-installed-skill-lint");
+    await user.click(action);
+
+    expect(navigateMock).toHaveBeenCalledWith("/skills");
+  });
+
+  it("says when the catalog cannot be loaded and offers a retry", async () => {
+    vi.spyOn(MarketplacesService, "getCatalog").mockRejectedValue(
+      new Error("clone timed out"),
+    );
+    renderScreen();
+
+    const error = await screen.findByTestId("marketplace-catalog-load-error");
+    expect(error).toHaveTextContent("clone timed out");
+    expect(
+      screen.queryByTestId("marketplace-no-match"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("asks before trusting a marketplace", async () => {
+    const update = vi
+      .spyOn(MarketplacesService, "update")
+      .mockResolvedValue(source({ trusted: true }));
+    const user = userEvent.setup();
+    renderScreen();
+    await screen.findByTestId("marketplace-picker-bar");
+
+    // Select the untrusted personal marketplace, then turn trust on.
+    await user.click(screen.getByTestId("marketplace-picker"));
+    await user.click(await screen.findByRole("option", { name: /^acme/ }));
+    await user.click(
+      within(screen.getByTestId("marketplace-trust-control")).getByRole(
+        "switch",
+      ),
+    );
+
+    expect(update).not.toHaveBeenCalled();
+    await user.click(await screen.findByTestId("confirm-button"));
+    expect(update).toHaveBeenCalledWith("acme", { trusted: true });
+  });
+
   it("adds a marketplace untrusted by default", async () => {
     const add = vi
       .spyOn(MarketplacesService, "add")
@@ -397,6 +449,23 @@ describe("MarketplaceScreen with agent-server marketplaces", () => {
 
 describe("MarketplaceScreen on an older agent-server", () => {
   beforeEach(setUpLocalBackend);
+
+  it("does not blame the agent-server version for other errors", async () => {
+    const list = vi
+      .spyOn(MarketplacesService, "list")
+      .mockRejectedValue(
+        new HttpError(500, "Server Error", {}, "HTTP request failed (500)"),
+      );
+    renderScreen();
+
+    expect(await screen.findByTestId("catalog-entry-mcp-github")).toBeVisible();
+    await waitFor(() => expect(list).toHaveBeenCalled());
+    // Let the rejected request settle into the query's error state.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(
+      screen.queryByTestId("marketplace-needs-newer-server"),
+    ).not.toBeInTheDocument();
+  });
 
   it("keeps the bundled catalog and says why repositories cannot be added", async () => {
     renderScreen();
