@@ -71,7 +71,7 @@ export function buildDefaultMarketplaceCatalog(): CatalogEntry[] {
         ...(integration.keywords ?? []),
       ],
       runs_code: hasStdioOption(integration),
-      manifest: integration as unknown as Record<string, unknown>,
+      manifest: integration,
     }),
   );
 
@@ -113,7 +113,7 @@ export function buildDefaultMarketplaceCatalog(): CatalogEntry[] {
       tags: app.beta ? ["beta"] : [],
       runs_code: true,
       install_source: fromRepository(app.source),
-      manifest: app as unknown as Record<string, unknown>,
+      manifest: app,
     }),
   );
 
@@ -129,7 +129,7 @@ export function buildDefaultMarketplaceCatalog(): CatalogEntry[] {
       // Templates ship bundle files that the automation service runs.
       runs_code: true,
       requires: Object.keys(automation.requires.integrations),
-      manifest: automation as unknown as Record<string, unknown>,
+      manifest: automation,
     }),
   );
 

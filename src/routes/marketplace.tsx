@@ -36,6 +36,7 @@ import {
   countByKind,
 } from "#/utils/default-marketplace-catalog";
 import { getAutomationAvailability } from "#/utils/automation-catalog";
+import { isIntegrationCatalogEntry } from "#/utils/mcp-marketplace-utils";
 import { cn } from "#/utils/utils";
 import { settingsLikeMainScrollClassName } from "#/utils/settings-like-page-layout-classes";
 import {
@@ -166,7 +167,8 @@ export default function MarketplaceScreen() {
       return;
     }
     if (entry.kind === "mcp") {
-      setMcpEntry(entry.manifest as unknown as IntegrationCatalogEntry);
+      if (isIntegrationCatalogEntry(entry.manifest))
+        setMcpEntry(entry.manifest);
       return;
     }
     if (entry.kind === "plugin") {

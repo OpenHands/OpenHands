@@ -42,7 +42,7 @@ describe("buildDefaultMarketplaceCatalog", () => {
 
     const github = byId.get("mcp:github@openhands-extensions");
     expect(github?.title).toBe("GitHub");
-    expect(github?.manifest?.id).toBe("github");
+    expect(github?.manifest).toMatchObject({ id: "github" });
     expect(github?.runs_code).toBe(false);
   });
 
