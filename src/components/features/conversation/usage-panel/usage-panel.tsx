@@ -85,11 +85,13 @@ export function UsagePanel() {
                 ? usage.prompt_tokens + usage.completion_tokens
                 : null
             }
-            hasUnpricedModel={breakdown.some((entry) =>
-              isUnpricedUsage(
-                entry.accumulatedCost,
-                entry.usage.prompt_tokens + entry.usage.completion_tokens,
-              ),
+            hasUnpricedModel={breakdown.some(
+              (entry) =>
+                entry.hasUnpricedUsage ||
+                isUnpricedUsage(
+                  entry.accumulatedCost,
+                  entry.usage.prompt_tokens + entry.usage.completion_tokens,
+                ),
             )}
             showEstimateNote={!isAcp}
           />

@@ -192,4 +192,35 @@ describe("UsagePanel cost transparency", () => {
     expect(within(breakdown).getByText("$2.0000")).toBeInTheDocument();
     expect(within(breakdown).getByText("$0.5000")).toBeInTheDocument();
   });
+
+  it("keeps the missing-price note when priced and unpriced usage ids share a model name", async () => {
+    const live = {
+      agent: llmMetrics("shared-model", 0.02, 100, 10),
+      condenser: llmMetrics("shared-model", 0, 100, 10),
+    };
+    renderPanel({});
+    useMetricsStore.getState().setMetrics(
+      {
+        cost: 0.02,
+        max_budget_per_task: null,
+        usage: {
+          prompt_tokens: 200,
+          completion_tokens: 20,
+          cache_read_tokens: 0,
+          cache_write_tokens: 0,
+          context_window: 200_000,
+          per_turn_token: 110,
+        },
+        usage_breakdown: buildUsageBreakdown(live),
+      },
+      CONVERSATION_ID,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("total-cost-value")).toHaveTextContent(
+        "$0.0200",
+      ),
+    );
+    expect(screen.getByTestId("cost-unpriced-note")).toBeInTheDocument();
+  });
 });

@@ -51,6 +51,12 @@ export function buildUsageBreakdown(
     };
     entry.accumulatedCost += metrics.accumulated_cost;
     const tokens = metrics.accumulated_token_usage;
+    const tokenCount = tokens
+      ? tokens.prompt_tokens + tokens.completion_tokens
+      : 0;
+    if (isUnpricedUsage(metrics.accumulated_cost, tokenCount)) {
+      entry.hasUnpricedUsage = true;
+    }
     if (tokens) {
       entry.usage.prompt_tokens += tokens.prompt_tokens;
       entry.usage.completion_tokens += tokens.completion_tokens;
