@@ -253,6 +253,7 @@ describe("MarketplaceScreen with agent-server marketplaces", () => {
       catalogEntry({ kind: "skill", name: "lint" }),
       catalogEntry({ kind: "plugin", name: "hooky", runs_code: true }),
       catalogEntry({ kind: "automation", name: "nightly", runs_code: true }),
+      catalogEntry({ kind: "skill", name: "secret", marketplace: "private" }),
     ],
     errors: [
       {
@@ -274,6 +275,7 @@ describe("MarketplaceScreen with agent-server marketplaces", () => {
         is_default: true,
       }),
       source({}),
+      source({ name: "private", trusted: true, token_secret: "GH_TOKEN" }),
     ]);
     vi.spyOn(MarketplacesService, "getCatalog").mockResolvedValue(catalog);
   });
@@ -321,6 +323,17 @@ describe("MarketplaceScreen with agent-server marketplaces", () => {
     expect(
       screen.queryByTestId("catalog-entry-blocked-plugin-pr-review"),
     ).not.toBeInTheDocument();
+  });
+
+  it("blocks installs from a marketplace that needs a token", async () => {
+    renderScreen();
+
+    expect(
+      await screen.findByTestId("catalog-entry-blocked-skill-secret"),
+    ).toHaveTextContent("MARKETPLACES$TOKEN_INSTALL_UNSUPPORTED");
+    expect(
+      screen.getByTestId("catalog-entry-action-skill-secret"),
+    ).toBeDisabled();
   });
 
   it("adds a marketplace untrusted by default", async () => {

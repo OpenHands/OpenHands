@@ -135,6 +135,11 @@ export default function MarketplaceScreen() {
     () => new Set(marketplaces.filter((m) => m.trusted).map((m) => m.name)),
     [marketplaces],
   );
+  const withToken = React.useMemo(
+    () =>
+      new Set(marketplaces.filter((m) => m.token_secret).map((m) => m.name)),
+    [marketplaces],
+  );
   const isDefault = (entry: CatalogEntry) =>
     entry.marketplace === DEFAULT_MARKETPLACE_NAME ||
     marketplaces.some((m) => m.is_default && m.name === entry.marketplace);
@@ -185,6 +190,10 @@ export default function MarketplaceScreen() {
     if (isDefault(entry) || entry.installed === true) return undefined;
     if (entry.kind === "automation") {
       return t(I18nKey.MARKETPLACES$TEMPLATE_FROM_ADDED_REPO);
+    }
+    // The agent-server refuses these for now (install records keep the URL).
+    if (entry.kind !== "mcp" && withToken.has(entry.marketplace)) {
+      return t(I18nKey.MARKETPLACES$TOKEN_INSTALL_UNSUPPORTED);
     }
     if (entry.runs_code && !trusted.has(entry.marketplace)) {
       return t(I18nKey.MARKETPLACES$TRUST_REQUIRED);

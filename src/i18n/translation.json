@@ -48886,5 +48886,23 @@
     "tr": "Güvenilir kaynak",
     "uk": "Довірене джерело",
     "id": "Sumber tepercaya"
+  },
+  "MARKETPLACES$TOKEN_INSTALL_UNSUPPORTED": {
+    "en": "Installing from a marketplace that needs a token is not supported yet.",
+    "ja": "トークンが必要なマーケットプレイスからのインストールにはまだ対応していません。",
+    "zh-CN": "暂不支持从需要令牌的市场安装。",
+    "zh-TW": "尚不支援從需要權杖的市集安裝。",
+    "ko-KR": "토큰이 필요한 마켓플레이스에서의 설치는 아직 지원되지 않습니다.",
+    "no": "Installering fra en markedsplass som krever et token støttes ikke ennå.",
+    "ar": "التثبيت من سوق يتطلب رمزًا غير مدعوم بعد.",
+    "de": "Die Installation aus einem Marktplatz, der ein Token braucht, wird noch nicht unterstützt.",
+    "fr": "L'installation depuis une marketplace qui nécessite un jeton n'est pas encore prise en charge.",
+    "it": "L'installazione da un marketplace che richiede un token non è ancora supportata.",
+    "pt": "Ainda não é possível instalar de um marketplace que exige um token.",
+    "es": "Todavía no se puede instalar desde un marketplace que necesita un token.",
+    "ca": "Encara no es pot instal·lar des d'un marketplace que necessita un testimoni.",
+    "tr": "Belirteç gerektiren bir pazar yerinden yükleme henüz desteklenmiyor.",
+    "uk": "Встановлення з маркетплейсу, що потребує токена, поки не підтримується.",
+    "id": "Memasang dari marketplace yang memerlukan token belum didukung."
   }
 }
