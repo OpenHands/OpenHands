@@ -814,6 +814,7 @@ describe("Sidebar", () => {
       "sidebar-agents-link",
       "sidebar-automations-link",
       "sidebar-skills-link",
+      "sidebar-marketplace-link",
     ]) {
       const link = screen.getByTestId(testId);
       expect(link.querySelector("svg")).not.toBeNull();
@@ -857,6 +858,9 @@ describe("Sidebar", () => {
     expect(screen.getByTestId("sidebar-automations-link")).toHaveTextContent(
       "Automate",
     );
+    expect(screen.getByTestId("sidebar-marketplace-link")).toHaveTextContent(
+      "Marketplace",
+    );
   });
 
   it.each(["/customize", "/plugins", "/apps"])(
@@ -871,7 +875,7 @@ describe("Sidebar", () => {
     },
   );
 
-  it.each(["/conversations", "/automations"])(
+  it.each(["/conversations", "/automations", "/marketplace"])(
     "does not mark the Customize row as current on %s",
     (path) => {
       renderSidebar(path);
@@ -881,6 +885,20 @@ describe("Sidebar", () => {
       );
     },
   );
+
+  it.each<[string, boolean]>([
+    ["/marketplace", true],
+    ["/customize", false],
+    ["/mcp", false],
+  ])("marks the Marketplace row as current on %s: %s", (path, current) => {
+    renderSidebar(path);
+
+    expect(
+      screen
+        .getByTestId("sidebar-marketplace-link")
+        .getAttribute("aria-current"),
+    ).toBe(current ? "page" : null);
+  });
 
   it("pins and unpins a sidebar page as the home route without navigating", () => {
     // Arrange: the mocked active backend is `local` with no org.

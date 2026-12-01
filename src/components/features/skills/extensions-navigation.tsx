@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Blocks, ExternalLink, Store } from "lucide-react";
+import { Blocks, ExternalLink } from "lucide-react";
 import { CompactSectionNavigation } from "#/components/shared/compact-section-navigation";
 import { useNavigation } from "#/context/navigation-context";
 import { NavigationLink } from "#/components/shared/navigation-link";
@@ -44,12 +44,6 @@ interface VisibleExtensionNavItem extends ExtensionNavItem {
 }
 
 export const EXTENSIONS_NAV_ITEMS: ExtensionNavItem[] = [
-  {
-    to: "/marketplace",
-    label: "Marketplace",
-    icon: <Store width={16} height={16} aria-hidden="true" />,
-    end: true,
-  },
   {
     to: "/mcp",
     label: "MCP Servers",
