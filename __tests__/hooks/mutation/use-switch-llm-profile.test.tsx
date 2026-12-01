@@ -120,6 +120,34 @@ describe("useSwitchLlmProfile", () => {
     invalidateCacheSpy.mockRestore();
   });
 
+  it("passes runtime context to the per-conversation switch service", async () => {
+    vi.mocked(AgentServerConversationService.switchProfile).mockResolvedValue(
+      undefined as never,
+    );
+    const runtime = {
+      conversationUrl: "https://runtime.example/api/conversations/conv-1",
+      sessionApiKey: "runtime-key",
+    };
+
+    const { result } = renderSwitchHook();
+
+    result.current.mutate({
+      conversationId: "conv-1",
+      profileName: "my-profile",
+      runtime,
+    });
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+
+    expect(AgentServerConversationService.switchProfile).toHaveBeenCalledWith(
+      "conv-1",
+      "my-profile",
+      runtime,
+    );
+  });
+
   it("does not touch the settings cache for the per-conversation switch path", async () => {
     vi.mocked(AgentServerConversationService.switchProfile).mockResolvedValue(
       undefined as never,

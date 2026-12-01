@@ -342,7 +342,11 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
           return;
         }
       }
-      switchAndLog(conversationId, profileName);
+      if (activeConversationRuntime) {
+        switchAndLog(conversationId, profileName, activeConversationRuntime);
+      } else {
+        switchAndLog(conversationId, profileName);
+      }
     },
     [
       backend.id,
@@ -357,6 +361,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
       switchAndLog,
       ownsHomeLlm,
       activeAgentProfile,
+      activeConversationRuntime,
       queryClient,
     ],
   );

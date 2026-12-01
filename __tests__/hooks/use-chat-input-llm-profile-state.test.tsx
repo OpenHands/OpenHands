@@ -501,6 +501,26 @@ describe("useChatInputLlmProfileState", () => {
     expect(result.current.currentProfileName).toBe("Smart");
   });
 
+  it("passes active runtime context when switching conversation-scoped profiles", () => {
+    useActiveConversationMock.mockReturnValue({
+      data: {
+        id: "c1",
+        conversation_url: "https://runtime.example/api/conversations/c1",
+        session_api_key: "runtime-key",
+        llm_model: "openai/gpt-4o-mini",
+      },
+      isFetching: false,
+    });
+    const { result } = renderState();
+
+    result.current.selectProfile("Smart");
+
+    expect(switchAndLog).toHaveBeenCalledWith("c1", "Smart", {
+      conversationUrl: "https://runtime.example/api/conversations/c1",
+      sessionApiKey: "runtime-key",
+    });
+  });
+
   it("live-switches a different profile against the conversation id", () => {
     useActiveConversationMock.mockReturnValue({
       data: { active_profile: "Fast", llm_model: "gpt-4o-mini" },

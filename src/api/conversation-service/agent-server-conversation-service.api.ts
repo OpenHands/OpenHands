@@ -1530,12 +1530,14 @@ class AgentServerConversationService {
    * agent-server side and avoids direct client round-trips through /switch_llm.
    *
    * Without a conversationId (home page), this still activates the profile
-   * globally so the next conversation starts with it. Cloud backends keep using
-   * the app-server switch_profile endpoint, which owns cloud profiles.
+   * globally so the next conversation starts with it. Cloud conversation
+   * switches go through the conversation runtime so scoped profiles added after
+   * launch are visible to the router.
    */
   static async switchProfile(
     conversationId: string | null,
     profileName: string,
+    runtime?: ConversationRuntimeContext | null,
   ): Promise<void> {
     const { backend } = getActiveBackend();
 
@@ -1547,12 +1549,12 @@ class AgentServerConversationService {
         await ProfilesService.activateProfile(profileName);
         return;
       }
-      await callCloudProxy({
-        backend,
-        method: "POST",
-        path: `/api/v1/app-conversations/${conversationId}/switch_profile`,
-        body: { profile_name: profileName },
-      });
+      await this.addModelRouterRoute(conversationId, profileName, runtime);
+      const conversationClient = await getConversationRuntimeClient(
+        conversationId,
+        runtime,
+      );
+      await conversationClient.switchModelRouter(conversationId, profileName);
       return;
     }
 

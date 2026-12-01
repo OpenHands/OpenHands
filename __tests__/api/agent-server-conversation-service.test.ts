@@ -1838,7 +1838,7 @@ describe("AgentServerConversationService", () => {
       expect(mockSwitchLLM).not.toHaveBeenCalled();
     });
 
-    it("routes a cloud conversation switch through the app-server switch_profile endpoint", async () => {
+    it("switches a cloud conversation through its runtime model-router", async () => {
       const cloudBackend: Backend = {
         id: "prod",
         name: "Production",
@@ -1849,20 +1849,34 @@ describe("AgentServerConversationService", () => {
       setRegisteredBackends([cloudBackend]);
       setActiveSelection({ backendId: cloudBackend.id });
       const requests = captureRequests(["post"], { success: true });
+      mockAddModelRouterRoute.mockResolvedValue({
+        enabled: true,
+        routes: [{ name: "haiku" }],
+      });
+      mockSwitchModelRouter.mockResolvedValue({ enabled: true });
 
-      await AgentServerConversationService.switchProfile("conv-1", "haiku");
+      await AgentServerConversationService.switchProfile("conv-1", "haiku", {
+        conversationUrl: "https://runtime.example/api/conversations/conv-1",
+        sessionApiKey: "runtime-key",
+      });
 
-      expect(requests).toHaveLength(1);
-      const [request] = requests;
-      expect(request.method).toBe("POST");
-      expect(request.url).toBe(
-        "https://app.all-hands.dev/api/v1/app-conversations/conv-1/switch_profile",
+      expect(requests).toHaveLength(0);
+      expect(ConversationClient).toHaveBeenLastCalledWith({
+        conversationId: "conv-1",
+        host: "https://runtime.example",
+        apiKey: "runtime-key",
+        workingDir: "/workspace/project/agent-canvas",
+      });
+      expect(mockGetModelRouter).toHaveBeenCalledWith("conv-1");
+      expect(mockAddModelRouterRoute).toHaveBeenCalledWith(
+        "conv-1",
+        "haiku",
+        "haiku",
       );
-      expect(request.body).toEqual({ profile_name: "haiku" });
-      // Cloud resolves the swap server-side: no client-side encrypted profile
-      // fetch and no direct switch_llm call.
+      expect(mockSwitchModelRouter).toHaveBeenCalledWith("conv-1", "haiku");
       expect(mockGetProfile).not.toHaveBeenCalled();
       expect(mockSwitchLLM).not.toHaveBeenCalled();
+      expect(mockSwitchProfile).not.toHaveBeenCalled();
     });
   });
 
