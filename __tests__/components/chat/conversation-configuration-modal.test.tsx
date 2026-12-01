@@ -425,21 +425,14 @@ describe("conversation additions", () => {
     );
 
     await user.click(
-      within(await screen.findByTestId("mcp-marketplace-card-slack")).getByRole(
-        "checkbox",
-      ),
+      within(
+        await screen.findByTestId("mcp-marketplace-card-tavily"),
+      ).getByRole("checkbox"),
     );
     await user.click(screen.getByTestId("conversation-mcp-install-selected"));
-    await screen.findByTestId("mcp-install-modal");
-    const apiOption = screen.queryByTestId("mcp-install-option-api");
-    if (apiOption) await user.click(apiOption);
     await user.type(
-      await screen.findByTestId("mcp-install-field-SLACK_BOT_TOKEN"),
+      await screen.findByTestId("mcp-install-field-TAVILY_API_KEY"),
       "scoped-token",
-    );
-    await user.type(
-      screen.getByTestId("mcp-install-field-SLACK_TEAM_ID"),
-      "T02",
     );
     await user.click(screen.getByTestId("mcp-install-submit"));
 
@@ -447,9 +440,9 @@ describe("conversation additions", () => {
       expect(requests).toEqual([
         {
           mcp_servers: {
-            slack: expect.objectContaining({
+            tavily: expect.objectContaining({
               transport: "stdio",
-              env: { SLACK_BOT_TOKEN: "scoped-token", SLACK_TEAM_ID: "T02" },
+              env: { TAVILY_API_KEY: "scoped-token" },
             }),
           },
         },
