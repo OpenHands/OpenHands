@@ -49463,6 +49463,24 @@
     "uk": "Інстанс",
     "id": "Instans"
   },
+  "MARKETPLACES$SCOPE_ORG": {
+    "en": "Organization",
+    "ja": "組織",
+    "zh-CN": "组织",
+    "zh-TW": "組織",
+    "ko-KR": "조직",
+    "no": "Organisasjon",
+    "ar": "المؤسسة",
+    "de": "Organisation",
+    "fr": "Organisation",
+    "it": "Organizzazione",
+    "pt": "Organização",
+    "es": "Organización",
+    "ca": "Organització",
+    "tr": "Kuruluş",
+    "uk": "Організація",
+    "id": "Organisasi"
+  },
   "MARKETPLACES$SCOPE_PERSONAL": {
     "en": "Personal",
     "ja": "個人",

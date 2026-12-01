@@ -48,6 +48,10 @@ const base = {
   install_source: null,
   requires: [],
   manifest: null,
+  // The bundled catalog does not know what is installed; the page asks the
+  // sources each kind's own page reads.
+  install_state: null,
+  installed_from: null,
 } satisfies Partial<DraftEntry>;
 
 /**
