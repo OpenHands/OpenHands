@@ -285,8 +285,7 @@ export function Sidebar() {
     currentPath.startsWith("/skills") ||
     currentPath === "/plugins" ||
     currentPath === "/apps" ||
-    currentPath === "/mcp" ||
-    currentPath === "/marketplace";
+    currentPath === "/mcp";
 
   const railBodyProps = {
     collapseToggleLabel,
