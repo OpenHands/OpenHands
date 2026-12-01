@@ -87,6 +87,44 @@ describe("useSetupPrerequisites", () => {
     expect(result.current.isBlocked).toBe(true);
   });
 
+  it("does not block a worker whose own form takes the GitHub token secret", async () => {
+    // Arrange
+    const base = createSetupEntry();
+    const entry: SetupEntry = {
+      ...base,
+      requires: {
+        integrations: { github: { message: "Reads pull requests." } },
+      },
+      setup: {
+        ...base.setup,
+        form: {
+          ...base.setup.form,
+          args: {
+            ...base.setup.form.args,
+            githubTokenSecret: {
+              type: "text",
+              label: "GitHub token secret",
+              help: "The saved secret holding the token.",
+              default: "GITHUB_PERSONAL_ACCESS_TOKEN",
+              required: true,
+            },
+          },
+        },
+      },
+    };
+
+    // Act
+    const { result } = renderPrerequisites(entry);
+
+    // Assert
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect({
+      isBlocked: result.current.isBlocked,
+      blocking: result.current.blockingIntegrations.map(({ id }) => id),
+      warned: result.current.warningIntegrations.map(({ id }) => id),
+    }).toEqual({ isBlocked: false, blocking: [], warned: [] });
+  });
+
   it("lets setup continue when an unconnected integration is only advisory", async () => {
     // Arrange
     const entry = withIntegrations({

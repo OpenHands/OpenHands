@@ -9,6 +9,7 @@ import {
   getMcpMarketplaceCatalog,
 } from "#/utils/mcp-marketplace-utils";
 import { flattenMcpConfig } from "#/utils/mcp-installed-servers";
+import { getSelfAuthenticatedIntegrationIds } from "#/utils/automation-catalog";
 import { parseMcpConfig } from "#/utils/mcp-config";
 import type {
   SetupEntry,
@@ -38,7 +39,8 @@ export interface SetupPrerequisitesResult {
  *
  * A requirement is blocking unless it opts out with `required: false`, which is
  * the manifest's way of saying the integration can be connected later, during
- * setup itself.
+ * setup itself. One the entry's own form authenticates (a GitHub worker's
+ * token secret) is not a prerequisite at all.
  */
 export function useSetupPrerequisites(
   entry: SetupEntry,
@@ -56,7 +58,9 @@ export function useSetupPrerequisites(
 
   const missingIntegrations = useMemo<MissingSetupIntegration[]>(() => {
     const catalog = getMcpMarketplaceCatalog(MCP_MARKETPLACE);
+    const selfAuthenticated = getSelfAuthenticatedIntegrationIds(entry);
     return Object.entries(integrations)
+      .filter(([id]) => !selfAuthenticated.includes(id))
       .map(([id, requirement]) => ({
         id,
         requirement,
@@ -68,7 +72,7 @@ export function useSetupPrerequisites(
           (!catalogEntry ||
             !findInstalledEntryMatch(catalogEntry, installedServers)),
       );
-  }, [getNativeIntegration, integrations, installedServers]);
+  }, [entry, getNativeIntegration, integrations, installedServers]);
 
   const blockingIntegrations = missingIntegrations.filter(
     ({ requirement }) => requirement.required !== false,

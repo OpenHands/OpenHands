@@ -35,7 +35,7 @@ describe("isResponderAutomation", () => {
     // Arrange — a GitHub responder that also publishes to Notion, but is
     // willing to run before Notion is connected.
     const automation = {
-      ...automationById("github-pr-reviewer"),
+      ...automationById("github-repo-monitor"),
       requires: {
         integrations: {
           github: { message: "Reads pull requests." },
@@ -47,6 +47,26 @@ describe("isResponderAutomation", () => {
     // Act / Assert — where it runs is decided by what it needs.
     expect(isResponderAutomation(automation)).toBe(true);
   });
+});
+
+describe("isResponderAutomation for GitHub workers", () => {
+  it.each([
+    "github-pr-reviewer",
+    "github-issue-to-pr",
+    "github-issue-triage",
+    "github-delivery-watchdog",
+    "github-stale-ci-pr-closer",
+  ])(
+    "does not treat %s, which reads a GitHub token secret, as a responder",
+    (id) => {
+      // Arrange
+      const automation = automationById(id);
+
+      // Act / Assert — its form authenticates GitHub, so nothing gates it.
+      expect(automation.setup?.form.args.githubTokenSecret).toBeDefined();
+      expect(isResponderAutomation(automation)).toBe(false);
+    },
+  );
 });
 
 describe("resolveResponderDeploymentOption", () => {

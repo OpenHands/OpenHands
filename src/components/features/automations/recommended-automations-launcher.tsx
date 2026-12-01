@@ -34,7 +34,7 @@ import {
   BUILT_IN_INTEGRATION_NAMES,
   getAutomationAvailability,
   getAutomationLaunchPrompt,
-  getRequiredIntegrationIds,
+  getBlockingIntegrationIds,
   getTemplateGitProviderIds,
 } from "#/utils/automation-catalog";
 import { isResponderAutomation } from "#/utils/responder-deployment";
@@ -80,12 +80,7 @@ interface RecommendedAutomationsLauncherProps {
  * install modal the user has to dismiss.
  */
 function getRequiredEntries(automation: RecommendedAutomation) {
-  return getRequiredIntegrationIds(automation)
-    .filter(
-      // Worker templates read this secret directly; they do not use an MCP server.
-      (id) =>
-        !(id === "github" && automation.setup?.form.args.githubTokenSecret),
-    )
+  return getBlockingIntegrationIds(automation)
     .map((id) => getMarketplaceEntryById(id, MCP_MARKETPLACE))
     .filter((entry): entry is MarketplaceEntry => !!entry);
 }

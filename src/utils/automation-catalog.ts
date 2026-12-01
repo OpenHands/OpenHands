@@ -53,6 +53,31 @@ export function getIntegrationIds(automation: RecommendedAutomation): string[] {
 }
 
 /**
+ * Integrations an entry authenticates through its own setup form. A worker
+ * whose form asks for `githubTokenSecret` reads its GitHub token from that
+ * saved secret, so it needs neither a GitHub MCP server nor a connected
+ * account before it can be set up.
+ */
+export function getSelfAuthenticatedIntegrationIds(entry: {
+  setup?: { form: { args: Record<string, unknown> } };
+}): string[] {
+  return entry.setup?.form.args.githubTokenSecret ? ["github"] : [];
+}
+
+/**
+ * The integrations that must be connected before this automation is set up:
+ * the required ones, less those its setup form authenticates itself.
+ */
+export function getBlockingIntegrationIds(
+  automation: RecommendedAutomation,
+): string[] {
+  const selfAuthenticated = getSelfAuthenticatedIntegrationIds(automation);
+  return getRequiredIntegrationIds(automation).filter(
+    (id) => !selfAuthenticated.includes(id),
+  );
+}
+
+/**
  * The integrations that gate this automation. One marked `required: false` can
  * be connected later, during setup, so it is still worth showing on the card
  * but must never stand between the user and a launch.

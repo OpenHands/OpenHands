@@ -1,7 +1,7 @@
 import type { RecommendedAutomation } from "@openhands/extensions/automations";
 import { I18nKey } from "#/i18n/declaration";
 import { getResponderIntegrationIds } from "#/manifests/automation-interface";
-import { getRequiredIntegrationIds } from "#/utils/automation-catalog";
+import { getBlockingIntegrationIds } from "#/utils/automation-catalog";
 import { PRODUCT_URL } from "#/utils/constants";
 
 /** OpenHands Cloud integrations page — where always-on responders are set up. */
@@ -13,13 +13,15 @@ export const OPENHANDS_CLOUD_INTEGRATIONS_URL = `${PRODUCT_URL.PRODUCTION}/setti
  * exclusively responder ones (owned by the interface manifest, GitHub/Slack by
  * default), so multi-tool digests (e.g. slack + linear + notion) are not
  * treated as Slack responders. An integration the automation can start without
- * does not decide where it runs, so only the required ones are classified.
+ * (optional, or authenticated by its own setup form, like a GitHub worker that
+ * reads a token secret) does not decide where it runs, so only the blocking
+ * ones are classified.
  */
 export function isResponderAutomation(
   automation: RecommendedAutomation,
 ): boolean {
   const responderIds = getResponderIntegrationIds();
-  const ids = getRequiredIntegrationIds(automation);
+  const ids = getBlockingIntegrationIds(automation);
   return ids.length > 0 && ids.every((id) => responderIds.includes(id));
 }
 
