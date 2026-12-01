@@ -184,6 +184,24 @@ describe("ChatInputLlmProfilePicker", () => {
     ).toHaveTextContent("OpenHands DeepSeek V4 Flash (free)");
   });
 
+  it("calls the add-to-conversation action from the profile menu", () => {
+    const onAddProfileToConversation = vi.fn();
+    renderWithProviders(
+      <ChatInputLlmProfilePicker
+        onAddProfileToConversation={onAddProfileToConversation}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("chat-input-llm-profile"));
+    fireEvent.click(
+      screen.getByTestId("chat-input-add-llm-profile-to-conversation"),
+    );
+
+    expect(onAddProfileToConversation).toHaveBeenCalledTimes(1);
+    expect(
+      screen.queryByTestId("chat-input-llm-profile-popover"),
+    ).not.toBeInTheDocument();
+  });
+
   it("links to the LLM profiles settings page", () => {
     const { container } = renderWithProviders(<ChatInputLlmProfilePicker />);
     fireEvent.click(screen.getByTestId("chat-input-llm-profile"));
