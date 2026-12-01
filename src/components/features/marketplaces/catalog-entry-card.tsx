@@ -18,34 +18,29 @@ interface CatalogEntryCardProps {
   entry: MarketplaceCardEntry;
   actionLabel: string;
   isBusy?: boolean;
-  /** Why the action is not available here; the button is disabled. */
+  /** Why it cannot be installed here; the details panel says so too. */
   blockedReason?: string;
   onAction: () => void;
 }
 
 /**
- * One card for every kind, shaped like the MCP library and Skills cards: icon
- * badge, title and kind, the description, a pill row, then the kind's own
- * action (install, set up, or open the page that manages it).
+ * The pills a card and the details panel show: install state, whether it runs
+ * code, what it requires, then its tags. `prefix` keeps their test ids apart.
  */
-export function CatalogEntryCard({
-  entry,
-  actionLabel,
-  isBusy = false,
-  blockedReason,
-  onAction,
-}: CatalogEntryCardProps) {
+export function useCatalogEntryPills(
+  entry: MarketplaceCardEntry,
+  prefix: string,
+): SkillCardPill[] {
   const { t } = useTranslation("openhands");
   const testId = `${entry.kind}-${entry.name}`;
-
-  const pills = React.useMemo<SkillCardPill[]>(() => {
+  return React.useMemo<SkillCardPill[]>(() => {
     const result: SkillCardPill[] = [];
     if (entry.installed) {
       result.push({
         id: "installed",
         node: (
           <span
-            data-testid={`catalog-entry-installed-${testId}`}
+            data-testid={`${prefix}-installed-${testId}`}
             className={cn(SKILL_CARD_PILL_CLASS, "gap-1 text-success")}
           >
             <CheckCircle2 className="h-3 w-3" aria-hidden />
@@ -59,7 +54,7 @@ export function CatalogEntryCard({
         id: "runs-code",
         node: (
           <span
-            data-testid={`catalog-entry-runs-code-${testId}`}
+            data-testid={`${prefix}-runs-code-${testId}`}
             className={cn(SKILL_CARD_PILL_CLASS, "gap-1 text-warning")}
             title={t(I18nKey.MARKETPLACES$RUNS_CODE_HELP)}
           >
@@ -88,7 +83,25 @@ export function CatalogEntryCard({
       });
     }
     return result;
-  }, [entry, t, testId]);
+  }, [entry, prefix, t, testId]);
+}
+
+/**
+ * One card for every kind, shaped like the MCP library and Skills cards: icon
+ * badge, title and kind, the description and a pill row. Its button opens the
+ * same details panel for every kind, where the entry is installed.
+ */
+export function CatalogEntryCard({
+  entry,
+  actionLabel,
+  isBusy = false,
+  blockedReason,
+  onAction,
+}: CatalogEntryCardProps) {
+  const { t } = useTranslation("openhands");
+  const testId = `${entry.kind}-${entry.name}`;
+
+  const pills = useCatalogEntryPills(entry, "catalog-entry");
 
   return (
     <div
@@ -114,7 +127,7 @@ export function CatalogEntryCard({
               type="button"
               variant={entry.installed === false ? "primary" : "secondary"}
               testId={`catalog-entry-action-${testId}`}
-              isDisabled={isBusy || blockedReason !== undefined}
+              isDisabled={isBusy}
               onClick={onAction}
             >
               {actionLabel}

@@ -14,7 +14,7 @@ import {
 } from "#/utils/custom-toast-handlers";
 import type {
   AddMarketplaceRequest,
-  ServerInstalledKind,
+  MarketplaceInstallKind,
   UpdateMarketplaceRequest,
 } from "#/types/marketplaces";
 
@@ -59,19 +59,27 @@ export function useRefreshMarketplace() {
 
 interface InstallEntryVariables {
   marketplace: string;
-  kind: ServerInstalledKind;
+  kind: Exclude<MarketplaceInstallKind, "mcp">;
   name: string;
+  force?: boolean;
 }
 
-/** Install a skill, plugin or App; the agent-server refuses untrusted code. */
+/**
+ * Install a skill, plugin or App; the agent-server refuses untrusted code.
+ * MCP servers go through `useAddMcpServer` with a marketplace target, since
+ * their form collects credentials first.
+ */
 export function useInstallMarketplaceEntry() {
   const queryClient = useQueryClient();
   const { t } = useTranslation("openhands");
   return useMutation({
     meta: { disableToast: true },
-    mutationFn: ({ marketplace, kind, name }: InstallEntryVariables) =>
-      MarketplacesService.installEntry(marketplace, kind, name),
+    mutationFn: ({ marketplace, ...request }: InstallEntryVariables) =>
+      MarketplacesService.installEntry(marketplace, request),
     onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: MARKETPLACES_QUERY_KEYS.all,
+      });
       void queryClient.invalidateQueries({ queryKey: ["skills"] });
       void queryClient.invalidateQueries({
         queryKey: SKILL_CATALOG_QUERY_KEYS.all,

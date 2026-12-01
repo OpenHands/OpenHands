@@ -1,11 +1,12 @@
+import type { MCPServer } from "@openhands/typescript-client";
+
 /**
  * The Customize marketplace catalog.
  *
  * A marketplace is a repository laid out like `OpenHands/extensions`. Its
  * catalog lists every kind of Customize resource it ships, so one page can
  * browse all of them. The entry shape is the agent-server's
- * `GET /api/marketplaces/catalog` entry, so the default catalog built from the
- * bundled package and a server-side catalog render the same way.
+ * `GET /api/marketplaces/catalog` entry.
  */
 
 export type CatalogKind = "mcp" | "skill" | "plugin" | "app" | "automation";
@@ -48,7 +49,18 @@ export interface CatalogEntry {
    * type guard such as `isIntegrationCatalogEntry`.
    */
   manifest: unknown;
+  /**
+   * Whether it is installed on this server. `other_source`: something of the
+   * same kind and name was installed from another repository. Null for
+   * automation templates, which the automation service sets up.
+   */
+  install_state: MarketplaceInstallState | null;
+  /** Source of the installed copy when `install_state` is `other_source`. */
+  installed_from: string | null;
 }
+
+export type MarketplaceInstallState =
+  "installed" | "other_source" | "not_installed";
 
 /** An entry as the page shows it: `installed` is null for kinds with no install. */
 export interface MarketplaceCardEntry extends CatalogEntry {
@@ -105,5 +117,16 @@ export interface UpdateMarketplaceRequest {
   trusted?: boolean;
 }
 
-/** Kinds the agent-server installs itself; MCP servers and templates do not. */
-export type ServerInstalledKind = "skill" | "plugin" | "app";
+/** Kinds the marketplace installs; templates are set up by the automation service. */
+export type MarketplaceInstallKind = "skill" | "plugin" | "app" | "mcp";
+
+export interface InstallMarketplaceEntryRequest {
+  kind: MarketplaceInstallKind;
+  name: string;
+  /** Replace what is installed under the same name. */
+  force?: boolean;
+  /** MCP only: the key to store the server under. */
+  settings_key?: string;
+  /** MCP only: the server configured from the entry, credentials included. */
+  mcp_server?: MCPServer;
+}

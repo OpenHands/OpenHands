@@ -3,8 +3,8 @@ import { getAgentServerClientOptions } from "#/api/agent-server-client-options";
 import type {
   AddMarketplaceRequest,
   CombinedMarketplaceCatalog,
+  InstallMarketplaceEntryRequest,
   MarketplaceSource,
-  ServerInstalledKind,
   UpdateMarketplaceRequest,
 } from "#/types/marketplaces";
 
@@ -67,14 +67,14 @@ class MarketplacesService {
     );
   }
 
+  /** Install any entry but a template, behind the server's trust check. */
   static async installEntry(
     marketplace: string,
-    kind: ServerInstalledKind,
-    name: string,
+    request: InstallMarketplaceEntryRequest,
   ): Promise<void> {
     await getClient().post<unknown>(
       `${path(marketplace)}/install`,
-      { kind, name },
+      request,
       CLONE_TIMEOUT,
     );
   }

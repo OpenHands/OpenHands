@@ -5,10 +5,12 @@ import { AddMarketplaceModal } from "#/components/features/marketplaces/add-mark
 import { CatalogEntryCard } from "#/components/features/marketplaces/catalog-entry-card";
 import { CatalogErrors } from "#/components/features/marketplaces/catalog-errors";
 import { MarketplaceCatalogToolbar } from "#/components/features/marketplaces/marketplace-catalog-toolbar";
+import { MarketplaceEntryPanel } from "#/components/features/marketplaces/marketplace-entry-panel";
 import { MarketplaceFacetRail } from "#/components/features/marketplaces/marketplace-facet-rail";
 import {
   buildFacetGroups,
   countActiveFacets,
+  countByKind,
   EMPTY_MARKETPLACE_FILTER,
   filterEntries,
   toggleFacet,
@@ -32,25 +34,21 @@ import {
   useMarketplaces,
 } from "#/hooks/query/use-marketplaces";
 import { useNativeGitIntegrations } from "#/hooks/query/use-native-git-integrations";
+import { useSettings } from "#/hooks/query/use-settings";
 import { useCanManageCanvasApps } from "#/hooks/use-can-manage-canvas-apps";
 import { useCloudMcpSettingsUrl } from "#/hooks/use-cloud-mcp-settings-url";
-import { usePluginsMarketplace } from "#/hooks/query/use-plugins-marketplace";
-import { useInstallPlugin } from "#/hooks/mutation/use-install-plugin";
-import { useInstallCanvasExtension } from "#/hooks/mutation/use-manage-canvas-extensions";
 import {
   useInstallMarketplaceEntry,
   useRefreshMarketplace,
   useRemoveMarketplace,
   useUpdateMarketplace,
 } from "#/hooks/mutation/use-manage-marketplaces";
-import { useMarketplaceInstallState } from "#/hooks/use-marketplace-install-state";
 import { I18nKey } from "#/i18n/declaration";
-import {
-  buildDefaultMarketplaceCatalog,
-  countByKind,
-  DEFAULT_MARKETPLACE_NAME,
-} from "#/utils/default-marketplace-catalog";
+import { automationSetupPath } from "#/manifests/automation-interface";
+import { SETUP_REGISTRY } from "#/manifests/manifest-sources";
 import { getAutomationAvailability } from "#/utils/automation-catalog";
+import { parseMcpConfig } from "#/utils/mcp-config";
+import { flattenMcpConfig } from "#/utils/mcp-installed-servers";
 import {
   getMcpMarketplaceCatalog,
   isIntegrationCatalogEntry,
@@ -88,16 +86,29 @@ function installableEntries(entries: CatalogEntry[]): CatalogEntry[] {
   );
 }
 
+function toCardEntry(entry: CatalogEntry): MarketplaceCardEntry {
+  return {
+    ...entry,
+    installed:
+      entry.install_state === null ? null : entry.install_state === "installed",
+  };
+}
+
+interface McpTarget {
+  entry: IntegrationCatalogEntry;
+  marketplace: string;
+  name: string;
+}
+
 /**
- * Customize's one place to browse everything the marketplaces ship: the
- * OpenHands extensions catalog and the repositories the user added.
+ * The one place to browse and install what marketplaces ship: the OpenHands
+ * extensions catalog and the repositories the user added.
  *
- * Entries of the default marketplace keep each kind's own flow (the MCP
- * install form here, one-click plugin and App installs, the Skills and
- * Templates pages). Skills, plugins and Apps from an added marketplace are
- * installed by the agent-server, which refuses code from an untrusted one.
- * Without `/api/marketplaces` (a Cloud backend or an older agent-server) the
- * page shows the catalog bundled with Canvas.
+ * Every entry, whatever its kind or marketplace, has the same card and opens
+ * the same details panel. Its action goes through the agent-server's
+ * marketplace install, which refuses code from an untrusted marketplace; an
+ * MCP server first collects its credentials, and a template opens its setup
+ * in the automation service.
  */
 export default function MarketplaceScreen() {
   const { t } = useTranslation("openhands");
@@ -107,18 +118,15 @@ export default function MarketplaceScreen() {
   const canManageApps = useCanManageCanvasApps();
   const { url: orgMcpSettingsUrl } = useCloudMcpSettingsUrl();
   const { deploymentMode, builtInIntegrations } = useNativeGitIntegrations();
-  const { isInstalled, mcpServers, isReady } = useMarketplaceInstallState();
-  const { data: pluginCatalog } = usePluginsMarketplace();
-  const installPlugin = useInstallPlugin();
-  const installApp = useInstallCanvasExtension();
+  const { data: settings } = useSettings();
   const installEntry = useInstallMarketplaceEntry();
   const updateMarketplace = useUpdateMarketplace();
   const refreshMarketplace = useRefreshMarketplace();
   const removeMarketplace = useRemoveMarketplace();
 
   const marketplacesQuery = useMarketplaces();
-  const serverCatalog = marketplacesQuery.data !== undefined;
-  const catalogQuery = useMarketplaceCatalog(serverCatalog);
+  const available = marketplacesQuery.data !== undefined;
+  const catalogQuery = useMarketplaceCatalog(available);
   const marketplaces = React.useMemo(
     () => marketplacesQuery.data ?? [],
     [marketplacesQuery.data],
@@ -129,9 +137,8 @@ export default function MarketplaceScreen() {
   const [filter, setFilter] = React.useState<MarketplaceFilterState>(
     EMPTY_MARKETPLACE_FILTER,
   );
-  const [mcpEntry, setMcpEntry] =
-    React.useState<IntegrationCatalogEntry | null>(null);
-  const [busyIds, setBusyIds] = React.useState<ReadonlySet<string>>(new Set());
+  const [panelId, setPanelId] = React.useState<string | null>(null);
+  const [mcpTarget, setMcpTarget] = React.useState<McpTarget | null>(null);
   const [showAddModal, setShowAddModal] = React.useState(false);
   const [confirmRemove, setConfirmRemove] = React.useState(false);
   const [confirmTrust, setConfirmTrust] = React.useState(false);
@@ -146,9 +153,10 @@ export default function MarketplaceScreen() {
       new Set(marketplaces.filter((m) => m.token_secret).map((m) => m.name)),
     [marketplaces],
   );
-  const isDefault = (entry: CatalogEntry) =>
-    entry.marketplace === DEFAULT_MARKETPLACE_NAME ||
-    marketplaces.some((m) => m.is_default && m.name === entry.marketplace);
+  const defaults = React.useMemo(
+    () => new Set(marketplaces.filter((m) => m.is_default).map((m) => m.name)),
+    [marketplaces],
+  );
 
   // Plugins and Apps are installed on the agent-server, which a Cloud backend
   // offers for Apps only when its instance serves them.
@@ -168,30 +176,20 @@ export default function MarketplaceScreen() {
     [deploymentMode, builtInIntegrations],
   );
 
-  const catalog = React.useMemo(() => {
-    let source: CatalogEntry[] = [];
-    if (!serverCatalog) source = buildDefaultMarketplaceCatalog();
-    else if (catalogQuery.data)
-      source = installableEntries(catalogQuery.data.entries);
-    return source.filter(
-      (entry) =>
-        !hiddenKinds.has(entry.kind) &&
-        !(entry.kind === "automation" && hiddenTemplates.has(entry.name)) &&
-        (selected === null || entry.marketplace === selected.name),
-    );
-  }, [
-    serverCatalog,
-    catalogQuery.data,
-    hiddenKinds,
-    hiddenTemplates,
-    selected,
-  ]);
+  const entries = React.useMemo<MarketplaceCardEntry[]>(
+    () =>
+      installableEntries(catalogQuery.data?.entries ?? [])
+        .filter(
+          (entry) =>
+            !hiddenKinds.has(entry.kind) &&
+            !(entry.kind === "automation" && hiddenTemplates.has(entry.name)) &&
+            (selected === null || entry.marketplace === selected.name),
+        )
+        .map(toCardEntry),
+    [catalogQuery.data, hiddenKinds, hiddenTemplates, selected],
+  );
   const errors = (catalogQuery.data?.errors ?? []).filter(
     (error) => selected === null || error.marketplace === selected.name,
-  );
-  const entries = React.useMemo<MarketplaceCardEntry[]>(
-    () => catalog.map((entry) => ({ ...entry, installed: isInstalled(entry) })),
-    [catalog, isInstalled],
   );
   const counts = React.useMemo(() => countByKind(entries), [entries]);
   const groups = React.useMemo(
@@ -203,23 +201,26 @@ export default function MarketplaceScreen() {
     [entries, tab, filter],
   );
   const activeFacets = countActiveFacets(filter);
+  const panelEntry = entries.find((entry) => entry.id === panelId) ?? null;
+  const isInstalling = (entry: MarketplaceCardEntry) =>
+    installEntry.isPending &&
+    installEntry.variables?.marketplace === entry.marketplace &&
+    installEntry.variables.name === entry.name &&
+    installEntry.variables.kind === entry.kind;
 
-  const track = (id: string) => {
-    setBusyIds((ids) => new Set(ids).add(id));
-    return {
-      onSettled: () =>
-        setBusyIds((ids) => {
-          const next = new Set(ids);
-          next.delete(id);
-          return next;
-        }),
-    };
-  };
+  // Installed, or managed outside this page: an organization's MCP servers
+  // live in its settings, and only App managers install Apps on Cloud.
+  const managedElsewhere = (entry: MarketplaceCardEntry) =>
+    entry.installed === true ||
+    (entry.kind === "mcp" && !!orgMcpSettingsUrl) ||
+    (entry.kind === "app" && !canManageApps);
 
   const blockedReason = (entry: MarketplaceCardEntry): string | undefined => {
-    if (isDefault(entry) || entry.installed === true) return undefined;
+    if (managedElsewhere(entry)) return undefined;
     if (entry.kind === "automation") {
-      return t(I18nKey.MARKETPLACES$TEMPLATE_FROM_ADDED_REPO);
+      return defaults.has(entry.marketplace)
+        ? undefined
+        : t(I18nKey.MARKETPLACES$TEMPLATE_FROM_ADDED_REPO);
     }
     // The agent-server refuses these for now (install records keep the URL).
     if (entry.kind !== "mcp" && withToken.has(entry.marketplace)) {
@@ -231,80 +232,56 @@ export default function MarketplaceScreen() {
     return undefined;
   };
 
-  const actionLabelKey = (entry: MarketplaceCardEntry): I18nKey => {
-    if (entry.kind === "automation") return I18nKey.MARKETPLACES$ACTION_SET_UP;
-    if (entry.installed === false) return I18nKey.MARKETPLACES$ACTION_INSTALL;
-    return I18nKey.MARKETPLACES$ACTION_MANAGE;
-  };
-
-  const handleDefaultAction = (entry: MarketplaceCardEntry) => {
-    if (entry.kind === "skill") {
-      const query = new URLSearchParams({
-        [SKILL_FILTER_QUERY_PARAM]: entry.name,
-      });
-      navigate(`${KIND_PAGES.skill}?${query}`);
-      return;
-    }
+  const actionLabel = (entry: MarketplaceCardEntry): string => {
     if (entry.kind === "automation") {
-      navigate(
-        `${KIND_PAGES.automation}?${new URLSearchParams({ q: entry.title })}`,
-      );
-      return;
+      return t(I18nKey.MARKETPLACES$ACTION_SET_UP);
     }
-    if (entry.kind === "plugin") {
-      // The agent-server's catalog has the coordinates it can install from.
-      const served = pluginCatalog?.find(
-        (plugin) => plugin.name === entry.name,
-      );
-      const source = served ?? entry.install_source;
-      if (source) {
-        installPlugin.mutate(
-          {
-            source: source.source,
-            ref: source.ref,
-            repo_path: source.repo_path,
-          },
-          track(entry.id),
-        );
-      }
-      return;
+    if (managedElsewhere(entry)) return t(I18nKey.MARKETPLACES$ACTION_MANAGE);
+    if (entry.install_state === "other_source") {
+      return t(I18nKey.MARKETPLACES$ACTION_REPLACE);
     }
-    if (entry.kind === "app" && entry.install_source) {
-      installApp.mutate(entry.install_source, track(entry.id));
-    }
+    return t(I18nKey.MARKETPLACES$ACTION_INSTALL);
   };
 
-  const handleAction = (entry: MarketplaceCardEntry) => {
-    // Installed, or managed elsewhere: an organization's MCP servers live in
-    // its settings, and only App managers install Apps on Cloud.
-    if (
-      entry.installed === true ||
-      (entry.kind === "mcp" && orgMcpSettingsUrl) ||
-      (entry.kind === "app" && !canManageApps)
-    ) {
-      navigate(KIND_PAGES[entry.kind]);
+  const runAction = (entry: MarketplaceCardEntry) => {
+    if (entry.kind === "automation") {
+      // Templates are set up in the automation service, from their own form
+      // when they ship one, otherwise from the Templates page.
+      navigate(
+        SETUP_REGISTRY.findById(entry.name)
+          ? automationSetupPath(entry.name)
+          : `${KIND_PAGES.automation}?${new URLSearchParams({ q: entry.title })}`,
+      );
+      return;
+    }
+    if (managedElsewhere(entry)) {
+      navigate(
+        entry.kind === "skill"
+          ? `${KIND_PAGES.skill}?${new URLSearchParams({ [SKILL_FILTER_QUERY_PARAM]: entry.name })}`
+          : KIND_PAGES[entry.kind],
+      );
       return;
     }
     if (entry.kind === "mcp") {
       if (isIntegrationCatalogEntry(entry.manifest)) {
-        setMcpEntry(entry.manifest);
+        setPanelId(null);
+        setMcpTarget({
+          entry: entry.manifest,
+          marketplace: entry.marketplace,
+          name: entry.name,
+        });
       }
       return;
     }
-    if (isDefault(entry)) {
-      handleDefaultAction(entry);
-      return;
-    }
-    if (
-      entry.kind === "skill" ||
-      entry.kind === "plugin" ||
-      entry.kind === "app"
-    ) {
-      installEntry.mutate(
-        { marketplace: entry.marketplace, kind: entry.kind, name: entry.name },
-        track(entry.id),
-      );
-    }
+    installEntry.mutate(
+      {
+        marketplace: entry.marketplace,
+        kind: entry.kind,
+        name: entry.name,
+        force: entry.install_state === "other_source",
+      },
+      { onSuccess: () => setPanelId(null) },
+    );
   };
 
   const selectMarketplace = (name: string) => {
@@ -312,6 +289,15 @@ export default function MarketplaceScreen() {
     setTab("all");
     setFilter(EMPTY_MARKETPLACE_FILTER);
   };
+
+  const mcpServers = React.useMemo(
+    () =>
+      flattenMcpConfig(
+        settings?.mcp_config ??
+          parseMcpConfig(settings?.agent_settings?.mcp_config),
+      ),
+    [settings],
+  );
 
   return (
     <div data-testid="marketplace-screen" className="flex h-full">
@@ -326,7 +312,7 @@ export default function MarketplaceScreen() {
                 {t(I18nKey.MARKETPLACES$PAGE_DESCRIPTION)}
               </p>
             </div>
-            {serverCatalog ? (
+            {available ? (
               <BrandButton
                 type="button"
                 variant="secondary"
@@ -339,159 +325,180 @@ export default function MarketplaceScreen() {
             ) : null}
           </div>
 
-          {backend.kind === "local" &&
-          isSdkHttpStatusError(marketplacesQuery.error, 404) ? (
-            <p
-              data-testid="marketplace-needs-newer-server"
-              className="text-xs text-tertiary-light"
+          {marketplacesQuery.isError ? (
+            <div
+              data-testid="marketplace-unavailable"
+              className={extensionModuleEmptyStateClassName}
             >
-              {t(I18nKey.MARKETPLACES$ADD_NEEDS_NEWER_SERVER)}
-            </p>
+              <p className="text-sm text-tertiary-light">
+                {t(
+                  backend.kind === "local" &&
+                    isSdkHttpStatusError(marketplacesQuery.error, 404)
+                    ? I18nKey.MARKETPLACES$NEEDS_NEWER_SERVER
+                    : I18nKey.MARKETPLACES$UNAVAILABLE,
+                )}
+              </p>
+            </div>
           ) : null}
 
-          {serverCatalog ? (
-            <MarketplacePickerBar
-              marketplaces={marketplaces}
-              selected={selected}
-              isBusy={
-                updateMarketplace.isPending ||
-                refreshMarketplace.isPending ||
-                removeMarketplace.isPending
-              }
-              onSelect={selectMarketplace}
-              onToggleTrusted={() => {
-                if (!selected) return;
-                if (selected.trusted) {
-                  updateMarketplace.mutate({
-                    name: selected.name,
-                    request: { trusted: false },
-                  });
-                } else {
-                  setConfirmTrust(true);
+          {available ? (
+            <>
+              <MarketplacePickerBar
+                marketplaces={marketplaces}
+                selected={selected}
+                isBusy={
+                  updateMarketplace.isPending ||
+                  refreshMarketplace.isPending ||
+                  removeMarketplace.isPending
                 }
-              }}
-              onRefresh={() =>
-                selected && refreshMarketplace.mutate(selected.name)
-              }
-              onRemove={() => setConfirmRemove(true)}
-            />
-          ) : null}
+                onSelect={selectMarketplace}
+                onToggleTrusted={() => {
+                  if (!selected) return;
+                  if (selected.trusted) {
+                    updateMarketplace.mutate({
+                      name: selected.name,
+                      request: { trusted: false },
+                    });
+                  } else {
+                    setConfirmTrust(true);
+                  }
+                }}
+                onRefresh={() =>
+                  selected && refreshMarketplace.mutate(selected.name)
+                }
+                onRemove={() => setConfirmRemove(true)}
+              />
 
-          <CatalogErrors errors={errors} />
+              <CatalogErrors errors={errors} />
 
-          <MarketplaceKindTabs active={tab} counts={counts} onChange={setTab} />
+              <MarketplaceKindTabs
+                active={tab}
+                counts={counts}
+                onChange={setTab}
+              />
 
-          <MarketplaceCatalogToolbar
-            search={filter.query}
-            onSearchChange={(query) =>
-              setFilter((current) => ({ ...current, query }))
-            }
-          />
+              <MarketplaceCatalogToolbar
+                search={filter.query}
+                onSearchChange={(query) =>
+                  setFilter((current) => ({ ...current, query }))
+                }
+              />
 
-          <div className="flex min-w-0 gap-6">
-            <MarketplaceFacetRail
-              groups={groups}
-              onToggle={(groupId, value) =>
-                setFilter((current) => toggleFacet(current, groupId, value))
-              }
-              className="hidden w-60 shrink-0 self-start md:flex"
-            />
-
-            <section className="flex min-w-0 flex-1 flex-col gap-3">
-              <div className="flex items-center justify-between gap-3 text-xs text-tertiary-light">
-                <span data-testid="marketplace-result-summary">
-                  {t(I18nKey.MARKETPLACES$RESULT_COUNT, {
-                    count: visible.length,
-                  })}
-                </span>
-                {activeFacets > 0 ? (
-                  <button
-                    type="button"
-                    data-testid="marketplace-clear-filters"
-                    onClick={() =>
-                      setFilter((current) => ({
-                        ...EMPTY_MARKETPLACE_FILTER,
-                        query: current.query,
-                      }))
-                    }
-                    className="cursor-pointer underline hover:text-contrast"
-                  >
-                    {t(I18nKey.SETTINGS$SKILLS_CLEAR_FILTERS)}
-                  </button>
-                ) : null}
-              </div>
-
-              {serverCatalog && catalogQuery.isError ? (
-                <div
-                  data-testid="marketplace-catalog-load-error"
-                  className={extensionModuleEmptyStateClassName}
-                >
-                  <p className="text-sm text-tertiary-light">
-                    {catalogQuery.error instanceof Error
-                      ? catalogQuery.error.message
-                      : t(I18nKey.ERROR$GENERIC)}
-                  </p>
-                  <BrandButton
-                    type="button"
-                    variant="secondary"
-                    className="mt-3"
-                    onClick={() => catalogQuery.refetch()}
-                  >
-                    {t(I18nKey.BUTTON$REFRESH)}
-                  </BrandButton>
-                </div>
-              ) : null}
-
-              {serverCatalog && catalogQuery.isLoading ? (
-                <div
-                  data-testid="marketplace-loading"
-                  className="h-24 animate-pulse rounded-2xl bg-tertiary"
+              <div className="flex min-w-0 gap-6">
+                <MarketplaceFacetRail
+                  groups={groups}
+                  onToggle={(groupId, value) =>
+                    setFilter((current) => toggleFacet(current, groupId, value))
+                  }
+                  className="hidden w-60 shrink-0 self-start md:flex"
                 />
-              ) : null}
 
-              {!(
-                serverCatalog &&
-                (catalogQuery.isLoading || catalogQuery.isError)
-              ) && visible.length === 0 ? (
-                <div
-                  data-testid="marketplace-no-match"
-                  className={extensionModuleEmptyStateClassName}
-                >
-                  <p className="text-sm text-tertiary-light">
-                    {t(I18nKey.MARKETPLACES$NO_MATCH)}
-                  </p>
-                </div>
-              ) : null}
-
-              {visible.length > 0 ? (
-                <div className={extensionModuleCardGridContainerClassName}>
-                  <div className={extensionModuleCardGridClassName}>
-                    {visible.map((entry) => (
-                      <CatalogEntryCard
-                        key={entry.id}
-                        entry={entry}
-                        actionLabel={t(actionLabelKey(entry))}
-                        isBusy={
-                          busyIds.has(entry.id) ||
-                          (entry.installed !== null && !isReady)
+                <section className="flex min-w-0 flex-1 flex-col gap-3">
+                  <div className="flex items-center justify-between gap-3 text-xs text-tertiary-light">
+                    <span data-testid="marketplace-result-summary">
+                      {t(I18nKey.MARKETPLACES$RESULT_COUNT, {
+                        count: visible.length,
+                      })}
+                    </span>
+                    {activeFacets > 0 ? (
+                      <button
+                        type="button"
+                        data-testid="marketplace-clear-filters"
+                        onClick={() =>
+                          setFilter((current) => ({
+                            ...EMPTY_MARKETPLACE_FILTER,
+                            query: current.query,
+                          }))
                         }
-                        blockedReason={blockedReason(entry)}
-                        onAction={() => handleAction(entry)}
-                      />
-                    ))}
+                        className="cursor-pointer underline hover:text-contrast"
+                      >
+                        {t(I18nKey.SETTINGS$SKILLS_CLEAR_FILTERS)}
+                      </button>
+                    ) : null}
                   </div>
-                </div>
-              ) : null}
-            </section>
-          </div>
+
+                  {catalogQuery.isError ? (
+                    <div
+                      data-testid="marketplace-catalog-load-error"
+                      className={extensionModuleEmptyStateClassName}
+                    >
+                      <p className="text-sm text-tertiary-light">
+                        {catalogQuery.error instanceof Error
+                          ? catalogQuery.error.message
+                          : t(I18nKey.ERROR$GENERIC)}
+                      </p>
+                      <BrandButton
+                        type="button"
+                        variant="secondary"
+                        className="mt-3"
+                        onClick={() => catalogQuery.refetch()}
+                      >
+                        {t(I18nKey.BUTTON$REFRESH)}
+                      </BrandButton>
+                    </div>
+                  ) : null}
+
+                  {catalogQuery.isLoading ? (
+                    <div
+                      data-testid="marketplace-loading"
+                      className="h-24 animate-pulse rounded-2xl bg-tertiary"
+                    />
+                  ) : null}
+
+                  {catalogQuery.isSuccess && visible.length === 0 ? (
+                    <div
+                      data-testid="marketplace-no-match"
+                      className={extensionModuleEmptyStateClassName}
+                    >
+                      <p className="text-sm text-tertiary-light">
+                        {t(I18nKey.MARKETPLACES$NO_MATCH)}
+                      </p>
+                    </div>
+                  ) : null}
+
+                  {visible.length > 0 ? (
+                    <div className={extensionModuleCardGridContainerClassName}>
+                      <div className={extensionModuleCardGridClassName}>
+                        {visible.map((entry) => (
+                          <CatalogEntryCard
+                            key={entry.id}
+                            entry={entry}
+                            actionLabel={actionLabel(entry)}
+                            isBusy={isInstalling(entry)}
+                            blockedReason={blockedReason(entry)}
+                            onAction={() => setPanelId(entry.id)}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                </section>
+              </div>
+            </>
+          ) : null}
         </div>
       </main>
 
-      {mcpEntry && (
+      {panelEntry && (
+        <MarketplaceEntryPanel
+          entry={panelEntry}
+          actionLabel={actionLabel(panelEntry)}
+          blockedReason={blockedReason(panelEntry)}
+          isBusy={isInstalling(panelEntry)}
+          onAction={() => runAction(panelEntry)}
+          onClose={() => setPanelId(null)}
+        />
+      )}
+
+      {mcpTarget && (
         <InstallServerModal
-          entry={mcpEntry}
+          entry={mcpTarget.entry}
           existingServers={mcpServers}
-          onClose={() => setMcpEntry(null)}
+          marketplaceTarget={{
+            marketplace: mcpTarget.marketplace,
+            name: mcpTarget.name,
+          }}
+          onClose={() => setMcpTarget(null)}
         />
       )}
 
