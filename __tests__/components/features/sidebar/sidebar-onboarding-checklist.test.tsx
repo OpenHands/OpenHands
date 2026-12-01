@@ -7,17 +7,22 @@ import {
   type MockInstance,
   vi,
 } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import {
   __resetActiveStoreForTests,
+  getActiveBackend,
   setActiveSelection,
   setRegisteredBackends,
 } from "#/api/backend-registry/active-store";
+import SettingsService from "#/api/settings-service/settings-service.api";
 import SuperAdminSetupGuide from "#/components/features/setup-guide/super-admin-setup-guide";
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
+import { SETTINGS_QUERY_KEYS } from "#/hooks/query/query-keys";
+import { DEFAULT_SETTINGS } from "#/services/settings";
+import type { Settings } from "#/types/settings";
 import { server } from "#/mocks/node";
 import { ONBOARDING_COMPLETED_STORAGE_KEY } from "#/components/features/onboarding/use-onboarding-completion";
 import { GettingStartedChecklistSwitch } from "#/components/features/settings/app-settings/getting-started-checklist-switch";
@@ -29,7 +34,6 @@ import {
   SIDEBAR_ONBOARDING_CHECKLIST_SLACK_JOINED_STORAGE_KEY,
 } from "#/components/features/sidebar/sidebar-onboarding-checklist.constants";
 import {
-  readSidebarOnboardingChecklistDismissed,
   readSidebarOnboardingChecklistMinimized,
   readSidebarOnboardingChecklistSlackJoined,
 } from "#/components/features/sidebar/sidebar-onboarding-checklist-storage";
@@ -43,10 +47,16 @@ import * as telemetry from "#/services/telemetry";
 const mockUsePaginatedConversations = vi.fn();
 const mockUseAutomationHealth = vi.fn();
 const mockUseAutomations = vi.fn();
-const mockUseSettings = vi.fn();
 const mockUseLlmConfigured = vi.fn();
 const mockUseLlmProfiles = vi.fn();
 const mockUseSearchSecrets = vi.fn();
+
+let mockServerSettings: Settings = {
+  ...DEFAULT_SETTINGS,
+  agent_settings: {
+    mcp_config: { mcpServers: {} },
+  },
+};
 
 vi.mock("#/hooks/query/use-get-secrets", () => ({
   useSearchSecrets: () => mockUseSearchSecrets(),
@@ -64,10 +74,6 @@ vi.mock("#/hooks/query/use-automations", () => ({
   useAutomations: () => mockUseAutomations(),
 }));
 
-vi.mock("#/hooks/query/use-settings", () => ({
-  useSettings: () => mockUseSettings(),
-}));
-
 vi.mock("#/hooks/use-llm-configured", () => ({
   useLlmConfigured: () => mockUseLlmConfigured(),
 }));
@@ -76,10 +82,24 @@ vi.mock("#/hooks/query/use-llm-profiles", () => ({
   useLlmProfiles: () => mockUseLlmProfiles(),
 }));
 
-function renderChecklist({ withSettingsSwitch = false } = {}) {
+function renderChecklist({
+  withSettingsSwitch = false,
+  seedSettings = true,
+} = {}) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
+  if (seedSettings) {
+    const active = getActiveBackend();
+    queryClient.setQueryData(
+      [
+        ...SETTINGS_QUERY_KEYS.byScope("personal"),
+        active.backend.id,
+        active.orgId,
+      ],
+      mockServerSettings,
+    );
+  }
   const navigate = vi.fn();
   const navigation: NavigationContextValue = {
     currentPath: "/",
@@ -98,6 +118,7 @@ function renderChecklist({ withSettingsSwitch = false } = {}) {
       </QueryClientProvider>,
     ),
     navigate,
+    queryClient,
   };
 }
 
@@ -124,13 +145,21 @@ describe("SidebarOnboardingChecklist", () => {
     mockUseAutomations.mockReturnValue({
       data: { total: 0, automations: [] },
     });
-    mockUseSettings.mockReturnValue({
-      data: {
-        agent_settings: {
-          mcp_config: { mcpServers: {} },
-        },
+    mockServerSettings = {
+      ...DEFAULT_SETTINGS,
+      agent_settings: {
+        mcp_config: { mcpServers: {} },
       },
-    });
+    };
+    vi.spyOn(SettingsService, "getSettings").mockImplementation(
+      async () => mockServerSettings,
+    );
+    vi.spyOn(SettingsService, "saveSettings").mockImplementation(
+      async (update: Partial<Settings>) => {
+        mockServerSettings = { ...mockServerSettings, ...update };
+        return true;
+      },
+    );
     mockUseLlmConfigured.mockReturnValue({
       isConfigured: false,
       isLoading: false,
@@ -258,15 +287,14 @@ describe("SidebarOnboardingChecklist", () => {
       },
       isLoading: false,
     });
-    mockUseSettings.mockReturnValue({
-      data: {
-        llm_api_key_set: true,
-        agent_settings: {
-          llm: { model: "openai/gpt-5.5" },
-          mcp_config: { mcpServers: {} },
-        },
+    mockServerSettings = {
+      ...DEFAULT_SETTINGS,
+      llm_api_key_set: true,
+      agent_settings: {
+        llm: { model: "openai/gpt-5.5" },
+        mcp_config: { mcpServers: {} },
       },
-    });
+    };
 
     renderChecklist();
 
@@ -294,13 +322,21 @@ describe("SidebarOnboardingChecklist", () => {
       },
       isLoading: false,
     });
-    mockUseSettings.mockReturnValue({
-      data: {
-        agent_settings: {
-          mcp_config: { mcpServers: {} },
-        },
+    mockServerSettings = {
+      ...DEFAULT_SETTINGS,
+      agent_settings: {
+        mcp_config: { mcpServers: {} },
       },
-    });
+    };
+    vi.spyOn(SettingsService, "getSettings").mockImplementation(
+      async () => mockServerSettings,
+    );
+    vi.spyOn(SettingsService, "saveSettings").mockImplementation(
+      async (update: Partial<Settings>) => {
+        mockServerSettings = { ...mockServerSettings, ...update };
+        return true;
+      },
+    );
 
     renderChecklist();
 
@@ -359,27 +395,52 @@ describe("SidebarOnboardingChecklist", () => {
       const switchControl = screen.getByTestId(
         "show-getting-started-checklist-switch",
       );
+      const saveSpy = vi.mocked(SettingsService.saveSettings);
       await user.click(
         screen.getByRole("button", {
           name: I18nKey.SIDEBAR$ONBOARDING_CHECKLIST_DISMISS,
         }),
       );
 
-      expect(readSidebarOnboardingChecklistDismissed()).toBe(true);
+      await waitFor(() =>
+        expect(saveSpy).toHaveBeenCalledWith({
+          sidebar_onboarding_checklist_dismissed: true,
+        }),
+      );
       expect(readSidebarOnboardingChecklistMinimized()).toBe(minimized);
-      expect(
-        screen.queryByTestId("sidebar-onboarding-checklist"),
-      ).not.toBeInTheDocument();
+      await waitFor(() =>
+        expect(
+          screen.queryByTestId("sidebar-onboarding-checklist"),
+        ).not.toBeInTheDocument(),
+      );
       expect(switchControl).not.toBeChecked();
 
       await user.click(switchControl);
 
-      expect(readSidebarOnboardingChecklistDismissed()).toBe(false);
-      expect(
-        screen.getByTestId("sidebar-onboarding-checklist"),
-      ).toHaveAttribute("data-minimized", String(minimized));
+      await waitFor(() =>
+        expect(saveSpy).toHaveBeenCalledWith({
+          sidebar_onboarding_checklist_dismissed: false,
+        }),
+      );
+      await waitFor(() =>
+        expect(
+          screen.getByTestId("sidebar-onboarding-checklist"),
+        ).toHaveAttribute("data-minimized", String(minimized)),
+      );
     },
   );
+
+  it("does not flash the checklist while server settings are loading", () => {
+    vi.spyOn(SettingsService, "getSettings").mockImplementation(
+      () => new Promise(() => {}),
+    );
+
+    renderChecklist({ seedSettings: false });
+
+    expect(
+      screen.queryByTestId("sidebar-onboarding-checklist"),
+    ).not.toBeInTheDocument();
+  });
 
   it("hides when collapsed", () => {
     const queryClient = new QueryClient({
