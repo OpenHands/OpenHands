@@ -9,10 +9,9 @@
  * to clone the extensions repo (`load_public_skills: false`).
  *
  * Two tests:
- *   1. **Card flow**: configure a dummy Slack MCP server so the automation
- *      card is launchable, click the card, choose "Poll locally" in the
- *      responder-deployment modal, then verify it sends the correct slash
- *      command and triggers skill activation.
+ *   1. **Card flow**: fixture the Slack connection in Canvas, click the card, choose "Poll locally" in the
+ *      responder-deployment modal, then complete the full-page setup with
+ *      an agent and verify the conversation starts with the slash command.
  *   2. **Direct slash command**: send the slash command from the home page
  *      (no MCP needed), verify skill activation + agent reply.
  */
@@ -41,19 +40,13 @@ const SLASH_COMMAND = "/standup-digest:setup";
 const AUTOMATION_CARD_ID = "slack-standup-digest";
 const REPLY_TOKEN = "PRESET_AUTOMATION_REPLY_OK";
 
-// Canvas recognizes an installed stdio integration by the catalog's command
-// and leading args, so the stand-in Slack server must carry that identity.
-const SLACK_STDIO_TRANSPORT = (() => {
-  const transport = INTEGRATION_CATALOG.find(
-    (entry) => entry.id === "slack",
-  )?.connectionOptions.find(
-    (option) => option.transport?.kind === "stdio",
-  )?.transport;
-  if (transport?.kind !== "stdio") {
-    throw new Error("Slack has no stdio option in the integration catalog.");
-  }
-  return transport;
-})();
+const slackTransport = INTEGRATION_CATALOG.find(
+  (entry) => entry.id === "slack",
+)?.connectionOptions.find(
+  (option) => option.transport?.kind === "shttp",
+)?.transport;
+const SLACK_MCP_URL =
+  slackTransport?.kind === "shttp" ? slackTransport.url : undefined;
 
 // ── Shared helpers ────────────────────────────────────────────────────
 
@@ -102,9 +95,7 @@ async function assertActivatedSkills(
           return Array.isArray(skills) && skills.length > 0;
         });
 
-        return found
-          ? "FOUND"
-          : `${items.length} events: [${diag.join(", ")}]`;
+        return found ? "FOUND" : `${items.length} events: [${diag.join(", ")}]`;
       },
       {
         message: "activated_skills not found in conversation events",
@@ -151,51 +142,28 @@ test.describe("preset automation → slash command conversation", () => {
       .catch(() => {});
   });
 
-  // ── Test 1: automation card sends the correct slash command ────────
-  //
-  // Configure a dummy Slack MCP server so the frontend sees it as
-  // "installed" and the card is clickable without the install modal.
-  // The offline `npx` stand-in never starts an MCP server, so the agent-server
-  // will error during tool initialization — but we only care that the
-  // card click navigated to a conversation and sent the right prompt.
-  // The end-to-end skill activation + agent reply is tested in test 2
-  // (without MCP).
-
-  test("automation card sends the correct slash command to a conversation", async ({
+  test("assisted template setup sends the correct slash command to a conversation", async ({
     page,
     request,
   }) => {
     await ensureMockLLMProfile(page);
 
-    // Configure a dummy Slack MCP server so the card is launchable
-    await test.step("configure dummy Slack MCP", async () => {
-      const resp = await request.patch(`${BACKEND_URL}/api/settings`, {
-        headers: {
-          "X-Session-API-Key": SESSION_API_KEY,
-          "Content-Type": "application/json",
-        },
-        data: {
-          agent_settings_diff: {
-            mcp_config: {
-              slack: {
-                command: SLACK_STDIO_TRANSPORT.command,
-                args: SLACK_STDIO_TRANSPORT.args,
-                env: {
-                  SLACK_BOT_TOKEN: "xoxb-test-token",
-                  SLACK_TEAM_ID: "T0000000000",
-                  // Keep the stand-in inert: npx fails fast instead of
-                  // downloading and starting the real server.
-                  npm_config_offline: "true",
-                },
-              },
-            },
-          },
-        },
-      });
-      expect(resp.ok(), `PATCH settings: ${resp.status()}`).toBe(true);
-    });
-
     await routeSessionApiKey(page);
+    // Only Canvas sees Slack as installed; the backend never contacts Slack.
+    if (!SLACK_MCP_URL) throw new Error("Slack has no hosted MCP option");
+    await page.route(`${BACKEND_URL}/api/settings`, async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      const response = await route.fetch({
+        headers: { "X-Session-API-Key": SESSION_API_KEY },
+      });
+      const settings = await response.json();
+      settings.agent_settings = {
+        ...settings.agent_settings,
+        mcp_config: { slack: { url: SLACK_MCP_URL } },
+      };
+      await route.fulfill({ response, json: settings });
+    });
+    await setupTrajectory(request);
     // The catalog launcher lives on the Templates sub-page, which is where
     // the interface manifest places it.
     await page.goto("/automations/templates", {
@@ -222,43 +190,24 @@ test.describe("preset automation → slash command conversation", () => {
       await page.getByTestId("responder-deployment-continue-local").click();
     });
 
-    // Should navigate to a new conversation
-    await waitForPath(page, /\/conversations\/.+/, 30_000);
-    const conversationId = getConversationIdFromURL(page);
-    conversationIds.add(conversationId);
-
-    // Verify: the slash command was submitted as a user message.
-    // The card calls setMessageToSend(prompt) which auto-submits.
-    // Give it a moment, then fall back to manual submit if needed.
-    await test.step("verify slash command is sent as user message", async () => {
-      // Wait for either the user message to appear or the input to be populated
-      await page.waitForTimeout(3_000);
-
-      const userMessages = page.locator('[data-testid="user-message"]');
-      const hasSentMessage = await userMessages
-        .filter({ hasText: SLASH_COMMAND })
-        .count()
-        .then((c) => c > 0)
-        .catch(() => false);
-
-      if (!hasSentMessage) {
-        // Message may still be in the input — submit it manually
-        const inputEl = page.getByTestId("chat-input");
-        const inputText = await inputEl.textContent().catch(() => "");
-        if (inputText?.includes(SLASH_COMMAND)) {
-          await page.getByTestId("submit-button").click();
-        } else {
-          // Card didn't populate the input — type and submit
-          await setChatInput(page, SLASH_COMMAND);
-          await page.getByTestId("submit-button").click();
-        }
-      }
-
-      // Now verify the slash command appears as a sent user message
-      await expect(
-        userMessages.filter({ hasText: SLASH_COMMAND }),
-      ).toBeVisible({ timeout: 15_000 });
+    await test.step("complete the full-page setup with an agent", async () => {
+      await waitForPath(
+        page,
+        /\/automations\/new\/slack-standup-digest$/,
+        15_000,
+      );
+      await expect(page.getByTestId("template-setup-page")).toBeVisible();
+      await page
+        .getByTestId("template-setup-topbar")
+        .getByRole("button", { name: "Complete with an Agent" })
+        .click();
+      await waitForPath(page, /\/conversations\/.+/, 30_000);
     });
+    conversationIds.add(getConversationIdFromURL(page));
+
+    await expect(
+      page.getByTestId("user-message").filter({ hasText: SLASH_COMMAND }),
+    ).toBeVisible({ timeout: 15_000 });
   });
 
   // ── Test 2: direct slash command (no MCP needed) ──────────────────
@@ -269,7 +218,7 @@ test.describe("preset automation → slash command conversation", () => {
   }) => {
     await ensureMockLLMProfile(page);
 
-    // Explicitly clear the MCP servers left by test 1.
+    // Ensure this case starts without MCP servers.
     // Setting mcp_config to null removes it entirely (an empty {} is treated
     // as a no-op partial merge).
     const clearResp = await request.patch(`${BACKEND_URL}/api/settings`, {
@@ -312,9 +261,9 @@ test.describe("preset automation → slash command conversation", () => {
 
     await test.step("verify user message", async () => {
       const userMessages = page.locator('[data-testid="user-message"]');
-      await expect(
-        userMessages.filter({ hasText: SLASH_COMMAND }),
-      ).toBeVisible({ timeout: 15_000 });
+      await expect(userMessages.filter({ hasText: SLASH_COMMAND })).toBeVisible(
+        { timeout: 15_000 },
+      );
     });
 
     await test.step("verify agent reply", async () => {
