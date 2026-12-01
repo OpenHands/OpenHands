@@ -1,7 +1,6 @@
 import { expect, test, type Locator } from "@playwright/test";
 
 test.use({
-  video: { mode: "on", size: { width: 1440, height: 1000 } },
   viewport: { width: 1440, height: 1000 },
 });
 
@@ -14,7 +13,7 @@ async function typeInto(field: Locator, value: string) {
 
 test("edits multiple event keys without changing the shared filter", async ({
   page,
-}, testInfo) => {
+}) => {
   await page.addInitScript(() => {
     localStorage.setItem("analytics-consent", "false");
     localStorage.setItem("openhands-telemetry-consent", "denied");
@@ -65,7 +64,6 @@ test("edits multiple event keys without changing the shared filter", async ({
   await expect(
     page.getByRole("option", { name: /Pull request opened/ }),
   ).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("01-event-search.png") });
   await page.getByRole("option", { name: /Pull request opened/ }).click();
   await search.fill("commits updated");
   await page
@@ -87,9 +85,6 @@ test("edits multiple event keys without changing the shared filter", async ({
   await search.press("Escape");
   await search.fill("");
   await search.press("Escape");
-  await page.screenshot({
-    path: testInfo.outputPath("02-selected-events-and-filter.png"),
-  });
   const savedResponse = page.waitForResponse(
     (response) =>
       response.url().endsWith("/v1/drafts") &&
@@ -120,7 +115,4 @@ test("edits multiple event keys without changing the shared filter", async ({
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
-  await page.screenshot({
-    path: testInfo.outputPath("03-phone-event-picker.png"),
-  });
 });
