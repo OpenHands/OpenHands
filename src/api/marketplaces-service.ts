@@ -14,7 +14,7 @@ import type {
  * does not cover them yet, so the generic `AgentServerClient` methods are
  * used, as the Canvas Apps service does.
  */
-export const MARKETPLACES_BASE_PATH = "/api/marketplaces";
+const MARKETPLACES_BASE_PATH = "/api/marketplaces";
 
 /** Adding, refreshing and installing clone a repository before answering. */
 const CLONE_TIMEOUT = { timeoutSeconds: 120 };
@@ -59,11 +59,10 @@ class MarketplacesService {
     );
   }
 
-  /** Every marketplace's entries, or one marketplace's when `name` is set. */
-  static async getCatalog(name?: string): Promise<CombinedMarketplaceCatalog> {
-    const query = name ? `?marketplace=${encodeURIComponent(name)}` : "";
+  /** Every marketplace's entries and errors. */
+  static async getCatalog(): Promise<CombinedMarketplaceCatalog> {
     return getClient().get<CombinedMarketplaceCatalog>(
-      `${MARKETPLACES_BASE_PATH}/catalog${query}`,
+      `${MARKETPLACES_BASE_PATH}/catalog`,
       CLONE_TIMEOUT,
     );
   }
