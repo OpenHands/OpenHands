@@ -1,0 +1,193 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import MarketplaceScreen from "#/routes/marketplace";
+import SettingsService from "#/api/settings-service/settings-service.api";
+import PluginsService from "#/api/plugins-service";
+import PluginsManagementService, {
+  type InstalledPluginInfo,
+} from "#/api/plugins-management-service";
+import CanvasExtensionsService from "#/api/canvas-extensions-service";
+import {
+  __resetActiveStoreForTests,
+  setActiveSelection,
+  setRegisteredBackends,
+} from "#/api/backend-registry/active-store";
+import type { Backend } from "#/api/backend-registry/types";
+import { MOCK_DEFAULT_USER_SETTINGS } from "#/mocks/handlers";
+import { ActiveBackendProvider } from "#/contexts/active-backend-context";
+
+const navigateMock = vi.fn();
+
+vi.mock("#/context/navigation-context", () => ({
+  useNavigation: () => ({
+    navigate: navigateMock,
+    currentPath: "/marketplace",
+    conversationId: null,
+    isNavigating: false,
+  }),
+  NavigationProvider: ({ children }: { children: React.ReactNode }) => children,
+}));
+
+const localBackend: Backend = {
+  id: "local",
+  name: "Local",
+  host: "http://127.0.0.1:8001",
+  apiKey: "",
+  kind: "local",
+};
+
+function installedPlugin(name: string): InstalledPluginInfo {
+  return {
+    name,
+    version: "1.0.0",
+    description: "",
+    enabled: true,
+    source: "github:OpenHands/extensions",
+    resolved_ref: null,
+    repo_path: `plugins/${name}`,
+    installed_at: "2026-12-01T00:00:00Z",
+    install_path: `/home/.openhands/plugins/installed/${name}`,
+  };
+}
+
+function renderScreen() {
+  return render(<MarketplaceScreen />, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
+        <ActiveBackendProvider>{children}</ActiveBackendProvider>
+      </QueryClientProvider>
+    ),
+  });
+}
+
+async function search(text: string) {
+  const user = userEvent.setup();
+  const input = await screen.findByTestId("marketplace-search-input");
+  await user.clear(input);
+  await user.type(input, text);
+  return user;
+}
+
+describe("MarketplaceScreen", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    navigateMock.mockReset();
+    __resetActiveStoreForTests();
+    setRegisteredBackends([localBackend]);
+    setActiveSelection({ backendId: localBackend.id });
+    vi.spyOn(SettingsService, "getSettings").mockResolvedValue(
+      MOCK_DEFAULT_USER_SETTINGS,
+    );
+    vi.spyOn(PluginsService, "getPluginsMarketplace").mockResolvedValue([
+      {
+        name: "pr-review",
+        description: null,
+        source: "github:OpenHands/extensions",
+        ref: "main",
+        repo_path: "plugins/pr-review",
+        installed: false,
+      },
+    ]);
+    vi.spyOn(
+      PluginsManagementService,
+      "listInstalledPlugins",
+    ).mockResolvedValue([installedPlugin("release-notes")]);
+    vi.spyOn(CanvasExtensionsService, "listInstalled").mockResolvedValue([]);
+  });
+
+  it("lists every kind of the default catalog in one place", async () => {
+    renderScreen();
+
+    expect(await screen.findByTestId("catalog-entry-mcp-github")).toBeVisible();
+    expect(screen.getByTestId("catalog-entry-skill-github")).toBeVisible();
+    expect(screen.getByTestId("catalog-entry-plugin-pr-review")).toBeVisible();
+    expect(screen.getByTestId("catalog-entry-app-whiteboard")).toBeVisible();
+    expect(
+      screen.getByTestId("catalog-entry-automation-github-pr-reviewer"),
+    ).toBeVisible();
+  });
+
+  it("installs a plugin with the agent-server's coordinates", async () => {
+    const install = vi
+      .spyOn(PluginsManagementService, "installPlugin")
+      .mockResolvedValue(installedPlugin("pr-review"));
+    renderScreen();
+    const user = await search("pr-review");
+
+    await user.click(
+      await screen.findByTestId("catalog-entry-action-plugin-pr-review"),
+    );
+
+    expect(install).toHaveBeenCalledWith({
+      source: "github:OpenHands/extensions",
+      ref: "main",
+      repo_path: "plugins/pr-review",
+    });
+  });
+
+  it("marks an installed plugin and opens its page to manage it", async () => {
+    renderScreen();
+    const user = await search("release-notes");
+
+    expect(
+      await screen.findByTestId("catalog-entry-installed-plugin-release-notes"),
+    ).toBeVisible();
+    await user.click(
+      screen.getByTestId("catalog-entry-action-plugin-release-notes"),
+    );
+
+    expect(navigateMock).toHaveBeenCalledWith("/plugins");
+  });
+
+  it("installs an App from the extensions repository", async () => {
+    const install = vi
+      .spyOn(CanvasExtensionsService, "install")
+      .mockResolvedValue({} as never);
+    renderScreen();
+    const user = await search("whiteboard");
+
+    await user.click(
+      await screen.findByTestId("catalog-entry-action-app-whiteboard"),
+    );
+
+    expect(install).toHaveBeenCalledWith({
+      source: "github:OpenHands/extensions",
+      ref: null,
+      repo_path: "apps/whiteboard",
+    });
+  });
+
+  it("opens the MCP install form in place", async () => {
+    renderScreen();
+    const user = await search("linear");
+
+    await user.click(
+      await screen.findByTestId("catalog-entry-action-mcp-linear"),
+    );
+
+    expect(await screen.findByTestId("mcp-install-modal")).toBeVisible();
+  });
+
+  it("opens skills and templates on their own pages", async () => {
+    renderScreen();
+    const user = await search("github");
+
+    await user.click(
+      await screen.findByTestId("catalog-entry-action-skill-github"),
+    );
+    await user.click(
+      screen.getByTestId("catalog-entry-action-automation-github-pr-reviewer"),
+    );
+
+    expect(navigateMock).toHaveBeenNthCalledWith(1, "/skills?q=github");
+    expect(navigateMock.mock.calls[1][0]).toMatch(
+      /^\/automations\/templates\?q=/,
+    );
+  });
+});

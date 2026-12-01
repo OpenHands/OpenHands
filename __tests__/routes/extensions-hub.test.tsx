@@ -35,17 +35,12 @@ describe("ExtensionsHub", () => {
     mockUseAgentProfileAvailability.mockReturnValue(true);
   });
 
-  it("redirects desktop Customize navigation to Apps when unified Agent Profiles are on", () => {
+  it("redirects desktop Customize navigation to the Marketplace", () => {
     render(<ExtensionsHub />);
 
-    expect(mockNavigate).toHaveBeenCalledWith({ to: "/apps", replace: true });
-  });
-
-  it("redirects desktop Customize navigation to MCP when unified Agent Profiles are off", () => {
-    mockUseAgentProfileAvailability.mockReturnValue(false);
-
-    render(<ExtensionsHub />);
-
-    expect(mockNavigate).toHaveBeenCalledWith({ to: "/mcp", replace: true });
+    expect(mockNavigate).toHaveBeenCalledWith({
+      to: "/marketplace",
+      replace: true,
+    });
   });
 });
