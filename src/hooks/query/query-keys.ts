@@ -103,23 +103,6 @@ export const CANVAS_EXTENSIONS_QUERY_KEYS = {
     ] as const,
 } as const;
 
-export const PULL_REQUEST_STATUS_QUERY_KEYS = {
-  /** One GitHub pull request's state and CI result, per local backend. */
-  detail: (
-    backendId: string,
-    connectionRevision: number,
-    repository: string,
-    number: number,
-  ) =>
-    [
-      "pull-request-status",
-      backendId,
-      connectionRevision,
-      repository,
-      number,
-    ] as const,
-} as const;
-
 export const SUPER_ADMIN_SETUP_QUERY_KEYS = {
   /** Every backend's setup-guide state, for invalidation. */
   all: ["super-admin-setup-state"] as const,

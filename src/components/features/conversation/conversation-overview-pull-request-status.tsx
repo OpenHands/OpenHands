@@ -10,13 +10,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type {
-  PullRequestChecksResult,
-  PullRequestDisplayState,
-} from "#/api/pull-request-status-service";
-import { usePullRequestStatus } from "#/hooks/query/use-pull-request-status";
+import type { PullRequestStatus } from "#/api/git-service/pull-request-status.api";
 import { I18nKey } from "#/i18n/declaration";
-import type { Provider } from "#/types/settings";
 import { statusToneBadgeClassName } from "#/utils/status-tone-classes";
 import { cn } from "#/utils/utils";
 
@@ -26,7 +21,10 @@ interface StatusDisplay {
   className: string;
 }
 
-const STATE_DISPLAY: Record<PullRequestDisplayState, StatusDisplay> = {
+/** The state a row shows: an open draft reads as `draft`. */
+type DisplayState = PullRequestStatus["state"] | "draft";
+
+const STATE_DISPLAY: Record<DisplayState, StatusDisplay> = {
   open: {
     label: I18nKey.CONVERSATION$OVERVIEW_PULL_REQUEST_STATE_OPEN,
     Icon: GitPullRequest,
@@ -58,7 +56,7 @@ const STATE_DISPLAY: Record<PullRequestDisplayState, StatusDisplay> = {
   },
 };
 
-const CHECKS_DISPLAY: Record<PullRequestChecksResult, StatusDisplay> = {
+const CHECKS_DISPLAY: Record<PullRequestStatus["checks"], StatusDisplay> = {
   success: {
     label: I18nKey.CONVERSATION$OVERVIEW_PULL_REQUEST_CHECKS_SUCCESS,
     Icon: CircleCheck,
@@ -82,29 +80,32 @@ const CHECKS_DISPLAY: Record<PullRequestChecksResult, StatusDisplay> = {
 };
 
 interface ConversationOverviewPullRequestStatusProps {
-  repository: string;
-  provider: Provider;
   number: number;
+  /** Missing while the state loads or when it cannot be read. */
+  status: PullRequestStatus | undefined;
 }
 
 /**
  * State pill and CI mark for one Overview pull request row. Renders nothing
- * while the status loads or when it is unavailable, so the row keeps its
- * plain link. Both labels are text in the row, so they are part of the
- * row link's accessible name.
+ * without a status, so the row keeps its plain link. Both labels are text in
+ * the row, so they are part of the row link's accessible name.
  */
 export function ConversationOverviewPullRequestStatus({
-  repository,
-  provider,
   number,
+  status,
 }: ConversationOverviewPullRequestStatusProps) {
   const { t } = useTranslation("openhands");
-  const { data: status } = usePullRequestStatus(repository, provider, number);
 
   if (!status) return null;
 
-  const state = STATE_DISPLAY[status.state];
-  const checks = CHECKS_DISPLAY[status.checks];
+  // A newer server may report a value this Canvas has no label for.
+  const state: StatusDisplay | undefined =
+    STATE_DISPLAY[
+      status.state === "open" && status.draft ? "draft" : status.state
+    ];
+  const checks: StatusDisplay | undefined = CHECKS_DISPLAY[status.checks];
+  if (!state || !checks) return null;
+
   const checksLabel = t(checks.label);
 
   return (

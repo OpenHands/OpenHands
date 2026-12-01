@@ -8,17 +8,21 @@ import {
   setRegisteredBackends,
 } from "#/api/backend-registry/active-store";
 import type { Backend } from "#/api/backend-registry/types";
+import { experimentalFeaturesService } from "#/api/experimental-features-service/experimental-features-service.api";
 import {
   GitProviderItemsService,
   type GitProviderItem,
 } from "#/api/git-provider-items-service";
+import ProjectsService from "#/api/projects-service/projects-service.api";
 import { ConversationOverviewGitItemsPanel } from "#/components/features/conversation/conversation-overview-git-items-panel";
+import { ProjectPanelPullRequests } from "#/components/features/projects/project-panel/project-panel-prs";
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
 import { I18nKey } from "#/i18n/declaration";
 import { server } from "#/mocks/node";
 import { createAgentServerQueryClient } from "#/query-client-config";
 import type { Provider } from "#/types/settings";
 import * as ToastHandlers from "#/utils/custom-toast-handlers";
+import { BOARD, PROJECT_ID, RETRY, member } from "../projects/project-fixtures";
 
 const primaryRepository = vi.hoisted(() => ({
   current: {
@@ -95,16 +99,20 @@ function serveStatuses(respond: StatusResponder) {
   return requests;
 }
 
-function renderPanel(kind: "pull_requests" | "issues" = "pull_requests") {
+function renderPanel(
+  kind: "pull_requests" | "issues" = "pull_requests",
+  besidePanel?: React.ReactNode,
+) {
   const client = createAgentServerQueryClient();
-  const { unmount } = render(
+  render(
     <QueryClientProvider client={client}>
       <ActiveBackendProvider>
         <ConversationOverviewGitItemsPanel kind={kind} />
+        {besidePanel}
       </ActiveBackendProvider>
     </QueryClientProvider>,
   );
-  return { client, unmount };
+  return { client };
 }
 
 function rowLink(number: number) {
@@ -263,6 +271,10 @@ describe("ConversationOverviewGitItemsPanel pull request status", () => {
           state: "locked",
         }),
     ],
+    [
+      "the server answers with something that is not a status",
+      () => HttpResponse.json({ detail: "unexpected" }),
+    ],
   ])(
     "keeps the plain link when %s, without affecting other rows",
     async (_case, unavailable) => {
@@ -299,7 +311,8 @@ describe("ConversationOverviewGitItemsPanel pull request status", () => {
       expect(
         screen.queryByTestId("conversation-overview-pull_requests-error"),
       ).not.toBeInTheDocument();
-      // A failed status is not retried, so a rate limit is not re-tripped.
+      // A failed read is not retried on the spot; the shared refresher
+      // reads it again later.
       expect(
         requests.filter((request) => request.url.includes("/21?")),
       ).toHaveLength(1);
@@ -338,128 +351,88 @@ describe("ConversationOverviewGitItemsPanel pull request status", () => {
     ).toBeInTheDocument();
   });
 
-  it("keeps at most four status requests in flight for a long list", async () => {
-    // Arrange
-    const numbers = [51, 52, 53, 54, 55, 56];
-    vi.spyOn(GitProviderItemsService, "listPullRequests").mockResolvedValue(
-      numbers.map((number) => gitItem(number, `PR ${number}`)),
-    );
-    let inFlight = 0;
-    let maxInFlight = 0;
-    let release: () => void = () => {};
-    const released = new Promise<void>((resolve) => {
-      release = resolve;
+  it("reads a pull request once when a project lists it too", async () => {
+    // Arrange: a project conversation opened the pull request the row shows.
+    vi.spyOn(
+      experimentalFeaturesService,
+      "listExperimentalFeatures",
+    ).mockResolvedValue([
+      { key: "projects", label: "Projects", description: "", enabled: true },
+    ] as Awaited<
+      ReturnType<typeof experimentalFeaturesService.listExperimentalFeatures>
+    >);
+    vi.spyOn(ProjectsService, "listConversations").mockResolvedValue({
+      ...BOARD,
+      conversations: [
+        member(RETRY, "Fix login retry", {
+          pull_requests: [
+            { owner: "openhands", repo: "agent-canvas", number: 91 },
+          ],
+        }),
+      ],
     });
-    const requests = serveStatuses(async (number) => {
-      inFlight += 1;
-      maxInFlight = Math.max(maxInFlight, inFlight);
-      await released;
-      inFlight -= 1;
-      return HttpResponse.json(
-        prStatusBody(number, { state: "open", checks: "success" }),
-      );
-    });
-
-    // Act
-    renderPanel();
-    await waitFor(() => expect(requests).toHaveLength(4));
-    release();
-
-    // Assert
-    for (const number of numbers) {
-      expect(
-        await within(rowLink(number)).findByText(
-          I18nKey.CONVERSATION$OVERVIEW_PULL_REQUEST_STATE_OPEN,
-        ),
-      ).toBeInTheDocument();
-    }
-    expect(requests).toHaveLength(numbers.length);
-    expect(maxInFlight).toBe(4);
-  });
-
-  it("frees a request slot when a status request fails", async () => {
-    // Arrange
-    vi.spyOn(GitProviderItemsService, "listPullRequests").mockResolvedValue(
-      [81, 82, 83, 84, 85].map((number) => gitItem(number, `PR ${number}`)),
-    );
-    serveStatuses((number) =>
-      number === 85
-        ? HttpResponse.json(
-            prStatusBody(number, { state: "merged", checks: "success" }),
-          )
-        : HttpResponse.json({ detail: "GitHub API error" }, { status: 502 }),
+    vi.spyOn(GitProviderItemsService, "listPullRequests").mockResolvedValue([
+      gitItem(91, "Shared with the project"),
+    ]);
+    const requests = serveStatuses((number) =>
+      HttpResponse.json(
+        prStatusBody(number, { state: "merged", checks: "success" }),
+      ),
     );
 
     // Act
-    renderPanel();
+    const { client } = renderPanel(
+      "pull_requests",
+      <ProjectPanelPullRequests projectId={PROJECT_ID} />,
+    );
 
     // Assert
     const row = await screen.findByTestId(
-      "conversation-overview-pull_requests-item-85",
+      "conversation-overview-pull_requests-item-91",
     );
     expect(
       await within(row).findByText(
         I18nKey.CONVERSATION$OVERVIEW_PULL_REQUEST_STATE_MERGED,
       ),
     ).toBeInTheDocument();
-  });
-
-  it("drops queued status requests when the drawer closes, so the next drawer is served first", async () => {
-    // Arrange
-    const listPullRequests = vi
-      .spyOn(GitProviderItemsService, "listPullRequests")
-      .mockResolvedValue(
-        [61, 62, 63, 64, 65, 66].map((number) =>
-          gitItem(number, `PR ${number}`),
-        ),
-      );
-    let release: () => void = () => {};
-    const released = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const requests = serveStatuses(async (number) => {
-      if (number !== 71) await released;
-      return HttpResponse.json(
-        prStatusBody(number, { state: "open", checks: "success" }),
-      );
-    });
-    const requestedNumbers = () =>
-      requests.map((request) =>
-        Number(new URL(request.url).pathname.split("/").pop()),
-      );
-
-    // Act: close the drawer while four requests are in flight and two queue,
-    // then open another drawer.
-    const { unmount } = renderPanel();
-    await waitFor(() => expect(requests).toHaveLength(4));
-    unmount();
-    listPullRequests.mockResolvedValue([gitItem(71, "Next drawer")]);
-    renderPanel();
-    await screen.findByTestId("conversation-overview-pull_requests-item-71");
-    release();
-
-    // Assert
-    expect(
-      await within(rowLink(71)).findByText(
-        I18nKey.CONVERSATION$OVERVIEW_PULL_REQUEST_STATE_OPEN,
+    await waitFor(() =>
+      expect(screen.getByTestId("project-panel-pr")).toHaveAttribute(
+        "data-state",
+        "merged",
       ),
-    ).toBeInTheDocument();
-    // 65 and 66 were still queued when the drawer closed: never sent.
-    expect([...requestedNumbers()].sort()).toEqual([61, 62, 63, 64, 71]);
+    );
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(requests).toHaveLength(1);
   });
 
   it.each([
-    ["GitLab merge requests", "pull_requests", "gitlab", "local"],
-    ["GitHub issues", "issues", "github", "local"],
-    ["a Cloud backend", "pull_requests", "github", "cloud"],
+    [
+      "GitLab merge requests",
+      "pull_requests",
+      "gitlab",
+      "openhands/agent-canvas",
+      "local",
+    ],
+    ["GitHub issues", "issues", "github", "openhands/agent-canvas", "local"],
+    [
+      "a Cloud backend",
+      "pull_requests",
+      "github",
+      "openhands/agent-canvas",
+      "cloud",
+    ],
+    [
+      "a repository that is not owner/repo",
+      "pull_requests",
+      "github",
+      "openhands/agent-canvas/extra",
+      "local",
+    ],
   ] as const)(
     "requests no status for %s",
-    async (_case, kind, provider, backendKind) => {
+    async (_case, kind, provider, repository, backendKind) => {
       // Arrange
-      primaryRepository.current = {
-        repository: "openhands/agent-canvas",
-        provider,
-      };
+      primaryRepository.current = { repository, provider };
       setActiveSelection({
         backendId: backendKind === "cloud" ? cloudBackend.id : localBackend.id,
       });
