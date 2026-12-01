@@ -504,6 +504,18 @@ describe("conversation-panel-list-helpers", () => {
     ]);
   });
 
+  it("keeps the saved order of other grouping views when reordering folders", () => {
+    expect(
+      moveGroupFolderOrder(
+        ["ws:/b", "ws:/a", "tag:x", "tag:y"],
+        ["tag:x", "tag:y", "tag:z"],
+        "tag:z",
+        "tag:x",
+        "before",
+      ),
+    ).toEqual(["ws:/b", "ws:/a", "tag:z", "tag:x", "tag:y"]);
+  });
+
   it("recognizes automation-born conversations via automation tags or the cloud trigger", () => {
     // Bundles the recognition facets: any automation tag key marks the
     // conversation (local backend, where `trigger` is always null), the

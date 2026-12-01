@@ -864,5 +864,9 @@ export function moveGroupFolderOrder(
   const insertIndex =
     position === "before" ? adjustedTargetIndex : adjustedTargetIndex + 1;
   nextOrder.splice(insertIndex, 0, activeGroupId);
-  return nextOrder;
+
+  // Group ids are namespaced per grouping (`ws:`, `tag:`, ...), so the saved
+  // order is shared across views. Keep ids that are not in this view.
+  const visibleIds = new Set(groupIds);
+  return [...order.filter((id) => !visibleIds.has(id)), ...nextOrder];
 }
