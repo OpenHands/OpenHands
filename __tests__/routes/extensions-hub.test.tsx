@@ -28,9 +28,12 @@ describe("ExtensionsHub", () => {
     mockUseBreakpoint.mockReturnValue(false);
   });
 
-  it("redirects desktop Customize navigation to MCP Servers", () => {
+  it("redirects desktop Customize navigation to the Marketplace", () => {
     render(<ExtensionsHub />);
 
-    expect(mockNavigate).toHaveBeenCalledWith({ to: "/mcp", replace: true });
+    expect(mockNavigate).toHaveBeenCalledWith({
+      to: "/marketplace",
+      replace: true,
+    });
   });
 });
