@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AUTOMATION_CATALOG } from "@openhands/extensions/automations";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AutomationService from "#/api/automation-service/automation-service.api";
@@ -617,6 +617,51 @@ describe("TemplateSetupPage", () => {
     );
   });
 
+  it.each([
+    [
+      "documented default",
+      "Use GITHUB_PERSONAL_ACCESS_TOKEN by default.",
+      undefined,
+      false,
+    ],
+    [
+      "custom secret",
+      "Use GITHUB_PERSONAL_ACCESS_TOKEN by default.",
+      "REVIEW_TOKEN",
+      true,
+    ],
+    ["undocumented default", "Use a saved GitHub token.", undefined, true],
+    [
+      "different secret in the manifest",
+      "Use GITHUB_PERSONAL_ACCESS_TOKEN_BACKUP.",
+      undefined,
+      true,
+    ],
+  ])(
+    "shows extra GitHub token guidance only when needed: %s",
+    (_case, message, customSecret, showHint) => {
+      const tokenSecretDefault = "GITHUB_PERSONAL_ACCESS_TOKEN";
+      mocks.prerequisites.mockReturnValue(
+        prerequisitesFor([
+          {
+            ...GITHUB_TOKEN_SECRET_ROW,
+            requirement: { message },
+            tokenSecretDefault,
+            tokenSecret: customSecret ?? tokenSecretDefault,
+          },
+        ]),
+      );
+
+      renderPage(SECRET_NAME_BUNDLE_ENTRY);
+
+      const row = within(screen.getByTestId("setup-prerequisite-github"));
+      expect(row.getByText(message)).toBeInTheDocument();
+      expect(!!row.queryByText(I18nKey.TEMPLATE_SETUP$TOKEN_SECRET)).toBe(
+        showHint,
+      );
+    },
+  );
+
   it("lists an optional integration without blocking setup", () => {
     // Arrange — an advisory integration, which is shown but does not block.
     mocks.prerequisites.mockReturnValue(
@@ -925,6 +970,22 @@ describe("TemplateSetupPage", () => {
     expect(mocks.runAction.mock.calls[0][2]).toEqual(withoutRepos);
   });
 
+  it.each([
+    ["github-issue-to-pr", "pullRequestMode"],
+    ["custom-automation", "model"],
+  ])(
+    "keeps the %s option %s compact without sizing the entire card",
+    (id, name) => {
+      renderPage(SETUP_REGISTRY.findById(id)!);
+
+      const options = screen.getByTestId("template-setup-options");
+      const input = within(options).getByTestId(`setup-field-${name}`);
+      expect(input.closest("label")).toHaveClass("w-fit", "max-w-full");
+      expect(input).toHaveClass("min-w-0");
+      expect(input.parentElement).toHaveClass("pe-8");
+    },
+  );
+
   it("waits for LLM profiles before creating", () => {
     // Arrange — profile names come from the backend, not the manifest, so the
     // form should not validate while that closed set is still unknown.
@@ -1025,46 +1086,59 @@ describe("TemplateSetupPage", () => {
     window.removeEventListener(SUPER_ADMIN_SETUP_STEP_EVENT, onSetupStep);
   });
 
-  it("builds a skill-only template with an agent instead of creating it", async () => {
-    // Arrange — the catalog publishes no setup form for this template, so its
-    // page hands the skill's command to an agent.
-    mocks.runAction.mockResolvedValue({
-      response: { conversation_id: "conv-1" },
-    });
-    const entry = SETUP_REGISTRY.findById("linear-issue-to-github-pr")!;
-    const { user } = renderPage(entry);
+  it.each(["template-setup-complete-with-agent", "agent-call-to-action-start"])(
+    "builds an assisted template from %s",
+    async (buttonId) => {
+      // Arrange — the catalog publishes no setup form for this template, so its
+      // page hands the skill's command to an agent.
+      mocks.runAction.mockResolvedValue({
+        response: { conversation_id: "conv-1" },
+      });
+      const entry = SETUP_REGISTRY.findById("linear-issue-to-github-pr")!;
+      renderPage(entry);
 
-    // Assert — nothing is created from the page, and the composer gives way
-    // to the agent call to action, with what the agent starts from.
-    expect(screen.getByTestId("setup-create-button")).toBeDisabled();
-    expect(screen.getByTestId("agent-call-to-action")).toHaveAttribute(
-      "data-state",
-      "build",
-    );
-    expect(
-      screen.getByTestId("template-setup-agent-command"),
-    ).toHaveTextContent(findAutomationCommand(entry)!);
-    expect(screen.getByTestId("template-setup-agent-skill")).toHaveTextContent(
-      "ticket-to-code-change",
-    );
+      expect(
+        screen.queryByTestId("setup-create-button"),
+      ).not.toBeInTheDocument();
+      const actions = screen.getAllByRole("button", {
+        name: I18nKey.TEMPLATE_SETUP$AGENT_CTA_BUTTON,
+      });
+      expect(actions).toHaveLength(2);
+      actions.forEach((action) => expect(action).toBeEnabled());
+      expect(screen.getByTestId("agent-call-to-action")).toHaveAttribute(
+        "data-state",
+        "build",
+      );
+      expect(
+        screen.getByTestId("template-setup-agent-command"),
+      ).toHaveTextContent(findAutomationCommand(entry)!);
+      expect(
+        screen.getByTestId("template-setup-agent-skill"),
+      ).toHaveTextContent("ticket-to-code-change");
 
-    // Act
-    await user.click(screen.getByTestId("agent-call-to-action-start"));
+      // Act
+      const primary = screen.getByTestId(buttonId);
+      const secondary = actions.find((action) => action !== primary)!;
+      act(() => {
+        primary.click();
+        secondary.click();
+      });
 
-    // Assert — the conversation starts with no payload and setup lands there.
-    expect(mocks.runAction).toHaveBeenCalledWith(
-      entry,
-      expect.anything(),
-      null,
-      null,
-      null,
-    );
-    await waitFor(() =>
-      expect(mocks.navigate).toHaveBeenCalledWith("/conversations/conv-1", {
-        replace: true,
-      }),
-    );
-  });
+      // Assert — the conversation starts with no payload and setup lands there.
+      await waitFor(() =>
+        expect(mocks.navigate).toHaveBeenCalledWith("/conversations/conv-1", {
+          replace: true,
+        }),
+      );
+      expect(mocks.runAction).toHaveBeenCalledExactlyOnceWith(
+        entry,
+        expect.anything(),
+        null,
+        null,
+        null,
+      );
+    },
+  );
 
   it("holds the agent back until a required integration connects", () => {
     // Arrange
@@ -1089,6 +1163,9 @@ describe("TemplateSetupPage", () => {
       "build-needs-connections",
     );
     expect(screen.getByTestId("agent-call-to-action-start")).toBeDisabled();
+    expect(
+      screen.getByTestId("template-setup-complete-with-agent"),
+    ).toBeDisabled();
   });
 
   it("offers nothing to do on an unsupported deployment without a fallback", () => {

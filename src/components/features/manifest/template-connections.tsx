@@ -54,8 +54,14 @@ export function TemplateConnections({
             hasNativeOption,
             derivedFromField,
             tokenSecret,
+            tokenSecretDefault,
           }) => {
             const name = entry?.name ?? BUILT_IN_INTEGRATION_NAMES[id] ?? id;
+            const manifestNamesDefaultSecret =
+              tokenSecret &&
+              tokenSecret === tokenSecretDefault &&
+              !derivedFromField &&
+              requirement.message.match(/\w+/g)?.includes(tokenSecret);
             return (
               <div
                 key={id}
@@ -93,7 +99,7 @@ export function TemplateConnections({
                       {requirement.message}
                     </span>
                   )}
-                  {tokenSecret ? (
+                  {tokenSecret && !manifestNamesDefaultSecret ? (
                     <span className="text-xs text-muted">
                       {t(I18nKey.TEMPLATE_SETUP$TOKEN_SECRET, {
                         secret: tokenSecret,

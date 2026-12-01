@@ -2,10 +2,8 @@ import { createElement } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { I18nKey } from "#/i18n/declaration";
-import {
-  AUTOMATION_CATALOG,
-  type RecommendedAutomation,
-} from "@openhands/extensions/automations";
+import type { RecommendedAutomation } from "@openhands/extensions/automations";
+import { DISCOVERABLE_AUTOMATION_TEMPLATES } from "#/manifests/manifest-sources";
 import {
   INTEGRATION_CATALOG as MCP_MARKETPLACE,
   type IntegrationCatalogEntry as MarketplaceEntry,
@@ -82,7 +80,9 @@ interface RecommendedAutomationsSectionProps {
 
 export { getAutomationsByPopularity };
 
-const RECOMMENDED_AUTOMATIONS = getAutomationsByPopularity(AUTOMATION_CATALOG);
+const RECOMMENDED_AUTOMATIONS = getAutomationsByPopularity(
+  DISCOVERABLE_AUTOMATION_TEMPLATES,
+);
 
 // Proven automations are suggested on any backend; the rest carry a Beta tag.
 // The set is owned by the interface manifest (falling back to the host

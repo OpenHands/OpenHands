@@ -52,6 +52,7 @@ export interface SetupIntegrationStatus extends MissingSetupIntegration {
   tokenSecretField?: string;
   /** The secret the automation reads this integration's token from, if any. */
   tokenSecret?: string;
+  tokenSecretDefault?: string;
 }
 
 export interface SetupPrerequisitesResult {
@@ -176,7 +177,11 @@ export function useSetupPrerequisites(
             isConnected,
             ...(derivedFromField ? { derivedFromField } : {}),
             ...(tokenSecretField
-              ? { tokenSecretField: tokenSecretField.name, tokenSecret }
+              ? {
+                  tokenSecretField: tokenSecretField.name,
+                  tokenSecret,
+                  tokenSecretDefault: tokenSecretField.defaultName,
+                }
               : {}),
           };
         },

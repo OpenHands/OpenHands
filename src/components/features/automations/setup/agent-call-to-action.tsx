@@ -65,7 +65,7 @@ const COPY: Record<AgentCallToActionState, CallToActionCopy> = {
   },
 };
 
-function isWaiting(state: AgentCallToActionState) {
+export function isAgentCallToActionWaiting(state: AgentCallToActionState) {
   return state === "build-needs-connections" || state === "build-needs-fields";
 }
 
@@ -109,7 +109,7 @@ export function AgentCallToAction({
         type="button"
         variant={isBuild ? "primary" : "secondary"}
         testId="agent-call-to-action-start"
-        isDisabled={isDisabled || isWaiting(state)}
+        isDisabled={isDisabled || isAgentCallToActionWaiting(state)}
         aria-busy={isPending}
         onClick={onStart}
       >

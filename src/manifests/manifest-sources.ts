@@ -16,6 +16,14 @@ import { AUTOMATION_CATALOG } from "@openhands/extensions/automations";
 import { withConversationSetup } from "./conversation-setup";
 import { createSetupRegistry, type SetupRegistry } from "./manifest-registry";
 
+export const LEGACY_CUSTOM_AUTOMATION_ID = "custom-automation";
+
+// The native editor replaces this catalog entry for new setups. Keep the
+// original catalog and registry available for existing template references.
+export const DISCOVERABLE_AUTOMATION_TEMPLATES = AUTOMATION_CATALOG.filter(
+  (entry) => entry.id !== LEGACY_CUSTOM_AUTOMATION_ID,
+);
+
 export const SETUP_REGISTRY: SetupRegistry = createSetupRegistry(
   (AUTOMATION_CATALOG as readonly unknown[]).map(withConversationSetup),
 );

@@ -1,4 +1,4 @@
-import { createElement, useMemo, useState } from "react";
+import { createElement, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import {
@@ -18,6 +18,7 @@ import { AutomationPageHeader } from "#/components/features/automations/automati
 import { AutomationAgentProfileSelector } from "#/components/features/automations/agent-profile-selector";
 import {
   AgentCallToAction,
+  isAgentCallToActionWaiting,
   type AgentCallToActionState,
 } from "#/components/features/automations/setup/agent-call-to-action";
 import { SectionCard } from "#/components/features/automations/detail/section-card";
@@ -118,6 +119,7 @@ export function TemplateSetupPage({
   const navigate = useNavigate();
   const setup = useTemplateSetup(entry, { onDone });
   const startConversation = useStartSetupConversation();
+  const assistedLaunchInFlight = useRef(false);
   const [isAskingForHelp, setIsAskingForHelp] = useState(false);
   const catalogEntry = useMemo(() => findCatalogEntry(entry.id), [entry.id]);
 
@@ -169,6 +171,19 @@ export function TemplateSetupPage({
     setup.isFormComplete,
   );
 
+  const isAssistedActionDisabled =
+    isBusy || isAgentCallToActionWaiting(callToActionState);
+  const handleCompleteWithAgent = async () => {
+    if (isAssistedActionDisabled || assistedLaunchInFlight.current) return;
+    assistedLaunchInFlight.current = true;
+    try {
+      await setup.create();
+    } finally {
+      assistedLaunchInFlight.current = false;
+    }
+  };
+  const startAssistedSetup = () => void handleCompleteWithAgent();
+
   return (
     <div
       data-testid="template-setup-page"
@@ -191,18 +206,26 @@ export function TemplateSetupPage({
             {t(I18nKey.TEMPLATE_SETUP$CUSTOMIZE)}
           </BrandButton>
         ) : null}
-        {isReady ? (
+        {isReady && isAgentSetup ? (
+          <BrandButton
+            type="button"
+            variant="primary"
+            testId="template-setup-complete-with-agent"
+            className={toolbarButtonClassName}
+            isDisabled={isAssistedActionDisabled}
+            aria-busy={setup.isSubmitting}
+            onClick={startAssistedSetup}
+          >
+            {t(I18nKey.TEMPLATE_SETUP$AGENT_CTA_BUTTON)}
+          </BrandButton>
+        ) : null}
+        {isReady && !isAgentSetup ? (
           <BrandButton
             type="button"
             variant="primary"
             testId="setup-create-button"
             className={toolbarButtonClassName}
-            isDisabled={
-              isAgentSetup ||
-              isBlocked ||
-              setup.isLoadingLlmProfileOptions ||
-              isBusy
-            }
+            isDisabled={isBlocked || setup.isLoadingLlmProfileOptions || isBusy}
             aria-busy={setup.isSubmitting}
             onClick={() => void setup.create()}
           >
@@ -261,8 +284,10 @@ export function TemplateSetupPage({
                   state={callToActionState}
                   isDisabled={isBusy}
                   isPending={setup.isSubmitting || isAskingForHelp}
-                  onStart={() =>
-                    void (isAgentSetup ? setup.create() : handleAskForHelp())
+                  onStart={
+                    isAgentSetup
+                      ? startAssistedSetup
+                      : () => void handleAskForHelp()
                   }
                 />
               ) : null}
@@ -455,11 +480,16 @@ function TemplateForm({
   const showActionChoice =
     setup.allActionOptions.length > 1 && setup.actionOptions.length > 1;
 
-  const renderField = (name: string, field: SetupFormFieldDefinition) => (
+  const renderField = (
+    name: string,
+    field: SetupFormFieldDefinition,
+    compactDropdown = false,
+  ) => (
     <SetupFormField
       key={name}
       name={name}
       field={field}
+      compactDropdown={compactDropdown}
       value={setup.values[name] ?? ""}
       error={setup.resolveFieldError(name)}
       options={getFieldOptions(name, field, setup.overrides)}
@@ -611,7 +641,7 @@ function TemplateForm({
         >
           {isAgentSetup ? <AgentSetupDetails entry={entry} /> : null}
           {Object.entries(options).map(([name, field]) =>
-            renderField(name, field),
+            renderField(name, field, true),
           )}
         </TemplateOptionsCard>
       ) : null}

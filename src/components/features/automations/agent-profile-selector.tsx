@@ -34,9 +34,7 @@ export function AutomationAgentProfileSelector({ value, onChange }: Props) {
       testId="automation-agent-profile"
       name="agent_profile_id"
       label={t(I18nKey.CHAT$AGENT_PROFILE_PLACEHOLDER)}
-      // Fit the content; the caret is absolutely positioned, so reserve its room.
-      wrapperClassName="w-fit max-w-full"
-      inputWrapperClassName="pr-8"
+      compact
       items={items}
       selectedKey={value ?? "__default__"}
       isClearable

@@ -267,19 +267,17 @@ describe("useSetupPrerequisites", () => {
 
     // Assert — one row, without the derived explanation, and not blocking.
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect({
-      isBlocked: result.current.isBlocked,
-      rows: result.current.integrations.map(
-        ({ id, derivedFromField, tokenSecret }) => [
-          id,
-          derivedFromField,
-          tokenSecret,
-        ],
-      ),
-    }).toEqual({
-      isBlocked: false,
-      rows: [["github", undefined, "GITHUB_PERSONAL_ACCESS_TOKEN"]],
-    });
+    expect(result.current.isBlocked).toBe(false);
+    expect(result.current.integrations).toMatchObject([
+      {
+        id: "github",
+        tokenSecret: "GITHUB_PERSONAL_ACCESS_TOKEN",
+        tokenSecretDefault: "GITHUB_PERSONAL_ACCESS_TOKEN",
+      },
+    ]);
+    expect(result.current.integrations[0]).not.toHaveProperty(
+      "derivedFromField",
+    );
   });
 
   it("lists a repository provider this page cannot connect without blocking", async () => {

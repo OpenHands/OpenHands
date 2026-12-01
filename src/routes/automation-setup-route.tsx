@@ -1,12 +1,16 @@
-import { useLoaderData, useNavigate } from "react-router";
+import { replace, useLoaderData, useNavigate } from "react-router";
 import { Route } from "./+types/automation-setup-route";
 import {
   automationListPath,
+  AUTOMATION_EDITOR_PATH,
   automationTemplatesPath,
   getTemplatesPageSpec,
   hasAutomationInterface,
 } from "#/manifests/automation-interface";
-import { SETUP_REGISTRY } from "#/manifests/manifest-sources";
+import {
+  LEGACY_CUSTOM_AUTOMATION_ID,
+  SETUP_REGISTRY,
+} from "#/manifests/manifest-sources";
 import { TemplateSetupPage } from "#/components/features/manifest/template-setup-page";
 
 /**
@@ -17,7 +21,14 @@ import { TemplateSetupPage } from "#/components/features/manifest/template-setup
  * whose manifest failed admission — is a 404, which the layout's existing
  * error boundary renders.
  */
-export const clientLoader = ({ params }: Route.ClientLoaderArgs) => {
+export const clientLoader = ({ params, request }: Route.ClientLoaderArgs) => {
+  if (
+    hasAutomationInterface() &&
+    params.automationId === LEGACY_CUSTOM_AUTOMATION_ID
+  ) {
+    return replace(`${AUTOMATION_EDITOR_PATH}${new URL(request.url).search}`);
+  }
+
   const entry = SETUP_REGISTRY.findById(params.automationId ?? "");
 
   // Setup submits against the interface manifest's endpoints, so without an

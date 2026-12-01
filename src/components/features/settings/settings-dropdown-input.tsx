@@ -15,6 +15,7 @@ interface SettingsDropdownInputProps {
   label?: ReactNode;
   ariaLabel?: string;
   wrapperClassName?: string;
+  compact?: boolean;
   placeholder?: string;
   showOptionalTag?: boolean;
   isDisabled?: boolean;
@@ -107,6 +108,7 @@ export function SettingsDropdownInput({
   label,
   ariaLabel,
   wrapperClassName,
+  compact = false,
   name,
   items,
   placeholder,
@@ -133,7 +135,11 @@ export function SettingsDropdownInput({
 
   return (
     <label
-      className={cn("flex flex-col gap-2.5 w-full min-w-0", wrapperClassName)}
+      className={cn(
+        "flex flex-col gap-2.5 w-full min-w-0",
+        compact && "w-fit max-w-full",
+        wrapperClassName,
+      )}
     >
       {label && (
         <div className="flex items-center gap-1">
@@ -161,6 +167,8 @@ export function SettingsDropdownInput({
           className={cn(
             formControlSettingsFieldClassName,
             "focus-within:border-contrast/40 dark:focus-within:border-contrast/40 focus-within:ring-1 focus-within:ring-contrast/20",
+            // The absolute caret needs its own space when the input shrinks.
+            compact && "pe-8",
             inputWrapperClassName,
             inputClassName,
           )}
@@ -169,7 +177,10 @@ export function SettingsDropdownInput({
           <OpenOnClickInput
             testId={testId}
             name={name}
-            className="border-0 bg-transparent shadow-none outline-none focus:ring-0 focus-visible:ring-0 data-[focused=true]:ring-0"
+            className={cn(
+              "border-0 bg-transparent shadow-none outline-none focus:ring-0 focus-visible:ring-0 data-[focused=true]:ring-0",
+              compact && "min-w-0",
+            )}
             placeholder={isLoading ? t(I18nKey.HOME$LOADING) : placeholder}
             ariaLabel={ariaLabel}
           />

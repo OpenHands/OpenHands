@@ -149,8 +149,8 @@ export function getTemplateTriggerKinds(
 
 /**
  * Catalog entries an OpenHands Enterprise install does not offer: each one
- * overlaps a built-in integration, depends on a user-managed secret, or is
- * covered by the Create Automation UI. They stay in the catalog for OpenHands
+ * overlaps a built-in integration or depends on a user-managed secret. They
+ * stay in the catalog for OpenHands
  * Cloud and local backends.
  */
 const SELF_HOSTED_HIDDEN_AUTOMATION_IDS: ReadonlySet<string> = new Set([
@@ -159,7 +159,6 @@ const SELF_HOSTED_HIDDEN_AUTOMATION_IDS: ReadonlySet<string> = new Set([
   "github-issue-triage",
   "github-delivery-watchdog",
   "github-stale-ci-pr-closer",
-  "custom-automation",
 ]);
 
 /** Integration ids that are also an instance's built-in git providers. */
