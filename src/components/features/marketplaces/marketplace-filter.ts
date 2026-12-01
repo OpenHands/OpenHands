@@ -2,8 +2,8 @@ import { I18nKey } from "#/i18n/declaration";
 import type { CatalogKind, MarketplaceCardEntry } from "#/types/marketplaces";
 
 export type KindTab = CatalogKind | "all";
-export type InstallState = "installed" | "not_installed";
-export type ContentFacet = "runs_code" | "no_code";
+type InstallState = "installed" | "not_installed";
+type ContentFacet = "runs_code" | "no_code";
 export type MarketplaceFacetGroupId = "status" | "content" | "tag";
 
 export interface MarketplaceFilterState {
@@ -20,7 +20,7 @@ export const EMPTY_MARKETPLACE_FILTER: MarketplaceFilterState = {
   tags: new Set(),
 };
 
-export interface MarketplaceFacetRow {
+interface MarketplaceFacetRow {
   value: string;
   /** Either a translation key or a literal label (tags are free text). */
   labelKey?: I18nKey;
@@ -60,10 +60,7 @@ function statusesOf(entry: MarketplaceCardEntry): InstallState[] {
   return [entry.installed ? "installed" : "not_installed"];
 }
 
-export function matchesQuery(
-  entry: MarketplaceCardEntry,
-  query: string,
-): boolean {
+function matchesQuery(entry: MarketplaceCardEntry, query: string): boolean {
   const needle = query.trim().toLowerCase();
   if (!needle) return true;
   return [entry.name, entry.title, entry.description ?? "", ...entry.tags]
@@ -72,12 +69,12 @@ export function matchesQuery(
     .includes(needle);
 }
 
-export function matchesTab(entry: MarketplaceCardEntry, tab: KindTab): boolean {
+function matchesTab(entry: MarketplaceCardEntry, tab: KindTab): boolean {
   return tab === "all" || entry.kind === tab;
 }
 
 /** Facets OR within a group and AND across groups, as the Skills page does. */
-export function matchesFacets(
+function matchesFacets(
   entry: MarketplaceCardEntry,
   filter: MarketplaceFilterState,
 ): boolean {

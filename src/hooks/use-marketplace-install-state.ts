@@ -14,6 +14,8 @@ export interface MarketplaceInstallState {
   isInstalled: (entry: CatalogEntry) => boolean | null;
   /** The configured MCP servers, which the MCP install form needs. */
   mcpServers: MCPServerConfig[];
+  /** False until the sources above have answered; actions wait for it. */
+  isReady: boolean;
 }
 
 /**
@@ -21,9 +23,12 @@ export interface MarketplaceInstallState {
  * Apps pages use, so the Marketplace shows the state those pages manage.
  */
 export function useMarketplaceInstallState(): MarketplaceInstallState {
-  const { data: settings } = useSettings();
-  const { data: plugins } = usePlugins();
-  const { data: apps } = useCanvasExtensions();
+  const settingsQuery = useSettings();
+  const pluginsQuery = usePlugins();
+  const appsQuery = useCanvasExtensions();
+  const settings = settingsQuery.data;
+  const plugins = pluginsQuery.data;
+  const apps = appsQuery.data;
 
   const mcpServers = React.useMemo(
     () =>
@@ -55,5 +60,9 @@ export function useMarketplaceInstallState(): MarketplaceInstallState {
     [mcpServers, plugins, apps],
   );
 
-  return { isInstalled, mcpServers };
+  const isReady = ![settingsQuery, pluginsQuery, appsQuery].some(
+    (query) => query.isLoading,
+  );
+
+  return { isInstalled, mcpServers, isReady };
 }

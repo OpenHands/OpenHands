@@ -48904,5 +48904,41 @@
     "tr": "Belirteç gerektiren bir pazar yerinden yükleme henüz desteklenmiyor.",
     "uk": "Встановлення з маркетплейсу, що потребує токена, поки не підтримується.",
     "id": "Memasang dari marketplace yang memerlukan token belum didukung."
+  },
+  "MARKETPLACES$RESULT_COUNT_one": {
+    "en": "{{count}} result",
+    "ja": "{{count}} 件",
+    "zh-CN": "{{count}} 个结果",
+    "zh-TW": "{{count}} 個結果",
+    "ko-KR": "결과 {{count}}개",
+    "no": "{{count}} treff",
+    "ar": "{{count}} نتيجة",
+    "de": "{{count}} Ergebnis",
+    "fr": "{{count}} résultat",
+    "it": "{{count}} risultato",
+    "pt": "{{count}} resultado",
+    "es": "{{count}} resultado",
+    "ca": "{{count}} resultat",
+    "tr": "{{count}} sonuç",
+    "uk": "{{count}} результат",
+    "id": "{{count}} hasil"
+  },
+  "MARKETPLACES$RESULT_COUNT_other": {
+    "en": "{{count}} results",
+    "ja": "{{count}} 件",
+    "zh-CN": "{{count}} 个结果",
+    "zh-TW": "{{count}} 個結果",
+    "ko-KR": "결과 {{count}}개",
+    "no": "{{count}} treff",
+    "ar": "{{count}} نتائج",
+    "de": "{{count}} Ergebnisse",
+    "fr": "{{count}} résultats",
+    "it": "{{count}} risultati",
+    "pt": "{{count}} resultados",
+    "es": "{{count}} resultados",
+    "ca": "{{count}} resultats",
+    "tr": "{{count}} sonuç",
+    "uk": "{{count}} результатів",
+    "id": "{{count}} hasil"
   }
 }
