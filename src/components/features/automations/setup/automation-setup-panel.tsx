@@ -1387,13 +1387,19 @@ export function AutomationSetupPanel({
     );
   }, [clearQueuedStreams, conversationId, streamingField]);
 
-  const updateFields = (patch: AutomationSetupFormPatch) => {
+  const updateFields = (
+    patch: AutomationSetupFormPatch,
+    derivedFields?: readonly AutomationSetupField[],
+  ) => {
     clearQueuedStreams();
     setStatusMessage(null);
     setSaveState("idle");
     setForm((previous) => ({ ...previous, ...patch }));
     if (!conversationId) return;
-    patchAutomationFormSession(conversationId, patch, { source: "user" });
+    patchAutomationFormSession(conversationId, patch, {
+      source: "user",
+      derivedFields,
+    });
   };
 
   const updateField = <FieldName extends AutomationSetupField>(
@@ -1414,10 +1420,11 @@ export function AutomationSetupPanel({
       !hadInitialEventKey.current &&
       !serverDraftId &&
       !isEditingExisting;
-    updateFields({
-      eventSource: source,
-      ...(leavingUntouchedDefault ? { eventKey: "" } : {}),
-    });
+    if (leavingUntouchedDefault) {
+      updateFields({ eventSource: source, eventKey: "" }, ["eventKey"]);
+    } else {
+      updateField("eventSource", source);
+    }
   };
 
   const pluginEntries = useMemo(

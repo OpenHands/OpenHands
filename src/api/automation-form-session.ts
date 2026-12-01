@@ -318,6 +318,7 @@ export function patchAutomationFormSession(
   options: {
     source: AutomationSetupFieldUpdateSource;
     overwriteUserEdits?: boolean;
+    derivedFields?: readonly AutomationSetupField[];
     eventId?: string | null;
     updatedAt?: string;
   },
@@ -399,11 +400,13 @@ export function patchAutomationFormSession(
     }
 
     (nextForm as Record<string, unknown>)[field] = value;
-    nextMetadata[field] = {
-      updatedBy: options.source,
-      updatedAt,
-      userDirty: options.source === "user" || userDirty,
-    };
+    if (!options.derivedFields?.includes(field)) {
+      nextMetadata[field] = {
+        updatedBy: options.source,
+        updatedAt,
+        userDirty: options.source === "user" || userDirty,
+      };
+    }
     result.applied.push(field);
   }
 

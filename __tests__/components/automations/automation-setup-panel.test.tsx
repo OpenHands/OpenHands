@@ -1607,6 +1607,48 @@ describe("AutomationSetupPanel", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("allows agent fill after an automatic event reset, but protects manual removal", async () => {
+    vi.mocked(useDeploymentCapabilities).mockReturnValue({
+      data: { eventSources: ["github", "jira_dc"] },
+      isLoading: false,
+    } as never);
+    const conversationId = "conv-event-source-change";
+    initializeAutomationFormSession(conversationId, {
+      prompt: "Watch issues",
+      kind: "prompt",
+      form: { triggerKind: "event" },
+    });
+    renderSessionBoundPanel(conversationId);
+    const user = userEvent.setup();
+    const picker = within(screen.getByTestId("automation-event-picker"));
+    const fillEvent = (eventKey: string) => {
+      act(() => {
+        handleAutomationFormUpdateAction(
+          { kind: AUTOMATION_FORM_UPDATE_ACTION_KIND, fields: { eventKey } },
+          conversationId,
+        );
+      });
+    };
+
+    await user.click(
+      screen.getByTestId("automation-setup-event-source-toggle"),
+    );
+    await user.click(
+      screen.getByTestId("automation-setup-event-source-option-jira_dc"),
+    );
+    expect(
+      picker.queryByRole("button", { name: /REMOVE.*issue_comment.created/ }),
+    ).not.toBeInTheDocument();
+    fillEvent("jira:issue_created");
+    const chip = await picker.findByRole("button", {
+      name: /REMOVE.*jira:issue_created/,
+    });
+
+    await user.click(chip);
+    fillEvent("jira:issue_updated");
+    expect(getAutomationFormSession(conversationId)?.form?.eventKey).toBe("");
+  });
+
   it("streams agent form updates field by field without overwriting user edits", async () => {
     vi.useFakeTimers();
     const conversationId = "conv-agent-updates";
