@@ -1,13 +1,18 @@
+import { parseDelimitedList } from "#/utils/parse-delimited-list";
+
 /** The agent tool and persisted drafts share the comma-separated form value. */
 export function parseAutomationEventKeys(value: string): string[] {
-  return [
-    ...new Set(
-      value
-        .split(",")
-        .map((key) => key.trim())
-        .filter(Boolean),
-    ),
-  ];
+  return parseDelimitedList(value, ",");
+}
+
+export function formatAutomationEventKeys(on: unknown): string | undefined {
+  if (typeof on === "string") return on;
+  if (!Array.isArray(on)) return undefined;
+  return on
+    .filter((key): key is string => typeof key === "string")
+    .map((key) => key.trim())
+    .filter(Boolean)
+    .join(",");
 }
 
 export function buildAutomationEventTrigger(

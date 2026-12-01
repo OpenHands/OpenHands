@@ -1,3 +1,4 @@
+import { parseDelimitedList } from "#/utils/parse-delimited-list";
 import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
 import { AutomationEventPicker } from "./automation-event-picker";
 import type {
@@ -294,18 +295,6 @@ const NON_CHARACTER_STREAM_FIELDS = new Set<AutomationSetupField>([
 ]);
 const streamingFieldHighlightClassName =
   "rounded-xl ring-2 ring-[#D5C76B]/80 ring-offset-2 ring-offset-base shadow-[0_0_24px_rgba(213,199,107,0.24)]";
-
-export function parseAutomationSetupRepositories(value: string): string[] {
-  const seen = new Set<string>();
-  return value
-    .split(/[\n,]+/)
-    .map((entry) => entry.trim())
-    .filter((entry) => {
-      if (!entry || seen.has(entry)) return false;
-      seen.add(entry);
-      return true;
-    });
-}
 
 type Frequency = (typeof FREQUENCIES)[number];
 type StatusMessage = { kind: "success" | "error"; text: string } | null;
@@ -1538,7 +1527,7 @@ export function AutomationSetupPanel({
       trigger: buildTrigger(),
       enabled,
     } as SetupRequestBody;
-    const repositories = parseAutomationSetupRepositories(repository);
+    const repositories = parseDelimitedList(repository, /[\n,]+/);
     if (repositories.length > 0) {
       body.repos = buildAutomationRepoSources(
         repositories,
@@ -2120,7 +2109,7 @@ export function AutomationSetupPanel({
       if (selectedAgentProfileId) body.model = null;
     }
     if (kind !== "custom") body.prompt = prompt.trim();
-    const repositories = parseAutomationSetupRepositories(repository);
+    const repositories = parseDelimitedList(repository, /[\n,]+/);
     if (
       repositoriesEditable &&
       automationRepositoriesChanged(repositories, existingRepositories)
