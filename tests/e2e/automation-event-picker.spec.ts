@@ -81,7 +81,9 @@ test("edits multiple event keys without changing the shared filter", async ({
   await addFilter.click();
   const filter = page.getByTestId("automation-setup-event-filter");
   await typeInto(filter, "repository.full_name == 'acme/app'");
-  await search.fill("custom:*");
+  await search.click();
+  await search.pressSequentially("custom:foo");
+  await expect(search).toHaveValue("custom:foo");
   await search.press("Escape");
   await search.fill("");
   await search.press("Escape");

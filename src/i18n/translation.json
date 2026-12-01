@@ -47932,5 +47932,23 @@
     "uk": "Відповідає всім подіям із цього джерела, що проходять фільтр. Не підписує на додаткові події.",
     "ca": "Coincideix amb tots els esdeveniments rebuts d’aquesta font que passen el filtre. No subscriu esdeveniments addicionals.",
     "id": "Cocok dengan semua peristiwa dari sumber ini yang lolos filter. Tidak berlangganan peristiwa tambahan."
+  },
+  "AUTOMATION_SETUP$BROWSE_EVENTS": {
+    "en": "Browse events",
+    "ja": "イベントを表示",
+    "zh-CN": "浏览事件",
+    "zh-TW": "瀏覽事件",
+    "ko-KR": "이벤트 찾아보기",
+    "no": "Se gjennom hendelser",
+    "it": "Sfoglia eventi",
+    "pt": "Procurar eventos",
+    "es": "Explorar eventos",
+    "ar": "تصفح الأحداث",
+    "fr": "Parcourir les événements",
+    "tr": "Olaylara göz at",
+    "de": "Ereignisse durchsuchen",
+    "uk": "Переглянути події",
+    "ca": "Explora els esdeveniments",
+    "id": "Jelajahi peristiwa"
   }
 }

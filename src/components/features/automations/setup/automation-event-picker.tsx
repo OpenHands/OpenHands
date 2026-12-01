@@ -73,9 +73,10 @@ export function AutomationEventPicker({ value, options, onChange }: Props) {
     inputValue: query,
     selectedItem: null,
     itemToString: (item) => item?.label ?? "",
-    onInputValueChange: ({ inputValue }) => setQuery(inputValue),
     onSelectedItemChange: ({ selectedItem }) => {
-      if (selectedItem) toggle(selectedItem.key);
+      if (!selectedItem) return;
+      setQuery("");
+      toggle(selectedItem.key);
     },
     stateReducer: (state, { type, changes }) => {
       switch (type) {
@@ -148,6 +149,7 @@ export function AutomationEventPicker({ value, options, onChange }: Props) {
         <input
           {...getInputProps({
             id: EVENT_KEY_INPUT_ID,
+            onChange: (event) => setQuery(event.currentTarget.value),
             "aria-label": t(I18nKey.AUTOMATION_SETUP$EVENT_KEY),
             "aria-describedby": SELECTION_HINT_ID,
             "aria-invalid": selected.length === 0,
@@ -159,7 +161,7 @@ export function AutomationEventPicker({ value, options, onChange }: Props) {
         />
         <ComboboxCaretButton
           {...getToggleButtonProps({
-            "aria-label": t(I18nKey.AUTOMATION_SETUP$EVENT_KEY),
+            "aria-label": t(I18nKey.AUTOMATION_SETUP$BROWSE_EVENTS),
           })}
           isOpen={isOpen}
         />

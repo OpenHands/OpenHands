@@ -33,6 +33,22 @@ function Editor({ initial = "" }: { initial?: string }) {
 }
 
 describe("automation event picker", () => {
+  it("gives the event list toggle a distinct accessible name", async () => {
+    const user = userEvent.setup();
+    render(<Editor />);
+    const toggle = screen.getByRole("button", {
+      name: "AUTOMATION_SETUP$BROWSE_EVENTS",
+    });
+    expect(
+      screen.getByRole("combobox", { name: "AUTOMATION_SETUP$EVENT_KEY" }),
+    ).toBeVisible();
+
+    await user.click(toggle);
+
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("listbox")).toBeVisible();
+  });
+
   it("selects multiple events by keyboard and removes a selected event", async () => {
     const user = userEvent.setup();
     render(<Editor />);
