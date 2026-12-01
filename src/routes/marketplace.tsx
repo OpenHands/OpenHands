@@ -16,10 +16,6 @@ import {
 import { MarketplaceKindTabs } from "#/components/features/marketplaces/marketplace-kind-tabs";
 import { InstallServerModal } from "#/components/features/mcp-page";
 import { SKILL_FILTER_QUERY_PARAM } from "#/components/features/skills/skill-filter";
-import {
-  ExtensionsCompactNavigation,
-  ExtensionsNavigation,
-} from "#/components/features/skills/extensions-navigation";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useNavigation } from "#/context/navigation-context";
 import { useCanvasExtensionsSupported } from "#/hooks/query/use-canvas-extensions";
@@ -195,18 +191,13 @@ export default function MarketplaceScreen() {
   };
 
   return (
-    <div
-      data-testid="marketplace-screen"
-      className="flex h-full gap-4 lg:gap-10 lg:pl-10"
-    >
-      <ExtensionsNavigation />
+    <div data-testid="marketplace-screen" className="flex h-full">
       <main className={cn(settingsLikeMainScrollClassName, "h-full")}>
         <div className="mx-auto flex w-full min-w-0 max-w-275 flex-col gap-6">
-          <ExtensionsCompactNavigation />
           <div className="min-w-0 space-y-1">
-            <h2 className="text-xl font-semibold leading-6 text-foreground">
+            <h1 className="text-xl font-semibold leading-6 text-foreground">
               {t(I18nKey.MARKETPLACES$TITLE)}
-            </h2>
+            </h1>
             <p className="max-w-2xl text-sm text-tertiary-light">
               {t(I18nKey.MARKETPLACES$PAGE_DESCRIPTION)}
             </p>

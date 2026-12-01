@@ -109,14 +109,13 @@ describe("ExtensionsNavigation", () => {
     expect(skillsItem.tagName).toBe("A");
   });
 
-  it("lists the Marketplace first, then MCP Servers, Skills and Plugins", () => {
+  it("orders MCP Servers before Skills and Plugins", () => {
     renderExtensionsNavigation(<ExtensionsNavigation />);
 
     const nav = screen.getByTestId("extensions-navbar-desktop");
     const navigationItems = within(nav).getAllByRole("link");
 
     expect(navigationItems.map((item) => item.textContent)).toEqual([
-      "Marketplace",
       "MCP Servers",
       "Skills",
       "Plugins",
@@ -279,7 +278,7 @@ describe("ExtensionsNavigation", () => {
         within(nav)
           .getAllByRole("link")
           .map((link) => link.getAttribute("href")),
-      ).toEqual(["/marketplace", "/mcp", "/skills", "/plugins", "/apps"]);
+      ).toEqual(["/mcp", "/skills", "/plugins", "/apps"]);
       expect(
         within(nav).getByRole("link", { name: "MCP Servers" }),
       ).toHaveAttribute("aria-current", "page");
@@ -295,7 +294,7 @@ describe("ExtensionsNavigation", () => {
       const trigger = screen.getByRole("button");
       trigger.focus();
       await user.keyboard("{Enter}{Tab}");
-      expect(screen.getByRole("link", { name: "Marketplace" })).toHaveFocus();
+      expect(screen.getByRole("link", { name: "MCP Servers" })).toHaveFocus();
       await user.keyboard("{Escape}");
       expect(trigger).toHaveFocus();
       expect(trigger).toHaveAttribute("aria-expanded", "false");
