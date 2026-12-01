@@ -158,27 +158,49 @@ function cronIntervalSeconds(schedule: string): number | null {
   return (match[1] ? Number(match[1]) : 1) * 60;
 }
 
-// Event deliveries registered for the mock organization, per source. Distinct
-// from CAPABILITIES.eventTypes on purpose: a deployment can support an event
-// type that no webhook is registered to deliver, and preflight is what catches
-// that gap — the fixtures' event-type-not-delivered scenario depends on one
-// supported GitHub type staying unregistered here.
-const REGISTERED_EVENT_TYPES_BY_SOURCE: Record<string, string[]> = {
-  github: CAPABILITIES.eventTypes.filter(
-    (type) => type !== "pull_request_review_comment.created",
-  ),
+// Preflight checks the service's parseable types, not the UI suggestions.
+// GitHub's catalog in Automation 1.37.0 contains base types without actions.
+const PARSEABLE_EVENT_TYPES_BY_SOURCE: Readonly<
+  Record<string, readonly string[]>
+> = {
+  github: [
+    "check_run",
+    "check_suite",
+    "issue_comment",
+    "issues",
+    "pull_request_review",
+    "pull_request",
+    "push",
+    "release",
+    "status",
+    "workflow_run",
+  ],
   ...DATA_CENTER_EVENT_TYPES,
 };
 
-// A trailing `*` subscribes to a family of event keys, as in `pr:*`.
 function eventPatternMatches(pattern: string, eventType: string): boolean {
-  return pattern.endsWith("*")
-    ? eventType.startsWith(pattern.slice(0, -1))
-    : pattern === eventType;
+  const tokens = pattern.match(/\*+|\?|\[!?\]?[^\]]*\]|[\s\S]/g) ?? [];
+  const expression = tokens
+    .map((token) => {
+      if (token.startsWith("*")) return ".*";
+      if (token === "?") return ".";
+      if (token.length > 1 && token.startsWith("[")) {
+        const negated = token.startsWith("[!");
+        const members = token.slice(negated ? 2 : 1, -1);
+        return `[${negated ? "^" : ""}${members.replace(/[\\[\]^]/g, "\\$&")}]`;
+      }
+      return token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    })
+    .join("");
+  try {
+    return new RegExp(`^${expression}$`).test(eventType);
+  } catch {
+    return false;
+  }
 }
 
 // The deployment checks the contract fixtures record: a cron schedule below
-// triggers.cron.minIntervalSeconds, and an event type no webhook delivers.
+// triggers.cron.minIntervalSeconds, and event keys the service cannot parse.
 // Errors address the draft by dotted path, exactly as the fixtures do.
 function validateDraftTrigger(
   trigger: DraftTrigger | undefined,
@@ -199,25 +221,28 @@ function validateDraftTrigger(
     }
   }
 
-  // "*" subscribes to every event the source delivers, so it never names an
-  // unregistered type. A source without a catalog accepts any key.
-  const registered =
-    REGISTERED_EVENT_TYPES_BY_SOURCE[trigger.source ?? "github"];
-  if (trigger.type !== "event" || !trigger.on || !registered) return [];
+  const source = trigger.source ?? "github";
+  const parseable = Object.hasOwn(PARSEABLE_EVENT_TYPES_BY_SOURCE, source)
+    ? PARSEABLE_EVENT_TYPES_BY_SOURCE[source]
+    : undefined;
+  if (trigger.type !== "event" || !trigger.on || !parseable) return [];
 
   const keys = Array.isArray(trigger.on) ? trigger.on : [trigger.on];
-  const source =
-    (trigger.source ?? "github") === "github" ? "GitHub" : trigger.source;
+  const sourceLabel =
+    source === "github"
+      ? "GitHub"
+      : source === "jira_dc"
+        ? "Jira Data Center"
+        : "Bitbucket Data Center";
   return keys
-    .filter(
-      (key) =>
-        key !== "*" &&
-        !registered.some((type) => eventPatternMatches(key, type)),
-    )
+    .filter((key) => {
+      const pattern = source === "github" ? key.split(".", 1)[0] : key;
+      return !parseable.some((type) => eventPatternMatches(pattern, type));
+    })
     .map((key) => ({
       field: "trigger.on",
       code: "event_type_not_delivered",
-      message: `No ${source} webhook delivering ${key} is registered for this organization.`,
+      message: `This deployment cannot parse '${key}' events from ${sourceLabel}.`,
     }));
 }
 

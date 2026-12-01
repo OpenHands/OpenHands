@@ -147,6 +147,17 @@ describe("Automation MSW Handlers", () => {
     );
 
     it.each([
+      {
+        source: "github",
+        on: [
+          "pull_request.unlisted_action",
+          "issue?.opened",
+          "workflow_run.completed",
+        ],
+        errors: [],
+      },
+      { source: "jira_dc", on: "jira:issue_[cu]*", errors: [] },
+      { source: "custom-webhook", on: "anything.custom", errors: [] },
       { source: "bitbucket_data_center", on: "pr:*", errors: [] },
       { source: "bitbucket_data_center", on: "pr:opened", errors: [] },
       { source: "jira_dc", on: "jira:issue_updated", errors: [] },
@@ -157,7 +168,7 @@ describe("Automation MSW Handlers", () => {
         errors: ["pr:opened", "bogus.key"].map((key) => ({
           field: "trigger.on",
           code: "event_type_not_delivered",
-          message: `No jira_dc webhook delivering ${key} is registered for this organization.`,
+          message: `This deployment cannot parse '${key}' events from Jira Data Center.`,
         })),
       },
       {
@@ -168,7 +179,7 @@ describe("Automation MSW Handlers", () => {
             field: "trigger.on",
             code: "event_type_not_delivered",
             message:
-              "No jira_dc webhook delivering pr:opened is registered for this organization.",
+              "This deployment cannot parse 'pr:opened' events from Jira Data Center.",
           },
         ],
       },
