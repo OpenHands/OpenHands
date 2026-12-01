@@ -11,7 +11,7 @@ from pathlib import Path
 
 
 MINIMUM_AGE = timedelta(days=7)
-SNAPSHOT_RE = re.compile(r"(?m)^ARG DEBIAN_SNAPSHOT=(\d{8}T\d{6}Z)$")
+SNAPSHOT_RE = re.compile(r"(?m)^ARG DEBIAN_SNAPSHOT=(\d{8}T\d{6}Z)\r?$")
 ARCHIVES = ("debian", "debian-security")
 
 
@@ -45,14 +45,18 @@ def verify_snapshot(snapshot: str) -> None:
 
 
 def update_dockerfile(path: Path, snapshot: str) -> bool:
-    text = path.read_text(encoding="utf-8")
+    with path.open("r", encoding="utf-8", newline="") as handle:
+        text = handle.read()
     matches = SNAPSHOT_RE.findall(text)
     if len(matches) != 1:
         raise ValueError(f"expected exactly one DEBIAN_SNAPSHOT in {path}")
-    updated = SNAPSHOT_RE.sub(f"ARG DEBIAN_SNAPSHOT={snapshot}", text)
+    updated = SNAPSHOT_RE.sub(
+        lambda match: match.group(0).replace(match.group(1), snapshot), text
+    )
     if updated == text:
         return False
-    path.write_text(updated, encoding="utf-8")
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        handle.write(updated)
     return True
 
 
