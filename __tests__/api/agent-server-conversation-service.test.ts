@@ -2353,6 +2353,63 @@ describe("AgentServerConversationService", () => {
       expect(mockListProfiles).toHaveBeenCalled();
     });
 
+    it("copies encrypted OpenHands-provider credentials from the runtime before saving a cloud LLM profile", async () => {
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id });
+      mockListProfiles.mockResolvedValue({
+        active_profile: "current-openhands",
+        profiles: [
+          {
+            name: "current-openhands",
+            model: "openhands/gpt-5.1",
+            api_key_set: true,
+          },
+        ],
+      });
+      mockGetProfile.mockResolvedValue({
+        name: "current-openhands",
+        api_key_set: true,
+        config: {
+          model: "openhands/gpt-5.1",
+          api_key: "gAAAAA-runtime-llm-key",
+          base_url: "https://runtime-litellm.example",
+        },
+      });
+      mockSaveProfile.mockResolvedValue({
+        name: "custom-glm-52",
+        message: "saved",
+      });
+
+      await expect(
+        AgentServerConversationService.saveConversationLlmProfile(
+          "conv-cloud",
+          "custom-glm-52",
+          {
+            llm: { model: "openhands/glm-5.2", stream: true },
+            include_secrets: true,
+          },
+          {
+            conversationUrl:
+              "http://runtime.example/api/conversations/conv-cloud",
+            sessionApiKey: "session-key",
+          },
+        ),
+      ).resolves.toEqual({ name: "custom-glm-52", message: "saved" });
+
+      expect(mockGetProfile).toHaveBeenCalledWith("current-openhands", {
+        exposeSecrets: "encrypted",
+      });
+      expect(mockSaveProfile).toHaveBeenCalledWith("custom-glm-52", {
+        llm: {
+          model: "openhands/glm-5.2",
+          stream: true,
+          api_key: "gAAAAA-runtime-llm-key",
+          base_url: "https://runtime-litellm.example",
+        },
+        include_secrets: true,
+      });
+    });
+
     it("saves a cloud LLM profile through the conversation runtime", async () => {
       setRegisteredBackends([cloudBackend]);
       setActiveSelection({ backendId: cloudBackend.id });

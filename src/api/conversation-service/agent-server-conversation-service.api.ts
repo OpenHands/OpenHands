@@ -14,6 +14,7 @@ import {
   VSCodeClient,
 } from "@openhands/typescript-client/clients";
 import { randomUUID } from "#/utils/random-uuid";
+import { isOpenHandsProviderModel } from "#/utils/format-model-name";
 import { AgentKind, Provider } from "#/types/settings";
 import type { ConversationRuntimeContext } from "#/api/conversation-file-upload.api";
 import { getAgentServerWorkingDir } from "../agent-server-config";
@@ -202,6 +203,58 @@ async function getConversationProfilesClient(
   return new ProfilesClient(
     getAgentServerClientOptions({ conversationId, ...cloudRuntime }),
   );
+}
+
+function nonBlankString(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+async function addRuntimeOpenHandsCredentialIfNeeded(
+  profilesClient: ProfilesClient,
+  profileName: string,
+  request: SaveProfileRequest,
+): Promise<SaveProfileRequest> {
+  if (getActiveBackend().backend.kind !== "cloud") return request;
+  const llm = isRecord(request.llm) ? request.llm : null;
+  const model = nonBlankString(llm?.model);
+  if (!llm || !isOpenHandsProviderModel(model)) return request;
+  if (nonBlankString(llm.api_key)) return request;
+
+  let profileNames: string[] = [];
+  try {
+    const profiles = await profilesClient.listProfiles();
+    profileNames = [
+      profiles.active_profile,
+      ...profiles.profiles
+        .filter((profile) => profile.name !== profileName)
+        .map((profile) => profile.name),
+    ].filter((name): name is string => Boolean(name));
+  } catch {
+    return request;
+  }
+
+  for (const sourceName of [...new Set(profileNames)]) {
+    try {
+      const source = await profilesClient.getProfile(sourceName, {
+        exposeSecrets: "encrypted",
+      });
+      const config = isRecord(source.config) ? source.config : {};
+      if (!isOpenHandsProviderModel(nonBlankString(config.model))) continue;
+      const apiKey = nonBlankString(config.api_key);
+      if (!apiKey) continue;
+
+      const nextLlm = { ...llm, api_key: apiKey };
+      const baseUrl = nonBlankString(config.base_url);
+      if (baseUrl && !nonBlankString(nextLlm.base_url)) {
+        nextLlm.base_url = baseUrl;
+      }
+      return { ...request, llm: nextLlm as SaveProfileRequest["llm"] };
+    } catch {
+      // Try the next profile; a dangling active_profile should not block save.
+    }
+  }
+
+  return request;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -1630,7 +1683,12 @@ class AgentServerConversationService {
       conversationId,
       runtime,
     );
-    return profilesClient.saveProfile(profileName, request);
+    const requestToSave = await addRuntimeOpenHandsCredentialIfNeeded(
+      profilesClient,
+      profileName,
+      request,
+    );
+    return profilesClient.saveProfile(profileName, requestToSave);
   }
 
   static async getModelRouter(
