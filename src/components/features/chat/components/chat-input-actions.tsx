@@ -53,6 +53,7 @@ import {
   formControlTransitionClassName,
 } from "#/utils/form-control-classes";
 import { AppearancePortal } from "#/components/shared/appearance-portal";
+import { matchingConversationId } from "#/utils/conversation-id";
 
 const ConversationConfigurationModal = React.lazy(() =>
   import("../conversation-configuration-modal").then((module) => ({
@@ -142,11 +143,13 @@ export function ChatInputActions({
   const [configurationSection, setConfigurationSection] =
     React.useState<ConversationConfigurationSection | null>(null);
 
+  // The route may name the conversation without dashes (project links).
+  const configurableConversationId = matchingConversationId(
+    conversationId,
+    conversation,
+  );
   const canAddConfiguration =
-    !!conversationId &&
-    conversation?.id === conversationId &&
-    !disabled &&
-    !isArchived;
+    !!configurableConversationId && !disabled && !isArchived;
   const conversationRuntime = React.useMemo(
     () => ({
       conversationUrl: conversation?.conversation_url,
@@ -671,11 +674,11 @@ export function ChatInputActions({
       </div>
       {configurationSection &&
         canConfigureConversation &&
-        conversationId === conversation?.id && (
+        configurableConversationId && (
           <React.Suspense fallback={null}>
             <ConversationConfigurationModal
-              key={`${conversationId}:${configurationSection}`}
-              conversationId={conversationId}
+              key={`${configurableConversationId}:${configurationSection}`}
+              conversationId={configurableConversationId}
               section={configurationSection}
               onClose={() => setConfigurationSection(null)}
             />
