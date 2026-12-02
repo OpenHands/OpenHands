@@ -71,6 +71,17 @@ function ClearButton({
   );
 }
 
+const comboBoxPopoverClassName = "rounded-xl";
+const comboBoxListBoxStyle = {
+  maxHeight: "18rem",
+  overflowY: "auto",
+  overscrollBehavior: "contain",
+} satisfies React.CSSProperties;
+
+const stopWheelPropagation: React.WheelEventHandler<HTMLElement> = (event) => {
+  event.stopPropagation();
+};
+
 function OpenOnClickInput({
   testId,
   name,
@@ -183,8 +194,13 @@ export function SettingsDropdownInput({
             className={heroUiAutocompleteSelectorButtonClassName}
           />
         </ComboBox.InputGroup>
-        <ComboBox.Popover className="rounded-xl">
-          <ListBox<{ key: React.Key; label: string }>>
+        <ComboBox.Popover
+          className={comboBoxPopoverClassName}
+          onWheel={stopWheelPropagation}
+        >
+          <ListBox<{ key: React.Key; label: string }>
+            style={comboBoxListBoxStyle}
+          >
             {(item) => (
               <ListBox.Item
                 id={item.key as string | number}
