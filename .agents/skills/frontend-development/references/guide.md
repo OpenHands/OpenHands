@@ -13,9 +13,8 @@ The cleaned letter-spacing and inset-shadow owners also reject new arbitrary
 values: `task-list-section.tsx`, `markdown-file-preview.tsx`,
 `skills-modal-section.tsx`, `headings.tsx`, `openai-subscription-auth-card.tsx`,
 `device-verify.tsx`, `modal-classes.ts`, `pinned-automation-card.tsx`,
-`mcp-logo-stack-badge.tsx` and `skill-icon-badge.tsx`. Plan Preview and the
-standalone MCP logo badge remain at warning severity while their remaining
-color and geometry findings are reviewed.
+`mcp-logo-stack-badge.tsx` and `skill-icon-badge.tsx`. Plan Preview remains
+at warning severity while its remaining color and geometry findings are reviewed.
 Other components, routes and primitive implementations retain warnings during
 migration. Keep legitimate measured/portal geometry with its owner; do not
 expand this file list or add exemptions without auditing the remaining values.
