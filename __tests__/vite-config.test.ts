@@ -727,6 +727,9 @@ describe("vite library build", () => {
     expect(declarations(recipe("sidebar-backend-popover-offset"))).toMatchObject({
       bottom: "-4px",
     });
+    expect(declarations(recipe("mcp-logo-image-inset"))).toEqual({
+      padding: "22%",
+    });
 
     const dialogContracts = {
       "image-lightbox-bounds": {

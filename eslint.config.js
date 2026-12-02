@@ -558,6 +558,7 @@ export default [
       "src/components/features/home/home-chat-launcher.tsx",
       "src/components/features/markdown/headings.tsx",
       "src/components/features/mcp-page/mcp-logo-stack-badge.tsx",
+      "src/components/features/mcp-logo-badge.tsx",
       "src/components/features/settings/llm-settings/openai-subscription-auth-card.tsx",
       "src/components/features/skills/skill-icon-badge.tsx",
       "src/components/features/skills/build-skill-pills.tsx",
