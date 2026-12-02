@@ -719,6 +719,10 @@ describe("vite library build", () => {
     }
 
     const dialogContracts = {
+      "image-lightbox-bounds": {
+        "max-height": "90vh",
+        "max-width": "90vw",
+      },
       "dialog-viewport-width": {
         "max-width": "90vw",
       },

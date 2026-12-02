@@ -1285,6 +1285,11 @@ code .token {
   }
 }
 
+@utility image-lightbox-bounds {
+  max-height: 90vh;
+  max-width: 90vw;
+}
+
 @utility file-discovery-viewport-height {
   max-height: 90vh;
 }
