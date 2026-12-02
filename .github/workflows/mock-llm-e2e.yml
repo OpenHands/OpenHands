@@ -3,10 +3,12 @@ name: Mock-LLM E2E Tests
 on:
   push:
     branches: [main]
-  # The release-please PR, on every update: only it changes this file.
   pull_request:
     paths:
       - .release-please-manifest.json
+      - .github/workflows/mock-llm-e2e.yml
+      - playwright.mock-llm.config.ts
+      - tests/e2e/mock-llm/**
   workflow_dispatch:
 
 concurrency:
