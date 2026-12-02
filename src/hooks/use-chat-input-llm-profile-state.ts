@@ -62,6 +62,35 @@ export function clearPendingHomeModelPick(
   }
 }
 
+function normalizeRouteValue(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+function routeModelMatchesProfile(routeModel: string, profileModel: string) {
+  if (routeModel === profileModel) return true;
+  const openHandsPrefix = "openhands/";
+  return (
+    profileModel.startsWith(openHandsPrefix) &&
+    !routeModel.includes("/") &&
+    routeModel === profileModel.slice(openHandsPrefix.length)
+  );
+}
+
+function profileMatchesRoute(
+  profile: ProfileInfo,
+  route: { name?: unknown; model?: unknown },
+) {
+  const routeName = normalizeRouteValue(route.name);
+  if (routeName === profile.name) return true;
+  const routeModel = normalizeRouteValue(route.model);
+  const profileModel = normalizeRouteValue(profile.model);
+  return Boolean(
+    routeModel &&
+    profileModel &&
+    routeModelMatchesProfile(routeModel, profileModel),
+  );
+}
+
 export interface ChatInputLlmProfileState {
   profiles: ProfileInfo[];
   /** The LLM profile the running conversation is currently using. */
@@ -165,8 +194,10 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     useConversationProfiles && conversationProfilesQuery.data
       ? conversationProfilesQuery.data
       : globalProfilesQuery.data;
+  const modelRouterStatus = modelRouterQuery.data ?? null;
   const isLoading = useConversationProfiles
-    ? conversationProfilesQuery.isLoading && !globalProfilesQuery.data
+    ? (conversationProfilesQuery.isLoading || modelRouterQuery.isLoading) &&
+      !globalProfilesQuery.data
     : globalProfilesQuery.isLoading;
   const queryClient = useQueryClient();
   const { data: agentProfiles } = useAgentProfiles({
@@ -189,8 +220,16 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   const homeLlmProfile = useModelStore((s) => s.homeLlmProfile);
   const setHomeLlmProfile = useModelStore((s) => s.setHomeLlmProfile);
 
-  const profiles = data?.profiles ?? [];
-  const modelRouterStatus = modelRouterQuery.data ?? null;
+  const allProfiles = data?.profiles ?? [];
+  const profiles = useMemo(() => {
+    if (!useConversationProfiles || modelRouterStatus === null) {
+      return allProfiles;
+    }
+    const routes = modelRouterStatus.routes ?? [];
+    return allProfiles.filter((profile) =>
+      routes.some((route) => profileMatchesRoute(profile, route)),
+    );
+  }, [allProfiles, modelRouterStatus, useConversationProfiles]);
   const routerActiveProfile = useMemo(() => {
     const routes = modelRouterStatus?.routes ?? [];
     const selectedRouteName =

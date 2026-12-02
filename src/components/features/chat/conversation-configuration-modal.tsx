@@ -778,6 +778,9 @@ export function ConversationConfigurationModal({
       setModelRoutes((current) =>
         mergeModelRouteState(current, router?.routes ?? [], [profile]),
       );
+      await queryClient.invalidateQueries({
+        queryKey: CONVERSATION_CONFIGURATION_QUERY_KEYS.modelRouterAll,
+      });
       setResult({ type: "success", name: profile.name });
     } catch (error) {
       setResult({ type: "error", message: retrieveAxiosErrorMessage(error) });
@@ -878,6 +881,9 @@ export function ConversationConfigurationModal({
       setModelRoutes((current) =>
         mergeModelRouteState(current, router?.routes ?? [], [newProfile]),
       );
+      await queryClient.invalidateQueries({
+        queryKey: CONVERSATION_CONFIGURATION_QUERY_KEYS.modelRouterAll,
+      });
       closeNewProfileForm();
       setResult({ type: "success", name: trimmedProfileName });
     } catch (error) {

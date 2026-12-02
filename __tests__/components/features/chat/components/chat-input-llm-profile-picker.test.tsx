@@ -57,8 +57,32 @@ describe("ChatInputLlmProfilePicker", () => {
     useChatInputLlmProfileStateMock.mockReturnValue(
       state({ profiles: [], isLoading: false }),
     );
+
     const { container } = renderWithProviders(<ChatInputLlmProfilePicker />);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("renders the add action when no profiles are routed yet", () => {
+    const onAddProfileToConversation = vi.fn();
+    useChatInputLlmProfileStateMock.mockReturnValue(
+      state({
+        profiles: [],
+        currentProfileName: null,
+        currentProfileModel: null,
+      }),
+    );
+
+    renderWithProviders(
+      <ChatInputLlmProfilePicker
+        onAddProfileToConversation={onAddProfileToConversation}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("chat-input-llm-profile"));
+    fireEvent.click(
+      screen.getByTestId("chat-input-add-llm-profile-to-conversation"),
+    );
+
+    expect(onAddProfileToConversation).toHaveBeenCalledTimes(1);
   });
 
   it("labels the pill with the current profile name", () => {

@@ -251,8 +251,8 @@ export function ChatInputLlmProfilePicker({
   }, [isPopoverOpen]);
 
   // No LLM profiles yet (or the agent-server lacks the surface): stay out of
-  // the way, exactly like the ACP/AgentProfile pickers.
-  if (isLoading || profiles.length === 0) {
+  // the way unless this conversation can add profiles through its router.
+  if (isLoading || (profiles.length === 0 && !onAddProfileToConversation)) {
     return null;
   }
 

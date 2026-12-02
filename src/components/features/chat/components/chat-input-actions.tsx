@@ -321,7 +321,8 @@ export function ChatInputActions({
   const hasModelMenuRows =
     pickerKind === "model"
       ? modelState.showAcpPicker || Boolean(modelState.displayModel)
-      : (llmProfileState.canSwitchProfile &&
+      : Boolean(canAddProfileToConversation) ||
+        (llmProfileState.canSwitchProfile &&
           llmProfileState.profiles.length > 0) ||
         (!llmProfileState.canSwitchProfile &&
           Boolean(llmProfileState.currentProfileName));

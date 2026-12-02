@@ -150,7 +150,10 @@ describe("useChatInputLlmProfileState", () => {
     getModelRouterMock.mockReset();
     getModelRouterMock.mockResolvedValue({
       enabled: true,
-      routes: [],
+      routes: PROFILES.map((profile) => ({
+        name: profile.name,
+        model: profile.model,
+      })),
       selection: null,
       last_route_name: null,
     });
@@ -270,10 +273,16 @@ describe("useChatInputLlmProfileState", () => {
     });
   });
 
-  it("uses conversation runtime profiles inside a conversation", async () => {
+  it("uses only conversation runtime profiles that are on the model router", async () => {
     const runtimeOnlyProfile = {
       name: "RuntimeOnly",
       model: "openhands/glm-5.2",
+      base_url: null,
+      api_key_set: true,
+    };
+    const notRoutedProfile = {
+      name: "NotRouted",
+      model: "openai/gpt-5",
       base_url: null,
       api_key_set: true,
     };
@@ -291,16 +300,26 @@ describe("useChatInputLlmProfileState", () => {
       isFetching: false,
     });
     listConversationLlmProfilesMock.mockResolvedValue({
-      profiles: [PROFILES[0], runtimeOnlyProfile],
+      profiles: [PROFILES[0], runtimeOnlyProfile, notRoutedProfile],
       active_profile: "Fast",
+    });
+    getModelRouterMock.mockResolvedValue({
+      enabled: true,
+      routes: [
+        { name: "Fast", model: "gpt-4o-mini" },
+        { name: "managed-glm", model: "glm-5.2" },
+      ],
+      selection: null,
+      last_route_name: null,
     });
 
     const { result } = renderState();
 
     await waitFor(() =>
-      expect(result.current.profiles.map((profile) => profile.name)).toContain(
+      expect(result.current.profiles.map((profile) => profile.name)).toEqual([
+        "Fast",
         "RuntimeOnly",
-      ),
+      ]),
     );
     expect(listConversationLlmProfilesMock).toHaveBeenCalledWith("c1", {
       conversationUrl: "https://runtime.example.com",
