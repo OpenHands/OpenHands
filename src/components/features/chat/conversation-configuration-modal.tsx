@@ -103,6 +103,7 @@ type ModelRouterRoute = NonNullable<ModelRouterStatus["routes"]>[number];
 
 type ModelRouteState = {
   names: Set<string>;
+  models: Set<string>;
 };
 
 type LlmProfileRouteCandidate = {
@@ -115,23 +116,29 @@ type DisplayLlmProfile = LlmProfileRouteCandidate & {
 };
 
 function createEmptyModelRouteState(): ModelRouteState {
-  return { names: new Set() };
+  return { names: new Set(), models: new Set() };
 }
 
 function normalizeRouteValue(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
+function modelIdentity(value: unknown): string | null {
+  return normalizeRouteValue(value)?.toLowerCase() ?? null;
+}
+
 function copyModelRouteState(state: ModelRouteState): ModelRouteState {
-  return { names: new Set(state.names) };
+  return { names: new Set(state.names), models: new Set(state.models) };
 }
 
 function addModelRouteStateEntry(
   state: ModelRouteState,
-  route: { name?: unknown },
+  route: { name?: unknown; model?: unknown },
 ) {
   const name = normalizeRouteValue(route.name);
   if (name) state.names.add(name);
+  const model = modelIdentity(route.model);
+  if (model) state.models.add(model);
 }
 
 function mergeModelRouteState(
@@ -152,7 +159,11 @@ function isProfileAlreadyAdded(
   if ("isConversationOnly" in profile && profile.isConversationOnly) {
     return true;
   }
-  return modelRoutes.names.has(profile.name);
+  const model = modelIdentity(profile.model);
+  return (
+    modelRoutes.names.has(profile.name) ||
+    Boolean(model && modelRoutes.models.has(model))
+  );
 }
 
 function SavedSecretsSection({
@@ -517,20 +528,35 @@ export function ConversationConfigurationModal({
     meta: { disableToast: true },
   });
   const displayedLlmProfiles = React.useMemo<DisplayLlmProfile[]>(() => {
-    const byName = new Map<string, DisplayLlmProfile>();
+    const byModelOrName = new Map<string, DisplayLlmProfile>();
+    const keyForProfile = (profile: LlmProfileRouteCandidate) =>
+      modelIdentity(profile.model) ?? `name:${profile.name}`;
     for (const profile of globalLlmProfiles?.profiles ?? []) {
-      byName.set(profile.name, { ...profile, isConversationOnly: false });
-    }
-    for (const profile of conversationLlmProfiles?.profiles ?? []) {
-      if (!byName.has(profile.name)) {
-        byName.set(profile.name, { ...profile, isConversationOnly: true });
+      const key = keyForProfile(profile);
+      if (!byModelOrName.has(key)) {
+        byModelOrName.set(key, {
+          ...profile,
+          isConversationOnly: false,
+        });
       }
     }
-    return [...byName.values()];
+    for (const profile of conversationLlmProfiles?.profiles ?? []) {
+      const key = keyForProfile(profile);
+      if (!byModelOrName.has(key)) {
+        byModelOrName.set(key, { ...profile, isConversationOnly: true });
+      }
+    }
+    return [...byModelOrName.values()];
   }, [conversationLlmProfiles, globalLlmProfiles]);
   const existingProfileNames = React.useMemo(
-    () => new Set(displayedLlmProfiles.map((profile) => profile.name)),
-    [displayedLlmProfiles],
+    () =>
+      new Set(
+        [
+          ...(globalLlmProfiles?.profiles ?? []),
+          ...(conversationLlmProfiles?.profiles ?? []),
+        ].map((profile) => profile.name),
+      ),
+    [conversationLlmProfiles, globalLlmProfiles],
   );
   const trimmedProfileName = profileName.trim();
   const isProfileNameFormatValid = isProfileNameValid(trimmedProfileName, {

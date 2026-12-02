@@ -92,6 +92,34 @@ function profileForRoute(
   );
 }
 
+function profileForActiveLlm(
+  allProfiles: ProfileInfo[],
+  activeProfileName: string | null | undefined,
+  model: string | null | undefined,
+  fallbackProfileName: string | null | undefined,
+): ProfileInfo | null {
+  const activeProfile = activeProfileName
+    ? allProfiles.find((profile) => profile.name === activeProfileName)
+    : undefined;
+  if (activeProfile && (!model || activeProfile.model === model)) {
+    return activeProfile;
+  }
+  if (model) {
+    return (
+      allProfiles.find((profile) => profile.model === model) ?? {
+        name: activeProfileName || model,
+        model,
+        base_url: null,
+        api_key_set: true,
+      }
+    );
+  }
+  return fallbackProfileName
+    ? (allProfiles.find((profile) => profile.name === fallbackProfileName) ??
+        null)
+    : null;
+}
+
 export interface ChatInputLlmProfileState {
   profiles: ProfileInfo[];
   /** The LLM profile the running conversation is currently using. */
@@ -223,63 +251,33 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
 
   const allProfiles = data?.profiles ?? [];
   const profiles = useMemo(() => {
-    if (!useConversationProfiles || modelRouterStatus === null) {
+    if (!useConversationProfiles) {
       return allProfiles;
     }
-    const routes = modelRouterStatus.routes ?? [];
-    const routedProfiles: ProfileInfo[] = [];
-    const routedProfileNames = new Set<string>();
-    const addProfile = (profile: ProfileInfo | null | undefined) => {
-      if (!profile || routedProfileNames.has(profile.name)) return;
-      routedProfileNames.add(profile.name);
-      routedProfiles.push(profile);
-    };
-    for (const route of routes) {
-      addProfile(profileForRoute(allProfiles, route));
-    }
-
-    const selectedRouteName =
-      modelRouterStatus.selection?.mode === "manual"
-        ? (modelRouterStatus.selection.manual_route_name ?? null)
-        : (modelRouterStatus.last_route_name ?? null);
-    if (
-      selectedRouteName &&
-      routes.some(
-        (route) => normalizeRouteValue(route.name) === selectedRouteName,
-      )
-    ) {
+    if (modelRouterStatus?.enabled) {
+      const routedProfiles: ProfileInfo[] = [];
+      const routedProfileNames = new Set<string>();
+      for (const route of modelRouterStatus.routes ?? []) {
+        const profile = profileForRoute(allProfiles, route);
+        if (!profile || routedProfileNames.has(profile.name)) continue;
+        routedProfileNames.add(profile.name);
+        routedProfiles.push(profile);
+      }
       return routedProfiles;
     }
 
-    const conversationModel = conversation?.llm_model ?? null;
-    const stampedProfile = conversation?.active_profile ?? null;
-    const stampedProfileInfo = stampedProfile
-      ? allProfiles.find((profile) => profile.name === stampedProfile)
-      : undefined;
-    if (
-      stampedProfileInfo &&
-      (!conversationModel || stampedProfileInfo.model === conversationModel)
-    ) {
-      addProfile(stampedProfileInfo);
-    }
-    if (conversationModel) {
-      addProfile(
-        allProfiles.find((profile) => profile.model === conversationModel) ??
-          (stampedProfile
-            ? {
-                name: stampedProfile,
-                model: conversationModel,
-                base_url: null,
-                api_key_set: true,
-              }
-            : null),
-      );
-    }
-    return routedProfiles;
+    const activeProfile = profileForActiveLlm(
+      allProfiles,
+      conversation?.active_profile,
+      conversation?.llm_model,
+      data?.active_profile,
+    );
+    return activeProfile ? [activeProfile] : [];
   }, [
     allProfiles,
     conversation?.active_profile,
     conversation?.llm_model,
+    data?.active_profile,
     modelRouterStatus,
     useConversationProfiles,
   ]);
@@ -330,7 +328,8 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   // Outside that window, a stale optimistic entry that conflicts with confirmed
   // conversation data does not override the confirmed resolution.
   const optimisticProfileObj = rawOptimistic
-    ? profiles.find((p) => p.name === rawOptimistic)
+    ? (profiles.find((p) => p.name === rawOptimistic) ??
+      allProfiles.find((p) => p.name === rawOptimistic))
     : undefined;
   const isOptimisticConflicting =
     !isSwitching &&
@@ -361,7 +360,8 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   //      user-level active_profile.
   const stampedProfile = conversation?.active_profile ?? null;
   const stampedProfileObj = stampedProfile
-    ? profiles.find((p) => p.name === stampedProfile)
+    ? (profiles.find((p) => p.name === stampedProfile) ??
+      allProfiles.find((p) => p.name === stampedProfile))
     : undefined;
   const isStampConflicting = Boolean(
     stampedProfileObj &&
@@ -380,10 +380,14 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   useEffect(() => {
     if (!conversationId || !conversationModelConfirmed) return;
     if (stampedProfile) {
-      const stamped = profiles.find((p) => p.name === stampedProfile);
+      const stamped =
+        profiles.find((p) => p.name === stampedProfile) ??
+        allProfiles.find((p) => p.name === stampedProfile);
       if (stamped && stamped.model !== conversationModel) {
         const repaired =
-          profiles.find((p) => p.model === conversationModel)?.name ?? null;
+          profiles.find((p) => p.model === conversationModel)?.name ??
+          allProfiles.find((p) => p.model === conversationModel)?.name ??
+          null;
         mergeStoredConversationMetadata(conversationId, {
           active_profile: repaired,
           stamped_at: new Date().toISOString(),
@@ -394,7 +398,9 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
       const opt =
         useModelStore.getState().activeProfileByConversation[conversationId];
       if (opt) {
-        const optProfile = profiles.find((p) => p.name === opt);
+        const optProfile =
+          profiles.find((p) => p.name === opt) ??
+          allProfiles.find((p) => p.name === opt);
         if (optProfile && optProfile.model !== conversationModel) {
           useModelStore.getState().clearActiveProfile(conversationId);
         }
@@ -406,6 +412,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     conversationModel,
     stampedProfile,
     profiles,
+    allProfiles,
     isSwitching,
   ]);
 

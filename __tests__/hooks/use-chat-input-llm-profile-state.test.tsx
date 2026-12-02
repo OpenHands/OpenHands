@@ -273,7 +273,7 @@ describe("useChatInputLlmProfileState", () => {
     });
   });
 
-  it("uses conversation runtime route names from the model router", async () => {
+  it("uses model-router routes as the conversation profile dropdown", async () => {
     const runtimeOnlyProfile = {
       name: "RuntimeOnly",
       model: "openhands/glm-5.2",
@@ -339,6 +339,54 @@ describe("useChatInputLlmProfileState", () => {
       conversationUrl: "https://runtime.example.com",
       sessionApiKey: "runtime-session-key",
     });
+  });
+
+  it("shows the router base route default once model routing is enabled", async () => {
+    useActiveConversationMock.mockReturnValue({
+      data: {
+        id: "c1",
+        llm_model: "openhands/gpt-6.2-sol",
+      },
+      isFetching: false,
+    });
+    listConversationLlmProfilesMock.mockResolvedValue({
+      profiles: [
+        {
+          name: "gpt-6.2-sol",
+          model: "openhands/gpt-6.2-sol",
+          base_url: null,
+          api_key_set: true,
+        },
+        {
+          name: "glm-5.2",
+          model: "openhands/glm-5.2",
+          base_url: null,
+          api_key_set: true,
+        },
+      ],
+      active_profile: "gpt-6.2-sol",
+    });
+    getModelRouterMock.mockResolvedValue({
+      enabled: true,
+      routes: [
+        { name: "default", model: "openhands/gpt-6.2-sol" },
+        { name: "gpt-6.2-sol", model: "openhands/gpt-6.2-sol" },
+        { name: "glm-5.2", model: "openhands/glm-5.2" },
+      ],
+      selection: { mode: "manual", manual_route_name: "default" },
+      last_route_name: null,
+    });
+
+    const { result } = renderState();
+
+    await waitFor(() =>
+      expect(result.current.profiles.map((profile) => profile.name)).toEqual([
+        "default",
+        "gpt-6.2-sol",
+        "glm-5.2",
+      ]),
+    );
+    expect(result.current.currentProfileName).toBe("default");
   });
 
   it("keeps the launched LLM visible before any router routes exist", async () => {

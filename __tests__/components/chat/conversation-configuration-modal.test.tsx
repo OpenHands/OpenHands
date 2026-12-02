@@ -562,7 +562,7 @@ describe("conversation additions", () => {
     expect(addedProfileButton).toBeDisabled();
   });
 
-  it("keeps a global profile addable when only another route shares its model", async () => {
+  it("marks a global profile already added when another route shares its model", async () => {
     server.use(
       http.get("*/api/profiles", () =>
         HttpResponse.json({
@@ -587,10 +587,10 @@ describe("conversation additions", () => {
     );
 
     const profileButton = await screen.findByRole("button", {
-      name: "custom-gpt-52 · openhands/gpt-5.2",
+      name: /custom-gpt-52 · openhands\/gpt-5\.2/,
     });
-    await waitFor(() => expect(profileButton).toBeEnabled());
-    expect(profileButton).not.toHaveTextContent(
+    await waitFor(() => expect(profileButton).toBeDisabled());
+    expect(profileButton).toHaveTextContent(
       I18nKey.CHAT$CONVERSATION_CONFIGURATION_ALREADY_ADDED,
     );
   });
@@ -642,10 +642,11 @@ describe("conversation additions", () => {
       I18nKey.CHAT$CONVERSATION_CONFIGURATION_ALREADY_ADDED,
     );
 
-    const sameModelButton = await screen.findByRole("button", {
-      name: "same-model-profile · openhands/gpt-6-sol",
-    });
-    expect(sameModelButton).toBeEnabled();
+    expect(
+      screen.queryByRole("button", {
+        name: "same-model-profile · openhands/gpt-6-sol",
+      }),
+    ).not.toBeInTheDocument();
   });
 
   it("opens and cancels the new LLM profile form from a secondary action", async () => {
