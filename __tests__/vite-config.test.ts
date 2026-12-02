@@ -718,6 +718,10 @@ describe("vite library build", () => {
       expect(declarations(recipe(name))).toMatchObject(expected);
     }
 
+    expect(declarations(recipe("mcp-logo-image-inset"))).toEqual({
+      padding: "22%",
+    });
+
     const dialogContracts = {
       "image-lightbox-bounds": {
         "max-height": "90vh",
