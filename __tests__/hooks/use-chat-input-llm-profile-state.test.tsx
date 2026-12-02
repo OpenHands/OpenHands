@@ -286,6 +286,12 @@ describe("useChatInputLlmProfileState", () => {
       base_url: null,
       api_key_set: true,
     };
+    const duplicateRuntimeProfile = {
+      name: "RuntimeOnlyCopy",
+      model: "openhands/glm-5.2",
+      base_url: null,
+      api_key_set: true,
+    };
     useLlmProfilesMock.mockReturnValue({
       data: { profiles: [PROFILES[0]], active_profile: "Fast" },
       isLoading: false,
@@ -300,7 +306,12 @@ describe("useChatInputLlmProfileState", () => {
       isFetching: false,
     });
     listConversationLlmProfilesMock.mockResolvedValue({
-      profiles: [PROFILES[0], runtimeOnlyProfile, notRoutedProfile],
+      profiles: [
+        PROFILES[0],
+        runtimeOnlyProfile,
+        duplicateRuntimeProfile,
+        notRoutedProfile,
+      ],
       active_profile: "Fast",
     });
     getModelRouterMock.mockResolvedValue({
@@ -350,6 +361,45 @@ describe("useChatInputLlmProfileState", () => {
       ]),
     );
     expect(result.current.currentProfileName).toBe("Fast");
+  });
+
+  it("keeps one option when a routed profile and stamped profile share a model", async () => {
+    useActiveConversationMock.mockReturnValue({
+      data: { active_profile: "gpt-sol", llm_model: "openhands/gpt-6-sol" },
+      isFetching: false,
+    });
+    listConversationLlmProfilesMock.mockResolvedValue({
+      profiles: [
+        {
+          name: "gpt-6-sol",
+          model: "openhands/gpt-6-sol",
+          base_url: null,
+          api_key_set: true,
+        },
+        {
+          name: "gpt-sol",
+          model: "openhands/gpt-6-sol",
+          base_url: null,
+          api_key_set: true,
+        },
+      ],
+      active_profile: "gpt-sol",
+    });
+    getModelRouterMock.mockResolvedValue({
+      enabled: true,
+      routes: [{ name: "gpt-6-sol", model: "openhands/gpt-6-sol" }],
+      selection: { mode: "manual", manual_route_name: "gpt-6-sol" },
+      last_route_name: null,
+    });
+
+    const { result } = renderState();
+
+    await waitFor(() =>
+      expect(result.current.profiles.map((profile) => profile.name)).toEqual([
+        "gpt-6-sol",
+      ]),
+    );
+    expect(result.current.currentProfileName).toBe("gpt-6-sol");
   });
 
   it("falls back to model-matching when stamped profile's model differs from llm_model", () => {
