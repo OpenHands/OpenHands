@@ -49,6 +49,23 @@ describe("automation event picker", () => {
     expect(screen.getByRole("listbox")).toBeVisible();
   });
 
+  it("keeps the selection when Alt+Up closes the list on a highlighted option", async () => {
+    const user = userEvent.setup();
+    render(<Editor initial="pr:opened" />);
+    const input = screen.getByRole("combobox");
+    await user.click(input);
+    await user.keyboard("{ArrowDown}");
+    expect(input).toHaveAttribute(
+      "aria-activedescendant",
+      screen.getByRole("option", { name: /AUTOMATION_SETUP\$ALL_EVENTS/ }).id,
+    );
+
+    await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
+
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByTestId("saved-keys")).toHaveTextContent(/^pr:opened$/);
+  });
+
   it("selects multiple events by keyboard and removes a selected event", async () => {
     const user = userEvent.setup();
     render(<Editor />);

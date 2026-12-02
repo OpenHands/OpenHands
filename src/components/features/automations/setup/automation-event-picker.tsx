@@ -78,14 +78,11 @@ export function AutomationEventPicker({ value, options, onChange }: Props) {
       setQuery("");
       toggle(selectedItem.key);
     },
+    // Only Enter and a click toggle an event. Downshift also selects the
+    // highlighted item on blur and on Alt+Up; closing the list must not
+    // change the trigger.
     stateReducer: (state, { type, changes }) => {
       switch (type) {
-        case useCombobox.stateChangeTypes.InputBlur:
-          return {
-            ...changes,
-            selectedItem: null,
-            inputValue: state.inputValue,
-          };
         case useCombobox.stateChangeTypes.InputKeyDownEnter:
         case useCombobox.stateChangeTypes.ItemClick:
           if (!changes.selectedItem) return { ...changes, isOpen: true };
@@ -95,8 +92,15 @@ export function AutomationEventPicker({ value, options, onChange }: Props) {
             inputValue: "",
             highlightedIndex: -1,
           };
+        case useCombobox.stateChangeTypes.InputBlur:
+        case useCombobox.stateChangeTypes.InputKeyDownArrowUp:
+          return {
+            ...changes,
+            selectedItem: null,
+            inputValue: state.inputValue,
+          };
         default:
-          return changes;
+          return { ...changes, selectedItem: null };
       }
     },
   });
