@@ -309,8 +309,12 @@ if [ -z "${OH_SECRET_KEY:-}" ]; then
       log_error "Cannot read persisted secret key: $SECRET_KEY_FILE (uid $(id -u)). Check ownership and permissions; keep the key private."
       exit 1
     fi
-  else
-    OH_SECRET_KEY="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+  fi
+  if [[ ! "${OH_SECRET_KEY:-}" =~ ^[A-Za-z0-9_-]{43}=$ ]]; then
+    if [ -n "${OH_SECRET_KEY:-}" ]; then
+      log "Persisted OH_SECRET_KEY is not Fernet-compatible; regenerating. Saved encrypted settings may need to be re-entered."
+    fi
+    OH_SECRET_KEY="$(head -c 32 /dev/urandom | base64 | tr '+/' '-_')"
     mkdir -p "$(dirname "$SECRET_KEY_FILE")"
     printf '%s' "$OH_SECRET_KEY" > "$SECRET_KEY_FILE"
     chmod 600 "$SECRET_KEY_FILE"

@@ -12,6 +12,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   readdirSync,
   rmSync,
   writeFileSync,
@@ -20,7 +21,15 @@ import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { server as mswServer } from "#/mocks/node";
 import {
   buildAgentServerAutomationEnv,
@@ -407,6 +416,7 @@ describe("buildConfig", () => {
     keyDirs.push(dir);
     return {
       OH_SESSION_API_KEY_PATH: path.join(dir, "session-api-key.txt"),
+      OH_SECRET_KEY_PATH: path.join(dir, "secret-key.txt"),
       // High ports that are almost certainly free, so assertPortsFree passes.
       PORT: "19902",
       OH_CANVAS_SAFE_BACKEND_PORT: "19900",
@@ -769,6 +779,29 @@ describe("buildConfig", () => {
     expect(config.sessionApiKey).toMatch(/^[0-9a-f]{64}$/);
   });
 
+  it("secretKey is a Fernet-compatible key by default", async () => {
+    const env = envWithIsolatedKeyPath();
+    const config = await buildConfig({}, env);
+
+    expect(config.secretKey).toMatch(/^[A-Za-z0-9_-]{43}=$/);
+    expect(readFileSync(env.OH_SECRET_KEY_PATH, "utf8").trim()).toBe(
+      config.secretKey,
+    );
+  });
+
+  it("replaces an old hex secretKey with a Fernet-compatible key", async () => {
+    const env = envWithIsolatedKeyPath();
+    writeFileSync(env.OH_SECRET_KEY_PATH, `${"a".repeat(64)}\n`);
+
+    const config = await buildConfig({}, env);
+
+    expect(config.secretKey).toMatch(/^[A-Za-z0-9_-]{43}=$/);
+    expect(config.secretKey).not.toBe("a".repeat(64));
+    expect(readFileSync(env.OH_SECRET_KEY_PATH, "utf8").trim()).toBe(
+      config.secretKey,
+    );
+  });
+
   it("falls back to a freshly persisted session API key by default", async () => {
     const config = await buildConfig({}, envWithIsolatedKeyPath());
 
@@ -818,6 +851,7 @@ describe("stack mode routing", () => {
     keyDirs.push(dir);
     return {
       OH_SESSION_API_KEY_PATH: path.join(dir, "session-api-key.txt"),
+      OH_SECRET_KEY_PATH: path.join(dir, "secret-key.txt"),
       PORT: "19802",
       OH_CANVAS_SAFE_BACKEND_PORT: "19800",
       OH_CANVAS_SAFE_AUTOMATION_PORT: "19801",
