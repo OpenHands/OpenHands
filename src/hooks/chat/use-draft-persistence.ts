@@ -204,6 +204,11 @@ export const useDraftPersistence = (
     if (draftMessage && getTextContent(element).trim() === "") {
       element.textContent = draftMessage;
       focusContentEditableAtEnd(element);
+      // Writing the DOM directly bypasses the composer's `onInput` handler,
+      // which is what enables Send. Replay the input event so a restored draft
+      // (a branch prefill, or a reload) leaves the composer as if it were typed
+      // — the same mechanism the home-page draft restore uses.
+      element.dispatchEvent(new InputEvent("input", { bubbles: true }));
     }
 
     hasRestoredRef.current = true;
