@@ -72,6 +72,7 @@ describe("Canvas arbitrary-value guard adoption", () => {
     "src/components/shared/buttons/circle-plus-check-toggle.tsx",
     "src/routes/device-verify.tsx",
     "src/utils/modal-classes.ts",
+    "src/components/features/images/image-lightbox.tsx",
   ])("rejects an arbitrary value in migrated owner %s", async (filePath) => {
     const source = filePath.endsWith(".ts")
       ? 'import { cn } from "#/utils/utils"; export const probe = cn("w-[123px]");'

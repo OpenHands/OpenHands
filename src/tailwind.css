@@ -1347,3 +1347,8 @@ code .token {
 @utility run-log-detail-columns {
   grid-template-columns: 5rem minmax(0, 1fr);
 }
+
+@utility image-lightbox-bounds {
+  max-height: 90vh;
+  max-width: 90vw;
+}

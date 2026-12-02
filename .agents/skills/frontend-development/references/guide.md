@@ -331,3 +331,9 @@ library CSS contract verifies the exact variable declarations.
 The LLM setup and Say hello slides share `onboarding-step-height`. Keep the
 existing viewport-relative cap and rem offset so their content can scroll at
 short heights. Both slides reject new arbitrary values.
+
+## Image lightbox bounds
+
+`image-lightbox-bounds` preserves the full-size image's `90vh` / `90vw` caps.
+Keep object containment and dismissal with the lightbox; its owner rejects new
+arbitrary values.

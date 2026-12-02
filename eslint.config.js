@@ -558,6 +558,7 @@ export default [
       "src/components/shared/buttons/circle-plus-check-toggle.tsx",
       "src/routes/device-verify.tsx",
       "src/utils/modal-classes.ts",
+      "src/components/features/images/image-lightbox.tsx",
     ],
     rules: { "shadcn/no-arbitrary-values": "error" },
   },
