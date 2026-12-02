@@ -30,6 +30,17 @@ const freeModelBadgeClassName = cn(
   statusToneBadgeClassName.warning,
 );
 
+const comboBoxPopoverClassName = "rounded-xl border border-border";
+const comboBoxListBoxStyle = {
+  maxHeight: "18rem",
+  overflowY: "auto",
+  overscrollBehavior: "contain",
+} satisfies React.CSSProperties;
+
+const stopWheelPropagation: React.WheelEventHandler<HTMLElement> = (event) => {
+  event.stopPropagation();
+};
+
 interface ModelSelectorProps {
   isDisabled?: boolean;
   currentModel?: string;
@@ -216,8 +227,11 @@ export function ModelSelector({
               className={heroUiAutocompleteSelectorButtonClassName}
             />
           </ComboBox.InputGroup>
-          <ComboBox.Popover className="rounded-xl border border-border">
-            <ListBox>
+          <ComboBox.Popover
+            className={comboBoxPopoverClassName}
+            onWheel={stopWheelPropagation}
+          >
+            <ListBox style={comboBoxListBoxStyle}>
               <ListBox.Section>
                 <Header className="text-muted">
                   {t(I18nKey.MODEL_SELECTOR$VERIFIED)}
@@ -304,8 +318,11 @@ export function ModelSelector({
                 className={heroUiAutocompleteSelectorButtonClassName}
               />
             </ComboBox.InputGroup>
-            <ComboBox.Popover className="rounded-xl border border-border">
-              <ListBox>
+            <ComboBox.Popover
+              className={comboBoxPopoverClassName}
+              onWheel={stopWheelPropagation}
+            >
+              <ListBox style={comboBoxListBoxStyle}>
                 <ListBox.Section>
                   <Header className="text-muted">
                     {t(I18nKey.MODEL_SELECTOR$VERIFIED)}

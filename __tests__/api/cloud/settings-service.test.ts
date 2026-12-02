@@ -508,4 +508,19 @@ describe("fetchCloudIntegrationsConfig", () => {
       expect(config.isFactoriesEnabled).toBe(isFactoriesEnabled);
     },
   );
+
+  it.each([
+    ["on", { enable_model_router: true }, true],
+    ["off", { enable_model_router: false }, false],
+    ["not reported", {}, false],
+  ])(
+    "reads whether the instance has Model Router %s",
+    async (_state, flags, isModelRouterEnabled) => {
+      stubGet("/api/v1/web-client/config", { feature_flags: flags });
+
+      const config = await fetchCloudIntegrationsConfig();
+
+      expect(config.isModelRouterEnabled).toBe(isModelRouterEnabled);
+    },
+  );
 });
