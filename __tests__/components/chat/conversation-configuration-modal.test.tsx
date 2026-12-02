@@ -562,7 +562,7 @@ describe("conversation additions", () => {
     expect(addedProfileButton).toBeDisabled();
   });
 
-  it("marks an LLM profile already added when a route uses the same model", async () => {
+  it("keeps a global profile addable when only another route shares its model", async () => {
     server.use(
       http.get("*/api/profiles", () =>
         HttpResponse.json({
@@ -587,10 +587,10 @@ describe("conversation additions", () => {
     );
 
     const profileButton = await screen.findByRole("button", {
-      name: /custom-gpt-52 · openhands\/gpt-5\.2/,
+      name: "custom-gpt-52 · openhands/gpt-5.2",
     });
-    await waitFor(() => expect(profileButton).toBeDisabled());
-    expect(profileButton).toHaveTextContent(
+    await waitFor(() => expect(profileButton).toBeEnabled());
+    expect(profileButton).not.toHaveTextContent(
       I18nKey.CHAT$CONVERSATION_CONFIGURATION_ALREADY_ADDED,
     );
   });
@@ -687,20 +687,26 @@ describe("conversation additions", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows Cloud profiles from the conversation runtime", async () => {
-    const globalProfileRequests: string[] = [];
+  it("shows global and conversation-only Cloud profiles, routing selected global profiles through the runtime", async () => {
+    const actions: string[] = [];
     mockCloudRuntimeConversation();
     server.use(
       http.get("https://runtime.example/api/profiles", () =>
         HttpResponse.json({
-          profiles: [{ name: "runtime-gpt-52", model: "openhands/gpt-5.2" }],
+          profiles: [
+            { name: "runtime-gpt-52", model: "openhands/gpt-5.2" },
+            { name: "shared-name", model: "openhands/gpt-6-sol" },
+          ],
           active_profile: null,
         }),
       ),
       http.get("https://cloud.example/api/organizations/org-1/profiles", () => {
-        globalProfileRequests.push("list-global-profiles");
+        actions.push("list-global-profiles");
         return HttpResponse.json({
-          profiles: [{ name: "global-only", model: "openai/gpt-4o" }],
+          profiles: [
+            { name: "global-only", model: "openai/gpt-4o" },
+            { name: "shared-name", model: "openhands/gpt-6-sol" },
+          ],
           active_profile: null,
         });
       }),
@@ -708,17 +714,51 @@ describe("conversation additions", () => {
         "https://runtime.example/api/conversations/:id/model_router",
         () => HttpResponse.json({ enabled: true, routes: [] }),
       ),
+      http.post(
+        "https://runtime.example/api/conversations/:id/model_router/routes",
+        async ({ request }) => {
+          expect(request.headers.get("X-Session-API-Key")).toBe(
+            "runtime-session-key",
+          );
+          const body = (await request.json()) as { profile_name: string };
+          actions.push(`add-runtime-route:${body.profile_name}`);
+          return HttpResponse.json({
+            enabled: true,
+            routes: [{ name: body.profile_name }],
+          });
+        },
+      ),
     );
+    const user = userEvent.setup();
 
     renderCloudConfigurationModal();
 
+    const runtimeOnlyButton = await screen.findByRole("button", {
+      name: /runtime-gpt-52 · openhands\/gpt-5\.2/,
+    });
+    await waitFor(() => expect(runtimeOnlyButton).toBeDisabled());
+    expect(runtimeOnlyButton).toHaveTextContent(
+      I18nKey.CHAT$CONVERSATION_CONFIGURATION_ALREADY_ADDED,
+    );
+
+    const globalButton = await screen.findByRole("button", {
+      name: "global-only · openai/gpt-4o",
+    });
+    expect(globalButton).toBeEnabled();
     expect(
-      await screen.findByRole("button", {
-        name: "runtime-gpt-52 · openhands/gpt-5.2",
+      screen.getByRole("button", {
+        name: "shared-name · openhands/gpt-6-sol",
       }),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/global-only/)).not.toBeInTheDocument();
-    expect(globalProfileRequests).toEqual([]);
+    ).toBeEnabled();
+
+    await user.click(globalButton);
+
+    await waitFor(() =>
+      expect(actions).toEqual([
+        "list-global-profiles",
+        "add-runtime-route:global-only",
+      ]),
+    );
   });
 
   it("saves a new Cloud LLM profile only to the conversation runtime", async () => {

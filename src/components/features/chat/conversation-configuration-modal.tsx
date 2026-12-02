@@ -77,6 +77,7 @@ import {
 } from "#/utils/sdk-settings-schema";
 import { useSearchSecrets } from "#/hooks/query/use-get-secrets";
 import { useActiveConversation } from "#/hooks/query/use-active-conversation";
+import { useLlmProfiles } from "#/hooks/query/use-llm-profiles";
 import { useUserConversation } from "#/hooks/query/use-user-conversation";
 
 import type { CustomSecretWithoutValue } from "#/api/secrets-service.types";
@@ -102,7 +103,6 @@ type ModelRouterRoute = NonNullable<ModelRouterStatus["routes"]>[number];
 
 type ModelRouteState = {
   names: Set<string>;
-  models: Set<string>;
 };
 
 type LlmProfileRouteCandidate = {
@@ -110,8 +110,12 @@ type LlmProfileRouteCandidate = {
   model?: string | null;
 };
 
+type DisplayLlmProfile = LlmProfileRouteCandidate & {
+  isConversationOnly: boolean;
+};
+
 function createEmptyModelRouteState(): ModelRouteState {
-  return { names: new Set(), models: new Set() };
+  return { names: new Set() };
 }
 
 function normalizeRouteValue(value: unknown): string | null {
@@ -119,17 +123,15 @@ function normalizeRouteValue(value: unknown): string | null {
 }
 
 function copyModelRouteState(state: ModelRouteState): ModelRouteState {
-  return { names: new Set(state.names), models: new Set(state.models) };
+  return { names: new Set(state.names) };
 }
 
 function addModelRouteStateEntry(
   state: ModelRouteState,
-  route: { name?: unknown; model?: unknown },
+  route: { name?: unknown },
 ) {
   const name = normalizeRouteValue(route.name);
   if (name) state.names.add(name);
-  const model = normalizeRouteValue(route.model);
-  if (model) state.models.add(model);
 }
 
 function mergeModelRouteState(
@@ -143,28 +145,14 @@ function mergeModelRouteState(
   return next;
 }
 
-function areEquivalentRouteModels(routeModel: string, profileModel: string) {
-  if (routeModel === profileModel) return true;
-  const openHandsModelPrefix = "openhands/";
-  if (
-    profileModel.startsWith(openHandsModelPrefix) &&
-    !routeModel.includes("/")
-  ) {
-    return routeModel === profileModel.slice(openHandsModelPrefix.length);
-  }
-  return false;
-}
-
-function isProfileAlreadyRouted(
+function isProfileAlreadyAdded(
   modelRoutes: ModelRouteState,
-  profile: LlmProfileRouteCandidate,
+  profile: DisplayLlmProfile | LlmProfileRouteCandidate,
 ) {
-  if (modelRoutes.names.has(profile.name)) return true;
-  const profileModel = normalizeRouteValue(profile.model);
-  if (!profileModel) return false;
-  return [...modelRoutes.models].some((routeModel) =>
-    areEquivalentRouteModels(routeModel, profileModel),
-  );
+  if ("isConversationOnly" in profile && profile.isConversationOnly) {
+    return true;
+  }
+  return modelRoutes.names.has(profile.name);
 }
 
 function SavedSecretsSection({
@@ -513,9 +501,12 @@ export function ConversationConfigurationModal({
       conversationId,
     ],
   );
+  const { data: globalLlmProfiles } = useLlmProfiles({
+    enabled: section === "models",
+  });
   // The runtime URL changes with the session key; keep session API keys out of the cache key.
   // eslint-disable-next-line @tanstack/query/exhaustive-deps
-  const { data: llmProfiles } = useQuery({
+  const { data: conversationLlmProfiles } = useQuery({
     queryKey: llmProfilesQueryKey,
     queryFn: () =>
       AgentServerConversationService.listConversationLlmProfiles(
@@ -525,9 +516,21 @@ export function ConversationConfigurationModal({
     enabled: section === "models",
     meta: { disableToast: true },
   });
+  const displayedLlmProfiles = React.useMemo<DisplayLlmProfile[]>(() => {
+    const byName = new Map<string, DisplayLlmProfile>();
+    for (const profile of globalLlmProfiles?.profiles ?? []) {
+      byName.set(profile.name, { ...profile, isConversationOnly: false });
+    }
+    for (const profile of conversationLlmProfiles?.profiles ?? []) {
+      if (!byName.has(profile.name)) {
+        byName.set(profile.name, { ...profile, isConversationOnly: true });
+      }
+    }
+    return [...byName.values()];
+  }, [conversationLlmProfiles, globalLlmProfiles]);
   const existingProfileNames = React.useMemo(
-    () => new Set(llmProfiles?.profiles.map((profile) => profile.name) ?? []),
-    [llmProfiles],
+    () => new Set(displayedLlmProfiles.map((profile) => profile.name)),
+    [displayedLlmProfiles],
   );
   const trimmedProfileName = profileName.trim();
   const isProfileNameFormatValid = isProfileNameValid(trimmedProfileName, {
@@ -800,8 +803,7 @@ export function ConversationConfigurationModal({
   );
 
   const addProfileRoute = async (profile: LlmProfileRouteCandidate) => {
-    if (pending || isProfileAlreadyRouted(effectiveModelRoutes, profile))
-      return;
+    if (pending || isProfileAlreadyAdded(effectiveModelRoutes, profile)) return;
     setPending(true);
     setResult(null);
     try {
@@ -899,7 +901,7 @@ export function ConversationConfigurationModal({
       );
       await queryClient.invalidateQueries({ queryKey: llmProfilesQueryKey });
       const newProfile = { name: trimmedProfileName, model: modelValue };
-      if (isProfileAlreadyRouted(effectiveModelRoutes, newProfile)) {
+      if (isProfileAlreadyAdded(effectiveModelRoutes, newProfile)) {
         setModelRoutes((current) =>
           mergeModelRouteState(current, [], [newProfile]),
         );
@@ -1160,8 +1162,8 @@ export function ConversationConfigurationModal({
                   )}
                 </h3>
                 <ul className="max-h-44 space-y-2 overflow-y-auto">
-                  {llmProfiles?.profiles.map((profile) => {
-                    const isAdded = isProfileAlreadyRouted(
+                  {displayedLlmProfiles.map((profile) => {
+                    const isAdded = isProfileAlreadyAdded(
                       effectiveModelRoutes,
                       profile,
                     );
