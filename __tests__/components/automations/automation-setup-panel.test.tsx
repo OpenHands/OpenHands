@@ -1649,6 +1649,68 @@ describe("AutomationSetupPanel", () => {
     expect(getAutomationFormSession(conversationId)?.form?.eventKey).toBe("");
   });
 
+  it.each([
+    {
+      name: "clears the generated key when a saved cron automation",
+      draft: {
+        editingAutomationId: "auto-1",
+        form: { triggerKind: "cron" as const },
+      },
+      remount: false,
+      keepsKey: false,
+    },
+    {
+      name: "clears the generated key when a handed-off form",
+      draft: { form: { triggerKind: "event" as const } },
+      remount: true,
+      keepsKey: false,
+    },
+    {
+      name: "keeps the saved key when a GitHub event automation",
+      draft: {
+        editingAutomationId: "auto-1",
+        form: {
+          triggerKind: "event" as const,
+          eventSource: "github",
+          eventKey: "issue_comment.created",
+        },
+      },
+      remount: false,
+      keepsKey: true,
+    },
+  ])("$name moves to Jira", async ({ draft, remount, keepsKey }) => {
+    vi.mocked(useDeploymentCapabilities).mockReturnValue({
+      data: { eventSources: ["github", "jira_dc"] },
+      isLoading: false,
+    } as never);
+    const conversationId = "conv-event-source-switch";
+    initializeAutomationFormSession(conversationId, {
+      prompt: "Watch issues",
+      kind: "prompt",
+      ...draft,
+    });
+    const { unmount } = renderSessionBoundPanel(conversationId);
+    if (remount) {
+      unmount();
+      renderSessionBoundPanel(conversationId);
+    }
+    const user = userEvent.setup();
+
+    if (draft.form.triggerKind === "cron") {
+      await user.click(screen.getByText("AUTOMATIONS$DETAIL$TRIGGER_EVENT"));
+    }
+    await user.click(
+      screen.getByTestId("automation-setup-event-source-toggle"),
+    );
+    await user.click(
+      screen.getByTestId("automation-setup-event-source-option-jira_dc"),
+    );
+
+    expect(getAutomationFormSession(conversationId)?.form?.eventKey).toBe(
+      keepsKey ? "issue_comment.created" : "",
+    );
+  });
+
   it("edits an automation whose custom source shares a name with an object property", () => {
     vi.mocked(useDeploymentCapabilities).mockReturnValue({
       data: {

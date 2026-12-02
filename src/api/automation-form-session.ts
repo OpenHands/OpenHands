@@ -235,6 +235,7 @@ function normalizeDraft(value: AutomationSetupDraft): AutomationSetupDraft {
     ...(isAutomationVisibility(value.existingVisibility)
       ? { existingVisibility: value.existingVisibility }
       : {}),
+    ...(value.generatedEventKey === true ? { generatedEventKey: true } : {}),
     ...(serverDraftId ? { serverDraftId } : {}),
     ...(savedDraftRequestKey ? { savedDraftRequestKey } : {}),
     ...(materializedAutomationId ? { materializedAutomationId } : {}),

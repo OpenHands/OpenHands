@@ -8,6 +8,7 @@ import type {
 } from "#/manifests/types";
 import {
   buildAutomationEventTrigger,
+  formatAutomationEventKeys,
   parseAutomationEventKeys,
 } from "#/api/automation-setup-events";
 import type {
@@ -789,9 +790,13 @@ export function AutomationSetupPanel({
     ? (getAutomationFormSession(conversationId) ?? draft)
     : draft;
   const [form, setForm] = useState(() => buildInitialForm(initialDraft));
-  // The new setup route echoes the initialized form back through the draft prop.
-  const hadInitialEventKey = useRef(initialDraft.form?.eventKey !== undefined);
-  const editedEventKeyRef = useRef(false);
+  // Whether the event key is still the GitHub default the form generated,
+  // not one a person or the agent chose or a saved event trigger stored.
+  // Leaving GitHub clears only a generated key.
+  const generatedEventKeyRef = useRef(
+    initialDraft.generatedEventKey === true ||
+      initialDraft.form?.eventKey === undefined,
+  );
   const serviceAccountRunAsEnabled = useServiceAccountRunAsEnabled();
   const serviceAccounts = useServiceAccounts().data;
   const { backend, orgId } = useActiveBackend();
@@ -1012,6 +1017,10 @@ export function AutomationSetupPanel({
       saved: AutomationDraftApiResponse,
       nextForm: AutomationSetupFormValues,
     ) => {
+      const savedTrigger = (saved.draft as { trigger?: { on?: unknown } })
+        .trigger;
+      generatedEventKeyRef.current =
+        formatAutomationEventKeys(savedTrigger?.on) === undefined;
       if (!conversationId) return;
       initializeAutomationFormSession(conversationId, {
         ...draft,
@@ -1019,6 +1028,7 @@ export function AutomationSetupPanel({
         kind: nextForm.kind ?? draft.kind,
         form: nextForm,
         fieldMetadata,
+        generatedEventKey: generatedEventKeyRef.current,
         serverDraftId: saved.id,
         ...(saved.materializedAutomationId
           ? { materializedAutomationId: saved.materializedAutomationId }
@@ -1049,6 +1059,7 @@ export function AutomationSetupPanel({
         if (cancelled) return;
         const next = setupDraftFromAutomation(automation);
         const nextForm = buildInitialForm(next);
+        generatedEventKeyRef.current = next.form?.eventKey === undefined;
         initializeAutomationFormSession(conversationId, next);
         setExistingCustomTarballPath(next.existingCustomTarballPath ?? "");
         setExistingRepositories(next.existingRepositories ?? []);
@@ -1304,6 +1315,7 @@ export function AutomationSetupPanel({
         ...draft,
         form,
         fieldMetadata,
+        generatedEventKey: generatedEventKeyRef.current,
       });
     }
     // Keep a conversation's form for when the user comes back to it; only the
@@ -1391,7 +1403,7 @@ export function AutomationSetupPanel({
     field: FieldName,
     value: AutomationSetupFormValues[FieldName],
   ) => {
-    if (field === "eventKey") editedEventKeyRef.current = true;
+    if (field === "eventKey") generatedEventKeyRef.current = false;
     updateFields({ [field]: value } as AutomationSetupFormPatch);
   };
 
@@ -1400,11 +1412,8 @@ export function AutomationSetupPanel({
       eventSource === DEFAULT_EVENT_SOURCE &&
       source.trim().toLowerCase() !== DEFAULT_EVENT_SOURCE &&
       eventKey === DEFAULT_EVENT_KEY &&
-      !editedEventKeyRef.current &&
-      !fieldMetadata.eventKey &&
-      !hadInitialEventKey.current &&
-      !serverDraftId &&
-      !isEditingExisting;
+      generatedEventKeyRef.current &&
+      !fieldMetadata.eventKey;
     if (leavingUntouchedDefault) {
       updateFields({ eventSource: source, eventKey: "" }, ["eventKey"]);
     } else {
