@@ -4,7 +4,6 @@ import { AutomationEventPicker } from "./automation-event-picker";
 import type {
   AutomationEventOption,
   AutomationDraftApiResponse,
-  DeploymentCapabilities,
   SetupRequestBody,
 } from "#/manifests/types";
 import {
@@ -166,7 +165,11 @@ import {
   automationRepositoriesChanged,
   buildAutomationRepoSources,
 } from "#/utils/automation-repo-sources";
-import { EVENT_SOURCE_GUIDES } from "#/utils/automation-event-sources";
+import {
+  EVENT_SOURCE_GUIDES,
+  reportedEventKeys,
+  reportedEventOptions,
+} from "#/utils/automation-event-sources";
 
 const DEFAULT_TIMEZONE = "America/New_York";
 const DEFAULT_TIME = "09:00";
@@ -427,22 +430,6 @@ function shouldCharacterStreamField(
 
 function streamingHighlightClassName(isStreaming: boolean) {
   return isStreaming ? streamingFieldHighlightClassName : undefined;
-}
-
-/**
- * The event types the service offers for a source. A service without
- * `eventTypesBySource` lists GitHub's only, in `eventTypes`.
- */
-function eventTypeOptionsForSource(
-  capabilities: DeploymentCapabilities | undefined,
-  eventSource: string,
-): string[] {
-  if (capabilities?.eventTypesBySource) {
-    return capabilities.eventTypesBySource[eventSource] ?? [];
-  }
-  return eventSource === DEFAULT_EVENT_SOURCE
-    ? (capabilities?.eventTypes ?? [])
-    : [];
 }
 
 function buildDefaultEventTestPayload(
@@ -1166,10 +1153,8 @@ export function AutomationSetupPanel({
   } = form;
   const isEventSelectionMissing =
     triggerKind === "event" && parseAutomationEventKeys(eventKey).length === 0;
-  const eventTypeOptions = eventTypeOptionsForSource(
-    deploymentCapabilities.data,
-    eventSource,
-  );
+  const eventTypeOptions =
+    reportedEventKeys(deploymentCapabilities.data, eventSource) ?? [];
   const hasExistingCustomBundle = Boolean(
     isEditingExisting && kind === "custom" && existingCustomTarballPath.trim(),
   );
@@ -2507,11 +2492,10 @@ export function AutomationSetupPanel({
                         eventTestPayload={eventTestPayload}
                         eventSourceOptions={eventSourceOptions}
                         eventTypeOptions={eventTypeOptions}
-                        eventOptions={
-                          deploymentCapabilities.data?.eventOptionsBySource?.[
-                            eventSource
-                          ] ?? []
-                        }
+                        eventOptions={reportedEventOptions(
+                          deploymentCapabilities.data,
+                          eventSource,
+                        )}
                         customWebhook={customWebhook}
                         customWebhookRegistration={customWebhookRegistration}
                         usesExistingAutomationTestPayload={isEditingExisting}

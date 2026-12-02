@@ -1649,6 +1649,44 @@ describe("AutomationSetupPanel", () => {
     expect(getAutomationFormSession(conversationId)?.form?.eventKey).toBe("");
   });
 
+  it("edits an automation whose custom source shares a name with an object property", () => {
+    vi.mocked(useDeploymentCapabilities).mockReturnValue({
+      data: {
+        eventSources: ["github"],
+        eventTypesBySource: { github: ["issues.*"] },
+        eventOptionsBySource: {
+          github: [
+            {
+              key: "issues.opened",
+              label: "Issue opened",
+              group: "Issues",
+              kind: "event",
+            },
+          ],
+        },
+      },
+      isLoading: false,
+    } as never);
+
+    renderPanel({
+      prompt: "Watch alerts",
+      kind: "prompt",
+      editingAutomationId: "auto-1",
+      form: {
+        triggerKind: "event",
+        eventSource: "constructor",
+        eventKey: "alert.fired",
+      },
+    });
+
+    expect(
+      within(screen.getByTestId("automation-event-picker")).getByRole(
+        "button",
+        { name: /REMOVE.*alert.fired/ },
+      ),
+    ).toBeVisible();
+  });
+
   it("streams agent form updates field by field without overwriting user edits", async () => {
     vi.useFakeTimers();
     const conversationId = "conv-agent-updates";
