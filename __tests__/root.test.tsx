@@ -16,7 +16,10 @@ import App, { Layout, links } from "#/root";
 import { AgentServerUIRoot } from "#/components/providers/agent-server-ui-root";
 import { server } from "#/mocks/node";
 import { __resetActiveStoreForTests } from "#/api/backend-registry/active-store";
-import { LOCKED_CLOUD_BACKEND_ID } from "#/api/backend-registry/default-backend";
+import {
+  LOCKED_CLOUD_BACKEND_ID,
+  SEEDED_DEFAULT_BACKEND_ID,
+} from "#/api/backend-registry/default-backend";
 import { __resetHealthStoreForTests } from "#/api/backend-registry/health-store";
 import {
   BACKEND_HEALTH_STORAGE_KEY,
@@ -33,11 +36,29 @@ const rootMocks = vi.hoisted(() => ({
     isSuccess: true,
   },
   showTelemetryBanner: false,
+  /**
+   * Behavior of the mocked `getSettings` for the current test. "hang" keeps
+   * the query pending forever, modeling the unbounded non-404 retry that
+   * holds `isLoading` true while the agent server is down. "fail-then-resolve"
+   * rejects with a non-404 error `getSettingsFailuresRemaining` times before
+   * returning data, letting the real retry/backoff cycle drive recovery.
+   */
+  getSettingsBehavior: "resolve" as "resolve" | "hang" | "fail-then-resolve",
+  getSettingsFailuresRemaining: 0,
 }));
 
 vi.mock("#/api/settings-service/settings-service.api", () => ({
   default: {
-    getSettings: vi.fn(async () => rootMocks.settings.data),
+    getSettings: vi.fn(async () => {
+      if (rootMocks.getSettingsBehavior === "hang") {
+        return new Promise<never>(() => {});
+      }
+      if (rootMocks.getSettingsFailuresRemaining > 0) {
+        rootMocks.getSettingsFailuresRemaining -= 1;
+        throw new Error("agent server unreachable");
+      }
+      return rootMocks.settings.data;
+    }),
     saveSettings: vi.fn(async () => true),
   },
 }));
@@ -233,6 +254,8 @@ describe("App root agent-server availability guard", () => {
       isSuccess: true,
     };
     rootMocks.showTelemetryBanner = false;
+    rootMocks.getSettingsBehavior = "resolve";
+    rootMocks.getSettingsFailuresRemaining = 0;
 
     server.use(
       http.get("*/api/settings", () =>
@@ -336,6 +359,218 @@ describe("App root agent-server availability guard", () => {
 
     fireEvent.click(screen.getByTestId("confirm-telemetry-preferences"));
 
+    await waitFor(() => {
+      expect(screen.getByTestId("onboarding-modal")).toBeInTheDocument();
+    });
+    expect(
+      screen.queryByTestId("telemetry-consent-form"),
+    ).not.toBeInTheDocument();
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  });
+
+  it("renders the first-run backend step instead of a bare spinner while the agent server is down", async () => {
+    // Issue #20032: a local first run with the agent server unreachable used
+    // to hold <AgentServerBootstrapLoading/> forever. The hanging getSettings
+    // mock models the narrow pre-settle window — settings still resolving
+    // while the backend health probe fails fast against the dead server — so
+    // the backend step must take over on the probe verdict alone, without
+    // waiting for the settings query to say anything.
+    rootMocks.getSettingsBehavior = "hang";
+    server.use(
+      http.get("*/api/settings", () =>
+        HttpResponse.json(
+          { detail: "agent server unavailable" },
+          { status: 502 },
+        ),
+      ),
+      http.get("*/server_info", () => HttpResponse.error()),
+    );
+
+    await renderApp(["/"]);
+
+    expect(
+      await screen.findByTestId("first-run-onboarding-screen", undefined, {
+        timeout: 10000,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByTestId("onboarding-step-check-backend", undefined, {
+        timeout: 10000,
+      }),
+    ).toBeInTheDocument();
+    // The backend step must own the screen alone: no telemetry dialog may
+    // co-render while the flow cannot yet know the stored consent.
+    expect(
+      screen.queryByTestId("telemetry-consent-form"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps the backend step in front when the settings service falls back to defaults during an outage", async () => {
+    // The live bug behind issue #20032: SettingsService.getSettings() catches
+    // every failure and resolves DEFAULT_SETTINGS, so during an outage the
+    // settings query SUCCEEDS with `user_consents_to_analytics: null` — that
+    // is not proof the server answered. The root gate's consent-first branch
+    // keyed off `settings.isSuccess` alone and swallowed the backend step
+    // behind its spinner forever (the banner itself refuses to render while
+    // disconnected). The probe verdict must outrank the settings flags.
+    rootMocks.settings = {
+      data: { user_consents_to_analytics: null },
+      isLoading: false,
+      isSuccess: true,
+    };
+    rootMocks.getSettingsBehavior = "resolve";
+    rootMocks.showTelemetryBanner = true;
+    server.use(
+      http.get("*/api/settings", () =>
+        HttpResponse.json(
+          { detail: "agent server unavailable" },
+          { status: 502 },
+        ),
+      ),
+      http.get("*/server_info", () => HttpResponse.error()),
+    );
+
+    await renderApp(["/"]);
+
+    expect(
+      await screen.findByTestId("onboarding-step-check-backend", undefined, {
+        timeout: 10000,
+      }),
+    ).toBeInTheDocument();
+    // Stable end state: the consent dialog must not replace the backend step
+    // and the screen must not fall back to the bare bootstrap spinner.
+    await waitFor(
+      () => {
+        expect(
+          screen.queryByTestId("telemetry-consent-form"),
+        ).not.toBeInTheDocument();
+        expect(screen.queryByTestId("loading-spinner")).not.toBeInTheDocument();
+        expect(
+          screen.getByTestId("onboarding-step-check-backend"),
+        ).toBeInTheDocument();
+      },
+      { timeout: 8000 },
+    );
+  });
+
+  it("renders the first-run backend step after a reload with a persisted disabled backend-health verdict", async () => {
+    // Issue #20032: after ~5 failed probes (~2.5 min) the health store marks
+    // default-local disabled: true in localStorage. A reload during a continued
+    // outage must still land on the backend step — the persisted verdict is
+    // known without probing — never a bare spinner waiting on settings, whose
+    // resolution carries no connectivity information (the service resolves
+    // defaults on failure).
+    rootMocks.getSettingsBehavior = "hang";
+    window.localStorage.setItem(
+      BACKEND_HEALTH_STORAGE_KEY,
+      JSON.stringify({
+        [SEEDED_DEFAULT_BACKEND_ID]: {
+          consecutiveFailures: MAX_CONSECUTIVE_FAILURES,
+          lastError: "Network Error",
+          lastFailureAt: 1,
+          disabled: true,
+        },
+      }),
+    );
+    __resetHealthStoreForTests();
+    server.use(
+      http.get("*/api/settings", () =>
+        HttpResponse.json(
+          { detail: "agent server unavailable" },
+          { status: 502 },
+        ),
+      ),
+      http.get("*/server_info", () => HttpResponse.error()),
+    );
+
+    await renderApp(["/"]);
+
+    expect(
+      await screen.findByTestId("first-run-onboarding-screen", undefined, {
+        timeout: 10000,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByTestId("onboarding-step-check-backend", undefined, {
+        timeout: 10000,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("telemetry-consent-form"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("resumes the first-run flow through telemetry consent after the agent server recovers", async () => {
+    // Issue #20032 acceptance: with no consent stored, after the server
+    // comes back (without clearing site data) the flow continues — consent
+    // alone first, then onboarding, never both at once. Recovery is proven
+    // by the backend health probe succeeding (a successful settings read is
+    // not connectivity evidence — the service resolves defaults on failure),
+    // so the probe re-fires via the window-focus refetch, as it does when a
+    // user switches back to the tab. During the outage the settings service
+    // still resolves defaults, which the probe verdict must outrank.
+    let agentServerUp = false;
+    const settingsResponse = () =>
+      HttpResponse.json({
+        agent_settings: {},
+        conversation_settings: {},
+        llm_api_key_is_set: false,
+        misc_settings: {
+          app_preferences: { user_consents_to_analytics: null },
+        },
+      });
+    server.use(
+      http.get("*/api/settings", () =>
+        agentServerUp ? settingsResponse() : HttpResponse.error(),
+      ),
+      http.get("*/server_info", () =>
+        agentServerUp
+          ? HttpResponse.json({ uptime: 0, idle_time: 0, version: "1.63.1" })
+          : HttpResponse.error(),
+      ),
+    );
+    rootMocks.getSettingsBehavior = "resolve";
+    rootMocks.settings = {
+      data: { user_consents_to_analytics: null },
+      isLoading: false,
+      isSuccess: true,
+    };
+    rootMocks.showTelemetryBanner = true;
+
+    await renderApp(["/"]);
+
+    // Outage window: the backend step is reachable, not just a spinner.
+    expect(
+      await screen.findByTestId("onboarding-step-check-backend", undefined, {
+        timeout: 10000,
+      }),
+    ).toBeInTheDocument();
+
+    // Recovery: the probe succeeds, the consent banner takes over — the
+    // onboarding modal must not co-render.
+    agentServerUp = true;
+    const previousVisibility = document.visibilityState;
+    const setVisibility = (state: string) => {
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        get: () => state,
+      });
+    };
+    setVisibility("hidden");
+    window.dispatchEvent(new Event("visibilitychange"));
+    setVisibility(previousVisibility);
+    window.dispatchEvent(new Event("visibilitychange"));
+
+    expect(
+      await screen.findByTestId("telemetry-consent-form", undefined, {
+        timeout: 20000,
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(screen.queryByTestId("onboarding-modal")).not.toBeInTheDocument();
+
+    // After the choice, the flow continues into onboarding.
+    fireEvent.click(screen.getByTestId("confirm-telemetry-preferences"));
     await waitFor(() => {
       expect(screen.getByTestId("onboarding-modal")).toBeInTheDocument();
     });

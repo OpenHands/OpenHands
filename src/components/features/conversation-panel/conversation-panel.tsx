@@ -67,10 +67,12 @@ import {
   applyTagConversationFilter,
   collectAutomationNameFacets,
   collectTagFacets,
+  formatTagFacetLabel,
   DEFAULT_OLDER_CONVERSATION_CUTOFF,
   filterOutPinnedConversations,
   getGroupDiscoveryConversationIds,
   groupConversations,
+  groupConversationsByTag,
   isOlderConversationCutoff,
   MAX_PAGES_PER_LOAD_MORE_CLICK,
   nestSubConversations,
@@ -198,6 +200,9 @@ export function ConversationPanel({
   const isInMobileDrawer = useBreakpoint(SIDEBAR_RAIL_COLLAPSE_MAX_WIDTH);
   const organizeMode = useConversationPanelPreferencesStore(
     (state) => state.organizeMode,
+  );
+  const groupBy = useConversationPanelPreferencesStore(
+    (state) => state.groupBy,
   );
   const conversationSort = useConversationPanelPreferencesStore(
     (state) => state.conversationSort,
@@ -752,6 +757,8 @@ export function ConversationPanel({
     () => ({
       emptyWorkspace: t(I18nKey.CONVERSATION_PANEL$NO_WORKSPACE),
       emptyRepository: t(I18nKey.CONVERSATION_PANEL$NO_REPOSITORY),
+      emptyTag: t(I18nKey.CONVERSATION_PANEL$NO_TAG),
+      formatTag: (facet: string) => formatTagFacetLabel(facet, t),
     }),
     [t],
   );
@@ -779,6 +786,13 @@ export function ConversationPanel({
     // Keep every loaded conversation in the group model. Folder discovery only
     // freezes the collapsed preview — expanding a folder must reach later-page
     // rows for that same workspace/repo.
+    if (groupBy === "tag") {
+      return groupConversationsByTag(
+        groupedSourceConversations,
+        conversationSort,
+        groupLabels,
+      );
+    }
     return groupConversations(
       groupedSourceConversations,
       activeBackend.kind,
@@ -789,6 +803,7 @@ export function ConversationPanel({
   }, [
     activeBackend.kind,
     conversationSort,
+    groupBy,
     groupLabels,
     groupedSourceConversations,
     allWorkspacesForGrouping,
@@ -802,12 +817,13 @@ export function ConversationPanel({
       groupedSourceConversations,
       conversationPageById,
       activeBackend.kind,
-      { forceIncludeConversationId: activeRootConversationId },
+      { forceIncludeConversationId: activeRootConversationId, groupBy },
     );
   }, [
     activeBackend.kind,
     activeRootConversationId,
     conversationPageById,
+    groupBy,
     groupedSourceConversations,
   ]);
 
@@ -1345,7 +1361,7 @@ export function ConversationPanel({
   const renderConversationCard = React.useCallback(
     (
       conversation: (typeof conversations)[number],
-      options?: { inPinnedSection?: boolean },
+      options?: { inPinnedSection?: boolean; folderId?: string },
     ) => {
       if (conversation.broken_reason) {
         return (
@@ -1365,6 +1381,10 @@ export function ConversationPanel({
         conversation.id,
         conversation.title,
       );
+      // A conversation can be listed in several folders at once (By tag).
+      const contextMenuId = options?.folderId
+        ? `${options.folderId}:${conversation.id}`
+        : conversation.id;
       const isPinned = pinnedIds.includes(conversation.id);
       // Presentation: a row looks archived when the user archived it or its
       // runtime is missing and non-resumable. This single predicate drives list
@@ -1429,7 +1449,8 @@ export function ConversationPanel({
           isPinned={isPinned}
           isArchived={isArchived}
           explicitlyArchived={explicitlyArchived}
-          contextMenuOpen={openContextMenuId === conversation.id}
+          contextMenuOpen={openContextMenuId === contextMenuId}
+          contextMenuId={contextMenuId}
           isInMobileDrawer={isInMobileDrawer}
           inPinnedSection={!!options?.inPinnedSection}
           allowEditTags={activeBackend.kind === "local"}
@@ -1888,6 +1909,156 @@ export function ConversationPanel({
                       data-conversation-id={child.id}
                     >
                       {renderConversationCard(child)}
+                    </div>
+                  )}
+                />
+              )}
+            />
+          ) : null}
+
+          {!showInitialSkeleton &&
+          !compact &&
+          organizeMode === "chronological" ? (
+            <div className="space-y-0.5">
+              {nestedVisibleConversations.map((row) => (
+                <ConversationSubConversationGroup
+                  key={row.conversation.id}
+                  conversation={row.conversation}
+                  subConversations={row.children}
+                  expandedIds={expandedSubConversationParentIds}
+                  onToggle={toggleSubConversationParentExpanded}
+                  renderParent={(parent) => renderConversationCard(parent)}
+                  renderChild={(child) => (
+                    <div
+                      key={child.id}
+                      data-testid="sub-conversation-row"
+                      data-conversation-id={child.id}
+                    >
+                      {renderConversationCard(child)}
+                    </div>
+                  )}
+                />
+              ))}
+            </div>
+          ) : null}
+
+          {!compact &&
+            Object.entries(pendingAttachments)
+              .filter(
+                ([, pending]) =>
+                  (pending.error || pending.readError) &&
+                  pending.backendId === activeBackend.id &&
+                  pending.orgId === orgId,
+              )
+              .map(([taskId, pending]) => (
+                <NavigationLink
+                  key={taskId}
+                  to={backendScopedPath(
+                    `/conversations/${pending.error && pending.conversationId ? pending.conversationId : `task-${taskId}`}`,
+                  )}
+                  onClick={onClose}
+                  className="block"
+                >
+                  <ConversationCard
+                    title={pending.content || t(I18nKey.CONVERSATION$UNTITLED)}
+                    selectedRepository={null}
+                    lastUpdatedAt=""
+                    showRepositoryMetadata={false}
+                    isActive={
+                      currentConversationId === `task-${taskId}` ||
+                      currentConversationId === pending.conversationId
+                    }
+                    executionStatus={ExecutionStatus.ERROR}
+                  />
+                </NavigationLink>
+              ))}
+
+          {/* Keep pending conversations available while their sandboxes start. */}
+          {!compact &&
+            startTasks
+              ?.filter(
+                (task) =>
+                  !pendingAttachments[task.id]?.error &&
+                  !pendingAttachments[task.id]?.readError,
+              )
+              .map((task) => (
+                <NavigationLink
+                  key={task.id}
+                  to={backendScopedPath(`/conversations/task-${task.id}`)}
+                  onClick={onClose}
+                  className="block"
+                >
+                  <StartTaskCard
+                    task={task}
+                    title={
+                      getTitle(`task-${task.id}`, task.request.title).title
+                    }
+                    titlePending={
+                      getTitle(`task-${task.id}`, task.request.title).pending
+                    }
+                    initialMessage={
+                      pendingAttachments[task.id]?.content ||
+                      Object.values(pendingLaunches).find(
+                        (launch) => launch.targetId === `task-${task.id}`,
+                      )?.message
+                    }
+                    isActive={
+                      currentConversationId === task.app_conversation_id ||
+                      currentConversationId === `task-${task.id}` ||
+                      Object.values(pendingLaunches).some(
+                        (launch) =>
+                          launch.id === currentConversationId &&
+                          launch.targetId === `task-${task.id}`,
+                      )
+                    }
+                    showRepositoryMetadata={showRepoBranchMetadata}
+                  />
+                </NavigationLink>
+              ))}
+
+          {!showInitialSkeleton && compact
+            ? compactVisibleConversations.map((conversation) =>
+                renderConversationCard(conversation),
+              )
+            : null}
+
+          {!showInitialSkeleton &&
+          !compact &&
+          organizeMode === "grouped" &&
+          displayConversationGroups &&
+          displayConversationGroups.length > 0 ? (
+            <ConversationGroupFolderList
+              groups={displayConversationGroups}
+              groupIds={conversationGroupIds}
+              groupFolderOrder={groupFolderOrder}
+              setGroupFolderOrder={setGroupFolderOrder}
+              collapsedGroupIds={collapsedGroupIds}
+              expandedGroupPreviewIds={expandedGroupPreviewIds}
+              discoveryConversationIds={groupDiscoveryConversationIds}
+              onToggleGroupCollapsed={toggleGroupCollapsed}
+              onToggleGroupPreviewExpanded={toggleGroupPreviewExpanded}
+              isCreatingConversationFlow={isCreatingConversationFlow}
+              activeConversationId={activeRootConversationId}
+              onLaunchFromGroup={launchFromGroup}
+              renderConversationCard={(conversation, folderId) => (
+                <ConversationSubConversationGroup
+                  key={conversation.id}
+                  conversation={conversation}
+                  subConversations={
+                    groupedSubConversationsByParentId.get(conversation.id) ?? []
+                  }
+                  expandedIds={expandedSubConversationParentIds}
+                  onToggle={toggleSubConversationParentExpanded}
+                  renderParent={(parent) =>
+                    renderConversationCard(parent, { folderId })
+                  }
+                  renderChild={(child) => (
+                    <div
+                      key={child.id}
+                      data-testid="sub-conversation-row"
+                      data-conversation-id={child.id}
+                    >
+                      {renderConversationCard(child, { folderId })}
                     </div>
                   )}
                 />
