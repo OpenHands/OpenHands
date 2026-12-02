@@ -609,6 +609,46 @@ it("shows the current startup phase, then flat observed details after completion
   expect(screen.getByRole("list")).toBeVisible();
 });
 
+it.each([
+  {
+    sandbox: "a warm sandbox",
+    sandboxFromWarmPool: true,
+    live: "EVENT_GROUP$ALLOCATING_WARM_SANDBOX",
+    detail: "EVENT_GROUP$WARM_SANDBOX_ALLOCATION",
+  },
+  {
+    sandbox: "a new sandbox",
+    sandboxFromWarmPool: false,
+    live: "EVENT_GROUP$STARTING_NEW_SANDBOX",
+    detail: "EVENT_GROUP$NEW_SANDBOX_STARTUP",
+  },
+])(
+  "says the session is waiting for $sandbox",
+  ({ sandboxFromWarmPool, live, detail }) => {
+    // Arrange
+    const session: SessionActivity = {
+      id: "startup",
+      kind: "initialize",
+      startedAt: Date.now(),
+      phase: "pending",
+      open: true,
+      steps: ["WAITING_FOR_SANDBOX"],
+      sandboxFromWarmPool,
+    };
+
+    // Act
+    renderWithProviders(
+      <EventGroup events={[]} session={session} open>
+        <SessionActivityDetails session={session} nested={false} />
+      </EventGroup>,
+    );
+
+    // Assert
+    expect(screen.getByTestId("event-group-toggle")).toHaveTextContent(live);
+    expect(screen.getByRole("list")).toHaveTextContent(detail);
+  },
+);
+
 it("uses the session state while setup details are not yet available", () => {
   const session: SessionActivity = {
     id: "startup-without-details",
