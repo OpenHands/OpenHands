@@ -73,17 +73,6 @@ export function generateRandomApiKey() {
   return randomBytes(32).toString("hex");
 }
 
-function generateRandomFernetKey() {
-  return randomBytes(32)
-    .toString("base64")
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_");
-}
-
-function isFernetKey(value) {
-  return /^[A-Za-z0-9_-]{43}=$/.test(value);
-}
-
 // Where the auto-generated API key is persisted so it stays stable across
 // `npm run dev` restarts. Keeping the key stable means the value baked into
 // the frontend (VITE_SESSION_API_KEY) and the persisted backend-registry entry
@@ -184,42 +173,6 @@ export function getOrCreatePersistedApiKey(filePath, label = "API") {
   } catch (error) {
     console.warn(
       `Could not persist ${label} API key to ${filePath}: ${error.message}. Falling back to in-memory key (will not survive restarts).`,
-    );
-  }
-  persistedApiKeyCache.set(filePath, newKey);
-  return newKey;
-}
-
-function getOrCreatePersistedSecretKey(filePath) {
-  const cached = persistedApiKeyCache.get(filePath);
-  if (cached) return cached;
-
-  try {
-    const existing = readFileSync(filePath, "utf8").trim();
-    if (existing && isFernetKey(existing)) {
-      persistedApiKeyCache.set(filePath, existing);
-      return existing;
-    }
-    if (existing) {
-      console.warn(
-        `Persisted secret key at ${filePath} is not Fernet-compatible. Regenerating; saved encrypted settings may need to be re-entered.`,
-      );
-    }
-  } catch (error) {
-    if (!isEnoentError(error)) {
-      console.warn(
-        `Could not read persisted secret key from ${filePath}: ${error.message}. Regenerating.`,
-      );
-    }
-  }
-
-  const newKey = generateRandomFernetKey();
-  try {
-    mkdirSync(path.dirname(filePath), { recursive: true });
-    writeFileSync(filePath, `${newKey}\n`, { mode: 0o600 });
-  } catch (error) {
-    console.warn(
-      `Could not write persisted secret key to ${filePath}: ${error.message}. Using in-memory key for this session.`,
     );
   }
   persistedApiKeyCache.set(filePath, newKey);
@@ -793,7 +746,7 @@ function buildConfigFromPorts(ports, cwd, env) {
   // ~/.openhands directory (docker/entrypoint.sh reads/writes the same file).
   const secretKeyPath = env.OH_SECRET_KEY_PATH || DEFAULT_SECRET_KEY_PATH;
   const secretKey =
-    env.OH_SECRET_KEY || getOrCreatePersistedSecretKey(secretKeyPath);
+    env.OH_SECRET_KEY || getOrCreatePersistedApiKey(secretKeyPath, "secret");
   // Use the user-provided LOCAL_BACKEND_API_KEY or fall back to a key
   // persisted to ~/.openhands/agent-canvas/api-key.txt. Persisting on disk
   // keeps the agent-server, the Vite-baked VITE_SESSION_API_KEY, and any
