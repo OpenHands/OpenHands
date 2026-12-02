@@ -514,6 +514,53 @@ describe("home automations composer layout", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("keeps a run's task summary beside its conversation title on the pinned card", async () => {
+    // Arrange — a run that both produced a conversation and reported a
+    // summary, which is the normal prompt-automation case.
+    vi.mocked(AutomationService.getAutomations).mockResolvedValue({
+      automations: [makeAutomation({ id: "auto-1", name: "Daily digest" })],
+      total: 1,
+    });
+    vi.mocked(AutomationService.getAutomationRuns).mockResolvedValue({
+      runs: [
+        makeRun({
+          id: "run-1",
+          status: AutomationRunStatus.FAILED,
+          conversation_id: "conv-1",
+          error_detail: "QA blocked on purpose",
+        }),
+      ],
+      total: 1,
+    });
+    vi.mocked(
+      AgentServerConversationService.batchGetAppConversations,
+    ).mockResolvedValue([
+      makeConversation("conv-1", "Reviewed the release PR"),
+    ]);
+
+    // Act
+    const user = userEvent.setup();
+    renderHomeAutomations(
+      <>
+        <PinnedAutomationsDashboard />
+        <RunningAutomationsList />
+      </>,
+    );
+    await screen.findByTestId("running-automations-list");
+    await user.click(screen.getByTestId("running-automation-menu-auto-1"));
+    await user.click(screen.getByTestId("running-automation-pin-auto-1"));
+
+    const dashboard = await screen.findByTestId("pinned-automations-dashboard");
+    const summary = await within(dashboard).findByText("QA blocked on purpose");
+
+    // Assert — the summary is not left at a zero flex basis by the wider
+    // conversation link, and the link is still rendered next to it.
+    expect(summary.className).toContain("basis-12");
+    expect(
+      within(dashboard).getByRole("link", { name: "Reviewed the release PR" }),
+    ).toBeInTheDocument();
+  });
+
   it("shows the pinned card's active-run phase using only the shared latest-run fetch, no extra request (home surface)", async () => {
     // Arrange: a single automation with a RUNNING run that has a phase.
     // `getAutomationRuns` is the one query both the row and the pinned
@@ -607,7 +654,9 @@ describe("home automations on a cloud backend", () => {
 
     // Assert — Edit opens the setup form for this row rather than the modal.
     expect(homeMocks.createConversationMutate).not.toHaveBeenCalled();
-    expect(homeMocks.navigate).toHaveBeenCalledWith("/automations/setup?automationId=auto-1");
+    expect(homeMocks.navigate).toHaveBeenCalledWith(
+      "/automations/setup?automationId=auto-1",
+    );
     expect(
       screen.queryByTestId("edit-automation-name"),
     ).not.toBeInTheDocument();

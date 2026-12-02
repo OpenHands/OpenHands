@@ -4,6 +4,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { AutomationCard } from "#/components/features/automations/automation-card";
+import { automationCardStatusSummaryClassName } from "#/components/features/automations/automation-view-mode";
 import {
   AutomationRunStatus,
   type Automation,
@@ -311,6 +312,14 @@ describe("AutomationCard", () => {
     expect(
       screen.getByTestId("automation-impact-automation-1"),
     ).toHaveTextContent("4 widget checks completed");
+  });
+
+  it("gives the run summary a non-zero flex basis so a conversation link cannot collapse it", () => {
+    // Arrange — the last-run strip may place this summary next to a
+    // conversation link whose width is auto; a zero basis would shrink the
+    // summary to 0 px. Assert the shared recipe both card surfaces use.
+    expect(automationCardStatusSummaryClassName).toContain("basis-12");
+    expect(automationCardStatusSummaryClassName).not.toMatch(/\bflex-1\b/);
   });
 });
 

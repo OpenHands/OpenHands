@@ -27,3 +27,12 @@ export const automationActivityRowClassName =
 /** Inset last-run strip used under the trigger/sparkline row. */
 export const automationCardStatusStripClassName =
   "mt-3 flex min-h-9 items-center justify-between gap-2 overflow-hidden rounded-md border border-border-subtle bg-surface px-3 py-2 text-xs";
+
+/**
+ * Run summary inside a card status strip. A zero flex basis lets a long
+ * sibling (e.g. the run's conversation link) shrink it to 0 px, so keep a
+ * non-zero basis and let it grow, then cap it at 60% so the conversation
+ * link stays visible and clickable.
+ */
+export const automationCardStatusSummaryClassName =
+  "min-w-0 max-w-3/5 grow basis-12 truncate text-text-secondary";

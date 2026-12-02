@@ -23,7 +23,10 @@ import { AutomationRunStatus, type Automation } from "#/types/automation";
 import { getAutomationRunDisplay } from "#/utils/automation-run-display";
 import { formatRelativeTime } from "#/utils/format-relative-time";
 import { cn } from "#/utils/utils";
-import { automationCardStatusStripClassName } from "#/components/features/automations/automation-view-mode";
+import {
+  automationCardStatusStripClassName,
+  automationCardStatusSummaryClassName,
+} from "#/components/features/automations/automation-view-mode";
 import {
   extensionModuleCardInteractiveClassName,
   extensionModuleCardSurfaceClassName,
@@ -300,12 +303,17 @@ export function PinnedAutomationCard({
                     disableAnimation={disableAnimation}
                     className="rounded-xl border border-border bg-base-secondary p-0 text-contrast shadow-xl"
                   >
-                    <span className="min-w-0 flex-1 cursor-default truncate text-text-secondary">
+                    <span
+                      className={cn(
+                        automationCardStatusSummaryClassName,
+                        "cursor-default",
+                      )}
+                    >
                       {shortSummary}
                     </span>
                   </Tooltip>
                 ) : (
-                  <p className="min-w-0 flex-1 truncate text-text-secondary">
+                  <p className={automationCardStatusSummaryClassName}>
                     {shortSummary}
                   </p>
                 )
