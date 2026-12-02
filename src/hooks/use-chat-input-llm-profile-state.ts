@@ -91,6 +91,20 @@ function profileMatchesRoute(
   );
 }
 
+function profileFromRoute(route: {
+  name?: unknown;
+  model?: unknown;
+}): ProfileInfo | null {
+  const name = normalizeRouteValue(route.name);
+  if (!name) return null;
+  return {
+    name,
+    model: normalizeRouteValue(route.model),
+    base_url: null,
+    api_key_set: true,
+  };
+}
+
 export interface ChatInputLlmProfileState {
   profiles: ProfileInfo[];
   /** The LLM profile the running conversation is currently using. */
@@ -226,9 +240,25 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
       return allProfiles;
     }
     const routes = modelRouterStatus.routes ?? [];
-    return allProfiles.filter((profile) =>
+    const routedProfiles = allProfiles.filter((profile) =>
       routes.some((route) => profileMatchesRoute(profile, route)),
     );
+    const routedProfileNames = new Set(
+      routedProfiles.map((profile) => profile.name),
+    );
+    for (const route of routes) {
+      if (
+        routedProfiles.some((profile) => profileMatchesRoute(profile, route))
+      ) {
+        continue;
+      }
+      const routeProfile = profileFromRoute(route);
+      if (routeProfile && !routedProfileNames.has(routeProfile.name)) {
+        routedProfileNames.add(routeProfile.name);
+        routedProfiles.push(routeProfile);
+      }
+    }
+    return routedProfiles;
   }, [allProfiles, modelRouterStatus, useConversationProfiles]);
   const routerActiveProfile = useMemo(() => {
     const routes = modelRouterStatus?.routes ?? [];

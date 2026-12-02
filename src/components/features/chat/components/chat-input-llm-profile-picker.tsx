@@ -66,7 +66,8 @@ export function ChatInputLlmProfileMenuContent({
   const showProfileList = canSwitchProfile && profiles.length > 0;
   const readOnlyProfileName = canSwitchProfile ? null : currentProfileName;
   // Locked-to-Cloud blocks the Canvas LLM page this links to (OHE-3457).
-  const showSettingsLink = getLockedCloudHost() === null;
+  const showSettingsLink =
+    getLockedCloudHost() === null && !onAddProfileToConversation;
 
   const handleSelect = (profileName: string) => {
     selectProfile(profileName);

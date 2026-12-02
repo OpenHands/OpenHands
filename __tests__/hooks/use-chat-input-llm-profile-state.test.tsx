@@ -308,8 +308,9 @@ describe("useChatInputLlmProfileState", () => {
       routes: [
         { name: "Fast", model: "gpt-4o-mini" },
         { name: "managed-glm", model: "glm-5.2" },
+        { name: "route-only-gpt-sol-6", model: "openhands/gpt-sol-6" },
       ],
-      selection: null,
+      selection: { mode: "manual", manual_route_name: "route-only-gpt-sol-6" },
       last_route_name: null,
     });
 
@@ -319,8 +320,10 @@ describe("useChatInputLlmProfileState", () => {
       expect(result.current.profiles.map((profile) => profile.name)).toEqual([
         "Fast",
         "RuntimeOnly",
+        "route-only-gpt-sol-6",
       ]),
     );
+    expect(result.current.currentProfileName).toBe("route-only-gpt-sol-6");
     expect(listConversationLlmProfilesMock).toHaveBeenCalledWith("c1", {
       conversationUrl: "https://runtime.example.com",
       sessionApiKey: "runtime-session-key",

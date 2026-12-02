@@ -85,6 +85,20 @@ describe("ChatInputLlmProfilePicker", () => {
     expect(onAddProfileToConversation).toHaveBeenCalledTimes(1);
   });
 
+  it("hides the settings link when conversation add flow is available", () => {
+    const { container } = renderWithProviders(
+      <ChatInputLlmProfilePicker onAddProfileToConversation={() => {}} />,
+    );
+    fireEvent.click(screen.getByTestId("chat-input-llm-profile"));
+
+    expect(
+      screen.getByTestId("chat-input-add-llm-profile-to-conversation"),
+    ).toBeInTheDocument();
+    expect(
+      container.ownerDocument.querySelector('a[href="/settings/llm"]'),
+    ).toBeNull();
+  });
+
   it("labels the pill with the current profile name", () => {
     renderWithProviders(<ChatInputLlmProfilePicker />);
     expect(screen.getByTestId("chat-input-llm-profile")).toHaveTextContent(
