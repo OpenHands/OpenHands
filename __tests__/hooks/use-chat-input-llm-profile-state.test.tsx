@@ -273,7 +273,7 @@ describe("useChatInputLlmProfileState", () => {
     });
   });
 
-  it("uses only conversation runtime profiles that are on the model router", async () => {
+  it("uses conversation runtime route names from the model router", async () => {
     const runtimeOnlyProfile = {
       name: "RuntimeOnly",
       model: "openhands/glm-5.2",
@@ -330,7 +330,7 @@ describe("useChatInputLlmProfileState", () => {
     await waitFor(() =>
       expect(result.current.profiles.map((profile) => profile.name)).toEqual([
         "Fast",
-        "RuntimeOnly",
+        "managed-glm",
         "route-only-gpt-sol-6",
       ]),
     );
@@ -397,6 +397,49 @@ describe("useChatInputLlmProfileState", () => {
     await waitFor(() =>
       expect(result.current.profiles.map((profile) => profile.name)).toEqual([
         "gpt-6-sol",
+      ]),
+    );
+    expect(result.current.currentProfileName).toBe("gpt-6-sol");
+  });
+
+  it("keeps distinct routed profile names that share a model", async () => {
+    useActiveConversationMock.mockReturnValue({
+      data: { active_profile: "gpt-6-sol", llm_model: "openhands/gpt-6-sol" },
+      isFetching: false,
+    });
+    listConversationLlmProfilesMock.mockResolvedValue({
+      profiles: [
+        {
+          name: "gpt-6-sol",
+          model: "openhands/gpt-6-sol",
+          base_url: null,
+          api_key_set: true,
+        },
+        {
+          name: "gpt-sol",
+          model: "openhands/gpt-6-sol",
+          base_url: null,
+          api_key_set: true,
+        },
+      ],
+      active_profile: "gpt-6-sol",
+    });
+    getModelRouterMock.mockResolvedValue({
+      enabled: true,
+      routes: [
+        { name: "gpt-6-sol", model: "openhands/gpt-6-sol" },
+        { name: "gpt-sol", model: "openhands/gpt-6-sol" },
+      ],
+      selection: { mode: "manual", manual_route_name: "gpt-6-sol" },
+      last_route_name: null,
+    });
+
+    const { result } = renderState();
+
+    await waitFor(() =>
+      expect(result.current.profiles.map((profile) => profile.name)).toEqual([
+        "gpt-6-sol",
+        "gpt-sol",
       ]),
     );
     expect(result.current.currentProfileName).toBe("gpt-6-sol");

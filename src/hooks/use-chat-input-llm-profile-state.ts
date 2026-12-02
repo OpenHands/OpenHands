@@ -66,16 +66,6 @@ function normalizeRouteValue(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
-function routeModelMatchesProfile(routeModel: string, profileModel: string) {
-  if (routeModel === profileModel) return true;
-  const openHandsPrefix = "openhands/";
-  return (
-    profileModel.startsWith(openHandsPrefix) &&
-    !routeModel.includes("/") &&
-    routeModel === profileModel.slice(openHandsPrefix.length)
-  );
-}
-
 function profileFromRoute(route: {
   name?: unknown;
   model?: unknown;
@@ -90,38 +80,15 @@ function profileFromRoute(route: {
   };
 }
 
-function profilesShareRouteModel(a: ProfileInfo, b: ProfileInfo) {
-  const aModel = normalizeRouteValue(a.model);
-  const bModel = normalizeRouteValue(b.model);
-  return Boolean(
-    aModel &&
-    bModel &&
-    (routeModelMatchesProfile(aModel, bModel) ||
-      routeModelMatchesProfile(bModel, aModel)),
-  );
-}
-
 function profileForRoute(
   allProfiles: ProfileInfo[],
   route: { name?: unknown; model?: unknown },
 ): ProfileInfo | null {
   const routeName = normalizeRouteValue(route.name);
-  if (routeName) {
-    const exactProfile = allProfiles.find(
-      (profile) => profile.name === routeName,
-    );
-    if (exactProfile) return exactProfile;
-  }
-  const routeModel = normalizeRouteValue(route.model);
+  if (!routeName) return null;
   return (
-    (routeModel
-      ? allProfiles.find((profile) => {
-          const profileModel = normalizeRouteValue(profile.model);
-          return Boolean(
-            profileModel && routeModelMatchesProfile(routeModel, profileModel),
-          );
-        })
-      : undefined) ?? profileFromRoute(route)
+    allProfiles.find((profile) => profile.name === routeName) ??
+    profileFromRoute(route)
   );
 }
 
@@ -264,18 +231,24 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     const routedProfileNames = new Set<string>();
     const addProfile = (profile: ProfileInfo | null | undefined) => {
       if (!profile || routedProfileNames.has(profile.name)) return;
-      if (
-        routedProfiles.some((routedProfile) =>
-          profilesShareRouteModel(routedProfile, profile),
-        )
-      ) {
-        return;
-      }
       routedProfileNames.add(profile.name);
       routedProfiles.push(profile);
     };
     for (const route of routes) {
       addProfile(profileForRoute(allProfiles, route));
+    }
+
+    const selectedRouteName =
+      modelRouterStatus.selection?.mode === "manual"
+        ? (modelRouterStatus.selection.manual_route_name ?? null)
+        : (modelRouterStatus.last_route_name ?? null);
+    if (
+      selectedRouteName &&
+      routes.some(
+        (route) => normalizeRouteValue(route.name) === selectedRouteName,
+      )
+    ) {
+      return routedProfiles;
     }
 
     const conversationModel = conversation?.llm_model ?? null;

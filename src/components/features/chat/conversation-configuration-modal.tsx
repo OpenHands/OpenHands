@@ -77,9 +77,12 @@ import {
 } from "#/utils/sdk-settings-schema";
 import { useSearchSecrets } from "#/hooks/query/use-get-secrets";
 import { useActiveConversation } from "#/hooks/query/use-active-conversation";
+import { useUserConversation } from "#/hooks/query/use-user-conversation";
+
 import type { CustomSecretWithoutValue } from "#/api/secrets-service.types";
 import type { ConversationRuntimeContext } from "#/api/conversation-file-upload.api";
 import { CONVERSATION_CONFIGURATION_QUERY_KEYS } from "#/hooks/query/query-keys";
+import { getStoredConversationMetadata } from "#/api/conversation-metadata-store";
 
 export type ConversationConfigurationSection = "secrets" | "mcp" | "models";
 
@@ -409,6 +412,15 @@ export function ConversationConfigurationModal({
     settings?.agent_settings_schema,
   );
   const activeConversation = useActiveConversation();
+  const scopedConversation = useUserConversation(conversationId);
+  const modalConversation =
+    activeConversation.data?.id === conversationId
+      ? activeConversation.data
+      : scopedConversation.data;
+  const storedConversationActiveProfile = React.useMemo(
+    () => getStoredConversationMetadata(conversationId)?.active_profile ?? null,
+    [conversationId],
+  );
   const queryClient = useQueryClient();
   const createProfileDefaultModel =
     useDefaultModel() ?? DEFAULT_SETTINGS.llm_model;
@@ -452,18 +464,40 @@ export function ConversationConfigurationModal({
 
   const activeConversationRuntime =
     React.useMemo<ConversationRuntimeContext | null>(() => {
-      const conversation = activeConversation.data;
+      const conversation = modalConversation;
       if (conversation?.id !== conversationId) return null;
       return {
         conversationUrl: conversation.conversation_url,
         sessionApiKey: conversation.session_api_key,
       };
     }, [
-      activeConversation.data?.conversation_url,
-      activeConversation.data?.id,
-      activeConversation.data?.session_api_key,
       conversationId,
+      modalConversation?.conversation_url,
+      modalConversation?.id,
+      modalConversation?.session_api_key,
     ]);
+
+  const activeConversationModelRoute = React.useMemo(() => {
+    const conversation = modalConversation;
+    if (conversation?.id && conversation.id !== conversationId) return [];
+    const activeProfile = normalizeRouteValue(
+      conversation?.active_profile ?? storedConversationActiveProfile,
+    );
+    if (activeProfile) return [{ name: activeProfile }];
+    const activeModel = normalizeRouteValue(conversation?.llm_model);
+    return activeModel ? [{ model: activeModel }] : [];
+  }, [
+    conversationId,
+    modalConversation?.active_profile,
+    modalConversation?.id,
+    modalConversation?.llm_model,
+    storedConversationActiveProfile,
+  ]);
+  const effectiveModelRoutes = React.useMemo(
+    () => mergeModelRouteState(modelRoutes, [], activeConversationModelRoute),
+    [activeConversationModelRoute, modelRoutes],
+  );
+
   const llmProfilesQueryKey = React.useMemo(
     () =>
       CONVERSATION_CONFIGURATION_QUERY_KEYS.llmProfiles(
@@ -766,7 +800,8 @@ export function ConversationConfigurationModal({
   );
 
   const addProfileRoute = async (profile: LlmProfileRouteCandidate) => {
-    if (pending || isProfileAlreadyRouted(modelRoutes, profile)) return;
+    if (pending || isProfileAlreadyRouted(effectiveModelRoutes, profile))
+      return;
     setPending(true);
     setResult(null);
     try {
@@ -864,7 +899,7 @@ export function ConversationConfigurationModal({
       );
       await queryClient.invalidateQueries({ queryKey: llmProfilesQueryKey });
       const newProfile = { name: trimmedProfileName, model: modelValue };
-      if (isProfileAlreadyRouted(modelRoutes, newProfile)) {
+      if (isProfileAlreadyRouted(effectiveModelRoutes, newProfile)) {
         setModelRoutes((current) =>
           mergeModelRouteState(current, [], [newProfile]),
         );
@@ -1127,7 +1162,7 @@ export function ConversationConfigurationModal({
                 <ul className="max-h-44 space-y-2 overflow-y-auto">
                   {llmProfiles?.profiles.map((profile) => {
                     const isAdded = isProfileAlreadyRouted(
-                      modelRoutes,
+                      effectiveModelRoutes,
                       profile,
                     );
                     return (

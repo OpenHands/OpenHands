@@ -15,6 +15,8 @@ import {
   setRegisteredBackends,
 } from "#/api/backend-registry/active-store";
 
+import { setStoredConversationMetadata } from "#/api/conversation-metadata-store";
+
 const conversationId = "11111111-1111-4111-8111-111111111111";
 const cloudBackend = {
   id: "cloud-backend",
@@ -74,6 +76,8 @@ describe("conversation additions", () => {
   });
 
   afterEach(() => {
+    window.localStorage.clear();
+
     __resetActiveStoreForTests();
   });
 
@@ -589,6 +593,59 @@ describe("conversation additions", () => {
     expect(profileButton).toHaveTextContent(
       I18nKey.CHAT$CONVERSATION_CONFIGURATION_ALREADY_ADDED,
     );
+  });
+
+  it("marks the current active LLM profile already added before it has a router route", async () => {
+    setStoredConversationMetadata(conversationId, {
+      selected_repository: null,
+      selected_branch: null,
+      git_provider: null,
+      active_profile: "started-profile",
+    });
+    server.use(
+      http.get("*/api/profiles", () =>
+        HttpResponse.json({
+          profiles: [
+            { name: "started-profile", model: "openhands/gpt-6-sol" },
+            { name: "same-model-profile", model: "openhands/gpt-6-sol" },
+          ],
+          active_profile: null,
+        }),
+      ),
+      http.get("*/api/conversations", () =>
+        HttpResponse.json([
+          {
+            id: conversationId,
+            title: "Conversation",
+            agent: { kind: "Agent", llm: { model: "openhands/gpt-6-sol" } },
+          },
+        ]),
+      ),
+      http.get("*/api/conversations/:id/model_router", () =>
+        HttpResponse.json({ enabled: true, routes: [] }),
+      ),
+    );
+
+    renderWithProviders(
+      <ConversationConfigurationModal
+        conversationId={conversationId}
+        section="models"
+        onClose={() => {}}
+      />,
+    );
+
+    const activeProfileButton = await screen.findByRole("button", {
+      name: /started-profile · openhands\/gpt-6-sol/,
+    });
+    await waitFor(() => expect(activeProfileButton).toBeDisabled());
+    expect(activeProfileButton).toHaveTextContent(
+      I18nKey.CHAT$CONVERSATION_CONFIGURATION_ALREADY_ADDED,
+    );
+
+    const sameModelButton = await screen.findByRole("button", {
+      name: "same-model-profile · openhands/gpt-6-sol",
+    });
+    expect(sameModelButton).toBeEnabled();
   });
 
   it("opens and cancels the new LLM profile form from a secondary action", async () => {
