@@ -23,7 +23,9 @@ import {
   AGENT_FIELD_STREAM_SETTLE_DELAY_MS,
   AutomationSetupPanel,
 } from "#/components/features/automations/setup/automation-setup-panel";
+import { I18nKey } from "#/i18n/declaration";
 import AutomationService from "#/api/automation-service/automation-service.api";
+import { experimentalFeaturesService } from "#/api/experimental-features-service/experimental-features-service.api";
 import { useEffect, useLayoutEffect, useState } from "react";
 import {
   PENDING_AUTOMATION_SETUP_ID,
@@ -180,6 +182,8 @@ vi.mock("#/api/automation-service/automation-service.api", () => ({
     getAutomation: vi.fn(),
     createCustomWebhook: vi.fn(),
     supportsAutomationDrafts: vi.fn(),
+    supportsFactories: vi.fn(),
+    listFactories: vi.fn(),
   },
 }));
 
@@ -190,6 +194,23 @@ vi.mock("#/hooks/use-send-message", () => ({
 vi.mock("#/hooks/query/use-manifest-capabilities", () => ({
   useDeploymentCapabilities: vi.fn(() => ({ data: null, isLoading: false })),
 }));
+
+const permissionMocks = vi.hoisted(() => ({
+  canManage: undefined as boolean | undefined,
+}));
+vi.mock("#/hooks/use-automation-permissions", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("#/hooks/use-automation-permissions")>();
+  return {
+    ...actual,
+    useAutomationPermissions: () => {
+      const permissions = actual.useAutomationPermissions();
+      return permissionMocks.canManage === undefined
+        ? permissions
+        : { ...permissions, canManage: permissionMocks.canManage };
+    },
+  };
+});
 
 const serviceAccountMocks = vi.hoisted(() => ({ enabled: false }));
 vi.mock("#/hooks/query/use-service-accounts", () => ({
@@ -281,6 +302,7 @@ vi.mock("#/utils/tar-gzip", () => ({
 }));
 
 vi.mock("#/manifests/automation-interface", () => ({
+  hasAutomationInterface: () => true,
   automationListPath: () => "/automations",
   automationDetailPath: (id: string) => `/automations/${id}`,
   getAutomationEndpoint: (name: string) =>
@@ -380,6 +402,10 @@ describe("AutomationSetupPanel", () => {
     serviceAccountMocks.enabled = false;
     window.sessionStorage.clear();
     vi.clearAllMocks();
+    vi.spyOn(
+      experimentalFeaturesService,
+      "listExperimentalFeatures",
+    ).mockResolvedValue([]);
     // By default the deployment does not advertise server-backed drafts, so
     // the panel falls back to the preflight-only Test path the existing
     // assertions cover. BE-draft tests override this per-test.
@@ -1929,7 +1955,35 @@ describe("AutomationSetupPanel", () => {
     ).not.toHaveProperty("factory_id");
   });
 
+  const enableFactories = async () => {
+    vi.mocked(AutomationService.supportsFactories).mockReturnValue(true);
+    vi.spyOn(
+      experimentalFeaturesService,
+      "listExperimentalFeatures",
+    ).mockResolvedValue([
+      {
+        key: "factories",
+        label: "Factories",
+        description: "Shows Factories in the sidebar.",
+        enabled: true,
+      },
+    ]);
+    vi.mocked(AutomationService.listFactories).mockResolvedValue({
+      factories: [
+        {
+          id: "f-1",
+          name: "Core SDLC",
+          automation_count: 0,
+          created_at: "2026-01-01T00:00:00Z",
+          updated_at: "2026-01-01T00:00:00Z",
+        },
+      ],
+      total: 1,
+    });
+  };
+
   it("creates the automation in the factory the form was opened from, and refreshes the lists and factory counts", async () => {
+    await enableFactories();
     vi.mocked(AutomationService.createAutomationDraft).mockResolvedValue({
       id: "automation-1",
     });
@@ -1945,6 +1999,7 @@ describe("AutomationSetupPanel", () => {
       null,
       queryClient,
     );
+    await screen.findByTestId("automation-setup-factory");
     await user.click(screen.getByTestId("automation-setup-create"));
 
     await waitFor(() =>
@@ -1958,6 +2013,7 @@ describe("AutomationSetupPanel", () => {
   });
 
   it("opens the new automation with the factory context, so the sidebar stays on Factories", async () => {
+    await enableFactories();
     vi.mocked(AutomationService.createAutomationDraft).mockResolvedValue({
       id: "automation-1",
     });
@@ -1971,6 +2027,7 @@ describe("AutomationSetupPanel", () => {
       undefined,
       "?factory=f-1",
     );
+    await screen.findByTestId("automation-setup-factory");
     await user.click(screen.getByTestId("automation-setup-create"));
 
     await waitFor(() =>
@@ -1995,6 +2052,7 @@ describe("AutomationSetupPanel", () => {
   });
 
   it("creates in a factory through the plugin endpoint too", async () => {
+    await enableFactories();
     vi.mocked(AutomationService.createAutomationDraft).mockResolvedValue({
       id: "automation-1",
     });
@@ -2006,6 +2064,7 @@ describe("AutomationSetupPanel", () => {
       plugins: ["github:org/blockers-plugin"],
       factoryId: "f-1",
     });
+    await screen.findByTestId("automation-setup-factory");
     await user.click(screen.getByTestId("automation-setup-create"));
 
     await waitFor(() =>
@@ -2014,6 +2073,353 @@ describe("AutomationSetupPanel", () => {
         "plugin",
       ),
     );
+  });
+
+  describe("factory", () => {
+    const factory = (id: string, name: string) => ({
+      id,
+      name,
+      automation_count: 0,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+    });
+
+    beforeEach(() => {
+      vi.mocked(AutomationService.supportsFactories).mockReturnValue(true);
+      vi.spyOn(
+        experimentalFeaturesService,
+        "listExperimentalFeatures",
+      ).mockResolvedValue([
+        {
+          key: "factories",
+          label: "Factories",
+          description: "Shows Factories in the sidebar.",
+          enabled: true,
+        },
+      ]);
+      vi.mocked(AutomationService.listFactories).mockResolvedValue({
+        factories: [factory("f-1", "Core SDLC"), factory("f-2", "Docs")],
+        total: 2,
+      });
+      vi.mocked(AutomationService.createAutomationDraft).mockResolvedValue({
+        id: "automation-1",
+      });
+    });
+
+    it("creates a new automation in the factory the user picks", async () => {
+      // Arrange
+      const user = userEvent.setup();
+      renderPanel({ prompt: "Review every pull request", kind: "prompt" });
+      const picker = await screen.findByTestId("automation-setup-factory");
+      await screen.findByRole("option", { name: "Docs" });
+
+      // Act
+      await user.selectOptions(picker, "Docs");
+      await user.click(screen.getByTestId("automation-setup-create"));
+
+      // Assert
+      await waitFor(() =>
+        expect(AutomationService.createAutomationDraft).toHaveBeenCalledWith(
+          expect.objectContaining({ factory_id: "f-2" }),
+          expect.anything(),
+        ),
+      );
+    });
+
+    it("starts on the factory the form was opened from, and can drop it", async () => {
+      // Arrange
+      const user = userEvent.setup();
+      renderPanel({
+        prompt: "Review every pull request",
+        kind: "prompt",
+        factoryId: "f-1",
+      });
+      const picker = await screen.findByTestId("automation-setup-factory");
+      await screen.findByRole("option", { name: "Core SDLC" });
+      expect(picker).toHaveValue("f-1");
+
+      // Act
+      await user.selectOptions(picker, I18nKey.AUTOMATIONS$CHANGE_FACTORY_NONE);
+      await user.click(screen.getByTestId("automation-setup-create"));
+
+      // Assert
+      await waitFor(() =>
+        expect(AutomationService.createAutomationDraft).toHaveBeenCalled(),
+      );
+      expect(
+        vi.mocked(AutomationService.createAutomationDraft).mock.calls[0][0],
+      ).not.toHaveProperty("factory_id");
+    });
+
+    it("opens the new automation under the factory the user picked, not the one the form was opened from", async () => {
+      // Arrange
+      const user = userEvent.setup();
+      renderPanel(
+        {
+          prompt: "Review every pull request",
+          kind: "prompt",
+          factoryId: "f-1",
+        },
+        "conv-1",
+        null,
+        undefined,
+        undefined,
+        "?factory=f-1",
+      );
+      const picker = await screen.findByTestId("automation-setup-factory");
+      await screen.findByRole("option", { name: "Docs" });
+
+      // Act
+      await user.selectOptions(picker, "Docs");
+      await user.click(screen.getByTestId("automation-setup-create"));
+
+      // Assert
+      await waitFor(() =>
+        expect(mockNavigate).toHaveBeenCalledWith(
+          "/automations/automation-1?factory=f-2",
+        ),
+      );
+      expect(mockToastSuccess).toHaveBeenCalledWith(
+        I18nKey.AUTOMATION_SETUP$CREATED_IN_FACTORY,
+      );
+    });
+
+    it("opens the new automation without a factory context when the user drops the factory", async () => {
+      // Arrange
+      const user = userEvent.setup();
+      renderPanel(
+        {
+          prompt: "Review every pull request",
+          kind: "prompt",
+          factoryId: "f-1",
+        },
+        "conv-1",
+        null,
+        undefined,
+        undefined,
+        "?factory=f-1",
+      );
+      const picker = await screen.findByTestId("automation-setup-factory");
+      await screen.findByRole("option", { name: "Core SDLC" });
+
+      // Act
+      await user.selectOptions(picker, I18nKey.AUTOMATIONS$CHANGE_FACTORY_NONE);
+      await user.click(screen.getByTestId("automation-setup-create"));
+
+      // Assert
+      await waitFor(() =>
+        expect(mockNavigate).toHaveBeenCalledWith("/automations/automation-1"),
+      );
+      expect(mockToastSuccess).toHaveBeenCalledWith(
+        I18nKey.AUTOMATION_SETUP$CREATED,
+      );
+    });
+
+    afterEach(() => {
+      permissionMocks.canManage = undefined;
+    });
+
+    const settled = (queryClient: QueryClient) =>
+      waitFor(() => expect(queryClient.isFetching()).toBe(0));
+
+    it("does not offer the picker when editing an existing automation", async () => {
+      // Arrange
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+
+      // Act
+      renderPanel(
+        setupDraftFromAutomation(savedReviewer()),
+        "conv-1",
+        null,
+        queryClient,
+      );
+      await settled(queryClient);
+
+      // Assert
+      expect(
+        screen.queryByTestId("automation-setup-factory"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("does not offer the picker without manage_automations", async () => {
+      // Arrange
+      permissionMocks.canManage = false;
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+
+      // Act
+      renderPanel(undefined, "conv-1", null, queryClient);
+      await settled(queryClient);
+
+      // Assert
+      expect(
+        screen.queryByTestId("automation-setup-factory"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("does not offer the picker while Factories is off", async () => {
+      // Arrange
+      vi.spyOn(
+        experimentalFeaturesService,
+        "listExperimentalFeatures",
+      ).mockResolvedValue([]);
+
+      // Act
+      renderPanel();
+      await screen.findByTestId("automation-setup-create");
+
+      // Assert
+      expect(
+        screen.queryByTestId("automation-setup-factory"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("sends no factory when the picker is hidden, even for a draft saved in one", async () => {
+      // Arrange
+      const user = userEvent.setup();
+      vi.spyOn(
+        experimentalFeaturesService,
+        "listExperimentalFeatures",
+      ).mockResolvedValue([]);
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      renderPanel(
+        {
+          prompt: "Review every pull request",
+          kind: "prompt",
+          factoryId: "f-1",
+        },
+        "conv-1",
+        null,
+        queryClient,
+      );
+      await settled(queryClient);
+
+      // Act
+      await user.click(screen.getByTestId("automation-setup-create"));
+
+      // Assert
+      await waitFor(() =>
+        expect(AutomationService.createAutomationDraft).toHaveBeenCalled(),
+      );
+      expect(
+        vi.mocked(AutomationService.createAutomationDraft).mock.calls[0][0],
+      ).not.toHaveProperty("factory_id");
+      await waitFor(() =>
+        expect(mockNavigate).toHaveBeenCalledWith("/automations/automation-1"),
+      );
+    });
+
+    it("shows the service's factory error next to the picker", async () => {
+      // Arrange
+      const user = userEvent.setup();
+      vi.mocked(AutomationService.supportsAutomationDrafts).mockReturnValue(
+        true,
+      );
+      const rejected: AutomationDraftApiResponse = {
+        id: "draft-1",
+        endpoint: "/v1/preset/prompt",
+        name: "Review Every Pull Request",
+        draft: {} as never,
+        validationErrors: [
+          {
+            field: "factory_id",
+            code: "factory_not_found",
+            message: "That factory no longer exists.",
+          },
+        ],
+        dispatchable: false,
+        sourceAutomationId: null,
+        materializedAutomationId: null,
+        lastTestRunId: null,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      };
+      vi.mocked(AutomationService.createServerDraft).mockResolvedValue(
+        rejected,
+      );
+      vi.mocked(AutomationService.updateServerDraft).mockResolvedValue(
+        rejected,
+      );
+      renderPanel({
+        prompt: "Review every pull request",
+        kind: "prompt",
+        factoryId: "f-1",
+      });
+      const picker = await screen.findByTestId("automation-setup-factory");
+
+      // Act
+      await user.click(screen.getByTestId("automation-setup-save-draft"));
+
+      // Assert
+      await waitFor(() =>
+        expect(picker.closest("label")).toHaveTextContent(
+          "That factory no longer exists.",
+        ),
+      );
+    });
+
+    it("disables the picker and shows Loading until the factory list arrives", async () => {
+      // Arrange
+      let resolveFactories: (value: {
+        factories: ReturnType<typeof factory>[];
+        total: number;
+      }) => void = () => {};
+      vi.mocked(AutomationService.listFactories).mockReturnValue(
+        new Promise((resolve) => {
+          resolveFactories = resolve;
+        }),
+      );
+      renderPanel({
+        prompt: "Review every pull request",
+        kind: "prompt",
+        factoryId: "f-1",
+      });
+      const picker = await screen.findByTestId("automation-setup-factory");
+
+      // Assert
+      expect(picker).toBeDisabled();
+      expect(
+        within(picker).getByRole("option", { name: I18nKey.HOME$LOADING }),
+      ).toBeInTheDocument();
+
+      // Act
+      resolveFactories({
+        factories: [factory("f-1", "Core SDLC")],
+        total: 1,
+      });
+
+      // Assert
+      await waitFor(() => expect(picker).toBeEnabled());
+      expect(
+        within(picker).getByRole("option", { name: "Core SDLC" }),
+      ).toBeInTheDocument();
+    });
+
+    it("labels a factory that no longer exists instead of showing its id", async () => {
+      // Arrange
+      renderPanel({
+        prompt: "Review every pull request",
+        kind: "prompt",
+        factoryId: "f-gone",
+      });
+      const picker = await screen.findByTestId("automation-setup-factory");
+
+      // Assert
+      await waitFor(() => expect(picker).toBeEnabled());
+      expect(
+        within(picker).getByRole("option", {
+          name: I18nKey.AUTOMATION_SETUP$FACTORY_UNKNOWN,
+        }),
+      ).toBeInTheDocument();
+      expect(
+        within(picker).queryByRole("option", { name: "f-gone" }),
+      ).not.toBeInTheDocument();
+    });
   });
 
   it("does not offer the run-as picker when editing an existing automation", () => {
