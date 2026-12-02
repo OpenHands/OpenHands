@@ -66,13 +66,13 @@ describe("Canvas arbitrary-value guard adoption", () => {
     "src/components/features/home/featured-automations/pinned-automation-card.tsx",
     "src/components/features/markdown/headings.tsx",
     "src/components/features/mcp-page/mcp-logo-stack-badge.tsx",
+    "src/components/features/mcp-logo-badge.tsx",
     "src/components/features/settings/llm-settings/openai-subscription-auth-card.tsx",
     "src/components/features/skills/skill-icon-badge.tsx",
     "src/components/features/skills/build-skill-pills.tsx",
     "src/components/shared/buttons/circle-plus-check-toggle.tsx",
     "src/routes/device-verify.tsx",
     "src/utils/modal-classes.ts",
-    "src/components/features/mcp-logo-badge.tsx",
   ])("rejects an arbitrary value in migrated owner %s", async (filePath) => {
     const source = filePath.endsWith(".ts")
       ? 'import { cn } from "#/utils/utils"; export const probe = cn("w-[123px]");'
