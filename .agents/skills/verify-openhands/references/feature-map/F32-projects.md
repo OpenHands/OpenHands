@@ -138,7 +138,7 @@ Preconditions:
 - **Attach (`F32.attach`).** In a worker, open the composer's **+** and click
   `testid=add-project-file-button`; `testid=project-file-picker` lists
   `testid=project-file-pick` rows (`browser text 'testid=project-file-picker'`
-  reads `Add a file from this project`, the file names, `Cancel`), and picking
+  reads `Add a file from this project`, each file name with its age (`qa-plan.md` `29s`), `Cancel`), and picking
   one attaches it to the message as a chip (`qa-plan.md` `MD`)
   (`testid=project-file-picker-cancel` closes it). In a conversation outside
   the project, the item is absent.
