@@ -76,6 +76,47 @@ set -uo pipefail
 log() { printf '[agent-canvas] %s\n' "$*"; }
 log_error() { printf '[agent-canvas] ERROR: %s\n' "$*" >&2; }
 
+secret_key_python() {
+  if command -v python >/dev/null 2>&1; then
+    python "$@"
+  elif command -v python3 >/dev/null 2>&1; then
+    python3 "$@"
+  elif [ -x /agent-server/.venv/bin/python ]; then
+    /agent-server/.venv/bin/python "$@"
+  else
+    return 127
+  fi
+}
+
+is_sdk_compatible_secret_key() {
+  SECRET_KEY_TO_CHECK="$1" secret_key_python - <<'PY'
+import base64
+import hashlib
+import os
+import re
+import sys
+
+key = os.environ.get("SECRET_KEY_TO_CHECK", "")
+derived = base64.b64encode(hashlib.sha256(key.encode()).digest()).decode()
+sys.exit(0 if re.fullmatch(r"[A-Za-z0-9]{43}=", derived) else 1)
+PY
+}
+
+generate_secret_key() {
+  if ! secret_key_python -c 'import base64, hashlib, re' >/dev/null 2>&1; then
+    log_error "Cannot generate OH_SECRET_KEY: Python is unavailable."
+    return 1
+  fi
+
+  while :; do
+    key="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+    if is_sdk_compatible_secret_key "$key"; then
+      printf '%s' "$key"
+      return 0
+    fi
+  done
+}
+
 # ── Load centralized defaults (generated from config/defaults.json at build) ─
 # shellcheck source=/dev/null
 if [ -f /opt/agent-canvas/defaults.env ]; then
@@ -309,8 +350,15 @@ if [ -z "${OH_SECRET_KEY:-}" ]; then
       log_error "Cannot read persisted secret key: $SECRET_KEY_FILE (uid $(id -u)). Check ownership and permissions; keep the key private."
       exit 1
     fi
-  else
-    OH_SECRET_KEY="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+    if [ -n "$OH_SECRET_KEY" ] && ! is_sdk_compatible_secret_key "$OH_SECRET_KEY"; then
+      log "Ignoring invalid persisted OH_SECRET_KEY from $SECRET_KEY_FILE; regenerating"
+      OH_SECRET_KEY=""
+    fi
+  fi
+  if [ -z "${OH_SECRET_KEY:-}" ]; then
+    if ! OH_SECRET_KEY="$(generate_secret_key)"; then
+      exit 1
+    fi
     mkdir -p "$(dirname "$SECRET_KEY_FILE")"
     printf '%s' "$OH_SECRET_KEY" > "$SECRET_KEY_FILE"
     chmod 600 "$SECRET_KEY_FILE"

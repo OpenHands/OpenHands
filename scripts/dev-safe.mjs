@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -73,6 +73,24 @@ export function generateRandomApiKey() {
   return randomBytes(32).toString("hex");
 }
 
+// SDK v1.65 derives the Fernet key with standard base64, so reject random
+// secrets whose derived bytes contain characters Fernet will not accept.
+function deriveSdkFernetKey(value) {
+  return createHash("sha256").update(value).digest("base64");
+}
+
+export function isSdkCompatibleSecretKey(value) {
+  return /^[A-Za-z0-9]{43}=$/.test(deriveSdkFernetKey(value));
+}
+
+export function generateRandomSecretKey() {
+  let key = generateRandomApiKey();
+  while (!isSdkCompatibleSecretKey(key)) {
+    key = generateRandomApiKey();
+  }
+  return key;
+}
+
 // Where the auto-generated API key is persisted so it stays stable across
 // `npm run dev` restarts. Keeping the key stable means the value baked into
 // the frontend (VITE_SESSION_API_KEY) and the persisted backend-registry entry
@@ -143,7 +161,7 @@ export function getOrCreatePersistedSessionApiKey(
  *
  * @param {string} filePath - Where to read/write the key.
  * @param {string} label - Human-readable key label for warning messages.
- * @returns {string} The (hex) API key.
+ * @returns {string} A session API key, or an SDK-compatible key for `secret`.
  */
 export function getOrCreatePersistedApiKey(filePath, label = "API") {
   const cached = persistedApiKeyCache.get(filePath);
@@ -153,10 +171,16 @@ export function getOrCreatePersistedApiKey(filePath, label = "API") {
   try {
     const existing = readFileSync(filePath, "utf8").trim();
     if (existing) {
-      persistedApiKeyCache.set(filePath, existing);
-      return existing;
+      if (label === "secret" && !isSdkCompatibleSecretKey(existing)) {
+        console.warn(
+          `Ignoring invalid persisted ${label} key from ${filePath}; regenerating.`,
+        );
+      } else {
+        persistedApiKeyCache.set(filePath, existing);
+        return existing;
+      }
     }
-    // File exists but is empty -- treat as if missing and regenerate.
+    // File exists but is empty or invalid -- treat as if missing and regenerate.
   } catch (error) {
     if (!isEnoentError(error)) {
       console.warn(
@@ -166,7 +190,8 @@ export function getOrCreatePersistedApiKey(filePath, label = "API") {
   }
 
   // Generate and persist a new key.
-  const newKey = generateRandomApiKey();
+  const newKey =
+    label === "secret" ? generateRandomSecretKey() : generateRandomApiKey();
   try {
     mkdirSync(path.dirname(filePath), { recursive: true });
     writeFileSync(filePath, `${newKey}\n`, { mode: 0o600 });
