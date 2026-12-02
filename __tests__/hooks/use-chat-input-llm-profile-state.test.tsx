@@ -330,6 +330,28 @@ describe("useChatInputLlmProfileState", () => {
     });
   });
 
+  it("keeps the launched LLM visible before any router routes exist", async () => {
+    useActiveConversationMock.mockReturnValue({
+      data: { active_profile: "Fast", llm_model: "gpt-4o-mini" },
+      isFetching: false,
+    });
+    getModelRouterMock.mockResolvedValue({
+      enabled: false,
+      routes: [],
+      selection: null,
+      last_route_name: null,
+    });
+
+    const { result } = renderState();
+
+    await waitFor(() =>
+      expect(result.current.profiles.map((profile) => profile.name)).toEqual([
+        "Fast",
+      ]),
+    );
+    expect(result.current.currentProfileName).toBe("Fast");
+  });
+
   it("falls back to model-matching when stamped profile's model differs from llm_model", () => {
     useActiveConversationMock.mockReturnValue({
       data: { active_profile: "Smart", llm_model: "gpt-4o-mini" },

@@ -246,20 +246,52 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     const routedProfileNames = new Set(
       routedProfiles.map((profile) => profile.name),
     );
+    const addProfile = (profile: ProfileInfo | null | undefined) => {
+      if (!profile || routedProfileNames.has(profile.name)) return;
+      routedProfileNames.add(profile.name);
+      routedProfiles.push(profile);
+    };
     for (const route of routes) {
       if (
         routedProfiles.some((profile) => profileMatchesRoute(profile, route))
       ) {
         continue;
       }
-      const routeProfile = profileFromRoute(route);
-      if (routeProfile && !routedProfileNames.has(routeProfile.name)) {
-        routedProfileNames.add(routeProfile.name);
-        routedProfiles.push(routeProfile);
-      }
+      addProfile(profileFromRoute(route));
+    }
+
+    const conversationModel = conversation?.llm_model ?? null;
+    const stampedProfile = conversation?.active_profile ?? null;
+    const stampedProfileInfo = stampedProfile
+      ? allProfiles.find((profile) => profile.name === stampedProfile)
+      : undefined;
+    if (
+      stampedProfileInfo &&
+      (!conversationModel || stampedProfileInfo.model === conversationModel)
+    ) {
+      addProfile(stampedProfileInfo);
+    }
+    if (conversationModel) {
+      addProfile(
+        allProfiles.find((profile) => profile.model === conversationModel) ??
+          (stampedProfile
+            ? {
+                name: stampedProfile,
+                model: conversationModel,
+                base_url: null,
+                api_key_set: true,
+              }
+            : null),
+      );
     }
     return routedProfiles;
-  }, [allProfiles, modelRouterStatus, useConversationProfiles]);
+  }, [
+    allProfiles,
+    conversation?.active_profile,
+    conversation?.llm_model,
+    modelRouterStatus,
+    useConversationProfiles,
+  ]);
   const routerActiveProfile = useMemo(() => {
     const routes = modelRouterStatus?.routes ?? [];
     const selectedRouteName =
