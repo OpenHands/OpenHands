@@ -243,6 +243,9 @@ export const useSlashCommand = (
   // Uses refs to always read the latest state, avoiding stale closures.
   const handleSlashKeyDown = useCallback(
     (e: React.KeyboardEvent): boolean => {
+      // The input method owns candidate navigation while text is composing.
+      if (e.nativeEvent.isComposing) return false;
+
       const items = filteredItemsRef.current;
       if (!isMenuOpenRef.current || items.length === 0) return false;
 

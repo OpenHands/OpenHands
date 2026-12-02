@@ -88,9 +88,10 @@ function setInputText(
   selection?.addRange(range);
 }
 
-function makeKeyboardEvent(key: string) {
+function makeKeyboardEvent(key: string, isComposing = false) {
   return {
     key,
+    nativeEvent: { isComposing },
     preventDefault: vi.fn(),
   } as unknown as React.KeyboardEvent;
 }
@@ -748,6 +749,24 @@ describe("useSlashCommand", () => {
       expect(event.preventDefault).toHaveBeenCalledOnce();
       expect(ref.current.textContent).toBe("/hello ");
       expect(result.current.isMenuOpen).toBe(false);
+    },
+  );
+
+  it.each(["Enter", "ArrowDown"])(
+    "lets the input method handle %s while composing",
+    (key) => {
+      const ref = makeChatInputRef();
+      setInputText(ref.current, "/");
+      const { result } = renderHook(() => useSlashCommand(ref));
+      act(() => result.current.updateSlashMenu());
+      const event = makeKeyboardEvent(key, true);
+
+      act(() => expect(result.current.handleSlashKeyDown(event)).toBe(false));
+
+      expect(event.preventDefault).not.toHaveBeenCalled();
+      expect(ref.current.textContent).toBe("/");
+      expect(result.current.selectedIndex).toBe(0);
+      expect(result.current.isMenuOpen).toBe(true);
     },
   );
 
