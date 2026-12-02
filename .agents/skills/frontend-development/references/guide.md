@@ -331,3 +331,10 @@ library CSS contract verifies the exact variable declarations.
 The LLM setup and Say hello slides share `onboarding-step-height`. Keep the
 existing viewport-relative cap and rem offset so their content can scroll at
 short heights. Both slides reject new arbitrary values.
+
+## MCP logo image inset
+
+`mcp-logo-image-inset` preserves the remote image's `22%` padding at every badge
+size. Keep bundled SVGs, tinted masks, catalog colors and missing-logo behavior
+with their existing branches. The badge rejects new arbitrary values; dynamic
+inline-style policy remains unchanged.

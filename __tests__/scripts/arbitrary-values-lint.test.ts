@@ -72,6 +72,7 @@ describe("Canvas arbitrary-value guard adoption", () => {
     "src/components/shared/buttons/circle-plus-check-toggle.tsx",
     "src/routes/device-verify.tsx",
     "src/utils/modal-classes.ts",
+    "src/components/features/mcp-logo-badge.tsx",
   ])("rejects an arbitrary value in migrated owner %s", async (filePath) => {
     const source = filePath.endsWith(".ts")
       ? 'import { cn } from "#/utils/utils"; export const probe = cn("w-[123px]");'
@@ -84,7 +85,6 @@ describe("Canvas arbitrary-value guard adoption", () => {
     "src/ui/geometry-probe.tsx",
     "src/components/features/conversation/conversation-overview-panel.tsx",
     "src/components/features/chat/plan-preview.tsx",
-    "src/components/features/mcp-logo-badge.tsx",
   ])("retains warnings in unadopted owner %s", async (filePath) => {
     expect(await severities(arbitrary, filePath)).toEqual([1]);
   });

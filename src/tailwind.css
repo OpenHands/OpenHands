@@ -1347,3 +1347,7 @@ code .token {
 @utility run-log-detail-columns {
   grid-template-columns: 5rem minmax(0, 1fr);
 }
+
+@utility mcp-logo-image-inset {
+  padding: 22%;
+}

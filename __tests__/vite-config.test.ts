@@ -714,6 +714,10 @@ describe("vite library build", () => {
       expect(declarations(recipe(name))).toMatchObject(expected);
     }
 
+    expect(declarations(recipe("mcp-logo-image-inset"))).toEqual({
+      padding: "22%",
+    });
+
     const dialogContracts = {
       "dialog-viewport-width": {
         "max-width": "90vw",
