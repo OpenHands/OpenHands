@@ -522,6 +522,8 @@ export default [
       "src/components/features/settings/agent-canvas-version-tile.tsx",
       "src/utils/custom-toast-handlers.tsx",
       "src/utils/form-control-classes.ts",
+      "src/components/features/conversation-panel/conversation-card/conversation-card-preview.tsx",
+      "src/components/features/conversation/conversation-overview-panel.tsx",
       "src/components/features/chat/chat-status-indicator.tsx",
       "src/components/features/chat/components/context-window-ring.tsx",
       "src/components/features/chat/user-message-body.tsx",

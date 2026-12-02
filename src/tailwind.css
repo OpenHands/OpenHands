@@ -1349,6 +1349,14 @@ code .token {
   --oh-scroll-fade-from: var(--oh-color-tertiary);
 }
 
+@utility conversation-preview-width {
+  max-width: min(280px, 90vw);
+}
+
+@utility conversation-overview-value-width {
+  max-width: 45%;
+}
+
 @utility metadata-grid-columns {
   grid-template-columns: auto 1fr;
 }

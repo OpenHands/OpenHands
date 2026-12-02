@@ -36,6 +36,8 @@ describe("Canvas arbitrary-value guard adoption", () => {
     "src/components/features/settings/agent-canvas-version-tile.tsx",
     "src/utils/custom-toast-handlers.tsx",
     "src/utils/form-control-classes.ts",
+    "src/components/features/conversation-panel/conversation-card/conversation-card-preview.tsx",
+    "src/components/features/conversation/conversation-overview-panel.tsx",
     "src/components/features/chat/chat-status-indicator.tsx",
     "src/components/features/chat/components/context-window-ring.tsx",
     "src/components/features/chat/user-message-body.tsx",
@@ -85,7 +87,6 @@ describe("Canvas arbitrary-value guard adoption", () => {
   it.each([
     "src/routes/geometry-probe.tsx",
     "src/ui/geometry-probe.tsx",
-    "src/components/features/conversation/conversation-overview-panel.tsx",
     "src/components/features/chat/plan-preview.tsx",
     "src/components/features/mcp-logo-badge.tsx",
   ])("retains warnings in unadopted owner %s", async (filePath) => {
