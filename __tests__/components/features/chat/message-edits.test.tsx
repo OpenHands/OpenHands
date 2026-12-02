@@ -134,4 +134,33 @@ describe("message edits", () => {
     expect(screen.getByText("The tests pass.").tagName).toBe("DEL");
     expect(screen.getByTestId("message-edited")).toBeInTheDocument();
   });
+
+  it("shows the thinking an ACP agent attached to a finish action", () => {
+    // Arrange — an ACP agent publishes thought chunks, which the SDK attaches
+    // to the final FinishAction's reasoning_content.
+    const done = {
+      ...finish("fin-2", "Done."),
+      reasoning_content: "The user asked for a subagent registration check.",
+    };
+
+    // Act
+    renderWithProviders(<FinishEventMessage event={done} />);
+
+    // Assert
+    expect(
+      screen.getByTestId("collapsible-thinking-toggle"),
+    ).toBeInTheDocument();
+  });
+
+  it("renders no thinking section for a finish action without reasoning", () => {
+    // Arrange / Act
+    renderWithProviders(
+      <FinishEventMessage event={finish("fin-3", "Done.")} />,
+    );
+
+    // Assert
+    expect(
+      screen.queryByTestId("collapsible-thinking-toggle"),
+    ).not.toBeInTheDocument();
+  });
 });
