@@ -173,6 +173,7 @@ export function AutomationEventPicker({ value, options, onChange }: Props) {
       <ul
         {...getMenuProps({
           tabIndex: -1,
+          "aria-label": t(I18nKey.AUTOMATION_SETUP$EVENT_KEY),
           "aria-multiselectable": true,
           style: { maxHeight: menuHeight },
           className: cn(

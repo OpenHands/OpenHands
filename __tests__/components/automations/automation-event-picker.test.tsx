@@ -46,7 +46,9 @@ describe("automation event picker", () => {
     await user.click(toggle);
 
     expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("listbox")).toBeVisible();
+    expect(
+      screen.getByRole("listbox", { name: "AUTOMATION_SETUP$EVENT_KEY" }),
+    ).toBeVisible();
   });
 
   it("keeps the selection when Alt+Up closes the list on a highlighted option", async () => {
