@@ -83,6 +83,40 @@ describe("unpackTarGzip", () => {
     expect(entries.map((entry) => entry.path)).toEqual(["main.py"]);
   });
 
+  it("names a member after the pax path record before it", async () => {
+    // Arrange: Python's tarfile keeps a long name only in a pax header.
+    const longPath = `app/user/${"x".repeat(120)}.json`;
+    const record = `path=${longPath}\n`;
+    // A record's length counts its own three digits and the space.
+    const paxContent = `${record.length + 4} ${record}`;
+    const archive = packTar([
+      { name: "././@PaxHeader", content: paxContent },
+      { name: "app/user/xxxx", content: "1" },
+      { name: "next.json", content: "2" },
+    ]);
+    archive[TYPEFLAG_OFFSET] = "x".charCodeAt(0);
+
+    // Act
+    const entries = await unpackTarGzip(archive, budget);
+
+    // Assert
+    expect(entries.map((entry) => entry.path)).toEqual([longPath, "next.json"]);
+  });
+
+  it("rejects a malformed pax header", async () => {
+    // Arrange
+    const archive = packTar([
+      { name: "././@PaxHeader", content: "0 path=a\n" },
+      { name: "a", content: "1" },
+    ]);
+    archive[TYPEFLAG_OFFSET] = "x".charCodeAt(0);
+
+    // Act + Assert
+    await expect(unpackTarGzip(archive, budget)).rejects.toBeInstanceOf(
+      TarFormatError,
+    );
+  });
+
   it("marks content that is not UTF-8 as binary", async () => {
     // Arrange: overwrite the member's bytes with an invalid sequence.
     const archive = packTar([{ name: "model.bin", content: "AAAA" }]);

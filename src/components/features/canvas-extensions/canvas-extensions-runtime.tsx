@@ -234,13 +234,19 @@ export function CanvasExtensionsRuntimeProvider({
           appBackendViewClient?.dispose();
           return;
         }
+        const appStorage = CanvasExtensionsService.createAppStorage(
+          extension.name,
+          backend,
+          orgId,
+        );
         const mountedAppViews = new Set<CanvasExtensionDispose>();
-        const disposeAppBackendViews = () => {
+        const disposeHostResources = () => {
+          appStorage.dispose();
           for (const dispose of mountedAppViews) dispose();
           mountedAppViews.clear();
           appBackendViewClient?.dispose();
         };
-        disposers.push(disposeAppBackendViews);
+        disposers.push(disposeHostResources);
 
         const host: CanvasExtensionHost = {
           apiVersion: CANVAS_EXTENSION_HOST_API_VERSION,
@@ -308,6 +314,7 @@ export function CanvasExtensionsRuntimeProvider({
             return unregister;
           },
           navigate: (path) => navigate(path),
+          storage: appStorage.storage,
           agentServer: {
             request: (request) =>
               CanvasExtensionsService.requestAgentServer(request, backend),
@@ -342,12 +349,12 @@ export function CanvasExtensionsRuntimeProvider({
         try {
           disposeActivation = await extensionModule.activate(host);
         } catch (error) {
-          disposeAppBackendViews();
+          disposeHostResources();
           throw error;
         }
         if (cancelled) {
           if (typeof disposeActivation === "function") disposeActivation();
-          disposeAppBackendViews();
+          disposeHostResources();
           return;
         }
         if (typeof disposeActivation === "function") {

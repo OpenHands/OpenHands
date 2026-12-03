@@ -114,6 +114,7 @@ describe("CanvasExtensionsRuntimeProvider", () => {
       CanvasExtensionsService,
       "createAppBackendViewClient",
     ).mockResolvedValue(null);
+    vi.spyOn(CanvasExtensionsService, "createAppStorage");
   });
 
   afterEach(() => {
@@ -220,6 +221,33 @@ describe("CanvasExtensionsRuntimeProvider", () => {
       await screen.findByText("SETTINGS$APPS_PAGE_UNAVAILABLE"),
     ).toBeInTheDocument();
     expect(screen.queryByText("Dashboard mounted")).not.toBeInTheDocument();
+  });
+
+  it("gives each App storage that closes when the App is deactivated", async () => {
+    // Arrange
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    let activeHost: CanvasExtensionHost | undefined;
+    const rendered = renderRuntime(async () => ({
+      activate: (host: CanvasExtensionHost) => {
+        activeHost = host;
+      },
+    }));
+    await waitFor(() => expect(activeHost).toBeDefined());
+    fetchSpy.mockClear();
+
+    // Act
+    rendered.unmount();
+
+    // Assert
+    expect(CanvasExtensionsService.createAppStorage).toHaveBeenCalledWith(
+      extension.name,
+      expect.objectContaining({ id: backend.id }),
+      null,
+    );
+    await expect(activeHost!.storage.get("prefs")).rejects.toThrow(
+      "no longer active",
+    );
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("rejects registrations that were not declared in the manifest", async () => {
