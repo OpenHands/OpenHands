@@ -142,6 +142,20 @@ export function createCanvasExtensionConversationHost({
   >();
   const listRequestTimes = new Map<string, number[]>();
 
+  /** Counts one `workspace.list` request against `id`'s budget. */
+  const takeListRequest = (id: string) => {
+    const now = Date.now();
+    const recent = (listRequestTimes.get(id) ?? []).filter(
+      (time) => now - time < LIST_WINDOW_MS,
+    );
+    if (recent.length >= LIST_REQUESTS_PER_WINDOW) {
+      throw new Error(
+        `workspace.list allows ${LIST_REQUESTS_PER_WINDOW} requests per second per conversation. Try again shortly.`,
+      );
+    }
+    listRequestTimes.set(id, [...recent, now]);
+  };
+
   const assertUsable = () => {
     if (disposed) {
       throw new Error(`App ${extensionName} is no longer active.`);
@@ -263,23 +277,19 @@ export function createCanvasExtensionConversationHost({
         const inFlight = listsInFlight.get(key);
         if (inFlight) return inFlight;
 
-        const now = Date.now();
-        const recent = (listRequestTimes.get(conversationId) ?? []).filter(
-          (time) => now - time < LIST_WINDOW_MS,
-        );
-        if (recent.length >= LIST_REQUESTS_PER_WINDOW) {
-          throw new Error(
-            `workspace.list allows ${LIST_REQUESTS_PER_WINDOW} requests per second per conversation. Try again shortly.`,
-          );
-        }
+        takeListRequest(conversationId);
 
         const request = (async () => {
           const conversation = await getConversation(conversationId);
+          // The backend accepts several spellings of one id: count each
+          // listing against the id it resolved to as well.
+          if (conversation.id !== conversationId) {
+            takeListRequest(conversation.id);
+          }
           const files = await listFiles(conversation, directory);
           assertUsable();
           return toDirectoryEntries(directory, files);
         })().finally(() => listsInFlight.delete(key));
-        listRequestTimes.set(conversationId, [...recent, now]);
         listsInFlight.set(key, request);
         return request;
       },

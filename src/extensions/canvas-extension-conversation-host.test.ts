@@ -295,6 +295,24 @@ describe("createCanvasExtensionConversationHost", () => {
       vi.advanceTimersByTime(1000);
       await expect(host.workspace.list("conv-1", "f")).resolves.toHaveLength(1);
     });
+    it("counts every spelling of one conversation id against one budget", async () => {
+      // Arrange
+      vi.useFakeTimers({ toFake: ["Date"] });
+      const id = "0123456789abcdef0123456789abcdef";
+      // The backend parses ids as UUIDs, so these all name one conversation.
+      const host = activate(localBackend, { ...localConversation, id });
+      const executeCommand = mockLocalListing("./a.ts\n");
+      await Promise.all(
+        ["a", "b", "c", "d", "e"].map((path) => host.workspace.list(id, path)),
+      );
+
+      // Act
+      const otherSpelling = host.workspace.list(id.toUpperCase(), "f");
+
+      // Assert
+      await expect(otherSpelling).rejects.toThrow("5 requests per second");
+      expect(executeCommand).toHaveBeenCalledTimes(5);
+    });
   });
 
   describe("workspace reads", () => {
