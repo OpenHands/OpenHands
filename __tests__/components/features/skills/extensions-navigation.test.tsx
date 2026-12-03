@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import { render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { server } from "#/mocks/node";
 import { NavigationProvider } from "#/context/navigation-context";
 import { MemoryRouter } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -98,6 +100,49 @@ describe("ExtensionsNavigation", () => {
     expect(
       within(nav).queryByTestId("sidebar-extensions-/skills"),
     ).not.toBeInTheDocument();
+  });
+
+  describe("cloud backend", () => {
+    it("hides the Plugins and Apps items", () => {
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id });
+
+      renderExtensionsNavigation(<ExtensionsNavigation />);
+
+      const nav = screen.getByTestId("extensions-navbar-desktop");
+      expect(
+        within(nav).queryByTestId("sidebar-extensions-/plugins"),
+      ).not.toBeInTheDocument();
+      expect(
+        within(nav).queryByTestId("sidebar-extensions-/apps"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("shows the Apps item on an instance that serves organization-approved Apps", async () => {
+      // Arrange
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
+      server.use(
+        http.get("*/api/v1/web-client/config", () =>
+          HttpResponse.json({
+            providers_configured: [],
+            feature_flags: { enable_canvas_apps: true },
+          }),
+        ),
+      );
+
+      // Act
+      renderExtensionsNavigation(<ExtensionsNavigation />);
+
+      // Assert
+      const nav = screen.getByTestId("extensions-navbar-desktop");
+      expect(
+        await within(nav).findByTestId("sidebar-extensions-/apps"),
+      ).toHaveAttribute("href", "/apps");
+      expect(
+        within(nav).queryByTestId("sidebar-extensions-/plugins"),
+      ).not.toBeInTheDocument();
+    });
   });
 
   describe("tablet section selector", () => {

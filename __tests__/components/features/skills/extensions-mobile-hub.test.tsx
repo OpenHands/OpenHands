@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { http, HttpResponse } from "msw";
+import { server } from "#/mocks/node";
 import { MemoryRouter } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
@@ -74,5 +76,48 @@ describe("ExtensionsMobileHub", () => {
     expect(
       within(hub).queryByTestId("sidebar-extensions-/mcp"),
     ).not.toBeInTheDocument();
+  });
+
+  describe("cloud backend", () => {
+    it("hides the Plugins and Apps items", () => {
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id });
+
+      renderMobileHub(<ExtensionsMobileHub />);
+
+      const hub = screen.getByTestId("extensions-mobile-hub");
+      expect(
+        within(hub).queryByTestId("sidebar-extensions-/plugins"),
+      ).not.toBeInTheDocument();
+      expect(
+        within(hub).queryByTestId("sidebar-extensions-/apps"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("shows the Apps item on an instance that serves organization-approved Apps", async () => {
+      // Arrange
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
+      server.use(
+        http.get("*/api/v1/web-client/config", () =>
+          HttpResponse.json({
+            providers_configured: [],
+            feature_flags: { enable_canvas_apps: true },
+          }),
+        ),
+      );
+
+      // Act
+      renderMobileHub(<ExtensionsMobileHub />);
+
+      // Assert
+      const hub = screen.getByTestId("extensions-mobile-hub");
+      expect(
+        await within(hub).findByTestId("sidebar-extensions-/apps"),
+      ).toHaveAttribute("href", "/apps");
+      expect(
+        within(hub).queryByTestId("sidebar-extensions-/plugins"),
+      ).not.toBeInTheDocument();
+    });
   });
 });

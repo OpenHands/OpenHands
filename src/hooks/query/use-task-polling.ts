@@ -182,7 +182,7 @@ export const useTaskPollingController = () => {
     const key = sessionActivityKey(backend.id, orgId, `task-${taskId}`);
     const activity = useSessionActivityStore.getState();
     activity.begin(key, "initialize");
-    activity.observe(key, task.status);
+    activity.observe(key, task.status, task.sandbox_from_warm_pool);
     if (task.status === "READY" && task.app_conversation_id) {
       activity.transfer(
         key,

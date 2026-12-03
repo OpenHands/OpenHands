@@ -9,7 +9,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { server } from "#/mocks/node";
 import SettingsService from "#/api/settings-service/settings-service.api";
 import McpService from "#/api/mcp-service/mcp-service.api";
@@ -158,11 +158,22 @@ function settingsWithGithubMcp() {
   });
 }
 
+/** A git provider an instance with OAuth v2 login defines itself. */
+const githubGitProvider = {
+  id: 2,
+  title: "Log in with GitHub",
+  provider_type: "github",
+  connected: true,
+  needs_reconnect: false,
+};
+
 /**
  * Activates the cloud backend with the given native git providers (and,
  * optionally, the built-in Jira and Linear integrations) enabled and serves
  * `settings` through the real settings hook (the local cases mock the hook),
- * so these cases exercise the services the hooks rely on instead.
+ * so these cases exercise the services the hooks rely on instead. With
+ * `oauthV2LoginEnabled`, the instance also serves the `gitProviders` it
+ * defines itself.
  */
 async function activateCloudBackend({
   providersConfigured = [],
@@ -170,6 +181,8 @@ async function activateCloudBackend({
   jiraDcEnabled = false,
   linearEnabled = false,
   deploymentMode,
+  oauthV2LoginEnabled = false,
+  gitProviders = [],
   settings = {},
 }: {
   providersConfigured?: string[];
@@ -177,6 +190,8 @@ async function activateCloudBackend({
   jiraDcEnabled?: boolean;
   linearEnabled?: boolean;
   deploymentMode?: string;
+  oauthV2LoginEnabled?: boolean;
+  gitProviders?: object[];
   settings?: object;
 } = {}) {
   setRegisteredBackends([cloudBackend]);
@@ -190,9 +205,11 @@ async function activateCloudBackend({
           enable_jira_dc: jiraDcEnabled,
           enable_linear: linearEnabled,
           deployment_mode: deploymentMode,
+          enable_oauth_v2_login: oauthV2LoginEnabled,
         },
       }),
     ),
+    http.get("*/oauth/git-providers", () => HttpResponse.json(gitProviders)),
   );
   vi.spyOn(SettingsService, "getSettings").mockResolvedValue(
     settings as Settings,
@@ -1592,6 +1609,64 @@ describe("recommended automations", () => {
     );
   });
 
+  it("sets up a template without a notice or an MCP install when GitHub is connected as a git provider the instance defines", async () => {
+    // Arrange
+    await activateCloudBackend({
+      deploymentMode: "self_hosted",
+      oauthV2LoginEnabled: true,
+      gitProviders: [githubGitProvider],
+      settings: { provider_tokens_set: { github: null } },
+    });
+    renderLauncher({ withBackendProvider: true });
+    // Wait until the settings show GitHub as connected.
+    await within(
+      await screen.findByTestId(
+        "recommended-automation-pills-cve-remediation-factory-wrap",
+      ),
+    ).findByText("RECOMMENDED_AUTOMATIONS$CONNECTED");
+
+    // Act
+    fireEvent.click(
+      screen.getByTestId("recommended-automation-card-cve-remediation-factory"),
+    );
+
+    // Assert
+    await waitFor(() =>
+      expect(mockNavigate).toHaveBeenCalledWith(
+        "/automations/new/cve-remediation-factory",
+      ),
+    );
+    expect(
+      screen.queryByTestId("provider-setup-notice"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("mcp-install-modal")).not.toBeInTheDocument();
+  });
+
+  it("holds the templates back until the git providers the instance defines are known", async () => {
+    // Arrange: the instance never answers which git providers it defines.
+    const gitProvidersRequested = vi.fn();
+    await activateCloudBackend({
+      deploymentMode: "self_hosted",
+      oauthV2LoginEnabled: true,
+    });
+    server.use(
+      http.get("*/oauth/git-providers", async () => {
+        gitProvidersRequested();
+        await delay("infinite");
+        return HttpResponse.json([]);
+      }),
+    );
+
+    // Act
+    renderLauncher({ withBackendProvider: true });
+    await waitFor(() => expect(gitProvidersRequested).toHaveBeenCalled());
+
+    // Assert
+    expect(
+      screen.queryByTestId("recommended-automations-section"),
+    ).not.toBeInTheDocument();
+  });
+
   it("offers Data Center templates on OpenHands Cloud too", async () => {
     await withBuiltInRequirement(["bitbucket_data_center"], async () => {
       // Arrange
@@ -1731,6 +1806,33 @@ describe("recommended automations", () => {
   it("sets up an issue-to-PR template directly when the instance has no built-in integration for it", async () => {
     // Arrange
     await activateCloudBackend();
+    renderLauncher({ withBackendProvider: true });
+
+    // Act
+    fireEvent.click(
+      await screen.findByTestId(
+        "recommended-automation-card-github-issue-to-pr",
+      ),
+    );
+
+    // Assert
+    await waitFor(() =>
+      expect(mockNavigate).toHaveBeenCalledWith(
+        "/automations/new/github-issue-to-pr",
+      ),
+    );
+    expect(
+      screen.queryByTestId("built-in-integration-choice-modal"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("sets up an issue-to-PR template directly when the instance only defines the git provider itself", async () => {
+    // Arrange
+    await activateCloudBackend({
+      deploymentMode: "self_hosted",
+      oauthV2LoginEnabled: true,
+      gitProviders: [githubGitProvider],
+    });
     renderLauncher({ withBackendProvider: true });
 
     // Act
