@@ -5,6 +5,7 @@ import CanvasExtensionPage from "#/routes/canvas-extension-page";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppTitle } from "#/hooks/use-app-title";
 import CanvasExtensionsService from "#/api/canvas-extensions-service";
+import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import {
   setActiveSelection,
   setRegisteredBackends,
@@ -146,6 +147,30 @@ describe("CanvasExtensionsRuntimeProvider", () => {
 
     rendered.unmount();
     expect(disposeActivation).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects workspace calls once the App is deactivated", async () => {
+    // Arrange
+    const batchGet = vi.spyOn(
+      AgentServerConversationService,
+      "batchGetAppConversations",
+    );
+    let activeHost: CanvasExtensionHost | undefined;
+    const rendered = renderRuntime(async () => ({
+      activate: (host: CanvasExtensionHost) => {
+        activeHost = host;
+      },
+    }));
+    await waitFor(() => expect(activeHost).toBeDefined());
+
+    // Act
+    rendered.unmount();
+
+    // Assert
+    await expect(
+      activeHost!.workspace.readText("conv-1", "README.md"),
+    ).rejects.toThrow("App demo-extension is no longer active.");
+    expect(batchGet).not.toHaveBeenCalled();
   });
 
   it.each([

@@ -87,6 +87,53 @@ export interface CanvasExtensionAgentServerRequest {
   headers?: Record<string, string>;
 }
 
+export interface CanvasExtensionPreviewUrl {
+  /** e.g. `WORKER_1` on a Cloud backend. */
+  name: string;
+  url: string;
+}
+
+export interface CanvasExtensionWorkspaceEntry {
+  /** Relative to the workspace root, with `/` separators. */
+  path: string;
+  name: string;
+  isDirectory: boolean;
+}
+
+export interface CanvasExtensionConversationHost {
+  /**
+   * URLs the conversation's sandbox serves its apps on: on a Cloud backend
+   * the WORKER_1/WORKER_2 exposed ports (12000/12001). Empty when there are
+   * none, which is always the case on a local Agent Server.
+   */
+  getPreviewUrls: (
+    conversationId: string,
+  ) => Promise<CanvasExtensionPreviewUrl[]>;
+  /**
+   * Sends a user message to the conversation, as if typed in its composer.
+   * Rejects when the conversation's sandbox is gone, or when a Cloud
+   * sandbox is paused or still starting.
+   */
+  send: (conversationId: string, text: string) => Promise<void>;
+}
+
+export interface CanvasExtensionWorkspaceHost {
+  /**
+   * The direct children of a directory (default: the workspace root), from
+   * the same listing as the Files tab: the first 2,000 files below it, so
+   * empty and excluded directories (`node_modules`, `.git`, ...) are left
+   * out. Identical calls in flight share one request, and each conversation
+   * allows at most 5 requests per second: calls past that reject.
+   */
+  list: (
+    conversationId: string,
+    path?: string,
+  ) => Promise<CanvasExtensionWorkspaceEntry[]>;
+  readText: (conversationId: string, path: string) => Promise<string>;
+  /** The file's exact bytes, for binary files such as a Godot `.pck`. */
+  readBytes: (conversationId: string, path: string) => Promise<ArrayBuffer>;
+}
+
 export interface CanvasExtensionAppBackendViewMountOptions {
   container: HTMLElement;
 }
@@ -120,6 +167,14 @@ export interface CanvasExtensionHost {
   registerConversationPanel: (
     panel: CanvasExtensionConversationPanel,
   ) => CanvasExtensionDispose;
+  /**
+   * The conversation and workspace a conversation panel is open beside.
+   * Paths are relative to the workspace root; absolute paths and `..` are
+   * rejected. Calls reject once the App is deactivated. Absent on Canvas
+   * releases before them: check for them before calling.
+   */
+  conversation: CanvasExtensionConversationHost;
+  workspace: CanvasExtensionWorkspaceHost;
   navigate: (path: string) => void;
   agentServer: {
     request: <T = unknown>(

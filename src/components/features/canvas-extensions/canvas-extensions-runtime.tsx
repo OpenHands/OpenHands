@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import CanvasExtensionsService from "#/api/canvas-extensions-service";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { mountCanvasExtensionAppView } from "#/extensions/canvas-extension-app-view";
+import { createCanvasExtensionConversationHost } from "#/extensions/canvas-extension-conversation-host";
 import { loadCanvasExtensionModule } from "#/extensions/canvas-extension-module-loader";
 import { useCanvasExtensions } from "#/hooks/query/use-canvas-extensions";
 import { I18nKey } from "#/i18n/declaration";
@@ -241,6 +242,11 @@ export function CanvasExtensionsRuntimeProvider({
           appBackendViewClient?.dispose();
         };
         disposers.push(disposeAppBackendViews);
+        const conversationHost = createCanvasExtensionConversationHost({
+          extensionName: extension.name,
+          environment: { backend, orgId },
+        });
+        disposers.push(conversationHost.dispose);
 
         const host: CanvasExtensionHost = {
           apiVersion: CANVAS_EXTENSION_HOST_API_VERSION,
@@ -307,6 +313,8 @@ export function CanvasExtensionsRuntimeProvider({
             registrationDisposers.push(unregister);
             return unregister;
           },
+          conversation: conversationHost.conversation,
+          workspace: conversationHost.workspace,
           navigate: (path) => navigate(path),
           agentServer: {
             request: (request) =>
@@ -343,11 +351,13 @@ export function CanvasExtensionsRuntimeProvider({
           disposeActivation = await extensionModule.activate(host);
         } catch (error) {
           disposeAppBackendViews();
+          conversationHost.dispose();
           throw error;
         }
         if (cancelled) {
           if (typeof disposeActivation === "function") disposeActivation();
           disposeAppBackendViews();
+          conversationHost.dispose();
           return;
         }
         if (typeof disposeActivation === "function") {
