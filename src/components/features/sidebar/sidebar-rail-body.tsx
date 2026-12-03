@@ -8,7 +8,6 @@ import {
   Server,
   Settings,
   FolderKanban,
-  Store,
 } from "lucide-react";
 import { OpenHandsLogoButton } from "#/components/shared/buttons/openhands-logo-button";
 import { NavigationLink } from "#/components/shared/navigation-link";
@@ -278,14 +277,6 @@ export function SidebarRailBody({
                   <path d="M12 13.5V8" />
                 </svg>
               }
-            />
-            <SidebarNavLink
-              to="/marketplace"
-              end
-              label={t(I18nKey.MARKETPLACES$TITLE)}
-              testId="sidebar-marketplace-link"
-              collapsed={collapsed}
-              icon={<Store width={ICON_SIZE} height={ICON_SIZE} />}
             />
             {/* The interface manifest owns this entry's label, so an absent
               manifest leaves the rail without it rather than with host copy. */}
