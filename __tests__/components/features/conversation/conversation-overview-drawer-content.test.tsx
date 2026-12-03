@@ -302,6 +302,22 @@ describe("ConversationOverviewDrawer desktop CSS", () => {
     expect(styles(outer).widthValue).toBe("420px");
   });
 
+  it("gives the resize grip a full-height pointer target", async () => {
+    // Arrange — the handle stretches with `self-stretch`, which only works
+    // inside a flex/stretched wrapper; an ordinary block wrapper left the
+    // grip 12x0, so a pointer drag could not hit it.
+    const user = userEvent.setup();
+    const view = renderShell();
+    await user.click(screen.getByTestId("open-drawer-section"));
+    const wrapper = screen.getByTestId(
+      "conversation-overview-drawer-resize-handle",
+    );
+    const styles = await compiledStyles(view.container);
+
+    // Assert
+    expect(styles(wrapper).declarations.get("height")).toBe("100%");
+  });
+
   it("follows real drag bounds, excludes width transitions, and restores saved width", async () => {
     // Arrange: right-anchored pointer coordinates are measured by the real hook.
     const user = userEvent.setup();

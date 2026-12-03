@@ -55,7 +55,14 @@ export function ConversationOverviewDrawer({
   return (
     <>
       {isOpen && resizeContainerRef ? (
-        <div data-testid={CONVERSATION_OVERVIEW_DRAWER_RESIZE_HANDLE_TEST_ID}>
+        // The wrapper stretches to the flex row's height, so the handle's
+        // `self-stretch` resolves to a full-height pointer target. Without it
+        // an ordinary block wrapper left the grip at zero height, and the
+        // drawer could not be dragged.
+        <div
+          data-testid={CONVERSATION_OVERVIEW_DRAWER_RESIZE_HANDLE_TEST_ID}
+          className="h-full shrink-0"
+        >
           <ResizeHandle onMouseDown={handleMouseDown} isDragging={isDragging} />
         </div>
       ) : null}
