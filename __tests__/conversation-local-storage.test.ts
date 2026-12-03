@@ -292,6 +292,22 @@ describe("conversation localStorage utilities", () => {
       expect(state.unpinnedTabs).toEqual(["app:live-builder:inspect"]);
     });
 
+    it("drops only a non-string selected tab and keeps the rest of the state", () => {
+      // Arrange
+      const conversationId = "conv-123";
+      localStorage.setItem(
+        `${LOCAL_STORAGE_KEYS.CONVERSATION_STATE}-${conversationId}`,
+        JSON.stringify({ selectedTab: 7, draftMessage: "Unsent draft" }),
+      );
+
+      // Act
+      const state = getConversationState(conversationId);
+
+      // Assert
+      expect(state.selectedTab).toBe("files");
+      expect(state.draftMessage).toBe("Unsent draft");
+    });
+
     it("migrates a stored Diffs (changes) tab selection to Commits", () => {
       const conversationId = "conv-123";
       const consolidatedKey = `${LOCAL_STORAGE_KEYS.CONVERSATION_STATE}-${conversationId}`;

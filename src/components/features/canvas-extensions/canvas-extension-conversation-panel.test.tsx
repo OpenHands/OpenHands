@@ -74,6 +74,7 @@ function renderPanel(activate: Activate, conversationId = "conv-1") {
   const rendered = render(tree(conversationId));
   return {
     ...rendered,
+    queryClient,
     showConversation: (id: string) => rendered.rerender(tree(id)),
   };
 }
@@ -174,6 +175,76 @@ describe("CanvasExtensionConversationPanel", () => {
     expect(
       await screen.findByText("The game did not load."),
     ).toBeInTheDocument();
+  });
+
+  it("says the panel failed when its mount rejects without an error message", async () => {
+    // Act
+    renderPanel((host) => {
+      host.registerConversationPanel({
+        id: "play",
+        title: "Play",
+        mount: () => Promise.reject("offline"),
+      });
+    });
+
+    // Assert
+    expect(
+      await screen.findByText("SETTINGS$APPS_PANEL_FAILED"),
+    ).toBeInTheDocument();
+  });
+
+  it("mounts the panel again once its App is refreshed after a failed mount", async () => {
+    // Arrange
+    const mount = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("The game did not load."))
+      .mockImplementation(({ container }: { container: HTMLElement }) => {
+        container.append("Playing again");
+      });
+    const { queryClient } = renderPanel((host) => {
+      host.registerConversationPanel({ id: "play", title: "Play", mount });
+    });
+    await screen.findByText("The game did not load.");
+
+    // Act
+    vi.mocked(CanvasExtensionsService.listInstalled).mockResolvedValue([
+      { ...extension, installed_at: "2026-12-02T00:00:00Z" },
+    ]);
+    await queryClient.invalidateQueries();
+
+    // Assert
+    expect(await screen.findByText("Playing again")).toBeInTheDocument();
+    expect(
+      screen.queryByText("The game did not load."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("mounts the panel for another conversation after a failed mount", async () => {
+    // Arrange
+    const mount = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("The game did not load."))
+      .mockImplementation(
+        ({
+          container,
+          conversationId,
+        }: {
+          container: HTMLElement;
+          conversationId: string;
+        }) => {
+          container.append(`Playing in ${conversationId}`);
+        },
+      );
+    const { showConversation } = renderPanel((host) => {
+      host.registerConversationPanel({ id: "play", title: "Play", mount });
+    });
+    await screen.findByText("The game did not load.");
+
+    // Act
+    showConversation("conv-2");
+
+    // Assert
+    expect(await screen.findByText("Playing in conv-2")).toBeInTheDocument();
   });
 
   it("says the panel is unavailable when its App does not register it", async () => {
