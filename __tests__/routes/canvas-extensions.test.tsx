@@ -353,6 +353,30 @@ describe("CanvasExtensionsScreen", () => {
       expect(screen.getByTestId("canvas-extensions-add-button")).toBeDisabled();
     });
 
+    it("translates the notice for an organization without Apps", async () => {
+      // Arrange
+      i18next.addResource(
+        "en",
+        "app-secret-test",
+        "SETTINGS$APPS_ORG_NOT_ENABLED",
+        "Translated: no Apps here.",
+      );
+      selectCloudOrganization({ appsEnabled: true, permissions: [] });
+      server.use(
+        http.get("*/api/organizations/org-1/canvas-extensions/installed", () =>
+          HttpResponse.json({ detail: "off" }, { status: 403 }),
+        ),
+      );
+
+      // Act
+      renderAppsScreen();
+
+      // Assert
+      expect(
+        await screen.findByText("Translated: no Apps here."),
+      ).toBeInTheDocument();
+    });
+
     it("keeps Apps available, with a retry, when the organization's list fails otherwise", async () => {
       // Arrange
       selectCloudOrganization({ appsEnabled: true, permissions: [] });
