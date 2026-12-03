@@ -18017,6 +18017,24 @@
     "ca": "SSE",
     "id": "SSE"
   },
+  "SETTINGS$MCP_SERVER_TYPE_SSE_DEPRECATED": {
+    "en": "Transport deprecated by MCP 2026-07-28; use Streamable HTTP (shttp). SSE stays functional for the 12-month window.",
+    "ja": "トランスポートは MCP 2026-07-28 で非推奨になりました。Streamable HTTP（shttp）を使用してください。SSE は 12 か月間は動作します。",
+    "zh-CN": "该传输已在 MCP 2026-07-28 中标为弃用，请改用 Streamable HTTP（shttp）。SSE 在 12 个月内仍可工作。",
+    "zh-TW": "此傳輸已在 MCP 2026-07-28 中標記為棄用，請改用 Streamable HTTP（shttp）。SSE 在 12 個月內仍可運作。",
+    "ko-KR": "이 전송 방식은 MCP 2026-07-28에서 더 이상 권장되지 않습니다. Streamable HTTP(shttp)를 사용하세요. SSE는 12개월 동안 계속 동작합니다.",
+    "no": "Transporten er foreldet i MCP 2026-07-28; bruk Streamable HTTP (shttp). SSE fungerer i 12 måneder til.",
+    "it": "Trasporto deprecato da MCP 2026-07-28; usa Streamable HTTP (shttp). SSE resta funzionante per 12 mesi.",
+    "pt": "Transporte obsoleto pela MCP 2026-07-28; use Streamable HTTP (shttp). O SSE continua funcionando por 12 meses.",
+    "es": "Transporte obsoleto según MCP 2026-07-28; usa Streamable HTTP (shttp). SSE sigue funcionando durante 12 meses.",
+    "ar": "أصبح النقل مهجورًا في MCP 2026-07-28؛ استخدم Streamable HTTP (shttp). يظل SSE يعمل لمدة 12 شهرًا.",
+    "fr": "Transport déprécié par MCP 2026-07-28 ; utilisez Streamable HTTP (shttp). SSE reste fonctionnel pendant 12 mois.",
+    "tr": "Taşıma MCP 2026-07-28 ile kullanımdan kaldırıldı; Streamable HTTP (shttp) kullanın. SSE 12 ay boyunca çalışmaya devam eder.",
+    "de": "Transport ist seit MCP 2026-07-28 veraltet; verwende Streamable HTTP (shttp). SSE funktioniert noch 12 Monate.",
+    "uk": "Транспорт застаріло з MCP 2026-07-28; використовуйте Streamable HTTP (shttp). SSE працюватиме ще 12 місяців.",
+    "ca": "Transport obsolet per MCP 2026-07-28; fes servir Streamable HTTP (shttp). SSE continua funcionant durant 12 mesos.",
+    "id": "Transport sudah usang di MCP 2026-07-28; gunakan Streamable HTTP (shttp). SSE tetap berfungsi selama 12 bulan."
+  },
   "SETTINGS$MCP_SERVER_TYPE_STDIO": {
     "en": "STDIO",
     "ja": "STDIO",
