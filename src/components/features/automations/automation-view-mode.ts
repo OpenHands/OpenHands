@@ -29,10 +29,17 @@ export const automationCardStatusStripClassName =
   "mt-3 flex min-h-9 items-center justify-between gap-2 overflow-hidden rounded-md border border-border-subtle bg-surface px-3 py-2 text-xs";
 
 /**
- * Run summary inside a card status strip. A zero flex basis lets a long
- * sibling (e.g. the run's conversation link) shrink it to 0 px, so keep a
- * non-zero basis and let it grow, then cap it at 60% so the conversation
- * link stays visible and clickable.
+ * Run summary inside a card status strip. A zero flex basis (`flex-1`) only
+ * receives positive free space, so a long sibling (the run's conversation
+ * link) could shrink it to 0 px. A non-zero basis plus `grow` keeps it
+ * visible; `min-w-0` and `truncate` keep a long summary on one line.
  */
 export const automationCardStatusSummaryClassName =
-  "min-w-0 max-w-3/5 grow basis-12 truncate text-text-secondary";
+  "min-w-0 grow basis-12 truncate text-text-secondary";
+
+/**
+ * Extra cap for a summary that shares the strip with the conversation link.
+ * The cap reserves room so the link stays visible and clickable. Strips
+ * without a link keep the uncapped recipe and render as before.
+ */
+export const automationCardStatusSummaryCappedClassName = "max-w-3/5";

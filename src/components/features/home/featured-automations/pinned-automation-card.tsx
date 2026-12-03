@@ -25,6 +25,7 @@ import { formatRelativeTime } from "#/utils/format-relative-time";
 import { cn } from "#/utils/utils";
 import {
   automationCardStatusStripClassName,
+  automationCardStatusSummaryCappedClassName,
   automationCardStatusSummaryClassName,
 } from "#/components/features/automations/automation-view-mode";
 import {
@@ -85,6 +86,10 @@ export function PinnedAutomationCard({
     demoConversationTitle !== undefined
       ? demoConversationTitle
       : (conversation?.title ?? null);
+
+  // Only a strip that renders the conversation link needs to reserve room for
+  // it; a conversation-less run keeps the summary's full width.
+  const hasConversationLink = !!conversationId && !!conversationTitle;
 
   const timestamp = latestRun ? getLastRunTimestamp(latestRun) : null;
   const isTerminal =
@@ -306,6 +311,8 @@ export function PinnedAutomationCard({
                     <span
                       className={cn(
                         automationCardStatusSummaryClassName,
+                        hasConversationLink &&
+                          automationCardStatusSummaryCappedClassName,
                         "cursor-default",
                       )}
                     >
@@ -313,13 +320,19 @@ export function PinnedAutomationCard({
                     </span>
                   </Tooltip>
                 ) : (
-                  <p className={automationCardStatusSummaryClassName}>
+                  <p
+                    className={cn(
+                      automationCardStatusSummaryClassName,
+                      hasConversationLink &&
+                        automationCardStatusSummaryCappedClassName,
+                    )}
+                  >
                     {shortSummary}
                   </p>
                 )
               ) : null}
 
-              {conversationId && conversationTitle ? (
+              {hasConversationLink ? (
                 <NavigationLink
                   to={`/conversations/${conversationId}`}
                   aria-label={conversationTitle}

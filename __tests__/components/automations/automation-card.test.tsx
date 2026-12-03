@@ -4,7 +4,6 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { AutomationCard } from "#/components/features/automations/automation-card";
-import { automationCardStatusSummaryClassName } from "#/components/features/automations/automation-view-mode";
 import {
   AutomationRunStatus,
   type Automation,
@@ -314,12 +313,44 @@ describe("AutomationCard", () => {
     ).toHaveTextContent("4 widget checks completed");
   });
 
-  it("gives the run summary a non-zero flex basis so a conversation link cannot collapse it", () => {
-    // Arrange — the last-run strip may place this summary next to a
-    // conversation link whose width is auto; a zero basis would shrink the
-    // summary to 0 px. Assert the shared recipe both card surfaces use.
-    expect(automationCardStatusSummaryClassName).toContain("basis-12");
-    expect(automationCardStatusSummaryClassName).not.toMatch(/\bflex-1\b/);
+  it("gives the dashboard run summary a non-zero basis without reserving link space", () => {
+    // Arrange — a failed run that reported an error summary. This strip never
+    // renders a conversation link, so the summary must not reserve room for
+    // one.
+    const latestRun = createRun({
+      status: AutomationRunStatus.FAILED,
+      error_detail: "QA blocked on purpose",
+    });
+
+    render(
+      <AutomationCard
+        automation={automation}
+        onToggle={vi.fn()}
+        onRunNow={vi.fn()}
+        onExport={vi.fn()}
+        onDelete={vi.fn()}
+        insights={{
+          spec: insightsSpec satisfies InterfaceListInsights,
+          state: {
+            summary: {
+              total: 1,
+              completedTotal: 0,
+              latestRun,
+              recentRuns: [latestRun],
+              recentSuccessRate: 0,
+              averageDurationMs: 120_000,
+            },
+            isLoading: false,
+            isError: false,
+          },
+        }}
+      />,
+    );
+
+    // Assert — no zero basis, and no cap borrowed from the link-bearing card.
+    const summary = screen.getByText("QA blocked on purpose");
+    expect(summary).toHaveClass("basis-12", "grow");
+    expect(summary).not.toHaveClass("max-w-3/5");
   });
 });
 
