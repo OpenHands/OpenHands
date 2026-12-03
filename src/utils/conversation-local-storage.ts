@@ -116,7 +116,8 @@ function sanitizeStoredState(
       (result.selectedTab as string) === "changes" ||
       !(
         VALID_CONVERSATION_TABS.has(result.selectedTab as ConversationTab) ||
-        result.selectedTab.startsWith("app:")
+        (typeof result.selectedTab === "string" &&
+          result.selectedTab.startsWith("app:"))
       ))
   ) {
     const selectedTab = result.selectedTab as string;

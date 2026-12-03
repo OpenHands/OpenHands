@@ -19,15 +19,20 @@ export function CanvasExtensionConversationPanel({
   const { conversationPanels, activating, errors } =
     useCanvasExtensionsRuntime();
   const containerRef = React.useRef<HTMLDivElement>(null);
-  const [mountError, setMountError] = React.useState<string | null>(null);
   const panel = conversationPanels.find((candidate) => candidate.tab === tab);
+  // Tied to the mount that failed, so a refreshed App or another conversation
+  // renders the container again and gets a fresh mount.
+  const [mountFailure, setMountFailure] = React.useState<{
+    panel: typeof panel;
+    conversationId: string;
+    message: string | null;
+  } | null>(null);
 
   React.useEffect(() => {
     const container = containerRef.current;
     if (!container || !panel) return undefined;
     let disposed = false;
     let disposeMount: (() => void) | undefined;
-    setMountError(null);
     container.replaceChildren();
 
     Promise.resolve()
@@ -39,9 +44,11 @@ export function CanvasExtensionConversationPanel({
       })
       .catch((error: unknown) => {
         if (!disposed) {
-          setMountError(
-            error instanceof Error ? error.message : "App panel failed.",
-          );
+          setMountFailure({
+            panel,
+            conversationId,
+            message: error instanceof Error ? error.message : null,
+          });
         }
       });
 
@@ -65,6 +72,11 @@ export function CanvasExtensionConversationPanel({
   }
 
   const extensionName = tab.split(":")[1];
+  const mountError =
+    mountFailure?.panel === panel &&
+    mountFailure?.conversationId === conversationId
+      ? (mountFailure.message ?? t(I18nKey.SETTINGS$APPS_PANEL_FAILED))
+      : undefined;
   const error = mountError ?? errors.get(extensionName);
   if (error || !panel) {
     return (
