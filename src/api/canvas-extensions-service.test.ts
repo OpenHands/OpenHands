@@ -951,6 +951,8 @@ describe("App storage validation", () => {
       "has space",
       "ünïcode",
       "a".repeat(257),
+      "a".repeat(251),
+      `b/${"a".repeat(251)}`,
     ])("rejects the key %j before any request", async (key) => {
       // Act
       const results = [
@@ -1002,6 +1004,25 @@ describe("App storage validation", () => {
       },
     );
   });
+
+  it.each(["a".repeat(250), `${"a".repeat(250)}/bcdef`])(
+    "accepts the key %j, whose segments fit a file name",
+    async (key) => {
+      // Arrange
+      getHome.mockResolvedValue({ home: "/home/me" });
+      uploadFile.mockResolvedValue({ success: true });
+
+      // Act
+      const write = CanvasExtensionsService.createAppStorage(
+        extension.name,
+        localBackend,
+        null,
+      ).storage.set(key, 1);
+
+      // Assert
+      await expect(write).resolves.toBeUndefined();
+    },
+  );
 
   it("accepts a value of exactly 1 MiB once JSON-encoded", async () => {
     // Arrange

@@ -141,6 +141,9 @@ function getCloudAppsRequest(backend: Backend, capturedOrgId?: string | null) {
 type CloudAppsRequest = NonNullable<ReturnType<typeof getCloudAppsRequest>>;
 
 const APP_STORAGE_MAX_KEY_LENGTH = 256;
+// The local backend stores a key as `<segment>.json` files, and file names
+// are at most 255 bytes.
+const APP_STORAGE_MAX_SEGMENT_LENGTH = 250;
 const APP_STORAGE_MAX_VALUE_BYTES = 1024 * 1024;
 const APP_STORAGE_KEY_CHARACTERS = /^[A-Za-z0-9._/-]*$/;
 const APP_STORAGE_LOCAL_DIR = ".openhands/canvas-extensions/storage";
@@ -187,14 +190,20 @@ function isStorageKey(key: unknown): key is string {
     APP_STORAGE_KEY_CHARACTERS.test(key) &&
     key
       .split("/")
-      .every((segment) => segment !== "" && segment !== "." && segment !== "..")
+      .every(
+        (segment) =>
+          segment !== "" &&
+          segment !== "." &&
+          segment !== ".." &&
+          segment.length <= APP_STORAGE_MAX_SEGMENT_LENGTH,
+      )
   );
 }
 
 function checkStorageKey(key: unknown): asserts key is string {
   if (!isStorageKey(key)) {
     throw new Error(
-      `App storage key ${JSON.stringify(key)} is invalid: use 1-${APP_STORAGE_MAX_KEY_LENGTH} letters, digits, ".", "_", "-" or "/", with no leading or trailing "/" and no empty, "." or ".." segment.`,
+      `App storage key ${JSON.stringify(key)} is invalid: use 1-${APP_STORAGE_MAX_KEY_LENGTH} letters, digits, ".", "_", "-" or "/", with no leading or trailing "/", no empty, "." or ".." segment, and at most ${APP_STORAGE_MAX_SEGMENT_LENGTH} characters between "/".`,
     );
   }
 }
