@@ -69,6 +69,46 @@ describe("SettingsSection", () => {
     },
   );
 
+  it.each([
+    { allHandsMode: true, label: "AUTOMATIONS$GIT_SYNC$ENABLED" },
+    { allHandsMode: false, label: "AUTOMATIONS$GIT_SYNC$DISABLED" },
+  ])(
+    "says whether All Hands Mode is on for a service account automation ($allHandsMode)",
+    ({ allHandsMode, label }) => {
+      // Arrange
+      const subject = {
+        ...automation,
+        run_as_kind: "service" as const,
+        all_hands_mode: allHandsMode,
+      };
+
+      // Act
+      render(<SettingsSection automation={subject} />);
+
+      // Assert
+      expect(screen.getByTestId("automation-all-hands-mode")).toHaveTextContent(
+        label,
+      );
+    },
+  );
+
+  it("leaves All Hands Mode out for an automation that runs as a person", () => {
+    // Arrange
+    const subject = {
+      ...automation,
+      run_as_kind: "user" as const,
+      all_hands_mode: false,
+    };
+
+    // Act
+    render(<SettingsSection automation={subject} />);
+
+    // Assert
+    expect(
+      screen.queryByTestId("automation-all-hands-mode"),
+    ).not.toBeInTheDocument();
+  });
+
   it("leaves out runs-as and timeout when there is nothing to show", () => {
     // Local backends and in-flight lookups pass no identity.
     render(<SettingsSection automation={{ ...automation, timeout: null }} />);
