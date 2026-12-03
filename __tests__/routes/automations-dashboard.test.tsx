@@ -78,6 +78,7 @@ function mockServiceAccountsEnabled(isServiceAccountsEnabled: boolean) {
     isAgentProfilesEnabled: false,
     isServiceAccountsEnabled,
     isOauthV2LoginEnabled: false,
+    isModelRouterEnabled: false,
     isFactoriesEnabled: false,
   };
   vi.mocked(fetchCloudIntegrationsConfig).mockResolvedValue(config);

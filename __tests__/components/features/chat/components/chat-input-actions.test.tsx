@@ -22,13 +22,47 @@ const useActiveConversationMock = vi.fn<
   () => {
     data:
       | {
+          id?: string;
           conversation_id: string;
           agent_kind?: "openhands" | "acp";
           llm_model: string | null;
+          conversation_url?: string | null;
+          session_api_key?: string | null;
+          sandbox_status?: string | null;
         }
       | undefined;
   }
 >(() => ({ data: undefined }));
+
+const useConversationConfigurationCapabilityMock = vi.fn(() => ({
+  data: false,
+}));
+const useConversationLlmCapabilitiesMock = vi.fn(() => ({ canRoute: false }));
+const useConversationMcpCapabilitiesMock = vi.fn(() => ({
+  canInstall: false,
+}));
+vi.mock("#/hooks/query/use-conversation-configuration-capability", () => ({
+  useConversationConfigurationCapability: () =>
+    useConversationConfigurationCapabilityMock(),
+  useConversationLlmCapabilities: () => useConversationLlmCapabilitiesMock(),
+  useConversationMcpCapabilities: () => useConversationMcpCapabilitiesMock(),
+}));
+
+vi.mock("#/components/features/chat/conversation-configuration-modal", () => ({
+  ConversationConfigurationModal: ({
+    section,
+    onClose,
+  }: {
+    section: string;
+    onClose: () => void;
+  }) => (
+    <div data-testid="conversation-configuration-modal" data-section={section}>
+      <button type="button" onClick={onClose}>
+        close
+      </button>
+    </div>
+  ),
+}));
 
 vi.mock("#/components/features/controls/agent-status", () => ({
   AgentStatus: ({ compact }: { compact?: boolean }) => (
@@ -55,8 +89,22 @@ vi.mock(
 vi.mock(
   "#/components/features/chat/components/chat-input-llm-profile-picker",
   () => ({
-    ChatInputLlmProfilePicker: () => (
-      <div data-testid="llm-profile-picker-stub" />
+    ChatInputLlmProfilePicker: ({
+      onAddProfileToConversation,
+    }: {
+      onAddProfileToConversation?: () => void;
+    }) => (
+      <div data-testid="llm-profile-picker-stub">
+        {onAddProfileToConversation && (
+          <button
+            type="button"
+            data-testid="llm-profile-add-stub"
+            onClick={onAddProfileToConversation}
+          >
+            add
+          </button>
+        )}
+      </div>
     ),
     ChatInputLlmProfileMenuContent: () => (
       <div data-testid="llm-profile-menu-stub" />
@@ -95,6 +143,7 @@ const saasInstanceConfig: CloudIntegrationsConfig = {
   isAgentProfilesEnabled: false,
   isServiceAccountsEnabled: false,
   isOauthV2LoginEnabled: false,
+  isModelRouterEnabled: false,
   isFactoriesEnabled: false,
 };
 const fetchCloudIntegrationsConfigMock = vi.fn(async () => saasInstanceConfig);
@@ -130,6 +179,12 @@ describe("ChatInputActions", () => {
     __resetActiveStoreForTests();
     useActiveConversationMock.mockReset();
     useActiveConversationMock.mockReturnValue({ data: undefined });
+    useConversationConfigurationCapabilityMock.mockReset();
+    useConversationConfigurationCapabilityMock.mockReturnValue({ data: false });
+    useConversationLlmCapabilitiesMock.mockReset();
+    useConversationLlmCapabilitiesMock.mockReturnValue({ canRoute: false });
+    useConversationMcpCapabilitiesMock.mockReset();
+    useConversationMcpCapabilitiesMock.mockReturnValue({ canInstall: false });
   });
 
   it("renders the LLM-profile picker on the home page (local)", () => {
@@ -270,9 +325,9 @@ describe("ChatInputActions", () => {
   });
 
   it("renders the LLM-profile switcher inside a cloud OpenHands conversation", () => {
-    // /switch_profile is a real endpoint on both backends (cloud proxies
-    // POST /api/v1/app-conversations/{id}/switch_profile) — cloud OpenHands
-    // conversations get the same live-switch picker as local (#1571 review).
+    // Cloud proxies POST /api/v1/app-conversations/{id}/switch_profile, so
+    // cloud OpenHands conversations get the same live-switch picker as local
+    // (#1571 review).
     setRegisteredBackends([cloudBackend]);
     setActiveSelection({ backendId: cloudBackend.id });
     useActiveConversationMock.mockReturnValue({
@@ -289,6 +344,33 @@ describe("ChatInputActions", () => {
     expect(
       screen.queryByTestId("chat-input-llm-model"),
     ).not.toBeInTheDocument();
+  });
+
+  it("opens the conversation configuration modal from the LLM profile picker", async () => {
+    useConversationConfigurationCapabilityMock.mockReturnValue({ data: true });
+    useConversationLlmCapabilitiesMock.mockReturnValue({ canRoute: true });
+    useActiveConversationMock.mockReturnValue({
+      data: {
+        id: "test-conversation-id",
+        conversation_id: "test-conversation-id",
+        agent_kind: "openhands",
+        llm_model: "gpt-4o",
+        conversation_url: "https://runtime.example.com",
+        session_api_key: "session-key",
+        sandbox_status: "RUNNING",
+      },
+    });
+
+    renderWithProviders(
+      <ChatInputActions disabled={false} hasStartedConversation />,
+      { navigation: { conversationId: "test-conversation-id" } },
+    );
+
+    fireEvent.click(screen.getByTestId("llm-profile-add-stub"));
+
+    expect(
+      await screen.findByTestId("conversation-configuration-modal"),
+    ).toHaveAttribute("data-section", "models");
   });
 
   it("gives the icon-only send button an accessible name", () => {

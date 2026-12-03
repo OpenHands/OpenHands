@@ -5,7 +5,7 @@
 // Run `control-openhands --help` or `control-openhands <command> --help`.
 
 import { spawn, spawnSync, execFileSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   appendFileSync,
   existsSync,
@@ -571,6 +571,20 @@ function checkNewRunId(runId) {
   }
 }
 
+// The Agent Server derives its Fernet key as standard base64 of
+// sha256(OH_SECRET_KEY). Fernet accepts only URL-safe base64 since
+// cryptography 51, so a key whose digest encodes to '+' or '/' fails every
+// secret write with HTTP 500 (OpenHands/software-agent-sdk#7243). Draw keys
+// until the derived encoding has neither character; both encodings decode to
+// the same bytes, so the key stays valid once the SDK derives URL-safe keys.
+function sdkCompatibleSecretKey() {
+  for (;;) {
+    const key = randomBytes(32).toString("hex");
+    const derived = createHash("sha256").update(key).digest("base64");
+    if (!/[+/]/.test(derived)) return key;
+  }
+}
+
 async function cmdLaunch({ flags }) {
   // A named run must be new: reusing its directory would overwrite the keys
   // and run.json of a run that may still be live. `restart` reuses a run.
@@ -724,7 +738,7 @@ async function cmdLaunch({ flags }) {
   writeFileSync(join(priv, "session-key"), randomBytes(32).toString("hex"), {
     mode: 0o600,
   });
-  writeFileSync(join(priv, "encryption-key"), randomBytes(32).toString("hex"), {
+  writeFileSync(join(priv, "encryption-key"), sdkCompatibleSecretKey(), {
     mode: 0o600,
   });
 
