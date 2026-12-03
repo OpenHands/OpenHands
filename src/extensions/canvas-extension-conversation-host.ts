@@ -208,11 +208,13 @@ export function createCanvasExtensionConversationHost({
     if (isCloud && !conversation.conversation_url) {
       throw new Error(SANDBOX_STARTING_MESSAGE);
     }
-    return AgentServerRuntimeService.downloadFile(
+    const bytes = await AgentServerRuntimeService.downloadFile(
       conversation.conversation_url,
       conversation.session_api_key,
       joinWorkspacePath(getWorkspaceRoot(conversation, isCloud), relativePath),
     );
+    assertUsable();
+    return bytes;
   };
 
   return {
@@ -248,6 +250,7 @@ export function createCanvasExtensionConversationHost({
           files: [],
           imagesMarkedUploadAsFile: [],
           t: i18n.getFixedT(null, OPENHANDS_I18N_NAMESPACE),
+          beforeSend: assertUsable,
         });
       },
     },
@@ -288,10 +291,12 @@ export function createCanvasExtensionConversationHost({
         }
         const relativePath = toFilePath(path);
         const conversation = await getConversation(conversationId);
-        return readCloudConversationFile(
+        const text = await readCloudConversationFile(
           conversation.id,
           joinWorkspacePath(getWorkspaceRoot(conversation, true), relativePath),
         );
+        assertUsable();
+        return text;
       },
       readBytes,
     },

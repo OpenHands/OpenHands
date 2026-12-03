@@ -422,6 +422,134 @@ describe("createCanvasExtensionConversationHost", () => {
     expect(sendMessage).not.toHaveBeenCalled();
   });
 
+  describe("a call in flight when the App is deactivated", () => {
+    function deferred<T>() {
+      let resolve!: (value: T) => void;
+      const promise = new Promise<T>((done) => {
+        resolve = done;
+      });
+      return { promise, resolve };
+    }
+
+    it("rejects once the conversation lookup returns", async () => {
+      // Arrange
+      const host = activate(localBackend, localConversation);
+      const lookup = deferred<AppConversation[]>();
+      vi.mocked(
+        AgentServerConversationService.batchGetAppConversations,
+      ).mockReturnValue(lookup.promise as never);
+      const urls = host.conversation.getPreviewUrls("conv-1");
+
+      // Act
+      host.dispose();
+      lookup.resolve([localConversation]);
+
+      // Assert
+      await expect(urls).rejects.toThrow("no longer active");
+    });
+
+    it("rejects once the sandbox lookup returns", async () => {
+      // Arrange
+      const host = activate(cloudBackend, cloudConversation);
+      const sandboxes = deferred<never[]>();
+      vi.mocked(batchGetCloudSandboxes).mockReturnValue(sandboxes.promise);
+      const urls = host.conversation.getPreviewUrls("conv-1");
+      await vi.waitFor(() => expect(batchGetCloudSandboxes).toHaveBeenCalled());
+
+      // Act
+      host.dispose();
+      sandboxes.resolve([]);
+
+      // Assert
+      await expect(urls).rejects.toThrow("no longer active");
+    });
+
+    it("rejects once the listing returns", async () => {
+      // Arrange
+      const host = activate(localBackend, localConversation);
+      const listing = deferred<{
+        exit_code: number;
+        stdout: string;
+        stderr: string;
+      }>();
+      const executeCommand = vi
+        .spyOn(AgentServerRuntimeService, "executeCommand")
+        .mockReturnValue(listing.promise as never);
+      const entries = host.workspace.list("conv-1");
+      await vi.waitFor(() => expect(executeCommand).toHaveBeenCalled());
+
+      // Act
+      host.dispose();
+      listing.resolve({ exit_code: 0, stdout: "./a.txt\n", stderr: "" });
+
+      // Assert
+      await expect(entries).rejects.toThrow("no longer active");
+    });
+
+    it.each(cases)(
+      "rejects once a download returns on a $kind backend",
+      async ({ backend, conversation }) => {
+        // Arrange
+        const host = activate(backend, conversation);
+        const download = deferred<ArrayBuffer>();
+        const downloadFile = vi
+          .spyOn(AgentServerRuntimeService, "downloadFile")
+          .mockReturnValue(download.promise);
+        const bytes = host.workspace.readBytes("conv-1", "game.pck");
+        await vi.waitFor(() => expect(downloadFile).toHaveBeenCalled());
+
+        // Act
+        host.dispose();
+        download.resolve(new Uint8Array([1]).buffer);
+
+        // Assert
+        await expect(bytes).rejects.toThrow("no longer active");
+      },
+    );
+
+    it("rejects once a cloud text read returns", async () => {
+      // Arrange
+      const host = activate(cloudBackend, cloudConversation);
+      const read = deferred<string>();
+      vi.mocked(readCloudConversationFile).mockReturnValue(read.promise);
+      const text = host.workspace.readText("conv-1", "index.html");
+      await vi.waitFor(() =>
+        expect(readCloudConversationFile).toHaveBeenCalled(),
+      );
+
+      // Act
+      host.dispose();
+      read.resolve("<h1>Hi</h1>");
+
+      // Assert
+      await expect(text).rejects.toThrow("no longer active");
+    });
+
+    it("does not post a message that was still being prepared", async () => {
+      // Arrange
+      const host = activate(cloudBackend, cloudConversation);
+      const runtime = deferred<AppConversation[]>();
+      vi.mocked(batchGetCloudConversations).mockReturnValue(
+        runtime.promise as never,
+      );
+      const sendMessage = vi
+        .spyOn(AgentServerConversationService, "sendMessage")
+        .mockResolvedValue({} as never);
+      const sent = host.conversation.send("conv-1", "hi");
+      await vi.waitFor(() =>
+        expect(batchGetCloudConversations).toHaveBeenCalled(),
+      );
+
+      // Act
+      host.dispose();
+      runtime.resolve([cloudConversation]);
+
+      // Assert
+      await expect(sent).rejects.toThrow("no longer active");
+      expect(sendMessage).not.toHaveBeenCalled();
+    });
+  });
+
   it("rejects calls once another backend is active", async () => {
     const host = activate(localBackend, localConversation);
     setActiveSelection({ backendId: cloudBackend.id });
