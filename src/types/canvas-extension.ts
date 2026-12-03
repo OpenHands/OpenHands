@@ -91,8 +91,8 @@ export interface CanvasExtensionStorageOptions {
 /**
  * Small JSON documents an App keeps for the current user or organization, on
  * either backend. Keys are 1-256 characters of letters, digits, `.`, `_`, `-`
- * and `/`, with at most 250 between `/`; a value is at most 1 MiB once
- * JSON-encoded.
+ * and `/`, with at most 250 between `/` and only the last part ending in
+ * `.json`; a value is at most 1 MiB once JSON-encoded.
  */
 export interface CanvasExtensionStorage {
   /** The stored value, or null when the key is absent. */

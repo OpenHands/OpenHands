@@ -998,6 +998,7 @@ describe("App storage validation", () => {
       "a".repeat(257),
       "a".repeat(251),
       `b/${"a".repeat(251)}`,
+      "a.json/b",
     ])("rejects the key %j before any request", async (key) => {
       // Act
       const results = [
@@ -1050,7 +1051,7 @@ describe("App storage validation", () => {
     );
   });
 
-  it.each(["a".repeat(250), `${"a".repeat(250)}/bcdef`])(
+  it.each(["a".repeat(250), `${"a".repeat(250)}/bcdef`, "a.json", "a/b.json"])(
     "accepts the key %j, whose segments fit a file name",
     async (key) => {
       // Arrange

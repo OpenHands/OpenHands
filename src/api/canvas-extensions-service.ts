@@ -194,22 +194,22 @@ function isStorageKey(key: unknown): key is string {
     key.length > 0 &&
     key.length <= APP_STORAGE_MAX_KEY_LENGTH &&
     APP_STORAGE_KEY_CHARACTERS.test(key) &&
-    key
-      .split("/")
-      .every(
-        (segment) =>
-          segment !== "" &&
-          segment !== "." &&
-          segment !== ".." &&
-          segment.length <= APP_STORAGE_MAX_SEGMENT_LENGTH,
-      )
+    key.split("/").every(
+      (segment, index, segments) =>
+        segment !== "" &&
+        segment !== "." &&
+        segment !== ".." &&
+        segment.length <= APP_STORAGE_MAX_SEGMENT_LENGTH &&
+        // Key `a` is the file `a.json`, so `a.json` cannot be a directory.
+        (index === segments.length - 1 || !segment.endsWith(".json")),
+    )
   );
 }
 
 function checkStorageKey(key: unknown): asserts key is string {
   if (!isStorageKey(key)) {
     throw new Error(
-      `App storage key ${JSON.stringify(key)} is invalid: use 1-${APP_STORAGE_MAX_KEY_LENGTH} letters, digits, ".", "_", "-" or "/", with no leading or trailing "/", no empty, "." or ".." segment, and at most ${APP_STORAGE_MAX_SEGMENT_LENGTH} characters between "/".`,
+      `App storage key ${JSON.stringify(key)} is invalid: use 1-${APP_STORAGE_MAX_KEY_LENGTH} letters, digits, ".", "_", "-" or "/", with no leading or trailing "/", no empty, "." or ".." segment, at most ${APP_STORAGE_MAX_SEGMENT_LENGTH} characters between "/", and ".json" ending only the last segment.`,
     );
   }
 }
