@@ -201,6 +201,28 @@ export function CanvasExtensionsRuntimeProvider({
   React.useEffect(() => {
     let cancelled = false;
     const disposers: CanvasExtensionDispose[] = [];
+    // Cleanups of the mounted pages and panels. Deactivation runs them before
+    // anything else, while the App's host still works, so a page can save on
+    // the way out; React's unmount, which comes later, then finds them done.
+    const mountedViewDisposers = new Set<CanvasExtensionDispose>();
+    const trackMount =
+      <Context,>(
+        mount: (
+          context: Context,
+        ) =>
+          | void
+          | CanvasExtensionDispose
+          | Promise<void | CanvasExtensionDispose>,
+      ) =>
+      async (context: Context) => {
+        const dispose = await mount(context);
+        if (typeof dispose !== "function") return undefined;
+        const disposeOnce = () => {
+          if (mountedViewDisposers.delete(disposeOnce)) dispose();
+        };
+        mountedViewDisposers.add(disposeOnce);
+        return disposeOnce;
+      };
     const { backend, orgId } = activeRef.current;
     const extensionsToActivate = enabledExtensionsRef.current;
     setPages([]);
@@ -270,7 +292,7 @@ export function CanvasExtensionsRuntimeProvider({
             const page: RegisteredCanvasExtensionPage = {
               extension,
               contribution,
-              mount,
+              mount: trackMount(mount),
               href: buildCanvasExtensionPageHref(
                 extension.name,
                 contribution.path,
@@ -307,7 +329,7 @@ export function CanvasExtensionsRuntimeProvider({
               extension,
               tab: buildCanvasExtensionConversationTab(extension.name, id),
               title: title.trim(),
-              mount,
+              mount: trackMount(mount),
             });
             const unregister = () => registeredPanels.delete(id);
             registrationDisposers.push(unregister);
@@ -394,7 +416,7 @@ export function CanvasExtensionsRuntimeProvider({
       cancelled = true;
       setPages([]);
       setConversationPanels([]);
-      for (const dispose of disposers.reverse()) {
+      for (const dispose of [...mountedViewDisposers, ...disposers.reverse()]) {
         try {
           dispose();
         } catch (error) {

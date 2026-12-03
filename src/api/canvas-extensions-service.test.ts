@@ -896,7 +896,7 @@ describe("App storage on a local backend", () => {
     expect(await secondFile.text()).toBe("2");
   });
 
-  it("rejects calls after the App is deactivated without reaching the backend", async () => {
+  it("finishes calls made before the App is deactivated and rejects later ones", async () => {
     // Arrange
     let finishFirstWrite!: () => void;
     uploadFile.mockImplementationOnce(
@@ -909,6 +909,8 @@ describe("App storage on a local backend", () => {
     const first = storage.set("board", 1);
     const queued = storage.set("board", 2);
     await vi.waitFor(() => expect(uploadFile).toHaveBeenCalledTimes(1));
+    const client = vi.mocked(AgentServerClient).mock.results.at(-1)
+      ?.value as AgentServerClient;
 
     // Act
     dispose();
@@ -916,11 +918,54 @@ describe("App storage on a local backend", () => {
 
     // Assert
     await expect(first).resolves.toBeUndefined();
-    await expect(queued).rejects.toThrow("no longer active");
+    await expect(queued).resolves.toBeUndefined();
+    await vi.waitFor(() => expect(client.close).toHaveBeenCalledTimes(1));
     await expect(storage.get("board")).rejects.toThrow("no longer active");
     await expect(storage.list()).rejects.toThrow("no longer active");
-    expect(uploadFile).toHaveBeenCalledTimes(1);
+    expect(uploadFile).toHaveBeenCalledTimes(2);
     expect(downloadFile).not.toHaveBeenCalled();
+  });
+
+  it("accepts the calls an App makes while it is deactivated, as a final save does", async () => {
+    // Arrange
+    downloadFile.mockResolvedValue(new ArrayBuffer(0));
+    const { storage, dispose } = localAppStorage();
+    const earlier = storage.get("board");
+
+    // Act
+    dispose();
+    const flushed = Promise.resolve().then(() => storage.set("board", 1));
+    const chained = earlier.then(() => storage.set("other", 2));
+
+    // Assert
+    await expect(flushed).resolves.toBeUndefined();
+    await expect(chained).resolves.toBeUndefined();
+    expect(uploadFile).toHaveBeenCalledTimes(2);
+  });
+
+  it("closes the backend only once the calls made before deactivation finish", async () => {
+    // Arrange
+    let finishWrite!: () => void;
+    uploadFile.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishWrite = () => resolve({ success: true });
+        }),
+    );
+    const { storage, dispose } = localAppStorage();
+    const write = storage.set("board", 1);
+    await vi.waitFor(() => expect(uploadFile).toHaveBeenCalledTimes(1));
+    const client = vi.mocked(AgentServerClient).mock.results.at(-1)
+      ?.value as AgentServerClient;
+
+    // Act
+    dispose();
+
+    // Assert
+    expect(client.close).not.toHaveBeenCalled();
+    finishWrite();
+    await write;
+    await vi.waitFor(() => expect(client.close).toHaveBeenCalledTimes(1));
   });
 });
 

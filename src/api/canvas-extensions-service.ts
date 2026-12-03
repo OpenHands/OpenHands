@@ -147,10 +147,16 @@ const APP_STORAGE_MAX_SEGMENT_LENGTH = 250;
 const APP_STORAGE_MAX_VALUE_BYTES = 1024 * 1024;
 const APP_STORAGE_KEY_CHARACTERS = /^[A-Za-z0-9._/-]*$/;
 const APP_STORAGE_LOCAL_DIR = ".openhands/canvas-extensions/storage";
+// How long a deactivated App's storage keeps taking calls while they finish.
+const APP_STORAGE_CLOSE_GRACE_MS = 10_000;
 
 export interface CanvasExtensionStorageHandle {
   storage: CanvasExtensionStorage;
-  /** Closes the storage: later calls reject without reaching the backend. */
+  /**
+   * Closes the storage once the App's calls have finished. Calls made until
+   * then still run, so a page's final save on unmount lands; calls after it
+   * reject without reaching the backend.
+   */
   dispose: () => void;
 }
 
@@ -383,30 +389,47 @@ function createAppStorage(
 ): CanvasExtensionStorageHandle {
   const cloud = getCloudAppsRequest(backend, orgId);
   let storageBackend: AppStorageBackend | null = null;
-  let disposed = false;
+  let closing = false;
+  let closed = false;
   // Calls on one key run one after another, in the order the App made them,
   // so a write never overtakes an earlier read or write of that key.
   const keyQueues = new Map<string, Promise<void>>();
+  // Calls that have not settled yet; a closing storage closes once there
+  // are none.
+  const pending = new Set<Promise<unknown>>();
 
-  const connect = () => {
-    if (disposed) {
+  const checkOpen = () => {
+    if (closed) {
       throw new Error(
         `App ${name} is no longer active; its storage is closed.`,
       );
     }
+  };
+  const connect = () => {
     storageBackend ??= cloud
       ? cloudAppStorage(cloud, name)
       : localAppStorage(backend, name);
     return storageBackend;
+  };
+  const track = <T>(call: Promise<T>): Promise<T> => {
+    pending.add(call);
+    const forget = () => {
+      pending.delete(call);
+    };
+    call.then(forget, forget);
+    return call;
   };
   const inKeyOrder = <T>(
     scope: CanvasExtensionStorageScope,
     key: string,
     operation: (target: AppStorageBackend) => Promise<T>,
   ): Promise<T> => {
+    checkOpen();
     const queueKey = `${scope}:${key}`;
-    const result = (keyQueues.get(queueKey) ?? Promise.resolve()).then(() =>
-      operation(connect()),
+    const result = track(
+      (keyQueues.get(queueKey) ?? Promise.resolve()).then(() =>
+        operation(connect()),
+      ),
     );
     const settled = result.then(
       () => undefined,
@@ -447,12 +470,26 @@ function createAppStorage(
       list: async (prefix = "", options) => {
         const scope = storageScope(options);
         checkStoragePrefix(prefix);
-        return connect().list(scope, prefix);
+        checkOpen();
+        return track(connect().list(scope, prefix));
       },
     },
     dispose: () => {
-      disposed = true;
-      storageBackend?.close();
+      if (closing) return;
+      closing = true;
+      const deadline = Date.now() + APP_STORAGE_CLOSE_GRACE_MS;
+      void (async () => {
+        // Wait a task past the last settled call too: a cleanup's save often
+        // comes from a continuation of the cleanup or of an earlier call.
+        do {
+          await Promise.allSettled(pending);
+          await new Promise((resolve) => {
+            setTimeout(resolve, 0);
+          });
+        } while (pending.size > 0 && Date.now() < deadline);
+        closed = true;
+        storageBackend?.close();
+      })();
     },
   };
 }
