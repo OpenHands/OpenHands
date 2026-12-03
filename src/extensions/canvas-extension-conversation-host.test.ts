@@ -1,0 +1,434 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  getActiveBackend,
+  setActiveSelection,
+  setRegisteredBackends,
+} from "#/api/backend-registry/active-store";
+import type { Backend } from "#/api/backend-registry/types";
+import {
+  batchGetCloudConversations,
+  listCloudConversationFiles,
+  readCloudConversationFile,
+} from "#/api/cloud/conversation-service.api";
+import { batchGetCloudSandboxes } from "#/api/cloud/sandbox-service.api";
+import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
+import type { AppConversation } from "#/api/conversation-service/agent-server-conversation-service.types";
+import AgentServerRuntimeService from "#/api/runtime-service/agent-server-runtime-service";
+import { createCanvasExtensionConversationHost } from "./canvas-extension-conversation-host";
+
+vi.mock("#/api/cloud/conversation-service.api", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("#/api/cloud/conversation-service.api")
+  >()),
+  batchGetCloudConversations: vi.fn(),
+  listCloudConversationFiles: vi.fn(),
+  readCloudConversationFile: vi.fn(),
+}));
+vi.mock("#/api/cloud/sandbox-service.api", () => ({
+  batchGetCloudSandboxes: vi.fn(),
+}));
+
+const localBackend: Backend = {
+  id: "local-backend",
+  name: "Local",
+  host: "http://127.0.0.1:8000",
+  apiKey: "local-key",
+  kind: "local",
+};
+const cloudBackend: Backend = {
+  id: "cloud-backend",
+  name: "Cloud",
+  host: "https://app.all-hands.dev",
+  apiKey: "cloud-key",
+  kind: "cloud",
+};
+
+const localConversation = {
+  id: "conv-1",
+  sandbox_id: null,
+  sandbox_status: null,
+  selected_repository: null,
+  conversation_url: "http://127.0.0.1:8000/api/conversations/conv-1",
+  session_api_key: "local-key",
+  workspace: { working_dir: "/home/me/project" },
+} as unknown as AppConversation;
+const cloudConversation = {
+  ...localConversation,
+  sandbox_id: "sandbox-1",
+  sandbox_status: "RUNNING",
+  conversation_url:
+    "https://abc.prod-runtime.all-hands.dev/api/conversations/conv-1",
+  session_api_key: "session-key",
+  workspace: { working_dir: "/workspace/project" },
+} as unknown as AppConversation;
+
+const cases = [
+  { kind: "local", backend: localBackend, conversation: localConversation },
+  { kind: "cloud", backend: cloudBackend, conversation: cloudConversation },
+] as const;
+
+function activate(backend: Backend, conversation: AppConversation) {
+  setRegisteredBackends([localBackend, cloudBackend]);
+  setActiveSelection({ backendId: backend.id });
+  vi.spyOn(
+    AgentServerConversationService,
+    "batchGetAppConversations",
+  ).mockResolvedValue([conversation]);
+  vi.mocked(batchGetCloudConversations).mockResolvedValue([conversation]);
+  return createCanvasExtensionConversationHost({
+    extensionName: "game-studio",
+    environment: getActiveBackend(),
+  });
+}
+
+function mockLocalListing(stdout: string) {
+  return vi
+    .spyOn(AgentServerRuntimeService, "executeCommand")
+    .mockResolvedValue({ exit_code: 0, stdout, stderr: "" });
+}
+
+describe("createCanvasExtensionConversationHost", () => {
+  beforeEach(() => {
+    vi.mocked(listCloudConversationFiles).mockReset();
+    vi.mocked(readCloudConversationFile).mockReset();
+    vi.mocked(batchGetCloudSandboxes).mockReset();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    setActiveSelection(null);
+    setRegisteredBackends([]);
+  });
+
+  describe("conversation.getPreviewUrls", () => {
+    it("returns the cloud sandbox's worker URLs", async () => {
+      // Arrange
+      const host = activate(cloudBackend, cloudConversation);
+      vi.mocked(batchGetCloudSandboxes).mockResolvedValue([
+        {
+          exposed_urls: [
+            { name: "VSCODE", url: "https://vscode.example" },
+            { name: "WORKER_1", url: "https://work-1.example" },
+            { name: "WORKER_2", url: "https://work-2.example" },
+          ],
+        } as never,
+      ]);
+
+      // Act
+      const urls = await host.conversation.getPreviewUrls("conv-1");
+
+      // Assert
+      expect(batchGetCloudSandboxes).toHaveBeenCalledWith(["sandbox-1"]);
+      expect(urls).toEqual([
+        { name: "WORKER_1", url: "https://work-1.example" },
+        { name: "WORKER_2", url: "https://work-2.example" },
+      ]);
+    });
+
+    it("returns no URLs on a local Agent Server", async () => {
+      const host = activate(localBackend, localConversation);
+
+      await expect(host.conversation.getPreviewUrls("conv-1")).resolves.toEqual(
+        [],
+      );
+      expect(batchGetCloudSandboxes).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("conversation.send", () => {
+    it.each(cases)(
+      "sends a user message on a $kind backend",
+      async ({ backend, conversation }) => {
+        // Arrange
+        const host = activate(backend, conversation);
+        const sendMessage = vi
+          .spyOn(AgentServerConversationService, "sendMessage")
+          .mockResolvedValue({} as never);
+
+        // Act
+        await host.conversation.send("conv-1", "Make the title red");
+
+        // Assert
+        expect(sendMessage).toHaveBeenCalledWith(
+          "conv-1",
+          {
+            role: "user",
+            content: [{ type: "text", text: "Make the title red" }],
+          },
+          expect.anything(),
+        );
+      },
+    );
+
+    it("refuses a conversation whose sandbox is gone", async () => {
+      const host = activate(cloudBackend, {
+        ...cloudConversation,
+        sandbox_status: "MISSING",
+      });
+      const sendMessage = vi.spyOn(
+        AgentServerConversationService,
+        "sendMessage",
+      );
+
+      await expect(host.conversation.send("conv-1", "hi")).rejects.toThrow(
+        "read-only",
+      );
+      expect(sendMessage).not.toHaveBeenCalled();
+    });
+
+    it("refuses a paused cloud sandbox like the send path does", async () => {
+      const host = activate(cloudBackend, {
+        ...cloudConversation,
+        sandbox_status: "PAUSED",
+        conversation_url: null,
+        session_api_key: null,
+      });
+
+      await expect(host.conversation.send("conv-1", "hi")).rejects.toThrow(
+        "still starting",
+      );
+    });
+
+    it.each([
+      ["empty text", "conv-1", "  ", "needs some text"],
+      ["an empty conversation id", "", "hi", "conversation id is required"],
+    ])("rejects %s", async (_label, conversationId, text, message) => {
+      const host = activate(localBackend, localConversation);
+
+      await expect(
+        host.conversation.send(conversationId, text),
+      ).rejects.toThrow(message);
+      expect(
+        AgentServerConversationService.batchGetAppConversations,
+      ).not.toHaveBeenCalled();
+    });
+
+    it("rejects an unknown conversation", async () => {
+      const host = activate(localBackend, localConversation);
+      vi.mocked(
+        AgentServerConversationService.batchGetAppConversations,
+      ).mockResolvedValue([null]);
+
+      await expect(host.conversation.send("nope", "hi")).rejects.toThrow(
+        'Conversation "nope" was not found.',
+      );
+    });
+  });
+
+  describe("workspace.list", () => {
+    it("lists a local directory's direct children with the Files tab listing", async () => {
+      // Arrange
+      const host = activate(localBackend, localConversation);
+      const executeCommand = mockLocalListing("./a.ts\n./b/c.ts\n./b/d/e.ts\n");
+
+      // Act
+      const entries = await host.workspace.list("conv-1", "src");
+
+      // Assert
+      expect(executeCommand).toHaveBeenCalledWith(
+        localConversation.conversation_url,
+        "local-key",
+        expect.stringContaining("find ."),
+        "/home/me/project/src",
+        30,
+        "conv-1",
+      );
+      expect(entries).toEqual([
+        { path: "src/a.ts", name: "a.ts", isDirectory: false },
+        { path: "src/b", name: "b", isDirectory: true },
+      ]);
+    });
+
+    it("lists the cloud workspace root through the cloud files API", async () => {
+      const host = activate(cloudBackend, cloudConversation);
+      vi.mocked(listCloudConversationFiles).mockResolvedValue([
+        "index.html",
+        "game/main.pck",
+      ]);
+
+      const entries = await host.workspace.list("conv-1");
+
+      expect(listCloudConversationFiles).toHaveBeenCalledWith(
+        "conv-1",
+        "/workspace/project",
+      );
+      expect(entries).toEqual([
+        { path: "game", name: "game", isDirectory: true },
+        { path: "index.html", name: "index.html", isDirectory: false },
+      ]);
+    });
+
+    it("propagates a failed listing", async () => {
+      const host = activate(localBackend, localConversation);
+      vi.spyOn(AgentServerRuntimeService, "executeCommand").mockResolvedValue({
+        exit_code: 2,
+        stdout: "",
+        stderr: "permission denied",
+      });
+
+      await expect(host.workspace.list("conv-1")).rejects.toThrow(
+        "permission denied",
+      );
+    });
+
+    it("shares identical calls and allows 5 requests per second per conversation", async () => {
+      // Arrange
+      vi.useFakeTimers({ toFake: ["Date"] });
+      const host = activate(localBackend, localConversation);
+      const executeCommand = mockLocalListing("./a.ts\n");
+
+      // Act
+      const shared = await Promise.all([
+        host.workspace.list("conv-1"),
+        host.workspace.list("conv-1"),
+      ]);
+      await Promise.all(
+        ["b", "c", "d", "e"].map((path) => host.workspace.list("conv-1", path)),
+      );
+      const overLimit = host.workspace.list("conv-1", "f");
+
+      // Assert
+      expect(shared[0]).toBe(shared[1]);
+      expect(executeCommand).toHaveBeenCalledTimes(5);
+      await expect(overLimit).rejects.toThrow("5 requests per second");
+      vi.advanceTimersByTime(1000);
+      await expect(host.workspace.list("conv-1", "f")).resolves.toHaveLength(1);
+    });
+  });
+
+  describe("workspace reads", () => {
+    it.each(cases)(
+      "returns a file's exact bytes on a $kind backend",
+      async ({ backend, conversation }) => {
+        // Arrange
+        const host = activate(backend, conversation);
+        const bytes = new Uint8Array([0, 255, 71, 68, 80, 67, 0, 128]);
+        const downloadFile = vi
+          .spyOn(AgentServerRuntimeService, "downloadFile")
+          .mockResolvedValue(bytes.buffer);
+
+        // Act
+        const result = await host.workspace.readBytes(
+          "conv-1",
+          "build/game.pck",
+        );
+
+        // Assert
+        expect(downloadFile).toHaveBeenCalledWith(
+          conversation.conversation_url,
+          conversation.session_api_key,
+          `${conversation.workspace?.working_dir}/build/game.pck`,
+        );
+        expect(new Uint8Array(result)).toEqual(bytes);
+      },
+    );
+
+    it("reads local text through the Agent Server download", async () => {
+      const host = activate(localBackend, localConversation);
+      vi.spyOn(AgentServerRuntimeService, "downloadFile").mockResolvedValue(
+        new TextEncoder().encode("héllo").buffer,
+      );
+
+      await expect(
+        host.workspace.readText("conv-1", "./README.md"),
+      ).resolves.toBe("héllo");
+    });
+
+    it("reads cloud text through the cloud file API", async () => {
+      const host = activate(cloudBackend, cloudConversation);
+      vi.mocked(readCloudConversationFile).mockResolvedValue("<h1>Hi</h1>");
+
+      await expect(
+        host.workspace.readText("conv-1", "index.html"),
+      ).resolves.toBe("<h1>Hi</h1>");
+      expect(readCloudConversationFile).toHaveBeenCalledWith(
+        "conv-1",
+        "/workspace/project/index.html",
+      );
+    });
+
+    it("waits for a paused cloud sandbox before reading bytes", async () => {
+      const host = activate(cloudBackend, {
+        ...cloudConversation,
+        conversation_url: null,
+      });
+      const downloadFile = vi.spyOn(AgentServerRuntimeService, "downloadFile");
+
+      await expect(
+        host.workspace.readBytes("conv-1", "game.pck"),
+      ).rejects.toThrow("still starting");
+      expect(downloadFile).not.toHaveBeenCalled();
+    });
+
+    it("propagates a failed download", async () => {
+      const host = activate(localBackend, localConversation);
+      vi.spyOn(AgentServerRuntimeService, "downloadFile").mockRejectedValue(
+        new Error("404 Not Found"),
+      );
+
+      await expect(
+        host.workspace.readText("conv-1", "missing.txt"),
+      ).rejects.toThrow("404 Not Found");
+    });
+  });
+
+  it.each(["../secrets", "a/../../b", "/etc/passwd", "C:\\Windows", ""])(
+    "rejects the path %j before any request",
+    async (path) => {
+      const host = activate(localBackend, localConversation);
+
+      await expect(host.workspace.readText("conv-1", path)).rejects.toThrow(
+        /workspace/,
+      );
+      await expect(host.workspace.readBytes("conv-1", path)).rejects.toThrow(
+        /workspace/,
+      );
+      if (path) {
+        await expect(host.workspace.list("conv-1", path)).rejects.toThrow(
+          /workspace/,
+        );
+      }
+      expect(
+        AgentServerConversationService.batchGetAppConversations,
+      ).not.toHaveBeenCalled();
+    },
+  );
+
+  it("rejects every call once disposed", async () => {
+    // Arrange
+    const host = activate(localBackend, localConversation);
+    const sendMessage = vi.spyOn(AgentServerConversationService, "sendMessage");
+
+    // Act
+    host.dispose();
+
+    // Assert
+    await expect(host.conversation.getPreviewUrls("conv-1")).rejects.toThrow(
+      "App game-studio is no longer active.",
+    );
+    await expect(host.conversation.send("conv-1", "hi")).rejects.toThrow(
+      "no longer active",
+    );
+    await expect(host.workspace.list("conv-1")).rejects.toThrow(
+      "no longer active",
+    );
+    await expect(host.workspace.readBytes("conv-1", "a.txt")).rejects.toThrow(
+      "no longer active",
+    );
+    expect(
+      AgentServerConversationService.batchGetAppConversations,
+    ).not.toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("rejects calls once another backend is active", async () => {
+    const host = activate(localBackend, localConversation);
+    setActiveSelection({ backendId: cloudBackend.id });
+
+    await expect(host.workspace.list("conv-1")).rejects.toThrow();
+    expect(
+      AgentServerConversationService.batchGetAppConversations,
+    ).not.toHaveBeenCalled();
+  });
+});
