@@ -6,7 +6,10 @@ import {
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import SettingsService from "#/api/settings-service/settings-service.api";
-import { getActiveBackend } from "#/api/backend-registry/active-store";
+import {
+  getActiveBackend,
+  isNoBackend,
+} from "#/api/backend-registry/active-store";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { SETTINGS_QUERY_KEYS } from "#/hooks/query/query-keys";
 import { useSettings } from "#/hooks/query/use-settings";
@@ -33,7 +36,8 @@ interface SidebarOnboardingChecklistDismissedState {
 export function useSidebarOnboardingChecklistDismissed(): SidebarOnboardingChecklistDismissedState {
   const { t } = useTranslation("openhands");
   const active = useActiveBackend();
-  const usesAgentServer = active.backend.kind === "local";
+  const usesAgentServer =
+    active.backend.kind === "local" && !isNoBackend(active.backend);
   const settings = useSettings();
   const queryClient = useQueryClient();
   const browserDismissed = useSyncExternalStore(
@@ -63,7 +67,8 @@ export function useSidebarOnboardingChecklistDismissed(): SidebarOnboardingCheck
       if (
         current.backend.id !== active.backend.id ||
         current.orgId !== active.orgId ||
-        current.backend.kind !== "local"
+        current.backend.kind !== "local" ||
+        isNoBackend(current.backend)
       ) {
         return false;
       }

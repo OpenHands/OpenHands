@@ -10,6 +10,7 @@ import {
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
 import { GettingStartedChecklistSwitch } from "#/components/features/settings/app-settings/getting-started-checklist-switch";
 import { SIDEBAR_ONBOARDING_CHECKLIST_DISMISSED_STORAGE_KEY } from "#/components/features/sidebar/sidebar-onboarding-checklist.constants";
+import { readSidebarOnboardingChecklistDismissed } from "#/components/features/sidebar/sidebar-onboarding-checklist-storage";
 import SettingsService from "#/api/settings-service/settings-service.api";
 import { DEFAULT_SETTINGS } from "#/services/settings";
 import { displayErrorToast } from "#/utils/custom-toast-handlers";
@@ -60,7 +61,7 @@ async function findEnabledSwitch() {
   return toggle;
 }
 
-describe("GettingStartedChecklistSwitch on an agent server backend", () => {
+describe("GettingStartedChecklistSwitch persistence", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     serverState = { dismissed: false };
@@ -167,6 +168,17 @@ describe("GettingStartedChecklistSwitch on an agent server backend", () => {
     const toggle = await findEnabledSwitch();
 
     expect(toggle).toBeChecked();
+    expect(SettingsService.saveSettings).not.toHaveBeenCalled();
+  });
+
+  it("keeps the preference in localStorage when no backend is registered", async () => {
+    setRegisteredBackends([]);
+    const user = userEvent.setup();
+    renderSwitch();
+
+    await user.click(await findEnabledSwitch());
+
+    expect(readSidebarOnboardingChecklistDismissed()).toBe(true);
     expect(SettingsService.saveSettings).not.toHaveBeenCalled();
   });
 });
