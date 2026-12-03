@@ -47,19 +47,22 @@ function parseHttpUrl(value: string): URL | null {
 }
 
 export type CanvasExtensionsUnsupportedReason =
-  "no-backend" | "cloud-backend" | "missing-api";
+  "no-backend" | "cloud-backend" | "missing-api" | "org-not-enabled";
+
+const UNSUPPORTED_MESSAGES: Record<CanvasExtensionsUnsupportedReason, string> =
+  {
+    "no-backend": "Add an Agent Server backend to use Apps.",
+    "cloud-backend": "Apps are not available on Cloud backends yet.",
+    "missing-api":
+      "This Agent Server does not support Apps yet. Upgrade the backend and try again.",
+    "org-not-enabled": "Apps are not turned on for this organization.",
+  };
 
 export class CanvasExtensionsUnsupportedError extends Error {
   readonly reason: CanvasExtensionsUnsupportedReason;
 
   constructor(reason: CanvasExtensionsUnsupportedReason) {
-    const message =
-      reason === "no-backend"
-        ? "Add an Agent Server backend to use Apps."
-        : reason === "cloud-backend"
-          ? "Apps are not available on Cloud backends yet."
-          : "This Agent Server does not support Apps yet. Upgrade the backend and try again.";
-    super(message);
+    super(UNSUPPORTED_MESSAGES[reason]);
     this.name = "CanvasExtensionsUnsupportedError";
     this.reason = reason;
   }
@@ -271,10 +274,19 @@ class CanvasExtensionsService {
   static async listInstalled(): Promise<InstalledCanvasExtensionInfo[]> {
     const cloud = getCloudAppsRequest(getActiveBackend().backend);
     if (cloud) {
-      const response = await cloud<{
-        canvas_extensions: InstalledCanvasExtensionInfo[];
-      }>("GET", "/installed");
-      return response.canvas_extensions ?? [];
+      try {
+        const response = await cloud<{
+          canvas_extensions: InstalledCanvasExtensionInfo[];
+        }>("GET", "/installed");
+        return response.canvas_extensions ?? [];
+      } catch (error) {
+        // An instance can turn Apps on for some organizations only, and
+        // refuses the list for the others.
+        if (isSdkHttpStatusError(error, 403)) {
+          throw new CanvasExtensionsUnsupportedError("org-not-enabled");
+        }
+        throw error;
+      }
     }
     const client = getClient();
     const response = await mapUnsupported(() =>
@@ -342,7 +354,11 @@ class CanvasExtensionsService {
   static async fetchBundle(name: string, backend?: Backend): Promise<string> {
     const cloud = getCloudAppsRequest(backend ?? getActiveBackend().backend);
     if (cloud) {
-      return cloud("GET", `/installed/${encodeURIComponent(name)}/bundle`);
+      // A bundle can carry a whole game engine: allow a slow connection more
+      // than the default 30 s to download it.
+      return cloud("GET", `/installed/${encodeURIComponent(name)}/bundle`, {
+        timeoutSeconds: 120,
+      });
     }
     const client = backend ? getClientForBackend(backend) : getClient();
     return mapUnsupported(() =>
