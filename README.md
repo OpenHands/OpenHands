@@ -203,6 +203,34 @@ Local (`npx` / `npm run dev`) listeners bind **loopback only** (`127.0.0.1`) so 
 
 Docker listens on all container interfaces so port publishing works, but does not inject its session key into HTML by default. The quickstart above explicitly enables injection while publishing the host port on `127.0.0.1` only. If you publish Docker on a LAN or public interface, omit `AGENT_CANVAS_ALLOW_LAN_SESSION_KEY` and enter the API key in the UI. Set `LOCAL_BACKEND_API_KEY` to a strong value, or retrieve the generated value with `docker exec <container> sh -c 'cat "$STATE_DIR/api-key.txt"'`. For internet-facing installs, follow [self-hosting](./docs/SELF_HOSTING.md).
 
+### Connecting to OpenHands Cloud (optional)
+
+Subscribed to [OpenHands Cloud](https://app.all-hands.dev)? You can use the Cloud-hosted Agent Server with your local Agent Canvas, so conversations run in your Cloud account while you keep the local UI.
+
+Open **Settings → API Keys** in the Cloud app to create both keys:
+
+| Key                                     | Where it goes            | What it is                                                                      |
+| --------------------------------------- | ------------------------ | ------------------------------------------------------------------------------- |
+| **OpenHands API Key** (session key)     | The backend's API key    | Authorizes your Canvas to manage conversations on your Cloud account.           |
+| **OpenHands LLM Key** (inference proxy) | An LLM profile's API key | Lets a model call go through Cloud's inference proxy instead of a provider key. |
+
+Use the first key to connect the Cloud backend, and the second one when you configure an LLM profile that should bill through Cloud. The two are not interchangeable: a session key cannot call a model, and an LLM key cannot list conversations.
+
+**From the UI.** Open the backend switcher in the sidebar, choose **Manage Backends**, add a backend with:
+
+- **Host**: your Cloud app URL (`https://app.all-hands.dev`, or your self-hosted Cloud domain)
+- **Type**: Cloud
+- **API key**: the OpenHands API Key from Settings → API Keys
+
+**From the environment.** A checked-out Canvas also reads the same values at startup:
+
+```bash
+VITE_BACKEND_BASE_URL=https://app.all-hands.dev
+VITE_SESSION_API_KEY=oh_session_...
+```
+
+Both are build-time Vite variables, so restart `npm run dev` after changing them. They only seed a backend on first run; once you have saved backends, switch between them from the backend switcher.
+
 # Architecture
 
 Agent Canvas is powered by the [OpenHands Agent Server](https://github.com/OpenHands/software-agent-sdk/tree/main/openhands-agent-server/openhands/agent_server), a REST API for running multiple agents on a single machine. Each Agent Server runs on a single host/port; the Agent Canvas can connect to multiple Agent Servers and easily flip between them.
