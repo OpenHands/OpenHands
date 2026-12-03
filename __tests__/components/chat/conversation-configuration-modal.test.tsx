@@ -788,7 +788,7 @@ describe("conversation additions", () => {
         },
       ),
       http.post(
-        "https://cloud.example/api/v1/settings/profiles/:name",
+        "https://cloud.example/api/v1/agent-profile/llm-profiles/:name",
         async ({ params }) => {
           actions.push(`save-global:${String(params.name)}`);
           return HttpResponse.json({ status: "unexpected" });

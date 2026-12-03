@@ -13,13 +13,14 @@ import { callCloudProxy } from "./proxy";
  * Cloud LLM-profile service.
  *
  * The combined options endpoint lists personal and inherited organization
- * profiles. CRUD targets only the personal `/api/v1/settings/profiles` routes;
- * organization profiles remain selectable but are not editable here. Older
- * cloud backends fall back to the personal list endpoint. Neither route exposes
- * secrets.
+ * profiles. CRUD targets only the member's personal profiles in the current
+ * org (`/api/v1/agent-profile/llm-profiles`); organization profiles remain
+ * selectable but are not editable here. Activation, and listing on older cloud
+ * backends, use the settings routes. No route exposes secrets.
  */
 
 const SETTINGS_PROFILES_PATH = "/api/v1/settings/profiles";
+const PERSONAL_PROFILES_PATH = "/api/v1/agent-profile/llm-profiles";
 
 function activeCloudBackend(): Backend {
   const { backend } = getActiveBackend();
@@ -30,7 +31,14 @@ function activeCloudBackend(): Backend {
 }
 
 function personalProfilesTarget(): { backend: Backend; base: string } {
-  return { backend: activeCloudBackend(), base: SETTINGS_PROFILES_PATH };
+  return { backend: activeCloudBackend(), base: PERSONAL_PROFILES_PATH };
+}
+
+interface CloudProfileDetail {
+  name: string;
+  config?: Record<string, unknown>;
+  llm?: Record<string, unknown>;
+  api_key_set?: boolean;
 }
 
 interface CloudAgentProfileOptions {
@@ -84,20 +92,24 @@ export async function fetchCloudProfiles(): Promise<ProfileListResponse> {
 export async function fetchCloudProfile(
   name: string,
 ): Promise<ProfileDetailResponse> {
-  const { backend, base } = personalProfilesTarget();
-  // Org returns `{ name, llm }`; settings returns `{ name, config, api_key_set }`.
-  // Normalize to the SDK detail shape. Neither route exposes the key, and the
-  // GUI never reads the detail's `api_key_set` (only list-item `api_key_set`).
-  const result = await callCloudProxy<{
-    name: string;
-    config?: Record<string, unknown>;
-    llm?: Record<string, unknown>;
-    api_key_set?: boolean;
-  }>({
-    backend,
-    method: "GET",
-    path: `${base}/${encodeURIComponent(name)}`,
-  });
+  const backend = activeCloudBackend();
+  const path = `/${encodeURIComponent(name)}`;
+  // Personal profiles first; an organization profile's detail comes from the
+  // settings view. Neither exposes the key.
+  let result: CloudProfileDetail;
+  try {
+    result = await callCloudProxy<CloudProfileDetail>({
+      backend,
+      method: "GET",
+      path: `${PERSONAL_PROFILES_PATH}${path}`,
+    });
+  } catch {
+    result = await callCloudProxy<CloudProfileDetail>({
+      backend,
+      method: "GET",
+      path: `${SETTINGS_PROFILES_PATH}${path}`,
+    });
+  }
   return {
     name: result.name,
     config: result.config ?? result.llm ?? {},
@@ -145,25 +157,22 @@ export async function renameCloudProfile(
 export async function activateCloudProfile(
   name: string,
 ): Promise<ActivateProfileResponse> {
-  const { backend, base } = personalProfilesTarget();
-  // Org returns `{ name, message, llm }`; settings returns `{ name, message,
-  // model }`. The SDK type carries `llm_applied`; derive it from whichever the
-  // route provided (consumers only read name/message — the hook just
-  // invalidates caches).
+  // The SDK type carries `llm_applied`; derive it from the settings route's
+  // `model` (consumers only read name/message — the hook just invalidates
+  // caches).
   const result = await callCloudProxy<{
     name: string;
     message: string;
     model?: string | null;
-    llm?: Record<string, unknown> | null;
   }>({
-    backend,
+    backend: activeCloudBackend(),
     method: "POST",
-    path: `${base}/${encodeURIComponent(name)}/activate`,
+    path: `${SETTINGS_PROFILES_PATH}/${encodeURIComponent(name)}/activate`,
     body: {},
   });
   return {
     name: result.name,
     message: result.message,
-    llm_applied: result.model != null || result.llm != null,
+    llm_applied: result.model != null,
   };
 }

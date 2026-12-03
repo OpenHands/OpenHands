@@ -25,6 +25,8 @@ const cloudBackend: Backend = {
 const ORG_ID = "org-1";
 const OPTIONS_BASE = "https://app.all-hands.dev/api/v1/agent-profile/options";
 const SETTINGS_BASE = "https://app.all-hands.dev/api/v1/settings/profiles";
+const PERSONAL_BASE =
+  "https://app.all-hands.dev/api/v1/agent-profile/llm-profiles";
 const originalFetch = global.fetch;
 const fetchMock = vi.fn();
 
@@ -45,7 +47,7 @@ afterEach(() => {
 });
 
 // With an org bound, the list view uses the combined Enterprise options
-// endpoint, while CRUD writes personal LLM profiles through settings routes.
+// endpoint, while CRUD writes the member's personal LLM profiles in that org.
 describe("ProfilesService against a cloud org", () => {
   beforeEach(() => {
     setActiveSelection({ backendId: cloudBackend.id, orgId: ORG_ID });
@@ -117,7 +119,7 @@ describe("ProfilesService against a cloud org", () => {
     ]);
   });
 
-  it("fetches a personal profile through settings routes", async () => {
+  it("fetches a personal profile from the member's personal profiles", async () => {
     fetchMock.mockResolvedValueOnce(
       mockJsonResponse({
         name: "my profile",
@@ -128,7 +130,7 @@ describe("ProfilesService against a cloud org", () => {
     const res = await ProfilesService.getProfile("my profile");
 
     const [url, init] = getFetchCall(fetchMock);
-    expect(url).toBe(`${SETTINGS_BASE}/my%20profile`);
+    expect(url).toBe(`${PERSONAL_BASE}/my%20profile`);
     expect(init).toMatchObject({
       method: "GET",
     });
@@ -136,6 +138,30 @@ describe("ProfilesService against a cloud org", () => {
       name: "my profile",
       config: { model: "gpt-4o", api_key: null },
       api_key_set: false,
+    });
+  });
+
+  it("reads an organization profile's detail from the settings view", async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        mockJsonResponse({ detail: "Personal LLM profile not found" }, 404),
+      )
+      .mockResolvedValueOnce(
+        mockJsonResponse({
+          name: "shared",
+          config: { model: "gpt-5", api_key: null },
+          api_key_set: true,
+        }),
+      );
+
+    const res = await ProfilesService.getProfile("shared");
+
+    expect(getFetchCall(fetchMock, 0)[0]).toBe(`${PERSONAL_BASE}/shared`);
+    expect(getFetchCall(fetchMock, 1)[0]).toBe(`${SETTINGS_BASE}/shared`);
+    expect(res).toEqual({
+      name: "shared",
+      config: { model: "gpt-5", api_key: null },
+      api_key_set: true,
     });
   });
 
@@ -150,7 +176,7 @@ describe("ProfilesService against a cloud org", () => {
     });
 
     const [url, init] = getFetchCall(fetchMock);
-    expect(url).toBe(`${SETTINGS_BASE}/gpt`);
+    expect(url).toBe(`${PERSONAL_BASE}/gpt`);
     expect(init).toMatchObject({
       method: "POST",
     });
@@ -168,7 +194,7 @@ describe("ProfilesService against a cloud org", () => {
     await ProfilesService.deleteProfile("gpt");
 
     const [url, init] = getFetchCall(fetchMock);
-    expect(url).toBe(`${SETTINGS_BASE}/gpt`);
+    expect(url).toBe(`${PERSONAL_BASE}/gpt`);
     expect(init).toMatchObject({ method: "DELETE" });
   });
 
@@ -180,14 +206,14 @@ describe("ProfilesService against a cloud org", () => {
     await ProfilesService.renameProfile("old", "new");
 
     const [url, init] = getFetchCall(fetchMock);
-    expect(url).toBe(`${SETTINGS_BASE}/old/rename`);
+    expect(url).toBe(`${PERSONAL_BASE}/old/rename`);
     expect(init).toMatchObject({
       method: "POST",
     });
     expect(getJsonBody(init)).toEqual({ new_name: "new" });
   });
 
-  it("activates a personal profile and maps `model` onto `llm_applied`", async () => {
+  it("activates through the settings route and maps `model` onto `llm_applied`", async () => {
     fetchMock.mockResolvedValueOnce(
       mockJsonResponse({
         name: "gpt",
@@ -236,7 +262,7 @@ describe("ProfilesService on a cloud backend with no org (fallback)", () => {
     expect(settingsInit).toMatchObject({ method: "GET" });
   });
 
-  it("saves via the per-user settings route", async () => {
+  it("saves to the personal profiles of the server-resolved org", async () => {
     fetchMock.mockResolvedValueOnce(
       mockJsonResponse({ name: "gpt", message: "saved" }),
     );
@@ -247,7 +273,7 @@ describe("ProfilesService on a cloud backend with no org (fallback)", () => {
     });
 
     const [url, init] = getFetchCall(fetchMock);
-    expect(url).toBe(`${SETTINGS_BASE}/gpt`);
+    expect(url).toBe(`${PERSONAL_BASE}/gpt`);
     expect(init).toMatchObject({ method: "POST" });
   });
 
