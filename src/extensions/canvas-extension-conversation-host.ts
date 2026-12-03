@@ -70,8 +70,11 @@ export type CanvasExtensionDeleteConversation = (
   conversationId: string,
 ) => Promise<void>;
 
-/** The most ids `conversation.exists` takes in one call. */
-const MAX_EXISTS_IDS = 100;
+/**
+ * The most ids `conversation.exists` takes in one call: the Agent Server's and the
+ * Cloud app server's batch lookups both refuse 100 or more.
+ */
+const MAX_EXISTS_IDS = 99;
 
 /**
  * Normalizes a workspace-relative path to `a/b/c` ("" for the root). Rejects

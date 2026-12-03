@@ -156,7 +156,7 @@ export interface CanvasExtensionConversationHost {
    * Which of these conversations still exist: resolves with the ids, in the given order, that
    * have not been deleted, in one request. A conversation whose Cloud sandbox is gone still
    * exists (its status is "deleted", its history is kept); one the user deleted does not.
-   * At most 100 ids per call.
+   * At most 99 ids per call, the backends' batch limit.
    */
   exists?: (conversationIds: string[]) => Promise<string[]>;
   /**

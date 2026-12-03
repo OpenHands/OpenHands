@@ -246,11 +246,11 @@ describe("createCanvasExtensionConversationHost", () => {
     });
 
     it.each([
-      ["a non-list", "conv-1", "at most 100"],
+      ["a non-list", "conv-1", "at most 99"],
       [
-        "more than 100 ids",
-        Array.from({ length: 101 }, (_, i) => `c${i}`),
-        "at most 100",
+        "100 ids, past the backends' batch limit",
+        Array.from({ length: 100 }, (_, i) => `c${i}`),
+        "at most 99",
       ],
       ["an empty id", ["conv-1", " "], "conversation id is required"],
     ])("rejects %s before any request", async (_label, ids, message) => {
