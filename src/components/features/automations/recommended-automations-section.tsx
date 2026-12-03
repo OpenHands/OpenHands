@@ -33,6 +33,7 @@ import {
   getTemplateIntegrationIds,
   getTemplateLogoIds,
   getTemplateTriggerKinds,
+  getRequiredIntegrationIds,
   splitBySuggestion,
   type TemplateTriggerKind,
 } from "#/utils/automation-catalog";
@@ -315,11 +316,14 @@ function AutomationCardGrid({
     <div className={cn("mt-3", extensionModuleCardGridClassName)}>
       {automations.map((automation) => {
         const integrations = getIntegrationEntries(automation);
-        // "N MCPs to connect" only counts entries the install flow can
-        // actually connect (as MCP or natively); an external-setup
-        // integration is surfaced on its own pill instead.
+        // "N integrations to connect" counts what stands between the user and
+        // a launch: only required integrations the install flow can actually
+        // connect (as MCP or natively). An optional integration can be
+        // connected later, and an external-setup one gets its own pill.
+        const requiredIds = new Set(getRequiredIntegrationIds(automation));
         const missingCount = integrations.filter(
           ({ id, entry, mcpInstallable }) => {
+            if (!requiredIds.has(id)) return false;
             if (!entry || findInstalledEntryMatch(entry, installedServers)) {
               return false;
             }
