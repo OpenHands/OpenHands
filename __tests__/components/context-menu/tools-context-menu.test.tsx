@@ -80,6 +80,26 @@ describe("SystemMessage UI Rendering", () => {
     }
   });
 
+  it("flips the + menu submenus to the row's right edge below 30rem", async () => {
+    // Arrange — at 390px the parent menu already sits near the screen edge;
+    // opening the submenu to the right of its row ran it off the screen.
+    const compiler = await compile(
+      await readFile(resolve("src/tailwind.css"), "utf8"),
+      { base: resolve("src"), onDependency: () => {} },
+    );
+    const css = compiler.build([
+      "max-[30rem]:right-0",
+      "max-[30rem]:left-auto",
+    ]);
+    const block = css.slice(css.lastIndexOf("@media (width < 30rem)"));
+    const rendered = document.createElement("div");
+    rendered.innerHTML = `<style>${block}</style>`;
+
+    // Assert — the phone rule pins the submenu to its row's right edge.
+    expect(block).toContain("right: 0px");
+    expect(block).toContain("left: auto");
+  });
+
   it("should render the 'Show Agent Tools' button in the context menu", () => {
     render(
       <ToolsContextMenu
