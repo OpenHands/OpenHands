@@ -153,6 +153,19 @@ export interface CanvasExtensionConversationHost {
    */
   start?: (options: { message: string }) => Promise<{ conversationId: string }>;
   /**
+   * Which of these conversations still exist: resolves with the ids, in the given order, that
+   * have not been deleted, in one request. A conversation whose Cloud sandbox is gone still
+   * exists (its status is "deleted", its history is kept); one the user deleted does not.
+   * At most 100 ids per call.
+   */
+  exists?: (conversationIds: string[]) => Promise<string[]>;
+  /**
+   * Deletes the conversation as Delete in the conversation list does: its history, its
+   * sandbox, and its entry in the list. Resolves once it is deleted, and also when it no longer
+   * exists. Call it only when the user asked for it.
+   */
+  delete?: (conversationId: string) => Promise<void>;
+  /**
    * Follows a conversation: calls `listener` with the items already in it (oldest first, then one
    * current `status`), then with each new item as it arrives, until the returned function is
    * called or the App is deactivated. Items have stable ids; the same id is never delivered twice.

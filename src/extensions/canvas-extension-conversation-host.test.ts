@@ -219,6 +219,147 @@ describe("createCanvasExtensionConversationHost", () => {
     });
   });
 
+  describe("conversation.exists", () => {
+    it.each(cases)(
+      "returns the ids that still exist, in order, with one lookup ($kind)",
+      async ({ backend, conversation }) => {
+        const host = activate(backend, conversation);
+        const lookup = vi
+          .mocked(AgentServerConversationService.batchGetAppConversations)
+          .mockResolvedValue([conversation, null, conversation]);
+
+        await expect(
+          host.conversation.exists!(["conv-1", "gone", "conv-3"]),
+        ).resolves.toEqual(["conv-1", "conv-3"]);
+        expect(lookup).toHaveBeenCalledOnce();
+        expect(lookup).toHaveBeenCalledWith(["conv-1", "gone", "conv-3"]);
+      },
+    );
+
+    it("answers an empty list without a request", async () => {
+      const host = activate(localBackend, localConversation);
+
+      await expect(host.conversation.exists!([])).resolves.toEqual([]);
+      expect(
+        AgentServerConversationService.batchGetAppConversations,
+      ).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["a non-list", "conv-1", "at most 100"],
+      [
+        "more than 100 ids",
+        Array.from({ length: 101 }, (_, i) => `c${i}`),
+        "at most 100",
+      ],
+      ["an empty id", ["conv-1", " "], "conversation id is required"],
+    ])("rejects %s before any request", async (_label, ids, message) => {
+      const host = activate(localBackend, localConversation);
+
+      await expect(
+        host.conversation.exists!(ids as unknown as string[]),
+      ).rejects.toThrow(message);
+      expect(
+        AgentServerConversationService.batchGetAppConversations,
+      ).not.toHaveBeenCalled();
+    });
+
+    it("rejects once the App is deactivated", async () => {
+      const host = activate(localBackend, localConversation);
+      host.dispose();
+
+      await expect(host.conversation.exists!(["conv-1"])).rejects.toThrow(
+        "App game-studio is no longer active.",
+      );
+    });
+  });
+
+  describe("conversation.delete", () => {
+    function activateWithDelete(
+      backend: Backend,
+      conversation: AppConversation,
+    ) {
+      activate(backend, conversation).dispose();
+      const deleteConversation = vi.fn().mockResolvedValue(undefined);
+      const host = createCanvasExtensionConversationHost({
+        extensionName: "game-studio",
+        environment: getActiveBackend(),
+        deleteConversation,
+      });
+      return { host, deleteConversation };
+    }
+
+    it("is absent when Canvas passes no delete", () => {
+      const host = activate(localBackend, localConversation);
+      expect(host.conversation.delete).toBeUndefined();
+    });
+
+    it.each(cases)(
+      "deletes through Canvas's own delete ($kind)",
+      async ({ backend, conversation }) => {
+        const { host, deleteConversation } = activateWithDelete(
+          backend,
+          conversation,
+        );
+
+        await expect(
+          host.conversation.delete!("conv-1"),
+        ).resolves.toBeUndefined();
+        expect(deleteConversation).toHaveBeenCalledExactlyOnceWith("conv-1");
+      },
+    );
+
+    it("resolves without deleting a conversation that no longer exists", async () => {
+      const { host, deleteConversation } = activateWithDelete(
+        localBackend,
+        localConversation,
+      );
+      vi.mocked(
+        AgentServerConversationService.batchGetAppConversations,
+      ).mockResolvedValue([null]);
+
+      await expect(host.conversation.delete!("gone")).resolves.toBeUndefined();
+      expect(deleteConversation).not.toHaveBeenCalled();
+    });
+
+    it("rejects an empty id, and any call once the App is deactivated", async () => {
+      const { host, deleteConversation } = activateWithDelete(
+        localBackend,
+        localConversation,
+      );
+      await expect(host.conversation.delete!(" ")).rejects.toThrow(
+        "conversation id is required",
+      );
+      host.dispose();
+      await expect(host.conversation.delete!("conv-1")).rejects.toThrow(
+        "App game-studio is no longer active.",
+      );
+      expect(deleteConversation).not.toHaveBeenCalled();
+    });
+
+    it("does not delete when the App is deactivated during the lookup", async () => {
+      const { host, deleteConversation } = activateWithDelete(
+        localBackend,
+        localConversation,
+      );
+      let answer: (value: (AppConversation | null)[]) => void = () => {};
+      vi.mocked(
+        AgentServerConversationService.batchGetAppConversations,
+      ).mockReturnValue(
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+      );
+
+      const deleting = host.conversation.delete!("conv-1");
+      host.dispose();
+      answer([localConversation]);
+
+      await expect(deleting).rejects.toThrow("no longer active");
+      expect(deleteConversation).not.toHaveBeenCalled();
+    });
+  });
+
   describe("conversation.wake", () => {
     const paused = {
       ...cloudConversation,

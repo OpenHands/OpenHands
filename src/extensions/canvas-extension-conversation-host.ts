@@ -65,6 +65,14 @@ export type CanvasExtensionCreateConversation = (
   variables: CreateConversationVariables,
 ) => Promise<{ conversation_id: string; task_id?: string }>;
 
+/** Deletes a conversation as the conversation list does (`useDeleteConversation`). */
+export type CanvasExtensionDeleteConversation = (
+  conversationId: string,
+) => Promise<void>;
+
+/** The most ids `conversation.exists` takes in one call. */
+const MAX_EXISTS_IDS = 100;
+
 /**
  * Normalizes a workspace-relative path to `a/b/c` ("" for the root). Rejects
  * absolute paths and `..` segments before any request is made.
@@ -184,11 +192,14 @@ export function createCanvasExtensionConversationHost({
   extensionName,
   environment,
   createConversation,
+  deleteConversation,
 }: {
   extensionName: string;
   environment: ResolvedActiveBackend;
   /** Absent: the App gets no `conversation.start`. */
   createConversation?: CanvasExtensionCreateConversation;
+  /** Absent: the App gets no `conversation.delete`. */
+  deleteConversation?: CanvasExtensionDeleteConversation;
 }): {
   conversation: CanvasExtensionConversationHost;
   workspace: CanvasExtensionWorkspaceHost;
@@ -457,6 +468,37 @@ export function createCanvasExtensionConversationHost({
               start(createConversation, options),
           }
         : {}),
+      ...(deleteConversation
+        ? {
+            delete: async (conversationId: string) => {
+              const id = requireConversationId(conversationId);
+              assertUsable();
+              const [found] =
+                await AgentServerConversationService.batchGetAppConversations([
+                  id,
+                ]);
+              assertUsable();
+              if (found) await deleteConversation(id);
+            },
+          }
+        : {}),
+      exists: async (conversationIds) => {
+        if (
+          !Array.isArray(conversationIds) ||
+          conversationIds.length > MAX_EXISTS_IDS
+        ) {
+          throw new Error(
+            `conversation.exists takes a list of at most ${MAX_EXISTS_IDS} conversation ids.`,
+          );
+        }
+        const ids = conversationIds.map(requireConversationId);
+        assertUsable();
+        if (ids.length === 0) return [];
+        const found =
+          await AgentServerConversationService.batchGetAppConversations(ids);
+        assertUsable();
+        return ids.filter((_, index) => Boolean(found[index]));
+      },
       watch,
       wake,
       getPreviewUrls: async (conversationId) => {

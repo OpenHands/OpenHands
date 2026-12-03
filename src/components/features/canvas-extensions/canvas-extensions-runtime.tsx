@@ -7,6 +7,7 @@ import { mountCanvasExtensionAppView } from "#/extensions/canvas-extension-app-v
 import { createCanvasExtensionConversationHost } from "#/extensions/canvas-extension-conversation-host";
 import { loadCanvasExtensionModule } from "#/extensions/canvas-extension-module-loader";
 import { useCreateConversation } from "#/hooks/mutation/use-create-conversation";
+import { useDeleteConversation } from "#/hooks/mutation/use-delete-conversation";
 import { useCanvasExtensions } from "#/hooks/query/use-canvas-extensions";
 import { I18nKey } from "#/i18n/declaration";
 import type { AppConversationTab } from "#/stores/conversation-store";
@@ -206,6 +207,11 @@ export function CanvasExtensionsRuntimeProvider({
   });
   const createConversationRef = React.useRef(createConversation);
   createConversationRef.current = createConversation;
+  // `host.conversation.delete` deletes through the conversation list's own
+  // mutation, so the list, session activity and local storage stay in step.
+  const { mutateAsync: deleteConversation } = useDeleteConversation();
+  const deleteConversationRef = React.useRef(deleteConversation);
+  deleteConversationRef.current = deleteConversation;
 
   React.useEffect(() => {
     let cancelled = false;
@@ -255,6 +261,9 @@ export function CanvasExtensionsRuntimeProvider({
           environment: { backend, orgId },
           createConversation: (variables) =>
             createConversationRef.current(variables),
+          deleteConversation: async (conversationId) => {
+            await deleteConversationRef.current({ conversationId });
+          },
         });
         disposers.push(conversationHost.dispose);
 
