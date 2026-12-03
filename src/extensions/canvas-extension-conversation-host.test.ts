@@ -9,6 +9,7 @@ import {
   batchGetCloudConversations,
   listCloudConversationFiles,
   readCloudConversationFile,
+  resumeCloudSandbox,
 } from "#/api/cloud/conversation-service.api";
 import { batchGetCloudSandboxes } from "#/api/cloud/sandbox-service.api";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
@@ -23,6 +24,7 @@ vi.mock("#/api/cloud/conversation-service.api", async (importOriginal) => ({
   batchGetCloudConversations: vi.fn(),
   listCloudConversationFiles: vi.fn(),
   readCloudConversationFile: vi.fn(),
+  resumeCloudSandbox: vi.fn(),
 }));
 vi.mock("#/api/cloud/sandbox-service.api", () => ({
   batchGetCloudSandboxes: vi.fn(),
@@ -92,6 +94,7 @@ describe("createCanvasExtensionConversationHost", () => {
     vi.mocked(listCloudConversationFiles).mockReset();
     vi.mocked(readCloudConversationFile).mockReset();
     vi.mocked(batchGetCloudSandboxes).mockReset();
+    vi.mocked(resumeCloudSandbox).mockReset();
   });
 
   afterEach(() => {
@@ -213,6 +216,197 @@ describe("createCanvasExtensionConversationHost", () => {
       await expect(host.conversation.send("nope", "hi")).rejects.toThrow(
         'Conversation "nope" was not found.',
       );
+    });
+  });
+
+  describe("conversation.wake", () => {
+    const paused = {
+      ...cloudConversation,
+      sandbox_status: "PAUSED",
+      conversation_url: null,
+      session_api_key: null,
+    } as unknown as AppConversation;
+    const starting = {
+      ...paused,
+      sandbox_status: "STARTING",
+    } as AppConversation;
+
+    /** Answers each lookup with the next conversation, the last one repeating. */
+    function lookups(...answers: (AppConversation | null | Error)[]) {
+      const lookup = vi.mocked(
+        AgentServerConversationService.batchGetAppConversations,
+      );
+      lookup.mockReset();
+      answers.forEach((answer, index) => {
+        const mock =
+          index === answers.length - 1
+            ? lookup.mockImplementation
+            : lookup.mockImplementationOnce;
+        mock.call(lookup, async () => {
+          if (answer instanceof Error) throw answer;
+          return [answer];
+        });
+      });
+      return lookup;
+    }
+
+    it.each(cases)(
+      "resolves at once for a running $kind conversation",
+      async ({ backend, conversation }) => {
+        const host = activate(backend, conversation);
+
+        await expect(
+          host.conversation.wake!("conv-1"),
+        ).resolves.toBeUndefined();
+        expect(resumeCloudSandbox).not.toHaveBeenCalled();
+      },
+    );
+
+    it("resumes a paused cloud sandbox once and resolves when it runs", async () => {
+      vi.useFakeTimers();
+      const host = activate(cloudBackend, paused);
+      const lookup = lookups(paused, paused, starting, cloudConversation);
+      let settled = false;
+
+      const woken = host.conversation.wake!("conv-1").then(() => {
+        settled = true;
+      });
+      await vi.advanceTimersByTimeAsync(4_000);
+
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(2_000);
+      await woken;
+      expect(resumeCloudSandbox).toHaveBeenCalledTimes(1);
+      expect(resumeCloudSandbox).toHaveBeenCalledWith("sandbox-1");
+      expect(lookup).toHaveBeenCalledTimes(4);
+    });
+
+    it("shares one wake between calls for the same conversation", async () => {
+      vi.useFakeTimers();
+      const host = activate(cloudBackend, paused);
+      // Without sharing, both calls would see the first two lookups paused.
+      lookups(paused, paused, cloudConversation);
+
+      const both = Promise.all([
+        host.conversation.wake!("conv-1"),
+        host.conversation.wake!("conv-1"),
+      ]);
+      await vi.advanceTimersByTimeAsync(4_000);
+
+      await expect(both).resolves.toEqual([undefined, undefined]);
+      expect(resumeCloudSandbox).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ["gone for good", "MISSING", "its sandbox is gone"],
+      ["failed", "ERROR", "its sandbox failed"],
+    ])(
+      "rejects a sandbox that is %s without resuming it",
+      async (_label, sandboxStatus, message) => {
+        const host = activate(cloudBackend, {
+          ...paused,
+          sandbox_status: sandboxStatus,
+        } as unknown as AppConversation);
+
+        await expect(host.conversation.wake!("conv-1")).rejects.toThrow(
+          message,
+        );
+        expect(resumeCloudSandbox).not.toHaveBeenCalled();
+      },
+    );
+
+    it("rejects an unknown conversation without retrying", async () => {
+      const host = activate(cloudBackend, paused);
+      const lookup = lookups(null);
+
+      await expect(host.conversation.wake!("nope")).rejects.toThrow(
+        'Conversation "nope" was not found.',
+      );
+      expect(lookup).toHaveBeenCalledTimes(1);
+    });
+
+    it("rejects a paused conversation it has no way to resume", async () => {
+      const host = activate(localBackend, {
+        ...localConversation,
+        sandbox_status: "PAUSED",
+      } as unknown as AppConversation);
+
+      await expect(host.conversation.wake!("conv-1")).rejects.toThrow(
+        "cannot be woken on this backend",
+      );
+      expect(resumeCloudSandbox).not.toHaveBeenCalled();
+    });
+
+    it("tries a failed resume again on the next check", async () => {
+      vi.useFakeTimers();
+      const host = activate(cloudBackend, paused);
+      lookups(paused, paused, cloudConversation);
+      vi.mocked(resumeCloudSandbox)
+        .mockRejectedValueOnce(new Error("502"))
+        .mockResolvedValue(undefined);
+
+      const woken = host.conversation.wake!("conv-1");
+      await vi.advanceTimersByTimeAsync(4_000);
+
+      await expect(woken).resolves.toBeUndefined();
+      expect(resumeCloudSandbox).toHaveBeenCalledTimes(2);
+    });
+
+    it("gives up after three failed checks in a row", async () => {
+      vi.useFakeTimers();
+      const host = activate(cloudBackend, paused);
+      const lookup = lookups(
+        new Error("blip"),
+        new Error("blip"),
+        new Error("down"),
+      );
+
+      const woken = host.conversation.wake!("conv-1");
+      const failed = expect(woken).rejects.toThrow("down");
+      await vi.advanceTimersByTimeAsync(4_000);
+
+      await failed;
+      expect(lookup).toHaveBeenCalledTimes(3);
+    });
+
+    it("rejects a sandbox that does not start within three minutes", async () => {
+      vi.useFakeTimers();
+      const host = activate(cloudBackend, paused);
+      lookups(paused, starting);
+
+      const woken = host.conversation.wake!("conv-1");
+      const failed = expect(woken).rejects.toThrow("did not start in time");
+      await vi.advanceTimersByTimeAsync(182_000);
+
+      await failed;
+      expect(resumeCloudSandbox).toHaveBeenCalledTimes(1);
+    });
+
+    it("stops waiting once the App is deactivated", async () => {
+      vi.useFakeTimers();
+      const host = activate(cloudBackend, paused);
+      const lookup = lookups(paused, starting);
+
+      const woken = host.conversation.wake!("conv-1");
+      const failed = expect(woken).rejects.toThrow("no longer active");
+      await vi.advanceTimersByTimeAsync(2_000);
+      const checks = lookup.mock.calls.length;
+      host.dispose();
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      await failed;
+      expect(lookup).toHaveBeenCalledTimes(checks);
+    });
+
+    it("rejects an empty conversation id before any lookup", async () => {
+      const host = activate(cloudBackend, paused);
+
+      await expect(host.conversation.wake!("")).rejects.toThrow(
+        "conversation id is required",
+      );
+      expect(
+        AgentServerConversationService.batchGetAppConversations,
+      ).not.toHaveBeenCalled();
     });
   });
 

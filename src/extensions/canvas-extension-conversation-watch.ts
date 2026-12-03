@@ -28,7 +28,10 @@ import {
   isConversationStateUpdateEvent,
   isMessageEvent,
 } from "#/types/agent-server/type-guards";
-import { isRuntimeUnavailableSandboxStatus } from "#/utils/conversation-archive-status";
+import {
+  isMissingSandboxStatus,
+  isRuntimeUnavailableSandboxStatus,
+} from "#/utils/conversation-archive-status";
 import { createSeqCursor } from "#/utils/session-seq-cursor";
 import {
   reportedExecutionStatus,
@@ -72,11 +75,12 @@ export function toConversationStatus(
 export function getConversationStatus(
   conversation: AppConversation,
 ): CanvasExtensionConversationStatus {
+  if (isMissingSandboxStatus(conversation.sandbox_status)) return "deleted";
   if (isRuntimeUnavailableSandboxStatus(conversation.sandbox_status)) {
     return "error";
   }
   if (conversation.sandbox_status === "STARTING") return "starting";
-  if (conversation.sandbox_status === "PAUSED") return "idle";
+  if (conversation.sandbox_status === "PAUSED") return "paused";
   if (!conversation.conversation_url) return "starting";
   return toConversationStatus(conversation.execution_status);
 }

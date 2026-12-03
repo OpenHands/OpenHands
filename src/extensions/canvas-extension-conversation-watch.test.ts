@@ -456,6 +456,35 @@ describe("host.conversation.watch", () => {
     expect(FakeWebSocket.instances).toHaveLength(0);
   });
 
+  it.each([
+    ["paused", "PAUSED"],
+    ["deleted", "MISSING"],
+    ["error", "ERROR"],
+  ])(
+    "reports a Cloud sandbox as %s without connecting",
+    async (status, sandboxStatus) => {
+      const { host } = activate(cloudBackend, {
+        ...conversation,
+        sandbox_status: sandboxStatus,
+      } as AppConversation);
+      mockHistory([userMessage("u1", "Make a space shooter")]);
+      const items: CanvasExtensionConversationItem[] = [];
+
+      const dispose = host.conversation.watch!("conv-1", (item) =>
+        items.push(item),
+      );
+
+      await vi.waitFor(() =>
+        expect(items).toEqual([
+          expect.objectContaining({ type: "message", id: "u1" }),
+          { type: "status", status },
+        ]),
+      );
+      expect(FakeWebSocket.instances).toHaveLength(0);
+      dispose();
+    },
+  );
+
   it("reports an unknown conversation as an error without throwing", async () => {
     const { host } = activate(localBackend, null);
     const searchEvents = mockHistory([]);

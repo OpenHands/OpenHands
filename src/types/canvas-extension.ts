@@ -103,7 +103,9 @@ export interface CanvasExtensionWorkspaceEntry {
 export type CanvasExtensionConversationStatus =
   | "starting" // sandbox or runtime not ready yet (Cloud sandbox booting, local runtime starting)
   | "running" // the agent is working
-  | "idle" // waiting for the user (finished a turn, paused, or stopped)
+  | "idle" // waiting for the user (finished a turn, or stopped)
+  | "paused" // a Cloud sandbox paused while idle: `wake` resumes it
+  | "deleted" // the sandbox is gone for good: only the history is left
   | "error"; // the conversation or its runtime failed
 
 export type CanvasExtensionConversationItem =
@@ -123,7 +125,8 @@ export interface CanvasExtensionConversationHost {
   /**
    * URLs the conversation's sandbox serves its apps on: on a Cloud backend
    * the WORKER_1/WORKER_2 exposed ports (12000/12001). Empty when there are
-   * none, which is always the case on a local Agent Server.
+   * none, which is always the case on a local Agent Server, and while a
+   * Cloud sandbox is paused: `wake` it first.
    */
   getPreviewUrls: (
     conversationId: string,
@@ -134,6 +137,15 @@ export interface CanvasExtensionConversationHost {
    * sandbox is paused or still starting.
    */
   send: (conversationId: string, text: string) => Promise<void>;
+  /**
+   * Makes the conversation's sandbox run, as opening its chat does: resumes a
+   * paused Cloud sandbox and resolves once it runs (at most 3 minutes); resolves
+   * at once for one that already runs. Rejects when the sandbox is gone for
+   * good, has failed, or the App is deactivated. Call it when the user opens or
+   * acts on the conversation, never in the background: on Cloud each running
+   * sandbox counts against the user's limit, and the oldest is paused to make room.
+   */
+  wake?: (conversationId: string) => Promise<void>;
   /**
    * Starts a conversation the way New Chat does (same backend, agent profile, model and default
    * workspace) and sends `message` as its first user message. Resolves once the conversation

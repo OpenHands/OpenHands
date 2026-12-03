@@ -3,6 +3,7 @@ import type { ResolvedActiveBackend } from "#/api/backend-registry/types";
 import {
   listCloudConversationFiles,
   readCloudConversationFile,
+  resumeCloudSandbox,
 } from "#/api/cloud/conversation-service.api";
 import { batchGetCloudSandboxes } from "#/api/cloud/sandbox-service.api";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
@@ -17,7 +18,10 @@ import type {
   CanvasExtensionWorkspaceHost,
 } from "#/types/canvas-extension";
 import { assertActiveEnvironment } from "#/utils/assert-active-environment";
-import { isRuntimeUnavailableSandboxStatus } from "#/utils/conversation-archive-status";
+import {
+  isMissingSandboxStatus,
+  isRuntimeUnavailableSandboxStatus,
+} from "#/utils/conversation-archive-status";
 import { getGitPath } from "#/utils/get-git-path";
 import { sendMessageWithAttachments } from "#/utils/send-message-with-attachments";
 import {
@@ -46,6 +50,12 @@ const SANDBOX_STARTING_MESSAGE =
 const START_TASK_POLL_MS = 2_000;
 /** Consecutive failed start-task checks before `start` gives up. */
 const START_TASK_MAX_FAILURES = 3;
+
+/** How often `wake` checks a resuming sandbox, and how long it waits in all. */
+const WAKE_POLL_MS = 2_000;
+const WAKE_TIMEOUT_MS = 180_000;
+/** Consecutive failed checks before `wake` gives up. */
+const WAKE_MAX_FAILURES = 3;
 
 /**
  * Creates a conversation as New Chat does (`useCreateConversation`); resolves
@@ -192,6 +202,7 @@ export function createCanvasExtensionConversationHost({
   >();
   const listRequestTimes = new Map<string, number[]>();
   const watches = new Set<CanvasExtensionDispose>();
+  const wakesInFlight = new Map<string, Promise<void>>();
   // `watch` reads history through the chat's query options, but into a
   // client of its own so the open chat's cache is never touched.
   const historyClient = new QueryClient();
@@ -335,6 +346,83 @@ export function createCanvasExtensionConversationHost({
     return { conversationId };
   };
 
+  /** Resumes a paused Cloud sandbox once, then waits until it runs. */
+  const wakeConversation = async (id: string) => {
+    const deadline = Date.now() + WAKE_TIMEOUT_MS;
+    let resumed = false;
+    let failures = 0;
+    for (;;) {
+      assertUsable();
+      // `undefined`: this check failed and is tried again.
+      let conversation: AppConversation | null | undefined;
+      try {
+        [conversation] =
+          await AgentServerConversationService.batchGetAppConversations([id]);
+        assertUsable();
+        if (
+          conversation?.sandbox_status === "PAUSED" &&
+          !resumed &&
+          isCloud &&
+          conversation.sandbox_id
+        ) {
+          await resumeCloudSandbox(conversation.sandbox_id);
+          resumed = true;
+        }
+        failures = 0;
+      } catch (error) {
+        assertUsable();
+        failures += 1;
+        if (failures >= WAKE_MAX_FAILURES) throw error;
+        conversation = undefined;
+      }
+      assertUsable();
+      if (conversation === null) {
+        throw new Error(`Conversation "${id}" was not found.`);
+      }
+      if (conversation) {
+        const status = conversation.sandbox_status;
+        if (isMissingSandboxStatus(status)) {
+          throw new Error(
+            `Conversation "${conversation.id}" cannot be woken: its sandbox is gone.`,
+          );
+        }
+        if (isRuntimeUnavailableSandboxStatus(status)) {
+          throw new Error(
+            `Conversation "${conversation.id}" cannot be woken: its sandbox failed.`,
+          );
+        }
+        if (status === "PAUSED" && !resumed) {
+          throw new Error(
+            `Conversation "${conversation.id}" cannot be woken on this backend.`,
+          );
+        }
+        if (
+          status !== "PAUSED" &&
+          status !== "STARTING" &&
+          conversation.conversation_url
+        ) {
+          return;
+        }
+      }
+      if (Date.now() >= deadline) {
+        throw new Error(`Conversation "${id}" did not start in time.`);
+      }
+      await delay(WAKE_POLL_MS);
+    }
+  };
+
+  const wake = async (conversationId: unknown): Promise<void> => {
+    const id = requireConversationId(conversationId);
+    assertUsable();
+    const inFlight = wakesInFlight.get(id);
+    if (inFlight) return inFlight;
+    const request = wakeConversation(id).finally(() =>
+      wakesInFlight.delete(id),
+    );
+    wakesInFlight.set(id, request);
+    return request;
+  };
+
   const watch: CanvasExtensionConversationHost["watch"] = (
     conversationId,
     listener,
@@ -370,6 +458,7 @@ export function createCanvasExtensionConversationHost({
           }
         : {}),
       watch,
+      wake,
       getPreviewUrls: async (conversationId) => {
         const conversation = await getConversation(conversationId);
         // A local Agent Server runs the agent's apps on the user's machine
@@ -451,6 +540,7 @@ export function createCanvasExtensionConversationHost({
       disposed = true;
       listsInFlight.clear();
       listRequestTimes.clear();
+      wakesInFlight.clear();
       for (const stop of [...watches]) stop();
       historyClient.clear();
     },
