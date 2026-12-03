@@ -130,24 +130,28 @@ RUN if command -v apt-get >/dev/null 2>&1; then \
 # Match openhands-tools to the SDK already provided by the agent-server image,
 # just as the local Canvas launcher does. Pin openhands-agent-server too: it
 # arrives via openhands-workspace, and left unpinned the resolver downgraded it
-# to dodge an openai conflict (#17531). filelock 4.2.9 is the SDK release's
-# patched version (published November 4); avoid resolving a younger 4.x here.
-RUN uv pip install --system --no-cache "openhands-automation==${AUTOMATION_VERSION}" "openhands-tools==${AGENT_SERVER_VERSION}" "openhands-agent-server==${AGENT_SERVER_VERSION}" "filelock==4.2.9" \
-    || pip install --no-cache-dir "openhands-automation==${AUTOMATION_VERSION}" "openhands-tools==${AGENT_SERVER_VERSION}" "openhands-agent-server==${AGENT_SERVER_VERSION}" "filelock==4.2.9"
+# to dodge an openai conflict (#17531). filelock 4.2.9 is the first patched
+# release; require at least that and let the SDK raise the floor (1.65 needs
+# >=4.2.12, 1.66 needs >=4.3.1). An exact pin makes every SDK bump unresolvable.
+RUN uv pip install --system --no-cache "openhands-automation==${AUTOMATION_VERSION}" "openhands-tools==${AGENT_SERVER_VERSION}" "openhands-agent-server==${AGENT_SERVER_VERSION}" "filelock>=4.2.9" \
+    || pip install --no-cache-dir "openhands-automation==${AUTOMATION_VERSION}" "openhands-tools==${AGENT_SERVER_VERSION}" "openhands-agent-server==${AGENT_SERVER_VERSION}" "filelock>=4.2.9"
 
 RUN if [ -n "${AGENT_SERVER_SDK_GIT_REF}" ]; then \
       BASE_GIT_URL="git+https://github.com/OpenHands/software-agent-sdk@${AGENT_SERVER_SDK_GIT_REF}" && \
-      uv pip install --system --force-reinstall \
+      uv pip install --system --no-cache --force-reinstall \
         "${BASE_GIT_URL}#subdirectory=openhands-sdk" \
         "${BASE_GIT_URL}#subdirectory=openhands-tools" \
-        "${BASE_GIT_URL}#subdirectory=openhands-workspace"; \
+        "${BASE_GIT_URL}#subdirectory=openhands-workspace" \
+        "filelock>=4.2.9"; \
     fi
 
-# Drop inherited resolver artifacts as well as new downloads: scanners inspect
-# cached wheels and unpacked distributions even when Python no longer uses them.
+# Drop resolver caches inherited from the base image: scanners inspect cached
+# wheels and unpacked distributions even when Python no longer uses them. The
+# installers above use --no-cache, so this only hides the base image's caches
+# in the final filesystem; their bytes stay in the base layers.
 RUN rm -rf /root/.cache/uv /root/.cache/pip \
            /home/openhands/.cache/uv /home/openhands/.cache/pip && \
-    python -c 'from importlib.metadata import version; from packaging.version import Version; assert Version(version("filelock")) >= Version("4.2.1"), version("filelock")'
+    python -c 'from importlib.metadata import version; from packaging.version import Version; assert Version(version("filelock")) >= Version("4.2.9"), version("filelock")'
 
 # Copy the frontend build output.
 # react-router.config.ts unpacks build/client/ into build/ for non-Vercel builds.

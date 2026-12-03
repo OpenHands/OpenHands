@@ -69,9 +69,16 @@ describe("Docker runtime package metadata", () => {
     )?.[0];
     expect(install).toBeTruthy();
     for (const command of install!.split("\n")) {
-      expect(command).toContain('"filelock==4.2.9"');
+      expect(command).toContain('"filelock>=4.2.9"');
       expect(command).toMatch(/--no-cache(?:-dir)?/);
     }
+
+    const reinstall = dockerfile.match(
+      /uv pip install --system[^\n]*--force-reinstall[\s\S]*?;\s*\\\n/,
+    )?.[0];
+    expect(reinstall).toBeTruthy();
+    expect(reinstall).toContain("--no-cache");
+    expect(reinstall).toContain('"filelock>=4.2.9"');
 
     const cleanup = dockerfile.indexOf("RUN rm -rf /root/.cache/uv");
     expect(cleanup).toBeGreaterThan(dockerfile.indexOf("--force-reinstall"));
@@ -83,7 +90,7 @@ describe("Docker runtime package metadata", () => {
       expect(dockerfile.slice(cleanup)).toContain(cache);
     }
     expect(dockerfile.slice(cleanup)).toContain(
-      'Version(version("filelock")) >= Version("4.2.1")',
+      'Version(version("filelock")) >= Version("4.2.9")',
     );
   });
 
