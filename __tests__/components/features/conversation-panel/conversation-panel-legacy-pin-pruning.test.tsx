@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import { usePinnedConversationsStore } from "#/stores/pinned-conversations-store";
 import {
@@ -47,5 +48,36 @@ describe("ConversationPanel legacy pin pruning", () => {
     expect(
       usePinnedConversationsStore.getState().pinsByBackendId["default-local"],
     ).toEqual(["later-pinned"]);
+  });
+
+  it("prunes deleted pins only once the last page has loaded", async () => {
+    // Arrange — page 2 resolves the pinned conversation and is the last page;
+    // "deleted-pinned" no longer exists anywhere in the list.
+    const user = userEvent.setup();
+    vi.mocked(AgentServerConversationService.searchConversations)
+      .mockResolvedValueOnce({
+        items: [createMockConversation({ id: "1", title: "Conversation 1" })],
+        next_page_id: "page-2",
+      })
+      .mockResolvedValueOnce({
+        items: [createMockConversation({ id: "2", title: "Conversation 2" })],
+        next_page_id: null,
+      });
+    usePinnedConversationsStore
+      .getState()
+      .pinConversation("default-local", "deleted-pinned");
+
+    // Act
+    renderConversationPanel();
+    await screen.findByText("Conversation 1");
+    await user.click(screen.getByTestId("load-more-conversations"));
+    await screen.findByText("Conversation 2");
+
+    // Assert — pagination is exhausted, so the missing pin is pruned.
+    await waitFor(() =>
+      expect(
+        usePinnedConversationsStore.getState().pinsByBackendId["default-local"],
+      ).toEqual([]),
+    );
   });
 });
