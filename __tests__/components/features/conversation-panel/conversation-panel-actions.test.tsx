@@ -443,6 +443,32 @@ describe("ConversationPanel conversation actions", () => {
     });
   });
 
+  it("keeps a legacy pin that sits on a page that is not loaded yet", async () => {
+    // Arrange — a pinned conversation from a later page is not in the first
+    // page's items, which still has another page after it.
+    vi.mocked(
+      AgentServerConversationService.searchConversations,
+    ).mockResolvedValue({
+      items: [createMockConversation({ id: "1", title: "Conversation 1" })],
+      next_page_id: "page-2",
+    });
+    usePinnedConversationsStore
+      .getState()
+      .pinConversation("default-local", "older-pinned");
+
+    // Act
+    renderConversationPanel();
+    await screen.findByText("Conversation 1");
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
+
+    // Assert — the pin was not mistaken for a deleted conversation.
+    expect(
+      usePinnedConversationsStore.getState().pinsByBackendId["default-local"],
+    ).toContain("older-pinned");
+  });
+
   it("migrates a legacy localStorage archive into a server tag and drains it", async () => {
     useArchivedConversationsStore
       .getState()
