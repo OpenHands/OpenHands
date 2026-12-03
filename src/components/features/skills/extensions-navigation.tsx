@@ -10,6 +10,15 @@ import {
   sidebarNavRowClassName,
 } from "#/components/features/sidebar/sidebar-layout";
 import { I18nKey } from "#/i18n/declaration";
+import { useActiveBackendContext } from "#/contexts/active-backend-context";
+import { isNoBackend } from "#/api/backend-registry/active-store";
+import { useCanvasExtensionsSupported } from "#/hooks/query/use-canvas-extensions";
+
+/**
+ * Backend-installed artifacts are not available on Cloud backends yet. Apps
+ * are, on an instance that serves organization-approved Apps.
+ */
+const CLOUD_HIDDEN_EXTENSION_PATHS = new Set(["/plugins", "/apps"]);
 
 interface ExtensionNavItem {
   to: string;
@@ -51,6 +60,18 @@ export const EXTENSIONS_NAV_ITEMS: ExtensionNavItem[] = [
   },
 ];
 
+export function useVisibleExtensionNavItems(): ExtensionNavItem[] {
+  const { active } = useActiveBackendContext();
+  const { backend } = active;
+  const isCloudBackend = !isNoBackend(backend) && backend.kind === "cloud";
+  const { isSupported: areAppsSupported } = useCanvasExtensionsSupported();
+  return EXTENSIONS_NAV_ITEMS.filter(
+    (item) =>
+      !(CLOUD_HIDDEN_EXTENSION_PATHS.has(item.to) && isCloudBackend) ||
+      (item.to === "/apps" && areAppsSupported),
+  );
+}
+
 export function ExtensionsNavigation() {
   const { t } = useTranslation("openhands");
 
@@ -72,9 +93,10 @@ export function ExtensionsNavigation() {
 
 function ExtensionsNavigationLinks() {
   const { t } = useTranslation("openhands");
+  const items = useVisibleExtensionNavItems();
   return (
     <div className="flex flex-col gap-0.5 pt-0.5">
-      {EXTENSIONS_NAV_ITEMS.map((item) => {
+      {items.map((item) => {
         const baseRow = (
           <span className="shrink-0 flex items-center justify-center">
             {item.icon}

@@ -3,10 +3,11 @@ import { Typography } from "#/ui/typography";
 import { I18nKey } from "#/i18n/declaration";
 import { SidebarNavLink } from "#/components/features/sidebar/sidebar-nav-link";
 import { BackendSyncedSettingsBadge } from "#/components/features/settings/backend-synced-settings-badge";
-import { EXTENSIONS_NAV_ITEMS } from "./extensions-navigation";
+import { useVisibleExtensionNavItems } from "./extensions-navigation";
 
 export function ExtensionsMobileHub() {
   const { t } = useTranslation("openhands");
+  const items = useVisibleExtensionNavItems();
 
   return (
     <div
@@ -15,7 +16,7 @@ export function ExtensionsMobileHub() {
     >
       <Typography.H2>{t(I18nKey.NAV$CUSTOMIZE)}</Typography.H2>
       <nav className="flex flex-col gap-0.5">
-        {EXTENSIONS_NAV_ITEMS.map((item) => (
+        {items.map((item) => (
           <SidebarNavLink
             key={item.to}
             to={item.to}

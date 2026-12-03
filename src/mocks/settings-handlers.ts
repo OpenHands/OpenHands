@@ -748,6 +748,11 @@ export const SETTINGS_HANDLERS = [
       uptime: 0,
       idle_time: 0,
       version: MOCK_AGENT_SERVER_VERSION,
+      capabilities: [
+        "conversation_configuration_additions_v1",
+        "conversation_mcp_install_v1",
+        "conversation_model_router_routes_v1",
+      ],
       usable_tools: [
         "terminal",
         "file_editor",

@@ -165,6 +165,10 @@ export interface DirectConversationInfo {
     revision: number;
     secret_refs?: string[] | null;
   } | null;
+  secret_registry?: {
+    secret_sources?: Record<string, unknown> | null;
+  } | null;
+
   /**
    * Server-owned, derived from the catalog's ``parent_conversation_id`` link
    * (agent-server >= 1.37.1, SDK #4188) — a conversation started with a

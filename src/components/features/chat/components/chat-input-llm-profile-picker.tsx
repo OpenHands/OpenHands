@@ -4,6 +4,7 @@ import { useChatInputLlmProfileState } from "#/hooks/use-chat-input-llm-profile-
 import { ComboboxCaretInline } from "#/ui/combobox-caret";
 import SettingsGearIcon from "#/icons/settings-gear.svg?react";
 import CheckIcon from "#/icons/checkmark.svg?react";
+import { Sparkles } from "lucide-react";
 import { useClickOutsideElement } from "#/hooks/use-click-outside-element";
 import { useCloseOnEscape } from "#/hooks/use-close-on-escape";
 import { NavigationLink } from "#/components/shared/navigation-link";
@@ -33,6 +34,7 @@ interface ChatInputLlmProfileMenuContentProps {
   dividerInset?: "menu";
   settingsLinkClassName?: string;
   settingsIconClassName?: string;
+  onAddProfileToConversation?: () => void;
 }
 
 /**
@@ -46,6 +48,7 @@ export function ChatInputLlmProfileMenuContent({
   dividerInset,
   settingsLinkClassName,
   settingsIconClassName,
+  onAddProfileToConversation,
 }: ChatInputLlmProfileMenuContentProps) {
   const { t } = useTranslation("openhands");
   const freeModels = useFreeModels();
@@ -63,7 +66,8 @@ export function ChatInputLlmProfileMenuContent({
   const showProfileList = canSwitchProfile && profiles.length > 0;
   const readOnlyProfileName = canSwitchProfile ? null : currentProfileName;
   // Locked-to-Cloud blocks the Canvas LLM page this links to (OHE-3457).
-  const showSettingsLink = getLockedCloudHost() === null;
+  const showSettingsLink =
+    getLockedCloudHost() === null && !onAddProfileToConversation;
 
   const handleSelect = (profileName: string) => {
     selectProfile(profileName);
@@ -147,9 +151,32 @@ export function ChatInputLlmProfileMenuContent({
           </div>
         </li>
       )}
-      {showSettingsLink && (showProfileList || readOnlyProfileName) && (
-        <Divider inset={dividerInset} />
+      {onAddProfileToConversation &&
+        (showProfileList || readOnlyProfileName) && (
+          <Divider inset={dividerInset} />
+        )}
+      {onAddProfileToConversation && (
+        <li className="text-sm">
+          <ContextMenuListItem
+            testId="chat-input-add-llm-profile-to-conversation"
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              onClose();
+              onAddProfileToConversation();
+            }}
+          >
+            <span className="flex items-center gap-2">
+              <Sparkles className="size-4 shrink-0" aria-hidden />
+              <span>{t(I18nKey.SETTINGS$ADD_LLM_PROFILE)}</span>
+            </span>
+          </ContextMenuListItem>
+        </li>
       )}
+      {showSettingsLink &&
+        (showProfileList ||
+          readOnlyProfileName ||
+          onAddProfileToConversation) && <Divider inset={dividerInset} />}
       {showSettingsLink && (
         <li className="text-sm">
           <NavigationLink
@@ -174,7 +201,13 @@ export function ChatInputLlmProfileMenuContent({
   );
 }
 
-export function ChatInputLlmProfilePicker() {
+interface ChatInputLlmProfilePickerProps {
+  onAddProfileToConversation?: () => void;
+}
+
+export function ChatInputLlmProfilePicker({
+  onAddProfileToConversation,
+}: ChatInputLlmProfilePickerProps = {}) {
   const { t } = useTranslation("openhands");
   const {
     profiles,
@@ -219,8 +252,8 @@ export function ChatInputLlmProfilePicker() {
   }, [isPopoverOpen]);
 
   // No LLM profiles yet (or the agent-server lacks the surface): stay out of
-  // the way, exactly like the ACP/AgentProfile pickers.
-  if (isLoading || profiles.length === 0) {
+  // the way unless this conversation can add profiles through its router.
+  if (isLoading || (profiles.length === 0 && !onAddProfileToConversation)) {
     return null;
   }
 
@@ -264,6 +297,7 @@ export function ChatInputLlmProfilePicker() {
         >
           <ChatInputLlmProfileMenuContent
             onClose={() => setIsPopoverOpen(false)}
+            onAddProfileToConversation={onAddProfileToConversation}
           />
         </ContextMenu>
       )}

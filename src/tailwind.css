@@ -889,6 +889,10 @@ code .token {
     0px 10px 15px -3px rgba(0, 0, 0, 0.1);
 }
 
+@utility home-launcher-top-space {
+  padding-top: max(4rem, 28vh);
+}
+
 /* Fixed SVG illustration coordinates stay in pixels in embedded roots. */
 @utility file-drop-image {
   top: -40px;
@@ -1181,6 +1185,10 @@ code .token {
   font-size: 11px;
 }
 
+@utility settings-list-height {
+  max-height: min(70vh, 39rem);
+}
+
 @utility workspace-manager-dialog {
   max-height: 70vh;
 }
@@ -1191,6 +1199,10 @@ code .token {
 
 @utility context-menu-icon-stroke {
   stroke-width: 1.75;
+}
+
+@utility mcp-logo-image-inset {
+  padding: 22%;
 }
 
 @utility catalog-remove-icon-stroke {
@@ -1275,6 +1287,11 @@ code .token {
   &::-webkit-scrollbar {
     display: none;
   }
+}
+
+@utility image-lightbox-bounds {
+  max-height: 90vh;
+  max-width: 90vw;
 }
 
 @utility file-discovery-viewport-height {

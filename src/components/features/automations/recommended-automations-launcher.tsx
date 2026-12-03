@@ -81,6 +81,11 @@ interface RecommendedAutomationsLauncherProps {
  */
 function getRequiredEntries(automation: RecommendedAutomation) {
   return getRequiredIntegrationIds(automation)
+    .filter(
+      // Worker templates read this secret directly; they do not use an MCP server.
+      (id) =>
+        !(id === "github" && automation.setup?.form.args.githubTokenSecret),
+    )
     .map((id) => getMarketplaceEntryById(id, MCP_MARKETPLACE))
     .filter((entry): entry is MarketplaceEntry => !!entry);
 }
@@ -301,7 +306,10 @@ export function RecommendedAutomationsLauncher({
     if (entryId === "slack") return isSlackEnabled;
     if (entryId === "jira") return isJiraEnabled;
     if (entryId === "linear") return isLinearEnabled;
-    return getNativeIntegration(entryId) !== null;
+    // Only a provider the instance config reports is known to run the 'Issue
+    // to PR' workflow; one the instance merely defines as a git provider row
+    // (see `useNativeGitIntegrations`) is not.
+    return builtInIntegrations?.has(entryId) === true;
   };
 
   // Whether the current user has connected the built-in integration. Linear
