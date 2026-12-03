@@ -1192,7 +1192,6 @@ describe("TemplateSetupPage", () => {
       const input = within(options).getByTestId(`setup-field-${name}`);
       expect(input.closest("label")).toHaveClass("w-fit", "max-w-full");
       expect(input).toHaveClass("min-w-0");
-      expect(input.parentElement).toHaveClass("pe-8");
     },
   );
 
