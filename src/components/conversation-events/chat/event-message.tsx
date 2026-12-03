@@ -290,6 +290,7 @@ function EventMessageComponent({
           <ThoughtEventMessage
             event={event}
             isFromPlanningAgent={isFromPlanningAgent}
+            searchHighlightTerms={searchHighlightTerms}
           />
         )}
         <GenericEventMessageWrapper
