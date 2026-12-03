@@ -17,6 +17,7 @@ interface HomeGitControlBarPreviewProps {
   provider?: Provider | null;
   workspaceMode: WorkspaceMode;
   workspaceModes: WorkspaceMode[];
+  unavailableWorkspaceModes?: Partial<Record<WorkspaceMode, string>>;
   backendKind: BackendKind;
   onRepoClick: () => void;
   onClear: () => void;
@@ -30,6 +31,7 @@ export function HomeGitControlBarPreview({
   provider,
   workspaceMode,
   workspaceModes,
+  unavailableWorkspaceModes,
   backendKind,
   onRepoClick,
   onClear,
@@ -55,6 +57,7 @@ export function HomeGitControlBarPreview({
         <WorkspaceModeSelector
           value={workspaceMode}
           options={workspaceModes}
+          unavailableReasons={unavailableWorkspaceModes}
           backendKind={backendKind}
           onChange={onWorkspaceModeChange}
         />

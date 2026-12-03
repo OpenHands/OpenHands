@@ -802,6 +802,35 @@ describe("HomeChatLauncher", () => {
     );
   });
 
+  it("shows all local runtimes and explains which ones are unavailable", async () => {
+    mockUseConversationWorkspace.mockReturnValue({
+      isolated: false,
+      dockerSelectable: false,
+      serverInfoLoading: false,
+      unsupportedMessage: null,
+    });
+    renderLauncher();
+    const user = userEvent.setup();
+
+    await user.click(screen.getByTestId("workspace-mode-selector"));
+    const local = screen.getByTestId(
+      "workspace-mode-selector-option-local_repo",
+    );
+    const worktree = screen.getByTestId(
+      "workspace-mode-selector-option-new_worktree",
+    );
+    const docker = screen.getByTestId(
+      "workspace-mode-selector-option-docker_container",
+    );
+    expect(local).not.toHaveAttribute("aria-disabled");
+    expect(worktree).toHaveAttribute("aria-disabled", "true");
+    expect(docker).toHaveAttribute("aria-disabled", "true");
+    await user.click(worktree);
+    await user.click(docker);
+    expect(screen.getByTestId("workspace-mode-selector-menu")).toBeVisible();
+    expect(local).toHaveAttribute("aria-checked", "true");
+  });
+
   it("offers Local or Docker before a workspace is opened", async () => {
     mockUseConversationWorkspace.mockReturnValue({
       isolated: false,
@@ -823,8 +852,12 @@ describe("HomeChatLauncher", () => {
         .map((option) => option.getAttribute("data-testid")),
     ).toEqual([
       "workspace-mode-selector-option-local_repo",
+      "workspace-mode-selector-option-new_worktree",
       "workspace-mode-selector-option-docker_container",
     ]);
+    expect(
+      screen.getByTestId("workspace-mode-selector-option-new_worktree"),
+    ).toHaveAttribute("aria-disabled", "true");
     await user.click(
       screen.getByTestId("workspace-mode-selector-option-docker_container"),
     );
@@ -1452,7 +1485,9 @@ describe("HomeChatLauncher", () => {
     ).toBe(true);
 
     // Return to the composer from the failed-launch view and retry.
-    await user.click(await screen.findByRole("button", { name: "BUTTON$EDIT" }));
+    await user.click(
+      await screen.findByRole("button", { name: "BUTTON$EDIT" }),
+    );
     await user.click(screen.getByTestId("stub-chat-submit"));
     await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(2));
     expect(createSpy.mock.lastCall?.[0]).toMatchObject({

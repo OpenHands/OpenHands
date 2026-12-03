@@ -155,6 +155,27 @@ export function HomeChatLauncher() {
     dockerSelectable,
     !isLocal || !!pendingWorkspace,
   );
+  // Exposing disabled choices is presentation only. Launch decisions still use
+  // the modes that this backend and workspace actually support.
+  const showAllLocalModes = isLocal && !isolated;
+  const runtimeMenuOptions = showAllLocalModes
+    ? getWorkspaceModeOptions(true, true)
+    : workspaceModes;
+  const unavailableWorkspaceModes: Partial<Record<WorkspaceMode, string>> =
+    showAllLocalModes
+      ? {
+          ...(!pendingWorkspace && {
+            new_worktree: t(I18nKey.HOME$RUNTIME_WORKTREE_REQUIRES_WORKSPACE),
+          }),
+          ...(!dockerSelectable && {
+            docker_container: t(
+              serverInfoLoading
+                ? I18nKey.HOME$LOADING
+                : I18nKey.HOME$RUNTIME_DOCKER_NOT_AVAILABLE,
+            ),
+          }),
+        }
+      : {};
   // A remembered mode the server no longer offers falls back, but only once
   // server_info has answered: a pending probe must not silently turn a Docker
   // choice into Local (a server that cannot run it rejects the start).
@@ -554,7 +575,8 @@ export function HomeChatLauncher() {
               branch={repositorySelection?.branch}
               provider={repositorySelection?.provider}
               workspaceMode={effectiveWorkspaceMode}
-              workspaceModes={workspaceModes}
+              workspaceModes={runtimeMenuOptions}
+              unavailableWorkspaceModes={unavailableWorkspaceModes}
               backendKind={backend.kind}
               onRepoClick={() => setIsDialogOpen(true)}
               onClear={
@@ -576,10 +598,11 @@ export function HomeChatLauncher() {
               disabledTooltip={workspacesUnsupportedMessage}
             />
           )}
-          {isLocal && !hasSelection && workspaceModes.length > 0 ? (
+          {isLocal && !hasSelection && runtimeMenuOptions.length > 0 ? (
             <WorkspaceModeSelector
               value={effectiveWorkspaceMode}
-              options={workspaceModes}
+              options={runtimeMenuOptions}
+              unavailableReasons={unavailableWorkspaceModes}
               backendKind={backend.kind}
               onChange={setWorkspaceMode}
             />
