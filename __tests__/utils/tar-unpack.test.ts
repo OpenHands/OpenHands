@@ -113,6 +113,18 @@ describe("unpackTarGzip", () => {
     ).rejects.toBeInstanceOf(TarFormatError);
   });
 
+  it("reads a non-ASCII member name as written, not as windows-1252", async () => {
+    // Arrange — the packer writes names as UTF-8, and a byte-wise "ascii"
+    // decode (which the WHATWG standard maps to windows-1252) garbles them.
+    const archive = packTar([{ name: "café.py", content: "1" }]);
+
+    // Act
+    const entries = await unpackTarGzip(archive, budget);
+
+    // Assert
+    expect(entries[0].path).toBe("café.py");
+  });
+
   it("rejects an archive that unpacks past the size budget", async () => {
     // Act + Assert
     await expect(
