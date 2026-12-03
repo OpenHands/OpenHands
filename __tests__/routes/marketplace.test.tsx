@@ -532,6 +532,25 @@ describe("MarketplaceScreen: loading", () => {
     },
   );
 
+  it("says on a Cloud backend that the marketplace is not available yet", async () => {
+    const cloud: Backend = {
+      id: "cloud",
+      name: "Cloud",
+      host: "https://app.example.com",
+      apiKey: "token",
+      kind: "cloud",
+    };
+    setRegisteredBackends([cloud]);
+    setActiveSelection({ backendId: cloud.id });
+    const list = vi.spyOn(MarketplacesService, "list");
+    renderScreen();
+
+    expect(
+      await screen.findByTestId("marketplace-unavailable"),
+    ).toHaveTextContent("MARKETPLACES$UNAVAILABLE");
+    expect(list).not.toHaveBeenCalled();
+  });
+
   it("says when the catalog cannot be loaded and offers a retry", async () => {
     const getCatalog = vi
       .spyOn(MarketplacesService, "getCatalog")

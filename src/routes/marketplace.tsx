@@ -325,7 +325,7 @@ export default function MarketplaceScreen() {
             ) : null}
           </div>
 
-          {marketplacesQuery.isError ? (
+          {marketplacesQuery.isError || backend.kind !== "local" ? (
             <div
               data-testid="marketplace-unavailable"
               className={extensionModuleEmptyStateClassName}
