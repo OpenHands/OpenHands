@@ -1,43 +1,15 @@
 /* eslint-disable i18next/no-literal-string */
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import React from "react";
 import { describe, expect, it, vi } from "vitest";
+import { SkipToContent } from "#/components/skip-to-content";
 
-vi.mock("react-i18next", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("react-i18next")>()),
+vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string) =>
       key === "NAV$SKIP_TO_CONTENT" ? "Skip to main content" : key,
   }),
 }));
-
-function SkipLink() {
-  const handleClick = React.useCallback(
-    (e: React.MouseEvent<HTMLAnchorElement>) => {
-      e.preventDefault();
-      const main = document.querySelector("main");
-      if (main) {
-        main.setAttribute("tabindex", "-1");
-        main.focus();
-        main.addEventListener("blur", () => main.removeAttribute("tabindex"), {
-          once: true,
-        });
-      }
-    },
-    [],
-  );
-
-  return (
-    <a
-      href="#main-content"
-      onClick={handleClick}
-      className="sr-only focus:not-sr-only focus:absolute focus:top-1 focus:left-1 focus:z-[9999] focus:rounded focus:bg-canvas-base focus:px-4 focus:py-2 focus:text-contrast focus:outline-2 focus:outline-offset-2 focus:outline-current"
-    >
-      Skip to main content
-    </a>
-  );
-}
 
 describe("Skip-to-content link", () => {
   it("moves focus to the main element when activated", async () => {
@@ -45,7 +17,7 @@ describe("Skip-to-content link", () => {
 
     render(
       <>
-        <SkipLink />
+        <SkipToContent />
         <main>
           <p>Main content area</p>
         </main>
@@ -65,7 +37,7 @@ describe("Skip-to-content link", () => {
 
     render(
       <>
-        <SkipLink />
+        <SkipToContent />
         <main>
           <button type="button">Focusable child</button>
         </main>
@@ -87,7 +59,7 @@ describe("Skip-to-content link", () => {
   it("is visually hidden by default via sr-only class", () => {
     render(
       <>
-        <SkipLink />
+        <SkipToContent />
         <main>Content</main>
       </>,
     );
@@ -100,7 +72,7 @@ describe("Skip-to-content link", () => {
   it("does nothing when no main element exists", async () => {
     const user = userEvent.setup();
 
-    render(<SkipLink />);
+    render(<SkipToContent />);
 
     const link = screen.getByRole("link", { name: "Skip to main content" });
     await user.click(link);
