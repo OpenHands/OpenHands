@@ -12,6 +12,53 @@ export const QUERY_KEYS = {
   MAIN_APP_COOKIE_AUTH: ["main-app-cookie-auth"] as const,
 } as const;
 
+export const CONVERSATION_CONFIGURATION_QUERY_KEYS = {
+  modelRouterAll: ["conversation-configuration-model-router"] as const,
+  cloudCapability: (backendId: string, revision?: number) =>
+    [
+      "conversation-configuration-cloud-capability",
+      backendId,
+      revision,
+    ] as const,
+  runtimeCapability: (
+    backendId: string,
+    revision: number | undefined,
+    runtimeUrl: string | null,
+  ) =>
+    [
+      "conversation-configuration-runtime-capability",
+      backendId,
+      revision,
+      runtimeUrl,
+    ] as const,
+  llmProfiles: (
+    backendId: string,
+    revision: number | undefined,
+    conversationId: string,
+    runtimeUrl: string | null,
+  ) =>
+    [
+      "conversation-configuration-llm-profiles",
+      backendId,
+      revision,
+      conversationId,
+      runtimeUrl,
+    ] as const,
+  modelRouter: (
+    backendId: string,
+    revision: number | undefined,
+    conversationId: string,
+    runtimeUrl: string | null,
+  ) =>
+    [
+      ...CONVERSATION_CONFIGURATION_QUERY_KEYS.modelRouterAll,
+      backendId,
+      revision,
+      conversationId,
+      runtimeUrl,
+    ] as const,
+} as const;
+
 export const SETTINGS_QUERY_KEYS = {
   all: ["settings"] as const,
   byScope: (scope: SettingsScope) => ["settings", scope] as const,
