@@ -100,11 +100,33 @@ export interface CanvasExtensionWorkspaceEntry {
   isDirectory: boolean;
 }
 
+export type CanvasExtensionConversationStatus =
+  | "starting" // sandbox or runtime not ready yet (Cloud sandbox booting, local runtime starting)
+  | "running" // the agent is working
+  | "idle" // waiting for the user (finished a turn, or stopped)
+  | "paused" // a Cloud sandbox paused while idle: `wake` resumes it
+  | "deleted" // the sandbox is gone for good: only the history is left
+  | "error"; // the conversation or its runtime failed
+
+export type CanvasExtensionConversationItem =
+  | { type: "message"; id: string; role: "user" | "agent"; text: string }
+  | {
+      type: "step";
+      id: string;
+      /** One line, as the chat's collapsed action title shows it, e.g. "Edit game/main.js". */
+      summary: string;
+      /** Workspace-relative paths the step created or edited (file editor / str_replace / create
+       *  actions); [] for any other step, including terminal commands. */
+      paths: string[];
+    }
+  | { type: "status"; status: CanvasExtensionConversationStatus };
+
 export interface CanvasExtensionConversationHost {
   /**
    * URLs the conversation's sandbox serves its apps on: on a Cloud backend
    * the WORKER_1/WORKER_2 exposed ports (12000/12001). Empty when there are
-   * none, which is always the case on a local Agent Server.
+   * none, which is always the case on a local Agent Server, and while a
+   * Cloud sandbox is paused: `wake` it first.
    */
   getPreviewUrls: (
     conversationId: string,
@@ -115,6 +137,47 @@ export interface CanvasExtensionConversationHost {
    * sandbox is paused or still starting.
    */
   send: (conversationId: string, text: string) => Promise<void>;
+  /**
+   * Makes the conversation's sandbox run, as opening its chat does: resumes a
+   * paused Cloud sandbox and resolves once it runs (at most 3 minutes); resolves
+   * at once for one that already runs. Rejects when the sandbox is gone for
+   * good, has failed, or the App is deactivated. Call it when the user opens or
+   * acts on the conversation, never in the background: on Cloud each running
+   * sandbox counts against the user's limit, and the oldest is paused to make room.
+   */
+  wake?: (conversationId: string) => Promise<void>;
+  /**
+   * Starts a conversation the way New Chat does (same backend, agent profile, model and default
+   * workspace) and sends `message` as its first user message. Resolves once the conversation
+   * exists, with the id `/conversations/<id>` opens. Rejects once the App is deactivated.
+   */
+  start?: (options: { message: string }) => Promise<{ conversationId: string }>;
+  /**
+   * Which of these conversations still exist: resolves with the ids, in the given order, that
+   * have not been deleted, in one request. A conversation whose Cloud sandbox is gone still
+   * exists (its status is "deleted", its history is kept); one the user deleted does not.
+   * At most 99 ids per call, the backends' batch limit.
+   */
+  exists?: (conversationIds: string[]) => Promise<string[]>;
+  /**
+   * Deletes the conversation as Delete in the conversation list does: its history, its
+   * sandbox, and its entry in the list. Resolves once it is deleted, and also when it no longer
+   * exists. Call it only when the user asked for it.
+   */
+  delete?: (conversationId: string) => Promise<void>;
+  /**
+   * Follows a conversation: calls `listener` with the items already in it (oldest first, then one
+   * current `status`), then with each new item as it arrives, until the returned function is
+   * called or the App is deactivated. Items have stable ids; the same id is never delivered twice.
+   * Only user and agent messages, agent actions (as steps) and status changes are delivered;
+   * observations, system prompts, condensations and errors from tools are not.
+   * A failure to connect is delivered as `{ type: "status", status: "error" }`, and following
+   * resumes by itself when the connection comes back.
+   */
+  watch?: (
+    conversationId: string,
+    listener: (item: CanvasExtensionConversationItem) => void,
+  ) => CanvasExtensionDispose;
 }
 
 export interface CanvasExtensionWorkspaceHost {

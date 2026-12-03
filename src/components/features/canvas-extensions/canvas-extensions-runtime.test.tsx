@@ -173,6 +173,34 @@ describe("CanvasExtensionsRuntimeProvider", () => {
     expect(batchGet).not.toHaveBeenCalled();
   });
 
+  it("starts conversations through New Chat's create mutation and rejects them once deactivated", async () => {
+    // Arrange
+    const create = vi
+      .spyOn(AgentServerConversationService, "createConversation")
+      .mockResolvedValue({
+        id: "conv-new",
+        app_conversation_id: "conv-new",
+        status: "READY",
+      } as never);
+    let activeHost: CanvasExtensionHost | undefined;
+    const rendered = renderRuntime(async () => ({
+      activate: (host: CanvasExtensionHost) => {
+        activeHost = host;
+      },
+    }));
+    await waitFor(() => expect(activeHost).toBeDefined());
+    expect(typeof activeHost!.conversation.watch).toBe("function");
+
+    // Act
+    rendered.unmount();
+
+    // Assert
+    await expect(
+      activeHost!.conversation.start!({ message: "Make a space shooter" }),
+    ).rejects.toThrow("App demo-extension is no longer active.");
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["/extensions/demo-extension/dashboard", "Dashboard | OpenHands"],
     ["/extensions/demo-extension/dashboard/nested", "Dashboard | OpenHands"],
