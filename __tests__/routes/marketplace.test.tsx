@@ -95,7 +95,6 @@ function source(overrides: Partial<MarketplaceSource>): MarketplaceSource {
     is_default: false,
     resolved_ref: "a".repeat(40),
     last_refreshed_at: null,
-    counts: {},
     error_count: 0,
     ...overrides,
   };
@@ -192,6 +191,12 @@ const CATALOG: CombinedMarketplaceCatalog = {
       entry: "broken.json",
       message: "Cannot read JSON",
     },
+    {
+      marketplace: "acme",
+      kind: "agent_profile",
+      entry: "profiles/bad.json",
+      message: "Invalid glob",
+    },
   ],
 };
 
@@ -252,9 +257,10 @@ describe("MarketplaceScreen: one card, one panel, one install", () => {
     expect(await screen.findByTestId("catalog-entry-skill-lint")).toBeVisible();
     expect(screen.getByTestId("catalog-entry-mcp-linear")).toBeVisible();
     expect(screen.getByTestId("catalog-entry-plugin-pr-review")).toBeVisible();
-    expect(screen.getByTestId("marketplace-catalog-errors")).toHaveTextContent(
-      "broken.json",
-    );
+    const errors = screen.getByTestId("marketplace-catalog-errors");
+    expect(errors).toHaveTextContent("broken.json (MARKETPLACES$KIND_MCP)");
+    // A kind Canvas has no tab for is named as the server sent it.
+    expect(errors).toHaveTextContent("profiles/bad.json (agent_profile)");
   });
 
   it.each([

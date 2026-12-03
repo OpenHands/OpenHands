@@ -21,6 +21,5 @@ export const CATALOG_KIND_SINGULAR_KEYS: Record<CatalogKind, I18nKey> = {
 
 export const MARKETPLACE_SCOPE_LABEL_KEYS: Record<MarketplaceScope, I18nKey> = {
   instance: I18nKey.MARKETPLACES$SCOPE_INSTANCE,
-  org: I18nKey.MARKETPLACES$SCOPE_ORG,
   personal: I18nKey.MARKETPLACES$SCOPE_PERSONAL,
 };

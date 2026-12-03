@@ -20,6 +20,10 @@ export const CATALOG_KINDS: readonly CatalogKind[] = [
   "automation",
 ];
 
+export function isCatalogKind(kind: string): kind is CatalogKind {
+  return (CATALOG_KINDS as readonly string[]).includes(kind);
+}
+
 export interface CatalogInstallSource {
   source: string;
   ref: string | null;
@@ -71,7 +75,7 @@ export interface MarketplaceCardEntry extends CatalogEntry {
  * Agent-server `/api/marketplaces` shapes. Mirrored here until the published
  * `@openhands/typescript-client` ships `MarketplacesClient`.
  */
-export type MarketplaceScope = "instance" | "org" | "personal";
+export type MarketplaceScope = "instance" | "personal";
 
 export interface MarketplaceSource {
   name: string;
@@ -87,13 +91,13 @@ export interface MarketplaceSource {
   is_default: boolean;
   resolved_ref: string | null;
   last_refreshed_at: string | null;
-  counts: Partial<Record<CatalogKind, number>>;
   error_count: number;
 }
 
 export interface CatalogError {
   marketplace: string;
-  kind: CatalogKind | null;
+  /** Any kind the repository declares, including ones Canvas does not show. */
+  kind: string | null;
   /** Entry name or file; null when the whole marketplace failed. */
   entry: string | null;
   message: string;
