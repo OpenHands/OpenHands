@@ -238,6 +238,7 @@ function normalizeDraft(value: AutomationSetupDraft): AutomationSetupDraft {
     ...(isAutomationVisibility(value.existingVisibility)
       ? { existingVisibility: value.existingVisibility }
       : {}),
+    ...(value.generatedEventKey === true ? { generatedEventKey: true } : {}),
     ...(serverDraftId ? { serverDraftId } : {}),
     ...(savedDraftRequestKey ? { savedDraftRequestKey } : {}),
     ...(materializedAutomationId ? { materializedAutomationId } : {}),
@@ -321,6 +322,7 @@ export function patchAutomationFormSession(
   options: {
     source: AutomationSetupFieldUpdateSource;
     overwriteUserEdits?: boolean;
+    derivedFields?: readonly AutomationSetupField[];
     eventId?: string | null;
     updatedAt?: string;
   },
@@ -402,11 +404,13 @@ export function patchAutomationFormSession(
     }
 
     (nextForm as Record<string, unknown>)[field] = value;
-    nextMetadata[field] = {
-      updatedBy: options.source,
-      updatedAt,
-      userDirty: options.source === "user" || userDirty,
-    };
+    if (!options.derivedFields?.includes(field)) {
+      nextMetadata[field] = {
+        updatedBy: options.source,
+        updatedAt,
+        userDirty: options.source === "user" || userDirty,
+      };
+    }
     result.applied.push(field);
   }
 
