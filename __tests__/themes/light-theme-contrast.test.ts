@@ -70,6 +70,44 @@ describe.each(["light-plus", "solarized-light", "paper"] as const)(
   },
 );
 
+describe("Paper newsprint contract", () => {
+  it("is a grey page rather than a cream one", () => {
+    const [r, g, b] = surfaceColor("paper", "--oh-color-base");
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    // A newsprint page is grey: the channels stay close together. The cream
+    // page this replaced had a spread of ~32.
+    expect(max - min).toBeLessThanOrEqual(12);
+    // And it is clearly distinct from Solarized Light side by side.
+    expect(
+      contrast(
+        surfaceColor("paper", "--oh-color-base"),
+        surfaceColor("solarized-light", "--oh-color-base"),
+      ),
+    ).toBeGreaterThanOrEqual(1.05);
+  });
+
+  it("keeps red for danger and draws links, focus and info in blue ink", () => {
+    for (const token of ["--oh-link", "--oh-focus"]) {
+      const [r, g, b] = surfaceColor("paper", token);
+      // Blue ink: more blue than red, and dark enough to read as text.
+      expect(b).toBeGreaterThan(r + 20);
+      expect(g).toBeGreaterThan(r);
+    }
+    const [infoR, , infoB] = surfaceColor("paper", "--oh-info");
+    expect(infoB).toBeGreaterThan(infoR + 20);
+    const [dangerR, , dangerB] = surfaceColor("paper", "--oh-danger");
+    expect(dangerR).toBeGreaterThan(dangerB + 20);
+  });
+
+  it("keeps body text and primary actions in near-black ink", () => {
+    for (const token of ["--oh-color-content", "--oh-accent"]) {
+      const [r, g, b] = surfaceColor("paper", token);
+      expect(Math.max(r, g, b)).toBeLessThanOrEqual(40);
+    }
+  });
+});
+
 // These surface choices belong to the Light+/Solarized contrast pass. Paper
 // keeps its own flatter surface hierarchy.
 const CONTRAST_PASS_THEMES = ["light-plus", "solarized-light"] as const;
