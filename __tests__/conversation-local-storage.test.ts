@@ -273,6 +273,25 @@ describe("conversation localStorage utilities", () => {
       expect(state.selectedTab).toBe("files");
     });
 
+    it("keeps an App panel tab, selected or unpinned, across a reload", () => {
+      // Arrange
+      const conversationId = "conv-123";
+      localStorage.setItem(
+        `${LOCAL_STORAGE_KEYS.CONVERSATION_STATE}-${conversationId}`,
+        JSON.stringify({
+          selectedTab: "app:game-studio:play",
+          unpinnedTabs: ["app:live-builder:inspect", "app"],
+        }),
+      );
+
+      // Act
+      const state = getConversationState(conversationId);
+
+      // Assert
+      expect(state.selectedTab).toBe("app:game-studio:play");
+      expect(state.unpinnedTabs).toEqual(["app:live-builder:inspect"]);
+    });
+
     it("migrates a stored Diffs (changes) tab selection to Commits", () => {
       const conversationId = "conv-123";
       const consolidatedKey = `${LOCAL_STORAGE_KEYS.CONVERSATION_STATE}-${conversationId}`;

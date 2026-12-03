@@ -7,8 +7,10 @@ import { mountCanvasExtensionAppView } from "#/extensions/canvas-extension-app-v
 import { loadCanvasExtensionModule } from "#/extensions/canvas-extension-module-loader";
 import { useCanvasExtensions } from "#/hooks/query/use-canvas-extensions";
 import { I18nKey } from "#/i18n/declaration";
+import type { AppConversationTab } from "#/stores/conversation-store";
 import {
   CANVAS_EXTENSION_HOST_API_VERSION,
+  type CanvasExtensionConversationPanelMount,
   type CanvasExtensionDispose,
   type CanvasExtensionHost,
   type CanvasExtensionModule,
@@ -24,14 +26,23 @@ export interface RegisteredCanvasExtensionPage {
   href: string;
 }
 
+export interface RegisteredCanvasExtensionConversationPanel {
+  extension: InstalledCanvasExtensionInfo;
+  tab: AppConversationTab;
+  title: string;
+  mount: CanvasExtensionConversationPanelMount;
+}
+
 interface CanvasExtensionsRuntimeValue {
   pages: RegisteredCanvasExtensionPage[];
+  conversationPanels: RegisteredCanvasExtensionConversationPanel[];
   activating: boolean;
   errors: ReadonlyMap<string, string>;
 }
 
 const EMPTY_RUNTIME: CanvasExtensionsRuntimeValue = {
   pages: [],
+  conversationPanels: [],
   activating: false,
   errors: new Map(),
 };
@@ -73,6 +84,13 @@ export function buildCanvasExtensionPageHref(
     .split("/")
     .map(encodeURIComponent)
     .join("/")}`;
+}
+
+export function buildCanvasExtensionConversationTab(
+  extensionName: string,
+  panelId: string,
+): AppConversationTab {
+  return `app:${extensionName}:${panelId}`;
 }
 
 function getDeclaredPage(
@@ -121,6 +139,9 @@ export function CanvasExtensionsRuntimeProvider({
   const { t, i18n } = useTranslation("openhands");
   const query = useCanvasExtensions();
   const [pages, setPages] = React.useState<RegisteredCanvasExtensionPage[]>([]);
+  const [conversationPanels, setConversationPanels] = React.useState<
+    RegisteredCanvasExtensionConversationPanel[]
+  >([]);
   const [errors, setErrors] = React.useState<ReadonlyMap<string, string>>(
     new Map(),
   );
@@ -183,6 +204,7 @@ export function CanvasExtensionsRuntimeProvider({
     const { backend, orgId } = activeRef.current;
     const extensionsToActivate = enabledExtensionsRef.current;
     setPages([]);
+    setConversationPanels([]);
     setErrors(new Map());
     setActivating(extensionsToActivate.length > 0);
 
@@ -190,6 +212,10 @@ export function CanvasExtensionsRuntimeProvider({
       extension: InstalledCanvasExtensionInfo,
     ) => {
       const registeredPages = new Map<string, RegisteredCanvasExtensionPage>();
+      const registeredPanels = new Map<
+        string,
+        RegisteredCanvasExtensionConversationPanel
+      >();
       const registrationDisposers: CanvasExtensionDispose[] = [];
       try {
         const source = await CanvasExtensionsService.fetchBundle(
@@ -249,6 +275,38 @@ export function CanvasExtensionsRuntimeProvider({
             registrationDisposers.push(unregister);
             return unregister;
           },
+          registerConversationPanel: ({ id, title, mount }) => {
+            if (
+              typeof id !== "string" ||
+              !isValidSegment(id) ||
+              typeof title !== "string" ||
+              !title.trim() ||
+              typeof mount !== "function"
+            ) {
+              throw new Error(
+                `Extension ${extension.name} registered a conversation panel without a kebab-case id, a title and a mount function.`,
+              );
+            }
+            if (!isValidSegment(extension.name)) {
+              throw new Error(
+                `Extension ${extension.name} has an invalid name for a conversation panel.`,
+              );
+            }
+            if (registeredPanels.has(id)) {
+              throw new Error(
+                `Extension ${extension.name} registered conversation panel "${id}" more than once.`,
+              );
+            }
+            registeredPanels.set(id, {
+              extension,
+              tab: buildCanvasExtensionConversationTab(extension.name, id),
+              title: title.trim(),
+              mount,
+            });
+            const unregister = () => registeredPanels.delete(id);
+            registrationDisposers.push(unregister);
+            return unregister;
+          },
           navigate: (path) => navigate(path),
           agentServer: {
             request: (request) =>
@@ -300,6 +358,10 @@ export function CanvasExtensionsRuntimeProvider({
           ...current.filter((page) => page.extension.name !== extension.name),
           ...registeredPages.values(),
         ]);
+        setConversationPanels((current) => [
+          ...current.filter((panel) => panel.extension.name !== extension.name),
+          ...registeredPanels.values(),
+        ]);
       } catch (error) {
         registrationDisposers.forEach((dispose) => dispose());
         if (cancelled) return;
@@ -324,6 +386,7 @@ export function CanvasExtensionsRuntimeProvider({
     return () => {
       cancelled = true;
       setPages([]);
+      setConversationPanels([]);
       for (const dispose of disposers.reverse()) {
         try {
           dispose();
@@ -335,8 +398,8 @@ export function CanvasExtensionsRuntimeProvider({
   }, [activationSignature, moduleLoader, navigate]);
 
   const value = React.useMemo(
-    () => ({ pages, activating, errors }),
-    [pages, activating, errors],
+    () => ({ pages, conversationPanels, activating, errors }),
+    [pages, conversationPanels, activating, errors],
   );
 
   return (

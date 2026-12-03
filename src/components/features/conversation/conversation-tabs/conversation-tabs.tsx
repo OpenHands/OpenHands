@@ -8,6 +8,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { LayoutGroup } from "framer-motion";
 import {
+  AppWindow,
   FolderKanban,
   Gauge,
   Globe,
@@ -20,6 +21,7 @@ import DoubleCheckIcon from "#/icons/double-check.svg?react";
 import { EllipsisButton } from "#/components/features/conversation-panel/ellipsis-button";
 import { cn } from "#/utils/utils";
 import { useConversationLocalStorageState } from "#/utils/conversation-local-storage";
+import { useCanvasExtensionsRuntime } from "#/components/features/canvas-extensions/canvas-extensions-runtime";
 import { CONVERSATION_TAB_LABEL_KEYS } from "./conversation-tab-ids";
 import { ConversationTabNav } from "./conversation-tab-nav";
 import { DrawerVSCodeLink } from "./drawer-vscode-link";
@@ -57,6 +59,7 @@ export function ConversationTabs({
   const { hasTaskList } = useTaskList();
   const projectId = useConversationProjectId();
   const { backend } = useActiveBackend();
+  const { conversationPanels } = useCanvasExtensionsRuntime();
 
   const { handleBuildPlanClick } = useHandleBuildPlanClick();
   const { curAgentState } = useAgentState();
@@ -181,6 +184,19 @@ export function ConversationTabs({
       tooltipContent: t(CONVERSATION_TAB_LABEL_KEYS.tasklist),
       tooltipAriaLabel: t(CONVERSATION_TAB_LABEL_KEYS.tasklist),
       label: t(CONVERSATION_TAB_LABEL_KEYS.tasklist),
+    });
+  }
+
+  // Apps' panels follow the conversation's own tabs.
+  for (const panel of conversationPanels) {
+    tabs.push({
+      tabValue: panel.tab,
+      isActive: isTabActive(panel.tab),
+      icon: AppWindow,
+      onClick: () => selectTab(panel.tab),
+      tooltipContent: panel.title,
+      tooltipAriaLabel: panel.title,
+      label: panel.title,
     });
   }
 

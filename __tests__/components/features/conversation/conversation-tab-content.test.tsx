@@ -123,6 +123,19 @@ describe("ConversationTabContent", () => {
       expect(panel).not.toHaveAttribute("aria-labelledby");
     });
 
+    it("keeps an App panel tab whose App is gone, naming it after the App", () => {
+      // Arrange
+      setSelectedTab("app:game-studio:play");
+
+      // Act
+      render(<ConversationTabContent />, { wrapper: createWrapper() });
+
+      // Assert
+      const panel = screen.getByRole("tabpanel", { name: "game-studio" });
+      expect(panel).toHaveTextContent("SETTINGS$APPS_PAGE_UNAVAILABLE");
+      expect(screen.queryByTestId("files-tab-content")).not.toBeInTheDocument();
+    });
+
     it("should render files tab when selectedTab is null", async () => {
       setSelectedTab(null);
 

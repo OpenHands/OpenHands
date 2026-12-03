@@ -62,6 +62,24 @@ export type CanvasExtensionPageMount = (
   context: CanvasExtensionPageMountContext,
 ) => void | CanvasExtensionDispose | Promise<void | CanvasExtensionDispose>;
 
+export interface CanvasExtensionConversationPanelMountContext {
+  container: HTMLElement;
+  /** The conversation the panel is open beside. */
+  conversationId: string;
+}
+
+export type CanvasExtensionConversationPanelMount = (
+  context: CanvasExtensionConversationPanelMountContext,
+) => void | CanvasExtensionDispose | Promise<void | CanvasExtensionDispose>;
+
+export interface CanvasExtensionConversationPanel {
+  /** Kebab-case, unique within the App. */
+  id: string;
+  /** Tab label beside the chat. */
+  title: string;
+  mount: CanvasExtensionConversationPanelMount;
+}
+
 export interface CanvasExtensionAgentServerRequest {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   path: string;
@@ -94,6 +112,13 @@ export interface CanvasExtensionHost {
   registerPage: (
     contributionId: string,
     mount: CanvasExtensionPageMount,
+  ) => CanvasExtensionDispose;
+  /**
+   * Adds a tab beside the chat of every conversation. Absent on Canvas
+   * releases before conversation panels: check for it before calling.
+   */
+  registerConversationPanel: (
+    panel: CanvasExtensionConversationPanel,
   ) => CanvasExtensionDispose;
   navigate: (path: string) => void;
   agentServer: {
