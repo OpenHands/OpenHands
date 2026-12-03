@@ -118,7 +118,13 @@ export function buildProfileLlmConfig({
       llmConfig.model = currentModel;
     }
   }
-  llmConfig.stream = true;
+  // Follow the form's Stream switch when the form reports it. Only a save
+  // that never touched the field keeps the historical always-stream default,
+  // so a profile created elsewhere with `stream: false` is not silently
+  // turned back on, and the switch and the saved profile agree.
+  if (llmConfig.stream === undefined || llmConfig.stream === null) {
+    llmConfig.stream = true;
+  }
   const authType = resolveLlmAuthType(llmConfig.auth_type);
 
   // A profile linked to a provider connection sources its credential from the
