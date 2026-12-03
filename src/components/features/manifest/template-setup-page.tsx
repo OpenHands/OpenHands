@@ -68,6 +68,7 @@ import { displayErrorToast } from "#/utils/custom-toast-handlers";
 import { getMarketplaceEntryById } from "#/utils/mcp-marketplace-utils";
 import { cn } from "#/utils/utils";
 import { SetupFormField } from "./manifest-form-field";
+import { TemplateEventFields } from "./template-event-fields";
 import { TemplateConnections } from "./template-connections";
 import {
   useTemplateSetup,
@@ -558,11 +559,21 @@ function TemplateForm({
                     )}
                   </div>
                 ) : null}
-                <TriggerFields
-                  fields={triggerFields}
-                  setup={setup}
-                  renderField={renderField}
-                />
+                {setup.selectedTrigger === "event" ? (
+                  <TemplateEventFields
+                    entry={entry}
+                    fields={triggerFields}
+                    setup={setup}
+                    disabled={disabled}
+                    renderField={renderField}
+                  />
+                ) : (
+                  <TriggerFields
+                    fields={triggerFields}
+                    setup={setup}
+                    renderField={renderField}
+                  />
+                )}
               </div>
             </SectionCard>
             <SectionConnector />

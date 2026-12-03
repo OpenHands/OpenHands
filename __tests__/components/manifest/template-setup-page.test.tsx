@@ -137,8 +137,32 @@ vi.mock("#/hooks/use-tracking", () => ({
 }));
 
 vi.mock("#/api/automation-service/automation-service.api", () => ({
-  default: { validateDraft: vi.fn() },
+  default: {
+    validateDraft: vi.fn(),
+    listCustomWebhooks: vi.fn(),
+    createCustomWebhook: vi.fn(),
+  },
 }));
+
+function customWebhook(
+  source: string,
+  eventKeyExpr: string,
+  signatureScheme: string,
+) {
+  return {
+    id: source,
+    org_id: "org-1",
+    name: source,
+    source,
+    webhook_url: `https://example.test/hooks/${source}`,
+    event_key_expr: eventKeyExpr,
+    signature_header: "webhook-signature",
+    signature_scheme: signatureScheme,
+    enabled: true,
+    created_at: "2026-12-01T00:00:00Z",
+    updated_at: "2026-12-01T00:00:00Z",
+  };
+}
 
 const NOTHING_TO_CONNECT: SetupPrerequisitesResult = {
   integrations: [],
@@ -448,6 +472,192 @@ const ACTION_DISCOVERED = {
 };
 
 describe("TemplateSetupPage", () => {
+  it("lets a GitLab template use any source and confirms one registered for its events", async () => {
+    mocks.capabilities.mockReturnValue({
+      ...ACTION_DISCOVERED,
+      capabilities: {
+        ...ACTION_CAPABILITIES,
+        eventSources: ["github", "gitlab-signed", "legacy-hmac"],
+      },
+    });
+    vi.mocked(AutomationService.listCustomWebhooks).mockResolvedValue({
+      webhooks: [
+        customWebhook("gitlab-signed", "object_kind", "standard_webhooks"),
+        customWebhook("legacy-hmac", "type", "hmac_sha256_hex"),
+      ],
+      total: 2,
+    });
+    mocks.runAction.mockResolvedValue({ response: { id: "automation-1" } });
+    const { user } = renderPage(SETUP_REGISTRY.findById("gitlab-mr-reviewer")!);
+    await user.click(screen.getByRole("radio", { name: /TRIGGER_EVENT/ }));
+
+    const event = screen.getByTestId("setup-field-on");
+    expect(event).toHaveTextContent("Merge request opened or updated");
+    expect(within(event).queryByRole("button")).not.toBeInTheDocument();
+    await user.click(
+      screen.getByTestId("automation-setup-event-source-toggle"),
+    );
+    const menu = screen.getByTestId("automation-setup-event-source-menu");
+    expect(within(menu).getAllByRole("button")).toHaveLength(4);
+    await user.click(
+      screen.getByTestId("automation-setup-event-source-option-gitlab-signed"),
+    );
+    expect(
+      await screen.findByTestId("template-event-source-guidance"),
+    ).toHaveAttribute("data-status", "ready");
+    await user.type(
+      screen.getByTestId("setup-field-projects"),
+      "acme/app{Enter}",
+    );
+    await create(user);
+
+    await waitFor(() => expect(mocks.runAction).toHaveBeenCalled());
+    expect(mocks.runAction.mock.calls[0][2].trigger).toEqual({
+      type: "event",
+      source: "gitlab-signed",
+      on: "merge_request",
+      filter:
+        "object_kind == 'merge_request' && (object_attributes.action == 'open' || object_attributes.action == 'update' || object_attributes.action == 'reopen')",
+    });
+  });
+
+  it("creates a GitLab automation with its default source before that source is registered", async () => {
+    mocks.capabilities.mockReturnValue({
+      ...ACTION_DISCOVERED,
+      capabilities: { ...ACTION_CAPABILITIES, eventSources: ["legacy-hmac"] },
+    });
+    vi.mocked(AutomationService.listCustomWebhooks).mockResolvedValue({
+      webhooks: [customWebhook("legacy-hmac", "type", "hmac_sha256_hex")],
+      total: 1,
+    });
+    vi.mocked(AutomationService.validateDraft).mockResolvedValue({
+      valid: false,
+      errors: [
+        {
+          field: "trigger.source",
+          code: "event_source_not_configured",
+          message: "No event delivery is configured for 'gitlab' events.",
+        },
+      ],
+    });
+    mocks.runAction.mockResolvedValue({ response: { id: "automation-1" } });
+    const { user } = renderPage(SETUP_REGISTRY.findById("gitlab-issue-to-mr")!);
+    await user.click(screen.getByRole("radio", { name: /TRIGGER_EVENT/ }));
+
+    const guidance = await screen.findByTestId(
+      "template-event-source-guidance",
+    );
+    expect(guidance).toHaveAttribute("data-status", "unregistered");
+    expect(guidance).toHaveTextContent(
+      "TEMPLATE_SETUP$EVENT_NO_COMPATIBLE_SOURCE",
+    );
+    await user.type(
+      screen.getByTestId("setup-field-projects"),
+      "acme/app{Enter}",
+    );
+    await create(user);
+
+    await waitFor(() => expect(mocks.runAction).toHaveBeenCalled());
+    expect(mocks.runAction.mock.calls[0][2].trigger).toMatchObject({
+      source: "gitlab",
+      on: "issue",
+    });
+  });
+
+  it("registers the GitLab source inline with the settings its runner needs", async () => {
+    mocks.capabilities.mockReturnValue({
+      ...ACTION_DISCOVERED,
+      capabilities: { ...ACTION_CAPABILITIES, eventSources: [] },
+    });
+    vi.mocked(AutomationService.listCustomWebhooks).mockResolvedValue({
+      webhooks: [],
+      total: 0,
+    });
+    vi.mocked(AutomationService.createCustomWebhook).mockResolvedValue({
+      ...customWebhook("gitlab", "object_kind", "standard_webhooks"),
+      webhook_url: "https://hooks.example.test/gitlab",
+    });
+    const { user } = renderPage(SETUP_REGISTRY.findById("gitlab-prd-refiner")!);
+    await user.click(screen.getByRole("radio", { name: /TRIGGER_EVENT/ }));
+
+    const register = await screen.findByTestId(
+      "template-event-register-source",
+    );
+    expect(register).toBeDisabled();
+    await user.type(
+      screen.getByTestId("automation-setup-custom-webhook-secret"),
+      "gitlab-signing-token",
+    );
+    await user.click(register);
+
+    expect(AutomationService.createCustomWebhook).toHaveBeenCalledWith(
+      expect.objectContaining({
+        source: "gitlab",
+        event_key_expr: "object_kind",
+        signature_header: "webhook-signature",
+        signature_scheme: "standard_webhooks",
+        webhook_secret: "gitlab-signing-token",
+      }),
+    );
+    expect(
+      await screen.findByTestId("template-webhook-next-step"),
+    ).toBeInTheDocument();
+  });
+
+  it("lets QA changes select several of its declared events", async () => {
+    mocks.capabilities.mockReturnValue(ACTION_DISCOVERED);
+    mocks.runAction.mockResolvedValue({ response: { id: "automation-1" } });
+    const { user } = renderPage(SETUP_REGISTRY.findById("qa-changes")!);
+
+    expect(screen.getByTestId("setup-field-source")).toHaveTextContent(
+      "GitHub",
+    );
+    const picker = screen.getByTestId("automation-event-picker");
+    expect(within(picker).getByText("Pull request opened")).toBeInTheDocument();
+    const search = within(picker).getByRole("combobox");
+    await user.type(search, "issues.opened");
+    expect(screen.queryByRole("option")).not.toBeInTheDocument();
+    await user.clear(search);
+    await user.click(
+      screen.getByRole("option", { name: /Pull request ready for review/ }),
+    );
+    await user.type(screen.getByTestId("setup-field-repository"), "acme/app");
+    await create(user);
+
+    await waitFor(() => expect(mocks.runAction).toHaveBeenCalled());
+    expect(mocks.runAction.mock.calls[0][2].trigger).toEqual({
+      type: "event",
+      source: "github",
+      on: ["pull_request.opened", "pull_request.ready_for_review"],
+      filter:
+        "!pull_request.draft && !icontains(pull_request.body, 'QA Agent') && glob(repository.full_name, 'acme/app')",
+    });
+  });
+
+  it("shows GitHub code review's fixed events and that GitHub is not received", async () => {
+    mocks.capabilities.mockReturnValue({
+      ...ACTION_DISCOVERED,
+      capabilities: { ...ACTION_CAPABILITIES, eventSources: ["legacy-hmac"] },
+    });
+    const { user } = renderPage(SETUP_REGISTRY.findById("github-pr-reviewer")!);
+    await user.click(screen.getByRole("radio", { name: /TRIGGER_EVENT/ }));
+
+    expect(screen.getByTestId("setup-field-on")).toHaveTextContent(
+      "Reviewer request and completion",
+    );
+    expect(
+      screen.queryByTestId("automation-event-picker"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByTestId("template-event-source-notice"),
+    ).toHaveTextContent("TEMPLATE_SETUP$EVENT_SOURCE_NOT_RECEIVED");
+    await user.click(screen.getByTestId("template-event-use-schedule"));
+
+    expect(
+      screen.getByRole("radio", { name: /AUTOMATION_SETUP\$SCHEDULE/ }),
+    ).toHaveAttribute("aria-checked", "true");
+  });
+
   it("does not count unresolved prerequisites as a blocked setup", () => {
     const blocked = {
       ...NOTHING_TO_CONNECT,

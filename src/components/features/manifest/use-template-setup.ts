@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
 import { I18nKey } from "#/i18n/declaration";
-import { getApiErrorBody } from "#/utils/api-error-message";
+import { getApiErrorBody, getApiErrorMessage } from "#/utils/api-error-message";
 import { useTracking } from "#/hooks/use-tracking";
 import { notifySuperAdminSetupStep } from "#/components/features/setup-guide/super-admin-setup-step-event";
 import { useSetupCapabilities } from "#/hooks/query/use-manifest-capabilities";
 import { useSetupPrerequisites } from "#/hooks/query/use-manifest-prerequisites";
+import { useCustomWebhookSources } from "#/hooks/query/use-custom-webhook-sources";
 import { useNativeGitIntegrations } from "#/hooks/query/use-native-git-integrations";
 import { useLlmProfiles } from "#/hooks/query/use-llm-profiles";
 import { useSetupPreflight } from "#/hooks/use-manifest-preflight";
@@ -26,6 +29,7 @@ import {
 import {
   actionKinds,
   collectFields,
+  fieldText,
   getInitialFormValues,
   initialActionKind,
   initialTriggerKind,
@@ -42,6 +46,18 @@ import {
 } from "#/manifests/manifest-error-map";
 import { automationDetailPath } from "#/manifests/automation-interface";
 import { automationCloneProviders } from "#/utils/automation-repo-sources";
+import AutomationService, {
+  type CustomWebhookCreateResponse,
+} from "#/api/automation-service/automation-service.api";
+import {
+  customWebhookDefaults,
+  type CustomWebhookSettings,
+} from "#/components/features/automations/setup/custom-webhook-fields";
+import {
+  AUTOMATION_WEBHOOK_QUERY_KEYS,
+  SETUP_QUERY_KEYS,
+} from "#/hooks/query/query-keys";
+import { getErrorStatus } from "#/hooks/query/use-settings";
 import type { GitRepository } from "#/types/git";
 import type {
   SetupEntry,
@@ -122,6 +138,8 @@ export function useTemplateSetup(
 ) {
   const { t } = useTranslation("openhands");
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { backend, orgId } = useActiveBackend();
 
   const capabilities = useSetupCapabilities(entry);
   const runPreflight = useSetupPreflight(entry);
@@ -247,6 +265,76 @@ export function useTemplateSetup(
       })),
     [profilesData?.profiles],
   );
+  // An event trigger reads one provider's payloads: the repositories' provider,
+  // which is also the source a trigger without a source field is sent with.
+  const eventProvider = Object.values(fields).find(
+    (field) => field.type === "repo-picker",
+  )?.provider;
+  const hasEventSourceChoice =
+    selectedTrigger === "event" &&
+    Object.values(fields).some((field) => field.type === "event-source");
+  const webhookSources = useCustomWebhookSources({
+    enabled: hasEventSourceChoice && !!capabilities.capabilities,
+  });
+  // How a source this template's events need is registered, seeded with
+  // what its runner reads, and the registration once it is made.
+  const [webhookSettings, setWebhookSettings] = useState<CustomWebhookSettings>(
+    () => customWebhookDefaults(eventProvider),
+  );
+  const [webhookRegistration, setWebhookRegistration] =
+    useState<CustomWebhookCreateResponse | null>(null);
+  const [webhookRegistrationError, setWebhookRegistrationError] = useState<
+    string | null
+  >(null);
+  const [isRegisteringWebhook, setIsRegisteringWebhook] = useState(false);
+  const setWebhookSetting = (
+    field: keyof CustomWebhookSettings,
+    value: string,
+  ) => setWebhookSettings((current) => ({ ...current, [field]: value }));
+  /** Registers the chosen source; `fallbackName` labels it when no name was given. */
+  const registerEventSource = async (fallbackName?: string) => {
+    const source = fieldText(valuesRef.current.source).trim();
+    if (!source || isRegisteringWebhook) return;
+    setIsRegisteringWebhook(true);
+    setWebhookRegistrationError(null);
+    try {
+      const registration = await AutomationService.createCustomWebhook({
+        name: webhookSettings.name.trim() || fallbackName || source,
+        source,
+        event_key_expr: webhookSettings.eventKeyExpr.trim(),
+        signature_header: webhookSettings.signatureHeader.trim(),
+        signature_scheme: webhookSettings.signatureScheme,
+        ...(webhookSettings.webhookSecret.trim()
+          ? { webhook_secret: webhookSettings.webhookSecret.trim() }
+          : {}),
+      });
+      setWebhookRegistration(registration);
+    } catch (error) {
+      setWebhookRegistrationError(
+        getErrorStatus(error) === 409
+          ? t(I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_ALREADY_EXISTS, {
+              source,
+            })
+          : getApiErrorMessage(
+              error,
+              t(I18nKey.AUTOMATIONS$EVENTS$CREATE_ERROR),
+            ),
+      );
+    } finally {
+      setIsRegisteringWebhook(false);
+      // The source list and the deployment's reported sources both change.
+      void queryClient.invalidateQueries({
+        queryKey: AUTOMATION_WEBHOOK_QUERY_KEYS.forScope(
+          backend.id,
+          orgId,
+          backend.connectionRevision ?? 0,
+        ),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: SETUP_QUERY_KEYS.capabilities(),
+      });
+    }
+  };
   const overrides = useMemo(() => {
     const base = resolveFieldOverrides(
       entry.setup,
@@ -254,15 +342,16 @@ export function useTemplateSetup(
       selectedTrigger,
       selectedAction,
     );
-    if (!hasLlmProfileField || isLoadingProfiles) return base;
-
-    return Object.entries(fields).reduce(
-      (next, [fieldName, field]) =>
-        field.type === "llm-profile"
-          ? { ...next, [fieldName]: { options: llmProfileOptions } }
-          : next,
-      base,
-    );
+    return Object.entries(fields).reduce((next, [fieldName, field]) => {
+      if (
+        field.type === "llm-profile" &&
+        hasLlmProfileField &&
+        !isLoadingProfiles
+      ) {
+        return { ...next, [fieldName]: { options: llmProfileOptions } };
+      }
+      return next;
+    }, base);
   }, [
     entry.setup,
     capabilities.capabilities,
@@ -600,6 +689,23 @@ export function useTemplateSetup(
 
   // Whether the answers would pass the local check, asked quietly so the page
   // can say what is left without marking fields before the user tries.
+  // The source the trigger is created with, whether picked or derived. A
+  // deployment that does not report it delivers none of its events, so the
+  // trigger could never start a run.
+  const eventTriggerSource =
+    selectedTrigger === "event" &&
+    payload?.trigger &&
+    typeof payload.trigger === "object" &&
+    !Array.isArray(payload.trigger) &&
+    typeof payload.trigger.source === "string"
+      ? payload.trigger.source
+      : "";
+  const unreceivedEventSource =
+    eventTriggerSource &&
+    capabilities.capabilities &&
+    !capabilities.capabilities.eventSources.includes(eventTriggerSource)
+      ? eventTriggerSource
+      : null;
   const isFormComplete = useMemo(
     () =>
       Object.keys(
@@ -630,6 +736,17 @@ export function useTemplateSetup(
     values,
     effectiveValues,
     payload,
+    eventProvider,
+    reportedEventSources: capabilities.capabilities?.eventSources ?? null,
+    // Undefined while unknown, null when the list was only partial.
+    webhookSources: webhookSources.data ?? undefined,
+    webhookSettings,
+    setWebhookSetting,
+    webhookRegistration,
+    webhookRegistrationError,
+    isRegisteringWebhook,
+    registerEventSource,
+    unreceivedEventSource,
     visibleFields,
     overrides,
     repositories,

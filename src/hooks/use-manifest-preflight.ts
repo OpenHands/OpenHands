@@ -19,6 +19,13 @@ import type {
 
 const NO_ERRORS: MappedManifestErrors = { fieldErrors: {}, formErrors: [] };
 
+/**
+ * Preflight reports a trigger whose event source is not registered yet, but
+ * the create endpoints a template uses accept one: its events start runs once
+ * the source is registered. The Events tab says so; it does not block.
+ */
+const SOURCE_NOT_CONFIGURED = "event_source_not_configured";
+
 /** What a deployment that does not serve the validate endpoint answers with. */
 const NOT_IMPLEMENTED_STATUSES = [404, 501];
 
@@ -82,9 +89,16 @@ export function useSetupPreflight(entry: SetupEntry) {
         const result = await AutomationService.validateDraft(body);
         if (requestId !== latestRequestRef.current) return null;
         if (result?.valid) return NO_ERRORS;
+        const errors = (result?.errors ?? []).filter(
+          (error) => error.code !== SOURCE_NOT_CONFIGURED,
+        );
+        if (result && errors.length === 0) return NO_ERRORS;
 
         return mapServiceErrors(
-          normalizeServiceErrors(result, body.draft as SetupRequestBody),
+          normalizeServiceErrors(
+            result && { ...result, errors },
+            body.draft as SetupRequestBody,
+          ),
           deriveErrorMap(entry, selectedTrigger, selectedAction),
         );
       } catch (error) {

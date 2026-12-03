@@ -1,5 +1,13 @@
 import { parseDelimitedList } from "#/utils/parse-delimited-list";
 import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
+import { EventSourceControl } from "./event-source-control";
+import {
+  CustomWebhookFields,
+  DEFAULT_CUSTOM_WEBHOOK_EVENT_KEY_EXPR,
+  DEFAULT_CUSTOM_WEBHOOK_SIGNATURE_HEADER,
+  DEFAULT_CUSTOM_WEBHOOK_SIGNATURE_SCHEME,
+  type CustomWebhookSettings,
+} from "./custom-webhook-fields";
 import { AutomationEventPicker } from "./automation-event-picker";
 import type {
   AutomationEventOption,
@@ -93,10 +101,6 @@ import {
   SetupModelPill,
   SetupProfilePickers,
 } from "#/components/features/automations/setup/automation-setup-prompt-stack";
-import { ContextMenuListItem } from "#/components/features/context-menu/context-menu-list-item";
-import { formatTriggerSourceLabel } from "#/components/features/home/featured-automations/automation-run-health";
-import { useClickOutsideElement } from "#/hooks/use-click-outside-element";
-import { useCloseOnEscape } from "#/hooks/use-close-on-escape";
 import { useSettings } from "#/hooks/query/use-settings";
 import { usePromptTextareaResize } from "#/hooks/use-prompt-textarea-resize";
 import { useSendMessage } from "#/hooks/use-send-message";
@@ -106,7 +110,6 @@ import {
   formControlMultilineFieldClassName,
   formControlTransitionClassName,
 } from "#/utils/form-control-classes";
-import { Divider } from "#/ui/divider";
 import { cn } from "#/utils/utils";
 import { useDeploymentCapabilities } from "#/hooks/query/use-manifest-capabilities";
 import {
@@ -163,6 +166,7 @@ import {
   buildAutomationRepoSources,
 } from "#/utils/automation-repo-sources";
 import {
+  BUILT_IN_EVENT_SOURCES,
   EVENT_SOURCE_GUIDES,
   reportedEventKeys,
   reportedEventOptions,
@@ -188,16 +192,11 @@ const PRESET_AGENT_PROFILES_FEATURE = "presetAgentProfiles";
 // Capability feature: an automation that runs as a person can be private.
 const AUTOMATION_VISIBILITY_FEATURE = "automationVisibility";
 /**
- * Used when the deployment has not advertised its event sources yet. These are
- * the automation service's built-in providers, which it reserves as source
- * names, so a custom webhook is never offered under one of them.
+ * Used when the deployment has not advertised its event sources yet. The
+ * built-in providers are reserved source names, so a custom webhook is never
+ * offered under one of them.
  */
-const FALLBACK_EVENT_SOURCES = [
-  "github",
-  "azure_devops",
-  "bitbucket_data_center",
-  "jira_dc",
-];
+const FALLBACK_EVENT_SOURCES = [...BUILT_IN_EVENT_SOURCES];
 const DEFAULT_EVENT_KEY = "issue_comment.created";
 const DEFAULT_CUSTOM_ENTRYPOINT = "python3 main.py";
 const MAIN_PY_FILENAME = "main.py";
@@ -246,22 +245,9 @@ const AUTOMATION_SETUP_FIELD_RENDER_ORDER: AutomationSetupField[] = [
   "timeoutSeconds",
 ];
 
-type CustomWebhookSignatureScheme =
-  "hmac_sha256_hex" | "standard_webhooks" | "slack_v0";
-
-interface CustomWebhookFormState {
+interface CustomWebhookFormState extends CustomWebhookSettings {
   enabled: boolean;
-  name: string;
-  eventKeyExpr: string;
-  signatureHeader: string;
-  signatureScheme: CustomWebhookSignatureScheme;
-  webhookSecret: string;
 }
-
-const DEFAULT_CUSTOM_WEBHOOK_EVENT_KEY_EXPR = "type";
-const DEFAULT_CUSTOM_WEBHOOK_SIGNATURE_HEADER = "X-Signature-256";
-const DEFAULT_CUSTOM_WEBHOOK_SIGNATURE_SCHEME: CustomWebhookSignatureScheme =
-  "hmac_sha256_hex";
 
 const NON_CHARACTER_STREAM_FIELDS = new Set<AutomationSetupField>([
   "kind",
@@ -3343,123 +3329,6 @@ function knownEventSources(options: string[]) {
   return options.length > 0 ? options : FALLBACK_EVENT_SOURCES;
 }
 
-function eventSourceInputValue(value: string, knownSources: string[]) {
-  const match = knownSources.find(
-    (source) => source.toLowerCase() === value.trim().toLowerCase(),
-  );
-  return match ? formatTriggerSourceLabel(match) : value;
-}
-
-function commitEventSourceInput(typed: string, knownSources: string[]) {
-  const normalized = typed.trim().toLowerCase();
-  const match = knownSources.find((source) => {
-    return (
-      source.toLowerCase() === normalized ||
-      formatTriggerSourceLabel(source).toLowerCase() === normalized
-    );
-  });
-  return match ?? typed;
-}
-
-function EventSourceControl({
-  value,
-  options,
-  onChange,
-  onSelectCustom,
-}: {
-  value: string;
-  options: string[];
-  onChange: (value: string) => void;
-  onSelectCustom: () => void;
-}) {
-  const { t } = useTranslation("openhands");
-  const knownSources = knownEventSources(options);
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useClickOutsideElement<HTMLDivElement>(
-    () => setIsMenuOpen(false),
-    triggerRef,
-  );
-  useCloseOnEscape(isMenuOpen, () => setIsMenuOpen(false), triggerRef);
-
-  return (
-    <div className="relative">
-      <input
-        ref={inputRef}
-        data-testid="automation-setup-event-source"
-        value={eventSourceInputValue(value, knownSources)}
-        placeholder={t(
-          I18nKey.AUTOMATION_SETUP$EVENT_SOURCE_CUSTOM_PLACEHOLDER,
-        )}
-        onChange={(event) =>
-          onChange(commitEventSourceInput(event.target.value, knownSources))
-        }
-        className={cn(formControlFieldClassName, "pr-9")}
-      />
-      <button
-        ref={triggerRef}
-        type="button"
-        data-testid="automation-setup-event-source-toggle"
-        aria-label={t(I18nKey.AUTOMATION_SETUP$EVENT_SOURCE)}
-        aria-haspopup="menu"
-        aria-expanded={isMenuOpen}
-        className="absolute top-1/2 right-2 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-muted hover:bg-white/10 hover:text-white"
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => setIsMenuOpen((open) => !open)}
-      >
-        <ChevronDown className="size-4 shrink-0" aria-hidden />
-      </button>
-      {isMenuOpen ? (
-        <div
-          ref={menuRef}
-          role="menu"
-          data-testid="automation-setup-event-source-menu"
-          className="absolute top-full left-0 z-60 mt-1 flex max-h-72 w-full flex-col overflow-hidden rounded-md border border-border-subtle bg-tertiary py-1 shadow-lg"
-        >
-          <div className="min-h-0 flex-1 overflow-y-auto px-1">
-            {knownSources.map((source) => (
-              <ContextMenuListItem
-                key={source}
-                testId={`automation-setup-event-source-option-${source}`}
-                onClick={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  onChange(source);
-                  setIsMenuOpen(false);
-                }}
-                className="flex w-full items-center"
-              >
-                <span className="truncate">
-                  {formatTriggerSourceLabel(source)}
-                </span>
-              </ContextMenuListItem>
-            ))}
-          </div>
-          <Divider inset="menu" />
-          <div className="shrink-0 px-1">
-            <ContextMenuListItem
-              testId="automation-setup-event-source-custom"
-              onClick={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                onSelectCustom();
-                setIsMenuOpen(false);
-                queueMicrotask(() => inputRef.current?.focus());
-              }}
-              className="flex w-full items-center"
-            >
-              <span className="truncate">
-                {t(I18nKey.AUTOMATION_SETUP$TYPE_CUSTOM)}
-              </span>
-            </ContextMenuListItem>
-          </div>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
 function EventFields({
   eventSource,
   eventKey,
@@ -3547,7 +3416,7 @@ function EventFields({
           >
             <EventSourceControl
               value={eventSource}
-              options={eventSourceOptions}
+              options={knownEventSources(eventSourceOptions)}
               onChange={handleEventSourceChange}
               onSelectCustom={selectCustomEventSource}
             />
@@ -3690,140 +3559,13 @@ function EventFields({
                 </label>
               </div>
               {customWebhook.enabled && (
-                <div className="mt-3 grid gap-3 md:grid-cols-2">
-                  <Field
-                    label={t(I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_NAME)}
-                  >
-                    <input
-                      data-testid="automation-setup-custom-webhook-name"
-                      value={customWebhook.name}
-                      onChange={(event) =>
-                        setCustomWebhookField("name", event.target.value)
-                      }
-                      className={formControlFieldClassName}
-                      placeholder={t(
-                        I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_NAME_PLACEHOLDER,
-                      )}
-                    />
-                  </Field>
-                  <Field
-                    label={t(
-                      I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_EVENT_KEY_EXPR,
-                    )}
-                  >
-                    <input
-                      data-testid="automation-setup-custom-webhook-event-key-expr"
-                      value={customWebhook.eventKeyExpr}
-                      onChange={(event) =>
-                        setCustomWebhookField(
-                          "eventKeyExpr",
-                          event.target.value,
-                        )
-                      }
-                      className={formControlFieldClassName}
-                    />
-                  </Field>
-                  <Field
-                    label={t(
-                      I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SIGNATURE_HEADER,
-                    )}
-                  >
-                    <input
-                      data-testid="automation-setup-custom-webhook-signature-header"
-                      value={customWebhook.signatureHeader}
-                      onChange={(event) =>
-                        setCustomWebhookField(
-                          "signatureHeader",
-                          event.target.value,
-                        )
-                      }
-                      className={formControlFieldClassName}
-                    />
-                  </Field>
-                  <Field
-                    label={t(
-                      I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SIGNATURE_SCHEME,
-                    )}
-                  >
-                    <select
-                      data-testid="automation-setup-custom-webhook-signature-scheme"
-                      value={customWebhook.signatureScheme}
-                      onChange={(event) =>
-                        setCustomWebhookField(
-                          "signatureScheme",
-                          event.target.value as CustomWebhookSignatureScheme,
-                        )
-                      }
-                      className={formControlFieldClassName}
-                    >
-                      <option value="hmac_sha256_hex">
-                        {t(
-                          I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SIGNATURE_SCHEME_HMAC,
-                        )}
-                      </option>
-                      <option value="standard_webhooks">
-                        {t(
-                          I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SIGNATURE_SCHEME_STANDARD,
-                        )}
-                      </option>
-                      <option value="slack_v0">
-                        {t(
-                          I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SIGNATURE_SCHEME_SLACK,
-                        )}
-                      </option>
-                    </select>
-                  </Field>
-                  <div className="md:col-span-2">
-                    <Field
-                      label={t(I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SECRET)}
-                      suffix={t(I18nKey.COMMON$OPTIONAL)}
-                    >
-                      <input
-                        data-testid="automation-setup-custom-webhook-secret"
-                        type="password"
-                        value={customWebhook.webhookSecret}
-                        onChange={(event) =>
-                          setCustomWebhookField(
-                            "webhookSecret",
-                            event.target.value,
-                          )
-                        }
-                        className={formControlFieldClassName}
-                        placeholder={t(
-                          I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SECRET_PLACEHOLDER,
-                        )}
-                      />
-                    </Field>
-                    <p className="mt-2 text-xs leading-5 text-muted">
-                      {t(I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SECRET_HELP)}
-                    </p>
-                  </div>
-                  {customWebhookRegistration && (
-                    <div
-                      data-testid="automation-setup-custom-webhook-result"
-                      className="md:col-span-2 rounded-lg border border-semantic-success/40 bg-semantic-success/10 p-3 text-xs leading-5 text-white"
-                    >
-                      <p className="font-medium">
-                        {t(I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_CREATED)}
-                      </p>
-                      <p className="break-all">
-                        {t(I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_URL, {
-                          url: customWebhookRegistration.webhook_url,
-                        })}
-                      </p>
-                      {customWebhookRegistration.webhook_secret && (
-                        <p className="break-all">
-                          {t(
-                            I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_GENERATED_SECRET,
-                            {
-                              secret: customWebhookRegistration.webhook_secret,
-                            },
-                          )}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </div>
+                <CustomWebhookFields
+                  value={customWebhook}
+                  onChange={(field, value) =>
+                    setCustomWebhookField(field, value)
+                  }
+                  registration={customWebhookRegistration}
+                />
               )}
             </section>
           </div>
