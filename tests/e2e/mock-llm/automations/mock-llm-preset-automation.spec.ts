@@ -159,7 +159,7 @@ test.describe("preset automation → slash command conversation", () => {
       const settings = await response.json();
       settings.agent_settings = {
         ...settings.agent_settings,
-        mcp_config: { slack: { url: SLACK_MCP_URL } },
+        mcp_config: { slack: { transport: "http", url: SLACK_MCP_URL } },
       };
       await route.fulfill({ response, json: settings });
     });
