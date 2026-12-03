@@ -1,3 +1,5 @@
+    isError,
+    refetch,
 import { DiffEditor, Editor, Monaco } from "@monaco-editor/react";
 import React from "react";
 import { editor as editor_t } from "monaco-editor";
@@ -504,9 +506,24 @@ export function FileDiffViewer({
           >
             {t(I18nKey.DIFF_VIEWER$FILE_DELETED)}
           </div>
-        ) : (
-          isSuccess && renderContent()
-        )}
+        ) : diff !== undefined ? (
+          renderContent()
+        ) : isError && !isLoading ? (
+          <div
+            role="alert"
+            data-testid="file-diff-error-state"
+            className="w-full border-b border-border p-4 bg-canvas-base text-sm flex items-center justify-between gap-3"
+          >
+            <span className="text-text-dim">{t(I18nKey.DIFF_VIEWER$DIFF_UNAVAILABLE)}</span>
+            <button
+              type="button"
+              onClick={() => refetch()}
+              className="px-3 py-1 rounded bg-interactive-hover text-contrast text-xs hover:opacity-80 transition-opacity"
+            >
+              {t(I18nKey.BUTTON$RETRY)}
+            </button>
+          </div>
+        ) : null}
       </AccordionPanel>
     </div>
   );
