@@ -26,6 +26,8 @@ function entry(
     install_source: null,
     requires: [],
     manifest: null,
+    install_state: null,
+    installed_from: null,
     installed: null,
     ...overrides,
   };

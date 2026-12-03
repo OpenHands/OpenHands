@@ -1,5 +1,5 @@
 import { I18nKey } from "#/i18n/declaration";
-import type { CatalogKind } from "#/types/marketplaces";
+import type { CatalogKind, MarketplaceScope } from "#/types/marketplaces";
 
 /** Tab label per catalog kind. */
 export const CATALOG_KIND_LABEL_KEYS: Record<CatalogKind, I18nKey> = {
@@ -17,4 +17,10 @@ export const CATALOG_KIND_SINGULAR_KEYS: Record<CatalogKind, I18nKey> = {
   plugin: I18nKey.MARKETPLACES$KIND_PLUGIN_ONE,
   app: I18nKey.MARKETPLACES$KIND_APP_ONE,
   automation: I18nKey.MARKETPLACES$KIND_AUTOMATION_ONE,
+};
+
+export const MARKETPLACE_SCOPE_LABEL_KEYS: Record<MarketplaceScope, I18nKey> = {
+  instance: I18nKey.MARKETPLACES$SCOPE_INSTANCE,
+  org: I18nKey.MARKETPLACES$SCOPE_ORG,
+  personal: I18nKey.MARKETPLACES$SCOPE_PERSONAL,
 };
