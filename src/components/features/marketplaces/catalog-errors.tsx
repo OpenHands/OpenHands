@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { AlertTriangle } from "lucide-react";
 import { I18nKey } from "#/i18n/declaration";
-import type { CatalogError } from "#/types/marketplaces";
+import { type CatalogError, isCatalogKind } from "#/types/marketplaces";
 import { CATALOG_KIND_LABEL_KEYS } from "./catalog-kinds";
 
 interface CatalogErrorsProps {
@@ -28,7 +28,9 @@ export function CatalogErrors({ errors }: CatalogErrorsProps) {
             <span className="text-contrast">
               {error.entry ?? error.marketplace}
             </span>
-            {error.kind ? ` (${t(CATALOG_KIND_LABEL_KEYS[error.kind])})` : ""}
+            {error.kind
+              ? ` (${isCatalogKind(error.kind) ? t(CATALOG_KIND_LABEL_KEYS[error.kind]) : error.kind})`
+              : ""}
             {": "}
             {error.message}
           </li>
