@@ -16,6 +16,7 @@ export default [
     route("conversations/:conversationId", "routes/conversation.tsx"),
     route("launch", "routes/launch.tsx"),
     route("customize", "routes/extensions-hub.tsx"),
+    route("marketplace", "routes/marketplace.tsx"),
     route("skills", "routes/skills-settings.tsx"),
     route("plugins", "routes/skills-plugins.tsx"),
     route("apps", "routes/canvas-extensions.tsx"),
