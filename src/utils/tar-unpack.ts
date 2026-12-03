@@ -7,10 +7,10 @@
  * ustar headers directly rather than pulling in a tar library. Gunzip is the
  * platform's own `DecompressionStream`.
  *
- * Only regular files are returned. Directories, links, and the pax / GNU
- * extension headers that carry long names are skipped without being applied,
- * so a member whose path exceeds ustar's 155 + 100 bytes surfaces under its
- * truncated header name — acceptable for a bundle, where names are short.
+ * Only regular files are returned. Directories, links, and GNU extension
+ * headers are skipped without being applied. A pax extended header's `path`
+ * record does name the member that follows it, since Python's `tarfile` (the
+ * Agent Server's archives) writes long names only there.
  */
 
 const BLOCK_SIZE = 512;
@@ -25,6 +25,7 @@ const MAGIC = { offset: 257, size: 5 };
 const PREFIX = { offset: 345, size: 155 };
 
 const REGULAR_FILE_TYPEFLAGS = new Set(["0", "\0"]);
+const PAX_HEADER_TYPEFLAG = "x";
 
 export interface TarEntry {
   /** Path inside the archive, without a leading `./`. */
@@ -109,6 +110,31 @@ function entrySize(header: Uint8Array): number {
   return size;
 }
 
+/** The `path` record of a pax extended header, if it has one. */
+function paxPath(records: Uint8Array): string | null {
+  // Each record is `<length> <key>=<value>\n`, its length counted in bytes.
+  let path: string | null = null;
+  let offset = 0;
+  while (offset < records.length) {
+    const space = records.indexOf(0x20, offset);
+    const length =
+      space === -1
+        ? NaN
+        : Number(asciiDecoder.decode(records.subarray(offset, space)));
+    if (
+      !Number.isInteger(length) ||
+      length <= space - offset ||
+      offset + length > records.length
+    ) {
+      throw new TarFormatError("tar: malformed pax header");
+    }
+    const record = decodeText(records.subarray(space + 1, offset + length - 1));
+    if (record?.startsWith("path=")) path = record.slice("path=".length);
+    offset += length;
+  }
+  return path;
+}
+
 function decodeText(bytes: Uint8Array): string | null {
   try {
     return utf8Decoder.decode(bytes);
@@ -131,6 +157,7 @@ export async function unpackTarGzip(
   const archive = isGzip(bytes) ? await gunzip(bytes) : bytes;
   const entries: TarEntry[] = [];
   let unpackedBytes = 0;
+  let nextPath: string | null = null;
 
   let offset = 0;
   while (offset + BLOCK_SIZE <= archive.length) {
@@ -149,13 +176,18 @@ export async function unpackTarGzip(
     }
 
     const typeflag = String.fromCharCode(header[TYPEFLAG_OFFSET]);
+    const path = nextPath ?? entryPath(header);
+    nextPath =
+      typeflag === PAX_HEADER_TYPEFLAG
+        ? paxPath(archive.subarray(contentStart, contentEnd))
+        : null;
     if (REGULAR_FILE_TYPEFLAGS.has(typeflag)) {
       unpackedBytes += size;
       if (unpackedBytes > options.maxTotalBytes) {
         throw new TarTooLargeError(options.maxTotalBytes);
       }
       entries.push({
-        path: entryPath(header),
+        path: path.replace(/^\.\//, ""),
         size,
         text: decodeText(archive.subarray(contentStart, contentEnd)),
       });
