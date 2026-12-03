@@ -60,6 +60,7 @@ function isGzip(bytes: Uint8Array): boolean {
 
 async function gunzip(
   bytes: Uint8Array<ArrayBuffer>,
+  maxTotalBytes = Infinity,
 ): Promise<Uint8Array<ArrayBuffer>> {
   // Streamed from the bytes rather than through a Blob, mirroring
   // `packTarGzip`: a Blob's stream() is absent in the jsdom test environment.
@@ -71,8 +72,35 @@ async function gunzip(
   });
   const inflated = new Response(
     source.pipeThrough(new DecompressionStream("gzip")),
-  );
-  return new Uint8Array(await inflated.arrayBuffer());
+  ).body;
+  if (!inflated) throw new TarFormatError("tar: empty gzip stream");
+  // Stop inflating as soon as the output passes the budget: buffering the
+  // whole stream first would let a small compressed bundle allocate far past
+  // `maxTotalBytes` before the limit is applied.
+  const reader = inflated.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxTotalBytes) {
+        await reader.cancel().catch(() => {});
+        throw new TarTooLargeError(maxTotalBytes);
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
 }
 
 /** A NUL-terminated header string field. */
@@ -128,7 +156,9 @@ export async function unpackTarGzip(
   bytes: Uint8Array<ArrayBuffer>,
   options: { maxTotalBytes: number },
 ): Promise<TarEntry[]> {
-  const archive = isGzip(bytes) ? await gunzip(bytes) : bytes;
+  const archive = isGzip(bytes)
+    ? await gunzip(bytes, options.maxTotalBytes)
+    : bytes;
   const entries: TarEntry[] = [];
   let unpackedBytes = 0;
 
