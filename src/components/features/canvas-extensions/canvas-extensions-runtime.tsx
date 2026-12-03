@@ -6,6 +6,7 @@ import { useActiveBackend } from "#/contexts/active-backend-context";
 import { mountCanvasExtensionAppView } from "#/extensions/canvas-extension-app-view";
 import { createCanvasExtensionConversationHost } from "#/extensions/canvas-extension-conversation-host";
 import { loadCanvasExtensionModule } from "#/extensions/canvas-extension-module-loader";
+import { useCreateConversation } from "#/hooks/mutation/use-create-conversation";
 import { useCanvasExtensions } from "#/hooks/query/use-canvas-extensions";
 import { I18nKey } from "#/i18n/declaration";
 import type { AppConversationTab } from "#/stores/conversation-store";
@@ -198,6 +199,13 @@ export function CanvasExtensionsRuntimeProvider({
   );
   const appViewLabelsRef = React.useRef(appViewLabels);
   appViewLabelsRef.current = appViewLabels;
+  // `host.conversation.start` creates conversations through New Chat's own
+  // mutation; the App reports a failure itself, so no global toast.
+  const { mutateAsync: createConversation } = useCreateConversation({
+    disableToast: true,
+  });
+  const createConversationRef = React.useRef(createConversation);
+  createConversationRef.current = createConversation;
 
   React.useEffect(() => {
     let cancelled = false;
@@ -245,6 +253,8 @@ export function CanvasExtensionsRuntimeProvider({
         const conversationHost = createCanvasExtensionConversationHost({
           extensionName: extension.name,
           environment: { backend, orgId },
+          createConversation: (variables) =>
+            createConversationRef.current(variables),
         });
         disposers.push(conversationHost.dispose);
 

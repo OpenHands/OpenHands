@@ -50,6 +50,8 @@ export interface ResolveConversationLaunchOptions {
   agentProfileId?: string;
   /** The LLM profile to run, such as a parent conversation's current model. */
   llmProfile?: string | null;
+  /** Runs right before the create request; throw to cancel the launch. */
+  beforeCreate?: () => void;
 }
 
 /** Decide which agent profile and LLM a new conversation launches with. */
@@ -232,7 +234,12 @@ async function resolveAutomationSetupCapabilities({
 
 /** Create a conversation from the resolved launch and record the LLM it runs. */
 export async function launchConversation(
-  { agentProfileId, llmProfile, ...context }: ResolveConversationLaunchOptions,
+  {
+    agentProfileId,
+    llmProfile,
+    beforeCreate,
+    ...context
+  }: ResolveConversationLaunchOptions,
   options: CreateConversationOptions,
 ): Promise<AppConversationStartTask> {
   const requestedEnvironment = getActiveBackend();
@@ -251,6 +258,7 @@ export async function launchConversation(
       }
     : {};
   assertActiveEnvironment(requestedEnvironment);
+  beforeCreate?.();
   const task = await AgentServerConversationService.createConversation({
     ...options,
     ...setupCapabilities,

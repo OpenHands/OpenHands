@@ -100,6 +100,25 @@ export interface CanvasExtensionWorkspaceEntry {
   isDirectory: boolean;
 }
 
+export type CanvasExtensionConversationStatus =
+  | "starting" // sandbox or runtime not ready yet (Cloud sandbox booting, local runtime starting)
+  | "running" // the agent is working
+  | "idle" // waiting for the user (finished a turn, paused, or stopped)
+  | "error"; // the conversation or its runtime failed
+
+export type CanvasExtensionConversationItem =
+  | { type: "message"; id: string; role: "user" | "agent"; text: string }
+  | {
+      type: "step";
+      id: string;
+      /** One line, as the chat's collapsed action title shows it, e.g. "Edit game/main.js". */
+      summary: string;
+      /** Workspace-relative paths the step created or edited (file editor / str_replace / create
+       *  actions); [] for any other step, including terminal commands. */
+      paths: string[];
+    }
+  | { type: "status"; status: CanvasExtensionConversationStatus };
+
 export interface CanvasExtensionConversationHost {
   /**
    * URLs the conversation's sandbox serves its apps on: on a Cloud backend
@@ -115,6 +134,25 @@ export interface CanvasExtensionConversationHost {
    * sandbox is paused or still starting.
    */
   send: (conversationId: string, text: string) => Promise<void>;
+  /**
+   * Starts a conversation the way New Chat does (same backend, agent profile, model and default
+   * workspace) and sends `message` as its first user message. Resolves once the conversation
+   * exists, with the id `/conversations/<id>` opens. Rejects once the App is deactivated.
+   */
+  start?: (options: { message: string }) => Promise<{ conversationId: string }>;
+  /**
+   * Follows a conversation: calls `listener` with the items already in it (oldest first, then one
+   * current `status`), then with each new item as it arrives, until the returned function is
+   * called or the App is deactivated. Items have stable ids; the same id is never delivered twice.
+   * Only user and agent messages, agent actions (as steps) and status changes are delivered;
+   * observations, system prompts, condensations and errors from tools are not.
+   * A failure to connect is delivered as `{ type: "status", status: "error" }`, and following
+   * resumes by itself when the connection comes back.
+   */
+  watch?: (
+    conversationId: string,
+    listener: (item: CanvasExtensionConversationItem) => void,
+  ) => CanvasExtensionDispose;
 }
 
 export interface CanvasExtensionWorkspaceHost {

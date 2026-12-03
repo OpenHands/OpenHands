@@ -1,3 +1,4 @@
+import { QueryClient } from "@tanstack/react-query";
 import type { ResolvedActiveBackend } from "#/api/backend-registry/types";
 import {
   listCloudConversationFiles,
@@ -7,9 +8,11 @@ import { batchGetCloudSandboxes } from "#/api/cloud/sandbox-service.api";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import type { AppConversation } from "#/api/conversation-service/agent-server-conversation-service.types";
 import AgentServerRuntimeService from "#/api/runtime-service/agent-server-runtime-service";
+import type { CreateConversationVariables } from "#/hooks/mutation/use-create-conversation";
 import i18n, { OPENHANDS_I18N_NAMESPACE } from "#/i18n";
 import type {
   CanvasExtensionConversationHost,
+  CanvasExtensionDispose,
   CanvasExtensionWorkspaceEntry,
   CanvasExtensionWorkspaceHost,
 } from "#/types/canvas-extension";
@@ -25,6 +28,7 @@ import {
   parseWindowsWorkspaceFileList,
   parseWorkspaceFileList,
 } from "#/utils/workspace-file-discovery";
+import { watchConversation } from "./canvas-extension-conversation-watch";
 
 /**
  * `workspace.list` runs the Files tab's recursive listing on the runtime, and a
@@ -37,6 +41,19 @@ const LIST_WINDOW_MS = 1000;
 
 const SANDBOX_STARTING_MESSAGE =
   "Conversation sandbox is still starting. Wait for it to finish, then try again.";
+
+/** How often `start` checks a Cloud start task until its conversation exists. */
+const START_TASK_POLL_MS = 2_000;
+/** Consecutive failed start-task checks before `start` gives up. */
+const START_TASK_MAX_FAILURES = 3;
+
+/**
+ * Creates a conversation as New Chat does (`useCreateConversation`); resolves
+ * with its id, or `task-<id>` while a Cloud sandbox is still starting.
+ */
+export type CanvasExtensionCreateConversation = (
+  variables: CreateConversationVariables,
+) => Promise<{ conversation_id: string; task_id?: string }>;
 
 /**
  * Normalizes a workspace-relative path to `a/b/c` ("" for the root). Rejects
@@ -99,6 +116,36 @@ function joinWorkspacePath(root: string, relativePath: string): string {
   return relativePath ? `${root}/${relativePath}` : root;
 }
 
+/** An action's path relative to the workspace root, or null outside it. */
+function toWorkspacePath(
+  conversation: AppConversation,
+  isCloud: boolean,
+  path: string,
+): string | null {
+  const normalized = path.replace(/\\/g, "/");
+  let relative = normalized;
+  if (/^(?:\/|[A-Za-z]:)/.test(normalized)) {
+    let root: string;
+    try {
+      root = getWorkspaceRoot(conversation, isCloud).replace(/\\/g, "/");
+    } catch {
+      return null;
+    }
+    if (!normalized.startsWith(`${root}/`)) return null;
+    relative = normalized.slice(root.length + 1);
+  }
+  try {
+    return toRelativePath(relative) || null;
+  } catch {
+    return null;
+  }
+}
+
+const delay = (ms: number) =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+
 /** Collapses a recursive file listing into the directory's direct children. */
 function toDirectoryEntries(
   directory: string,
@@ -126,9 +173,12 @@ function toDirectoryEntries(
 export function createCanvasExtensionConversationHost({
   extensionName,
   environment,
+  createConversation,
 }: {
   extensionName: string;
   environment: ResolvedActiveBackend;
+  /** Absent: the App gets no `conversation.start`. */
+  createConversation?: CanvasExtensionCreateConversation;
 }): {
   conversation: CanvasExtensionConversationHost;
   workspace: CanvasExtensionWorkspaceHost;
@@ -141,6 +191,10 @@ export function createCanvasExtensionConversationHost({
     Promise<CanvasExtensionWorkspaceEntry[]>
   >();
   const listRequestTimes = new Map<string, number[]>();
+  const watches = new Set<CanvasExtensionDispose>();
+  // `watch` reads history through the chat's query options, but into a
+  // client of its own so the open chat's cache is never touched.
+  const historyClient = new QueryClient();
 
   /** Counts one `workspace.list` request against `id`'s budget. */
   const takeListRequest = (id: string) => {
@@ -231,8 +285,91 @@ export function createCanvasExtensionConversationHost({
     return bytes;
   };
 
+  /** Waits for a Cloud start task to become a conversation, as the chat route does. */
+  const waitForStartTask = async (taskId: string): Promise<string> => {
+    let failures = 0;
+    for (;;) {
+      await delay(START_TASK_POLL_MS);
+      assertUsable();
+      let task;
+      try {
+        task = await AgentServerConversationService.getStartTask(taskId);
+        failures = 0;
+      } catch (error) {
+        failures += 1;
+        if (failures >= START_TASK_MAX_FAILURES) throw error;
+        continue;
+      }
+      assertUsable();
+      if (!task)
+        throw new Error(`Conversation start task "${taskId}" was not found.`);
+      if (task.status === "ERROR") {
+        throw new Error(task.detail || "The conversation failed to start.");
+      }
+      if (task.status === "READY" && task.app_conversation_id) {
+        return task.app_conversation_id;
+      }
+    }
+  };
+
+  const start = async (
+    create: CanvasExtensionCreateConversation,
+    options: { message: string } | undefined,
+  ) => {
+    const message = (options as { message?: unknown } | undefined)?.message;
+    if (typeof message !== "string" || !message.trim()) {
+      throw new Error("A conversation needs a first message with some text.");
+    }
+    assertUsable();
+    const created = await create({
+      query: message.trim(),
+      entryPoint: "canvas_extension",
+      beforeCreate: assertUsable,
+    });
+    assertUsable();
+    const conversationId = created.conversation_id.startsWith("task-")
+      ? await waitForStartTask(
+          created.task_id ?? created.conversation_id.slice("task-".length),
+        )
+      : created.conversation_id;
+    return { conversationId };
+  };
+
+  const watch: CanvasExtensionConversationHost["watch"] = (
+    conversationId,
+    listener,
+  ) => {
+    const id = requireConversationId(conversationId);
+    if (typeof listener !== "function") {
+      throw new Error("watch needs a listener function.");
+    }
+    assertUsable();
+    const stop = watchConversation({
+      conversationId: id,
+      listener,
+      environment,
+      assertUsable,
+      historyClient,
+      getWorkspacePath: (conversation, path) =>
+        toWorkspacePath(conversation, isCloud, path),
+    });
+    const dispose = () => {
+      watches.delete(dispose);
+      stop();
+    };
+    watches.add(dispose);
+    return dispose;
+  };
+
   return {
     conversation: {
+      ...(createConversation
+        ? {
+            start: (options: { message: string }) =>
+              start(createConversation, options),
+          }
+        : {}),
+      watch,
       getPreviewUrls: async (conversationId) => {
         const conversation = await getConversation(conversationId);
         // A local Agent Server runs the agent's apps on the user's machine
@@ -314,6 +451,8 @@ export function createCanvasExtensionConversationHost({
       disposed = true;
       listsInFlight.clear();
       listRequestTimes.clear();
+      for (const stop of [...watches]) stop();
+      historyClient.clear();
     },
   };
 }
