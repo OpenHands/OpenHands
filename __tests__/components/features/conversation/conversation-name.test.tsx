@@ -269,6 +269,25 @@ describe("ConversationName", () => {
     expect(inputElement).toHaveValue("Test Conversation");
   });
 
+  it("should keep the old title when a whitespace-only title is blurred", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    renderConversationNameWithRouter();
+    const titleElement = screen.getByTestId("conversation-name-title");
+    await user.dblClick(titleElement);
+    const inputElement = screen.getByTestId("conversation-name-input");
+
+    // Act — a whitespace-only value is truthy, so it used to take the save
+    // branch and PATCH an empty title.
+    await user.clear(inputElement);
+    await user.type(inputElement, "   ");
+    await user.tab();
+
+    // Assert
+    expect(mockMutate).not.toHaveBeenCalled();
+    expect(inputElement).toHaveValue("Test Conversation");
+  });
+
   it("should trim whitespace from input value", async () => {
     const user = userEvent.setup();
     renderConversationNameWithRouter();
