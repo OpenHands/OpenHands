@@ -1,4 +1,10 @@
-import { ArrowRightLeft, Database, Factory, Server } from "lucide-react";
+import {
+  ArrowRightLeft,
+  Database,
+  Factory,
+  RotateCcw,
+  Server,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { I18nKey } from "#/i18n/declaration";
 import type { Automation } from "#/types/automation";
@@ -23,6 +29,12 @@ interface DetailHeaderProps {
    */
   onToggleKeepAlive?: () => void;
   isKeepAlivePending?: boolean;
+  /**
+   * When provided, the kebab menu offers resetting the sandbox the
+   * automation's runs reuse. Omit it when the automation does not reuse one or
+   * the caller may not edit it.
+   */
+  onResetSandbox?: () => void;
   /** When provided (and the user can edit), the header shows an Edit button. */
   onEdit?: () => void;
   /** Where the back link goes. Defaults to the automations list. */
@@ -57,6 +69,7 @@ export function DetailHeader({
   onToggle,
   onToggleKeepAlive,
   isKeepAlivePending = false,
+  onResetSandbox,
   onEdit,
   backTo,
   onDelete,
@@ -107,6 +120,15 @@ export function DetailHeader({
             icon: <Server className="size-4" aria-hidden />,
             onClick: onToggleKeepAlive,
             disabled: isKeepAlivePending,
+          },
+        ]
+      : []),
+    ...(onResetSandbox
+      ? [
+          {
+            label: t(I18nKey.AUTOMATIONS$RESET_SANDBOX),
+            icon: <RotateCcw className="size-4" aria-hidden />,
+            onClick: onResetSandbox,
           },
         ]
       : []),

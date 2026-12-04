@@ -15,6 +15,7 @@ import type {
   AutomationUpdate,
   Automation,
   AutomationRun,
+  AutomationSandboxPolicy,
   AutomationVisibility,
 } from "#/types/automation";
 import {
@@ -183,6 +184,8 @@ const AGENT_PROFILES_FEATURE = "agentProfiles";
 const PRESET_AGENT_PROFILES_FEATURE = "presetAgentProfiles";
 // Capability feature: an automation that runs as a person can be private.
 const AUTOMATION_VISIBILITY_FEATURE = "automationVisibility";
+// Capability feature: an automation's runs can reuse one sandbox.
+const SANDBOX_REUSE_FEATURE = "sandboxReuse";
 /**
  * Used when the deployment has not advertised its event sources yet. These are
  * the automation service's built-in providers, which it reserves as source
@@ -479,6 +482,7 @@ function buildInitialForm(
     runAsUserId: form.runAsUserId ?? "",
     factoryId: form.factoryId ?? draft.factoryId ?? "",
     visibility: form.visibility ?? draft.existingVisibility ?? "organization",
+    sandboxPolicy: form.sandboxPolicy ?? draft.existingSandboxPolicy ?? "new",
     prompt,
     repository: form.repository ?? "",
     pluginSource: pluginEntries[0]?.source ?? "",
@@ -812,6 +816,13 @@ export function AutomationSetupPanel({
     (deploymentCapabilities.data?.features ?? []).includes(
       AUTOMATION_VISIBILITY_FEATURE,
     );
+  // Only cloud runs have a sandbox, and only a service that advertises the
+  // feature stores the policy.
+  const sandboxReuseSupported =
+    backend.kind === "cloud" &&
+    (deploymentCapabilities.data?.features ?? []).includes(
+      SANDBOX_REUSE_FEATURE,
+    );
   const [eventTestPayload, setEventTestPayload] = useState(() =>
     buildDefaultEventTestPayload(DEFAULT_EVENT_SOURCE, DEFAULT_EVENT_KEY),
   );
@@ -1138,6 +1149,7 @@ export function AutomationSetupPanel({
     runAsUserId,
     factoryId,
     visibility = "organization",
+    sandboxPolicy = "new",
     prompt,
     repository,
     pluginSource,
@@ -1518,6 +1530,13 @@ export function AutomationSetupPanel({
       ? initialDraft.existingVisibility !== undefined
       : !newAutomationRunAsId);
   const newAutomationIsPrivate = showVisibility && visibility === "private";
+  // An existing automation has a policy to choose only when the service
+  // reported one it can change.
+  const showSandboxPolicy =
+    sandboxReuseSupported &&
+    (!isEditingExisting || initialDraft.existingSandboxPolicy !== undefined);
+  const newAutomationReusesSandbox =
+    showSandboxPolicy && sandboxPolicy === "reuse";
   // Only the final create runs enabled: drafts and preflight validation must
   // stay inert, so the flag travels with the caller's intent.
   // Only a new automation is placed in a factory; an edit leaves it where it is.
@@ -1550,6 +1569,7 @@ export function AutomationSetupPanel({
     if (newAutomationRunAsId) body.run_as_user_id = newAutomationRunAsId;
     if (newAutomationFactoryId) body.factory_id = newAutomationFactoryId;
     if (newAutomationIsPrivate) body.visibility = "private";
+    if (newAutomationReusesSandbox) body.sandbox_policy = "reuse";
     return body;
   };
   const buildCustomBody = (
@@ -1575,6 +1595,7 @@ export function AutomationSetupPanel({
       ...(newAutomationRunAsId ? { run_as_user_id: newAutomationRunAsId } : {}),
       ...(newAutomationFactoryId ? { factory_id: newAutomationFactoryId } : {}),
       ...(newAutomationIsPrivate ? { visibility: "private" } : {}),
+      ...(newAutomationReusesSandbox ? { sandbox_policy: "reuse" } : {}),
     }) as SetupRequestBody;
   /**
    * The request body sent to a server-backed draft. Custom drafts reference a
@@ -1657,6 +1678,7 @@ export function AutomationSetupPanel({
       timeoutSeconds,
       newAutomationRunAsId,
       newAutomationIsPrivate,
+      newAutomationReusesSandbox,
     ],
   );
   const isDraftDirty = savedDraftRequestKey
@@ -2097,6 +2119,7 @@ export function AutomationSetupPanel({
       timeout:
         showTimeout && timeoutSeconds.trim() ? Number(timeoutSeconds) : null,
       ...(showVisibility ? { visibility } : {}),
+      ...(showSandboxPolicy ? { sandbox_policy: sandboxPolicy } : {}),
     };
     if (existingPluginSpec) {
       delete body.model;
@@ -3034,6 +3057,37 @@ export function AutomationSetupPanel({
                           </option>
                           <option value="private">
                             {t(I18nKey.AUTOMATION_SETUP$VISIBILITY_PRIVATE)}
+                          </option>
+                        </select>
+                        <ChevronDown
+                          className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+                          aria-hidden
+                        />
+                      </div>
+                    </Field>
+                  ) : null}
+                  {showSandboxPolicy ? (
+                    <Field label={t(I18nKey.AUTOMATION_SETUP$SANDBOX_POLICY)}>
+                      <div className="relative">
+                        <select
+                          data-testid="automation-setup-sandbox-policy"
+                          value={sandboxPolicy}
+                          onChange={(event) =>
+                            updateField(
+                              "sandboxPolicy",
+                              event.target.value as AutomationSandboxPolicy,
+                            )
+                          }
+                          className={cn(
+                            formControlFieldClassName,
+                            "appearance-none pr-8",
+                          )}
+                        >
+                          <option value="new">
+                            {t(I18nKey.AUTOMATION_SETUP$SANDBOX_POLICY_NEW)}
+                          </option>
+                          <option value="reuse">
+                            {t(I18nKey.AUTOMATION_SETUP$SANDBOX_POLICY_REUSE)}
                           </option>
                         </select>
                         <ChevronDown

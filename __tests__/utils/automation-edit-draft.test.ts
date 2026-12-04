@@ -139,6 +139,41 @@ describe("setupDraftFromAutomation", () => {
     expect(draft.existingVisibility).toBeUndefined();
   });
 
+  it("keeps the sandbox policy of an automation whose runs reuse a sandbox", () => {
+    // Arrange
+    const reusing = automation({ sandbox_policy: "reuse", keep_alive: null });
+
+    // Act
+    const draft = setupDraftFromAutomation(reusing);
+
+    // Assert
+    expect(draft.existingSandboxPolicy).toBe("reuse");
+  });
+
+  it.each<[string, Partial<Automation>]>([
+    ["keeps its sandboxes alive", { keep_alive: true }],
+    [
+      "continues a conversation",
+      {
+        trigger: {
+          type: "event",
+          source: "github",
+          on: "issue_comment.created",
+          destination: "continue_conversation",
+        },
+      },
+    ],
+  ])("offers no sandbox policy for an automation that %s", (_, overrides) => {
+    // Arrange: the service refuses reuse for these, so there is no choice.
+    const keptAlive = automation({ sandbox_policy: "new", ...overrides });
+
+    // Act
+    const draft = setupDraftFromAutomation(keptAlive);
+
+    // Assert
+    expect(draft.existingSandboxPolicy).toBeUndefined();
+  });
+
   it.each([
     { name: "a plugin spec", preset_metadata: { preset_type: "plugin_spec" } },
     { name: "a custom bundle", preset_metadata: null },

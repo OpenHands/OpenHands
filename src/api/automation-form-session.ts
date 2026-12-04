@@ -15,6 +15,7 @@ import type {
 } from "#/api/automation-setup-types";
 import type {
   AutomationRepository,
+  AutomationSandboxPolicy,
   AutomationVisibility,
 } from "#/types/automation";
 import { readAutomationRepositories } from "#/utils/automation-preset-sources";
@@ -86,6 +87,12 @@ function isAutomationVisibility(value: unknown): value is AutomationVisibility {
   return value === "organization" || value === "private";
 }
 
+function isAutomationSandboxPolicy(
+  value: unknown,
+): value is AutomationSandboxPolicy {
+  return value === "new" || value === "reuse";
+}
+
 function normalizeString(value: unknown): string | null {
   return typeof value === "string" ? value : null;
 }
@@ -123,6 +130,9 @@ function normalizeFormPatch(value: unknown): AutomationSetupFormPatch {
   }
   if (isAutomationVisibility(source.visibility)) {
     form.visibility = source.visibility;
+  }
+  if (isAutomationSandboxPolicy(source.sandboxPolicy)) {
+    form.sandboxPolicy = source.sandboxPolicy;
   }
   return form;
 }
@@ -234,6 +244,9 @@ function normalizeDraft(value: AutomationSetupDraft): AutomationSetupDraft {
     ...(existingEventTrigger ? { existingEventTrigger } : {}),
     ...(isAutomationVisibility(value.existingVisibility)
       ? { existingVisibility: value.existingVisibility }
+      : {}),
+    ...(isAutomationSandboxPolicy(value.existingSandboxPolicy)
+      ? { existingSandboxPolicy: value.existingSandboxPolicy }
       : {}),
     ...(value.generatedEventKey === true ? { generatedEventKey: true } : {}),
     ...(serverDraftId ? { serverDraftId } : {}),

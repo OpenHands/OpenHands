@@ -102,4 +102,25 @@ describe("automation form session", () => {
 
     expect(getAutomationFormSession("conv-1")?.form?.runAsUserId).toBe("sa-1");
   });
+
+  it("keeps the chosen sandbox policy through form session updates", () => {
+    // Arrange
+    initializeAutomationFormSession("conv-1", {
+      prompt: "Review pull requests.",
+      kind: "prompt",
+      existingSandboxPolicy: "new",
+    });
+
+    // Act
+    patchAutomationFormSession(
+      "conv-1",
+      { sandboxPolicy: "reuse" },
+      { source: "user" },
+    );
+
+    // Assert
+    const session = getAutomationFormSession("conv-1");
+    expect(session?.form?.sandboxPolicy).toBe("reuse");
+    expect(session?.existingSandboxPolicy).toBe("new");
+  });
 });

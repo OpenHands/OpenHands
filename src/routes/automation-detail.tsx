@@ -15,6 +15,7 @@ import {
   useDispatchAutomation,
   useUpdateAutomationKeepAlive,
   useChangeRunAs,
+  useResetAutomationSandbox,
 } from "#/hooks/query/use-automations";
 import {
   useServiceAccountRunAsEnabled,
@@ -109,6 +110,7 @@ export default function AutomationDetail() {
   const { navigate } = useNavigation();
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showChangeRunAsModal, setShowChangeRunAsModal] = useState(false);
+  const [showResetSandboxModal, setShowResetSandboxModal] = useState(false);
   const [showChangeFactoryModal, setShowChangeFactoryModal] = useState(false);
   const [showKvModal, setShowKvModal] = useState(false);
   const { data: capabilities } = useDeploymentCapabilities();
@@ -155,6 +157,7 @@ export default function AutomationDetail() {
   const dispatchMutation = useDispatchAutomation();
   const keepAliveMutation = useUpdateAutomationKeepAlive();
   const changeRunAsMutation = useChangeRunAs();
+  const resetSandboxMutation = useResetAutomationSandbox();
   const { isSupported: isFactoriesSupported } = useFactoriesSupported();
   const factoryQuery = useFactory(automation?.factory_id ?? "", {
     enabled: isFactoriesSupported,
@@ -312,6 +315,26 @@ export default function AutomationDetail() {
     );
   };
 
+  const handleResetSandbox = () => {
+    resetSandboxMutation.mutate(
+      { id: automation.id },
+      {
+        onSuccess: () => {
+          setShowResetSandboxModal(false);
+          displaySuccessToast(t(I18nKey.AUTOMATIONS$RESET_SANDBOX_SUCCESS));
+        },
+        onError: (error) => {
+          displayErrorToast(
+            getApiErrorMessage(
+              error,
+              t(I18nKey.AUTOMATIONS$RESET_SANDBOX_ERROR),
+            ),
+          );
+        },
+      },
+    );
+  };
+
   const handleExport = async () => {
     let file: AutomationExportFile;
     try {
@@ -351,12 +374,19 @@ export default function AutomationDetail() {
   // `keep_alive` only matters on cloud, where each run gets its own sandbox.
   // An automation service that does not return it would reject it in a PATCH.
   // Changing it is an edit, so it follows canEdit.
+  // The service refuses it for an automation whose runs reuse a sandbox.
+  const reusesSandbox = automation.sandbox_policy === "reuse";
   const canToggleKeepAlive =
     active.backend.kind === "cloud" &&
     canEdit &&
     !isDraft &&
     automation.keep_alive !== undefined &&
-    !isKeepAliveForced(automation);
+    !isKeepAliveForced(automation) &&
+    !reusesSandbox;
+  // Resetting discards what earlier runs left in the sandbox, so it follows
+  // canEdit like the policy itself.
+  const canResetSandbox =
+    active.backend.kind === "cloud" && canEdit && !isDraft && reusesSandbox;
   // An automation that runs as a service account shows the account's name
   // from the enterprise service account list (managers only). A manager falls
   // back to the raw id when the list is unavailable. A member sees a generic
@@ -386,6 +416,9 @@ export default function AutomationDetail() {
           canToggleKeepAlive ? handleToggleKeepAlive : undefined
         }
         isKeepAlivePending={keepAliveMutation.isPending}
+        onResetSandbox={
+          canResetSandbox ? () => setShowResetSandboxModal(true) : undefined
+        }
         backTo={backPath}
         onEdit={() => openEditor(automation)}
         onDelete={() => setShowDeleteModal(true)}
@@ -493,6 +526,17 @@ export default function AutomationDetail() {
             isOpen={showDeleteModal}
             onConfirm={handleDelete}
             onCancel={() => setShowDeleteModal(false)}
+          />
+          <DeleteConfirmationModal
+            automationName={automation.name}
+            isOpen={showResetSandboxModal}
+            title={t(I18nKey.AUTOMATIONS$RESET_SANDBOX_CONFIRM_TITLE)}
+            message={t(I18nKey.AUTOMATIONS$RESET_SANDBOX_CONFIRM_MESSAGE)}
+            confirmLabel={t(I18nKey.AUTOMATIONS$RESET_SANDBOX)}
+            confirmTestId="automation-reset-sandbox-confirm"
+            isConfirming={resetSandboxMutation.isPending}
+            onConfirm={handleResetSandbox}
+            onCancel={() => setShowResetSandboxModal(false)}
           />
         </div>
       </div>

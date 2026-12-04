@@ -18,6 +18,7 @@ import {
   formatTimeOfDay,
   parseCronSchedule,
 } from "#/utils/automation-schedule";
+import { isKeepAliveForced } from "#/utils/automation-state";
 
 const HOURLY_CRON = "0 * * * *";
 // Prompt and plugin presets bake their repositories into a package the
@@ -156,6 +157,13 @@ export function setupDraftFromAutomation(
     // Only an automation that runs as a person has a visibility to choose.
     ...(automation.visibility && automation.run_as_kind !== "service"
       ? { existingVisibility: automation.visibility }
+      : {}),
+    // The service refuses reuse for an automation that keeps its sandboxes
+    // alive, so there is no policy to choose for one.
+    ...(automation.sandbox_policy &&
+    automation.keep_alive !== true &&
+    !isKeepAliveForced(automation)
+      ? { existingSandboxPolicy: automation.sandbox_policy }
       : {}),
     ...(kind === "custom" && automation.tarball_path
       ? { existingCustomTarballPath: automation.tarball_path }
