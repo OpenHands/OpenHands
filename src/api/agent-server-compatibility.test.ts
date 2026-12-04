@@ -1,4 +1,8 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  SettingsClient,
+  ServerClient,
+} from "@openhands/typescript-client/clients";
 import {
   AGENT_SERVER_UNKNOWN_VERSION_ERROR_CODE,
   AGENT_SERVER_UNSUPPORTED_VERSION_ERROR_CODE,
@@ -7,12 +11,14 @@ import {
   AgentServerUnsupportedVersionError,
   assertAgentServerVersionIsSupported,
   getDisplayAgentServerVersion,
+  INVALID_BACKEND_API_KEY_ERROR,
   isAgentServerAuthError,
   isAgentServerUnavailableError,
   isAgentServerUnsupportedVersionError,
   isSdkHttpError,
   isSdkHttpStatusError,
   MINIMUM_COMPATIBLE_AGENT_SERVER_VERSION,
+  validateLocalBackend,
   type AgentServerInfo,
 } from "./agent-server-compatibility";
 
@@ -242,5 +248,63 @@ describe("SDK HTTP error classification", () => {
         serverInfo(undefined, MINIMUM_COMPATIBLE_AGENT_SERVER_VERSION),
       ),
     ).not.toThrow();
+  });
+});
+
+describe("validateLocalBackend", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("treats HTTP 409 from GET /api/settings as reachable and checks /server_info", async () => {
+    vi.spyOn(SettingsClient.prototype, "getSettings").mockRejectedValue(
+      httpError(409),
+    );
+    vi.spyOn(ServerClient.prototype, "getServerInfo").mockResolvedValue(
+      serverInfo(MINIMUM_COMPATIBLE_AGENT_SERVER_VERSION) as never,
+    );
+
+    const version = await validateLocalBackend(
+      { host: "http://localhost:8000", apiKey: "secret" },
+      5000,
+    );
+
+    expect(version).toBe(MINIMUM_COMPATIBLE_AGENT_SERVER_VERSION);
+  });
+
+  it("throws INVALID_BACKEND_API_KEY_ERROR on HTTP 401 from GET /api/settings", async () => {
+    vi.spyOn(SettingsClient.prototype, "getSettings").mockRejectedValue(
+      httpError(401),
+    );
+    const serverInfoSpy = vi.spyOn(ServerClient.prototype, "getServerInfo");
+
+    await expect(
+      validateLocalBackend(
+        { host: "http://localhost:8000", apiKey: "bad" },
+        5000,
+      ),
+    ).rejects.toThrow(INVALID_BACKEND_API_KEY_ERROR);
+    expect(serverInfoSpy).not.toHaveBeenCalled();
+  });
+
+  it("rethrows network/server errors and unsupported versions", async () => {
+    vi.spyOn(SettingsClient.prototype, "getSettings").mockRejectedValue(
+      new Error("ECONNREFUSED"),
+    );
+
+    await expect(
+      validateLocalBackend({ host: "http://localhost:8000", apiKey: "" }, 5000),
+    ).rejects.toThrow("ECONNREFUSED");
+
+    vi.spyOn(SettingsClient.prototype, "getSettings").mockRejectedValue(
+      httpError(409),
+    );
+    vi.spyOn(ServerClient.prototype, "getServerInfo").mockResolvedValue(
+      serverInfo("0.99.99") as never,
+    );
+
+    await expect(
+      validateLocalBackend({ host: "http://localhost:8000", apiKey: "" }, 5000),
+    ).rejects.toBeInstanceOf(AgentServerUnsupportedVersionError);
   });
 });
