@@ -54,7 +54,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 
-import { isExternalBrowsableUrl, isLoopbackAppUrl } from "./lib/window-url-policy.mjs";
+import {
+  isExternalBrowsableUrl,
+  isLoopbackAppUrl,
+} from "./lib/window-url-policy.mjs";
 import { resolveBundledRuntimeDir } from "./lib/bundled-runtime-dir.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -777,6 +780,15 @@ app.whenReady().then(async () => {
     openExternal: (url) => shell.openExternal(url),
   });
   marsTunnelBridge.registerIpc(ipcMain);
+
+  const { createGroundboxBridge } = await import(
+    pathToFileURL(join(scriptsDir, "groundbox-bridge.mjs")).href
+  );
+  createGroundboxBridge({
+    userDataPath: app.getPath("userData"),
+    safeStorage,
+    openExternal: (url) => shell.openExternal(url),
+  }).registerIpc(ipcMain);
 
   if (!uvxAvailable()) {
     dialog.showErrorBox(

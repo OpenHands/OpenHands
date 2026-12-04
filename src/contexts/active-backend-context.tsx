@@ -20,6 +20,7 @@ import {
   type ResolvedActiveBackend,
 } from "#/api/backend-registry/types";
 import { getMarsBridge } from "#/api/mars/mars-tunnel-backend";
+import { getGroundboxBridge } from "#/api/groundbox/groundbox-bridge";
 import { QUERY_KEYS } from "#/hooks/query/query-keys";
 import { queryClient } from "#/query-client-config";
 import {
@@ -186,6 +187,12 @@ export function ActiveBackendProvider({
       if (removed?.marsSessionId) {
         void getMarsBridge()
           ?.closeTunnel(removed.marsSessionId)
+          .catch(() => {});
+      }
+      // The sandbox only exists to run this backend's agent-server.
+      if (removed?.groundboxSandboxId) {
+        void getGroundboxBridge()
+          ?.deleteSandbox(removed.groundboxSandboxId)
           .catch(() => {});
       }
       if (wasActiveCloud) {

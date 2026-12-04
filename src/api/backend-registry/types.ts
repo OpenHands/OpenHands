@@ -19,6 +19,11 @@ export interface Backend {
   marsSessionId?: string;
   /** The MARS agent config the session was launched from, when known. */
   marsConfigId?: string;
+  /**
+   * Set when `host` is an agent-server this app started in a Groundbox
+   * sandbox. Removing the backend deletes the sandbox.
+   */
+  groundboxSandboxId?: string;
 }
 
 export interface BackendSelection {
