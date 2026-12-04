@@ -12,15 +12,17 @@ const toTimestampMs = (timestamp?: string): number | null => {
 };
 
 /**
- * Maps the LAST assistant message of each turn to how long that request took:
- * the elapsed time (ms) between the turn's user message and that final reply.
- * Intermediate assistant messages in a turn (progress updates) receive no
- * entry, so a single "took ~Xs" appears per request rather than one under every
- * update. A reply with no preceding user message (e.g. history only partially
- * loaded) is skipped.
+ * Maps the LAST assistant message of each run to how long that run took: the
+ * elapsed time (ms) between the run's start (the user message that kicked it
+ * off) and the final reply. A user message sent while the agent is already
+ * running is a follow-up and does not reset the clock, so the "took" label
+ * stays in sync with the live timer. Intermediate assistant messages receive
+ * no entry, and a reply with no preceding user message is skipped.
  */
 export const computeAssistantProcessingTimes = (
   events: OpenHandsEvent[],
+  isAgentRunning = false,
+  runStartTimestamp?: string,
 ): Map<string, number> => {
   const processingTimes = new Map<string, number>();
   let turnStartMs: number | null = null;
@@ -33,12 +35,23 @@ export const computeAssistantProcessingTimes = (
     }
   };
 
+  // The start of the current/latest run. A user message that arrives after
+  // this moment is a mid-run follow-up, not the start of a new turn.
+  const runStartMs = runStartTimestamp
+    ? toTimestampMs(runStartTimestamp)
+    : null;
+
   for (const event of events) {
     if (isUserMessageEvent(event)) {
-      finalizeTurn();
-      turnStartMs = toTimestampMs(event.timestamp);
-      lastReplyId = null;
-      lastReplyMs = null;
+      const eventMs = toTimestampMs(event.timestamp);
+      const isFollowUp =
+        runStartMs !== null && eventMs !== null && eventMs > runStartMs;
+      if (!isFollowUp) {
+        finalizeTurn();
+        turnStartMs = eventMs;
+        lastReplyId = null;
+        lastReplyMs = null;
+      }
       continue;
     }
 
@@ -55,6 +68,11 @@ export const computeAssistantProcessingTimes = (
     }
   }
 
-  finalizeTurn();
+  // A turn that is still running is not finished yet, so leave its final reply
+  // unlabelled until the agent stops.
+  if (!isAgentRunning) {
+    finalizeTurn();
+  }
+
   return processingTimes;
 };

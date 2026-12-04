@@ -258,13 +258,6 @@ export const Messages: React.FC<MessagesProps> = React.memo(
       [allEvents],
     );
 
-    // How long each assistant reply took, keyed by event id. Derived from the
-    // timestamps already on the events, so no extra backend data is needed.
-    const processingTimeByEventId = React.useMemo(
-      () => computeAssistantProcessingTimes(messages),
-      [messages],
-    );
-
     // Messages whose timestamp is shown by default (a real time gap or a new
     // day since the previous message); other messages keep hover-only times.
     const showTimestampByEventId = React.useMemo(
@@ -361,12 +354,24 @@ export const Messages: React.FC<MessagesProps> = React.memo(
 
       if (isAgentRunning && !wasRunning) {
         setRunStartTimestamp(latestUserMessageTimestamp);
-      } else if (!isAgentRunning) {
-        setRunStartTimestamp(undefined);
       }
+      // Keep the last run's start after it finishes so the just-completed
+      // turn's "took" is measured from the same moment the live timer used.
     }, [isAgentRunning, latestUserMessageTimestamp]);
 
     const turnStartTimestamp = isAgentRunning ? runStartTimestamp : undefined;
+
+    // How long each assistant reply took, keyed by event id. Derived from the
+    // timestamps already on the events, so no extra backend data is needed.
+    const processingTimeByEventId = React.useMemo(
+      () =>
+        computeAssistantProcessingTimes(
+          messages,
+          isAgentRunning,
+          runStartTimestamp,
+        ),
+      [messages, isAgentRunning, runStartTimestamp],
+    );
     // Fold consecutive action/observation events into collapsible groups so a
     // long sequence of tool calls doesn't dominate the chat scroll. The trailing
     // run uses `minSize` 1 while the agent works, so the stage it is on is a

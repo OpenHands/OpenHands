@@ -307,6 +307,7 @@ export function ChatMessage({
                   })
                 : undefined
             }
+            suffixAlwaysVisible={type === "agent" && processingTimeMs != null}
           />
         )
       )}
