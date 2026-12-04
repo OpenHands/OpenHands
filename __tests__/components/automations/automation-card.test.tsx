@@ -312,6 +312,46 @@ describe("AutomationCard", () => {
       screen.getByTestId("automation-impact-automation-1"),
     ).toHaveTextContent("4 widget checks completed");
   });
+
+  it("gives the dashboard run summary a non-zero basis without reserving link space", () => {
+    // Arrange — a failed run that reported an error summary. This strip never
+    // renders a conversation link, so the summary must not reserve room for
+    // one.
+    const latestRun = createRun({
+      status: AutomationRunStatus.FAILED,
+      error_detail: "QA blocked on purpose",
+    });
+
+    render(
+      <AutomationCard
+        automation={automation}
+        onToggle={vi.fn()}
+        onRunNow={vi.fn()}
+        onExport={vi.fn()}
+        onDelete={vi.fn()}
+        insights={{
+          spec: insightsSpec satisfies InterfaceListInsights,
+          state: {
+            summary: {
+              total: 1,
+              completedTotal: 0,
+              latestRun,
+              recentRuns: [latestRun],
+              recentSuccessRate: 0,
+              averageDurationMs: 120_000,
+            },
+            isLoading: false,
+            isError: false,
+          },
+        }}
+      />,
+    );
+
+    // Assert — no zero basis, and no cap borrowed from the link-bearing card.
+    const summary = screen.getByText("QA blocked on purpose");
+    expect(summary).toHaveClass("basis-12", "grow");
+    expect(summary).not.toHaveClass("max-w-3/5");
+  });
 });
 
 describe("AutomationCard — run phase", () => {

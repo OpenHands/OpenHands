@@ -23,7 +23,11 @@ import { AutomationRunStatus, type Automation } from "#/types/automation";
 import { getAutomationRunDisplay } from "#/utils/automation-run-display";
 import { formatRelativeTime } from "#/utils/format-relative-time";
 import { cn } from "#/utils/utils";
-import { automationCardStatusStripClassName } from "#/components/features/automations/automation-view-mode";
+import {
+  automationCardStatusStripClassName,
+  automationCardStatusSummaryCappedClassName,
+  automationCardStatusSummaryClassName,
+} from "#/components/features/automations/automation-view-mode";
 import {
   extensionModuleCardInteractiveClassName,
   extensionModuleCardSurfaceClassName,
@@ -82,6 +86,10 @@ export function PinnedAutomationCard({
     demoConversationTitle !== undefined
       ? demoConversationTitle
       : (conversation?.title ?? null);
+
+  // Only a strip that renders the conversation link needs to reserve room for
+  // it; a conversation-less run keeps the summary's full width.
+  const hasConversationLink = !!conversationId && !!conversationTitle;
 
   const timestamp = latestRun ? getLastRunTimestamp(latestRun) : null;
   const isTerminal =
@@ -300,18 +308,31 @@ export function PinnedAutomationCard({
                     disableAnimation={disableAnimation}
                     className="rounded-xl border border-border bg-base-secondary p-0 text-contrast shadow-xl"
                   >
-                    <span className="min-w-0 flex-1 cursor-default truncate text-text-secondary">
+                    <span
+                      className={cn(
+                        automationCardStatusSummaryClassName,
+                        hasConversationLink &&
+                          automationCardStatusSummaryCappedClassName,
+                        "cursor-default",
+                      )}
+                    >
                       {shortSummary}
                     </span>
                   </Tooltip>
                 ) : (
-                  <p className="min-w-0 flex-1 truncate text-text-secondary">
+                  <p
+                    className={cn(
+                      automationCardStatusSummaryClassName,
+                      hasConversationLink &&
+                        automationCardStatusSummaryCappedClassName,
+                    )}
+                  >
                     {shortSummary}
                   </p>
                 )
               ) : null}
 
-              {conversationId && conversationTitle ? (
+              {hasConversationLink ? (
                 <NavigationLink
                   to={`/conversations/${conversationId}`}
                   aria-label={conversationTitle}
