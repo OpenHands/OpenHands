@@ -718,6 +718,15 @@ describe("vite library build", () => {
       expect(declarations(recipe(name))).toMatchObject(expected);
     }
 
+    expect(declarations(recipe("mobile-sidebar-width"))).toMatchObject({
+      width: "min(300px,85vw)",
+    });
+    expect(declarations(recipe("sidebar-section-bleed-width"))).toMatchObject({
+      width: "calc(100% + .625rem)",
+    });
+    expect(declarations(recipe("sidebar-backend-popover-offset"))).toMatchObject({
+      bottom: "-4px",
+    });
     expect(declarations(recipe("mcp-logo-image-inset"))).toEqual({
       padding: "22%",
     });
