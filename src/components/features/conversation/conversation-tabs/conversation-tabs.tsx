@@ -38,6 +38,11 @@ import { AgentState } from "#/types/agent-state";
 import { Typography } from "#/ui/typography";
 import { mobileTopBarIconClassName } from "#/utils/mobile-top-bar-icon-button-classes";
 
+const CONVERSATION_TABS_LOCAL_STORAGE_KEYS = [
+  "selectedTab",
+  "unpinnedTabs",
+] as const;
+
 export function ConversationTabs({
   variant = "default",
   isPanelResizing = false,
@@ -51,8 +56,10 @@ export function ConversationTabs({
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
-  const { state: persistedState } =
-    useConversationLocalStorageState(conversationId);
+  const { state: persistedState } = useConversationLocalStorageState(
+    conversationId,
+    CONVERSATION_TABS_LOCAL_STORAGE_KEYS,
+  );
 
   const { hasTaskList } = useTaskList();
   const projectId = useConversationProjectId();

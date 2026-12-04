@@ -46,6 +46,8 @@ interface ConversationTabsContextMenuProps {
   anchorRef?: React.RefObject<HTMLElement | null>;
 }
 
+const CONVERSATION_TABS_MENU_LOCAL_STORAGE_KEYS = ["unpinnedTabs"] as const;
+
 export function ConversationTabsContextMenu({
   isOpen,
   onClose,
@@ -107,7 +109,10 @@ export function ConversationTabsContextMenu({
     state,
     setUnpinnedTabs,
     setSelectedTab: setPersistedSelectedTab,
-  } = useConversationLocalStorageState(conversationId);
+  } = useConversationLocalStorageState(
+    conversationId,
+    CONVERSATION_TABS_MENU_LOCAL_STORAGE_KEYS,
+  );
   const { selectedTab, isRightPanelShown, setSelectedTab } =
     useConversationStore();
 

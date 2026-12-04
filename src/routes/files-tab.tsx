@@ -46,6 +46,11 @@ import LinkExternalIcon from "#/icons/link-external.svg?react";
 import DownloadIcon from "#/icons/u-download.svg?react";
 import { useActiveConversation } from "#/hooks/query/use-active-conversation";
 
+const FILES_TAB_LOCAL_STORAGE_KEYS = [
+  "filesTabContentViewMode",
+  "filesTabTreeVisible",
+] as const;
+
 /**
  * Workspace file browser. Diff/Commits live in the sibling Commits
  * conversation tab — this surface is only the file tree / content viewer.
@@ -64,7 +69,10 @@ function FilesTab() {
     state: persistedState,
     setFilesTabContentViewMode,
     setFilesTabTreeVisible,
-  } = useConversationLocalStorageState(conversationId ?? "");
+  } = useConversationLocalStorageState(
+    conversationId ?? "",
+    FILES_TAB_LOCAL_STORAGE_KEYS,
+  );
   const contentViewMode = persistedState.filesTabContentViewMode;
   const isTreeVisible = persistedState.filesTabTreeVisible ?? true;
   const toggleTreeVisible = useCallback(() => {
