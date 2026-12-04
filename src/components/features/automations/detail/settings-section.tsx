@@ -1,4 +1,4 @@
-import { Factory } from "lucide-react";
+import { Factory, Server } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { I18nKey } from "#/i18n/declaration";
 import type { Automation } from "#/types/automation";
@@ -140,6 +140,15 @@ export function SettingsSection({
             label={t(I18nKey.AUTOMATION_SETUP$VISIBILITY)}
           >
             {t(I18nKey.AUTOMATION_SETUP$VISIBILITY_PRIVATE)}
+          </ConfigField>
+        ) : null}
+
+        {automation.sandbox_policy === "reuse" ? (
+          <ConfigField
+            icon={<Server className="size-3.5" aria-hidden />}
+            label={t(I18nKey.AUTOMATION_SETUP$SANDBOX_POLICY)}
+          >
+            {t(I18nKey.AUTOMATION_SETUP$SANDBOX_POLICY_REUSE)}
           </ConfigField>
         ) : null}
 

@@ -266,6 +266,18 @@ export function useChangeRunAs() {
   });
 }
 
+/**
+ * Discard the sandbox an automation's runs reuse. Nothing shown changes, so no
+ * view is refetched. Callers toast the service's `detail` themselves.
+ */
+export function useResetAutomationSandbox() {
+  return useMutation({
+    mutationFn: ({ id }: { id: string }) =>
+      AutomationService.resetAutomationSandbox(id),
+    meta: { disableToast: true },
+  });
+}
+
 /** Put an automation in a factory, or take it out of its factory with `null`. */
 export function useChangeAutomationFactory() {
   const queryClient = useQueryClient();

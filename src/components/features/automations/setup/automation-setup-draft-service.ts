@@ -96,6 +96,8 @@ export function setupDraftFromServerDraft(
   if (savedFactoryId !== undefined) form.factoryId = savedFactoryId;
   // The form sends `visibility` only for a private automation.
   if (body.visibility === "private") form.visibility = "private";
+  // Likewise `sandbox_policy`, only when runs reuse a sandbox.
+  if (body.sandbox_policy === "reuse") form.sandboxPolicy = "reuse";
   const savedPrompt = getStringField(body, "prompt");
   if (savedPrompt !== undefined) form.prompt = savedPrompt;
   const savedRepository = getRepositoryField(body);
@@ -180,6 +182,9 @@ export function formFromServerDraft(
     // Sent only for a private automation, so a draft without it keeps the
     // form's value: an edited automation's own visibility, or the default.
     visibility: body.visibility === "private" ? "private" : base.visibility,
+    // Sent only for reuse, as with visibility above.
+    sandboxPolicy:
+      body.sandbox_policy === "reuse" ? "reuse" : base.sandboxPolicy,
     prompt: getStringField(body, "prompt") ?? base.prompt,
     repository: getRepositoryField(body) ?? base.repository,
     pluginSource: savedPlugins[0]?.source ?? "",

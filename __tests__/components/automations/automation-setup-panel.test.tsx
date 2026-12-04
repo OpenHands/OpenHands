@@ -11,7 +11,15 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { HttpError } from "@openhands/typescript-client";
 import { AxiosError } from "axios";
 import {
@@ -184,6 +192,7 @@ vi.mock("#/api/automation-service/automation-service.api", () => ({
     supportsAutomationDrafts: vi.fn(),
     supportsFactories: vi.fn(),
     listFactories: vi.fn(),
+    getCapabilities: vi.fn(),
   },
 }));
 
@@ -2717,6 +2726,174 @@ describe("AutomationSetupPanel", () => {
           expect.objectContaining({ visibility: "private" }),
         ),
       );
+    });
+  });
+
+  describe("sandbox policy", () => {
+    const cloudBackend: Backend = {
+      id: "cloud-1",
+      name: "Enterprise",
+      host: "https://app.example.test",
+      apiKey: "bearer-token",
+      kind: "cloud",
+    };
+
+    // This file stubs the capabilities hook. These cases run the real one, so
+    // what the panel offers follows the service's answer.
+    let capabilitiesHook: typeof import("#/hooks/query/use-manifest-capabilities");
+
+    beforeAll(async () => {
+      capabilitiesHook = await vi.importActual(
+        "#/hooks/query/use-manifest-capabilities",
+      );
+    });
+
+    /**
+     * Renders the panel for member `user-1` of the team org `org-1`, on a cloud
+     * backend whose automation service advertises `features`.
+     */
+    function renderOnCloud(
+      features: string[],
+      draft: AutomationSetupDraft = {
+        prompt: "Review every pull request",
+        kind: "prompt",
+      },
+    ) {
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
+      server.use(
+        http.get(`${cloudBackend.host}/api/organizations/org-1/me`, () =>
+          HttpResponse.json({
+            org_id: "org-1",
+            user_id: "user-1",
+            role: "member",
+            permissions: ["view_automations"],
+          }),
+        ),
+      );
+      vi.mocked(useDeploymentCapabilities).mockImplementation(
+        capabilitiesHook.useDeploymentCapabilities,
+      );
+      vi.mocked(AutomationService.getCapabilities).mockResolvedValue({
+        features,
+      } as never);
+      const navigation: NavigationContextValue = {
+        currentPath: "/conversations/conv-1",
+        conversationId: "conv-1",
+        isNavigating: false,
+        navigate: mockNavigate,
+      };
+
+      return render(
+        <QueryClientProvider
+          client={
+            new QueryClient({ defaultOptions: { queries: { retry: false } } })
+          }
+        >
+          <ActiveBackendProvider>
+            <NavigationProvider value={navigation}>
+              <AutomationSetupPanel
+                draft={draft}
+                conversationId="conv-1"
+                conversationTags={null}
+              />
+            </NavigationProvider>
+          </ActiveBackendProvider>
+        </QueryClientProvider>,
+      );
+    }
+
+    afterEach(() => {
+      window.localStorage.clear();
+      __resetActiveStoreForTests();
+    });
+
+    it("creates an automation that reuses its sandbox when Reuse sandbox is chosen", async () => {
+      // Arrange
+      vi.mocked(AutomationService.createAutomationDraft).mockResolvedValue({
+        id: "automation-1",
+      });
+      const user = userEvent.setup();
+      renderOnCloud(["sandboxReuse"]);
+
+      // Act
+      await user.selectOptions(
+        await screen.findByTestId("automation-setup-sandbox-policy"),
+        "reuse",
+      );
+      await user.click(screen.getByTestId("automation-setup-create"));
+
+      // Assert
+      await waitFor(() =>
+        expect(AutomationService.createAutomationDraft).toHaveBeenCalledWith(
+          expect.objectContaining({ sandbox_policy: "reuse" }),
+          expect.anything(),
+        ),
+      );
+    });
+
+    it("offers no sandbox policy when the automation service does not support it", async () => {
+      // Arrange / Act: the visibility field shows the service has answered.
+      renderOnCloud(["automationVisibility"]);
+      await screen.findByTestId("automation-setup-visibility");
+
+      // Assert
+      expect(
+        screen.queryByTestId("automation-setup-sandbox-policy"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("saves a changed sandbox policy of an existing automation", async () => {
+      // Arrange
+      const reusingReviewer = savedReviewer({
+        sandbox_policy: "reuse",
+        keep_alive: null,
+      });
+      vi.mocked(AutomationService.updateAutomation).mockResolvedValue(
+        reusingReviewer,
+      );
+      const user = userEvent.setup();
+      renderOnCloud(
+        ["sandboxReuse"],
+        setupDraftFromAutomation(reusingReviewer),
+      );
+
+      // Act
+      await user.selectOptions(
+        await screen.findByTestId("automation-setup-sandbox-policy"),
+        "new",
+      );
+      await user.click(screen.getByTestId("automation-setup-save"));
+
+      // Assert
+      await waitFor(() =>
+        expect(AutomationService.updateAutomation).toHaveBeenCalledWith(
+          "auto-1",
+          expect.objectContaining({ sandbox_policy: "new" }),
+        ),
+      );
+    });
+
+    it("offers no sandbox policy for an automation that keeps its sandbox alive", async () => {
+      // Arrange / Act: the visibility field shows the service has answered.
+      renderOnCloud(
+        ["sandboxReuse", "automationVisibility"],
+        setupDraftFromAutomation(
+          savedReviewer({
+            user_id: "user-1",
+            run_as_kind: "user",
+            visibility: "organization",
+            sandbox_policy: "new",
+            keep_alive: true,
+          }),
+        ),
+      );
+      await screen.findByTestId("automation-setup-visibility");
+
+      // Assert
+      expect(
+        screen.queryByTestId("automation-setup-sandbox-policy"),
+      ).not.toBeInTheDocument();
     });
   });
 
