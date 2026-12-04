@@ -63,6 +63,7 @@ const AGENT_SERVER_POSTHOG_CONSTRAINT = "posthog>=6,<7";
 // Interpreter request passed to uvx for agent-server and automation; see
 // buildUvxPythonArgs.
 const DEFAULT_UVX_PYTHON_REQUEST = SHARED_DEFAULTS.python.uvxRequest;
+const UVX_CONSTRAINTS = SHARED_DEFAULTS.python.constraints;
 const FRONTEND_REQUIRED_BINS = ["cross-env", "react-router"];
 
 /**
@@ -480,6 +481,16 @@ export function buildUvxPythonArgs(env = process.env) {
 }
 
 /**
+ * Build the `--with` arguments that cap transitive dependencies of a
+ * uvx-launched service (python.constraints in config/defaults.json).
+ *
+ * @returns {string[]}
+ */
+export function buildUvxConstraintArgs() {
+  return UVX_CONSTRAINTS.flatMap((constraint) => ["--with", constraint]);
+}
+
+/**
  * Build the uvx command and arguments for running agent-server.
  *
  * Environment variables (highest precedence first):
@@ -527,6 +538,7 @@ export function buildAgentServerCommand(env = process.env) {
       path.join(localPath, "openhands-workspace"),
       "--with",
       AGENT_SERVER_POSTHOG_CONSTRAINT,
+      ...buildUvxConstraintArgs(),
       "agent-server",
     );
     source = `local (${localPath})`;
@@ -553,6 +565,7 @@ export function buildAgentServerCommand(env = process.env) {
       `${baseGitUrl}#subdirectory=openhands-workspace`,
       "--with",
       AGENT_SERVER_POSTHOG_CONSTRAINT,
+      ...buildUvxConstraintArgs(),
       "agent-server",
     );
     source = `git (${gitRef})`;
@@ -570,7 +583,11 @@ export function buildAgentServerCommand(env = process.env) {
       "--with",
       `openhands-workspace==${version}`,
     );
-    uvxArgs.push("--with", AGENT_SERVER_POSTHOG_CONSTRAINT);
+    uvxArgs.push(
+      "--with",
+      AGENT_SERVER_POSTHOG_CONSTRAINT,
+      ...buildUvxConstraintArgs(),
+    );
     uvxArgs.push("agent-server");
     source = `PyPI (${version})`;
   } else {
@@ -586,7 +603,11 @@ export function buildAgentServerCommand(env = process.env) {
       "--with",
       `openhands-workspace==${DEFAULT_AGENT_SERVER_VERSION}`,
     );
-    uvxArgs.push("--with", AGENT_SERVER_POSTHOG_CONSTRAINT);
+    uvxArgs.push(
+      "--with",
+      AGENT_SERVER_POSTHOG_CONSTRAINT,
+      ...buildUvxConstraintArgs(),
+    );
     uvxArgs.push("agent-server");
     source = `PyPI (${DEFAULT_AGENT_SERVER_VERSION}, default)`;
   }
