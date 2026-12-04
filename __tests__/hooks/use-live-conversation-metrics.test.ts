@@ -168,6 +168,7 @@ describe("useLiveConversationMetrics", () => {
           {
             modelName: "test-model",
             accumulatedCost: 1.23,
+            hasUnpricedUsage: false,
             usage: {
               prompt_tokens: 0,
               completion_tokens: 0,

@@ -11,7 +11,6 @@ import { ContextMeter } from "./context-meter";
 import { ModelBreakdown } from "./model-breakdown";
 import { ProviderBalanceCard } from "./provider-balance-card";
 import { getContextWindowUsagePercentage } from "#/utils/format-token-count";
-import { isUnpricedUsage } from "#/utils/conversation-metrics";
 
 /**
  * "Usage" right-panel tab: context-fill meter with a manual "Compact
@@ -85,12 +84,7 @@ export function UsagePanel() {
                 ? usage.prompt_tokens + usage.completion_tokens
                 : null
             }
-            hasUnpricedModel={breakdown.some((entry) =>
-              isUnpricedUsage(
-                entry.accumulatedCost,
-                entry.usage.prompt_tokens + entry.usage.completion_tokens,
-              ),
-            )}
+            hasUnpricedModel={breakdown.some((entry) => entry.hasUnpricedUsage)}
             showEstimateNote={!isAcp}
           />
           <ModelBreakdown entries={breakdown} />

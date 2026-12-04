@@ -148,6 +148,20 @@ describe("UsagePanel cost transparency", () => {
     expect(screen.getByTestId("cost-estimate-note")).toBeInTheDocument();
   });
 
+  it("flags unpriced usage that shares a model with priced usage", async () => {
+    renderPanel({
+      agent: llmMetrics("openai/gpt-5-mini", 0.02, 100, 10),
+      condenser: llmMetrics("openai/gpt-5-mini", 0, 100, 10),
+    });
+
+    expect(await screen.findByTestId("total-cost-value")).toHaveTextContent(
+      "$0.0200",
+    );
+    expect(screen.getByTestId("cost-unpriced-note")).toBeInTheDocument();
+    const breakdown = screen.getByTestId("usage-model-breakdown");
+    expect(within(breakdown).getAllByText("openai/gpt-5-mini")).toHaveLength(1);
+  });
+
   it("keeps the ACP plan-usage note instead of the generic estimate note", async () => {
     renderPanel({ agent: llmMetrics("claude-code", 0.4, 1_000, 50) }, "acp");
 
