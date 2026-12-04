@@ -23,3 +23,12 @@ export const MARKETPLACE_SCOPE_LABEL_KEYS: Record<MarketplaceScope, I18nKey> = {
   instance: I18nKey.MARKETPLACES$SCOPE_INSTANCE,
   personal: I18nKey.MARKETPLACES$SCOPE_PERSONAL,
 };
+
+/** Where each kind is managed once it is installed or set up. */
+export const CATALOG_KIND_PAGES: Record<CatalogKind, string> = {
+  mcp: "/mcp",
+  skill: "/skills",
+  plugin: "/plugins",
+  app: "/apps",
+  automation: "/automations/templates",
+};

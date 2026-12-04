@@ -1,6 +1,10 @@
 import type { FacetRailGroup } from "#/components/features/skills/skill-facet-rail";
 import { I18nKey } from "#/i18n/declaration";
-import type { CatalogKind, MarketplaceCardEntry } from "#/types/marketplaces";
+import type {
+  CatalogEntry,
+  CatalogKind,
+  MarketplaceCardEntry,
+} from "#/types/marketplaces";
 
 export type KindTab = CatalogKind | "all";
 type InstallState = "installed" | "not_installed";
@@ -206,7 +210,7 @@ export function toggleFacet(
 
 /** Entries per kind, for the kind tabs. */
 export function countByKind(
-  entries: MarketplaceCardEntry[],
+  entries: CatalogEntry[],
 ): Record<CatalogKind, number> {
   const counts: Record<CatalogKind, number> = {
     mcp: 0,

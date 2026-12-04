@@ -461,29 +461,26 @@ describe("MarketplaceScreen: one card, one panel, one install", () => {
   });
 });
 
+/** In the catalog bundled with Canvas, not in the server catalog above. */
+const BUNDLED_ONLY_ENTRY = "catalog-entry-mcp-github";
+
 describe("MarketplaceScreen: loading", () => {
-  it.each([
-    [404, "MARKETPLACES$NEEDS_NEWER_SERVER"],
-    [500, "MARKETPLACES$UNAVAILABLE"],
-  ])(
-    "shows no catalog when /api/marketplaces answers %s",
-    async (status, message) => {
+  it.each([404, 500])(
+    "shows the bundled catalog when /api/marketplaces answers %s",
+    async (status) => {
       vi.spyOn(MarketplacesService, "list").mockRejectedValue(
         new HttpError(status, "Error", {}, `HTTP request failed (${status})`),
       );
       const catalog = vi.spyOn(MarketplacesService, "getCatalog");
       renderScreen();
 
-      expect(
-        await screen.findByTestId("marketplace-unavailable"),
-      ).toHaveTextContent(message);
+      expect(await screen.findByTestId(BUNDLED_ONLY_ENTRY)).toBeVisible();
       expect(screen.queryByTestId("marketplace-add-button")).toBeNull();
-      expect(screen.queryByTestId("skills-search-input")).toBeNull();
       expect(catalog).not.toHaveBeenCalled();
     },
   );
 
-  it("says on a Cloud backend that the marketplace is not available yet", async () => {
+  it("shows the bundled catalog on a Cloud backend", async () => {
     const cloud: Backend = {
       id: "cloud",
       name: "Cloud",
@@ -496,9 +493,8 @@ describe("MarketplaceScreen: loading", () => {
     const list = vi.spyOn(MarketplacesService, "list");
     renderScreen();
 
-    expect(
-      await screen.findByTestId("marketplace-unavailable"),
-    ).toHaveTextContent("MARKETPLACES$UNAVAILABLE");
+    expect(await screen.findByTestId(BUNDLED_ONLY_ENTRY)).toBeVisible();
+    expect(screen.queryByTestId("marketplace-add-button")).toBeNull();
     expect(list).not.toHaveBeenCalled();
   });
 

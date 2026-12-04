@@ -24,7 +24,7 @@ export function isCatalogKind(kind: string): kind is CatalogKind {
   return (CATALOG_KINDS as readonly string[]).includes(kind);
 }
 
-interface CatalogInstallSource {
+export interface CatalogInstallSource {
   source: string;
   ref: string | null;
   repo_path: string | null;
