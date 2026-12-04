@@ -12,11 +12,16 @@ export function useUrlSearch(
   const [isUrlSearchLoading, setIsUrlSearchLoading] = useState(false);
 
   useEffect(() => {
+    // A superseded request must not write results or loading state back:
+    // the input may have been cleared or changed while it was in flight.
+    let superseded = false;
+
     const handleUrlSearch = async () => {
       // Guard against null/undefined provider to prevent sending
       // requests via the cloud proxy before providers have loaded
       if (!provider) {
         setUrlSearchResults([]);
+        setIsUrlSearchLoading(false);
         return;
       }
 
@@ -36,21 +41,31 @@ export function useUrlSearch(
               gitProviderId,
             );
 
-            setUrlSearchResults(repositories.items);
+            if (!superseded) {
+              setUrlSearchResults(repositories.items);
+            }
           } catch {
-            setUrlSearchResults([]);
+            if (!superseded) {
+              setUrlSearchResults([]);
+            }
           } finally {
-            setIsUrlSearchLoading(false);
+            if (!superseded) {
+              setIsUrlSearchLoading(false);
+            }
           }
-        } else {
-          setUrlSearchResults([]);
+          return;
         }
-      } else {
-        setUrlSearchResults([]);
       }
+
+      setUrlSearchResults([]);
+      setIsUrlSearchLoading(false);
     };
 
     handleUrlSearch();
+
+    return () => {
+      superseded = true;
+    };
   }, [inputValue, provider, gitProviderId]);
 
   return { urlSearchResults, isUrlSearchLoading };
