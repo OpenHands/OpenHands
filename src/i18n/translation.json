@@ -29538,7 +29538,7 @@
     "id": "Sebagai alternatif, Anda dapat melanjutkan penyiapan menggunakan MCP atau token {{provider}}."
   },
   "RECOMMENDED_AUTOMATIONS$MISSING_CONNECT": {
-    "en": "{{count}} MCPs to connect before launch",
+    "en": "{{count}} integrations to connect before launch",
     "ja": "起動前に接続する MCP: {{count}} 件",
     "zh-CN": "启动前需连接 {{count}} 个 MCP",
     "zh-TW": "啟動前需連接 {{count}} 個 MCP",

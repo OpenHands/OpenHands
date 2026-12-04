@@ -1019,6 +1019,29 @@ describe("recommended automations", () => {
     expect(draft).toBe("/linear-triage:setup");
   });
 
+  it("does not count an optional integration in the connect pill", () => {
+    // Arrange — incident-retrospective-drafter requires Slack and Linear and
+    // can start without Notion; nothing is connected.
+    mockUseSettings.mockReturnValue({
+      data: settingsWithMcpConfig({}),
+    });
+
+    // Act — on the unpatched code the pill counts all three undeclared-later
+    // entries; the number is all this jsdom run can observe.
+    renderLauncher();
+    fireEvent.click(
+      screen.getByTestId(
+        "recommended-automation-pills-incident-retrospective-drafter-overflow",
+      ),
+    );
+
+    // Assert — only the two required integrations are counted.
+    const popover = screen.getByTestId(
+      "recommended-automation-pills-incident-retrospective-drafter-overflow-popover",
+    );
+    expect(popover.textContent).not.toContain("MISSING_CONNECT:3");
+  });
+
   it("launches without waiting for an integration the automation can start without", () => {
     // Arrange — Slack and Linear are connected; Notion, which the entry marks
     // as connectable later, is not.
