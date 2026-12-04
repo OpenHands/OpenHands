@@ -149,12 +149,19 @@ export const useLocalGitInfo = () => {
     },
     enabled: queryEnabled,
     retry: false,
-    // Re-probe the workspace every 10s so the UI reflects branch/repo
-    // changes (e.g. `git checkout`, adding a remote) without requiring a
-    // manual refresh when there is no `selected_repository` recorded on
-    // the conversation.
+    // Re-probe the workspace every 10s when a git repo is detected so branch
+    // or remote changes appear without manual refresh, and back off to 60s
+    // when the workspace is not a git repo (avoiding repeated `find . -name .git`
+    // scans). Never poll in background browser tabs.
     staleTime: 10_000,
-    refetchInterval: 10_000,
+    refetchInterval: (query) => {
+      const info = query.state.data;
+      if (info && !info.remoteUrl && !info.branch) {
+        return 60_000;
+      }
+      return 10_000;
+    },
+    refetchIntervalInBackground: false,
     gcTime: 1000 * 60 * 5,
     meta: { disableToast: true },
   });

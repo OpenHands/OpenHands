@@ -6,6 +6,8 @@ import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi } from "vitest";
 
 import { FileTreeView } from "#/components/features/files-tab/file-tree-view";
+import { getChildSelectedPath } from "#/components/features/files-tab/tree-node";
+import { buildFileTree } from "#/utils/file-tree";
 
 // FileTreeView composes the recursive TreeNode (extracted into its own file).
 // The route-level files-tab test treats the tree as a black box, so these
@@ -130,5 +132,24 @@ describe("FileTreeView", () => {
         `${expectedIndent}px`,
       );
     }
+  });
+
+  it("scopes selectedPath to the containing branch so unrelated subtrees keep a stable null prop", () => {
+    const root = buildFileTree([
+      "src/a.ts",
+      "src/b.ts",
+      "docs/guide.md",
+      "README.md",
+    ]);
+    const docsDir = root.children.find((node) => node.path === "docs")!;
+    const srcDir = root.children.find((node) => node.path === "src")!;
+    const readme = root.children.find((node) => node.path === "README.md")!;
+
+    expect(getChildSelectedPath(srcDir, "src/a.ts")).toBe("src/a.ts");
+    expect(getChildSelectedPath(docsDir, "src/a.ts")).toBeNull();
+    expect(getChildSelectedPath(readme, "src/a.ts")).toBeNull();
+    expect(getChildSelectedPath(readme, "README.md")).toBe("README.md");
+    // Prefix collision: "src-extra/a.ts" must not match directory "src".
+    expect(getChildSelectedPath(srcDir, "src-extra/a.ts")).toBeNull();
   });
 });
