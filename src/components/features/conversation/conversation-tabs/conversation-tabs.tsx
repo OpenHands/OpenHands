@@ -357,32 +357,19 @@ export function ConversationTabs({
         >
           {visibleTabs.map(
             (
-              {
-                tabValue,
-                icon,
-                isActive,
-                tooltipContent,
-                tooltipAriaLabel,
-                label,
-                className: tabClassName,
-              },
+              { tabValue, icon, isActive, label, className: tabClassName },
               index,
             ) => (
-              <ChatActionTooltip
+              <ConversationTabNav
                 key={`measure-${tabValue}-${index}`}
-                tooltip={tooltipContent}
-                ariaLabel={tooltipAriaLabel}
-              >
-                <ConversationTabNav
-                  tabValue={tabValue}
-                  icon={icon}
-                  onClick={() => {}}
-                  isActive={isActive}
-                  label={label}
-                  className={cn(tabClassName, "shrink-0")}
-                  measureOnly
-                />
-              </ChatActionTooltip>
+                tabValue={tabValue}
+                icon={icon}
+                onClick={() => {}}
+                isActive={isActive}
+                label={label}
+                className={cn(tabClassName, "shrink-0")}
+                measureOnly
+              />
             ),
           )}
         </div>
