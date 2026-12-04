@@ -3,7 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import MarketplaceScreen from "#/routes/marketplace";
+import { BundledMarketplace } from "#/components/features/marketplaces/bundled-marketplace";
 import SettingsService from "#/api/settings-service/settings-service.api";
 import PluginsService from "#/api/plugins-service";
 import PluginsManagementService, {
@@ -93,7 +93,7 @@ function installedPlugin(name: string): InstalledPluginInfo {
 }
 
 function renderScreen() {
-  return render(<MarketplaceScreen />, {
+  return render(<BundledMarketplace />, {
     wrapper: ({ children }) => (
       <QueryClientProvider
         client={
@@ -114,7 +114,7 @@ async function search(text: string) {
   return user;
 }
 
-describe("MarketplaceScreen", () => {
+describe("BundledMarketplace", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     navigateMock.mockReset();

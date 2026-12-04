@@ -3,10 +3,8 @@ import { APPS_CATALOG } from "@openhands/extensions/apps";
 import { AUTOMATION_CATALOG } from "@openhands/extensions/automations";
 import { INTEGRATION_CATALOG } from "@openhands/extensions/integrations";
 import { SKILLS_CATALOG } from "@openhands/extensions/skills";
-import {
-  buildDefaultMarketplaceCatalog,
-  countByKind,
-} from "#/utils/default-marketplace-catalog";
+import { countByKind } from "#/components/features/marketplaces/marketplace-filter";
+import { buildDefaultMarketplaceCatalog } from "#/utils/default-marketplace-catalog";
 import { getMcpMarketplaceCatalog } from "#/utils/mcp-marketplace-utils";
 
 describe("buildDefaultMarketplaceCatalog", () => {
