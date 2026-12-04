@@ -738,6 +738,13 @@ describe("vite library build", () => {
       padding: "22%",
     });
 
+    expect(declarations(recipe("backend-manager-height"))).toMatchObject({
+      "max-height": "70vh",
+    });
+    expect(declarations(recipe("managed-agents-dialog-height"))).toMatchObject({
+      height: "80vh",
+    });
+
     const dialogContracts = {
       "image-lightbox-bounds": {
         "max-height": "90vh",

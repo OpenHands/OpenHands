@@ -510,6 +510,7 @@ export default [
     files: [
       "src/components/shared/modals/modal-backdrop.tsx",
       "src/components/features/backends/environment-switch-overlay.tsx",
+      "src/components/features/backends/manage-backends-modal.tsx",
       "src/components/features/chat/components/context-window-meter.tsx",
       "src/components/features/conversation-panel/conversation-panel-wrapper.tsx",
       "src/components/features/sidebar/sidebar.tsx",

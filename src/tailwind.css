@@ -968,6 +968,14 @@ code .token {
 }
 
 /* Keep extension add/detail dialogs within their existing viewport limits. */
+@utility backend-manager-height {
+  max-height: 70vh;
+}
+
+@utility managed-agents-dialog-height {
+  height: 80vh;
+}
+
 @utility extension-dialog-viewport {
   max-width: 90vw;
   max-height: 85vh;
