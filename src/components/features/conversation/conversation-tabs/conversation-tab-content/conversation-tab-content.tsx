@@ -34,8 +34,10 @@ const TAB_CONFIG = {
 
 export function ConversationTabContent() {
   const { t } = useTranslation("openhands");
-  const { selectedTab: storedTab, shouldShownAgentLoading } =
-    useConversationStore();
+  const storedTab = useConversationStore((state) => state.selectedTab);
+  const shouldShownAgentLoading = useConversationStore(
+    (state) => state.shouldShownAgentLoading,
+  );
   const { conversationId } = useConversationId();
   // The Project tab exists only while the conversation is in a project.
   const projectId = useConversationProjectId();

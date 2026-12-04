@@ -9,6 +9,7 @@ import {
 } from "./chat-layout";
 import { TaskStartupProgress } from "./task-startup-progress";
 import React from "react";
+import { useShallow } from "zustand/react/shallow";
 import { AppearancePortal } from "#/components/shared/appearance-portal";
 import { useNavigate } from "react-router";
 import { useTracking } from "#/hooks/use-tracking";
@@ -119,7 +120,13 @@ export function ChatInterface({
 
   const { trackInitialQuerySubmitted, trackUserMessageSent } = useTracking();
   const { setMessageToSend, conversationMode, planContent } =
-    useConversationStore();
+    useConversationStore(
+      useShallow((state) => ({
+        setMessageToSend: state.setMessageToSend,
+        conversationMode: state.conversationMode,
+        planContent: state.planContent,
+      })),
+    );
   const {
     errorMessage,
     errorType,
@@ -127,7 +134,16 @@ export function ChatInterface({
     errorClassification,
     removeErrorMessage,
     setErrorMessage,
-  } = useErrorMessageStore();
+  } = useErrorMessageStore(
+    useShallow((state) => ({
+      errorMessage: state.errorMessage,
+      errorType: state.errorType,
+      errorCode: state.errorCode,
+      errorClassification: state.errorClassification,
+      removeErrorMessage: state.removeErrorMessage,
+      setErrorMessage: state.setErrorMessage,
+    })),
+  );
   const budgetLimitError = useBudgetLimitError(errorMessage);
   const navigate = useNavigate();
   const { isTask, taskStatus, taskDetail } = useTaskPolling();
@@ -726,15 +742,26 @@ export function ChatInterface({
   ]);
 
   // Create a ScrollProvider with the scroll hook values
-  const scrollProviderValue = {
-    scrollRef,
-    autoScroll,
-    setAutoScroll,
-    scrollDomToBottom,
-    hitBottom,
-    setHitBottom,
-    onChatBodyScroll,
-  };
+  const scrollProviderValue = React.useMemo(
+    () => ({
+      scrollRef,
+      autoScroll,
+      setAutoScroll,
+      scrollDomToBottom,
+      hitBottom,
+      setHitBottom,
+      onChatBodyScroll,
+    }),
+    [
+      scrollRef,
+      autoScroll,
+      setAutoScroll,
+      scrollDomToBottom,
+      hitBottom,
+      setHitBottom,
+      onChatBodyScroll,
+    ],
+  );
 
   // Get server status indicator props
   const isStartingStatus =

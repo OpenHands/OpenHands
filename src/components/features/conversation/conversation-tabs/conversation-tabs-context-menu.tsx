@@ -108,8 +108,11 @@ export function ConversationTabsContextMenu({
     setUnpinnedTabs,
     setSelectedTab: setPersistedSelectedTab,
   } = useConversationLocalStorageState(conversationId);
-  const { selectedTab, isRightPanelShown, setSelectedTab } =
-    useConversationStore();
+  const selectedTab = useConversationStore((state) => state.selectedTab);
+  const isRightPanelShown = useConversationStore(
+    (state) => state.isRightPanelShown,
+  );
+  const setSelectedTab = useConversationStore((state) => state.setSelectedTab);
 
   const { navigateToTab } = useSelectConversationTab();
 

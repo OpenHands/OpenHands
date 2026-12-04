@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { useChatInputLogic } from "#/hooks/chat/use-chat-input-logic";
 import { useFileHandling } from "#/hooks/chat/use-file-handling";
 import { useGripResize } from "#/hooks/chat/use-grip-resize";
@@ -57,7 +58,16 @@ export function CustomChatInput({
     setSubmittedMessage,
     images,
     files,
-  } = useConversationStore();
+  } = useConversationStore(
+    useShallow((state) => ({
+      submittedMessage: state.submittedMessage,
+      clearAllFiles: state.clearAllFiles,
+      setShouldHideSuggestions: state.setShouldHideSuggestions,
+      setSubmittedMessage: state.setSubmittedMessage,
+      images: state.images,
+      files: state.files,
+    })),
+  );
 
   // Note: we intentionally do NOT disable the input when the conversation is
   // in an ERROR/STUCK execution state. Users should be able to send a follow-up

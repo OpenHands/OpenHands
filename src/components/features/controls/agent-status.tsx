@@ -52,7 +52,9 @@ export function AgentStatus({
   const launchError = useConversationLaunchStore((state) =>
     conversationId ? state.launches[conversationId]?.error : undefined,
   );
-  const { setShouldShownAgentLoading } = useConversationStore();
+  const setShouldShownAgentLoading = useConversationStore(
+    (state) => state.setShouldShownAgentLoading,
+  );
   const { curAgentState, executionStatus } = useAgentState();
 
   // Trigger browser tab flash and notification sound on state changes
@@ -62,7 +64,9 @@ export function AgentStatus({
   const { data: conversation } = useActiveConversation();
   const { taskStatus } = useTaskPolling();
 
-  const { subConversationTaskId } = useConversationStore();
+  const subConversationTaskId = useConversationStore(
+    (state) => state.subConversationTaskId,
+  );
 
   // Poll sub-conversation task to track its loading state
   const { taskStatus: subConversationTaskStatus } =
