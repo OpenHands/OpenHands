@@ -328,6 +328,8 @@ export interface UsageBreakdownEntry {
     | "cache_read_tokens"
     | "cache_write_tokens"
   >;
+  /** True when at least one underlying usage ID spent tokens with zero reported cost. */
+  hasUnpricedUsage?: boolean;
 }
 
 export interface RuntimeMetrics {
