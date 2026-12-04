@@ -248,7 +248,11 @@ export function MarsSessionPanel({ backend }: MarsSessionPanelProps) {
   const [manageOpen, setManageOpen] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const closeMenu = () => setMenuOpen(false);
-  const menuRef = useClickOutsideElement<HTMLDivElement>(closeMenu);
+  const menuRef = useClickOutsideElement<HTMLDivElement>(
+    closeMenu,
+    undefined,
+    menuOpen,
+  );
   const menuTriggerRef = React.useRef<HTMLButtonElement>(null);
   useCloseOnEscape(menuOpen, closeMenu, menuTriggerRef);
 

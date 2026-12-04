@@ -135,7 +135,11 @@ export function ConversationPanel({
   // onClose handler is provided. When the panel is rendered inline (e.g.
   // as the always-visible conversation list pane), clicking outside should
   // not dismiss the list, so we pass a no-op callback in that case.
-  const ref = useClickOutsideElement<HTMLDivElement>(onClose ?? noop);
+  const ref = useClickOutsideElement<HTMLDivElement>(
+    onClose ?? noop,
+    undefined,
+    Boolean(onClose),
+  );
 
   const [confirmDeleteModalVisible, setConfirmDeleteModalVisible] =
     React.useState(false);
@@ -227,9 +231,13 @@ export function ConversationPanel({
   );
   const [filterMenuOpen, setFilterMenuOpen] = React.useState(false);
   const [isListScrolled, setIsListScrolled] = React.useState(false);
-  const filterMenuRef = useClickOutsideElement<HTMLDivElement>(() => {
-    setFilterMenuOpen(false);
-  });
+  const filterMenuRef = useClickOutsideElement<HTMLDivElement>(
+    () => {
+      setFilterMenuOpen(false);
+    },
+    undefined,
+    filterMenuOpen,
+  );
   const [collapsedGroupIds, setCollapsedGroupIds] = React.useState<
     ReadonlySet<string>
   >(() => new Set());

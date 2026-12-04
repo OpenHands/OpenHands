@@ -41,6 +41,7 @@ export function ContextWindowMeter() {
   const popoverRef = useClickOutsideElement<HTMLDivElement>(
     () => setIsPopoverOpen(false),
     triggerRef,
+    isPopoverOpen,
   );
   useCloseOnEscape(isPopoverOpen, () => setIsPopoverOpen(false), triggerRef);
   const { handleCompact, isCompacting, isDisabled } = useCompactContextAction(
