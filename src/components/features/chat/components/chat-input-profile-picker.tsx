@@ -151,6 +151,7 @@ export function ChatInputAgentProfilePicker() {
   const popoverRef = useClickOutsideElement<HTMLUListElement>(
     () => setIsOpen(false),
     triggerRef,
+    isOpen,
   );
   useCloseOnEscape(isOpen, () => setIsOpen(false), triggerRef);
 

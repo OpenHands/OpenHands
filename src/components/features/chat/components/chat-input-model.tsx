@@ -212,6 +212,7 @@ export function ChatInputModel() {
   const popoverRef = useClickOutsideElement<HTMLUListElement>(
     () => setIsPopoverOpen(false),
     triggerRef,
+    isPopoverOpen,
   );
 
   if (!model.displayModel) {
