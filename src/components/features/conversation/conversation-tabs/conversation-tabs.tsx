@@ -47,7 +47,8 @@ export function ConversationTabs({
   isPanelResizing?: boolean;
 }) {
   const { conversationId } = useConversationId();
-  const { setSelectedTab, planContent } = useConversationStore();
+  const setSelectedTab = useConversationStore((state) => state.setSelectedTab);
+  const planContent = useConversationStore((state) => state.planContent);
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 

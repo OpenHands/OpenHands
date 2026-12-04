@@ -115,7 +115,12 @@ export function ChatInputActions({
   const showChangeAgentButton = isCloud && !modelState.isAcpContext;
   const webSocketStatus = useUnifiedWebSocketStatus();
   const { curAgentState } = useAgentState();
-  const { conversationMode, setConversationMode } = useConversationStore();
+  const conversationMode = useConversationStore(
+    (state) => state.conversationMode,
+  );
+  const setConversationMode = useConversationStore(
+    (state) => state.setConversationMode,
+  );
   const { handlePlanClick, isCreatingConversation } = useHandlePlanClick();
 
   const actionsRowRef = React.useRef<HTMLDivElement>(null);

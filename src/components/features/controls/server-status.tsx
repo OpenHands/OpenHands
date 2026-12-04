@@ -22,7 +22,7 @@ export function ServerStatus({
   const { curAgentState } = useAgentState();
   const { isTask, taskStatus, taskDetail } = useTaskPolling();
   const { t } = useTranslation("openhands");
-  const { errorMessage } = useErrorMessageStore();
+  const errorMessage = useErrorMessageStore((state) => state.errorMessage);
 
   const isStartingStatus =
     curAgentState === AgentState.LOADING || curAgentState === AgentState.INIT;
