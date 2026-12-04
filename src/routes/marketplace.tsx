@@ -2,8 +2,6 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import type { IntegrationCatalogEntry } from "@openhands/extensions/integrations";
 import { CatalogEntryCard } from "#/components/features/marketplaces/catalog-entry-card";
-import { MarketplaceCatalogToolbar } from "#/components/features/marketplaces/marketplace-catalog-toolbar";
-import { MarketplaceFacetRail } from "#/components/features/marketplaces/marketplace-facet-rail";
 import {
   buildFacetGroups,
   countActiveFacets,
@@ -11,11 +9,15 @@ import {
   filterEntries,
   toggleFacet,
   type KindTab,
+  type MarketplaceFacetGroupId,
   type MarketplaceFilterState,
 } from "#/components/features/marketplaces/marketplace-filter";
 import { MarketplaceKindTabs } from "#/components/features/marketplaces/marketplace-kind-tabs";
 import { InstallServerModal } from "#/components/features/mcp-page";
+import { SkillFacetRail } from "#/components/features/skills/skill-facet-rail";
 import { SKILL_FILTER_QUERY_PARAM } from "#/components/features/skills/skill-filter";
+import { SkillFiltersModal } from "#/components/features/skills/skill-filters-modal";
+import { SkillsToolbar } from "#/components/features/skills/skills-toolbar";
 import {
   ExtensionsCompactNavigation,
   ExtensionsNavigation,
@@ -87,6 +89,7 @@ export default function MarketplaceScreen() {
   const [mcpEntry, setMcpEntry] =
     React.useState<IntegrationCatalogEntry | null>(null);
   const [busyIds, setBusyIds] = React.useState<ReadonlySet<string>>(new Set());
+  const [isFiltersModalOpen, setIsFiltersModalOpen] = React.useState(false);
 
   // Plugins and Apps are installed on the agent-server, which a Cloud backend
   // offers for Apps only when its instance serves them.
@@ -129,6 +132,13 @@ export default function MarketplaceScreen() {
     [entries, tab, filter],
   );
   const activeFacets = countActiveFacets(filter);
+  const toggleFilter = (groupId: MarketplaceFacetGroupId, value: string) =>
+    setFilter((current) => toggleFacet(current, groupId, value));
+  const clearFacets = () =>
+    setFilter((current) => ({
+      ...EMPTY_MARKETPLACE_FILTER,
+      query: current.query,
+    }));
 
   const track = (id: string) => {
     setBusyIds((ids) => new Set(ids).add(id));
@@ -214,19 +224,20 @@ export default function MarketplaceScreen() {
 
           <MarketplaceKindTabs active={tab} counts={counts} onChange={setTab} />
 
-          <MarketplaceCatalogToolbar
+          <SkillsToolbar
             search={filter.query}
             onSearchChange={(query) =>
               setFilter((current) => ({ ...current, query }))
             }
+            activeFilterCount={activeFacets}
+            onOpenFilters={() => setIsFiltersModalOpen(true)}
+            placeholderKey={I18nKey.MARKETPLACES$SEARCH_PLACEHOLDER}
           />
 
           <div className="flex min-w-0 gap-6">
-            <MarketplaceFacetRail
+            <SkillFacetRail
               groups={groups}
-              onToggle={(groupId, value) =>
-                setFilter((current) => toggleFacet(current, groupId, value))
-              }
+              onToggle={toggleFilter}
               className="hidden w-60 shrink-0 self-start md:flex"
             />
 
@@ -241,12 +252,7 @@ export default function MarketplaceScreen() {
                   <button
                     type="button"
                     data-testid="marketplace-clear-filters"
-                    onClick={() =>
-                      setFilter((current) => ({
-                        ...EMPTY_MARKETPLACE_FILTER,
-                        query: current.query,
-                      }))
-                    }
+                    onClick={clearFacets}
                     className="cursor-pointer underline hover:text-contrast"
                   >
                     {t(I18nKey.SETTINGS$SKILLS_CLEAR_FILTERS)}
@@ -285,6 +291,16 @@ export default function MarketplaceScreen() {
           </div>
         </div>
       </main>
+
+      {isFiltersModalOpen && (
+        <SkillFiltersModal
+          groups={groups}
+          activeCount={activeFacets}
+          onToggle={toggleFilter}
+          onClearAll={clearFacets}
+          onClose={() => setIsFiltersModalOpen(false)}
+        />
+      )}
 
       {mcpEntry && (
         <InstallServerModal

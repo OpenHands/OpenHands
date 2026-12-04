@@ -108,7 +108,7 @@ function renderScreen() {
 
 async function search(text: string) {
   const user = userEvent.setup();
-  const input = await screen.findByTestId("marketplace-search-input");
+  const input = await screen.findByTestId("skills-search-input");
   await user.clear(input);
   await user.type(input, text);
   return user;

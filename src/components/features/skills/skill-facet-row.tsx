@@ -4,7 +4,7 @@ import { I18nKey } from "#/i18n/declaration";
 import { cn } from "#/utils/utils";
 
 /** A row is labelled by a translation key, or by a literal (free-text tags). */
-type SkillFacetRowLabel =
+export type SkillFacetRowLabel =
   { labelKey: I18nKey; label?: never } | { label: string; labelKey?: never };
 
 type SkillFacetRowProps = SkillFacetRowLabel & {

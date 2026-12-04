@@ -11,7 +11,7 @@ import {
 import type { MCPServerConfig } from "#/types/mcp-server";
 import type { CatalogEntry } from "#/types/marketplaces";
 
-export interface MarketplaceInstallState {
+interface MarketplaceInstallState {
   /** null for kinds that are not installed (skills, templates). */
   isInstalled: (entry: CatalogEntry) => boolean | null;
   /** The configured MCP servers, which the MCP install form needs. */
