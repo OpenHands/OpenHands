@@ -29,6 +29,7 @@ describe("Canvas arbitrary-value guard adoption", () => {
     "src/components/features/command-menu/command-menu.tsx",
     "src/components/features/backends/backend-version.tsx",
     "src/components/features/settings/settings-nav-header.tsx",
+    "src/utils/settings-list-classes.ts",
     "src/components/features/settings/backend-synced-settings-badge.tsx",
     "src/components/features/settings/agent-canvas-update-card.tsx",
     "src/components/features/settings/agent-canvas-version-modal.tsx",
@@ -40,6 +41,7 @@ describe("Canvas arbitrary-value guard adoption", () => {
     "src/components/features/chat/user-message-body.tsx",
     "src/components/features/conversation/conversation-main/conversation-main.tsx",
     "src/components/features/chat/drag-over.tsx",
+    "src/components/features/images/image-lightbox.tsx",
     "src/components/features/onboarding/steps/say-hello-step.tsx",
     "src/components/features/onboarding/steps/setup-llm-step.tsx",
     "src/components/features/chat/git-control-bar-branch-button.tsx",
@@ -64,8 +66,10 @@ describe("Canvas arbitrary-value guard adoption", () => {
     "src/components/features/chat/tool-visualizers/primitives/markdown-file-preview.tsx",
     "src/components/features/conversation-panel/skills-modal-section.tsx",
     "src/components/features/home/featured-automations/pinned-automation-card.tsx",
+    "src/components/features/home/home-chat-launcher.tsx",
     "src/components/features/markdown/headings.tsx",
     "src/components/features/mcp-page/mcp-logo-stack-badge.tsx",
+    "src/components/features/mcp-logo-badge.tsx",
     "src/components/features/settings/llm-settings/openai-subscription-auth-card.tsx",
     "src/components/features/skills/skill-icon-badge.tsx",
     "src/components/features/skills/build-skill-pills.tsx",
@@ -84,7 +88,6 @@ describe("Canvas arbitrary-value guard adoption", () => {
     "src/ui/geometry-probe.tsx",
     "src/components/features/conversation/conversation-overview-panel.tsx",
     "src/components/features/chat/plan-preview.tsx",
-    "src/components/features/mcp-logo-badge.tsx",
   ])("retains warnings in unadopted owner %s", async (filePath) => {
     expect(await severities(arbitrary, filePath)).toEqual([1]);
   });

@@ -22,6 +22,7 @@ interface ConversationPanelRowProps {
   isArchived: boolean;
   explicitlyArchived: boolean;
   contextMenuOpen: boolean;
+  contextMenuId: string;
   isInMobileDrawer: boolean;
   inPinnedSection: boolean;
   allowEditTags: boolean;
@@ -54,6 +55,7 @@ export const ConversationPanelRow = React.memo(function ConversationPanelRow({
   isArchived,
   explicitlyArchived,
   contextMenuOpen,
+  contextMenuId,
   isInMobileDrawer,
   inPinnedSection,
   allowEditTags,
@@ -179,7 +181,7 @@ export const ConversationPanelRow = React.memo(function ConversationPanelRow({
           conversationId={conversation.id}
           contextMenuOpen={contextMenuOpen}
           onContextMenuToggle={(isOpen) =>
-            setOpenContextMenuId(isOpen ? conversation.id : null)
+            setOpenContextMenuId(isOpen ? contextMenuId : null)
           }
           isActive={isActive}
           workspaceWorkingDir={
