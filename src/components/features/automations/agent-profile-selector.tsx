@@ -34,6 +34,7 @@ export function AutomationAgentProfileSelector({ value, onChange }: Props) {
       testId="automation-agent-profile"
       name="agent_profile_id"
       label={t(I18nKey.CHAT$AGENT_PROFILE_PLACEHOLDER)}
+      compact
       items={items}
       selectedKey={value ?? "__default__"}
       isClearable

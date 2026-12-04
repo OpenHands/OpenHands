@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 
+import { NavigationProvider } from "#/context/navigation-context";
 import { I18nKey } from "#/i18n/declaration";
 import AutomationService from "#/api/automation-service/automation-service.api";
 import {
@@ -1259,6 +1260,29 @@ describe("AutomationTemplates — manifest-declared templates page", () => {
       description: screen.getByText("Pick a proven widget to start from."),
       launcher: await screen.findByTestId("recommended-automations-section"),
     }).toBeTruthy();
+  });
+
+  it("offers one blank creation action that opens the native setup page", async () => {
+    const navigate = vi.fn();
+    renderAt(
+      "/automations/templates",
+      <NavigationProvider
+        value={{
+          currentPath: "/automations/templates",
+          conversationId: null,
+          isNavigating: false,
+          navigate,
+        }}
+      >
+        <AutomationTemplates />
+      </NavigationProvider>,
+    );
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: I18nKey.AUTOMATIONS$CREATE_AUTOMATION_BUTTON,
+      }),
+    );
+    expect(navigate).toHaveBeenCalledExactlyOnceWith("/automations/setup");
   });
 
   it("shows the templates navigation item on cloud backends", async () => {
