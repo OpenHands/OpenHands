@@ -258,4 +258,48 @@ describe("useAcpModelDiscovery", () => {
 
     expect(discoverModels).not.toHaveBeenCalled();
   });
+
+  it("does not ask for a custom server without a command", () => {
+    renderHook(() => useAcpModelDiscovery("custom"), { wrapper });
+
+    expect(discoverModels).not.toHaveBeenCalled();
+  });
+
+  it("asks with command and args for a custom ACP server and isolates remembered catalogs by command", async () => {
+    discoverModels.mockResolvedValueOnce({
+      ...PI_DISCOVERY,
+      current_model_id: "alpha-1",
+      available_models: [{ model_id: "alpha-1", name: "Alpha 1" }],
+    });
+
+    const { result, rerender } = renderHook(
+      ({ command }: { command: string[] }) =>
+        useAcpModelDiscovery("custom", { command, args: ["--flag"] }),
+      { wrapper, initialProps: { command: ["wrapper-a"] } },
+    );
+
+    await waitFor(() => expect(result.current.source).toBe("live"));
+    expect(discoverModels).toHaveBeenCalledWith(
+      "custom",
+      ["ANTHROPIC_API_KEY", "PI_AUTH_JSON"],
+      { command: ["wrapper-a"], args: ["--flag"] },
+    );
+    expect(result.current.models).toEqual([
+      { id: "alpha-1", label: "Alpha 1" },
+    ]);
+
+    // Switching to a different custom command does not reuse wrapper-a's remembered catalog.
+    discoverModels.mockResolvedValueOnce(AUTH_REQUIRED);
+    rerender({ command: ["wrapper-b"] });
+
+    await waitFor(() =>
+      expect(discoverModels).toHaveBeenCalledWith(
+        "custom",
+        ["ANTHROPIC_API_KEY", "PI_AUTH_JSON"],
+        { command: ["wrapper-b"], args: ["--flag"] },
+      ),
+    );
+    expect(result.current.models).toEqual([]);
+    expect(result.current.source).toBe("none");
+  });
 });
