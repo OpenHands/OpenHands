@@ -88,6 +88,9 @@ export function useInstallMarketplaceEntry() {
         queryKey: PLUGINS_QUERY_KEYS.installed,
       });
       void queryClient.invalidateQueries({
+        queryKey: PLUGINS_QUERY_KEYS.marketplace,
+      });
+      void queryClient.invalidateQueries({
         queryKey: CANVAS_EXTENSIONS_QUERY_KEYS.all,
       });
       displaySuccessToast(t(I18nKey.MARKETPLACES$INSTALLED_TOAST));

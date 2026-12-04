@@ -834,7 +834,7 @@ describe("isIntegrationCatalogEntry", () => {
     connectionOptions: [
       {
         provider: "mcp",
-        transport: { kind: "http" },
+        transport: { kind: "shttp", url: "https://mcp.example.com" },
         auth: { strategy: "none" },
       },
     ],
@@ -857,6 +857,58 @@ describe("isIntegrationCatalogEntry", () => {
     [
       "a string transport",
       { ...valid, connectionOptions: [{ provider: "mcp", transport: "http" }] },
+    ],
+    [
+      "an unknown transport kind",
+      {
+        ...valid,
+        connectionOptions: [{ provider: "mcp", transport: { kind: "http" } }],
+      },
+    ],
+    [
+      "an HTTP transport without url",
+      {
+        ...valid,
+        connectionOptions: [{ provider: "mcp", transport: { kind: "shttp" } }],
+      },
+    ],
+    [
+      "a stdio transport without args",
+      {
+        ...valid,
+        connectionOptions: [
+          { provider: "mcp", transport: { kind: "stdio", command: "npx" } },
+        ],
+      },
+    ],
+    [
+      "stdio args that are not strings",
+      {
+        ...valid,
+        connectionOptions: [
+          {
+            provider: "mcp",
+            transport: { kind: "stdio", command: "npx", args: [1] },
+          },
+        ],
+      },
+    ],
+    [
+      "env fields without keys",
+      {
+        ...valid,
+        connectionOptions: [
+          {
+            provider: "mcp",
+            transport: {
+              kind: "stdio",
+              command: "npx",
+              args: [],
+              envFields: [{}],
+            },
+          },
+        ],
+      },
     ],
     [
       "a string auth",

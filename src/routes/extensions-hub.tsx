@@ -1,4 +1,5 @@
 import { Navigate } from "react-router";
+import { useActiveBackend } from "#/contexts/active-backend-context";
 import {
   SETTINGS_COMPACT_MAX_WIDTH,
   useBreakpoint,
@@ -7,10 +8,14 @@ import { ExtensionsMobileHub } from "#/components/features/skills/extensions-mob
 
 export default function ExtensionsHub() {
   const isMobile = useBreakpoint(SETTINGS_COMPACT_MAX_WIDTH);
+  const { backend } = useActiveBackend();
 
   if (isMobile) {
     return <ExtensionsMobileHub />;
   }
 
-  return <Navigate to="/marketplace" replace />;
+  // Only a local agent-server serves the Marketplace for now.
+  return (
+    <Navigate to={backend.kind === "local" ? "/marketplace" : "/mcp"} replace />
+  );
 }

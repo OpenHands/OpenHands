@@ -20,7 +20,11 @@ export function useMarketplaces() {
   });
 }
 
-/** Every marketplace's entries and errors, fetched together. */
+/**
+ * Every marketplace's entries and errors, fetched together. Not kept fresh
+ * across pages: install state changes when something is installed or removed
+ * on its own page.
+ */
 export function useMarketplaceCatalog(enabled: boolean) {
   const { backend, orgId } = useActiveBackend();
   return useQuery({
@@ -28,7 +32,6 @@ export function useMarketplaceCatalog(enabled: boolean) {
     queryFn: () => MarketplacesService.getCatalog(),
     enabled: enabled && backend.kind === "local",
     retry: false,
-    staleTime: 1000 * 60 * 5,
     meta: { disableToast: true },
   });
 }

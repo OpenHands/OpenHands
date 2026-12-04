@@ -23,10 +23,15 @@ import { useCanvasExtensionsSupported } from "#/hooks/query/use-canvas-extension
  */
 const CLOUD_LINKED_EXTENSION_PATH = "/skills";
 /**
- * Backend-installed artifacts are not available on Cloud backends yet. Apps
- * are, on an instance that serves organization-approved Apps.
+ * Backend-installed artifacts and the Marketplace are not available on Cloud
+ * backends yet. Apps are, on an instance that serves organization-approved
+ * Apps.
  */
-const CLOUD_HIDDEN_EXTENSION_PATHS = new Set(["/plugins", "/apps"]);
+const CLOUD_HIDDEN_EXTENSION_PATHS = new Set([
+  "/marketplace",
+  "/plugins",
+  "/apps",
+]);
 
 interface ExtensionNavItem {
   to: string;

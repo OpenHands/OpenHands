@@ -167,7 +167,7 @@ describe("ExtensionsNavigation", () => {
       );
     });
 
-    it("hides the Plugins and Apps items", () => {
+    it("hides the Marketplace, Plugins and Apps items", () => {
       setRegisteredBackends([cloudBackend]);
       setActiveSelection({ backendId: cloudBackend.id });
 
@@ -179,6 +179,9 @@ describe("ExtensionsNavigation", () => {
       ).not.toBeInTheDocument();
       expect(
         within(nav).queryByTestId("sidebar-extensions-/apps"),
+      ).not.toBeInTheDocument();
+      expect(
+        within(nav).queryByTestId("sidebar-extensions-/marketplace"),
       ).not.toBeInTheDocument();
     });
 

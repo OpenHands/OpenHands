@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockNavigate = vi.fn();
 const mockUseBreakpoint = vi.fn();
+const mockBackendKind = vi.fn();
 
 vi.mock("react-router", () => ({
   Navigate: (props: { to: string; replace?: boolean }) => {
@@ -20,20 +21,26 @@ vi.mock("#/components/features/skills/extensions-mobile-hub", () => ({
   ExtensionsMobileHub: () => <div data-testid="extensions-mobile-hub" />,
 }));
 
+vi.mock("#/contexts/active-backend-context", () => ({
+  useActiveBackend: () => ({ backend: { kind: mockBackendKind() } }),
+}));
+
 import ExtensionsHub from "#/routes/extensions-hub";
 
 describe("ExtensionsHub", () => {
   beforeEach(() => {
     mockNavigate.mockReset();
     mockUseBreakpoint.mockReturnValue(false);
+    mockBackendKind.mockReturnValue("local");
   });
 
-  it("redirects desktop Customize navigation to the Marketplace", () => {
+  it.each([
+    ["local", "/marketplace"],
+    ["cloud", "/mcp"],
+  ])("redirects desktop Customize on a %s backend to %s", (kind, to) => {
+    mockBackendKind.mockReturnValue(kind);
     render(<ExtensionsHub />);
 
-    expect(mockNavigate).toHaveBeenCalledWith({
-      to: "/marketplace",
-      replace: true,
-    });
+    expect(mockNavigate).toHaveBeenCalledWith({ to, replace: true });
   });
 });
