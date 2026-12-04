@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   isDesktopFullScreen,
   isMacDesktopShell,
+  setDesktopThemeAppearance,
   subscribeDesktopFullScreen,
 } from "#/utils/desktop-shell";
 
@@ -86,5 +87,27 @@ describe("isDesktopFullScreen", () => {
       isFullScreen: () => true,
     };
     expect(isDesktopFullScreen()).toBe(true);
+  });
+});
+
+describe("setDesktopThemeAppearance", () => {
+  it("is a safe no-op in a plain browser tab", () => {
+    expect(() => setDesktopThemeAppearance("light")).not.toThrow();
+  });
+
+  it("is a safe no-op when the bridge does not expose setAppearance", () => {
+    setShell("win32");
+    expect(() => setDesktopThemeAppearance("light")).not.toThrow();
+  });
+
+  it("forwards dark and light appearances to the desktop preload bridge", () => {
+    const setAppearance = vi.fn();
+    window.desktopShell = { platform: "win32", setAppearance };
+
+    setDesktopThemeAppearance("light");
+    setDesktopThemeAppearance("dark");
+
+    expect(setAppearance).toHaveBeenNthCalledWith(1, "light");
+    expect(setAppearance).toHaveBeenNthCalledWith(2, "dark");
   });
 });
