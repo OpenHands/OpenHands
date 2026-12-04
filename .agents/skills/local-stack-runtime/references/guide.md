@@ -1,5 +1,10 @@
 ## Deployment Configuration
 
+`config/defaults.json` is a shared runtime contract, not just version metadata.
+Version-only edits must preserve its Python request, image/package names, ports,
+state/editor paths, MARS configuration and telemetry defaults. Keep the existing
+launcher and telemetry consumer suites passing when updating this file.
+
 Supported deployment environment variables:
 
 - `VITE_BACKEND_BASE_URL` — Agent Server base URL.
