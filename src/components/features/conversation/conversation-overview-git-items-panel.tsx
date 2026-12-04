@@ -1,7 +1,15 @@
 import React from "react";
 import { ExternalLink } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { GitProviderItemsService } from "#/api/git-provider-items-service";
+import {
+  GitProviderItemsService,
+  type GitProviderItem,
+} from "#/api/git-provider-items-service";
+import {
+  githubPullRequest,
+  pullRequestRef,
+  usePullRequestStatuses,
+} from "#/hooks/query/use-pull-request-status";
 import {
   useRepositoryIssues,
   useRepositoryPullRequests,
@@ -11,6 +19,7 @@ import { I18nKey } from "#/i18n/declaration";
 import { cn, getProviderName } from "#/utils/utils";
 import { extensionModuleEmptyStateClassName } from "#/utils/extension-module-card-classes";
 import { CONVERSATION_OVERVIEW_DRAWER_SECTION } from "./conversation-overview-drawer.types";
+import { ConversationOverviewPullRequestStatus } from "./conversation-overview-pull-request-status";
 
 interface ConversationOverviewGitItemsPanelProps {
   kind: "pull_requests" | "issues";
@@ -79,6 +88,22 @@ export function ConversationOverviewGitItemsPanel({
       ? pullRequestsQuery
       : issuesQuery;
 
+  // Only a GitHub pull request has a state to read; any other row keeps its
+  // plain link.
+  const pullRequestOf = (item: GitProviderItem) =>
+    kind === CONVERSATION_OVERVIEW_DRAWER_SECTION.pull_requests &&
+    repository &&
+    provider
+      ? githubPullRequest(repository, provider, item.number)
+      : null;
+  const statuses = usePullRequestStatuses(
+    (pullRequestsQuery.data ?? []).flatMap((item) => pullRequestOf(item) ?? []),
+  );
+  const statusOf = (item: GitProviderItem) => {
+    const pullRequest = pullRequestOf(item);
+    return pullRequest ? statuses.get(pullRequestRef(pullRequest)) : undefined;
+  };
+
   if (!isConnected || !repository || !provider) {
     return (
       <p
@@ -132,6 +157,10 @@ export function ConversationOverviewGitItemsPanel({
                 <span className="min-w-0 flex-1 truncate text-sm text-foreground">
                   {item.title}
                 </span>
+                <ConversationOverviewPullRequestStatus
+                  number={item.number}
+                  status={statusOf(item)}
+                />
                 <ExternalLink
                   className={EXTERNAL_LINK_ICON_CLASSNAME}
                   aria-hidden
