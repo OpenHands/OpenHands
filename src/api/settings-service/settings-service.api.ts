@@ -1,4 +1,4 @@
-import { SettingsClient } from "@openhands/typescript-client/clients";
+﻿import { SettingsClient } from "@openhands/typescript-client/clients";
 import type {
   MCPConfigPatch,
   MCPServer,
@@ -44,6 +44,7 @@ export const APP_PREFERENCE_FIELDS = [
   "workspace_file_discovery",
   "home_pinned_automations",
   "default_profile_migrated",
+  "sidebar_onboarding_checklist_dismissed",
 ] as const;
 
 export type AppPreferenceField = (typeof APP_PREFERENCE_FIELDS)[number];
@@ -889,3 +890,4 @@ class SettingsService {
 }
 
 export default SettingsService;
+

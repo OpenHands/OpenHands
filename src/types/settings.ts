@@ -112,6 +112,8 @@ export type Settings = {
   workspace_file_discovery?: Record<string, WorkspaceFileDiscovery | null>;
   /** Ordered ids of automations pinned to the home dashboard (local only). */
   home_pinned_automations?: string[];
+  /** When true, the sidebar "Getting Started" checklist has been dismissed by the user. Persisted on the agent-server via misc_settings.app_preferences. */
+  sidebar_onboarding_checklist_dismissed?: boolean;
   llm_model: string;
   llm_base_url: string;
   agent: string;
