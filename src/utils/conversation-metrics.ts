@@ -86,15 +86,23 @@ export function combineUsageMetrics(
   let totalCost = 0;
   let maxBudgetPerTask: number | null = null;
   let combinedTokenUsage: TokenUsage | null = null;
+  // Context fill is the agent's own last request, not the largest of every
+  // usage id: the condenser's entry records its read of the pre-compaction
+  // history, so a max would keep the meter at the old size after compaction.
+  let perTurnToken: number | null = null;
 
   // Iterate through all metrics and combine them
-  for (const metrics of Object.values(stats.usage_to_metrics)) {
+  for (const [usageId, metrics] of Object.entries(stats.usage_to_metrics)) {
     // Add up costs
     totalCost += metrics.accumulated_cost;
 
     // Keep the max budget per task if any is set
     if (maxBudgetPerTask === null && metrics.max_budget_per_task !== null) {
       maxBudgetPerTask = metrics.max_budget_per_task;
+    }
+
+    if (usageId === "default") {
+      perTurnToken = metrics.accumulated_token_usage?.per_turn_token ?? null;
     }
 
     // Combine token usage
@@ -119,13 +127,14 @@ export function combineUsageMetrics(
             combinedTokenUsage.context_window,
             metrics.accumulated_token_usage.context_window,
           ),
-          per_turn_token: Math.max(
-            combinedTokenUsage.per_turn_token,
-            metrics.accumulated_token_usage.per_turn_token,
-          ),
+          per_turn_token: combinedTokenUsage.per_turn_token,
         };
       }
     }
+  }
+
+  if (combinedTokenUsage && perTurnToken !== null) {
+    combinedTokenUsage.per_turn_token = perTurnToken;
   }
 
   return {
