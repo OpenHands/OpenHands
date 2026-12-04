@@ -422,6 +422,8 @@ def files_from_api(event_path: Path) -> list[str]:
     """
     import urllib.request
 
+import utils.transport
+import utils.session
     payload = json.loads(event_path.read_text())
     repo = payload.get("repository", {}).get("full_name")
     number = pr_number_from_event(event_path)
