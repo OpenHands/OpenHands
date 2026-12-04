@@ -416,6 +416,43 @@ describe("SetupLlmStep", () => {
     });
   });
 
+  it("saves a changed profile under a suffix instead of replacing another profile with the derived name", async () => {
+    // Arrange — onboarding edits `work`, whose model derives `deepseek-flash`,
+    // a name an unrelated profile already owns.
+    listProfiles.mockResolvedValue({
+      profiles: [{ name: "deepseek-flash" }, { name: "work" }],
+      active_profile: "work",
+    });
+    getProfile.mockResolvedValue({
+      name: "work",
+      config: { model: "openai/gpt-4o" },
+      api_key_set: true,
+    });
+    formState.dirtyLlm = {
+      model: "deepseek/deepseek-flash",
+      api_key: "sk-new",
+    };
+    const onNext = vi.fn();
+    renderWithProviders(<SetupLlmStep onBack={vi.fn()} onNext={onNext} />);
+
+    // Act
+    await clickNext();
+
+    // Assert — the other profile keeps its name and key; the edit lands in a
+    // new, free profile that onboarding then activates.
+    await waitFor(() => expect(onNext).toHaveBeenCalledTimes(1));
+    expect(saveProfile).toHaveBeenCalledWith(
+      "deepseek-flash-2",
+      expect.objectContaining({ include_secrets: true }),
+    );
+    expect(activateProfile).toHaveBeenCalledWith("deepseek-flash-2");
+    expect(applyAgentProfile).toHaveBeenCalledWith("default", {
+      agent_kind: "openhands",
+      llm_profile_ref: "deepseek-flash-2",
+      public_skills: ["github"],
+    });
+  });
+
   it("saves the prefilled default model for a fresh profile", async () => {
     formState.view = "basic";
     formState.dirtyLlm = { api_key: "sk-test" };
