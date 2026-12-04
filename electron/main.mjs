@@ -54,8 +54,18 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 
-import { isExternalBrowsableUrl, isLoopbackAppUrl } from "./lib/window-url-policy.mjs";
+import {
+  isExternalBrowsableUrl,
+  isLoopbackAppUrl,
+} from "./lib/window-url-policy.mjs";
 import { resolveBundledRuntimeDir } from "./lib/bundled-runtime-dir.mjs";
+import {
+  DEFAULT_APPEARANCE,
+  isValidAppearance,
+  loadDesktopAppearance,
+  saveDesktopAppearance,
+  windowBackgroundForAppearance,
+} from "./lib/desktop-appearance.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -314,6 +324,7 @@ async function waitForAgentServer(
 
 let loadingWin = null;
 let mainWin = null;
+let currentAppearance = DEFAULT_APPEARANCE;
 /** MARS session bridge (port-forward tunnels, MARSOHS-1429) — created in app.whenReady(). */
 let marsTunnelBridge = null;
 
@@ -389,9 +400,9 @@ function createMainWindow() {
     minWidth: 800,
     minHeight: 600,
     show: false,
-    // App-shell background (--oh-background in src/index.css) — avoids white
-    // flashes during the show → maximize repaint after the splash closes.
-    backgroundColor: "#0b0e14",
+    // App-shell background matching the active theme appearance — avoids white
+    // or dark flashes during the show → maximize repaint after the splash closes.
+    backgroundColor: windowBackgroundForAppearance(currentAppearance),
     // hiddenInset hides the native title bar but keeps the traffic lights
     // floating over the app shell; the renderer reserves a drag band for them.
     titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
@@ -590,6 +601,25 @@ ipcMain.on("window:full-screen:get", (event) => {
   event.returnValue = win !== null && !win.isDestroyed() && win.isFullScreen();
 });
 
+// Sync native title bar and default application menu chrome on Windows/Linux
+// with the selected Canvas palette's appearance ("dark" | "light"). macOS
+// keeps hiddenInset traffic lights untouched.
+ipcMain.on("theme:appearance:set", (event, appearance) => {
+  if (
+    !mainWin ||
+    mainWin.isDestroyed() ||
+    event.sender !== mainWin.webContents
+  ) {
+    return;
+  }
+  if (!isValidAppearance(appearance)) return;
+  if (process.platform === "darwin") return;
+  currentAppearance = appearance;
+  nativeTheme.themeSource = appearance;
+  mainWin.setBackgroundColor(windowBackgroundForAppearance(appearance));
+  saveDesktopAppearance(app.getPath("userData"), appearance);
+});
+
 // ── Backend stack ─────────────────────────────────────────────────────────────
 
 /**
@@ -751,7 +781,11 @@ function failStartup(err) {
 // ── App lifecycle ─────────────────────────────────────────────────────────────
 
 app.whenReady().then(async () => {
-  nativeTheme.themeSource = "dark";
+  currentAppearance =
+    process.platform === "darwin"
+      ? DEFAULT_APPEARANCE
+      : loadDesktopAppearance(app.getPath("userData"));
+  nativeTheme.themeSource = currentAppearance;
 
   // Set the dock icon explicitly on macOS so `npm run desktop` shows the
   // OpenHands logo instead of the default Electron logo. In a packaged

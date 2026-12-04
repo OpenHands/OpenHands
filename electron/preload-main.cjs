@@ -42,6 +42,12 @@ contextBridge.exposeInMainWorld("desktopShell", {
     listeners.add(cb);
     return () => listeners.delete(cb);
   },
+  /** Sync Windows/Linux native frame & menu chrome with the active theme appearance. */
+  setAppearance(appearance) {
+    if (appearance === "dark" || appearance === "light") {
+      ipcRenderer.send("theme:appearance:set", appearance);
+    }
+  },
 });
 
 contextBridge.exposeInMainWorld("marsBridge", {
