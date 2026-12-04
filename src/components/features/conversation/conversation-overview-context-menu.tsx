@@ -146,6 +146,11 @@ function OverviewPinButton({
   );
 }
 
+const OVERVIEW_MENU_LOCAL_STORAGE_KEYS = [
+  "unpinnedOverviewSections",
+  "unpinnedOverviewGitParts",
+] as const;
+
 export function ConversationOverviewContextMenu({
   isOpen,
   onClose,
@@ -160,7 +165,10 @@ export function ConversationOverviewContextMenu({
   const { t } = useTranslation("openhands");
   const { conversationId } = useConversationId();
   const { state, setUnpinnedOverviewSections, setUnpinnedOverviewGitParts } =
-    useConversationLocalStorageState(conversationId);
+    useConversationLocalStorageState(
+      conversationId,
+      OVERVIEW_MENU_LOCAL_STORAGE_KEYS,
+    );
   const { navigateToChanges, navigateToCommits } = useSelectConversationTab();
   const overviewDrawer = useConversationOverviewDrawerOptional();
 

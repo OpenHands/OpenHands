@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
+import { act, renderHook } from "@testing-library/react";
 import {
   clearConversationLocalStorage,
   clearConfirmedConversationDraft,
@@ -7,6 +8,7 @@ import {
   getConversationState,
   isTaskConversationId,
   setConversationState,
+  useConversationLocalStorageState,
   LOCAL_STORAGE_KEYS,
 } from "#/utils/conversation-local-storage";
 
@@ -733,6 +735,91 @@ describe("conversation localStorage utilities", () => {
       expect(state.filesTabTreeVisible).toBe(true);
       expect(state.filesTabOpenPaths).toEqual(["ok.ts"]);
       expect(state.filesTabSelectedPath).toBeNull();
+    });
+  });
+
+  describe("useConversationLocalStorageState field-scoped subscriptions", () => {
+    it("skips re-renders when only unwatched keys like draftMessage change", () => {
+      const conversationId = "conv-scoped-updates";
+      const watchedKeys = [
+        "filesTabContentViewMode",
+        "filesTabTreeVisible",
+      ] as const;
+      let renderCount = 0;
+
+      const { result } = renderHook(() => {
+        renderCount += 1;
+        return useConversationLocalStorageState(conversationId, watchedKeys);
+      });
+
+      const initialRenders = renderCount;
+      expect(result.current.state.filesTabContentViewMode).toBe("rich");
+
+      // Unwatched draftMessage updates must not trigger a re-render.
+      act(() => {
+        setConversationState(conversationId, { draftMessage: "typing..." });
+      });
+      expect(renderCount).toBe(initialRenders);
+
+      // Watched key update must trigger a re-render with the new value.
+      act(() => {
+        setConversationState(conversationId, {
+          filesTabContentViewMode: "plain",
+        });
+      });
+      expect(renderCount).toBe(initialRenders + 1);
+      expect(result.current.state.filesTabContentViewMode).toBe("plain");
+
+      // Writing the same value again must not trigger another re-render.
+      act(() => {
+        setConversationState(conversationId, {
+          filesTabContentViewMode: "plain",
+        });
+      });
+      expect(renderCount).toBe(initialRenders + 1);
+
+      // Clearing conversation storage resets watched fields back to defaults.
+      act(() => {
+        clearConversationLocalStorage(conversationId);
+      });
+      expect(renderCount).toBe(initialRenders + 2);
+      expect(result.current.state.filesTabContentViewMode).toBe("rich");
+    });
+
+    it("ignores cross-tab storage events when watched keys did not change", () => {
+      const conversationId = "conv-cross-tab";
+      const key = `${LOCAL_STORAGE_KEYS.CONVERSATION_STATE}-${conversationId}`;
+      const watchedKeys = ["unpinnedTabs"] as const;
+      let renderCount = 0;
+
+      const { result } = renderHook(() => {
+        renderCount += 1;
+        return useConversationLocalStorageState(conversationId, watchedKeys);
+      });
+
+      const initialRenders = renderCount;
+
+      localStorage.setItem(
+        key,
+        JSON.stringify({ draftMessage: "from another tab", unpinnedTabs: [] }),
+      );
+      act(() => {
+        window.dispatchEvent(new StorageEvent("storage", { key }));
+      });
+      expect(renderCount).toBe(initialRenders);
+
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          draftMessage: "from another tab",
+          unpinnedTabs: ["browser"],
+        }),
+      );
+      act(() => {
+        window.dispatchEvent(new StorageEvent("storage", { key }));
+      });
+      expect(renderCount).toBe(initialRenders + 1);
+      expect(result.current.state.unpinnedTabs).toEqual(["browser"]);
     });
   });
 });
