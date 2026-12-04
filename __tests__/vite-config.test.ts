@@ -738,10 +738,6 @@ describe("vite library build", () => {
       padding: "22%",
     });
 
-    expect(declarations(recipe("text-on-accent"))).toMatchObject({
-      color: "var(--oh-accent-foreground)",
-    });
-
     const dialogContracts = {
       "image-lightbox-bounds": {
         "max-height": "90vh",
@@ -815,6 +811,10 @@ describe("vite library build", () => {
       type: "atrule",
       name: "media",
       params: "(width>=40rem)",
+    });
+
+    expect(declarations(recipe("text-on-accent"))).toMatchObject({
+      color: "var(--oh-accent-foreground)",
     });
 
     const radiusContracts = {
