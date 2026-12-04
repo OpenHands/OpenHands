@@ -8,6 +8,7 @@ import { useSlashCommand } from "#/hooks/chat/use-slash-command";
 import { useConversationMentionPicker } from "#/hooks/chat/use-conversation-mention-picker";
 import { ChatInputGrip } from "./components/chat-input-grip";
 import { ChatInputContainer } from "./components/chat-input-container";
+import { isContentEmpty } from "./utils/chat-input.utils";
 import { HiddenFileInput } from "./components/hidden-file-input";
 import { useConversationStore } from "#/stores/conversation-store";
 import { cn } from "#/utils/utils";
@@ -92,9 +93,9 @@ export function CustomChatInput({
     useChatInputLogic({ persistDraft });
 
   const syncCanSubmit = React.useCallback(() => {
-    const text = chatInputRef.current?.innerText ?? "";
+    const hasText = !isContentEmpty(chatInputRef.current);
     const hasAttachments = images.length > 0 || files.length > 0;
-    setCanSubmit(text.trim().length > 0 || hasAttachments);
+    setCanSubmit(hasText || hasAttachments);
   }, [chatInputRef, images, files]);
 
   const {

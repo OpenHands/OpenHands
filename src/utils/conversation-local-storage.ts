@@ -259,9 +259,14 @@ const createDraftRevision = (): string =>
 const getDraftRevisionKey = (conversationId: string): string =>
   `${LOCAL_STORAGE_KEYS.CONVERSATION_DRAFT_REVISION}-${conversationId}`;
 
-export function getConversationDraftRevision(
-  conversationId: string,
-): string | null {
+// Tracks the latest draft revision written in this tab and whether an external
+// caller (e.g. message submission) has observed it. Allows continuous typing
+// bursts to reuse an unobserved pending revision instead of writing to
+// localStorage on every keystroke.
+const latestDraftRevisions = new Map<string, string>();
+const observedDraftRevisions = new Map<string, string>();
+
+function readDraftRevision(conversationId: string): string | null {
   if (shouldSkipPersistence(conversationId)) return null;
   try {
     return localStorage.getItem(getDraftRevisionKey(conversationId));
@@ -270,9 +275,31 @@ export function getConversationDraftRevision(
   }
 }
 
+export function getConversationDraftRevision(
+  conversationId: string,
+): string | null {
+  const revision = readDraftRevision(conversationId);
+  if (revision !== null) {
+    observedDraftRevisions.set(conversationId, revision);
+  }
+  return revision;
+}
+
 /** Invalidate confirmations immediately without serializing the debounced text. */
-export function markConversationDraftEdited(conversationId: string): string {
+export function markConversationDraftEdited(
+  conversationId: string,
+  reusableRevision?: string,
+): string {
+  if (
+    reusableRevision &&
+    latestDraftRevisions.get(conversationId) === reusableRevision &&
+    observedDraftRevisions.get(conversationId) !== reusableRevision
+  ) {
+    return reusableRevision;
+  }
   const revision = createDraftRevision();
+  latestDraftRevisions.set(conversationId, revision);
+  observedDraftRevisions.delete(conversationId);
   if (!shouldSkipPersistence(conversationId)) {
     try {
       localStorage.setItem(getDraftRevisionKey(conversationId), revision);
@@ -299,7 +326,7 @@ export function setConversationState(
     if (
       "draftMessage" in updates &&
       draftRevision !== undefined &&
-      getConversationDraftRevision(conversationId) !== draftRevision
+      readDraftRevision(conversationId) !== draftRevision
     )
       return;
     const key = `${LOCAL_STORAGE_KEYS.CONVERSATION_STATE}-${conversationId}`;
@@ -330,7 +357,7 @@ export function clearConfirmedConversationDraft(
   if (confirmed?.draftRevision === undefined) return;
   const current = getConversationState(conversationId);
   if (
-    getConversationDraftRevision(conversationId) === confirmed.draftRevision &&
+    readDraftRevision(conversationId) === confirmed.draftRevision &&
     current.draftMessage === confirmed.text.trim()
   ) {
     setConversationState(conversationId, { draftMessage: null });

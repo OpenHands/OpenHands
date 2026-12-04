@@ -246,9 +246,17 @@ export const useDraftPersistence = (
       return;
     }
 
-    // Invalidate an earlier send's draft snapshot immediately. Waiting for the
-    // text debounce would let its echo erase a new edit, even identical text.
-    const revision = markConversationDraftEdited(conversationId);
+    // Invalidate an earlier send's draft snapshot immediately. Reuse an
+    // unobserved revision already minted for this active typing burst so
+    // continuous keystrokes do not write to localStorage on every character.
+    const existingRevision =
+      pendingDraftRef.current?.conversationId === conversationId
+        ? pendingDraftRef.current.revision
+        : undefined;
+    const revision = markConversationDraftEdited(
+      conversationId,
+      existingRevision,
+    );
 
     // Capture the input and its owner before navigation can replace either.
     const capturedConversationId = conversationId;

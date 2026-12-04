@@ -1,8 +1,11 @@
 import { useCallback, useEffect, RefObject, useRef } from "react";
 import { IMessageToSend } from "#/stores/conversation-store";
 import { EPS } from "#/utils/constants";
-import { getStyleHeightPx, setStyleHeightPx } from "#/utils/utils";
-import { focusContentEditableAtEnd } from "#/components/features/chat/utils/chat-input.utils";
+import { getStyleHeightPx } from "#/utils/utils";
+import {
+  ensureCursorVisible,
+  focusContentEditableAtEnd,
+} from "#/components/features/chat/utils/chat-input.utils";
 import { useDragResize } from "./use-drag-resize";
 
 // Constants
@@ -82,16 +85,15 @@ const measureElementHeights = (
   element: HTMLElement,
   minHeight: number,
 ): HeightMeasurements => {
-  // Use the previous explicit style height as the "current" for restore, not offsetHeight
+  // Use the previous explicit style height as the "current", not offsetHeight.
+  // Callers immediately apply the resolved height, so avoid a redundant
+  // intermediate restore write here.
   const currentStyleHeight = getStyleHeightPx(element, minHeight);
   const currentHeight = currentStyleHeight;
 
-  // Temporarily reset to measure content
+  // Temporarily release explicit height to measure natural content height
   element.style.setProperty("height", "auto");
   const contentHeight = element.scrollHeight;
-
-  // Restore height
-  setStyleHeightPx(element, currentStyleHeight);
 
   return {
     currentHeight,
@@ -105,9 +107,14 @@ const applyResizeStrategy = (
   strategy: ResizeStrategy,
 ): void => {
   const { finalHeight, overflowY } = strategy;
+  const nextHeight = `${finalHeight}px`;
   const elementRef = element;
-  elementRef.style.height = `${finalHeight}px`;
-  elementRef.style.overflowY = overflowY;
+  if (elementRef.style.height !== nextHeight) {
+    elementRef.style.height = nextHeight;
+  }
+  if (elementRef.style.overflowY !== overflowY) {
+    elementRef.style.overflowY = overflowY;
+  }
 };
 
 const executeHeightCallback = (
@@ -244,10 +251,14 @@ export const useAutoResize = (
   // Handle content that exceeds max height
   const handleContentExceedsMaxHeight = useCallback(
     (element: HTMLElement) => {
+      const becameScrollable = element.style.overflowY !== "auto";
       applyResizeStrategy(element, {
         finalHeight: maxHeight,
         overflowY: "auto",
       });
+      if (becameScrollable) {
+        ensureCursorVisible(element);
+      }
       executeHeightCallback(maxHeight, onHeightChange);
     },
     [maxHeight, onHeightChange],
@@ -267,8 +278,10 @@ export const useAutoResize = (
       manualHeightRef.current &&
       manualHeightRef.current > minHeight + EPS
     ) {
-      setStyleHeightPx(element, manualHeightRef.current);
-      element.style.overflowY = "hidden";
+      applyResizeStrategy(element, {
+        finalHeight: manualHeightRef.current,
+        overflowY: "hidden",
+      });
       executeHeightCallback(manualHeightRef.current, onHeightChange);
       return;
     }
