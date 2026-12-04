@@ -18,3 +18,12 @@ export const CATALOG_KIND_SINGULAR_KEYS: Record<CatalogKind, I18nKey> = {
   app: I18nKey.MARKETPLACES$KIND_APP_ONE,
   automation: I18nKey.MARKETPLACES$KIND_AUTOMATION_ONE,
 };
+
+/** Where each kind is managed once it is installed or set up. */
+export const CATALOG_KIND_PAGES: Record<CatalogKind, string> = {
+  mcp: "/mcp",
+  skill: "/skills",
+  plugin: "/plugins",
+  app: "/apps",
+  automation: "/automations/templates",
+};

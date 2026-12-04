@@ -8,11 +8,7 @@ import { APPS_CATALOG } from "@openhands/extensions/apps";
 import openhandsMarketplace from "@openhands/extensions/marketplaces/openhands-extensions.json";
 import { getIntegrationIds } from "#/utils/automation-catalog";
 import { getMcpMarketplaceCatalog } from "#/utils/mcp-marketplace-utils";
-import type {
-  CatalogEntry,
-  CatalogInstallSource,
-  CatalogKind,
-} from "#/types/marketplaces";
+import type { CatalogEntry, CatalogInstallSource } from "#/types/marketplaces";
 
 const DEFAULT_MARKETPLACE_NAME = "openhands-extensions";
 const DEFAULT_MARKETPLACE_SOURCE = "github:OpenHands/extensions";
@@ -135,18 +131,4 @@ export function buildDefaultMarketplaceCatalog(): CatalogEntry[] {
   );
 
   return [...mcp, ...skills, ...plugins, ...apps, ...automations];
-}
-
-export function countByKind(
-  entries: CatalogEntry[],
-): Record<CatalogKind, number> {
-  const counts: Record<CatalogKind, number> = {
-    mcp: 0,
-    skill: 0,
-    plugin: 0,
-    app: 0,
-    automation: 0,
-  };
-  for (const entry of entries) counts[entry.kind] += 1;
-  return counts;
 }
