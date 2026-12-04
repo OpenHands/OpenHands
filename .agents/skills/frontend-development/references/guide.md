@@ -346,6 +346,13 @@ Do not substitute similarly colored Canvas or HeroUI roles. Caller color and
 font-size precedence stays covered by `cn` composition tests, and the scoped
 library CSS contract verifies the exact variable declarations.
 
+## Conversation summary widths
+
+`conversation-preview-width` preserves the hover card's min(280px, 90vw) cap
+while its existing rem width remains caller-independent. Overview metadata
+keeps its 45% limit through `conversation-overview-value-width`, with truncation
+on the same element. Both summary owners reject new arbitrary values.
+
 ## Image lightbox bounds
 
 `image-lightbox-bounds` preserves the full-size image's `90vh` / `90vw` caps.

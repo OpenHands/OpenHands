@@ -657,6 +657,13 @@ describe("vite library build", () => {
     });
 
     // Preserve exact menu units and text metrics in the shipped scoped CSS.
+    expect(declarations(recipe("conversation-preview-width"))).toMatchObject({
+      "max-width": "min(280px,90vw)",
+    });
+    expect(declarations(recipe("conversation-overview-value-width"))).toMatchObject({
+      "max-width": "45%",
+    });
+
     const menuGeometryContracts = {
       "tools-menu-offset": {
         left: "-16px",
