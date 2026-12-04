@@ -394,9 +394,16 @@ describe("Dropdown", () => {
       ).toBeInTheDocument();
     });
 
-    it("should restore input value when closed with Escape", async () => {
+    it("restores the selection on Escape and keeps it on a second Escape", async () => {
       const user = userEvent.setup();
-      render(<Dropdown options={mockOptions} defaultValue={mockOptions[0]} />);
+      const onChange = vi.fn();
+      render(
+        <Dropdown
+          options={mockOptions}
+          defaultValue={mockOptions[0]}
+          onChange={onChange}
+        />,
+      );
 
       const trigger = screen.getByTestId("dropdown-trigger");
       await user.click(trigger);
@@ -405,7 +412,33 @@ describe("Dropdown", () => {
       await user.type(input, "test");
       await user.keyboard("{Escape}");
 
+      expect(input).toHaveAttribute("aria-expanded", "false");
       expect(input).toHaveValue("Option 1");
+
+      await user.keyboard("{Escape}");
+
+      expect(input).toHaveValue("Option 1");
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it("still clears a clearable dropdown on Escape with the menu closed", async () => {
+      const user = userEvent.setup();
+      const onChange = vi.fn();
+      render(
+        <Dropdown
+          options={mockOptions}
+          defaultValue={mockOptions[0]}
+          onChange={onChange}
+          clearable
+        />,
+      );
+
+      const input = screen.getByRole("combobox");
+      input.focus();
+      await user.keyboard("{Escape}");
+
+      expect(input).toHaveValue("");
+      expect(onChange).toHaveBeenCalledWith(null);
     });
   });
 

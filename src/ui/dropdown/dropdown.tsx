@@ -100,11 +100,19 @@ export function Dropdown({
     items: filteredOptions,
     itemToString: (item) => item?.label ?? "",
     inputValue,
-    stateReducer: (state, actionAndChanges) =>
-      actionAndChanges.type === useCombobox.stateChangeTypes.InputClick &&
-      state.isOpen
-        ? { ...actionAndChanges.changes, isOpen: true }
-        : actionAndChanges.changes,
+    stateReducer: (state, { type, changes }) => {
+      if (
+        type === useCombobox.stateChangeTypes.InputKeyDownEscape &&
+        !state.isOpen &&
+        !clearable
+      ) {
+        return state;
+      }
+      if (type === useCombobox.stateChangeTypes.InputClick && state.isOpen) {
+        return { ...changes, isOpen: true };
+      }
+      return changes;
+    },
     initialIsOpen: defaultOpen,
     onInputValueChange: ({ inputValue: newValue }) => {
       setInputValue(newValue ?? "");
