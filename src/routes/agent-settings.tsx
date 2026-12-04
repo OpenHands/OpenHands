@@ -1163,6 +1163,7 @@ export function AgentSettingsScreen({
           { key: "acp", label: t(I18nKey.SETTINGS$AGENT_TYPE_ACP) },
         ]}
         selectedKey={agentType}
+        isClearable={false}
         onSelectionChange={(key) => {
           if (!key) return;
           const newType = key as AgentType;
@@ -1213,6 +1214,7 @@ export function AgentSettingsScreen({
               },
             ]}
             selectedKey={systemPromptMode}
+            isClearable={false}
             isDisabled={isSaving}
             onSelectionChange={(key) => {
               if (key) setSystemPromptMode(key as SystemPromptMode);
@@ -1296,6 +1298,7 @@ export function AgentSettingsScreen({
               ].map((name) => ({ key: name, label: name })),
             ]}
             selectedKey={router ?? ROUTER_OFF_KEY}
+            isClearable={false}
             isDisabled={isSaving}
             onSelectionChange={(key) => {
               if (key === null || key === undefined) return;
@@ -1346,6 +1349,7 @@ export function AgentSettingsScreen({
               },
             ]}
             selectedKey={toolsMode}
+            isClearable={false}
             isDisabled={isSaving || standardToolNames === undefined}
             onSelectionChange={(key) => {
               if (!key) return;
@@ -1426,6 +1430,7 @@ export function AgentSettingsScreen({
             },
           ]}
           selectedKey={mcpMode}
+          isClearable={false}
           isDisabled={isSaving}
           onSelectionChange={(key) => {
             if (!key) return;
@@ -1553,6 +1558,7 @@ export function AgentSettingsScreen({
               },
             ]}
             selectedKey={secretsMode}
+            isClearable={false}
             isDisabled={isSaving}
             onSelectionChange={(key) => {
               if (!key) return;
@@ -1684,6 +1690,7 @@ export function AgentSettingsScreen({
               },
             ]}
             selectedKey={selectedPreset}
+            isClearable={false}
             onSelectionChange={(key) => {
               if (!key) return;
               const preset = String(key);
@@ -1797,6 +1804,7 @@ export function AgentSettingsScreen({
                 },
               ]}
               selectedKey={selectedModelKey}
+              isClearable={false}
               onSelectionChange={(key) => {
                 if (!key) return;
                 const modelKey = String(key);
@@ -1833,6 +1841,7 @@ export function AgentSettingsScreen({
                 })),
               ]}
               selectedKey={effortToSave || ACP_AGENT_DEFAULT_EFFORT_KEY}
+              isClearable={false}
               onSelectionChange={(key) => {
                 if (!key) return;
                 const effortKey = String(key);
