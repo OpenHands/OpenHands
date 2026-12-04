@@ -98,6 +98,10 @@ describe("readGroundboxConfig", () => {
     ).toMatchObject({ oauthClientId: "partner", agentServerImage: "img:tag" });
   });
 
+  it("ships with Groundbox's verified OpenHands client", () => {
+    expect(readGroundboxConfig({}).oauthClientId).toMatch(/^gbc_/);
+  });
+
   it("ships with the image pinned in config/defaults.json", () => {
     expect(readGroundboxConfig({}).agentServerImage).toMatch(
       /^ghcr\.io\/openhands\/agent-server:\d+\.\d+\.\d+-python$/,
@@ -138,7 +142,7 @@ describe("createGroundboxCredentials", () => {
 });
 
 describe("createGroundboxBridge", () => {
-  it("registers once, then signs in with the saved client", async () => {
+  it("without a shipped client, registers once and reuses it", async () => {
     const oauth = fakeOAuth();
     const dir = tempDir();
     const bridge = createGroundboxBridge({
@@ -147,6 +151,7 @@ describe("createGroundboxBridge", () => {
       openExternal: oauth.openExternal,
       fetchImpl: oauth.fetchImpl,
       env: {},
+      defaults: { groundbox: { oauthClientId: "" } },
     });
 
     await expect(bridge.signIn()).resolves.toEqual({

@@ -159,6 +159,7 @@ export function createGroundboxCredentials({
  * @param {ReturnType<typeof createGroundboxCredentials>} [options.credentials]
  * @param {typeof fetch} [options.fetchImpl]
  * @param {(ms: number) => Promise<void>} [options.sleep]
+ * @param {ReturnType<typeof readCanvasDefaults>} [options.defaults] Override for tests
  */
 export function createGroundboxBridge({
   userDataPath = null,
@@ -168,8 +169,9 @@ export function createGroundboxBridge({
   credentials,
   fetchImpl = globalThis.fetch,
   sleep,
+  defaults = readCanvasDefaults(),
 } = {}) {
-  const config = readGroundboxConfig(env);
+  const config = readGroundboxConfig(env, defaults);
   const store =
     credentials ?? createGroundboxCredentials({ userDataPath, safeStorage });
   const client = createGroundboxClient({

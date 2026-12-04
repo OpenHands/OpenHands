@@ -44,9 +44,9 @@
     "oauthClientId": ""
   },
   "groundbox": {
-    "_comment": "Groundbox sandboxes (https://groundbox.dev), Electron desktop app only. oauthClientId is the public client ID of the Groundbox OAuth app registered with redirect URI http://127.0.0.1/callback (Groundbox accepts any port on a loopback redirect); PKCE, no secret. Left empty, the app registers its own client through dynamic client registration on first sign-in. The sandbox runs images.agentServer at versions.agentServer. Overridden at runtime by GROUNDBOX_OAUTH_CLIENT_ID / GROUNDBOX_API_URL / GROUNDBOX_AGENT_SERVER_IMAGE. Read by scripts/groundbox-bridge.mjs.",
+    "_comment": "Groundbox sandboxes (https://groundbox.dev), Electron desktop app only. oauthClientId is the public client ID of the Groundbox OAuth app registered with redirect URI http://127.0.0.1/callback (Groundbox accepts any port on a loopback redirect); PKCE, no secret. This is Groundbox's verified OpenHands client, so the consent page names OpenHands. Cleared, the app registers its own client through dynamic client registration on first sign-in. The sandbox runs images.agentServer at versions.agentServer. Overridden at runtime by GROUNDBOX_OAUTH_CLIENT_ID / GROUNDBOX_API_URL / GROUNDBOX_AGENT_SERVER_IMAGE. Read by scripts/groundbox-bridge.mjs.",
     "apiUrl": "https://api.groundbox.dev/v1",
-    "oauthClientId": ""
+    "oauthClientId": "gbc_TbhVNMn4HBw09FtnAv4j7nEO"
   },
   "telemetry": {
     "posthogApiKey": "phc_kBtz5nKmxVRRQ7HtPwr2QX9eMC5j65zE86QKocVNwb4U",
