@@ -16,6 +16,7 @@ import WorkspacesService from "#/api/workspaces-service/workspaces-service.api";
 import SettingsService from "#/api/settings-service/settings-service.api";
 import { MOCK_DEFAULT_USER_SETTINGS } from "#/mocks/handlers";
 import ProfilesService from "#/api/profiles-service/profiles-service.api";
+import AgentProfilesService from "#/api/agent-profiles-service/agent-profiles-service.api";
 import GitService from "#/api/git-service/git-service.api";
 import { useHomeStore } from "#/stores/home-store";
 import { useModelStore } from "#/stores/model-store";
@@ -23,7 +24,7 @@ import {
   clearPendingHomeModelPick,
   hasPendingHomeModelPick,
   markHomeModelPick,
-} from "#/hooks/use-chat-input-llm-profile-state";
+} from "#/stores/home-model-pick";
 import { AGENT_SERVER_UI_DEFAULT_CSS_VARIABLES } from "#/styles/agent-server-ui-style-scope";
 import { COLOR_THEMES } from "#/themes/color-themes";
 import {
@@ -384,6 +385,22 @@ function makeConversationResponse(
   } as never;
 }
 
+// A Home model pick of a profile the LLM-profile list still has.
+function pickListedHomeModel(backendId: string, orgId: string | null) {
+  vi.spyOn(ProfilesService, "listProfiles").mockResolvedValue({
+    profiles: [
+      {
+        name: "ops55",
+        model: "anthropic/claude-opus-5-5",
+        base_url: null,
+        api_key_set: true,
+      },
+    ],
+    active_profile: null,
+  });
+  markHomeModelPick(backendId, orgId, "ops55");
+}
+
 const localBackend = {
   backend: {
     id: "local-id",
@@ -454,7 +471,7 @@ describe("HomeChatLauncher", () => {
   afterEach(() => {
     toast.remove();
     window.localStorage.removeItem(LAST_LOCAL_WORKSPACE_MODE_STORAGE_KEY);
-    useModelStore.setState({ homeLlmProfile: null });
+    useModelStore.setState({ homeModelPick: null, homeModelPickByTask: {} });
     clearPendingHomeModelPick("local-id", null);
     clearPendingHomeModelPick("cloud-id", null);
     clearPendingHomeModelPick("cloud-id", "org-a");
@@ -1118,16 +1135,17 @@ describe("HomeChatLauncher", () => {
 
   it.each([
     {
-      description: "forwards a member's home LLM pick",
+      description: "forwards a home LLM pick",
       pick: "ops55",
-      expected: "ops55",
+      creates: 1,
     },
     {
-      description: "drops a home LLM pick whose profile is gone",
+      description:
+        "stops a send whose picked profile is gone and hands the prompt back",
       pick: "Deleted",
-      expected: undefined,
+      creates: 0,
     },
-  ])("$description on a cloud launch", async ({ pick, expected }) => {
+  ])("$description on a cloud launch", async ({ pick, creates }) => {
     mockUseActiveBackend.mockReturnValue(cloudBackend);
     const listProfilesSpy = vi
       .spyOn(ProfilesService, "listProfiles")
@@ -1142,7 +1160,7 @@ describe("HomeChatLauncher", () => {
         ],
         active_profile: null,
       });
-    useModelStore.setState({ homeLlmProfile: pick });
+    markHomeModelPick(cloudBackend.backend.id, cloudBackend.orgId, pick);
     const createSpy = vi
       .spyOn(AgentServerConversationService, "createConversation")
       .mockResolvedValue(makeConversationResponse());
@@ -1153,8 +1171,59 @@ describe("HomeChatLauncher", () => {
 
     await userEvent.click(screen.getByTestId("stub-chat-submit"));
 
-    await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
-    expect(createSpy.mock.lastCall?.[0]?.llmProfile).toBe(expected);
+    await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(creates));
+    expect(createSpy.mock.lastCall?.[0]?.llmProfile).toBe(
+      creates ? pick : undefined,
+    );
+    expect(mockDisplayErrorToast).toHaveBeenCalledTimes(creates ? 0 : 1);
+    expect(mockRestoreMessageToInputIfEmpty).toHaveBeenCalledTimes(
+      creates ? 0 : 1,
+    );
+    // Either way the pick is spent: launched once, or dropped as unavailable.
+    await waitFor(() =>
+      expect(
+        hasPendingHomeModelPick(cloudBackend.backend.id, cloudBackend.orgId),
+      ).toBe(false),
+    );
+  });
+
+  it("reserves a home model pick for its cloud start task, not the next launch", async () => {
+    mockUseActiveBackend.mockReturnValue(cloudBackend);
+    const createSpy = vi
+      .spyOn(AgentServerConversationService, "createConversation")
+      .mockResolvedValue(
+        makeConversationResponse({
+          status: "WORKING",
+          app_conversation_id: null,
+        }),
+      );
+    pickListedHomeModel(cloudBackend.backend.id, cloudBackend.orgId);
+    const user = userEvent.setup();
+
+    const firstVisit = renderLauncher();
+    await user.click(screen.getByTestId("stub-chat-submit"));
+    await waitFor(() =>
+      expect(useModelStore.getState().homeModelPickByTask).toEqual({
+        "task-conv-abc": {
+          backendId: cloudBackend.backend.id,
+          orgId: cloudBackend.orgId,
+          profileName: "ops55",
+        },
+      }),
+    );
+    expect(
+      hasPendingHomeModelPick(cloudBackend.backend.id, cloudBackend.orgId),
+    ).toBe(false);
+
+    firstVisit.unmount();
+    useConversationLaunchStore.setState({ launches: {} });
+    renderLauncher();
+    await user.click(screen.getByTestId("stub-chat-submit"));
+    await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(2));
+
+    const [picked, next] = createSpy.mock.calls.map(([options]) => options);
+    expect(picked?.llmProfile).toBe("ops55");
+    expect(next).not.toHaveProperty("llmProfile");
   });
 
   it("does not pass query to createConversation when attachments are present", async () => {
@@ -1411,7 +1480,7 @@ describe("HomeChatLauncher", () => {
       .spyOn(AgentServerConversationService, "createConversation")
       .mockResolvedValue(makeConversationResponse());
 
-    markHomeModelPick(cloudBackend.backend.id, cloudBackend.orgId);
+    pickListedHomeModel(cloudBackend.backend.id, cloudBackend.orgId);
 
     renderLauncher();
     const user = userEvent.setup();
@@ -1439,7 +1508,7 @@ describe("HomeChatLauncher", () => {
       .mockRejectedValueOnce(new Error("agent-server 500"))
       .mockResolvedValueOnce(makeConversationResponse());
 
-    markHomeModelPick(cloudBackend.backend.id, cloudBackend.orgId);
+    pickListedHomeModel(cloudBackend.backend.id, cloudBackend.orgId);
 
     renderLauncher();
     const user = userEvent.setup();
@@ -1470,7 +1539,7 @@ describe("HomeChatLauncher", () => {
 
   it("does not carry a home model pick across a backend or org switch (#19138)", async () => {
     // Pick was made under (local-id, null), then user switches to (cloud-id, org-a).
-    markHomeModelPick(localBackend.backend.id, localBackend.orgId);
+    pickListedHomeModel(localBackend.backend.id, localBackend.orgId);
     mockUseActiveBackend.mockReturnValue({
       ...cloudBackend,
       orgId: "org-a",
@@ -1488,5 +1557,68 @@ describe("HomeChatLauncher", () => {
     expect(createSpy.mock.lastCall?.[0]).not.toHaveProperty(
       "suppressRouterAtStart",
     );
+  });
+
+  it("runs a cloud Home model pick on the active agent profile once, saving nothing (OHE-3455)", async () => {
+    mockUseActiveBackend.mockReturnValue(cloudBackend);
+    vi.spyOn(AgentProfilesService, "listProfiles").mockResolvedValue({
+      profiles: [
+        {
+          id: "profile-reviewer",
+          name: "reviewer",
+          agent_kind: "openhands",
+          revision: 1,
+          llm_profile_ref: "pinned",
+          mcp_server_refs: null,
+        },
+      ],
+      active_agent_profile_id: "profile-reviewer",
+    } as never);
+    vi.spyOn(ProfilesService, "listProfiles").mockResolvedValue({
+      profiles: ["pinned", "ops55"].map((name) => ({
+        name,
+        model: `test/${name}`,
+        base_url: null,
+        api_key_set: true,
+      })),
+      active_profile: "pinned",
+    });
+    const writes = [
+      vi.spyOn(AgentProfilesService, "saveProfile"),
+      vi.spyOn(AgentProfilesService, "activateProfile"),
+      vi.spyOn(ProfilesService, "saveProfile"),
+      vi.spyOn(ProfilesService, "activateProfile"),
+      vi.spyOn(SettingsService, "saveSettings"),
+    ];
+    const createSpy = vi
+      .spyOn(AgentServerConversationService, "createConversation")
+      .mockResolvedValue(makeConversationResponse());
+    const user = userEvent.setup();
+    markHomeModelPick(cloudBackend.backend.id, cloudBackend.orgId, "ops55");
+
+    const firstVisit = renderLauncher();
+    await user.click(screen.getByTestId("stub-chat-submit"));
+    await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(
+        hasPendingHomeModelPick(cloudBackend.backend.id, cloudBackend.orgId),
+      ).toBe(false),
+    );
+    firstVisit.unmount();
+    useConversationLaunchStore.setState({ launches: {} });
+    renderLauncher();
+    await user.click(screen.getByTestId("stub-chat-submit"));
+    await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(2));
+
+    const [picked, next] = createSpy.mock.calls.map(([options]) => options);
+    expect(picked).toMatchObject({
+      agentProfileId: "profile-reviewer",
+      llmProfile: "ops55",
+      suppressRouterAtStart: true,
+    });
+    expect(next).toMatchObject({ agentProfileId: "profile-reviewer" });
+    expect(next).not.toHaveProperty("llmProfile");
+    expect(next).not.toHaveProperty("suppressRouterAtStart");
+    writes.forEach((write) => expect(write).not.toHaveBeenCalled());
   });
 });

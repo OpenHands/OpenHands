@@ -21,15 +21,22 @@ vi.mock(
   }),
 );
 const switchAndLog = vi.fn();
-const setHomeLlmProfile = vi.fn();
 const clearActiveProfile = vi.fn((id: string) => {
   delete modelStoreState.activeProfileByConversation[id];
 });
 
+interface FakeHomeModelPick {
+  backendId: string;
+  orgId: string | null;
+  profileName: string;
+}
+
 const freshModelStoreState = () => ({
   activeProfileByConversation: {} as Record<string, string>,
-  homeLlmProfile: null as string | null,
-  setHomeLlmProfile,
+  homeModelPick: null as FakeHomeModelPick | null,
+  setHomeModelPick: (pick: FakeHomeModelPick | null) => {
+    modelStoreState.homeModelPick = pick;
+  },
   clearActiveProfile,
 });
 
@@ -109,19 +116,30 @@ vi.mock("#/api/cloud/settings-service.api", async (importOriginal) => ({
 // eslint-disable-next-line import/first
 import {
   clearPendingHomeModelPick,
+  getPendingHomeModelPick,
   hasPendingHomeModelPick,
-  useChatInputLlmProfileState,
-} from "#/hooks/use-chat-input-llm-profile-state";
+} from "#/stores/home-model-pick";
+// eslint-disable-next-line import/first
+import { useChatInputLlmProfileState } from "#/hooks/use-chat-input-llm-profile-state";
+// eslint-disable-next-line import/first
+import { HomeModelPickOwnerProvider } from "#/context/home-model-pick-owner-context";
 
 // The hook reads the switch's pending state via `useIsMutating`, which needs a
 // QueryClient in context (the switch mutation itself is mocked out above).
-const renderState = () => {
+// Rendered by default as the Home launcher's composer, the pick's only owner.
+const renderState = ({ homeLauncher = true } = {}) => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   return renderHook(() => useChatInputLlmProfileState(), {
     wrapper: ({ children }) => (
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      <QueryClientProvider client={queryClient}>
+        {homeLauncher ? (
+          <HomeModelPickOwnerProvider>{children}</HomeModelPickOwnerProvider>
+        ) : (
+          children
+        )}
+      </QueryClientProvider>
     ),
   });
 };
@@ -134,7 +152,6 @@ const PROFILES = [
 describe("useChatInputLlmProfileState", () => {
   beforeEach(() => {
     switchAndLog.mockReset();
-    setHomeLlmProfile.mockReset();
     modelStoreState = freshModelStoreState();
     useOptionalConversationIdMock.mockReturnValue({ conversationId: "c1" });
     useActiveConversationMock.mockReturnValue({ data: undefined });
@@ -200,44 +217,29 @@ describe("useChatInputLlmProfileState", () => {
     expect(result.current.currentProfileName).toBe("Smart");
   });
 
-  it("saves a home pick as a named agent profile's own LLM", () => {
-    useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
-    activeAgent("reviewer", "Smart");
+  it.each([
+    { backend: "local", agent: "reviewer", canManage: true },
+    { backend: "local", agent: "default", canManage: true },
+    { backend: "cloud", agent: "reviewer", canManage: true },
+    { backend: "cloud", agent: "default", canManage: false },
+  ])(
+    "holds a $backend home pick for the next launch without saving it ($agent, can manage: $canManage)",
+    ({ backend, agent, canManage }) => {
+      backendKind.kind = backend;
+      useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
+      useCanManageOrgProfilesMock.mockReturnValue(canManage);
+      activeAgent(agent, "Smart");
 
-    const { result } = renderState();
-    result.current.selectProfile("Fast");
+      const { result, rerender } = renderState();
+      result.current.selectProfile("Fast");
+      rerender();
 
-    expect(switchAndLog).not.toHaveBeenCalled();
-    const [, name, change] = updateAgentProfileMock.mock.calls[0];
-    expect(name).toBe("reviewer");
-    expect(
-      change({ agent_kind: "openhands", llm_profile_ref: "Smart" }),
-    ).toEqual({ llm_profile_ref: "Fast" });
-  });
-
-  it("activates a home pick account-wide while default is active", () => {
-    useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
-    activeAgent("default", "Fast");
-
-    const { result } = renderState();
-    result.current.selectProfile("Smart");
-
-    expect(updateAgentProfileMock).not.toHaveBeenCalled();
-    expect(switchAndLog).toHaveBeenCalledWith(null, "Smart");
-  });
-
-  it("treats a cloud profile named default like any other profile", () => {
-    backendKind.kind = "cloud";
-    useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
-    activeAgent("default", "Smart");
-
-    const { result } = renderState();
-    expect(result.current.currentProfileName).toBe("Smart");
-    result.current.selectProfile("Fast");
-
-    expect(switchAndLog).not.toHaveBeenCalled();
-    expect(updateAgentProfileMock.mock.calls[0][1]).toBe("default");
-  });
+      expect(getPendingHomeModelPick("b1", null)).toBe("Fast");
+      expect(result.current.currentProfileName).toBe("Fast");
+      expect(updateAgentProfileMock).not.toHaveBeenCalled();
+      expect(switchAndLog).not.toHaveBeenCalled();
+    },
+  );
 
   describe("on a self-hosted instance with Agent Profiles turned off", () => {
     beforeEach(() => {
@@ -259,7 +261,7 @@ describe("useChatInputLlmProfileState", () => {
       );
     });
 
-    it("activates a home pick instead of editing the activated agent profile", async () => {
+    it("holds a home pick without activating it or editing the agent profile", async () => {
       const { result } = renderState();
       // Until the instance config arrives the pill still names "Smart".
       await waitFor(() =>
@@ -268,7 +270,8 @@ describe("useChatInputLlmProfileState", () => {
 
       result.current.selectProfile("Smart");
 
-      expect(switchAndLog).toHaveBeenCalledWith(null, "Smart");
+      expect(getPendingHomeModelPick("b1", null)).toBe("Smart");
+      expect(switchAndLog).not.toHaveBeenCalled();
       expect(updateAgentProfileMock).not.toHaveBeenCalled();
     });
   });
@@ -751,73 +754,21 @@ describe("useChatInputLlmProfileState", () => {
     expect(switchAndLog).not.toHaveBeenCalled();
   });
 
-  it("activates the picked profile account-wide from the home page", () => {
-    useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
-
-    const { result } = renderState();
-    result.current.selectProfile("Smart");
-
-    // No conversation → the switch activates the profile globally so the next
-    // conversation launches with it.
-    expect(switchAndLog).toHaveBeenCalledWith(null, "Smart");
-  });
-
-  it("holds a member's home pick for the next launch instead of activating it", () => {
-    // A home activate hits the org-gated endpoint, which a cloud member could
-    // only 403 on; the pick is sent with the next home launch instead.
-    useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
-    useCanManageOrgProfilesMock.mockReturnValue(false);
-
-    const { result } = renderState();
-    result.current.selectProfile("Smart");
-
-    expect(result.current.canSwitchProfile).toBe(true);
-    expect(setHomeLlmProfile).toHaveBeenCalledWith("Smart");
-    expect(switchAndLog).not.toHaveBeenCalled();
-  });
-
-  it("holds a member's home pick instead of editing the org's agent profile", () => {
+  it("scopes a home pick to the backend and org it was made on", () => {
     backendKind.kind = "cloud";
+    backendKind.orgId = "org-a";
     useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
-    useCanManageOrgProfilesMock.mockReturnValue(false);
-    activeAgent("reviewer", "Fast");
 
     const { result } = renderState();
     result.current.selectProfile("Smart");
 
-    expect(setHomeLlmProfile).toHaveBeenCalledWith("Smart");
-    expect(updateAgentProfileMock).not.toHaveBeenCalled();
-  });
+    expect(getPendingHomeModelPick("b1", "org-a")).toBe("Smart");
+    expect(hasPendingHomeModelPick("b1", "org-b")).toBe(false);
+    expect(hasPendingHomeModelPick("b2", "org-a")).toBe(false);
 
-  it("marks a home pick scoped to the current backend/org so the next home launch suppresses route-at-start (every pick path)", () => {
-    // The pending pick is recorded at the UI chokepoint (selectProfile) so
-    // every home pick path is covered — a cloud member's held pick, an
-    // agent-profile-owned LLM pick, and a global activate — and is scoped to
-    // (backendId, orgId) so it never leaks to another backend or org.
-    useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
-
-    // 1. Cloud member (held pick) — can't manage org profiles.
-    useCanManageOrgProfilesMock.mockReturnValue(false);
-    const { result: memberResult } = renderState();
-    memberResult.current.selectProfile("Smart");
-    expect(hasPendingHomeModelPick("b1", null)).toBe(true);
-    expect(hasPendingHomeModelPick("b2", null)).toBe(false);
-    expect(hasPendingHomeModelPick("b1", "org-other")).toBe(false);
-
-    // 2. Admin with an agent-profile-owned LLM — edits the agent profile.
-    clearPendingHomeModelPick();
-    useCanManageOrgProfilesMock.mockReturnValue(true);
-    backendKind.kind = "local";
-    activeAgent("reviewer", "Fast");
-    const { result: adminResult } = renderState();
-    adminResult.current.selectProfile("Smart");
-    expect(hasPendingHomeModelPick("b1", null)).toBe(true);
-
-    // 3. Global activate — default active, no agent-profile ownership.
-    clearPendingHomeModelPick();
-    const { result: activateResult } = renderState();
-    activateResult.current.selectProfile("Smart");
-    expect(hasPendingHomeModelPick("b1", null)).toBe(true);
+    backendKind.orgId = "org-b";
+    const { result: otherOrg } = renderState();
+    expect(otherOrg.current.currentProfileName).toBe("Fast");
   });
 
   it("does not mark a pick made inside an existing conversation", () => {
@@ -832,31 +783,68 @@ describe("useChatInputLlmProfileState", () => {
 
   it.each([
     {
-      description: "names a member's home pick on the home page",
+      description: "names the home pick on the home page",
       conversationId: null,
-      pick: "Smart",
-      expected: "Smart",
-    },
-    {
-      description: "names a member's home pick while its start task runs",
-      conversationId: "task-abc",
-      pick: "Smart",
+      launched: undefined,
       expected: "Smart",
     },
     {
       description:
-        "falls back to the active profile when the picked one is gone",
-      conversationId: null,
-      pick: "Deleted",
+        "names what a start task launched with, not a newer home pick",
+      conversationId: "task-abc",
+      launched: "Fast",
       expected: "Fast",
     },
-  ])("$description", ({ conversationId, pick, expected }) => {
+  ])("$description", ({ conversationId, launched, expected }) => {
     useOptionalConversationIdMock.mockReturnValue({ conversationId });
-    modelStoreState = { ...modelStoreState, homeLlmProfile: pick };
+    useLlmProfilesMock.mockReturnValue({
+      data: { profiles: PROFILES, active_profile: null },
+      isLoading: false,
+    });
+    modelStoreState.homeModelPick = {
+      backendId: "b1",
+      orgId: null,
+      profileName: "Smart",
+    };
+    if (conversationId && launched) {
+      modelStoreState.activeProfileByConversation[conversationId] = launched;
+    }
 
     const { result } = renderState();
 
     expect(result.current.currentProfileName).toBe(expected);
+  });
+
+  it("neither sets nor shows a pick in a composer outside the Home launcher", () => {
+    // e.g. the new-automation form: no conversation id, but not Home.
+    useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
+    modelStoreState.homeModelPick = {
+      backendId: "b1",
+      orgId: null,
+      profileName: "Smart",
+    };
+
+    const { result } = renderState({ homeLauncher: false });
+    result.current.selectProfile("Fast");
+
+    expect(result.current.canSwitchProfile).toBe(false);
+    expect(result.current.currentProfileName).toBe("Fast");
+    expect(getPendingHomeModelPick("b1", null)).toBe("Smart");
+    expect(switchAndLog).not.toHaveBeenCalled();
+    expect(updateAgentProfileMock).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the saved LLM when the picked profile is gone", () => {
+    useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
+    modelStoreState.homeModelPick = {
+      backendId: "b1",
+      orgId: null,
+      profileName: "Deleted",
+    };
+
+    const { result } = renderState();
+
+    expect(result.current.currentProfileName).toBe("Fast");
   });
 
   it("keeps the picker read-only while a cloud start task is provisioning", () => {

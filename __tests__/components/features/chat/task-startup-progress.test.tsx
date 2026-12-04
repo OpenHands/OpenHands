@@ -18,6 +18,7 @@ import {
   setPendingTaskAttachments,
   usePendingTaskAttachmentsStore,
 } from "#/stores/pending-task-attachments-store";
+import { useModelStore } from "#/stores/model-store";
 import { restoreStartupAttachmentDraft } from "#/utils/restore-startup-attachment-draft";
 
 vi.mock(
@@ -62,6 +63,7 @@ beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   usePendingTaskAttachmentsStore.setState({ byTaskId: {} });
   useConversationStore.getState().resetConversationState();
+  useModelStore.getState().clearAll();
   vi.mocked(AgentServerConversationService.getStartTask).mockResolvedValue(
     task as never,
   );
@@ -197,6 +199,23 @@ describe("startup error recovery", () => {
       target: "home",
     });
     expect(useConversationStore.getState().files).toEqual([file]);
+  });
+
+  it("hands a failed start's Home model pick back to Home for its retry", async () => {
+    const pick = { backendId: "cloud-id", orgId: "org-a", profileName: "ops55" };
+    useModelStore.getState().setHomeModelPickForTask("task-123", pick);
+    vi.mocked(AgentServerConversationService.getStartTask).mockResolvedValue({
+      ...task,
+      status: "ERROR",
+      detail: "Sandbox could not start",
+    } as never);
+    mount();
+    await screen.findByText("Sandbox could not start");
+
+    fireEvent.click(screen.getByRole("button", { name: "BUTTON$EDIT" }));
+
+    expect(useModelStore.getState().homeModelPick).toEqual(pick);
+    expect(useModelStore.getState().homeModelPickByTask).toEqual({});
   });
   it("opens an existing conversation after upload failure and restores the draft once", async () => {
     queue();

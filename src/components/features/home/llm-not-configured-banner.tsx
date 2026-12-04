@@ -3,6 +3,7 @@ import { FaTriangleExclamation } from "react-icons/fa6";
 import { I18nKey } from "#/i18n/declaration";
 import { useNavigation } from "#/context/navigation-context";
 import { useLlmConfigured } from "#/hooks/use-llm-configured";
+import { useHomeModelPick } from "#/hooks/use-home-model-pick";
 import { BrandButton } from "#/components/features/settings/brand-button";
 import { Typography } from "#/ui/typography";
 import { getLockedCloudHost } from "#/api/agent-server-config";
@@ -21,7 +22,9 @@ import { getLockedCloudHost } from "#/api/agent-server-config";
 export function LlmNotConfiguredBanner() {
   const { t } = useTranslation("openhands");
   const { navigate } = useNavigation();
-  const { isConfigured, isLoading } = useLlmConfigured();
+  // Judge the LLM the next Home launch runs, as the launcher's gate does.
+  const llmProfileOverride = useHomeModelPick();
+  const { isConfigured, isLoading } = useLlmConfigured({ llmProfileOverride });
 
   if (isLoading || isConfigured) {
     return null;

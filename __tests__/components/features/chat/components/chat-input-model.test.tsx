@@ -72,7 +72,7 @@ import { ChatInputModel } from "#/components/features/chat/components/chat-input
 import {
   clearPendingHomeModelPick,
   hasPendingHomeModelPick,
-} from "#/hooks/use-chat-input-llm-profile-state";
+} from "#/stores/home-model-pick";
 
 describe("ChatInputModel", () => {
   beforeEach(() => {

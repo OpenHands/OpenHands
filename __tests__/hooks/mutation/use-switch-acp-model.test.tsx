@@ -9,7 +9,7 @@ import { SETTINGS_QUERY_KEYS } from "#/hooks/query/query-keys";
 import {
   clearPendingHomeModelPick,
   hasPendingHomeModelPick,
-} from "#/hooks/use-chat-input-llm-profile-state";
+} from "#/stores/home-model-pick";
 
 vi.mock(
   "#/api/conversation-service/agent-server-conversation-service.api",

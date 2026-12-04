@@ -24,7 +24,7 @@ import {
 import {
   clearPendingHomeModelPick,
   hasPendingHomeModelPick,
-} from "#/hooks/use-chat-input-llm-profile-state";
+} from "#/stores/home-model-pick";
 
 vi.mock("#/utils/custom-toast-handlers");
 

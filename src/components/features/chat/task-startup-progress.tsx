@@ -9,6 +9,7 @@ import {
   consumePendingTaskAttachments,
   usePendingTaskAttachmentsStore,
 } from "#/stores/pending-task-attachments-store";
+import { restoreHomeModelPickForTask } from "#/stores/home-model-pick";
 import { I18nKey } from "#/i18n/declaration";
 import { getApiErrorMessage } from "#/utils/api-error-message";
 import { ConversationStartupProgress } from "./conversation-startup-progress";
@@ -46,6 +47,8 @@ export function TaskStartupProgress() {
       navigate(`/conversations/${attachmentFailure.conversationId}`);
       return;
     }
+    // Retrying the failed start from Home runs the model it was launched with.
+    restoreHomeModelPickForTask(`task-${taskId}`);
     const launches = useConversationLaunchStore.getState();
     for (const launch of Object.values(launches.launches)) {
       if (launch.targetId === `task-${taskId}`) launches.remove(launch.id);

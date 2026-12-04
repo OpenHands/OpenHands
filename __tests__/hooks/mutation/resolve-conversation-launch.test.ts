@@ -68,13 +68,21 @@ const CLAUDE = {
   mcp_server_refs: null,
 };
 
+// An OpenHands profile with no saved LLM of its own.
+const UNPINNED = {
+  ...REVIEWER,
+  id: "profile-3",
+  name: "unpinned",
+  llm_profile_ref: null,
+};
+
 function arrange({
   activeId = null as string | null,
   activeLlm = "slow" as string | null,
   detail = {} as Record<string, unknown>,
 } = {}) {
   listAgentProfiles.mockResolvedValue({
-    profiles: [REVIEWER, CLAUDE, DEFAULT],
+    profiles: [REVIEWER, CLAUDE, DEFAULT, UNPINNED],
     active_agent_profile_id: activeId,
   });
   listLlmProfiles.mockResolvedValue({
@@ -85,7 +93,7 @@ function arrange({
   getAgentProfile.mockImplementation(async (name: string) => ({
     name,
     profile: {
-      ...[REVIEWER, CLAUDE, DEFAULT].find((p) => p.name === name),
+      ...[REVIEWER, CLAUDE, DEFAULT, UNPINNED].find((p) => p.name === name),
       ...detail,
     },
   }));
@@ -117,6 +125,18 @@ describe("resolveConversationLaunch", () => {
       launch({ agentProfileId: "profile-1", llmProfile: "fast" }),
     ).resolves.toMatchObject({
       agentProfileId: "profile-1",
+      llmProfileOverride: "fast",
+      llmProfile: "fast",
+    });
+  });
+
+  it("runs a one-time LLM on an OpenHands profile with no LLM of its own", async () => {
+    arrange();
+
+    await expect(
+      launch({ agentProfileId: "profile-3", llmProfile: "fast" }),
+    ).resolves.toMatchObject({
+      agentProfileId: "profile-3",
       llmProfileOverride: "fast",
       llmProfile: "fast",
     });

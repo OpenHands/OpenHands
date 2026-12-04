@@ -108,6 +108,35 @@ describe("useLlmConfigured (local, agent-profile-driven)", () => {
     const { result } = renderHook(() => useLlmConfigured(), { wrapper });
     expect(result.current.isConfigured).toBe(true);
   });
+  it.each([
+    { pick: "nokey", configured: false },
+    { pick: "keyed", configured: true },
+  ])(
+    "checks a pending Home pick ($pick) instead of the saved LLM",
+    ({ pick, configured }) => {
+      // The saved LLM is the opposite of the pick, so only the pick decides.
+      useLlmProfilesMock.mockReturnValue(
+        llmProfiles("default", [
+          { name: "keyed", api_key_set: true },
+          { name: "nokey", api_key_set: false },
+        ]),
+      );
+      useActiveAgentProfileMock.mockReturnValue({
+        activeProfile: {
+          agent_kind: "openhands",
+          llm_profile_ref: pick === "keyed" ? "nokey" : "keyed",
+          name: "MyOH",
+        },
+      });
+
+      const { result } = renderHook(
+        () => useLlmConfigured({ llmProfileOverride: pick }),
+        { wrapper },
+      );
+      expect(result.current.isConfigured).toBe(configured);
+    },
+  );
+
   it("checks the active LLM profile for `default`, which a local launch runs", () => {
     useLlmProfilesMock.mockReturnValue(
       llmProfiles("active", [
