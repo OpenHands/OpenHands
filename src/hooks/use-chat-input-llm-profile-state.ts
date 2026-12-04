@@ -24,6 +24,52 @@ import { useSwitchLlmProfileAndLog } from "#/hooks/mutation/use-switch-llm-profi
 import { SWITCH_LLM_PROFILE_MUTATION_KEY } from "#/hooks/mutation/use-switch-llm-profile";
 import { useModelStore } from "#/stores/model-store";
 
+/**
+ * Parse a model string like "openai/gpt-6.2-sol" or "gpt-6.2-sol" into
+ * `{ provider, modelName }`. Provider is the segment before the first "/"
+ * when present; otherwise it is null. Model name is everything after the
+ * first "/" (or the whole string when no slash).
+ */
+function parseModelId(id: string): { provider: string | null; modelName: string } {
+  const slashIndex = id.indexOf("/");
+  if (slashIndex === -1) {
+    return { provider: null, modelName: id };
+  }
+  return {
+    provider: id.substring(0, slashIndex),
+    modelName: id.substring(slashIndex + 1),
+  };
+}
+
+/**
+ * Compare two model id strings for equivalence, tolerating a provider-prefix
+ * mismatch in one direction. Treats `gpt-6.2-sol` and `openai/gpt-6.2-sol`
+ * as equivalent, but distinguishes `openai/gpt-4` from `anthropic/gpt-4`.
+ *
+ * Rule: the two ids are equivalent when
+ *   - their model-name portions (after the first "/") are identical, AND
+ *   - at least one of them has no provider prefix, OR both have the same
+ *     provider prefix.
+ *
+ * This keeps distinct providers from being conflated while allowing Canvas
+ * profiles (stored by the agent-server without a provider prefix) to match
+ * the running conversation's `llm_model` (reported with a provider prefix).
+ */
+function modelsEquivalent(a: string | null, b: string | null): boolean {
+  if (a === null || b === null) return a === b;
+  if (a === b) return true;
+  const pa = parseModelId(a);
+  const pb = parseModelId(b);
+  if (pa.modelName !== pb.modelName) return false;
+  // Same trailing model name — equivalent if at least one side lacks a
+  // provider prefix (profile side is unprefixed) or both prefixes match.
+  return (
+    pa.provider === null ||
+    pb.provider === null ||
+    pa.provider === pb.provider
+  );
+}
+
 // Tracks the `(backendId, orgId)` for which a home-page LLM profile pick is
 // pending before the first message. Read and cleared only by `HomeChatLauncher`
 // (so non-home `useCreateConversation` callers neither consume nor are affected
@@ -444,7 +490,8 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     routerActiveProfile ??
     conversationProfile ??
     (conversationModel
-      ? (profiles.find((p) => p.model === conversationModel)?.name ?? null)
+      ? (profiles.find((p) => modelsEquivalent(p.model, conversationModel))
+          ?.name ?? null)
       : (homePick ?? agentLlmProfile ?? data?.active_profile ?? null));
   const currentProfileModel =
     profiles.find((p) => p.name === currentProfileName)?.model ??
