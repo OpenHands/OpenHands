@@ -43,6 +43,7 @@ function LocalTelemetryConsentBanner({
   const shouldShow =
     isBackendConnected &&
     hasLoadedSettings &&
+    settings?.settings_unavailable !== true &&
     settings?.user_consents_to_analytics === null &&
     !hasSubmittedChoice;
 

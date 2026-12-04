@@ -60,6 +60,23 @@ describe("useSyncTelemetryConsent", () => {
     pendingConsentListener = null;
   });
 
+  it("does not sync a pending cloud consent against fallback defaults", () => {
+    // Arrange
+    state.pendingConsent = "granted";
+    useSettingsMock.mockReturnValue({
+      data: { user_consents_to_analytics: null, settings_unavailable: true },
+    });
+
+    // Act
+    renderHook(() => useSyncTelemetryConsent());
+
+    // Assert — defaults say nothing about the stored answer.
+    expect({
+      saved: saveSettingsMock.mock.calls.length,
+      applied: setTelemetryConsentMock.mock.calls.length,
+    }).toEqual({ saved: 0, applied: 0 });
+  });
+
   it("leaves browser consent pending when user_consents_to_analytics is null", () => {
     useSettingsMock.mockReturnValue({
       data: { user_consents_to_analytics: null },

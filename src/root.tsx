@@ -271,6 +271,7 @@ function LocalFirstRunOnboardingSequence({
 
   const needsTelemetryChoice =
     settings.isSuccess &&
+    settings.data?.settings_unavailable !== true &&
     settings.data?.user_consents_to_analytics === null &&
     !hasAnsweredTelemetry;
 
