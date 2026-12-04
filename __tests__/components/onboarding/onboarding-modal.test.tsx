@@ -17,7 +17,6 @@ import {
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
 import { OnboardingModal } from "#/components/features/onboarding/onboarding-modal";
 import { ONBOARDING_DEFAULT_LLM_MODEL } from "#/components/features/onboarding/steps/setup-llm-step";
-import { SIDEBAR_ONBOARDING_CHECKLIST_DISMISSED_STORAGE_KEY } from "#/components/features/sidebar/sidebar-onboarding-checklist.constants";
 import { NavigationProvider } from "#/context/navigation-context";
 import SettingsService from "#/api/settings-service/settings-service.api";
 import { SecretsService } from "#/api/secrets-service";
@@ -1355,25 +1354,28 @@ describe("OnboardingModal", () => {
       expect(modal.contains(checkbox)).toBe(false);
     });
 
-    it("persists dismissal when the skip checkbox is checked", async () => {
+    it("saves dismissal on the agent-server when the skip checkbox is checked", async () => {
+      // Arrange
+      const saveSettings = vi
+        .spyOn(SettingsService, "saveSettings")
+        .mockResolvedValue(true);
       const user = userEvent.setup();
       renderModal(vi.fn(), { initialStep: 3 });
-
-      await waitFor(() => {
-        expect(
-          screen.getByTestId("onboarding-skip-getting-started-checklist"),
-        ).toBeInTheDocument();
-      });
-
-      await user.click(
-        screen.getByTestId("onboarding-skip-getting-started-checklist"),
+      const checkbox = await screen.findByTestId(
+        "onboarding-skip-getting-started-checklist",
       );
 
-      expect(
-        window.localStorage.getItem(
-          SIDEBAR_ONBOARDING_CHECKLIST_DISMISSED_STORAGE_KEY,
-        ),
-      ).toBe("true");
+      // Act
+      await user.click(checkbox);
+
+      // Assert
+      await waitFor(() =>
+        expect(saveSettings).toHaveBeenCalledWith({
+          getting_started_checklist_dismissed: true,
+        }),
+      );
+      await waitFor(() => expect(checkbox).toBeChecked());
+      saveSettings.mockRestore();
     });
   });
 });

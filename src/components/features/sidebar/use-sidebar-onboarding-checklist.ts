@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useOnboardingCompletion } from "#/components/features/onboarding/use-onboarding-completion";
 import { useSuperAdminSetupGuide } from "#/components/features/setup-guide/use-super-admin-setup-guide";
 import { useNavigation } from "#/context/navigation-context";
@@ -22,13 +22,11 @@ import {
   readSidebarOnboardingChecklistCustomizeExplored,
   readSidebarOnboardingChecklistMinimized,
   readSidebarOnboardingChecklistSlackJoined,
-  subscribeSidebarOnboardingChecklistDismissed,
-  getSidebarOnboardingChecklistDismissedSnapshot,
   writeSidebarOnboardingChecklistCustomizeExplored,
-  writeSidebarOnboardingChecklistDismissed,
   writeSidebarOnboardingChecklistMinimized,
   writeSidebarOnboardingChecklistSlackJoined,
 } from "./sidebar-onboarding-checklist-storage";
+import { useSidebarOnboardingChecklistDismissed } from "./use-sidebar-onboarding-checklist-dismissed";
 
 export interface SidebarOnboardingChecklistItemState {
   id: SidebarOnboardingChecklistItemId;
@@ -43,11 +41,11 @@ export function useSidebarOnboardingChecklist() {
   const { isCompleted: onboardingCompleted } = useOnboardingCompletion();
   const setupGuide = useSuperAdminSetupGuide();
   const { currentPath } = useNavigation();
-  const isDismissed = useSyncExternalStore(
-    subscribeSidebarOnboardingChecklistDismissed,
-    getSidebarOnboardingChecklistDismissedSnapshot,
-    () => false,
-  );
+  const {
+    isDismissed,
+    isLoading: isDismissedLoading,
+    setDismissed,
+  } = useSidebarOnboardingChecklistDismissed();
   const [isMinimized, setIsMinimized] = useState(
     readSidebarOnboardingChecklistMinimized,
   );
@@ -141,13 +139,16 @@ export function useSidebarOnboardingChecklist() {
   const isVisible =
     !isLockedToCloud &&
     onboardingCompleted &&
+    // Stay hidden until the saved preference is known, so a hidden checklist
+    // never appears for a moment while settings load.
+    !isDismissedLoading &&
     !isDismissed &&
     !isAllComplete &&
     !setupGuide.isLoading &&
     !setupGuide.visible;
 
   const dismiss = () => {
-    writeSidebarOnboardingChecklistDismissed(true);
+    setDismissed(true);
   };
 
   const toggleMinimized = () => {

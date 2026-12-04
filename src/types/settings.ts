@@ -158,6 +158,11 @@ export type Settings = {
   enabled_skills?: string[];
   /** Global agent behavior has been copied into the `default` agent profile. */
   default_profile_migrated?: boolean;
+  /**
+   * The user hid the sidebar Getting Started checklist (local only).
+   * `undefined` means the agent-server has no value yet.
+   */
+  getting_started_checklist_dismissed?: boolean;
   max_budget_per_task: number | null;
   email?: string;
   email_verified?: boolean;

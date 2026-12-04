@@ -2,10 +2,7 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import { isNoBackend } from "#/api/backend-registry/active-store";
 import { getLockedCloudHost, isSameCloudHost } from "#/api/agent-server-config";
-import {
-  readSidebarOnboardingChecklistDismissed,
-  writeSidebarOnboardingChecklistDismissed,
-} from "#/components/features/sidebar/sidebar-onboarding-checklist-storage";
+import { useSidebarOnboardingChecklistDismissed } from "#/components/features/sidebar/use-sidebar-onboarding-checklist-dismissed";
 import { ModalBackdrop } from "#/components/shared/modals/modal-backdrop";
 import {
   MODAL_MAX_WIDTH_VIEWPORT,
@@ -182,8 +179,10 @@ export function OnboardingModal({
   );
   const [selectedAgentId, setSelectedAgentId] =
     React.useState<OnboardingAgentId>("openhands");
-  const [skipGettingStartedChecklist, setSkipGettingStartedChecklist] =
-    React.useState(() => readSidebarOnboardingChecklistDismissed());
+  const {
+    isDismissed: skipGettingStartedChecklist,
+    setDismissed: setSkipGettingStartedChecklist,
+  } = useSidebarOnboardingChecklistDismissed();
 
   // When the backend slide drops out of the flow (skipBackendStep flips
   // true), a user still parked on "backend" must be moved forward to the
@@ -201,9 +200,7 @@ export function OnboardingModal({
   const handleSkipGettingStartedChange = (
     event: React.ChangeEvent<HTMLInputElement>,
   ) => {
-    const skip = event.target.checked;
-    setSkipGettingStartedChecklist(skip);
-    writeSidebarOnboardingChecklistDismissed(skip);
+    setSkipGettingStartedChecklist(event.target.checked);
   };
 
   // Backend connectivity is "settled" once we know whether the active backend

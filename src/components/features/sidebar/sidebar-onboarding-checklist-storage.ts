@@ -6,20 +6,20 @@ import {
   SIDEBAR_ONBOARDING_CHECKLIST_SLACK_JOINED_STORAGE_KEY,
 } from "./sidebar-onboarding-checklist.constants";
 
-export function readSidebarOnboardingChecklistDismissed(): boolean {
+/**
+ * The value this browser stored, or `null` when it never stored one. Local
+ * backends keep the preference in server settings and read this only to copy
+ * an older browser value to the server.
+ */
+export function getStoredSidebarOnboardingChecklistDismissed(): boolean | null {
   if (typeof window === "undefined") {
-    return false;
+    return null;
   }
 
-  return (
-    window.localStorage.getItem(
-      SIDEBAR_ONBOARDING_CHECKLIST_DISMISSED_STORAGE_KEY,
-    ) === "true"
+  const stored = window.localStorage.getItem(
+    SIDEBAR_ONBOARDING_CHECKLIST_DISMISSED_STORAGE_KEY,
   );
-}
-
-export function getSidebarOnboardingChecklistDismissedSnapshot(): boolean {
-  return readSidebarOnboardingChecklistDismissed();
+  return stored === null ? null : stored === "true";
 }
 
 export function subscribeSidebarOnboardingChecklistDismissed(
