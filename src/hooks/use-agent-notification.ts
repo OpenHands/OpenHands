@@ -2,6 +2,9 @@ import { useEffect, useRef } from "react";
 import { AgentState } from "#/types/agent-state";
 import { useSettings } from "#/hooks/query/use-settings";
 import notificationSound from "#/assets/notification.mp3";
+import { I18nKey } from "#/i18n/declaration";
+import { useDesktopNotificationsStore } from "#/stores/desktop-notifications-store";
+import { useTranslation } from "react-i18next";
 
 const NOTIFICATION_STATES: AgentState[] = [
   AgentState.AWAITING_USER_INPUT,
@@ -30,6 +33,10 @@ export function useAgentNotification(curAgentState: AgentState) {
   }, []);
 
   const isSoundEnabled = settings?.enable_sound_notifications ?? false;
+  const isDesktopNotificationsEnabled = useDesktopNotificationsStore(
+    (state) => state.enabled,
+  );
+  const { t } = useTranslation();
 
   // Trigger notification only on actual state transitions into a
   // notification-worthy state — not when unrelated deps (e.g. settings) change.
@@ -45,5 +52,18 @@ export function useAgentNotification(curAgentState: AgentState) {
         // Ignore autoplay errors (browsers may block autoplay)
       });
     }
-  }, [curAgentState, isSoundEnabled]);
+
+    // Opt-in and additive: the sound above is unchanged. A notification is
+    // only raised while the tab is in the background, which is when the user
+    // would otherwise miss the handoff.
+    if (
+      isDesktopNotificationsEnabled &&
+      typeof window !== "undefined" &&
+      typeof Notification !== "undefined" &&
+      Notification.permission === "granted" &&
+      document.visibilityState === "hidden"
+    ) {
+      new Notification(t(I18nKey.AGENT_STATUS$WAITING_FOR_TASK));
+    }
+  }, [curAgentState, isSoundEnabled, isDesktopNotificationsEnabled, t]);
 }
