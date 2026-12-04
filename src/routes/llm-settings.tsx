@@ -29,6 +29,7 @@ import {
   LLM_AUTH_TYPE_SUBSCRIPTION,
   LLM_SUBSCRIPTION_VENDOR_KEY,
   OPENAI_SUBSCRIPTION_VENDOR,
+  normalizeOpenAISubscriptionModel,
   resolveLlmAuthType,
 } from "#/constants/llm-subscription";
 import { useOpenAISubscriptionModels } from "#/hooks/query/use-llm-subscription-models";
@@ -245,8 +246,10 @@ export function LlmSettingsScreen({
         isCloud && showOpenHandsApiKeyHelp && !isSubscriptionAuth;
       const shouldDisableSubscriptionControls =
         isDisabled || (isSubscriptionAuth && isWaitingForSubscriptionModels);
-      const subscriptionModelValue = subscriptionModels?.includes(modelValue)
-        ? modelValue
+      const subscriptionId = normalizeOpenAISubscriptionModel(modelValue);
+      const hasSubscriptionModel = subscriptionModels?.includes(subscriptionId);
+      const subscriptionModelValue = hasSubscriptionModel
+        ? subscriptionId
         : (subscriptionModels?.[0] ?? "");
 
       const apiKeyValue =
@@ -359,7 +362,7 @@ export function LlmSettingsScreen({
 
         if (nextAuthType === LLM_AUTH_TYPE_SUBSCRIPTION) {
           setEnableSubscriptionModels(true);
-          if (modelValue && !subscriptionModels?.includes(modelValue)) {
+          if (modelValue && !hasSubscriptionModel) {
             lastApiKeyModelRef.current = modelValue;
           }
           const restoredSubscriptionModel =
@@ -369,7 +372,7 @@ export function LlmSettingsScreen({
               : subscriptionModels?.[0];
           onChange(LLM_SUBSCRIPTION_VENDOR_KEY, OPENAI_SUBSCRIPTION_VENDOR);
           if (
-            !subscriptionModels?.includes(modelValue) &&
+            !hasSubscriptionModel &&
             restoredSubscriptionModel
           ) {
             onChange("llm.model", restoredSubscriptionModel);
@@ -377,8 +380,8 @@ export function LlmSettingsScreen({
           return;
         }
 
-        if (modelValue && subscriptionModels?.includes(modelValue)) {
-          lastSubscriptionModelRef.current = modelValue;
+        if (hasSubscriptionModel) {
+          lastSubscriptionModelRef.current = subscriptionId;
           onChange("llm.model", lastApiKeyModelRef.current ?? defaultModel);
         }
       };
@@ -577,10 +580,11 @@ export function LlmSettingsScreen({
       if (authType === LLM_AUTH_TYPE_SUBSCRIPTION) {
         llm.auth_type = LLM_AUTH_TYPE_SUBSCRIPTION;
         llm.subscription_vendor = OPENAI_SUBSCRIPTION_VENDOR;
-        const model =
+        const model = normalizeOpenAISubscriptionModel(
           typeof llm.model === "string"
             ? llm.model
-            : String(context.values["llm.model"] ?? "");
+            : String(context.values["llm.model"] ?? ""),
+        );
         const fallbackSubscriptionModel = subscriptionModels?.[0];
         if (
           !subscriptionModels?.includes(model) &&

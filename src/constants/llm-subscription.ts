@@ -72,3 +72,8 @@ export function isSubscriptionLlmConfig(
 ): boolean {
   return resolveLlmAuthType(llm?.auth_type) === LLM_AUTH_TYPE_SUBSCRIPTION;
 }
+
+// The SDK returns provider-prefixed profile IDs; the subscription catalogue uses bare IDs.
+export function normalizeOpenAISubscriptionModel(model: string): string {
+  return model.replace(/^openai\//, "");
+}
