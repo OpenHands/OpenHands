@@ -80,6 +80,7 @@ describe("Canvas arbitrary-value guard adoption", () => {
     "src/components/features/skills/build-skill-pills.tsx",
     "src/components/shared/buttons/circle-plus-check-toggle.tsx",
     "src/routes/device-verify.tsx",
+    "src/routes/project.tsx",
     "src/utils/modal-classes.ts",
   ])("rejects an arbitrary value in migrated owner %s", async (filePath) => {
     const source = filePath.endsWith(".ts")

@@ -813,6 +813,10 @@ describe("vite library build", () => {
       params: "(width>=40rem)",
     });
 
+    expect(declarations(recipe("text-on-accent"))).toMatchObject({
+      color: "var(--oh-accent-foreground)",
+    });
+
     const radiusContracts = {
       "rounded-pill": "100px",
       "rounded-composer": "15px",
