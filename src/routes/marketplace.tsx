@@ -4,9 +4,7 @@ import type { IntegrationCatalogEntry } from "@openhands/extensions/integrations
 import { AddMarketplaceModal } from "#/components/features/marketplaces/add-marketplace-modal";
 import { CatalogEntryCard } from "#/components/features/marketplaces/catalog-entry-card";
 import { CatalogErrors } from "#/components/features/marketplaces/catalog-errors";
-import { MarketplaceCatalogToolbar } from "#/components/features/marketplaces/marketplace-catalog-toolbar";
 import { MarketplaceEntryPanel } from "#/components/features/marketplaces/marketplace-entry-panel";
-import { MarketplaceFacetRail } from "#/components/features/marketplaces/marketplace-facet-rail";
 import {
   buildFacetGroups,
   countActiveFacets,
@@ -15,6 +13,7 @@ import {
   filterEntries,
   toggleFacet,
   type KindTab,
+  type MarketplaceFacetGroupId,
   type MarketplaceFilterState,
 } from "#/components/features/marketplaces/marketplace-filter";
 import { MarketplaceKindTabs } from "#/components/features/marketplaces/marketplace-kind-tabs";
@@ -24,7 +23,10 @@ import {
 } from "#/components/features/marketplaces/marketplace-picker-bar";
 import { InstallServerModal } from "#/components/features/mcp-page";
 import { BrandButton } from "#/components/features/settings/brand-button";
+import { SkillFacetRail } from "#/components/features/skills/skill-facet-rail";
 import { SKILL_FILTER_QUERY_PARAM } from "#/components/features/skills/skill-filter";
+import { SkillFiltersModal } from "#/components/features/skills/skill-filters-modal";
+import { SkillsToolbar } from "#/components/features/skills/skills-toolbar";
 import {
   ExtensionsCompactNavigation,
   ExtensionsNavigation,
@@ -146,6 +148,7 @@ export default function MarketplaceScreen() {
   const [showAddModal, setShowAddModal] = React.useState(false);
   const [confirmRemove, setConfirmRemove] = React.useState(false);
   const [confirmTrust, setConfirmTrust] = React.useState(false);
+  const [isFiltersModalOpen, setIsFiltersModalOpen] = React.useState(false);
 
   const selected = marketplaces.find((m) => m.name === selectedName) ?? null;
   const trusted = React.useMemo(
@@ -211,6 +214,13 @@ export default function MarketplaceScreen() {
     installEntry.variables?.marketplace === entry.marketplace &&
     installEntry.variables.name === entry.name &&
     installEntry.variables.kind === entry.kind;
+  const toggleFilter = (groupId: MarketplaceFacetGroupId, value: string) =>
+    setFilter((current) => toggleFacet(current, groupId, value));
+  const clearFacets = () =>
+    setFilter((current) => ({
+      ...EMPTY_MARKETPLACE_FILTER,
+      query: current.query,
+    }));
 
   // Installed, or managed outside this page: an organization's MCP servers
   // live in its settings, and only App managers install Apps on Cloud.
@@ -386,19 +396,20 @@ export default function MarketplaceScreen() {
                 onChange={setTab}
               />
 
-              <MarketplaceCatalogToolbar
+              <SkillsToolbar
                 search={filter.query}
                 onSearchChange={(query) =>
                   setFilter((current) => ({ ...current, query }))
                 }
+                activeFilterCount={activeFacets}
+                onOpenFilters={() => setIsFiltersModalOpen(true)}
+                placeholderKey={I18nKey.MARKETPLACES$SEARCH_PLACEHOLDER}
               />
 
               <div className="flex min-w-0 gap-6">
-                <MarketplaceFacetRail
+                <SkillFacetRail
                   groups={groups}
-                  onToggle={(groupId, value) =>
-                    setFilter((current) => toggleFacet(current, groupId, value))
-                  }
+                  onToggle={toggleFilter}
                   className="hidden w-60 shrink-0 self-start md:flex"
                 />
 
@@ -413,12 +424,7 @@ export default function MarketplaceScreen() {
                       <button
                         type="button"
                         data-testid="marketplace-clear-filters"
-                        onClick={() =>
-                          setFilter((current) => ({
-                            ...EMPTY_MARKETPLACE_FILTER,
-                            query: current.query,
-                          }))
-                        }
+                        onClick={clearFacets}
                         className="cursor-pointer underline hover:text-contrast"
                       >
                         {t(I18nKey.SETTINGS$SKILLS_CLEAR_FILTERS)}
@@ -496,6 +502,16 @@ export default function MarketplaceScreen() {
           isBusy={isInstalling(panelEntry)}
           onAction={() => runAction(panelEntry)}
           onClose={() => setPanelId(null)}
+        />
+      )}
+
+      {isFiltersModalOpen && (
+        <SkillFiltersModal
+          groups={groups}
+          activeCount={activeFacets}
+          onToggle={toggleFilter}
+          onClearAll={clearFacets}
+          onClose={() => setIsFiltersModalOpen(false)}
         />
       )}
 

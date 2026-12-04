@@ -499,7 +499,7 @@ describe("MarketplaceScreen: one card, one panel, one install", () => {
     renderScreen();
 
     await user.type(
-      await screen.findByTestId("marketplace-search-input"),
+      await screen.findByTestId("skills-search-input"),
       "no extension is called this",
     );
 
@@ -527,7 +527,7 @@ describe("MarketplaceScreen: loading", () => {
         await screen.findByTestId("marketplace-unavailable"),
       ).toHaveTextContent(message);
       expect(screen.queryByTestId("marketplace-add-button")).toBeNull();
-      expect(screen.queryByTestId("marketplace-search-input")).toBeNull();
+      expect(screen.queryByTestId("skills-search-input")).toBeNull();
       expect(catalog).not.toHaveBeenCalled();
     },
   );
