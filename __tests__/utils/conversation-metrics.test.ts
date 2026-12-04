@@ -113,6 +113,38 @@ describe("buildUsageBreakdown", () => {
     const result = buildUsageBreakdown({ agent: metrics("", 0.1) });
     expect(result[0].modelName).toBe("agent");
   });
+
+  it("preserves hasUnpricedUsage when priced and zero-cost usage ids share a model", () => {
+    const result = buildUsageBreakdown({
+      agent: metrics(
+        "shared-model",
+        0.02,
+        usage({ prompt_tokens: 100, completion_tokens: 10 }),
+      ),
+      condenser: metrics(
+        "shared-model",
+        0,
+        usage({ prompt_tokens: 100, completion_tokens: 10 }),
+      ),
+    });
+    expect(result).toHaveLength(1);
+    expect(result[0].accumulatedCost).toBeCloseTo(0.02);
+    expect(result[0].hasUnpricedUsage).toBe(true);
+
+    const allPriced = buildUsageBreakdown({
+      agent: metrics(
+        "shared-model",
+        0.02,
+        usage({ prompt_tokens: 100, completion_tokens: 10 }),
+      ),
+      condenser: metrics(
+        "shared-model",
+        0.01,
+        usage({ prompt_tokens: 100, completion_tokens: 10 }),
+      ),
+    });
+    expect(allPriced[0].hasUnpricedUsage).toBeUndefined();
+  });
 });
 
 describe("formatUsageCost", () => {
