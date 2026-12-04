@@ -134,6 +134,24 @@ describe("buildAutomationCommand", () => {
     }
   });
 
+  it("caps opentelemetry-api as a uvx option in every uvx source mode", () => {
+    // FastAPI 0.165.1 request telemetry fails on opentelemetry-api 1.46.0,
+    // so every automation request returned 500.
+    const variants = [
+      {},
+      { OH_AUTOMATION_VERSION: "1.0.0" },
+      { OH_AUTOMATION_GIT_REF: "main" },
+    ];
+    for (const env of variants) {
+      const { args } = buildAutomationCommand(env);
+      const executable = args.indexOf("uvicorn");
+      const constraint = args.indexOf("opentelemetry-api<1.45.3");
+      expect(args[constraint - 1]).toBe("--with");
+      expect(constraint).toBeGreaterThan(0);
+      expect(constraint).toBeLessThan(executable);
+    }
+  });
+
   it("leaves the interpreter choice to uv when UV_PYTHON is set", () => {
     const { args } = buildAutomationCommand({ UV_PYTHON: "3.13" });
     expect(args).not.toContain("--python");
