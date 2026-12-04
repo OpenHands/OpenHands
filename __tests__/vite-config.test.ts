@@ -660,9 +660,7 @@ describe("vite library build", () => {
     expect(declarations(recipe("conversation-preview-width"))).toMatchObject({
       "max-width": "min(280px,90vw)",
     });
-    expect(
-      declarations(recipe("conversation-overview-value-width")),
-    ).toMatchObject({
+    expect(declarations(recipe("conversation-overview-value-width"))).toMatchObject({
       "max-width": "45%",
     });
 
@@ -737,9 +735,7 @@ describe("vite library build", () => {
     expect(declarations(recipe("sidebar-section-bleed-width"))).toMatchObject({
       width: "calc(100% + .625rem)",
     });
-    expect(
-      declarations(recipe("sidebar-backend-popover-offset")),
-    ).toMatchObject({
+    expect(declarations(recipe("sidebar-backend-popover-offset"))).toMatchObject({
       bottom: "-4px",
     });
     expect(declarations(recipe("mcp-logo-image-inset"))).toEqual({
