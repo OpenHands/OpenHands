@@ -1,5 +1,5 @@
 import { useConversationLaunchStore } from "#/stores/conversation-launch-store";
-import { screen, within, waitFor } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   afterAll,
@@ -289,6 +289,25 @@ describe("ConversationName", () => {
       },
       expect.any(Object),
     );
+  });
+
+  it("keeps the old title when a whitespace-only title is blurred", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    renderConversationNameWithRouter();
+    const titleElement = screen.getByTestId("conversation-name-title");
+    await user.dblClick(titleElement);
+    const inputElement = screen.getByTestId("conversation-name-input");
+
+    // Act — a whitespace-only value is truthy, so this used to take the save
+    // branch and send an empty title to the update mutation.
+    await user.clear(inputElement);
+    await user.type(inputElement, "   ");
+    await user.tab();
+
+    // Assert
+    expect(mockMutate).not.toHaveBeenCalled();
+    expect(inputElement).toHaveValue("Test Conversation");
   });
 
   it("should handle Enter key to save changes", async () => {
