@@ -25,36 +25,6 @@ import type {
 } from "#/types/marketplaces";
 
 const navigateMock = vi.fn();
-const managed = {
-  canManageApps: true,
-  orgMcpSettingsUrl: null as string | null,
-  selfHosted: false,
-};
-
-vi.mock("#/hooks/use-can-manage-canvas-apps", () => ({
-  useCanManageCanvasApps: () => managed.canManageApps,
-}));
-vi.mock("#/hooks/query/use-native-git-integrations", async (importOriginal) => {
-  const actual =
-    await importOriginal<
-      typeof import("#/hooks/query/use-native-git-integrations")
-    >();
-  return {
-    ...actual,
-    useNativeGitIntegrations: () => {
-      const real = actual.useNativeGitIntegrations();
-      return managed.selfHosted
-        ? { ...real, deploymentMode: "self_hosted" as const }
-        : real;
-    },
-  };
-});
-vi.mock("#/hooks/use-cloud-mcp-settings-url", () => ({
-  useCloudMcpSettingsUrl: () => ({
-    url: managed.orgMcpSettingsUrl,
-    isLoading: false,
-  }),
-}));
 vi.mock("#/context/navigation-context", () => ({
   useNavigation: () => ({
     navigate: navigateMock,
@@ -237,9 +207,6 @@ function withEntries(...entries: CatalogEntry[]) {
 beforeEach(() => {
   vi.restoreAllMocks();
   navigateMock.mockReset();
-  managed.canManageApps = true;
-  managed.orgMcpSettingsUrl = null;
-  managed.selfHosted = false;
   __resetActiveStoreForTests();
   setRegisteredBackends([localBackend]);
   setActiveSelection({ backendId: localBackend.id });
@@ -403,28 +370,29 @@ describe("MarketplaceScreen: one card, one panel, one install", () => {
   });
 
   it.each([
-    ["skill-github", false, true, "/skills?q=github"],
-    ["mcp-linear", true, true, "/mcp"],
-    ["app-whiteboard", false, false, "/apps"],
-  ])(
-    "manages %s on its own page when it is installed or managed elsewhere",
-    async (testId, orgManagesMcp, canManageApps, page) => {
-      managed.orgMcpSettingsUrl = orgManagesMcp
-        ? "https://ohe.example/settings/mcp"
-        : null;
-      managed.canManageApps = canManageApps;
-      const install = vi.spyOn(MarketplacesService, "installEntry");
-      renderScreen();
-      const { user, panel } = await openPanel(testId);
+    ["skill", "github", "/skills?q=github"],
+    ["mcp", "linear", "/mcp"],
+    ["app", "whiteboard", "/apps"],
+  ])("manages an installed %s %s on its own page", async (kind, name, page) => {
+    vi.spyOn(MarketplacesService, "getCatalog").mockResolvedValue({
+      ...CATALOG,
+      entries: CATALOG.entries.map((entry) =>
+        entry.kind === kind && entry.name === name
+          ? { ...entry, install_state: "installed" }
+          : entry,
+      ),
+    });
+    const install = vi.spyOn(MarketplacesService, "installEntry");
+    renderScreen();
+    const { user, panel } = await openPanel(`${kind}-${name}`);
 
-      await user.click(
-        within(panel).getByTestId("marketplace-entry-panel-action"),
-      );
+    await user.click(
+      within(panel).getByTestId("marketplace-entry-panel-action"),
+    );
 
-      expect(navigateMock).toHaveBeenCalledWith(page);
-      expect(install).not.toHaveBeenCalled();
-    },
-  );
+    expect(navigateMock).toHaveBeenCalledWith(page);
+    expect(install).not.toHaveBeenCalled();
+  });
 
   it.each([
     [withSetup.id, automationSetupPath(withSetup.id)],
@@ -438,23 +406,6 @@ describe("MarketplaceScreen: one card, one panel, one install", () => {
     );
 
     expect(navigateMock.mock.calls[0][0]).toContain(page);
-  });
-
-  it("hides the templates a self-hosted instance does not offer", async () => {
-    managed.selfHosted = true;
-    withEntries(
-      catalogEntry({
-        kind: "automation",
-        name: "custom-automation",
-        marketplace: DEFAULT,
-      }),
-    );
-    renderScreen();
-
-    expect(await screen.findByTestId("catalog-entry-skill-lint")).toBeVisible();
-    expect(
-      screen.queryByTestId("catalog-entry-automation-custom-automation"),
-    ).not.toBeInTheDocument();
   });
 
   const mcpOption = {

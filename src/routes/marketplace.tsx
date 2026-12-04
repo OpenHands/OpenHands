@@ -34,15 +34,11 @@ import {
 import { ConfirmationModal } from "#/components/shared/modals/confirmation-modal";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useNavigation } from "#/context/navigation-context";
-import { useCanvasExtensionsSupported } from "#/hooks/query/use-canvas-extensions";
 import {
   useMarketplaceCatalog,
   useMarketplaces,
 } from "#/hooks/query/use-marketplaces";
-import { useNativeGitIntegrations } from "#/hooks/query/use-native-git-integrations";
 import { useSettings } from "#/hooks/query/use-settings";
-import { useCanManageCanvasApps } from "#/hooks/use-can-manage-canvas-apps";
-import { useCloudMcpSettingsUrl } from "#/hooks/use-cloud-mcp-settings-url";
 import {
   useInstallMarketplaceEntry,
   useRefreshMarketplace,
@@ -52,7 +48,6 @@ import {
 import { I18nKey } from "#/i18n/declaration";
 import { automationSetupPath } from "#/manifests/automation-interface";
 import { SETUP_REGISTRY } from "#/manifests/manifest-sources";
-import { getAutomationAvailability } from "#/utils/automation-catalog";
 import { parseMcpConfig } from "#/utils/mcp-config";
 import { flattenMcpConfig } from "#/utils/mcp-installed-servers";
 import {
@@ -120,10 +115,6 @@ export default function MarketplaceScreen() {
   const { t } = useTranslation("openhands");
   const { navigate } = useNavigation();
   const { backend } = useActiveBackend();
-  const { isSupported: appsSupported } = useCanvasExtensionsSupported();
-  const canManageApps = useCanManageCanvasApps();
-  const { url: orgMcpSettingsUrl } = useCloudMcpSettingsUrl();
-  const { deploymentMode, builtInIntegrations } = useNativeGitIntegrations();
   const { data: settings } = useSettings();
   const installEntry = useInstallMarketplaceEntry();
   const updateMarketplace = useUpdateMarketplace();
@@ -165,35 +156,14 @@ export default function MarketplaceScreen() {
     [marketplaces],
   );
 
-  // Plugins and Apps are installed on the agent-server, which a Cloud backend
-  // offers for Apps only when its instance serves them.
-  const hiddenKinds = React.useMemo(() => {
-    const hidden = new Set<CatalogKind>();
-    if (backend.kind === "cloud") {
-      hidden.add("plugin");
-      if (!appsSupported) hidden.add("app");
-    }
-    return hidden;
-  }, [backend.kind, appsSupported]);
-
-  // Templates the Templates page never offers on this backend.
-  const hiddenTemplates = React.useMemo(
-    () =>
-      getAutomationAvailability({ deploymentMode, builtInIntegrations }).hidden,
-    [deploymentMode, builtInIntegrations],
-  );
-
   const entries = React.useMemo<MarketplaceCardEntry[]>(
     () =>
       installableEntries(catalogQuery.data?.entries ?? [])
         .filter(
-          (entry) =>
-            !hiddenKinds.has(entry.kind) &&
-            !(entry.kind === "automation" && hiddenTemplates.has(entry.name)) &&
-            (selected === null || entry.marketplace === selected.name),
+          (entry) => selected === null || entry.marketplace === selected.name,
         )
         .map(toCardEntry),
-    [catalogQuery.data, hiddenKinds, hiddenTemplates, selected],
+    [catalogQuery.data, selected],
   );
   const errors = (catalogQuery.data?.errors ?? []).filter(
     (error) => selected === null || error.marketplace === selected.name,
@@ -222,15 +192,8 @@ export default function MarketplaceScreen() {
       query: current.query,
     }));
 
-  // Installed, or managed outside this page: an organization's MCP servers
-  // live in its settings, and only App managers install Apps on Cloud.
-  const managedElsewhere = (entry: MarketplaceCardEntry) =>
-    entry.installed === true ||
-    (entry.kind === "mcp" && !!orgMcpSettingsUrl) ||
-    (entry.kind === "app" && !canManageApps);
-
   const blockedReason = (entry: MarketplaceCardEntry): string | undefined => {
-    if (managedElsewhere(entry)) return undefined;
+    if (entry.installed === true) return undefined;
     if (entry.kind === "automation") {
       return defaults.has(entry.marketplace)
         ? undefined
@@ -250,7 +213,7 @@ export default function MarketplaceScreen() {
     if (entry.kind === "automation") {
       return t(I18nKey.MARKETPLACES$ACTION_SET_UP);
     }
-    if (managedElsewhere(entry)) return t(I18nKey.MARKETPLACES$ACTION_MANAGE);
+    if (entry.installed === true) return t(I18nKey.MARKETPLACES$ACTION_MANAGE);
     if (entry.install_state === "other_source") {
       return t(I18nKey.MARKETPLACES$ACTION_REPLACE);
     }
@@ -268,7 +231,7 @@ export default function MarketplaceScreen() {
       );
       return;
     }
-    if (managedElsewhere(entry)) {
+    if (entry.installed === true) {
       navigate(
         entry.kind === "skill"
           ? `${KIND_PAGES.skill}?${new URLSearchParams({ [SKILL_FILTER_QUERY_PARAM]: entry.name })}`

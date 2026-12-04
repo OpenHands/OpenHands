@@ -13,7 +13,7 @@ import type { MarketplaceSource } from "#/types/marketplaces";
 
 interface AddMarketplaceModalProps {
   onClose: () => void;
-  onAdded?: (marketplace: MarketplaceSource) => void;
+  onAdded: (marketplace: MarketplaceSource) => void;
 }
 
 export function AddMarketplaceModal({
@@ -45,7 +45,7 @@ export function AddMarketplaceModal({
       },
       {
         onSuccess: (marketplace) => {
-          onAdded?.(marketplace);
+          onAdded(marketplace);
           onClose();
         },
       },

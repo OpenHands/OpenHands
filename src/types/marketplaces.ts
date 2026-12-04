@@ -24,7 +24,7 @@ export function isCatalogKind(kind: string): kind is CatalogKind {
   return (CATALOG_KINDS as readonly string[]).includes(kind);
 }
 
-export interface CatalogInstallSource {
+interface CatalogInstallSource {
   source: string;
   ref: string | null;
   repo_path: string | null;
@@ -63,8 +63,7 @@ export interface CatalogEntry {
   installed_from: string | null;
 }
 
-export type MarketplaceInstallState =
-  "installed" | "other_source" | "not_installed";
+type MarketplaceInstallState = "installed" | "other_source" | "not_installed";
 
 /** An entry as the page shows it: `installed` is null for kinds with no install. */
 export interface MarketplaceCardEntry extends CatalogEntry {

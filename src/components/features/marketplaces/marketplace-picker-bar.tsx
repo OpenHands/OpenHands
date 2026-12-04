@@ -16,7 +16,7 @@ interface MarketplacePickerBarProps {
   marketplaces: MarketplaceSource[];
   /** null shows every marketplace together. */
   selected: MarketplaceSource | null;
-  isBusy?: boolean;
+  isBusy: boolean;
   onSelect: (name: string) => void;
   onToggleTrusted: () => void;
   onRefresh: () => void;
@@ -31,7 +31,7 @@ interface MarketplacePickerBarProps {
 export function MarketplacePickerBar({
   marketplaces,
   selected,
-  isBusy = false,
+  isBusy,
   onSelect,
   onToggleTrusted,
   onRefresh,
