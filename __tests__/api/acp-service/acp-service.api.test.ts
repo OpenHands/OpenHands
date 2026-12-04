@@ -198,4 +198,42 @@ describe("AcpService.discoverModels", () => {
       },
     });
   });
+
+  it("includes acp_command and acp_args when provided for a custom ACP server", async () => {
+    discoverModels.mockResolvedValue({ current_model_id: "my-model" });
+
+    await AcpService.discoverModels("custom", ["MY_KEY"], {
+      command: ["my-acp", "--stdio"],
+      args: ["--verbose"],
+    });
+
+    expect(discoverModels).toHaveBeenCalledWith({
+      agent_settings: {
+        agent_kind: "acp",
+        acp_server: "custom",
+        acp_command: ["my-acp", "--stdio"],
+        acp_args: ["--verbose"],
+      },
+      secrets: {
+        MY_KEY: expect.objectContaining({
+          kind: "LookupSecret",
+          url: "/api/settings/secrets/MY_KEY",
+        }),
+      },
+    });
+  });
+
+  it("omits empty command and args arrays from the discovery payload", async () => {
+    discoverModels.mockResolvedValue({ current_model_id: "default" });
+
+    await AcpService.discoverModels("claude-code", [], {
+      command: [],
+      args: [],
+    });
+
+    expect(discoverModels).toHaveBeenCalledWith({
+      agent_settings: { agent_kind: "acp", acp_server: "claude-code" },
+      secrets: undefined,
+    });
+  });
 });

@@ -5,7 +5,6 @@ import {
   ACP_PROVIDERS,
   getAcpProvidersForBackend,
   getAcpProviderSecrets,
-  SURFACED_ACP_PROVIDERS,
   resolveEffectiveAcpModel,
 } from "./acp-providers";
 
@@ -69,43 +68,24 @@ describe("resolveEffectiveAcpModel", () => {
   });
 });
 
-describe("surfaced ACP providers", () => {
-  // Everything the pinned client registry publishes that Canvas does not
-  // offer. Derived, so a harness added upstream is covered here without an
-  // edit — the point of declaring what we surface rather than what we hide.
-  const unsurfaced = Object.keys(CLIENT_ACP_PROVIDERS).filter(
-    (key) => !SURFACED_ACP_PROVIDERS.includes(key),
-  );
-
-  it("surfaces Claude Code, Codex, Gemini CLI, Pi and OpenCode", () => {
-    expect([...SURFACED_ACP_PROVIDERS]).toEqual([
-      "claude-code",
-      "codex",
-      "gemini-cli",
-      "pi",
-      "opencode",
-    ]);
+describe("ACP provider registry", () => {
+  it("surfaces every provider from the pinned client registry on local backends", () => {
+    const localKeys = getAcpProvidersForBackend("local").map(({ key }) => key);
+    expect([...localKeys].sort()).toEqual(
+      Object.keys(CLIENT_ACP_PROVIDERS).sort(),
+    );
   });
 
-  it("offers Pi and OpenCode on local backends only", () => {
-    const keys = (kind: "local" | "cloud") =>
-      getAcpProvidersForBackend(kind).map(({ key }) => key);
-
-    expect(keys("local")).toEqual([...SURFACED_ACP_PROVIDERS]);
-    expect(keys("cloud")).toEqual(["claude-code", "codex", "gemini-cli"]);
+  it("offers only cloud-supported harnesses on cloud backends", () => {
+    const cloudKeys = getAcpProvidersForBackend("cloud").map(({ key }) => key);
+    expect(cloudKeys).toEqual(["claude-code", "codex", "gemini-cli"]);
   });
 
-  it("surfaces nothing the pinned client registry has dropped", () => {
-    // A rename or removal upstream must break loudly rather than leave a tile
-    // whose command and models resolve to nothing. An addition stays a no-op.
-    expect(
-      SURFACED_ACP_PROVIDERS.filter((key) => !(key in CLIENT_ACP_PROVIDERS)),
-    ).toEqual([]);
-  });
-
-  it("offers no credential fields for a harness it does not surface", () => {
-    unsurfaced.forEach((key) => {
-      expect(getAcpProviderSecrets(key)).toEqual([]);
-    });
+  it("exposes registry credentials for newly added SDK providers like antigravity", () => {
+    expect(getAcpProviderSecrets("antigravity")).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: "GEMINI_API_KEY", secret: true }),
+      ]),
+    );
   });
 });
