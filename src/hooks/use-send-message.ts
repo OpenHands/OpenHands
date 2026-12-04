@@ -33,14 +33,22 @@ export function useSendMessage() {
           };
         };
 
-        if (action === "message" && args?.content) {
-          // Build agent-server message content array
-          const content: Array<MessageContent> = [
-            {
-              type: "text",
-              text: args.content,
-            },
-          ];
+        // An image or file with no caption is a valid message: the composer
+        // enables Send for attachments alone, so `content` is "" here.
+        const hasAttachments =
+          (args?.image_urls?.length ?? 0) > 0 ||
+          (args?.file_urls?.length ?? 0) > 0;
+        if (action === "message" && args && (args.content || hasAttachments)) {
+          // Build agent-server message content array; an attachment-only
+          // message carries no empty text block.
+          const content: Array<MessageContent> = args.content
+            ? [
+                {
+                  type: "text",
+                  text: args.content,
+                },
+              ]
+            : [];
 
           // Add images if present - using SDK's ImageContent format
           if (args.image_urls && args.image_urls.length > 0) {

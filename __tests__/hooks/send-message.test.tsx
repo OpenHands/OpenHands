@@ -189,4 +189,24 @@ describe("sending chat messages", () => {
       }),
     ).rejects.toBe(deliveryError);
   });
+  it("sends an image-only message without a text block", async () => {
+    // Arrange — the composer allows an attachment with an empty caption, so
+    // `content` is an empty string here.
+    const imageUrls = ["data:image/png;base64,only-image"];
+    const sendMessage = vi.fn().mockResolvedValue({ queued: false });
+    const { result } = renderSendMessageHook({ sendMessage });
+
+    // Act
+    const outcome = await result.current.send({
+      action: "message",
+      args: { content: "", image_urls: imageUrls },
+    });
+
+    // Assert — the image reaches the server instead of the send being skipped.
+    expect(outcome).toEqual({ queued: false });
+    expect(sendMessage).toHaveBeenCalledWith({
+      role: "user",
+      content: [{ type: "image", image_urls: imageUrls }],
+    });
+  });
 });
