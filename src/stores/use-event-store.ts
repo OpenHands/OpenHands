@@ -8,6 +8,11 @@ import {
   type StreamingSlotMeta,
   type UIEvent,
 } from "#/utils/handle-event-for-ui";
+import {
+  isActionEvent,
+  isObservationEvent,
+  isUserRejectObservation,
+} from "#/types/agent-server/type-guards";
 import type {
   DeltaFrame,
   ItemStartedFrame,
@@ -148,6 +153,42 @@ const appendEvent = (state: EventState, event: OHEvent): EventState => {
   };
 };
 
+/**
+ * Pages are projected in arrival order, so a page boundary can land an
+ * observation before the action it answers; `handleEventForUI` then cannot
+ * replace anything and the later action appends a second card. Once an older
+ * page merges, re-apply the replacement rule over the projected list so each
+ * observation sits where its action was. The list is already in display order,
+ * so this only settles which row survives, not where it goes.
+ */
+const replayActionReplacements = (uiEvents: OHEvent[]): OHEvent[] => {
+  const byId = new Map<string | number, OHEvent>();
+  for (const event of uiEvents) {
+    const id = getEventId(event);
+    if (id !== undefined) byId.set(id, event);
+  }
+
+  const answeredActionIds = new Set<string | number>();
+  for (const event of uiEvents) {
+    if (!isObservationEvent(event) && !isUserRejectObservation(event)) continue;
+    const action = byId.get(event.action_id);
+    if (!action || !isActionEvent(action)) continue;
+    const kind = action.action.kind;
+    if (kind === "ThinkAction" || kind === "FinishAction") continue;
+    answeredActionIds.add(event.action_id);
+  }
+
+  if (answeredActionIds.size === 0) return uiEvents;
+  return uiEvents.filter((event) => {
+    const id = getEventId(event);
+    return !(
+      id !== undefined &&
+      isActionEvent(event) &&
+      answeredActionIds.has(id)
+    );
+  });
+};
+
 const sortEventState = (
   state: EventState,
   compare = compareEventsByTimestamp,
@@ -234,10 +275,13 @@ export const useEventStore = create<EventState>()((set) => ({
             (incomingOrder.get(a) ?? incomingOrder.size) -
               (incomingOrder.get(b) ?? incomingOrder.size)
         : compareEventsByTimestamp;
-      return sortEventState(
+      const next = sortEventState(
         { ...state, events, eventIds, uiEvents, historyPagination },
         compare,
       );
+      return history?.prepend
+        ? { ...next, uiEvents: replayActionReplacements(next.uiEvents) }
+        : next;
     }),
   clearEvents: () =>
     set(() => ({
