@@ -89,7 +89,7 @@ function AutomationSetupDockedComposer({
 function getDesktopTabPanelClass(isRightPanelShown: boolean) {
   return isRightPanelShown
     ? "translate-x-0 opacity-100"
-    : "w-0 translate-x-full opacity-0";
+    : "w-0 translate-x-full opacity-0 pointer-events-none";
 }
 
 export function ConversationMain({ children }: { children?: ReactNode } = {}) {
@@ -303,16 +303,7 @@ export function ConversationMain({ children }: { children?: ReactNode } = {}) {
 
       <div
         ref={containerRef}
-        className={cn(
-          "flex flex-1 overflow-hidden",
-          isMobile ? "flex-col" : "transition-all duration-300 ease-in-out",
-        )}
-        // transition toggled at runtime based on drag state
-        style={
-          !isMobile
-            ? { transitionProperty: isDragging ? "none" : "all" }
-            : undefined
-        }
+        className={cn("flex flex-1 overflow-hidden", isMobile && "flex-col")}
       >
         {/* Chat Panel - always mounted, styled differently for mobile/desktop.
             Owns its own header (name + status) and gets bottom padding so the
@@ -429,8 +420,9 @@ export function ConversationMain({ children }: { children?: ReactNode } = {}) {
         {!isMobile && (
           <div
             data-testid="conversation-right-panel"
+            inert={!isRightPanelShown}
             className={cn(
-              "transition-all duration-300 ease-in-out overflow-hidden",
+              "transition-panel-drawer duration-300 ease-in-out overflow-hidden contain-layout contain-paint",
               getDesktopTabPanelClass(isRightPanelShown),
             )}
             style={{
@@ -439,7 +431,10 @@ export function ConversationMain({ children }: { children?: ReactNode } = {}) {
                   ? "100%"
                   : `${rightWidth}%`
                 : "0%",
-              transitionProperty: isDragging ? "opacity, transform" : "all",
+              transitionProperty:
+                isDragging || isSecondaryDrawerOpen
+                  ? "opacity, transform"
+                  : "width, opacity, transform",
             }}
           >
             <div className="flex h-full w-full flex-col">
