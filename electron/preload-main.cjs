@@ -90,3 +90,18 @@ contextBridge.exposeInMainWorld("marsBridge", {
   /** Reads a session's current connection status without changing it. */
   getTunnel: (sessionId) => ipcRenderer.invoke("mars:getTunnel", sessionId),
 });
+
+// Groundbox sandboxes (scripts/groundbox-bridge.mjs): the main process holds
+// the Groundbox key; the page only gets back an agent-server URL and session
+// key to register as a backend. Channel names mirror GROUNDBOX_IPC there.
+contextBridge.exposeInMainWorld("groundboxBridge", {
+  /** { signedIn, isPersistent } */
+  getAuthState: () => ipcRenderer.invoke("groundbox:getAuthState"),
+  /** Opens the system browser; resolves once the key is saved. */
+  signIn: (options) => ipcRenderer.invoke("groundbox:signIn", options),
+  signOut: () => ipcRenderer.invoke("groundbox:signOut"),
+  /** Resolves to { sandboxId, host, sessionApiKey }. */
+  launchSandbox: () => ipcRenderer.invoke("groundbox:launchSandbox"),
+  deleteSandbox: (sandboxId) =>
+    ipcRenderer.invoke("groundbox:deleteSandbox", sandboxId),
+});
