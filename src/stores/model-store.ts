@@ -9,6 +9,17 @@ export interface ModelSwitchDetails {
   reason?: string | null;
 }
 
+/**
+ * A model picked on Home before the first message: one launch from that
+ * backend/org runs the active Agent Profile with this LLM profile. Nothing is
+ * saved, so the launch after it uses the profile's own LLM again.
+ */
+export interface HomeModelPick {
+  backendId: string;
+  orgId: string | null;
+  profileName: string;
+}
+
 export interface ModelListEntry extends ModelSwitchDetails {
   id: string;
   /**
@@ -42,10 +53,18 @@ interface ModelState {
    */
   activeProfileByConversation: Record<string, string>;
   /**
-   * A cloud member's home-page pick, sent with the next home launch instead of
-   * activating the profile org-wide (which needs org-admin permission).
+   * The Home model pick for the next Home launch. Written only by the Home
+   * launcher's picker and `/model NAME`; read and consumed only by
+   * `HomeChatLauncher`, which moves it to `homeModelPickByTask` for a Cloud
+   * start task. See `#/stores/home-model-pick`.
    */
-  homeLlmProfile: string | null;
+  homeModelPick: HomeModelPick | null;
+  /**
+   * Home picks reserved by accepted Cloud start tasks, keyed `task-{id}`.
+   * Released when the task is READY; a failed task's Edit restores it as the
+   * Home pick so the retry runs on the same model.
+   */
+  homeModelPickByTask: Record<string, HomeModelPick>;
 }
 
 interface ModelActions {
@@ -75,7 +94,11 @@ interface ModelActions {
   setActiveProfile: (conversationId: string, profileName: string) => void;
   /** Drops only the optimistic active-profile entry for a conversation. */
   clearActiveProfile: (conversationId: string) => void;
-  setHomeLlmProfile: (profileName: string | null) => void;
+  setHomeModelPick: (pick: HomeModelPick | null) => void;
+  setHomeModelPickForTask: (
+    taskConversationId: string,
+    pick: HomeModelPick | null,
+  ) => void;
   clear: (conversationId: string) => void;
   clearAll: () => void;
 }
@@ -101,7 +124,8 @@ export const useModelStore = create<ModelStore>()(
     (set) => ({
       entriesByConversation: {},
       activeProfileByConversation: {},
-      homeLlmProfile: null,
+      homeModelPick: null,
+      homeModelPickByTask: {},
       show: (conversationId, anchorEventId, profiles) =>
         set((s) =>
           appendEntry(s, conversationId, {
@@ -173,7 +197,14 @@ export const useModelStore = create<ModelStore>()(
           delete activeProfileByConversation[conversationId];
           return { activeProfileByConversation };
         }),
-      setHomeLlmProfile: (profileName) => set({ homeLlmProfile: profileName }),
+      setHomeModelPick: (pick) => set({ homeModelPick: pick }),
+      setHomeModelPickForTask: (taskConversationId, pick) =>
+        set((s) => {
+          const homeModelPickByTask = { ...s.homeModelPickByTask };
+          if (pick) homeModelPickByTask[taskConversationId] = pick;
+          else delete homeModelPickByTask[taskConversationId];
+          return { homeModelPickByTask };
+        }),
       clear: (conversationId) =>
         set((s) => {
           const entriesByConversation = { ...s.entriesByConversation };
@@ -188,7 +219,8 @@ export const useModelStore = create<ModelStore>()(
         set({
           entriesByConversation: {},
           activeProfileByConversation: {},
-          homeLlmProfile: null,
+          homeModelPick: null,
+          homeModelPickByTask: {},
         }),
     }),
     { name: "ModelStore" },

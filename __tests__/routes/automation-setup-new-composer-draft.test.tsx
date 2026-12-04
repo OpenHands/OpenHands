@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import {
   afterAll,
@@ -16,6 +16,13 @@ import {
   clearAutomationFormSession,
 } from "#/api/automation-form-session";
 import { HOME_PROMPT_DRAFT_KEY } from "#/hooks/chat/use-draft-persistence";
+import { useModelStore } from "#/stores/model-store";
+import { displayErrorToast } from "#/utils/custom-toast-handlers";
+
+vi.mock("#/utils/custom-toast-handlers", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("#/utils/custom-toast-handlers")>()),
+  displayErrorToast: vi.fn(),
+}));
 
 // The setup form itself is not under test; the docked composer is.
 vi.mock(
@@ -62,6 +69,21 @@ describe("AutomationSetupNew docked composer draft", () => {
     clearAutomationFormSession(PENDING_AUTOMATION_SETUP_ID);
     sessionStorage.clear();
     localStorage.clear();
+    useModelStore.getState().clearAll();
+    vi.mocked(displayErrorToast).mockClear();
+  });
+
+  it("rejects /model before launch instead of queueing it for the next Home launch", async () => {
+    renderSetupRoute();
+    await screen.findByTestId("chat-input");
+
+    typeIntoComposer("/model haiku");
+    fireEvent.click(screen.getByTestId("submit-button"));
+
+    await waitFor(() => expect(displayErrorToast).toHaveBeenCalledTimes(1));
+    // The Home launcher launches with this pick; an automation's model choice
+    // must not become it.
+    expect(useModelStore.getState().homeModelPick).toBeNull();
   });
 
   it("opens with an empty composer even when a Home draft exists", async () => {

@@ -24,6 +24,7 @@ import {
 } from "#/hooks/query/query-keys";
 import type { DeploymentCapabilities } from "#/manifests/types";
 import { ensureDefaultAgentProfileMigrated } from "#/hooks/use-migrate-default-agent-profile";
+import { useModelStore } from "#/stores/model-store";
 import i18n from "#/i18n";
 import { I18nKey } from "#/i18n/declaration";
 
@@ -31,7 +32,11 @@ export interface ConversationLaunch {
   /** Unset only on cloud, which launches its own default without one. */
   agentProfileId?: string;
   agentProfileKind?: AgentKind;
-  /** Runs the agent profile with this LLM profile instead of its own. */
+  /**
+   * Runs the agent profile with this LLM profile instead of its own: on
+   * local as `agentLlmProfileOverride`, on Cloud as `llm_profile`, which the
+   * app-server applies to the resolved agent profile's LLM only.
+   */
   llmProfileOverride?: string;
   /** The LLM profile the launch runs, when Canvas can tell. */
   llmProfile?: string;
@@ -48,7 +53,11 @@ export interface ResolveConversationLaunchOptions {
   isCloud: boolean;
   /** An explicit profile pick; omitted launches the active profile. */
   agentProfileId?: string;
-  /** The LLM profile to run, such as a parent conversation's current model. */
+  /**
+   * The LLM profile to run, such as a parent conversation's current model or
+   * a Home model pick, for this launch only. Ignored for an ACP profile,
+   * which runs its own model.
+   */
   llmProfile?: string | null;
 }
 
@@ -76,27 +85,38 @@ export async function resolveConversationLaunch(
 
   const requestedAgentProfileId =
     agentProfileId ?? agentProfiles.active_agent_profile_id ?? undefined;
+  // Cloud has no per-profile override list to consult: the app-server swaps
+  // just the LLM of the agent profile it resolves (an ACP profile rejects it).
+  const cloudOverride = llmProfile ? { llmProfileOverride: llmProfile } : {};
   if (!requestedAgentProfileId) {
-    if (isCloud) return {};
+    if (isCloud) return cloudOverride;
     throw new Error(i18n.t(I18nKey.CONVERSATION$NO_ACTIVE_AGENT_PROFILE));
   }
   const profile = agentProfiles.profiles?.find(
     (p) => p.id === requestedAgentProfileId,
   );
   if (isCloud) {
-    if (await cloudFallsBackToDefault(options, profile)) return {};
+    // With an explicit LLM the profile's own (possibly gone) LLM is not used,
+    // so the profile and the rest of its settings still launch.
+    if (!llmProfile && (await cloudFallsBackToDefault(options, profile))) {
+      return {};
+    }
     return {
       agentProfileId: requestedAgentProfileId,
       agentProfileKind: profile?.agent_kind,
+      ...(profile?.agent_kind === "acp" ? {} : cloudOverride),
       llmProfile:
         profile?.agent_kind === "openhands"
-          ? (profile.llm_profile_ref ?? undefined)
+          ? llmProfile || profile.llm_profile_ref || undefined
           : undefined,
     };
   }
 
   let llmProfileOverride: string | undefined;
-  if (profile?.agent_kind === "openhands" && profile.llm_profile_ref) {
+  if (profile?.agent_kind === "openhands" && !profile.llm_profile_ref) {
+    // No saved ref to compare against: an explicit one-time LLM still applies.
+    llmProfileOverride = llmProfile || undefined;
+  } else if (profile?.agent_kind === "openhands" && profile.llm_profile_ref) {
     // Await the list rather than a render snapshot: a send fired before the
     // LLM-profile query loads must still validate the ref.
     const llm = await queryClient
@@ -254,7 +274,7 @@ export async function launchConversation(
   const task = await AgentServerConversationService.createConversation({
     ...options,
     ...setupCapabilities,
-    ...launchProfileOptions(launch),
+    ...launchProfileOptions(launch, context.isCloud),
   });
   // The chat LLM picker names this profile even when several share a model
   // (#1082). Cloud conversations don't use local LLM profiles.
@@ -263,19 +283,37 @@ export async function launchConversation(
       active_profile: launch.llmProfile,
     });
   }
+  // A Cloud start task has no running model to read yet, so its `task-…`
+  // route names the LLM profile this launch asked for.
+  if (
+    context.isCloud &&
+    !task.app_conversation_id &&
+    launch.llmProfileOverride
+  ) {
+    useModelStore
+      .getState()
+      .setActiveProfile(`task-${task.id}`, launch.llmProfileOverride);
+  }
   return task;
 }
 
 function launchProfileOptions(
   launch: ConversationLaunch,
+  isCloud: boolean,
 ): Partial<CreateConversationOptions> {
-  if (!launch.agentProfileId) return {};
+  // Cloud sends the override as `llm_profile`, with or without a profile.
+  const cloudLlmProfile =
+    isCloud && launch.llmProfileOverride
+      ? { llmProfile: launch.llmProfileOverride }
+      : {};
+  if (!launch.agentProfileId) return cloudLlmProfile;
   return {
+    ...cloudLlmProfile,
     agentProfileId: launch.agentProfileId,
     agentProfileKind: launch.agentProfileKind,
     // Title generation uses the same LLM as the agent (#16885).
     agentLlmProfileRef: launch.llmProfile,
-    ...(launch.llmProfileOverride
+    ...(!isCloud && launch.llmProfileOverride
       ? { agentLlmProfileOverride: launch.llmProfileOverride }
       : {}),
     ...(launch.profileHasRouter ? { profileHasRouter: true } : {}),

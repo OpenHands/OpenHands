@@ -37,7 +37,16 @@ interface LlmConfiguredResult {
  * conversations. Surfaces the gap left by the onboarding "Skip for now" path,
  * which persists no settings — leaving an OpenHands agent without an API key.
  */
-export function useLlmConfigured(): LlmConfiguredResult {
+export function useLlmConfigured({
+  llmProfileOverride,
+}: {
+  /**
+   * A one-time LLM profile the next launch runs instead of the saved one (a
+   * pending Home pick). When it names a listed profile, that profile is the
+   * one checked, under the same key/subscription rules.
+   */
+  llmProfileOverride?: string | null;
+} = {}): LlmConfiguredResult {
   const {
     data: settings,
     isLoading: settingsLoading,
@@ -82,9 +91,10 @@ export function useLlmConfigured(): LlmConfiguredResult {
   const runsActiveLlmProfile =
     isLocal &&
     activeAgentProfile?.name === WELL_KNOWN_DEFAULT_AGENT_PROFILE_NAME;
-  const activeProfile = runsActiveLlmProfile
+  const savedProfile = runsActiveLlmProfile
     ? (selectedProfile ?? referencedProfile)
     : (referencedProfile ?? selectedProfile);
+  const activeProfile = findLlmProfile(llmProfileOverride) ?? savedProfile;
   const hasActiveProfileApiKey = activeProfile?.api_key_set === true;
   const shouldLoadActiveProfileDetail =
     isLocal && !!activeProfile && !hasActiveProfileApiKey;

@@ -6,6 +6,7 @@ import ProfilesService from "#/api/profiles-service/profiles-service.api";
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
 import {
   __resetActiveStoreForTests,
+  getActiveBackend,
   setActiveSelection,
   setRegisteredBackends,
 } from "#/api/backend-registry/active-store";
@@ -13,6 +14,10 @@ import type { Backend } from "#/api/backend-registry/types";
 import { useModelInterceptor } from "#/hooks/chat/use-model-interceptor";
 import { useEventStore } from "#/stores/use-event-store";
 import { useModelStore } from "#/stores/model-store";
+import {
+  clearPendingHomeModelPick,
+  hasPendingHomeModelPick,
+} from "#/stores/home-model-pick";
 
 const { mockSwitchAndLog, mockDisplayErrorToast } = vi.hoisted(() => ({
   mockSwitchAndLog: vi.fn(),
@@ -86,6 +91,7 @@ describe("useModelInterceptor", () => {
     __resetActiveStoreForTests();
     useEventStore.getState().clearEvents();
     useModelStore.setState({ entriesByConversation: {} });
+    clearPendingHomeModelPick();
   });
 
   it("lists profiles inline for bare /model submissions", async () => {
@@ -167,19 +173,45 @@ describe("useModelInterceptor", () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it("activates the named profile globally even when no conversation is set", () => {
-    const onSubmit = vi.fn();
-    const { result } = renderHook(() => useModelInterceptor(null, onSubmit), {
-      wrapper: makeWrapper(),
-    });
+  it.each([
+    { name: "haiku", picked: true },
+    { name: "missing", picked: false },
+  ])(
+    "holds /model $name on the home page for the next launch only (picked: $picked)",
+    async ({ name, picked }) => {
+      vi.mocked(ProfilesService.listProfiles).mockResolvedValue({
+        profiles: [
+          {
+            name: "haiku",
+            model: "anthropic/claude-haiku-4-5",
+            base_url: null,
+            api_key_set: true,
+          },
+        ],
+        active_profile: "sonnet",
+      });
+      const activate = vi.spyOn(ProfilesService, "activateProfile");
+      const onSubmit = vi.fn();
+      const { result } = renderHook(
+        () =>
+          useModelInterceptor(null, onSubmit, { ownsHomeModelPick: true }),
+        { wrapper: makeWrapper() },
+      );
 
-    act(() => result.current("/model haiku"));
+      act(() => result.current(`/model ${name}`));
 
-    // Message is intercepted (never forwarded to the LLM) and the activate
-    // call still fires — the home-page `/model NAME` flow.
-    expect(onSubmit).not.toHaveBeenCalled();
-    expect(mockSwitchAndLog).toHaveBeenCalledWith(null, "haiku");
-  });
+      const { backend, orgId } = getActiveBackend();
+      const settled = () =>
+        hasPendingHomeModelPick(backend.id, orgId) ||
+        mockDisplayErrorToast.mock.calls.length > 0;
+      await waitFor(() => expect(settled()).toBe(true));
+      expect(hasPendingHomeModelPick(backend.id, orgId)).toBe(picked);
+      expect(mockDisplayErrorToast).toHaveBeenCalledTimes(picked ? 0 : 1);
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(mockSwitchAndLog).not.toHaveBeenCalled();
+      expect(activate).not.toHaveBeenCalled();
+    },
+  );
 
   it("swallows bare /model on the home page (no conversation to anchor to)", () => {
     const onSubmit = vi.fn();

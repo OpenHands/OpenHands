@@ -12,6 +12,7 @@ import { markAutomationSetupHandoff } from "#/api/automation-setup-handoff-store
 import { CONVERSATION_QUERY_KEYS } from "./query-keys";
 import { getActiveBackend } from "#/api/backend-registry/active-store";
 import { usePendingTaskAttachmentsStore } from "#/stores/pending-task-attachments-store";
+import { releaseHomeModelPickForTask } from "#/stores/home-model-pick";
 import { assertActiveEnvironment } from "#/utils/assert-active-environment";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -204,6 +205,8 @@ export const useTaskPollingController = () => {
     }
 
     handledReadyTaskIdRef.current = taskId;
+    // The started conversation used its one-time Home model pick.
+    releaseHomeModelPickForTask(`task-${taskId}`);
     trackCloudConversationReady(taskId, appConversationId);
     storeTaskPlugins(task, appConversationId);
 

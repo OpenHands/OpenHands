@@ -28,6 +28,7 @@ import {
 } from "#/api/automation-form-session";
 import { consumeAutomationSetupHandoff } from "#/api/automation-setup-handoff-store";
 import { getActiveBackend } from "#/api/backend-registry/active-store";
+import { useModelStore } from "#/stores/model-store";
 import {
   sessionActivityKey,
   useSessionActivityStore,
@@ -93,6 +94,7 @@ describe("useTaskPolling", () => {
     resetPendingTaskMessageLinkState();
     useOptimisticUserMessageStore.getState().clearPendingMessages();
     usePendingTaskAttachmentsStore.setState({ byTaskId: {} });
+    useModelStore.getState().clearAll();
   });
 
   afterEach(() => {
@@ -324,6 +326,21 @@ describe("useTaskPolling", () => {
       true,
     );
     expect(queryClient.getQueryState(startTasksKey)?.isInvalidated).toBe(true);
+  });
+
+  it("releases the task's Home model pick once it is ready, without making it pending", async () => {
+    vi.mocked(AgentServerConversationService.getStartTask).mockResolvedValue(
+      readyTask,
+    );
+    useModelStore
+      .getState()
+      .setHomeModelPickForTask("task-123", { backendId: "cloud-id", orgId: "org-a", profileName: "ops55" });
+
+    renderHook(() => useTaskPollingController(), { wrapper: createWrapper() });
+
+    await waitFor(() => expect(navigate).toHaveBeenCalledOnce());
+    expect(useModelStore.getState().homeModelPickByTask).toEqual({});
+    expect(useModelStore.getState().homeModelPick).toBeNull();
   });
 
   it("records on the startup session whether the task's sandbox is warm", async () => {

@@ -14,11 +14,13 @@ import { useLlmConfigured } from "#/hooks/use-llm-configured";
 import { HOME_PROMPT_DRAFT_KEY } from "#/hooks/chat/use-draft-persistence";
 import { useChatAttachmentUpload } from "#/hooks/chat/use-chat-attachment-upload";
 import { useConversationStore } from "#/stores/conversation-store";
-import { useModelStore } from "#/stores/model-store";
 import {
   clearPendingHomeModelPick,
-  hasPendingHomeModelPick,
-} from "#/hooks/use-chat-input-llm-profile-state";
+  getPendingHomeModelPick,
+  reserveHomeModelPickForTask,
+} from "#/stores/home-model-pick";
+import { HomeModelPickOwnerProvider } from "#/context/home-model-pick-owner-context";
+import { useHomeModelPick } from "#/hooks/use-home-model-pick";
 import type { WorkspaceMode } from "#/api/conversation-metadata-store";
 import { setPendingTaskAttachments } from "#/stores/pending-task-attachments-store";
 import { enqueueHomeTaskPendingMessage } from "#/utils/enqueue-home-task-pending-message";
@@ -129,8 +131,11 @@ export function HomeChatLauncher() {
   });
   const isCreatingElsewhere = useIsCreatingConversation();
   const isCreating = isPending || isCreatingElsewhere;
+  // Gate on the LLM the next launch runs: a pending Home pick, else the
+  // saved default.
+  const homeModelPick = useHomeModelPick();
   const { isConfigured: isLlmConfigured, isLoading: isLlmConfigLoading } =
-    useLlmConfigured();
+    useLlmConfigured({ llmProfileOverride: homeModelPick });
   // Block sending entirely when there's no usable LLM; the banner above the
   // launcher (rendered by the home route) explains it and offers setup.
   const llmBlocked = !isLlmConfigLoading && !isLlmConfigured;
@@ -142,7 +147,6 @@ export function HomeChatLauncher() {
     restoreMessageToInputIfEmpty,
   } = useConversationStore();
   const { handleUpload } = useChatAttachmentUpload();
-  const homeLlmProfile = useModelStore((s) => s.homeLlmProfile);
   const { data: llmProfiles } = useLlmProfiles();
   const { error: workspacesError } = useLocalWorkspaces({ enabled: isLocal });
   const {
@@ -184,6 +188,26 @@ export function HomeChatLauncher() {
     // API-key error on the first turn).
     if (llmBlocked) return;
 
+    // A Home model pick runs this one launch on the picked LLM profile with
+    // the active agent profile, and skips route-at-start for it. If the loaded
+    // list shows the picked profile is gone, stop rather than silently send on
+    // the saved model: say so, hand the prompt back, and drop the dead pick so
+    // the pill and the next send agree. A list still loading leaves the check
+    // to the launch, which fails rather than running another model.
+    const homeLlmProfile = getPendingHomeModelPick(backend.id, orgId);
+    if (
+      homeLlmProfile !== null &&
+      llmProfiles !== undefined &&
+      !llmProfiles.profiles.some((p) => p.name === homeLlmProfile)
+    ) {
+      clearPendingHomeModelPick(backend.id, orgId, homeLlmProfile);
+      displayErrorToast(
+        t(I18nKey.MODEL$SWITCH_FAILED, { name: homeLlmProfile }),
+      );
+      restoreMessageToInputIfEmpty(message);
+      return;
+    }
+
     launchInFlight.current = true;
     const ownsLaunch = () =>
       isMountedRef.current && currentOwner.current === ownerKey;
@@ -217,7 +241,7 @@ export function HomeChatLauncher() {
     // When attachments are present the first user message is sent afterward
     // via sendMessageWithAttachments / flushPendingTaskAttachments. Passing
     // query here would create a duplicate text-only initial_message.
-    const suppressRouterAtStart = hasPendingHomeModelPick(backend.id, orgId);
+    const suppressRouterAtStart = homeLlmProfile !== null;
     let variables: Parameters<typeof createConversation>[0] = {
       query: hasAttachments ? undefined : trimmed || undefined,
       automationSetup: isAutomateMode,
@@ -259,12 +283,7 @@ export function HomeChatLauncher() {
       variables = { ...variables, plugins: selectedPlugins };
     }
 
-    // A cloud member's home LLM pick (see useChatInputLlmProfileState), unless
-    // that profile has since gone.
-    if (
-      homeLlmProfile &&
-      llmProfiles?.profiles.some((p) => p.name === homeLlmProfile)
-    ) {
+    if (homeLlmProfile) {
       variables = { ...variables, llmProfile: homeLlmProfile };
     }
 
@@ -307,8 +326,22 @@ export function HomeChatLauncher() {
       try {
         const data = await createConversation(variables);
         isCreated = true;
-        if (suppressRouterAtStart) {
-          clearPendingHomeModelPick(backend.id, orgId);
+        // The pick was for this conversation only; the next launch from this
+        // backend/org runs the agent profile's saved LLM again. A rejected
+        // create keeps it for the retry, and a newer pick made meanwhile
+        // stays. A Cloud start task can still fail while provisioning, so it
+        // holds the pick until READY, and its Edit hands it back for a retry.
+        if (homeLlmProfile) {
+          if (data.conversation_id.startsWith("task-")) {
+            reserveHomeModelPickForTask(
+              data.conversation_id,
+              backend.id,
+              orgId,
+              homeLlmProfile,
+            );
+          } else {
+            clearPendingHomeModelPick(backend.id, orgId, homeLlmProfile);
+          }
         }
         dismissCreatingToast();
         try {
@@ -439,10 +472,11 @@ export function HomeChatLauncher() {
   };
 
   // Without this wrapper a `/model NAME` typed here would become the first
-  // user message of the new conversation. The interceptor activates the
-  // profile globally (null conversationId path) so the next conversation
-  // launches with it.
-  const handleSubmitWithModelGuard = useModelInterceptor(null, handleSubmit);
+  // user message of the new conversation. As the pick's owner, the launcher
+  // lets the interceptor hold it for the next Home launch only.
+  const handleSubmitWithModelGuard = useModelInterceptor(null, handleSubmit, {
+    ownsHomeModelPick: true,
+  });
 
   return (
     <div
@@ -510,16 +544,18 @@ export function HomeChatLauncher() {
         </div>
 
         <div className="w-full">
-          <CustomChatInput
-            onSubmit={handleSubmitWithModelGuard}
-            onFilesPaste={handleUpload}
-            disabled={isCreating || llmBlocked || !!activeLaunch}
-            placeholder={
-              isAutomateMode
-                ? t(I18nKey.HOME$AUTOMATE_PROMPT_PLACEHOLDER)
-                : t(I18nKey.SUGGESTIONS$WHAT_TO_BUILD)
-            }
-          />
+          <HomeModelPickOwnerProvider>
+            <CustomChatInput
+              onSubmit={handleSubmitWithModelGuard}
+              onFilesPaste={handleUpload}
+              disabled={isCreating || llmBlocked || !!activeLaunch}
+              placeholder={
+                isAutomateMode
+                  ? t(I18nKey.HOME$AUTOMATE_PROMPT_PLACEHOLDER)
+                  : t(I18nKey.SUGGESTIONS$WHAT_TO_BUILD)
+              }
+            />
+          </HomeModelPickOwnerProvider>
         </div>
 
         {!activeLaunch && isolated && (

@@ -13,7 +13,7 @@ import {
   clearPendingHomeModelPick,
   hasPendingHomeModelPick,
   markHomeModelPick,
-} from "#/hooks/use-chat-input-llm-profile-state";
+} from "#/stores/home-model-pick";
 
 vi.mock("#/hooks/use-tracking", () => ({
   useTracking: () => ({
@@ -390,7 +390,7 @@ describe("useCreateConversation", () => {
         agent_server_url: "http://agent-server.local",
       } as never);
 
-    markHomeModelPick("cloud-1", null);
+    markHomeModelPick("cloud-1", null, "fast");
     const { result } = renderHook(() => useCreateConversation(), {
       wrapper: ({ children }) => (
         <QueryClientProvider client={new QueryClient()}>
@@ -892,7 +892,9 @@ describe("useCreateConversation", () => {
       mcp_server_refs: null,
     };
 
-    async function launch(variables: { agentProfileId?: string } = {}) {
+    async function launch(
+      variables: { agentProfileId?: string; llmProfile?: string } = {},
+    ) {
       const createConversationSpy = vi
         .spyOn(AgentServerConversationService, "createConversation")
         .mockResolvedValue({
@@ -1013,6 +1015,94 @@ describe("useCreateConversation", () => {
 
       expect(call?.agentProfileId).toBe("profile-luna");
       expect(call).not.toHaveProperty("agentLlmProfileOverride");
+    });
+
+    it.each([
+      {
+        backend: "local",
+        picked: { agentLlmProfileOverride: "fast-pick" },
+        saved: { agentLlmProfileRef: "pinned-model" },
+      },
+      {
+        backend: "cloud",
+        picked: { llmProfile: "fast-pick" },
+        saved: {},
+      },
+    ] as const)(
+      "runs a Home model pick on the same $backend agent profile once, then its saved LLM",
+      async ({ backend, picked, saved }) => {
+        mockUseActiveBackend.mockReturnValue({
+          backend: { id: `${backend}-1`, kind: backend },
+          orgId: null,
+        });
+        listAgentProfilesMock.mockResolvedValue({
+          profiles: [luna],
+          active_agent_profile_id: "profile-luna",
+        });
+        listLlmProfilesMock.mockResolvedValue({
+          profiles: [{ name: "pinned-model" }, { name: "fast-pick" }],
+          active_profile: "pinned-model",
+        });
+
+        const pickedCall = await launch({ llmProfile: "fast-pick" });
+        const nextCall = await launch();
+
+        expect(pickedCall).toMatchObject({
+          agentProfileId: "profile-luna",
+          ...picked,
+        });
+        expect(nextCall).toMatchObject({
+          agentProfileId: "profile-luna",
+          ...saved,
+        });
+        expect(nextCall).not.toHaveProperty("llmProfile");
+        expect(nextCall).not.toHaveProperty("agentLlmProfileOverride");
+      },
+    );
+
+    it("keeps the picked cloud agent profile when its own LLM profile is gone", async () => {
+      mockUseActiveBackend.mockReturnValue({
+        backend: { id: "cloud-1", kind: "cloud" },
+        orgId: null,
+      });
+      listAgentProfilesMock.mockResolvedValue({
+        profiles: [luna],
+        active_agent_profile_id: "profile-luna",
+      });
+      listLlmProfilesMock.mockResolvedValue({
+        profiles: [{ name: "fast-pick" }],
+        active_profile: "fast-pick",
+      });
+
+      const call = await launch({ llmProfile: "fast-pick" });
+
+      expect(call).toMatchObject({
+        agentProfileId: "profile-luna",
+        llmProfile: "fast-pick",
+      });
+    });
+
+    it("never sends an LLM profile with a cloud ACP agent profile", async () => {
+      mockUseActiveBackend.mockReturnValue({
+        backend: { id: "cloud-1", kind: "cloud" },
+        orgId: null,
+      });
+      listAgentProfilesMock.mockResolvedValue({
+        profiles: [
+          {
+            ...luna,
+            id: "profile-acp",
+            agent_kind: "acp",
+            llm_profile_ref: null,
+          },
+        ],
+        active_agent_profile_id: "profile-acp",
+      });
+
+      const call = await launch({ llmProfile: "fast-pick" });
+
+      expect(call?.agentProfileId).toBe("profile-acp");
+      expect(call).not.toHaveProperty("llmProfile");
     });
   });
 });
