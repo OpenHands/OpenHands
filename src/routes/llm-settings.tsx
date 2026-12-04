@@ -371,10 +371,7 @@ export function LlmSettingsScreen({
               ? lastSubscriptionModelRef.current
               : subscriptionModels?.[0];
           onChange(LLM_SUBSCRIPTION_VENDOR_KEY, OPENAI_SUBSCRIPTION_VENDOR);
-          if (
-            !hasSubscriptionModel &&
-            restoredSubscriptionModel
-          ) {
+          if (!hasSubscriptionModel && restoredSubscriptionModel) {
             onChange("llm.model", restoredSubscriptionModel);
           }
           return;
