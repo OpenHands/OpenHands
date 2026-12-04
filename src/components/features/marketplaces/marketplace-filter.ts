@@ -1,3 +1,4 @@
+import type { FacetRailGroup } from "#/components/features/skills/skill-facet-rail";
 import { I18nKey } from "#/i18n/declaration";
 import type { CatalogKind, MarketplaceCardEntry } from "#/types/marketplaces";
 
@@ -20,20 +21,7 @@ export const EMPTY_MARKETPLACE_FILTER: MarketplaceFilterState = {
   tags: new Set(),
 };
 
-interface MarketplaceFacetRow {
-  value: string;
-  /** Either a translation key or a literal label (tags are free text). */
-  labelKey?: I18nKey;
-  label?: string;
-  count: number;
-  checked: boolean;
-}
-
-export interface MarketplaceFacetGroup {
-  id: MarketplaceFacetGroupId;
-  labelKey: I18nKey;
-  rows: MarketplaceFacetRow[];
-}
+export type MarketplaceFacetGroup = FacetRailGroup<MarketplaceFacetGroupId>;
 
 const STATUS_ORDER: readonly InstallState[] = ["installed", "not_installed"];
 
@@ -150,27 +138,30 @@ export function buildFacetGroups(
     label: tag,
     count: n,
     checked: filter.tags.has(tag),
+    disabled: n === 0 && !filter.tags.has(tag),
   }));
 
   const groups: MarketplaceFacetGroup[] = [
     {
       id: "status",
-      labelKey: I18nKey.MARKETPLACES$FACET_STATUS,
+      labelKey: I18nKey.COMMON$STATUS,
       rows: STATUS_ORDER.map((status, i) => ({
         value: status,
         labelKey: STATUS_LABEL_KEYS[status],
         count: statusCounts[i],
         checked: filter.statuses.has(status),
+        disabled: statusCounts[i] === 0 && !filter.statuses.has(status),
       })),
     },
     {
       id: "content",
-      labelKey: I18nKey.MARKETPLACES$FACET_CONTENT,
+      labelKey: I18nKey.COMMON$CONTENT,
       rows: contentValues.map((value, i) => ({
         value,
         labelKey: CONTENT_LABEL_KEYS[value],
         count: contentCounts[i],
         checked: filter.contents.has(value),
+        disabled: contentCounts[i] === 0 && !filter.contents.has(value),
       })),
     },
   ];

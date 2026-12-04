@@ -6,6 +6,7 @@ import {
 import { AUTOMATION_CATALOG } from "@openhands/extensions/automations";
 import { APPS_CATALOG } from "@openhands/extensions/apps";
 import openhandsMarketplace from "@openhands/extensions/marketplaces/openhands-extensions.json";
+import { getIntegrationIds } from "#/utils/automation-catalog";
 import { getMcpMarketplaceCatalog } from "#/utils/mcp-marketplace-utils";
 import type {
   CatalogEntry,
@@ -13,7 +14,7 @@ import type {
   CatalogKind,
 } from "#/types/marketplaces";
 
-export const DEFAULT_MARKETPLACE_NAME = "openhands-extensions";
+const DEFAULT_MARKETPLACE_NAME = "openhands-extensions";
 const DEFAULT_MARKETPLACE_SOURCE = "github:OpenHands/extensions";
 
 type DraftEntry = Omit<CatalogEntry, "id" | "marketplace" | "tags"> & {
@@ -128,7 +129,7 @@ export function buildDefaultMarketplaceCatalog(): CatalogEntry[] {
       version: automation.version ?? null,
       // Templates ship bundle files that the automation service runs.
       runs_code: true,
-      requires: Object.keys(automation.requires.integrations),
+      requires: getIntegrationIds(automation),
       manifest: automation,
     }),
   );

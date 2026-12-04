@@ -18,10 +18,9 @@ function manifestString(entry: CatalogEntry, key: string): string | undefined {
   return typeof value === "string" && value ? value : undefined;
 }
 
-const KIND_ICONS: Partial<Record<CatalogEntry["kind"], LucideIcon>> = {
+const KIND_ICONS: Record<"app" | "plugin", LucideIcon> = {
   app: Blocks,
   plugin: Package,
-  automation: Workflow,
 };
 
 /**
@@ -74,7 +73,7 @@ export function CatalogEntryBadge({ entry }: CatalogEntryBadgeProps) {
     );
   }
 
-  const Icon = KIND_ICONS[entry.kind] ?? Package;
+  const Icon = KIND_ICONS[entry.kind];
   return (
     <McpLogoBadge
       entry={null}
