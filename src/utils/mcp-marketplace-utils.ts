@@ -143,6 +143,32 @@ export function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isFieldList(value: unknown): boolean {
+  return (
+    value === undefined ||
+    (Array.isArray(value) &&
+      value.every((field) => isObject(field) && typeof field.key === "string"))
+  );
+}
+
+/** The transport fields the install form reads before it renders. */
+function isTransport(value: unknown): boolean {
+  if (!isObject(value)) return false;
+  if (value.kind === "stdio") {
+    return (
+      typeof value.command === "string" &&
+      Array.isArray(value.args) &&
+      value.args.every((arg) => typeof arg === "string") &&
+      isFieldList(value.envFields) &&
+      isFieldList(value.argFields)
+    );
+  }
+  if (value.kind === "shttp" || value.kind === "sse") {
+    return typeof value.url === "string" && isFieldList(value.headerFields);
+  }
+  return false;
+}
+
 /**
  * Whether catalog JSON has the shape the MCP install code reads. Entries of a
  * marketplace someone added are not checked anywhere else.
@@ -159,9 +185,7 @@ export function isIntegrationCatalogEntry(
       (option) =>
         isObject(option) &&
         typeof option.provider === "string" &&
-        (option.transport === undefined ||
-          (isObject(option.transport) &&
-            typeof option.transport.kind === "string")) &&
+        (option.transport === undefined || isTransport(option.transport)) &&
         (option.auth === undefined || isObject(option.auth)),
     )
   );

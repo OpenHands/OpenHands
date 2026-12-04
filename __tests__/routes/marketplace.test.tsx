@@ -414,7 +414,7 @@ describe("MarketplaceScreen: one card, one panel, one install", () => {
 
   const mcpOption = {
     provider: "mcp",
-    transport: { kind: "http", url: "https://mcp.acme.test" },
+    transport: { kind: "shttp", url: "https://mcp.acme.test" },
     auth: { strategy: "none" },
   };
 
