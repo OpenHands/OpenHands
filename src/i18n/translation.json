@@ -23054,7 +23054,8 @@
     "tr": "Uygulamanın erişilebilir bir backend'i yok, bu yüzden geri dönülecek bir sayfa da yok. Bir tane ekleyin veya seçin, uygulama yüklensin.",
     "de": "Die App hat kein erreichbares Backend, es gibt also keine Seite, zu der man zurückkehren könnte. Füge eines hinzu oder wähle eines aus, dann lädt die App.",
     "uk": "Застосунок не має доступного бекенду, тож повертатися нікуди. Додайте або виберіть бекенд, і застосунок завантажиться.",
-    "ca": "L'aplicació no té cap backend accessible, així que no hi ha cap pàgina on tornar. Afegeix-ne o selecciona'n un i l'aplicació es carregarà."
+    "ca": "L'aplicació no té cap backend accessible, així que no hi ha cap pàgina on tornar. Afegeix-ne o selecciona'n un i l'aplicació es carregarà.",
+    "id": "Aplikasi tidak memiliki backend yang dapat dijangkau, sehingga tidak ada halaman untuk kembali. Tambahkan atau pilih salah satu dan aplikasi akan dimuat."
   },
   "BACKEND$MANAGE_EMPTY": {
     "en": "No extra backends added yet.",
