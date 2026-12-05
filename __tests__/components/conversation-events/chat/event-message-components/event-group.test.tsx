@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import * as eventGroupSummary from "#/components/conversation-events/chat/event-message-components/event-group-summary";
 import { I18nextProvider } from "react-i18next";
 import { translationResources } from "#/i18n/resources";
 
@@ -684,4 +685,52 @@ it("uses the session state while setup details are not yet available", () => {
     />,
   );
   expect(details).toHaveTextContent("EVENT_GROUP$SESSION_INITIALIZED");
+});
+
+it("memoizes collapsed EventGroup across recreated arrays/maps and forwards groupKey", async () => {
+  const user = userEvent.setup();
+  const action = makeBashAction("a1", "ls");
+  const obs1 = makeBashObservation("o1", "a1", "ls");
+  const obs2 = makeBashObservation("o2", "a2", "pwd");
+  const onOpenChange = vi.fn();
+  const summarySpy = vi.spyOn(eventGroupSummary, "getEventGroupSummaryParts");
+  const groupKey = "group:o1";
+
+  const { rerender } = renderWithProviders(
+    <EventGroup
+      events={[obs1, obs2]}
+      actionById={new Map([["a1", action]])}
+      open={false}
+      groupKey={groupKey}
+      onOpenChange={onOpenChange}
+    >
+      {null}
+    </EventGroup>,
+  );
+
+  expect(summarySpy).toHaveBeenCalledTimes(1);
+
+  // Re-render with fresh array & Map instances containing the same entries.
+  rerender(
+    <EventGroup
+      events={[obs1, obs2]}
+      actionById={
+        new Map([
+          ["a1", action],
+          ["unrelated", makeBashAction("unrelated", "echo hi")],
+        ])
+      }
+      open={false}
+      groupKey={groupKey}
+      onOpenChange={onOpenChange}
+    >
+      {null}
+    </EventGroup>,
+  );
+
+  expect(summarySpy).toHaveBeenCalledTimes(1);
+
+  await user.click(screen.getByTestId("event-group-toggle"));
+  expect(onOpenChange).toHaveBeenCalledWith(true, groupKey);
+  summarySpy.mockRestore();
 });

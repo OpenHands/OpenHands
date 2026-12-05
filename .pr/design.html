@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PR Design Doc — Long-Chat Streaming, File Tree, and Polling Scaling (#20324)</title>
+    <style>
+      :root {
+        --bg: #0d1117;
+        --panel: #161b22;
+        --panel-2: #1c222b;
+        --border: #30363d;
+        --text: #e6edf3;
+        --muted: #8b949e;
+        --accent: #58a6ff;
+        --good: #3fb950;
+        --bad: #f85149;
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          --bg: #ffffff;
+          --panel: #f6f8fa;
+          --panel-2: #eef2f6;
+          --border: #d0d7de;
+          --text: #1f2328;
+          --muted: #59636e;
+          --accent: #0969da;
+          --good: #1a7f37;
+          --bad: #cf222e;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.55;
+      }
+      .wrap { max-width: 1020px; margin: 0 auto; padding: 28px 20px 64px; }
+      h1 { font-size: 1.65rem; margin: 0 0 8px; }
+      h2 { font-size: 1.15rem; margin: 28px 0 12px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+      .muted { color: var(--muted); }
+      .meta { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+      .pill {
+        font-size: 0.78rem;
+        padding: 3px 10px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: var(--panel);
+        color: var(--muted);
+      }
+      .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+      .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+      .card.bad { border-left: 3px solid var(--bad); }
+      .card.good { border-left: 3px solid var(--good); }
+      .tag { display: inline-block; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px; }
+      .tag.bad { color: var(--bad); }
+      .tag.good { color: var(--good); }
+      code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85em; background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }
+      table { width: 100%; border-collapse: collapse; font-size: 0.9rem; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+      th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+      th { background: var(--panel-2); font-weight: 600; }
+      tr:last-child td { border-bottom: 0; }
+      svg { width: 100%; height: auto; display: block; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>Scale Long Conversations, Streaming Deltas, File Trees, and Local Git Probing</h1>
+      <div class="meta">
+        <span class="pill">Part of #20324</span>
+        <span class="pill">PR 7 of 7</span>
+        <span class="pill">Branch: perf/20324-chat-streaming-and-tree-scaling</span>
+      </div>
+      <p class="muted">
+        Addresses five O(N) scaling bottlenecks that compound as conversations and workspaces grow:
+        unmemoized collapsed <code>EventGroup</code> rows, full-tree re-renders in <code>FileTreeView</code>
+        on file selection, head-to-tail scans on every streaming delta in <code>handle-event-for-ui.ts</code>,
+        markdown re-renders on assistant message hover, and aggressive background/non-git shell polling in
+        <code>useLocalGitInfo</code>.
+      </p>
+
+      <h2>1. Scaling Improvements: Before vs. After</h2>
+      <div class="grid-2">
+        <div class="card bad">
+          <div class="tag bad">Before</div>
+          <ul>
+            <li><strong>Collapsed <code>EventGroup</code> rows:</strong> <code>Messages</code> eagerly built and sorted every child <code>&lt;EventMessage&gt;</code> array even when <code>groupOpen === false</code>, passed fresh inline <code>onOpenChange</code> + full <code>allEvents</code>, and re-rendered every group on every frame.</li>
+            <li><strong><code>FileTreeView</code> / <code>TreeNode</code>:</strong> Neither component was memoized and every node received global <code>selectedPath</code>, so clicking one file re-rendered the entire file tree (O(files)).</li>
+            <li><strong>Streaming slot &amp; action lookups:</strong> <code>findSlotIndex</code>, ACP tool-call merges, and observation action lookups scanned from index 0 on every delta batch (O(events)).</li>
+            <li><strong>Assistant message hover:</strong> Hovering toggled <code>isHovering</code> state and re-reconciled <code>&lt;MarkdownRenderer&gt;</code>.</li>
+            <li><strong>Local git probe:</strong> Ran shell <code>find . -mindepth 2 -maxdepth 4 -name .git</code> every 10s even in background tabs and non-git workspaces.</li>
+          </ul>
+        </div>
+        <div class="card good">
+          <div class="tag good">After</div>
+          <ul>
+            <li><strong>Collapsed <code>EventGroup</code> rows:</strong> <code>Messages</code> passes <code>children={null}</code> when collapsed, a stable <code>handleGroupOpenChange</code> + <code>groupKey</code>, and <code>allEvents</code> only for the live tail group; <code>React.memo(EventGroupComponent, areEventGroupPropsEqual)</code> skips unchanged historical groups.</li>
+            <li><strong><code>FileTreeView</code> / <code>TreeNode</code>:</strong> Memoized with <code>getChildSelectedPath</code> scoping <code>selectedPath</code> strictly to the containing branch (O(depth) re-renders on selection change).</li>
+            <li><strong>Tail-first lookups:</strong> <code>findLastIndex</code> resolves active streaming slots and recent tool actions from the end of <code>uiEvents</code> (O(1) typical).</li>
+            <li><strong>Assistant message hover:</strong> <code>React.useMemo</code> keeps the <code>&lt;MarkdownRenderer&gt;</code> subtree referentially identical across hover toggles while preserving <code>MessageTimestamp</code> and <code>CopyToClipboardButton</code> behavior.</li>
+            <li><strong>Local git probe:</strong> <code>refetchIntervalInBackground: false</code> and 60s backoff when no git repo is detected.</li>
+          </ul>
+        </div>
+      </div>
+
+      <h2>2. Branch-Scoped Selection in <code>FileTreeView</code></h2>
+      <div class="card">
+        <svg viewBox="0 0 900 180" role="img" aria-label="O(depth) branch-scoped file tree selection">
+          <rect x="330" y="12" width="240" height="36" rx="6" fill="#1c222b" stroke="#58a6ff" stroke-width="1.5" />
+          <text x="450" y="35" text-anchor="middle" fill="#e6edf3" font-size="12" font-weight="600">FileTreeView (selectedPath = "src/a.ts")</text>
+
+          <rect x="40" y="84" width="220" height="72" rx="6" fill="#1c222b" stroke="#8b949e" stroke-width="1.5" />
+          <text x="150" y="108" text-anchor="middle" fill="#e6edf3" font-size="12" font-weight="600">dir: docs/</text>
+          <text x="150" y="128" text-anchor="middle" fill="#3fb950" font-size="11">selectedPath = null (unchanged)</text>
+          <text x="150" y="146" text-anchor="middle" fill="#8b949e" font-size="10">React.memo skips entire subtree</text>
+
+          <rect x="340" y="84" width="220" height="72" rx="6" fill="#1c222b" stroke="#58a6ff" stroke-width="1.5" />
+          <text x="450" y="108" text-anchor="middle" fill="#e6edf3" font-size="12" font-weight="600">dir: src/</text>
+          <text x="450" y="128" text-anchor="middle" fill="#58a6ff" font-size="11">selectedPath = "src/a.ts"</text>
+          <text x="450" y="146" text-anchor="middle" fill="#8b949e" font-size="10">Only a.ts + previous selection update</text>
+
+          <rect x="640" y="84" width="220" height="72" rx="6" fill="#1c222b" stroke="#8b949e" stroke-width="1.5" />
+          <text x="750" y="108" text-anchor="middle" fill="#e6edf3" font-size="12" font-weight="600">file: README.md</text>
+          <text x="750" y="128" text-anchor="middle" fill="#3fb950" font-size="11">selectedPath = null (unchanged)</text>
+          <text x="750" y="146" text-anchor="middle" fill="#8b949e" font-size="10">React.memo skips row</text>
+
+          <line x1="400" y1="48" x2="150" y2="84" stroke="#8b949e" stroke-width="1.5" />
+          <line x1="450" y1="48" x2="450" y2="84" stroke="#58a6ff" stroke-width="1.5" />
+          <line x1="500" y1="48" x2="750" y2="84" stroke="#8b949e" stroke-width="1.5" />
+        </svg>
+      </div>
+
+      <h2>3. Changed Files</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>File</th>
+            <th>Change</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>src/components/conversation-events/chat/event-message-components/event-group.tsx</code> &amp; <code>messages.tsx</code></td>
+            <td>Memoized <code>EventGroup</code> with targeted event/action equality, forwarded <code>groupKey</code> to stable <code>handleGroupOpenChange</code>, gated <code>allEvents</code> to live tail group, and avoided allocating child arrays while collapsed.</td>
+          </tr>
+          <tr>
+            <td><code>src/components/features/files-tab/file-tree-view.tsx</code> &amp; <code>tree-node.tsx</code></td>
+            <td>Memoized both components and scoped <code>selectedPath</code> via <code>getChildSelectedPath</code>.</td>
+          </tr>
+          <tr>
+            <td><code>src/utils/handle-event-for-ui.ts</code></td>
+            <td>Added reverse scan (<code>findLastIndex</code>) for streaming slots, ACP tool-call merges, and observation action replacements.</td>
+          </tr>
+          <tr>
+            <td><code>src/components/features/chat/chat-message.tsx</code></td>
+            <td>Memoized assistant <code>&lt;MarkdownRenderer&gt;</code> subtree across hover state changes.</td>
+          </tr>
+          <tr>
+            <td><code>src/hooks/query/use-local-git-info.ts</code></td>
+            <td>Disabled background-tab polling and backed off non-git workspace polling from 10s to 60s.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2>4. Verification</h2>
+      <div class="card">
+        <ul>
+          <li>Ran all 13 affected Vitest suites (168 passed, 1 pre-existing skipped): <code>event-group.test.tsx</code> (23), <code>file-tree-view.test.tsx</code> (5), <code>handle-event-for-ui.test.ts</code> (28), <code>chat-message.test.tsx</code> (26), <code>use-local-git-info.test.tsx</code> (4), plus all 8 <code>messages-*.test.tsx</code> suites (82).</li>
+          <li>Added unit tests verifying collapsed <code>EventGroup</code> memoization and <code>groupKey</code> forwarding, <code>getChildSelectedPath</code> branch scoping (including prefix-collision safety), and <code>useLocalGitInfo</code> 60s non-git backoff + <code>refetchIntervalInBackground: false</code>.</li>
+          <li><code>npx tsc --noEmit</code> and ESLint across all 7 modified <code>src/</code> files pass with 0 errors.</li>
+        </ul>
+      </div>
+    </div>
+  </body>
+</html>
