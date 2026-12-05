@@ -339,7 +339,7 @@ describe("SettingsDropdownInput", () => {
     expect(group?.className).toContain("focus-within:ring-1");
   });
 
-  it("lays out the chevron trigger in flow after the clear button so it cannot cover it", () => {
+  it("keeps the clear button out of the chevron trigger's area", () => {
     // Arrange / Act
     render(
       <SettingsDropdownInput
