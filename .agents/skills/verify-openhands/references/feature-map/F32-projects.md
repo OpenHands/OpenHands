@@ -50,7 +50,7 @@ Preconditions:
 - A local stack whose Agent Server serves Projects (`POST /api/projects`
   with `coordinator`) and meets the UI's minimum Agent Server version:
   `control-openhands api GET /api/settings/experimental` must list the key
-  `projects`. The pinned Agent Server (1.65.0) lists it, so a default
+  `projects`. The pinned Agent Server lists it, so a default
   `control-openhands launch --new` runs every F32 recipe. On an Agent Server
   that does not list it, only `F32.off` can run; record the rest `blocked`.
 - Canvas reads the flag through `@openhands/typescript-client`'s
@@ -58,7 +58,8 @@ Preconditions:
   F32 shows nothing; record the client version with the run.
 - `control-openhands llm preset deepseek` (or another authorized LLM) for
   `F32.board`, `F32.headers` and the coordinator branches; the REST-only
-  branches need no model.
+  branches need no model execution. Creating a project starts an idle coordinator
+  and requires a saved LLM profile that its agent profile can resolve.
 - Paper theme: `control-openhands browser eval "localStorage.setItem('openhands-color-theme','paper')"` and reload.
 
 - **Off (`F32.off`).** With `projects` off,
@@ -80,13 +81,23 @@ Preconditions:
   `control-openhands api GET /api/projects/<id>` has
   `coordinator_conversation_id`, and that conversation is idle with tag
   `project=<id>` and no user message. Back on `/projects`, `testid=project-row`
-  lists QA F32 first; a second project created the same way lists above it.
+  lists QA F32 first. For the second project, arrange a folder with
+  `control-openhands fixture folder --name qa-project-workspace` and
+  `control-openhands workspace open qa-project-workspace`. Go back to
+  `/projects` and click its **New project** button (`testid=new-project-button`).
+  Fill the name and goal. Run `browser select 'testid=new-project-worker-profile' default`
+  to select the named OpenHands agent profile instead of the automatic choice,
+  and `browser select 'testid=new-project-workspace' qa-project-workspace`.
+  Create it. Compare the selected profile UUID with `api GET /api/projects/<id> --pick worker_agent_profile_id`
+  (ignore UUID hyphens), and `api GET /api/conversations/<coordinator id> --pick workspace.working_dir`
+  with the fixture folder. The project lists above the first one.
 
 - **Edit and delete (`F32.edit`).** On a second project's page click
   `testid=project-edit`; `browser value 'testid=edit-project-name'` is its
-  name. Fill a new name and click `testid=edit-project-save`:
-  `testid=project-name` and `api GET /api/projects/<id>` show it. Click
-  `testid=project-edit`, then `testid=edit-project-delete`; the confirmation
+  name. Fill a new name and `browser fill 'testid=edit-project-goal' 'Revised goal'`.
+  Click `testid=edit-project-save`:
+  `testid=project-name` and `api GET /api/projects/<id>` show the new name. Reload, reopen the pencil, and check
+  `browser value 'testid=edit-project-goal'` is `Revised goal` before clicking `testid=edit-project-delete`; the confirmation
   reads `Delete "<name>"? Its files and memory are deleted. Its conversations are kept.`
   `testid=confirm-button` opens `/projects` without its row, `api GET
   /api/projects/<id>` is `404`, and its coordinator is still in
@@ -122,7 +133,7 @@ Preconditions:
   longer have `project`, `turn` or `resolved`. The coordinator's card
   (`testid=project-coordinator`) has no Remove.
 
-- **Files (`F32.files`).** `control-openhands browser upload 'testid=project-file-input' <plan.md>`:
+- **Files (`F32.files`).** `control-openhands browser upload-via 'testid=project-file-upload' <plan.md>`:
   a `testid=project-file` row with `data-source=user` and "Added by you";
   clicking the file name shows the text in `testid=project-file-preview`. Ask the
   coordinator `Save a project file named notes.md whose only content is the line: done. Do not run any other tools.`
@@ -152,7 +163,9 @@ Preconditions:
 
 - **Sidebar (`F32.sidebar`).** On the project page `browser text
   'testid=project-sidebar'` starts `PROJECT`, the name and `Coordinator`; in
-  the coordinator its row reads `You are here · <state>` and, once it saved a
+  the sidebar click `testid=project-conversation >> has-text=Coordinator` with
+  `--expect-url '/conversations/[a-f0-9-]+'`. The coordinator opens, its row
+  reads `You are here · <state>` and, once it saved a
   file, `1 file`; finished workers that resolved themselves sit under a folded
   `Resolved · N`. `testid=project-sidebar-name` opens the project page and
   **All projects** opens `/projects`, where `testid=project-sidebar` is gone.
@@ -173,8 +186,9 @@ Preconditions:
   `testid=project-panel-group-files-user`. Click a file's name in
   `testid=project-panel-file` and `testid=project-file-preview` shows it;
   `testid=project-panel-file-attach` puts the file in the composer.
-  `browser upload 'testid=project-panel-file-input' <file>` adds a row and
-  raises the count. `testid=project-panel-tab-prs` shows
+  `browser upload-via 'testid=project-panel-file-upload' <file>` adds a row and
+  raises the count. Reopen the project page and check that both uploads are
+  still listed as Added by you. `testid=project-panel-tab-prs` shows
   `testid=project-panel-prs-empty` until a conversation opens a pull request
   (rows `testid=project-panel-pr` need a git provider and a real PR). At
   phone width the panel toggle opens `/conversations/<id>/panel` with the same
@@ -204,5 +218,8 @@ Preconditions:
 - Deleting a project clears its coordinator's tags; the coordinator stays in
   the conversation list.
 - Not mapped yet: the PRs view with real pull requests (their status and
-  attention), the `ready-pr` and `needs_you` card states, and the worker
-  agent profile choice in New project.
+  attention) and the `ready-pr` and `needs_you` card states. For the sidebar
+  link, use a project conversation that opened a real PR. Click its
+  `testid=project-conversation-pr` chip and `browser wait-tab 'github\.com/<owner>/<repo>/pull/<number>' --new`;
+  the PR opens separately and the conversation row remains in Canvas. Without
+  a recorded PR in the member's `pull_requests`, the chip is absent.
