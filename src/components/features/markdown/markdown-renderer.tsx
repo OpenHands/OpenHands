@@ -307,10 +307,15 @@ function MarkdownRendererComponent({
   );
   // KaTeX runs before the sanitizer so the math nodes become KaTeX's own
   // markup, which the schema allows; sanitizing first would only drop the
-  // delimiters.
-  const rehypePlugins: PluggableList = allowHtml
-    ? [...katexRehypePlugins, ...htmlRehypePlugins]
-    : katexRehypePlugins;
+  // delimiters. Memoized because a fresh array identity would defeat
+  // `MarkdownBlock`'s memo and re-render the blocks streaming has frozen.
+  const rehypePlugins = React.useMemo<PluggableList>(
+    () =>
+      allowHtml
+        ? [...katexRehypePlugins, ...htmlRehypePlugins]
+        : katexRehypePlugins,
+    [allowHtml],
+  );
 
   // Blocks render as siblings in one wrapper, joined by the newline the
   // parser puts between top-level blocks, so the DOM (and `first:` / `last:`
