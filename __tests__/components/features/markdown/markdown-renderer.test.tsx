@@ -19,6 +19,38 @@ vi.mock("#/hooks/query/use-experimental-features", async (importOriginal) => ({
     key === "conversation_mentions" && mentionsFlag.enabled,
 }));
 
+describe("MarkdownRenderer math", () => {
+  it("renders inline and block math through KaTeX", () => {
+    // Arrange
+    const md = [
+      "Euler wrote $e^{i\\pi} + 1 = 0$ inline.",
+      "",
+      "$$",
+      "\\int_0^1 x^2 \\, dx = \\frac{1}{3}",
+      "$$",
+    ].join("\n");
+
+    // Act
+    const { container } = render(<MarkdownRenderer>{md}</MarkdownRenderer>);
+
+    // Assert - KaTeX output, and neither delimiter pair leaks as text.
+    expect(container.querySelectorAll(".katex")).toHaveLength(2);
+    expect(container.querySelector(".katex-display")).not.toBeNull();
+    expect(container.textContent).not.toContain("$$");
+    expect(container.textContent).not.toContain("$e^");
+  });
+
+  it("leaves invalid LaTeX as readable text instead of throwing", () => {
+    // Arrange
+    const md = "Broken $\\frac{1$ formula";
+
+    // Act + Assert
+    expect(() =>
+      render(<MarkdownRenderer>{md}</MarkdownRenderer>),
+    ).not.toThrow();
+  });
+});
+
 describe("MarkdownRenderer", () => {
   it("renders GFM tables (a GFM-only feature)", () => {
     const md = [

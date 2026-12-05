@@ -2,6 +2,9 @@ import React from "react";
 import Markdown, { Components, defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkBreaks from "remark-breaks";
+import remarkMath from "remark-math";
+import rehypeKatex from "rehype-katex";
+import "katex/dist/katex.min.css";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import type { Schema } from "hast-util-sanitize";
@@ -139,10 +142,19 @@ interface MarkdownRendererProps {
   streaming?: boolean;
 }
 
+// `remark-math` turns `$…$` and `$$…$$` into math nodes; `rehype-katex` renders
+// them. Math is parsed into nodes rather than left as text, so the sanitizer
+// below never sees the delimiters and cannot strip them. Invalid LaTeX stays
+// visible as KaTeX's error output instead of throwing.
 const remarkPlugins: PluggableList = [
   remarkGithubAlerts,
   remarkGfm,
   remarkBreaks,
+  remarkMath,
+];
+
+const katexRehypePlugins: PluggableList = [
+  [rehypeKatex, { throwOnError: false }],
 ];
 
 // `rehype-raw` parses raw HTML embedded in the markdown into the rehype
@@ -293,7 +305,17 @@ function MarkdownRendererComponent({
     content ?? children ?? "",
     streaming,
   );
-  const rehypePlugins = allowHtml ? htmlRehypePlugins : undefined;
+  // KaTeX runs before the sanitizer so the math nodes become KaTeX's own
+  // markup, which the schema allows; sanitizing first would only drop the
+  // delimiters. Memoized because a fresh array identity would defeat
+  // `MarkdownBlock`'s memo and re-render the blocks streaming has frozen.
+  const rehypePlugins = React.useMemo<PluggableList>(
+    () =>
+      allowHtml
+        ? [...katexRehypePlugins, ...htmlRehypePlugins]
+        : katexRehypePlugins,
+    [allowHtml],
+  );
 
   // Blocks render as siblings in one wrapper, joined by the newline the
   // parser puts between top-level blocks, so the DOM (and `first:` / `last:`
