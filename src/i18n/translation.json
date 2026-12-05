@@ -37763,6 +37763,24 @@
     "ca": "El dictat ha fallat. Comprova l'accés al micròfon i la configuració de l'entrada de veu.",
     "id": "Dikte gagal. Periksa akses mikrofon dan pengaturan input suara Anda."
   },
+  "CHAT_INTERFACE$DICTATION_MICROPHONE_DENIED": {
+    "en": "Microphone access was denied. Allow it for this app in your browser or system settings.",
+    "ja": "マイクへのアクセスが拒否されました。ブラウザまたはシステムの設定でこのアプリに許可してください。",
+    "zh-CN": "麦克风访问被拒绝。请在浏览器或系统设置中允许此应用访问。",
+    "zh-TW": "麥克風存取遭拒。請在瀏覽器或系統設定中允許此應用程式存取。",
+    "ko-KR": "마이크 접근이 거부되었습니다. 브라우저 또는 시스템 설정에서 이 앱의 접근을 허용하세요.",
+    "no": "Mikrofontilgang ble avvist. Gi denne appen tilgang i nettleser- eller systeminnstillingene.",
+    "it": "L'accesso al microfono è stato negato. Consentilo per questa app nelle impostazioni del browser o del sistema.",
+    "pt": "O acesso ao microfone foi negado. Permita-o para este app nas configurações do navegador ou do sistema.",
+    "es": "Se denegó el acceso al micrófono. Permítelo para esta app en la configuración del navegador o del sistema.",
+    "ar": "تم رفض الوصول إلى الميكروفون. اسمح به لهذا التطبيق في إعدادات المتصفح أو النظام.",
+    "fr": "L'accès au microphone a été refusé. Autorisez-le pour cette application dans les paramètres du navigateur ou du système.",
+    "tr": "Mikrofon erişimi reddedildi. Tarayıcı veya sistem ayarlarından bu uygulamaya izin verin.",
+    "de": "Der Mikrofonzugriff wurde verweigert. Erlaube ihn für diese App in den Browser- oder Systemeinstellungen.",
+    "uk": "Доступ до мікрофона заборонено. Дозвольте його для цього застосунку в налаштуваннях браузера або системи.",
+    "ca": "S'ha denegat l'accés al micròfon. Permet-lo per a aquesta aplicació a la configuració del navegador o del sistema.",
+    "id": "Akses mikrofon ditolak. Izinkan untuk aplikasi ini di pengaturan browser atau sistem."
+  },
   "SETTINGS$VOICE_INPUT": {
     "en": "Voice input",
     "ja": "音声入力",

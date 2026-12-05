@@ -1280,6 +1280,18 @@ code .token {
   max-height: min(60vh, calc(100dvh - 5rem));
 }
 
+@utility mobile-sidebar-width {
+  width: min(300px, 85vw);
+}
+
+@utility sidebar-section-bleed-width {
+  width: calc(100% + 0.625rem);
+}
+
+@utility sidebar-backend-popover-offset {
+  bottom: -4px;
+}
+
 @utility file-strip-scrollbar-hidden {
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -1351,6 +1363,14 @@ code .token {
 /* Message bubbles blend wide-table edges into their tertiary fill. */
 @utility scroll-fade-tertiary {
   --oh-scroll-fade-from: var(--oh-color-tertiary);
+}
+
+@utility conversation-preview-width {
+  max-width: min(280px, 90vw);
+}
+
+@utility conversation-overview-value-width {
+  max-width: 45%;
 }
 
 @utility metadata-grid-columns {

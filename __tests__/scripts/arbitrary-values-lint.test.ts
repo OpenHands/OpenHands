@@ -26,6 +26,9 @@ describe("Canvas arbitrary-value guard adoption", () => {
     "src/components/features/backends/environment-switch-overlay.tsx",
     "src/components/features/chat/components/context-window-meter.tsx",
     "src/components/features/conversation-panel/conversation-panel-wrapper.tsx",
+    "src/components/features/sidebar/sidebar.tsx",
+    "src/components/features/sidebar/sidebar-rail-body.tsx",
+    "src/components/features/conversation-panel/conversation-panel.tsx",
     "src/components/features/command-menu/command-menu.tsx",
     "src/components/features/backends/backend-version.tsx",
     "src/components/features/settings/settings-nav-header.tsx",
@@ -36,6 +39,8 @@ describe("Canvas arbitrary-value guard adoption", () => {
     "src/components/features/settings/agent-canvas-version-tile.tsx",
     "src/utils/custom-toast-handlers.tsx",
     "src/utils/form-control-classes.ts",
+    "src/components/features/conversation-panel/conversation-card/conversation-card-preview.tsx",
+    "src/components/features/conversation/conversation-overview-panel.tsx",
     "src/components/features/chat/chat-status-indicator.tsx",
     "src/components/features/chat/components/context-window-ring.tsx",
     "src/components/features/chat/user-message-body.tsx",
@@ -86,7 +91,6 @@ describe("Canvas arbitrary-value guard adoption", () => {
   it.each([
     "src/routes/geometry-probe.tsx",
     "src/ui/geometry-probe.tsx",
-    "src/components/features/conversation/conversation-overview-panel.tsx",
     "src/components/features/chat/plan-preview.tsx",
   ])("retains warnings in unadopted owner %s", async (filePath) => {
     expect(await severities(arbitrary, filePath)).toEqual([1]);

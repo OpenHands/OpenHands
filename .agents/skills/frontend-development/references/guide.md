@@ -40,6 +40,14 @@ Bracketed hex/rgba color classes remain covered by the independently staged
 `shadcn/no-arbitrary-values` policy above. Do not claim that the palette guard
 finishes that migration or checks opaque runtime expressions.
 
+## Sidebar geometry
+
+`mobile-sidebar-width` retains the smaller of 300px and 85vw. The conversation
+header and backend footer share `sidebar-section-bleed-width` for their existing
+100% + 0.625rem width; keep their negative margin and padding with each owner.
+The collapsed backend popover keeps its -4px bottom offset. These three sidebar
+owners reject new arbitrary values; measured inline-style policy is unchanged.
+
 ## Horizontal scroll fades
 
 `from-scroll-fade` resolves the existing `--oh-scroll-fade-from` ancestor override with `--oh-color-base` as fallback. The `scroll-fade-surface` utility sets that override to `--oh-surface` for Markdown artifact cards. Keep left/right edge visibility, direction, animation and scroll handling with their current owners; do not replace this override with a fixed palette color.
@@ -337,6 +345,13 @@ BrandButton/BrandBadge text retain these public roles, including host overrides.
 Do not substitute similarly colored Canvas or HeroUI roles. Caller color and
 font-size precedence stays covered by `cn` composition tests, and the scoped
 library CSS contract verifies the exact variable declarations.
+
+## Conversation summary widths
+
+`conversation-preview-width` preserves the hover card's min(280px, 90vw) cap
+while its existing rem width remains caller-independent. Overview metadata
+keeps its 45% limit through `conversation-overview-value-width`, with truncation
+on the same element. Both summary owners reject new arbitrary values.
 
 ## Image lightbox bounds
 
