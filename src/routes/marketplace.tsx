@@ -1,3 +1,4 @@
+import { Navigate } from "react-router";
 import { BundledMarketplace } from "#/components/features/marketplaces/bundled-marketplace";
 import { ServerMarketplace } from "#/components/features/marketplaces/server-marketplace";
 import {
@@ -5,6 +6,7 @@ import {
   ExtensionsNavigation,
 } from "#/components/features/skills/extensions-navigation";
 import { useActiveBackend } from "#/contexts/active-backend-context";
+import { useMarketplaceEnabled } from "#/hooks/query/use-marketplace-enabled";
 import { useMarketplaces } from "#/hooks/query/use-marketplaces";
 import { cn } from "#/utils/utils";
 import { settingsLikeMainScrollClassName } from "#/utils/settings-like-page-layout-classes";
@@ -32,8 +34,15 @@ function MarketplaceContent() {
   return <BundledMarketplace />;
 }
 
-/** Customize's one place to browse everything a marketplace ships. */
+/**
+ * Customize's one place to browse everything a marketplace ships, behind the
+ * Marketplace switch (see useMarketplaceEnabled).
+ */
 export default function MarketplaceScreen() {
+  const marketplace = useMarketplaceEnabled();
+  if (!marketplace.isLoading && !marketplace.isEnabled) {
+    return <Navigate to="/mcp" replace />;
+  }
   return (
     <div
       data-testid="marketplace-screen"
@@ -43,7 +52,7 @@ export default function MarketplaceScreen() {
       <main className={cn(settingsLikeMainScrollClassName, "h-full")}>
         <div className="mx-auto flex w-full min-w-0 max-w-275 flex-col gap-6">
           <ExtensionsCompactNavigation />
-          <MarketplaceContent />
+          {marketplace.isEnabled ? <MarketplaceContent /> : null}
         </div>
       </main>
     </div>

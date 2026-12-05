@@ -28,6 +28,15 @@ vi.mock("react-i18next", async (importOriginal) => ({
   }),
 }));
 
+const marketplace = vi.hoisted(() => ({ isEnabled: true }));
+
+vi.mock("#/hooks/query/use-marketplace-enabled", () => ({
+  useMarketplaceEnabled: () => ({
+    isEnabled: marketplace.isEnabled,
+    isLoading: false,
+  }),
+}));
+
 const cloudBackend: Backend = {
   id: "cloud-1",
   name: "OpenHands Cloud",
@@ -67,6 +76,7 @@ function renderExtensionsNavigation(
 
 describe("ExtensionsNavigation", () => {
   beforeEach(() => {
+    marketplace.isEnabled = true;
     window.localStorage.clear();
     __resetActiveStoreForTests();
   });
@@ -122,6 +132,20 @@ describe("ExtensionsNavigation", () => {
       "Plugins",
       "Apps",
     ]);
+  });
+
+  it("hides the Marketplace while it is switched off", () => {
+    marketplace.isEnabled = false;
+
+    renderExtensionsNavigation(<ExtensionsNavigation />);
+
+    const nav = screen.getByTestId("extensions-navbar-desktop");
+    expect(
+      within(nav).queryByTestId("sidebar-extensions-/marketplace"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(nav).getByTestId("sidebar-extensions-/mcp"),
+    ).toBeInTheDocument();
   });
 
   it("links Apps to its management page", () => {

@@ -7,6 +7,7 @@ import { BackendSyncedSettingsBadge } from "#/components/features/settings/backe
 import { useActiveBackendContext } from "#/contexts/active-backend-context";
 import { isNoBackend } from "#/api/backend-registry/active-store";
 import { useCloudMcpSettingsUrl } from "#/hooks/use-cloud-mcp-settings-url";
+import { useMarketplaceEnabled } from "#/hooks/query/use-marketplace-enabled";
 import { useCanvasExtensionsSupported } from "#/hooks/query/use-canvas-extensions";
 import { cn } from "#/utils/utils";
 import {
@@ -35,6 +36,7 @@ export function ExtensionsMobileHub() {
   const isCloudBackend = !isNoBackend(backend) && backend.kind === "cloud";
   const { url: cloudMcpSettingsUrl } = useCloudMcpSettingsUrl();
   const { isSupported: areAppsSupported } = useCanvasExtensionsSupported();
+  const { isEnabled: isMarketplaceEnabled } = useMarketplaceEnabled();
 
   return (
     <div
@@ -45,8 +47,9 @@ export function ExtensionsMobileHub() {
       <nav className="flex flex-col gap-0.5">
         {EXTENSIONS_NAV_ITEMS.filter(
           (item) =>
-            !(CLOUD_HIDDEN_EXTENSION_PATHS.has(item.to) && isCloudBackend) ||
-            (item.to === "/apps" && areAppsSupported),
+            (item.to !== "/marketplace" || isMarketplaceEnabled) &&
+            (!(CLOUD_HIDDEN_EXTENSION_PATHS.has(item.to) && isCloudBackend) ||
+              (item.to === "/apps" && areAppsSupported)),
         ).map((item) => {
           const isCloudSkillsLink =
             item.to === CLOUD_LINKED_EXTENSION_PATH && isCloudBackend;

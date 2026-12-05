@@ -16,6 +16,12 @@ vi.mock("#/hooks/use-breakpoint", async (importOriginal) => ({
   useBreakpoint: () => mockUseBreakpoint(),
 }));
 
+const marketplace = vi.hoisted(() => ({ isEnabled: true, isLoading: false }));
+
+vi.mock("#/hooks/query/use-marketplace-enabled", () => ({
+  useMarketplaceEnabled: () => marketplace,
+}));
+
 vi.mock("#/components/features/skills/extensions-mobile-hub", () => ({
   ExtensionsMobileHub: () => <div data-testid="extensions-mobile-hub" />,
 }));
@@ -26,6 +32,8 @@ describe("ExtensionsHub", () => {
   beforeEach(() => {
     mockNavigate.mockReset();
     mockUseBreakpoint.mockReturnValue(false);
+    marketplace.isEnabled = true;
+    marketplace.isLoading = false;
   });
 
   it("redirects desktop Customize navigation to the Marketplace", () => {
@@ -35,5 +43,21 @@ describe("ExtensionsHub", () => {
       to: "/marketplace",
       replace: true,
     });
+  });
+
+  it("redirects to MCP Servers while the Marketplace is switched off", () => {
+    marketplace.isEnabled = false;
+
+    render(<ExtensionsHub />);
+
+    expect(mockNavigate).toHaveBeenCalledWith({ to: "/mcp", replace: true });
+  });
+
+  it("waits for the Marketplace switch before redirecting", () => {
+    marketplace.isLoading = true;
+
+    render(<ExtensionsHub />);
+
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 });

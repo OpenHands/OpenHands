@@ -24,6 +24,10 @@ import type {
   MarketplaceSource,
 } from "#/types/marketplaces";
 
+vi.mock("#/hooks/query/use-marketplace-enabled", () => ({
+  useMarketplaceEnabled: () => ({ isEnabled: true, isLoading: false }),
+}));
+
 const navigateMock = vi.fn();
 vi.mock("#/context/navigation-context", () => ({
   useNavigation: () => ({
