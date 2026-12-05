@@ -88,6 +88,8 @@ interface ConversationCardProps {
   isShared?: boolean;
   /** Adds a "Share with Org users" switch to the menu; receives the new state. */
   onToggleShared?: (isShared: boolean) => void;
+  /** Who created the conversation, shown under the title. */
+  createdBy?: string;
 }
 
 export function ConversationCard({
@@ -128,6 +130,7 @@ export function ConversationCard({
   alwaysShowPinIcon = false,
   isShared = false,
   onToggleShared,
+  createdBy,
 }: ConversationCardProps) {
   const { t } = useTranslation("openhands");
   const { trackDownloadVsCodeButtonClicked } = useTracking();
@@ -438,6 +441,15 @@ export function ConversationCard({
           ) : null}
         </div>
       </div>
+
+      {createdBy && (
+        <p
+          data-testid="conversation-card-created-by"
+          className="truncate text-xs text-muted"
+        >
+          {createdBy}
+        </p>
+      )}
 
       {shouldRenderFooter && (
         <ConversationCardFooter
