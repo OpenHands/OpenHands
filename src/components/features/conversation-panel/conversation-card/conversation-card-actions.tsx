@@ -24,6 +24,9 @@ interface ConversationCardActionsProps {
   onEditTags?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onDownloadViaVSCode?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onDownloadConversation?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  isUnread?: boolean;
+  onMarkAsRead?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  onMarkAsUnread?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   isShared?: boolean;
   onToggleShared?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   executionStatus?: ExecutionStatus | null;
@@ -44,6 +47,9 @@ export function ConversationCardActions({
   onEditTags,
   onDownloadViaVSCode,
   onDownloadConversation,
+  isUnread,
+  onMarkAsRead,
+  onMarkAsUnread,
   isShared,
   onToggleShared,
   executionStatus,
@@ -145,6 +151,9 @@ export function ConversationCardActions({
             onDownloadConversation={
               conversationId ? onDownloadConversation : undefined
             }
+            isUnread={isUnread}
+            onMarkAsRead={onMarkAsRead}
+            onMarkAsUnread={onMarkAsUnread}
             isShared={isShared}
             onToggleShared={onToggleShared}
             position="bottom"

@@ -11,6 +11,8 @@ import {
   Archive,
   ArchiveRestore,
   Gauge,
+  Mail,
+  MailCheck,
   Share2,
   SquarePlus,
   Tags,
@@ -40,6 +42,9 @@ interface ConversationCardContextMenuProps {
   onShowSkills?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onDownloadViaVSCode?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onDownloadConversation?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  isUnread?: boolean;
+  onMarkAsRead?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  onMarkAsUnread?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   /** Whether the conversation is shared with the org; drives the share switch. */
   isShared?: boolean;
   onToggleShared?: (event: React.MouseEvent<HTMLButtonElement>) => void;
@@ -66,6 +71,9 @@ export function ConversationCardContextMenu({
   onShowSkills,
   onDownloadViaVSCode,
   onDownloadConversation,
+  isUnread,
+  onMarkAsRead,
+  onMarkAsUnread,
   isShared = false,
   onToggleShared,
   position = "bottom",
@@ -142,6 +150,30 @@ export function ConversationCardContextMenu({
               <ConversationNameContextMenuIconText
                 icon={<Tags className="h-4 w-4" aria-hidden />}
                 text={t(I18nKey.CONVERSATION$EDIT_TAGS)}
+              />
+            </ContextMenuListItem>
+          ),
+          onMarkAsRead && isUnread && (
+            <ContextMenuListItem
+              key="mark-as-read-button"
+              testId="mark-as-read-button"
+              onClick={onMarkAsRead}
+            >
+              <ConversationNameContextMenuIconText
+                icon={<MailCheck size={16} aria-hidden />}
+                text={t(I18nKey.CONVERSATION$MARK_AS_READ)}
+              />
+            </ContextMenuListItem>
+          ),
+          onMarkAsUnread && !isUnread && (
+            <ContextMenuListItem
+              key="mark-as-unread-button"
+              testId="mark-as-unread-button"
+              onClick={onMarkAsUnread}
+            >
+              <ConversationNameContextMenuIconText
+                icon={<Mail size={16} aria-hidden />}
+                text={t(I18nKey.CONVERSATION$MARK_AS_UNREAD)}
               />
             </ContextMenuListItem>
           ),
