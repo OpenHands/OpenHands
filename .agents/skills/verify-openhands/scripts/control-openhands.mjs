@@ -3050,6 +3050,7 @@ async function cmdBrowser({ positional, flags }) {
     case "forward":
     case "url":
     case "tabs":
+    case "controls":
       result = await browserCall(run, verb);
       break;
     case "downloads": {
@@ -4343,6 +4344,7 @@ const BROWSER_VERBS = new Set([
   "attr",
   "snapshot",
   "testids",
+  "controls",
   "screenshot",
   "record",
   "viewport",
@@ -5146,7 +5148,7 @@ Essential pathways (driven through the real UI)
   conversation  start --prompt "..." [--wait] [--workspace PATH] | send | wait | status | list | events | pause
 
 Drive and observe
-  browser       goto/click/fill/press/wait/text/snapshot/testids/screenshot/viewport/errors/...
+  browser       goto/click/fill/press/wait/text/controls/snapshot/testids/screenshot/viewport/errors/...
 
 Evidence and map
   evidence      add | list | report — the run's pass/fail/blocked/not-run ledger
@@ -5377,6 +5379,8 @@ Verbs
   text|value|count|visible|enabled|bbox <sel> | attr <sel> <name>
         (password values are masked in value, snapshot and testids; value --reveal shows one)
   snapshot [<sel>] [--max-lines N] [--feature ID --name N]   ARIA tree (saved as evidence)
+  controls                              list controls in the current dialog or page, with keyboard focus and states
+        (pass a selector to click/fill/press --selector; rediscover after a snapshot or page change)
   testids [<sel>] [--hidden] [--filter part]                 discover on-screen data-testid handles (--hidden adds hidden/off-screen)
   screenshot [<sel>] --feature ID --name N [--full-page]     PNG under evidence/<ID>/
   record start --feature ID --name N [--fps 10] [--max-seconds 600]   video of the active tab
