@@ -17,6 +17,12 @@ vi.mock("#/hooks/use-breakpoint", async (importOriginal) => ({
   useBreakpoint: () => mockUseBreakpoint(),
 }));
 
+const marketplace = vi.hoisted(() => ({ isEnabled: true, isLoading: false }));
+
+vi.mock("#/hooks/query/use-marketplace-enabled", () => ({
+  useMarketplaceEnabled: () => marketplace,
+}));
+
 vi.mock("#/hooks/use-agent-profile-availability", () => ({
   useAgentProfileAvailability: () => mockUseAgentProfileAvailability(),
 }));
@@ -31,6 +37,8 @@ describe("ExtensionsHub", () => {
   beforeEach(() => {
     mockNavigate.mockReset();
     mockUseBreakpoint.mockReturnValue(false);
+    marketplace.isEnabled = true;
+    marketplace.isLoading = false;
     mockUseAgentProfileAvailability.mockReset();
     mockUseAgentProfileAvailability.mockReturnValue(true);
   });
@@ -42,5 +50,30 @@ describe("ExtensionsHub", () => {
       to: "/marketplace",
       replace: true,
     });
+  });
+
+  it("redirects desktop Customize navigation to Apps when the Marketplace is off and unified Agent Profiles are on", () => {
+    marketplace.isEnabled = false;
+
+    render(<ExtensionsHub />);
+
+    expect(mockNavigate).toHaveBeenCalledWith({ to: "/apps", replace: true });
+  });
+
+  it("redirects desktop Customize navigation to MCP when the Marketplace and unified Agent Profiles are off", () => {
+    marketplace.isEnabled = false;
+    mockUseAgentProfileAvailability.mockReturnValue(false);
+
+    render(<ExtensionsHub />);
+
+    expect(mockNavigate).toHaveBeenCalledWith({ to: "/mcp", replace: true });
+  });
+
+  it("waits for the Marketplace switch before redirecting", () => {
+    marketplace.isLoading = true;
+
+    render(<ExtensionsHub />);
+
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 });
