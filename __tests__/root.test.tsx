@@ -1010,6 +1010,30 @@ describe("App root agent-server availability guard", () => {
     expect(screen.queryByTestId("app-outlet")).not.toBeInTheDocument();
   });
 
+  it("closes the recovery gate with its close button and brings it back on demand", async () => {
+    window.localStorage.setItem(ONBOARDING_COMPLETED_STORAGE_KEY, "1");
+    server.use(http.get("*/server_info", () => HttpResponse.error()));
+
+    renderApp(["/"]);
+
+    fireEvent.click(await screen.findByTestId("close-manage-backends-modal"));
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId("manage-backends-modal"),
+      ).not.toBeInTheDocument();
+    });
+
+    // Nothing behind the gate is rendered, so the way back has to stay, and
+    // focus lands on it instead of dropping to the document.
+    const reopen = screen.getByRole("button", { name: "BACKEND$MANAGE" });
+    expect(reopen).toHaveFocus();
+
+    fireEvent.click(reopen);
+    expect(
+      await screen.findByTestId("manage-backends-modal"),
+    ).toBeInTheDocument();
+  });
+
   it("shows the manage-backends recovery modal when the active cloud backend is logged out", async () => {
     const cloudBackend = {
       id: "cloud-expired",

@@ -23039,6 +23039,24 @@
     "ca": "Torna a connectar a Cloud",
     "id": "Hubungkan kembali ke Cloud"
   },
+  "BACKEND$RECOVERY_GATE_DESCRIPTION": {
+    "en": "The app has no reachable backend, so there is no page to go back to. Add or select one and the app loads.",
+    "ja": "アプリに接続できるバックエンドがないため、戻るページもありません。追加するか選択すると、アプリが読み込まれます。",
+    "zh-CN": "应用没有可连接的后端，因此没有可返回的页面。添加或选择一个后端后，应用即可加载。",
+    "zh-TW": "應用程式沒有可連線的後端，因此沒有可返回的頁面。新增或選擇一個後端後，應用程式即可載入。",
+    "ko-KR": "앱에 연결할 수 있는 백엔드가 없어 돌아갈 페이지도 없습니다. 추가하거나 선택하면 앱이 로드됩니다.",
+    "no": "Appen har ingen tilgjengelig backend, så det er ingen side å gå tilbake til. Legg til eller velg en, så lastes appen.",
+    "it": "L'app non ha un backend raggiungibile, quindi non c'è una pagina a cui tornare. Aggiungine uno o selezionalo e l'app si carica.",
+    "pt": "O app não tem um backend acessível, então não há página para voltar. Adicione ou selecione um e o app carrega.",
+    "es": "La app no tiene un backend accesible, así que no hay página a la que volver. Añade o selecciona uno y la app se carga.",
+    "ar": "لا يملك التطبيق خادمًا خلفيًا يمكن الوصول إليه، لذا لا توجد صفحة للعودة إليها. أضف واحدًا أو اختر واحدًا ليُحمّل التطبيق.",
+    "fr": "L'application n'a pas de backend joignable, il n'y a donc pas de page où revenir. Ajoutez-en un ou sélectionnez-en un pour que l'application se charge.",
+    "tr": "Uygulamanın erişilebilir bir backend'i yok, bu yüzden geri dönülecek bir sayfa da yok. Bir tane ekleyin veya seçin, uygulama yüklensin.",
+    "de": "Die App hat kein erreichbares Backend, es gibt also keine Seite, zu der man zurückkehren könnte. Füge eines hinzu oder wähle eines aus, dann lädt die App.",
+    "uk": "Застосунок не має доступного бекенду, тож повертатися нікуди. Додайте або виберіть бекенд, і застосунок завантажиться.",
+    "ca": "L'aplicació no té cap backend accessible, així que no hi ha cap pàgina on tornar. Afegeix-ne o selecciona'n un i l'aplicació es carregarà.",
+    "id": "Aplikasi tidak memiliki backend yang dapat dijangkau, sehingga tidak ada halaman untuk kembali. Tambahkan atau pilih salah satu dan aplikasi akan dimuat."
+  },
   "BACKEND$MANAGE_EMPTY": {
     "en": "No extra backends added yet.",
     "ja": "追加されたバックエンドはまだありません。",
