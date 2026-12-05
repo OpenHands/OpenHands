@@ -64,7 +64,7 @@ control-openhands doctor                       # read-only; must be ok before dr
 control-openhands llm preset deepseek          # deepseek-flash (active) + deepseek-pro; key from $DEEPSEEK_API_KEY or --api-key-file
 control-openhands onboard --skip               # consent + onboarding (walk it instead when F01 is under test)
 control-openhands browser goto /settings/secrets
-control-openhands browser testids              # discover handles on the current page
+control-openhands browser controls             # current dialog, keyboard focus and actionable selectors
 control-openhands browser click 'testid=add-secret-button'
 control-openhands browser screenshot --feature F14.create --name form
 control-openhands evidence add --feature F14.create --result pass --entry "Settings > Secrets > Add" \
@@ -120,9 +120,20 @@ control-openhands stop                         # stops only this run; evidence s
   capture evidence, `browser reload` or `goto /`, retry once.
 - **Drive** through the real UI with `control-openhands browser ...`. Selectors are
   `testid=`, `role=button[name="Save"]`, `label=`, `text=`, chained with ` >> `.
-  Use `browser testids` and `browser snapshot` to find handles; prefer scoped
-  test IDs and accessible names over CSS. Failures return a hint and a
-  screenshot path; read the screenshot before retrying. A click returns the URL
+  On an unfamiliar screen, run `browser controls`. It lists the foreground
+  dialog's controls (or the page's), their accessible names and states, and
+  the element that will receive the next key. Focus can be outside the dialog.
+  For example, open the command menu with `browser press Control+k`, find the
+  focused **Search commands** combobox, and pass its printed selector to
+  `browser fill '<selector>' 'Application'`. Run `browser controls` again to
+  see the selected option, then `browser press Enter` to run it.
+
+  Each `aria-ref=…` identifies one live element, including controls that share
+  a role and name (`sameRoleAndName`). A null selector means Playwright did
+  not supply a handle. Refresh discovery after navigation, a UI change or
+  another ARIA snapshot. For a repeatable recipe, use `browser testids` and
+  `browser snapshot` to find a stable test ID or accessible locator.
+  On failure, read the hint and screenshot before retrying. A click returns the URL
   from *before* any client-side navigation: use `click ... --expect-url '<regex>'`
   (or `browser wait-url`) after every navigating click, because many routes
   redirect (`/settings` → `/settings/agents`, `/customize` → `/mcp`).
