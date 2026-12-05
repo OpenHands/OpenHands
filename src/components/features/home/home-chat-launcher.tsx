@@ -25,7 +25,13 @@ import {
   TOAST_OPTIONS,
 } from "#/utils/custom-toast-handlers";
 import { getWorkspacesUnsupportedMessage } from "#/utils/workspaces-compatibility";
-import type { PluginSpec } from "#/api/conversation-service/agent-server-conversation-service.types";
+import type {
+  GitLabBrokerAccess,
+  GitLabBrokerSelection,
+  PluginSpec,
+} from "#/api/conversation-service/agent-server-conversation-service.types";
+import { isSdkHttpError } from "#/api/agent-server-compatibility";
+import { useGitLabRelayAvailability } from "#/hooks/query/use-gitlab-relay-availability";
 import { PluginPickerModal } from "#/components/features/plugins/plugin-picker-modal";
 import { PluginPickerTrigger } from "#/components/features/plugins/plugin-picker-trigger";
 import { HomeHeaderTitle } from "./home-header/home-header-title";
@@ -33,10 +39,24 @@ import { OpenLauncherButton } from "./open-launcher-button";
 import { OpenWorkspaceDialog } from "./open-workspace-dialog";
 import { OpenRepositoryDialog } from "./open-repository-dialog";
 import { HomeGitControlBarPreview } from "./home-git-control-bar-preview";
+import { GitLabRelayOptIn } from "./gitlab-relay-opt-in";
+
+interface GitLabRelayChoice {
+  /** Backend + org + repository selection the choice was made for. */
+  scopeKey: string;
+  access: GitLabBrokerAccess;
+  /** `git_provider_id` the availability probe returned at opt-in time. */
+  gitProviderId: number | null;
+}
+
+// Client-error statuses on a relay launch mean the server rejected the relay
+// selection (stale org/route/repo access). Surface it and clear the choice —
+// never retry the launch without the relay.
+const GITLAB_RELAY_REJECTED_STATUSES = new Set([400, 401, 403, 404, 409, 422]);
 
 export function HomeChatLauncher() {
   const { t } = useTranslation("openhands");
-  const { backend } = useActiveBackend();
+  const { backend, orgId } = useActiveBackend();
   const { navigate } = useNavigation();
   const isLocal = backend.kind === "local";
 
@@ -51,6 +71,8 @@ export function HomeChatLauncher() {
     useState<WorkspaceMode>("local_repo");
   const [selectedPlugins, setSelectedPlugins] = useState<PluginSpec[]>([]);
   const [isPluginPickerOpen, setIsPluginPickerOpen] = useState(false);
+  const [gitLabRelayChoice, setGitLabRelayChoice] =
+    useState<GitLabRelayChoice | null>(null);
 
   const { mutateAsync: createConversation, isPending } =
     useCreateConversation();
@@ -73,6 +95,46 @@ export function HomeChatLauncher() {
     ? !!pendingWorkspace
     : !!pendingRepository && !!pendingBranch;
 
+  // GitLab relay opt-in: cloud backend + a confirmed *private* GitLab repo.
+  // Availability (eligible org + usable GitLab route) comes from the server.
+  const isGitLabRelayCandidate =
+    !isLocal &&
+    !!pendingBranch &&
+    pendingRepository?.git_provider === "gitlab" &&
+    pendingRepository.is_public === false;
+  const gitLabRelay = useGitLabRelayAvailability({
+    enabled: isGitLabRelayCandidate,
+  });
+  const gitLabRelayScopeKey =
+    isGitLabRelayCandidate && pendingRepository && pendingBranch
+      ? JSON.stringify([
+          backend.id,
+          orgId,
+          pendingRepository.git_provider,
+          pendingRepository.id,
+          pendingRepository.full_name,
+          pendingBranch.name,
+        ])
+      : null;
+  // Reset the opt-in whenever backend, org, or repository selection changes
+  // (adjust-state-during-render, so a stale choice never renders or sends).
+  const [gitLabRelaySeenScope, setGitLabRelaySeenScope] =
+    useState(gitLabRelayScopeKey);
+  if (gitLabRelaySeenScope !== gitLabRelayScopeKey) {
+    setGitLabRelaySeenScope(gitLabRelayScopeKey);
+    setGitLabRelayChoice(null);
+  }
+  const activeGitLabRelayChoice =
+    gitLabRelayChoice?.scopeKey === gitLabRelayScopeKey
+      ? gitLabRelayChoice
+      : null;
+
+  const invalidateGitLabRelaySelection = () => {
+    setGitLabRelayChoice(null);
+    void gitLabRelay.refetch();
+    displayErrorToast(t(I18nKey.HOME$GITLAB_RELAY_SELECTION_INVALID));
+  };
+
   const handleSubmit = (message: string) => {
     const trimmed = message.trim();
     const hasAttachments = images.length > 0 || files.length > 0;
@@ -82,6 +144,26 @@ export function HomeChatLauncher() {
     // create a conversation that can't run (it would fail with a cryptic
     // API-key error on the first turn).
     if (llmBlocked) return;
+
+    // Once the user chose the relay, the launch must go through it. If the
+    // selection no longer holds (availability gone, route changed), stop and
+    // say so instead of falling back to a direct launch.
+    let gitlabBroker: GitLabBrokerSelection | undefined;
+    if (activeGitLabRelayChoice) {
+      if (
+        !pendingRepository ||
+        !gitLabRelay.isAvailable ||
+        gitLabRelay.gitProviderId !== activeGitLabRelayChoice.gitProviderId
+      ) {
+        invalidateGitLabRelaySelection();
+        return;
+      }
+      gitlabBroker = {
+        project: pendingRepository.full_name,
+        access: activeGitLabRelayChoice.access,
+        gitProviderId: activeGitLabRelayChoice.gitProviderId,
+      };
+    }
 
     const attachmentSnapshot = {
       images: [...images],
@@ -120,6 +202,11 @@ export function HomeChatLauncher() {
     // nothing attaches unless the user picked it.
     if (selectedPlugins.length > 0) {
       variables = { ...variables, plugins: selectedPlugins };
+    }
+
+    // Opt-in only: no relay field reaches the payload unless chosen.
+    if (gitlabBroker) {
+      variables = { ...variables, gitlabBroker };
     }
 
     // Loading toast gives the user a clear signal that the request is in
@@ -203,6 +290,16 @@ export function HomeChatLauncher() {
         navigate(`/conversations/${targetConversationId}`);
       } catch (error) {
         toast.dismiss(toastId);
+        if (
+          gitlabBroker &&
+          isSdkHttpError(error) &&
+          GITLAB_RELAY_REJECTED_STATUSES.has(
+            (error as { status: number }).status,
+          )
+        ) {
+          invalidateGitLabRelaySelection();
+          return;
+        }
         displayErrorToast(error instanceof Error ? error.message : null);
       }
     })();
@@ -258,6 +355,32 @@ export function HomeChatLauncher() {
         />
       </div>
 
+      {gitLabRelayScopeKey && gitLabRelay.isAvailable && (
+        <GitLabRelayOptIn
+          useRelay={!!activeGitLabRelayChoice}
+          allowPush={activeGitLabRelayChoice?.access === "read_write"}
+          disabled={isCreating}
+          onUseRelayChange={(checked) =>
+            setGitLabRelayChoice(
+              checked
+                ? {
+                    scopeKey: gitLabRelayScopeKey,
+                    access: "read",
+                    gitProviderId: gitLabRelay.gitProviderId,
+                  }
+                : null,
+            )
+          }
+          onAllowPushChange={(checked) =>
+            setGitLabRelayChoice((prev) =>
+              prev
+                ? { ...prev, access: checked ? "read_write" : "read" }
+                : prev,
+            )
+          }
+        />
+      )}
+
       {isLocal ? (
         <OpenWorkspaceDialog
           isOpen={isDialogOpen}
@@ -275,6 +398,8 @@ export function HomeChatLauncher() {
           isOpen={isDialogOpen}
           onClose={() => setIsDialogOpen(false)}
           onConfirm={({ repository, branch, provider }) => {
+            // Any repository (re)selection starts with the relay off.
+            setGitLabRelayChoice(null);
             setPendingRepository(repository);
             setPendingBranch(branch);
             setPendingProvider(provider ?? repository.git_provider);

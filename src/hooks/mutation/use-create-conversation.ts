@@ -1,6 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
-import { PluginSpec } from "#/api/conversation-service/agent-server-conversation-service.types";
+import {
+  GitLabBrokerSelection,
+  PluginSpec,
+} from "#/api/conversation-service/agent-server-conversation-service.types";
 import { SuggestedTask } from "#/utils/types";
 import { AgentKind, Provider } from "#/types/settings";
 import { useTracking } from "#/hooks/use-tracking";
@@ -47,6 +50,9 @@ export interface CreateConversationVariables {
   // active AgentProfile (if any) is used so home-composed conversations
   // launch from the user's selected profile (#3727).
   agentProfileId?: string;
+  // Opt-in Enterprise GitLab relay (cloud only). Omitted unless the user
+  // explicitly opted in from the home launcher.
+  gitlabBroker?: GitLabBrokerSelection;
   entryPoint?: string; // analytics only; not forwarded to the service
 }
 
@@ -90,6 +96,7 @@ export const useCreateConversation = () => {
         parentConversationId,
         agentType,
         agentProfileId,
+        gitlabBroker,
       } = variables;
 
       // The active AgentProfile is the default launch profile for new
@@ -134,6 +141,10 @@ export const useCreateConversation = () => {
       // `launched_agent_profile` stamped and the profile's config applied
       // (#1571 review).
       const isCloud = backend.kind === "cloud";
+      if (gitlabBroker && !isCloud) {
+        // The relay is cloud-only; refuse rather than launching direct.
+        throw new Error("The GitLab relay requires a cloud backend.");
+      }
       let effectiveAgentProfileId = requestedAgentProfileId;
       if (
         !isCloud &&
@@ -208,24 +219,45 @@ export const useCreateConversation = () => {
             ]
           : [];
 
-      const conversation =
-        await AgentServerConversationService.createConversation(
-          query,
-          conversationInstructions,
-          plugins,
-          repository
-            ? {
-                selected_repository: repository.name,
-                selected_branch: repository.branch ?? null,
-                git_provider: repository.gitProvider,
-              }
-            : null,
-          workingDir,
-          workspaceMode,
-          parentConversationId,
-          agentType,
-          ...profileArgs,
-        );
+      const metadataArg = repository
+        ? {
+            selected_repository: repository.name,
+            selected_branch: repository.branch ?? null,
+            git_provider: repository.gitProvider,
+          }
+        : null;
+
+      // Cloud-only opt-in extras (GitLab relay) ride after the profile tail
+      // and are only appended when the user opted in, so every other launch
+      // keeps its exact legacy argument list / request payload.
+      const conversation = gitlabBroker
+        ? await AgentServerConversationService.createConversation(
+            query,
+            conversationInstructions,
+            plugins,
+            metadataArg,
+            workingDir,
+            workspaceMode,
+            parentConversationId,
+            agentType,
+            undefined,
+            effectiveAgentProfileId,
+            effectiveAgentProfileId
+              ? resolvedAgentProfile?.agent_kind
+              : undefined,
+            { gitlabBroker },
+          )
+        : await AgentServerConversationService.createConversation(
+            query,
+            conversationInstructions,
+            plugins,
+            metadataArg,
+            workingDir,
+            workspaceMode,
+            parentConversationId,
+            agentType,
+            ...profileArgs,
+          );
 
       // Stamp the active LLM profile onto the (local) conversation so the
       // chat switcher shows the exact profile even when several profiles

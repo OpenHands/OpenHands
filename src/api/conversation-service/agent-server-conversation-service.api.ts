@@ -64,6 +64,8 @@ import type {
   AppConversationPage,
   AppConversationStartRequest,
   AppConversationStartTask,
+  CloudConversationStartOptions,
+  GitLabBrokerSelection,
   MetricsSnapshot,
   RuntimeConversationInfo,
   SendMessageRequest,
@@ -319,6 +321,42 @@ function requireAppConversation(
   return conversation;
 }
 
+const GITLAB_BROKER_ACCESS_LEVELS = new Set(["read", "read_write"]);
+
+/**
+ * Build the opt-in GitLab relay fields for a cloud start request. Only
+ * called when the user explicitly opted in; the selection must match the
+ * repository being launched. The server re-validates everything (it is the
+ * authorization boundary) — this only refuses obviously inconsistent input
+ * instead of sending it.
+ */
+function buildGitLabBrokerStartFields(
+  selection: GitLabBrokerSelection,
+  metadata: ConversationMetadata | null | undefined,
+): Pick<
+  AppConversationStartRequest,
+  "gitlab_broker" | "git_provider_id" | "trigger"
+> {
+  if (
+    !selection.project ||
+    metadata?.git_provider !== "gitlab" ||
+    metadata.selected_repository !== selection.project ||
+    !GITLAB_BROKER_ACCESS_LEVELS.has(selection.access)
+  ) {
+    throw new Error(
+      "GitLab relay selection does not match the selected repository.",
+    );
+  }
+  return {
+    gitlab_broker: { project: selection.project, access: selection.access },
+    ...(typeof selection.gitProviderId === "number"
+      ? { git_provider_id: selection.gitProviderId }
+      : {}),
+    // Existing GUI trigger convention, sent for broker mode only.
+    trigger: "gui",
+  };
+}
+
 class AgentServerConversationService {
   static async sendMessage(
     conversationId: string,
@@ -382,6 +420,9 @@ class AgentServerConversationService {
     // encrypted-settings builder; cloud sends it as a flat request field.
     agentProfileId?: string,
     agentProfileKind?: AgentKind,
+    // Cloud-only opt-in extras (GitLab relay). Callers omit this argument
+    // entirely unless the user opted in, so default calls stay unchanged.
+    cloudStartOptions?: CloudConversationStartOptions,
   ): Promise<AppConversationStartTask> {
     if (getActiveBackend().backend.kind === "cloud") {
       // Cloud path mirrors OpenHands' frontend: build a flat
@@ -407,8 +448,20 @@ class AgentServerConversationService {
         agent_type: agentType,
         sandbox_id: sandboxId ?? null,
         agent_profile_id: agentProfileId ?? null,
+        ...(cloudStartOptions?.gitlabBroker
+          ? buildGitLabBrokerStartFields(
+              cloudStartOptions.gitlabBroker,
+              metadata,
+            )
+          : {}),
       };
       return createCloudAppConversation(request);
+    }
+
+    if (cloudStartOptions?.gitlabBroker) {
+      // Never silently drop the relay choice and launch a direct local
+      // conversation instead.
+      throw new Error("The GitLab relay requires a cloud backend.");
     }
 
     const [settings, profiles] = await Promise.all([

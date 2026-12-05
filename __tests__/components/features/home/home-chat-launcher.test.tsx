@@ -16,8 +16,50 @@ const enqueueHomeTaskPendingMessage = vi.fn();
 const mockDisplayErrorToast = vi.fn();
 const mockUseLlmConfigured = vi.fn();
 
+const mockGetGitLabRelayAvailability = vi.fn();
+
 let mockImages: File[] = [];
 let mockFiles: File[] = [];
+
+type StubRepoSelection = {
+  repository: {
+    id: string;
+    full_name: string;
+    git_provider: "github" | "gitlab";
+    is_public: boolean;
+  };
+  branch: { name: string };
+  provider: "github" | "gitlab" | null;
+};
+
+const githubRepoSelection: StubRepoSelection = {
+  repository: {
+    id: "1",
+    full_name: "org/repo",
+    git_provider: "github",
+    is_public: true,
+  },
+  branch: { name: "main" },
+  provider: "github",
+};
+
+const privateGitLabRepoSelection: StubRepoSelection = {
+  repository: {
+    id: "42",
+    full_name: "group/private",
+    git_provider: "gitlab",
+    is_public: false,
+  },
+  branch: { name: "main" },
+  provider: "gitlab",
+};
+
+let mockRepoSelection: StubRepoSelection = githubRepoSelection;
+
+vi.mock("#/api/cloud/gitlab-relay-service.api", () => ({
+  getCloudGitLabRelayAvailability: (...args: unknown[]) =>
+    mockGetGitLabRelayAvailability(...args),
+}));
 
 vi.mock("#/utils/send-message-with-attachments", () => ({
   sendMessageWithAttachments: (...args: unknown[]) =>
@@ -136,32 +178,14 @@ vi.mock("#/components/features/home/open-repository-dialog", () => ({
   }: {
     isOpen: boolean;
     onClose: () => void;
-    onConfirm: (s: {
-      repository: {
-        id: string;
-        full_name: string;
-        git_provider: "github";
-        is_public: boolean;
-      };
-      branch: { name: string };
-      provider: "github" | null;
-    }) => void;
+    onConfirm: (s: StubRepoSelection) => void;
   }) =>
     isOpen ? (
       <button
         type="button"
         data-testid="stub-repo-dialog-confirm"
         onClick={() => {
-          onConfirm({
-            repository: {
-              id: "1",
-              full_name: "org/repo",
-              git_provider: "github",
-              is_public: true,
-            },
-            branch: { name: "main" },
-            provider: "github",
-          });
+          onConfirm(mockRepoSelection);
           onClose();
         }}
       >
@@ -177,13 +201,20 @@ vi.mock("#/components/features/home/home-git-control-bar-preview", () => ({
   HomeGitControlBarPreview: ({
     workspaceMode,
     backendKind,
+    onRepoClick,
     onWorkspaceModeChange,
   }: {
     workspaceMode: "local_repo" | "new_worktree";
     backendKind: "local" | "cloud";
+    onRepoClick: () => void;
     onWorkspaceModeChange: (mode: "local_repo" | "new_worktree") => void;
   }) => (
     <div data-testid="stub-git-control-bar-preview">
+      <button
+        type="button"
+        data-testid="stub-preview-repo-click"
+        onClick={onRepoClick}
+      />
       <span data-testid="stub-workspace-mode">
         {backendKind}:{workspaceMode}
       </span>
@@ -285,6 +316,10 @@ describe("HomeChatLauncher", () => {
     vi.clearAllMocks();
     mockImages = [];
     mockFiles = [];
+    mockRepoSelection = githubRepoSelection;
+    mockGetGitLabRelayAvailability.mockRejectedValue(
+      Object.assign(new Error("Not Found"), { name: "HttpError", status: 404 }),
+    );
     mockUseActiveBackend.mockReturnValue(localBackend);
     mockUseLlmConfigured.mockReturnValue({
       isConfigured: true,
@@ -619,5 +654,234 @@ describe("HomeChatLauncher", () => {
       undefined,
       undefined,
     );
+  });
+
+  describe("GitLab relay opt-in", () => {
+    const selectPrivateGitLabRepo = async (
+      user: ReturnType<typeof userEvent.setup>,
+    ) => {
+      await user.click(screen.getByTestId("open-repository-button"));
+      await user.click(await screen.findByTestId("stub-repo-dialog-confirm"));
+    };
+
+    beforeEach(() => {
+      mockUseActiveBackend.mockReturnValue(cloudBackend);
+      mockRepoSelection = privateGitLabRepoSelection;
+      mockGetGitLabRelayAvailability.mockResolvedValue({
+        available: true,
+        git_provider_id: 7,
+      });
+    });
+
+    it("renders an unchecked opt-in and keeps the default payload when left unchecked", async () => {
+      const createSpy = vi
+        .spyOn(AgentServerConversationService, "createConversation")
+        .mockResolvedValue(makeConversationResponse());
+      renderLauncher();
+      const user = userEvent.setup();
+
+      await selectPrivateGitLabRepo(user);
+      const relay = await screen.findByTestId("gitlab-relay-use-checkbox");
+      expect(relay).not.toBeChecked();
+      expect(
+        screen.queryByTestId("gitlab-relay-allow-push-checkbox"),
+      ).not.toBeInTheDocument();
+      await user.click(screen.getByTestId("stub-chat-submit"));
+
+      await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+      expect(createSpy).toHaveBeenCalledWith(
+        "hello world",
+        undefined,
+        undefined,
+        {
+          selected_repository: "group/private",
+          selected_branch: "main",
+          git_provider: "gitlab",
+        },
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+      );
+    });
+
+    it.each([
+      { allowPush: false, access: "read" },
+      { allowPush: true, access: "read_write" },
+    ])(
+      "sends a $access relay selection when opted in (allow push: $allowPush)",
+      async ({ allowPush, access }) => {
+        const createSpy = vi
+          .spyOn(AgentServerConversationService, "createConversation")
+          .mockResolvedValue(makeConversationResponse());
+        renderLauncher();
+        const user = userEvent.setup();
+
+        await selectPrivateGitLabRepo(user);
+        await user.click(
+          await screen.findByTestId("gitlab-relay-use-checkbox"),
+        );
+        if (allowPush) {
+          await user.click(
+            screen.getByTestId("gitlab-relay-allow-push-checkbox"),
+          );
+        }
+        await user.click(screen.getByTestId("stub-chat-submit"));
+
+        await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+        expect(createSpy).toHaveBeenCalledWith(
+          "hello world",
+          undefined,
+          undefined,
+          {
+            selected_repository: "group/private",
+            selected_branch: "main",
+            git_provider: "gitlab",
+          },
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          {
+            gitlabBroker: {
+              project: "group/private",
+              access,
+              gitProviderId: 7,
+            },
+          },
+        );
+      },
+    );
+
+    it.each([
+      {
+        name: "the repository is public",
+        selection: {
+          ...privateGitLabRepoSelection,
+          repository: {
+            ...privateGitLabRepoSelection.repository,
+            is_public: true,
+          },
+        },
+      },
+      {
+        name: "the repository is not on GitLab",
+        selection: githubRepoSelection,
+      },
+    ])(
+      "does not probe or render the opt-in when $name",
+      async ({ selection }) => {
+        mockRepoSelection = selection;
+        renderLauncher();
+        const user = userEvent.setup();
+
+        await selectPrivateGitLabRepo(user);
+
+        expect(
+          await screen.findByTestId("stub-git-control-bar-preview"),
+        ).toBeInTheDocument();
+        expect(mockGetGitLabRelayAvailability).not.toHaveBeenCalled();
+        expect(
+          screen.queryByTestId("gitlab-relay-opt-in"),
+        ).not.toBeInTheDocument();
+      },
+    );
+
+    it.each([
+      {
+        name: "the route is missing (older deployment)",
+        arrange: () =>
+          mockGetGitLabRelayAvailability.mockRejectedValue(
+            Object.assign(new Error("Not Found"), {
+              name: "HttpError",
+              status: 404,
+            }),
+          ),
+      },
+      {
+        name: "the org is not eligible",
+        arrange: () =>
+          mockGetGitLabRelayAvailability.mockResolvedValue({
+            available: false,
+          }),
+      },
+    ])("hides the opt-in when $name", async ({ arrange }) => {
+      arrange();
+      renderLauncher();
+      const user = userEvent.setup();
+
+      await selectPrivateGitLabRepo(user);
+
+      await waitFor(() =>
+        expect(mockGetGitLabRelayAvailability).toHaveBeenCalledTimes(1),
+      );
+      expect(
+        screen.queryByTestId("gitlab-relay-opt-in"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("resets the opt-in when the repository is re-selected", async () => {
+      renderLauncher();
+      const user = userEvent.setup();
+      await selectPrivateGitLabRepo(user);
+      await user.click(await screen.findByTestId("gitlab-relay-use-checkbox"));
+      expect(screen.getByTestId("gitlab-relay-use-checkbox")).toBeChecked();
+
+      await user.click(screen.getByTestId("stub-preview-repo-click"));
+      await user.click(await screen.findByTestId("stub-repo-dialog-confirm"));
+
+      expect(
+        await screen.findByTestId("gitlab-relay-use-checkbox"),
+      ).not.toBeChecked();
+    });
+
+    it("resets the opt-in and re-probes when the active org changes", async () => {
+      const { rerender } = renderLauncher();
+      const user = userEvent.setup();
+      await selectPrivateGitLabRepo(user);
+      await user.click(await screen.findByTestId("gitlab-relay-use-checkbox"));
+      expect(screen.getByTestId("gitlab-relay-use-checkbox")).toBeChecked();
+
+      mockUseActiveBackend.mockReturnValue({ ...cloudBackend, orgId: "org-b" });
+      rerender(<HomeChatLauncher />);
+
+      await waitFor(() =>
+        expect(mockGetGitLabRelayAvailability).toHaveBeenCalledTimes(2),
+      );
+      expect(
+        await screen.findByTestId("gitlab-relay-use-checkbox"),
+      ).not.toBeChecked();
+    });
+
+    it("surfaces an invalidated selection and never retries direct when the server rejects the relay", async () => {
+      const createSpy = vi
+        .spyOn(AgentServerConversationService, "createConversation")
+        .mockRejectedValue(
+          Object.assign(new Error("Forbidden"), {
+            name: "HttpError",
+            status: 403,
+          }),
+        );
+      renderLauncher();
+      const user = userEvent.setup();
+      await selectPrivateGitLabRepo(user);
+      await user.click(await screen.findByTestId("gitlab-relay-use-checkbox"));
+
+      await user.click(screen.getByTestId("stub-chat-submit"));
+
+      await waitFor(() =>
+        expect(mockDisplayErrorToast).toHaveBeenCalledWith(
+          "HOME$GITLAB_RELAY_SELECTION_INVALID",
+        ),
+      );
+      expect(createSpy).toHaveBeenCalledTimes(1);
+      expect(mockNavigate).not.toHaveBeenCalled();
+      expect(
+        await screen.findByTestId("gitlab-relay-use-checkbox"),
+      ).not.toBeChecked();
+    });
   });
 });

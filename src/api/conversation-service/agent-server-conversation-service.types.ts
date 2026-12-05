@@ -87,6 +87,42 @@ export interface AppConversationStartRequest {
   // POST /api/v1/app-conversations; the local path uses the encrypted
   // agent_settings builder instead, which threads its own agentProfileId.
   agent_profile_id?: string | null;
+  // Opt-in Enterprise GitLab relay (broker) launch mode. Only sent when the
+  // user explicitly opted in from the home launcher; omitted otherwise so
+  // older servers receive the unchanged payload.
+  gitlab_broker?: GitLabBrokerRequest | null;
+  git_provider_id?: number | null;
+}
+
+/** Access level requested for a GitLab relay (broker) launch. */
+export type GitLabBrokerAccess = "read" | "read_write";
+
+/** Wire shape of `AppConversationStartRequest.gitlab_broker`. */
+export interface GitLabBrokerRequest {
+  project: string;
+  access: GitLabBrokerAccess;
+}
+
+/** Response of `GET /api/v1/gitlab-relay/availability` (Enterprise). */
+export interface GitLabRelayAvailability {
+  available: boolean;
+  git_provider_id?: number | null;
+}
+
+/**
+ * Client-side GitLab relay selection carried from the home launcher to the
+ * cloud start request. `gitProviderId` is the value the availability probe
+ * returned (forwarded only when non-null).
+ */
+export interface GitLabBrokerSelection {
+  project: string;
+  access: GitLabBrokerAccess;
+  gitProviderId?: number | null;
+}
+
+/** Optional cloud-only extras for `createConversation`. */
+export interface CloudConversationStartOptions {
+  gitlabBroker?: GitLabBrokerSelection;
 }
 
 export type AppConversationStartTaskStatus =

@@ -1079,6 +1079,101 @@ describe("AgentServerConversationService", () => {
       });
     });
 
+    describe("GitLab relay opt-in", () => {
+      const gitlabMetadata = {
+        selected_repository: "group/private",
+        selected_branch: "main",
+        git_provider: "gitlab" as const,
+      };
+      const startTask = {
+        id: "task-1",
+        status: "WORKING",
+        app_conversation_id: null,
+        agent_server_url: null,
+        request: {},
+        created_at: "2024-01-01",
+        updated_at: "2024-01-01",
+      };
+      const createWith = (
+        options?: Parameters<
+          typeof AgentServerConversationService.createConversation
+        >[11],
+      ) =>
+        AgentServerConversationService.createConversation(
+          "hi",
+          undefined,
+          undefined,
+          gitlabMetadata,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          options,
+        );
+
+      it("omits relay fields and the trigger from the default cloud payload", async () => {
+        fetchMock.mockResolvedValueOnce(mockJsonResponse(startTask));
+
+        await createWith();
+
+        const body = getJsonBody(getFetchCall(fetchMock)[1]);
+        expect(body).not.toHaveProperty("gitlab_broker");
+        expect(body).not.toHaveProperty("git_provider_id");
+        expect(body).not.toHaveProperty("trigger");
+      });
+
+      it("sends gitlab_broker, git_provider_id, and the GUI trigger when opted in", async () => {
+        fetchMock.mockResolvedValueOnce(mockJsonResponse(startTask));
+
+        await createWith({
+          gitlabBroker: {
+            project: "group/private",
+            access: "read_write",
+            gitProviderId: 7,
+          },
+        });
+
+        expect(getJsonBody(getFetchCall(fetchMock)[1])).toMatchObject({
+          selected_repository: "group/private",
+          git_provider: "gitlab",
+          gitlab_broker: { project: "group/private", access: "read_write" },
+          git_provider_id: 7,
+          trigger: "gui",
+        });
+      });
+
+      it("omits git_provider_id when availability did not provide one", async () => {
+        fetchMock.mockResolvedValueOnce(mockJsonResponse(startTask));
+
+        await createWith({
+          gitlabBroker: {
+            project: "group/private",
+            access: "read",
+            gitProviderId: null,
+          },
+        });
+
+        const body = getJsonBody(getFetchCall(fetchMock)[1]);
+        expect(body.gitlab_broker).toEqual({
+          project: "group/private",
+          access: "read",
+        });
+        expect(body).not.toHaveProperty("git_provider_id");
+      });
+
+      it("refuses a relay selection for a different repository without sending", async () => {
+        await expect(
+          createWith({
+            gitlabBroker: { project: "group/other", access: "read" },
+          }),
+        ).rejects.toThrow();
+        expect(fetchMock).not.toHaveBeenCalled();
+      });
+    });
+
     it("routes readConversationFile to the cloud file endpoint with the file_path query param", async () => {
       // Arrange
       fetchMock.mockResolvedValueOnce(
