@@ -47,6 +47,10 @@ describe("Canvas arbitrary-value guard adoption", () => {
     "src/components/features/chat/chat-status-indicator.tsx",
     "src/components/features/chat/components/context-window-ring.tsx",
     "src/components/features/chat/user-message-body.tsx",
+    "src/components/features/chat/change-agent-button.tsx",
+    "src/components/features/chat/chat-message.tsx",
+    "src/components/features/chat/components/chat-input-container.tsx",
+    "src/components/features/chat/plan-preview.tsx",
     "src/components/features/conversation/conversation-main/conversation-main.tsx",
     "src/components/features/chat/drag-over.tsx",
     "src/components/features/images/image-lightbox.tsx",
@@ -93,13 +97,12 @@ describe("Canvas arbitrary-value guard adoption", () => {
     expect(await severities(source, filePath)).toEqual([2]);
   });
 
-  it.each([
-    "src/routes/geometry-probe.tsx",
-    "src/ui/geometry-probe.tsx",
-    "src/components/features/chat/plan-preview.tsx",
-  ])("retains warnings in unadopted owner %s", async (filePath) => {
-    expect(await severities(arbitrary, filePath)).toEqual([1]);
-  });
+  it.each(["src/routes/geometry-probe.tsx", "src/ui/geometry-probe.tsx"])(
+    "retains warnings in unadopted owner %s",
+    async (filePath) => {
+      expect(await severities(arbitrary, filePath)).toEqual([1]);
+    },
+  );
 
   it("accepts the adopted named recipes and tokens", async () => {
     expect(
