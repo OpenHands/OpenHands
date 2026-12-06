@@ -1,5 +1,12 @@
 import React from "react";
-import { Paperclip, Plus } from "lucide-react";
+import {
+  FolderOpen,
+  KeyRound,
+  Paperclip,
+  Plus,
+  Puzzle,
+  Sparkles,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { I18nKey } from "#/i18n/declaration";
 import { cn } from "#/utils/utils";
@@ -13,6 +20,21 @@ import { SystemMessageModal } from "#/components/features/conversation-panel/sys
 import { SkillsModal } from "#/components/features/conversation-panel/skills-modal";
 import { PluginsModal } from "#/components/features/conversation-panel/plugins-modal";
 import { HooksModal } from "#/components/features/conversation-panel/hooks-modal";
+import { ProjectFilePicker } from "#/components/features/projects/project-file-picker";
+import { useConversationProjectId } from "#/hooks/query/use-conversation-project";
+import { useIsArchivedConversation } from "#/hooks/use-is-archived-conversation";
+import {
+  useConversationConfigurationCapability,
+  useConversationLlmCapabilities,
+  useConversationMcpCapabilities,
+} from "#/hooks/query/use-conversation-configuration-capability";
+import type { ConversationConfigurationSection } from "./conversation-configuration-modal";
+
+const ConversationConfigurationModal = React.lazy(() =>
+  import("./conversation-configuration-modal").then((module) => ({
+    default: module.ConversationConfigurationModal,
+  })),
+);
 
 export interface ChatAddFileButtonProps {
   handleFileIconClick: () => void;
@@ -34,7 +56,42 @@ export function ChatAddFileButton({
   const { t } = useTranslation("openhands");
   const { conversationId } = useOptionalConversationId();
   const { data: conversation } = useActiveConversation();
+  const isArchived = useIsArchivedConversation();
+  const canAdd =
+    !!conversationId &&
+    conversation?.id === conversationId &&
+    !disabled &&
+    !isArchived;
+  const conversationRuntime = React.useMemo(
+    () => ({
+      conversationUrl: conversation?.conversation_url,
+      sessionApiKey: conversation?.session_api_key,
+      sandboxStatus: conversation?.sandbox_status,
+    }),
+    [
+      conversation?.conversation_url,
+      conversation?.session_api_key,
+      conversation?.sandbox_status,
+    ],
+  );
+  const { data: canConfigure } = useConversationConfigurationCapability(
+    canAdd,
+    conversationRuntime,
+  );
+  const { canInstall } = useConversationMcpCapabilities(
+    canAdd,
+    conversationRuntime,
+  );
+  const { canRoute } = useConversationLlmCapabilities(
+    canAdd,
+    conversationRuntime,
+  );
+  const [configurationSection, setConfigurationSection] =
+    React.useState<ConversationConfigurationSection | null>(null);
   const [menuOpen, setMenuOpen] = React.useState(false);
+  const [pickingProjectFile, setPickingProjectFile] = React.useState(false);
+  // Only a conversation in a project offers that project's files.
+  const projectId = useConversationProjectId();
   const triggerRef = React.useRef<HTMLButtonElement>(null);
   useCloseOnEscape(menuOpen, () => setMenuOpen(false), triggerRef);
 
@@ -103,20 +160,81 @@ export function ChatAddFileButton({
           shouldShowAgentTools={shouldShowAgentTools}
           shouldShowHooks={shouldShowHooks}
           shouldShowPlugins={shouldShowPlugins}
-          footerAction={{
-            testId: "add-files-and-images-button",
-            icon: (
-              <Paperclip
-                className="h-4 w-4 shrink-0"
-                strokeWidth={2}
-                aria-hidden
-              />
-            ),
-            label: t(I18nKey.CHAT_INTERFACE$ADD_FILES_AND_IMAGES),
-            onClick: handleFileIconClick,
-          }}
+          footerActions={[
+            ...(canConfigure
+              ? [
+                  {
+                    testId: "conversation-add-secret-button",
+                    icon: <KeyRound className="size-4" aria-hidden />,
+                    label: t(I18nKey.SECRETS$ADD_SECRET),
+                    onClick: () => setConfigurationSection("secrets" as const),
+                  },
+                ]
+              : []),
+            ...(canConfigure && canInstall && conversation?.agent_kind !== "acp"
+              ? [
+                  {
+                    testId: "conversation-add-mcp-button",
+                    icon: <Puzzle className="size-4" aria-hidden />,
+                    label: t(I18nKey.CHAT$CONVERSATION_CONFIGURATION_ADD_MCP),
+                    onClick: () => setConfigurationSection("mcp" as const),
+                  },
+                ]
+              : []),
+            ...(canConfigure && canRoute && conversation?.agent_kind !== "acp"
+              ? [
+                  {
+                    testId: "conversation-add-llm-button",
+                    icon: <Sparkles className="size-4" aria-hidden />,
+                    label: t(I18nKey.SETTINGS$ADD_LLM_PROFILE),
+                    onClick: () => setConfigurationSection("models" as const),
+                  },
+                ]
+              : []),
+            {
+              testId: "add-files-and-images-button",
+              icon: (
+                <Paperclip
+                  className="h-4 w-4 shrink-0"
+                  strokeWidth={2}
+                  aria-hidden
+                />
+              ),
+              label: t(I18nKey.CHAT_INTERFACE$ADD_FILES_AND_IMAGES),
+              onClick: handleFileIconClick,
+            },
+            ...(projectId
+              ? [
+                  {
+                    testId: "add-project-file-button",
+                    icon: (
+                      <FolderOpen
+                        className="h-4 w-4 shrink-0"
+                        strokeWidth={2}
+                        aria-hidden
+                      />
+                    ),
+                    label: t(I18nKey.PROJECTS$ATTACH_FILE),
+                    onClick: () => setPickingProjectFile(true),
+                  },
+                ]
+              : []),
+          ]}
         />
       )}
+
+      {configurationSection &&
+        canConfigure &&
+        conversationId === conversation?.id && (
+          <React.Suspense fallback={null}>
+            <ConversationConfigurationModal
+              key={`${conversationId}:${configurationSection}`}
+              conversationId={conversationId}
+              section={configurationSection}
+              onClose={() => setConfigurationSection(null)}
+            />
+          </React.Suspense>
+        )}
 
       <SystemMessageModal
         isOpen={systemModalVisible}
@@ -129,6 +247,12 @@ export function ChatAddFileButton({
       {pluginsModalVisible && (
         <PluginsModal onClose={() => setPluginsModalVisible(false)} />
       )}
+      {pickingProjectFile && projectId ? (
+        <ProjectFilePicker
+          projectId={projectId}
+          onClose={() => setPickingProjectFile(false)}
+        />
+      ) : null}
       {hooksModalVisible && (
         <HooksModal onClose={() => setHooksModalVisible(false)} />
       )}

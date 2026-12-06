@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import type { AppConversationStartTaskStatus } from "#/api/conversation-service/agent-server-conversation-service.types";
+import { randomUUID } from "#/utils/random-uuid";
 
 const STORAGE_KEY = "openhands-session-activity";
 const MAX_CONVERSATIONS = 100;
@@ -11,6 +12,8 @@ export interface SessionActivity {
   phase: "pending" | "connecting" | "complete" | "failed";
   steps: AppConversationStartTaskStatus[];
   currentStatus?: AppConversationStartTaskStatus;
+  /** Whether the session's sandbox came from a warm pool; unset when unknown. */
+  sandboxFromWarmPool?: boolean;
   open: boolean;
   detailsOpen?: boolean;
   afterEventId?: string;
@@ -59,7 +62,11 @@ interface SessionActivityState {
     kind: SessionActivity["kind"],
     afterEventId?: string,
   ) => void;
-  observe: (key: string, status: AppConversationStartTaskStatus) => void;
+  observe: (
+    key: string,
+    status: AppConversationStartTaskStatus,
+    sandboxFromWarmPool?: boolean | null,
+  ) => void;
   complete: (key: string, id: string) => void;
   transfer: (from: string, to: string) => void;
   setOpen: (key: string, id: string, open: boolean) => void;
@@ -86,7 +93,7 @@ export const useSessionActivityStore = create<SessionActivityState>()(
             [key]: [
               ...previous,
               {
-                id: crypto.randomUUID(),
+                id: randomUUID(),
                 kind,
                 afterEventId,
                 startedAt: Date.now(),
@@ -102,7 +109,7 @@ export const useSessionActivityStore = create<SessionActivityState>()(
             ),
           };
         }),
-      observe: (key, status) =>
+      observe: (key, status, sandboxFromWarmPool) =>
         set((state) => {
           const entries = state.entries[key];
           const last = entries?.at(-1);
@@ -111,6 +118,8 @@ export const useSessionActivityStore = create<SessionActivityState>()(
           const next: SessionActivity = {
             ...last,
             currentStatus: status,
+            sandboxFromWarmPool:
+              sandboxFromWarmPool ?? last.sandboxFromWarmPool,
             steps: last.steps.includes(status)
               ? last.steps
               : [...last.steps, status],

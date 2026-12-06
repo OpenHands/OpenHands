@@ -37,7 +37,7 @@ jobs:
             # the PR or execute its code in this pull_request_target workflow.
             # .github/scripts/tests/verify-skill-isolation.cjs runs this exact
             # script body, so keep `script: |` the last key in this file.
-            - uses: actions/github-script@373c709c69115d41ff229c7e5df9f8788daa9553 # v9
+            - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
               with:
                   script: |
                       try {
@@ -67,8 +67,8 @@ jobs:
                           if (file.previous_filename) paths.push(file.previous_filename);
                         }
                         const isVerify = (path) => /^\.agents\/skills\/verify-[^/]+\//.test(path);
-                        // AGENTS.md files and the temporary .pr/ evidence directory (cleaned up
-                        // by pr-artifacts.yml) may ride along with skill changes.
+                        // AGENTS.md files and the temporary .pr/ evidence directory (removed
+                        // by the release PR) may ride along with skill changes.
                         const isExempt = (path) =>
                           path.split("/").pop() === "AGENTS.md" || path.startsWith(".pr/");
                         const skillPaths = [...new Set(paths.filter(isVerify))];

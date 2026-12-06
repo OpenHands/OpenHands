@@ -52,9 +52,27 @@ export type ChangeRunAsRequest =
 /** What kind of identity an automation runs as. */
 export type AutomationRunAsKind = "user" | "service";
 
+/**
+ * Who in the organization can see an automation: every member, or only the
+ * person it runs as plus Owners and Admins.
+ */
+export type AutomationVisibility = "organization" | "private";
+
+export interface AutomationPluginSpec {
+  plugin: { source: string; ref?: string; repo_path?: string };
+  config: Record<string, unknown>;
+}
+
+export type AutomationUpdate = Partial<Automation> & {
+  config?: Record<string, unknown>;
+};
+
 export interface Automation {
+  plugin_spec?: AutomationPluginSpec | null;
   id: string;
   name: string;
+  /** The factory this automation belongs to, or null/absent when it has none. */
+  factory_id?: string | null;
   trigger: AutomationTrigger;
   enabled: boolean;
   /** Backend automation lifecycle state. Prefer this over deprecated `enabled` when present. */
@@ -102,6 +120,12 @@ export interface Automation {
    * service older than run-as.
    */
   created_by_user_id?: string;
+  /**
+   * Who can see the automation. Only one that runs as a person can be
+   * `private`. Absent on an automation service older than visibility; treat
+   * it as `organization`.
+   */
+  visibility?: AutomationVisibility;
   /**
    * Single repository in the import/export file's shape. The automation
    * service does not return it; read `repositories` for what an automation
@@ -180,6 +204,19 @@ export interface AutomationTagCount {
   count: number;
 }
 
+/**
+ * The bundle an export file carries for an automation that runs a script
+ * instead of a prompt, so an import can upload it again.
+ */
+export interface AutomationScriptBundle {
+  /** Shell command the service runs in the unpacked bundle's root. */
+  entrypoint: string;
+  /** Optional setup script path inside the bundle. */
+  setup_script_path?: string;
+  /** The bundle exactly as the service stores it (a gzipped tar), base64-encoded. */
+  tarball_base64: string;
+}
+
 export type AutomationSpec = Omit<
   Automation,
   | "id"
@@ -192,7 +229,10 @@ export type AutomationSpec = Omit<
   | "disabled_reason"
   | "disabled_detail"
   | "disabled_at"
->;
+> & {
+  /** Present for a script automation, whose `prompt` is null. */
+  script?: AutomationScriptBundle;
+};
 
 /** The envelope constants come from the interface manifest's import/export spec. */
 export interface AutomationExportFile {
@@ -207,10 +247,11 @@ export interface AutomationsResponse {
 }
 
 /**
- * Mirrors the list endpoint's `created_by` query param: the caller's
- * automations (`me`) or the rest of the org's (`others`).
+ * Mirrors the list endpoint's `run_as` query param: automations that run as
+ * the caller (`me`), as another person (`others`), or as a service account
+ * (`service`).
  */
-export type AutomationCreatedByFilter = "me" | "others";
+export type AutomationRunAsFilter = "me" | "others" | "service";
 
 /** Mirrors `RunStatus` in the automation service's OpenAPI schema. */
 export enum AutomationRunStatus {
@@ -328,4 +369,43 @@ export interface AutomationRunExportRow {
    * The run's `current_phase` as stored. Null only when the run has no phase.
    */
   phase: string | null;
+}
+
+/** A named group of automations (`GET /v1/factories`). */
+export interface Factory {
+  id: string;
+  name: string;
+  /** Live (not soft-deleted) automations in the factory. */
+  automation_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface FactoryListResponse {
+  factories: Factory[];
+  total: number;
+}
+
+/** One page of an automation's key-value store keys. */
+export interface AutomationKvKeysResponse {
+  keys: string[];
+  count: number;
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+/** A key of an automation's key-value store with its decoded JSON value. */
+export interface AutomationKvEntry {
+  key: string;
+  value: unknown;
+  version: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/** The result of an atomic batch write to an automation's key-value store. */
+export interface AutomationKvBatchResponse {
+  version: number;
+  results: Array<Record<string, unknown>>;
 }
