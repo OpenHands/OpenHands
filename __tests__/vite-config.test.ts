@@ -729,6 +729,10 @@ describe("vite library build", () => {
       expect(declarations(recipe(name))).toMatchObject(expected);
     }
 
+    expect(declarations(recipe("conversation-status-dot-inset"))).toMatchObject({
+      "margin-left": "3.5px",
+    });
+
     expect(declarations(recipe("mobile-sidebar-width"))).toMatchObject({
       width: "min(300px,85vw)",
     });

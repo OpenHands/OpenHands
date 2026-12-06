@@ -1300,6 +1300,10 @@ code .token {
   bottom: -4px;
 }
 
+@utility conversation-status-dot-inset {
+  margin-left: 3.5px;
+}
+
 @utility file-strip-scrollbar-hidden {
   scrollbar-width: none;
   -ms-overflow-style: none;

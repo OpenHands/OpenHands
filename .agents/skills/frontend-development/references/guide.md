@@ -144,6 +144,14 @@ overflow on the dialog body. Both owners reject new arbitrary values.
 
 Local Files discovery preferences belong to `misc_settings.app_preferences.workspace_file_discovery`, keyed by working directory on the active backend. `useWorkspaceFileDiscovery` reads the settings cache and saves sparse workspace patches. Preserve default exclusions and the 2,000-file cap when no configuration exists. Fetch one extra result to distinguish truncation from an exact-size list. Cloud keeps its server-side listing contract without these controls.
 
+## Workspace navigation geometry
+
+Project sidebar headers reuse `sidebar-section-bleed-width` for the same
+100% + 0.625rem extension as conversation headers. Keep the project header's
+negative margin and padding intact. `conversation-status-dot-inset` retains
+the header status icon's fixed 3.5px margin. Both owners reject new arbitrary
+classes; menu positioning and status behavior remain with their current owners.
+
 ## Caret appearance contracts
 
 `shadcn/no-restyle` recognizes direct, aliased, and namespaced imports from
