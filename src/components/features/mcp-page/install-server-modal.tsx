@@ -15,7 +15,10 @@ import type {
   MarketplaceField,
 } from "@openhands/extensions/integrations";
 import { McpLogoBadge } from "#/components/features/mcp-logo-badge";
-import { MCPServerConfig } from "#/types/mcp-server";
+import type {
+  ExtendedMCPTestResponse,
+  MCPServerConfig,
+} from "#/types/mcp-server";
 import type { MCPAuthCredential } from "#/types/mcp-auth";
 import { seedMcpServerHealth } from "#/api/mcp-health/probe-mcp-server-health";
 import { useActiveBackend } from "#/contexts/active-backend-context";
@@ -28,7 +31,7 @@ import { useTestMcpServer } from "#/hooks/mutation/use-test-mcp-server";
 import { displaySuccessToast } from "#/utils/custom-toast-handlers";
 import {
   getMcpOAuthAuthenticationConfig,
-  getInstallableMcpConnectionOption,
+  getInstallableMcpConnectionOptions,
   type McpMarketplaceConnectionOption,
 } from "#/utils/mcp-marketplace-utils";
 import { retrieveAxiosErrorMessage } from "#/utils/retrieve-axios-error-message";
@@ -77,6 +80,8 @@ interface InstallServerModalProps {
   existingServers: MCPServerConfig[];
   onClose: () => void;
   onSuccess?: (entry: MarketplaceEntry) => void;
+  /** Install into the active conversation rather than saving to shared Settings. */
+  onInstall?: (server: MCPServerConfig) => Promise<void>;
   /**
    * When true, an entry that has an MCP option opens on its MCP form without
    * offering the instance's native integration. Defaults to false.
@@ -121,10 +126,21 @@ function getRemoteHeaderFields(
   return option.transport.headerFields ?? [];
 }
 
-function makeInitialState(entry: MarketplaceEntry): FieldState {
+function getOptionLabelKey(option: McpMarketplaceConnectionOption): I18nKey {
+  if (option.auth.strategy === "oauth2") return I18nKey.MCP$OPTION_OAUTH;
+  if (["api_key", "bearer"].includes(option.auth.strategy)) {
+    return I18nKey.MCP$OPTION_API_KEY;
+  }
+  return option.transport.kind === "stdio"
+    ? I18nKey.MCP$OPTION_LOCAL
+    : I18nKey.MCP$OPTION_REMOTE;
+}
+
+function makeInitialState(
+  option: McpMarketplaceConnectionOption | undefined,
+): FieldState {
   const values: Record<string, string> = {};
   const savedAsSecret: Record<string, boolean> = {};
-  const option = getInstallableMcpConnectionOption(entry);
   const template = option?.transport;
   if (template?.kind === "stdio") {
     for (const field of template.envFields ?? []) {
@@ -163,6 +179,7 @@ export function InstallServerModal({
   existingServers,
   onClose,
   onSuccess,
+  onInstall,
   mcpOnly = false,
 }: InstallServerModalProps) {
   const { t } = useTranslation("openhands");
@@ -172,8 +189,19 @@ export function InstallServerModal({
   const { backend } = useActiveBackend();
   const isCloudBackend = backend.kind === "cloud";
 
+  // The first installable option is the entry's preferred one; entries with
+  // several let the user pick another before filling in its fields.
+  const options = React.useMemo(() => {
+    const available = getInstallableMcpConnectionOptions(entry);
+    return onInstall
+      ? available.filter((choice) => choice.transport.kind !== "sse")
+      : available;
+  }, [entry, onInstall]);
+  const [selectedOptionIndex, setSelectedOptionIndex] = React.useState(0);
+  const option = options[selectedOptionIndex];
+
   const [state, setState] = React.useState<FieldState>(() =>
-    makeInitialState(entry),
+    makeInitialState(option),
   );
   // Always holds the latest state so async callbacks (onSuccess) never read
   // stale closure values, even under React concurrent-mode scheduling.
@@ -183,7 +211,6 @@ export function InstallServerModal({
   const [globalError, setGlobalError] = React.useState<string | null>(null);
   const [isFinalizingInstall, setIsFinalizingInstall] = React.useState(false);
   const [isAuthorizingOAuth, setIsAuthorizingOAuth] = React.useState(false);
-  const option = getInstallableMcpConnectionOption(entry);
   const template = option?.transport;
   // stdio servers on cloud backends get a synthetic test success (they only
   // run inside the sandbox); never seed card health from it.
@@ -195,7 +222,7 @@ export function InstallServerModal({
   // MCP server alone skips the native option whenever the entry has an MCP one.
   const { getNativeIntegration, isLoading: isNativeIntegrationsLoading } =
     useNativeGitIntegrations();
-  const skipNative = mcpOnly && !!option;
+  const skipNative = (mcpOnly || !!onInstall) && !!option;
   const native = skipNative ? null : getNativeIntegration(entry.id);
   // Until the instance's providers are known, a git entry cannot say whether
   // it leads with the native option; showing the MCP form meanwhile would swap
@@ -220,6 +247,12 @@ export function InstallServerModal({
       values: { ...prev.values, [key]: value },
       errors: { ...prev.errors, [key]: null },
     }));
+    setGlobalError(null);
+  };
+
+  const selectOption = (index: number) => {
+    setSelectedOptionIndex(index);
+    setState(makeInitialState(options[index]));
     setGlobalError(null);
   };
 
@@ -271,6 +304,49 @@ export function InstallServerModal({
     return Promise.resolve();
   };
 
+  const completeInstall = (
+    serverToSave: MCPServerConfig,
+    result: ExtendedMCPTestResponse,
+  ) => {
+    if (onInstall) {
+      setIsFinalizingInstall(true);
+      void onInstall(serverToSave)
+        .then(() => {
+          onSuccess?.(entry);
+          onClose();
+        })
+        .catch((err: unknown) => {
+          const message = retrieveAxiosErrorMessage(err as AxiosError);
+          setGlobalError(
+            message || t(I18nKey.CHAT$CONVERSATION_CONFIGURATION_FAILED),
+          );
+        })
+        .finally(() => setIsFinalizingInstall(false));
+      return;
+    }
+    addMcpServer(serverToSave, {
+      onSuccess: () => {
+        if (!isSyntheticTest) {
+          seedMcpServerHealth(serverToSave, result, existingServers);
+        }
+        displaySuccessToast(t(I18nKey.MCP$INSTALL_SUCCESS));
+        setIsFinalizingInstall(true);
+        void (async () => {
+          try {
+            await saveSelectedSecrets();
+          } finally {
+            onSuccess?.(entry);
+            onClose();
+          }
+        })();
+      },
+      onError: (err: unknown) => {
+        const message = retrieveAxiosErrorMessage(err as AxiosError);
+        setGlobalError(message || t(I18nKey.ERROR$GENERIC));
+      },
+    });
+  };
+
   const submitServer = (payload: MCPServerConfig) => {
     if (payload.auth?.strategy === "oauth2") {
       setIsAuthorizingOAuth(true);
@@ -293,27 +369,7 @@ export function InstallServerModal({
                 auth: { ...payload.auth!, state: result.oauth_state },
               }
             : payload;
-          addMcpServer(serverToSave, {
-            onSuccess: () => {
-              if (!isSyntheticTest) {
-                seedMcpServerHealth(serverToSave, result, existingServers);
-              }
-              displaySuccessToast(t(I18nKey.MCP$INSTALL_SUCCESS));
-              setIsFinalizingInstall(true);
-              void (async () => {
-                try {
-                  await saveSelectedSecrets();
-                } finally {
-                  onSuccess?.(entry);
-                  onClose();
-                }
-              })();
-            },
-            onError: (err: unknown) => {
-              const message = retrieveAxiosErrorMessage(err as AxiosError);
-              setGlobalError(message || t(I18nKey.ERROR$GENERIC));
-            },
-          });
+          completeInstall(serverToSave, result);
         })
         .catch((err: unknown) => {
           const message = retrieveAxiosErrorMessage(err as AxiosError);
@@ -343,27 +399,7 @@ export function InstallServerModal({
                 auth: { ...payload.auth, state: result.oauth_state },
               }
             : payload;
-        addMcpServer(serverToSave, {
-          onSuccess: () => {
-            if (!isSyntheticTest) {
-              seedMcpServerHealth(serverToSave, result, existingServers);
-            }
-            displaySuccessToast(t(I18nKey.MCP$INSTALL_SUCCESS));
-            setIsFinalizingInstall(true);
-            void (async () => {
-              try {
-                await saveSelectedSecrets();
-              } finally {
-                onSuccess?.(entry);
-                onClose();
-              }
-            })();
-          },
-          onError: (err: unknown) => {
-            const message = retrieveAxiosErrorMessage(err as AxiosError);
-            setGlobalError(message || t(I18nKey.ERROR$GENERIC));
-          },
-        });
+        completeInstall(serverToSave, result);
       },
       onError: (err: unknown) => {
         const message = retrieveAxiosErrorMessage(err as AxiosError);
@@ -519,7 +555,13 @@ export function InstallServerModal({
     if (template?.kind === "shttp" || template?.kind === "sse") {
       return handleHttpServerSubmit();
     }
-    return handleStdioSubmit();
+    if (template?.kind === "stdio") {
+      return handleStdioSubmit();
+    }
+    // @spec MCP-006 — Library installs never dead-end
+    return setGlobalError(
+      t(I18nKey.MCP$INSTALL_UNAVAILABLE, { name: entry.name }),
+    );
   };
 
   // @spec MCP-004 — Form feedback follows readable theme text roles
@@ -569,7 +611,7 @@ export function InstallServerModal({
                   {state.errors[field.key]}
                 </p>
               )}
-              {field.key in state.savedAsSecret && (
+              {!onInstall && field.key in state.savedAsSecret && (
                 <SaveAsSecretToggle
                   fieldKey={field.key}
                   checked={state.savedAsSecret[field.key] ?? false}
@@ -620,7 +662,7 @@ export function InstallServerModal({
                   {state.errors.api_key}
                 </p>
               )}
-              {credentialSecretName && (
+              {!onInstall && credentialSecretName && (
                 <SaveAsSecretToggle
                   fieldKey={credentialSecretName}
                   checked={state.savedAsSecret.api_key ?? false}
@@ -671,7 +713,7 @@ export function InstallServerModal({
                 {state.errors[field.key]}
               </p>
             )}
-            {field.key in state.savedAsSecret && (
+            {!onInstall && field.key in state.savedAsSecret && (
               <SaveAsSecretToggle
                 fieldKey={field.key}
                 checked={state.savedAsSecret[field.key]}
@@ -718,7 +760,7 @@ export function InstallServerModal({
         data-testid="mcp-install-modal"
         data-marketplace-id={entry.id}
         onSubmit={handleSubmit}
-        className="relative bg-base-secondary p-6 rounded-xl flex flex-col gap-4 border border-border w-130 max-w-[90vw] max-h-[85vh] overflow-y-auto custom-scrollbar"
+        className="relative bg-base-secondary p-6 rounded-xl flex flex-col gap-4 border border-border w-130 extension-dialog-viewport overflow-y-auto custom-scrollbar"
       >
         <ModalCloseButton
           onClose={onClose}
@@ -810,7 +852,41 @@ export function InstallServerModal({
                 </a>
               )}
 
+              {options.length > 1 && (
+                <div
+                  role="tablist"
+                  aria-label={t(I18nKey.MCP$CONNECTION_METHOD)}
+                  data-testid="mcp-install-options"
+                  className="flex flex-wrap border-b border-border"
+                >
+                  {options.map((candidate, index) => (
+                    <TabButton
+                      key={candidate.id}
+                      isActive={index === selectedOptionIndex}
+                      onClick={() => selectOption(index)}
+                      disabled={isPending}
+                    >
+                      <span data-testid={`mcp-install-option-${candidate.id}`}>
+                        {t(getOptionLabelKey(candidate))}
+                      </span>
+                    </TabButton>
+                  ))}
+                </div>
+              )}
+
               <div className="flex flex-col gap-3">{renderFields()}</div>
+
+              {/* @spec MCP-006 — Library installs never dead-end */}
+              {!option && (
+                <div
+                  data-testid="mcp-install-unavailable"
+                  className="flex flex-col gap-2 p-3 rounded-lg border border-border bg-tertiary"
+                >
+                  <p className="text-sm text-text-secondary">
+                    {t(I18nKey.MCP$INSTALL_UNAVAILABLE, { name: entry.name })}
+                  </p>
+                </div>
+              )}
 
               {/* @spec MCP-004 — Form feedback follows readable theme text roles */}
               {globalError && (
@@ -835,7 +911,7 @@ export function InstallServerModal({
                 <BrandButton
                   type="submit"
                   variant="primary"
-                  isDisabled={isPending}
+                  isDisabled={isPending || !option}
                   testId="mcp-install-submit"
                 >
                   {isTesting || isAuthorizingOAuth

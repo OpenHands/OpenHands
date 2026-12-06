@@ -34,7 +34,11 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 import sirv from "sirv";
 
-import { applySessionKeyPolicy, DEFAULT_BIND_HOST } from "./bind-host.mjs";
+import {
+  applySessionKeyPolicy,
+  DEFAULT_BIND_HOST,
+  isForeignLoopbackRequest,
+} from "./bind-host.mjs";
 import { mountMarsWebBridge } from "./mars-web-bridge.mjs";
 import {
   createProxyHandlers,
@@ -195,6 +199,14 @@ export function parseArgs(argv = process.argv.slice(2), env = process.env) {
     }
   }
 
+  // Fallback: allow the session API key to be supplied via the
+  // SESSION_API_KEY environment variable instead of the command line, so
+  // launchers never have to expose it in `ps`/`/proc/<pid>/cmdline` on
+  // shared hosts. Only used in local mode (never with --auth-required).
+  if (!config.sessionApiKey && !config.authRequired && env.SESSION_API_KEY) {
+    config.sessionApiKey = env.SESSION_API_KEY;
+  }
+
   // Guard: --session-api-key and --auth-required are semantically
   // mutually exclusive. The first auto-injects the key (local mode);
   // the second forces the user to paste it (public mode). Combining
@@ -252,6 +264,9 @@ OPTIONS:
   --session-api-key <key>      Inject session API key into index.html so the
                                pre-built frontend authenticates to agent-server
                                without needing VITE_SESSION_API_KEY baked in.
+                               Alternatively set SESSION_API_KEY env var (not
+                               shown in process listings), which is preferred on
+                               shared hosts.
   --auth-required              Inject authRequired flag into index.html so the
                                pre-built frontend shows the API key entry screen
                                (public mode) without VITE_AUTH_REQUIRED baked in.
@@ -656,11 +671,12 @@ async function handleStatic(
 // ─────────────────────────────────────────────────────────────────────────────
 
 export function startStaticServer(config) {
+  const host = config.host || DEFAULT_BIND_HOST;
   const route = createRouter(config.routes);
   const proxy = createProxyHandlers({ label: `static:${config.port}` });
   const dirAbs = resolve(config.dir);
   const policy = applySessionKeyPolicy({
-    host: config.host,
+    host,
     sessionApiKey: config.sessionApiKey || null,
     authRequired: config.authRequired || false,
     allowLanSessionKey: config.allowLanSessionKey || false,
@@ -688,11 +704,16 @@ export function startStaticServer(config) {
   // bridge only ever checks a key the client sends — the one the user types
   // on the API key screen. A LAN bind with no key at all refuses to mount.
   const marsWeb = mountMarsWebBridge({
-    host: config.host,
+    host,
     sessionApiKey: config.sessionApiKey || null,
   });
 
   const server = createServer((req, res) => {
+    if (isForeignLoopbackRequest(req, host)) {
+      res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Forbidden");
+      return;
+    }
     const url = req.url ?? "/";
     if (marsWeb?.handleHttp(req, res)) return;
     const backend = route(url);
@@ -733,6 +754,10 @@ export function startStaticServer(config) {
   });
 
   server.on("upgrade", (req, socket, head) => {
+    if (isForeignLoopbackRequest(req, host, { upgrade: true })) {
+      socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+      return;
+    }
     if (marsWeb?.handleUpgrade(req, socket, head)) return;
     const backend = route(req.url ?? "/");
     if (backend) {
@@ -747,11 +772,11 @@ export function startStaticServer(config) {
   });
 
   return new Promise((resolveListen) => {
-    server.listen(config.port, config.host, () => {
+    server.listen(config.port, host, () => {
       const displayPath = basePath === "/" ? "/" : `${basePath}/`;
       console.log("");
       console.log(
-        `Static-server + proxy listening on http://${config.host}:${config.port}${displayPath}`,
+        `Static-server + proxy listening on http://${host}:${config.port}${displayPath}`,
       );
       console.log(`  Static dir: ${dirAbs}`);
       console.log(`  Base path: ${basePath}`);

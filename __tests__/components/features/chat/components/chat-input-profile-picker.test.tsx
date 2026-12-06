@@ -244,9 +244,58 @@ describe("ChatInputAgentProfilePicker", () => {
     expect(activateProfileMutate).toHaveBeenCalledWith("id-codex");
   });
 
-  it("stays hidden without an active profile", () => {
+  it.each(["pill", "option"])(
+    "closes on Escape with focus on the %s and returns focus to the pill",
+    async (focusTarget) => {
+      useAgentProfilesMock.mockReturnValue({
+        data: { profiles: PROFILES, active_agent_profile_id: "id-default" },
+        isLoading: false,
+      });
+      renderWithProviders(<ChatInputAgentProfilePicker />, {
+        navigation: { conversationId: null },
+      });
+
+      const pill = screen.getByTestId("chat-input-agent-profile");
+      pill.focus();
+      fireEvent.click(pill);
+      const option = await screen.findByTestId(
+        "chat-input-agent-profile-option-Codex",
+      );
+      const focused = focusTarget === "option" ? option : pill;
+      focused.focus();
+      fireEvent.keyDown(focused, { key: "Escape" });
+
+      expect(
+        screen.queryByTestId("chat-input-agent-profile-popover"),
+      ).not.toBeInTheDocument();
+      expect(pill).toHaveAttribute("aria-expanded", "false");
+      expect(pill).toHaveFocus();
+      expect(activateProfileMutate).not.toHaveBeenCalled();
+    },
+  );
+
+  it("shows a placeholder pill without an active profile", async () => {
     useAgentProfilesMock.mockReturnValue({
       data: { profiles: PROFILES, active_agent_profile_id: null },
+      isLoading: false,
+    });
+    renderWithProviders(<ChatInputAgentProfilePicker />, {
+      navigation: { conversationId: null },
+    });
+
+    const pill = screen.getByTestId("chat-input-agent-profile");
+    expect(pill).toHaveTextContent("CHAT$AGENT_PROFILE_PLACEHOLDER");
+    fireEvent.click(pill);
+    fireEvent.click(
+      await screen.findByTestId("chat-input-agent-profile-option-Codex"),
+    );
+
+    expect(activateProfileMutate).toHaveBeenCalledWith("id-codex");
+  });
+
+  it("stays hidden when the backend has no profiles", () => {
+    useAgentProfilesMock.mockReturnValue({
+      data: { profiles: [], active_agent_profile_id: null },
       isLoading: false,
     });
     renderWithProviders(<ChatInputAgentProfilePicker />, {

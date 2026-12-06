@@ -38,19 +38,33 @@
  * bridge mounts only on a loopback bind (dev), where a `Host` check keeps a
  * DNS-rebound page from reaching it (cookies are host-scoped, so with a key in
  * play rebinding cannot carry one). Cross-origin requests are refused outright;
- * JSON POSTs preflight and this server sends no CORS headers. Credentials
- * are in-memory only (no OS keychain here, nothing written to disk);
- * `MARS_TOKEN` seeds one at startup.
+ * JSON POSTs preflight and this server sends no CORS headers.
+ *
+ * Credentials survive a restart. Their descriptions live under the Canvas
+ * state directory (`MARS_STATE_DIR`, else `OH_CANVAS_SAFE_STATE_DIR`, else
+ * `~/.openhands/agent-canvas`), and the tokens in the OS keychain, a file
+ * encrypted with `OH_SECRET_KEY`, or memory (scripts/mars-secret-store.mjs).
+ * The cookie is derived from the session key, so it outlives a restart too and
+ * stops working when the key rotates. `MARS_TOKEN` seeds a connection at
+ * startup.
  */
 
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { homedir } from "node:os";
+import path from "node:path";
 
-import { DEFAULT_BIND_HOST, isLoopbackBind } from "./bind-host.mjs";
+import {
+  DEFAULT_BIND_HOST,
+  isCrossOriginHttpRequest,
+  isForeignLoopbackRequest,
+  isLoopbackBind,
+} from "./bind-host.mjs";
 import { readRequestBody } from "./http-body.mjs";
 import {
   buildTunnelHost,
   createMarsTunnelBridge,
 } from "./mars-tunnel-bridge.mjs";
+import { openSecretStore } from "./mars-secret-store.mjs";
 import { createProxyHandlers, rewriteJsonResponse } from "./proxy-utils.mjs";
 
 export const MARS_WEB_PREFIX = "/mars";
@@ -65,6 +79,10 @@ const JSON_REWRITE_LIMIT_BYTES = 8 * 1024 * 1024;
 const AUTH_HEADER = "x-session-api-key";
 /** Issued to a request that presented the key; carries auth to WebSocket upgrades. */
 const AUTH_COOKIE = "mars_web_auth";
+/** Domain separator for the cookie value derived from the session key. */
+const AUTH_COOKIE_CONTEXT = "mars-web-cookie/v1";
+/** Under the Canvas state directory: credential descriptions and secrets file. */
+const STATE_SUBDIR = "digitalocean";
 /** Response fields whose agent-server URL the renderer follows. */
 const URL_FIELDS = new Set(["conversation_url"]);
 
@@ -118,6 +136,33 @@ export function resolveMarsWebKey({
 }
 
 /**
+ * The Canvas state directory the bridge keeps its credentials under: the
+ * launcher passes `MARS_STATE_DIR`; a stand-alone static server (Docker) uses
+ * the same default the launcher does.
+ */
+export function resolveMarsStateDir(env = process.env) {
+  const configured =
+    env.MARS_STATE_DIR?.trim() || env.OH_CANVAS_SAFE_STATE_DIR?.trim();
+  if (configured) return configured;
+  try {
+    return path.join(homedir(), ".openhands", "agent-canvas");
+  } catch {
+    // No home folder (HOME unset and no passwd entry, as with `docker run
+    // --user <uid>`): sign-ins stay in memory rather than Canvas not starting.
+    return null;
+  }
+}
+
+/**
+ * The cookie value a request earns by presenting the key. Derived from the
+ * key rather than random per process, so a browser stays admitted across a
+ * restart; a rotated key changes it, which signs every browser out.
+ */
+export function deriveAuthCookieValue(key) {
+  return createHmac("sha256", key).update(AUTH_COOKIE_CONTEXT).digest("hex");
+}
+
+/**
  * The web integration is experimental: mount only with `MARS_WEB=1`.
  * This readiness flag is separate from authentication. An opted-in bridge
  * still refuses a non-loopback bind without a key. Launchers set `MARS_WEB=0`
@@ -152,7 +197,12 @@ export function mountMarsWebBridge({
     return null;
   }
   if (!key) debug("no key configured; /mars/* is open to local callers only");
-  return createMarsWebBridge({ env, host, key });
+  return createMarsWebBridge({
+    env,
+    host,
+    key,
+    stateDir: resolveMarsStateDir(env),
+  });
 }
 
 /**
@@ -191,16 +241,6 @@ function readCookie(req, name) {
   return null;
 }
 
-/** Hostname of the request's `Host` header, without port or brackets. */
-function requestHostname(req) {
-  const host = req.headers.host ?? "";
-  try {
-    return new URL(`http://${host}`).hostname.replace(/^\[|\]$/g, "");
-  } catch {
-    return "";
-  }
-}
-
 /** `http://host[:port]` of the request as the browser sees it. */
 function requestOrigin(req) {
   const proto =
@@ -210,32 +250,6 @@ function requestOrigin(req) {
 
 function sessionProxyBase(req, sessionId) {
   return `${requestOrigin(req)}${SESSIONS_PREFIX}${encodeURIComponent(sessionId)}`;
-}
-
-/**
- * A page on another origin cannot be allowed to drive the bridge or read
- * through the proxy. Same-origin requests either carry a matching Origin or
- * none at all (plain navigations, same-origin GETs).
- */
-function isCrossOrigin(req) {
-  const origin = req.headers.origin;
-  if (!origin) return false;
-  try {
-    return new URL(origin).host !== req.headers.host;
-  } catch {
-    return true;
-  }
-}
-
-/**
- * On a loopback bind the only legitimate `Host` values are loopback names;
- * a DNS-rebound page arrives with its own hostname in both `Host` and
- * `Origin`, so the origin check alone would pass it.
- */
-function isForeignHost(req, bindHost) {
-  if (!isLoopbackBind(bindHost)) return false;
-  const hostname = requestHostname(req);
-  return !(isLoopbackBind(hostname) || hostname.endsWith(".localhost"));
 }
 
 function writeJson(res, status, body) {
@@ -324,6 +338,7 @@ function toUpstreamRequest(req, path) {
  * @param {Record<string, string | undefined>} [options.env]
  * @param {string} [options.host] The server's bind host; loopback gets the Host check
  * @param {string | null} [options.key] Session key every request must present; null = open (loopback dev only — see mountMarsWebBridge)
+ * @param {string | null} [options.stateDir] Canvas state directory; null keeps credentials in memory
  * @param {(message: string, error?: unknown) => void} [options.log]
  */
 export function createMarsWebBridge({
@@ -331,11 +346,17 @@ export function createMarsWebBridge({
   env = process.env,
   host = DEFAULT_BIND_HOST,
   key = null,
+  stateDir = null,
   log = (message, error) => console.warn(`[mars-web] ${message}`, error ?? ""),
 } = {}) {
-  // No userDataPath: credentials stay in this process's memory.
+  const dir = stateDir ? path.join(stateDir, STATE_SUBDIR) : null;
   const bridge =
-    bridgeOverride ?? createMarsTunnelBridge({ userDataPath: null, env });
+    bridgeOverride ??
+    createMarsTunnelBridge({
+      userDataPath: dir,
+      secrets: openSecretStore({ env, dir }),
+      env,
+    });
 
   /** Both ends of proxied WebSockets, so dispose() can close them. */
   const sockets = new Set();
@@ -360,8 +381,10 @@ export function createMarsWebBridge({
     }),
     onProxySocket: track,
   });
-  /** Per-process cookie value handed to requests that presented the key. */
-  const cookieToken = randomBytes(32).toString("hex");
+  /** Cookie value handed to requests that presented the key. */
+  const cookieToken = key
+    ? deriveAuthCookieValue(key)
+    : randomBytes(32).toString("hex");
 
   /**
    * Whether the request may use the bridge. With no key configured every
@@ -492,7 +515,10 @@ export function createMarsWebBridge({
     handleHttp(req, res) {
       const url = req.url ?? "/";
       if (!url.startsWith(`${MARS_WEB_PREFIX}/`)) return false;
-      if (isCrossOrigin(req) || isForeignHost(req, host)) {
+      if (
+        isCrossOriginHttpRequest(req) ||
+        isForeignLoopbackRequest(req, host, { env })
+      ) {
         writeJson(res, 403, {
           error: { message: "cross-origin request refused" },
         });
@@ -534,7 +560,10 @@ export function createMarsWebBridge({
     handleUpgrade(req, socket, head) {
       const url = req.url ?? "/";
       if (!url.startsWith(`${MARS_WEB_PREFIX}/`)) return false;
-      if (isCrossOrigin(req) || isForeignHost(req, host)) {
+      if (
+        isCrossOriginHttpRequest(req) ||
+        isForeignLoopbackRequest(req, host, { upgrade: true, env })
+      ) {
         socket.end("HTTP/1.1 403 Forbidden\r\n\r\n");
         return true;
       }

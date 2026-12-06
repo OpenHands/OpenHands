@@ -1,5 +1,5 @@
 import { type ClassValue, clsx } from "clsx";
-import { twMerge } from "tailwind-merge";
+import { extendTailwindMerge } from "tailwind-merge";
 import { Provider } from "#/types/settings";
 import { AgentState } from "#/types/agent-state";
 import { I18nKey } from "#/i18n/declaration";
@@ -10,8 +10,41 @@ import {
   OH_STATUS_SUCCESS_COLOR,
 } from "#/constants/status-colors";
 
+const mergeTailwindClasses = extendTailwindMerge({
+  extend: {
+    theme: {
+      spacing: ["code-inline-x", "code-inline-y", "code-block"],
+      radius: ["pill", "composer", "file-action", "facet-control"],
+      text: ["4xs", "xs-plus", "sm-plus", "title"],
+      tracking: [
+        "metadata",
+        "label",
+        "title",
+        "heading",
+        "auth-code",
+        "device-code",
+      ],
+    },
+    classGroups: {
+      transition: [
+        "transition-control-shell",
+        "transition-control-transform",
+        "transition-context-ring",
+        "transition-panel-width",
+        "transition-sidebar-width",
+      ],
+      animate: ["animate-chat-status-pulse"],
+      shadow: [
+        "shadow-badge-inset",
+        "shadow-reorder-before",
+        "shadow-reorder-after",
+      ],
+    },
+  },
+});
+
 export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
+  return mergeTailwindClasses(clsx(inputs));
 }
 
 /**
@@ -149,8 +182,10 @@ export const getGitProviderBaseUrl = (
   gitProvider: Provider,
   host?: string | null,
 ): string => {
-  // If custom host provided, use it (with https:// prefix if needed)
-  if (host && host.trim() !== "") {
+  // If custom host provided, use it (with https:// prefix if needed). Azure
+  // DevOps is the exception: its connection `host` holds the organization, not
+  // an instance, and OpenHands serves dev.azure.com only.
+  if (host && host.trim() !== "" && gitProvider !== "azure_devops") {
     return host.startsWith("http") ? host : `https://${host}`;
   }
 
@@ -203,31 +238,6 @@ export const getPR = (isGitLab: boolean) =>
 export const getPRShort = (isGitLab: boolean) => (isGitLab ? "MR" : "PR");
 
 /**
- * Percent-encode one URL path segment. Repository names are display text
- * (`org/Web Apps/repo`), as provider APIs and `parseGitRemoteUrl` report them,
- * so this is where they are encoded for links. A name that still arrives
- * encoded (`Web%20Apps`) is decoded first so it is not encoded twice.
- */
-const encodePathSegment = (segment: string): string => {
-  try {
-    return encodeURIComponent(decodeURIComponent(segment));
-  } catch {
-    return encodeURIComponent(segment);
-  }
-};
-
-/** Split a repository name into its URL-encoded path segments. */
-const encodeRepositorySegments = (repositoryName: string): string[] =>
-  repositoryName.split("/").map(encodePathSegment);
-
-/**
- * Encode a repository name (`owner/repo`, `group/sub/repo`) for a URL path,
- * one `/`-separated segment at a time.
- */
-export const encodeRepositoryPath = (repositoryName: string): string =>
-  encodeRepositorySegments(repositoryName).join("/");
-
-/**
  * Construct the pull request (merge request) URL for different providers
  * @param prNumber The pull request number
  * @param provider The git provider
@@ -259,14 +269,14 @@ export const constructPullRequestUrl = (
     case "bitbucket":
       return `${baseUrl}/${repositoryPath}/pull-requests/${prNumber}`;
     case "bitbucket_data_center": {
-      const [project, repo] = encodeRepositorySegments(repositoryName);
+      const [project, repo] = repositoryName.split("/").map(encodePathSegment);
       return `${baseUrl}/projects/${project}/repos/${repo}/pull-requests/${prNumber}`;
     }
     case "azure_devops": {
       // Azure DevOps format: org/project/repo
-      const parts = encodeRepositorySegments(repositoryName);
+      const parts = repositoryName.split("/");
       if (parts.length === 3) {
-        const [org, project, repo] = parts;
+        const [org, project, repo] = parts.map(encodePathSegment);
         return `${baseUrl}/${org}/${project}/_git/${repo}/pullrequest/${prNumber}`;
       }
       return "";
@@ -275,6 +285,27 @@ export const constructPullRequestUrl = (
       return "";
   }
 };
+
+/**
+ * Percent-encode one URL path segment. Names parsed from a remote URL arrive
+ * encoded (`Web%20Apps`) while provider APIs return them raw (`Web Apps`), so
+ * decode first to avoid encoding twice.
+ */
+export const encodePathSegment = (segment: string): string => {
+  try {
+    return encodeURIComponent(decodeURIComponent(segment));
+  } catch {
+    return encodeURIComponent(segment);
+  }
+};
+
+/**
+ * Percent-encode a `owner/repo`-style repository name one path segment at a
+ * time, so slashes survive while spaces and other reserved characters are
+ * escaped. Idempotent: encoded and decoded inputs both encode exactly once.
+ */
+export const encodeRepositoryPath = (repositoryName: string): string =>
+  repositoryName.split("/").map(encodePathSegment).join("/");
 
 /**
  * Construct the repository URL for different providers
@@ -294,17 +325,19 @@ export const constructRepositoryUrl = (
   host?: string | null,
 ): string => {
   const baseUrl = getGitProviderBaseUrl(provider, host);
-  const parts = encodeRepositorySegments(repositoryName);
   if (provider === "bitbucket_data_center") {
-    const [project, repo] = parts;
+    const [project, repo] = repositoryName.split("/").map(encodePathSegment);
     return `${baseUrl}/projects/${project}/repos/${repo}`;
   }
-  // Azure DevOps format: org/project/repo
-  if (provider === "azure_devops" && parts.length === 3) {
-    const [org, project, repo] = parts;
-    return `${baseUrl}/${org}/${project}/_git/${repo}`;
+  if (provider === "azure_devops") {
+    // Azure DevOps format: org/project/repo
+    const parts = repositoryName.split("/");
+    if (parts.length === 3) {
+      const [org, project, repo] = parts.map(encodePathSegment);
+      return `${baseUrl}/${org}/${project}/_git/${repo}`;
+    }
   }
-  return `${baseUrl}/${parts.join("/")}`;
+  return `${baseUrl}/${encodeRepositoryPath(repositoryName)}`;
 };
 
 /**
@@ -336,8 +369,7 @@ export const constructBranchUrl = (
   host?: string | null,
 ): string => {
   const baseUrl = getGitProviderBaseUrl(provider, host);
-  const parts = encodeRepositorySegments(repositoryName);
-  const repositoryPath = parts.join("/");
+  const repositoryPath = encodeRepositoryPath(repositoryName);
 
   switch (provider) {
     case "github":
@@ -350,8 +382,9 @@ export const constructBranchUrl = (
       return `${baseUrl}/${repositoryPath}/src/${encodeBranchPath(branchName)}`;
     case "bitbucket_data_center": {
       // Bitbucket Server format: /projects/{PROJECT}/repos/{repo}/browse?at=refs/heads/{branch}
+      const parts = repositoryName.split("/");
       if (parts.length >= 2) {
-        const [project, repo] = parts;
+        const [project, repo] = parts.map(encodePathSegment);
         // The branch is one query value here, so encode it whole: an
         // unencoded `&` would start a new query parameter.
         return `${baseUrl}/projects/${project}/repos/${repo}/browse?at=refs/heads/${encodeURIComponent(branchName)}`;
@@ -360,8 +393,9 @@ export const constructBranchUrl = (
     }
     case "azure_devops": {
       // Azure DevOps format: org/project/repo
+      const parts = repositoryName.split("/");
       if (parts.length === 3) {
-        const [org, project, repo] = parts;
+        const [org, project, repo] = parts.map(encodePathSegment);
         // The branch is one query value here, so encode it whole: an
         // unencoded `&` would start a new query parameter.
         return `${baseUrl}/${org}/${project}/_git/${repo}?version=GB${encodeURIComponent(branchName)}`;

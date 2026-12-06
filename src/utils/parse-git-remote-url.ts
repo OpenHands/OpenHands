@@ -11,9 +11,8 @@ export interface ParsedGitRemoteUrl {
   host: string | null;
   /**
    * Path-style identifier, normalized to `owner/repo` (no leading slash, no
-   * `.git` suffix) and percent-decoded (`org/Web Apps/repo`), the same form
-   * provider APIs report. It is display text: link builders in
-   * `#/utils/utils` encode it for URLs.
+   * `.git` suffix) and percent-decoded for display (`Web Apps`, not
+   * `Web%20Apps`). Link builders re-encode each segment.
    */
   repository: string | null;
   /** Best-effort provider detection from the host. `null` for unrecognized/self-hosted hosts. */
@@ -47,6 +46,29 @@ function stripGitSuffix(path: string): string {
   return path.replace(/\.git$/, "");
 }
 
+/**
+ * Percent-decode each `/`-separated path segment. The WHATWG `URL.pathname`
+ * keeps the remote's encoding (`Web%20Apps`), but `repository` doubles as a
+ * display label and as input to the link builders, which re-encode each
+ * segment -- so decode here. A segment with a malformed escape (for example
+ * `%E0%A4%A`) falls back to its raw text rather than throwing, and a decoded
+ * `%2F` stays encoded: it would otherwise split the segment in two and an
+ * Azure `org/a%2Fb/_git/r` would lose its `_git` layout downstream.
+ */
+function decodePathSegments(path: string): string {
+  return path
+    .split("/")
+    .map((segment) => {
+      try {
+        const decoded = decodeURIComponent(segment);
+        return decoded.includes("/") ? segment : decoded;
+      } catch {
+        return segment;
+      }
+    })
+    .join("/");
+}
+
 function detectProvider(host: string | null): Provider | null {
   if (!host) return null;
   return KNOWN_HOSTS[host.toLowerCase()] ?? null;
@@ -69,33 +91,18 @@ function normalizeAzureDevOpsPath(path: string): string {
   );
 }
 
-// Remote URLs carry percent-encoded paths (`Web%20Apps`). Decode each segment
-// on its own; a malformed escape, or one that decodes to `/` and would change
-// the segment count, stays as written.
-function decodePathSegment(segment: string): string {
-  try {
-    const decoded = decodeURIComponent(segment);
-    return decoded.includes("/") ? segment : decoded;
-  } catch {
-    return segment;
-  }
-}
-
-function decodeRepositoryPath(path: string): string {
-  return path.split("/").map(decodePathSegment).join("/");
-}
-
 function buildParsedGitRemoteUrl(
   url: string,
   rawHost: string | null,
   rawPath: string,
 ): ParsedGitRemoteUrl {
   const host = rawHost ? toWebHost(rawHost) : rawHost;
-  const path = stripGitSuffix(rawPath.replace(/^\/+|\/+$/g, ""));
-  const provider = detectProvider(host);
-  const repository = decodeRepositoryPath(
-    provider === "azure_devops" ? normalizeAzureDevOpsPath(path) : path,
+  const path = decodePathSegments(
+    stripGitSuffix(rawPath.replace(/^\/+|\/+$/g, "")),
   );
+  const provider = detectProvider(host);
+  const repository =
+    provider === "azure_devops" ? normalizeAzureDevOpsPath(path) : path;
 
   return {
     url,
