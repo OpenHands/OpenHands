@@ -22,6 +22,12 @@ import { useLocalWorkspaces } from "#/hooks/query/use-local-workspaces";
 import { resolveNewConversationWorkspace } from "#/api/conversation-workspace";
 import { buildConversationLaunchPolicies } from "#/api/agent-server-adapter";
 import SettingsService from "#/api/settings-service/settings-service.api";
+import {
+  introduceSourceConversation,
+  type TurnIntoProjectSource,
+} from "#/hooks/mutation/use-turn-into-project";
+import { useNavigation } from "#/context/navigation-context";
+import { SourceConversationPicker } from "./source-conversation-picker";
 
 interface NewProjectModalProps {
   onClose: () => void;
@@ -31,7 +37,9 @@ interface NewProjectModalProps {
 /**
  * New project: a name, a goal and an optional agent profile for the
  * conversations the coordinator starts. The Agent Server creates the
- * project's coordinator conversation with it.
+ * project's coordinator conversation with it. Started from a conversation,
+ * the project begins like Turn into project: the coordinator's first
+ * message names that conversation, and the dialog lands on the coordinator.
  */
 export function NewProjectModal({ onClose, onCreated }: NewProjectModalProps) {
   const { t } = useTranslation("openhands");
@@ -43,6 +51,16 @@ export function NewProjectModal({ onClose, onCreated }: NewProjectModalProps) {
   const [workerProfileId, setWorkerProfileId] = React.useState("");
   const [workspace, setWorkspace] = React.useState("");
   const { data: workspaces } = useLocalWorkspaces();
+  const [source, setSource] = React.useState<TurnIntoProjectSource | null>(
+    null,
+  );
+  const { navigate } = useNavigation();
+
+  const pickSource = (picked: TurnIntoProjectSource | null) => {
+    setSource(picked);
+    // Picking fills only what the user has not filled in.
+    if (picked && !name.trim()) setName(picked.title?.trim() ?? "");
+  };
 
   const { mutate: create, isPending } = useMutation({
     mutationFn: async () => {
@@ -53,11 +71,12 @@ export function NewProjectModal({ onClose, onCreated }: NewProjectModalProps) {
       const [{ workingDir }, settings] = await Promise.all([
         resolveNewConversationWorkspace({
           conversationId: randomUUID(),
-          workingDir: workspace || undefined,
+          // A picked folder wins; else the source conversation's own.
+          workingDir: workspace || source?.selected_workspace || undefined,
         }),
         SettingsService.getSettings(),
       ]);
-      return ProjectsService.createProject({
+      const project = await ProjectsService.createProject({
         name: name.trim(),
         description: goal.trim(),
         coordinator: {
@@ -69,11 +88,21 @@ export function NewProjectModal({ onClose, onCreated }: NewProjectModalProps) {
           ? { worker_agent_profile_id: workerProfileId }
           : {}),
       });
+      const coordinatorId = source
+        ? await introduceSourceConversation(project, source)
+        : null;
+      return { project, coordinatorId };
     },
     meta: { disableToast: true },
-    onSuccess: (project) => {
+    onSuccess: ({ project, coordinatorId }) => {
       queryClient.invalidateQueries({ queryKey: projectsQueryRoot(backend) });
-      onCreated(project);
+      if (!coordinatorId) {
+        onCreated(project);
+        return;
+      }
+      queryClient.invalidateQueries({ queryKey: ["user", "conversations"] });
+      onClose();
+      navigate(`/conversations/${coordinatorId}`);
     },
     onError: (error) =>
       displayApiErrorToast(error, t(I18nKey.PROJECTS$CREATE_FAILED)),
@@ -111,6 +140,17 @@ export function NewProjectModal({ onClose, onCreated }: NewProjectModalProps) {
               onChange={(event) => setName(event.target.value)}
             />
           </label>
+          <div className="flex flex-col gap-1.5 text-sm text-foreground">
+            <span>{t(I18nKey.PROJECTS$SOURCE)}</span>
+            <SourceConversationPicker
+              value={source}
+              onChange={pickSource}
+              disabled={isPending}
+            />
+            <span className="text-xs text-muted">
+              {t(I18nKey.PROJECTS$SOURCE_HINT)}
+            </span>
+          </div>
           <label className="flex flex-col gap-1.5 text-sm text-foreground">
             {t(I18nKey.PROJECTS$GOAL)}
             <textarea

@@ -8,6 +8,7 @@ import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 import ProjectsService, {
   projectIdKey,
+  type Project,
 } from "#/api/projects-service/projects-service.api";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import type { AppConversation } from "#/api/conversation-service/agent-server-conversation-service.types";
@@ -68,6 +69,30 @@ export function turnIntoProjectMessage(
 }
 
 /**
+ * What makes a new project start from a conversation: its coordinator's
+ * first message names the conversation, and the conversation is marked with
+ * the project. Returns the coordinator's id. Turn into project and the New
+ * project dialog's "Start from a conversation" both end here.
+ */
+export async function introduceSourceConversation(
+  project: Project,
+  conversation: TurnIntoProjectSource,
+): Promise<string> {
+  const coordinatorId = project.coordinator_conversation_id;
+  if (!coordinatorId) throw new Error("The project has no coordinator.");
+  await AgentServerConversationService.sendMessage(coordinatorId, {
+    role: "user",
+    content: [{ type: "text", text: turnIntoProjectMessage(conversation) }],
+  });
+  // Best effort: the project stands without the mark.
+  await AgentServerConversationService.updateConversationTags(conversation.id, {
+    ...conversation.tags,
+    [TURNED_INTO_PROJECT_TAG]: project.id,
+  }).catch(() => undefined);
+  return coordinatorId;
+}
+
+/**
  * Turns a conversation into a project in one step: creates a project named
  * after it, starts its coordinator, sends the coordinator a first message
  * naming the conversation, marks the conversation with the project, and
@@ -102,17 +127,10 @@ export function useTurnIntoProject() {
           ...buildConversationLaunchPolicies(settings),
         },
       });
-      const coordinatorId = project.coordinator_conversation_id;
-      if (!coordinatorId) throw new Error("The project has no coordinator.");
-      await AgentServerConversationService.sendMessage(coordinatorId, {
-        role: "user",
-        content: [{ type: "text", text: turnIntoProjectMessage(conversation) }],
-      });
-      // Best effort: the project stands without the mark.
-      await AgentServerConversationService.updateConversationTags(
-        conversation.id,
-        { ...conversation.tags, [TURNED_INTO_PROJECT_TAG]: project.id },
-      ).catch(() => undefined);
+      const coordinatorId = await introduceSourceConversation(
+        project,
+        conversation,
+      );
       return coordinatorId;
     },
     meta: { disableToast: true },

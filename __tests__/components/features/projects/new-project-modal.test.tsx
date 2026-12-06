@@ -7,12 +7,16 @@ import ProjectsService, {
   type Project,
 } from "#/api/projects-service/projects-service.api";
 import SettingsService from "#/api/settings-service/settings-service.api";
+import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
+import { NavigationProvider } from "#/context/navigation-context";
 import { DEFAULT_SETTINGS } from "#/services/settings";
 
 vi.mock("#/api/conversation-workspace", () => ({
-  resolveNewConversationWorkspace: vi.fn(async () => ({
-    workingDir: "/work/new",
-  })),
+  resolveNewConversationWorkspace: vi.fn(
+    async ({ workingDir }: { workingDir?: string }) => ({
+      workingDir: workingDir ?? "/work/new",
+    }),
+  ),
 }));
 const { agentProfiles } = vi.hoisted(() => ({
   agentProfiles: { profiles: [] as object[] },
@@ -24,7 +28,7 @@ vi.mock("#/hooks/query/use-local-workspaces", () => ({
   useLocalWorkspaces: () => ({ data: [] }),
 }));
 vi.mock("#/contexts/active-backend-context", () => ({
-  useActiveBackend: () => ({ backend: null }),
+  useActiveBackend: () => ({ backend: { id: "local", kind: "local" } }),
 }));
 
 const PROJECT = { id: "aa", name: "Tools" } as Project;
@@ -108,6 +112,127 @@ describe("NewProjectModal", () => {
 
     expect(await createProject()).toMatchObject({
       confirmation_policy: { kind: "NeverConfirm" },
+    });
+  });
+
+  describe("Start from a conversation", () => {
+    const SOURCE = {
+      id: "5490d31a-b85b-49a3-a447-f027d73b77ea",
+      title: "Markdown notes to static site CLI",
+      tags: { color: "blue" },
+      selected_workspace: "/work/notes",
+    };
+
+    function renderWithConversations() {
+      vi.spyOn(
+        AgentServerConversationService,
+        "searchConversations",
+      ).mockResolvedValue({
+        items: [
+          SOURCE,
+          { id: "w1", title: "Markdown worker", tags: { project: "p0" } },
+          { id: "b1", title: "Markdown broken", broken_reason: "gone" },
+          { id: "o1", title: "Release notes", tags: {} },
+        ],
+        next_page_id: null,
+      } as never);
+      withConversationSettings({ confirmation_mode: false });
+      const create = vi
+        .spyOn(ProjectsService, "createProject")
+        .mockResolvedValue({
+          id: "p1",
+          name: SOURCE.title,
+          coordinator_conversation_id: "c0ffee",
+        } as Project);
+      const send = vi
+        .spyOn(AgentServerConversationService, "sendMessage")
+        .mockResolvedValue({ role: "user", content: [] });
+      const tag = vi
+        .spyOn(AgentServerConversationService, "updateConversationTags")
+        .mockResolvedValue({} as never);
+      const navigate = vi.fn();
+      const onCreated = vi.fn();
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <NavigationProvider
+            value={{
+              currentPath: "/projects",
+              conversationId: null,
+              isNavigating: false,
+              navigate,
+            }}
+          >
+            <NewProjectModal onClose={vi.fn()} onCreated={onCreated} />
+          </NavigationProvider>
+        </QueryClientProvider>,
+      );
+      return { create, send, tag, navigate, onCreated };
+    }
+
+    it("offers only conversations outside a project that match the search", async () => {
+      renderWithConversations();
+
+      await userEvent.type(
+        screen.getByTestId("new-project-source-search"),
+        "markdown",
+      );
+
+      const options = await screen.findAllByTestId("new-project-source-option");
+      expect(options.map((option) => option.textContent)).toEqual([
+        SOURCE.title,
+      ]);
+    });
+
+    it("starts the project from the picked conversation and opens its coordinator", async () => {
+      const { create, send, tag, navigate, onCreated } =
+        renderWithConversations();
+
+      await userEvent.click(screen.getByTestId("new-project-source-search"));
+      await userEvent.click(
+        (await screen.findAllByTestId("new-project-source-option"))[0],
+      );
+      await userEvent.click(screen.getByTestId("new-project-create"));
+
+      await waitFor(() =>
+        expect(navigate).toHaveBeenCalledWith("/conversations/c0ffee"),
+      );
+      expect(create.mock.calls[0][0]).toMatchObject({
+        name: SOURCE.title,
+        coordinator: { working_dir: "/work/notes", title: SOURCE.title },
+      });
+      expect(send).toHaveBeenCalledWith("c0ffee", {
+        role: "user",
+        content: [
+          {
+            type: "text",
+            text: expect.stringContaining(`[${SOURCE.title}](conversation:`),
+          },
+        ],
+      });
+      expect(tag).toHaveBeenCalledWith(SOURCE.id, {
+        color: "blue",
+        turnedintoproject: "p1",
+      });
+      expect(onCreated).not.toHaveBeenCalled();
+    });
+
+    it("keeps the user's name and creates a plain project once cleared", async () => {
+      const { create, send, onCreated } = renderWithConversations();
+
+      await userEvent.type(screen.getByTestId("new-project-name"), "Site");
+      await userEvent.click(screen.getByTestId("new-project-source-search"));
+      await userEvent.click(
+        (await screen.findAllByTestId("new-project-source-option"))[0],
+      );
+      expect(screen.getByTestId("new-project-name")).toHaveValue("Site");
+      await userEvent.click(screen.getByTestId("new-project-source-clear"));
+      await userEvent.click(screen.getByTestId("new-project-create"));
+
+      await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
+      expect(create.mock.calls[0][0].coordinator?.working_dir).toBe(
+        "/work/new",
+      );
+      expect(send).not.toHaveBeenCalled();
     });
   });
 });
