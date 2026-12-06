@@ -151,6 +151,16 @@ overflow on the dialog body. Both owners reject new arbitrary values.
 
 Local Files discovery preferences belong to `misc_settings.app_preferences.workspace_file_discovery`, keyed by working directory on the active backend. `useWorkspaceFileDiscovery` reads the settings cache and saves sparse workspace patches. Preserve default exclusions and the 2,000-file cap when no configuration exists. Fetch one extra result to distinguish truncation from an exact-size list. Cloud keeps its server-side listing contract without these controls.
 
+## Conversation reading bounds
+
+`btw-messages-height` retains 40vh and `overview-mobile-content-height`
+retains min(50vh, 420px). The large Pre variant reuses `dialog-scroll-height`
+(60vh), while message-only launch confirmations reuse `dialog-content-height`
+(80vh). Keep scrolling, expansion, dismissals and measured desktop drawer width
+with their current owners. Register the Pre max-height recipe in `cn` so a
+caller's later max-height still overrides it. These four owners reject new
+arbitrary classes; dynamic inline-style policy is unchanged.
+
 ## Workspace navigation geometry
 
 Project sidebar headers reuse `sidebar-section-bleed-width` for the same

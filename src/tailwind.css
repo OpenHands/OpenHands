@@ -1354,6 +1354,14 @@ code .token {
   width: min(36rem, calc(100vw - 2rem));
 }
 
+@utility btw-messages-height {
+  max-height: 40vh;
+}
+
+@utility overview-mobile-content-height {
+  max-height: min(50vh, 420px);
+}
+
 @utility dialog-scroll-height {
   max-height: 60vh;
 }

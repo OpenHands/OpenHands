@@ -33,6 +33,7 @@ const mergeTailwindClasses = extendTailwindMerge({
         "transition-panel-width",
         "transition-sidebar-width",
       ],
+      "max-h": ["dialog-scroll-height"],
       animate: ["animate-chat-status-pulse"],
       shadow: [
         "shadow-badge-inset",
