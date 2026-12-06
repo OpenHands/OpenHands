@@ -2,7 +2,7 @@ name: PR Artifacts
 
 # Triggers `PR Artifacts comment` (pr-artifacts-comment.yml), which comments
 # from a workflow_run with a writable token, also on fork PRs. This run itself
-# needs no token and does nothing else. Plain pull_request because GitHub blocks
+# needs no token and does nothing else. Plain pull_request; GitHub blocks
 # pull_request_target in public repositories by default since 2026-12-02.
 on:
   pull_request:
