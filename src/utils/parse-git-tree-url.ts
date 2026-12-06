@@ -34,10 +34,17 @@ export function parseGitTreeUrl(
   for (const pattern of TREE_URL_PATTERNS) {
     const groups = pattern.exec(pathname)?.groups;
     if (groups) {
+      const safeDecode = (value: string): string => {
+        try {
+          return decodeURIComponent(value);
+        } catch {
+          return value;
+        }
+      };
       return {
         source: `${parsed.protocol}//${userinfo}${parsed.host}/${groups.repo.replace(/\.git$/, "")}`,
-        ref: decodeURIComponent(groups.ref),
-        repoPath: groups.path ? decodeURIComponent(groups.path) : null,
+        ref: safeDecode(groups.ref),
+        repoPath: groups.path ? safeDecode(groups.path) : null,
       };
     }
   }
