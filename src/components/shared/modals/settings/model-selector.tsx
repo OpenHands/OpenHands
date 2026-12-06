@@ -156,6 +156,9 @@ export function ModelSelector({
     setSelectedProvider(null);
     setSelectedModel(null);
     setLitellmId(null);
+    // Report the cleared selection so consumers do not keep showing the
+    // previous provider's limits.
+    onProviderChanged?.(null);
   };
 
   const isSelectedModelFree = Boolean(

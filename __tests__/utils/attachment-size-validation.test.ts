@@ -224,4 +224,119 @@ describe("attachment size validation", () => {
       provider: null,
     });
   });
+
+  // Regression: the aggregate check used to re-apply the flat 3MB ceiling to
+  // the combined size, so an image the provider accepts was still rejected by
+  // every path that goes through `validateFiles` — attachment selection, the
+  // send path, and the upload branch of sendMessageWithAttachments.
+  describe("provider limit at the combined-validator entry points", () => {
+    it("accepts a 4MB image on a 5MB provider through validateFiles", () => {
+      const limits = resolveUploadLimits("anthropic");
+
+      expect(
+        validateFiles([imageWithSize("shot.png", 4 * MEBIBYTE)], [], limits),
+      ).toEqual({
+        isValid: true,
+      });
+    });
+
+    it("accepts an image over 3MB on each permissive provider through validateFiles", () => {
+      const cases: [string, number][] = [
+        ["anthropic", 5],
+        ["gemini", 20],
+        ["openai", 50],
+        ["azure", 50],
+        ["vertex_ai", 20],
+      ];
+
+      for (const [provider, limitMb] of cases) {
+        const limits = resolveUploadLimits(provider);
+        const under = (limitMb - 1) * MEBIBYTE;
+
+        expect(
+          validateFiles([imageWithSize("shot.png", under)], [], limits),
+        ).toEqual({ isValid: true });
+
+        expect(
+          validateFiles(
+            [imageWithSize("shot.png", limitMb * MEBIBYTE + 1)],
+            [],
+            limits,
+          ),
+        ).toEqual({
+          isValid: false,
+          errorMessage: `Files exceeding ${limitMb}MB are not allowed: shot.png`,
+          oversizedFiles: ["shot.png"],
+        });
+      }
+    });
+
+    it("still rejects an image over the provider's own limit through validateFiles", () => {
+      const limits = resolveUploadLimits("anthropic");
+
+      expect(
+        validateFiles([imageWithSize("shot.png", 6 * MEBIBYTE)], [], limits),
+      ).toEqual({
+        isValid: false,
+        errorMessage: "Files exceeding 5MB are not allowed: shot.png",
+        oversizedFiles: ["shot.png"],
+      });
+    });
+
+    it("keeps the 3MB ceiling for a non-image on a permissive provider", () => {
+      const limits = resolveUploadLimits("openai");
+
+      expect(
+        validateFiles(
+          [fileWithSize("report.pdf", 4 * MEBIBYTE, "application/pdf")],
+          [],
+          limits,
+        ),
+      ).toEqual({
+        isValid: false,
+        errorMessage: "Files exceeding 3MB are not allowed: report.pdf",
+        oversizedFiles: ["report.pdf"],
+      });
+    });
+
+    it("keeps the message total within the provider's widest per-file limit", () => {
+      const limits = resolveUploadLimits("anthropic");
+
+      // Two 4MB images are individually fine but 8MB exceeds the 5MB ceiling
+      // the aggregate uses for this provider. That ceiling is the widest
+      // per-file limit, so the aggregate never contradicts the individual
+      // check nor lets a message through that is larger than any single
+      // attachment the provider would accept.
+      expect(
+        validateFiles(
+          [
+            imageWithSize("first.png", 4 * MEBIBYTE),
+            imageWithSize("second.png", 4 * MEBIBYTE),
+          ],
+          [],
+          limits,
+        ),
+      ).toEqual({
+        isValid: false,
+        errorMessage:
+          "Total file size would be 8.0MB, exceeding the 5MB limit. Please select fewer or smaller files.",
+      });
+    });
+
+    it("counts an existing attachment against the same provider ceiling", () => {
+      const limits = resolveUploadLimits("anthropic");
+
+      expect(
+        validateFiles(
+          [imageWithSize("new.png", 4 * MEBIBYTE)],
+          [imageWithSize("existing.png", 2 * MEBIBYTE)],
+          limits,
+        ),
+      ).toEqual({
+        isValid: false,
+        errorMessage:
+          "Total file size would be 6.0MB, exceeding the 5MB limit. Please select fewer or smaller files.",
+      });
+    });
+  });
 });

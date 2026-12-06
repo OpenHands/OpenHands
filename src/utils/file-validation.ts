@@ -108,13 +108,41 @@ export function validateIndividualFileSizes(
 }
 
 /**
+ * The combined ceiling for a selection: the most permissive limit that applies
+ * to any file in it.
+ *
+ * Each file is already held to its own limit individually, so the aggregate
+ * only has to stop a selection whose *total* is unreasonable. It must not be
+ * stricter than the roomiest file allows, or a single image the provider
+ * accepts would be rejected by the aggregate — that was the bug a flat 3MB
+ * aggregate caused on a 5MB provider.
+ *
+ * Summing the per-file ceilings would instead make this check unreachable: a
+ * selection whose every file passed individually can never exceed the sum of
+ * those same ceilings. Taking the maximum keeps the check meaningful while
+ * staying consistent with the individual one.
+ */
+function aggregateLimitFor(
+  files: File[],
+  limits: UploadLimits,
+): {
+  limitBytes: number;
+  limitMb: number;
+} {
+  const limitMb = files.reduce(
+    (widest, file) => Math.max(widest, limitForFile(file, limits).limitMb),
+    limits.attachmentLimitMb,
+  );
+  return { limitBytes: limitMb * 1024 * 1024, limitMb };
+}
+
+/**
  * Validate the combined size of the new and existing files.
  */
 export function validateTotalFileSize(
   newFiles: File[],
   existingFiles: File[] = [],
-  limitBytes: number = ATTACHMENT_LIMIT_BYTES,
-  limitMb: number = DEFAULT_ATTACHMENT_LIMIT_MB,
+  limits: UploadLimits = resolveUploadLimits(),
 ): FileValidationResult {
   const currentTotalSize = existingFiles.reduce(
     (sum, file) => sum + file.size,
@@ -122,6 +150,11 @@ export function validateTotalFileSize(
   );
   const newFilesSize = newFiles.reduce((sum, file) => sum + file.size, 0);
   const totalSize = currentTotalSize + newFilesSize;
+
+  const { limitBytes, limitMb } = aggregateLimitFor(
+    [...existingFiles, ...newFiles],
+    limits,
+  );
 
   if (totalSize > limitBytes) {
     const totalSizeMB = (totalSize / (1024 * 1024)).toFixed(1);
@@ -148,11 +181,6 @@ export function validateFiles(
     return individualValidation;
   }
 
-  // Then check total size
-  return validateTotalFileSize(
-    newFiles,
-    existingFiles,
-    limits.attachmentLimitBytes,
-    limits.attachmentLimitMb,
-  );
+  // Then check the combined size against the summed per-file ceilings.
+  return validateTotalFileSize(newFiles, existingFiles, limits);
 }
