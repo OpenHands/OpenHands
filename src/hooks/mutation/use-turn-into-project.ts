@@ -66,7 +66,8 @@ export function turnIntoProjectMessage(
     `${conversationMention(conversation.title, conversation.id)}.] Read ` +
     `that conversation with read_conversation. If you need more of its ` +
     `history than that returns, look the conversation up on this server by ` +
-    `its id, ${hex}, for example with the OpenHands SDK skill. A ` +
+    `its id, ${hex}, for example with the OpenHands SDK skill, or with ` +
+    `the OpenHands API if you are running in a cloud sandbox. A ` +
     `suggestion for your first step: save what is useful there to project ` +
     `memory, such as the user's goal, preferences and decisions, so later ` +
     `conversations in the project start with it.`
