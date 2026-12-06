@@ -115,6 +115,15 @@ a height, not a maximum. Keep the two view branches and their scroll owners
 unchanged. The modal rejects new arbitrary classes; measured inline styles
 elsewhere retain their existing policy.
 
+## Settings credential colors
+
+ACP settings retain the existing fixed dark overrides through
+`acp-settings-muted` (#717888) and `acp-settings-divider` (#3d4046).
+Do not substitute the theme-dependent cool-grey palette for these colors.
+Broken-provider profile badges use `text-on-warning`, resolving the existing
+`--oh-warning-foreground` hook, and retain their dark `text-black` override.
+The three settings appearance owners reject new arbitrary values.
+
 ## Canvas version feedback
 
 The update card, version tile, and version dialog share named dark update

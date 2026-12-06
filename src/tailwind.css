@@ -131,6 +131,9 @@
   --color-git-control: rgba(71, 74, 84, 0.5);
   --color-border-subtle: var(--oh-border-subtle);
   --color-divider: var(--oh-divider);
+  --color-acp-settings-muted: #717888;
+  --color-acp-settings-divider: #3d4046;
+  --color-on-warning: var(--oh-warning-foreground);
   /* The ring and popover bar share a readable track across palettes. */
   --color-context-window-track: color-mix(
     in srgb,
