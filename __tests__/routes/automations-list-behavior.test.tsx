@@ -14,8 +14,7 @@ const mocks = vi.hoisted(() => ({
   },
   automationsState: {
     data: { automations: [], total: 0 } as
-      | { automations: Automation[]; total: number }
-      | undefined,
+      { automations: Automation[]; total: number } | undefined,
     isLoading: false,
     isError: false,
     refetch: vi.fn(),
@@ -94,6 +93,25 @@ vi.mock("#/hooks/query/use-automation-run-summaries", () => ({
   },
 }));
 
+// The owner filter is hidden here (no creator id), so the instance config
+// that gates its Service accounts option is never read.
+vi.mock("#/hooks/query/use-cloud-integrations-config", () => ({
+  useCloudIntegrationsConfig: () => ({ data: undefined }),
+}));
+
+// Owner sections need org members, and this plain list is never grouped by owner.
+vi.mock(
+  "#/components/features/automations/dashboard/use-owner-sections",
+  () => ({
+    useOwnerSections: () => [],
+  }),
+);
+
+// Factories are off here, so the list never hides their automations.
+vi.mock("#/hooks/query/use-factories", () => ({
+  useFactoriesSupported: () => ({ isLoading: false, isSupported: false }),
+}));
+
 vi.mock("#/hooks/query/use-automation-health", () => ({
   useAutomationHealth: () => mocks.healthState,
 }));
@@ -114,6 +132,8 @@ vi.mock("#/hooks/query/use-automations", () => ({
     mocks.useAutomations(options);
     return { ...mocks.automationsState, hasNextPage: false };
   },
+  // No tags endpoint, as with a manifest that predates tag support.
+  useAutomationTags: () => ({ data: undefined }),
   useToggleAutomation: () => ({ mutate: mocks.toggle }),
   useDeleteAutomation: () => ({ mutate: mocks.remove }),
   useDeleteAutomationDraft: () => ({ mutate: mocks.removeDraft }),

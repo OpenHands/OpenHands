@@ -20,10 +20,10 @@ import {
 export type ConversationSortField = "created" | "updated";
 export type ThreadScope = "all" | "relevant";
 export type OrganizeMode = "grouped" | "chronological";
+/** What a grouped list is grouped by: workspace/repository folders or tags. */
+export type ConversationGroupBy = "location" | "tag";
 export type AutomationFilterMode =
-  | "all"
-  | "hide-automations"
-  | "only-automations";
+  "all" | "hide-automations" | "only-automations";
 export type OlderConversationCutoff = "1h" | "1d" | "7d" | "30d";
 
 export const OLDER_CONVERSATION_CUTOFFS = [
@@ -376,6 +376,17 @@ export type ConversationGroupLaunch = {
   };
 };
 
+export const NO_TAG_GROUP_ID = "__none_tag";
+const TAG_GROUP_ID_PREFIX = "tag:";
+
+export type ConversationGroup = {
+  id: string;
+  label: string;
+  conversations: AppConversation[];
+  /** `null` when the folder has no sensible "new conversation" target. */
+  launch: ConversationGroupLaunch | null;
+};
+
 function buildGroupLaunch(
   id: string,
   backendKind: BackendKind,
@@ -398,7 +409,7 @@ function buildGroupLaunch(
     const name = id.slice(5);
     const sample = conversations[0];
     const gitProvider = (sample?.git_provider ?? "github") as Provider;
-    const branch = sample?.selected_branch ?? "main";
+    const branch = sample?.selected_branch ?? undefined;
     return {
       repository: {
         name,
@@ -425,6 +436,79 @@ export function sortConversationsByField(
   return [...items].sort(
     (a, b) => parseConversationTimeMs(b[key]) - parseConversationTimeMs(a[key]),
   );
+}
+
+/** A conversation row plus its recursively nested children. */
+export interface NestedConversationRow {
+  conversation: AppConversation;
+  children: NestedConversationRow[];
+}
+
+/**
+ * Builds the parent → children rows for the conversation panel.
+ *
+ * A conversation is nested only when its server-owned
+ * `parent_conversation_id` points at another conversation that is currently
+ * loaded. Orphans (parent on a page that is not loaded yet) stay at the top
+ * level, so pagination never makes a conversation silently disappear. Cycles
+ * are defensive-only — the agent-server creates parents before children — and
+ * fall back to a flat list rather than dropping rows.
+ */
+export function nestSubConversations(
+  conversations: readonly AppConversation[],
+  field: ConversationSortField,
+): NestedConversationRow[] {
+  const loadedIds = new Set(
+    conversations.map((conversation) => conversation.id),
+  );
+  const childrenByParentId = new Map<string, AppConversation[]>();
+  const topLevel: AppConversation[] = [];
+
+  for (const conversation of conversations) {
+    const parentId = conversation.parent_conversation_id ?? null;
+    if (parentId && parentId !== conversation.id && loadedIds.has(parentId)) {
+      const siblings = childrenByParentId.get(parentId);
+      if (siblings) {
+        siblings.push(conversation);
+      } else {
+        childrenByParentId.set(parentId, [conversation]);
+      }
+    } else {
+      topLevel.push(conversation);
+    }
+  }
+
+  // Every row was treated as a child (a malformed cycle). Keep the list
+  // usable instead of rendering an empty panel.
+  if (topLevel.length === 0 && conversations.length > 0) {
+    return conversations.map((conversation) => ({
+      conversation,
+      children: [],
+    }));
+  }
+
+  const buildRow = (
+    conversation: AppConversation,
+    ancestors: ReadonlySet<string>,
+  ): NestedConversationRow | null => {
+    // A malformed parent cycle must not recurse forever. The repeated node is
+    // omitted from this branch; the cycle's entry point still renders once.
+    if (ancestors.has(conversation.id)) {
+      return null;
+    }
+    const nextAncestors = new Set(ancestors).add(conversation.id);
+    const children = sortConversationsByField(
+      childrenByParentId.get(conversation.id) ?? [],
+      field,
+    )
+      .map((child) => buildRow(child, nextAncestors))
+      .filter((row): row is NestedConversationRow => row !== null);
+    return { conversation, children };
+  };
+
+  return topLevel
+    .map((conversation) => buildRow(conversation, new Set()))
+    .filter((row): row is NestedConversationRow => row !== null);
 }
 
 function workspaceGroup(conversation: AppConversation): {
@@ -471,18 +555,33 @@ function repositoryGroup(conversation: AppConversation): {
 }
 
 /**
- * Resolves the stable folder identity used by grouped conversation views.
+ * Resolves the stable folder identities a conversation belongs to in grouped
+ * views. Workspace/repository grouping yields exactly one; tag grouping yields
+ * one per user-facing `key=value` tag, so a multi-tag conversation appears in
+ * several folders and an untagged one falls into the "no tag" bucket.
  *
  * Keeping this shared with `groupConversations` lets pagination reason about
- * folder discovery without duplicating workspace/repository normalization.
+ * folder discovery without duplicating the grouping rules.
  */
-function getConversationGroupIdentity(
+function getConversationGroupIdentities(
   conversation: AppConversation,
   backendKind: BackendKind,
-): { id: string; label: string } {
-  return backendKind === "local"
-    ? workspaceGroup(conversation)
-    : repositoryGroup(conversation);
+  groupBy: ConversationGroupBy,
+): { id: string; label: string }[] {
+  if (groupBy === "tag") {
+    const facets = collectTagFacets([conversation]);
+    return facets.length > 0
+      ? facets.map((facet) => ({
+          id: `${TAG_GROUP_ID_PREFIX}${facet}`,
+          label: facet,
+        }))
+      : [{ id: NO_TAG_GROUP_ID, label: "" }];
+  }
+  return [
+    backendKind === "local"
+      ? workspaceGroup(conversation)
+      : repositoryGroup(conversation),
+  ];
 }
 
 /**
@@ -508,29 +607,40 @@ export function getGroupDiscoveryConversationIds(
   items: readonly AppConversation[],
   pageByConversationId: ReadonlyMap<string, number>,
   backendKind: BackendKind,
-  options?: { forceIncludeConversationId?: string | null },
+  options?: {
+    forceIncludeConversationId?: string | null;
+    groupBy?: ConversationGroupBy;
+  },
 ): Set<string> {
-  // Resolve each conversation's folder identity exactly once; both passes
+  // Resolve each conversation's folder identities exactly once; both passes
   // below (finding each folder's discovery page, then collecting the ids on
-  // that page) read from this record instead of re-running the
-  // workspace/repository normalization.
+  // that page) read from this record instead of re-running the grouping rules.
+  const groupBy = options?.groupBy ?? "location";
   const resolved = items.map((conversation) => ({
     conversationId: conversation.id,
-    groupId: getConversationGroupIdentity(conversation, backendKind).id,
+    groupIds: getConversationGroupIdentities(
+      conversation,
+      backendKind,
+      groupBy,
+    ).map((identity) => identity.id),
     page: pageByConversationId.get(conversation.id) ?? 0,
   }));
 
   const discoveryPageByGroupId = new Map<string, number>();
-  for (const { groupId, page } of resolved) {
-    const currentDiscoveryPage = discoveryPageByGroupId.get(groupId);
-    if (currentDiscoveryPage === undefined || page < currentDiscoveryPage) {
-      discoveryPageByGroupId.set(groupId, page);
+  for (const { groupIds, page } of resolved) {
+    for (const groupId of groupIds) {
+      const currentDiscoveryPage = discoveryPageByGroupId.get(groupId);
+      if (currentDiscoveryPage === undefined || page < currentDiscoveryPage) {
+        discoveryPageByGroupId.set(groupId, page);
+      }
     }
   }
 
   const discoveryIds = new Set<string>();
-  for (const { conversationId, groupId, page } of resolved) {
-    if (page === discoveryPageByGroupId.get(groupId)) {
+  for (const { conversationId, groupIds, page } of resolved) {
+    if (
+      groupIds.some((groupId) => page === discoveryPageByGroupId.get(groupId))
+    ) {
       discoveryIds.add(conversationId);
     }
   }
@@ -552,12 +662,7 @@ export function groupConversations(
   sortField: ConversationSortField,
   labels: { emptyWorkspace: string; emptyRepository: string },
   knownWorkspaces?: readonly LocalWorkspace[],
-): {
-  id: string;
-  label: string;
-  conversations: AppConversation[];
-  launch: ConversationGroupLaunch;
-}[] {
+): ConversationGroup[] {
   const byId = new Map<
     string,
     { label: string; conversations: AppConversation[] }
@@ -594,7 +699,11 @@ export function groupConversations(
   };
 
   for (const c of items) {
-    let { id, label: rawLabel } = getConversationGroupIdentity(c, backendKind);
+    let { id, label: rawLabel } = getConversationGroupIdentities(
+      c,
+      backendKind,
+      "location",
+    )[0]!;
     if (id === "__none_workspace") {
       const recovered = recoverWorkspaceGroup(c);
       if (recovered) {
@@ -616,13 +725,65 @@ export function groupConversations(
     }
   }
 
+  return sortConversationGroups(byId, sortField, (id, conversations) =>
+    buildGroupLaunch(id, backendKind, conversations),
+  );
+}
+
+/**
+ * Groups conversations into one folder per user-facing `key=value` tag. A
+ * conversation carrying several tags is listed under each of them; one with
+ * none goes to the "no tag" folder. Folders carry no launch target — a new
+ * conversation has no way to inherit the folder's tag.
+ */
+export function groupConversationsByTag(
+  items: readonly AppConversation[],
+  sortField: ConversationSortField,
+  labels: { emptyTag: string; formatTag: (facet: string) => string },
+): ConversationGroup[] {
+  const byId = new Map<
+    string,
+    { label: string; conversations: AppConversation[] }
+  >();
+  for (const c of items) {
+    for (const { id, label } of getConversationGroupIdentities(
+      c,
+      "local",
+      "tag",
+    )) {
+      const bucket = byId.get(id);
+      if (bucket) {
+        bucket.conversations.push(c);
+      } else {
+        byId.set(id, {
+          label:
+            id === NO_TAG_GROUP_ID ? labels.emptyTag : labels.formatTag(label),
+          conversations: [c],
+        });
+      }
+    }
+  }
+  return sortConversationGroups(byId, sortField, () => null);
+}
+
+function sortConversationGroups(
+  byId: ReadonlyMap<
+    string,
+    { label: string; conversations: AppConversation[] }
+  >,
+  sortField: ConversationSortField,
+  buildLaunch: (
+    id: string,
+    conversations: AppConversation[],
+  ) => ConversationGroupLaunch | null,
+): ConversationGroup[] {
   const groups = [...byId.entries()].map(([id, g]) => {
     const conversations = sortConversationsByField(g.conversations, sortField);
     return {
       id,
       label: g.label,
       conversations,
-      launch: buildGroupLaunch(id, backendKind, conversations),
+      launch: buildLaunch(id, conversations),
     };
   });
 
@@ -703,5 +864,9 @@ export function moveGroupFolderOrder(
   const insertIndex =
     position === "before" ? adjustedTargetIndex : adjustedTargetIndex + 1;
   nextOrder.splice(insertIndex, 0, activeGroupId);
-  return nextOrder;
+
+  // Group ids are namespaced per grouping (`ws:`, `tag:`, ...), so the saved
+  // order is shared across views. Keep ids that are not in this view.
+  const visibleIds = new Set(groupIds);
+  return [...order.filter((id) => !visibleIds.has(id)), ...nextOrder];
 }

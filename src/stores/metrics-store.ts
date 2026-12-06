@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { UsageBreakdownEntry } from "#/api/conversation-service/agent-server-conversation-service.types";
 
 export interface MetricsState {
   cost: number | null;
@@ -11,10 +12,12 @@ export interface MetricsState {
     context_window: number;
     per_turn_token: number;
   } | null;
+  usage_breakdown: UsageBreakdownEntry[] | null;
 }
 
 export interface MetricsStore extends MetricsState {
-  setMetrics: (metrics: MetricsState) => void;
+  sourceConversationId: string | null;
+  setMetrics: (metrics: MetricsState, sourceConversationId: string) => void;
   resetMetrics: () => void;
 }
 
@@ -22,12 +25,15 @@ const EMPTY_METRICS: MetricsState = {
   cost: null,
   max_budget_per_task: null,
   usage: null,
+  usage_breakdown: null,
 };
 
 const useMetricsStore = create<MetricsStore>((set) => ({
   ...EMPTY_METRICS,
-  setMetrics: (metrics) => set(metrics),
-  resetMetrics: () => set(EMPTY_METRICS),
+  sourceConversationId: null,
+  setMetrics: (metrics, sourceConversationId) =>
+    set({ ...metrics, sourceConversationId }),
+  resetMetrics: () => set({ ...EMPTY_METRICS, sourceConversationId: null }),
 }));
 
 // Dev-only console handle for inspecting the live WS metrics while

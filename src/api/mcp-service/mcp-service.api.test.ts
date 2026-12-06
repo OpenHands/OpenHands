@@ -27,7 +27,6 @@ vi.mock("../cloud/mcp-service.api", () => ({
 const testServer = vi.fn();
 const startOAuth = vi.fn();
 const getOAuthStatus = vi.fn();
-const submitOAuthCallback = vi.fn();
 const close = vi.fn();
 
 const encryptedAuth = "gAAAAAencrypted-auth";
@@ -69,7 +68,6 @@ describe("McpService.testServer", () => {
         testServer,
         startOAuth,
         getOAuthStatus,
-        submitOAuthCallback,
         close,
       } as unknown as MCPClient;
     } as unknown as typeof MCPClient);
@@ -80,12 +78,6 @@ describe("McpService.testServer", () => {
       authorization_url: "https://auth.example/authorize",
     });
     getOAuthStatus.mockResolvedValue({
-      ok: true,
-      status: "succeeded",
-      job_id: "job-1",
-      tools: ["search_mail"],
-    });
-    submitOAuthCallback.mockResolvedValue({
       ok: true,
       status: "succeeded",
       job_id: "job-1",
@@ -411,7 +403,9 @@ describe("McpService.testServer", () => {
   });
 
   it("starts OAuth through the TypeScript MCP client", async () => {
-    const result = await McpService.startOAuth({
+    vi.spyOn(window, "open").mockReturnValue(null);
+
+    await McpService.authorizeOAuth({
       id: "shttp-0",
       type: "shttp",
       name: "superhuman-mail",
@@ -425,7 +419,6 @@ describe("McpService.testServer", () => {
       },
     });
 
-    expect(result.job_id).toBe("job-1");
     expect(startOAuth).toHaveBeenCalledTimes(1);
     expect(startOAuth.mock.calls[0][0]).toMatchObject({
       name: "superhuman-mail",
@@ -445,24 +438,75 @@ describe("McpService.testServer", () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 
-  it("submits OAuth callback through the TypeScript MCP client", async () => {
-    await McpService.submitOAuthCallback(
-      "job/1",
-      "http://localhost:1234/callback?code=abc",
-    );
+  it("asks the agent-server to send the OAuth redirect to the backend URL the browser uses", async () => {
+    vi.spyOn(window, "open").mockReturnValue(null);
 
-    expect(submitOAuthCallback).toHaveBeenCalledWith("job/1", {
-      callback_url: "http://localhost:1234/callback?code=abc",
+    await McpService.authorizeOAuth(oauthServer());
+
+    expect(startOAuth.mock.calls[0][0]).toMatchObject({
+      callback_base_url: "http://127.0.0.1:8001",
     });
-    expect(close).toHaveBeenCalledTimes(1);
   });
 
-  it("gets OAuth status through the TypeScript MCP client", async () => {
-    await McpService.getOAuthStatus("job/1");
+  it("resolves a same-origin backend to the page origin and keeps its path prefix", async () => {
+    setRegisteredBackends([
+      {
+        id: "local",
+        name: "Local",
+        host: "/agent-server/",
+        apiKey: "session-key",
+        kind: "local",
+      },
+    ]);
+    setActiveSelection({ backendId: "local", orgId: null });
+    vi.spyOn(window, "open").mockReturnValue(null);
 
-    expect(getOAuthStatus).toHaveBeenCalledWith("job/1");
-    expect(close).toHaveBeenCalledTimes(1);
+    await McpService.authorizeOAuth(oauthServer());
+
+    expect(startOAuth.mock.calls[0][0]).toMatchObject({
+      callback_base_url: `${window.location.origin}/agent-server`,
+    });
   });
+
+  it.each([
+    ["local", 60_000, 60],
+    ["cloud", 60_000, 60],
+    ["local", 1_500, 1.5],
+    ["local", 300_000, 120],
+    ["cloud", 300_000, 120],
+    ["local", 0, undefined],
+  ] as const)(
+    "sends the %s probe a seconds timeout for a saved %i ms",
+    async (kind, timeout, expectedSeconds) => {
+      setRegisteredBackends([
+        {
+          id: kind,
+          name: kind,
+          host: "https://backend.example.test",
+          apiKey: "test-key",
+          kind,
+        },
+      ]);
+      setActiveSelection({ backendId: kind, orgId: null });
+      vi.mocked(testCloudMcpServer).mockResolvedValueOnce({
+        ok: true,
+        tools: [],
+      });
+
+      await McpService.testServer({
+        id: "docs",
+        type: "shttp",
+        url: "https://docs.example/mcp",
+        timeout,
+      });
+
+      const probe = kind === "local" ? testServer : testCloudMcpServer;
+      const request = vi.mocked(probe).mock.calls[0][0] as {
+        timeout?: number;
+      };
+      expect(request.timeout).toBe(expectedSeconds);
+    },
+  );
 
   it("omits empty stdio options and optional local credentials", async () => {
     setRegisteredBackends([
@@ -482,7 +526,8 @@ describe("McpService.testServer", () => {
       command: "node",
       args: [],
       env: {},
-      timeout: 17,
+      // Saved in milliseconds; the probe request takes seconds.
+      timeout: 17_000,
     });
 
     expect(MCPClient).toHaveBeenCalledWith({
@@ -552,8 +597,9 @@ describe("McpService.testServer", () => {
       },
     ]);
     setActiveSelection({ backendId: "local", orgId: null });
+    vi.spyOn(window, "open").mockReturnValue(null);
 
-    await McpService.getOAuthStatus("job-without-key");
+    await McpService.authorizeOAuth(oauthServer());
 
     expect(MCPClient).toHaveBeenCalledWith({
       host: "http://127.0.0.1:8001",
@@ -579,8 +625,9 @@ describe("McpService.testServer", () => {
       },
     ]);
     setActiveSelection({ backendId: "active-local", orgId: null });
+    vi.spyOn(window, "open").mockReturnValue(null);
 
-    await McpService.getOAuthStatus("job-on-active-local");
+    await McpService.authorizeOAuth(oauthServer());
 
     expect(MCPClient).toHaveBeenCalledWith({
       host: "http://127.0.0.1:8002",
@@ -602,7 +649,7 @@ describe("McpService.testServer", () => {
     });
   });
 
-  it("starts OAuth through the app server, not a registered local backend, from a cloud session", async () => {
+  it("starts and polls OAuth through the app server, not a registered local backend, from a cloud session", async () => {
     setRegisteredBackends([
       {
         id: "cloud",
@@ -620,49 +667,22 @@ describe("McpService.testServer", () => {
       },
     ]);
     setActiveSelection({ backendId: "cloud", orgId: "org-1" });
+    vi.spyOn(window, "open").mockReturnValue(null);
     vi.mocked(startCloudMcpOAuth).mockResolvedValueOnce({
       ok: true,
-      job_id: "job-1",
+      job_id: "job-on-cloud",
       authorization_url: "https://auth.example/authorize",
     });
-
-    await expect(McpService.startOAuth(oauthServer())).resolves.toEqual({
-      ok: true,
-      job_id: "job-1",
-      authorization_url: "https://auth.example/authorize",
-    });
-
-    expect(startCloudMcpOAuth).toHaveBeenCalledOnce();
-    expect(MCPClient).not.toHaveBeenCalled();
-  });
-
-  it("polls OAuth status through the app server from a cloud session", async () => {
-    setRegisteredBackends([
-      {
-        id: "cloud",
-        name: "Cloud",
-        host: "https://app.all-hands.dev",
-        apiKey: "cloud-key",
-        kind: "cloud",
-      },
-      {
-        id: "local",
-        name: "Local",
-        host: "http://127.0.0.1:8001",
-        apiKey: "",
-        kind: "local",
-      },
-    ]);
-    setActiveSelection({ backendId: "cloud", orgId: "org-1" });
     vi.mocked(getCloudMcpOAuthStatus).mockResolvedValueOnce({
       ok: true,
-      status: "pending",
+      status: "succeeded",
       job_id: "job-on-cloud",
-      callback_ready: false,
+      tools: [],
     });
 
-    await McpService.getOAuthStatus("job-on-cloud");
+    await McpService.authorizeOAuth(oauthServer());
 
+    expect(startCloudMcpOAuth).toHaveBeenCalledOnce();
     expect(getCloudMcpOAuthStatus).toHaveBeenCalledWith("job-on-cloud");
     expect(MCPClient).not.toHaveBeenCalled();
   });
@@ -685,16 +705,21 @@ describe("McpService.testServer", () => {
       },
     ]);
     setActiveSelection({ backendId: "cloud", orgId: "org-1" });
+    vi.spyOn(window, "open").mockReturnValue(null);
     vi.mocked(startCloudMcpOAuth).mockResolvedValueOnce({
       ok: true,
       job_id: "job-1",
       authorization_url: "https://auth.example/authorize",
     });
-
-    await expect(McpService.startOAuth(oauthServer())).resolves.toMatchObject({
+    vi.mocked(getCloudMcpOAuthStatus).mockResolvedValueOnce({
       ok: true,
+      status: "succeeded",
       job_id: "job-1",
+      tools: [],
     });
+
+    await McpService.authorizeOAuth(oauthServer());
+
     expect(startCloudMcpOAuth).toHaveBeenCalledOnce();
     expect(MCPClient).not.toHaveBeenCalled();
   });

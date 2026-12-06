@@ -25,8 +25,9 @@ import { redactMcpSecrets } from "#/utils/redact-mcp-secrets";
 import { substituteRedactedMcpCredentials } from "./mcp-redacted-credentials";
 
 const OAUTH_MCP_TEST_TIMEOUT_SECONDS = 120;
-// Upper bound accepted by the app server's `POST /api/v1/mcp/test`.
-const MAX_CLOUD_MCP_TEST_TIMEOUT_SECONDS = 120;
+// Upper bound accepted by both probe endpoints: the agent-server's
+// `POST /api/mcp/test` and the app server's `POST /api/v1/mcp/test`.
+const MAX_MCP_TEST_TIMEOUT_SECONDS = 120;
 
 function toMcpServer(
   server: MCPServerConfig,
@@ -49,9 +50,15 @@ function toMcpServer(
   };
 }
 
+/**
+ * The saved server keeps FastMCP's per-request timeout in milliseconds, but
+ * the probe request takes seconds. This is the only place that converts.
+ * Zero (FastMCP: no deadline) falls back to the endpoint's default.
+ */
 function getMcpTestTimeout(server: MCPServerConfig): number | undefined {
-  if (server.auth?.strategy !== "oauth2") return server.timeout;
-  return OAUTH_MCP_TEST_TIMEOUT_SECONDS;
+  if (server.auth?.strategy === "oauth2") return OAUTH_MCP_TEST_TIMEOUT_SECONDS;
+  if (server.timeout === undefined || server.timeout <= 0) return undefined;
+  return Math.min(server.timeout / 1000, MAX_MCP_TEST_TIMEOUT_SECONDS);
 }
 
 async function buildMcpTestRequest(server: MCPServerConfig): Promise<{
@@ -148,8 +155,28 @@ function getMcpProbeOptions(): { host: string; apiKey?: string } {
   throw new Error("OAuth authorization requires a reachable local backend.");
 }
 
-function createMcpProbeClient(): MCPClient {
-  const { host, apiKey } = getMcpProbeOptions();
+/**
+ * The agent-server base URL as this browser reaches it. The agent-server
+ * sends the OAuth provider's redirect to its own route under it; without it,
+ * the redirect goes to a loopback port on the agent-server host, which a
+ * browser outside that container or machine cannot reach.
+ */
+function getMcpOAuthCallbackBaseUrl(host: string): string | undefined {
+  try {
+    const url = new URL(host || "/", window.location.href);
+    return `${url.origin}${url.pathname}`.replace(/\/+$/, "");
+  } catch {
+    return undefined;
+  }
+}
+
+function createMcpProbeClient({
+  host,
+  apiKey,
+}: {
+  host: string;
+  apiKey?: string;
+}): MCPClient {
   return new MCPClient({
     host,
     ...(apiKey ? { apiKey } : {}),
@@ -265,54 +292,11 @@ class McpService {
         ...(server.auth && authHeaders === null && { auth: server.auth }),
       },
       ...(name ? { name } : {}),
-      ...(timeout !== undefined && {
-        timeout: Math.min(timeout, MAX_CLOUD_MCP_TEST_TIMEOUT_SECONDS),
-      }),
+      ...(timeout !== undefined && { timeout }),
       ...(validation ? { tool_call: validation.toolCall } : {}),
     };
     const result = await testCloudMcpServer(request);
     return finalizeMcpTestResponse(result, validation, [server]);
-  }
-
-  static async startOAuth(
-    server: MCPServerConfig,
-  ): Promise<MCPOAuthStartResponse> {
-    const transport = McpService.createOAuthTransport();
-    try {
-      return await transport.start(server);
-    } finally {
-      transport.close();
-    }
-  }
-
-  static async getOAuthStatus(jobId: string): Promise<MCPOAuthStatusResponse> {
-    const transport = McpService.createOAuthTransport();
-    try {
-      return await transport.status(jobId);
-    } finally {
-      transport.close();
-    }
-  }
-
-  /**
-   * Local agent-server only: hands a captured loopback callback URL to the
-   * probe. On cloud backends the provider redirects straight to the app
-   * server's callback route, so there is nothing to submit.
-   */
-  static async submitOAuthCallback(
-    jobId: string,
-    callbackUrl: string,
-  ): Promise<MCPOAuthStatusResponse> {
-    const client = createMcpProbeClient();
-    try {
-      return await McpService.submitOAuthCallbackWithClient(
-        client,
-        jobId,
-        callbackUrl,
-      );
-    } finally {
-      client.close();
-    }
   }
 
   static async authorizeOAuth(
@@ -419,9 +403,12 @@ class McpService {
         close: () => {},
       };
     }
-    const client = createMcpProbeClient();
+    const probe = getMcpProbeOptions();
+    const client = createMcpProbeClient(probe);
+    const callbackBaseUrl = getMcpOAuthCallbackBaseUrl(probe.host);
     return {
-      start: (server) => McpService.startOAuthWithClient(client, server),
+      start: (server) =>
+        McpService.startOAuthWithClient(client, server, callbackBaseUrl),
       status: (jobId) => McpService.getOAuthStatusWithClient(client, jobId),
       close: () => client.close(),
     };
@@ -430,9 +417,17 @@ class McpService {
   private static async startOAuthWithClient(
     client: MCPClient,
     server: MCPServerConfig,
+    callbackBaseUrl: string | undefined,
   ): Promise<MCPOAuthStartResponse> {
     const { request } = await buildMcpTestRequest(server);
-    return client.startOAuth(request);
+    // Agent-servers before `callback_base_url` existed ignore the field.
+    const startRequest: AgentServerMCPTestRequest & {
+      callback_base_url?: string;
+    } = {
+      ...request,
+      ...(callbackBaseUrl ? { callback_base_url: callbackBaseUrl } : {}),
+    };
+    return client.startOAuth(startRequest);
   }
 
   // typescript-client 1.36 types the OAuth probes with the generated
@@ -444,16 +439,6 @@ class McpService {
     jobId: string,
   ): Promise<MCPOAuthStatusResponse> {
     return (await client.getOAuthStatus(jobId)) as MCPOAuthStatusResponse;
-  }
-
-  private static async submitOAuthCallbackWithClient(
-    client: MCPClient,
-    jobId: string,
-    callbackUrl: string,
-  ): Promise<MCPOAuthStatusResponse> {
-    return (await client.submitOAuthCallback(jobId, {
-      callback_url: callbackUrl,
-    })) as MCPOAuthStatusResponse;
   }
 }
 
