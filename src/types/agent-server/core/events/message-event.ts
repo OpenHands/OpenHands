@@ -3,15 +3,17 @@ import { CriticResult } from "../base/critic";
 import { BaseEvent, Message } from "../base/event";
 
 export interface MessageEvent extends BaseEvent {
+  sender?: string | null;
+
   /**
    * The exact LLM message for this message event
    */
   llm_message: Message;
 
   /**
-   * List of activated microagent names
+   * List of activated skill names
    */
-  activated_microagents: string[];
+  activated_skills: string[];
 
   /**
    * List of content added by agent context

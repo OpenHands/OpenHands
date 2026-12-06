@@ -15,6 +15,8 @@ interface ConfirmDeleteModalProps {
   conversationTitle?: string;
   title?: string;
   description?: React.ReactNode;
+  isConfirmDisabled?: boolean;
+  isPending?: boolean;
 }
 
 export function ConfirmDeleteModal({
@@ -23,6 +25,8 @@ export function ConfirmDeleteModal({
   conversationTitle,
   title,
   description,
+  isConfirmDisabled = false,
+  isPending = false,
 }: ConfirmDeleteModalProps) {
   const { t } = useTranslation("openhands");
 
@@ -35,7 +39,7 @@ export function ConfirmDeleteModal({
         ns="openhands"
         i18nKey={I18nKey.CONVERSATION$DELETE_WARNING_WITH_TITLE}
         values={{ title: conversationTitle }}
-        components={{ title: <span className="text-white" /> }}
+        components={{ title: <span className="text-contrast" /> }}
       />
     );
   } else {
@@ -44,7 +48,7 @@ export function ConfirmDeleteModal({
 
   return (
     <ModalBackdrop onClose={onCancel}>
-      <ModalBody className="items-start border border-[var(--oh-border)]">
+      <ModalBody className="items-start border border-border">
         <div className="flex flex-col gap-2">
           <BaseModalTitle
             title={title ?? t(I18nKey.CONVERSATION$CONFIRM_DELETE)}
@@ -59,7 +63,8 @@ export function ConfirmDeleteModal({
             type="button"
             variant="secondary"
             onClick={onCancel}
-            data-testid="cancel-button"
+            testId="cancel-button"
+            isDisabled={isPending}
           >
             {t(I18nKey.BUTTON$CANCEL)}
           </BrandButton>
@@ -67,7 +72,9 @@ export function ConfirmDeleteModal({
             type="button"
             variant="primary"
             onClick={onConfirm}
-            data-testid="confirm-button"
+            testId="confirm-button"
+            isDisabled={isConfirmDisabled || isPending}
+            aria-busy={isPending}
           >
             {t(I18nKey.ACTION$CONFIRM_DELETE)}
           </BrandButton>

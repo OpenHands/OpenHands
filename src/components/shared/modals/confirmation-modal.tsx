@@ -5,8 +5,11 @@ import { ModalBackdrop } from "./modal-backdrop";
 
 interface ConfirmationModalProps {
   text: string;
+  children?: React.ReactNode;
+  confirmDisabled?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
+  confirmText?: string;
   /**
    * Disables both action buttons while an asynchronous confirm
    * mutation is in flight. Defaults to false to preserve existing
@@ -17,8 +20,11 @@ interface ConfirmationModalProps {
 
 export function ConfirmationModal({
   text,
+  children,
+  confirmDisabled = false,
   onConfirm,
   onCancel,
+  confirmText,
   isConfirming = false,
 }: ConfirmationModalProps) {
   const { t } = useTranslation("openhands");
@@ -33,9 +39,10 @@ export function ConfirmationModal({
     >
       <div
         data-testid="confirmation-modal"
-        className="bg-base-secondary p-4 rounded-xl flex flex-col gap-4 border border-[var(--oh-border)]"
+        className="bg-base-secondary p-4 rounded-xl flex flex-col gap-4 border border-border"
       >
         <p>{text}</p>
+        {children}
         <div className="w-full flex justify-end gap-2">
           <BrandButton
             testId="cancel-button"
@@ -51,9 +58,9 @@ export function ConfirmationModal({
             type="button"
             onClick={onConfirm}
             variant="primary"
-            isDisabled={isConfirming}
+            isDisabled={isConfirming || confirmDisabled}
           >
-            {t(I18nKey.BUTTON$CONFIRM)}
+            {confirmText ?? t(I18nKey.BUTTON$CONFIRM)}
           </BrandButton>
         </div>
       </div>

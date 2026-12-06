@@ -6,10 +6,13 @@ import { RepositorySelection } from "#/api/open-hands.types";
 import { ExecutionStatus } from "#/types/agent-server/core/base/common";
 import { isExecutionPaused } from "#/utils/status";
 import {
+  type ACPModelOption,
   getAcpProviderDisplayName,
   labelForAcpModel,
   resolveAcpProviderIcon,
 } from "#/constants/acp-providers";
+import { useFreeModels } from "#/hooks/query/use-free-models";
+import { useRememberedAcpModels } from "#/hooks/use-remembered-acp-models";
 import { formatNativeModelName } from "#/utils/format-model-name";
 import {
   AgentBrandIcon,
@@ -18,13 +21,9 @@ import {
 import { getDisplayConversationTags } from "#/api/agent-server-adapter";
 import { ConversationRepoLink } from "./conversation-repo-link";
 import { NoRepository } from "./no-repository";
-
-/**
- * Display budget for the tag-chip row. Tags are server-/API-controlled, so a
- * conversation can carry arbitrarily many; the card shows at most this many
- * chips (sorted by key) and folds the rest into a "+N" overflow chip.
- */
-export const MAX_VISIBLE_TAG_CHIPS = 3;
+import { ConversationTagChips } from "./conversation-tag-chips";
+import { projectIdKey, useProjectNames } from "#/hooks/query/use-project-names";
+import { CONVERSATION_CARD_META_CHIP_CLASSNAME } from "./conversation-card-meta-chip";
 
 interface ConversationCardFooterProps {
   selectedRepository: RepositorySelection | null;
@@ -56,10 +55,12 @@ interface ConversationCardFooterProps {
    * useful chip.
    */
   acpServer?: string | null;
+  /** The models this conversation's session reported. */
+  acpModels?: readonly ACPModelOption[] | null;
   /**
    * Server-side conversation tags (``AppConversation.tags``). Non-reserved
-   * entries render as ``key: value`` chips so API-/automation-born
-   * conversations can surface attribution (e.g. ``origin: slack``).
+   * entries render as value-only chips so API-/automation-born
+   * conversations can surface attribution (e.g. ``origin: slack`` → ``slack``).
    */
   tags?: Record<string, string> | null;
   /**
@@ -67,6 +68,12 @@ interface ConversationCardFooterProps {
    * "Tags" toggle.
    */
   showTags?: boolean;
+  /**
+   * Marks the conversation as archived. Archived rows are hidden from the list
+   * unless the panel's "Show archived" toggle is on, so the chip is what tells
+   * the user why an otherwise ordinary row is visible.
+   */
+  isArchived?: boolean;
 }
 
 export function ConversationCardFooter({
@@ -81,10 +88,14 @@ export function ConversationCardFooter({
   showAgentChip = false,
   agentKind = null,
   acpServer = null,
+  acpModels = null,
   tags = null,
   showTags = false,
+  isArchived = false,
 }: ConversationCardFooterProps) {
   const { t } = useTranslation("openhands");
+  const freeModels = useFreeModels();
+  const rememberedModels = useRememberedAcpModels(acpServer);
 
   const isPaused = isExecutionPaused(executionStatus);
 
@@ -104,10 +115,12 @@ export function ConversationCardFooter({
       const providerName =
         getAcpProviderDisplayName(acpServer) ??
         t(I18nKey.CONVERSATION$ACP_AGENT_GENERIC);
-      // Prefer the provider's picker label (e.g. "Claude Opus 4.7") over the
-      // raw ``acp_model`` ID; falls back to the raw ID for custom overrides
-      // and to the provider name when there's no model at all.
-      const modelLabel = labelForAcpModel(acpServer, llmModel);
+      // Prefer the label the agent gave the model over its raw ID, and the
+      // provider name when there's no model at all.
+      const modelLabel = labelForAcpModel(
+        llmModel,
+        acpModels?.length ? acpModels : rememberedModels,
+      );
       const text = modelLabel ?? providerName;
       chip = {
         kind: resolveAcpProviderIcon(acpServer),
@@ -119,7 +132,7 @@ export function ConversationCardFooter({
       // the chip text; keep the full routing string in the tooltip.
       chip = {
         kind: "openhands",
-        text: formatNativeModelName(llmModel) ?? llmModel,
+        text: formatNativeModelName(llmModel, freeModels) ?? llmModel,
         tooltip: llmModel,
       };
     }
@@ -127,15 +140,25 @@ export function ConversationCardFooter({
 
   // Match title text start: 18px status column + gap-2 (8px).
   const metadataIndentClass =
-    executionStatus !== undefined ? "pl-[26px]" : undefined;
+    executionStatus !== undefined ? "pl-6.5" : undefined;
 
-  const displayTags = showTags ? getDisplayConversationTags(tags) : [];
-  // Tags are API-controlled with no server-side count bound, so the card
-  // renders a fixed display budget: the first chips in sorted-key order plus
-  // a "+N" affordance whose tooltip reveals the remainder. The full map stays
-  // on ``AppConversation.tags`` for non-display consumers.
-  const visibleTags = displayTags.slice(0, MAX_VISIBLE_TAG_CHIPS);
-  const overflowTags = displayTags.slice(MAX_VISIBLE_TAG_CHIPS);
+  const projects = useProjectNames();
+  // A ``project`` tag holds the project's id; show its name when known, and
+  // nothing while the backend has Projects turned off.
+  const displayTags: Array<[string, string]> = showTags
+    ? getDisplayConversationTags(tags).flatMap(
+        ([key, value]): Array<[string, string]> => {
+          const normalized = key.trim().toLowerCase();
+          // A project member's resolution is board state, hidden with
+          // Projects off like its project chip.
+          if (normalized === "resolved" && tags?.project && !projects.enabled)
+            return [];
+          if (normalized !== "project") return [[key, value]];
+          if (!projects.enabled) return [];
+          return [[key, projects.names.get(projectIdKey(value)) ?? value]];
+        },
+      )
+    : [];
 
   return (
     <div
@@ -144,48 +167,6 @@ export function ConversationCardFooter({
         isPaused && "opacity-60",
       )}
     >
-      {chip ? (
-        <div className={metadataIndentClass}>
-          <span
-            data-testid="conversation-card-agent-chip"
-            className="inline-flex items-center gap-1 text-xs text-[var(--oh-muted)] max-w-full min-w-0"
-            title={chip.tooltip}
-          >
-            <AgentBrandIcon kind={chip.kind} />
-            <span className="truncate">{chip.text}</span>
-          </span>
-        </div>
-      ) : null}
-      {displayTags.length > 0 ? (
-        <div
-          className={cn(
-            "flex flex-row flex-wrap items-center gap-1 min-w-0",
-            metadataIndentClass,
-          )}
-        >
-          {visibleTags.map(([key, value]) => (
-            <span
-              key={key}
-              data-testid="conversation-card-tag-chip"
-              title={`${key}: ${value}`}
-              className="inline-flex max-w-full min-w-0 items-center rounded-sm bg-[var(--oh-surface-raised)] px-1 py-px text-[10px] leading-4 text-[var(--oh-muted)]"
-            >
-              <span className="truncate">{`${key}: ${value}`}</span>
-            </span>
-          ))}
-          {overflowTags.length > 0 ? (
-            <span
-              data-testid="conversation-card-tag-overflow"
-              title={overflowTags
-                .map(([key, value]) => `${key}: ${value}`)
-                .join("\n")}
-              className="inline-flex items-center rounded-sm bg-[var(--oh-surface-raised)] px-1 py-px text-[10px] leading-4 text-[var(--oh-muted)]"
-            >
-              {`+${overflowTags.length}`}
-            </span>
-          ) : null}
-        </div>
-      ) : null}
       <div
         className={cn(
           "flex flex-row items-center gap-2 w-full min-w-0",
@@ -200,7 +181,7 @@ export function ConversationCardFooter({
           ))}
         <div className="flex items-center gap-2 shrink-0 ml-auto">
           {showTimestamp && (createdAt ?? lastUpdatedAt) && (
-            <p className="text-xs text-[var(--oh-muted)] text-right">
+            <p className="text-xs text-muted text-right">
               <time>
                 {`${formatTimeDelta(lastUpdatedAt ?? createdAt)} ${t(I18nKey.CONVERSATION$AGO)}`}
               </time>
@@ -208,6 +189,39 @@ export function ConversationCardFooter({
           )}
         </div>
       </div>
+      {chip ? (
+        <div className={metadataIndentClass}>
+          <span
+            data-testid="conversation-card-agent-chip"
+            className={CONVERSATION_CARD_META_CHIP_CLASSNAME}
+            title={chip.tooltip}
+          >
+            {/* Same line-height slot as tag chips; width flexes for the wider OpenHands mark. */}
+            <span
+              className="inline-flex h-4 shrink-0 items-center justify-center [&_svg]:block"
+              aria-hidden
+            >
+              <AgentBrandIcon kind={chip.kind} size={12} />
+            </span>
+            <span className="truncate leading-4">{chip.text}</span>
+          </span>
+        </div>
+      ) : null}
+      {isArchived ? (
+        <div className={metadataIndentClass}>
+          <span
+            data-testid="conversation-card-archived-chip"
+            className={CONVERSATION_CARD_META_CHIP_CLASSNAME}
+          >
+            {t(I18nKey.COMMON$ARCHIVED)}
+          </span>
+        </div>
+      ) : null}
+      {displayTags.length > 0 ? (
+        <div className={metadataIndentClass}>
+          <ConversationTagChips tags={displayTags} />
+        </div>
+      ) : null}
     </div>
   );
 }

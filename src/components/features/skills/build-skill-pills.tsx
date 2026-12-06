@@ -3,11 +3,18 @@ import type { TFunction } from "i18next";
 import { I18nKey } from "#/i18n/declaration";
 import type { SkillInfo } from "#/types/settings";
 import { cn } from "#/utils/utils";
+import { statusToneBadgeClassName } from "#/utils/status-tone-classes";
 import { SkillTypeBadge } from "./skill-type-badge";
 import {
   SKILL_CARD_PILL_CLASS,
   type SkillCardPill,
 } from "./skill-card-pill-row";
+import {
+  getSkillCategory,
+  SKILL_CATEGORY_LABEL_KEYS,
+  UNCATEGORIZED_SKILL_CATEGORY,
+} from "#/utils/skill-category";
+import { isRecommendedSkill } from "#/utils/skill-enablement";
 
 type SkillPillVariant = "card" | "detail";
 
@@ -33,12 +40,49 @@ export function buildSkillPills(
   options: BuildSkillPillsOptions = {},
 ): SkillCardPill[] {
   const { variant = "card", testIdPrefix } = options;
+  const category = getSkillCategory(skill);
   const pills: SkillCardPill[] = [
     {
       id: `type-${skill.type}`,
       node: <SkillTypeBadge type={skill.type} />,
     },
   ];
+
+  if (isRecommendedSkill(skill.name)) {
+    pills.push({
+      id: "recommended",
+      node: (
+        <span
+          data-testid={
+            pillTestId(testIdPrefix, skill.name, "recommended") ??
+            `skill-recommended-${skill.name}`
+          }
+          className={SKILL_CARD_PILL_CLASS}
+        >
+          {translate(I18nKey.SETTINGS$SKILLS_RECOMMENDED)}
+        </span>
+      ),
+    });
+  }
+
+  // An "Other" pill says nothing, and every local skill would carry one:
+  // only the catalog assigns categories.
+  if (category !== UNCATEGORIZED_SKILL_CATEGORY) {
+    pills.push({
+      id: `category-${category}`,
+      node: (
+        <span
+          data-testid={
+            pillTestId(testIdPrefix, skill.name, "category") ??
+            `skill-category-${skill.name}`
+          }
+          className={SKILL_CARD_PILL_CLASS}
+        >
+          {translate(SKILL_CATEGORY_LABEL_KEYS[category])}
+        </span>
+      ),
+    });
+  }
 
   if (skill.version) {
     pills.push({
@@ -96,9 +140,12 @@ export function buildSkillPills(
             pillTestId(testIdPrefix, skill.name, "disable-model-invocation") ??
             `skill-disable-model-invocation-${skill.name}`
           }
-          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[rgba(248,113,113,0.35)] bg-[rgba(248,113,113,0.12)] px-2 py-0.5 text-[11px] font-medium leading-4 text-[#fca5a5]"
+          className={cn(
+            "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-danger/35 px-2 py-0.5 text-2xs font-medium leading-4 dark:border-feedback-error/35 dark:bg-feedback-error/4 dark:text-feedback-error",
+            statusToneBadgeClassName.danger,
+          )}
         >
-          <span className="size-1.5 rounded-full bg-[#fca5a5]" />
+          <span className="size-1.5 rounded-full bg-current" />
           {translate(I18nKey.SETTINGS$SKILLS_DISABLE_MODEL_INVOCATION)}
         </span>
       ),
@@ -134,7 +181,7 @@ export function buildSkillPills(
             )}
             className={SKILL_CARD_PILL_CLASS}
           >
-            <span className="font-mono text-[10px] text-tertiary-light">
+            <span className="font-mono text-3xs text-tertiary-light">
               {key}:
             </span>{" "}
             {value}

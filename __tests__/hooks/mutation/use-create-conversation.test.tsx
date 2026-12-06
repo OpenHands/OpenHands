@@ -1,6 +1,6 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import { useCreateConversation } from "#/hooks/mutation/use-create-conversation";
 import { SuggestedTask } from "#/utils/types";
@@ -8,6 +8,12 @@ import {
   getStoredConversationMetadata,
   removeStoredConversationMetadata,
 } from "#/api/conversation-metadata-store";
+import { AGENT_PROFILES_QUERY_KEYS } from "#/hooks/query/query-keys";
+import {
+  clearPendingHomeModelPick,
+  hasPendingHomeModelPick,
+  markHomeModelPick,
+} from "#/hooks/use-chat-input-llm-profile-state";
 
 vi.mock("#/hooks/use-tracking", () => ({
   useTracking: () => ({
@@ -50,21 +56,63 @@ vi.mock("#/hooks/query/use-agent-profiles", () => ({
   useAgentProfiles: () => ({ data: undefined }),
 }));
 
+// Settings + meta-profiles: default to "Run on first message" OFF so the
+// existing payload-snapshot assertions are unaffected. Per-test overrides
+// flip the toggle on to exercise the route-at-start stamp / suppression.
+const { useSettingsMock, useMetaProfilesMock } = vi.hoisted(() => ({
+  useSettingsMock: vi.fn<() => { data: unknown }>(() => ({ data: undefined })),
+  useMetaProfilesMock: vi.fn<() => { data: unknown }>(() => ({
+    data: undefined,
+  })),
+}));
+vi.mock("#/hooks/query/use-settings", () => ({
+  useSettings: () => useSettingsMock(),
+}));
+vi.mock("#/hooks/query/use-meta-profiles", () => ({
+  useMetaProfiles: () => useMetaProfilesMock(),
+}));
+
 // The launch path resolves the active AgentProfile by awaiting
 // `AgentProfilesService.listProfiles` through the query cache (#3727).
-// Default: no active profile, so a plain create stays on the legacy path.
-const { listAgentProfilesMock } = vi.hoisted(() => ({
+// Default: the seeded `default` profile is active, as a server keeps it.
+const DEFAULT_PROFILE = {
+  id: "profile-default",
+  name: "default",
+  agent_kind: "openhands",
+  revision: 1,
+  llm_profile_ref: "default",
+  mcp_server_refs: null,
+};
+const { listAgentProfilesMock, getAgentProfileMock } = vi.hoisted(() => ({
   listAgentProfilesMock: vi.fn(),
+  getAgentProfileMock: vi.fn(),
 }));
 vi.mock("#/api/agent-profiles-service/agent-profiles-service.api", () => ({
   __esModule: true,
-  default: { listProfiles: listAgentProfilesMock },
+  default: {
+    listProfiles: listAgentProfilesMock,
+    getProfile: getAgentProfileMock,
+  },
   WELL_KNOWN_DEFAULT_AGENT_PROFILE_NAME: "default",
 }));
 listAgentProfilesMock.mockResolvedValue({
-  profiles: [],
-  active_agent_profile_id: null,
+  profiles: [DEFAULT_PROFILE],
+  active_agent_profile_id: DEFAULT_PROFILE.id,
 });
+getAgentProfileMock.mockResolvedValue({
+  name: "default",
+  profile: DEFAULT_PROFILE,
+});
+
+vi.mock(
+  "#/hooks/use-migrate-default-agent-profile",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("#/hooks/use-migrate-default-agent-profile")
+    >()),
+    ensureDefaultAgentProfileMigrated: vi.fn().mockResolvedValue(true),
+  }),
+);
 
 // LLM-profile service: real listProfiles calls (the llmProfileExists
 // validation — see use-create-conversation.ts) so it can be asserted per-test.
@@ -79,16 +127,21 @@ listLlmProfilesMock.mockResolvedValue({ profiles: [], active_profile: null });
 
 describe("useCreateConversation", () => {
   afterEach(() => {
-    // Restore the default (no active AgentProfile) so the overrides below
-    // don't leak into the other create-call assertions.
+    // Restore the default (`default` active) so the overrides below don't
+    // leak into the other create-call assertions.
     mockUseActiveBackend.mockReturnValue({
       backend: { id: "local-1", kind: "local" as const },
       orgId: null,
     });
     listAgentProfilesMock.mockReset();
     listAgentProfilesMock.mockResolvedValue({
-      profiles: [],
-      active_agent_profile_id: null,
+      profiles: [DEFAULT_PROFILE],
+      active_agent_profile_id: DEFAULT_PROFILE.id,
+    });
+    getAgentProfileMock.mockReset();
+    getAgentProfileMock.mockResolvedValue({
+      name: "default",
+      profile: DEFAULT_PROFILE,
     });
     listLlmProfilesMock.mockReset();
     listLlmProfilesMock.mockResolvedValue({
@@ -96,8 +149,13 @@ describe("useCreateConversation", () => {
       active_profile: null,
     });
     useLlmProfilesMock.mockReturnValue({ data: { active_profile: null } });
+    useSettingsMock.mockReturnValue({ data: undefined });
+    useMetaProfilesMock.mockReturnValue({ data: undefined });
+    clearPendingHomeModelPick("local-1", null);
+    clearPendingHomeModelPick("cloud-1", null);
     removeStoredConversationMetadata("conv-with-plugins");
     removeStoredConversationMetadata("conv-ref-stamp");
+    removeStoredConversationMetadata("conv-dropdown-override");
   });
 
   it("passes suggested tasks to the V1 create conversation API", async () => {
@@ -159,21 +217,196 @@ describe("useCreateConversation", () => {
     });
 
     await waitFor(() => {
-      expect(createConversationSpy).toHaveBeenCalledWith(
-        "Please address the comments",
-        "Focus on review comments",
-        undefined,
-        {
+      expect(createConversationSpy).toHaveBeenCalledWith({
+        initialUserMsg: "Please address the comments",
+        conversationInstructions: "Focus on review comments",
+        plugins: undefined,
+        metadata: {
           selected_repository: "owner/repo",
           selected_branch: "main",
           git_provider: "github",
         },
-        undefined,
-        undefined,
-        undefined,
-        undefined,
+        workingDirOverride: undefined,
+        workspaceMode: undefined,
+        parentConversationId: undefined,
+        agentType: undefined,
+        agentProfileId: DEFAULT_PROFILE.id,
+        agentProfileKind: "openhands",
+        agentLlmProfileRef: "default",
+      });
+    });
+  });
+
+  it.each([
+    {
+      case: "names the git provider connection the repository came from",
+      repository: {
+        name: "team/app",
+        gitProvider: "gitlab" as const,
+        branch: "main",
+        gitProviderId: 9,
+      },
+      expected: {
+        selected_repository: "team/app",
+        selected_branch: "main",
+        git_provider: "gitlab",
+        git_provider_id: 9,
+      },
+    },
+    {
+      case: "sends no connection when none was picked",
+      repository: {
+        name: "team/app",
+        gitProvider: "gitlab" as const,
+        branch: "main",
+      },
+      expected: {
+        selected_repository: "team/app",
+        selected_branch: "main",
+        git_provider: "gitlab",
+      },
+    },
+  ])("$case", async ({ repository, expected }) => {
+    const createConversationSpy = vi
+      .spyOn(AgentServerConversationService, "createConversation")
+      .mockResolvedValue({
+        id: "task-id",
+        status: "READY",
+        app_conversation_id: null,
+      } as never);
+
+    const { result } = renderHook(() => useCreateConversation(), {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={new QueryClient()}>
+          {children}
+        </QueryClientProvider>
+      ),
+    });
+
+    await result.current.mutateAsync({ query: "hello", repository });
+
+    await waitFor(() => {
+      expect(createConversationSpy.mock.lastCall?.[0]?.metadata).toStrictEqual(
+        expected,
       );
     });
+  });
+
+  it("suppresses route-at-start on cloud when suppressRouterAtStart is passed by the home launcher", async () => {
+    // "Run on first message" is on and a router is active, so a plain launch
+    // would stamp the suffix — but the home launcher explicitly passes
+    // `suppressRouterAtStart: true` when a home model pick was made.
+    mockUseActiveBackend.mockReturnValue({
+      backend: { id: "cloud-1", kind: "cloud" },
+      orgId: null,
+    });
+    useSettingsMock.mockReturnValue({
+      data: { run_router_at_conversation_start: true },
+    });
+    useMetaProfilesMock.mockReturnValue({
+      data: { active_meta_profile: "balanced" },
+    });
+    const createConversationSpy = vi
+      .spyOn(AgentServerConversationService, "createConversation")
+      .mockResolvedValue({
+        id: "task-id",
+        app_conversation_id: null,
+        agent_server_url: "http://agent-server.local",
+      } as never);
+
+    const { result } = renderHook(() => useCreateConversation(), {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={new QueryClient()}>
+          {children}
+        </QueryClientProvider>
+      ),
+    });
+
+    await result.current.mutateAsync({
+      query: "hi",
+      suppressRouterAtStart: true,
+    });
+
+    const call = createConversationSpy.mock.lastCall?.[0] ?? {};
+    expect(call).not.toHaveProperty("runRouterAtConversationStart");
+    expect(call).not.toHaveProperty("hasActiveMetaProfile");
+    expect(call.suppressRouterAtStart).toBe(true);
+  });
+
+  it("stamps route-at-start on cloud when no home pick was made", async () => {
+    mockUseActiveBackend.mockReturnValue({
+      backend: { id: "cloud-1", kind: "cloud" },
+      orgId: null,
+    });
+    useSettingsMock.mockReturnValue({
+      data: { run_router_at_conversation_start: true },
+    });
+    useMetaProfilesMock.mockReturnValue({
+      data: { active_meta_profile: "balanced" },
+    });
+    const createConversationSpy = vi
+      .spyOn(AgentServerConversationService, "createConversation")
+      .mockResolvedValue({
+        id: "task-id",
+        app_conversation_id: null,
+        agent_server_url: "http://agent-server.local",
+      } as never);
+
+    const { result } = renderHook(() => useCreateConversation(), {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={new QueryClient()}>
+          {children}
+        </QueryClientProvider>
+      ),
+    });
+
+    await result.current.mutateAsync({ query: "hi" });
+
+    const call = createConversationSpy.mock.lastCall?.[0] ?? {};
+    expect(call.runRouterAtConversationStart).toBe(true);
+    expect(call.hasActiveMetaProfile).toBe(true);
+  });
+
+  it("does not suppress route-at-start or consume a pending home pick on a non-home launch (#19138)", async () => {
+    // A pending home model pick is owned by the home composer. A non-home
+    // launch (sidebar "New conversation", task-row launch, planning chat) calls
+    // `createConversation` without `suppressRouterAtStart` and must neither
+    // suppress route-at-start nor consume the pending home pick.
+    mockUseActiveBackend.mockReturnValue({
+      backend: { id: "cloud-1", kind: "cloud" },
+      orgId: null,
+    });
+    useSettingsMock.mockReturnValue({
+      data: { run_router_at_conversation_start: true },
+    });
+    useMetaProfilesMock.mockReturnValue({
+      data: { active_meta_profile: "balanced" },
+    });
+    const createConversationSpy = vi
+      .spyOn(AgentServerConversationService, "createConversation")
+      .mockResolvedValue({
+        id: "task-id",
+        app_conversation_id: null,
+        agent_server_url: "http://agent-server.local",
+      } as never);
+
+    markHomeModelPick("cloud-1", null);
+    const { result } = renderHook(() => useCreateConversation(), {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={new QueryClient()}>
+          {children}
+        </QueryClientProvider>
+      ),
+    });
+
+    // Non-home caller launches without `suppressRouterAtStart`.
+    await result.current.mutateAsync({ query: "from-sidebar" });
+
+    const nonHomeCall = createConversationSpy.mock.lastCall?.[0] ?? {};
+    expect(nonHomeCall.runRouterAtConversationStart).toBe(true);
+    expect(nonHomeCall).not.toHaveProperty("suppressRouterAtStart");
+    // The home composer's pending pick is still intact for the actual home send.
+    expect(hasPendingHomeModelPick("cloud-1", null)).toBe(true);
   });
 
   it("launches new local conversations from the active AgentProfile (#3727)", async () => {
@@ -200,10 +433,9 @@ describe("useCreateConversation", () => {
     await result.current.mutateAsync({ query: "hello" });
 
     await waitFor(() => {
-      // sandboxId (#9) is undefined; the active profile id rides as #10.
       const call = createConversationSpy.mock.lastCall;
-      expect(call?.[8]).toBeUndefined();
-      expect(call?.[9]).toBe("profile-abc");
+      expect(call?.[0]?.sandboxId).toBeUndefined();
+      expect(call?.[0]?.agentProfileId).toBe("profile-abc");
     });
   });
 
@@ -242,18 +474,17 @@ describe("useCreateConversation", () => {
     await pending;
 
     const call = createConversationSpy.mock.lastCall;
-    expect(call?.[9]).toBe("profile-late");
+    expect(call?.[0]?.agentProfileId).toBe("profile-late");
   });
 
-  it("falls back to the agent_settings launch when the profiles fetch fails", async () => {
-    listAgentProfilesMock.mockRejectedValue(new Error("not supported"));
-    const createConversationSpy = vi
-      .spyOn(AgentServerConversationService, "createConversation")
-      .mockResolvedValue({
-        id: "task-id",
-        app_conversation_id: "conv-1",
-        agent_server_url: "http://agent-server.local",
-      } as never);
+  it("does not downgrade when the profiles fetch fails", async () => {
+    const profileError = new Error("profile endpoint unavailable");
+    listAgentProfilesMock.mockRejectedValue(profileError);
+    const createConversationSpy = vi.spyOn(
+      AgentServerConversationService,
+      "createConversation",
+    );
+    createConversationSpy.mockClear();
 
     const { result } = renderHook(() => useCreateConversation(), {
       wrapper: ({ children }) => (
@@ -263,12 +494,10 @@ describe("useCreateConversation", () => {
       ),
     });
 
-    // Resolves without stalling: the launch-path fetch is retry: false.
-    await result.current.mutateAsync({ query: "hello" });
-
-    // No profile tail — the create stays on the legacy agent_settings path.
-    const call = createConversationSpy.mock.lastCall;
-    expect(call?.[9]).toBeUndefined();
+    await expect(result.current.mutateAsync({ query: "hello" })).rejects.toBe(
+      profileError,
+    );
+    expect(createConversationSpy).not.toHaveBeenCalled();
   });
 
   it("invalidates the conversation list and start-tasks queries on success", async () => {
@@ -378,51 +607,6 @@ describe("useCreateConversation", () => {
     );
   });
 
-  it("launches the seeded `default` profile via agent_settings so canvas enrichments survive", async () => {
-    // The active profile IS the well-known default → it's the enriched baseline
-    // (mirrors agent_settings), not a deliberate profile pick, so the launch
-    // stays on the agent_settings path (no profile tail) even though its
-    // llm_profile_ref resolves. Keeps <RUNTIME_SERVICES> and project skills,
-    // which the profile-resolution path drops.
-    listAgentProfilesMock.mockResolvedValue({
-      profiles: [
-        {
-          id: "profile-default",
-          name: "default",
-          agent_kind: "openhands",
-          revision: 1,
-          llm_profile_ref: "gpt",
-          mcp_server_refs: null,
-        },
-      ],
-      active_agent_profile_id: "profile-default",
-    });
-    listLlmProfilesMock.mockResolvedValue({
-      profiles: [{ name: "gpt" }],
-      active_profile: "gpt",
-    });
-    const createConversationSpy = vi
-      .spyOn(AgentServerConversationService, "createConversation")
-      .mockResolvedValue({
-        id: "task-id",
-        app_conversation_id: "conv-1",
-        agent_server_url: "http://agent-server.local",
-      } as never);
-
-    const { result } = renderHook(() => useCreateConversation(), {
-      wrapper: ({ children }) => (
-        <QueryClientProvider client={new QueryClient()}>
-          {children}
-        </QueryClientProvider>
-      ),
-    });
-
-    await result.current.mutateAsync({ query: "hello" });
-
-    const call = createConversationSpy.mock.lastCall;
-    expect(call?.[9]).toBeUndefined();
-  });
-
   it("keeps the profile path for an ACP `default` profile (agent_settings can't carry ACP config)", async () => {
     // The default→agent_settings shortcut is OpenHands-only: activation is
     // pointer-only, so global agent_settings is stale (still OpenHands) for an
@@ -460,8 +644,8 @@ describe("useCreateConversation", () => {
     await result.current.mutateAsync({ query: "hello" });
 
     const call = createConversationSpy.mock.lastCall;
-    expect(call?.[9]).toBe("profile-acp-default");
-    expect(call?.[10]).toBe("acp");
+    expect(call?.[0]?.agentProfileId).toBe("profile-acp-default");
+    expect(call?.[0]?.agentProfileKind).toBe("acp");
   });
 
   it("launches the seeded `default` profile from its resolved id on cloud (no agent_settings fallback exists there) (#1571)", async () => {
@@ -510,13 +694,15 @@ describe("useCreateConversation", () => {
     await result.current.mutateAsync({ query: "hello" });
 
     const call = createConversationSpy.mock.lastCall;
-    expect(call?.[9]).toBe("profile-default");
+    expect(call?.[0]?.agentProfileId).toBe("profile-default");
   });
 
   it("stamps the launched openhands profile's llm_profile_ref into conversation metadata (#1082)", async () => {
-    // A named (non-default) profile launches via the profile path and runs its
-    // own llm_profile_ref — which differs from the standalone active LLM
-    // profile — so the switcher pill must name the ref, not the active profile.
+    // A named (non-default) profile launches via the profile path when no
+    // dropdown selection exists (active_profile null — a differing selection
+    // would win the launch instead, #16539) and runs its own llm_profile_ref,
+    // so the switcher pill must name the ref, not the hook's stale cached
+    // active profile.
     useLlmProfilesMock.mockReturnValue({
       data: { active_profile: "standalone-active" },
     });
@@ -535,7 +721,7 @@ describe("useCreateConversation", () => {
     });
     listLlmProfilesMock.mockResolvedValue({
       profiles: [{ name: "claude" }],
-      active_profile: "standalone-active",
+      active_profile: null,
     });
     const createConversationSpy = vi
       .spyOn(AgentServerConversationService, "createConversation")
@@ -556,11 +742,277 @@ describe("useCreateConversation", () => {
     await result.current.mutateAsync({ query: "hello" });
 
     const call = createConversationSpy.mock.lastCall;
-    expect(call?.[9]).toBe("profile-custom");
+    expect(call?.[0]?.agentProfileId).toBe("profile-custom");
     await waitFor(() =>
       expect(
         getStoredConversationMetadata("conv-ref-stamp")?.active_profile,
       ).toBe("claude"),
     );
+  });
+
+  it("keeps the named profile path when the dropdown selection matches its pinned ref (#16539)", async () => {
+    listAgentProfilesMock.mockResolvedValue({
+      profiles: [
+        {
+          id: "profile-luna",
+          name: "openhands-luna",
+          agent_kind: "openhands",
+          revision: 1,
+          llm_profile_ref: "pinned-model",
+          mcp_server_refs: null,
+        },
+      ],
+      active_agent_profile_id: "profile-luna",
+    });
+    listLlmProfilesMock.mockResolvedValue({
+      profiles: [{ name: "pinned-model" }],
+      active_profile: "pinned-model",
+    });
+    const createConversationSpy = vi
+      .spyOn(AgentServerConversationService, "createConversation")
+      .mockResolvedValue({
+        id: "task-id",
+        app_conversation_id: "conv-1",
+        agent_server_url: "http://agent-server.local",
+      } as never);
+
+    const { result } = renderHook(() => useCreateConversation(), {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={new QueryClient()}>
+          {children}
+        </QueryClientProvider>
+      ),
+    });
+
+    await result.current.mutateAsync({ query: "hello" });
+
+    const call = createConversationSpy.mock.lastCall;
+    expect(call?.[0]?.agentProfileId).toBe("profile-luna");
+  });
+
+  it("keeps an explicitly-picked agent profile over the dropdown selection (#16539)", async () => {
+    // An explicit `agentProfileId` (the in-conversation profile picker) is a
+    // deliberate profile pick — its pinned ref stays authoritative even when
+    // the account-wide active LLM profile differs.
+    listAgentProfilesMock.mockResolvedValue({
+      profiles: [
+        {
+          id: "profile-luna",
+          name: "openhands-luna",
+          agent_kind: "openhands",
+          revision: 1,
+          llm_profile_ref: "pinned-model",
+          mcp_server_refs: null,
+        },
+      ],
+      active_agent_profile_id: null,
+    });
+    listLlmProfilesMock.mockResolvedValue({
+      profiles: [{ name: "pinned-model" }, { name: "selected-model" }],
+      active_profile: "selected-model",
+    });
+    const createConversationSpy = vi
+      .spyOn(AgentServerConversationService, "createConversation")
+      .mockResolvedValue({
+        id: "task-id",
+        app_conversation_id: "conv-1",
+        agent_server_url: "http://agent-server.local",
+      } as never);
+
+    const { result } = renderHook(() => useCreateConversation(), {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={new QueryClient()}>
+          {children}
+        </QueryClientProvider>
+      ),
+    });
+
+    await result.current.mutateAsync({
+      query: "hello",
+      agentProfileId: "profile-luna",
+    });
+
+    const call = createConversationSpy.mock.lastCall;
+    expect(call?.[0]?.agentProfileId).toBe("profile-luna");
+  });
+
+  it("keeps the named profile path on cloud regardless of the active LLM profile (#16539)", async () => {
+    // The dropdown override is local-only, like the other downgrades: cloud
+    // has no agent_settings payload to fall back to.
+    mockUseActiveBackend.mockReturnValue({
+      backend: { id: "cloud-1", kind: "cloud" },
+      orgId: null,
+    });
+    listAgentProfilesMock.mockResolvedValue({
+      profiles: [
+        {
+          id: "profile-luna",
+          name: "openhands-luna",
+          agent_kind: "openhands",
+          revision: 1,
+          llm_profile_ref: "pinned-model",
+          mcp_server_refs: null,
+        },
+      ],
+      active_agent_profile_id: "profile-luna",
+    });
+    listLlmProfilesMock.mockResolvedValue({
+      profiles: [{ name: "pinned-model" }, { name: "selected-model" }],
+      active_profile: "selected-model",
+    });
+    const createConversationSpy = vi
+      .spyOn(AgentServerConversationService, "createConversation")
+      .mockResolvedValue({
+        id: "task-id",
+        app_conversation_id: "conv-1",
+        agent_server_url: "http://agent-server.local",
+      } as never);
+
+    const { result } = renderHook(() => useCreateConversation(), {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={new QueryClient()}>
+          {children}
+        </QueryClientProvider>
+      ),
+    });
+
+    await result.current.mutateAsync({ query: "hello" });
+
+    const call = createConversationSpy.mock.lastCall;
+    expect(call?.[0]?.agentProfileId).toBe("profile-luna");
+  });
+
+  describe("the home LLM selection", () => {
+    const luna = {
+      id: "profile-luna",
+      name: "openhands-luna",
+      agent_kind: "openhands",
+      revision: 1,
+      llm_profile_ref: "pinned-model",
+      mcp_server_refs: null,
+    };
+
+    async function launch(variables: { agentProfileId?: string } = {}) {
+      const createConversationSpy = vi
+        .spyOn(AgentServerConversationService, "createConversation")
+        .mockResolvedValue({
+          id: "task-id",
+          app_conversation_id: "conv-dropdown-override",
+          agent_server_url: "http://agent-server.local",
+        } as never);
+      const { result } = renderHook(() => useCreateConversation(), {
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={new QueryClient()}>
+            {children}
+          </QueryClientProvider>
+        ),
+      });
+      await result.current.mutateAsync({ query: "hello", ...variables });
+      return createConversationSpy.mock.lastCall?.[0];
+    }
+
+    it("runs a named profile's own LLM over the active LLM profile", async () => {
+      listAgentProfilesMock.mockResolvedValue({
+        profiles: [luna],
+        active_agent_profile_id: "profile-luna",
+      });
+      listLlmProfilesMock.mockResolvedValue({
+        profiles: [{ name: "pinned-model" }, { name: "selected-model" }],
+        active_profile: "selected-model",
+      });
+
+      const call = await launch();
+
+      expect(call?.agentProfileId).toBe("profile-luna");
+      expect(call?.agentLlmProfileOverride).toBeUndefined();
+      expect(call?.agentLlmProfileRef).toBe("pinned-model");
+      await waitFor(() =>
+        expect(
+          getStoredConversationMetadata("conv-dropdown-override")
+            ?.active_profile,
+        ).toBe("pinned-model"),
+      );
+    });
+
+    it("runs the active LLM profile when the profile's ref is missing", async () => {
+      listAgentProfilesMock.mockResolvedValue({
+        profiles: [luna],
+        active_agent_profile_id: null,
+      });
+      listLlmProfilesMock.mockResolvedValue({
+        profiles: [{ name: "selected-model" }],
+        active_profile: "selected-model",
+      });
+
+      const call = await launch({ agentProfileId: "profile-luna" });
+
+      expect(call?.agentProfileId).toBe("profile-luna");
+      expect(call?.agentLlmProfileOverride).toBe("selected-model");
+    });
+
+    it("leaves a missing ref with no LLM selected for the server to report", async () => {
+      listAgentProfilesMock.mockResolvedValue({
+        profiles: [luna],
+        active_agent_profile_id: "profile-luna",
+      });
+      listLlmProfilesMock.mockResolvedValue({
+        profiles: [],
+        active_profile: null,
+      });
+
+      const call = await launch();
+
+      expect(call?.agentProfileId).toBe("profile-luna");
+      expect(call).not.toHaveProperty("agentLlmProfileOverride");
+    });
+
+    it("keeps an explicit pick on its pinned ref", async () => {
+      listAgentProfilesMock.mockResolvedValue({
+        profiles: [luna],
+        active_agent_profile_id: null,
+      });
+      listLlmProfilesMock.mockResolvedValue({
+        profiles: [{ name: "pinned-model" }, { name: "selected-model" }],
+        active_profile: "selected-model",
+      });
+
+      const call = await launch({ agentProfileId: "profile-luna" });
+
+      expect(call?.agentProfileId).toBe("profile-luna");
+      expect(call).not.toHaveProperty("agentLlmProfileOverride");
+      expect(call?.agentLlmProfileRef).toBe("pinned-model");
+    });
+
+    it("launches the seeded `default` by id like any other profile", async () => {
+      listLlmProfilesMock.mockResolvedValue({
+        profiles: [{ name: "default" }, { name: "selected-model" }],
+        active_profile: "selected-model",
+      });
+
+      const call = await launch();
+
+      expect(call?.agentProfileId).toBe(DEFAULT_PROFILE.id);
+      expect(call?.agentLlmProfileOverride).toBe("selected-model");
+    });
+
+    it("sends no override to cloud", async () => {
+      mockUseActiveBackend.mockReturnValue({
+        backend: { id: "cloud-1", kind: "cloud" },
+        orgId: null,
+      });
+      listAgentProfilesMock.mockResolvedValue({
+        profiles: [luna],
+        active_agent_profile_id: "profile-luna",
+      });
+      listLlmProfilesMock.mockResolvedValue({
+        profiles: [{ name: "pinned-model" }, { name: "selected-model" }],
+        active_profile: "selected-model",
+      });
+
+      const call = await launch();
+
+      expect(call?.agentProfileId).toBe("profile-luna");
+      expect(call).not.toHaveProperty("agentLlmProfileOverride");
+    });
   });
 });

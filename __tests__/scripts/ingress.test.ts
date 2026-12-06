@@ -1,4 +1,4 @@
-import { createServer, type Server } from "node:http";
+import { createServer, request, type Server } from "node:http";
 import { connect as netConnect, type AddressInfo, type Socket } from "node:net";
 import type { Duplex } from "node:stream";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -6,7 +6,11 @@ import { once } from "node:events";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it, beforeAll, afterAll, afterEach } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { server as mswServer } from "#/mocks/node";
+
+beforeAll(() => mswServer.close());
+afterAll(() => mswServer.listen({ onUnhandledFrame: "bypass" }));
 
 const repoRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -100,6 +104,50 @@ async function waitForPort(port: number, child?: ChildProcess) {
     await delay(50);
   }
   throw new Error(`Timed out waiting for port ${port}`);
+}
+
+async function getJson(url: string) {
+  return new Promise<{ status: number; body: unknown }>((resolve, reject) => {
+    const req = request(url, { method: "GET" }, (res) => {
+      let body = "";
+      res.setEncoding("utf8");
+      res.on("data", (chunk) => {
+        body += chunk;
+      });
+      res.on("end", () => {
+        try {
+          resolve({
+            status: res.statusCode ?? 0,
+            body: JSON.parse(body),
+          });
+        } catch (error) {
+          reject(error);
+        }
+      });
+    });
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+async function getText(url: string) {
+  return new Promise<{ status: number; body: string }>((resolve, reject) => {
+    const req = request(url, { method: "GET" }, (res) => {
+      let body = "";
+      res.setEncoding("utf8");
+      res.on("data", (chunk) => {
+        body += chunk;
+      });
+      res.on("end", () => {
+        resolve({
+          status: res.statusCode ?? 0,
+          body,
+        });
+      });
+    });
+    req.on("error", reject);
+    req.end();
+  });
 }
 
 async function stopChild(child?: ChildProcess) {
@@ -338,6 +386,141 @@ describe("ingress proxy functionality", () => {
       await stopChild(badIngress);
     }
   });
+
+  it("returns 502 when backend target URL is invalid", async () => {
+    const badIngressPort = await getFreePort();
+    const badIngress = spawn(
+      process.execPath,
+      [
+        ingressScript,
+        "--port",
+        badIngressPort.toString(),
+        "--default",
+        "not-a-url",
+      ],
+      {
+        cwd: repoRoot,
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
+
+    let stderr = "";
+    badIngress.stderr.on("data", (chunk) => {
+      stderr += chunk.toString();
+    });
+
+    await waitForPort(badIngressPort, badIngress);
+
+    try {
+      const response = await getText(`${originForPort(badIngressPort)}/test`);
+      await delay(100);
+
+      expect(response.status).toBe(502);
+      expect(response.body).toContain("Bad Gateway");
+      expect(response.body).toContain("Invalid URL");
+      expect(badIngress.exitCode).toBeNull();
+      expect(stderr).toContain("Invalid URL");
+    } finally {
+      await stopChild(badIngress);
+    }
+  });
+
+  it("adds runtime_services to proxied /server_info", async () => {
+    const serverInfoBackend = createServer((_req, res) => {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ version: "1.48.0" }));
+    });
+    const serverInfoBackendPort = await listenOnLoopback(serverInfoBackend);
+    const runtimeIngressPort = await getFreePort();
+    const runtimeServicesInfo = JSON.stringify({
+      mode: "dev:automation",
+      services: {
+        agent_server: { url_from_agent: "http://localhost:18000" },
+        automation: { url_from_agent: "http://localhost:18001" },
+      },
+    });
+    const runtimeIngress = spawn(
+      process.execPath,
+      [
+        ingressScript,
+        "--port",
+        runtimeIngressPort.toString(),
+        "--runtime-services-info",
+        runtimeServicesInfo,
+        "--route",
+        `/server_info=${originForPort(serverInfoBackendPort)}`,
+      ],
+      {
+        cwd: repoRoot,
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
+
+    await waitForPort(runtimeIngressPort, runtimeIngress);
+
+    try {
+      const response = await getJson(
+        `${originForPort(runtimeIngressPort)}/server_info`,
+      );
+      const body = response.body as {
+        version?: string;
+        runtime_services?: unknown;
+      };
+
+      expect(response.status).toBe(200);
+      expect(body.version).toBe("1.48.0");
+      expect(body.runtime_services).toEqual(JSON.parse(runtimeServicesInfo));
+    } finally {
+      await stopChild(runtimeIngress);
+      await closeServer(serverInfoBackend);
+    }
+  });
+
+  it("returns 502 when intercepted /server_info target URL is invalid", async () => {
+    const runtimeIngressPort = await getFreePort();
+    const runtimeServicesInfo = JSON.stringify({
+      mode: "dev:automation",
+      services: {},
+    });
+    const runtimeIngress = spawn(
+      process.execPath,
+      [
+        ingressScript,
+        "--port",
+        runtimeIngressPort.toString(),
+        "--runtime-services-info",
+        runtimeServicesInfo,
+        "--route",
+        "/server_info=not-a-url",
+      ],
+      {
+        cwd: repoRoot,
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
+
+    let stderr = "";
+    runtimeIngress.stderr.on("data", (chunk) => {
+      stderr += chunk.toString();
+    });
+
+    await waitForPort(runtimeIngressPort, runtimeIngress);
+
+    try {
+      const response = await getText(
+        `${originForPort(runtimeIngressPort)}/server_info`,
+      );
+      await delay(100);
+
+      expect(response.status).toBe(502);
+      expect(response.body).toContain("Bad Gateway");
+      expect(response.body).toContain("Invalid backend URL");
+      expect(runtimeIngress.exitCode).toBeNull();
+      expect(stderr).toContain("Invalid backend URL");
+    } finally {
+      await stopChild(runtimeIngress);
+    }
+  });
 });
 
 describe("ingress route matching", () => {
@@ -557,5 +740,234 @@ describe("ingress socket-error resilience", () => {
     expect(ingressProcess.exitCode).toBeNull();
     expect(ingressProcess.signalCode).toBeNull();
     expect(ingressStderr).not.toContain("Unhandled 'error' event");
+  });
+});
+
+describe("ingress --no-referrer-prefix", () => {
+  // The editor is advertised as `<origin><prefix>/?tkn=<token>`, and
+  // agent-server derives that token from session_api_keys[0] — the same secret
+  // that authenticates /api. The workbench then loads webviews, previews and
+  // extension content from that document, so without a Referrer-Policy the
+  // token rides along on each of those subrequests.
+  let backend: Server | undefined;
+  let ingressProcess: ChildProcess | undefined;
+  let ingressPort: number;
+
+  beforeAll(async () => {
+    backend = createServer((req, res) => {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ path: req.url }));
+    });
+    const backendPort = await listenOnLoopback(backend);
+
+    ingressPort = await getFreePort();
+    ingressProcess = spawn(
+      process.execPath,
+      [
+        ingressScript,
+        "--port",
+        ingressPort.toString(),
+        "--route",
+        `/vscode=${originForPort(backendPort)}`,
+        "--route",
+        `/api=${originForPort(backendPort)}`,
+        "--no-referrer-prefix",
+        "/vscode",
+      ],
+      { cwd: repoRoot, stdio: ["ignore", "pipe", "pipe"] },
+    );
+
+    await waitForPort(ingressPort, ingressProcess);
+  });
+
+  afterAll(async () => {
+    await stopChild(ingressProcess);
+    await closeServer(backend);
+  });
+
+  it("sets no-referrer on the editor prefix", async () => {
+    const response = await fetch(
+      `${originForPort(ingressPort)}/vscode/?tkn=secret`,
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+  });
+
+  it("covers assets under the prefix, which is where the leak would happen", async () => {
+    const response = await fetch(
+      `${originForPort(ingressPort)}/vscode/static/out/vs/workbench/workbench.web.main.js`,
+    );
+
+    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+  });
+
+  it("leaves other routes alone", async () => {
+    // Deliberately scoped rather than a blanket policy for the origin: the
+    // canvas itself is served here too, and its outbound requests are not the
+    // problem being solved.
+    const response = await fetch(`${originForPort(ingressPort)}/api/anything`);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("referrer-policy")).toBeNull();
+  });
+});
+
+describe("ingress loopback Host and Origin protection", () => {
+  let backend: Server | undefined;
+  let ingressProcess: ChildProcess | undefined;
+  let ingressPort: number;
+  let backendHits = 0;
+  let backendUpgrades = 0;
+
+  function rawHttp(
+    pathName: string,
+    headers: Record<string, string>,
+    method = "GET",
+  ) {
+    return new Promise<{ status: number; body: string }>((resolve, reject) => {
+      const req = request(
+        {
+          host: "127.0.0.1",
+          port: ingressPort,
+          path: pathName,
+          method,
+          headers,
+        },
+        (res) => {
+          let body = "";
+          res.setEncoding("utf8");
+          res.on("data", (chunk) => {
+            body += chunk;
+          });
+          res.on("end", () => resolve({ status: res.statusCode ?? 0, body }));
+        },
+      );
+      req.on("error", reject);
+      req.end();
+    });
+  }
+
+  function rawUpgrade(pathName: string, headers: Record<string, string>) {
+    return new Promise<{ status: number; upgraded: boolean }>(
+      (resolve, reject) => {
+        const req = request({
+          host: "127.0.0.1",
+          port: ingressPort,
+          path: pathName,
+          headers: {
+            Connection: "Upgrade",
+            Upgrade: "websocket",
+            "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+            "Sec-WebSocket-Version": "13",
+            ...headers,
+          },
+        });
+        req.on("upgrade", (_res, socket) => {
+          socket.destroy();
+          resolve({ status: 101, upgraded: true });
+        });
+        req.on("response", (res) => {
+          res.resume();
+          resolve({ status: res.statusCode ?? 0, upgraded: false });
+        });
+        req.on("error", reject);
+        req.end();
+      },
+    );
+  }
+
+  beforeAll(async () => {
+    backend = createServer((_req, res) => {
+      backendHits += 1;
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: true }));
+    });
+    backend.on("upgrade", (_req, socket) => {
+      backendUpgrades += 1;
+      socket.write(
+        "HTTP/1.1 101 Switching Protocols\r\n" +
+          "Upgrade: websocket\r\n" +
+          "Connection: Upgrade\r\n" +
+          "Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n",
+      );
+      socket.end();
+    });
+    const backendPort = await listenOnLoopback(backend);
+
+    ingressPort = await getFreePort();
+    ingressProcess = spawn(
+      process.execPath,
+      [
+        ingressScript,
+        "--port",
+        ingressPort.toString(),
+        "--host",
+        "127.0.0.1",
+        "--route",
+        `/api=${originForPort(backendPort)}`,
+        "--route",
+        `/sockets=${originForPort(backendPort)}`,
+        "--default",
+        originForPort(backendPort),
+      ],
+      { cwd: repoRoot, stdio: ["ignore", "pipe", "pipe"] },
+    );
+
+    await waitForPort(ingressPort, ingressProcess);
+  });
+
+  afterAll(async () => {
+    await stopChild(ingressProcess);
+    await closeServer(backend);
+  });
+
+  it("rejects DNS-rebound and userinfo-spoofed Host headers before forwarding upstream", async () => {
+    for (const badHost of [
+      "evil.example:8000",
+      `evil.example@127.0.0.1:${ingressPort}`,
+      ".localhost:8000",
+    ]) {
+      const apiRes = await rawHttp("/api/health", { Host: badHost });
+      expect(apiRes.status).toBe(403);
+
+      const defaultRes = await rawHttp("/", { Host: badHost });
+      expect(defaultRes.status).toBe(403);
+
+      const wsRes = await rawUpgrade("/sockets/events", { Host: badHost });
+      expect(wsRes).toEqual({ status: 403, upgraded: false });
+    }
+    expect(backendHits).toBe(0);
+    expect(backendUpgrades).toBe(0);
+  });
+
+  it("rejects cross-origin WebSocket upgrades and unsafe POSTs while permitting loopback traffic", async () => {
+    expect(
+      await rawUpgrade("/sockets/events", {
+        Host: `127.0.0.1:${ingressPort}`,
+        Origin: "https://evil.example",
+      }),
+    ).toEqual({ status: 403, upgraded: false });
+
+    const crossPost = await rawHttp(
+      "/api/conversations",
+      { Host: `127.0.0.1:${ingressPort}`, Origin: "https://evil.example" },
+      "POST",
+    );
+    expect(crossPost.status).toBe(403);
+    expect(backendHits).toBe(0);
+    expect(backendUpgrades).toBe(0);
+
+    expect(
+      await rawHttp("/", { Host: `localhost:${ingressPort}` }),
+    ).toMatchObject({ status: 200 });
+    expect(
+      await rawUpgrade("/sockets/events", {
+        Host: `127.0.0.1:${ingressPort}`,
+        Origin: `http://localhost:${ingressPort}`,
+      }),
+    ).toEqual({ status: 101, upgraded: true });
+    expect(backendHits).toBe(1);
+    expect(backendUpgrades).toBe(1);
   });
 });

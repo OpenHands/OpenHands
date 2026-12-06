@@ -13,6 +13,8 @@
  *   INGRESS_PORT          - Port to listen on (default: 8000)
  *   INGRESS_ROUTES        - JSON object of path prefix -> backend URL
  *   INGRESS_DEFAULT       - Default backend for unmatched routes
+ *   INGRESS_RUNTIME_SERVICES_INFO - Runtime services JSON appended to
+ *                                   /server_info
  *
  * Route matching:
  *   - Routes are matched by longest prefix first
@@ -24,9 +26,18 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import {
+  DEFAULT_BIND_HOST,
+  isForeignLoopbackRequest,
+  resolveBindHost,
+} from "./bind-host.mjs";
+import { mountMarsWebBridge } from "./mars-web-bridge.mjs";
+import {
   createProxyHandlers,
   createRouter,
   isBenignSocketError,
+  isServerInfoRequest,
+  matchesPathPrefix,
+  proxyServerInfoRequest,
 } from "./proxy-utils.mjs";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -37,8 +48,11 @@ function parseArgs() {
   const args = process.argv.slice(2);
   const config = {
     port: 8000,
+    host: null,
     routes: {},
     defaultBackend: null,
+    noReferrerPrefixes: [],
+    runtimeServicesInfo: null,
   };
 
   for (let i = 0; i < args.length; i++) {
@@ -46,6 +60,10 @@ function parseArgs() {
       case "-p":
       case "--port":
         config.port = parseInt(args[++i], 10);
+        break;
+      case "-H":
+      case "--host":
+        config.host = args[++i];
         break;
       case "-r":
       case "--route":
@@ -56,6 +74,19 @@ function parseArgs() {
       case "-d":
       case "--default":
         config.defaultBackend = args[++i];
+        break;
+      case "--no-referrer-prefix": {
+        const prefix = args[++i];
+        if (!prefix || !prefix.startsWith("/")) {
+          throw new Error(
+            `--no-referrer-prefix value must start with '/': ${prefix ?? "(empty)"}`,
+          );
+        }
+        config.noReferrerPrefixes.push(prefix);
+        break;
+      }
+      case "--runtime-services-info":
+        config.runtimeServicesInfo = args[++i] || null;
         break;
       case "-h":
       case "--help":
@@ -78,14 +109,22 @@ USAGE:
 
 OPTIONS:
   -p, --port <port>           Port to listen on (default: 8000)
+  -H, --host <host>           Address to bind (default: 127.0.0.1 loopback)
   -r, --route <path=url>      Add a route (can be repeated)
   -d, --default <url>         Default backend for unmatched routes
+  --no-referrer-prefix <p>    Send "Referrer-Policy: no-referrer" on proxied
+                              responses under <p>. For upstreams whose URL
+                              carries a credential in the query string.
+  --runtime-services-info     Runtime services JSON for /server_info
   -h, --help                  Show this help
 
 ENVIRONMENT VARIABLES:
   INGRESS_PORT                Port to listen on
+  INGRESS_HOST                Bind address (default: 127.0.0.1)
   INGRESS_ROUTES              JSON object: {"path": "url", ...}
   INGRESS_DEFAULT             Default backend URL
+  INGRESS_RUNTIME_SERVICES_INFO
+                              Runtime services JSON for /server_info
 
 EXAMPLES:
   # Basic setup with agent server and automation
@@ -123,8 +162,12 @@ function buildConfig(args, env = process.env) {
 
   return {
     port: args.port || parseInt(env.INGRESS_PORT, 10) || 8000,
+    host: resolveBindHost({ flag: args.host, env: env.INGRESS_HOST }),
     routes,
     defaultBackend: args.defaultBackend || env.INGRESS_DEFAULT || null,
+    noReferrerPrefixes: args.noReferrerPrefixes ?? [],
+    runtimeServicesInfo:
+      args.runtimeServicesInfo || env.INGRESS_RUNTIME_SERVICES_INFO || null,
   };
 }
 
@@ -133,16 +176,46 @@ function buildConfig(args, env = process.env) {
 // ═══════════════════════════════════════════════════════════════════════════
 
 export function startIngress(config) {
+  const host = config.host || DEFAULT_BIND_HOST;
   const route = createRouter(config.routes, config.defaultBackend);
   const proxy = createProxyHandlers({ label: `ingress:${config.port}` });
   const uninstallDiagnostics = proxy.installDiagnostics();
+  // DigitalOcean Managed Agents for the browser: with MARS_WEB=1, host the MARS
+  // bridge and proxies to sessions' tunnel listeners, behind the session key
+  // (MARS_WEB_KEY; dev-with-automation passes the stack's key).
+  const marsWeb = mountMarsWebBridge({ host });
+
+  const noReferrerPrefixes = config.noReferrerPrefixes ?? [];
 
   const server = createServer((req, res) => {
-    const backend = route(req.url ?? "/");
+    if (isForeignLoopbackRequest(req, host)) {
+      res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Forbidden");
+      return;
+    }
+    const url = req.url ?? "/";
+    if (marsWeb?.handleHttp(req, res)) return;
+    const backend = route(url);
 
     if (!backend) {
       res.writeHead(503);
       res.end("No backend configured for this route");
+      return;
+    }
+
+    // See the matching note in static-server.mjs: the editor's URL carries
+    // agent-server's session key as a query parameter, so the document must
+    // not send a Referer on the subresources the workbench loads.
+    if (noReferrerPrefixes.some((prefix) => matchesPathPrefix(url, prefix))) {
+      res.setHeader("Referrer-Policy", "no-referrer");
+    }
+
+    if (
+      config.runtimeServicesInfo &&
+      isServerInfoRequest(req) &&
+      (req.method === "GET" || req.method === "HEAD")
+    ) {
+      proxyServerInfoRequest(req, res, backend, config.runtimeServicesInfo);
       return;
     }
 
@@ -151,6 +224,11 @@ export function startIngress(config) {
 
   // Handle WebSocket upgrades
   server.on("upgrade", (req, socket, head) => {
+    if (isForeignLoopbackRequest(req, host, { upgrade: true })) {
+      socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+      return;
+    }
+    if (marsWeb?.handleUpgrade(req, socket, head)) return;
     const backend = route(req.url ?? "/");
 
     if (!backend) {
@@ -174,8 +252,11 @@ export function startIngress(config) {
     }
   });
   server.on("close", uninstallDiagnostics);
+  server.on("close", () => {
+    void marsWeb?.dispose().catch(() => {});
+  });
 
-  server.listen(config.port, () => {
+  server.listen(config.port, host, () => {
     console.log("");
     console.log(
       "╔═══════════════════════════════════════════════════════════════╗",

@@ -67,6 +67,8 @@ export function WorkspaceDropdown({
   const { t } = useTranslation("openhands");
   const [inputValue, setInputValue] = useState(value?.name ?? "");
   const menuRef = useRef<HTMLUListElement>(null);
+  const addButtonRef = useRef<HTMLButtonElement>(null);
+  const keepOpenForFooterFocusRef = useRef(false);
 
   const filteredWorkspaces = useMemo(() => {
     const trimmed = inputValue.trim().toLowerCase();
@@ -191,12 +193,42 @@ export function WorkspaceDropdown({
         setInputValue(currentSelectedItem?.name ?? "");
       }
     },
-    stateReducer: (state, actionAndChanges) =>
-      actionAndChanges.type === useCombobox.stateChangeTypes.InputClick &&
-      state.isOpen
-        ? { ...actionAndChanges.changes, isOpen: true }
-        : actionAndChanges.changes,
+    stateReducer: (state, actionAndChanges) => {
+      if (
+        actionAndChanges.type === useCombobox.stateChangeTypes.InputClick &&
+        state.isOpen
+      ) {
+        return { ...actionAndChanges.changes, isOpen: true };
+      }
+
+      if (
+        actionAndChanges.type === useCombobox.stateChangeTypes.InputBlur &&
+        keepOpenForFooterFocusRef.current
+      ) {
+        return { ...actionAndChanges.changes, isOpen: true };
+      }
+
+      return actionAndChanges.changes;
+    },
   });
+
+  const handleInputKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLInputElement>) => {
+      if (event.key !== "Tab" || event.shiftKey || !isOpen) return;
+
+      const addButton = addButtonRef.current;
+      if (!addButton) return;
+
+      event.preventDefault();
+      const nativeEvent = event.nativeEvent as KeyboardEvent & {
+        preventDownshiftDefault?: boolean;
+      };
+      nativeEvent.preventDownshiftDefault = true;
+      keepOpenForFooterFocusRef.current = true;
+      addButton.focus();
+    },
+    [isOpen],
+  );
 
   const renderItem = (
     item: LocalWorkspace,
@@ -278,6 +310,7 @@ export function WorkspaceDropdown({
     () => (
       <div className={dropdownMenuListClassName}>
         <button
+          ref={addButtonRef}
           type="button"
           data-testid="add-workspaces-button"
           className={cn(dropdownFooterActionClassName, "cursor-pointer")}
@@ -285,6 +318,9 @@ export function WorkspaceDropdown({
           onTouchStart={preventDropdownMenuClose}
           onTouchEnd={handleAddTouchEnd}
           onClick={handleAddClick}
+          onBlur={() => {
+            keepOpenForFooterFocusRef.current = false;
+          }}
         >
           {t(I18nKey.HOME$ADD_WORKSPACES)}
         </button>
@@ -317,7 +353,7 @@ export function WorkspaceDropdown({
 
   const control = (
     <div className={cn("relative", className)}>
-      <div className="group relative text-[var(--oh-muted)] hover:text-white">
+      <div className="group relative text-muted hover:text-contrast">
         <div className="absolute left-2 top-1/2 transform -translate-y-1/2 z-10">
           <RepoIcon width={16} height={16} />
         </div>
@@ -331,12 +367,13 @@ export function WorkspaceDropdown({
             className: cn(
               formControlFieldClassName,
               "text-inherit shadow-none pl-7 pr-16 text-sm font-normal leading-5",
-              "placeholder:text-[var(--oh-muted)]",
+              "placeholder:text-muted",
               "disabled:cursor-not-allowed disabled:opacity-60",
             ),
             onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
               setInputValue(e.target.value);
             },
+            onKeyDownCapture: handleInputKeyDown,
           })}
           data-testid="workspace-dropdown"
         />
@@ -371,7 +408,7 @@ export function WorkspaceDropdown({
                     role="presentation"
                     aria-hidden="true"
                     data-testid="workspace-group-header"
-                    className="px-2 pt-2 pb-1 text-xs font-medium text-[var(--oh-muted)] select-none"
+                    className="px-2 pt-2 pb-1 text-xs font-medium text-muted select-none"
                   >
                     {label}
                   </li>

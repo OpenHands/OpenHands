@@ -7,11 +7,19 @@ import { ContextMenuListItem } from "../../context-menu/context-menu-list-item";
 import { I18nKey } from "#/i18n/declaration";
 import { ConversationNameContextMenuIconText } from "../../conversation/conversation-name-context-menu-icon-text";
 
+import {
+  Archive,
+  ArchiveRestore,
+  Gauge,
+  Share2,
+  SquarePlus,
+  Tags,
+} from "lucide-react";
+import { ToggleSwitchVisual } from "#/ui/toggle-switch";
 import EditIcon from "#/icons/u-edit.svg?react";
 import SkillsIcon from "#/icons/skills.svg?react";
 import ToolsIcon from "#/icons/u-tools.svg?react";
 import DownloadIcon from "#/icons/u-download.svg?react";
-import CreditCardIcon from "#/icons/u-credit-card.svg?react";
 import CloseIcon from "#/icons/u-close.svg?react";
 import DeleteIcon from "#/icons/u-delete.svg?react";
 import { Divider } from "#/ui/divider";
@@ -19,13 +27,22 @@ import { Divider } from "#/ui/divider";
 interface ConversationCardContextMenuProps {
   onClose: () => void;
   onDelete?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  onArchive?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  onUnarchive?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onStop?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  onNewConversationInSandbox?: (
+    event: React.MouseEvent<HTMLButtonElement>,
+  ) => void;
   onEdit?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  onEditTags?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onDisplayCost?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onShowAgentTools?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onShowSkills?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onDownloadViaVSCode?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onDownloadConversation?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  /** Whether the conversation is shared with the org; drives the share switch. */
+  isShared?: boolean;
+  onToggleShared?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   position?: "top" | "bottom";
   /**
    * Fixed coordinates for a portaled menu (conversation list overflow
@@ -38,13 +55,19 @@ interface ConversationCardContextMenuProps {
 export function ConversationCardContextMenu({
   onClose,
   onDelete,
+  onArchive,
+  onUnarchive,
   onStop,
+  onNewConversationInSandbox,
   onEdit,
+  onEditTags,
   onDisplayCost,
   onShowAgentTools,
   onShowSkills,
   onDownloadViaVSCode,
   onDownloadConversation,
+  isShared = false,
+  onToggleShared,
   position = "bottom",
   floatingStyle,
   ignoreOutsideClickRef,
@@ -57,7 +80,7 @@ export function ConversationCardContextMenu({
   );
   const stopLabelKey =
     backend.kind === "cloud"
-      ? I18nKey.COMMON$CLOSE_CONVERSATION_STOP_RUNTIME
+      ? I18nKey.COMMON$STOP_SANDBOX
       : I18nKey.COMMON$STOP_CONVERSATION;
 
   const generateSection = useCallback(
@@ -92,8 +115,8 @@ export function ConversationCardContextMenu({
       spacing={isPortaled ? "none" : "default"}
       className={
         isPortaled
-          ? "mt-0 min-w-[200px] w-max max-w-[min(280px,100vw-16px)]"
-          : "z-[200] mt-0"
+          ? "mt-0 min-w-50 w-max conversation-card-menu-width"
+          : "z-200 mt-0"
       }
     >
       {generateSection(
@@ -107,6 +130,18 @@ export function ConversationCardContextMenu({
               <ConversationNameContextMenuIconText
                 icon={<EditIcon width={16} height={16} />}
                 text={t(I18nKey.BUTTON$RENAME)}
+              />
+            </ContextMenuListItem>
+          ),
+          onEditTags && (
+            <ContextMenuListItem
+              key="edit-tags-button"
+              testId="edit-tags-button"
+              onClick={onEditTags}
+            >
+              <ConversationNameContextMenuIconText
+                icon={<Tags className="h-4 w-4" aria-hidden />}
+                text={t(I18nKey.CONVERSATION$EDIT_TAGS)}
               />
             </ContextMenuListItem>
           ),
@@ -139,7 +174,7 @@ export function ConversationCardContextMenu({
                   <SkillsIcon
                     width={16}
                     height={16}
-                    className="stroke-[1.75]"
+                    className="context-menu-icon-stroke"
                     aria-hidden
                   />
                 }
@@ -153,6 +188,18 @@ export function ConversationCardContextMenu({
       )}
       {generateSection(
         [
+          onNewConversationInSandbox && (
+            <ContextMenuListItem
+              key="new-conversation-in-sandbox-button"
+              testId="new-conversation-in-sandbox-button"
+              onClick={onNewConversationInSandbox}
+            >
+              <ConversationNameContextMenuIconText
+                icon={<SquarePlus className="h-4 w-4" aria-hidden />}
+                text={t(I18nKey.CONVERSATION$NEW_IN_SANDBOX)}
+              />
+            </ContextMenuListItem>
+          ),
           onStop && (
             <ContextMenuListItem
               key="stop-button"
@@ -202,8 +249,45 @@ export function ConversationCardContextMenu({
               onClick={onDisplayCost}
             >
               <ConversationNameContextMenuIconText
-                icon={<CreditCardIcon width={16} height={16} />}
+                icon={<Gauge size={16} />}
                 text={t(I18nKey.BUTTON$DISPLAY_COST)}
+              />
+            </ContextMenuListItem>
+          ),
+          onToggleShared && (
+            <ContextMenuListItem
+              key="toggle-shared-button"
+              testId="toggle-shared-button"
+              onClick={onToggleShared}
+            >
+              <ConversationNameContextMenuIconText
+                icon={<Share2 size={16} />}
+                text={t(I18nKey.CONVERSATION$SHARE_WITH_ORG_USERS)}
+              />
+              <ToggleSwitchVisual enabled={isShared} size="sm" />
+            </ContextMenuListItem>
+          ),
+          onArchive && (
+            <ContextMenuListItem
+              key="archive-button"
+              testId="archive-button"
+              onClick={onArchive}
+            >
+              <ConversationNameContextMenuIconText
+                icon={<Archive className="h-4 w-4" aria-hidden />}
+                text={t(I18nKey.COMMON$ARCHIVE_CONVERSATION)}
+              />
+            </ContextMenuListItem>
+          ),
+          onUnarchive && (
+            <ContextMenuListItem
+              key="unarchive-button"
+              testId="unarchive-button"
+              onClick={onUnarchive}
+            >
+              <ConversationNameContextMenuIconText
+                icon={<ArchiveRestore className="h-4 w-4" aria-hidden />}
+                text={t(I18nKey.COMMON$UNARCHIVE_CONVERSATION)}
               />
             </ContextMenuListItem>
           ),

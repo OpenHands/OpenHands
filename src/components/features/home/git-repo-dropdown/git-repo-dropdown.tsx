@@ -25,9 +25,12 @@ import { I18nKey } from "#/i18n/declaration";
 import RepoIcon from "#/icons/repo.svg?react";
 import { useHomeStore } from "#/stores/home-store";
 import { Typography } from "#/ui/typography";
+import { withGitProviderId } from "#/utils/with-git-provider-id";
 
 export interface GitRepoDropdownProps {
   provider: Provider;
+  /** The connected git provider to list from; omit to let the instance pick. */
+  gitProviderId?: number | null;
   value?: string | null;
   repositoryName?: string | null;
   placeholder?: string;
@@ -38,6 +41,7 @@ export interface GitRepoDropdownProps {
 
 export function GitRepoDropdown({
   provider,
+  gitProviderId,
   value,
   repositoryName,
   placeholder,
@@ -68,6 +72,7 @@ export function GitRepoDropdown({
   const { urlSearchResults, isUrlSearchLoading } = useUrlSearch(
     inputValue,
     provider,
+    gitProviderId,
   );
 
   // Repository data management
@@ -88,6 +93,7 @@ export function GitRepoDropdown({
     inputValue,
     value,
     repositoryName,
+    gitProviderId,
   );
 
   /**
@@ -101,7 +107,9 @@ export function GitRepoDropdown({
   const recentRepositories = useMemo(() => {
     const allRecentRepos = storedRecentRepositories;
     const providerFilteredRepos = allRecentRepos.filter(
-      (repo) => repo.git_provider === provider,
+      (repo) =>
+        repo.git_provider === provider &&
+        (gitProviderId == null || repo.git_provider_id === gitProviderId),
     );
 
     // If no input value, return all recent repos for this provider
@@ -117,7 +125,13 @@ export function GitRepoDropdown({
     return providerFilteredRepos.filter((repo) =>
       repo.full_name.toLowerCase().includes(filterText.toLowerCase()),
     );
-  }, [storedRecentRepositories, provider, inputValue, processedSearchInput]);
+  }, [
+    storedRecentRepositories,
+    provider,
+    gitProviderId,
+    inputValue,
+    processedSearchInput,
+  ]);
 
   // Helper function to prioritize recent repositories at the top
   const prioritizeRecentRepositories = useCallback(
@@ -171,13 +185,17 @@ export function GitRepoDropdown({
   const handleSelectionChange = useCallback(
     (selectedItem: GitRepository | null) => {
       setLocalSelectedItem(selectedItem);
-      onChange?.(selectedItem || undefined);
+      onChange?.(
+        selectedItem
+          ? withGitProviderId(selectedItem, gitProviderId)
+          : undefined,
+      );
       // Update input value to show selected item
       if (selectedItem) {
         setInputValue(selectedItem.full_name);
       }
     },
-    [onChange],
+    [onChange, gitProviderId],
   );
 
   // Handle clear selection
@@ -287,10 +305,10 @@ export function GitRepoDropdown({
 
   return (
     <div className={cn("relative", className)}>
-      <div className="group relative text-[var(--oh-muted)] hover:text-white">
+      <div className="group relative text-muted hover:text-contrast">
         <div className="absolute left-2 top-1/2 transform -translate-y-1/2 z-10">
           {isLoadingState ? (
-            <div className="animate-spin h-4 w-4 border-2 border-transparent border-t-white rounded-full" />
+            <div className="animate-spin h-4 w-4 border-2 border-transparent border-t-contrast rounded-full" />
           ) : (
             <RepoIcon width={16} height={16} />
           )}
@@ -303,7 +321,7 @@ export function GitRepoDropdown({
             className: cn(
               formControlFieldClassName,
               "text-inherit shadow-none pl-7 pr-16 text-sm font-normal leading-5",
-              "placeholder:text-[var(--oh-muted)]",
+              "placeholder:text-muted",
               "disabled:cursor-not-allowed disabled:opacity-60",
             ),
             // Direct onChange for cursor position preservation

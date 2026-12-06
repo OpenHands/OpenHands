@@ -7,8 +7,10 @@ node_modules/
 build/
 logs/
 /.tmp/live-e2e-state/
-/.tmp/mock-llm-state/
-/.tmp/mock-llm-skill-repos/
+# Scratch space for local E2E runs. Ignore the whole directory: besides the
+# mock-llm state dirs, the suite also drops an automation DB and an unignored
+# `secrets.json` here, which should never be committable.
+/.tmp/
 dist/
 __pycache__
 
@@ -17,13 +19,17 @@ __pycache__
 /test-results-live/
 /test-results-mock-llm/
 /test-results-mock-llm-docker/
+/test-results-windows-install/
 /.mock-llm-markers/
 /playwright-report/
 /playwright-report-live/
 /playwright-report-mock-llm/
 /playwright-report-mock-llm-docker/
+/playwright-report-windows-install/
 /blob-report/
 /playwright/.cache/
+/.stryker-tmp/
+/reports/
 .react-router/
 ralph/
 .vercel
@@ -39,3 +45,6 @@ build-fresh/
 /resources/bin/
 # Downloaded Node.js distribution (populated by `npm run download-node` before packaging)
 /resources/node/
+# Per-arch runtime downloads for macOS universal builds (ELECTRON_ARCH=universal)
+/resources/bin-*/
+/resources/node-*/

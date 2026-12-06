@@ -111,12 +111,37 @@ describe("useUrlSearch", () => {
           "owner/repo",
           "github",
           3,
+          undefined,
+          undefined,
+          undefined,
         );
       });
 
       await waitFor(() => {
         expect(result.current.urlSearchResults).toHaveLength(1);
         expect(result.current.urlSearchResults[0].full_name).toBe("owner/repo");
+      });
+    });
+
+    it("searches the chosen git provider connection", async () => {
+      mockSearchGitRepositories.mockResolvedValue({
+        items: [],
+        next_page_id: null,
+      });
+
+      renderHook(() =>
+        useUrlSearch("https://gitlab.example.com/owner/repo", "gitlab", 9),
+      );
+
+      await waitFor(() => {
+        expect(mockSearchGitRepositories).toHaveBeenCalledWith(
+          "owner/repo",
+          "gitlab",
+          3,
+          undefined,
+          undefined,
+          9,
+        );
       });
     });
 
@@ -237,5 +262,45 @@ describe("useUrlSearch", () => {
         expect(result.current.urlSearchResults).toEqual([]);
       });
     });
+  });
+  it("should clear prior results when an HTTPS URL does not match repo pattern", async () => {
+    mockSearchGitRepositories.mockResolvedValue({
+      items: [
+        {
+          id: "1",
+          full_name: "owner/repo",
+          git_provider: "github",
+          is_public: true,
+        },
+      ],
+      next_page_id: null,
+    });
+
+    const { result, rerender } = renderHook(
+      ({ inputValue, provider }) => useUrlSearch(inputValue, provider),
+      {
+        initialProps: {
+          inputValue: "https://github.com/owner/repo",
+          provider: "github" as const,
+        },
+      },
+    );
+
+    await waitFor(() => {
+      expect(result.current.urlSearchResults).toHaveLength(1);
+    });
+
+    rerender({
+      inputValue: "https://example.com/",
+      provider: "github" as const,
+    });
+
+    await waitFor(() => {
+      expect(result.current.urlSearchResults).toEqual([]);
+    });
+
+    // Only the initial search for owner/repo should have triggered a call;
+    // the non-matching HTTPS URL must not issue a second request.
+    expect(mockSearchGitRepositories).toHaveBeenCalledTimes(1);
   });
 });

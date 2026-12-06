@@ -1,4 +1,5 @@
 import { PrefetchPageLinks, useLocation } from "react-router";
+import { FeedbackButton } from "#/components/features/feedback/feedback-button";
 import { HomeChatLauncher } from "#/components/features/home/home-chat-launcher";
 import { LlmNotConfiguredBanner } from "#/components/features/home/llm-not-configured-banner";
 import {
@@ -15,15 +16,16 @@ function HomeScreen() {
   return (
     <div
       data-testid="home-screen"
-      className="custom-scrollbar-always flex h-full flex-col overflow-y-auto rounded-xl bg-transparent px-4 md:px-0 lg:px-[42px]"
+      className="custom-scrollbar-always h-full overflow-y-auto rounded-xl bg-transparent px-4 md:px-0 lg:px-10.5"
     >
+      <div className="hidden justify-end pt-3 md:flex">
+        <FeedbackButton />
+      </div>
       <div className="md:px-4 lg:px-0">
         <LlmNotConfiguredBanner />
       </div>
 
-      <div className="flex flex-1 min-h-0 flex-col items-center justify-center">
-        <HomeChatLauncher />
-      </div>
+      <HomeChatLauncher />
 
       {!isPreview ? <OnboardingHost /> : null}
     </div>

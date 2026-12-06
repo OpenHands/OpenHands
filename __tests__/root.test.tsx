@@ -1,13 +1,108 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Children, type ReactElement, type ReactNode } from "react";
 import { createRoutesStub } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
-import App, { links } from "#/root";
+import App, { Layout, links } from "#/root";
+import { AgentServerUIRoot } from "#/components/providers/agent-server-ui-root";
 import { server } from "#/mocks/node";
 import { __resetActiveStoreForTests } from "#/api/backend-registry/active-store";
+import {
+  LOCKED_CLOUD_BACKEND_ID,
+  SEEDED_DEFAULT_BACKEND_ID,
+} from "#/api/backend-registry/default-backend";
+import { __resetHealthStoreForTests } from "#/api/backend-registry/health-store";
+import {
+  BACKEND_HEALTH_STORAGE_KEY,
+  MAX_CONSECUTIVE_FAILURES,
+} from "#/api/backend-registry/health-storage";
+import { CLOUD_BACKEND_LOGGED_OUT_ERROR } from "#/hooks/query/use-backends-health";
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
 import { ONBOARDING_COMPLETED_STORAGE_KEY } from "#/components/features/onboarding/use-onboarding-completion";
+
+const rootMocks = vi.hoisted(() => ({
+  settings: {
+    data: { user_consents_to_analytics: false as boolean | null },
+    isLoading: false,
+    isSuccess: true,
+  },
+  showTelemetryBanner: false,
+  /**
+   * Behavior of the mocked `getSettings` for the current test. "hang" keeps
+   * the query pending forever, modeling the unbounded non-404 retry that
+   * holds `isLoading` true while the agent server is down. "fail-then-resolve"
+   * rejects with a non-404 error `getSettingsFailuresRemaining` times before
+   * returning data, letting the real retry/backoff cycle drive recovery.
+   */
+  getSettingsBehavior: "resolve" as "resolve" | "hang" | "fail-then-resolve",
+  getSettingsFailuresRemaining: 0,
+}));
+
+vi.mock("#/api/settings-service/settings-service.api", () => ({
+  default: {
+    getSettings: vi.fn(async () => {
+      if (rootMocks.getSettingsBehavior === "hang") {
+        return new Promise<never>(() => {});
+      }
+      if (rootMocks.getSettingsFailuresRemaining > 0) {
+        rootMocks.getSettingsFailuresRemaining -= 1;
+        throw new Error("agent server unreachable");
+      }
+      return rootMocks.settings.data;
+    }),
+    saveSettings: vi.fn(async () => true),
+  },
+}));
+
+vi.mock(
+  "#/components/features/analytics/telemetry-consent-banner",
+  async () => {
+    const React = await import("react");
+
+    return {
+      TelemetryConsentBanner: ({
+        onChoice,
+      }: {
+        onChoice?: (granted: boolean) => void;
+      }) => {
+        if (!rootMocks.showTelemetryBanner) return null;
+
+        return React.createElement(
+          "div",
+          { role: "dialog", "aria-label": "Help improve OpenHands" },
+          React.createElement(
+            "form",
+            {
+              "data-testid": "telemetry-consent-form",
+              onSubmit: (event: { preventDefault: () => void }) => {
+                event.preventDefault();
+                rootMocks.showTelemetryBanner = false;
+                onChoice?.(true);
+              },
+            },
+            React.createElement(
+              "button",
+              {
+                type: "submit",
+                "data-testid": "confirm-telemetry-preferences",
+              },
+              "Confirm preferences",
+            ),
+          ),
+        );
+      },
+    };
+  },
+);
 
 const TRANSLATIONS: Record<string, string> = {
   BACKEND$MANAGE_TITLE: "Manage backends",
@@ -45,7 +140,11 @@ vi.mock("#/components/features/onboarding/onboarding-modal", async () => {
       const { navigate } = useNavigation();
       return React.createElement(
         "div",
-        { "data-testid": "onboarding-modal" },
+        {
+          "data-testid": "onboarding-modal",
+          role: "dialog",
+          "aria-label": "Welcome to OpenHands",
+        },
         React.createElement("div", {
           "data-testid": "onboarding-step-check-backend",
         }),
@@ -87,8 +186,8 @@ const RouterStub = createRoutesStub([
   },
 ]);
 
-const renderApp = (initialEntries: string[] = ["/"]) =>
-  render(<RouterStub initialEntries={initialEntries} />, {
+const renderApp = async (initialEntries: string[] = ["/"]) => {
+  const result = render(<RouterStub initialEntries={initialEntries} />, {
     wrapper: ({ children }) => (
       <QueryClientProvider
         client={
@@ -102,9 +201,44 @@ const renderApp = (initialEntries: string[] = ["/"]) =>
     ),
   });
 
+  // Wait for real lazy-loaded gates, not the query timeout for cold Vite imports.
+  await act(() => vi.dynamicImportSettled());
+  return result;
+};
+
+const COOKIE_DEPLOYMENT_ORIGIN = "https://pr-254.staging.openhands.dev";
+
+/**
+ * Simulate an OHE-hosted Canvas: served from the locked Cloud host itself, so
+ * the single locked backend authenticates with the main-app session cookie.
+ * Returns the `window.location.assign` spy that observes login redirects.
+ */
+function mockLockedCookieDeployment() {
+  const assign = vi.fn();
+  Object.defineProperty(window, "location", {
+    configurable: true,
+    value: {
+      ...ORIGINAL_LOCATION,
+      origin: COOKIE_DEPLOYMENT_ORIGIN,
+      hostname: "pr-254.staging.openhands.dev",
+      pathname: "/canvas",
+      search: "",
+      hash: "",
+      assign,
+    },
+  });
+  vi.stubEnv("VITE_LOCK_TO_CLOUD", COOKIE_DEPLOYMENT_ORIGIN);
+  vi.stubEnv("VITE_SESSION_API_KEY", "");
+  delete (window as unknown as Record<string, unknown>)
+    .__AGENT_CANVAS_SESSION_API_KEY__;
+  __resetActiveStoreForTests();
+  return assign;
+}
+
 describe("App root agent-server availability guard", () => {
   beforeEach(() => {
     window.localStorage.clear();
+    __resetHealthStoreForTests();
     vi.unstubAllEnvs();
     delete (window as unknown as Record<string, unknown>)
       .__AGENT_CANVAS_AUTH_REQUIRED__;
@@ -114,6 +248,27 @@ describe("App root agent-server availability guard", () => {
       window as unknown as Record<string, unknown>
     ).__AGENT_CANVAS_SESSION_API_KEY__ = "test-session-key";
     __resetActiveStoreForTests();
+    rootMocks.settings = {
+      data: { user_consents_to_analytics: false },
+      isLoading: false,
+      isSuccess: true,
+    };
+    rootMocks.showTelemetryBanner = false;
+    rootMocks.getSettingsBehavior = "resolve";
+    rootMocks.getSettingsFailuresRemaining = 0;
+
+    server.use(
+      http.get("*/api/settings", () =>
+        HttpResponse.json({
+          agent_settings: {},
+          conversation_settings: {},
+          llm_api_key_is_set: false,
+          misc_settings: {
+            app_preferences: { user_consents_to_analytics: false },
+          },
+        }),
+      ),
+    );
   });
 
   afterEach(() => {
@@ -131,7 +286,7 @@ describe("App root agent-server availability guard", () => {
     window.localStorage.clear();
     __resetActiveStoreForTests();
 
-    renderApp(["/"]);
+    await renderApp(["/"]);
 
     await waitFor(() => {
       expect(
@@ -154,7 +309,7 @@ describe("App root agent-server availability guard", () => {
     window.localStorage.clear();
     __resetActiveStoreForTests();
 
-    renderApp(["/"]);
+    await renderApp(["/"]);
 
     await waitFor(() => {
       expect(
@@ -170,14 +325,269 @@ describe("App root agent-server availability guard", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("lets root-level onboarding navigate to the launched conversation before closing", async () => {
+  it("collects local telemetry consent before showing first-run onboarding", async () => {
+    rootMocks.settings = {
+      data: { user_consents_to_analytics: null },
+      isLoading: false,
+      isSuccess: true,
+    };
+    rootMocks.showTelemetryBanner = true;
+
     server.use(
+      http.get("*/api/settings", () =>
+        HttpResponse.json({
+          agent_settings: {},
+          conversation_settings: {},
+          llm_api_key_is_set: false,
+          misc_settings: {
+            app_preferences: { user_consents_to_analytics: null },
+          },
+        }),
+      ),
       http.get("*/server_info", () =>
-        HttpResponse.json({ uptime: 0, idle_time: 0, version: "1.28.1" }),
+        HttpResponse.json({ uptime: 0, idle_time: 0, version: "1.63.1" }),
       ),
     );
 
-    renderApp(["/"]);
+    await renderApp(["/"]);
+
+    expect(
+      await screen.findByTestId("telemetry-consent-form"),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(screen.queryByTestId("onboarding-modal")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("confirm-telemetry-preferences"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("onboarding-modal")).toBeInTheDocument();
+    });
+    expect(
+      screen.queryByTestId("telemetry-consent-form"),
+    ).not.toBeInTheDocument();
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  });
+
+  it("renders the first-run backend step instead of a bare spinner while the agent server is down", async () => {
+    // Issue #20032: a local first run with the agent server unreachable used
+    // to hold <AgentServerBootstrapLoading/> forever. The hanging getSettings
+    // mock models the narrow pre-settle window — settings still resolving
+    // while the backend health probe fails fast against the dead server — so
+    // the backend step must take over on the probe verdict alone, without
+    // waiting for the settings query to say anything.
+    rootMocks.getSettingsBehavior = "hang";
+    server.use(
+      http.get("*/api/settings", () =>
+        HttpResponse.json(
+          { detail: "agent server unavailable" },
+          { status: 502 },
+        ),
+      ),
+      http.get("*/server_info", () => HttpResponse.error()),
+    );
+
+    await renderApp(["/"]);
+
+    expect(
+      await screen.findByTestId("first-run-onboarding-screen", undefined, {
+        timeout: 10000,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByTestId("onboarding-step-check-backend", undefined, {
+        timeout: 10000,
+      }),
+    ).toBeInTheDocument();
+    // The backend step must own the screen alone: no telemetry dialog may
+    // co-render while the flow cannot yet know the stored consent.
+    expect(
+      screen.queryByTestId("telemetry-consent-form"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps the backend step in front when the settings service falls back to defaults during an outage", async () => {
+    // The live bug behind issue #20032: SettingsService.getSettings() catches
+    // every failure and resolves DEFAULT_SETTINGS, so during an outage the
+    // settings query SUCCEEDS with `user_consents_to_analytics: null` — that
+    // is not proof the server answered. The root gate's consent-first branch
+    // keyed off `settings.isSuccess` alone and swallowed the backend step
+    // behind its spinner forever (the banner itself refuses to render while
+    // disconnected). The probe verdict must outrank the settings flags.
+    rootMocks.settings = {
+      data: { user_consents_to_analytics: null },
+      isLoading: false,
+      isSuccess: true,
+    };
+    rootMocks.getSettingsBehavior = "resolve";
+    rootMocks.showTelemetryBanner = true;
+    server.use(
+      http.get("*/api/settings", () =>
+        HttpResponse.json(
+          { detail: "agent server unavailable" },
+          { status: 502 },
+        ),
+      ),
+      http.get("*/server_info", () => HttpResponse.error()),
+    );
+
+    await renderApp(["/"]);
+
+    expect(
+      await screen.findByTestId("onboarding-step-check-backend", undefined, {
+        timeout: 10000,
+      }),
+    ).toBeInTheDocument();
+    // Stable end state: the consent dialog must not replace the backend step
+    // and the screen must not fall back to the bare bootstrap spinner.
+    await waitFor(
+      () => {
+        expect(
+          screen.queryByTestId("telemetry-consent-form"),
+        ).not.toBeInTheDocument();
+        expect(screen.queryByTestId("loading-spinner")).not.toBeInTheDocument();
+        expect(
+          screen.getByTestId("onboarding-step-check-backend"),
+        ).toBeInTheDocument();
+      },
+      { timeout: 8000 },
+    );
+  });
+
+  it("renders the first-run backend step after a reload with a persisted disabled backend-health verdict", async () => {
+    // Issue #20032: after ~5 failed probes (~2.5 min) the health store marks
+    // default-local disabled: true in localStorage. A reload during a continued
+    // outage must still land on the backend step — the persisted verdict is
+    // known without probing — never a bare spinner waiting on settings, whose
+    // resolution carries no connectivity information (the service resolves
+    // defaults on failure).
+    rootMocks.getSettingsBehavior = "hang";
+    window.localStorage.setItem(
+      BACKEND_HEALTH_STORAGE_KEY,
+      JSON.stringify({
+        [SEEDED_DEFAULT_BACKEND_ID]: {
+          consecutiveFailures: MAX_CONSECUTIVE_FAILURES,
+          lastError: "Network Error",
+          lastFailureAt: 1,
+          disabled: true,
+        },
+      }),
+    );
+    __resetHealthStoreForTests();
+    server.use(
+      http.get("*/api/settings", () =>
+        HttpResponse.json(
+          { detail: "agent server unavailable" },
+          { status: 502 },
+        ),
+      ),
+      http.get("*/server_info", () => HttpResponse.error()),
+    );
+
+    await renderApp(["/"]);
+
+    expect(
+      await screen.findByTestId("first-run-onboarding-screen", undefined, {
+        timeout: 10000,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByTestId("onboarding-step-check-backend", undefined, {
+        timeout: 10000,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("telemetry-consent-form"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("resumes the first-run flow through telemetry consent after the agent server recovers", async () => {
+    // Issue #20032 acceptance: with no consent stored, after the server
+    // comes back (without clearing site data) the flow continues — consent
+    // alone first, then onboarding, never both at once. Recovery is proven
+    // by the backend health probe succeeding (a successful settings read is
+    // not connectivity evidence — the service resolves defaults on failure),
+    // so the probe re-fires via the window-focus refetch, as it does when a
+    // user switches back to the tab. During the outage the settings service
+    // still resolves defaults, which the probe verdict must outrank.
+    let agentServerUp = false;
+    const settingsResponse = () =>
+      HttpResponse.json({
+        agent_settings: {},
+        conversation_settings: {},
+        llm_api_key_is_set: false,
+        misc_settings: {
+          app_preferences: { user_consents_to_analytics: null },
+        },
+      });
+    server.use(
+      http.get("*/api/settings", () =>
+        agentServerUp ? settingsResponse() : HttpResponse.error(),
+      ),
+      http.get("*/server_info", () =>
+        agentServerUp
+          ? HttpResponse.json({ uptime: 0, idle_time: 0, version: "1.63.1" })
+          : HttpResponse.error(),
+      ),
+    );
+    rootMocks.getSettingsBehavior = "resolve";
+    rootMocks.settings = {
+      data: { user_consents_to_analytics: null },
+      isLoading: false,
+      isSuccess: true,
+    };
+    rootMocks.showTelemetryBanner = true;
+
+    await renderApp(["/"]);
+
+    // Outage window: the backend step is reachable, not just a spinner.
+    expect(
+      await screen.findByTestId("onboarding-step-check-backend", undefined, {
+        timeout: 10000,
+      }),
+    ).toBeInTheDocument();
+
+    // Recovery: the probe succeeds, the consent banner takes over — the
+    // onboarding modal must not co-render.
+    agentServerUp = true;
+    const previousVisibility = document.visibilityState;
+    const setVisibility = (state: string) => {
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        get: () => state,
+      });
+    };
+    setVisibility("hidden");
+    window.dispatchEvent(new Event("visibilitychange"));
+    setVisibility(previousVisibility);
+    window.dispatchEvent(new Event("visibilitychange"));
+
+    expect(
+      await screen.findByTestId("telemetry-consent-form", undefined, {
+        timeout: 20000,
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(screen.queryByTestId("onboarding-modal")).not.toBeInTheDocument();
+
+    // After the choice, the flow continues into onboarding.
+    fireEvent.click(screen.getByTestId("confirm-telemetry-preferences"));
+    await waitFor(() => {
+      expect(screen.getByTestId("onboarding-modal")).toBeInTheDocument();
+    });
+    expect(
+      screen.queryByTestId("telemetry-consent-form"),
+    ).not.toBeInTheDocument();
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  });
+
+  it("lets root-level onboarding navigate to the launched conversation before closing", async () => {
+    server.use(
+      http.get("*/server_info", () =>
+        HttpResponse.json({ uptime: 0, idle_time: 0, version: "1.63.1" }),
+      ),
+    );
+
+    await renderApp(["/"]);
 
     fireEvent.click(await screen.findByTestId("mock-onboarding-launch"));
 
@@ -200,7 +610,7 @@ describe("App root agent-server availability guard", () => {
     window.localStorage.clear();
     __resetActiveStoreForTests();
 
-    renderApp(["/"]);
+    await renderApp(["/"]);
 
     await waitFor(() => {
       expect(
@@ -230,7 +640,7 @@ describe("App root agent-server availability guard", () => {
     window.localStorage.clear();
     __resetActiveStoreForTests();
 
-    renderApp(["/"]);
+    await renderApp(["/"]);
 
     await waitFor(() => {
       expect(
@@ -273,7 +683,7 @@ describe("App root agent-server availability guard", () => {
     );
     __resetActiveStoreForTests();
 
-    renderApp(["/"]);
+    await renderApp(["/"]);
 
     await waitFor(() => {
       expect(
@@ -319,14 +729,17 @@ describe("App root agent-server availability guard", () => {
           agent_settings: {
             llm: { model: "openai/gpt-5.5", api_key: "stored" },
           },
+          misc_settings: {
+            app_preferences: { user_consents_to_analytics: false },
+          },
         }),
       ),
       http.get("*/server_info", () =>
-        HttpResponse.json({ uptime: 0, idle_time: 0, version: "1.28.1" }),
+        HttpResponse.json({ uptime: 0, idle_time: 0, version: "1.63.1" }),
       ),
     );
 
-    renderApp(["/"]);
+    await renderApp(["/"]);
 
     await waitFor(() => {
       expect(
@@ -378,11 +791,11 @@ describe("App root agent-server availability guard", () => {
         }),
       ),
       http.get("*/server_info", () =>
-        HttpResponse.json({ uptime: 0, idle_time: 0, version: "1.28.1" }),
+        HttpResponse.json({ uptime: 0, idle_time: 0, version: "1.63.1" }),
       ),
     );
 
-    renderApp(["/"]);
+    await renderApp(["/"]);
 
     await waitFor(() => {
       expect(
@@ -413,7 +826,7 @@ describe("App root agent-server availability guard", () => {
     window.localStorage.setItem(ONBOARDING_COMPLETED_STORAGE_KEY, "1");
     __resetActiveStoreForTests();
 
-    renderApp(["/"]);
+    await renderApp(["/"]);
 
     await waitFor(() => {
       expect(
@@ -438,7 +851,7 @@ describe("App root agent-server availability guard", () => {
     window.localStorage.setItem(ONBOARDING_COMPLETED_STORAGE_KEY, "1");
     __resetActiveStoreForTests();
 
-    renderApp(["/"]);
+    await renderApp(["/"]);
 
     await waitFor(() => {
       expect(screen.getByTestId("api-key-entry-screen")).toBeInTheDocument();
@@ -446,15 +859,93 @@ describe("App root agent-server availability guard", () => {
     expect(screen.queryByTestId("onboarding-modal")).not.toBeInTheDocument();
   });
 
+  it("opens a ready DO session without the local API-key form when the backend carries a marsSessionId", async () => {
+    // A DigitalOcean MARS session is an ordinary `kind: "local"` backend with
+    // an intentionally empty guest key (the session's own agent-server key is
+    // set by the sandbox template, not us). On a page with no baked session
+    // key the auth gate must not treat it as an unkeyed local backend and show
+    // the full-screen local API-key form.
+    vi.stubEnv("VITE_AUTH_REQUIRED", "true");
+    vi.stubEnv("VITE_SESSION_API_KEY", "");
+    delete (window as unknown as Record<string, unknown>)
+      .__AGENT_CANVAS_SESSION_API_KEY__;
+    window.localStorage.clear();
+    window.localStorage.setItem(ONBOARDING_COMPLETED_STORAGE_KEY, "1");
+    window.localStorage.setItem(
+      "openhands-backends",
+      JSON.stringify([
+        {
+          id: "mars-session-1",
+          name: "DO session",
+          host: "http://127.0.0.1:8000",
+          apiKey: "",
+          kind: "local",
+          marsSessionId: "sess_1",
+          marsConfigId: "cfg_1",
+        },
+      ]),
+    );
+    window.localStorage.setItem(
+      "openhands-active-backend",
+      JSON.stringify({ backendId: "mars-session-1", orgId: null }),
+    );
+    __resetActiveStoreForTests();
+
+    renderApp(["/"]);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("app-outlet")).toBeInTheDocument();
+    });
+    expect(
+      screen.queryByTestId("api-key-entry-screen"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("still shows the API-key form for an ordinary keyless local backend", async () => {
+    // The marsSessionId exemption is scoped: an unrelated local backend with
+    // no key on a page with no baked key must still land on the local
+    // API-key form, not silently bypass the auth gate.
+    vi.stubEnv("VITE_AUTH_REQUIRED", "true");
+    vi.stubEnv("VITE_SESSION_API_KEY", "");
+    delete (window as unknown as Record<string, unknown>)
+      .__AGENT_CANVAS_SESSION_API_KEY__;
+    window.localStorage.clear();
+    window.localStorage.setItem(ONBOARDING_COMPLETED_STORAGE_KEY, "1");
+    window.localStorage.setItem(
+      "openhands-backends",
+      JSON.stringify([
+        {
+          id: "plain-local",
+          name: "Local server",
+          host: "http://127.0.0.1:8000",
+          apiKey: "",
+          kind: "local",
+        },
+      ]),
+    );
+    window.localStorage.setItem(
+      "openhands-active-backend",
+      JSON.stringify({ backendId: "plain-local", orgId: null }),
+    );
+    __resetActiveStoreForTests();
+
+    renderApp(["/"]);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("api-key-entry-screen")).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId("app-outlet")).not.toBeInTheDocument();
+  });
+
   it("shows the manage-backends modal when the connected server reports an old version", async () => {
     window.localStorage.setItem(ONBOARDING_COMPLETED_STORAGE_KEY, "1");
     server.use(
-      http.get("/server_info", () =>
+      http.get("*/server_info", () =>
         HttpResponse.json({ uptime: 0, idle_time: 0, version: "1.27.1" }),
       ),
     );
 
-    renderApp(["/"]);
+    await renderApp(["/"]);
 
     await waitFor(() => {
       expect(
@@ -471,12 +962,12 @@ describe("App root agent-server availability guard", () => {
   it("shows the manage-backends modal when the server omits a version field", async () => {
     window.localStorage.setItem(ONBOARDING_COMPLETED_STORAGE_KEY, "1");
     server.use(
-      http.get("/server_info", () =>
+      http.get("*/server_info", () =>
         HttpResponse.json({ uptime: 0, idle_time: 0 }),
       ),
     );
 
-    renderApp(["/"]);
+    await renderApp(["/"]);
 
     await waitFor(() => {
       expect(
@@ -499,7 +990,7 @@ describe("App root agent-server availability guard", () => {
       }),
     );
 
-    renderApp(["/"]);
+    await renderApp(["/"]);
 
     await waitFor(() => {
       expect(
@@ -547,7 +1038,7 @@ describe("App root agent-server availability guard", () => {
       ),
     );
 
-    renderApp(["/"]);
+    await renderApp(["/"]);
 
     await waitFor(() => {
       expect(
@@ -591,7 +1082,7 @@ describe("App root agent-server availability guard", () => {
       ),
     );
 
-    renderApp(["/"]);
+    await renderApp(["/"]);
 
     await waitFor(() => {
       expect(
@@ -608,7 +1099,7 @@ describe("App root agent-server availability guard", () => {
   it("renders the routed page when the agent server is reachable", async () => {
     window.localStorage.setItem(ONBOARDING_COMPLETED_STORAGE_KEY, "1");
 
-    renderApp(["/"]);
+    await renderApp(["/"]);
 
     await waitFor(() => {
       expect(screen.getByTestId("app-outlet")).toBeInTheDocument();
@@ -641,14 +1132,17 @@ describe("App root agent-server availability guard", () => {
           agent_settings: {
             llm: { model: "openai/gpt-5.5", api_key: "stored" },
           },
+          misc_settings: {
+            app_preferences: { user_consents_to_analytics: false },
+          },
         }),
       ),
       http.get("*/server_info", () =>
-        HttpResponse.json({ uptime: 0, idle_time: 0, version: "1.28.1" }),
+        HttpResponse.json({ uptime: 0, idle_time: 0, version: "1.63.1" }),
       ),
     );
 
-    renderApp(["/"]);
+    await renderApp(["/"]);
 
     await waitFor(() => {
       expect(
@@ -669,7 +1163,7 @@ describe("App root agent-server availability guard", () => {
       .__AGENT_CANVAS_SESSION_API_KEY__;
     __resetActiveStoreForTests();
 
-    renderApp(["/"]);
+    await renderApp(["/"]);
 
     await waitFor(() => {
       expect(
@@ -718,7 +1212,7 @@ describe("App root agent-server availability guard", () => {
     );
     __resetActiveStoreForTests();
 
-    renderApp(["/"]);
+    await renderApp(["/"]);
 
     await waitFor(() => {
       expect(assign).toHaveBeenCalledWith(
@@ -726,6 +1220,72 @@ describe("App root agent-server availability guard", () => {
       );
     });
     expect(screen.queryByTestId("app-outlet")).not.toBeInTheDocument();
+  });
+
+  it("redirects to main app login when the cookie session expires after the Canvas loaded", async () => {
+    // Arrange: the session is valid at load, then expires — the Cloud probe
+    // starts returning 401 and the next main-app auth check confirms it.
+    const assign = mockLockedCookieDeployment();
+    let sessionExpired = false;
+    server.use(
+      http.post("*/api/authenticate", () =>
+        sessionExpired
+          ? HttpResponse.json({ error: "unauthenticated" }, { status: 401 })
+          : HttpResponse.json({ ok: true }),
+      ),
+      http.get(`${COOKIE_DEPLOYMENT_ORIGIN}/api/organizations`, () => {
+        sessionExpired = true;
+        return HttpResponse.json(
+          { detail: "Not authenticated" },
+          { status: 401 },
+        );
+      }),
+    );
+
+    // Act
+    await renderApp(["/"]);
+
+    // Assert: main-app login, not the device-flow recovery modal.
+    await waitFor(() => {
+      expect(assign).toHaveBeenCalledWith("/login?returnTo=%2Fcanvas");
+    });
+    expect(
+      screen.queryByTestId("manage-backends-modal"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("app-outlet")).not.toBeInTheDocument();
+  });
+
+  it("keeps a valid cookie session on the app when a stale logged-out health entry is persisted", async () => {
+    // Arrange: a previous visit left the locked backend persisted as disabled
+    // and "Logged out", but the user has since logged back in on the main app.
+    const assign = mockLockedCookieDeployment();
+    window.localStorage.setItem(
+      BACKEND_HEALTH_STORAGE_KEY,
+      JSON.stringify({
+        [LOCKED_CLOUD_BACKEND_ID]: {
+          consecutiveFailures: MAX_CONSECUTIVE_FAILURES,
+          lastError: CLOUD_BACKEND_LOGGED_OUT_ERROR,
+          lastFailureAt: 1,
+          disabled: true,
+        },
+      }),
+    );
+    __resetHealthStoreForTests();
+    server.use(
+      http.get(`${COOKIE_DEPLOYMENT_ORIGIN}/api/organizations`, () =>
+        HttpResponse.json({ items: [], current_org_id: null }),
+      ),
+    );
+
+    // Act
+    await renderApp(["/"]);
+
+    // Assert: the stale health verdict must not bounce a valid session to
+    // /login (which would loop back via returnTo); the app renders instead.
+    await waitFor(() => {
+      expect(screen.getByTestId("app-outlet")).toBeInTheDocument();
+    });
+    expect(assign).not.toHaveBeenCalled();
   });
 
   it("hides first-run onboarding immediately after Cloud login completes in locked-to-Cloud mode (no flicker)", async () => {
@@ -777,7 +1337,7 @@ describe("App root agent-server availability guard", () => {
       ),
     );
 
-    renderApp(["/"]);
+    await renderApp(["/"]);
 
     // The first-run onboarding screen must NOT be mounted (no reopen),
     // and the routed app must render instead.
@@ -788,6 +1348,23 @@ describe("App root agent-server availability guard", () => {
       screen.queryByTestId("first-run-onboarding-screen"),
     ).not.toBeInTheDocument();
     expect(screen.queryByTestId("onboarding-modal")).not.toBeInTheDocument();
+  });
+});
+
+describe("App root viewport sizing", () => {
+  it("uses a dynamic viewport constraint for the outer UI wrapper", () => {
+    const layout = Layout({ children: <div /> }) as ReactElement<{
+      children: ReactNode;
+    }>;
+    const body = Children.toArray(layout.props.children)[1] as ReactElement<{
+      children: ReactNode;
+    }>;
+    const uiRoot = Children.toArray(body.props.children)[0] as ReactElement<{
+      contentClassName: string;
+    }>;
+
+    expect(uiRoot.type).toBe(AgentServerUIRoot);
+    expect(uiRoot.props.contentClassName).toBe("h-dvh min-h-0");
   });
 });
 
@@ -817,7 +1394,37 @@ describe("App root document links", () => {
       type: "image/svg+xml",
       href: "/canvas/favicon.svg",
     });
+    expect(documentLinks).toContainEqual({
+      rel: "manifest",
+      href: "/canvas/site.webmanifest",
+    });
 
     vi.unstubAllEnvs();
+  });
+
+  it("provides install metadata and relative icon assets", () => {
+    const manifest = JSON.parse(
+      readFileSync("public/site.webmanifest", "utf8"),
+    );
+
+    expect(manifest).toMatchObject({
+      name: expect.any(String),
+      short_name: expect.any(String),
+      description: expect.any(String),
+      start_url: "./",
+      scope: "./",
+      display: "standalone",
+      categories: ["productivity"],
+    });
+    expect(manifest.name).not.toBe("");
+    expect(manifest.short_name).not.toBe("");
+
+    for (const icon of manifest.icons) {
+      expect(icon.src).not.toMatch(/^\//);
+      const png = readFileSync(resolve("public", icon.src));
+      expect(png.subarray(1, 4).toString()).toBe("PNG");
+      expect(png.readUInt32BE(16)).toBe(Number(icon.sizes.split("x")[0]));
+      expect(png.readUInt32BE(20)).toBe(Number(icon.sizes.split("x")[1]));
+    }
   });
 });

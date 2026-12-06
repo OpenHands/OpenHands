@@ -6,8 +6,37 @@ import type { CloudConnectionSource } from "#/services/cloud-funnel-analytics";
 import { getCachedAgentServerVersion } from "#/api/agent-server-compatibility";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useAutomationSdkVersion } from "#/hooks/query/use-automation-sdk-version";
-import { getBackendTelemetryProperties } from "#/services/telemetry-context";
+import {
+  type BackendConnectionMethod,
+  getBackendTelemetryProperties,
+} from "#/services/telemetry-context";
 import { setTelemetryBackendContext, trackEvent } from "#/services/telemetry";
+
+/**
+ * Stable semantic identifier for an onboarding link or CTA. Identifies the
+ * destination, never the clicked element or its text.
+ */
+export type OnboardingLinkId =
+  | "configure_llm"
+  | "configure_subscription_agent"
+  | "start_conversation"
+  | "schedule_task"
+  | "customize_agent"
+  | "connect_mcp"
+  | "join_slack"
+  | "open_docs";
+
+/** Controlled destination category for `onboarding_link_clicked`. */
+export type OnboardingLinkDestinationType =
+  | "community"
+  | "integration"
+  | "documentation"
+  | "settings"
+  | "conversation"
+  | "automation";
+
+/** Onboarding surface that presented the link. */
+export type OnboardingLinkSurface = "landing_checklist" | "onboarding_modal";
 
 /**
  * Hook that provides tracking functions with automatic data collection
@@ -79,7 +108,7 @@ export const useTracking = () => {
     hasParentConversation: boolean;
     entryPoint?: string;
   }) => {
-    track("conversation_created", {
+    track("conversation_start_requested", {
       conversation_id: conversationId,
       task_id: taskId,
       is_start_task: conversationId.startsWith("task-"),
@@ -125,6 +154,81 @@ export const useTracking = () => {
       automation_id: automationId,
       automation_name: automationName,
       automation_category: automationCategory,
+    });
+  };
+
+  /**
+   * The setup funnel: opened → validated → created, or failed.
+   *
+   * A manifest declares no analytics of its own, so the stages are the same for
+   * every entry and only the id it carries varies.
+   */
+  const trackAutomationSetupOpened = ({
+    automationId,
+    entryPoint,
+  }: {
+    automationId: string;
+    entryPoint?: string;
+  }) => {
+    track("automation_setup_opened", {
+      automation_id: automationId,
+      ...(entryPoint ? { entry_point: entryPoint } : {}),
+    });
+  };
+
+  const trackAutomationSetupBlocked = ({
+    automationId,
+    stage,
+    reason,
+    field,
+    errorCode,
+  }: {
+    automationId: string;
+    stage: "prerequisites" | "form" | "preflight" | "submit";
+    reason: string;
+    field?: string;
+    errorCode?: string;
+  }) => {
+    track("automation_setup_blocked", {
+      automation_id: automationId,
+      stage,
+      reason,
+      ...(field ? { field } : {}),
+      ...(errorCode ? { error_code: errorCode } : {}),
+    });
+  };
+
+  const trackAutomationSetupValidated = ({
+    automationId,
+  }: {
+    automationId: string;
+  }) => {
+    track("automation_setup_validated", { automation_id: automationId });
+  };
+
+  const trackAutomationSetupCreated = ({
+    automationId,
+    setupMode,
+  }: {
+    automationId: string;
+    setupMode: string;
+  }) => {
+    track("automation_setup_created", {
+      automation_id: automationId,
+      setup_mode: setupMode,
+    });
+  };
+
+  const trackAutomationSetupFailed = ({
+    automationId,
+    setupMode,
+  }: {
+    automationId: string;
+    setupMode: string;
+  }) => {
+    track("automation_setup_failed", {
+      automation_id: automationId,
+      setup_mode: setupMode,
     });
   };
 
@@ -250,12 +354,41 @@ export const useTracking = () => {
     track("automation_exported", { backend_kind: backendKind });
   };
 
+  const trackAutomationActivityLogExported = ({
+    backendKind,
+    format,
+  }: {
+    backendKind: BackendKind;
+    format: "json" | "csv";
+  }) => {
+    track("automation_activity_log_exported", {
+      backend_kind: backendKind,
+      format,
+    });
+  };
+
   const trackAutomationImported = ({
     backendKind,
   }: {
     backendKind: BackendKind;
   }) => {
     track("automation_imported", { backend_kind: backendKind });
+  };
+
+  const trackGitSyncConfigUpdated = ({
+    backendKind,
+  }: {
+    backendKind: BackendKind;
+  }) => {
+    track("git_sync_config_updated", { backend_kind: backendKind });
+  };
+
+  const trackGitSyncTriggered = ({
+    backendKind,
+  }: {
+    backendKind: BackendKind;
+  }) => {
+    track("git_sync_triggered", { backend_kind: backendKind });
   };
 
   const trackBackendAdded = ({
@@ -267,7 +400,7 @@ export const useTracking = () => {
     backendVersion,
   }: {
     backendKind: BackendKind;
-    connectionMethod: "manual" | "cloud_login";
+    connectionMethod: BackendConnectionMethod;
     hasApiKey: boolean;
     source?: CloudConnectionSource;
     agentServerVersion?: string | null;
@@ -331,6 +464,31 @@ export const useTracking = () => {
     });
   };
 
+  const trackOnboardingLinkClicked = ({
+    linkId,
+    destinationType,
+    surface,
+    checklistItem,
+    stepId,
+    isExternal,
+  }: {
+    linkId: OnboardingLinkId;
+    destinationType: OnboardingLinkDestinationType;
+    surface: OnboardingLinkSurface;
+    checklistItem?: Exclude<OnboardingLinkId, "open_docs">;
+    stepId?: string;
+    isExternal: boolean;
+  }) => {
+    track("onboarding_link_clicked", {
+      link_id: linkId,
+      destination_type: destinationType,
+      surface,
+      checklist_item: checklistItem,
+      step_id: stepId,
+      is_external: isExternal,
+    });
+  };
+
   return {
     trackLoginButtonClick,
     trackConversationCreated,
@@ -339,6 +497,11 @@ export const useTracking = () => {
     trackCreatePrButtonClick,
     trackUserSignupCompleted,
     trackPrebuiltAutomationEnabled,
+    trackAutomationSetupOpened,
+    trackAutomationSetupBlocked,
+    trackAutomationSetupValidated,
+    trackAutomationSetupCreated,
+    trackAutomationSetupFailed,
     trackInitialQuerySubmitted,
     trackUserMessageSent,
     trackDownloadVsCodeButtonClicked,
@@ -352,11 +515,15 @@ export const useTracking = () => {
     trackAutomationDisableButton,
     trackAutomationEdited,
     trackAutomationExported,
+    trackAutomationActivityLogExported,
     trackAutomationImported,
+    trackGitSyncConfigUpdated,
+    trackGitSyncTriggered,
     trackBackendAdded,
     trackOnboardingStarted,
     trackOnboardingStepViewed,
     trackOnboardingCompleted,
     trackOnboardingSkipped,
+    trackOnboardingLinkClicked,
   };
 };

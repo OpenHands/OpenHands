@@ -4,15 +4,14 @@ import { BrandButton } from "#/components/features/settings/brand-button";
 import { ModalBackdrop } from "#/components/shared/modals/modal-backdrop";
 import { ModalBody } from "#/components/shared/modals/modal-body";
 import { useDeviceFlow, type DeviceFlowStatus } from "#/hooks/use-device-flow";
+import { getLockedCloudHost } from "#/api/agent-server-config";
+import { isOpenHandsCloudHost } from "#/api/device-flow-client";
 import type { CloudConnectionSource } from "#/services/cloud-funnel-analytics";
 import { I18nKey } from "#/i18n/declaration";
 import { cn } from "#/utils/utils";
 
 type DeviceFlowButtonVariant =
-  | "primary"
-  | "secondary"
-  | "tertiary"
-  | "unstyled";
+  "primary" | "secondary" | "tertiary" | "unstyled";
 type DeviceFlowStatusDisplay = "inline" | "modal";
 
 interface DeviceFlowAuthProps {
@@ -28,6 +27,14 @@ interface DeviceFlowAuthProps {
   idleButtonLabel?: string;
   /** Optional visible content for the idle button. Defaults to the idle label. */
   idleButtonContent?: React.ReactNode;
+  /** Optional content shown only before authentication starts. */
+  idleDescription?: React.ReactNode;
+  /**
+   * Optional content rendered under the idle button and, like
+   * `idleDescription`, only before authentication starts — so secondary
+   * controls step aside once the flow takes over the surface.
+   */
+  idleFooter?: React.ReactNode;
   /** Optional classes for the root wrapper. */
   className?: string;
   /** Optional classes for the idle button. */
@@ -43,7 +50,7 @@ interface DeviceFlowAuthProps {
 /**
  * Device Flow authentication UI component.
  *
- * Shows a "Login with OpenHands Cloud" button that initiates OAuth 2.0 Device Flow
+ * Shows a "Connect to OpenHands" button that initiates OAuth 2.0 Device Flow
  * authentication. Displays status during the auth process and auto-opens
  * the browser for user authorization.
  */
@@ -60,6 +67,18 @@ function isValidVerificationUrl(url: string): boolean {
   }
 }
 
+function withLocalSignupSource(
+  url: string | null,
+  host: string,
+): string | null {
+  if (!url || !isValidVerificationUrl(url)) return url;
+  if (getLockedCloudHost() || !isOpenHandsCloudHost(host)) return url;
+  const verificationUrl = new URL(url);
+  if (!isOpenHandsCloudHost(verificationUrl.origin)) return url;
+  verificationUrl.searchParams.set("signup_entry_source", "local_canvas");
+  return verificationUrl.toString();
+}
+
 export function DeviceFlowAuth({
   host,
   onSuccess,
@@ -67,6 +86,8 @@ export function DeviceFlowAuth({
   isDisabled = false,
   idleButtonLabel,
   idleButtonContent,
+  idleDescription,
+  idleFooter,
   className,
   buttonClassName,
   buttonVariant = "primary",
@@ -76,6 +97,10 @@ export function DeviceFlowAuth({
   const { t } = useTranslation("openhands");
   const deviceFlow = useDeviceFlow();
   const popupRef = React.useRef<Window | null>(null);
+  const verificationUrl = withLocalSignupSource(
+    deviceFlow.verificationUrl,
+    host,
+  );
 
   // Close popup on unmount or when auth completes/errors
   React.useEffect(() => {
@@ -88,28 +113,37 @@ export function DeviceFlowAuth({
   React.useEffect(() => {
     if (
       deviceFlow.status === "awaiting_authorization" &&
-      deviceFlow.verificationUrl &&
+      verificationUrl &&
       popupRef.current &&
       !popupRef.current.closed
     ) {
       // Validate URL before assigning to prevent XSS
-      if (!isValidVerificationUrl(deviceFlow.verificationUrl)) {
+      if (!isValidVerificationUrl(verificationUrl)) {
         console.error("Invalid verification URL protocol");
         return;
       }
       try {
-        popupRef.current.location.href = deviceFlow.verificationUrl;
+        popupRef.current.location.href = verificationUrl;
       } catch {
         // Cross-origin error - popup was navigated away
         // Open a new one as fallback
         popupRef.current = window.open(
-          deviceFlow.verificationUrl,
+          verificationUrl,
           "_blank",
           "noopener,noreferrer",
         );
       }
     }
-  }, [deviceFlow.status, deviceFlow.verificationUrl]);
+  }, [deviceFlow.status, verificationUrl]);
+
+  // A failed flow has nothing left to show in its popup; Try again opens a
+  // fresh one.
+  React.useEffect(() => {
+    if (deviceFlow.status === "error") {
+      popupRef.current?.close();
+      popupRef.current = null;
+    }
+  }, [deviceFlow.status]);
 
   // Call onSuccess when authentication completes
   React.useEffect(() => {
@@ -165,7 +199,7 @@ export function DeviceFlowAuth({
     <DeviceFlowStatusContent
       status={deviceFlow.status}
       error={deviceFlow.error}
-      verificationUrl={deviceFlow.verificationUrl}
+      verificationUrl={verificationUrl}
       testIdRoot={testIdRoot}
       onCancel={handleCancel}
       onRetry={handleStartAuth}
@@ -180,6 +214,8 @@ export function DeviceFlowAuth({
       data-testid={`${testIdRoot}-device-flow`}
       className={cn("flex flex-col gap-3", className)}
     >
+      {deviceFlow.status === "idle" ? idleDescription : null}
+
       {deviceFlow.status === "idle" && buttonVariant === "unstyled" && (
         <button
           type="button"
@@ -199,13 +235,15 @@ export function DeviceFlowAuth({
           variant={buttonVariant}
           onClick={handleStartAuth}
           testId={`${testIdRoot}-login-button`}
-          className={cn("w-full", buttonClassName)}
+          className={buttonClassName}
           isDisabled={isDisabled}
           ariaLabel={idleButtonContent ? idleLabel : undefined}
         >
           {idleButtonContent ?? idleLabel}
         </BrandButton>
       )}
+
+      {deviceFlow.status === "idle" ? idleFooter : null}
 
       {statusDisplay === "inline" ? statusContent : null}
 
@@ -218,7 +256,7 @@ export function DeviceFlowAuth({
           <ModalBody
             testID={`${testIdRoot}-auth-modal`}
             width="sm"
-            className="items-stretch border border-[var(--oh-border)]"
+            className="items-stretch border border-border"
           >
             {statusContent}
           </ModalBody>
@@ -252,13 +290,13 @@ function DeviceFlowStatusContent({
   if (status === "starting") {
     return (
       <div
-        className="flex items-center gap-2 rounded-lg bg-base-tertiary p-3"
+        className="flex items-center justify-center gap-2"
         data-testid={`${testIdRoot}-auth-starting`}
         role="status"
         aria-live="polite"
       >
         <LoadingSpinner />
-        <span className="text-sm text-[var(--oh-text-tertiary)]">
+        <span className="text-sm text-text-tertiary">
           {t(I18nKey.BACKEND$AUTH_STARTING)}
         </span>
       </div>
@@ -273,33 +311,34 @@ function DeviceFlowStatusContent({
 
     return (
       <div
-        className="flex flex-col gap-4 rounded-lg bg-base-tertiary p-4"
+        className="flex flex-col gap-4"
         data-testid={`${testIdRoot}-auth-awaiting`}
         role="status"
         aria-live="polite"
       >
-        <div className="flex items-center gap-2">
+        <div className="flex items-center justify-center gap-2">
           <LoadingSpinner />
-          <span className="text-sm font-medium text-white">
+          <span className="text-sm font-medium text-contrast">
             {t(I18nKey.BACKEND$AUTH_AWAITING)}
           </span>
         </div>
-        <p className="text-sm leading-5 text-[var(--oh-text-tertiary)]">
-          {t(I18nKey.BACKEND$AUTH_BROWSER_OPENED)}
-        </p>
-        {validVerificationUrl ? (
-          <div className="flex flex-col gap-1 rounded-md border border-[var(--oh-border)] bg-[var(--oh-surface)] p-3 text-xs text-[var(--oh-muted)]">
-            <p>{t(I18nKey.BACKEND$AUTH_OPEN_MANUALLY)}</p>
+        <div className="flex flex-col gap-1">
+          <p className="text-center text-sm leading-5 text-text-tertiary">
+            {validVerificationUrl
+              ? `${t(I18nKey.BACKEND$AUTH_BROWSER_OPENED)} ${t(I18nKey.BACKEND$AUTH_OPEN_MANUALLY)}`
+              : t(I18nKey.BACKEND$AUTH_BROWSER_OPENED)}
+          </p>
+          {validVerificationUrl ? (
             <a
               href={validVerificationUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="max-h-16 overflow-auto break-all text-blue-400 hover:underline"
+              className="max-h-16 overflow-auto break-all text-center text-xs text-contrast hover:underline"
             >
               {validVerificationUrl}
             </a>
-          </div>
-        ) : null}
+          ) : null}
+        </div>
         <BrandButton
           type="button"
           variant="secondary"
@@ -315,11 +354,11 @@ function DeviceFlowStatusContent({
 
   return (
     <div
-      className="flex flex-col gap-3 rounded-lg border border-red-700 bg-red-900/20 p-4"
+      className="flex flex-col gap-3 rounded-lg border border-status-error/40 bg-status-error/5 p-4"
       data-testid={`${testIdRoot}-auth-error`}
       role="alert"
     >
-      <p className="text-sm text-red-400">{error}</p>
+      <p className="text-sm text-feedback-error">{error}</p>
       <BrandButton
         type="button"
         variant="secondary"
@@ -336,7 +375,7 @@ function DeviceFlowStatusContent({
 function LoadingSpinner() {
   return (
     <svg
-      className="animate-spin h-4 w-4 text-white"
+      className="animate-spin h-4 w-4 text-contrast"
       xmlns="http://www.w3.org/2000/svg"
       fill="none"
       viewBox="0 0 24 24"

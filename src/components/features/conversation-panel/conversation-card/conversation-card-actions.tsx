@@ -1,20 +1,33 @@
 import React, { useLayoutEffect, useReducer, useRef } from "react";
-import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
 import { cn } from "#/utils/utils";
+import { I18nKey } from "#/i18n/declaration";
 import { ExecutionStatus } from "#/types/agent-server/core/base/common";
-import { isExecutionActive, isExecutionPaused } from "#/utils/status";
+import { canStopRuntime, isExecutionPaused } from "#/utils/status";
+import type { SandboxStatus } from "#/api/conversation-service/agent-server-conversation-service.types";
+import { useCloseOnEscape } from "#/hooks/use-close-on-escape";
 import { ConversationCardContextMenu } from "./conversation-card-context-menu";
 import { EllipsisButton } from "../ellipsis-button";
+import { AppearancePortal } from "#/components/shared/appearance-portal";
 
 interface ConversationCardActionsProps {
   contextMenuOpen: boolean;
   onContextMenuToggle: (isOpen: boolean) => void;
   onDelete?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  onArchive?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  onUnarchive?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onStop?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  onNewConversationInSandbox?: (
+    event: React.MouseEvent<HTMLButtonElement>,
+  ) => void;
   onEdit?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  onEditTags?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onDownloadViaVSCode?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onDownloadConversation?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  isShared?: boolean;
+  onToggleShared?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   executionStatus?: ExecutionStatus | null;
+  sandboxStatus?: SandboxStatus | null;
   conversationId?: string;
   showOptions?: boolean;
 }
@@ -23,18 +36,31 @@ export function ConversationCardActions({
   contextMenuOpen,
   onContextMenuToggle,
   onDelete,
+  onArchive,
+  onUnarchive,
   onStop,
+  onNewConversationInSandbox,
   onEdit,
+  onEditTags,
   onDownloadViaVSCode,
   onDownloadConversation,
+  isShared,
+  onToggleShared,
   executionStatus,
+  sandboxStatus,
   conversationId,
   showOptions,
 }: ConversationCardActionsProps) {
+  const { t } = useTranslation("openhands");
   const isPaused = isExecutionPaused(executionStatus);
-  const isActive = isExecutionActive(executionStatus);
+  const canStop = canStopRuntime(executionStatus, sandboxStatus);
   const anchorRef = useRef<HTMLButtonElement>(null);
   const [, bumpPosition] = useReducer((i: number) => i + 1, 0);
+  useCloseOnEscape(
+    contextMenuOpen,
+    () => onContextMenuToggle(false),
+    anchorRef,
+  );
 
   useLayoutEffect(() => {
     if (!contextMenuOpen) return undefined;
@@ -72,7 +98,7 @@ export function ConversationCardActions({
     // bottom that opening downward would clip the menu, flip it above
     // the anchor instead. Slight over-estimate is fine — it just means
     // we flip a few pixels earlier than strictly necessary.
-    const ESTIMATED_MENU_HEIGHT = 280;
+    const ESTIMATED_MENU_HEIGHT = 320;
     const gutter = 8;
     const overflowsDownward = bottom + ESTIMATED_MENU_HEIGHT + gutter > vh;
     const top = overflowsDownward
@@ -97,28 +123,34 @@ export function ConversationCardActions({
           event.stopPropagation();
           onContextMenuToggle(!contextMenuOpen);
         }}
+        ariaLabel={t(I18nKey.COMMON$MORE_OPTIONS)}
         className={cn(isPaused && "opacity-60")}
       />
-      {contextMenuOpen && floatingStyle && portalTarget
-        ? createPortal(
-            <ConversationCardContextMenu
-              ignoreOutsideClickRef={anchorRef}
-              floatingStyle={floatingStyle}
-              onClose={() => onContextMenuToggle(false)}
-              onDelete={onDelete}
-              onStop={isActive ? onStop : undefined}
-              onEdit={onEdit}
-              onDownloadViaVSCode={
-                conversationId && showOptions ? onDownloadViaVSCode : undefined
-              }
-              onDownloadConversation={
-                conversationId ? onDownloadConversation : undefined
-              }
-              position="bottom"
-            />,
-            portalTarget,
-          )
-        : null}
+      {contextMenuOpen && floatingStyle && portalTarget ? (
+        <AppearancePortal container={portalTarget}>
+          <ConversationCardContextMenu
+            ignoreOutsideClickRef={anchorRef}
+            floatingStyle={floatingStyle}
+            onClose={() => onContextMenuToggle(false)}
+            onDelete={onDelete}
+            onArchive={onArchive}
+            onUnarchive={onUnarchive}
+            onStop={canStop ? onStop : undefined}
+            onNewConversationInSandbox={onNewConversationInSandbox}
+            onEdit={onEdit}
+            onEditTags={onEditTags}
+            onDownloadViaVSCode={
+              conversationId && showOptions ? onDownloadViaVSCode : undefined
+            }
+            onDownloadConversation={
+              conversationId ? onDownloadConversation : undefined
+            }
+            isShared={isShared}
+            onToggleShared={onToggleShared}
+            position="bottom"
+          />
+        </AppearancePortal>
+      ) : null}
     </>
   );
 }
