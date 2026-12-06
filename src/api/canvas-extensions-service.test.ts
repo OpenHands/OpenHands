@@ -1,6 +1,7 @@
 import {
   AgentServerClient,
   CanvasExtensionsClient,
+  CloudClient,
 } from "@openhands/typescript-client/clients";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CanvasExtensionsService, {
@@ -17,8 +18,12 @@ import type { InstalledCanvasExtensionInfo } from "#/types/canvas-extension";
 vi.mock("@openhands/typescript-client/clients", () => ({
   AgentServerClient: vi.fn(),
   CanvasExtensionsClient: vi.fn(),
+  CloudClient: vi.fn(),
 }));
 
+const getBackendStatus = vi.fn();
+const revokeBackendSecrets = vi.fn();
+const setEnabled = vi.fn();
 const get = vi.fn();
 const post = vi.fn();
 const patch = vi.fn();
@@ -28,6 +33,7 @@ const getServerInfo = vi.fn();
 const createAppBackendSession = vi.fn();
 const revokeAppBackendSession = vi.fn();
 const closeAppBackendClient = vi.fn();
+const cloudRequest = vi.fn();
 
 const localBackend: Backend = {
   id: "local",
@@ -35,6 +41,14 @@ const localBackend: Backend = {
   host: "http://127.0.0.1:8000",
   apiKey: "session-key",
   kind: "local",
+};
+
+const cloudBackend: Backend = {
+  id: "cloud",
+  name: "Cloud",
+  host: "https://app.example.test",
+  apiKey: "",
+  kind: "cloud",
 };
 
 const extension: InstalledCanvasExtensionInfo = {
@@ -72,6 +86,11 @@ beforeEach(() => {
         delete: remove,
         request,
         server: { getServerInfo },
+        canvasExtensions: {
+          getBackendStatus,
+          revokeBackendSecrets,
+          setEnabled,
+        },
         close: vi.fn(),
       } as unknown as AgentServerClient;
     } as unknown as typeof AgentServerClient,
@@ -85,6 +104,9 @@ beforeEach(() => {
       };
     } as never,
   );
+  vi.mocked(CloudClient).mockImplementation(function MockCloudClient() {
+    return { request: cloudRequest };
+  } as unknown as typeof CloudClient);
 });
 
 afterEach(() => {
@@ -196,6 +218,7 @@ describe("CanvasExtensionsService", () => {
     expect(AgentServerClient).toHaveBeenCalledWith({
       host: localBackend.host,
       apiKey: localBackend.apiKey,
+      workingDir: expect.any(String),
       timeout: 60000,
     });
     expect(get).toHaveBeenCalledWith(
@@ -204,15 +227,12 @@ describe("CanvasExtensionsService", () => {
     );
   });
 
-  it("encodes extension names in mutation paths", async () => {
+  it("escapes the extension name when enabling an extension", async () => {
     patch.mockResolvedValue({ name: "a/b", enabled: true });
 
     await CanvasExtensionsService.setEnabled("a/b", true);
 
-    expect(patch).toHaveBeenCalledWith(
-      "/api/canvas-extensions/installed/a%2Fb",
-      { enabled: true },
-    );
+    expect(setEnabled).toHaveBeenCalledWith("a/b", true, undefined);
   });
 
   it("does not send the backend session key to an absolute request URL", async () => {
@@ -265,8 +285,8 @@ describe("CanvasExtensionsService", () => {
     expect(CanvasExtensionsClient).toHaveBeenCalledWith({
       host: localBackend.host,
       apiKey: localBackend.apiKey,
-      timeout: 60000,
       workingDir: expect.any(String),
+      timeout: 60000,
       appBackendIngressUrl: "https://apps.example.test/",
     });
     expect(createAppBackendSession).toHaveBeenCalledWith(
@@ -320,5 +340,225 @@ describe("CanvasExtensionsService", () => {
       "session URL is invalid",
     );
     expect(revokeAppBackendSession).toHaveBeenCalledWith(extension.name);
+  });
+});
+
+it("fails closed when secret grants capability is absent", async () => {
+  getServerInfo.mockResolvedValue({ capabilities: [] });
+  await expect(
+    CanvasExtensionsService.backendStatus("demo", localBackend),
+  ).rejects.toBeInstanceOf(CanvasExtensionsUnsupportedError);
+  expect(getBackendStatus).not.toHaveBeenCalled();
+});
+
+it("binds typed lifecycle calls to the captured backend", async () => {
+  const other = { ...localBackend, id: "other", host: "http://127.0.0.1:9999" };
+  setRegisteredBackends([localBackend, other]);
+  setActiveSelection({ backendId: other.id });
+  getServerInfo.mockResolvedValue({
+    capabilities: ["canvas_app_backend_secret_grants_v1"],
+  });
+  getBackendStatus.mockResolvedValue({
+    revision: "rev",
+    secret_refs: ["DEMO_API_KEY"],
+  });
+  revokeBackendSecrets.mockResolvedValue({
+    revision: "rev",
+    secret_grant_revision: null,
+  });
+  await CanvasExtensionsService.backendStatus("demo", localBackend);
+  await CanvasExtensionsService.revokeBackendSecrets("demo", localBackend);
+  expect(AgentServerClient).toHaveBeenLastCalledWith(
+    expect.objectContaining({ host: localBackend.host }),
+  );
+  expect(getBackendStatus).toHaveBeenCalledWith("demo");
+  expect(revokeBackendSecrets).toHaveBeenCalledWith("demo");
+});
+
+it("checks body-returning lifecycle capability before enabling a managed app", async () => {
+  getServerInfo.mockResolvedValue({
+    capabilities: ["canvas_app_backend_enable_lifecycle_v1"],
+  });
+  setEnabled.mockResolvedValue({ name: "demo", enabled: true });
+  const consent = { revision: "sha256:demo", secret_refs: ["DEMO_API_KEY"] };
+  await CanvasExtensionsService.setEnabled("demo", true, consent, localBackend);
+  expect(setEnabled).toHaveBeenCalledWith("demo", true, consent);
+  setEnabled.mockClear();
+  getServerInfo.mockResolvedValue({ capabilities: [] });
+  await expect(
+    CanvasExtensionsService.setEnabled("demo", true, consent, localBackend),
+  ).rejects.toThrow("Upgrade Agent Server");
+  expect(setEnabled).not.toHaveBeenCalled();
+});
+
+it("does not borrow active-backend credentials for a captured keyless backend", async () => {
+  const captured = { ...localBackend, id: "keyless", apiKey: "" };
+  const active = {
+    ...localBackend,
+    id: "active",
+    host: "http://127.0.0.1:9999",
+  };
+  setRegisteredBackends([captured, active]);
+  setActiveSelection({ backendId: active.id });
+
+  await CanvasExtensionsService.revokeBackendSecrets("demo", captured);
+
+  expect(AgentServerClient).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      host: captured.host,
+      workingDir: expect.any(String),
+      timeout: 60000,
+    }),
+  );
+  expect(
+    vi.mocked(AgentServerClient).mock.calls.at(-1)?.[0],
+  ).not.toHaveProperty("apiKey");
+});
+
+it.each(["status", "revoke", "enable"] as const)(
+  "maps a missing typed %s endpoint to an unsupported-backend error",
+  async (operation) => {
+    const missing = Object.assign(new Error("Not Found"), {
+      name: "HttpError",
+      status: 404,
+    });
+    getServerInfo.mockResolvedValue({
+      capabilities: ["canvas_app_backend_secret_grants_v1"],
+    });
+    const endpoint = {
+      status: getBackendStatus,
+      revoke: revokeBackendSecrets,
+      enable: setEnabled,
+    }[operation];
+    endpoint.mockRejectedValueOnce(missing);
+
+    const result =
+      operation === "status"
+        ? CanvasExtensionsService.backendStatus("demo", localBackend)
+        : operation === "revoke"
+          ? CanvasExtensionsService.revokeBackendSecrets("demo", localBackend)
+          : CanvasExtensionsService.setEnabled(
+              "demo",
+              false,
+              undefined,
+              localBackend,
+            );
+
+    await expect(result).rejects.toEqual(
+      expect.objectContaining({ reason: "missing-api" }),
+    );
+  },
+);
+
+describe("CanvasExtensionsService on a cloud backend with an organization selected", () => {
+  const appsPath = "/api/organizations/org-1/canvas-extensions";
+
+  beforeEach(() => {
+    setRegisteredBackends([cloudBackend]);
+    setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
+  });
+
+  it("lists the Apps approved for the organization", async () => {
+    // Arrange
+    cloudRequest.mockResolvedValue({ canvas_extensions: [extension] });
+
+    // Act
+    const installed = await CanvasExtensionsService.listInstalled();
+
+    // Assert
+    expect(installed).toEqual([extension]);
+    expect(cloudRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: "GET",
+        path: `${appsPath}/installed`,
+        headers: { "X-Org-Id": "org-1" },
+      }),
+    );
+    expect(AgentServerClient).not.toHaveBeenCalled();
+  });
+
+  it("sends an App's coordinates as given and allows for the backend's clone", async () => {
+    // Arrange
+    const coordinates = {
+      source: "acme/canvas-apps",
+      ref: "v1.2.0",
+      repo_path: "apps/board",
+    };
+    cloudRequest.mockResolvedValue(extension);
+
+    // Act
+    await CanvasExtensionsService.install(coordinates);
+
+    // Assert
+    expect(cloudRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: "POST",
+        path: `${appsPath}/install`,
+        body: coordinates,
+        timeoutSeconds: 120,
+      }),
+    );
+  });
+
+  it.each([true, false])(
+    "switches an App to enabled=%s for the current user",
+    async (enabled) => {
+      // Arrange
+      cloudRequest.mockResolvedValue({ name: "a/b", enabled });
+
+      // Act
+      const state = await CanvasExtensionsService.setEnabled(
+        "a/b",
+        enabled,
+        undefined,
+        cloudBackend,
+      );
+
+      // Assert
+      expect(state).toEqual({ name: "a/b", enabled });
+      expect(cloudRequest).toHaveBeenCalledWith(
+        expect.objectContaining({
+          method: "PATCH",
+          path: `${appsPath}/installed/a%2Fb`,
+          body: { enabled },
+        }),
+      );
+    },
+  );
+
+  it("removes an App from the organization", async () => {
+    // Arrange
+    cloudRequest.mockResolvedValue({ message: "uninstalled" });
+
+    // Act
+    await CanvasExtensionsService.uninstall(extension.name);
+
+    // Assert
+    expect(cloudRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: "DELETE",
+        path: `${appsPath}/installed/demo-extension`,
+      }),
+    );
+  });
+
+  it("fetches the bundle the organization's backend stored", async () => {
+    // Arrange
+    cloudRequest.mockResolvedValue("export const activate = () => {};");
+
+    // Act
+    const bundle = await CanvasExtensionsService.fetchBundle(
+      extension.name,
+      cloudBackend,
+    );
+
+    // Assert
+    expect(bundle).toContain("activate");
+    expect(cloudRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: "GET",
+        path: `${appsPath}/installed/demo-extension/bundle`,
+      }),
+    );
   });
 });

@@ -5,7 +5,11 @@ import {
   LAUNCH_CHILD_CONVERSATION_ACTION_KIND,
   LAUNCH_CHILD_CONVERSATION_TOOL_NAME,
 } from "#/constants/child-conversation";
-import { setStoredConversationMetadata } from "#/api/conversation-metadata-store";
+import {
+  getStoredConversationMetadata,
+  setStoredConversationMetadata,
+} from "#/api/conversation-metadata-store";
+import { getQueryClient } from "#/query-client-config";
 import { useGoalStore } from "#/stores/goal-store";
 import type { LaunchChildConversationAction } from "#/types/agent-server/core";
 import { isLaunchChildConversationActionEvent } from "#/types/agent-server/type-guards";
@@ -25,6 +29,10 @@ const {
   mockGetCachedAgentServerVersion,
   mockGetSettings,
   mockListMetaProfiles,
+  mockBatchGetAppConversations,
+  mockListAgentProfiles,
+  mockListLlmProfiles,
+  mockSupportsLaunchLlmOverride,
 } = vi.hoisted(() => ({
   mockCreateConversation: vi.fn(),
   mockResolveWorkingDir: vi.fn(),
@@ -36,7 +44,21 @@ const {
   mockGetCachedAgentServerVersion: vi.fn(),
   mockGetSettings: vi.fn(),
   mockListMetaProfiles: vi.fn(),
+  mockBatchGetAppConversations: vi.fn(),
+  mockListAgentProfiles: vi.fn(),
+  mockListLlmProfiles: vi.fn(),
+  mockSupportsLaunchLlmOverride: vi.fn(),
 }));
+
+vi.mock(
+  "#/hooks/use-migrate-default-agent-profile",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("#/hooks/use-migrate-default-agent-profile")
+    >()),
+    ensureDefaultAgentProfileMigrated: vi.fn().mockResolvedValue(true),
+  }),
+);
 
 vi.mock(
   "#/api/conversation-service/agent-server-conversation-service.api",
@@ -46,9 +68,29 @@ vi.mock(
       resolveConversationWorkingDir: mockResolveWorkingDir,
       sendMessage: mockSendMessage,
       updateConversationTitle: mockUpdateTitle,
+      batchGetAppConversations: mockBatchGetAppConversations,
     },
   }),
 );
+
+vi.mock(
+  "#/api/agent-profiles-service/agent-profiles-service.api",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("#/api/agent-profiles-service/agent-profiles-service.api")
+    >()),
+    default: { listProfiles: mockListAgentProfiles, getProfile: vi.fn() },
+  }),
+);
+
+vi.mock("#/api/profiles-service/profiles-service.api", () => ({
+  default: { listProfiles: mockListLlmProfiles },
+}));
+
+vi.mock("#/api/agent-server-adapter", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("#/api/agent-server-adapter")>()),
+  backendSupportsLaunchLlmOverride: mockSupportsLaunchLlmOverride,
+}));
 
 vi.mock("#/api/cloud/conversation-service.api", () => ({
   createCloudAppConversation: mockCreateCloudAppConversation,
@@ -152,6 +194,28 @@ describe("handleLaunchChildConversationAction", () => {
       meta_profiles: [],
       active_meta_profile: null,
     });
+    mockBatchGetAppConversations.mockResolvedValue([]);
+    getQueryClient().clear();
+    // A parent without a recorded profile launches its child from the active
+    // one, the seeded `default` here.
+    mockListAgentProfiles.mockResolvedValue({
+      profiles: [
+        {
+          id: "profile-default",
+          name: "default",
+          agent_kind: "openhands",
+          revision: 1,
+          llm_profile_ref: "default",
+          mcp_server_refs: null,
+        },
+      ],
+      active_agent_profile_id: "profile-default",
+    });
+    mockListLlmProfiles.mockResolvedValue({
+      profiles: [],
+      active_profile: null,
+    });
+    mockSupportsLaunchLlmOverride.mockResolvedValue(true);
   });
 
   describe("parameter validation", () => {
@@ -221,12 +285,64 @@ describe("handleLaunchChildConversationAction", () => {
       );
 
       expect(mockCreateConversation).toHaveBeenCalledWith({
+        agentProfileId: "profile-default",
+        agentProfileKind: "openhands",
+        agentLlmProfileRef: "default",
         initialUserMsg: "Add a regression test for the parser",
         metadata: PARENT_REPO_METADATA,
         workingDirOverride: "/Users/jane/projects/foo",
         workspaceMode: "new_worktree",
         parentConversationId: PARENT_ID,
       });
+    });
+
+    it("launches the child from the parent's agent profile and current LLM", async () => {
+      seedWorktreeCapableParent();
+      mockBatchGetAppConversations.mockResolvedValue([
+        {
+          agent_kind: "openhands",
+          active_profile: "fast",
+          launched_agent_profile: {
+            agent_profile_id: "profile-1",
+            revision: 3,
+          },
+        },
+      ]);
+      mockListAgentProfiles.mockResolvedValue({
+        profiles: [
+          {
+            id: "profile-1",
+            name: "reviewer",
+            agent_kind: "openhands",
+            revision: 3,
+            llm_profile_ref: "slow",
+            mcp_server_refs: null,
+          },
+        ],
+        active_agent_profile_id: null,
+      });
+      mockListLlmProfiles.mockResolvedValue({
+        profiles: [{ name: "slow" }, { name: "fast" }],
+        active_profile: "slow",
+      });
+
+      await handleLaunchChildConversationAction(
+        action({}),
+        PARENT_ID,
+        nextToolCallId(),
+      );
+
+      expect(mockCreateConversation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          agentProfileId: "profile-1",
+          agentProfileKind: "openhands",
+          agentLlmProfileOverride: "fast",
+          parentConversationId: PARENT_ID,
+        }),
+      );
+      expect(getStoredConversationMetadata("child-id")?.active_profile).toBe(
+        "fast",
+      );
     });
 
     it("reports the child's id, url and status back to the agent", async () => {
@@ -270,6 +386,9 @@ describe("handleLaunchChildConversationAction", () => {
       );
 
       expect(mockCreateConversation).toHaveBeenCalledWith({
+        agentProfileId: "profile-default",
+        agentProfileKind: "openhands",
+        agentLlmProfileRef: "default",
         initialUserMsg: expect.anything(),
         metadata: null,
         workingDirOverride: "/Users/jane/projects/foo",
@@ -324,6 +443,9 @@ describe("handleLaunchChildConversationAction", () => {
 
       expect(mockCreateConversation).toHaveBeenCalledTimes(1);
       expect(mockCreateConversation).toHaveBeenCalledWith({
+        agentProfileId: "profile-default",
+        agentProfileKind: "openhands",
+        agentLlmProfileRef: "default",
         initialUserMsg: expect.anything(),
         metadata: null,
         workingDirOverride: "/Users/jane/projects/foo",
@@ -354,6 +476,9 @@ describe("handleLaunchChildConversationAction", () => {
 
       expect(mockCreateConversation).toHaveBeenCalledTimes(2);
       expect(mockCreateConversation).toHaveBeenLastCalledWith({
+        agentProfileId: "profile-default",
+        agentProfileKind: "openhands",
+        agentLlmProfileRef: "default",
         initialUserMsg: expect.anything(),
         metadata: PARENT_REPO_METADATA,
         workingDirOverride: "/Users/jane/projects/foo",
@@ -453,6 +578,53 @@ describe("handleLaunchChildConversationAction", () => {
         }),
         cloudBackend,
       );
+    });
+
+    describe("git provider connection", () => {
+      const startedTask = {
+        id: "start-task-id",
+        app_conversation_id: "cloud-child-id",
+        status: "READY",
+      };
+
+      beforeEach(() => {
+        mockCreateCloudAppConversation.mockResolvedValue(startedTask);
+        setStoredConversationMetadata(PARENT_ID, {
+          selected_repository: "team/app",
+          selected_branch: "main",
+          git_provider: "gitlab",
+          git_provider_id: 9,
+        });
+      });
+
+      it("inherits the parent's connection along with its repository", async () => {
+        await handleLaunchChildConversationAction(
+          action({ target: "cloud" }),
+          PARENT_ID,
+          nextToolCallId(),
+        );
+
+        expect(mockCreateCloudAppConversation).toHaveBeenCalledWith(
+          expect.objectContaining({
+            selected_repository: "team/app",
+            git_provider: "gitlab",
+            git_provider_id: 9,
+          }),
+          cloudBackend,
+        );
+      });
+
+      it("does not apply the parent's connection to a repository the agent named", async () => {
+        await handleLaunchChildConversationAction(
+          action({ target: "cloud", repository: "other/repo" }),
+          PARENT_ID,
+          nextToolCallId(),
+        );
+
+        const [request] = mockCreateCloudAppConversation.mock.calls[0];
+        expect(request.selected_repository).toBe("other/repo");
+        expect(request).not.toHaveProperty("git_provider_id");
+      });
     });
 
     it("skips the meta-profiles fetch and launch additions when the router toggle is off", async () => {

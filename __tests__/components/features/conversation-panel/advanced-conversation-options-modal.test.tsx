@@ -2,7 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, within } from "@testing-library/react";
 import { renderWithProviders } from "test-utils";
 import { AdvancedConversationOptionsModal } from "#/components/features/conversation-panel/advanced-conversation-options-modal";
-import { useConversationPanelPreferencesStore } from "#/stores/conversation-panel-preferences-store";
+import { getActiveLayoutPreset } from "#/components/features/conversation-panel/conversation-layouts-menu";
+import {
+  DEFAULT_LAYOUT_SETTINGS,
+  useConversationPanelPreferencesStore,
+} from "#/stores/conversation-panel-preferences-store";
 
 function mockVerticalScrollMetrics(
   element: HTMLElement,
@@ -39,10 +43,33 @@ describe("AdvancedConversationOptionsModal", () => {
 
   afterEach(() => {
     useConversationPanelPreferencesStore.setState({
-      showOlderConversations: true,
+      ...DEFAULT_LAYOUT_SETTINGS,
       olderConversationCutoff: "7d",
     });
     vi.unstubAllGlobals();
+  });
+
+  it("leaves Recent as the active layout preset when switching from By tag to By date", () => {
+    useConversationPanelPreferencesStore.setState({
+      ...DEFAULT_LAYOUT_SETTINGS,
+      organizeMode: "grouped",
+      groupBy: "tag",
+    });
+    renderWithProviders(
+      <AdvancedConversationOptionsModal
+        open
+        onClose={vi.fn()}
+        backendKind="local"
+        automationNameFacets={[]}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("organize-chronological"));
+
+    expect(
+      getActiveLayoutPreset(useConversationPanelPreferencesStore.getState())
+        ?.id,
+    ).toBe("recent-activity");
   });
 
   it("uses the standard modal width", () => {

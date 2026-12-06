@@ -43,7 +43,7 @@ const PREFLIGHT_EXCHANGES = (
 const server = setupServer(...AUTOMATION_HANDLERS);
 
 describe("Automation MSW Handlers", () => {
-  beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+  beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
   afterAll(() => server.close());
   afterEach(() => {
     server.resetHandlers();
@@ -86,7 +86,41 @@ describe("Automation MSW Handlers", () => {
           features: [
             ...(capabilitiesFixture.responses.supported.body.features ?? []),
             "automationDrafts",
+            "repoUpdate",
           ],
+          // Newer than the pinned fixture as well: the providers whose
+          // repositories a run clones.
+          repoProviders: ["bitbucket", "github", "gitlab"],
+          // And the built-in Data Center sources, with their own event keys.
+          eventSources: ["bitbucket_data_center", "github", "jira_dc"],
+          eventOptionsBySource: {
+            github: expect.arrayContaining([
+              expect.objectContaining({
+                key: "pull_request.opened",
+                kind: "event",
+              }),
+            ]),
+            bitbucket_data_center: expect.arrayContaining([
+              expect.objectContaining({ key: "pr:opened", kind: "event" }),
+            ]),
+            jira_dc: expect.arrayContaining([
+              expect.objectContaining({
+                key: "jira:issue_created",
+                kind: "event",
+              }),
+            ]),
+          },
+          eventTypesBySource: {
+            github: capabilitiesFixture.responses.supported.body.eventTypes,
+            bitbucket_data_center: expect.arrayContaining([
+              "pr:opened",
+              "pr:from_ref_updated",
+            ]),
+            jira_dc: expect.arrayContaining([
+              "jira:issue_created",
+              "jira:issue_updated",
+            ]),
+          },
         },
       });
     });
@@ -108,6 +142,62 @@ describe("Automation MSW Handlers", () => {
         expect({ status: res.status, body: data }).toEqual({
           status: exchange.response.status,
           body: exchange.response.body,
+        });
+      },
+    );
+
+    it.each([
+      {
+        source: "github",
+        on: [
+          "pull_request.unlisted_action",
+          "issue?.opened",
+          "workflow_run.completed",
+        ],
+        errors: [],
+      },
+      { source: "jira_dc", on: "jira:issue_[cu]*", errors: [] },
+      { source: "custom-webhook", on: "anything.custom", errors: [] },
+      { source: "bitbucket_data_center", on: "pr:*", errors: [] },
+      { source: "bitbucket_data_center", on: "pr:opened", errors: [] },
+      { source: "jira_dc", on: "jira:issue_updated", errors: [] },
+      { source: "jira_dc", on: [], errors: [] },
+      {
+        source: "jira_dc",
+        on: ["jira:issue_updated", "pr:opened", "bogus.key"],
+        errors: ["pr:opened", "bogus.key"].map((key) => ({
+          field: "trigger.on",
+          code: "event_type_not_delivered",
+          message: `This deployment cannot parse '${key}' events from Jira Data Center.`,
+        })),
+      },
+      {
+        source: "jira_dc",
+        on: "pr:opened",
+        errors: [
+          {
+            field: "trigger.on",
+            code: "event_type_not_delivered",
+            message:
+              "This deployment cannot parse 'pr:opened' events from Jira Data Center.",
+          },
+        ],
+      },
+    ])(
+      "checks a $source trigger on $on against that source's event keys",
+      async ({ source, on, errors }) => {
+        const res = await fetch("/api/automation/v1/validate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            endpoint: "/v1/presets",
+            draft: { trigger: { type: "event", source, on } },
+          }),
+        });
+
+        expect(await res.json()).toEqual({
+          valid: errors.length === 0,
+          errors,
         });
       },
     );

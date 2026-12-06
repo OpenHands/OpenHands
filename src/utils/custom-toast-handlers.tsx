@@ -1,7 +1,6 @@
 import React, { CSSProperties, ReactNode } from "react";
 import { CircleX } from "lucide-react";
 import toast, { ToastOptions } from "react-hot-toast";
-import { OH_STATUS_ERROR_COLOR } from "#/constants/status-colors";
 import { calculateToastDuration } from "./toast-duration";
 import { cn } from "#/utils/utils";
 import i18n from "#/i18n";
@@ -74,13 +73,12 @@ export function ErrorToastContent({ message }: { message: ReactNode }) {
     >
       <CircleX
         aria-hidden
-        className="h-4 w-4 shrink-0"
+        className="h-4 w-4 shrink-0 text-status-error"
         strokeWidth={2}
-        style={{ color: OH_STATUS_ERROR_COLOR }}
       />
       <span
         ref={contentRef}
-        className="min-w-0 flex-1 text-sm leading-5 [word-break:break-word] [overflow-wrap:anywhere]"
+        className="min-w-0 flex-1 text-sm leading-5 message-word-break wrap-anywhere"
       >
         {message}
       </span>
@@ -129,28 +127,50 @@ export const displayApiErrorToast = (error: unknown, fallback: string) => {
 export const displaySuccessToast = (message: string) => {
   const duration = calculateToastDuration(message, 5000);
   toast.success(
-    <span className="[word-break:break-word] [overflow-wrap:anywhere]">
-      {message}
-    </span>,
+    <span className="message-word-break wrap-anywhere">{message}</span>,
     { ...TOAST_OPTIONS, duration },
   );
 };
 
+/**
+ * Toast a success with an action link.
+ *
+ * When `onOpen` is given the link runs through the caller's navigation owner
+ * (an embedded Canvas routes via its host), so following it stays inside the
+ * app. Without it the link is a plain `<a>` that the browser follows itself —
+ * right for a reader who genuinely left Canvas, wrong for an embedding host.
+ */
 export const displaySuccessToastWithLink = (
   message: string,
   linkLabel: string,
   href: string,
+  onOpen?: () => void,
 ) => {
   const duration = calculateToastDuration(`${message} ${linkLabel}`, 5000);
-  toast.success(
-    <span className="[word-break:break-word] [overflow-wrap:anywhere]">
+  const toastId = toast.success(
+    <span className="message-word-break wrap-anywhere">
       {message}{" "}
-      <a
-        className="underline hover:no-underline"
-        href={buildAgentCanvasPath(href)}
-      >
-        {linkLabel}
-      </a>
+      {onOpen ? (
+        <button
+          type="button"
+          className="underline hover:no-underline"
+          onClick={() => {
+            // Dismiss only this toast; a bare `toast.dismiss()` clears every
+            // active toast, including unrelated ones.
+            toast.dismiss(toastId);
+            onOpen();
+          }}
+        >
+          {linkLabel}
+        </button>
+      ) : (
+        <a
+          className="underline hover:no-underline"
+          href={buildAgentCanvasPath(href)}
+        >
+          {linkLabel}
+        </a>
+      )}
     </span>,
     { ...TOAST_OPTIONS, duration },
   );
@@ -163,10 +183,9 @@ export const displaySuccessToastWithLink = (
  */
 export const displayWarningToast = (message: string) => {
   const duration = calculateToastDuration(message, 6000);
-  toast(
-    <span className="[word-break:break-word] [overflow-wrap:anywhere]">
-      {message}
-    </span>,
-    { ...TOAST_OPTIONS, icon: "⚠️", duration },
-  );
+  toast(<span className="message-word-break wrap-anywhere">{message}</span>, {
+    ...TOAST_OPTIONS,
+    icon: "⚠️",
+    duration,
+  });
 };
