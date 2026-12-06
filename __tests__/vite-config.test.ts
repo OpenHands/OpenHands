@@ -685,6 +685,16 @@ describe("vite library build", () => {
       "max-height": "90vh",
     });
 
+    expect(declarations(recipe("btw-messages-height"))["max-height"]).toBe(
+      "40vh",
+    );
+    expect(
+      declarations(recipe("overview-mobile-content-height"))["max-height"],
+    ).toBe("min(50vh,420px)");
+    expect(declarations(recipe("dialog-scroll-height"))["max-height"]).toBe(
+      "60vh",
+    );
+
     const menuGeometryContracts = {
       "tools-menu-offset": {
         left: "-16px",
