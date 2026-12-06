@@ -939,9 +939,7 @@ describe("useChatInputLlmProfileState", () => {
         data: { llm_model: "openai/gpt-6.2-sol" },
       });
 
-      const { result } = renderState();
-      expect(result.current.currentProfileName).toBe(BARE_PROFILE.name);
-      await waitFor(() => expect(getModelRouterMock).toHaveBeenCalled());
+      const { result } = await renderSettled([BARE_PROFILE]);
       expect(result.current.currentProfileName).toBe(BARE_PROFILE.name);
     });
 
@@ -1159,11 +1157,12 @@ describe("useChatInputLlmProfileState", () => {
         },
       });
 
-      await renderSettled([BARE_PROFILE]);
+      const { result } = await renderSettled([BARE_PROFILE]);
 
       expect(getStoredConversationMetadata("c1")?.active_profile).toBe(
         exactProfile.name,
       );
+      expect(result.current.currentProfileName).toBe(exactProfile.name);
     });
 
     it("names the bare profile, not the raw route, with the model router disabled and nothing stamped", async () => {
@@ -1235,6 +1234,34 @@ describe("useChatInputLlmProfileState", () => {
       const { result } = await renderSettled([BARE_PROFILE]);
 
       expect(result.current.currentProfileName).toBe(BARE_PROFILE.name);
+    });
+
+    it("does not replace a fresh stored pick when the cached conversation still names a different profile", async () => {
+      const exact = {
+        ...BARE_PROFILE,
+        name: "Sol-Plus",
+        model: "openai/gpt-6.2-sol",
+      };
+      mockProfileLists([PROFILES[1], BARE_PROFILE, exact], exact.name);
+      mockRouterDisabled();
+      const stored = {
+        selected_repository: null,
+        selected_branch: null,
+        git_provider: null,
+        active_profile: BARE_PROFILE.name,
+        stamped_at: "2026-11-24T00:00:00.000Z",
+      };
+      setStoredConversationMetadata("c1", stored);
+      modelStoreState.activeProfileByConversation.c1 = BARE_PROFILE.name;
+      useActiveConversationMock.mockReturnValue({
+        data: { active_profile: PROFILES[1].name, llm_model: exact.model },
+        isFetching: false,
+      });
+
+      const { result } = await renderSettled([BARE_PROFILE]);
+
+      expect(result.current.currentProfileName).toBe(BARE_PROFILE.name);
+      expect(getStoredConversationMetadata("c1")).toMatchObject(stored);
     });
 
     it.each(["azure/gpt-6.2-sol", "claude-opus"])(
@@ -1318,6 +1345,11 @@ describe("useChatInputLlmProfileState", () => {
 
         const { result } = renderState();
         expect(result.current.currentProfileName).toBe(PICKED.name);
+        expect(result.current.profiles).toEqual([
+          expect.objectContaining({ name: PICKED.name, model: RUNNING }),
+        ]);
+        result.current.selectProfile(PICKED.name);
+        expect(switchAndLog).not.toHaveBeenCalled();
         expect(getStoredConversationMetadata("c1")?.active_profile).toBe(
           PICKED.name,
         );
@@ -1326,11 +1358,7 @@ describe("useChatInputLlmProfileState", () => {
         );
 
         resolveList([PICKED, EXACT]);
-        await waitFor(() =>
-          expect(result.current.profiles.map((p) => p.name)).toEqual([
-            PICKED.name,
-          ]),
-        );
+        await waitFor(() => expect(result.current.profiles).toEqual([PICKED]));
         expect(result.current.currentProfileName).toBe(PICKED.name);
         expect(getStoredConversationMetadata("c1")?.active_profile).toBe(
           PICKED.name,
@@ -1353,16 +1381,15 @@ describe("useChatInputLlmProfileState", () => {
 
         const { result } = renderState();
         expect(result.current.currentProfileName).toBe(PICKED.name);
+        expect(result.current.profiles).toEqual([
+          expect.objectContaining({ name: PICKED.name, model: RUNNING }),
+        ]);
         expect(modelStoreState.activeProfileByConversation.c1).toBe(
           PICKED.name,
         );
 
         resolveList([PICKED, EXACT]);
-        await waitFor(() =>
-          expect(result.current.profiles.map((p) => p.name)).toEqual([
-            PICKED.name,
-          ]),
-        );
+        await waitFor(() => expect(result.current.profiles).toEqual([PICKED]));
         expect(result.current.currentProfileName).toBe(PICKED.name);
         expect(modelStoreState.activeProfileByConversation.c1).toBe(
           PICKED.name,

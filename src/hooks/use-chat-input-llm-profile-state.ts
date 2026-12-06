@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo } from "react";
 import { useIsMutating, useQuery, useQueryClient } from "@tanstack/react-query";
 import { WELL_KNOWN_DEFAULT_AGENT_PROFILE_NAME } from "#/api/agent-profiles-service/agent-profiles-service.api";
-import { mergeStoredConversationMetadata } from "#/api/conversation-metadata-store";
+import {
+  getStoredConversationMetadata,
+  mergeStoredConversationMetadata,
+} from "#/api/conversation-metadata-store";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import {
   llmProfileMirrored,
@@ -343,6 +346,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     }
 
     const model = conversation?.llm_model;
+    const stamp = conversation?.active_profile;
     // Keep the sole row in sync with a compatible just-picked profile, even
     // if the conversation query hasn't exposed its stamp yet.
     const optimistic = rawOptimistic
@@ -351,9 +355,23 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     if (optimistic && isSameRunningModel(optimistic.model, model)) {
       return [optimistic];
     }
+    if (!conversationProfilesResolved && model) {
+      // The pill still honors the named pick while the list loads. Do not
+      // offer a different account profile, or borrow its credentials/model.
+      const cachedStamp = allProfiles.find((p) => p.name === stamp);
+      const name = rawOptimistic ?? cachedStamp?.name;
+      if (name) {
+        const cached = optimistic ?? cachedStamp;
+        if (cached?.name === name && isSameRunningModel(cached.model, model)) {
+          return [cached];
+        }
+        const row = profileFromRoute({ name, model });
+        if (row) return [row];
+      }
+    }
     const activeProfile = profileForActiveLlm(
       allProfiles,
-      conversation?.active_profile,
+      stamp,
       model,
       data?.active_profile,
     );
@@ -362,6 +380,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     allProfiles,
     conversation?.active_profile,
     conversation?.llm_model,
+    conversationProfilesResolved,
     data?.active_profile,
     isRouterEnabled,
     modelRouterStatus,
@@ -476,7 +495,13 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     ) {
       return;
     }
-    if (isStampConflicting) {
+    // History and switch callbacks can write a new stamp without changing the
+    // cached conversation's active_profile. Only repair the stamp we checked.
+    if (
+      isStampConflicting &&
+      getStoredConversationMetadata(conversationId)?.active_profile ===
+        stampedProfile
+    ) {
       // The derived row can be a display-only placeholder when routing is
       // off. Keep real rows in precedence order without stamping a placeholder.
       const repairProfiles = isRouterEnabled
@@ -549,7 +574,8 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     routerActiveProfile ??
     conversationProfile ??
     (conversationModel
-      ? (findProfileForRunningModel(profiles, conversationModel)?.name ?? null)
+      ? (findProfileForRunningModel(profiles, conversationModel, allProfiles)
+          ?.name ?? null)
       : (homePick ?? agentLlmProfile ?? data?.active_profile ?? null));
   const currentProfileModel =
     profiles.find((p) => p.name === currentProfileName)?.model ??
