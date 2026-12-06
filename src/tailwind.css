@@ -1230,6 +1230,14 @@ code .token {
   top: -6px;
 }
 
+@utility settings-combobox-list-height {
+  max-height: 18rem;
+}
+
+@utility llm-profile-menu-height {
+  max-height: var(--llm-profile-menu-max-height, 60vh);
+}
+
 @utility profile-menu-height {
   max-height: 60vh;
 }

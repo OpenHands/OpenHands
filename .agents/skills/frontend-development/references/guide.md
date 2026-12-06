@@ -95,6 +95,17 @@ Public skills are loaded from the `@openhands/extensions` npm package at build t
 Bundled catalog skills use the persisted `enabled_skills` allow-list defaulted from `DEFAULT_ENABLED_SKILL_NAMES`. User and project skills remain enabled unless listed in `disabled_skills`. Keep this logic centralized in `src/utils/skill-enablement.ts`. The Agent Server no longer clones the extensions repository or uses `EXTENSIONS_REF` for public skills.
 
 
+## Model picker scrolling
+
+The shared settings dropdown and provider/model selectors apply the same
+18rem list cap, vertical scrolling and overscroll containment through classes.
+The selected free-model badge keeps its measured left offset in a local CSS
+property. The conversation profile menu keeps its measured maximum height in
+`--llm-profile-menu-max-height`, with the existing 60vh fallback before the
+measurement. All three owners reject inline style properties while allowing
+numeric custom properties. Keep wheel propagation, search, selection, resize
+listeners and portal ownership unchanged.
+
 ## Shared motion recipes
 
 `src/utils/form-control-classes.ts` uses named shell and transform recipes.
