@@ -664,6 +664,10 @@ describe("vite library build", () => {
       "max-width": "45%",
     });
 
+    expect(declarations(recipe("mcp-editor-viewport-height"))).toMatchObject({
+      "max-height": "90vh",
+    });
+
     const menuGeometryContracts = {
       "tools-menu-offset": {
         left: "-16px",

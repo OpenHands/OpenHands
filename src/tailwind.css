@@ -1322,6 +1322,10 @@ code .token {
   max-width: 90vw;
 }
 
+@utility mcp-editor-viewport-height {
+  max-height: 90vh;
+}
+
 @utility onboarding-viewport-height {
   max-height: 90vh;
 }

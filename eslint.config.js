@@ -534,6 +534,7 @@ export default [
       "src/components/features/conversation/conversation-main/conversation-main.tsx",
       "src/components/features/chat/drag-over.tsx",
       "src/components/features/images/image-lightbox.tsx",
+      "src/components/features/mcp-page/custom-server-editor.tsx",
       "src/components/features/onboarding/steps/say-hello-step.tsx",
       "src/components/features/onboarding/steps/setup-llm-step.tsx",
       "src/components/features/chat/git-control-bar-branch-button.tsx",

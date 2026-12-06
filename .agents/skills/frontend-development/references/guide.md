@@ -165,6 +165,13 @@ nudges and toast content. Toasts also use Tailwind's `wrap-anywhere` for their
 independent overflow-wrap behavior. Do not replace the former with `break-words`: it
 sets a different CSS property. Toast-library container styles remain library-owned.
 
+## Custom MCP editor bounds
+
+The custom server editor reuses `dialog-viewport-width` for its 90vw width cap
+and uses `mcp-editor-viewport-height` for its 90vh height cap. Keep its 32.5rem
+preferred width, scrolling, pending-request dismissal guard and nested dialogs
+with the editor. This owner rejects new arbitrary classes.
+
 ## File-drop illustration geometry
 
 The file-drop illustration uses `file-drop-image` and `file-drop-arrow` utilities for fixed SVG pixel offsets and rotation. Preserve pixel units in embedded roots; the shipped scoped library CSS contract covers these coordinates.
