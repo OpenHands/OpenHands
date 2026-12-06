@@ -33,13 +33,10 @@ export function useConversationOverviewGitDiffStats() {
     [conversation?.selected_repository, conversation?.workspace?.working_dir],
   );
 
-  const diffCandidates = useMemo(
-    () => (gitChanges ?? []).filter((change) => change.status !== "D"),
-    [gitChanges],
-  );
+  const diffChanges = useMemo(() => gitChanges ?? [], [gitChanges]);
 
   const diffQueries = useQueries({
-    queries: diffCandidates.map((change) => ({
+    queries: diffChanges.map((change) => ({
       queryKey: [
         "conversation_overview_file_diff",
         conversationId,

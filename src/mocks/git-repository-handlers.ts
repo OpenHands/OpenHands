@@ -249,11 +249,22 @@ export const GIT_REPOSITORY_HANDLERS = [
     HttpResponse.json(MOCK_GIT_CHANGES),
   ),
 
-  http.get("*/api/git/diff", async () =>
-    HttpResponse.json({
+  http.get("*/api/git/diff", async ({ request }) => {
+    const url = new URL(request.url);
+    const path = url.searchParams.get("path") ?? "";
+
+    // The real server diffs a working-tree deletion against its base text.
+    if (path.endsWith("src/old-module.py")) {
+      return HttpResponse.json({
+        original: "import os\n\n\ndef legacy():\n return os.getcwd()",
+        modified: "",
+      });
+    }
+
+    return HttpResponse.json({
       original: 'def greet(name):\n    return f"Hello, {name}!"\n',
       modified:
         'def greet(name: str) -> str:\n    return f"Hello, {name}! Welcome."\n',
-    }),
-  ),
+    });
+  }),
 ];
