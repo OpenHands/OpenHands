@@ -107,6 +107,14 @@ names in `cn` so later caller utilities retain Tailwind's conflict precedence.
 
 Automation popover widths, run-phase limits and conversation hover-action reserves use the existing spacing scale (`min-w-40`, `min-w-64`, `max-w-112`, `max-w-48`, `min-w-15`) instead of equivalent arbitrary rem literals. Preserve each responsive hover/focus variant. Geometry is equivalent on the default spacing scale; explicit host scale overrides follow normal named-token behavior. Do not apply this substitution to fixed pixel geometry: a rem alias would change behavior when the embedding root font size differs.
 
+## Backend manager height
+
+`backend-manager-height` preserves the backend list's 70vh maximum.
+`managed-agents-dialog-height` preserves the managed view's 80vh height; it is
+a height, not a maximum. Keep the two view branches and their scroll owners
+unchanged. The modal rejects new arbitrary classes; measured inline styles
+elsewhere retain their existing policy.
+
 ## Canvas version feedback
 
 The update card, version tile, and version dialog share named dark update
