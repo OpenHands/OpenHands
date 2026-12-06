@@ -533,28 +533,50 @@ describe("useChatInputLlmProfileState", () => {
       expect(stored?.active_profile).toBeNull();
     });
 
-    it("does not conflate profiles from distinct providers that share an unqualified model id", () => {
-      useLlmProfilesMock.mockReturnValue({
-        data: {
-          profiles: [
-            {
-              name: "Azure-Sol",
-              model: "azure/gpt-6.2-sol",
-              base_url: null,
-              api_key_set: true,
-            },
-            BARE_PROFILE,
-          ],
-          active_profile: "ChatGPT.6.2.Sol",
-        },
-        isLoading: false,
-      });
-      useActiveConversationMock.mockReturnValue({
-        data: { llm_model: "openai/gpt-6.2-sol" },
-      });
-      const { result } = renderState();
-      expect(result.current.currentProfileName).toBe("ChatGPT.6.2.Sol");
-    });
+    it.each([
+      { withBareProfile: true, expected: BARE_PROFILE.name },
+      { withBareProfile: false, expected: null },
+    ])(
+      "rejects the conflicting provider stamp (bare profile present: $withBareProfile)",
+      ({ withBareProfile, expected }) => {
+        const azureProfile = {
+          ...BARE_PROFILE,
+          name: "Azure-Sol",
+          model: "azure/gpt-6.2-sol",
+        };
+        const accountDefault = PROFILES[1];
+        setStoredConversationMetadata("c1", {
+          selected_repository: null,
+          selected_branch: null,
+          git_provider: null,
+          active_profile: azureProfile.name,
+        });
+        useLlmProfilesMock.mockReturnValue({
+          data: {
+            profiles: [
+              azureProfile,
+              ...(withBareProfile ? [BARE_PROFILE] : []),
+              accountDefault,
+            ],
+            active_profile: accountDefault.name,
+          },
+          isLoading: false,
+        });
+        useActiveConversationMock.mockReturnValue({
+          data: {
+            active_profile: azureProfile.name,
+            llm_model: "openai/gpt-6.2-sol",
+          },
+        });
+
+        const { result } = renderState();
+
+        expect(result.current.currentProfileName).toBe(expected);
+        expect(getStoredConversationMetadata("c1")?.active_profile).not.toBe(
+          azureProfile.name,
+        );
+      },
+    );
 
     it("keeps the user's stamped profile when several profiles share an equivalent model", () => {
       useLlmProfilesMock.mockReturnValue({
@@ -618,26 +640,147 @@ describe("useChatInputLlmProfileState", () => {
       expect(result.current.currentProfileName).toBe("ChatGPT.6.2.Sol");
     });
 
-    it("matches a profile whose full saved route follows a routing prefix on the running model", () => {
+    it.each([
+      ["openai/gpt-4o", "litellm_proxy/openai/gpt-4o", "Candidate"],
+      ["gpt-4o", "litellm_proxy/openai/gpt-4o", null],
+      ["openai/gpt-4o", "gpt-4o", null],
+      ["gpt-4o", "/gpt-4o", null],
+    ])(
+      "resolves saved model %s against reported model %s to %s",
+      (model, llmModel, expected) => {
+        useLlmProfilesMock.mockReturnValue({
+          data: {
+            profiles: [{ ...BARE_PROFILE, name: "Candidate", model }],
+            active_profile: "Candidate",
+          },
+          isLoading: false,
+        });
+        useActiveConversationMock.mockReturnValue({
+          data: { llm_model: llmModel },
+        });
+        const { result } = renderState();
+        expect(result.current.currentProfileName).toBe(expected);
+      },
+    );
+
+    it("repairs a conflicting stamp through the prefix bridge if there is no exact model match", () => {
+      setStoredConversationMetadata("c1", {
+        selected_repository: "owner/repo",
+        selected_branch: "feat",
+        git_provider: null,
+        active_profile: "Smart",
+      });
       useLlmProfilesMock.mockReturnValue({
         data: {
-          profiles: [
-            {
-              name: "Proxy-GPT",
-              model: "openai/gpt-4o",
-              base_url: null,
-              api_key_set: true,
-            },
-          ],
-          active_profile: "Proxy-GPT",
+          profiles: [BARE_PROFILE, PROFILES[1]],
+          active_profile: "Smart",
         },
         isLoading: false,
       });
       useActiveConversationMock.mockReturnValue({
-        data: { llm_model: "litellm_proxy/openai/gpt-4o" },
+        data: { active_profile: "Smart", llm_model: "openai/gpt-6.2-sol" },
       });
+
       const { result } = renderState();
-      expect(result.current.currentProfileName).toBe("Proxy-GPT");
+
+      expect(result.current.currentProfileName).toBe(BARE_PROFILE.name);
+      expect(getStoredConversationMetadata("c1")?.active_profile).toBe(
+        BARE_PROFILE.name,
+      );
+    });
+
+    it("still switches to a different named profile on an equivalent model", () => {
+      const qualified = {
+        ...BARE_PROFILE,
+        name: "Sol-Plus",
+        model: "openai/gpt-6.2-sol",
+      };
+      useLlmProfilesMock.mockReturnValue({
+        data: {
+          profiles: [BARE_PROFILE, qualified],
+          active_profile: qualified.name,
+        },
+        isLoading: false,
+      });
+      useActiveConversationMock.mockReturnValue({
+        data: { active_profile: BARE_PROFILE.name, llm_model: qualified.model },
+      });
+
+      const { result } = renderState();
+      expect(result.current.currentProfileName).toBe(BARE_PROFILE.name);
+
+      result.current.selectProfile(qualified.name);
+
+      expect(switchAndLog).toHaveBeenCalledExactlyOnceWith(
+        "c1",
+        qualified.name,
+      );
+    });
+
+    it.each([undefined, "Deleted"])(
+      "prefers an exact match with stamp %s",
+      (stamp) => {
+        // The bare-id profile is first and the account default is unrelated.
+        // Neither should shadow the exact match when no stamp resolves.
+        useLlmProfilesMock.mockReturnValue({
+          data: {
+            profiles: [
+              BARE_PROFILE,
+              {
+                ...BARE_PROFILE,
+                name: "Sol-Plus",
+                model: "openai/gpt-6.2-sol",
+              },
+              PROFILES[1],
+            ],
+            active_profile: "Smart",
+          },
+          isLoading: false,
+        });
+        useActiveConversationMock.mockReturnValue({
+          data: { active_profile: stamp, llm_model: "openai/gpt-6.2-sol" },
+        });
+        const { result } = renderState();
+        expect(result.current.currentProfileName).toBe("Sol-Plus");
+      },
+    );
+
+    it("repairs a conflicting stamp to the exact model match, not the first prefix-equivalent profile", () => {
+      setStoredConversationMetadata("c1", {
+        selected_repository: "owner/repo",
+        selected_branch: "feat",
+        git_provider: null,
+        active_profile: "Other",
+        stamped_at: "2026-11-24T00:00:00.000Z",
+      });
+      useLlmProfilesMock.mockReturnValue({
+        data: {
+          profiles: [
+            BARE_PROFILE,
+            {
+              name: "Sol-Plus",
+              model: "openai/gpt-6.2-sol",
+              base_url: null,
+              api_key_set: true,
+            },
+            {
+              name: "Other",
+              model: "claude-opus",
+              base_url: null,
+              api_key_set: true,
+            },
+            PROFILES[0],
+          ],
+          active_profile: "Fast",
+        },
+        isLoading: false,
+      });
+      useActiveConversationMock.mockReturnValue({
+        data: { active_profile: "Other", llm_model: "openai/gpt-6.2-sol" },
+      });
+      renderState();
+      const stored = getStoredConversationMetadata("c1");
+      expect(stored?.active_profile).toBe("Sol-Plus");
     });
   });
 

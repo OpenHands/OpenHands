@@ -46,10 +46,9 @@ const toHomePickKey = (
  *
  * The bridge is deliberately one-directional: exactly one leading segment of
  * the reported route may be dropped, and only when the remaining route equals
- * the profile's saved id in full. The profile's own id is never stripped, so
- * ids are only ever equated within the provider the conversation reports, and
- * profiles from distinct providers that merely share an unqualified model id
- * are not conflated (`azure/gpt-6.2-sol` never matches `openai/gpt-6.2-sol`).
+ * the profile's saved id in full. The profile's own id is never stripped:
+ * `azure/gpt-6.2-sol` does not match `openai/gpt-6.2-sol`. A route match alone
+ * does not identify the profile or credentials used by the server.
  */
 const isSameRunningModel = (
   profileModel: string | null | undefined,
@@ -60,6 +59,24 @@ const isSameRunningModel = (
   const providerSeparatorIndex = runningModel.indexOf("/");
   if (providerSeparatorIndex <= 0) return false;
   return runningModel.slice(providerSeparatorIndex + 1) === profileModel;
+};
+
+/**
+ * Finds a profile by the reported running model route.
+ *
+ * Prefer the exact route over a bridged match, regardless of list order.
+ * This is a fallback when no higher-priority selection resolves the profile;
+ * it does not establish profile identity.
+ */
+const findProfileForRunningModel = (
+  profiles: ProfileInfo[],
+  runningModel: string | null | undefined,
+): ProfileInfo | undefined => {
+  if (!runningModel) return undefined;
+  return (
+    profiles.find((p) => p.model === runningModel) ??
+    profiles.find((p) => isSameRunningModel(p.model, runningModel))
+  );
 };
 
 export function markHomeModelPick(
@@ -222,8 +239,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
       const stamped = profiles.find((p) => p.name === stampedProfile);
       if (stamped && !isSameRunningModel(stamped.model, conversationModel)) {
         const repaired =
-          profiles.find((p) => isSameRunningModel(p.model, conversationModel))
-            ?.name ?? null;
+          findProfileForRunningModel(profiles, conversationModel)?.name ?? null;
         mergeStoredConversationMetadata(conversationId, {
           active_profile: repaired,
           stamped_at: new Date().toISOString(),
@@ -279,8 +295,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     optimisticActiveProfile ??
     conversationProfile ??
     (conversationModel
-      ? (profiles.find((p) => isSameRunningModel(p.model, conversationModel))
-          ?.name ?? null)
+      ? (findProfileForRunningModel(profiles, conversationModel)?.name ?? null)
       : (homePick ?? agentLlmProfile ?? data?.active_profile ?? null));
   const currentProfileModel =
     profiles.find((p) => p.name === currentProfileName)?.model ??
