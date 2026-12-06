@@ -8,12 +8,14 @@ import { CustomChatInput } from "#/components/features/chat/custom-chat-input";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useCreateConversation } from "#/hooks/mutation/use-create-conversation";
 import { useLocalWorkspaces } from "#/hooks/query/use-local-workspaces";
+import { useResolvedWorkspaces } from "#/hooks/query/use-resolved-workspaces";
 import { useLlmProfiles } from "#/hooks/query/use-llm-profiles";
 import { useModelInterceptor } from "#/hooks/chat/use-model-interceptor";
 import { useLlmConfigured } from "#/hooks/use-llm-configured";
 import { HOME_PROMPT_DRAFT_KEY } from "#/hooks/chat/use-draft-persistence";
 import { useChatAttachmentUpload } from "#/hooks/chat/use-chat-attachment-upload";
 import { useConversationStore } from "#/stores/conversation-store";
+import { useHomeStore } from "#/stores/home-store";
 import { useModelStore } from "#/stores/model-store";
 import {
   clearPendingHomeModelPick,
@@ -38,9 +40,13 @@ import { getWorkspacesUnsupportedMessage } from "#/utils/workspaces-compatibilit
 import {
   DEFAULT_WORKSPACE_MODE,
   getDefaultWorkspaceMode,
+  getWorkspaceModeChoices,
   getWorkspaceModeOptions,
+  readStoredEnvironmentChipDisplay,
   readStoredLocalWorkspaceMode,
+  writeStoredEnvironmentChipDisplay,
   writeStoredLocalWorkspaceMode,
+  type EnvironmentChipDisplay,
 } from "#/utils/workspace-mode";
 import { useSettings } from "#/hooks/query/use-settings";
 import { WorkspaceModeSelector } from "#/components/features/chat/workspace-mode-selector";
@@ -58,10 +64,10 @@ import {
   HomeLauncherModeToggle,
   type HomeLauncherMode,
 } from "./home-launcher-mode-toggle";
-import { OpenLauncherButton } from "./open-launcher-button";
+import { GitControlBarBranchButton } from "#/components/features/chat/git-control-bar-branch-button";
+import { WorkspaceSelectorChip } from "./workspace-selector-chip";
 import { OpenWorkspaceDialog } from "./open-workspace-dialog";
 import { OpenRepositoryDialog } from "./open-repository-dialog";
-import { HomeGitControlBarPreview } from "./home-git-control-bar-preview";
 
 // How long a create may run before the "Creating conversation…" toast appears.
 const CREATING_TOAST_DELAY_MS = 600;
@@ -98,6 +104,12 @@ export function HomeChatLauncher() {
   const [lastUsedWorkspaceMode] = useState(readStoredLocalWorkspaceMode);
   const [pickedWorkspaceMode, setPickedWorkspaceMode] =
     useState<WorkspaceMode | null>(null);
+  const [environmentChipDisplay, setEnvironmentChipDisplay] =
+    useState<EnvironmentChipDisplay>(readStoredEnvironmentChipDisplay);
+  const handleEnvironmentChipDisplayChange = (mode: EnvironmentChipDisplay) => {
+    setEnvironmentChipDisplay(mode);
+    writeStoredEnvironmentChipDisplay(mode);
+  };
   // Picked here > Settings → Runtime default > last used in this browser.
   const workspaceMode =
     pickedWorkspaceMode ??
@@ -143,8 +155,11 @@ export function HomeChatLauncher() {
   } = useConversationStore();
   const { handleUpload } = useChatAttachmentUpload();
   const homeLlmProfile = useModelStore((s) => s.homeLlmProfile);
+  const recentRepositories = useHomeStore((s) => s.recentRepositories);
+  const addRecentRepository = useHomeStore((s) => s.addRecentRepository);
   const { data: llmProfiles } = useLlmProfiles();
   const { error: workspacesError } = useLocalWorkspaces({ enabled: isLocal });
+  const { workspaces: recentWorkspaces } = useResolvedWorkspaces();
   const {
     isolated,
     dockerSelectable,
@@ -155,6 +170,10 @@ export function HomeChatLauncher() {
     dockerSelectable,
     !isLocal || !!pendingWorkspace,
   );
+  const workspaceModeChoices = getWorkspaceModeChoices({
+    dockerSelectable,
+    hasWorkspace: !!pendingWorkspace,
+  });
   // A remembered mode the server no longer offers falls back, but only once
   // server_info has answered: a pending probe must not silently turn a Docker
   // choice into Local (a server that cannot run it rejects the start).
@@ -171,7 +190,25 @@ export function HomeChatLauncher() {
     if (isLocal) writeStoredLocalWorkspaceMode(mode);
   };
 
-  const hasSelection = isLocal ? !!pendingWorkspace : !!repositorySelection;
+  const handleSelectRecentRepository = (
+    repository: (typeof recentRepositories)[number] | null,
+  ) => {
+    if (!repository) {
+      clearRepositorySelection();
+      return;
+    }
+    addRecentRepository(repository);
+    setRepositorySelection({
+      repository,
+      branch: {
+        name: repository.main_branch ?? "main",
+        commit_sha: "",
+        protected: false,
+      },
+      provider: repository.git_provider,
+    });
+    setPickedWorkspaceMode("local_repo");
+  };
 
   const handleSubmit = (message: string) => {
     const trimmed = message.trim();
@@ -542,46 +579,44 @@ export function HomeChatLauncher() {
           data-testid="home-composer-actions"
           aria-disabled={isAutomateMode}
           className={cn(
-            "flex items-center justify-start gap-2",
+            "-mt-2 flex flex-wrap items-center justify-start gap-1.5",
             activeLaunch && "hidden",
             isAutomateMode && "pointer-events-none opacity-40",
           )}
         >
-          {hasSelection ? (
-            <HomeGitControlBarPreview
-              workspace={pendingWorkspace}
-              repository={repositorySelection?.repository}
-              branch={repositorySelection?.branch}
-              provider={repositorySelection?.provider}
-              workspaceMode={effectiveWorkspaceMode}
-              workspaceModes={workspaceModes}
-              backendKind={backend.kind}
-              onRepoClick={() => setIsDialogOpen(true)}
-              onClear={
-                isLocal
-                  ? () => setPendingWorkspace(null)
-                  : clearRepositorySelection
-              }
-              onWorkspaceModeChange={setWorkspaceMode}
+          <WorkspaceSelectorChip
+            kind={isLocal ? "local" : "cloud"}
+            selectedWorkspace={pendingWorkspace}
+            selectedRepository={repositorySelection?.repository ?? null}
+            recentWorkspaces={recentWorkspaces}
+            recentRepositories={recentRepositories}
+            onSelectWorkspace={setPendingWorkspace}
+            onSelectRepository={handleSelectRecentRepository}
+            onBrowseModal={() => setIsDialogOpen(true)}
+            disabled={
+              isCreating ||
+              isAutomateMode ||
+              Boolean(workspacesUnsupportedMessage)
+            }
+            disabledTooltip={workspacesUnsupportedMessage}
+          />
+          {!isLocal && repositorySelection?.branch ? (
+            <GitControlBarBranchButton
+              selectedBranch={repositorySelection.branch.name}
+              selectedRepository={repositorySelection.repository.full_name}
+              gitProvider={repositorySelection.provider}
             />
-          ) : (
-            <OpenLauncherButton
-              kind={isLocal ? "local" : "cloud"}
-              onClick={() => setIsDialogOpen(true)}
-              disabled={
-                isCreating ||
-                isAutomateMode ||
-                Boolean(workspacesUnsupportedMessage)
-              }
-              disabledTooltip={workspacesUnsupportedMessage}
-            />
-          )}
-          {isLocal && !hasSelection && workspaceModes.length > 0 ? (
+          ) : null}
+          {isLocal ? (
             <WorkspaceModeSelector
               value={effectiveWorkspaceMode}
               options={workspaceModes}
+              choices={workspaceModeChoices}
               backendKind={backend.kind}
               onChange={setWorkspaceMode}
+              displayMode={environmentChipDisplay}
+              onDisplayModeChange={handleEnvironmentChipDisplayChange}
+              disabled={isCreating || isAutomateMode}
             />
           ) : null}
           <PluginPickerTrigger

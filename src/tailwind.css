@@ -163,6 +163,8 @@
   --color-canvas-update: #3b82f6;
   --color-canvas-update-surface: #1e3a5f;
   --color-canvas-version-copy: var(--oh-text);
+  /* Cloud Plan mode accent used on composer border and quiet Plan pill. */
+  --color-plan-accent: #597ff4;
 
   /* Status badge / banner pairs (see status-tone-classes.ts) */
   --color-success-soft: var(--oh-success-soft);
@@ -1224,6 +1226,20 @@ code .token {
 
 @utility profile-menu-height {
   max-height: 60vh;
+}
+
+/* Composer focus ring: activates only when the prompt textbox itself has focus,
+   never when clicking toolbar buttons inside the composer. */
+@utility composer-input-focus {
+  &:has(.chat-input:focus) {
+    border-color: color-mix(in srgb, var(--oh-focus) 45%, var(--oh-border));
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--oh-focus) 14%, transparent);
+  }
+}
+
+/* Wide two-column Combined Agent + Model popover (zero vertical scrollbar). */
+@utility agent-model-popover-width {
+  width: min(29.5rem, calc(100vw - 2rem));
 }
 
 @utility new-conversation-menu-height {

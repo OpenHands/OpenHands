@@ -630,6 +630,7 @@ describe("HomeChatLauncher", () => {
     const user = userEvent.setup();
 
     await user.click(screen.getByTestId("open-workspace-button"));
+    await user.click(await screen.findByTestId("workspace-option-browse"));
     await user.click(
       await screen.findByTestId("stub-workspace-dialog-confirm"),
     );
@@ -650,12 +651,6 @@ describe("HomeChatLauncher", () => {
   });
 
   it("omits a stale host workspace override on an isolated backend", async () => {
-    // A host folder selected while the backend looked like a normal local
-    // backend must not be forwarded once the backend advertises isolation: the
-    // server rejects it and the user sees an error toast for a selection the
-    // launcher already deems unsupported. `isolated` is read per render, so
-    // flipping the mocked value and forcing a re-render models the backend
-    // changing under the user.
     mockUseConversationWorkspace.mockImplementation(() => ({
       isolated: mockIsolated,
       unsupportedMessage: mockIsolated ? "isolated-unsupported" : null,
@@ -670,12 +665,16 @@ describe("HomeChatLauncher", () => {
     const user = userEvent.setup();
 
     await user.click(screen.getByTestId("open-workspace-button"));
+    await user.click(await screen.findByTestId("workspace-option-browse"));
     await user.click(
       await screen.findByTestId("stub-workspace-dialog-confirm"),
     );
 
     mockIsolated = true;
-    await user.click(screen.getByTestId("stub-workspace-mode-new-worktree"));
+    await user.click(screen.getByTestId("workspace-mode-selector"));
+    await user.click(
+      screen.getByTestId("workspace-mode-selector-option-new_worktree"),
+    );
     await user.click(screen.getByTestId("stub-chat-submit"));
 
     await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
@@ -698,16 +697,20 @@ describe("HomeChatLauncher", () => {
     const user = userEvent.setup();
 
     await user.click(screen.getByTestId("open-workspace-button"));
+    await user.click(await screen.findByTestId("workspace-option-browse"));
     await user.click(
       await screen.findByTestId("stub-workspace-dialog-confirm"),
     );
-    expect(screen.getByTestId("stub-workspace-mode")).toHaveTextContent(
-      "local:local_repo",
+    expect(screen.getByTestId("workspace-mode-selector")).toHaveTextContent(
+      "COMMON$WORKSPACE_MODE_LOCAL_REPO",
     );
 
-    await user.click(screen.getByTestId("stub-workspace-mode-new-worktree"));
-    expect(screen.getByTestId("stub-workspace-mode")).toHaveTextContent(
-      "local:new_worktree",
+    await user.click(screen.getByTestId("workspace-mode-selector"));
+    await user.click(
+      screen.getByTestId("workspace-mode-selector-option-new_worktree"),
+    );
+    expect(screen.getByTestId("workspace-mode-selector")).toHaveTextContent(
+      "COMMON$WORKSPACE_MODE_NEW_WORKTREE",
     );
     await user.click(screen.getByTestId("stub-chat-submit"));
 
@@ -740,17 +743,16 @@ describe("HomeChatLauncher", () => {
     const user = userEvent.setup();
 
     await user.click(screen.getByTestId("open-workspace-button"));
+    await user.click(await screen.findByTestId("workspace-option-browse"));
     await user.click(
       await screen.findByTestId("stub-workspace-dialog-confirm"),
     );
+    await user.click(screen.getByTestId("workspace-mode-selector"));
     await user.click(
-      screen.getByTestId("stub-workspace-mode-docker-container"),
+      screen.getByTestId("workspace-mode-selector-option-docker_container"),
     );
     await user.click(screen.getByTestId("stub-chat-submit"));
 
-    expect(screen.getByTestId("stub-workspace-modes")).toHaveTextContent(
-      "local_repo,new_worktree,docker_container",
-    );
     await waitFor(() =>
       expect(createSpy).toHaveBeenCalledWith(
         expect.objectContaining({ workspaceMode: "docker_container" }),
@@ -764,16 +766,18 @@ describe("HomeChatLauncher", () => {
     const user = userEvent.setup();
 
     await user.click(screen.getByTestId("open-workspace-button"));
+    await user.click(await screen.findByTestId("workspace-option-browse"));
     await user.click(
       await screen.findByTestId("stub-workspace-dialog-confirm"),
     );
 
-    expect(screen.getByTestId("stub-workspace-modes")).toHaveTextContent(
-      "local_repo,new_worktree",
+    expect(screen.getByTestId("workspace-mode-selector")).toHaveTextContent(
+      "COMMON$WORKSPACE_MODE_LOCAL_REPO",
     );
-    expect(screen.getByTestId("stub-workspace-mode")).toHaveTextContent(
-      "local:local_repo",
-    );
+    await user.click(screen.getByTestId("workspace-mode-selector"));
+    expect(
+      screen.getByTestId("workspace-mode-selector-option-docker_container"),
+    ).toBeDisabled();
   });
 
   it("starts on the Settings → Runtime default", async () => {
@@ -791,18 +795,19 @@ describe("HomeChatLauncher", () => {
     const user = userEvent.setup();
 
     await user.click(screen.getByTestId("open-workspace-button"));
+    await user.click(await screen.findByTestId("workspace-option-browse"));
     await user.click(
       await screen.findByTestId("stub-workspace-dialog-confirm"),
     );
 
     await waitFor(() =>
-      expect(screen.getByTestId("stub-workspace-mode")).toHaveTextContent(
-        "local:docker_container",
+      expect(screen.getByTestId("workspace-mode-selector")).toHaveTextContent(
+        "COMMON$WORKSPACE_MODE_DOCKER_CONTAINER",
       ),
     );
   });
 
-  it("offers Local or Docker before a workspace is opened", async () => {
+  it("shows all environment options before a workspace is opened with Worktree disabled", async () => {
     mockUseConversationWorkspace.mockReturnValue({
       isolated: false,
       dockerSelectable: true,
@@ -823,8 +828,12 @@ describe("HomeChatLauncher", () => {
         .map((option) => option.getAttribute("data-testid")),
     ).toEqual([
       "workspace-mode-selector-option-local_repo",
+      "workspace-mode-selector-option-new_worktree",
       "workspace-mode-selector-option-docker_container",
     ]);
+    expect(
+      screen.getByTestId("workspace-mode-selector-option-new_worktree"),
+    ).toBeDisabled();
     await user.click(
       screen.getByTestId("workspace-mode-selector-option-docker_container"),
     );
@@ -855,6 +864,7 @@ describe("HomeChatLauncher", () => {
     const user = userEvent.setup();
 
     await user.click(screen.getByTestId("open-workspace-button"));
+    await user.click(await screen.findByTestId("workspace-option-browse"));
     await user.click(
       await screen.findByTestId("stub-workspace-dialog-confirm"),
     );
@@ -873,29 +883,34 @@ describe("HomeChatLauncher", () => {
     const user = userEvent.setup();
 
     await user.click(screen.getByTestId("open-workspace-button"));
+    await user.click(await screen.findByTestId("workspace-option-browse"));
     await user.click(
       await screen.findByTestId("stub-workspace-dialog-confirm"),
     );
 
-    expect(screen.getByTestId("stub-workspace-mode")).toHaveTextContent(
-      "local:new_worktree",
+    expect(screen.getByTestId("workspace-mode-selector")).toHaveTextContent(
+      "COMMON$WORKSPACE_MODE_NEW_WORKTREE",
     );
 
-    await user.click(screen.getByTestId("stub-workspace-mode-local-repo"));
-    expect(screen.getByTestId("stub-workspace-mode")).toHaveTextContent(
-      "local:local_repo",
+    await user.click(screen.getByTestId("workspace-mode-selector"));
+    await user.click(
+      screen.getByTestId("workspace-mode-selector-option-local_repo"),
+    );
+    expect(screen.getByTestId("workspace-mode-selector")).toHaveTextContent(
+      "COMMON$WORKSPACE_MODE_LOCAL_REPO",
     );
 
     unmount();
     renderLauncher();
 
     await user.click(screen.getByTestId("open-workspace-button"));
+    await user.click(await screen.findByTestId("workspace-option-browse"));
     await user.click(
       await screen.findByTestId("stub-workspace-dialog-confirm"),
     );
 
-    expect(screen.getByTestId("stub-workspace-mode")).toHaveTextContent(
-      "local:local_repo",
+    expect(screen.getByTestId("workspace-mode-selector")).toHaveTextContent(
+      "COMMON$WORKSPACE_MODE_LOCAL_REPO",
     );
   });
 
@@ -964,6 +979,7 @@ describe("HomeChatLauncher", () => {
     const user = userEvent.setup();
 
     await user.click(screen.getByTestId("open-repository-button"));
+    await user.click(await screen.findByTestId("repository-option-search"));
     await user.click(await screen.findByTestId("stub-repo-dialog-confirm"));
     await user.click(screen.getByTestId("stub-chat-submit"));
 
@@ -994,13 +1010,14 @@ describe("HomeChatLauncher", () => {
     const user = userEvent.setup();
     const firstVisit = renderLauncher();
     await user.click(screen.getByTestId("open-repository-button"));
+    await user.click(await screen.findByTestId("repository-option-search"));
     await user.click(await screen.findByTestId("stub-repo-dialog-confirm"));
     firstVisit.unmount();
 
     renderLauncher();
 
     await waitFor(() =>
-      expect(screen.getByTestId("stub-preview-repository")).toHaveTextContent(
+      expect(screen.getByTestId("open-repository-button")).toHaveTextContent(
         "org/repo",
       ),
     );
@@ -1070,9 +1087,11 @@ describe("HomeChatLauncher", () => {
 
       renderLauncher();
 
-      expect(
-        await screen.findByTestId("open-repository-button"),
-      ).toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.getByTestId("open-repository-button")).toHaveTextContent(
+          "COMMON$NO_REPOSITORY",
+        ),
+      );
       expect(useHomeStore.getState().repositorySelections).toEqual({});
       await userEvent.click(screen.getByTestId("stub-chat-submit"));
       await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
@@ -1088,14 +1107,20 @@ describe("HomeChatLauncher", () => {
     const user = userEvent.setup();
     const firstVisit = renderLauncher();
     await user.click(screen.getByTestId("open-repository-button"));
+    await user.click(await screen.findByTestId("repository-option-search"));
     await user.click(await screen.findByTestId("stub-repo-dialog-confirm"));
 
-    await user.click(screen.getByTestId("stub-clear-selection"));
+    await user.click(screen.getByTestId("open-repository-button"));
+    await user.click(await screen.findByTestId("repository-option-none"));
 
-    expect(screen.getByTestId("open-repository-button")).toBeInTheDocument();
+    expect(screen.getByTestId("open-repository-button")).toHaveTextContent(
+      "COMMON$NO_REPOSITORY",
+    );
     firstVisit.unmount();
     renderLauncher();
-    expect(screen.getByTestId("open-repository-button")).toBeInTheDocument();
+    expect(screen.getByTestId("open-repository-button")).toHaveTextContent(
+      "COMMON$NO_REPOSITORY",
+    );
   });
 
   it("keeps remembered repositories separate per cloud backend", async () => {
@@ -1104,6 +1129,7 @@ describe("HomeChatLauncher", () => {
     const user = userEvent.setup();
     const firstVisit = renderLauncher();
     await user.click(screen.getByTestId("open-repository-button"));
+    await user.click(await screen.findByTestId("repository-option-search"));
     await user.click(await screen.findByTestId("stub-repo-dialog-confirm"));
     firstVisit.unmount();
 
@@ -1113,7 +1139,9 @@ describe("HomeChatLauncher", () => {
     });
     renderLauncher();
 
-    expect(screen.getByTestId("open-repository-button")).toBeInTheDocument();
+    expect(screen.getByTestId("open-repository-button")).toHaveTextContent(
+      "COMMON$NO_REPOSITORY",
+    );
   });
 
   it.each([

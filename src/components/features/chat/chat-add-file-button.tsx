@@ -133,7 +133,7 @@ export function ChatAddFileButton({
         type="button"
         className={cn(
           chatInputIconButtonClassName,
-          "relative shrink-0 size-6",
+          "relative shrink-0 size-7",
           disabled ? "cursor-not-allowed text-text-subtle" : undefined,
           menuOpen && !disabled && "text-contrast bg-contrast/10",
         )}
@@ -145,7 +145,7 @@ export function ChatAddFileButton({
         disabled={disabled}
       >
         <span className="flex h-full w-full items-center justify-center">
-          <Plus className="h-3.25 w-3.25 shrink-0" strokeWidth={2} />
+          <Plus className="size-4 shrink-0" strokeWidth={2} />
         </span>
       </button>
 

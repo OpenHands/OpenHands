@@ -46,19 +46,58 @@ export const formControlTransformTransitionClassName = cn(
 export const formControlMutedHoverClassName =
   "hover:text-contrast hover:bg-contrast/10";
 
-/** Text/icon pill triggers in the chat input actions row. */
+/** Ghost-until-hover pill triggers in the chat input actions row (h-7 / 28px). */
 export const chatInputPillButtonClassName = cn(
-  "inline-flex items-center gap-1 rounded-pill border border-transparent px-1.5",
-  "text-sm font-normal leading-5 text-muted whitespace-nowrap min-w-0 cursor-pointer",
+  "inline-flex h-7 items-center gap-1.5 rounded-pill border border-transparent bg-transparent px-2",
+  "text-xs font-normal leading-5 text-foreground whitespace-nowrap min-w-0 cursor-pointer",
+  "focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/60",
   formControlTransitionClassName,
-  formControlMutedHoverClassName,
+  "hover:border-border-subtle hover:bg-contrast/10 hover:text-contrast",
+);
+
+/** Open/active focus state for inside-composer pill triggers. */
+export const chatInputPillOpenClassName =
+  "border-focus/50 bg-contrast/10 text-contrast";
+
+/** Locked read-only state for inside-composer pills (quiet ghost, non-interactive). */
+export const chatInputPillLockedClassName = cn(
+  "inline-flex h-7 items-center gap-1.5 rounded-pill border border-transparent bg-transparent px-2",
+  "text-xs font-normal leading-5 text-text-secondary opacity-65 whitespace-nowrap min-w-0 cursor-default",
 );
 
 /** Circular icon triggers in the chat input actions row. */
 export const chatInputIconButtonClassName = cn(
   "flex items-center justify-center rounded-full text-muted cursor-pointer",
+  "focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/60",
   formControlTransitionClassName,
   formControlMutedHoverClassName,
+);
+
+/** Below-composer Focus-Forward (#5) selected chip (24px / h-6, tinted fill, borderless). */
+export const composerChipSelectedClassName = cn(
+  "inline-flex h-6 items-center gap-1.5 rounded-pill border border-transparent bg-interactive-selected px-2.5",
+  "text-xs font-medium leading-5 text-contrast whitespace-nowrap min-w-0 cursor-pointer",
+  "focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/60",
+  formControlTransitionClassName,
+  "hover:bg-interactive-hover",
+);
+
+/** Below-composer Focus-Forward (#5) unselected/empty chip (24px / h-6, outlined, transparent). */
+export const composerChipUnselectedClassName = cn(
+  "inline-flex h-6 items-center gap-1.5 rounded-pill border border-border-subtle bg-transparent px-2.5",
+  "text-xs font-normal leading-5 text-muted whitespace-nowrap min-w-0 cursor-pointer",
+  "focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/60",
+  formControlTransitionClassName,
+  "hover:border-border hover:bg-contrast/10 hover:text-contrast",
+);
+
+/** Below-composer open/active focus ring for expanded popovers. */
+export const composerChipOpenClassName = "border-focus/50 text-contrast";
+
+/** Below-composer locked chip (24px / h-6, muted fill, subtle border, 80% opacity). */
+export const composerChipLockedClassName = cn(
+  "inline-flex h-6 items-center gap-1.5 rounded-pill border border-border-subtle bg-contrast/8 px-2.5",
+  "text-xs font-normal leading-5 text-contrast opacity-80 whitespace-nowrap min-w-0 cursor-default",
 );
 
 export const formControlFocusClassName =

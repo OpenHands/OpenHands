@@ -26,7 +26,9 @@ vi.mock("#/components/features/chat/git-external-link-icon", () => ({
 
 // Mock RepoForkedIcon
 vi.mock("#/icons/repo-forked.svg?react", () => ({
-  default: () => <span data-testid="repo-forked-icon">forked</span>,
+  default: (props: Record<string, unknown>) => (
+    <span data-testid={props["data-testid"] ?? "repo-forked-icon"}>forked</span>
+  ),
 }));
 
 vi.mock("#/hooks/query/use-settings", () => ({
@@ -115,7 +117,7 @@ describe("GitControlBarRepoButton", () => {
       expect(screen.getByText("COMMON$CONNECT_REPO")).toBeInTheDocument();
     });
 
-    it("should show folder-open icon for connect-repo CTA", () => {
+    it("should show repo-forked icon for connect-repo CTA", () => {
       render(
         <GitControlBarRepoButton
           selectedRepository={null}
@@ -126,7 +128,6 @@ describe("GitControlBarRepoButton", () => {
       expect(
         screen.getByTestId("git-control-bar-connect-repo-icon"),
       ).toBeInTheDocument();
-      expect(screen.queryByTestId("repo-forked-icon")).not.toBeInTheDocument();
     });
 
     it("should not show external link icon", () => {

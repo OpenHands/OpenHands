@@ -46,17 +46,17 @@ export function GitControlBarBranchButton({
       target="_blank"
       rel="noopener noreferrer"
       className={cn(
-        "group flex flex-row items-center justify-between gap-2 pl-2.5 pr-2.5 py-1 rounded-pill w-fit flex-shrink-0 max-w-50 truncate relative",
+        "group flex h-6 flex-row items-center justify-between gap-1.5 px-2.5 rounded-pill w-fit shrink-0 max-w-50 truncate relative",
         hasLinkableBranch
-          ? "border border-border-input bg-transparent hover:border-muted dark:hover:border-border-subtle cursor-pointer"
-          : "border border-border bg-transparent dark:border-git-control cursor-not-allowed min-w-27",
+          ? "border border-transparent bg-interactive-selected hover:bg-interactive-hover cursor-pointer"
+          : "border border-border-subtle bg-contrast/8 dark:border-git-control cursor-default opacity-80 min-w-27",
       )}
     >
-      <div className="w-3 h-3 flex items-center justify-center flex-shrink-0 text-contrast">
-        <BranchIcon width={12} height={12} />
+      <div className="flex size-3.5 items-center justify-center shrink-0 text-contrast">
+        <BranchIcon width={14} height={14} />
       </div>
       <div
-        className="font-normal text-contrast text-sm leading-5 truncate"
+        className="font-normal text-contrast text-xs leading-5 truncate"
         title={buttonText}
       >
         {buttonText}
