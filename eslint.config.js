@@ -522,6 +522,8 @@ export default [
       "src/components/features/backends/backend-version.tsx",
       "src/components/features/settings/settings-nav-header.tsx",
       "src/utils/settings-list-classes.ts",
+      "src/components/features/settings/settings-switch.tsx",
+      "src/components/features/settings/meta-llm-profiles/meta-profile-actions-menu.tsx",
       "src/components/features/settings/backend-synced-settings-badge.tsx",
       "src/components/features/settings/agent-canvas-update-card.tsx",
       "src/components/features/settings/agent-canvas-version-modal.tsx",
