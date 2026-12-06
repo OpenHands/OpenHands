@@ -134,7 +134,7 @@ export function SourceConversationPicker({
           id={listId}
           role="listbox"
           data-testid="new-project-source-list"
-          className="absolute inset-x-0 top-full z-10 mt-1 overflow-hidden rounded-lg border border-border-subtle bg-base-secondary py-1 shadow-lg"
+          className="absolute inset-x-0 top-full z-50 mt-1 overflow-hidden rounded-lg border border-border-subtle bg-surface py-1 shadow-lg"
         >
           {emptyText ? (
             <li className="px-3 py-2 text-sm text-muted">{emptyText}</li>
