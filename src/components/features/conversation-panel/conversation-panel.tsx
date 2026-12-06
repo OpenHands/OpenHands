@@ -1,9 +1,16 @@
+import { formatTimeDelta } from "#/utils/format-time-delta";
+import { usePrefetchUserConversation } from "#/hooks/query/use-user-conversation";
+import { useConversationDisplayTitleState } from "#/hooks/use-conversation-display-title";
+import { usePendingTaskAttachmentsStore } from "#/stores/pending-task-attachments-store";
+import { useConversationLaunchStore } from "#/stores/conversation-launch-store";
 import React from "react";
-import { Tooltip } from "@heroui/react";
+import { Link2, Lock } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { I18nKey } from "#/i18n/declaration";
 import { useNavigation } from "#/context/navigation-context";
 import { useActiveBackend } from "#/contexts/active-backend-context";
+import { useAutomationPermissions } from "#/hooks/use-automation-permissions";
+import { useSharedConversationDiscovery } from "#/hooks/query/use-shared-conversation-discovery";
 import { useBackendScopedPath } from "#/hooks/use-backend-scoped-path";
 import { usePaginatedConversations } from "#/hooks/query/use-paginated-conversations";
 import { useAgentProfiles } from "#/hooks/query/use-agent-profiles";
@@ -17,6 +24,10 @@ import { ConfirmStopModal } from "./confirm-stop-modal";
 import { NavigationLink } from "#/components/shared/navigation-link";
 import { ExitConversationModal } from "./exit-conversation-modal";
 import { useClickOutsideElement } from "#/hooks/use-click-outside-element";
+import {
+  SIDEBAR_RAIL_COLLAPSE_MAX_WIDTH,
+  useBreakpoint,
+} from "#/hooks/use-breakpoint";
 import { Provider } from "#/types/settings";
 import type { LocalWorkspace } from "#/types/workspace";
 import { useUpdateConversation } from "#/hooks/mutation/use-update-conversation";
@@ -30,10 +41,12 @@ import { isExecutionActive } from "#/utils/status";
 import { useCreateConversation } from "#/hooks/mutation/use-create-conversation";
 import { useIsCreatingConversation } from "#/hooks/use-is-creating-conversation";
 import { ConversationCard } from "./conversation-card/conversation-card";
-import { ConversationCardPreview } from "./conversation-card/conversation-card-preview";
+import { ExecutionStatus } from "#/types/agent-server/core/base/common";
+import { ConversationPanelRow } from "./conversation-panel-row";
 import { StartTaskCard } from "./start-task-card/start-task-card";
 import { ConversationCardSkeleton } from "./conversation-card/conversation-card-skeleton";
 import { CompactConversationRow } from "./compact-conversation-row";
+import { BrokenConversationRow } from "./broken-conversation-row";
 import { useConversationPanelPreferencesStore } from "#/stores/conversation-panel-preferences-store";
 import { cn } from "#/utils/utils";
 import { ConversationLayoutsMenu } from "./conversation-layouts-menu";
@@ -41,23 +54,30 @@ import { ConversationActiveTagFilters } from "./conversation-active-tag-filters"
 import { ConversationPanelNewThreadPicker } from "./conversation-panel-new-thread-picker";
 import { ConversationGroupFolderList } from "./conversation-group-folder-list";
 import { ConversationPanelPinnedSection } from "./conversation-panel-pinned-section";
+import { SharedConversationList } from "./shared-conversation-list";
+import { SegmentedToggle } from "#/components/features/files-tab/segmented-toggle";
+import { ConversationSubConversationGroup } from "./conversation-sub-conversation-group";
 import {
   applyAutomationConversationFilter,
   applyGroupFolderOrder,
   applyTagConversationFilter,
   collectAutomationNameFacets,
   collectTagFacets,
+  formatTagFacetLabel,
   DEFAULT_OLDER_CONVERSATION_CUTOFF,
   filterOutPinnedConversations,
   getGroupDiscoveryConversationIds,
   groupConversations,
+  groupConversationsByTag,
   isOlderConversationCutoff,
   MAX_PAGES_PER_LOAD_MORE_CLICK,
+  nestSubConversations,
   OLDER_CONVERSATION_CUTOFF_MS,
   partitionByCutoff,
   resolvePinnedConversations,
   sortConversationsByField,
   type ConversationGroupLaunch,
+  type NestedConversationRow,
 } from "./conversation-panel-list-helpers";
 import { useArchivedConversationsStore } from "#/stores/archived-conversations-store";
 import { usePinnedConversationsStore } from "#/stores/pinned-conversations-store";
@@ -68,11 +88,8 @@ import {
   PINNED_CONVERSATION_TAG_KEY,
 } from "#/utils/conversation-tag-flags";
 import { uniqueById } from "#/utils/unique-by-id";
-import {
-  isEffectivelyArchivedConversation,
-  isMissingSandboxStatus,
-  isRuntimeUnavailableSandboxStatus,
-} from "#/utils/conversation-archive-status";
+import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
+import { isEffectivelyArchivedConversation } from "#/utils/conversation-archive-status";
 import type { SandboxStatus } from "#/api/conversation-service/agent-server-conversation-service.types";
 
 interface ConversationPanelProps {
@@ -95,8 +112,25 @@ export function ConversationPanel({
 }: ConversationPanelProps) {
   const { t } = useTranslation("openhands");
   const { conversationId: currentConversationId, navigate } = useNavigation();
-  const { backend: activeBackend } = useActiveBackend();
+  const { backend: activeBackend, orgId } = useActiveBackend();
+  const { userId } = useAutomationPermissions();
+  const isSharedConversationDiscoveryEnabled = useSharedConversationDiscovery();
+  // Members share conversations with a cloud team workspace only: a personal
+  // one's org id is the user id, and it has no other members to list for.
+  // An Org Admin can also hide the list from the org's members.
+  const canShowSharedList =
+    !compact &&
+    activeBackend.kind === "cloud" &&
+    !!orgId &&
+    !!userId &&
+    orgId !== userId &&
+    isSharedConversationDiscoveryEnabled;
+  const [listScope, setListScope] = React.useState<"private" | "shared">(
+    "private",
+  );
+  const showSharedList = canShowSharedList && listScope === "shared";
   const backendScopedPath = useBackendScopedPath();
+  const prefetchConversation = usePrefetchUserConversation();
   // Click-outside is only relevant in the legacy drawer mode where an
   // onClose handler is provided. When the panel is rendered inline (e.g.
   // as the always-visible conversation list pane), clicking outside should
@@ -116,6 +150,19 @@ export function ConversationPanel({
   ] = React.useState(false);
   const [confirmDeleteAllVisible, setConfirmDeleteAllVisible] =
     React.useState(false);
+  const [deleteAllPreparation, setDeleteAllPreparation] = React.useState<
+    "loading" | "ready" | "error"
+  >("loading");
+  const [isDeletingAll, setIsDeletingAll] = React.useState(false);
+  const deleteAllRequest = React.useRef(0);
+
+  // A confirmation belongs to the backend/org whose pages were enumerated.
+  // External selection changes (including embedded hosts) cancel it rather
+  // than carrying a destructive action into the newly selected scope.
+  React.useEffect(() => {
+    deleteAllRequest.current += 1;
+    setConfirmDeleteAllVisible(false);
+  }, [activeBackend.id, orgId]);
   const showOlderConversations = useConversationPanelPreferencesStore(
     (state) => state.showOlderConversations,
   );
@@ -137,8 +184,16 @@ export function ConversationPanel({
   const showHoverMetadata = useConversationPanelPreferencesStore(
     (state) => state.showHoverMetadata,
   );
+  // Below the rail breakpoint the list only renders in the mobile drawer,
+  // which spans nearly the whole viewport, so a preview beside a card has no
+  // room and would run off screen. Open it below the card instead, where the
+  // overlay positioning keeps it inside the viewport.
+  const isInMobileDrawer = useBreakpoint(SIDEBAR_RAIL_COLLAPSE_MAX_WIDTH);
   const organizeMode = useConversationPanelPreferencesStore(
     (state) => state.organizeMode,
+  );
+  const groupBy = useConversationPanelPreferencesStore(
+    (state) => state.groupBy,
   );
   const conversationSort = useConversationPanelPreferencesStore(
     (state) => state.conversationSort,
@@ -181,6 +236,13 @@ export function ConversationPanel({
   const [expandedGroupPreviewIds, setExpandedGroupPreviewIds] = React.useState<
     ReadonlySet<string>
   >(() => new Set());
+  // Parent IDs whose linked child conversations are expanded. Kept local to
+  // the panel (like `collapsedGroupIds`) so a manual collapse is not persisted
+  // across sessions.
+  const [
+    expandedSubConversationParentIds,
+    setExpandedSubConversationParentIds,
+  ] = React.useState<ReadonlySet<string>>(() => new Set());
   const [expandedPinnedPreview, setExpandedPinnedPreview] =
     React.useState(false);
 
@@ -259,12 +321,32 @@ export function ConversationPanel({
     });
   }, []);
 
+  const toggleSubConversationParentExpanded = React.useCallback(
+    (parentId: string) => {
+      setExpandedSubConversationParentIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(parentId)) {
+          next.delete(parentId);
+        } else {
+          next.add(parentId);
+        }
+        return next;
+      });
+    },
+    [],
+  );
+
   React.useEffect(() => {
     if (organizeMode !== "grouped") {
       setCollapsedGroupIds(new Set());
       setExpandedGroupPreviewIds(new Set());
     }
   }, [organizeMode]);
+
+  // Expansion state is scoped to the loaded catalog of one backend.
+  React.useEffect(() => {
+    setExpandedSubConversationParentIds(new Set());
+  }, [activeBackend.id]);
 
   const scrollContainerRef = React.useRef<HTMLDivElement>(null);
 
@@ -288,8 +370,10 @@ export function ConversationPanel({
   } = usePaginatedConversations();
   const { workspaces: knownWorkspaces } = useResolvedWorkspaces();
 
-  // Fetch in-progress start tasks
-  const { data: startTasks } = useStartTasks();
+  const pendingLaunches = useConversationLaunchStore((state) => state.launches);
+  const pendingAttachments = usePendingTaskAttachmentsStore(
+    (state) => state.byTaskId,
+  );
   // The hovercard names the launched agent profile: one cached list lookup
   // (shared with the chat input), never a fetch per hover.
   const { data: agentProfilesData } = useAgentProfiles();
@@ -301,9 +385,8 @@ export function ConversationPanel({
     return names;
   }, [agentProfilesData]);
 
-  // Deduped, archive-unaware collection of every conversation currently loaded
-  // from the backend. Bulk actions like "Delete all" must use this list so
-  // hiding archived rows from the UI never shrinks what gets deleted.
+  // Archive-unaware collection of the loaded pages. Delete all first loads
+  // every remaining page so neither pagination nor hidden rows shrink its scope.
   const allLoadedConversations = React.useMemo(() => {
     const all = data?.pages.flatMap((page) => page.items) ?? [];
     // The 10s background refetch re-fetches every loaded page with the
@@ -313,6 +396,18 @@ export function ConversationPanel({
     // so the rendered count reflects real growth and React keys stay unique.
     return uniqueById(all);
   }, [data]);
+
+  const listedConversationIds = React.useMemo(
+    () => allLoadedConversations.map((conversation) => conversation.id),
+    [allLoadedConversations],
+  );
+  // Fetch in-progress start tasks
+  const {
+    data: startTasks,
+    unresolvedTaskIds = [],
+    failedTaskIds = [],
+  } = useStartTasks(10, listedConversationIds);
+  const getTitle = useConversationDisplayTitleState();
 
   // Grouped pagination is folder-oriented. Record the first backend page for
   // every conversation so later pages can introduce new folders without
@@ -347,6 +442,64 @@ export function ConversationPanel({
       (conversation) => !isRowArchived(conversation),
     );
   }, [allLoadedConversations, isRowArchived, showArchivedConversations]);
+
+  // Grouped mode renders a folder's top-level rows through a preview limit.
+  // If the active conversation is nested, the row the preview must keep
+  // visible is its root ancestor, not the child id (the child has been removed
+  // from the folder's top-level rows).
+  const activeRootConversationId = React.useMemo(() => {
+    if (!currentConversationId) {
+      return null;
+    }
+    const conversationsById = new Map(
+      conversations.map((conversation) => [conversation.id, conversation]),
+    );
+    let rootId = currentConversationId;
+    const seen = new Set([rootId]);
+    let parentId =
+      conversationsById.get(rootId)?.parent_conversation_id ?? null;
+    while (parentId && conversationsById.has(parentId) && !seen.has(parentId)) {
+      seen.add(parentId);
+      rootId = parentId;
+      parentId =
+        conversationsById.get(parentId)?.parent_conversation_id ?? null;
+    }
+    return rootId;
+  }, [conversations, currentConversationId]);
+
+  // Never hide the thread the user is currently reading: when the active
+  // conversation is nested, auto-expand every loaded ancestor so the row is
+  // actually reachable (a grandchild needs both its parent and grandparent
+  // open). Only ever adds — a manual collapse of an inactive parent sticks.
+  React.useEffect(() => {
+    if (!currentConversationId) {
+      return;
+    }
+    const conversationsById = new Map(
+      conversations.map((conversation) => [conversation.id, conversation]),
+    );
+    const activeConversation = conversationsById.get(currentConversationId);
+    const ancestorIds: string[] = [];
+    const seen = new Set<string>();
+    let parentId = activeConversation?.parent_conversation_id ?? null;
+    while (parentId && conversationsById.has(parentId) && !seen.has(parentId)) {
+      seen.add(parentId);
+      ancestorIds.push(parentId);
+      parentId =
+        conversationsById.get(parentId)?.parent_conversation_id ?? null;
+    }
+    if (ancestorIds.length === 0) {
+      return;
+    }
+    setExpandedSubConversationParentIds((prev) => {
+      if (ancestorIds.every((id) => prev.has(id))) {
+        return prev;
+      }
+      const next = new Set(prev);
+      ancestorIds.forEach((id) => next.add(id));
+      return next;
+    });
+  }, [conversations, currentConversationId]);
 
   // Pin/archive ID sets derive from the tags on the loaded conversations
   // (the unfiltered set, so archived-but-pinned rows still resolve and
@@ -584,10 +737,19 @@ export function ConversationPanel({
     return sortConversationsByField(visible, conversationSort);
   }, [recentScoped, olderScoped, showOlderConversations, conversationSort]);
 
+  // Chronological rows: children whose parent is loaded move under that
+  // parent. Orphans stay flat (see `nestSubConversations`).
+  const nestedVisibleConversations = React.useMemo(
+    () => nestSubConversations(sortedVisibleConversations, conversationSort),
+    [sortedVisibleConversations, conversationSort],
+  );
+
   const groupLabels = React.useMemo(
     () => ({
       emptyWorkspace: t(I18nKey.CONVERSATION_PANEL$NO_WORKSPACE),
       emptyRepository: t(I18nKey.CONVERSATION_PANEL$NO_REPOSITORY),
+      emptyTag: t(I18nKey.CONVERSATION_PANEL$NO_TAG),
+      formatTag: (facet: string) => formatTagFacetLabel(facet, t),
     }),
     [t],
   );
@@ -615,6 +777,13 @@ export function ConversationPanel({
     // Keep every loaded conversation in the group model. Folder discovery only
     // freezes the collapsed preview — expanding a folder must reach later-page
     // rows for that same workspace/repo.
+    if (groupBy === "tag") {
+      return groupConversationsByTag(
+        groupedSourceConversations,
+        conversationSort,
+        groupLabels,
+      );
+    }
     return groupConversations(
       groupedSourceConversations,
       activeBackend.kind,
@@ -625,6 +794,7 @@ export function ConversationPanel({
   }, [
     activeBackend.kind,
     conversationSort,
+    groupBy,
     groupLabels,
     groupedSourceConversations,
     allWorkspacesForGrouping,
@@ -638,12 +808,13 @@ export function ConversationPanel({
       groupedSourceConversations,
       conversationPageById,
       activeBackend.kind,
-      { forceIncludeConversationId: currentConversationId },
+      { forceIncludeConversationId: activeRootConversationId, groupBy },
     );
   }, [
     activeBackend.kind,
+    activeRootConversationId,
     conversationPageById,
-    currentConversationId,
+    groupBy,
     groupedSourceConversations,
   ]);
 
@@ -654,9 +825,78 @@ export function ConversationPanel({
     return applyGroupFolderOrder(conversationGroups, groupFolderOrder);
   }, [conversationGroups, groupFolderOrder]);
 
+  // Grouped mode nests across folder boundaries: a child isolated in another
+  // worktree/workspace still nests under its parent, and its flat slot is
+  // removed from whichever folder it would otherwise appear in.
+  const groupedSubConversationsByParentId = React.useMemo(() => {
+    const byParentId = new Map<string, NestedConversationRow[]>();
+    if (!groupedSourceConversations) {
+      return byParentId;
+    }
+    for (const row of nestSubConversations(
+      groupedSourceConversations,
+      conversationSort,
+    )) {
+      if (row.children.length > 0) {
+        byParentId.set(row.conversation.id, row.children);
+      }
+    }
+    return byParentId;
+  }, [groupedSourceConversations, conversationSort]);
+
+  const groupedNestedChildIds = React.useMemo(() => {
+    const collectDescendantIds = (
+      rows: readonly NestedConversationRow[],
+    ): string[] =>
+      rows.flatMap((row) => [
+        row.conversation.id,
+        ...collectDescendantIds(row.children),
+      ]);
+    return new Set(
+      Array.from(groupedSubConversationsByParentId.values()).flatMap(
+        collectDescendantIds,
+      ),
+    );
+  }, [groupedSubConversationsByParentId]);
+
+  const groupsWithTopLevelRowsBeforeNesting = React.useMemo(
+    () =>
+      new Set(
+        (orderedConversationGroups ?? [])
+          .filter((group) => group.conversations.length > 0)
+          .map((group) => group.id),
+      ),
+    [orderedConversationGroups],
+  );
+
+  const displayConversationGroups = React.useMemo(() => {
+    if (!orderedConversationGroups) {
+      return null;
+    }
+    if (groupedNestedChildIds.size === 0) {
+      return orderedConversationGroups;
+    }
+    return orderedConversationGroups
+      .map((group) => ({
+        ...group,
+        conversations: group.conversations.filter(
+          (conversation) => !groupedNestedChildIds.has(conversation.id),
+        ),
+      }))
+      .filter(
+        (group) =>
+          group.conversations.length > 0 ||
+          !groupsWithTopLevelRowsBeforeNesting.has(group.id),
+      );
+  }, [
+    groupedNestedChildIds,
+    groupsWithTopLevelRowsBeforeNesting,
+    orderedConversationGroups,
+  ]);
+
   const conversationGroupIds = React.useMemo(
-    () => conversationGroups?.map((group) => group.id) ?? [],
-    [conversationGroups],
+    () => displayConversationGroups?.map((group) => group.id) ?? [],
+    [displayConversationGroups],
   );
 
   const compactVisibleConversations = React.useMemo(
@@ -672,7 +912,7 @@ export function ConversationPanel({
 
   const visibleFlatCount = sortedVisibleConversations.length;
 
-  const visibleGroupCount = orderedConversationGroups?.length ?? 0;
+  const visibleGroupCount = displayConversationGroups?.length ?? 0;
 
   const listIsEffectivelyEmpty =
     organizeMode === "grouped" && !compact
@@ -823,6 +1063,11 @@ export function ConversationPanel({
 
   const { mutate: createConversation } = useCreateConversation();
   const isCreatingConversationFlow = useIsCreatingConversation();
+  // Keep row actions stable while still checking the latest navigation/mutation state.
+  const isCreatingConversationRef = React.useRef(isCreatingConversationFlow);
+  React.useLayoutEffect(() => {
+    isCreatingConversationRef.current = isCreatingConversationFlow;
+  }, [isCreatingConversationFlow]);
 
   const launchFromGroup = React.useCallback(
     (launch: ConversationGroupLaunch) => {
@@ -848,7 +1093,7 @@ export function ConversationPanel({
   // repository, so the backend doesn't touch the shared working tree's branch.
   const handleNewConversationInSandbox = React.useCallback(
     (sandboxId: string) => {
-      if (isCreatingConversationFlow) return;
+      if (isCreatingConversationRef.current) return;
       createConversation(
         {
           sandboxId,
@@ -861,7 +1106,7 @@ export function ConversationPanel({
         },
       );
     },
-    [createConversation, isCreatingConversationFlow, navigate],
+    [createConversation, navigate],
   );
 
   const handleDeleteProject = React.useCallback(
@@ -972,9 +1217,20 @@ export function ConversationPanel({
   const handleConfirmDelete = () => {
     if (selectedConversationId) {
       const conversationId = selectedConversationId;
+      const broken = allLoadedConversations.some(
+        (conversation) =>
+          conversation.id === conversationId && conversation.broken_reason,
+      );
       deleteConversation(
-        { conversationId },
+        broken ? { conversationId, broken } : { conversationId },
         {
+          onError: () => {
+            if (broken) {
+              displayErrorToast(
+                t(I18nKey.CONVERSATION_PANEL$CORRUPTED_DELETE_FAILED),
+              );
+            }
+          },
           onSuccess: () => {
             removeArchivedConversation(activeBackend.id, conversationId);
             if (conversationId === currentConversationId) {
@@ -1018,14 +1274,54 @@ export function ConversationPanel({
     }
   };
 
+  const handleCancelDeleteAll = () => {
+    if (isDeletingAll) return;
+    deleteAllRequest.current += 1;
+    setConfirmDeleteAllVisible(false);
+  };
+
+  const handleRequestDeleteAll = async () => {
+    const request = ++deleteAllRequest.current;
+    setDeleteAllPreparation("loading");
+    setConfirmDeleteAllVisible(true);
+    let page = data?.pages.at(-1);
+    const visitedPages = new Set<string>();
+
+    while (page?.next_page_id) {
+      if (visitedPages.has(page.next_page_id)) {
+        setDeleteAllPreparation("error");
+        return;
+      }
+      visitedPages.add(page.next_page_id);
+      const result = await fetchNextPage();
+      if (request !== deleteAllRequest.current) return;
+      if (result.isFetchNextPageError || !result.data) {
+        setDeleteAllPreparation("error");
+        return;
+      }
+      page = result.data.pages.at(-1);
+    }
+    setDeleteAllPreparation("ready");
+  };
+
   const handleConfirmDeleteAll = async () => {
-    // Delete against the unfiltered loaded set so archived (currently hidden)
-    // conversations are still removed from the server — matching the action's
-    // "delete all conversations" label and confirmation count.
+    if (deleteAllPreparation !== "ready" || isDeletingAll) return;
+    // Every item, including its planning children, belongs to this confirmed
+    // backend/org even if the host changes selection while requests await.
+    const deletionScope =
+      AgentServerConversationService.createConversationDeletionScope();
+    setIsDeletingAll(true);
+    // Enumeration completes before confirmation. Capture that complete,
+    // deduplicated set before deletes start invalidating the paginated cache.
     const idsToDelete = allLoadedConversations.map((c) => c.id);
     const results = await Promise.allSettled(
-      idsToDelete.map((conversationId) =>
-        deleteConversationAsync({ conversationId }),
+      allLoadedConversations.map(
+        ({ id: conversationId, broken_reason: reason }) =>
+          deleteConversationAsync(
+            reason
+              ? { conversationId, deletionScope, broken: true }
+              : { conversationId, deletionScope },
+          ),
       ),
     );
 
@@ -1050,13 +1346,36 @@ export function ConversationPanel({
         `${failedCount} conversation${failedCount === 1 ? "" : "s"} could not be deleted.`,
       );
     }
+    setIsDeletingAll(false);
   };
 
   const renderConversationCard = React.useCallback(
     (
       conversation: (typeof conversations)[number],
-      options?: { inPinnedSection?: boolean },
+      options?: { inPinnedSection?: boolean; folderId?: string },
     ) => {
+      if (conversation.broken_reason) {
+        return (
+          <BrokenConversationRow
+            key={conversation.id}
+            conversation={conversation}
+            onDelete={() =>
+              handleDeleteProject(
+                conversation.id,
+                conversation.title ?? conversation.id,
+              )
+            }
+          />
+        );
+      }
+      const { title: displayTitle, pending: titlePending } = getTitle(
+        conversation.id,
+        conversation.title,
+      );
+      // A conversation can be listed in several folders at once (By tag).
+      const contextMenuId = options?.folderId
+        ? `${options.folderId}:${conversation.id}`
+        : conversation.id;
       const isPinned = pinnedIds.includes(conversation.id);
       // Presentation: a row looks archived when the user archived it or its
       // runtime is missing and non-resumable. This single predicate drives list
@@ -1069,20 +1388,17 @@ export function ConversationPanel({
       // runtime cannot be restored from this menu, so such a row offers neither
       // "Archive" nor "Unarchive", even when a stored archive flag is set.
       const explicitlyArchived = archivedIdSet.has(conversation.id);
-      const runtimeMissing = isMissingSandboxStatus(
-        conversation.sandbox_status,
-      );
       // "New Conversation in Sandbox" needs a sandbox the backend can start a
       // conversation in: Cloud rows only (the local adapter carries no sandbox
       // id), and not one whose runtime is MISSING or ERROR, which the start
       // task rejects. A PAUSED sandbox is resumed by the backend.
-      const sandboxId = conversation.sandbox_id;
       if (compact) {
         return (
           <CompactConversationRow
             key={conversation.id}
             conversationId={conversation.id}
-            title={conversation.title ?? ""}
+            title={displayTitle}
+            titlePending={titlePending}
             selectedRepository={{
               selected_repository: conversation.selected_repository,
               selected_branch: conversation.selected_branch,
@@ -1111,138 +1427,55 @@ export function ConversationPanel({
         );
       }
       return (
-        <Tooltip
+        <ConversationPanelRow
           key={conversation.id}
-          placement="right-start"
-          // Clear the sidebar's resize handle so the preview never covers it.
-          offset={20}
-          delay={1000}
-          closeDelay={100}
-          isDisabled={
-            !showHoverMetadata || openContextMenuId === conversation.id
+          conversation={conversation}
+          displayTitle={displayTitle}
+          titlePending={titlePending}
+          timestampLabel={formatTimeDelta(
+            conversation.updated_at ?? conversation.created_at,
+          )}
+          href={backendScopedPath(`/conversations/${conversation.id}`)}
+          isActive={conversation.id === currentConversationId}
+          isPinned={isPinned}
+          isArchived={isArchived}
+          explicitlyArchived={explicitlyArchived}
+          contextMenuOpen={openContextMenuId === contextMenuId}
+          contextMenuId={contextMenuId}
+          isInMobileDrawer={isInMobileDrawer}
+          inPinnedSection={!!options?.inPinnedSection}
+          allowEditTags={activeBackend.kind === "local"}
+          showHoverMetadata={showHoverMetadata}
+          showRepoBranchMetadata={showRepoBranchMetadata}
+          showLlmProfiles={showLlmProfiles}
+          showTagsMetadata={showTagsMetadata}
+          agentProfileName={
+            agentProfilesData
+              ? (agentProfileNames.get(
+                  conversation.launched_agent_profile?.agent_profile_id ?? "",
+                ) ?? null)
+              : undefined
           }
-          disableAnimation={import.meta.env.MODE === "test"}
-          className="max-w-none overflow-visible rounded-xl border border-border bg-base-secondary p-0 text-contrast shadow-xl"
-          content={
-            <ConversationCardPreview
-              title={conversation.title ?? ""}
-              executionStatus={conversation.execution_status}
-              sandboxStatus={conversation.sandbox_status}
-              selectedRepository={{
-                selected_repository: conversation.selected_repository,
-                selected_branch: conversation.selected_branch,
-                git_provider: conversation.git_provider as Provider,
-              }}
-              workspaceWorkingDir={
-                conversation.selected_workspace ??
-                conversation.workspace?.working_dir
-              }
-              llmModel={conversation.llm_model}
-              agentKind={conversation.agent_kind}
-              acpServer={conversation.acp_server}
-              createdAt={conversation.created_at}
-              agentProfileId={
-                conversation.launched_agent_profile?.agent_profile_id ?? null
-              }
-              agentProfileName={
-                agentProfilesData
-                  ? (agentProfileNames.get(
-                      conversation.launched_agent_profile?.agent_profile_id ??
-                        "",
-                    ) ?? null)
-                  : undefined
-              }
-              tags={conversation.tags}
-              isArchived={isArchived}
-            />
-          }
-        >
-          <NavigationLink
-            to={backendScopedPath(`/conversations/${conversation.id}`)}
-            onClick={onClose}
-            className={cn(
-              "block rounded-md transition-colors",
-              openContextMenuId !== conversation.id && "hover:bg-surface",
-              (conversation.id === currentConversationId ||
-                openContextMenuId === conversation.id) &&
-                "bg-surface",
-            )}
-          >
-            <ConversationCard
-              onDelete={() =>
-                handleDeleteProject(conversation.id, conversation.title ?? "")
-              }
-              // Archive is offered until the row is effectively archived; the
-              // reverse direction, "Unarchive", is offered only when the row is
-              // explicitly archived and its runtime is not missing. A
-              // missing-runtime row offers neither.
-              onArchive={
-                isArchived
-                  ? undefined
-                  : () =>
-                      handleArchiveProject(
-                        conversation.id,
-                        conversation.title ?? "",
-                      )
-              }
-              onUnarchive={
-                explicitlyArchived && !runtimeMissing
-                  ? () => handleUnarchiveProject(conversation.id)
-                  : undefined
-              }
-              onStop={() => handleStopConversation(conversation.id)}
-              onNewConversationInSandbox={
-                sandboxId &&
-                !isRuntimeUnavailableSandboxStatus(conversation.sandbox_status)
-                  ? () => handleNewConversationInSandbox(sandboxId)
-                  : undefined
-              }
-              onEditTags={
-                activeBackend.kind === "local"
-                  ? () => handleEditTags(conversation.id)
-                  : undefined
-              }
-              onChangeTitle={(title) =>
-                handleConversationTitleChange(conversation.id, title)
-              }
-              title={conversation.title ?? ""}
-              selectedRepository={{
-                selected_repository: conversation.selected_repository,
-                selected_branch: conversation.selected_branch,
-                git_provider: conversation.git_provider as Provider,
-              }}
-              lastUpdatedAt={conversation.updated_at}
-              createdAt={conversation.created_at}
-              executionStatus={conversation.execution_status}
-              sandboxStatus={conversation.sandbox_status}
-              conversationId={conversation.id}
-              contextMenuOpen={openContextMenuId === conversation.id}
-              onContextMenuToggle={(isOpen) =>
-                setOpenContextMenuId(isOpen ? conversation.id : null)
-              }
-              isActive={conversation.id === currentConversationId}
-              workspaceWorkingDir={
-                conversation.selected_workspace ??
-                conversation.workspace?.working_dir
-              }
-              showRepositoryMetadata={showRepoBranchMetadata}
-              llmModel={conversation.llm_model}
-              showLlmProfiles={showLlmProfiles}
-              agentKind={conversation.agent_kind}
-              acpServer={conversation.acp_server}
-              acpModels={conversation.acp_available_models}
-              tags={conversation.tags}
-              showTags={showTagsMetadata}
-              isArchived={isArchived}
-              isPinned={isPinned}
-              onTogglePin={() => handleTogglePin(conversation)}
-              alwaysShowPinIcon={isPinned && !options?.inPinnedSection}
-            />
-          </NavigationLink>
-        </Tooltip>
+          onClose={onClose}
+          prefetchConversation={prefetchConversation}
+          handleDeleteProject={handleDeleteProject}
+          handleArchiveProject={handleArchiveProject}
+          handleUnarchiveProject={handleUnarchiveProject}
+          handleStopConversation={handleStopConversation}
+          handleNewConversationInSandbox={handleNewConversationInSandbox}
+          handleEditTags={handleEditTags}
+          handleConversationTitleChange={handleConversationTitleChange}
+          handleTogglePin={handleTogglePin}
+          setOpenContextMenuId={setOpenContextMenuId}
+        />
       );
     },
     [
+      prefetchConversation,
+      getTitle,
+      agentProfilesData,
+      agentProfileNames,
+      backendScopedPath,
       activeBackend.id,
       activeBackend.kind,
       archivedIdSet,
@@ -1264,6 +1497,7 @@ export function ConversationPanel({
       showLlmProfiles,
       showTagsMetadata,
       showHoverMetadata,
+      isInMobileDrawer,
     ],
   );
 
@@ -1280,8 +1514,8 @@ export function ConversationPanel({
   const hasVisibleGroups =
     organizeMode === "grouped" &&
     !compact &&
-    orderedConversationGroups != null &&
-    orderedConversationGroups.length > 0;
+    displayConversationGroups != null &&
+    displayConversationGroups.length > 0;
   const showEmptyState =
     isFetched &&
     !isLoading &&
@@ -1296,14 +1530,14 @@ export function ConversationPanel({
   // none is. Folders outside the current view keep their own state.
   const allGroupsCollapsed =
     hasVisibleGroups &&
-    (orderedConversationGroups ?? []).every((group) =>
+    (displayConversationGroups ?? []).every((group) =>
       collapsedGroupIds.has(group.id),
     );
 
   const toggleAllGroupsCollapsed = React.useCallback(() => {
     setCollapsedGroupIds((prev) => {
       const groupIds =
-        orderedConversationGroups?.map((group) => group.id) ?? [];
+        displayConversationGroups?.map((group) => group.id) ?? [];
       if (groupIds.length === 0) {
         return prev;
       }
@@ -1315,7 +1549,7 @@ export function ConversationPanel({
       }
       return next;
     });
-  }, [orderedConversationGroups]);
+  }, [displayConversationGroups]);
 
   const showConversationHeader = !compact;
 
@@ -1330,7 +1564,7 @@ export function ConversationPanel({
           className={cn(
             // Pull flush to the sidebar edges: `-ml-2.5` matches aside `pl-2.5`;
             // width extends by that inset on the right now that aside is `pr-0`.
-            "-ml-2.5 w-[calc(100%+0.625rem)] max-w-none box-border border-b",
+            "-ml-2.5 sidebar-section-bleed-width max-w-none box-border border-b",
             isListScrolled ? "border-border" : "border-transparent",
           )}
         >
@@ -1338,7 +1572,7 @@ export function ConversationPanel({
             data-testid="older-conversations-summary"
             className="flex min-w-0 flex-nowrap items-center gap-x-2 py-2 pl-4 pr-2.5 text-muted"
           >
-            {hasVisibleGroups ? (
+            {hasVisibleGroups && !showSharedList ? (
               <button
                 type="button"
                 data-testid="conversations-header-toggle"
@@ -1346,7 +1580,7 @@ export function ConversationPanel({
                 onClick={toggleAllGroupsCollapsed}
                 className={cn(
                   "min-w-0 cursor-pointer truncate text-left text-sm font-medium",
-                  "text-muted transition-colors hover:text-white",
+                  "text-muted transition-colors hover:text-contrast",
                   "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-border",
                 )}
               >
@@ -1361,24 +1595,50 @@ export function ConversationPanel({
               <ConversationPanelNewThreadPicker
                 backendKind={activeBackend.kind}
               />
-              <ConversationLayoutsMenu
-                menuOpen={filterMenuOpen}
-                setMenuOpen={setFilterMenuOpen}
-                menuRef={filterMenuRef}
-                backendKind={activeBackend.kind}
-                tagFacets={tagFacets}
-                automationNameFacets={automationNameFacets}
-                totalConversationsCount={allLoadedConversations.length}
-                onRequestDeleteAll={() => setConfirmDeleteAllVisible(true)}
-              />
+              {/* Its filters and "Delete all" act on the private list only. */}
+              {!showSharedList && (
+                <ConversationLayoutsMenu
+                  menuOpen={filterMenuOpen}
+                  setMenuOpen={setFilterMenuOpen}
+                  menuRef={filterMenuRef}
+                  backendKind={activeBackend.kind}
+                  tagFacets={tagFacets}
+                  automationNameFacets={automationNameFacets}
+                  totalConversationsCount={allLoadedConversations.length}
+                  onRequestDeleteAll={handleRequestDeleteAll}
+                />
+              )}
             </div>
           </div>
+          {canShowSharedList && (
+            <div className="pb-2 pl-4 pr-2.5">
+              <SegmentedToggle
+                value={listScope}
+                options={[
+                  {
+                    value: "private",
+                    label: t(I18nKey.CONVERSATION_PANEL$PRIVATE),
+                    icon: <Lock className="size-3" aria-hidden />,
+                  },
+                  {
+                    value: "shared",
+                    label: t(I18nKey.CONVERSATION_PANEL$SHARED),
+                    icon: <Link2 className="size-3" aria-hidden />,
+                  },
+                ]}
+                onChange={setListScope}
+                ariaLabel={t(I18nKey.SIDEBAR$CONVERSATIONS)}
+                testId="conversation-list-scope"
+                equalWidth
+              />
+            </div>
+          )}
         </div>
       )}
 
       {/* Sits above the list, not inside the scroll container: a filter that
           scrolls out of view is a filter the user can't see. */}
-      {!compact && (
+      {!compact && !showSharedList && (
         <ConversationActiveTagFilters
           selectedFacets={selectedTagFacets}
           onToggleFacet={toggleTagFacet}
@@ -1388,6 +1648,10 @@ export function ConversationPanel({
         />
       )}
 
+      {showSharedList && <SharedConversationList onClose={onClose} />}
+
+      {/* Hidden, not unmounted, while the shared list shows, so the private
+          list keeps its scroll position and loaded pages. */}
       <div
         ref={scrollContainerRef}
         data-testid="conversation-panel-list-scroll"
@@ -1397,6 +1661,7 @@ export function ConversationPanel({
         className={cn(
           "flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-contain custom-scrollbar-always",
           !compact && "conversation-panel-list-scroll",
+          showSharedList && "hidden",
         )}
       >
         {showInitialSkeleton && <ConversationCardSkeleton compact={compact} />}
@@ -1433,19 +1698,119 @@ export function ConversationPanel({
           />
         ) : null}
 
-        {/* Render in-progress start tasks first (skipped in compact mode —
-            their rich card layout doesn't fit in the icon rail). */}
         {!compact &&
-          startTasks?.map((task) => (
-            <NavigationLink
-              key={task.id}
-              to={backendScopedPath(`/conversations/task-${task.id}`)}
-              onClick={onClose}
-              className="block"
-            >
-              <StartTaskCard task={task} />
-            </NavigationLink>
-          ))}
+          Object.values(pendingLaunches)
+            .filter(
+              (launch) =>
+                (!launch.targetId ||
+                  (launch.targetId.startsWith("task-") &&
+                    unresolvedTaskIds.includes(launch.targetId.slice(5)) &&
+                    !pendingAttachments[launch.targetId.slice(5)]?.error &&
+                    !pendingAttachments[launch.targetId.slice(5)]
+                      ?.readError)) &&
+                launch.backendId === activeBackend.id &&
+                launch.orgId === orgId,
+            )
+            .map((launch) => (
+              <NavigationLink
+                key={launch.id}
+                to={backendScopedPath(`/conversations/${launch.id}`)}
+                onClick={onClose}
+                className="block"
+              >
+                <ConversationCard
+                  title={getTitle(launch.id).title}
+                  titlePending={getTitle(launch.id).pending}
+                  isStarting
+                  selectedRepository={null}
+                  lastUpdatedAt=""
+                  showRepositoryMetadata={false}
+                  isActive={
+                    currentConversationId === launch.id ||
+                    currentConversationId === launch.targetId
+                  }
+                  executionStatus={
+                    launch.error ||
+                    (launch.targetId?.startsWith("task-") &&
+                      failedTaskIds.includes(launch.targetId.slice(5)))
+                      ? ExecutionStatus.ERROR
+                      : null
+                  }
+                />
+              </NavigationLink>
+            ))}
+
+        {!compact &&
+          Object.entries(pendingAttachments)
+            .filter(
+              ([, pending]) =>
+                (pending.error || pending.readError) &&
+                pending.backendId === activeBackend.id &&
+                pending.orgId === orgId,
+            )
+            .map(([taskId, pending]) => (
+              <NavigationLink
+                key={taskId}
+                to={backendScopedPath(
+                  `/conversations/${pending.error && pending.conversationId ? pending.conversationId : `task-${taskId}`}`,
+                )}
+                onClick={onClose}
+                className="block"
+              >
+                <ConversationCard
+                  title={pending.content || t(I18nKey.CONVERSATION$UNTITLED)}
+                  selectedRepository={null}
+                  lastUpdatedAt=""
+                  showRepositoryMetadata={false}
+                  isActive={
+                    currentConversationId === `task-${taskId}` ||
+                    currentConversationId === pending.conversationId
+                  }
+                  executionStatus={ExecutionStatus.ERROR}
+                />
+              </NavigationLink>
+            ))}
+
+        {/* Keep pending conversations available while their sandboxes start. */}
+        {!compact &&
+          startTasks
+            ?.filter(
+              (task) =>
+                !pendingAttachments[task.id]?.error &&
+                !pendingAttachments[task.id]?.readError,
+            )
+            .map((task) => (
+              <NavigationLink
+                key={task.id}
+                to={backendScopedPath(`/conversations/task-${task.id}`)}
+                onClick={onClose}
+                className="block"
+              >
+                <StartTaskCard
+                  task={task}
+                  title={getTitle(`task-${task.id}`, task.request.title).title}
+                  titlePending={
+                    getTitle(`task-${task.id}`, task.request.title).pending
+                  }
+                  initialMessage={
+                    pendingAttachments[task.id]?.content ||
+                    Object.values(pendingLaunches).find(
+                      (launch) => launch.targetId === `task-${task.id}`,
+                    )?.message
+                  }
+                  isActive={
+                    currentConversationId === task.app_conversation_id ||
+                    currentConversationId === `task-${task.id}` ||
+                    Object.values(pendingLaunches).some(
+                      (launch) =>
+                        launch.id === currentConversationId &&
+                        launch.targetId === `task-${task.id}`,
+                    )
+                  }
+                  showRepositoryMetadata={showRepoBranchMetadata}
+                />
+              </NavigationLink>
+            ))}
 
         {!showInitialSkeleton && compact
           ? compactVisibleConversations.map((conversation) =>
@@ -1456,10 +1821,10 @@ export function ConversationPanel({
         {!showInitialSkeleton &&
         !compact &&
         organizeMode === "grouped" &&
-        orderedConversationGroups &&
-        orderedConversationGroups.length > 0 ? (
+        displayConversationGroups &&
+        displayConversationGroups.length > 0 ? (
           <ConversationGroupFolderList
-            groups={orderedConversationGroups}
+            groups={displayConversationGroups}
             groupIds={conversationGroupIds}
             groupFolderOrder={groupFolderOrder}
             setGroupFolderOrder={setGroupFolderOrder}
@@ -1469,11 +1834,31 @@ export function ConversationPanel({
             onToggleGroupCollapsed={toggleGroupCollapsed}
             onToggleGroupPreviewExpanded={toggleGroupPreviewExpanded}
             isCreatingConversationFlow={isCreatingConversationFlow}
-            activeConversationId={currentConversationId}
+            activeConversationId={activeRootConversationId}
             onLaunchFromGroup={launchFromGroup}
-            renderConversationCard={(conversation) =>
-              renderConversationCard(conversation)
-            }
+            renderConversationCard={(conversation, folderId) => (
+              <ConversationSubConversationGroup
+                key={conversation.id}
+                conversation={conversation}
+                subConversations={
+                  groupedSubConversationsByParentId.get(conversation.id) ?? []
+                }
+                expandedIds={expandedSubConversationParentIds}
+                onToggle={toggleSubConversationParentExpanded}
+                renderParent={(parent) =>
+                  renderConversationCard(parent, { folderId })
+                }
+                renderChild={(child) => (
+                  <div
+                    key={child.id}
+                    data-testid="sub-conversation-row"
+                    data-conversation-id={child.id}
+                  >
+                    {renderConversationCard(child, { folderId })}
+                  </div>
+                )}
+              />
+            )}
           />
         ) : null}
 
@@ -1481,9 +1866,25 @@ export function ConversationPanel({
         !compact &&
         organizeMode === "chronological" ? (
           <div className="space-y-0.5">
-            {sortedVisibleConversations.map((conversation) =>
-              renderConversationCard(conversation),
-            )}
+            {nestedVisibleConversations.map((row) => (
+              <ConversationSubConversationGroup
+                key={row.conversation.id}
+                conversation={row.conversation}
+                subConversations={row.children}
+                expandedIds={expandedSubConversationParentIds}
+                onToggle={toggleSubConversationParentExpanded}
+                renderParent={(parent) => renderConversationCard(parent)}
+                renderChild={(child) => (
+                  <div
+                    key={child.id}
+                    data-testid="sub-conversation-row"
+                    data-conversation-id={child.id}
+                  >
+                    {renderConversationCard(child)}
+                  </div>
+                )}
+              />
+            ))}
           </div>
         ) : null}
 
@@ -1561,14 +1962,24 @@ export function ConversationPanel({
       {confirmDeleteAllVisible && (
         <ConfirmDeleteModal
           title={t(I18nKey.CONVERSATION$CONFIRM_DELETE_ALL_TITLE)}
-          description={t(I18nKey.CONVERSATION$CONFIRM_DELETE_ALL_DESC, {
-            count: allLoadedConversations.length,
-          })}
+          description={
+            deleteAllPreparation === "ready"
+              ? t(I18nKey.CONVERSATION$CONFIRM_DELETE_ALL_DESC, {
+                  count: allLoadedConversations.length,
+                })
+              : t(
+                  deleteAllPreparation === "error"
+                    ? I18nKey.ERROR$GENERIC
+                    : I18nKey.HOME$LOADING,
+                )
+          }
+          isConfirmDisabled={deleteAllPreparation !== "ready"}
+          isPending={isDeletingAll}
           onConfirm={async () => {
             await handleConfirmDeleteAll();
             setConfirmDeleteAllVisible(false);
           }}
-          onCancel={() => setConfirmDeleteAllVisible(false)}
+          onCancel={handleCancelDeleteAll}
         />
       )}
 

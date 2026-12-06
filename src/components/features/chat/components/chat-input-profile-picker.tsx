@@ -2,6 +2,7 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import { useChatInputProfileState } from "#/hooks/use-chat-input-profile-state";
 import { useClickOutsideElement } from "#/hooks/use-click-outside-element";
+import { useCloseOnEscape } from "#/hooks/use-close-on-escape";
 import RobotIcon from "#/icons/u-robot.svg?react";
 import { ContextMenu } from "#/ui/context-menu";
 import { ComboboxCaretInline } from "#/ui/combobox-caret";
@@ -61,7 +62,7 @@ export function ChatInputProfileMenuContent({
           {/* role="presentation" keeps this a valid <li> child of the
               ContextMenu <ul> without exposing the label as a menu item. */}
           <li role="presentation" className="px-2 pt-1 pb-0.5">
-            <Typography.Text className="text-[11px] font-medium text-text-dim uppercase tracking-wide leading-4">
+            <Typography.Text className="menu-caption-text font-medium text-text-dim uppercase tracking-wide leading-4">
               {t(I18nKey.SETTINGS$AVAILABLE_PROFILES)}
             </Typography.Text>
           </li>
@@ -106,7 +107,7 @@ export function ChatInputProfileMenuContent({
           })}
           {isInConversation && (
             <li role="presentation" className="px-2 pt-0.5 pb-1">
-              <Typography.Text className="text-[11px] text-text-dim leading-4">
+              <Typography.Text className="menu-caption-text text-text-dim leading-4">
                 {t(I18nKey.CHAT$START_NEW_WITH_PROFILE_HINT)}
               </Typography.Text>
             </li>
@@ -151,6 +152,7 @@ export function ChatInputAgentProfilePicker() {
     () => setIsOpen(false),
     triggerRef,
   );
+  useCloseOnEscape(isOpen, () => setIsOpen(false), triggerRef);
 
   // No profiles yet: stay out of the way, like the LLM picker. With profiles
   // but nothing selected, the pill still renders so the user can pick one.
@@ -188,7 +190,7 @@ export function ChatInputAgentProfilePicker() {
           position="top"
           alignment="left"
           spacing="none"
-          className="z-[60] mb-2 min-w-50 max-w-80 max-h-[60vh] overflow-y-auto"
+          className="z-60 mb-2 min-w-50 max-w-80 profile-menu-height overflow-y-auto"
         >
           <ChatInputProfileMenuContent onClose={() => setIsOpen(false)} />
         </ContextMenu>

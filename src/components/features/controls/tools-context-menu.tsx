@@ -40,12 +40,12 @@ interface ToolsContextMenuProps {
    */
   showAgentProfileSwitch?: boolean;
   /** When set, renders a divider and this action as the last menu item. */
-  footerAction?: {
+  footerActions?: {
     testId: string;
     icon: React.ReactNode;
     label: string;
     onClick: () => void;
-  };
+  }[];
 }
 
 export function ToolsContextMenu({
@@ -58,7 +58,7 @@ export function ToolsContextMenu({
   shouldShowHooks = false,
   shouldShowPlugins = false,
   showAgentProfileSwitch = false,
-  footerAction,
+  footerActions = [],
 }: ToolsContextMenuProps) {
   const { t } = useTranslation("openhands");
   const { data: conversation } = useActiveConversation();
@@ -93,7 +93,7 @@ export function ToolsContextMenu({
       testId="tools-context-menu"
       position="top"
       alignment="left"
-      className="left-[-16px] mb-2 bottom-full overflow-visible min-w-50"
+      className="tools-menu-offset mb-2 bottom-full overflow-visible min-w-50"
     >
       {/* Switch agent profile — only while starting a new conversation; the
           profile is locked once the conversation starts (OSS-5735). Selecting
@@ -114,7 +114,7 @@ export function ToolsContextMenu({
           </ContextMenuListItem>
           <ToolsSubmenuFlyout
             group="agent-profile"
-            sideTopClassName="top-[-4px]"
+            sideTopClassName="tools-submenu-offset"
             isOpen={activeSubmenu === "agent-profile"}
           >
             {/* overflow-y-auto so a long profile list scrolls within the menu;
@@ -122,7 +122,7 @@ export function ToolsContextMenu({
                 flat profile list + Manage link. */}
             <ContextMenu
               testId="agent-profile-submenu"
-              className="min-w-55 max-w-80 max-h-[60vh] overflow-y-auto gap-0"
+              className="min-w-55 max-w-80 profile-menu-height overflow-y-auto gap-0"
             >
               <ChatInputProfileMenuContent
                 onClose={handleClose}
@@ -152,7 +152,7 @@ export function ToolsContextMenu({
           {!isArchivedConversation && (
             <ToolsSubmenuFlyout
               group="git"
-              sideTopClassName="top-[-6px]"
+              sideTopClassName="tools-git-submenu-offset"
               isOpen={activeSubmenu === "git"}
             >
               <GitToolsSubmenu onClose={handleClose} />
@@ -179,7 +179,7 @@ export function ToolsContextMenu({
         {!isArchivedConversation && (
           <ToolsSubmenuFlyout
             group="macros"
-            sideTopClassName="top-[-4px]"
+            sideTopClassName="tools-submenu-offset"
             isOpen={activeSubmenu === "macros"}
           >
             <MacrosSubmenu onClose={handleClose} />
@@ -257,25 +257,21 @@ export function ToolsContextMenu({
         </ArchivedDisabledTooltip>
       )}
 
-      {footerAction && (
-        <>
-          <Divider />
-          <ContextMenuListItem
-            testId={footerAction.testId}
-            onClick={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              footerAction.onClick();
-              handleClose();
-            }}
-          >
-            <ToolsContextMenuIconText
-              icon={footerAction.icon}
-              text={footerAction.label}
-            />
-          </ContextMenuListItem>
-        </>
-      )}
+      {footerActions.length > 0 && <Divider />}
+      {footerActions.map((action) => (
+        <ContextMenuListItem
+          key={action.testId}
+          testId={action.testId}
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            action.onClick();
+            handleClose();
+          }}
+        >
+          <ToolsContextMenuIconText icon={action.icon} text={action.label} />
+        </ContextMenuListItem>
+      ))}
     </ContextMenu>
   );
 }
