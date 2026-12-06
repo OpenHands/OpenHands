@@ -1295,6 +1295,116 @@ describe("useChatInputLlmProfileState", () => {
       },
     );
 
+    it("keeps the picked row while the conversation still reports its pre-switch model", async () => {
+      mockProfileLists([BARE_PROFILE, PROFILES[1]], PROFILES[1].name);
+      mockRouterDisabled();
+      modelStoreState.activeProfileByConversation.c1 = BARE_PROFILE.name;
+      useActiveConversationMock.mockReturnValue({
+        data: { active_profile: "Smart", llm_model: "claude-opus" },
+        isFetching: true,
+      });
+
+      const { queryClient, result, rerender } = renderState();
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+      expect(result.current.currentProfileName).toBe(BARE_PROFILE.name);
+      expect(result.current.profiles).toEqual([BARE_PROFILE]);
+
+      useActiveConversationMock.mockReturnValue({
+        data: { active_profile: "Smart", llm_model: "claude-opus" },
+        isFetching: false,
+      });
+      rerender();
+      expect(result.current.currentProfileName).toBe("Smart");
+      expect(result.current.profiles).toEqual([PROFILES[1]]);
+      expect(modelStoreState.activeProfileByConversation.c1).toBeUndefined();
+    });
+
+    it("does not reconcile the old model when the post-switch refetch fails", async () => {
+      mockProfileLists([BARE_PROFILE, PROFILES[1]], PROFILES[1].name);
+      mockRouterDisabled();
+      modelStoreState.activeProfileByConversation.c1 = BARE_PROFILE.name;
+      const stamp = {
+        selected_repository: null,
+        selected_branch: null,
+        git_provider: null,
+        active_profile: BARE_PROFILE.name,
+        stamped_at: "2026-11-24T00:00:00.000Z",
+      };
+      setStoredConversationMetadata("c1", stamp);
+      useActiveConversationMock.mockReturnValue({
+        data: { active_profile: BARE_PROFILE.name, llm_model: "claude-opus" },
+        isFetching: false,
+        isError: true,
+      });
+
+      const { queryClient, result, rerender } = renderState();
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+      expect(result.current.currentProfileName).toBe(BARE_PROFILE.name);
+      expect(getStoredConversationMetadata("c1")).toEqual(stamp);
+      expect(modelStoreState.activeProfileByConversation.c1).toBe(
+        BARE_PROFILE.name,
+      );
+
+      useActiveConversationMock.mockReturnValue({
+        data: {
+          active_profile: BARE_PROFILE.name,
+          llm_model: "openai/gpt-6.2-sol",
+        },
+        isFetching: false,
+        isError: false,
+      });
+      rerender();
+      expect(result.current.currentProfileName).toBe(BARE_PROFILE.name);
+      expect(result.current.profiles).toEqual([BARE_PROFILE]);
+      expect(getStoredConversationMetadata("c1")).toEqual(stamp);
+    });
+
+    it("keeps the stored pick when a confirmed router selection identifies it but the reported model lags", async () => {
+      mockProfileLists([BARE_PROFILE, PROFILES[1]], PROFILES[1].name);
+      const stamp = {
+        selected_repository: null,
+        selected_branch: null,
+        git_provider: null,
+        active_profile: BARE_PROFILE.name,
+        stamped_at: "2026-11-24T00:00:00.000Z",
+      };
+      setStoredConversationMetadata("c1", stamp);
+      modelStoreState.activeProfileByConversation.c1 = BARE_PROFILE.name;
+      useActiveConversationMock.mockReturnValue({
+        data: { active_profile: BARE_PROFILE.name, llm_model: "claude-opus" },
+        isFetching: false,
+      });
+      let resolveRouter: (value: unknown) => void = () => {};
+      getModelRouterMock.mockReturnValue(
+        new Promise((resolve) => {
+          resolveRouter = resolve;
+        }),
+      );
+
+      const { queryClient, result } = renderState();
+      // The list has arrived, but the old model cannot resolve the pick while
+      // the independent router request is still pending.
+      await waitFor(() => expect(queryClient.isFetching()).toBe(1));
+      expect(result.current.currentProfileName).toBe(BARE_PROFILE.name);
+      expect(result.current.profiles).toEqual([BARE_PROFILE]);
+      expect(getStoredConversationMetadata("c1")).toEqual(stamp);
+
+      resolveRouter({
+        enabled: true,
+        routes: [BARE_PROFILE, PROFILES[1]],
+        selection: { mode: "manual", manual_route_name: BARE_PROFILE.name },
+        last_route_name: null,
+      });
+      await waitFor(() =>
+        expect(result.current.profiles).toEqual([BARE_PROFILE, PROFILES[1]]),
+      );
+      expect(result.current.currentProfileName).toBe(BARE_PROFILE.name);
+      expect(getStoredConversationMetadata("c1")).toEqual(stamp);
+      expect(modelStoreState.activeProfileByConversation.c1).toBe(
+        BARE_PROFILE.name,
+      );
+    });
+
     describe("while the conversation profile list is still loading", () => {
       const RUNNING = "openai/gpt-6.2-sol";
       const PICKED = { ...BARE_PROFILE, name: "Picked" };
@@ -1396,6 +1506,33 @@ describe("useChatInputLlmProfileState", () => {
         );
       });
 
+      it("keeps a runtime-only stamp visible before the list arrives", async () => {
+        const resolveList = mockPendingConversationList();
+        const runtimeOnly = { ...PICKED, name: "Runtime-only" };
+        useActiveConversationMock.mockReturnValue({
+          data: {
+            id: "c1",
+            active_profile: runtimeOnly.name,
+            llm_model: RUNNING,
+          },
+          isFetching: false,
+        });
+
+        const { result } = renderState();
+        expect(result.current.currentProfileName).toBe(runtimeOnly.name);
+        expect(result.current.profiles).toEqual([
+          expect.objectContaining({ name: runtimeOnly.name, model: RUNNING }),
+        ]);
+        result.current.selectProfile(runtimeOnly.name);
+        expect(switchAndLog).not.toHaveBeenCalled();
+
+        resolveList([runtimeOnly, EXACT]);
+        await waitFor(() =>
+          expect(result.current.profiles).toEqual([runtimeOnly]),
+        );
+        expect(result.current.currentProfileName).toBe(runtimeOnly.name);
+      });
+
       it("repairs a genuinely conflicting stamp once the list has loaded", async () => {
         const stale = { ...BARE_PROFILE, name: "Stale", model: "claude-opus" };
         const resolveList = mockPendingConversationList();
@@ -1448,13 +1585,15 @@ describe("useChatInputLlmProfileState", () => {
     expect(switchAndLog).toHaveBeenCalledWith("c1", "Fast");
   });
 
-  it("ignores a stamped profile that is no longer in the list", () => {
+  it("ignores a stamped profile that is no longer in the list", async () => {
     useActiveConversationMock.mockReturnValue({
       data: { active_profile: "Deleted", llm_model: "claude-opus" },
     });
     const { result } = renderState();
-    // Deleted is not in PROFILES → fall through to the model match.
-    expect(result.current.currentProfileName).toBe("Smart");
+    // Once the conversation list excludes Deleted, use the model match.
+    await waitFor(() =>
+      expect(result.current.currentProfileName).toBe("Smart"),
+    );
   });
 
   it("passes active runtime context when switching conversation-scoped profiles", () => {
