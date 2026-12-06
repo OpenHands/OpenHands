@@ -13,12 +13,18 @@ The cleaned letter-spacing and inset-shadow owners also reject new arbitrary
 values: `task-list-section.tsx`, `markdown-file-preview.tsx`,
 `skills-modal-section.tsx`, `headings.tsx`, `openai-subscription-auth-card.tsx`,
 `device-verify.tsx`, `modal-classes.ts`, `pinned-automation-card.tsx`,
-`mcp-logo-stack-badge.tsx` and `skill-icon-badge.tsx`. Plan Preview and the
-standalone MCP logo badge remain at warning severity while their remaining
-color and geometry findings are reviewed.
+`mcp-logo-stack-badge.tsx` and `skill-icon-badge.tsx`. Plan Preview remains
+at warning severity while its remaining color and geometry findings are reviewed.
 Other components, routes and primitive implementations retain warnings during
 migration. Keep legitimate measured/portal geometry with its owner; do not
 expand this file list or add exemptions without auditing the remaining values.
+
+## MCP logo image inset
+
+`mcp-logo-image-inset` preserves the remote image's `22%` padding at every badge
+size. Keep bundled SVGs, tinted masks, catalog colors and missing-logo behavior
+with their existing branches. The badge rejects new arbitrary values; dynamic
+inline-style policy remains unchanged.
 
 ## Raw-color class-map scanning
 
@@ -33,6 +39,14 @@ real flat config in `__tests__/scripts/raw-colors-lint.test.ts`.
 Bracketed hex/rgba color classes remain covered by the independently staged
 `shadcn/no-arbitrary-values` policy above. Do not claim that the palette guard
 finishes that migration or checks opaque runtime expressions.
+
+## Sidebar geometry
+
+`mobile-sidebar-width` retains the smaller of 300px and 85vw. The conversation
+header and backend footer share `sidebar-section-bleed-width` for their existing
+100% + 0.625rem width; keep their negative margin and padding with each owner.
+The collapsed backend popover keeps its -4px bottom offset. These three sidebar
+owners reject new arbitrary values; measured inline-style policy is unchanged.
 
 ## Horizontal scroll fades
 
@@ -68,6 +82,12 @@ value's owner before moving it to classes or CSS variables.
 public `style` / `styleOverrides` API forwards caller-owned styles, so the
 implementation must accept an opaque object. Other lint policies keep their scope.
 
+## Settings list height
+
+`settings-list-height` retains the scrollable list's `min(70vh, 39rem)`
+cap. Keep scrolling and sticky headers on their current elements. The shared
+settings list helper rejects new arbitrary values.
+
 ## Skill Loading
 
 Public skills are loaded from the `@openhands/extensions` npm package at build time through `SKILLS_CATALOG` from `@openhands/extensions/skills`. `SkillsService` maps catalog entries to `SkillInfo` and merges them with user and project skills fetched from the Agent Server using `load_public: false`.
@@ -87,6 +107,30 @@ names in `cn` so later caller utilities retain Tailwind's conflict precedence.
 
 Automation popover widths, run-phase limits and conversation hover-action reserves use the existing spacing scale (`min-w-40`, `min-w-64`, `max-w-112`, `max-w-48`, `min-w-15`) instead of equivalent arbitrary rem literals. Preserve each responsive hover/focus variant. Geometry is equivalent on the default spacing scale; explicit host scale overrides follow normal named-token behavior. Do not apply this substitution to fixed pixel geometry: a rem alias would change behavior when the embedding root font size differs.
 
+## Backend manager height
+
+`backend-manager-height` preserves the backend list's 70vh maximum.
+`managed-agents-dialog-height` preserves the managed view's 80vh height; it is
+a height, not a maximum. Keep the two view branches and their scroll owners
+unchanged. The modal rejects new arbitrary classes; measured inline styles
+elsewhere retain their existing policy.
+
+## Settings credential colors
+
+ACP settings retain the existing fixed dark overrides through
+`acp-settings-muted` (#717888) and `acp-settings-divider` (#3d4046).
+Do not substitute the theme-dependent cool-grey palette for these colors.
+Broken-provider profile badges use `text-on-warning`, resolving the existing
+`--oh-warning-foreground` hook, and retain their dark `text-black` override.
+The three settings appearance owners reject new arbitrary values.
+
+## Canvas version feedback
+
+The update card, version tile, and version dialog share named dark update
+colors. Preserve their light status roles, the version copy's existing
+`--oh-text` override, and the update dialog's `dialog-content-height` cap.
+All three owners reject new arbitrary values.
+
 ## Git control borders
 
 The repository button, unlinked branch chip, and Workspace mode button use
@@ -100,6 +144,13 @@ The commit and Uncommitted rows reserve the same `7ch` monospace column through
 `w-commit-sha`. The Monaco wrapper applies its measured pixel height through
 `h-(--editor-height)`. Keep these three components free of arbitrary values.
 
+## Project coordinator foreground
+
+The project page's coordinator button uses `text-on-accent`, whose theme alias
+resolves to the existing `--oh-accent-foreground` value. Keep its primary
+background, hover opacity, route and visibility condition unchanged. The
+project route rejects new arbitrary classes; no color palette is changed.
+
 ## Workspace files
 
 The open-file strip hides the scrollbar through `file-strip-scrollbar-hidden`
@@ -108,6 +159,14 @@ while retaining horizontal scrolling. File discovery uses
 overflow on the dialog body. Both owners reject new arbitrary values.
 
 Local Files discovery preferences belong to `misc_settings.app_preferences.workspace_file_discovery`, keyed by working directory on the active backend. `useWorkspaceFileDiscovery` reads the settings cache and saves sparse workspace patches. Preserve default exclusions and the 2,000-file cap when no configuration exists. Fetch one extra result to distinguish truncation from an exact-size list. Cloud keeps its server-side listing contract without these controls.
+
+## Workspace navigation geometry
+
+Project sidebar headers reuse `sidebar-section-bleed-width` for the same
+100% + 0.625rem extension as conversation headers. Keep the project header's
+negative margin and padding intact. `conversation-status-dot-inset` retains
+the header status icon's fixed 3.5px margin. Both owners reject new arbitrary
+classes; menu positioning and status behavior remain with their current owners.
 
 ## Caret appearance contracts
 
@@ -129,6 +188,13 @@ Inline code and workspace-path chips share `px-code-inline-x` / `py-code-inline-
 nudges and toast content. Toasts also use Tailwind's `wrap-anywhere` for their
 independent overflow-wrap behavior. Do not replace the former with `break-words`: it
 sets a different CSS property. Toast-library container styles remain library-owned.
+
+## Custom MCP editor bounds
+
+The custom server editor reuses `dialog-viewport-width` for its 90vw width cap
+and uses `mcp-editor-viewport-height` for its 90vh height cap. Keep its 32.5rem
+preferred width, scrolling, pending-request dismissal guard and nested dialogs
+with the editor. This owner rejects new arbitrary classes.
 
 ## File-drop illustration geometry
 
@@ -318,3 +384,28 @@ BrandButton/BrandBadge text retain these public roles, including host overrides.
 Do not substitute similarly colored Canvas or HeroUI roles. Caller color and
 font-size precedence stays covered by `cn` composition tests, and the scoped
 library CSS contract verifies the exact variable declarations.
+
+## Conversation summary widths
+
+`conversation-preview-width` preserves the hover card's min(280px, 90vw) cap
+while its existing rem width remains caller-independent. Overview metadata
+keeps its 45% limit through `conversation-overview-value-width`, with truncation
+on the same element. Both summary owners reject new arbitrary values.
+
+## Image lightbox bounds
+
+`image-lightbox-bounds` preserves the full-size image's `90vh` / `90vw` caps.
+Keep object containment and dismissal with the lightbox; its owner rejects new
+arbitrary values.
+
+## Onboarding slide height
+
+The LLM setup and Say hello slides share `onboarding-step-height`. Keep the
+existing viewport-relative cap and rem offset so their content can scroll at
+short heights. Both slides reject new arbitrary values.
+
+## Home launcher spacing
+
+The idle launcher uses `home-launcher-top-space` for its existing
+`max(4rem, 28vh)` top padding. The active launch path owns its compact padding.
+The Home launcher rejects new arbitrary values.
