@@ -40,6 +40,7 @@ import {
   getActiveBackend,
   setActiveSelection,
   setRegisteredBackends,
+  NO_BACKEND,
 } from "#/api/backend-registry/active-store";
 import * as cloudOrganizationService from "#/api/cloud/organization-service.api";
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
@@ -57,7 +58,6 @@ import {
 
 import { makeDefaultLocalBackend } from "#/api/backend-registry/default-backend";
 import { experimentalFeaturesQueryKey } from "#/hooks/query/use-experimental-features";
-import { NO_BACKEND } from "#/api/backend-registry/active-store";
 import { SERVER_CONNECTION_ERROR_MESSAGE } from "#/constants/server-connection-error";
 import { I18nKey } from "#/i18n/declaration";
 import EventService from "#/api/event-service/event-service.api";
@@ -1724,6 +1724,176 @@ describe("ChatInterface - initial attachment recovery", () => {
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1));
     expect(useErrorMessageStore.getState().errorMessage).toBeNull();
+    page.unmount();
+    queryClient.clear();
+  });
+  it("ignores a repeated Enter while an attachment upload is still pending", async () => {
+    localStorage.clear();
+    sessionStorage.clear();
+    useConversationStore.getState().resetConversationState();
+    useConversationStore.getState().clearMessageToSend();
+    useConversationStore.getState().clearAllFiles();
+    useErrorMessageStore.getState().removeErrorMessage();
+    useEventStore.setState({ events: [], eventIds: new Set(), uiEvents: [] });
+    const file = new File(["notes"], "notes.txt");
+    useConversationStore.getState().addFiles([file]);
+    let finishUpload!: (result: {
+      skipped_files: [];
+      uploaded_files: string[];
+    }) => void;
+    const upload = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          finishUpload = resolve;
+        }),
+    );
+    vi.mocked(useUnifiedUploadFiles).mockReturnValue({
+      mutateAsync: upload,
+      isLoading: false,
+    } as never);
+    vi.mocked(useConfig).mockReturnValue({ data: {} } as never);
+    mockSend.mockReset().mockResolvedValue({ queued: false });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const page = renderWithQueryClient(<ChatInterface />, queryClient);
+    const input = screen.getByTestId("chat-input");
+    Object.defineProperty(input, "innerText", {
+      configurable: true,
+      get() {
+        return this.textContent ?? "";
+      },
+    });
+    input.textContent = "Read my notes";
+    fireEvent.input(input);
+    await waitFor(() =>
+      expect(getConversationState("test-conversation-id").draftMessage).toBe(
+        "Read my notes",
+      ),
+    );
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(upload).toHaveBeenCalledTimes(1));
+    // The editor becomes read-only while the upload is pending, so a repeated
+    // Enter can neither submit again nor insert a newline.
+    await waitFor(() =>
+      expect(input).not.toHaveAttribute("contenteditable", "true"),
+    );
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(upload).toHaveBeenCalledTimes(1);
+    expect(input.textContent).toBe("Read my notes");
+
+    await act(async () =>
+      finishUpload({ skipped_files: [], uploaded_files: [file.name] }),
+    );
+    await waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1));
+    page.unmount();
+    queryClient.clear();
+  });
+
+  it("removes an image that was submitted as a file from the images list", async () => {
+    localStorage.clear();
+    sessionStorage.clear();
+    useConversationStore.getState().resetConversationState();
+    useConversationStore.getState().clearMessageToSend();
+    useConversationStore.getState().clearAllFiles();
+    useErrorMessageStore.getState().removeErrorMessage();
+    useEventStore.setState({ events: [], eventIds: new Set(), uiEvents: [] });
+    const image = new File(["png"], "diagram.png", { type: "image/png" });
+    useConversationStore.getState().addImages([image]);
+    useConversationStore.getState().markImagesAsPasted([image.name]);
+    const upload = vi
+      .fn()
+      .mockResolvedValue({ skipped_files: [], uploaded_files: [image.name] });
+    vi.mocked(useUnifiedUploadFiles).mockReturnValue({
+      mutateAsync: upload,
+      isLoading: false,
+    } as never);
+    vi.mocked(useConfig).mockReturnValue({ data: {} } as never);
+    mockSend.mockReset().mockResolvedValue({ queued: false });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const page = renderWithQueryClient(<ChatInterface />, queryClient);
+    const input = screen.getByTestId("chat-input");
+    Object.defineProperty(input, "innerText", {
+      configurable: true,
+      get() {
+        return this.textContent ?? "";
+      },
+    });
+    input.textContent = "Review the layout";
+    fireEvent.input(input);
+    await waitFor(() =>
+      expect(getConversationState("test-conversation-id").draftMessage).toBe(
+        "Review the layout",
+      ),
+    );
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(useConversationStore.getState().images).toEqual([]),
+    );
+    expect(useConversationStore.getState().files).toEqual([]);
+    page.unmount();
+    queryClient.clear();
+  });
+
+  it("does not drop a file attached while a text-only send is still in flight", async () => {
+    localStorage.clear();
+    sessionStorage.clear();
+    useConversationStore.getState().resetConversationState();
+    useConversationStore.getState().clearMessageToSend();
+    useConversationStore.getState().clearAllFiles();
+    useErrorMessageStore.getState().removeErrorMessage();
+    useEventStore.setState({ events: [], eventIds: new Set(), uiEvents: [] });
+    let finishSend!: (value: { queued: boolean }) => void;
+    mockSend.mockReset().mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishSend = resolve;
+        }),
+    );
+    vi.mocked(useUnifiedUploadFiles).mockReturnValue({
+      mutateAsync: vi.fn(),
+      isLoading: false,
+    } as never);
+    vi.mocked(useConfig).mockReturnValue({ data: {} } as never);
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const page = renderWithQueryClient(<ChatInterface />, queryClient);
+    const input = screen.getByTestId("chat-input");
+    Object.defineProperty(input, "innerText", {
+      configurable: true,
+      get() {
+        return this.textContent ?? "";
+      },
+    });
+    input.textContent = "Check the build";
+    fireEvent.input(input);
+    await waitFor(() =>
+      expect(getConversationState("test-conversation-id").draftMessage).toBe(
+        "Check the build",
+      ),
+    );
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1));
+
+    const buildLog = new File(["log"], "build.log");
+    act(() => {
+      useConversationStore.getState().addFiles([buildLog]);
+    });
+
+    await act(async () => {
+      finishSend({ queued: false });
+    });
+    await waitFor(() =>
+      expect(useConversationStore.getState().files).toEqual([buildLog]),
+    );
     page.unmount();
     queryClient.clear();
   });

@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { RemoteWorkspace } from "@openhands/typescript-client/workspace/remote-workspace";
 import {
   __resetActiveStoreForTests,
   setActiveSelection,
@@ -9,14 +8,13 @@ import type { Backend } from "#/api/backend-registry/types";
 import { uploadFilesToConversation } from "#/api/conversation-file-upload.api";
 import { clearAgentServerHomeDirCache } from "#/api/agent-server-home";
 
-const fileUploadMock = vi.fn();
+const uploadFileMock = vi.fn();
 const getHomeMock = vi.fn();
 const getConversationMock = vi.fn();
+const getServerInfoMock = vi.fn();
 
-vi.mock("@openhands/typescript-client/workspace/remote-workspace", () => ({
-  RemoteWorkspace: vi.fn(function RemoteWorkspaceMock() {
-    return { fileUpload: fileUploadMock };
-  }),
+vi.mock("#/utils/upload-file-with-progress", () => ({
+  uploadFileWithProgress: (...args: unknown[]) => uploadFileMock(...args),
 }));
 
 vi.mock("@openhands/typescript-client/clients", () => ({
@@ -25,6 +23,9 @@ vi.mock("@openhands/typescript-client/clients", () => ({
   }),
   FileClient: vi.fn(function FileClientMock() {
     return { getHome: getHomeMock };
+  }),
+  ServerClient: vi.fn(function ServerClientMock() {
+    return { getServerInfo: getServerInfoMock };
   }),
 }));
 
@@ -53,11 +54,16 @@ describe("uploadFilesToConversation", () => {
     window.localStorage.clear();
     __resetActiveStoreForTests();
     clearAgentServerHomeDirCache();
-    fileUploadMock.mockResolvedValue(undefined);
+    uploadFileMock.mockResolvedValue(undefined);
+    getServerInfoMock.mockResolvedValue({
+      capabilities: ["conversation_runtime_routes_v1"],
+    });
     batchGetCloudConversations.mockReset();
     getHomeMock.mockReset();
     getHomeMock.mockResolvedValue({ home: "/Users/test" });
-    getConversationMock.mockResolvedValue({workspace: {working_dir: "workspace/project"}});
+    getConversationMock.mockResolvedValue({
+      workspace: { working_dir: "workspace/project" },
+    });
   });
 
   it("stops before uploading if the organization changes during runtime lookup", async () => {
@@ -78,7 +84,7 @@ describe("uploadFilesToConversation", () => {
     await expect(
       uploadFilesToConversation("conv-1", [makeFile("notes.txt")]),
     ).rejects.toThrow("CONVERSATION$START_ENVIRONMENT_CHANGED");
-    expect(fileUploadMock).not.toHaveBeenCalled();
+    expect(uploadFileMock).not.toHaveBeenCalled();
   });
 
   it("does not upload after an environment switch while resolving the upload path", async () => {
@@ -100,7 +106,7 @@ describe("uploadFilesToConversation", () => {
     const result = await uploadFilesToConversation("conv-1", [
       makeFile("notes.txt"),
     ]);
-    expect(fileUploadMock).not.toHaveBeenCalled();
+    expect(uploadFileMock).not.toHaveBeenCalled();
     expect(result.skipped_files).toEqual([
       { name: "notes.txt", reason: "CONVERSATION$START_ENVIRONMENT_CHANGED" },
     ]);
@@ -124,9 +130,11 @@ describe("uploadFilesToConversation", () => {
       makeFile("a.txt"),
     ]);
 
-    expect(fileUploadMock).toHaveBeenCalledWith(
-      expect.objectContaining({ name: "a.txt" }),
-      "/Users/test/workspace/project/a.txt",
+    expect(uploadFileMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        file: expect.objectContaining({ name: "a.txt" }),
+        destinationPath: "/Users/test/workspace/project/a.txt",
+      }),
     );
     expect(result.uploaded_files).toEqual(["a.txt"]);
     expect(batchGetCloudConversations).not.toHaveBeenCalled();
@@ -156,16 +164,20 @@ describe("uploadFilesToConversation", () => {
       } as never,
     );
 
-    expect(fileUploadMock).toHaveBeenCalledWith(
-      expect.objectContaining({ name: "notes.md" }),
-      "/Users/test/projects/foo/notes.md",
+    expect(uploadFileMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        file: expect.objectContaining({ name: "notes.md" }),
+        destinationPath: "/Users/test/projects/foo/notes.md",
+      }),
     );
     expect(result.uploaded_files).toEqual(["notes.md"]);
     expect(getHomeMock).not.toHaveBeenCalled();
   });
 
   it("uploads cloud conversations against the provisioned runtime URL", async () => {
-    getConversationMock.mockResolvedValue({workspace: {working_dir: "/workspace/project"}});
+    getConversationMock.mockResolvedValue({
+      workspace: { working_dir: "/workspace/project" },
+    });
     setRegisteredBackends([cloudBackend]);
     setActiveSelection({ backendId: cloudBackend.id });
     batchGetCloudConversations.mockResolvedValue([
@@ -184,15 +196,17 @@ describe("uploadFilesToConversation", () => {
     ]);
 
     expect(batchGetCloudConversations).toHaveBeenCalledWith([conversationId]);
-    expect(RemoteWorkspace).toHaveBeenCalledWith(
+    expect(uploadFileMock).toHaveBeenCalledWith(
       expect.objectContaining({
         host: "http://runtime.example.dev",
         apiKey: "runtime-session-key",
       }),
     );
-    expect(fileUploadMock).toHaveBeenCalledWith(
-      expect.objectContaining({ name: "notes.md" }),
-      "/workspace/project/notes.md",
+    expect(uploadFileMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        file: expect.objectContaining({ name: "notes.md" }),
+        destinationPath: "/workspace/project/notes.md",
+      }),
     );
     expect(result.uploaded_files).toEqual(["notes.md"]);
   });
@@ -201,14 +215,22 @@ describe("uploadFilesToConversation", () => {
     setRegisteredBackends([cloudBackend]);
     setActiveSelection({ backendId: cloudBackend.id });
     const id = "1717df5963ee43bfb32a83428d3efdc8";
-    batchGetCloudConversations.mockResolvedValue([{
-      id, conversation_url: `https://runtime.example.test/api/conversations/${id}`,
-      session_api_key: "fixture",
-    }]);
-    getConversationMock.mockResolvedValue({workspace: {working_dir: "/workspace/project/actual"}});
+    batchGetCloudConversations.mockResolvedValue([
+      {
+        id,
+        conversation_url: `https://runtime.example.test/api/conversations/${id}`,
+        session_api_key: "fixture",
+      },
+    ]);
+    getConversationMock.mockResolvedValue({
+      workspace: { working_dir: "/workspace/project/actual" },
+    });
     await uploadFilesToConversation(id, [makeFile("notes.txt")]);
-    expect(fileUploadMock).toHaveBeenCalledWith(
-      expect.objectContaining({name: "notes.txt"}), "/workspace/project/actual/notes.txt",
+    expect(uploadFileMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        file: expect.objectContaining({ name: "notes.txt" }),
+        destinationPath: "/workspace/project/actual/notes.txt",
+      }),
     );
   });
 
@@ -217,9 +239,11 @@ describe("uploadFilesToConversation", () => {
       makeFile("../../evil.txt"),
     ]);
 
-    expect(fileUploadMock).toHaveBeenCalledWith(
-      expect.objectContaining({ name: "../../evil.txt" }),
-      "/Users/test/workspace/project/evil.txt",
+    expect(uploadFileMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        file: expect.objectContaining({ name: "../../evil.txt" }),
+        destinationPath: "/Users/test/workspace/project/evil.txt",
+      }),
     );
     expect(result).toEqual({
       uploaded_files: ["evil.txt"],
@@ -228,7 +252,7 @@ describe("uploadFilesToConversation", () => {
   });
 
   it("uses the conversation session key and reports per-file failures", async () => {
-    fileUploadMock
+    uploadFileMock
       .mockResolvedValueOnce(undefined)
       .mockRejectedValueOnce(new Error("too large"));
 
@@ -238,7 +262,7 @@ describe("uploadFilesToConversation", () => {
       { id: "conv-1", session_api_key: "session-key" } as never,
     );
 
-    expect(RemoteWorkspace).toHaveBeenCalledWith(
+    expect(uploadFileMock).toHaveBeenCalledWith(
       expect.objectContaining({ apiKey: "session-key" }),
     );
     expect(result).toEqual({
@@ -247,10 +271,45 @@ describe("uploadFilesToConversation", () => {
     });
   });
 
+  it("falls back to the legacy route when /server_info is missing", async () => {
+    getServerInfoMock.mockRejectedValue({ status: 404 });
+
+    const result = await uploadFilesToConversation("conv-1", [
+      makeFile("notes.txt"),
+    ]);
+
+    expect(uploadFileMock).toHaveBeenCalledWith(
+      expect.objectContaining({ supportsRuntimeRoutesV1: false }),
+    );
+    expect(result.uploaded_files).toEqual(["notes.txt"]);
+  });
+
+  it("propagates capability lookup failures instead of using the legacy route", async () => {
+    getServerInfoMock.mockRejectedValue({ status: 502 });
+
+    const result = await uploadFilesToConversation("conv-1", [
+      makeFile("notes.txt"),
+    ]);
+
+    expect(uploadFileMock).not.toHaveBeenCalled();
+    expect(result.skipped_files).toHaveLength(1);
+    expect(result.skipped_files[0].name).toBe("notes.txt");
+  });
+
+  it("uses the legacy route when the server omits the capability", async () => {
+    getServerInfoMock.mockResolvedValue({ capabilities: [] });
+
+    await uploadFilesToConversation("conv-1", [makeFile("notes.txt")]);
+
+    expect(uploadFileMock).toHaveBeenCalledWith(
+      expect.objectContaining({ supportsRuntimeRoutesV1: false }),
+    );
+  });
+
   it("uploads files in bounded batches", async () => {
     let activeUploads = 0;
     let maxActiveUploads = 0;
-    fileUploadMock.mockImplementation(async () => {
+    uploadFileMock.mockImplementation(async () => {
       activeUploads += 1;
       maxActiveUploads = Math.max(maxActiveUploads, activeUploads);
       await Promise.resolve();
@@ -263,7 +322,7 @@ describe("uploadFilesToConversation", () => {
 
     const result = await uploadFilesToConversation("conv-1", files);
 
-    expect(fileUploadMock).toHaveBeenCalledTimes(7);
+    expect(uploadFileMock).toHaveBeenCalledTimes(7);
     expect(maxActiveUploads).toBe(5);
     expect(result.uploaded_files).toEqual(files.map((file) => file.name));
     expect(result.skipped_files).toEqual([]);

@@ -2,6 +2,7 @@ import { getActiveBackend } from "#/api/backend-registry/active-store";
 import { assertActiveEnvironment } from "#/utils/assert-active-environment";
 import type { TFunction } from "i18next";
 import {
+  FileUploadProgressHandler,
   resolveConversationRuntime,
   uploadFilesToConversation,
 } from "#/api/conversation-file-upload.api";
@@ -29,6 +30,7 @@ export async function sendMessageWithAttachments(options: {
   imagesMarkedUploadAsFile: string[];
   t: TFunction;
   requireAllAttachments?: boolean;
+  onFileProgress?: FileUploadProgressHandler;
 }): Promise<SendMessageWithAttachmentsResult> {
   const environment = getActiveBackend();
   const {
@@ -61,7 +63,14 @@ export async function sendMessageWithAttachments(options: {
 
   const { skipped_files: skippedFiles, uploaded_files: uploadedFiles } =
     filesToUpload.length > 0
-      ? await uploadFilesToConversation(conversationId, filesToUpload)
+      ? await uploadFilesToConversation(
+          conversationId,
+          filesToUpload,
+          undefined,
+          {
+            onFileProgress: options.onFileProgress,
+          },
+        )
       : { skipped_files: [], uploaded_files: [] };
 
   if (options.requireAllAttachments && skippedFiles.length > 0) {

@@ -28,7 +28,7 @@ export const isModelCommand = (message: string): boolean => {
  */
 export const useModelInterceptor = (
   conversationId: string | null | undefined,
-  onSubmit: (message: string) => void,
+  onSubmit: (message: string) => void | Promise<unknown>,
 ) => {
   const showProfiles = useModelStore((s) => s.show);
   const queryClient = useQueryClient();
@@ -40,8 +40,7 @@ export const useModelInterceptor = (
     (message: string) => {
       const trimmed = message.trim();
       if (!isModelCommand(message)) {
-        onSubmit(message);
-        return;
+        return onSubmit(message);
       }
 
       const arg = trimmed.slice(MODEL_COMMAND.length).trim();

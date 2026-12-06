@@ -8,7 +8,7 @@ interface SubmissionProps {
   chatInputRef: RefObject<HTMLDivElement | null>;
   fileInputRef: RefObject<HTMLInputElement | null>;
   smartResize: () => void;
-  onSubmit: (message: string) => void;
+  onSubmit: (message: string) => void | Promise<void>;
   resetManualResize?: () => void;
 }
 
@@ -127,7 +127,7 @@ describe("chat submission behavior", () => {
     ]);
   });
 
-  it("submits an image without text", () => {
+  it("submits an image without text", async () => {
     const image = new File(["image"], "diagram.png", { type: "image/png" });
     setAttachments({ images: [image] });
     const chatInput = createChatInput("");
@@ -140,13 +140,15 @@ describe("chat submission behavior", () => {
       onSubmit,
     });
 
-    act(() => result.current.handleSubmit());
+    await act(async () => {
+      result.current.handleSubmit();
+    });
 
     expect(onSubmit).toHaveBeenCalledWith("");
     expect(smartResize).toHaveBeenCalledOnce();
   });
 
-  it("submits a regular file when the chat input is not mounted", () => {
+  it("submits a regular file when the chat input is not mounted", async () => {
     const file = new File(["notes"], "notes.txt", { type: "text/plain" });
     setAttachments({ files: [file] });
     const onSubmit = vi.fn();
@@ -158,9 +160,46 @@ describe("chat submission behavior", () => {
       onSubmit,
     });
 
-    act(() => result.current.handleSubmit());
+    await act(async () => {
+      result.current.handleSubmit();
+    });
 
     expect(onSubmit).toHaveBeenCalledWith("");
+    expect(smartResize).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the draft visible and marks submitting until the attachment upload resolves", async () => {
+    const file = new File(["notes"], "notes.txt", { type: "text/plain" });
+    setAttachments({ files: [file] });
+    let resolveSubmit!: () => void;
+    const onSubmit = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveSubmit = resolve;
+        }),
+    );
+    const chatInput = createChatInput("hello");
+    const smartResize = vi.fn();
+    const { result } = renderSubmission({
+      chatInputRef: chatInput.ref,
+      fileInputRef: { current: null },
+      smartResize,
+      onSubmit,
+    });
+
+    act(() => {
+      result.current.handleSubmit();
+    });
+
+    expect(result.current.isSubmitting).toBe(true);
+    expect(chatInput.element.textContent).toBe("hello");
+
+    await act(async () => {
+      resolveSubmit();
+    });
+
+    expect(result.current.isSubmitting).toBe(false);
+    expect(chatInput.element.textContent).toBe("");
     expect(smartResize).toHaveBeenCalledOnce();
   });
 
