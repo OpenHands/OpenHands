@@ -48218,7 +48218,8 @@
     "tr": "Bu depo için kuruluşunuzun GitLab aktarıcısını kullan",
     "de": "GitLab-Relay Ihrer Organisation für dieses Repository verwenden",
     "uk": "Використовувати GitLab-ретранслятор вашої організації для цього репозиторію",
-    "ca": "Utilitza el relé de GitLab de la teva organització per a aquest repositori"
+    "ca": "Utilitza el relé de GitLab de la teva organització per a aquest repositori",
+    "id": "Gunakan relai GitLab organisasi Anda untuk repositori ini"
   },
   "HOME$GITLAB_RELAY_DESCRIPTION": {
     "en": "Repository access goes through the relay. It is read-only unless you allow push.",
@@ -48235,7 +48236,8 @@
     "tr": "Depo erişimi aktarıcı üzerinden yapılır. Push'a izin vermediğiniz sürece salt okunurdur.",
     "de": "Der Repository-Zugriff läuft über das Relay. Er ist schreibgeschützt, sofern Sie Push nicht erlauben.",
     "uk": "Доступ до репозиторію йде через ретранслятор. Лише читання, якщо ви не дозволите push.",
-    "ca": "L'accés al repositori passa pel relé. És només de lectura tret que permetis el push."
+    "ca": "L'accés al repositori passa pel relé. És només de lectura tret que permetis el push.",
+    "id": "Akses ke repositori melalui relai. Akses hanya untuk membaca kecuali Anda mengizinkan push."
   },
   "HOME$GITLAB_RELAY_ALLOW_PUSH": {
     "en": "Allow push",
@@ -48252,7 +48254,8 @@
     "tr": "Push'a izin ver",
     "de": "Push erlauben",
     "uk": "Дозволити push",
-    "ca": "Permet el push"
+    "ca": "Permet el push",
+    "id": "Izinkan push"
   },
   "HOME$GITLAB_RELAY_SELECTION_INVALID": {
     "en": "Your GitLab relay selection is no longer valid. Review the repository options and try again.",
@@ -48269,6 +48272,7 @@
     "tr": "GitLab aktarıcı seçiminiz artık geçerli değil. Depo seçeneklerini gözden geçirip tekrar deneyin.",
     "de": "Ihre GitLab-Relay-Auswahl ist nicht mehr gültig. Prüfen Sie die Repository-Optionen und versuchen Sie es erneut.",
     "uk": "Ваш вибір GitLab-ретранслятора більше не дійсний. Перевірте параметри репозиторію та спробуйте ще раз.",
-    "ca": "La teva selecció del relé de GitLab ja no és vàlida. Revisa les opcions del repositori i torna-ho a provar."
+    "ca": "La teva selecció del relé de GitLab ja no és vàlida. Revisa les opcions del repositori i torna-ho a provar.",
+    "id": "Pilihan relai GitLab Anda tidak lagi valid. Periksa opsi repositori, lalu coba lagi."
   }
 }
