@@ -532,6 +532,21 @@ describe("ChatInputActions — Switch agent profile gate (OSS-5735)", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("keeps the agent profile pill on New Chat when the backend has no profiles", async () => {
+    listAgentProfilesMock.mockResolvedValue({
+      profiles: [],
+      active_agent_profile_id: null,
+    });
+
+    renderWithProviders(<ChatInputActions disabled={false} />, {
+      navigation: { conversationId: null },
+    });
+
+    expect(
+      await screen.findByTestId("agent-profile-pill-stub"),
+    ).toBeInTheDocument();
+  });
+
   it("does not offer Switch agent profile while a cloud start task is provisioning", async () => {
     renderWithProviders(
       <ChatInputActions disabled={false} hasStartedConversation={false} />,
@@ -767,6 +782,25 @@ describe("ChatInputActions — More input actions overflow menu (#17925)", () =>
     expect(
       screen.getByTestId("overflow-model-submenu").parentElement,
     ).not.toHaveClass("visible");
+  });
+
+  it("keeps the agent profile pill inline while the model pill collapses on New Chat", async () => {
+    listAgentProfilesMock.mockResolvedValue({
+      profiles: [{ id: "p1", name: "default", agent_kind: "openhands" }],
+      active_agent_profile_id: "p1",
+    });
+
+    renderWithProviders(<ChatInputActions disabled={false} />, {
+      navigation: { conversationId: null },
+    });
+
+    const pill = await screen.findByTestId("agent-profile-pill-stub");
+    expect(pill.parentElement).not.toHaveClass("hidden");
+    expect(
+      screen.getByTestId("llm-profile-picker-stub").parentElement,
+    ).toHaveClass("hidden");
+    clickTrigger();
+    expect(screen.getByTestId("overflow-model-button")).toBeInTheDocument();
   });
 
   it("keeps the agent status control in a narrow conversation row", () => {

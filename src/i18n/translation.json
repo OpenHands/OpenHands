@@ -1871,6 +1871,24 @@
     "ca": "Perfil d'agent",
     "id": "Profil agen"
   },
+  "CHAT$NO_AGENT_PROFILES": {
+    "en": "No agent profiles yet",
+    "ja": "エージェントプロファイルはまだありません",
+    "zh-CN": "尚无代理配置文件",
+    "zh-TW": "尚無代理設定檔",
+    "ko-KR": "에이전트 프로필이 아직 없습니다",
+    "no": "Ingen agentprofiler ennå",
+    "it": "Nessun profilo agente",
+    "pt": "Nenhum perfil de agente ainda",
+    "es": "Aún no hay perfiles de agente",
+    "ar": "لا توجد ملفات تعريف للوكيل بعد",
+    "fr": "Aucun profil d'agent pour le moment",
+    "tr": "Henüz ajan profili yok",
+    "de": "Noch keine Agentenprofile",
+    "uk": "Профілів агента ще немає",
+    "ca": "Encara no hi ha perfils d'agent",
+    "id": "Belum ada profil agen"
+  },
   "CHAT$SWITCH_AGENT_PROFILE": {
     "en": "Switch agent profile",
     "ja": "エージェントプロファイルを切り替え",

@@ -105,11 +105,16 @@ export function ChatInputActions({
   const isPreStart = !conversationId || hasStartedConversation === false;
   const agentProfilesForStart = useAgentProfiles({ enabled: isPreStart });
   const agentProfilesAvailable = useAgentProfileAvailability();
-  const showAgentProfileSwitch =
+  const canPickAgentProfile =
     isPreStart &&
     agentProfilesAvailable &&
-    !(conversationId?.startsWith("task-") ?? false) &&
+    !(conversationId?.startsWith("task-") ?? false);
+  const showAgentProfileSwitch =
+    canPickAgentProfile &&
     (agentProfilesForStart.data?.profiles?.length ?? 0) > 0;
+  // The composer pill stays visible on New Chat even with no profiles, so the
+  // agent setup is always discoverable (it then shows an empty state).
+  const showAgentProfilePill = canPickAgentProfile;
   // Code/Plan mode switching is a cloud OpenHands feature — it doesn't apply
   // to ACP conversations (which have no "plan" mode), so hide it when ACP.
   const showChangeAgentButton = isCloud && !modelState.isAcpContext;
@@ -235,7 +240,7 @@ export function ChatInputActions({
     syncWidths();
 
     return () => observer.disconnect();
-  }, [showChangeAgentButton, showAgentProfileSwitch]);
+  }, [showChangeAgentButton, showAgentProfilePill]);
 
   const handlePauseAgent = () => {
     if (!conversationId) return;
@@ -257,11 +262,17 @@ export function ChatInputActions({
   const fitOptionalItems = React.useCallback(
     (availableWidth: number) => {
       let remaining = availableWidth;
+      // The agent-profile pill is never collapsed into the overflow menu: it
+      // is reserved first (it truncates itself when the row is very narrow),
+      // so the Code and Model controls only get what is left.
       const next = {
         showCodeInline: false,
         showModelInline: false,
-        showAgentProfileInline: false,
+        showAgentProfileInline: showAgentProfilePill,
       };
+      if (showAgentProfilePill) {
+        remaining -= agentProfileWidth + INLINE_GAP;
+      }
 
       if (showChangeAgentButton && remaining >= codeWidth) {
         next.showCodeInline = true;
@@ -273,18 +284,13 @@ export function ChatInputActions({
         remaining -= modelWidth + INLINE_GAP;
       }
 
-      // Drops first: the "+" menu also switches the agent profile.
-      if (showAgentProfileSwitch && remaining >= agentProfileWidth) {
-        next.showAgentProfileInline = true;
-      }
-
       return next;
     },
     [
       showChangeAgentButton,
       codeWidth,
       modelWidth,
-      showAgentProfileSwitch,
+      showAgentProfilePill,
       agentProfileWidth,
     ],
   );
@@ -584,10 +590,10 @@ export function ChatInputActions({
               <ChangeAgentButton />
             </div>
           )}
-          {showAgentProfileSwitch && (
+          {showAgentProfilePill && (
             <div
               ref={agentProfileRef}
-              className={cn(!showAgentProfileInline && "hidden")}
+              className={cn("min-w-0", !showAgentProfileInline && "hidden")}
             >
               <ChatInputAgentProfilePicker />
             </div>

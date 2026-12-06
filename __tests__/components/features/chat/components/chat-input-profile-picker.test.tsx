@@ -293,17 +293,25 @@ describe("ChatInputAgentProfilePicker", () => {
     expect(activateProfileMutate).toHaveBeenCalledWith("id-codex");
   });
 
-  it("stays hidden when the backend has no profiles", () => {
+  it("shows an empty state with a way to manage profiles when the backend has none", async () => {
     useAgentProfilesMock.mockReturnValue({
       data: { profiles: [], active_agent_profile_id: null },
       isLoading: false,
     });
-    renderWithProviders(<ChatInputAgentProfilePicker />, {
+    const { container } = renderWithProviders(<ChatInputAgentProfilePicker />, {
       navigation: { conversationId: null },
     });
 
+    const pill = screen.getByTestId("chat-input-agent-profile");
+    expect(pill).toHaveTextContent("CHAT$AGENT_PROFILE_PLACEHOLDER");
+    fireEvent.click(pill);
+
     expect(
-      screen.queryByTestId("chat-input-agent-profile"),
-    ).not.toBeInTheDocument();
+      await screen.findByText("CHAT$NO_AGENT_PROFILES"),
+    ).toBeInTheDocument();
+    expect(
+      container.ownerDocument.querySelector('a[href="/settings/agents"]'),
+    ).not.toBeNull();
+    expect(activateProfileMutate).not.toHaveBeenCalled();
   });
 });

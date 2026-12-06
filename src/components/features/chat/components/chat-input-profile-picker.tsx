@@ -57,6 +57,13 @@ export function ChatInputProfileMenuContent({
 
   return (
     <>
+      {profiles.length === 0 && (
+        <li role="presentation" className="px-2 py-1">
+          <Typography.Text className="menu-caption-text text-text-dim leading-4">
+            {t(I18nKey.CHAT$NO_AGENT_PROFILES)}
+          </Typography.Text>
+        </li>
+      )}
       {profiles.length > 0 && (
         <>
           {/* role="presentation" keeps this a valid <li> child of the
@@ -144,7 +151,7 @@ export function ChatInputProfileMenuContent({
 /** Names the agent profile a new conversation will run, and switches it. */
 export function ChatInputAgentProfilePicker() {
   const { t } = useTranslation("openhands");
-  const { profiles, currentProfileName, isLoading, isSwitching } =
+  const { currentProfileName, isLoading, isSwitching } =
     useChatInputProfileState();
   const [isOpen, setIsOpen] = React.useState(false);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
@@ -154,9 +161,9 @@ export function ChatInputAgentProfilePicker() {
   );
   useCloseOnEscape(isOpen, () => setIsOpen(false), triggerRef);
 
-  // No profiles yet: stay out of the way, like the LLM picker. With profiles
-  // but nothing selected, the pill still renders so the user can pick one.
-  if (isLoading || profiles.length === 0) return null;
+  // With no profiles the pill still renders (placeholder label, empty-state
+  // menu with a link to manage profiles) so the agent setup stays discoverable.
+  if (isLoading) return null;
 
   const label = currentProfileName ?? t(I18nKey.CHAT$AGENT_PROFILE_PLACEHOLDER);
 
