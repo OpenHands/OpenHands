@@ -118,6 +118,14 @@ names in `cn` so later caller utilities retain Tailwind's conflict precedence.
 
 Automation popover widths, run-phase limits and conversation hover-action reserves use the existing spacing scale (`min-w-40`, `min-w-64`, `max-w-112`, `max-w-48`, `min-w-15`) instead of equivalent arbitrary rem literals. Preserve each responsive hover/focus variant. Geometry is equivalent on the default spacing scale; explicit host scale overrides follow normal named-token behavior. Do not apply this substitution to fixed pixel geometry: a rem alias would change behavior when the embedding root font size differs.
 
+## Settings control recipes
+
+Settings beta badges use the standard `font-medium` weight (500).
+`meta-profile-menu-width` retains the actions menu's fixed 160px width,
+including when an embedding root uses a different font size. Keep menu
+positioning, focus navigation and the controlled checkbox state with their
+existing owners. Both owners reject new arbitrary values.
+
 ## Backend manager height
 
 `backend-manager-height` preserves the backend list's 70vh maximum.

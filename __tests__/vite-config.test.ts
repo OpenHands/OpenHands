@@ -640,6 +640,11 @@ describe("vite library build", () => {
       name: "media",
       params: "(width>=48rem)",
     });
+    expect(declarations(recipe("font-medium"))["font-weight"]).toBe(
+      "var(--font-weight-medium)",
+    );
+    expect(declarations(recipe("meta-profile-menu-width")).width).toBe("160px");
+
     expect(declarations(recipe("workspace-section-label"))).toMatchObject({
       "font-size": "11px",
     });

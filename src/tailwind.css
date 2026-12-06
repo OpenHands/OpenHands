@@ -1200,6 +1200,10 @@ code .token {
   max-height: min(70vh, 39rem);
 }
 
+@utility meta-profile-menu-width {
+  width: 160px;
+}
+
 @utility workspace-manager-dialog {
   max-height: 70vh;
 }
