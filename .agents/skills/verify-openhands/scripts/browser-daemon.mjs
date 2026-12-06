@@ -23,11 +23,19 @@ import { basename, dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { redactStorage } from "./lib/redact-storage.mjs";
 import { HeldKeys } from "./lib/held-keys.mjs";
+import { installMediaObservation } from "./lib/media-observation.mjs";
 import {
   observeWebSocket,
   isWebSocketObservation,
 } from "./lib/websocket-events.mjs";
-import { SECRET_KEY, SECRET_PATH, redactBody } from "./lib/network-bodies.mjs";
+import {
+  SECRET_KEY,
+  SECRET_PATH,
+  redactBody,
+  redactBodyFields,
+  networkEntryForOutput,
+} from "./lib/network-bodies.mjs";
+import { networkTiming, orderNetworkEntries } from "./lib/network-timing.mjs";
 import { buildLocator, toCss } from "./lib/selectors.mjs";
 import {
   RECORD_DEFAULTS,
@@ -52,6 +60,14 @@ if (!runDir) {
 const privateDir = join(runDir, "private");
 const evidenceDir = join(runDir, "evidence");
 const baseUrl = new URL(process.env.OH_VERIFY_BASE_URL);
+// Other origins this run serves (`launch --lock-to-cloud`): its own pages too.
+const runOrigins = new Set([
+  baseUrl.origin,
+  ...(process.env.OH_VERIFY_EXTRA_ORIGINS ?? "")
+    .split(",")
+    .filter(Boolean)
+    .map((u) => new URL(u).origin),
+]);
 const eventsPath = join(privateDir, "browser-events.jsonl");
 const VIEWPORTS = {
   desktop: { width: 1440, height: 1000 },
@@ -82,7 +98,17 @@ function spkiPins(files) {
 const trustPins = process.env.CONTROL_OPENHANDS_TRUST_CA
   ? spkiPins(process.env.CONTROL_OPENHANDS_TRUST_CA)
   : [];
+// The run's non-loopback origin (launch help, lanUrl): resolve its reserved
+// name to loopback here, in the browser, and keep it off any proxy. Chromium
+// sends ws:// through the HTTPS proxy of the environment, where the name does
+// not exist (the socket then fails with 502), so it goes on the no-proxy list
+// the browser inherits.
+const lanHost = process.env.OH_VERIFY_LAN_HOST;
+if (lanHost)
+  for (const name of ["NO_PROXY", "no_proxy"])
+    process.env[name] = [process.env[name], lanHost].filter(Boolean).join(",");
 const extraArgs = [
+  ...(lanHost ? [`--host-resolver-rules=MAP ${lanHost} 127.0.0.1`] : []),
   "--disable-background-networking",
   "--disable-component-update",
   "--no-first-run",
@@ -146,19 +172,28 @@ await context.addInitScript(() => {
   });
 });
 
-// Instrumentation, not mocking: record media playback so sound features can
-// be observed (`browser media`); playback itself still happens.
-await context.addInitScript(() => {
-  const original = HTMLMediaElement.prototype.play;
-  window.__ohMediaPlays = [];
-  HTMLMediaElement.prototype.play = function play(...args) {
-    window.__ohMediaPlays.push({
-      src: this.currentSrc || this.src || "",
-      ts: new Date().toISOString(),
-    });
-    return original.apply(this, args);
-  };
-});
+// Runs start in the Paper theme, so screenshots share one look. Seeded once per
+// browser profile: a check that clears or changes the theme keeps that choice
+// across reloads. CONTROL_OPENHANDS_THEME picks another theme; "default" keeps
+// the app's own default.
+const seedTheme = process.env.CONTROL_OPENHANDS_THEME ?? "paper";
+if (seedTheme && seedTheme !== "default") {
+  await context.addInitScript((theme) => {
+    try {
+      const marker = "openhands-verify-theme-seeded";
+      if (window.localStorage.getItem(marker)) return;
+      window.localStorage.setItem(marker, "1");
+      if (!window.localStorage.getItem("openhands-color-theme"))
+        window.localStorage.setItem("openhands-color-theme", theme);
+    } catch {
+      // Opaque origins (about:blank, data:) have no localStorage.
+    }
+  }, seedTheme);
+}
+
+// Read-only media observation. Normal microphone, playback and peer APIs still
+// execute; no responses, constraints, permissions or media are substituted.
+await context.addInitScript(installMediaObservation);
 
 let dialogPolicy = "dismiss";
 let networkOffline = false;
@@ -184,6 +219,7 @@ if (existsSync(eventsPath)) {
 // bodies are never kept.
 const requests = [];
 const requestEntries = new WeakMap();
+const timing = networkTiming();
 
 function redactQuery(search) {
   if (!search) return "";
@@ -196,6 +232,8 @@ function redactQuery(search) {
 }
 let markIndex = 0;
 let activePage = context.pages()[0] ?? (await context.newPage());
+// One CDP session per tab keeps a `browser timezone` override alive.
+const timezoneSessions = new WeakMap();
 // Keys held with `browser key down` until `key up` or `key release-all`.
 const heldKeys = new HeldKeys();
 
@@ -219,7 +257,7 @@ function record(kind, page, detail) {
     ...detail,
   };
   const subject = entry.url || entry.page;
-  entry.appOrigin = originOf(subject) === baseUrl.origin;
+  entry.appOrigin = runOrigins.has(originOf(subject));
   events.push(entry);
   try {
     appendFileSync(eventsPath, `${JSON.stringify(entry)}\n`, { mode: 0o600 });
@@ -264,12 +302,16 @@ function watch(page) {
     // The body of an app-origin write, redacted (see lib/network-bodies.mjs);
     // `network --bodies` shows it, so a recipe can prove what the page sent.
     let body;
+    let bodyDetails = {};
     if (
       origin === baseUrl.origin &&
       /^(POST|PUT|PATCH|DELETE)$/.test(request.method())
     ) {
       try {
-        body = redactBody(request.postData(), { all: SECRET_PATH.test(path) });
+        const rawBody = request.postData();
+        const options = { all: SECRET_PATH.test(path) };
+        body = redactBody(rawBody, options);
+        bodyDetails = redactBodyFields(rawBody, options);
       } catch {
         body = undefined;
       }
@@ -281,14 +323,22 @@ function watch(page) {
       query: query || undefined,
       method: request.method(),
       type: request.resourceType(),
-      app: origin === baseUrl.origin,
+      app: runOrigins.has(origin),
       body,
+      ...bodyDetails,
     };
+    timing.start(entry);
     requestEntries.set(request, entry);
     requests.push(entry);
     if (requests.length > 5000) requests.splice(0, 1000);
   });
+  page.on("requestfinished", (request) => {
+    const entry = requestEntries.get(request);
+    if (entry) timing.complete(entry, "finished");
+  });
   page.on("requestfailed", (request) => {
+    const entry = requestEntries.get(request);
+    if (entry) timing.complete(entry, "failed");
     const failure = request.failure()?.errorText ?? "failed";
     if (failure === "net::ERR_ABORTED") return;
     record("requestfailed", page, {
@@ -299,7 +349,10 @@ function watch(page) {
   });
   page.on("response", (response) => {
     const entry = requestEntries.get(response.request());
-    if (entry) entry.status = response.status();
+    if (entry) {
+      entry.status = response.status();
+      timing.response(entry);
+    }
     if (response.status() >= 400) {
       record("http-error", page, {
         url: response.url().slice(0, 500),
@@ -526,9 +579,9 @@ function evidencePath(feature, name, ext) {
 
 function assertAppUrl(target, allowExternal) {
   const url = new URL(target, baseUrl);
-  if (!allowExternal && url.origin !== baseUrl.origin) {
+  if (!allowExternal && !runOrigins.has(url.origin)) {
     throw new Error(
-      `Refusing to navigate outside this run (${baseUrl.origin}); pass --allow-external for a deliberate external check`,
+      `Refusing to navigate outside this run (${[...runOrigins].join(", ")}); pass --allow-external for a deliberate external check`,
     );
   }
   return url.toString();
@@ -976,6 +1029,42 @@ const handlers = {
       time: new Date(time).toISOString(),
     };
   },
+  async timezone({ zone, reset }) {
+    // The browser's time zone, for states that depend on it differing from
+    // the server's (a timestamp written without an offset, a "3 hours ago"
+    // on a message sent now). It holds for the active tab, across reloads
+    // and navigations, until --reset; a tab opened later starts in the
+    // machine's zone. The server's zone is untouched.
+    if (!reset) {
+      // Chromium accepts an unknown name without changing anything, so the
+      // name is checked here first.
+      try {
+        new Intl.DateTimeFormat("en", { timeZone: String(zone) });
+      } catch {
+        throw new Error(
+          `Not a time zone: ${zone}. Use an IANA name such as America/Sao_Paulo or Asia/Tokyo.`,
+        );
+      }
+    }
+    let session = timezoneSessions.get(activePage);
+    if (!session) {
+      session = await context.newCDPSession(activePage);
+      timezoneSessions.set(activePage, session);
+    }
+    await session.send("Emulation.setTimezoneOverride", {
+      timezoneId: reset ? "" : String(zone),
+    });
+    const seen = await activePage.evaluate(() => ({
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      utcOffsetMinutes: -new Date().getTimezoneOffset(),
+      localTime: new Date().toString(),
+    }));
+    return {
+      timezone: reset ? "reset" : "set",
+      ...seen,
+      url: activePage.url(),
+    };
+  },
   async viewport({ size }) {
     const preset = VIEWPORTS[size];
     let next = preset;
@@ -1195,7 +1284,7 @@ const handlers = {
     }
     return { offline: networkOffline };
   },
-  async network({ clear, external, last, filter, bodies }) {
+  async network({ clear, external, last, filter, bodies, order }) {
     const re = filter ? new RegExp(filter) : null;
     const list = requests.filter(
       (r) =>
@@ -1207,9 +1296,10 @@ const handlers = {
     const result = {
       total: list.length,
       byOrigin,
-      recent: list
-        .slice(-Number(last ?? 15))
-        .map(({ body, ...rest }) => (bodies ? { ...rest, body } : rest)),
+      order: order ?? "request",
+      recent: orderNetworkEntries(list, order, Number(last ?? 15)).map(
+        (entry) => networkEntryForOutput(entry, bodies),
+      ),
     };
     if (clear) requests.length = 0;
     return result;
@@ -1294,6 +1384,68 @@ const handlers = {
     });
     await activePage.mouse.up();
     return { dragged: source, by: { dx, dy: dy || 0 } };
+  },
+  async swipe({ selector, from, to, steps, holdMs }) {
+    // A one-finger swipe through Chromium's native touch input (CDP), the way
+    // a phone delivers it: touchStart, stepped touchMoves, a short rest, then
+    // touchEnd. --from/--to are offsets from the element's top-left corner.
+    const box = await locate(selector).first().boundingBox();
+    if (!box) throw new Error(`${selector} has no box to swipe on`);
+    const parse = (value, flag) => {
+      const [x, y] = String(value ?? "")
+        .split(",")
+        .map(Number);
+      if (!Number.isFinite(x) || !Number.isFinite(y))
+        throw new Error(`--${flag} needs X,Y offsets inside ${selector}`);
+      return [box.x + x, box.y + y];
+    };
+    const start = parse(from, "from");
+    const end = parse(to, "to");
+    const count = Math.max(1, Number(steps ?? 8));
+    const point = (step) => ({
+      x: start[0] + ((end[0] - start[0]) * step) / count,
+      y: start[1] + ((end[1] - start[1]) * step) / count,
+    });
+    const urlBefore = activePage.url();
+    const cdp = await activePage.context().newCDPSession(activePage);
+    try {
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [point(0)],
+      });
+      for (let step = 1; step <= count; step += 1) {
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: "touchMove",
+          touchPoints: [point(step)],
+        });
+      }
+      await activePage.waitForTimeout(Number(holdMs ?? 150));
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [point(count)],
+      });
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+    } finally {
+      await cdp.detach().catch(() => {});
+    }
+    // Two frames so React state set by the touch handlers has rendered.
+    await activePage.evaluate(
+      () =>
+        new Promise((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(resolve));
+        }),
+    );
+    return {
+      selector,
+      box,
+      from: point(0),
+      to: point(count),
+      urlBefore,
+      url: activePage.url(),
+    };
   },
   async "upload-via"({ trigger, files, timeout }) {
     // The real file chooser opened by a menu item or button.
@@ -1399,13 +1551,34 @@ const handlers = {
       value: await input.inputValue().catch(() => undefined),
     };
   },
-  async media({ clear }) {
+  async media({ clear, reducedMotion, voice }) {
+    if (reducedMotion !== undefined) {
+      if (!["reduce", "no-preference"].includes(reducedMotion))
+        throw new Error("media reduced-motion needs reduce | no-preference");
+      await activePage.emulateMedia({ reducedMotion });
+    }
     const plays = await activePage.evaluate((reset) => {
       const list = window.__ohMediaPlays ?? [];
       if (reset) window.__ohMediaPlays = [];
       return list;
     }, Boolean(clear));
-    return { plays };
+    return {
+      plays,
+      ...(voice
+        ? {
+            voice: await activePage.evaluate(async () =>
+              window.__ohMediaObservation
+                ? window.__ohMediaObservation.snapshot()
+                : { supported: false, reason: "instrumentation-unavailable" },
+            ),
+          }
+        : {}),
+      reducedMotion: await activePage.evaluate(() =>
+        matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "reduce"
+          : "no-preference",
+      ),
+    };
   },
   async uiprobe({ target, timeout }) {
     // Read-only health probe in a throwaway tab: the driving tab keeps its URL.
@@ -1662,6 +1835,8 @@ server.listen(0, "127.0.0.1", () => {
       pid: process.pid,
       port,
       token,
+      // Tells the CLI this daemon resolves the run's non-loopback name.
+      lanHost,
       startedAt: new Date().toISOString(),
     }),
     { mode: 0o600 },

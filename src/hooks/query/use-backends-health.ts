@@ -314,7 +314,16 @@ export function useBackendsHealth(
       isConnected = false;
     } else if (r.isSuccess) isConnected = true;
     else if (r.isError) isConnected = false;
-    else isConnected = null;
+    else if (r.errorUpdatedAt > r.dataUpdatedAt) {
+      // A probe is re-running after a failure this query settled in this
+      // session (a new observer mounted, or the poll tick fired). TanStack
+      // resets an errored query with no data to `pending` when that happens,
+      // which would flip the verdict back to `null` ("connecting"). Hold the
+      // failure until a probe succeeds. Read the query's own timestamps, not
+      // the persisted failure count: that count survives reloads, so it would
+      // also mark a fresh page load's first probe as failed.
+      isConnected = false;
+    } else isConnected = null;
 
     out[b.id] = { isConnected, consecutiveFailures, lastError, disabled };
   });
