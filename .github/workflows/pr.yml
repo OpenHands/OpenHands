@@ -5,8 +5,9 @@ name: pr
 #
 # Plain pull_request: GitHub blocks pull_request_target in public repositories
 # by default since 2026-12-02. Fork and Dependabot PRs get a read-only token
-# here, so on those the title is still linted but the `type:` label is skipped
-# (with a warning). Don't add `secrets: inherit`: the title workflow needs none.
+# here, so on those the title is linted and `pr label` (pr-label.yml) applies
+# the `type:` label afterwards. Don't add `secrets: inherit`: the title
+# workflow needs none.
 on:
   pull_request:
     # synchronize: re-run on each push so the check stays green on release-please's
