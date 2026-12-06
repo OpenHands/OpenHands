@@ -77,11 +77,14 @@ const isSameRunningModel = (
 const findProfileForRunningModel = (
   profiles: ProfileInfo[],
   runningModel: string | null | undefined,
+  fallbackProfiles: ProfileInfo[] = [],
 ): ProfileInfo | undefined => {
   if (!runningModel) return undefined;
   return (
     profiles.find((p) => p.model === runningModel) ??
-    profiles.find((p) => isSameRunningModel(p.model, runningModel))
+    fallbackProfiles.find((p) => p.model === runningModel) ??
+    profiles.find((p) => isSameRunningModel(p.model, runningModel)) ??
+    fallbackProfiles.find((p) => isSameRunningModel(p.model, runningModel))
   );
 };
 
@@ -150,25 +153,31 @@ function profileForActiveLlm(
   const activeProfile = activeProfileName
     ? allProfiles.find((profile) => profile.name === activeProfileName)
     : undefined;
-  if (activeProfile && (!model || activeProfile.model === model)) {
+  if (
+    activeProfile &&
+    (!model || isSameRunningModel(activeProfile.model, model))
+  ) {
     return activeProfile;
   }
   if (model) {
-    // An exact route wins over a bridged one regardless of list order, and
-    // among bridged matches the named profile wins. Both mirror the
-    // exact-equality priority above for routes that differ only by a
-    // provider prefix.
-    const bridgedActive =
-      activeProfile && isSameRunningModel(activeProfile.model, model)
-        ? activeProfile
-        : undefined;
+    // With no valid stamp, look for an exact match before using the bridge.
+    // The account default is only a tie-break between bridged matches.
+    const bridgedFallback = fallbackProfileName
+      ? allProfiles.find(
+          (profile) =>
+            profile.name === fallbackProfileName &&
+            isSameRunningModel(profile.model, model),
+        )
+      : undefined;
     return (
       allProfiles.find((profile) => profile.model === model) ??
-      bridgedActive ??
+      bridgedFallback ??
       allProfiles.find((profile) =>
         isSameRunningModel(profile.model, model),
       ) ?? {
-        name: activeProfileName || model,
+        // A known conflicting profile must not inherit the running model in
+        // a synthetic row; the row describes the route, not that profile.
+        name: activeProfile ? model : activeProfileName || model,
         model,
         base_url: null,
         api_key_set: true,
@@ -284,6 +293,11 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     useConversationProfiles && conversationProfilesQuery.data
       ? conversationProfilesQuery.data
       : globalProfilesQuery.data;
+  // A conversation's profiles can differ from the account's cached list. Until
+  // the conversation-scoped list has loaded, that cache is only enough to show
+  // something: it must not be used to drop a stamp or an optimistic pick.
+  const conversationProfilesResolved =
+    !useConversationProfiles || Boolean(conversationProfilesQuery.data);
   const modelRouterStatus = modelRouterQuery.data ?? null;
   const isLoading = useConversationProfiles
     ? (conversationProfilesQuery.isLoading || modelRouterQuery.isLoading) &&
@@ -311,14 +325,15 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   const setHomeLlmProfile = useModelStore((s) => s.setHomeLlmProfile);
 
   const allProfiles = data?.profiles ?? [];
+  const isRouterEnabled = Boolean(modelRouterStatus?.enabled);
   const profiles = useMemo(() => {
     if (!useConversationProfiles) {
       return allProfiles;
     }
-    if (modelRouterStatus?.enabled) {
+    if (isRouterEnabled) {
       const routedProfiles: ProfileInfo[] = [];
       const routedProfileNames = new Set<string>();
-      for (const route of modelRouterStatus.routes ?? []) {
+      for (const route of modelRouterStatus?.routes ?? []) {
         const profile = profileForRoute(allProfiles, route);
         if (!profile || routedProfileNames.has(profile.name)) continue;
         routedProfileNames.add(profile.name);
@@ -327,10 +342,19 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
       return routedProfiles;
     }
 
+    const model = conversation?.llm_model;
+    // Keep the sole row in sync with a compatible just-picked profile, even
+    // if the conversation query hasn't exposed its stamp yet.
+    const optimistic = rawOptimistic
+      ? allProfiles.find((p) => p.name === rawOptimistic)
+      : undefined;
+    if (optimistic && isSameRunningModel(optimistic.model, model)) {
+      return [optimistic];
+    }
     const activeProfile = profileForActiveLlm(
       allProfiles,
       conversation?.active_profile,
-      conversation?.llm_model,
+      model,
       data?.active_profile,
     );
     return activeProfile ? [activeProfile] : [];
@@ -339,7 +363,9 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     conversation?.active_profile,
     conversation?.llm_model,
     data?.active_profile,
+    isRouterEnabled,
     modelRouterStatus,
+    rawOptimistic,
     useConversationProfiles,
   ]);
   const routerActiveProfile = useMemo(() => {
@@ -389,8 +415,8 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   // Outside that window, a stale optimistic entry that conflicts with confirmed
   // conversation data does not override the confirmed resolution.
   const optimisticProfileObj = rawOptimistic
-    ? (profiles.find((p) => p.name === rawOptimistic) ??
-      allProfiles.find((p) => p.name === rawOptimistic))
+    ? (allProfiles.find((p) => p.name === rawOptimistic) ??
+      profiles.find((p) => p.name === rawOptimistic))
     : undefined;
   const isOptimisticConflicting =
     !isSwitching &&
@@ -399,7 +425,8 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
         routerActiveProfile &&
         rawOptimistic &&
         rawOptimistic !== routerActiveProfile) ||
-      (conversationModelConfirmed &&
+      (conversationProfilesResolved &&
+        conversationModelConfirmed &&
         !routerActiveProfile &&
         optimisticProfileObj &&
         !isSameRunningModel(optimisticProfileObj.model, conversationModel)),
@@ -421,10 +448,11 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   //      user-level active_profile.
   const stampedProfile = conversation?.active_profile ?? null;
   const stampedProfileObj = stampedProfile
-    ? (profiles.find((p) => p.name === stampedProfile) ??
-      allProfiles.find((p) => p.name === stampedProfile))
+    ? (allProfiles.find((p) => p.name === stampedProfile) ??
+      profiles.find((p) => p.name === stampedProfile))
     : undefined;
   const isStampConflicting = Boolean(
+    conversationProfilesResolved &&
     stampedProfileObj &&
     conversationModelConfirmed &&
     !isSameRunningModel(stampedProfileObj.model, conversationModel),
@@ -437,31 +465,41 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   // conversation query is refetching (e.g. after a switch's invalidateQueries):
   // the cached llm_model is stale there, so running the repair would rewrite a
   // just-persisted stamp back to the pre-switch profile and clear the fresh
-  // optimistic entry. The effect re-runs when the refetch lands.
+  // optimistic entry. The effect re-runs when the refetch lands. It also waits
+  // for the conversation profile list: the account cache can name a different
+  // model for the same profile, and clearing a valid stamp cannot be undone.
   useEffect(() => {
-    if (!conversationId || !conversationModelConfirmed) return;
-    if (stampedProfile) {
-      const stamped =
-        profiles.find((p) => p.name === stampedProfile) ??
-        allProfiles.find((p) => p.name === stampedProfile);
-      if (stamped && !isSameRunningModel(stamped.model, conversationModel)) {
-        const repaired =
-          findProfileForRunningModel(profiles, conversationModel)?.name ??
-          findProfileForRunningModel(allProfiles, conversationModel)?.name ??
-          null;
-        mergeStoredConversationMetadata(conversationId, {
-          active_profile: repaired,
-          stamped_at: new Date().toISOString(),
-        });
-      }
+    if (
+      !conversationId ||
+      !conversationModelConfirmed ||
+      !conversationProfilesResolved
+    ) {
+      return;
+    }
+    if (isStampConflicting) {
+      // The derived row can be a display-only placeholder when routing is
+      // off. Keep real rows in precedence order without stamping a placeholder.
+      const repairProfiles = isRouterEnabled
+        ? profiles
+        : profiles.filter((profile) => allProfiles.includes(profile));
+      const repaired =
+        findProfileForRunningModel(
+          repairProfiles,
+          conversationModel,
+          allProfiles,
+        )?.name ?? null;
+      mergeStoredConversationMetadata(conversationId, {
+        active_profile: repaired,
+        stamped_at: new Date().toISOString(),
+      });
     }
     if (!isSwitching) {
       const opt =
         useModelStore.getState().activeProfileByConversation[conversationId];
       if (opt) {
         const optProfile =
-          profiles.find((p) => p.name === opt) ??
-          allProfiles.find((p) => p.name === opt);
+          allProfiles.find((p) => p.name === opt) ??
+          profiles.find((p) => p.name === opt);
         if (
           optProfile &&
           !isSameRunningModel(optProfile.model, conversationModel)
@@ -474,6 +512,9 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     conversationId,
     conversationModelConfirmed,
     conversationModel,
+    conversationProfilesResolved,
+    isRouterEnabled,
+    isStampConflicting,
     stampedProfile,
     profiles,
     allProfiles,
