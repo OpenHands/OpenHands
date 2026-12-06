@@ -3,18 +3,17 @@ import type { ClientToolSpec } from "../canvas-ui-client-tool";
 import { Provider } from "#/types/settings";
 import { SuggestedTask } from "#/utils/types";
 import { ExecutionStatus } from "#/types/agent-server/core";
-import type { ACPModelOption } from "#/constants/acp-providers";
+import type {
+  ACPEffortChoice,
+  ACPModelOption,
+} from "#/constants/acp-providers";
 
 /**
  * Lifecycle state of a cloud sandbox. Mirrors OpenHands' V1SandboxStatus.
  * Local agent-server conversations do not carry this field (null).
  */
 export type SandboxStatus =
-  | "PAUSED"
-  | "RUNNING"
-  | "STARTING"
-  | "MISSING"
-  | "ERROR";
+  "PAUSED" | "RUNNING" | "STARTING" | "MISSING" | "ERROR";
 
 // Plugin specification for starting conversations with plugins
 export interface PluginSpec {
@@ -41,6 +40,7 @@ export interface MetricsSnapshot {
   accumulated_cost: number | null;
   max_budget_per_task: number | null;
   accumulated_token_usage: TokenUsage | null;
+  usage_breakdown?: UsageBreakdownEntry[] | null;
 }
 
 // V1 API Types for requests
@@ -64,13 +64,22 @@ export interface SendMessageRequest {
   content: MessageContent[];
 }
 
+export interface ConversationTitleGeneration {
+  status: "pending" | "generated" | "fallback";
+  title: string;
+  deadline_at: string;
+}
+
 export interface AppConversationStartRequest {
+  generate_title_on_submit?: boolean;
   // Re-provision an EXISTING conversation (waking a recycled sandbox) instead
   // of minting a new one. The backend keys the rebuilt conversation on this id
   // and, for ACP, resumes it from the durable event store with a bootstrap
   // prompt (OpenHands#14640). Omit/null to create a fresh conversation.
   conversation_id?: string | null;
   initial_message?: SendMessageRequest | null;
+  // Appended to the started agent's system message by the app-server.
+  system_message_suffix?: string | null;
   processors?: unknown[]; // EventCallbackProcessor - keeping as unknown for now
   llm_model?: string | null;
   // One-off launch on a saved LLM profile (by name), without activating it.
@@ -78,6 +87,8 @@ export interface AppConversationStartRequest {
   selected_repository?: string | null;
   selected_branch?: string | null;
   git_provider?: Provider | null;
+  /** Cloud only: the connected git provider to clone with; omit for the type's default. */
+  git_provider_id?: number;
   suggested_task?: SuggestedTask | null;
   title?: string | null;
   trigger?: ConversationTrigger | null;
@@ -117,11 +128,18 @@ export type AppConversationStartTaskStatus =
   | "ERROR";
 
 export interface AppConversationStartTask {
+  title_generation?: ConversationTitleGeneration | null;
   id: string;
   created_by_user_id: string | null;
   status: AppConversationStartTaskStatus;
   detail: string | null;
   app_conversation_id: string | null;
+  /**
+   * Whether the sandbox this task started came from a warm pool rather than
+   * being newly created. Null or absent when the task reused a sandbox or the
+   * backend does not report it.
+   */
+  sandbox_from_warm_pool?: boolean | null;
   agent_server_url: string | null;
   request: AppConversationStartRequest;
   created_at: string;
@@ -145,11 +163,14 @@ export interface LaunchedAgentProfile {
 }
 
 export interface AppConversation {
+  title_generation?: ConversationTitleGeneration | null;
+  broken_reason?: "metadata" | "state";
   id: string;
   created_by_user_id: string | null;
   selected_repository: string | null;
   selected_branch: string | null;
   git_provider: Provider | null;
+  git_provider_id?: number | null;
   title: string | null;
   trigger: ConversationTrigger | null;
   pr_number: number[];
@@ -181,6 +202,10 @@ export interface AppConversation {
    * Empty before the session starts and on servers that don't report models.
    */
   acp_available_models?: ACPModelOption[] | null;
+  /** Reasoning effort the ACP session reports for its current model. */
+  acp_current_effort?: string | null;
+  /** Effort levels the ACP session offers for its current model. */
+  acp_available_efforts?: ACPEffortChoice[] | null;
   /**
    * Server-side key-value tags from the agent-server's
    * ``ConversationInfo.tags`` (settable at creation and via
@@ -188,13 +213,17 @@ export interface AppConversation {
    * for attribution (e.g. ``origin=slack``, ``owner=alice``). Includes
    * reserved/internal keys such as ``acpserver`` — display consumers should
    * go through ``getDisplayConversationTags`` in ``agent-server-adapter.ts``
-   * rather than reading this raw. ``null``/absent for Cloud conversations
-   * and agent-servers that don't return tags.
+   * rather than reading this raw. Cloud conversations carry tags too, from
+   * the app-server's app-conversation. ``null``/absent for agent-servers
+   * that don't return tags. The sidebar's pin/archive state rides this map
+   * (see `conversation-tag-flags.ts`).
    *
-   * PATCH semantics: the agent-server replaces the **complete** ``tags`` map
-   * on every PATCH — it does not merge individual keys. A writer adding one
-   * tag must read the current map, merge, and send the full desired result,
-   * or it will silently drop every other tag (including ``acpserver``).
+   * PATCH semantics differ by backend: the agent-server replaces the
+   * **complete** ``tags`` map on every PATCH — it does not merge individual
+   * keys, so a writer adding one tag must read the current map, merge, and
+   * send the full desired result, or it will silently drop every other tag
+   * (including ``acpserver``). The Cloud app-server instead applies a merge
+   * patch (a `null` value deletes a key) and rejects server-managed keys.
    */
   tags?: Record<string, string> | null;
   llm_model: string | null;
@@ -230,6 +259,13 @@ export interface AppConversation {
   active_profile?: string | null;
   public?: boolean;
   sub_conversation_ids: string[];
+  /**
+   * Server-owned link to the conversation this one was launched from
+   * (agent-server >= 1.37.1, SDK #4188). ``null``/absent for top-level
+   * conversations and on backends that omit the field (Cloud excludes child
+   * conversations from the list server-side).
+   */
+  parent_conversation_id?: string | null;
 }
 
 export interface AppConversationPage {
@@ -281,6 +317,19 @@ export interface RuntimeConversationStats {
   usage_to_metrics: Record<string, RuntimeMetrics>;
 }
 
+/** Cost and tokens of one model, summed over the usage ids that used it. */
+export interface UsageBreakdownEntry {
+  modelName: string;
+  accumulatedCost: number;
+  usage: Pick<
+    TokenUsage,
+    | "prompt_tokens"
+    | "completion_tokens"
+    | "cache_read_tokens"
+    | "cache_write_tokens"
+  >;
+}
+
 export interface RuntimeMetrics {
   model_name: string;
   accumulated_cost: number;
@@ -305,6 +354,7 @@ export interface ResponseLatency {
 
 export interface RuntimeConversationInfo {
   id: string;
+  max_budget_per_run?: number | null;
   title: string | null;
   metrics: MetricsSnapshot | null;
   created_at: string;
@@ -313,4 +363,8 @@ export interface RuntimeConversationInfo {
   stats: RuntimeConversationStats;
   /** Models an ACP session reported; empty otherwise. */
   available_models: ACPModelOption[];
+  /** Reasoning effort an ACP session reports for its current model. */
+  current_effort?: string | null;
+  /** Effort levels an ACP session offers for its current model. */
+  available_efforts?: ACPEffortChoice[];
 }

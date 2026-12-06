@@ -12,6 +12,53 @@ export const QUERY_KEYS = {
   MAIN_APP_COOKIE_AUTH: ["main-app-cookie-auth"] as const,
 } as const;
 
+export const CONVERSATION_CONFIGURATION_QUERY_KEYS = {
+  modelRouterAll: ["conversation-configuration-model-router"] as const,
+  cloudCapability: (backendId: string, revision?: number) =>
+    [
+      "conversation-configuration-cloud-capability",
+      backendId,
+      revision,
+    ] as const,
+  runtimeCapability: (
+    backendId: string,
+    revision: number | undefined,
+    runtimeUrl: string | null,
+  ) =>
+    [
+      "conversation-configuration-runtime-capability",
+      backendId,
+      revision,
+      runtimeUrl,
+    ] as const,
+  llmProfiles: (
+    backendId: string,
+    revision: number | undefined,
+    conversationId: string,
+    runtimeUrl: string | null,
+  ) =>
+    [
+      "conversation-configuration-llm-profiles",
+      backendId,
+      revision,
+      conversationId,
+      runtimeUrl,
+    ] as const,
+  modelRouter: (
+    backendId: string,
+    revision: number | undefined,
+    conversationId: string,
+    runtimeUrl: string | null,
+  ) =>
+    [
+      ...CONVERSATION_CONFIGURATION_QUERY_KEYS.modelRouterAll,
+      backendId,
+      revision,
+      conversationId,
+      runtimeUrl,
+    ] as const,
+} as const;
+
 export const SETTINGS_QUERY_KEYS = {
   all: ["settings"] as const,
   byScope: (scope: SettingsScope) => ["settings", scope] as const,
@@ -116,6 +163,11 @@ export const SETUP_QUERY_KEYS = {
   capabilities: () => ["setup-capabilities"] as const,
 } as const;
 
+export const AUTOMATION_WEBHOOK_QUERY_KEYS = {
+  forScope: (backendId: string, orgId: string | null, revision: number) =>
+    ["automation-webhooks", backendId, orgId, revision] as const,
+} as const;
+
 export const MARS_QUERY_KEYS = {
   all: ["mars"] as const,
   authState: ["mars", "auth-state"] as const,
@@ -133,7 +185,21 @@ export const APP_UPDATE_QUERY_KEYS = {
   latestVersion: ["agent-canvas-latest-version"] as const,
 } as const;
 
+export const DEFAULT_CONVERSATION_PAGE_SIZE = 20;
+
 export const CONVERSATION_QUERY_KEYS = {
+  detail: (id: string | null, backendId: string, orgId: string | null) => [
+    "user",
+    "conversation",
+    id,
+    backendId,
+    orgId,
+  ],
+  paginated: (limit: number, backendId: string, orgId: string | null) =>
+    ["user", "conversations", "paginated", limit, backendId, orgId] as const,
+  shared: (backendId: string, orgId: string | null) =>
+    ["user", "conversations", "shared", backendId, orgId] as const,
+  startTask: (id: string | null) => ["start-task", id] as const,
   subConversations: ["v1", "sub-conversations"] as const,
 } as const;
 
