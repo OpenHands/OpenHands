@@ -72,6 +72,7 @@ RUN node -e " \
     'CONFIG_VSCODE_BASE_PATH=' + c.paths.vscodeBasePath, \
     'CONFIG_POSTHOG_API_KEY=' + c.telemetry.posthogApiKey, \
     'CONFIG_POSTHOG_HOST=' + c.telemetry.posthogHost, \
+    \"CONFIG_PYTHON_CONSTRAINTS='\" + c.python.constraints.join(' ') + \"'\", \
   ]; \
   require('fs').writeFileSync('/tmp/defaults.env', lines.join('\n') + '\n'); \
 "
@@ -130,9 +131,13 @@ RUN if command -v apt-get >/dev/null 2>&1; then \
 # Match openhands-tools to the SDK already provided by the agent-server image,
 # just as the local Canvas launcher does. Pin openhands-agent-server too: it
 # arrives via openhands-workspace, and left unpinned the resolver downgraded it
-# to dodge an openai conflict (#17531).
-RUN uv pip install --system "openhands-automation==${AUTOMATION_VERSION}" "openhands-tools==${AGENT_SERVER_VERSION}" "openhands-agent-server==${AGENT_SERVER_VERSION}" 2>/dev/null \
-    || pip install --no-cache-dir "openhands-automation==${AUTOMATION_VERSION}" "openhands-tools==${AGENT_SERVER_VERSION}" "openhands-agent-server==${AGENT_SERVER_VERSION}"
+# to dodge an openai conflict (#17531). defaults.env (generated from
+# config/defaults.json by config-gen) supplies the python.constraints caps
+# here and is sourced again by the entrypoint at runtime.
+COPY --from=config-gen /tmp/defaults.env /opt/agent-canvas/defaults.env
+RUN . /opt/agent-canvas/defaults.env && \
+    uv pip install --system "openhands-automation==${AUTOMATION_VERSION}" "openhands-tools==${AGENT_SERVER_VERSION}" "openhands-agent-server==${AGENT_SERVER_VERSION}" ${CONFIG_PYTHON_CONSTRAINTS} 2>/dev/null \
+    || pip install --no-cache-dir "openhands-automation==${AUTOMATION_VERSION}" "openhands-tools==${AGENT_SERVER_VERSION}" "openhands-agent-server==${AGENT_SERVER_VERSION}" ${CONFIG_PYTHON_CONSTRAINTS}
 
 RUN if [ -n "${AGENT_SERVER_SDK_GIT_REF}" ]; then \
       BASE_GIT_URL="git+https://github.com/OpenHands/software-agent-sdk@${AGENT_SERVER_SDK_GIT_REF}" && \
@@ -179,9 +184,6 @@ COPY scripts/runtime-services-info.mjs /opt/agent-canvas/runtime-services-info.m
 # import canvas_ui_tool by qualname. Keep the compatibility module available;
 # new conversations define canvas_ui_control through a JSON client tool.
 COPY tools/ /opt/agent-canvas/tools/
-
-# Copy generated defaults.env (from config/defaults.json via config-gen stage)
-COPY --from=config-gen /tmp/defaults.env /opt/agent-canvas/defaults.env
 
 # Copy the entrypoint
 COPY docker/entrypoint.sh /opt/agent-canvas/entrypoint.sh

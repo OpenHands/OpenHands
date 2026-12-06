@@ -78,6 +78,7 @@ import {
   uvicornLogLevel,
   buildNpmScriptCommand,
   buildRuntimeServicesInfo,
+  buildUvxConstraintArgs,
   buildUvxPythonArgs,
   formatMissingUvxGuidance,
   resolveFrontendPort,
@@ -394,6 +395,7 @@ function buildAutomationCommand(env = process.env) {
       "--refresh",
       "--from",
       gitUrl,
+      ...buildUvxConstraintArgs(),
       "uvicorn",
       "openhands.automation.app:app",
     );
@@ -403,6 +405,7 @@ function buildAutomationCommand(env = process.env) {
     uvxArgs.push(
       "--from",
       `${DEFAULT_AUTOMATION_PACKAGE}==${version}`,
+      ...buildUvxConstraintArgs(),
       "uvicorn",
       "openhands.automation.app:app",
     );
@@ -412,6 +415,7 @@ function buildAutomationCommand(env = process.env) {
     uvxArgs.push(
       "--from",
       `${DEFAULT_AUTOMATION_PACKAGE}==${DEFAULT_AUTOMATION_VERSION}`,
+      ...buildUvxConstraintArgs(),
       "uvicorn",
       "openhands.automation.app:app",
     );
