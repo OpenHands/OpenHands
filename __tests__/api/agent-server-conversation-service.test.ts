@@ -24,11 +24,6 @@ import AgentServerConversationService from "#/api/conversation-service/agent-ser
 import { getOrganizationSuspension } from "#/api/cloud/organization-suspension-store";
 import { AUTOMATION_SETUP_SYSTEM_SUFFIX } from "#/api/automation-form-client-tool";
 import HooksService from "#/api/hooks-service";
-import LLMSubscriptionService from "#/api/llm-subscription-service";
-import {
-  LLM_AUTH_TYPE_SUBSCRIPTION,
-  OPENAI_SUBSCRIPTION_VENDOR,
-} from "#/constants/llm-subscription";
 
 const {
   mockHttpGet,
@@ -39,6 +34,9 @@ const {
   mockSettingsClient,
   mockSwitchProfile,
   mockSwitchLLM,
+  mockGetModelRouter,
+  mockAddModelRouterRoute,
+  mockSwitchModelRouter,
   mockSendEvent,
   mockGetConversation,
   mockSearchConversations,
@@ -53,6 +51,7 @@ const {
   mockGetProfile,
   mockActivateProfile,
   mockListProfiles,
+  mockSaveProfile,
 } = vi.hoisted(() => ({
   mockHttpGet: vi.fn(),
   mockHttpPost: vi.fn(),
@@ -62,6 +61,9 @@ const {
   mockSettingsClient: vi.fn(),
   mockSwitchProfile: vi.fn(),
   mockSwitchLLM: vi.fn(),
+  mockGetModelRouter: vi.fn(),
+  mockAddModelRouterRoute: vi.fn(),
+  mockSwitchModelRouter: vi.fn(),
   mockSendEvent: vi.fn(),
   mockGetConversation: vi.fn(),
   mockSearchConversations: vi.fn(),
@@ -76,6 +78,7 @@ const {
   mockGetProfile: vi.fn(),
   mockActivateProfile: vi.fn(),
   mockListProfiles: vi.fn(),
+  mockSaveProfile: vi.fn(),
 }));
 
 vi.mock("@openhands/typescript-client/clients", async () => {
@@ -95,6 +98,7 @@ vi.mock("@openhands/typescript-client/clients", async () => {
         getProfile: mockGetProfile,
         activateProfile: mockActivateProfile,
         listProfiles: mockListProfiles,
+        saveProfile: mockSaveProfile,
       };
     }),
     SettingsClient: vi.fn(function SettingsClientMock() {
@@ -225,8 +229,12 @@ describe("AgentServerConversationService", () => {
     mockGetProfile.mockReset();
     mockActivateProfile.mockReset();
     mockListProfiles.mockReset();
+    mockSaveProfile.mockReset();
     mockSwitchProfile.mockReset();
     mockSwitchLLM.mockReset();
+    mockGetModelRouter.mockReset();
+    mockAddModelRouterRoute.mockReset();
+    mockSwitchModelRouter.mockReset();
     mockSendEvent.mockReset();
     mockGetConversation.mockReset();
     mockSearchConversations.mockReset();
@@ -268,6 +276,9 @@ describe("AgentServerConversationService", () => {
       switchAcpModel: mockSwitchAcpModel,
       switchProfile: mockSwitchProfile,
       switchLLM: mockSwitchLLM,
+      getModelRouter: mockGetModelRouter,
+      addModelRouterRoute: mockAddModelRouterRoute,
+      switchModelRouter: mockSwitchModelRouter,
     });
     mockFileClient.mockReturnValue({
       downloadTextFile: async (path: string) => {
@@ -1267,37 +1278,104 @@ describe("AgentServerConversationService", () => {
     });
 
     it("keeps planning lookup and deletion on the original backend during a switch", async () => {
-      const original: Backend = { id: "delete-origin", kind: "local", name: "Original", host: "http://original.test", apiKey: "original-key" };
-      const next: Backend = { ...original, id: "delete-next", host: "http://next.test", apiKey: "next-key" };
+      const original: Backend = {
+        id: "delete-origin",
+        kind: "local",
+        name: "Original",
+        host: "http://original.test",
+        apiKey: "original-key",
+      };
+      const next: Backend = {
+        ...original,
+        id: "delete-next",
+        host: "http://next.test",
+        apiKey: "next-key",
+      };
       setRegisteredBackends([original, next]);
       setActiveSelection({ backendId: original.id });
       let resolveParent!: (value: unknown) => void;
-      mockHttpGet.mockReturnValueOnce(new Promise(resolve => { resolveParent = resolve; }));
-      mockHttpGet.mockResolvedValueOnce({ data: [makeDirectConversation({ id: "planner", tags: { plannerparent: "parent" } })] });
+      mockHttpGet.mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveParent = resolve;
+        }),
+      );
+      mockHttpGet.mockResolvedValueOnce({
+        data: [
+          makeDirectConversation({
+            id: "planner",
+            tags: { plannerparent: "parent" },
+          }),
+        ],
+      });
       mockHttpDelete.mockResolvedValue({ data: undefined });
-      const deletion = AgentServerConversationService.deleteConversation("parent");
+      const deletion =
+        AgentServerConversationService.deleteConversation("parent");
       setActiveSelection({ backendId: next.id });
-      resolveParent({ data: [makeDirectConversation({ id: "parent", sub_conversation_ids: ["planner"] })] });
+      resolveParent({
+        data: [
+          makeDirectConversation({
+            id: "parent",
+            sub_conversation_ids: ["planner"],
+          }),
+        ],
+      });
       await deletion;
-      expect(mockHttpDelete.mock.calls.map(call => call[0])).toEqual(["/api/conversations/planner", "/api/conversations/parent"]);
-      expect(vi.mocked(ConversationClient).mock.calls.map(([options]) => options?.host)).toEqual(expect.arrayContaining([original.host]));
-      expect(vi.mocked(ConversationClient).mock.calls.every(([options]) => options?.host === original.host)).toBe(true);
+      expect(mockHttpDelete.mock.calls.map((call) => call[0])).toEqual([
+        "/api/conversations/planner",
+        "/api/conversations/parent",
+      ]);
+      expect(
+        vi
+          .mocked(ConversationClient)
+          .mock.calls.map(([options]) => options?.host),
+      ).toEqual(expect.arrayContaining([original.host]));
+      expect(
+        vi
+          .mocked(ConversationClient)
+          .mock.calls.every(([options]) => options?.host === original.host),
+      ).toBe(true);
     });
 
     it("uses the captured Cloud organization and records suspension there after selection changes", async () => {
       setRegisteredBackends([cloudBackend, localBackend]);
       setActiveSelection({ backendId: cloudBackend.id, orgId: "delete-org" });
-      const scope = AgentServerConversationService.createConversationDeletionScope();
+      const scope =
+        AgentServerConversationService.createConversationDeletionScope();
       setActiveSelection({ backendId: cloudBackend.id, orgId: "other-org" });
-      const requests = captureRequests(["delete"], HttpResponse.json({ detail: "Organization is suspended" }, { status: 403 }));
-      await expect(AgentServerConversationService.deleteConversation("cloud-parent", scope)).rejects.toThrow();
-      expect(requests[0].url).toBe(`${cloudBackend.host}/api/v1/app-conversations/cloud-parent`);
+      const requests = captureRequests(
+        ["delete"],
+        HttpResponse.json(
+          { detail: "Organization is suspended" },
+          { status: 403 },
+        ),
+      );
+      await expect(
+        AgentServerConversationService.deleteConversation(
+          "cloud-parent",
+          scope,
+        ),
+      ).rejects.toThrow();
+      expect(requests[0].url).toBe(
+        `${cloudBackend.host}/api/v1/app-conversations/cloud-parent`,
+      );
       expect(requests[0].headers["x-org-id"]).toBe("delete-org");
-      expect(getOrganizationSuspension(cloudBackend.id, "delete-org")).toBe("organization");
-      expect(getOrganizationSuspension(cloudBackend.id, "other-org")).toBeNull();
+      expect(getOrganizationSuspension(cloudBackend.id, "delete-org")).toBe(
+        "organization",
+      );
+      expect(
+        getOrganizationSuspension(cloudBackend.id, "other-org"),
+      ).toBeNull();
       setActiveSelection({ backendId: localBackend.id });
-      server.use(http.delete(`${cloudBackend.host}/api/v1/app-conversations/cloud-parent`, () => new HttpResponse(null, { status: 204 })));
-      await AgentServerConversationService.deleteConversation("cloud-parent", scope);
+      server.use(
+        http.delete(
+          `${cloudBackend.host}/api/v1/app-conversations/cloud-parent`,
+          () => new HttpResponse(null, { status: 204 }),
+        ),
+      );
+      await AgentServerConversationService.deleteConversation(
+        "cloud-parent",
+        scope,
+      );
       expect(mockHttpDelete).not.toHaveBeenCalled();
     });
 
@@ -1699,6 +1777,7 @@ describe("AgentServerConversationService", () => {
     beforeEach(() => {
       window.localStorage.clear();
       __resetActiveStoreForTests();
+      mockGetModelRouter.mockResolvedValue({ enabled: true, routes: [] });
     });
 
     afterEach(() => {
@@ -1706,52 +1785,41 @@ describe("AgentServerConversationService", () => {
       __resetActiveStoreForTests();
     });
 
-    it("switches an active conversation with the full encrypted profile config", async () => {
-      mockGetProfile.mockResolvedValue({
-        name: "haiku",
-        config: {
-          model: "openhands/claude-haiku-4-5",
-          api_key: "encrypted-key",
-        },
-        api_key_set: true,
+    it("adds a local conversation profile as a model-router route and pins it", async () => {
+      mockAddModelRouterRoute.mockResolvedValue({
+        enabled: true,
+        routes: [{ name: "haiku" }],
       });
-      mockSwitchLLM.mockResolvedValue(undefined);
+      mockSwitchModelRouter.mockResolvedValue({ enabled: true });
 
       await AgentServerConversationService.switchProfile("conv-1", "haiku");
 
-      expect(mockGetProfile).toHaveBeenCalledWith("haiku", {
-        exposeSecrets: "encrypted",
-      });
-      expect(mockSwitchLLM).toHaveBeenCalledWith(
+      expect(mockGetModelRouter).toHaveBeenCalledWith("conv-1");
+      expect(mockAddModelRouterRoute).toHaveBeenCalledWith(
         "conv-1",
-        expect.objectContaining({
-          model: "openhands/claude-haiku-4-5",
-          api_key: "encrypted-key",
-          // Streaming must stay enabled after a mid-conversation switch.
-          stream: true,
-          usage_id: expect.stringMatching(/^profile:haiku:/),
-        }),
+        "haiku",
+        "haiku",
       );
-      // Per-convo path: global default is left untouched and profile secrets are
-      // only fetched as encrypted values for direct round-trip to switch_llm.
+      expect(mockSwitchModelRouter).toHaveBeenCalledWith("conv-1", "haiku");
+      expect(mockGetProfile).not.toHaveBeenCalled();
+      expect(mockSwitchLLM).not.toHaveBeenCalled();
       expect(mockActivateProfile).not.toHaveBeenCalled();
       expect(mockSwitchProfile).not.toHaveBeenCalled();
     });
 
-    it("surfaces encrypted profile export failures instead of using the stale profile switch path", async () => {
-      const error = new Error("No cipher");
-      mockGetProfile.mockRejectedValueOnce(error);
-
-      await expect(
-        AgentServerConversationService.switchProfile("conv-1", "haiku"),
-      ).rejects.toThrow(error);
-
-      expect(mockGetProfile).toHaveBeenCalledWith("haiku", {
-        exposeSecrets: "encrypted",
+    it("reuses an existing model-router route when switching to the same profile again", async () => {
+      mockGetModelRouter.mockResolvedValue({
+        enabled: true,
+        routes: [{ name: "haiku" }],
       });
-      expect(mockSwitchProfile).not.toHaveBeenCalled();
+      mockSwitchModelRouter.mockResolvedValue({ enabled: true });
+
+      await AgentServerConversationService.switchProfile("conv-1", "haiku");
+
+      expect(mockAddModelRouterRoute).not.toHaveBeenCalled();
+      expect(mockSwitchModelRouter).toHaveBeenCalledWith("conv-1", "haiku");
+      expect(mockGetProfile).not.toHaveBeenCalled();
       expect(mockSwitchLLM).not.toHaveBeenCalled();
-      expect(mockActivateProfile).not.toHaveBeenCalled();
     });
 
     it("activates the profile globally when called without a conversationId", async () => {
@@ -1770,7 +1838,7 @@ describe("AgentServerConversationService", () => {
       expect(mockSwitchLLM).not.toHaveBeenCalled();
     });
 
-    it("routes a cloud conversation switch through the app-server switch_profile endpoint", async () => {
+    it("switches a cloud conversation through its runtime model-router", async () => {
       const cloudBackend: Backend = {
         id: "prod",
         name: "Production",
@@ -1781,20 +1849,34 @@ describe("AgentServerConversationService", () => {
       setRegisteredBackends([cloudBackend]);
       setActiveSelection({ backendId: cloudBackend.id });
       const requests = captureRequests(["post"], { success: true });
+      mockAddModelRouterRoute.mockResolvedValue({
+        enabled: true,
+        routes: [{ name: "haiku" }],
+      });
+      mockSwitchModelRouter.mockResolvedValue({ enabled: true });
 
-      await AgentServerConversationService.switchProfile("conv-1", "haiku");
+      await AgentServerConversationService.switchProfile("conv-1", "haiku", {
+        conversationUrl: "https://runtime.example/api/conversations/conv-1",
+        sessionApiKey: "runtime-key",
+      });
 
-      expect(requests).toHaveLength(1);
-      const [request] = requests;
-      expect(request.method).toBe("POST");
-      expect(request.url).toBe(
-        "https://app.all-hands.dev/api/v1/app-conversations/conv-1/switch_profile",
+      expect(requests).toHaveLength(0);
+      expect(ConversationClient).toHaveBeenLastCalledWith({
+        conversationId: "conv-1",
+        host: "https://runtime.example",
+        apiKey: "runtime-key",
+        workingDir: "/workspace/project/agent-canvas",
+      });
+      expect(mockGetModelRouter).toHaveBeenCalledWith("conv-1");
+      expect(mockAddModelRouterRoute).toHaveBeenCalledWith(
+        "conv-1",
+        "haiku",
+        "haiku",
       );
-      expect(request.body).toEqual({ profile_name: "haiku" });
-      // Cloud resolves the swap server-side: no client-side encrypted profile
-      // fetch and no direct switch_llm call.
+      expect(mockSwitchModelRouter).toHaveBeenCalledWith("conv-1", "haiku");
       expect(mockGetProfile).not.toHaveBeenCalled();
       expect(mockSwitchLLM).not.toHaveBeenCalled();
+      expect(mockSwitchProfile).not.toHaveBeenCalled();
     });
   });
 
@@ -1974,6 +2056,101 @@ describe("AgentServerConversationService", () => {
       });
     });
 
+    describe("git provider connection", () => {
+      const startedTask = {
+        id: "task-git",
+        status: "WORKING",
+        app_conversation_id: null,
+        agent_server_url: null,
+        request: {},
+        created_at: "2024-01-01",
+        updated_at: "2024-01-01",
+      };
+
+      it("names the connection the repository was picked from in the start request", async () => {
+        const requests = captureRequests(["post"], startedTask);
+
+        await AgentServerConversationService.createConversation({
+          metadata: {
+            selected_repository: "team/app",
+            selected_branch: "main",
+            git_provider: "gitlab",
+            git_provider_id: 9,
+          },
+        });
+
+        expect(requests[0].body).toMatchObject({
+          selected_repository: "team/app",
+          git_provider: "gitlab",
+          git_provider_id: 9,
+        });
+      });
+
+      it("leaves git_provider_id out of the start request when no connection was picked", async () => {
+        const requests = captureRequests(["post"], startedTask);
+
+        await AgentServerConversationService.createConversation({
+          metadata: {
+            selected_repository: "team/app",
+            selected_branch: "main",
+            git_provider: "gitlab",
+            git_provider_id: null,
+          },
+        });
+
+        expect(requests[0].body).not.toHaveProperty("git_provider_id");
+      });
+
+      it("saves the connection with a connected repository", async () => {
+        const requests = captureRequests(
+          ["patch", "get"],
+          [{ id: "conv-cloud-1" }],
+        );
+
+        await AgentServerConversationService.updateConversationRepository(
+          "conv-cloud-1",
+          "team/app",
+          "main",
+          "gitlab",
+          9,
+        );
+
+        expect(
+          requests.find((request) => request.method === "PATCH")?.body,
+        ).toEqual({
+          selected_repository: "team/app",
+          selected_branch: "main",
+          git_provider: "gitlab",
+          git_provider_id: 9,
+        });
+      });
+
+      it("keeps the connection on the stored selection and replaces it with the next repository", async () => {
+        captureRequests(["patch", "get"], [{ id: "conv-cloud-1" }]);
+
+        await AgentServerConversationService.updateConversationRepository(
+          "conv-cloud-1",
+          "team/app",
+          "main",
+          "gitlab",
+          9,
+        );
+        expect(
+          getStoredConversationMetadata("conv-cloud-1")?.git_provider_id,
+        ).toBe(9);
+
+        await AgentServerConversationService.updateConversationRepository(
+          "conv-cloud-1",
+          "OpenHands/agent-canvas",
+          "main",
+          "github",
+        );
+        expect(
+          getStoredConversationMetadata("conv-cloud-1"),
+        ).not.toHaveProperty("git_provider_id");
+      });
+    });
+
     it("leaves an ordinary cloud conversation's system message alone", async () => {
       const requests = captureRequests(["post"], {
         id: "task-chat",
@@ -2142,6 +2319,198 @@ describe("AgentServerConversationService", () => {
         }),
       );
       expect(result).toEqual(message);
+    });
+
+    it("loads cloud LLM profiles from the conversation runtime", async () => {
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id });
+      mockListProfiles.mockResolvedValue({
+        active_profile: null,
+        profiles: [{ name: "runtime-profile", model: "openhands/gpt-5.2" }],
+      });
+
+      await expect(
+        AgentServerConversationService.listConversationLlmProfiles(
+          "conv-cloud",
+          {
+            conversationUrl:
+              "http://runtime.example/api/conversations/conv-cloud",
+            sessionApiKey: "session-key",
+          },
+        ),
+      ).resolves.toEqual({
+        active_profile: null,
+        profiles: [{ name: "runtime-profile", model: "openhands/gpt-5.2" }],
+      });
+
+      expect(ProfilesClient).toHaveBeenCalledWith(
+        expect.objectContaining({
+          host: "http://runtime.example",
+          apiKey: "session-key",
+          conversationId: "conv-cloud",
+        }),
+      );
+      expect(mockListProfiles).toHaveBeenCalled();
+    });
+
+    it("copies encrypted OpenHands-provider credentials from the runtime before saving a cloud LLM profile", async () => {
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id });
+      mockListProfiles.mockResolvedValue({
+        active_profile: "current-openhands",
+        profiles: [
+          {
+            name: "current-openhands",
+            model: "openhands/gpt-5.1",
+            api_key_set: true,
+          },
+        ],
+      });
+      mockGetProfile.mockResolvedValue({
+        name: "current-openhands",
+        api_key_set: true,
+        config: {
+          model: "openhands/gpt-5.1",
+          api_key: "gAAAAA-runtime-llm-key",
+          base_url: "https://runtime-litellm.example",
+        },
+      });
+      mockSaveProfile.mockResolvedValue({
+        name: "custom-glm-52",
+        message: "saved",
+      });
+
+      await expect(
+        AgentServerConversationService.saveConversationLlmProfile(
+          "conv-cloud",
+          "custom-glm-52",
+          {
+            llm: { model: "openhands/glm-5.2", stream: true },
+            include_secrets: true,
+          },
+          {
+            conversationUrl:
+              "http://runtime.example/api/conversations/conv-cloud",
+            sessionApiKey: "session-key",
+          },
+        ),
+      ).resolves.toEqual({ name: "custom-glm-52", message: "saved" });
+
+      expect(mockGetProfile).toHaveBeenCalledWith("current-openhands", {
+        exposeSecrets: "encrypted",
+      });
+      expect(mockSaveProfile).toHaveBeenCalledWith("custom-glm-52", {
+        llm: {
+          model: "openhands/glm-5.2",
+          stream: true,
+          api_key: "gAAAAA-runtime-llm-key",
+          base_url: "https://runtime-litellm.example",
+        },
+        include_secrets: true,
+      });
+    });
+
+    it("saves a cloud LLM profile through the conversation runtime", async () => {
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id });
+      const request = {
+        llm: { model: "openhands/gpt-5.2", api_key: "runtime-secret" },
+        include_secrets: true,
+      };
+      mockSaveProfile.mockResolvedValue({
+        name: "custom-gpt-52",
+        message: "saved",
+      });
+
+      await expect(
+        AgentServerConversationService.saveConversationLlmProfile(
+          "conv-cloud",
+          "custom-gpt-52",
+          request,
+          {
+            conversationUrl:
+              "http://runtime.example/api/conversations/conv-cloud",
+            sessionApiKey: "session-key",
+          },
+        ),
+      ).resolves.toEqual({ name: "custom-gpt-52", message: "saved" });
+
+      expect(ProfilesClient).toHaveBeenCalledWith(
+        expect.objectContaining({
+          host: "http://runtime.example",
+          apiKey: "session-key",
+          conversationId: "conv-cloud",
+        }),
+      );
+      expect(mockSaveProfile).toHaveBeenCalledWith("custom-gpt-52", request);
+    });
+
+    it("loads a cloud model router from the conversation runtime", async () => {
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id });
+      mockGetModelRouter.mockResolvedValue({
+        enabled: true,
+        routes: [{ name: "runtime-route", model: "openhands/gpt-5.2" }],
+      });
+
+      await expect(
+        AgentServerConversationService.getModelRouter("conv-cloud", {
+          conversationUrl:
+            "http://runtime.example/api/conversations/conv-cloud",
+          sessionApiKey: "session-key",
+        }),
+      ).resolves.toEqual({
+        enabled: true,
+        routes: [{ name: "runtime-route", model: "openhands/gpt-5.2" }],
+      });
+
+      expect(ConversationClient).toHaveBeenCalledWith(
+        expect.objectContaining({
+          host: "http://runtime.example",
+          apiKey: "session-key",
+          conversationId: "conv-cloud",
+        }),
+      );
+      expect(mockGetModelRouter).toHaveBeenCalledWith("conv-cloud");
+    });
+
+    it("adds a cloud model router route through the conversation runtime", async () => {
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id });
+      mockGetModelRouter.mockResolvedValue({ enabled: true, routes: [] });
+      mockAddModelRouterRoute.mockResolvedValue({
+        enabled: true,
+        routes: [{ name: "custom-gpt-52", model: "openhands/gpt-5.2" }],
+      });
+
+      await expect(
+        AgentServerConversationService.addModelRouterRoute(
+          "conv-cloud",
+          "custom-gpt-52",
+          {
+            conversationUrl:
+              "http://runtime.example/api/conversations/conv-cloud",
+            sessionApiKey: "session-key",
+          },
+        ),
+      ).resolves.toEqual({
+        enabled: true,
+        routes: [{ name: "custom-gpt-52", model: "openhands/gpt-5.2" }],
+      });
+
+      expect(ConversationClient).toHaveBeenCalledWith(
+        expect.objectContaining({
+          host: "http://runtime.example",
+          apiKey: "session-key",
+          conversationId: "conv-cloud",
+        }),
+      );
+      expect(mockGetModelRouter).toHaveBeenCalledWith("conv-cloud");
+      expect(mockAddModelRouterRoute).toHaveBeenCalledWith(
+        "conv-cloud",
+        "custom-gpt-52",
+        "custom-gpt-52",
+      );
     });
 
     it("loads missing cloud runtime credentials before sending a message", async () => {
@@ -2460,6 +2829,19 @@ describe("AgentServerConversationService", () => {
       expect(result.next_page_id).toBeNull();
     });
 
+    it("preserves the parent conversation link from conversation search", async () => {
+      mockSearchConversations.mockResolvedValue([
+        makeDirectConversation({
+          id: "child-conv",
+          parent_conversation_id: "parent-conv",
+        }),
+      ]);
+
+      const result = await AgentServerConversationService.searchConversations();
+
+      expect(result.items[0]?.parent_conversation_id).toBe("parent-conv");
+    });
+
     it("preserves a string cursor from a paginated conversation search", async () => {
       mockSearchConversations.mockResolvedValue({
         items: [makeDirectConversation({ id: "page-conv" })],
@@ -2477,6 +2859,47 @@ describe("AgentServerConversationService", () => {
         page_id: "current-page",
         sort_order: "UPDATED_AT_DESC",
       });
+    });
+
+    it("keeps healthy and identifiable broken rows when another row is malformed", async () => {
+      mockSearchConversations.mockResolvedValue({
+        items: [
+          null,
+          makeDirectConversation({ id: "healthy" }),
+          { title: "No ID" },
+        ],
+        broken_items: [
+          {
+            id: "damaged",
+            title: "Forked conversation",
+            reason: "state",
+            updated_at: "2099-01-01T00:00:00Z",
+          },
+        ],
+        next_page_id: "next-page",
+      });
+
+      const page = await AgentServerConversationService.searchConversations();
+
+      expect(page.items).toMatchObject([
+        {
+          id: "damaged",
+          title: "Forked conversation",
+          broken_reason: "state",
+          conversation_url: null,
+        },
+        { id: "healthy" },
+      ]);
+      expect(page.next_page_id).toBe("next-page");
+    });
+
+    it("propagates a backend error during conversation search", async () => {
+      const error = new Error("Unauthorized");
+      mockSearchConversations.mockRejectedValue(error);
+
+      await expect(
+        AgentServerConversationService.searchConversations(),
+      ).rejects.toBe(error);
     });
 
     it.each([
@@ -3200,19 +3623,6 @@ describe("AgentServerConversationService", () => {
       );
     });
 
-    it("rejects a local profile that has no usable model", async () => {
-      mockGetProfile.mockResolvedValue({
-        name: "missing-model",
-        config: { model: null },
-        api_key_set: false,
-      });
-
-      await expect(
-        AgentServerConversationService.switchProfile("conv-1", "missing-model"),
-      ).rejects.toThrow("Profile 'missing-model' has no model");
-      expect(mockSwitchLLM).not.toHaveBeenCalled();
-    });
-
     it("switches an ACP model directly on a local conversation", async () => {
       mockSwitchAcpModel.mockResolvedValue(undefined);
 
@@ -3725,54 +4135,6 @@ describe("AgentServerConversationService", () => {
 
       expect(getStoredConversationMetadata("fork-without-metadata")).toBeNull();
       expect(window.localStorage.getItem(metadataStorageKey)).toBeNull();
-    });
-
-    it("rejects a profile whose model is a non-string value", async () => {
-      mockGetProfile.mockResolvedValue({
-        name: "numeric-model",
-        config: { model: 7 },
-        api_key_set: false,
-      });
-
-      await expect(
-        AgentServerConversationService.switchProfile("conv-1", "numeric-model"),
-      ).rejects.toThrow("Profile 'numeric-model' has no model");
-      expect(mockSwitchLLM).not.toHaveBeenCalled();
-    });
-
-    it("checks subscription authentication against the selected profile config", async () => {
-      const status = vi
-        .spyOn(LLMSubscriptionService, "getOpenAIStatus")
-        .mockResolvedValue({
-          vendor: OPENAI_SUBSCRIPTION_VENDOR,
-          connected: false,
-          accountEmail: null,
-          expiresAt: null,
-        });
-      mockGetProfile.mockResolvedValue({
-        name: "subscription-profile",
-        config: {
-          model: "openai/gpt-5.1-codex",
-          auth_type: LLM_AUTH_TYPE_SUBSCRIPTION,
-          subscription_vendor: OPENAI_SUBSCRIPTION_VENDOR,
-        },
-        api_key_set: false,
-      });
-
-      try {
-        await expect(
-          AgentServerConversationService.switchProfile(
-            "conv-1",
-            "subscription-profile",
-          ),
-        ).rejects.toThrow(
-          "Connect your ChatGPT subscription before starting a conversation with this LLM profile.",
-        );
-        expect(status).toHaveBeenCalledOnce();
-        expect(mockSwitchLLM).not.toHaveBeenCalled();
-      } finally {
-        status.mockRestore();
-      }
     });
   });
 });
