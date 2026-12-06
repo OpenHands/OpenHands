@@ -114,6 +114,14 @@ important modifier intact; `transition-transform` includes more properties than
 the existing transform-only contract. Register custom transition and animation
 names in `cn` so later caller utilities retain Tailwind's conflict precedence.
 
+## Automation activity bar geometry
+
+`rounded-sparkline-bar` preserves a fixed 1px radius for activity bars and
+their tooltip markers. Hover and focus-visible use the standard `scale-x-140`
+and `scale-y-115` values, equivalent to 1.4 and 1.15. Keep the 100ms transform
+transition, reduced-motion handling, hit targets, status colors and measured
+bar heights unchanged. The sparkline owner rejects new arbitrary classes.
+
 ## Exact rem layout aliases
 
 Automation popover widths, run-phase limits and conversation hover-action reserves use the existing spacing scale (`min-w-40`, `min-w-64`, `max-w-112`, `max-w-48`, `min-w-15`) instead of equivalent arbitrary rem literals. Preserve each responsive hover/focus variant. Geometry is equivalent on the default spacing scale; explicit host scale overrides follow normal named-token behavior. Do not apply this substitution to fixed pixel geometry: a rem alias would change behavior when the embedding root font size differs.

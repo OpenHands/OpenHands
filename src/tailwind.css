@@ -55,6 +55,7 @@
   --radius-composer: 15px;
   --radius-file-action: 7px;
   --radius-facet-control: 3px;
+  --radius-sparkline-bar: 1px;
 
   /* Markdown code padding follows the code's own font size, not the root. */
   --spacing-code-inline-x: 0.4em;
