@@ -140,6 +140,9 @@ describe("Turn into project", () => {
         ),
       },
     ]);
+    expect(JSON.stringify(message.content)).toContain(
+      "look the conversation up on this server by its id, 5490d31ab85b49a3a447f027d73b77ea, for example with the OpenHands SDK skill, or with the OpenHands API if you are running in a cloud sandbox.",
+    );
     // The conversation keeps its tags and remembers its project.
     expect(tag).toHaveBeenCalledWith(CONVERSATION_ID, {
       pinned: "true",
