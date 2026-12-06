@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { compile } from "@tailwindcss/node";
@@ -696,7 +697,13 @@ describe("CommandMenu", () => {
     });
 
     try {
-      expect(renderToStaticMarkup(<ServerCommandMenu />)).toBe("");
+      expect(
+        renderToStaticMarkup(
+          <QueryClientProvider client={new QueryClient()}>
+            <ServerCommandMenu />
+          </QueryClientProvider>,
+        ),
+      ).toBe("");
     } finally {
       Object.defineProperty(globalThis, "document", {
         configurable: true,

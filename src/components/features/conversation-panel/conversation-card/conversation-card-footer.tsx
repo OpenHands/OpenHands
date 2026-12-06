@@ -24,6 +24,7 @@ import { NoRepository } from "./no-repository";
 import { ConversationTagChips } from "./conversation-tag-chips";
 import { projectIdKey, useProjectNames } from "#/hooks/query/use-project-names";
 import { CONVERSATION_CARD_META_CHIP_CLASSNAME } from "./conversation-card-meta-chip";
+import { TURNED_INTO_PROJECT_TAG } from "#/hooks/mutation/use-turn-into-project";
 
 interface ConversationCardFooterProps {
   selectedRepository: RepositorySelection | null;
@@ -153,6 +154,9 @@ export function ConversationCardFooter({
           // Projects off like its project chip.
           if (normalized === "resolved" && tags?.project && !projects.enabled)
             return [];
+          // The link to the project a conversation was turned into is
+          // offered by its menus, not as a chip.
+          if (normalized === TURNED_INTO_PROJECT_TAG) return [];
           if (normalized !== "project") return [[key, value]];
           if (!projects.enabled) return [];
           return [[key, projects.names.get(projectIdKey(value)) ?? value]];
