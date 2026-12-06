@@ -17,8 +17,12 @@ const run = new (Object.getPrototypeOf(async function () {}).constructor)(
 const file = (filename, status = "modified", extra = {}) => ({ filename, status, ...extra });
 const marker = "<!-- pr-artifacts-notice -->";
 
-async function notice(files, comments = []) {
+async function notice(files, comments = [], { readOnly = false, warnings = [] } = {}) {
   const writes = [];
+  const write = async (entry) => {
+    if (readOnly) throw Object.assign(new Error("Resource not accessible by integration"), { status: 403 });
+    writes.push(entry);
+  };
   const listFiles = Symbol("listFiles");
   const listComments = Symbol("listComments");
   const github = {
@@ -26,8 +30,8 @@ async function notice(files, comments = []) {
       pulls: { listFiles },
       issues: {
         listComments,
-        createComment: async ({ issue_number, body }) => writes.push({ issue_number, body }),
-        updateComment: async ({ comment_id, body }) => writes.push({ comment_id, body }),
+        createComment: async ({ issue_number, body }) => write({ issue_number, body }),
+        updateComment: async ({ comment_id, body }) => write({ comment_id, body }),
       },
     },
     paginate: async (endpoint, params) => {
@@ -42,7 +46,7 @@ async function notice(files, comments = []) {
     },
   };
   await run(github, { repo: { owner: "org", repo: "repo" }, issue: { number: 42 } }, {
-    warning: () => {},
+    warning: (message) => warnings.push(message),
   });
   return writes;
 }
@@ -78,4 +82,11 @@ test("an existing notice is updated in place", async () => {
   assert.match(kept.body, /PR Artifacts Notice/);
   assert.equal(cleared.comment_id, 7);
   assert.match(cleared.body, /PR Artifacts Cleaned Up/);
+});
+
+test("a read-only token (fork or Dependabot PR) warns instead of failing", async () => {
+  const warnings = [];
+  const writes = await notice([file(".pr/notes.md", "added")], [], { readOnly: true, warnings });
+  assert.deepEqual(writes, []);
+  assert.ok(warnings.some((message) => /read-only token/.test(message)));
 });

@@ -1,7 +1,10 @@
 name: PR Artifacts
 
+# Plain pull_request: GitHub blocks pull_request_target in public repositories
+# by default since 2026-12-02. Fork and Dependabot PRs get a read-only token
+# here, so on those the notice stays a workflow warning instead of a comment.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
     branches:
       - main
@@ -45,46 +48,47 @@ jobs:
               },
             );
             const existing = comments.find((comment) => comment.body.includes(marker));
+            const writeNotice = async (body) => {
+              try {
+                if (existing) {
+                  await github.rest.issues.updateComment({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    comment_id: existing.id,
+                    body,
+                  });
+                } else {
+                  await github.rest.issues.createComment({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    issue_number: context.issue.number,
+                    body,
+                  });
+                }
+              } catch (error) {
+                if (error.status !== 403) throw error;
+                core.warning('Could not comment: this run has a read-only token (fork or Dependabot PR).');
+              }
+            };
 
             if (!exists) {
               if (existing) {
-                await github.rest.issues.updateComment({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  comment_id: existing.id,
-                  body: [
-                    marker,
-                    '**PR Artifacts Cleaned Up**',
-                    '',
-                    'This PR no longer adds or changes files under `.pr/`.',
-                    '',
-                  ].join('\n'),
-                });
+                await writeNotice([
+                  marker,
+                  '**PR Artifacts Cleaned Up**',
+                  '',
+                  'This PR no longer adds or changes files under `.pr/`.',
+                  '',
+                ].join('\n'));
               }
               return;
             }
 
-            const body = [
+            core.warning('.pr/ directory contains temporary PR-only artifacts');
+            await writeNotice([
               marker,
               '**PR Artifacts Notice**',
               '',
               'This PR adds or changes temporary PR-specific documents under `.pr/`. They stay on this branch for review. After this PR merges, the **next release PR removes them from `main`**.',
               '',
-            ].join('\n');
-
-            core.warning('.pr/ directory contains temporary PR-only artifacts');
-            if (existing) {
-              await github.rest.issues.updateComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                comment_id: existing.id,
-                body,
-              });
-            } else {
-              await github.rest.issues.createComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: context.issue.number,
-                body,
-              });
-            }
+            ].join('\n'));
