@@ -8,6 +8,11 @@ import type { TurnIntoProjectSource } from "#/hooks/mutation/use-turn-into-proje
 import { I18nKey } from "#/i18n/declaration";
 import { formControlFieldClassName } from "#/utils/form-control-classes";
 import { cn } from "#/utils/utils";
+import { isEffectivelyArchivedConversation } from "#/utils/conversation-archive-status";
+import {
+  ARCHIVED_CONVERSATION_TAG_KEY,
+  hasConversationTagFlag,
+} from "#/utils/conversation-tag-flags";
 
 /** Latest conversations offered, newest activity first. */
 const SEARCH_LIMIT = 100;
@@ -21,7 +26,8 @@ interface SourceConversationPickerProps {
 
 /**
  * "Start from a conversation" in the New project dialog: search the user's
- * latest conversations that are not in a project and pick one, or none.
+ * latest conversations that are not in a project or archived, and pick one,
+ * or none.
  */
 export function SourceConversationPicker({
   value,
@@ -44,13 +50,24 @@ export function SourceConversationPicker({
 
   const matches = React.useMemo(() => {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    return (data?.items ?? [])
-      .filter((c) => !c.tags?.project && !c.broken_reason)
-      .filter((c) => {
-        const title = (c.title ?? "").toLowerCase();
-        return words.every((word) => title.includes(word));
-      })
-      .slice(0, MAX_SHOWN);
+    return (
+      (data?.items ?? [])
+        // The same conversations Turn into project is offered for.
+        .filter(
+          (c) =>
+            !c.tags?.project &&
+            !c.broken_reason &&
+            !isEffectivelyArchivedConversation(
+              c.sandbox_status,
+              hasConversationTagFlag(c.tags, ARCHIVED_CONVERSATION_TAG_KEY),
+            ),
+        )
+        .filter((c) => {
+          const title = (c.title ?? "").toLowerCase();
+          return words.every((word) => title.includes(word));
+        })
+        .slice(0, MAX_SHOWN)
+    );
   }, [data, query]);
 
   const pick = (source: TurnIntoProjectSource) => {

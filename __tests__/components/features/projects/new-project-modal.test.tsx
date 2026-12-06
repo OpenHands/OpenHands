@@ -132,6 +132,8 @@ describe("NewProjectModal", () => {
           SOURCE,
           { id: "w1", title: "Markdown worker", tags: { project: "p0" } },
           { id: "b1", title: "Markdown broken", broken_reason: "gone" },
+          { id: "a1", title: "Markdown archived", tags: { archived: "true" } },
+          { id: "m1", title: "Markdown gone", sandbox_status: "MISSING" },
           { id: "o1", title: "Release notes", tags: {} },
         ],
         next_page_id: null,
@@ -169,7 +171,7 @@ describe("NewProjectModal", () => {
       return { create, send, tag, navigate, onCreated };
     }
 
-    it("offers only conversations outside a project that match the search", async () => {
+    it("offers only live conversations outside a project that match the search", async () => {
       renderWithConversations();
 
       await userEvent.type(
