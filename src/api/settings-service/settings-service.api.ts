@@ -649,6 +649,8 @@ class SettingsService {
    */
   static async getSettingsForConversation(): Promise<{
     agentSettings: Record<string, SettingsValue>;
+    gitUserName?: string | null;
+    gitUserEmail?: string | null;
     conversationSettings: Record<string, SettingsValue>;
     secretsEncrypted: boolean;
     skillEnablement: SkillEnablement;
@@ -659,6 +661,9 @@ class SettingsService {
     const cached = readCachedSettings(
       backend.id,
       connectionRevision,
+      const prefs = cached.misc_settings?.app_preferences;
+        gitUserName: prefs?.git_user_name,
+        gitUserEmail: prefs?.git_user_email,
       "encrypted",
     );
     if (cached) {
@@ -674,6 +679,9 @@ class SettingsService {
     // Do not fall back to redacted settings as that would cause auth failures.
     const response = await this.fetchSettingsFromApi(
       "encrypted",
+    const prefs = response.misc_settings?.app_preferences;
+      gitUserName: prefs?.git_user_name,
+      gitUserEmail: prefs?.git_user_email,
       clientOptions,
     );
     cacheSettings(backend.id, connectionRevision, "encrypted", response);
