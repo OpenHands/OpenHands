@@ -660,7 +660,9 @@ describe("vite library build", () => {
     expect(declarations(recipe("conversation-preview-width"))).toMatchObject({
       "max-width": "min(280px,90vw)",
     });
-    expect(declarations(recipe("conversation-overview-value-width"))).toMatchObject({
+    expect(
+      declarations(recipe("conversation-overview-value-width")),
+    ).toMatchObject({
       "max-width": "45%",
     });
 
@@ -729,9 +731,11 @@ describe("vite library build", () => {
       expect(declarations(recipe(name))).toMatchObject(expected);
     }
 
-    expect(declarations(recipe("conversation-status-dot-inset"))).toMatchObject({
-      "margin-left": "3.5px",
-    });
+    expect(declarations(recipe("conversation-status-dot-inset"))).toMatchObject(
+      {
+        "margin-left": "3.5px",
+      },
+    );
 
     expect(declarations(recipe("mobile-sidebar-width"))).toMatchObject({
       width: "min(300px,85vw)",
@@ -739,7 +743,9 @@ describe("vite library build", () => {
     expect(declarations(recipe("sidebar-section-bleed-width"))).toMatchObject({
       width: "calc(100% + .625rem)",
     });
-    expect(declarations(recipe("sidebar-backend-popover-offset"))).toMatchObject({
+    expect(
+      declarations(recipe("sidebar-backend-popover-offset")),
+    ).toMatchObject({
       bottom: "-4px",
     });
     expect(declarations(recipe("mcp-logo-image-inset"))).toEqual({
@@ -831,6 +837,19 @@ describe("vite library build", () => {
     expect(declarations(recipe("text-on-accent"))).toMatchObject({
       color: "var(--oh-accent-foreground)",
     });
+
+    expect(declarations(recipe("text-on-warning")).color).toBe(
+      "var(--oh-warning-foreground)",
+    );
+    expect(
+      declarations(recipe("dark:text-acp-settings-muted", ":is(.dark *)"))
+        .color,
+    ).toBe("#717888");
+    expect(
+      declarations(recipe("dark:border-acp-settings-divider", ":is(.dark *)"))[
+        "border-color"
+      ],
+    ).toBe("#3d4046");
 
     const radiusContracts = {
       "rounded-pill": "100px",
