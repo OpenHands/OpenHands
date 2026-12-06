@@ -248,6 +248,16 @@ describe("vite library build", () => {
     expect(declarations(recipe("bg-canvas-background"))).toEqual({
       "background-color": "var(--oh-background)",
     });
+    expect(declarations(recipe("border-planning-accent"))["border-color"]).toBe(
+      "#597ff4",
+    );
+    expect(
+      declarations(recipe("bg-planning-accent-surface"))["background-color"],
+    ).toBe("#4a67bd");
+    expect(declarations(recipe("text-planning-accent-surface")).color).toBe(
+      "#4a67bd",
+    );
+
     expect(declarations(recipe("text-on-accent"))).toEqual({
       color: "var(--oh-accent-foreground)",
     });

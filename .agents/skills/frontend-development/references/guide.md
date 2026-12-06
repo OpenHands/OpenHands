@@ -13,9 +13,7 @@ The cleaned letter-spacing and inset-shadow owners also reject new arbitrary
 values: `task-list-section.tsx`, `markdown-file-preview.tsx`,
 `skills-modal-section.tsx`, `headings.tsx`, `openai-subscription-auth-card.tsx`,
 `device-verify.tsx`, `modal-classes.ts`, `pinned-automation-card.tsx`,
-`mcp-logo-stack-badge.tsx` and `skill-icon-badge.tsx`. Plan Preview remains
-at warning severity while its remaining color and geometry findings are reviewed.
-Other components, routes and primitive implementations retain warnings during
+`mcp-logo-stack-badge.tsx` and `skill-icon-badge.tsx`. Other components, routes and primitive implementations retain warnings during
 migration. Keep legitimate measured/portal geometry with its owner; do not
 expand this file list or add exemptions without auditing the remaining values.
 
@@ -170,6 +168,14 @@ separate styling for linked Git controls.
 The commit and Uncommitted rows reserve the same `7ch` monospace column through
 `w-commit-sha`. The Monaco wrapper applies its measured pixel height through
 `h-(--editor-height)`. Keep these three components free of arbitrary values.
+
+## Planning surface colors
+
+Planning borders and the mode switch share `planning-accent` (#597ff4).
+The mode switch fill and plan-preview link share `planning-accent-surface`
+(#4a67bd). These exact legacy colors are independent of theme palette overrides.
+Keep disabled, hover, planning-mode and execution-mode branches unchanged.
+The four planning appearance owners reject new arbitrary values.
 
 ## Project coordinator foreground
 
