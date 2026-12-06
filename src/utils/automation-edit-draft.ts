@@ -5,6 +5,7 @@
  * the panel already knows how to render. `editingAutomationId` is what
  * switches that page from "save draft / create" to "save / test".
  */
+import { formatAutomationEventKeys } from "#/api/automation-setup-events";
 import {
   type AutomationSetupDraft,
   type AutomationSetupFormPatch,
@@ -24,6 +25,7 @@ const HOURLY_CRON = "0 * * * *";
 const REPOSITORY_UPDATABLE_PRESET_TYPES = new Set(["prompt", "plugin"]);
 
 function setupKind(automation: Automation): AutomationSetupKind {
+  if (automation.plugin_spec) return "custom";
   if ((automation.plugins?.length ?? 0) > 0) return "plugin";
   if (!automation.prompt?.trim() && automation.entrypoint) return "custom";
   return "prompt";
@@ -35,11 +37,6 @@ function canUpdateRepositories(automation: Automation): boolean {
     typeof presetType === "string" &&
     REPOSITORY_UPDATABLE_PRESET_TYPES.has(presetType)
   );
-}
-
-function eventKey(on: Automation["trigger"]["on"]): string {
-  if (Array.isArray(on)) return on.join(",");
-  return on ?? "";
 }
 
 /**
@@ -118,13 +115,16 @@ export function setupDraftFromAutomation(
       (automation.repository ?? ""),
     model: automation.model ?? "",
     agentProfileId: automation.agent_profile_id ?? "",
+    ...(automation.plugin_spec
+      ? { pluginConfig: JSON.stringify(automation.plugin_spec.config, null, 2) }
+      : {}),
     entrypoint: automation.entrypoint ?? "",
     setupScriptPath: automation.setup_script_path ?? "",
     ...(trigger.type === "event"
       ? {
           triggerKind: "event" as const,
           eventSource: trigger.source ?? "",
-          eventKey: eventKey(trigger.on),
+          eventKey: formatAutomationEventKeys(trigger.on) ?? "",
           eventFilter: trigger.filter ?? "",
         }
       : scheduleFields(
@@ -145,10 +145,17 @@ export function setupDraftFromAutomation(
     prompt,
     kind,
     editingAutomationId: automation.id,
+    ...(automation.plugin_spec
+      ? { existingPluginSpec: automation.plugin_spec }
+      : {}),
     existingRepositories: automation.repositories ?? [],
     canUpdateRepositories: canUpdateRepositories(automation),
     ...(Object.keys(existingEventTrigger).length > 0
       ? { existingEventTrigger }
+      : {}),
+    // Only an automation that runs as a person has a visibility to choose.
+    ...(automation.visibility && automation.run_as_kind !== "service"
+      ? { existingVisibility: automation.visibility }
       : {}),
     ...(kind === "custom" && automation.tarball_path
       ? { existingCustomTarballPath: automation.tarball_path }
