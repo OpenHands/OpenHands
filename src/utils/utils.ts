@@ -14,7 +14,13 @@ const mergeTailwindClasses = extendTailwindMerge({
   extend: {
     theme: {
       spacing: ["code-inline-x", "code-inline-y", "code-block"],
-      radius: ["pill", "composer", "file-action", "facet-control"],
+      radius: [
+        "pill",
+        "composer",
+        "file-action",
+        "facet-control",
+        "sparkline-bar",
+      ],
       text: ["4xs", "xs-plus", "sm-plus", "title"],
       tracking: [
         "metadata",

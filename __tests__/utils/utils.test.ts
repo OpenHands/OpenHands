@@ -430,7 +430,13 @@ describe("compact font-size composition", () => {
 });
 
 describe("named radius composition", () => {
-  it.each(["pill", "composer", "file-action", "facet-control"])(
+  it.each([
+    "pill",
+    "composer",
+    "file-action",
+    "facet-control",
+    "sparkline-bar",
+  ])(
     "lets callers override the %s radius while preserving directional overrides",
     (name) => {
       const radius = `rounded-${name}`;

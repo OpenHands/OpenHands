@@ -75,6 +75,7 @@ describe("Canvas arbitrary-value guard adoption", () => {
     "src/components/features/chat/tool-visualizers/primitives/markdown-file-preview.tsx",
     "src/components/features/conversation-panel/skills-modal-section.tsx",
     "src/components/features/home/featured-automations/pinned-automation-card.tsx",
+    "src/components/features/home/featured-automations/automation-run-activity-sparkline.tsx",
     "src/components/features/home/home-chat-launcher.tsx",
     "src/components/features/markdown/headings.tsx",
     "src/components/features/mcp-page/mcp-logo-stack-badge.tsx",

@@ -367,6 +367,33 @@ describe("vite library build", () => {
       "border-radius": "15px",
       "margin-bottom": "-15px",
     });
+    expect(declarations(recipe("rounded-sparkline-bar"))["border-radius"]).toBe(
+      "1px",
+    );
+    for (const variant of [
+      "group-hover/spark-bar",
+      "group-focus-visible/spark-bar",
+    ]) {
+      for (const [axis, percent] of [
+        ["x", "140"],
+        ["y", "115"],
+      ]) {
+        const classSelector = `.${`${variant}:scale-${axis}-${percent}`.replace(/([^\w-])/g, "\\$1")}`;
+        const matches: Rule[] = [];
+        stylesheet.walkRules((rule) => {
+          if (rule.selector.includes(classSelector)) matches.push(rule);
+        });
+        expect(matches).toHaveLength(1);
+        expect(matches[0].selector).toContain("[data-agent-server-ui]");
+        expect(declarations(matches[0])[`--tw-scale-${axis}`]).toBe(
+          `${percent}%`,
+        );
+        expect(declarations(matches[0]).scale).toBe(
+          "var(--tw-scale-x) var(--tw-scale-y)",
+        );
+      }
+    }
+
     const tray = declarations(recipe("automation-setup-joined-tray"));
     expect(tray).toMatchObject({
       "border-bottom-right-radius": "15px",
@@ -660,7 +687,9 @@ describe("vite library build", () => {
     expect(declarations(recipe("conversation-preview-width"))).toMatchObject({
       "max-width": "min(280px,90vw)",
     });
-    expect(declarations(recipe("conversation-overview-value-width"))).toMatchObject({
+    expect(
+      declarations(recipe("conversation-overview-value-width")),
+    ).toMatchObject({
       "max-width": "45%",
     });
 
@@ -729,9 +758,11 @@ describe("vite library build", () => {
       expect(declarations(recipe(name))).toMatchObject(expected);
     }
 
-    expect(declarations(recipe("conversation-status-dot-inset"))).toMatchObject({
-      "margin-left": "3.5px",
-    });
+    expect(declarations(recipe("conversation-status-dot-inset"))).toMatchObject(
+      {
+        "margin-left": "3.5px",
+      },
+    );
 
     expect(declarations(recipe("mobile-sidebar-width"))).toMatchObject({
       width: "min(300px,85vw)",
@@ -739,7 +770,9 @@ describe("vite library build", () => {
     expect(declarations(recipe("sidebar-section-bleed-width"))).toMatchObject({
       width: "calc(100% + .625rem)",
     });
-    expect(declarations(recipe("sidebar-backend-popover-offset"))).toMatchObject({
+    expect(
+      declarations(recipe("sidebar-backend-popover-offset")),
+    ).toMatchObject({
       bottom: "-4px",
     });
     expect(declarations(recipe("mcp-logo-image-inset"))).toEqual({
