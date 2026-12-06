@@ -20,6 +20,7 @@ import SuperAdminSetupGuide from "#/components/features/setup-guide/super-admin-
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
 import { server } from "#/mocks/node";
 import { ONBOARDING_COMPLETED_STORAGE_KEY } from "#/components/features/onboarding/use-onboarding-completion";
+import { GettingStartedChecklistSwitch } from "#/components/features/settings/app-settings/getting-started-checklist-switch";
 import { SidebarOnboardingChecklist } from "#/components/features/sidebar/sidebar-onboarding-checklist";
 import {
   OPENHANDS_SLACK_COMMUNITY_URL,
@@ -28,6 +29,7 @@ import {
   SIDEBAR_ONBOARDING_CHECKLIST_SLACK_JOINED_STORAGE_KEY,
 } from "#/components/features/sidebar/sidebar-onboarding-checklist.constants";
 import {
+  readSidebarOnboardingChecklistDismissed,
   readSidebarOnboardingChecklistMinimized,
   readSidebarOnboardingChecklistSlackJoined,
 } from "#/components/features/sidebar/sidebar-onboarding-checklist-storage";
@@ -51,6 +53,12 @@ vi.mock("#/manifests/automation-interface", async (importOriginal) => ({
     typeof import("#/manifests/automation-interface")
   >()),
   hasAutomationInterface: () => mockHasAutomationInterface(),
+}));
+
+const mockUseSearchSecrets = vi.fn();
+
+vi.mock("#/hooks/query/use-get-secrets", () => ({
+  useSearchSecrets: () => mockUseSearchSecrets(),
 }));
 
 vi.mock("#/hooks/query/use-paginated-conversations", () => ({
@@ -77,7 +85,7 @@ vi.mock("#/hooks/query/use-llm-profiles", () => ({
   useLlmProfiles: () => mockUseLlmProfiles(),
 }));
 
-function renderChecklist() {
+function renderChecklist({ withSettingsSwitch = false } = {}) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -94,6 +102,7 @@ function renderChecklist() {
       <QueryClientProvider client={queryClient}>
         <NavigationProvider value={navigation}>
           <SidebarOnboardingChecklist collapsed={false} />
+          {withSettingsSwitch ? <GettingStartedChecklistSwitch /> : null}
         </NavigationProvider>
       </QueryClientProvider>,
     ),
@@ -140,6 +149,7 @@ describe("SidebarOnboardingChecklist", () => {
       data: { active_profile: null, profiles: [] },
       isLoading: false,
     });
+    mockUseSearchSecrets.mockReturnValue({ data: [] });
   });
 
   it("renders setup items including LLM keys, agent profiles, schedule a task, and Slack", () => {
@@ -151,6 +161,11 @@ describe("SidebarOnboardingChecklist", () => {
     expect(
       screen.getByTestId("sidebar-onboarding-checklist-item-configure-llm"),
     ).toHaveAttribute("href", "/settings/llm");
+    expect(
+      screen.getByTestId(
+        "sidebar-onboarding-checklist-item-configure-subscription-agent",
+      ),
+    ).toHaveAttribute("href", "/settings/agents");
     expect(
       screen.getByTestId("sidebar-onboarding-checklist-item-connect-mcp"),
     ).toHaveAttribute("href", "/mcp");
@@ -212,6 +227,47 @@ describe("SidebarOnboardingChecklist", () => {
     expect(
       screen.getByText(I18nKey.SIDEBAR$ONBOARDING_CHECKLIST_JOIN_SLACK),
     ).toHaveClass("line-through");
+  });
+
+  it("does not complete subscription setup merely from visiting agent settings", () => {
+    window.localStorage.setItem(
+      SIDEBAR_ONBOARDING_CHECKLIST_CUSTOMIZE_EXPLORED_STORAGE_KEY,
+      "true",
+    );
+    renderChecklist();
+    expect(
+      screen.getByText(
+        I18nKey.SIDEBAR$ONBOARDING_CHECKLIST_CONFIGURE_SUBSCRIPTION_AGENT,
+      ),
+    ).not.toHaveClass("line-through");
+    expect(
+      screen.getByText(I18nKey.SIDEBAR$ONBOARDING_CHECKLIST_CUSTOMIZE),
+    ).toHaveClass("line-through");
+  });
+
+  it.each(["CODEX_AUTH_JSON", "CLAUDE_CODE_OAUTH_TOKEN"])(
+    "completes subscription setup when %s is saved",
+    (name) => {
+      mockUseSearchSecrets.mockReturnValue({ data: [{ name }] });
+      renderChecklist();
+      expect(
+        screen.getByText(
+          I18nKey.SIDEBAR$ONBOARDING_CHECKLIST_CONFIGURE_SUBSCRIPTION_AGENT,
+        ),
+      ).toHaveClass("line-through");
+    },
+  );
+
+  it("does not complete subscription setup for a non-subscription credential", () => {
+    mockUseSearchSecrets.mockReturnValue({
+      data: [{ name: "GOOGLE_APPLICATION_CREDENTIALS_JSON" }],
+    });
+    renderChecklist();
+    expect(
+      screen.getByText(
+        I18nKey.SIDEBAR$ONBOARDING_CHECKLIST_CONFIGURE_SUBSCRIPTION_AGENT,
+      ),
+    ).not.toHaveClass("line-through");
   });
 
   it("crosses out Add LLM API key when LLM is configured", () => {
@@ -315,6 +371,46 @@ describe("SidebarOnboardingChecklist", () => {
     ).toBeInTheDocument();
     expect(readSidebarOnboardingChecklistMinimized()).toBe(false);
   });
+
+  it.each([
+    ["expanded", false],
+    ["minimized", true],
+  ] as const)(
+    "dismisses from the %s state and updates the Application switch",
+    async (_label, minimized) => {
+      if (minimized) {
+        window.localStorage.setItem(
+          SIDEBAR_ONBOARDING_CHECKLIST_MINIMIZED_STORAGE_KEY,
+          "true",
+        );
+      }
+      const user = userEvent.setup();
+      renderChecklist({ withSettingsSwitch: true });
+
+      const switchControl = screen.getByTestId(
+        "show-getting-started-checklist-switch",
+      );
+      await user.click(
+        screen.getByRole("button", {
+          name: I18nKey.SIDEBAR$ONBOARDING_CHECKLIST_DISMISS,
+        }),
+      );
+
+      expect(readSidebarOnboardingChecklistDismissed()).toBe(true);
+      expect(readSidebarOnboardingChecklistMinimized()).toBe(minimized);
+      expect(
+        screen.queryByTestId("sidebar-onboarding-checklist"),
+      ).not.toBeInTheDocument();
+      expect(switchControl).not.toBeChecked();
+
+      await user.click(switchControl);
+
+      expect(readSidebarOnboardingChecklistDismissed()).toBe(false);
+      expect(
+        screen.getByTestId("sidebar-onboarding-checklist"),
+      ).toHaveAttribute("data-minimized", String(minimized));
+    },
+  );
 
   it("hides when collapsed", () => {
     const queryClient = new QueryClient({
@@ -513,6 +609,7 @@ describe("SidebarOnboardingChecklist", () => {
 
     afterEach(() => {
       __resetActiveStoreForTests();
+      vi.unstubAllEnvs();
     });
 
     it("steps aside while the setup guide is shown", async () => {
@@ -539,6 +636,17 @@ describe("SidebarOnboardingChecklist", () => {
       expect(
         screen.queryByTestId("super-admin-setup-guide"),
       ).not.toBeInTheDocument();
+    });
+
+    it("never shows on a canvas locked to its Cloud host, even with no setup guide", async () => {
+      vi.stubEnv("VITE_LOCK_TO_CLOUD", "https://ohe.example.com");
+      serveCloudUser(["view_automations"]);
+
+      renderOnCloud();
+
+      await expect(
+        screen.findByTestId("sidebar-onboarding-checklist"),
+      ).rejects.toThrow();
     });
   });
 });

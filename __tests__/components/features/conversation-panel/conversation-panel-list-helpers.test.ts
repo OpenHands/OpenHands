@@ -9,6 +9,7 @@ import {
   getGroupConversationPreview,
   getGroupDiscoveryConversationIds,
   groupConversations,
+  groupConversationsByTag,
   GROUP_CONVERSATIONS_PREVIEW_LIMIT,
   isAutomationConversation,
   isOlderConversationCutoff,
@@ -21,6 +22,7 @@ import {
   UNNAMED_AUTOMATION_FACET,
 } from "#/components/features/conversation-panel/conversation-panel-list-helpers";
 import type { AppConversation } from "#/api/conversation-service/agent-server-conversation-service.types";
+import { I18nKey } from "#/i18n/declaration";
 import { ExecutionStatus } from "#/types/agent-server/core";
 
 const base: Omit<AppConversation, "id" | "title" | "workspace"> = {
@@ -298,17 +300,18 @@ describe("conversation-panel-list-helpers", () => {
     ]);
 
     expect([
+      ...getGroupDiscoveryConversationIds(items, pageByConversationId, "local"),
+    ]).toEqual(["none-1", "alpha-1"]);
+
+    expect([
       ...getGroupDiscoveryConversationIds(
         items,
         pageByConversationId,
         "local",
+        {
+          forceIncludeConversationId: "none-2",
+        },
       ),
-    ]).toEqual(["none-1", "alpha-1"]);
-
-    expect([
-      ...getGroupDiscoveryConversationIds(items, pageByConversationId, "local", {
-        forceIncludeConversationId: "none-2",
-      }),
     ]).toEqual(["none-1", "alpha-1", "none-2"]);
 
     const grouped = groupConversations(items, "local", "updated", {
@@ -459,14 +462,12 @@ describe("conversation-panel-list-helpers", () => {
       repository: {
         name: "org/sdk",
         gitProvider: "github",
-        branch: "main",
       },
     });
     expect(groups[1].launch).toEqual({
       repository: {
         name: "org/agent-canvas",
         gitProvider: "github",
-        branch: "main",
       },
     });
   });
@@ -501,6 +502,18 @@ describe("conversation-panel-list-helpers", () => {
       "ws:/workspace/beta",
       "ws:/workspace/alpha",
     ]);
+  });
+
+  it("keeps the saved order of other grouping views when reordering folders", () => {
+    expect(
+      moveGroupFolderOrder(
+        ["ws:/b", "ws:/a", "tag:x", "tag:y"],
+        ["tag:x", "tag:y", "tag:z"],
+        "tag:z",
+        "tag:x",
+        "before",
+      ),
+    ).toEqual(["ws:/b", "ws:/a", "tag:z", "tag:x", "tag:y"]);
   });
 
   it("recognizes automation-born conversations via automation tags or the cloud trigger", () => {
@@ -737,6 +750,7 @@ describe("conversation-panel-list-helpers", () => {
           title: "internal title stamp",
           automationname: "Nightly Audit",
           automationtrigger: "cron",
+          automationsetup: "draft",
         },
       },
       {
@@ -751,15 +765,21 @@ describe("conversation-panel-list-helpers", () => {
       { ...base, id: "t4", title: "t4", tags: null },
     ];
     expect(collectTagFacets(conversations)).toEqual([
+      "automationsetup=draft",
       "origin=slack",
       "owner=alice",
       "project=fracture",
     ]);
   });
 
-  it("formats bare-tag facets (empty value) as just the key", () => {
+  it("formats bare-tag facets (empty value) and setup facets readably", () => {
+    const t = (key: I18nKey) =>
+      key === I18nKey.AUTOMATIONS$DETAIL$DRAFT ? "Draft" : "Automation setup";
     expect(formatTagFacetLabel("work=")).toBe("work");
     expect(formatTagFacetLabel("project=fracture")).toBe("project=fracture");
+    expect(formatTagFacetLabel("automationsetup=draft", t)).toBe(
+      "Automation setup: Draft",
+    );
   });
 
   const tagFilterFixtures: AppConversation[] = [
@@ -822,6 +842,54 @@ describe("conversation-panel-list-helpers", () => {
       ).map((c) => c.id),
     ).toEqual(["untagged", "slack", "alice", "both"]);
   });
+
+  it("recovers a legacy local_repo conversation by matching working_dir to a known workspace (#17386)", () => {
+    // No selected_workspace (localStorage was cleared / another browser), but
+    // the runtime working_dir equals a registered workspace folder.
+    const legacy: AppConversation = {
+      ...base,
+      id: "legacy-local-repo",
+      title: "legacy",
+      selected_workspace: null,
+      workspace: { working_dir: "/Users/jane/projects/openhands/" },
+    };
+    // A worktree conversation's working_dir is unique and matches nothing, so
+    // it stays under "No workspace" until its server tag regroups it.
+    const worktree: AppConversation = {
+      ...base,
+      id: "legacy-worktree",
+      title: "worktree",
+      selected_workspace: null,
+      workspace: { working_dir: "/Users/jane/projects/openhands/wt-abc" },
+    };
+
+    const groups = groupConversations(
+      [legacy, worktree],
+      "local",
+      "updated",
+      { emptyWorkspace: "No workspace", emptyRepository: "No repository" },
+      [
+        {
+          id: "ws1",
+          name: "openhands",
+          path: "/Users/jane/projects/openhands",
+        },
+      ],
+    );
+
+    const byId = new Map(groups.map((g) => [g.id, g]));
+    expect(byId.get("ws:/Users/jane/projects/openhands")?.label).toBe(
+      "openhands",
+    );
+    expect(
+      byId
+        .get("ws:/Users/jane/projects/openhands")
+        ?.conversations.map((c) => c.id),
+    ).toEqual(["legacy-local-repo"]);
+    expect(
+      byId.get("__none_workspace")?.conversations.map((c) => c.id),
+    ).toEqual(["legacy-worktree"]);
+  });
 });
 
 describe("partitionByCutoff", () => {
@@ -875,5 +943,89 @@ describe("partitionByCutoff", () => {
     expect(isOlderConversationCutoff("1h")).toBe(true);
     expect(isOlderConversationCutoff("1d")).toBe(true);
     expect(isOlderConversationCutoff("2h")).toBe(false);
+  });
+});
+
+describe("grouping by tag", () => {
+  const labels = {
+    emptyTag: "No tag",
+    formatTag: (facet: string) => facet,
+  };
+  const make = (
+    id: string,
+    tags: Record<string, string> | null,
+    updated_at = "2024-01-02T00:00:00.000Z",
+  ) =>
+    ({
+      ...base,
+      id,
+      title: id,
+      updated_at,
+      tags,
+      workspace: { working_dir: "/workspace" },
+    }) as unknown as AppConversation;
+
+  it("lists a multi-tag conversation under each tag and untagged ones under No tag", () => {
+    const items = [
+      make("a", { team: "infra", env: "prod" }),
+      make("b", { team: "infra" }),
+      make("c", null),
+      make("d", { pinned: "true" }),
+    ];
+
+    const groups = groupConversationsByTag(items, "updated", labels);
+
+    const idsByGroup = Object.fromEntries(
+      groups.map((g) => [g.id, g.conversations.map((c) => c.id).sort()]),
+    );
+    expect(idsByGroup).toEqual({
+      "tag:env=prod": ["a"],
+      "tag:team=infra": ["a", "b"],
+      __none_tag: ["c", "d"],
+    });
+    expect(groups.find((g) => g.id === "__none_tag")?.label).toBe("No tag");
+    expect(groups.every((g) => g.launch === null)).toBe(true);
+  });
+
+  it("orders folders by their most recently active conversation", () => {
+    const groups = groupConversationsByTag(
+      [
+        make("old", { team: "a" }, "2024-01-01T00:00:00.000Z"),
+        make("new", { team: "b" }, "2024-03-01T00:00:00.000Z"),
+      ],
+      "updated",
+      labels,
+    );
+
+    expect(groups.map((g) => g.id)).toEqual(["tag:team=b", "tag:team=a"]);
+  });
+
+  it("uses the supplied formatter for folder labels", () => {
+    const groups = groupConversationsByTag(
+      [make("a", { team: "infra" })],
+      "updated",
+      { ...labels, formatTag: (facet) => `<${facet}>` },
+    );
+
+    expect(groups[0]?.label).toBe("<team=infra>");
+  });
+
+  it("discovers each tag folder on the first page that contains it", () => {
+    const items = [
+      make("p0", { team: "a" }),
+      make("p1-a", { team: "a" }),
+      make("p1-both", { team: "a", env: "prod" }),
+    ];
+    const pages = new Map([
+      ["p0", 0],
+      ["p1-a", 1],
+      ["p1-both", 1],
+    ]);
+
+    const ids = getGroupDiscoveryConversationIds(items, pages, "cloud", {
+      groupBy: "tag",
+    });
+
+    expect([...ids].sort()).toEqual(["p0", "p1-both"]);
   });
 });
