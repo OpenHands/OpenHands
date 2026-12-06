@@ -27,6 +27,11 @@ import {
   TOAST_OPTIONS,
   displayApiErrorToast,
 } from "#/utils/custom-toast-handlers";
+import { isEffectivelyArchivedConversation } from "#/utils/conversation-archive-status";
+import {
+  ARCHIVED_CONVERSATION_TAG_KEY,
+  hasConversationTagFlag,
+} from "#/utils/conversation-tag-flags";
 import { projectPath } from "#/utils/project-paths";
 import { randomUUID } from "#/utils/random-uuid";
 
@@ -137,6 +142,16 @@ export function useTurnIntoProject() {
 
 export type TurnIntoProjectAction = "turn" | "open";
 
+/** A conversation a menu offers the command for. */
+export type TurnIntoProjectTarget = TurnIntoProjectSource &
+  Partial<Pick<AppConversation, "sandbox_status">>;
+
+const isArchived = (conversation: TurnIntoProjectTarget) =>
+  isEffectivelyArchivedConversation(
+    conversation.sandbox_status,
+    hasConversationTagFlag(conversation.tags, ARCHIVED_CONVERSATION_TAG_KEY),
+  );
+
 export interface TurnIntoProjectCommand {
   action: TurnIntoProjectAction;
   run: () => void;
@@ -144,7 +159,8 @@ export interface TurnIntoProjectCommand {
 
 /**
  * The Turn into project command of any conversation: undefined while
- * Projects is off and for a conversation that is already in a project. A
+ * Projects is off, for an archived conversation and for a conversation that
+ * is already in a project. A
  * conversation turned into a project earlier opens that project instead,
  * while the project exists. A second run while the first is under way does
  * nothing.
@@ -161,9 +177,14 @@ export function useTurnIntoProjectCommands() {
   });
   return React.useCallback(
     (
-      conversation: TurnIntoProjectSource | null | undefined,
+      conversation: TurnIntoProjectTarget | null | undefined,
     ): TurnIntoProjectCommand | undefined => {
-      if (!enabled || !conversation || conversation.tags?.project) {
+      if (
+        !enabled ||
+        !conversation ||
+        conversation.tags?.project ||
+        isArchived(conversation)
+      ) {
         return undefined;
       }
       const projectId = conversation.tags?.[TURNED_INTO_PROJECT_TAG];
@@ -189,7 +210,7 @@ export function useTurnIntoProjectCommands() {
 
 /** {@link useTurnIntoProjectCommands} for one conversation. */
 export function useTurnIntoProjectCommand(
-  conversation: TurnIntoProjectSource | null | undefined,
+  conversation: TurnIntoProjectTarget | null | undefined,
 ) {
   return useTurnIntoProjectCommands()(conversation);
 }

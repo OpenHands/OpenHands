@@ -23,6 +23,7 @@ const { state } = vi.hoisted(() => ({
       title: string | null;
       tags: Record<string, string>;
       selected_workspace: string | null;
+      sandbox_status?: "RUNNING" | "MISSING";
     },
   },
 }));
@@ -204,6 +205,19 @@ describe("Turn into project", () => {
 
   it("is not offered in a conversation that already belongs to a project", () => {
     state.conversation!.tags = { project: "p1" };
+    renderConversation();
+    expect(screen.queryByTestId("turn-into-project")).toBeNull();
+  });
+
+  it("is not offered for an archived conversation, even with its runtime still up", () => {
+    state.conversation!.tags = { archived: "true" };
+    state.conversation!.sandbox_status = "RUNNING";
+    renderConversation();
+    expect(screen.queryByTestId("turn-into-project")).toBeNull();
+  });
+
+  it("is not offered once the conversation's runtime is gone for good", () => {
+    state.conversation!.sandbox_status = "MISSING";
     renderConversation();
     expect(screen.queryByTestId("turn-into-project")).toBeNull();
   });
