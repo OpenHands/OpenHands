@@ -570,6 +570,7 @@ export default [
       "src/components/features/skills/build-skill-pills.tsx",
       "src/components/shared/buttons/circle-plus-check-toggle.tsx",
       "src/routes/device-verify.tsx",
+      "src/routes/project.tsx",
       "src/utils/modal-classes.ts",
     ],
     rules: { "shadcn/no-arbitrary-values": "error" },

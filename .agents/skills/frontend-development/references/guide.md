@@ -135,6 +135,13 @@ The commit and Uncommitted rows reserve the same `7ch` monospace column through
 `w-commit-sha`. The Monaco wrapper applies its measured pixel height through
 `h-(--editor-height)`. Keep these three components free of arbitrary values.
 
+## Project coordinator foreground
+
+The project page's coordinator button uses `text-on-accent`, whose theme alias
+resolves to the existing `--oh-accent-foreground` value. Keep its primary
+background, hover opacity, route and visibility condition unchanged. The
+project route rejects new arbitrary classes; no color palette is changed.
+
 ## Workspace files
 
 The open-file strip hides the scrollbar through `file-strip-scrollbar-hidden`
