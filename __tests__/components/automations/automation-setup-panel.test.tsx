@@ -23,8 +23,10 @@ import {
   AGENT_FIELD_STREAM_SETTLE_DELAY_MS,
   AutomationSetupPanel,
 } from "#/components/features/automations/setup/automation-setup-panel";
+import { I18nKey } from "#/i18n/declaration";
 import AutomationService from "#/api/automation-service/automation-service.api";
-import { useEffect, useState } from "react";
+import { experimentalFeaturesService } from "#/api/experimental-features-service/experimental-features-service.api";
+import { useEffect, useLayoutEffect, useState } from "react";
 import {
   PENDING_AUTOMATION_SETUP_ID,
   clearAutomationFormSession,
@@ -49,6 +51,7 @@ import {
   setRegisteredBackends,
 } from "#/api/backend-registry/active-store";
 import type { Backend } from "#/api/backend-registry/types";
+import { ActiveBackendProvider } from "#/contexts/active-backend-context";
 import { server } from "#/mocks/node";
 import { http, HttpResponse } from "msw";
 import type { AutomationDraftApiResponse } from "#/manifests/types";
@@ -179,6 +182,8 @@ vi.mock("#/api/automation-service/automation-service.api", () => ({
     getAutomation: vi.fn(),
     createCustomWebhook: vi.fn(),
     supportsAutomationDrafts: vi.fn(),
+    supportsFactories: vi.fn(),
+    listFactories: vi.fn(),
   },
 }));
 
@@ -189,6 +194,23 @@ vi.mock("#/hooks/use-send-message", () => ({
 vi.mock("#/hooks/query/use-manifest-capabilities", () => ({
   useDeploymentCapabilities: vi.fn(() => ({ data: null, isLoading: false })),
 }));
+
+const permissionMocks = vi.hoisted(() => ({
+  canManage: undefined as boolean | undefined,
+}));
+vi.mock("#/hooks/use-automation-permissions", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("#/hooks/use-automation-permissions")>();
+  return {
+    ...actual,
+    useAutomationPermissions: () => {
+      const permissions = actual.useAutomationPermissions();
+      return permissionMocks.canManage === undefined
+        ? permissions
+        : { ...permissions, canManage: permissionMocks.canManage };
+    },
+  };
+});
 
 const serviceAccountMocks = vi.hoisted(() => ({ enabled: false }));
 vi.mock("#/hooks/query/use-service-accounts", () => ({
@@ -280,6 +302,7 @@ vi.mock("#/utils/tar-gzip", () => ({
 }));
 
 vi.mock("#/manifests/automation-interface", () => ({
+  hasAutomationInterface: () => true,
   automationListPath: () => "/automations",
   automationDetailPath: (id: string) => `/automations/${id}`,
   getAutomationEndpoint: (name: string) =>
@@ -308,9 +331,11 @@ function renderPanel(
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   }),
   onAskAgent?: (prompt: string) => void,
+  currentSearch = "",
 ) {
   const value: NavigationContextValue = {
     currentPath: `/conversations/${conversationId}`,
+    currentSearch,
     conversationId,
     isNavigating: false,
     navigate: mockNavigate,
@@ -377,6 +402,10 @@ describe("AutomationSetupPanel", () => {
     serviceAccountMocks.enabled = false;
     window.sessionStorage.clear();
     vi.clearAllMocks();
+    vi.spyOn(
+      experimentalFeaturesService,
+      "listExperimentalFeatures",
+    ).mockResolvedValue([]);
     // By default the deployment does not advertise server-backed drafts, so
     // the panel falls back to the preflight-only Test path the existing
     // assertions cover. BE-draft tests override this per-test.
@@ -857,70 +886,46 @@ describe("AutomationSetupPanel", () => {
     expect(repositoryTrigger).toHaveFocus();
   });
 
-  it("opens the full event catalog for a nonmatching key and keeps custom entry editable", async () => {
-    vi.mocked(useDeploymentCapabilities).mockReturnValue({
-      data: {
-        ready: true,
-        features: [],
-        triggerKinds: ["cron", "event"],
-        eventSources: ["github"],
-        eventTypes: ["issues.*", "push"],
-        triggers: {},
-      },
-      isLoading: false,
-    } as never);
+  it("requires an event selection to save a draft or create an event automation", async () => {
     const user = userEvent.setup();
     renderPanel();
     await user.click(screen.getByText("AUTOMATIONS$DETAIL$TRIGGER_EVENT"));
-    const input = screen.getByTestId("automation-setup-event-key");
-    await user.clear(input);
-    await user.type(input, "issues.opened");
-    const toggle = screen.getByTestId("automation-setup-event-key-toggle");
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    const menu = screen.getByTestId("automation-setup-event-key-menu");
-    expect(
-      within(menu).getByRole("button", { name: "issues.*" }),
-    ).toBeVisible();
-    expect(within(menu).getByRole("button", { name: "push" })).toBeVisible();
-    expect(input).toHaveValue("issues.opened");
-    await user.keyboard("{Escape}");
-    expect(
-      screen.queryByTestId("automation-setup-event-key-menu"),
-    ).not.toBeInTheDocument();
-    expect(toggle).toHaveFocus();
-    await user.click(toggle);
+    const save = screen.getByTestId("automation-setup-save-draft");
+    const create = screen.getByTestId("automation-setup-create");
+    const picker = screen.getByRole("combobox", {
+      name: "AUTOMATION_SETUP$EVENT_KEY",
+    });
+
     await user.click(
-      within(screen.getByTestId("automation-setup-event-key-menu")).getByRole(
-        "button",
-        { name: "push" },
-      ),
+      screen.getByRole("button", { name: /REMOVE.*issue_comment.created/ }),
     );
-    expect(input).toHaveValue("push");
-    expect(
-      screen.queryByTestId("automation-setup-event-key-menu"),
-    ).not.toBeInTheDocument();
-    await user.clear(input);
-    await user.type(input, "custom.event, issues.opened");
-    expect(input).toHaveValue("custom.event, issues.opened");
-    await user.click(toggle);
-    await user.click(screen.getByTestId("automation-setup-settings-group"));
-    expect(
-      screen.queryByTestId("automation-setup-event-key-menu"),
-    ).not.toBeInTheDocument();
+    expect(save).toBeDisabled();
+    expect(create).toBeDisabled();
+    expect(picker).toBeInvalid();
+    expect(picker).toHaveAccessibleDescription(
+      "AUTOMATION_SETUP$MULTIPLE_EVENTS_HINT",
+    );
+
+    await user.type(picker, "custom.event");
+    expect(save).toBeDisabled();
+    await user.click(screen.getByRole("option", { name: /custom.event/ }));
+    expect(save).toBeEnabled();
+    expect(create).toBeEnabled();
   });
 
-  it("keeps the event key editable without a dropdown when no catalog is reported", async () => {
+  it("lets users explicitly select a custom event without a reported catalog", async () => {
     const user = userEvent.setup();
     renderPanel();
     await user.click(screen.getByText("AUTOMATIONS$DETAIL$TRIGGER_EVENT"));
-    expect(
-      screen.queryByTestId("automation-setup-event-key-toggle"),
-    ).not.toBeInTheDocument();
-    const input = screen.getByTestId("automation-setup-event-key");
-    await user.clear(input);
-    await user.type(input, "custom.*");
-    expect(input).toHaveValue("custom.*");
+    await user.type(
+      screen.getByTestId("automation-setup-event-key"),
+      "custom.*",
+    );
+    await user.click(screen.getByRole("option", { name: /custom\.\*/ }));
+
+    expect(screen.getByTestId("automation-event-picker")).toHaveTextContent(
+      "custom.*",
+    );
   });
 
   it("closes the event source menu on Escape and returns focus to its toggle", async () => {
@@ -1567,6 +1572,183 @@ describe("AutomationSetupPanel", () => {
     );
   });
 
+  it("shows all agent-filled event chips in one update", async () => {
+    vi.useFakeTimers();
+    const conversationId = "conv-agent-events";
+    const draft: AutomationSetupDraft = {
+      prompt: "Watch issues",
+      kind: "prompt",
+      form: { triggerKind: "event" },
+    };
+    initializeAutomationFormSession(conversationId, draft);
+    renderPanel(draft, conversationId);
+
+    await act(async () => {
+      handleAutomationFormUpdateAction(
+        {
+          kind: AUTOMATION_FORM_UPDATE_ACTION_KIND,
+          fields: { eventKey: "issues.opened, issues.closed" },
+        },
+        conversationId,
+        "agent-event-1",
+        "2026-01-01T00:00:00.000Z",
+      );
+    });
+
+    const picker = within(screen.getByTestId("automation-event-picker"));
+    expect(
+      picker.getByRole("button", { name: /REMOVE.*issues.opened/ }),
+    ).toBeVisible();
+    expect(
+      picker.getByRole("button", { name: /REMOVE.*issues.closed/ }),
+    ).toBeVisible();
+    expect(
+      picker.queryByRole("button", { name: /REMOVE.*issue_comment.created/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("allows agent fill after an automatic event reset, but protects manual removal", async () => {
+    vi.mocked(useDeploymentCapabilities).mockReturnValue({
+      data: { eventSources: ["github", "jira_dc"] },
+      isLoading: false,
+    } as never);
+    const conversationId = "conv-event-source-change";
+    initializeAutomationFormSession(conversationId, {
+      prompt: "Watch issues",
+      kind: "prompt",
+      form: { triggerKind: "event" },
+    });
+    renderSessionBoundPanel(conversationId);
+    const user = userEvent.setup();
+    const picker = within(screen.getByTestId("automation-event-picker"));
+    const fillEvent = (eventKey: string) => {
+      act(() => {
+        handleAutomationFormUpdateAction(
+          { kind: AUTOMATION_FORM_UPDATE_ACTION_KIND, fields: { eventKey } },
+          conversationId,
+        );
+      });
+    };
+
+    await user.click(
+      screen.getByTestId("automation-setup-event-source-toggle"),
+    );
+    await user.click(
+      screen.getByTestId("automation-setup-event-source-option-jira_dc"),
+    );
+    expect(
+      picker.queryByRole("button", { name: /REMOVE.*issue_comment.created/ }),
+    ).not.toBeInTheDocument();
+    fillEvent("jira:issue_created");
+    const chip = await picker.findByRole("button", {
+      name: /REMOVE.*jira:issue_created/,
+    });
+
+    await user.click(chip);
+    fillEvent("jira:issue_updated");
+    expect(getAutomationFormSession(conversationId)?.form?.eventKey).toBe("");
+  });
+
+  it.each([
+    {
+      name: "clears the generated key when a saved cron automation",
+      draft: {
+        editingAutomationId: "auto-1",
+        form: { triggerKind: "cron" as const },
+      },
+      remount: false,
+      keepsKey: false,
+    },
+    {
+      name: "clears the generated key when a handed-off form",
+      draft: { form: { triggerKind: "event" as const } },
+      remount: true,
+      keepsKey: false,
+    },
+    {
+      name: "keeps the saved key when a GitHub event automation",
+      draft: {
+        editingAutomationId: "auto-1",
+        form: {
+          triggerKind: "event" as const,
+          eventSource: "github",
+          eventKey: "issue_comment.created",
+        },
+      },
+      remount: false,
+      keepsKey: true,
+    },
+  ])("$name moves to Jira", async ({ draft, remount, keepsKey }) => {
+    vi.mocked(useDeploymentCapabilities).mockReturnValue({
+      data: { eventSources: ["github", "jira_dc"] },
+      isLoading: false,
+    } as never);
+    const conversationId = "conv-event-source-switch";
+    initializeAutomationFormSession(conversationId, {
+      prompt: "Watch issues",
+      kind: "prompt",
+      ...draft,
+    });
+    const { unmount } = renderSessionBoundPanel(conversationId);
+    if (remount) {
+      unmount();
+      renderSessionBoundPanel(conversationId);
+    }
+    const user = userEvent.setup();
+
+    if (draft.form.triggerKind === "cron") {
+      await user.click(screen.getByText("AUTOMATIONS$DETAIL$TRIGGER_EVENT"));
+    }
+    await user.click(
+      screen.getByTestId("automation-setup-event-source-toggle"),
+    );
+    await user.click(
+      screen.getByTestId("automation-setup-event-source-option-jira_dc"),
+    );
+
+    expect(getAutomationFormSession(conversationId)?.form?.eventKey).toBe(
+      keepsKey ? "issue_comment.created" : "",
+    );
+  });
+
+  it("edits an automation whose custom source shares a name with an object property", () => {
+    vi.mocked(useDeploymentCapabilities).mockReturnValue({
+      data: {
+        eventSources: ["github"],
+        eventTypesBySource: { github: ["issues.*"] },
+        eventOptionsBySource: {
+          github: [
+            {
+              key: "issues.opened",
+              label: "Issue opened",
+              group: "Issues",
+              kind: "event",
+            },
+          ],
+        },
+      },
+      isLoading: false,
+    } as never);
+
+    renderPanel({
+      prompt: "Watch alerts",
+      kind: "prompt",
+      editingAutomationId: "auto-1",
+      form: {
+        triggerKind: "event",
+        eventSource: "constructor",
+        eventKey: "alert.fired",
+      },
+    });
+
+    expect(
+      within(screen.getByTestId("automation-event-picker")).getByRole(
+        "button",
+        { name: /REMOVE.*alert.fired/ },
+      ),
+    ).toBeVisible();
+  });
+
   it("streams agent form updates field by field without overwriting user edits", async () => {
     vi.useFakeTimers();
     const conversationId = "conv-agent-updates";
@@ -1652,6 +1834,125 @@ describe("AutomationSetupPanel", () => {
     ).toBeInTheDocument();
   });
 
+  it("keeps agent-filled fields after leaving the conversation and returning", async () => {
+    const conversationId = "conv-return-after-agent-fill";
+    const draft: AutomationSetupDraft = { prompt: "", kind: "prompt" };
+    initializeAutomationFormSession(conversationId, draft);
+    const first = renderPanel(draft, conversationId);
+
+    await act(async () => {
+      handleAutomationFormUpdateAction(
+        {
+          kind: AUTOMATION_FORM_UPDATE_ACTION_KIND,
+          fields: {
+            name: "Nightly Triage",
+            prompt: "Triage new issues every night",
+            frequency: "weekly",
+          },
+        },
+        conversationId,
+        "agent-event-return-1",
+        "2026-01-01T00:00:00.000Z",
+      );
+    });
+    await waitFor(
+      () =>
+        expect(
+          screen.getByTestId("automation-setup-frequency-weekly"),
+        ).toHaveAttribute("aria-checked", "true"),
+      { timeout: 3000 },
+    );
+    await userEvent
+      .setup()
+      .type(screen.getByTestId("automation-setup-name"), " v2");
+
+    // Opening another conversation unmounts the panel; returning builds it
+    // from the conversation's form session, as ConversationMain does.
+    first.unmount();
+    renderPanel(
+      getAutomationFormSession(conversationId) ?? draft,
+      conversationId,
+    );
+
+    expect(screen.getByTestId("automation-setup-prompt")).toHaveValue(
+      "Triage new issues every night",
+    );
+    expect(screen.getByTestId("automation-setup-name")).toHaveValue(
+      "Nightly Triage v2",
+    );
+    expect(
+      screen.getByTestId("automation-setup-frequency-weekly"),
+    ).toHaveAttribute("aria-checked", "true");
+    clearAutomationFormSession(conversationId);
+  });
+
+  it("keeps an agent update that lands while a returning panel mounts", () => {
+    const conversationId = "conv-update-during-mount";
+    initializeAutomationFormSession(conversationId, {
+      prompt: "Old prompt",
+      kind: "prompt",
+    });
+    const draft = getAutomationFormSession(conversationId)!;
+    // Layout effects run before the panel's own effects, as a socket message
+    // handled during the same commit would.
+    function AgentUpdateDuringMount() {
+      useLayoutEffect(() => {
+        handleAutomationFormUpdateAction(
+          {
+            kind: AUTOMATION_FORM_UPDATE_ACTION_KIND,
+            fields: { name: "Added while mounting" },
+          },
+          conversationId,
+          "agent-event-during-mount",
+          new Date().toISOString(),
+        );
+      }, []);
+      return null;
+    }
+    const queryClient = new QueryClient();
+    render(
+      <QueryClientProvider client={queryClient}>
+        <NavigationProvider
+          value={{
+            currentPath: `/conversations/${conversationId}`,
+            conversationId,
+            isNavigating: false,
+            navigate: mockNavigate,
+          }}
+        >
+          <AutomationSetupPanel
+            draft={draft}
+            conversationId={conversationId}
+            conversationTags={null}
+          />
+          <AgentUpdateDuringMount />
+        </NavigationProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(getAutomationFormSession(conversationId)?.form?.name).toBe(
+      "Added while mounting",
+    );
+    expect(screen.getByTestId("automation-setup-name")).toHaveValue(
+      "Added while mounting",
+    );
+  });
+
+  it("starts a new automation clean after leaving its setup page", () => {
+    initializeAutomationFormSession(PENDING_AUTOMATION_SETUP_ID, {
+      prompt: "Unsent idea",
+      kind: "prompt",
+    });
+    const first = renderPanel(
+      { prompt: "Unsent idea", kind: "prompt" },
+      PENDING_AUTOMATION_SETUP_ID,
+    );
+
+    first.unmount();
+
+    expect(getAutomationFormSession(PENDING_AUTOMATION_SETUP_ID)).toBeNull();
+  });
+
   it("shows a weekday dropdown for a weekly schedule", async () => {
     vi.mocked(AutomationService.createServerDraft).mockRejectedValue({
       response: { status: 404 },
@@ -1735,7 +2036,9 @@ describe("AutomationSetupPanel", () => {
     await waitFor(() =>
       expect(AutomationService.createAutomationDraft).toHaveBeenCalledWith(
         expect.objectContaining({
-          enabled: false,
+          // A completed setup creates the automation enabled (#19718); the
+          // user should not need a second manual step to start it.
+          enabled: true,
           prompt: "Summarize Slack blockers",
           plugins: [{ source: "github:org/blockers-plugin" }],
         }),
@@ -1800,6 +2103,476 @@ describe("AutomationSetupPanel", () => {
     expect(
       vi.mocked(AutomationService.createAutomationDraft).mock.calls[0][0],
     ).not.toHaveProperty("run_as_user_id");
+    expect(
+      vi.mocked(AutomationService.createAutomationDraft).mock.calls[0][0],
+    ).not.toHaveProperty("factory_id");
+  });
+
+  const enableFactories = async () => {
+    vi.mocked(AutomationService.supportsFactories).mockReturnValue(true);
+    vi.spyOn(
+      experimentalFeaturesService,
+      "listExperimentalFeatures",
+    ).mockResolvedValue([
+      {
+        key: "factories",
+        label: "Factories",
+        description: "Shows Factories in the sidebar.",
+        enabled: true,
+      },
+    ]);
+    vi.mocked(AutomationService.listFactories).mockResolvedValue({
+      factories: [
+        {
+          id: "f-1",
+          name: "Core SDLC",
+          automation_count: 0,
+          created_at: "2026-01-01T00:00:00Z",
+          updated_at: "2026-01-01T00:00:00Z",
+        },
+      ],
+      total: 1,
+    });
+  };
+
+  it("creates the automation in the factory the form was opened from, and refreshes the lists and factory counts", async () => {
+    await enableFactories();
+    vi.mocked(AutomationService.createAutomationDraft).mockResolvedValue({
+      id: "automation-1",
+    });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+
+    const user = userEvent.setup();
+    renderPanel(
+      { prompt: "Review every pull request", kind: "prompt", factoryId: "f-1" },
+      "conv-1",
+      null,
+      queryClient,
+    );
+    await screen.findByTestId("automation-setup-factory");
+    await user.click(screen.getByTestId("automation-setup-create"));
+
+    await waitFor(() =>
+      expect(AutomationService.createAutomationDraft).toHaveBeenCalledWith(
+        expect.objectContaining({ factory_id: "f-1" }),
+        expect.anything(),
+      ),
+    );
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["automations"] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["factories"] });
+  });
+
+  it("opens the new automation with the factory context, so the sidebar stays on Factories", async () => {
+    await enableFactories();
+    vi.mocked(AutomationService.createAutomationDraft).mockResolvedValue({
+      id: "automation-1",
+    });
+
+    const user = userEvent.setup();
+    renderPanel(
+      { prompt: "Review every pull request", kind: "prompt", factoryId: "f-1" },
+      "conv-1",
+      null,
+      undefined,
+      undefined,
+      "?factory=f-1",
+    );
+    await screen.findByTestId("automation-setup-factory");
+    await user.click(screen.getByTestId("automation-setup-create"));
+
+    await waitFor(() =>
+      expect(mockNavigate).toHaveBeenCalledWith(
+        "/automations/automation-1?factory=f-1",
+      ),
+    );
+  });
+
+  it("opens the new automation without a factory context when created from Automate", async () => {
+    vi.mocked(AutomationService.createAutomationDraft).mockResolvedValue({
+      id: "automation-1",
+    });
+
+    const user = userEvent.setup();
+    renderPanel({ prompt: "Review every pull request", kind: "prompt" });
+    await user.click(screen.getByTestId("automation-setup-create"));
+
+    await waitFor(() =>
+      expect(mockNavigate).toHaveBeenCalledWith("/automations/automation-1"),
+    );
+  });
+
+  it("creates in a factory through the plugin endpoint too", async () => {
+    await enableFactories();
+    vi.mocked(AutomationService.createAutomationDraft).mockResolvedValue({
+      id: "automation-1",
+    });
+
+    const user = userEvent.setup();
+    renderPanel({
+      prompt: "Summarize Slack blockers",
+      kind: "plugin",
+      plugins: ["github:org/blockers-plugin"],
+      factoryId: "f-1",
+    });
+    await screen.findByTestId("automation-setup-factory");
+    await user.click(screen.getByTestId("automation-setup-create"));
+
+    await waitFor(() =>
+      expect(AutomationService.createAutomationDraft).toHaveBeenCalledWith(
+        expect.objectContaining({ factory_id: "f-1" }),
+        "plugin",
+      ),
+    );
+  });
+
+  describe("factory", () => {
+    const factory = (id: string, name: string) => ({
+      id,
+      name,
+      automation_count: 0,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+    });
+
+    beforeEach(() => {
+      vi.mocked(AutomationService.supportsFactories).mockReturnValue(true);
+      vi.spyOn(
+        experimentalFeaturesService,
+        "listExperimentalFeatures",
+      ).mockResolvedValue([
+        {
+          key: "factories",
+          label: "Factories",
+          description: "Shows Factories in the sidebar.",
+          enabled: true,
+        },
+      ]);
+      vi.mocked(AutomationService.listFactories).mockResolvedValue({
+        factories: [factory("f-1", "Core SDLC"), factory("f-2", "Docs")],
+        total: 2,
+      });
+      vi.mocked(AutomationService.createAutomationDraft).mockResolvedValue({
+        id: "automation-1",
+      });
+    });
+
+    it("creates a new automation in the factory the user picks", async () => {
+      // Arrange
+      const user = userEvent.setup();
+      renderPanel({ prompt: "Review every pull request", kind: "prompt" });
+      const picker = await screen.findByTestId("automation-setup-factory");
+      await screen.findByRole("option", { name: "Docs" });
+
+      // Act
+      await user.selectOptions(picker, "Docs");
+      await user.click(screen.getByTestId("automation-setup-create"));
+
+      // Assert
+      await waitFor(() =>
+        expect(AutomationService.createAutomationDraft).toHaveBeenCalledWith(
+          expect.objectContaining({ factory_id: "f-2" }),
+          expect.anything(),
+        ),
+      );
+    });
+
+    it("starts on the factory the form was opened from, and can drop it", async () => {
+      // Arrange
+      const user = userEvent.setup();
+      renderPanel({
+        prompt: "Review every pull request",
+        kind: "prompt",
+        factoryId: "f-1",
+      });
+      const picker = await screen.findByTestId("automation-setup-factory");
+      await screen.findByRole("option", { name: "Core SDLC" });
+      expect(picker).toHaveValue("f-1");
+
+      // Act
+      await user.selectOptions(picker, I18nKey.AUTOMATIONS$CHANGE_FACTORY_NONE);
+      await user.click(screen.getByTestId("automation-setup-create"));
+
+      // Assert
+      await waitFor(() =>
+        expect(AutomationService.createAutomationDraft).toHaveBeenCalled(),
+      );
+      expect(
+        vi.mocked(AutomationService.createAutomationDraft).mock.calls[0][0],
+      ).not.toHaveProperty("factory_id");
+    });
+
+    it("opens the new automation under the factory the user picked, not the one the form was opened from", async () => {
+      // Arrange
+      const user = userEvent.setup();
+      renderPanel(
+        {
+          prompt: "Review every pull request",
+          kind: "prompt",
+          factoryId: "f-1",
+        },
+        "conv-1",
+        null,
+        undefined,
+        undefined,
+        "?factory=f-1",
+      );
+      const picker = await screen.findByTestId("automation-setup-factory");
+      await screen.findByRole("option", { name: "Docs" });
+
+      // Act
+      await user.selectOptions(picker, "Docs");
+      await user.click(screen.getByTestId("automation-setup-create"));
+
+      // Assert
+      await waitFor(() =>
+        expect(mockNavigate).toHaveBeenCalledWith(
+          "/automations/automation-1?factory=f-2",
+        ),
+      );
+      expect(mockToastSuccess).toHaveBeenCalledWith(
+        I18nKey.AUTOMATION_SETUP$CREATED_IN_FACTORY,
+      );
+    });
+
+    it("opens the new automation without a factory context when the user drops the factory", async () => {
+      // Arrange
+      const user = userEvent.setup();
+      renderPanel(
+        {
+          prompt: "Review every pull request",
+          kind: "prompt",
+          factoryId: "f-1",
+        },
+        "conv-1",
+        null,
+        undefined,
+        undefined,
+        "?factory=f-1",
+      );
+      const picker = await screen.findByTestId("automation-setup-factory");
+      await screen.findByRole("option", { name: "Core SDLC" });
+
+      // Act
+      await user.selectOptions(picker, I18nKey.AUTOMATIONS$CHANGE_FACTORY_NONE);
+      await user.click(screen.getByTestId("automation-setup-create"));
+
+      // Assert
+      await waitFor(() =>
+        expect(mockNavigate).toHaveBeenCalledWith("/automations/automation-1"),
+      );
+      expect(mockToastSuccess).toHaveBeenCalledWith(
+        I18nKey.AUTOMATION_SETUP$CREATED,
+      );
+    });
+
+    afterEach(() => {
+      permissionMocks.canManage = undefined;
+    });
+
+    const settled = (queryClient: QueryClient) =>
+      waitFor(() => expect(queryClient.isFetching()).toBe(0));
+
+    it("does not offer the picker when editing an existing automation", async () => {
+      // Arrange
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+
+      // Act
+      renderPanel(
+        setupDraftFromAutomation(savedReviewer()),
+        "conv-1",
+        null,
+        queryClient,
+      );
+      await settled(queryClient);
+
+      // Assert
+      expect(
+        screen.queryByTestId("automation-setup-factory"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("does not offer the picker without manage_automations", async () => {
+      // Arrange
+      permissionMocks.canManage = false;
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+
+      // Act
+      renderPanel(undefined, "conv-1", null, queryClient);
+      await settled(queryClient);
+
+      // Assert
+      expect(
+        screen.queryByTestId("automation-setup-factory"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("does not offer the picker while Factories is off", async () => {
+      // Arrange
+      vi.spyOn(
+        experimentalFeaturesService,
+        "listExperimentalFeatures",
+      ).mockResolvedValue([]);
+
+      // Act
+      renderPanel();
+      await screen.findByTestId("automation-setup-create");
+
+      // Assert
+      expect(
+        screen.queryByTestId("automation-setup-factory"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("sends no factory when the picker is hidden, even for a draft saved in one", async () => {
+      // Arrange
+      const user = userEvent.setup();
+      vi.spyOn(
+        experimentalFeaturesService,
+        "listExperimentalFeatures",
+      ).mockResolvedValue([]);
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      renderPanel(
+        {
+          prompt: "Review every pull request",
+          kind: "prompt",
+          factoryId: "f-1",
+        },
+        "conv-1",
+        null,
+        queryClient,
+      );
+      await settled(queryClient);
+
+      // Act
+      await user.click(screen.getByTestId("automation-setup-create"));
+
+      // Assert
+      await waitFor(() =>
+        expect(AutomationService.createAutomationDraft).toHaveBeenCalled(),
+      );
+      expect(
+        vi.mocked(AutomationService.createAutomationDraft).mock.calls[0][0],
+      ).not.toHaveProperty("factory_id");
+      await waitFor(() =>
+        expect(mockNavigate).toHaveBeenCalledWith("/automations/automation-1"),
+      );
+    });
+
+    it("shows the service's factory error next to the picker", async () => {
+      // Arrange
+      const user = userEvent.setup();
+      vi.mocked(AutomationService.supportsAutomationDrafts).mockReturnValue(
+        true,
+      );
+      const rejected: AutomationDraftApiResponse = {
+        id: "draft-1",
+        endpoint: "/v1/preset/prompt",
+        name: "Review Every Pull Request",
+        draft: {} as never,
+        validationErrors: [
+          {
+            field: "factory_id",
+            code: "factory_not_found",
+            message: "That factory no longer exists.",
+          },
+        ],
+        dispatchable: false,
+        sourceAutomationId: null,
+        materializedAutomationId: null,
+        lastTestRunId: null,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      };
+      vi.mocked(AutomationService.createServerDraft).mockResolvedValue(
+        rejected,
+      );
+      vi.mocked(AutomationService.updateServerDraft).mockResolvedValue(
+        rejected,
+      );
+      renderPanel({
+        prompt: "Review every pull request",
+        kind: "prompt",
+        factoryId: "f-1",
+      });
+      const picker = await screen.findByTestId("automation-setup-factory");
+
+      // Act
+      await user.click(screen.getByTestId("automation-setup-save-draft"));
+
+      // Assert
+      await waitFor(() =>
+        expect(picker.closest("label")).toHaveTextContent(
+          "That factory no longer exists.",
+        ),
+      );
+    });
+
+    it("disables the picker and shows Loading until the factory list arrives", async () => {
+      // Arrange
+      let resolveFactories: (value: {
+        factories: ReturnType<typeof factory>[];
+        total: number;
+      }) => void = () => {};
+      vi.mocked(AutomationService.listFactories).mockReturnValue(
+        new Promise((resolve) => {
+          resolveFactories = resolve;
+        }),
+      );
+      renderPanel({
+        prompt: "Review every pull request",
+        kind: "prompt",
+        factoryId: "f-1",
+      });
+      const picker = await screen.findByTestId("automation-setup-factory");
+
+      // Assert
+      expect(picker).toBeDisabled();
+      expect(
+        within(picker).getByRole("option", { name: I18nKey.HOME$LOADING }),
+      ).toBeInTheDocument();
+
+      // Act
+      resolveFactories({
+        factories: [factory("f-1", "Core SDLC")],
+        total: 1,
+      });
+
+      // Assert
+      await waitFor(() => expect(picker).toBeEnabled());
+      expect(
+        within(picker).getByRole("option", { name: "Core SDLC" }),
+      ).toBeInTheDocument();
+    });
+
+    it("labels a factory that no longer exists instead of showing its id", async () => {
+      // Arrange
+      renderPanel({
+        prompt: "Review every pull request",
+        kind: "prompt",
+        factoryId: "f-gone",
+      });
+      const picker = await screen.findByTestId("automation-setup-factory");
+
+      // Assert
+      await waitFor(() => expect(picker).toBeEnabled());
+      expect(
+        within(picker).getByRole("option", {
+          name: I18nKey.AUTOMATION_SETUP$FACTORY_UNKNOWN,
+        }),
+      ).toBeInTheDocument();
+      expect(
+        within(picker).queryByRole("option", { name: "f-gone" }),
+      ).not.toBeInTheDocument();
+    });
   });
 
   it("does not offer the run-as picker when editing an existing automation", () => {
@@ -1811,6 +2584,142 @@ describe("AutomationSetupPanel", () => {
     ).not.toBeInTheDocument();
   });
 
+  describe("visibility", () => {
+    const teamBackend: Backend = {
+      id: "cloud-1",
+      name: "Enterprise",
+      host: "https://app.example.test",
+      apiKey: "bearer-token",
+      kind: "cloud",
+    };
+
+    /**
+     * Renders the panel for member `user-1` of the team org `org-1`, on an
+     * automation service that stores a visibility.
+     */
+    function renderInTeamWorkspace(
+      draft: AutomationSetupDraft = {
+        prompt: "Review every pull request",
+        kind: "prompt",
+      },
+    ) {
+      setRegisteredBackends([teamBackend]);
+      setActiveSelection({ backendId: teamBackend.id, orgId: "org-1" });
+      server.use(
+        http.get(`${teamBackend.host}/api/organizations/org-1/me`, () =>
+          HttpResponse.json({
+            org_id: "org-1",
+            user_id: "user-1",
+            role: "member",
+            permissions: ["view_automations"],
+          }),
+        ),
+      );
+      vi.mocked(useDeploymentCapabilities).mockReturnValue({
+        data: { features: ["automationVisibility"] },
+        isLoading: false,
+      } as never);
+      const navigation: NavigationContextValue = {
+        currentPath: "/conversations/conv-1",
+        conversationId: "conv-1",
+        isNavigating: false,
+        navigate: mockNavigate,
+      };
+
+      return render(
+        <QueryClientProvider
+          client={
+            new QueryClient({ defaultOptions: { queries: { retry: false } } })
+          }
+        >
+          <ActiveBackendProvider>
+            <NavigationProvider value={navigation}>
+              <AutomationSetupPanel
+                draft={draft}
+                conversationId="conv-1"
+                conversationTags={null}
+              />
+            </NavigationProvider>
+          </ActiveBackendProvider>
+        </QueryClientProvider>,
+      );
+    }
+
+    afterEach(() => {
+      window.localStorage.clear();
+      __resetActiveStoreForTests();
+    });
+
+    it("creates a private automation when Private is chosen", async () => {
+      // Arrange
+      vi.mocked(AutomationService.createAutomationDraft).mockResolvedValue({
+        id: "automation-1",
+      });
+      const user = userEvent.setup();
+      renderInTeamWorkspace();
+
+      // Act
+      await user.selectOptions(
+        await screen.findByTestId("automation-setup-visibility"),
+        "private",
+      );
+      await user.click(screen.getByTestId("automation-setup-create"));
+
+      // Assert
+      await waitFor(() =>
+        expect(AutomationService.createAutomationDraft).toHaveBeenCalledWith(
+          expect.objectContaining({ visibility: "private" }),
+          expect.anything(),
+        ),
+      );
+    });
+
+    it("offers no visibility for an automation that runs as a service account", async () => {
+      // Arrange
+      serviceAccountMocks.enabled = true;
+      const user = userEvent.setup();
+      renderInTeamWorkspace();
+      await screen.findByTestId("automation-setup-visibility");
+
+      // Act
+      await user.selectOptions(
+        screen.getByTestId("automation-setup-run-as"),
+        "sa-1",
+      );
+
+      // Assert
+      expect(
+        screen.queryByTestId("automation-setup-visibility"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("keeps a private automation private when it is saved", async () => {
+      // Arrange
+      const privateReviewer = savedReviewer({
+        user_id: "user-1",
+        run_as_kind: "user",
+        visibility: "private",
+      });
+      vi.mocked(AutomationService.updateAutomation).mockResolvedValue(
+        privateReviewer,
+      );
+      const user = userEvent.setup();
+      renderInTeamWorkspace(setupDraftFromAutomation(privateReviewer));
+      await screen.findByTestId("automation-setup-visibility");
+
+      // Act
+      await user.click(screen.getByTestId("automation-setup-save"));
+
+      // Assert
+      await waitFor(() =>
+        expect(AutomationService.updateAutomation).toHaveBeenCalledWith(
+          "auto-1",
+          expect.objectContaining({ visibility: "private" }),
+        ),
+      );
+    });
+  });
+
   it("hides the event filter until Add Event Filter is clicked", async () => {
     const user = userEvent.setup();
     renderPanel();
@@ -1819,10 +2728,6 @@ describe("AutomationSetupPanel", () => {
     expect(
       screen.queryByTestId("automation-setup-event-filter"),
     ).not.toBeInTheDocument();
-    expect(
-      screen.getByTestId("automation-setup-event-key").parentElement
-        ?.parentElement,
-    ).toContainElement(screen.getByTestId("automation-setup-add-event-filter"));
     expect(
       screen.getByTestId("automation-setup-add-event-filter"),
     ).toHaveTextContent("AUTOMATION_SETUP$ADD_FILTER");
@@ -2759,6 +3664,105 @@ describe("AutomationSetupPanel", () => {
       ).not.toHaveBeenCalled();
     });
 
+    it("shows a saved draft as saved after returning to the conversation", async () => {
+      // The service may normalize the saved body, so the panel must not
+      // compare the returned form with the server's copy.
+      vi.mocked(AutomationService.createServerDraft).mockImplementation(
+        async (request) =>
+          echoSavedDraft(request, {
+            validationErrors: null,
+            draft: { ...request.draft, normalized: true } as never,
+          }),
+      );
+      const conversationId = "conv-saved-draft-clean-return";
+      const user = userEvent.setup();
+      const first = renderPanel(undefined, conversationId, null);
+      await saveDraftAndWaitForTest(user);
+      const savedRequest = vi.mocked(AutomationService.createServerDraft).mock
+        .calls[0][0];
+
+      first.unmount();
+      vi.mocked(AutomationService.getServerDraft).mockResolvedValue(
+        echoSavedDraft(savedRequest, {
+          validationErrors: null,
+          draft: { ...savedRequest.draft, normalized: true } as never,
+        }),
+      );
+      renderPanel(
+        getAutomationFormSession(conversationId) ?? undefined,
+        conversationId,
+        { automationdraftid: "draft-1" },
+      );
+
+      await waitFor(() =>
+        expect(AutomationService.getServerDraft).toHaveBeenCalledWith(
+          "draft-1",
+        ),
+      );
+      await waitFor(() =>
+        expect(screen.getByTestId("automation-setup-test")).toBeEnabled(),
+      );
+      expect(
+        screen.getByTestId("automation-setup-save-state"),
+      ).not.toHaveTextContent("AUTOMATION_SETUP$UNSAVED_CHANGES");
+      clearAutomationFormSession(conversationId);
+    });
+
+    it("keeps unsaved agent edits over the saved draft after returning to the conversation", async () => {
+      mockSavedDraftEcho({ validationErrors: null });
+      const conversationId = "conv-saved-draft-return";
+      const user = userEvent.setup();
+      const first = renderPanel(undefined, conversationId, null);
+      await user.click(screen.getByTestId("automation-setup-save-draft"));
+      await waitFor(() =>
+        expect(
+          screen.getByTestId("automation-setup-save-state"),
+        ).toHaveTextContent("AUTOMATION_SETUP$SAVED_JUST_NOW"),
+      );
+      const savedRequest = vi.mocked(AutomationService.createServerDraft).mock
+        .calls[0][0];
+
+      await act(async () => {
+        handleAutomationFormUpdateAction(
+          {
+            kind: AUTOMATION_FORM_UPDATE_ACTION_KIND,
+            fields: { prompt: "Review and label every pull request" },
+          },
+          conversationId,
+          "agent-event-saved-return",
+          new Date().toISOString(),
+        );
+      });
+      await waitFor(
+        () =>
+          expect(screen.getByTestId("automation-setup-prompt")).toHaveValue(
+            "Review and label every pull request",
+          ),
+        { timeout: 3000 },
+      );
+
+      first.unmount();
+      vi.mocked(AutomationService.getServerDraft).mockResolvedValue(
+        echoSavedDraft(savedRequest),
+      );
+      renderPanel(
+        getAutomationFormSession(conversationId) ?? undefined,
+        conversationId,
+        { automationdraftid: "draft-1" },
+      );
+
+      await waitFor(() =>
+        expect(
+          screen.getByTestId("automation-setup-save-state"),
+        ).toHaveTextContent("AUTOMATION_SETUP$UNSAVED_CHANGES"),
+      );
+      expect(AutomationService.getServerDraft).toHaveBeenCalledWith("draft-1");
+      expect(screen.getByTestId("automation-setup-prompt")).toHaveValue(
+        "Review and label every pull request",
+      );
+      clearAutomationFormSession(conversationId);
+    });
+
     describe("service account run-as", () => {
       beforeEach(() => {
         serviceAccountMocks.enabled = true;
@@ -3293,20 +4297,7 @@ describe("AutomationSetupPanel", () => {
           .getByTestId("automation-setup-event-source-option-github")
           .compareDocumentPosition(custom) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
-      await user.click(screen.getByTestId("automation-setup-event-key-toggle"));
-      expect(
-        within(screen.getByTestId("automation-setup-event-key-menu")).getByRole(
-          "button",
-          { name: "issues.*" },
-        ),
-      ).toBeVisible();
-      await user.keyboard("{Escape}");
-      await user.click(
-        screen.getByTestId("automation-setup-event-source-toggle"),
-      );
-      await user.click(
-        screen.getByTestId("automation-setup-event-source-custom"),
-      );
+      await user.click(custom);
       const sourceInput = screen.getByTestId("automation-setup-event-source");
       expect(sourceInput).toHaveValue("");
       expect(sourceInput).toHaveAttribute(
@@ -3340,6 +4331,13 @@ describe("AutomationSetupPanel", () => {
       fireEvent.change(
         screen.getByTestId("automation-setup-custom-webhook-signature-header"),
         { target: { value: "X-Incident-Signature" } },
+      );
+      await user.type(
+        screen.getByTestId("automation-setup-event-key"),
+        "incident.created",
+      );
+      await user.click(
+        screen.getByRole("option", { name: /incident.created/ }),
       );
       await saveDraftAndWaitForTest(user);
       await user.click(screen.getByTestId("automation-setup-test"));
@@ -3383,19 +4381,18 @@ describe("AutomationSetupPanel", () => {
         isLoading: false,
       } as never);
       mockSavedDraftEcho();
-      const eventTypeOptions = async (
+      const selectKey = async (
         user: ReturnType<typeof userEvent.setup>,
+        key: string,
       ) => {
+        const input = screen.getByTestId("automation-setup-event-key");
+        await user.type(input, key);
         await user.click(
-          screen.getByTestId("automation-setup-event-key-toggle"),
+          screen.getByRole("option", {
+            name: `${key}${key}`,
+          }),
         );
-        const options = within(
-          screen.getByTestId("automation-setup-event-key-menu"),
-        )
-          .getAllByRole("button")
-          .map((option) => option.textContent);
         await user.keyboard("{Escape}");
-        return options;
       };
       const pickSource = async (
         user: ReturnType<typeof userEvent.setup>,
@@ -3412,26 +4409,21 @@ describe("AutomationSetupPanel", () => {
       const user = userEvent.setup();
       renderPanel();
       await user.click(screen.getByText("AUTOMATIONS$DETAIL$TRIGGER_EVENT"));
-      expect(await eventTypeOptions(user)).toEqual([
-        "issues.*",
-        "issue_comment.*",
-      ]);
-      // GitHub's default key still matches a GitHub pattern.
-      expect(screen.getByTestId("automation-setup-event-key")).toHaveValue(
+      expect(screen.getByTestId("automation-event-picker")).toHaveTextContent(
         "issue_comment.created",
       );
-
       await pickSource(user, "jira_dc");
-      expect(await eventTypeOptions(user)).toEqual([
-        "comment_created",
-        "jira:issue_created",
-      ]);
-      expect(screen.getByTestId("automation-setup-event-key")).toHaveValue(
-        "comment_created",
-      );
+      expect(
+        screen.queryByRole("button", { name: /REMOVE.*issue_comment.created/ }),
+      ).not.toBeInTheDocument();
       await user.click(
         screen.getByTestId("automation-setup-event-test-payload-toggle"),
       );
+      const sample = screen.getByTestId(
+        "automation-setup-event-test-payload",
+      ) as HTMLTextAreaElement;
+      expect(JSON.parse(sample.value)).not.toHaveProperty("webhookEvent");
+      await selectKey(user, "comment_created");
       expect(
         JSON.parse(
           (
@@ -3443,17 +4435,10 @@ describe("AutomationSetupPanel", () => {
       ).toMatchObject({ webhookEvent: "comment_created" });
 
       await pickSource(user, "bitbucket_data_center");
-      expect(await eventTypeOptions(user)).toEqual([
-        "pr:comment:added",
-        "pr:opened",
-      ]);
-      await user.click(screen.getByTestId("automation-setup-event-key-toggle"));
       await user.click(
-        within(screen.getByTestId("automation-setup-event-key-menu")).getByRole(
-          "button",
-          { name: "pr:opened" },
-        ),
+        screen.getByRole("button", { name: /REMOVE.*comment_created/ }),
       );
+      await selectKey(user, "pr:opened");
       expect(
         JSON.parse(
           (
@@ -3876,7 +4861,7 @@ describe("AutomationSetupPanel", () => {
     );
   });
 
-  it("keeps an event trigger's destination when saving an existing automation", async () => {
+  it("removes a cleared event filter while preserving the existing destination", async () => {
     vi.mocked(AutomationService.updateAutomation).mockResolvedValue({
       id: "auto-1",
     } as never);
@@ -3894,11 +4879,15 @@ describe("AutomationSetupPanel", () => {
           type: "event",
           source: "github",
           on: "issues.opened",
+          filter: "repository.full_name == 'acme/app'",
           destination: "continue_conversation",
         },
       }),
     );
 
+    await user.click(
+      screen.getByTestId("automation-setup-event-filter-remove"),
+    );
     await user.click(screen.getByTestId("automation-setup-save"));
 
     await waitFor(() =>

@@ -22,6 +22,8 @@ interface ConversationPanelRowProps {
   isArchived: boolean;
   explicitlyArchived: boolean;
   contextMenuOpen: boolean;
+  contextMenuId: string;
+  isInMobileDrawer: boolean;
   inPinnedSection: boolean;
   allowEditTags: boolean;
   showHoverMetadata: boolean;
@@ -53,6 +55,8 @@ export const ConversationPanelRow = React.memo(function ConversationPanelRow({
   isArchived,
   explicitlyArchived,
   contextMenuOpen,
+  contextMenuId,
+  isInMobileDrawer,
   inPinnedSection,
   allowEditTags,
   showHoverMetadata,
@@ -76,9 +80,9 @@ export const ConversationPanelRow = React.memo(function ConversationPanelRow({
   const sandboxId = conversation.sandbox_id;
   return (
     <Tooltip
-      placement="right-start"
-      // Clear the sidebar's resize handle so the preview never covers it.
-      offset={20}
+      placement={isInMobileDrawer ? "bottom-start" : "right-start"}
+      // Clear the desktop sidebar's resize handle.
+      offset={isInMobileDrawer ? undefined : 20}
       delay={1000}
       closeDelay={100}
       isDisabled={!showHoverMetadata || contextMenuOpen}
@@ -177,7 +181,7 @@ export const ConversationPanelRow = React.memo(function ConversationPanelRow({
           conversationId={conversation.id}
           contextMenuOpen={contextMenuOpen}
           onContextMenuToggle={(isOpen) =>
-            setOpenContextMenuId(isOpen ? conversation.id : null)
+            setOpenContextMenuId(isOpen ? contextMenuId : null)
           }
           isActive={isActive}
           workspaceWorkingDir={

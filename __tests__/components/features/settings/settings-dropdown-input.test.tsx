@@ -64,6 +64,50 @@ describe("SettingsDropdownInput", () => {
     expect(screen.queryByText("Spanish")).not.toBeInTheDocument();
   });
 
+  it("is clearable by default: omitting isClearable shows the clear button and clears via onSelectionChange(null)", async () => {
+    const user = userEvent.setup();
+    const onSelectionChange = vi.fn();
+    const onInputChange = vi.fn();
+
+    render(
+      <SettingsDropdownInput
+        defaultSelectedKey="english"
+        items={items}
+        label="Language"
+        name="language"
+        onInputChange={onInputChange}
+        onSelectionChange={onSelectionChange}
+        testId="language-input"
+      />,
+    );
+
+    const clearButton = screen.getByRole("button", {
+      name: "COMMON$CLEAR_SELECTION",
+    });
+    await user.click(clearButton);
+
+    expect(screen.getByLabelText("Language")).toHaveValue("");
+    expect(onSelectionChange).toHaveBeenCalledWith(null);
+    expect(onInputChange).toHaveBeenCalledWith("");
+  });
+
+  it("isClearable={false} renders no clear button even with a selection", () => {
+    render(
+      <SettingsDropdownInput
+        defaultSelectedKey="english"
+        isClearable={false}
+        items={items}
+        label="Language"
+        name="language"
+        testId="language-input"
+      />,
+    );
+
+    expect(
+      screen.queryByRole("button", { name: "COMMON$CLEAR_SELECTION" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("clears the selection when the clear button is pressed", async () => {
     const user = userEvent.setup();
     const onSelectionChange = vi.fn();
@@ -293,5 +337,38 @@ describe("SettingsDropdownInput", () => {
     expect(group?.className).toContain("border");
     expect(group?.className).toContain("border-control");
     expect(group?.className).toContain("focus-within:ring-1");
+  });
+
+  it("lays out the chevron trigger in flow after the clear button so it cannot cover it", () => {
+    // Arrange / Act
+    render(
+      <SettingsDropdownInput
+        defaultSelectedKey="english"
+        items={items}
+        label="Language"
+        name="language"
+        testId="language-input"
+      />,
+    );
+
+    // Assert: HeroUI's default `.combo-box__trigger` is `absolute end-0 top-1/2 -translate-y-1/2`,
+    // which floats over a sibling clear button inside the input group. Keeping the trigger
+    // static in flex flow with `pe-0` on the shell places clear and chevron side-by-side.
+    const input = screen.getByLabelText("Language");
+    const group = input.closest('[data-slot="combo-box-input-group"]');
+    const clearButton = screen.getByRole("button", {
+      name: "COMMON$CLEAR_SELECTION",
+    });
+    const triggerButton = screen.getByRole("button", {
+      name: "Show suggestions",
+    });
+
+    expect(group).not.toBeNull();
+    expect(group?.className).toContain("pe-0");
+    expect(input.className).toContain("flex-1");
+    expect(input.className).toContain("pe-3");
+    expect(triggerButton.className).toContain("static");
+    expect(triggerButton.className).toContain("translate-y-0");
+    expect(clearButton.nextElementSibling).toBe(triggerButton);
   });
 });
