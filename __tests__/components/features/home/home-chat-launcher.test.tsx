@@ -1487,7 +1487,9 @@ describe("HomeChatLauncher", () => {
     ).toBe(true);
 
     // Return to the composer from the failed-launch view and retry.
-    await user.click(await screen.findByRole("button", { name: "BUTTON$EDIT" }));
+    await user.click(
+      await screen.findByRole("button", { name: "BUTTON$EDIT" }),
+    );
     await user.click(screen.getByTestId("stub-chat-submit"));
     await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(2));
     expect(createSpy.mock.lastCall?.[0]).toMatchObject({
@@ -1535,6 +1537,15 @@ describe("HomeChatLauncher", () => {
 
     beforeEach(() => {
       mockUseActiveBackend.mockReturnValue(cloudBackend);
+      vi.spyOn(SettingsService, "getSettings").mockResolvedValue({
+        ...MOCK_DEFAULT_USER_SETTINGS,
+        provider_tokens_set: { github: null, gitlab: null },
+      });
+      vi.spyOn(GitService, "searchRepositoryBranches").mockResolvedValue({
+        items: [makeBranch("main")],
+        next_page_id: null,
+      });
+      useHomeStore.getState().clearRepositorySelection("cloud-id");
       mockRepoSelection = privateGitLabRepoSelection;
       mockGetGitLabRelayAvailability.mockResolvedValue({
         available: true,
