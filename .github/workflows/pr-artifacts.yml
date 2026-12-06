@@ -1,19 +1,34 @@
 name: PR Artifacts
 
-# Triggers `PR Artifacts comment` (pr-artifacts-comment.yml), which comments
-# from a workflow_run with a writable token, also on fork PRs. This run itself
-# needs no token and does nothing else. Plain pull_request; GitHub blocks
-# pull_request_target in public repositories by default since 2026-12-02.
+# Flags a PR that adds or changes files under `.pr/` with a warning in its
+# checks. Its run also triggers `PR Artifacts comment` (pr-artifacts-comment.yml),
+# which posts the notice from a workflow_run with a writable token, also on
+# fork PRs. Plain pull_request; GitHub blocks pull_request_target in public
+# repositories by default since 2026-12-02.
 on:
   pull_request:
     types: [opened, synchronize, reopened]
     branches:
       - main
 
-permissions: {}
+permissions:
+  contents: read
+  pull-requests: read
 
 jobs:
   check-pr-artifacts:
     runs-on: ubuntu-latest
     steps:
-      - run: echo "The PR Artifacts comment workflow follows this run."
+      - name: Warn about .pr/ files
+        uses: actions/github-script@v9
+        with:
+          script: |
+            // Only this PR's own added, modified, or renamed-in files count.
+            const files = await github.paginate(github.rest.pulls.listFiles, {
+              ...context.repo,
+              pull_number: context.issue.number,
+              per_page: 100,
+            });
+            if (files.some((file) => file.status !== 'removed' && file.filename.startsWith('.pr/'))) {
+              core.warning('.pr/ directory contains temporary PR-only artifacts');
+            }

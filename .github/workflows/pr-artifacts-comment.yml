@@ -104,7 +104,6 @@ jobs:
               return;
             }
 
-            core.warning('.pr/ directory contains temporary PR-only artifacts');
             await writeNotice([
               marker,
               '**PR Artifacts Notice**',
