@@ -1,9 +1,12 @@
 import {
   AgentServerClient,
   CanvasExtensionsClient,
+  type AgentServerCanvasBackendStatusResponse,
 } from "@openhands/typescript-client/clients";
 import { getAgentServerClientOptions } from "#/api/agent-server-client-options";
 import { isSdkHttpStatusError } from "#/api/agent-server-compatibility";
+import { activeOrgForBackend } from "#/api/cloud/client";
+import { callCloudProxy, type CloudProxyRequest } from "#/api/cloud/proxy";
 import type { CanvasExtensionAppViewSession } from "#/extensions/canvas-extension-app-view";
 import {
   getActiveBackend,
@@ -44,9 +47,7 @@ function parseHttpUrl(value: string): URL | null {
 }
 
 export type CanvasExtensionsUnsupportedReason =
-  | "no-backend"
-  | "cloud-backend"
-  | "missing-api";
+  "no-backend" | "cloud-backend" | "missing-api";
 
 export class CanvasExtensionsUnsupportedError extends Error {
   readonly reason: CanvasExtensionsUnsupportedReason;
@@ -98,11 +99,37 @@ function getClientForBackend(backend: Backend): AgentServerClient {
   if (backend.kind === "cloud") {
     throw new CanvasExtensionsUnsupportedError("cloud-backend");
   }
-  return new AgentServerClient({
-    host: backend.host,
-    ...(backend.apiKey ? { apiKey: backend.apiKey } : {}),
-    timeout: 60000,
-  });
+  return new AgentServerClient(
+    getAgentServerClientOptions({
+      host: backend.host,
+      apiKey: backend.apiKey ?? "",
+      timeout: 60000,
+    }),
+  );
+}
+
+/**
+ * Requests to a cloud backend's Apps API, which serves the Apps approved for
+ * the selected organization. Null when Apps come from an Agent Server instead,
+ * or from nowhere: a cloud backend with no organization selected.
+ */
+function getCloudAppsRequest(backend: Backend) {
+  if (isNoBackend(backend) || backend.kind !== "cloud") return null;
+  const orgId = activeOrgForBackend(backend);
+  if (!orgId) return null;
+  const basePath = `/api/organizations/${encodeURIComponent(orgId)}/canvas-extensions`;
+  return <T>(
+    method: CloudProxyRequest["method"],
+    path: string,
+    options?: Pick<CloudProxyRequest, "body" | "timeoutSeconds">,
+  ) =>
+    callCloudProxy<T>({
+      backend,
+      orgId,
+      method,
+      path: `${basePath}${path}`,
+      ...options,
+    });
 }
 
 async function mapUnsupported<T>(operation: () => Promise<T>): Promise<T> {
@@ -217,8 +244,38 @@ function normalizeInstallRequest(
   };
 }
 
+export type CanvasAppBackendStatus = AgentServerCanvasBackendStatusResponse;
+
 class CanvasExtensionsService {
+  static async backendStatus(
+    name: string,
+    backend: Backend,
+  ): Promise<CanvasAppBackendStatus> {
+    const client = getClientForBackend(backend);
+    const info = await client.server.getServerInfo();
+    if (!info.capabilities?.includes("canvas_app_backend_secret_grants_v1")) {
+      throw new CanvasExtensionsUnsupportedError("missing-api");
+    }
+    return mapUnsupported(() => client.canvasExtensions.getBackendStatus(name));
+  }
+
+  static async revokeBackendSecrets(
+    name: string,
+    backend: Backend,
+  ): Promise<CanvasAppBackendStatus> {
+    return mapUnsupported(() =>
+      getClientForBackend(backend).canvasExtensions.revokeBackendSecrets(name),
+    );
+  }
+
   static async listInstalled(): Promise<InstalledCanvasExtensionInfo[]> {
+    const cloud = getCloudAppsRequest(getActiveBackend().backend);
+    if (cloud) {
+      const response = await cloud<{
+        canvas_extensions: InstalledCanvasExtensionInfo[];
+      }>("GET", "/installed");
+      return response.canvas_extensions ?? [];
+    }
     const client = getClient();
     const response = await mapUnsupported(() =>
       client.get<{ canvas_extensions: InstalledCanvasExtensionInfo[] }>(
@@ -231,6 +288,11 @@ class CanvasExtensionsService {
   static async install(
     request: InstallCanvasExtensionRequest,
   ): Promise<InstalledCanvasExtensionInfo> {
+    const cloud = getCloudAppsRequest(getActiveBackend().backend);
+    if (cloud) {
+      // The backend clones the source before it answers.
+      return cloud("POST", "/install", { body: request, timeoutSeconds: 120 });
+    }
     const client = getClient();
     return mapUnsupported(() =>
       client.post<InstalledCanvasExtensionInfo>(
@@ -243,17 +305,34 @@ class CanvasExtensionsService {
   static async setEnabled(
     name: string,
     enabled: boolean,
+    consent?: { revision: string; secret_refs?: string[] },
+    backend?: Backend,
   ): Promise<{ name: string; enabled: boolean }> {
-    const client = getClient();
+    const cloud = getCloudAppsRequest(backend ?? getActiveBackend().backend);
+    if (cloud) {
+      return cloud("PATCH", `/installed/${encodeURIComponent(name)}`, {
+        body: { enabled },
+      });
+    }
+    const client = backend ? getClientForBackend(backend) : getClient();
+    if (enabled && consent) {
+      const info = await client.server.getServerInfo();
+      if (
+        !info.capabilities?.includes("canvas_app_backend_enable_lifecycle_v1")
+      ) {
+        throw new Error("Upgrade Agent Server to enable managed Apps safely.");
+      }
+    }
     return mapUnsupported(() =>
-      client.patch<{ name: string; enabled: boolean }>(
-        installedExtensionPath(name),
-        { enabled },
-      ),
+      client.canvasExtensions.setEnabled(name, enabled, consent),
     );
   }
 
   static async uninstall(name: string): Promise<{ message: string }> {
+    const cloud = getCloudAppsRequest(getActiveBackend().backend);
+    if (cloud) {
+      return cloud("DELETE", `/installed/${encodeURIComponent(name)}`);
+    }
     const client = getClient();
     return mapUnsupported(() =>
       client.delete<{ message: string }>(installedExtensionPath(name)),
@@ -261,6 +340,10 @@ class CanvasExtensionsService {
   }
 
   static async fetchBundle(name: string, backend?: Backend): Promise<string> {
+    const cloud = getCloudAppsRequest(backend ?? getActiveBackend().backend);
+    if (cloud) {
+      return cloud("GET", `/installed/${encodeURIComponent(name)}/bundle`);
+    }
     const client = backend ? getClientForBackend(backend) : getClient();
     return mapUnsupported(() =>
       client.get<string>(`${installedExtensionPath(name)}/bundle`, {

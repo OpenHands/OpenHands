@@ -76,7 +76,7 @@ export function ServerStatus({
             color={statusColor}
           />
         )}
-        <span className="text-[13px] text-contrast font-normal">
+        <span className="text-xs-plus text-contrast font-normal">
           {isArchived ? t(I18nKey.COMMON$ARCHIVED) : statusText}
         </span>
       </div>

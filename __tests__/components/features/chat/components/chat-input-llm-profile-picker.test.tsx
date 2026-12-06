@@ -57,8 +57,46 @@ describe("ChatInputLlmProfilePicker", () => {
     useChatInputLlmProfileStateMock.mockReturnValue(
       state({ profiles: [], isLoading: false }),
     );
+
     const { container } = renderWithProviders(<ChatInputLlmProfilePicker />);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("renders the add action when no profiles are routed yet", () => {
+    const onAddProfileToConversation = vi.fn();
+    useChatInputLlmProfileStateMock.mockReturnValue(
+      state({
+        profiles: [],
+        currentProfileName: null,
+        currentProfileModel: null,
+      }),
+    );
+
+    renderWithProviders(
+      <ChatInputLlmProfilePicker
+        onAddProfileToConversation={onAddProfileToConversation}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("chat-input-llm-profile"));
+    fireEvent.click(
+      screen.getByTestId("chat-input-add-llm-profile-to-conversation"),
+    );
+
+    expect(onAddProfileToConversation).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides the settings link when conversation add flow is available", () => {
+    const { container } = renderWithProviders(
+      <ChatInputLlmProfilePicker onAddProfileToConversation={() => {}} />,
+    );
+    fireEvent.click(screen.getByTestId("chat-input-llm-profile"));
+
+    expect(
+      screen.getByTestId("chat-input-add-llm-profile-to-conversation"),
+    ).toBeInTheDocument();
+    expect(
+      container.ownerDocument.querySelector('a[href="/settings/llm"]'),
+    ).toBeNull();
   });
 
   it("labels the pill with the current profile name", () => {
@@ -90,6 +128,27 @@ describe("ChatInputLlmProfilePicker", () => {
 
     expect(selectProfile).toHaveBeenCalledWith("Smart");
   });
+
+  it.each(["pill", "option"])(
+    "closes on Escape with focus on the %s and returns focus to the pill",
+    (focusTarget) => {
+      renderWithProviders(<ChatInputLlmProfilePicker />);
+      const pill = screen.getByTestId("chat-input-llm-profile");
+      pill.focus();
+      fireEvent.click(pill);
+      const option = screen.getByTestId("chat-input-llm-profile-option-Smart");
+      const focused = focusTarget === "option" ? option : pill;
+      focused.focus();
+      fireEvent.keyDown(focused, { key: "Escape" });
+
+      expect(
+        screen.queryByTestId("chat-input-llm-profile-popover"),
+      ).not.toBeInTheDocument();
+      expect(pill).toHaveAttribute("aria-expanded", "false");
+      expect(pill).toHaveFocus();
+      expect(selectProfile).not.toHaveBeenCalled();
+    },
+  );
 
   it("does not switch when the current profile is re-selected", () => {
     renderWithProviders(<ChatInputLlmProfilePicker />);
@@ -161,6 +220,24 @@ describe("ChatInputLlmProfilePicker", () => {
     expect(
       screen.getByTestId("chat-input-llm-profile-current"),
     ).toHaveTextContent("OpenHands DeepSeek V4 Flash (free)");
+  });
+
+  it("calls the add-to-conversation action from the profile menu", () => {
+    const onAddProfileToConversation = vi.fn();
+    renderWithProviders(
+      <ChatInputLlmProfilePicker
+        onAddProfileToConversation={onAddProfileToConversation}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("chat-input-llm-profile"));
+    fireEvent.click(
+      screen.getByTestId("chat-input-add-llm-profile-to-conversation"),
+    );
+
+    expect(onAddProfileToConversation).toHaveBeenCalledTimes(1);
+    expect(
+      screen.queryByTestId("chat-input-llm-profile-popover"),
+    ).not.toBeInTheDocument();
   });
 
   it("links to the LLM profiles settings page", () => {

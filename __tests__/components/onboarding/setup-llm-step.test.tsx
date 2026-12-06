@@ -115,9 +115,17 @@ vi.mock("#/api/agent-profiles-service/agent-profiles-service.api", () => ({
   default: {
     listProfiles: listAgentProfiles,
     saveProfile: applyAgentProfile,
-    getProfile: vi
-      .fn()
-      .mockResolvedValue({ profile: { id: "onboarding-agent" } }),
+    // The stored `default` already carries the migrated skill selection.
+    getProfile: vi.fn().mockResolvedValue({
+      profile: {
+        id: "onboarding-agent",
+        name: "default",
+        revision: 1,
+        agent_kind: "openhands",
+        llm_profile_ref: "default",
+        public_skills: ["github"],
+      },
+    }),
     activateProfile: vi.fn().mockResolvedValue(undefined),
   },
 }));
@@ -188,6 +196,7 @@ const API_KEY_PROFILE_DEFAULTS = {
   auth_type: "api_key",
   subscription_vendor: null,
   provider_connection_id: null,
+  stream: true,
 };
 
 function givenActiveProfile(name: string, config: Record<string, unknown>) {
@@ -269,6 +278,7 @@ describe("SetupLlmStep", () => {
     expect(applyAgentProfile).toHaveBeenCalledWith("default", {
       agent_kind: "openhands",
       llm_profile_ref: "mock-onboarding-model",
+      public_skills: ["github"],
     });
   });
 
@@ -402,6 +412,7 @@ describe("SetupLlmStep", () => {
     expect(applyAgentProfile).toHaveBeenCalledWith("default", {
       agent_kind: "openhands",
       llm_profile_ref: "my-deepseek",
+      public_skills: ["github"],
     });
   });
 
@@ -554,6 +565,7 @@ describe("SetupLlmStep", () => {
         auth_type: "subscription",
         subscription_vendor: "openai",
         provider_connection_id: null,
+        stream: true,
         temperature: 0.2,
       },
       include_secrets: true,
@@ -578,6 +590,7 @@ describe("SetupLlmStep", () => {
         auth_type: "subscription",
         subscription_vendor: "openai",
         provider_connection_id: null,
+        stream: true,
       },
       include_secrets: true,
     });
@@ -641,6 +654,7 @@ describe("SetupLlmStep", () => {
     expect(applyAgentProfile).toHaveBeenLastCalledWith("default", {
       agent_kind: "openhands",
       llm_profile_ref: "gpt-4o-mini",
+      public_skills: ["github"],
     });
   });
 });

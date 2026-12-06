@@ -47,6 +47,8 @@ import {
   getAcpProvider,
   getAcpProvidersForBackend,
   getAcpProviderSecrets,
+  acpEffortOf,
+  labelForAcpEffort,
   labelForAcpModel,
   type ACPModelOption,
   type ACPProviderConfig,
@@ -54,6 +56,7 @@ import {
 import { useAcpModelDiscovery } from "#/hooks/query/use-acp-model-discovery";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { parseCommand, formatCommand } from "#/utils/acp-command";
+import { enabledMcpServerRefs } from "#/hooks/mutation/sync-agent-profiles";
 import {
   readProfileScope,
   sameScopeSelection,
@@ -99,12 +102,14 @@ type AgentSettingsSnapshot = {
   commandText: string;
   acpModel: string;
   isCustomAcpModel: boolean;
+  acpEffort: string;
 };
 
 const TOOL_CONCURRENCY_FIELD_KEY = "tool_concurrency_limit";
 // Not valid meta-profile names, so they can't collide with one.
 const ROUTER_OFF_KEY = "__off__";
 const ROUTER_FIRST_KEY = "__first__";
+const SKILL_SEARCH_MIN_ITEMS = 10;
 const MCP_SERVER_REFS_KEY = "mcp_server_refs";
 const SECRET_REFS_KEY = "secret_refs";
 const TOOLS_KEY = "tools";
@@ -114,11 +119,13 @@ const SYSTEM_PROMPT_MAX_LENGTH = 65536;
 const COMMAND_PLACEHOLDER_FALLBACK = "npx -y <package-name>";
 const ACP_CUSTOM_MODEL_KEY = "__custom_model__";
 const ACP_AGENT_DEFAULT_MODEL_KEY = "__agent_default_model__";
+const ACP_AGENT_DEFAULT_EFFORT_KEY = "__agent_default_effort__";
 const EMPTY_AGENT_SETTINGS_SNAPSHOT: AgentSettingsSnapshot = {
   agentType: "openhands",
   commandText: "",
   acpModel: "",
   isCustomAcpModel: false,
+  acpEffort: "",
 };
 
 function toStringArray(value: unknown): string[] {
@@ -191,6 +198,7 @@ export type AgentProfileFieldsDraft =
       secret_refs?: string[] | null;
       acp_server: string;
       acp_model: string | null;
+      acp_effort?: string | null;
       acp_command: string | null;
       acp_args: string[] | null;
     };
@@ -204,6 +212,10 @@ export interface AgentProfileFieldsInput {
   isDefaultProviderCommand: boolean;
   commandTokens: string[];
   acpModel: string;
+  /** Effort to save; empty is the agent's own. */
+  acpEffort?: string;
+  /** Effort the stored profile had, so clearing it can be sent explicitly. */
+  loadedAcpEffort?: string;
   toolConcurrencyField?: SettingsFieldSchema;
   toolConcurrency: string | boolean;
   mcpMode: ProfileScopeMode;
@@ -258,6 +270,8 @@ export function buildAgentProfileFields(
     isDefaultProviderCommand,
     commandTokens,
     acpModel,
+    acpEffort = "",
+    loadedAcpEffort = "",
     toolConcurrencyField,
     toolConcurrency,
     mcpMode,
@@ -295,6 +309,10 @@ export function buildAgentProfileFields(
       ...secretRefs,
       acp_server: selectedPreset,
       acp_model: acpModel.trim() || null,
+      // Only sent when set or being cleared: older agent-servers reject it.
+      ...(acpEffort || loadedAcpEffort
+        ? { acp_effort: acpEffort || null }
+        : {}),
       acp_command: isBuiltinDefault
         ? null
         : formatCommand(commandTokens) || null,
@@ -371,14 +389,17 @@ interface AgentSettingsScreenProps {
   /** `agent_settings`-shaped profile fields the form opens on. */
   agentSettingsOverride?: Record<string, SettingsValue> | null;
   onSaveControlChange: (control: AgentSettingsSaveControl) => void;
-  /** Local launches route the `default` profile around its stored prompt and tools. */
+  /** `default` shares its MCP servers and skills with the global pages and keeps every secret. */
   isDefaultProfile?: boolean;
+  /** Shown under the agent type for an OpenHands agent. */
+  llmPicker?: React.ReactNode;
 }
 
 export function AgentSettingsScreen({
   agentSettingsOverride = null,
   onSaveControlChange,
   isDefaultProfile = false,
+  llmPicker = null,
 }: AgentSettingsScreenProps) {
   const { t } = useTranslation("openhands");
   const { data: settings, isLoading } = useSettings();
@@ -420,12 +441,11 @@ export function AgentSettingsScreen({
     initialTools.mode === "custom" ? initialTools.selected : null,
   );
   const toolsSupported = agentProfileSupportsTools();
-  const toolsEditable = toolsSupported && !isDefaultProfile;
   const {
     data: toolCatalog,
     isError: toolCatalogFailed,
     refetch: refetchToolCatalog,
-  } = useToolCatalog({ enabled: toolsEditable });
+  } = useToolCatalog({ enabled: toolsSupported });
   // Only a loaded catalog may write `tools`.
   const toolCatalogLoaded = toolCatalog !== undefined;
   const standardToolNames = React.useMemo(
@@ -465,7 +485,6 @@ export function AgentSettingsScreen({
 
   // --- System prompt (OpenHands path) ---
   const instructionsSupported = agentProfileSupportsInstructions();
-  const showSystemPrompt = instructionsSupported && !isDefaultProfile;
   const initialSystemPrompt = React.useMemo(
     () => readSystemPromptSeed(agentSettingsOverride),
     [agentSettingsOverride],
@@ -522,18 +541,26 @@ export function AgentSettingsScreen({
     [mcpCatalog, selectedMcpServers],
   );
   // --- Skills (OpenHands; the selection a profile launch loads) ---
-  // `default` launches with the Skills page selection instead.
   const skillsSupported = agentProfileSupportsSkills();
-  const skillsEditable = skillsSupported && !isDefaultProfile;
   const {
     data: skillCatalog,
     isError: skillCatalogFailed,
     refetch: refetchSkillCatalog,
-  } = useSkillCatalog({ enabled: skillsEditable });
+  } = useSkillCatalog({ enabled: skillsSupported });
   const isPublicSkill = React.useMemo(
     () => publicSkillTest(skillCatalog),
     [skillCatalog],
   );
+  const [skillQuery, setSkillQuery] = useState("");
+  const visibleSkills = React.useMemo(() => {
+    const query = skillQuery.trim().toLowerCase();
+    if (!skillCatalog || !query) return skillCatalog;
+    return skillCatalog.filter((skill) =>
+      [skill.name, skill.description ?? "", ...(skill.triggers ?? [])].some(
+        (text) => text.toLowerCase().includes(query),
+      ),
+    );
+  }, [skillCatalog, skillQuery]);
   const storedPublicSkills = agentSettingsOverride?.public_skills;
   const hasStoredSkillList = Array.isArray(storedPublicSkills);
   const initialSkills = React.useMemo<SkillEnablement | undefined>(() => {
@@ -581,7 +608,7 @@ export function AgentSettingsScreen({
     [initialSkills, isPublicSkill],
   );
   // A seeded or stored list is written back; an unset one only once edited.
-  const skillsToSave = skillsEditable
+  const skillsToSave = skillsSupported
     ? (editedSkills ?? (hasStoredSkillList ? initialSkills : undefined))
     : undefined;
   const skillsDirty =
@@ -637,6 +664,7 @@ export function AgentSettingsScreen({
   const [agentType, setAgentType] = useState<AgentType>("openhands");
   const [commandText, setCommandText] = useState("");
   const [acpModel, setAcpModel] = useState("");
+  const [acpEffort, setAcpEffort] = useState("");
   const [isCustomAcpModel, setIsCustomAcpModel] = useState(false);
 
   // ACP credentials live alongside the agent spec, so the form owns the
@@ -713,19 +741,23 @@ export function AgentSettingsScreen({
       const nextAcpModel =
         normalizedSavedModel || getAcpPreferredDefaultModel(acpServer) || "";
       const nextIsCustomAcpModel = !!normalizedSavedModel && !provider;
+      const nextAcpEffort = acpEffortOf(agentSettingsOverride) ?? "";
       setAcpModel(nextAcpModel);
       setIsCustomAcpModel(nextIsCustomAcpModel);
+      setAcpEffort(nextAcpEffort);
       setLoadedSnapshot({
         agentType: "acp",
         commandText: renderedCommandText,
         acpModel: nextAcpModel,
         isCustomAcpModel: nextIsCustomAcpModel,
+        acpEffort: nextAcpEffort,
       });
     } else {
       setAgentType("openhands");
       setCommandText("");
       setAcpModel("");
       setIsCustomAcpModel(false);
+      setAcpEffort("");
       setLoadedSnapshot(EMPTY_AGENT_SETTINGS_SNAPSHOT);
     }
   }, [agentSettingsOverride]);
@@ -774,8 +806,6 @@ export function AgentSettingsScreen({
   }, [initialSecretRefs]);
 
   // --- Condenser and verification (OpenHands; stored on the profile) ---
-  // A local `default` launches from the global settings, so its own copy would be ignored.
-  const behaviorEditable = !isDefaultProfile || backendKind === "cloud";
   const [behaviorControls, setBehaviorControls] = useState<
     Partial<Record<ProfileBehaviorSection, SdkSectionSaveControl>>
   >({});
@@ -852,24 +882,20 @@ export function AgentSettingsScreen({
       >,
     [storedBehavior],
   );
-  const behaviorDirty =
-    behaviorEditable &&
-    Boolean(
-      behaviorControls.condenser?.isDirty ||
-      behaviorControls.verification?.isDirty,
-    );
+  const behaviorDirty = Boolean(
+    behaviorControls.condenser?.isDirty ||
+    behaviorControls.verification?.isDirty,
+  );
   const behaviorToSave = (section: ProfileBehaviorSection) => {
     const control = behaviorControls[section];
-    if (!behaviorEditable || !control) return undefined;
+    if (!control) return undefined;
     if (!control.isDirty && storedBehavior[section]) return undefined;
     return fromBehaviorFormValues(schema, section, control.values);
   };
   // --- Model Router (OpenHands; stored on the profile) ---
-  // `default` launches with the router chosen on the Model Router page instead.
   const routerSupported = agentProfileSupportsRouter();
-  const routerEditable = routerSupported && !isDefaultProfile;
   const { data: metaProfilesData } = useMetaProfiles({
-    enabled: routerEditable,
+    enabled: routerSupported,
   });
   // On without a name means the server picks the alphabetically first router.
   let initialRouter: string | null = null;
@@ -923,19 +949,19 @@ export function AgentSettingsScreen({
   const secretScopeDirty =
     secretsMode !== initialSecretRefs.mode ||
     !sameScopeSelection(orderedSelectedSecrets, initialSecretRefs.selected);
-  const routerDirty = routerEditable && router !== initialRouter;
+  const routerDirty = routerSupported && router !== initialRouter;
   const toolSelectionDirty =
     toolsMode !== initialTools.mode ||
     (toolsMode === "custom" &&
       !sameScopeSelection(orderedSelectedTools, initialTools.selected));
   const systemPromptDirty =
-    showSystemPrompt &&
+    instructionsSupported &&
     (systemPromptMode !== initialSystemPrompt.mode ||
       (systemPromptMode !== "standard" &&
         systemPromptText !== initialSystemPrompt.text));
   const systemPromptMissing =
     agentType === "openhands" &&
-    showSystemPrompt &&
+    instructionsSupported &&
     systemPromptMode !== "standard" &&
     !systemPromptText.trim();
   const settingsDirty =
@@ -946,7 +972,8 @@ export function AgentSettingsScreen({
     (agentType === "acp"
       ? commandText !== loadedSnapshot.commandText ||
         acpModel !== loadedSnapshot.acpModel ||
-        isCustomAcpModel !== loadedSnapshot.isCustomAcpModel
+        isCustomAcpModel !== loadedSnapshot.isCustomAcpModel ||
+        acpEffort !== loadedSnapshot.acpEffort
       : toolConcurrency !== initialToolConcurrency ||
         systemPromptDirty ||
         behaviorDirty ||
@@ -987,6 +1014,20 @@ export function AgentSettingsScreen({
   ]);
 
   const isAcp = agentType === "acp";
+  // An OpenHands `default` shares its MCP servers, secrets and skills with the global pages.
+  const sharesGlobalPages = isDefaultProfile && !isAcp;
+  // Switching `default`'s agent type moves its MCP servers onto or off the
+  // MCP page's switches.
+  const sharedRef = React.useRef(sharesGlobalPages);
+  React.useEffect(() => {
+    if (sharedRef.current === sharesGlobalPages) return;
+    sharedRef.current = sharesGlobalPages;
+    const scope = sharesGlobalPages
+      ? readProfileScope(enabledMcpServerRefs(settings))
+      : initialMcpRefs;
+    setMcpMode(scope.mode);
+    setSelectedMcpServers(scope.selected);
+  }, [sharesGlobalPages, settings, initialMcpRefs]);
   const commandTokens = parseCommand(commandText);
   const selectedPreset = detectPreset(commandText, acpProviders);
   const selectedProvider = getAcpProvider(selectedPreset);
@@ -1043,6 +1084,29 @@ export function AgentSettingsScreen({
   } else if (isCustomAcpModel || !selectedModelIsSuggestion) {
     selectedModelKey = ACP_CUSTOM_MODEL_KEY;
   }
+  const effortChoices =
+    selectedModelKey === ACP_CUSTOM_MODEL_KEY
+      ? []
+      : liveModels.effortsFor(
+          selectedModelKey === ACP_AGENT_DEFAULT_MODEL_KEY
+            ? null
+            : selectedModelKey,
+        );
+  // Before the agent reports its levels, keep the stored effort as is.
+  const effortToSave =
+    !Object.hasOwn(
+      liveModels.discovery?.efforts_by_model ?? {},
+      selectedModelKey === ACP_AGENT_DEFAULT_MODEL_KEY
+        ? (liveModels.defaultModelId ?? "")
+        : selectedModelKey,
+    ) || effortChoices.some(({ value }) => value === acpEffort)
+      ? acpEffort
+      : "";
+  const agentDefaultEffortLabel =
+    selectedModelKey === ACP_AGENT_DEFAULT_MODEL_KEY ||
+    selectedModelKey === liveModels.defaultModelId
+      ? labelForAcpEffort(liveModels.defaultEffort, effortChoices)
+      : null;
   const commandPlaceholder =
     formatCommand(acpProviders[0]?.default_command ?? []) ||
     COMMAND_PLACEHOLDER_FALLBACK;
@@ -1058,6 +1122,8 @@ export function AgentSettingsScreen({
       isDefaultProviderCommand,
       commandTokens,
       acpModel,
+      acpEffort: effortToSave,
+      loadedAcpEffort: loadedSnapshot.acpEffort,
       toolConcurrencyField,
       toolConcurrency,
       mcpMode,
@@ -1073,7 +1139,7 @@ export function AgentSettingsScreen({
       router: routerDirty ? router : undefined,
       systemPromptMode,
       systemPromptText,
-      systemPromptEditable: showSystemPrompt,
+      systemPromptEditable: instructionsSupported,
       condenser: behaviorToSave("condenser"),
       verification: behaviorToSave("verification"),
     });
@@ -1121,95 +1187,80 @@ export function AgentSettingsScreen({
         }}
       />
 
+      {isAcp ? null : llmPicker}
+
       {!isAcp && instructionsSupported ? (
         <div className="flex flex-col gap-2.5">
           <Typography.Text className="text-sm">
             {t(I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT)}
           </Typography.Text>
-          {isDefaultProfile ? (
+          <SettingsDropdownInput
+            testId="agent-settings-system-prompt-mode"
+            name="agent-system-prompt-mode"
+            label=""
+            items={[
+              {
+                key: "standard",
+                label: t(I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_STANDARD),
+              },
+              {
+                key: "append",
+                label: t(I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_APPEND),
+              },
+              {
+                key: "custom",
+                label: t(I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_CUSTOM),
+              },
+            ]}
+            selectedKey={systemPromptMode}
+            isDisabled={isSaving}
+            onSelectionChange={(key) => {
+              if (key) setSystemPromptMode(key as SystemPromptMode);
+            }}
+          />
+          {systemPromptMode !== "standard" ? (
+            <textarea
+              data-testid="agent-settings-system-prompt"
+              aria-label={t(I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT)}
+              className={cn(
+                formControlMultilineFieldClassName,
+                "min-h-48 font-mono placeholder:italic",
+                "disabled:bg-surface-raised disabled:border-border-subtle",
+              )}
+              value={systemPromptText}
+              maxLength={SYSTEM_PROMPT_MAX_LENGTH}
+              placeholder={t(
+                systemPromptMode === "custom"
+                  ? I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_PLACEHOLDER
+                  : I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_APPEND_PLACEHOLDER,
+              )}
+              disabled={isSaving}
+              onChange={(e) => setSystemPromptText(e.target.value)}
+            />
+          ) : null}
+          {systemPromptMissing ? (
             <Typography.Text
-              testId="agent-settings-system-prompt-default-profile"
-              className="text-xs text-tertiary-alt"
+              testId="agent-settings-system-prompt-required"
+              className="text-xs text-danger"
             >
-              {t(I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_DEFAULT_PROFILE)}
+              {t(I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_REQUIRED)}
             </Typography.Text>
-          ) : (
-            <>
-              <SettingsDropdownInput
-                testId="agent-settings-system-prompt-mode"
-                name="agent-system-prompt-mode"
-                label=""
-                items={[
-                  {
-                    key: "standard",
-                    label: t(
-                      I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_STANDARD,
-                    ),
-                  },
-                  {
-                    key: "append",
-                    label: t(
-                      I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_APPEND,
-                    ),
-                  },
-                  {
-                    key: "custom",
-                    label: t(
-                      I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_CUSTOM,
-                    ),
-                  },
-                ]}
-                selectedKey={systemPromptMode}
-                isDisabled={isSaving}
-                onSelectionChange={(key) => {
-                  if (key) setSystemPromptMode(key as SystemPromptMode);
-                }}
-              />
-              {systemPromptMode !== "standard" ? (
-                <textarea
-                  data-testid="agent-settings-system-prompt"
-                  aria-label={t(I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT)}
-                  className={cn(
-                    formControlMultilineFieldClassName,
-                    "min-h-48 font-mono placeholder:italic",
-                    "disabled:bg-surface-raised disabled:border-border-subtle",
-                  )}
-                  value={systemPromptText}
-                  maxLength={SYSTEM_PROMPT_MAX_LENGTH}
-                  placeholder={t(
-                    systemPromptMode === "custom"
-                      ? I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_PLACEHOLDER
-                      : I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_APPEND_PLACEHOLDER,
-                  )}
-                  disabled={isSaving}
-                  onChange={(e) => setSystemPromptText(e.target.value)}
-                />
-              ) : null}
-              {systemPromptMissing ? (
-                <Typography.Text
-                  testId="agent-settings-system-prompt-required"
-                  className="text-xs text-danger"
-                >
-                  {t(I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_REQUIRED)}
-                </Typography.Text>
-              ) : null}
-              <Typography.Text
-                testId="agent-settings-system-prompt-hint"
-                className="text-xs text-tertiary-alt"
-              >
-                {t(
-                  {
-                    standard:
-                      I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_STANDARD_HINT,
-                    append:
-                      I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_APPEND_HINT,
-                    custom:
-                      I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_CUSTOM_HINT,
-                  }[systemPromptMode],
-                )}
-              </Typography.Text>
-            </>
-          )}
+          ) : null}
+          <Typography.Text
+            testId="agent-settings-system-prompt-hint"
+            className="text-xs text-tertiary-alt"
+          >
+            {t(
+              {
+                standard:
+                  I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_STANDARD_HINT,
+                append:
+                  I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_APPEND_HINT,
+                custom:
+                  I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_CUSTOM_HINT,
+              }[systemPromptMode],
+            )}
+          </Typography.Text>
         </div>
       ) : null}
 
@@ -1221,59 +1272,49 @@ export function AgentSettingsScreen({
           <Typography.Text className="text-sm">
             {t(I18nKey.SETTINGS$NAV_META_LLM)}
           </Typography.Text>
-          {routerEditable ? (
-            <>
-              <SettingsDropdownInput
-                testId="agent-settings-router-select"
-                name="agent-router"
-                label=""
-                items={[
-                  {
-                    key: ROUTER_OFF_KEY,
-                    label: t(I18nKey.SETTINGS$AGENT_PROFILE_ROUTER_OFF),
-                  },
-                  ...(initialRouter === ROUTER_FIRST_KEY
-                    ? [
-                        {
-                          key: ROUTER_FIRST_KEY,
-                          label: t(I18nKey.SETTINGS$AGENT_PROFILE_ROUTER_FIRST),
-                        },
-                      ]
-                    : []),
-                  ...[
-                    ...routerNames,
-                    ...(routerDangling && router ? [router] : []),
-                  ].map((name) => ({ key: name, label: name })),
-                ]}
-                selectedKey={router ?? ROUTER_OFF_KEY}
-                isDisabled={isSaving}
-                onSelectionChange={(key) => {
-                  if (key === null || key === undefined) return;
-                  setRouter(key === ROUTER_OFF_KEY ? null : String(key));
-                }}
-              />
-              {routerDangling ? (
-                <Typography.Text
-                  testId="agent-settings-router-dangling"
-                  className="text-xs text-danger"
-                >
-                  {t(I18nKey.SETTINGS$AGENT_PROFILE_ROUTER_DANGLING, {
-                    name: router,
-                  })}
-                </Typography.Text>
-              ) : null}
-              <Typography.Text className="text-xs text-tertiary-alt">
-                {t(I18nKey.SETTINGS$AGENT_PROFILE_ROUTER_HINT)}
-              </Typography.Text>
-            </>
-          ) : (
+          <SettingsDropdownInput
+            testId="agent-settings-router-select"
+            name="agent-router"
+            label=""
+            ariaLabel={t(I18nKey.SETTINGS$NAV_META_LLM)}
+            items={[
+              {
+                key: ROUTER_OFF_KEY,
+                label: t(I18nKey.SETTINGS$AGENT_PROFILE_ROUTER_OFF),
+              },
+              ...(initialRouter === ROUTER_FIRST_KEY
+                ? [
+                    {
+                      key: ROUTER_FIRST_KEY,
+                      label: t(I18nKey.SETTINGS$AGENT_PROFILE_ROUTER_FIRST),
+                    },
+                  ]
+                : []),
+              ...[
+                ...routerNames,
+                ...(routerDangling && router ? [router] : []),
+              ].map((name) => ({ key: name, label: name })),
+            ]}
+            selectedKey={router ?? ROUTER_OFF_KEY}
+            isDisabled={isSaving}
+            onSelectionChange={(key) => {
+              if (key === null || key === undefined) return;
+              setRouter(key === ROUTER_OFF_KEY ? null : String(key));
+            }}
+          />
+          {routerDangling ? (
             <Typography.Text
-              testId="agent-settings-router-default-profile"
-              className="text-xs text-tertiary-alt"
+              testId="agent-settings-router-dangling"
+              className="text-xs text-danger"
             >
-              {t(I18nKey.SETTINGS$AGENT_PROFILE_ROUTER_DEFAULT_PROFILE)}
+              {t(I18nKey.SETTINGS$AGENT_PROFILE_ROUTER_DANGLING, {
+                name: router,
+              })}
             </Typography.Text>
-          )}
+          ) : null}
+          <Typography.Text className="text-xs text-tertiary-alt">
+            {t(I18nKey.SETTINGS$AGENT_PROFILE_ROUTER_HINT)}
+          </Typography.Text>
         </div>
       ) : null}
       {!isAcp && toolConcurrencyField ? (
@@ -1284,20 +1325,7 @@ export function AgentSettingsScreen({
           onChange={setToolConcurrency}
         />
       ) : null}
-      {!isAcp && toolsSupported && isDefaultProfile ? (
-        <div className="flex flex-col gap-2.5">
-          <Typography.Text className="text-sm">
-            {t(I18nKey.SETTINGS$AGENT_PROFILE_TOOLS)}
-          </Typography.Text>
-          <Typography.Text
-            testId="agent-settings-tools-default-profile"
-            className="text-xs text-tertiary-alt"
-          >
-            {t(I18nKey.SETTINGS$AGENT_PROFILE_TOOLS_DEFAULT_PROFILE)}
-          </Typography.Text>
-        </div>
-      ) : null}
-      {!isAcp && toolsEditable ? (
+      {!isAcp && toolsSupported ? (
         <div className="flex flex-col gap-2.5">
           <Typography.Text className="text-sm">
             {t(I18nKey.SETTINGS$AGENT_PROFILE_TOOLS)}
@@ -1306,6 +1334,7 @@ export function AgentSettingsScreen({
             testId="agent-settings-tools-mode"
             name="agent-tools-mode"
             label=""
+            ariaLabel={t(I18nKey.SETTINGS$AGENT_PROFILE_TOOLS)}
             items={[
               {
                 key: "standard",
@@ -1385,6 +1414,7 @@ export function AgentSettingsScreen({
           testId="agent-settings-mcp-mode"
           name="agent-mcp-mode"
           label=""
+          ariaLabel={t(I18nKey.SETTINGS$AGENT_PROFILE_MCP)}
           items={[
             {
               key: "standard",
@@ -1442,11 +1472,18 @@ export function AgentSettingsScreen({
             })}
           </Typography.Text>
         ) : null}
-        <Typography.Text className="text-xs text-tertiary-alt">
+        <Typography.Text
+          testId={
+            sharesGlobalPages ? "agent-settings-mcp-default-note" : undefined
+          }
+          className="text-xs text-tertiary-alt"
+        >
           {t(
-            mcpMode === "custom"
-              ? I18nKey.SETTINGS$AGENT_PROFILE_MCP_CHOOSE_HINT
-              : I18nKey.SETTINGS$AGENT_PROFILE_MCP_ALL_HINT,
+            sharesGlobalPages
+              ? I18nKey.SETTINGS$AGENT_PROFILE_DEFAULT_MCP_NOTE
+              : mcpMode === "custom"
+                ? I18nKey.SETTINGS$AGENT_PROFILE_MCP_CHOOSE_HINT
+                : I18nKey.SETTINGS$AGENT_PROFILE_MCP_ALL_HINT,
           )}
         </Typography.Text>
       </div>
@@ -1461,36 +1498,41 @@ export function AgentSettingsScreen({
               <Typography.Text className="text-sm">
                 {t(titleKey)}
               </Typography.Text>
-              {behaviorEditable ? (
-                <SdkSectionPage
-                  settingsSources={[
-                    {
-                      settingsSource: "agent_settings",
-                      sectionKeys: [section],
-                      excludeKeys: GLOBAL_BEHAVIOR_FIELD_KEYS,
-                    },
-                  ]}
-                  embedded
-                  hideSaveButton
-                  markInitialOverridesDirty={false}
-                  initialValueOverrides={behaviorInitialValues[section]}
-                  getInitialView={behaviorInitialView[section]}
-                  onSaveControlChange={behaviorControlHandlers[section]}
-                  testId={`agent-settings-${section}-fields`}
-                />
-              ) : (
-                <Typography.Text
-                  testId={`agent-settings-${section}-default-profile`}
-                  className="text-xs text-tertiary-alt"
-                >
-                  {t(I18nKey.SETTINGS$AGENT_PROFILE_BEHAVIOR_DEFAULT_PROFILE)}
-                </Typography.Text>
-              )}
+              <SdkSectionPage
+                settingsSources={[
+                  {
+                    settingsSource: "agent_settings",
+                    sectionKeys: [section],
+                    excludeKeys: GLOBAL_BEHAVIOR_FIELD_KEYS,
+                  },
+                ]}
+                embedded
+                hideSaveButton
+                markInitialOverridesDirty={false}
+                initialValueOverrides={behaviorInitialValues[section]}
+                getInitialView={behaviorInitialView[section]}
+                onSaveControlChange={behaviorControlHandlers[section]}
+                testId={`agent-settings-${section}-fields`}
+              />
             </div>
           ))
         : null}
 
-      {secretRefsSupportedOnProfile ? (
+      {secretRefsSupportedOnProfile && sharesGlobalPages ? (
+        <div className="flex flex-col gap-2.5">
+          <Typography.Text className="text-sm">
+            {t(I18nKey.SETTINGS$AGENT_PROFILE_SECRETS)}
+          </Typography.Text>
+          <Typography.Text
+            testId="agent-settings-secrets-default-note"
+            className="text-xs text-tertiary-alt"
+          >
+            {t(I18nKey.SETTINGS$AGENT_PROFILE_DEFAULT_SECRETS_NOTE)}
+          </Typography.Text>
+        </div>
+      ) : null}
+
+      {secretRefsSupportedOnProfile && !sharesGlobalPages ? (
         <div className="flex flex-col gap-2.5">
           <Typography.Text className="text-sm">
             {t(I18nKey.SETTINGS$AGENT_PROFILE_SECRETS)}
@@ -1499,6 +1541,7 @@ export function AgentSettingsScreen({
             testId="agent-settings-secrets-mode"
             name="agent-secrets-mode"
             label=""
+            ariaLabel={t(I18nKey.SETTINGS$AGENT_PROFILE_SECRETS)}
             items={[
               {
                 key: "standard",
@@ -1560,56 +1603,67 @@ export function AgentSettingsScreen({
           <Typography.Text className="text-sm">
             {t(I18nKey.SETTINGS$AGENT_PROFILE_SKILLS)}
           </Typography.Text>
-          {!skillsEditable ? (
-            <Typography.Text
-              testId="agent-settings-skills-default-profile"
-              className="text-xs text-tertiary-alt"
+          {skillCatalog && skillCatalog.length > SKILL_SEARCH_MIN_ITEMS ? (
+            <SettingsInput
+              testId="agent-settings-skills-search"
+              label=""
+              type="search"
+              className="w-full"
+              value={skillQuery}
+              placeholder={t(I18nKey.SETTINGS$SKILLS_SEARCH_PLACEHOLDER)}
+              onChange={setSkillQuery}
+            />
+          ) : null}
+          {visibleSkills && currentSkills ? (
+            <div className="max-h-80 overflow-y-auto pr-1">
+              <ProfileScopeList
+                testId="agent-settings-skills"
+                items={visibleSkills.map((skill) => ({
+                  name: skill.name,
+                  description: t(
+                    skill.origin === "public"
+                      ? I18nKey.SETTINGS$SKILL_ORIGIN_PUBLIC
+                      : I18nKey.SETTINGS$SKILL_ORIGIN_USER,
+                  ),
+                }))}
+                selected={enabledSkillNames}
+                isDisabled={isSaving}
+                onToggle={toggleProfileSkill}
+              />
+            </div>
+          ) : null}
+          {skillCatalogFailed ? (
+            <div
+              className="flex items-center gap-2"
+              data-testid="agent-settings-skills-load-failed"
             >
-              {t(I18nKey.SETTINGS$AGENT_PROFILE_SKILLS_DEFAULT_PROFILE)}
-            </Typography.Text>
-          ) : (
-            <>
-              {skillCatalog && currentSkills ? (
-                <div className="max-h-80 overflow-y-auto pr-1">
-                  <ProfileScopeList
-                    testId="agent-settings-skills"
-                    items={skillCatalog.map((skill) => ({
-                      name: skill.name,
-                      description: t(
-                        skill.origin === "public"
-                          ? I18nKey.SETTINGS$SKILL_ORIGIN_PUBLIC
-                          : I18nKey.SETTINGS$SKILL_ORIGIN_USER,
-                      ),
-                    }))}
-                    selected={enabledSkillNames}
-                    isDisabled={isSaving}
-                    onToggle={toggleProfileSkill}
-                  />
-                </div>
-              ) : null}
-              {skillCatalogFailed ? (
-                <div
-                  className="flex items-center gap-2"
-                  data-testid="agent-settings-skills-load-failed"
-                >
-                  <Typography.Text className="text-xs text-feedback-error">
-                    {t(I18nKey.SETTINGS$AGENT_PROFILE_SKILLS_LOAD_FAILED)}
-                  </Typography.Text>
-                  <BrandButton
-                    testId="agent-settings-skills-retry"
-                    type="button"
-                    variant="secondary"
-                    onClick={() => refetchSkillCatalog()}
-                  >
-                    {t(I18nKey.SETTINGS$AGENT_PROFILE_TOOLS_RETRY)}
-                  </BrandButton>
-                </div>
-              ) : null}
-              <Typography.Text className="text-xs text-tertiary-alt">
-                {t(I18nKey.SETTINGS$AGENT_PROFILE_SKILLS_HINT)}
+              <Typography.Text className="text-xs text-feedback-error">
+                {t(I18nKey.SETTINGS$AGENT_PROFILE_SKILLS_LOAD_FAILED)}
               </Typography.Text>
-            </>
-          )}
+              <BrandButton
+                testId="agent-settings-skills-retry"
+                type="button"
+                variant="secondary"
+                onClick={() => refetchSkillCatalog()}
+              >
+                {t(I18nKey.SETTINGS$AGENT_PROFILE_TOOLS_RETRY)}
+              </BrandButton>
+            </div>
+          ) : null}
+          <Typography.Text
+            testId={
+              sharesGlobalPages
+                ? "agent-settings-skills-default-note"
+                : undefined
+            }
+            className="text-xs text-tertiary-alt"
+          >
+            {t(
+              sharesGlobalPages
+                ? I18nKey.SETTINGS$AGENT_PROFILE_DEFAULT_SKILLS_NOTE
+                : I18nKey.SETTINGS$AGENT_PROFILE_SKILLS_HINT,
+            )}
+          </Typography.Text>
         </div>
       ) : null}
 
@@ -1661,7 +1715,7 @@ export function AgentSettingsScreen({
             </Typography.Text>
             <textarea
               data-testid="agent-command-input"
-              className="bg-tertiary border border-[#717888] rounded-sm p-2 text-sm font-mono text-contrast placeholder:text-[#717888] min-h-15 resize-y focus:outline-none focus:border-contrast"
+              className="bg-tertiary border border-border-input dark:border-acp-settings-muted rounded-sm p-2 text-sm font-mono text-contrast placeholder:text-text-dim dark:placeholder:text-acp-settings-muted min-h-15 resize-y focus:outline-none focus:border-contrast dark:focus:border-contrast"
               value={commandText}
               placeholder={commandPlaceholder}
               onChange={(e) => {
@@ -1686,7 +1740,7 @@ export function AgentSettingsScreen({
                 setCommandText(nextCommandText);
               }}
             />
-            <Typography.Text className="text-xs text-[#717888]">
+            <Typography.Text className="text-xs text-text-dim dark:text-acp-settings-muted">
               {t(I18nKey.SETTINGS$AGENT_COMMAND_HINT)}
             </Typography.Text>
           </div>
@@ -1695,7 +1749,7 @@ export function AgentSettingsScreen({
 
       {isAcp && selectedPreset !== ACP_CUSTOM_PRESET_KEY && (
         <>
-          <hr className="border-[#3D4046]" />
+          <hr className="border-divider dark:border-acp-settings-divider" />
           <AcpCredentialsSection
             form={acpCredentialForm}
             providerKey={selectedPreset}
@@ -1703,7 +1757,7 @@ export function AgentSettingsScreen({
               liveModels.discovery?.error?.code === "ACPAuthRequired"
             }
           />
-          <hr className="border-[#3D4046]" />
+          <hr className="border-divider dark:border-acp-settings-divider" />
         </>
       )}
 
@@ -1759,6 +1813,35 @@ export function AgentSettingsScreen({
               }}
             />
           )}
+          {effortChoices.length > 0 && (
+            <SettingsDropdownInput
+              testId="agent-effort-selector"
+              name="agent-effort"
+              label={t(I18nKey.SCHEMA$LLM$REASONING_EFFORT$LABEL)}
+              items={[
+                {
+                  key: ACP_AGENT_DEFAULT_EFFORT_KEY,
+                  label: agentDefaultEffortLabel
+                    ? t(I18nKey.SETTINGS$AGENT_MODEL_AGENT_DEFAULT_IS, {
+                        model: agentDefaultEffortLabel,
+                      })
+                    : t(I18nKey.SETTINGS$AGENT_MODEL_AGENT_DEFAULT),
+                },
+                ...effortChoices.map(({ value, label }) => ({
+                  key: value,
+                  label,
+                })),
+              ]}
+              selectedKey={effortToSave || ACP_AGENT_DEFAULT_EFFORT_KEY}
+              onSelectionChange={(key) => {
+                if (!key) return;
+                const effortKey = String(key);
+                setAcpEffort(
+                  effortKey === ACP_AGENT_DEFAULT_EFFORT_KEY ? "" : effortKey,
+                );
+              }}
+            />
+          )}
           {selectedModelKey === ACP_CUSTOM_MODEL_KEY && (
             <SettingsInput
               testId="agent-model-input"
@@ -1779,7 +1862,7 @@ export function AgentSettingsScreen({
           {liveModels.isDiscovering && selectedProvider && (
             <Typography.Text
               testId="agent-model-discovering"
-              className="text-xs text-[#717888]"
+              className="text-xs text-text-dim dark:text-acp-settings-muted"
             >
               {t(I18nKey.SETTINGS$AGENT_MODEL_DISCOVERING, {
                 agent: selectedProvider.display_name,
@@ -1790,7 +1873,7 @@ export function AgentSettingsScreen({
             selectedProvider && (
               <Typography.Text
                 testId="agent-model-discovery-needs-auth"
-                className="text-xs text-[#717888]"
+                className="text-xs text-text-dim dark:text-acp-settings-muted"
               >
                 {t(I18nKey.SETTINGS$AGENT_MODEL_DISCOVERY_NEEDS_AUTH, {
                   agent: selectedProvider.display_name,
@@ -1800,12 +1883,12 @@ export function AgentSettingsScreen({
           {modelListHint && selectedProvider && (
             <Typography.Text
               testId={modelListHint.testId}
-              className="text-xs text-[#717888]"
+              className="text-xs text-text-dim dark:text-acp-settings-muted"
             >
               {t(modelListHint.key, { agent: selectedProvider.display_name })}
             </Typography.Text>
           )}
-          <Typography.Text className="text-xs text-[#717888]">
+          <Typography.Text className="text-xs text-text-dim dark:text-acp-settings-muted">
             {t(I18nKey.SETTINGS$AGENT_MODEL_HINT)}
           </Typography.Text>
         </div>
