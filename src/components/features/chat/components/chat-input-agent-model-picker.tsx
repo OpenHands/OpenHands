@@ -36,6 +36,7 @@ import {
 } from "#/utils/form-control-classes";
 import { resolvePickerKind } from "./resolve-picker-kind";
 import { ChatInputLlmProfileMenuContent } from "./chat-input-llm-profile-picker";
+import { MissingSourceBadge, formatProfileSourceLabel } from "./llm-profile-source";
 import { ChatInputModelMenuContent } from "./chat-input-model";
 import {
   ChatInputEffortFlyout,
@@ -165,11 +166,26 @@ export function ChatInputAgentModelPicker({
     agentProfilesAvailable && profileState.profiles.length > 0;
   const canSwitchAgentProfile = isPreStart && hasAgentProfiles && !isTaskRoute;
 
+  const llmProfileSources = llmProfileState.profileSources ?? {};
+  const currentLlmProfileSource =
+    pickerKind === "llm-profile" && llmProfileState.currentProfileName
+      ? llmProfileSources[llmProfileState.currentProfileName]
+      : undefined;
+  const currentLlmSourceLabel = formatProfileSourceLabel(
+    currentLlmProfileSource,
+    t,
+  );
+  const hasMissingLlmProfile = Boolean(currentLlmProfileSource?.missing);
+  const listedLlmProfileCount = llmProfileState.profiles.filter(
+    (profile) => !llmProfileSources[profile.name]?.missing,
+  ).length;
+
   const hasLlmSurface =
     pickerKind === "model"
       ? Boolean(modelState.displayModel)
       : !llmProfileState.isLoading &&
         (llmProfileState.profiles.length > 0 ||
+          hasMissingLlmProfile ||
           Boolean(onAddProfileToConversation));
 
   const llmEffort = useLlmProfileReasoningEffort({
@@ -281,20 +297,25 @@ export function ChatInputAgentModelPicker({
   const canSwitchModel =
     pickerKind === "model"
       ? modelState.showAcpPicker
-      : llmProfileState.canSwitchProfile && llmProfileState.profiles.length > 0;
+      : llmProfileState.canSwitchProfile && listedLlmProfileCount > 0;
 
   const showSettingsLink =
     agentProfilesAvailable && getLockedCloudHost() === null;
   const isBusy = profileState.isSwitching || llmProfileState.isSwitching;
 
-  const tooltipLabel = [activeAgentName, rawModelLabel, activeEffortLabel]
+  const tooltipLabel = [
+    activeAgentName,
+    rawModelLabel,
+    currentLlmSourceLabel,
+    activeEffortLabel,
+  ]
     .filter(Boolean)
     .join(" · ");
 
   const modelItemCount =
     pickerKind === "model"
       ? modelState.availableAcpModels.length
-      : llmProfileState.profiles.length;
+      : listedLlmProfileCount;
   const showSearch =
     modelItemCount >= PROFILE_SEARCH_THRESHOLD && canSwitchModel;
 
@@ -467,6 +488,20 @@ export function ChatInputAgentModelPicker({
             <span className="truncate font-medium">{activeAgentName}</span>
           ) : null}
         </>
+      )}
+      {pickerKind === "llm-profile" && hasMissingLlmProfile && (
+        <MissingSourceBadge
+          compact
+          testId="chat-input-llm-profile-missing-source"
+        />
+      )}
+      {pickerKind === "llm-profile" && currentLlmSourceLabel && (
+        <span
+          className="min-w-0 truncate text-xs text-muted"
+          data-testid="chat-input-llm-profile-source"
+        >
+          {currentLlmSourceLabel}
+        </span>
       )}
       {activeEffortLabel && (
         <>

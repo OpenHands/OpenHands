@@ -16,6 +16,10 @@ import { useFreeModels } from "#/hooks/query/use-free-models";
 import { formatModelPillLabel } from "#/utils/format-model-name";
 import { useModelCatalogWarning } from "#/hooks/use-model-catalog-warning";
 import { ModelCatalogWarning } from "#/components/shared/model-catalog-warning";
+import {
+  LlmProfileSourceMeta,
+  MissingSourceBadge,
+} from "./llm-profile-source";
 
 interface ChatInputLlmProfileMenuContentProps {
   onClose: () => void;
@@ -55,13 +59,32 @@ export function ChatInputLlmProfileMenuContent({
     currentProfileName,
     currentProfileModel,
     canSwitchProfile,
+    profileSources,
     selectProfile,
   } = useChatInputLlmProfileState();
+  const sources = profileSources ?? {};
+  // A profile that is no longer offered is named by the active surface (with a
+  // missing-source state) but is not a selectable choice.
+  const listedProfiles = profiles.filter(
+    (profile) => !sources[profile.name]?.missing,
+  );
   // A read-only surface (a cloud start-task route) still names the active
   // profile — the same shape ChatInputModelMenuContent uses when the ACP
   // picker is gated off.
-  const showProfileList = canSwitchProfile && profiles.length > 0;
+  const showProfileList = canSwitchProfile && listedProfiles.length > 0;
   const readOnlyProfileName = canSwitchProfile ? null : currentProfileName;
+  const readOnlyProfileSource = readOnlyProfileName
+    ? sources[readOnlyProfileName]
+    : undefined;
+  // The conversation's own profile is gone: name it (with its model and the
+  // missing-source state) up top rather than leaving only the other choices.
+  const missingCurrentName = canSwitchProfile ? currentProfileName : null;
+  const missingCurrentSource = missingCurrentName
+    ? sources[missingCurrentName]
+    : undefined;
+  const showMissingCurrent = Boolean(
+    missingCurrentName && missingCurrentSource?.missing,
+  );
   // Locked-to-Cloud blocks the Canvas LLM page this links to (OHE-3457).
   const agentProfileState = useChatInputProfileState();
   const showSettingsLink =
@@ -71,12 +94,12 @@ export function ChatInputLlmProfileMenuContent({
     !onAddProfileToConversation;
   const normalizedFilter = filterQuery?.trim().toLowerCase() ?? "";
   const filteredProfiles = normalizedFilter
-    ? profiles.filter(
+    ? listedProfiles.filter(
         (profile) =>
           profile.name.toLowerCase().includes(normalizedFilter) ||
           (profile.model?.toLowerCase().includes(normalizedFilter) ?? false),
       )
-    : profiles;
+    : listedProfiles;
 
   const handleSelect = (profileName: string) => {
     selectProfile(profileName);
@@ -85,6 +108,31 @@ export function ChatInputLlmProfileMenuContent({
 
   return (
     <>
+      {showMissingCurrent && (
+        <li
+          className="text-sm"
+          data-testid="chat-input-llm-profile-missing-current"
+        >
+          <div className="flex flex-col gap-0.5 p-2 leading-5 text-foreground">
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="truncate" title={missingCurrentName ?? undefined}>
+                {missingCurrentName}
+              </span>
+              <MissingSourceBadge />
+            </span>
+            {currentProfileModel && (
+              <span className="flex min-w-0 items-center gap-1.5 text-xs leading-4 text-muted">
+                <span className="truncate">
+                  {formatModelPillLabel(currentProfileModel, freeModels)}
+                </span>
+              </span>
+            )}
+          </div>
+        </li>
+      )}
+      {showMissingCurrent && showProfileList && (
+        <Divider inset={dividerInset} />
+      )}
       {showProfileList && (
         <>
           {/* role="presentation" keeps this a valid <li> child of the
@@ -114,6 +162,7 @@ export function ChatInputLlmProfileMenuContent({
           ) : (
             filteredProfiles.map((profile) => {
               const isCurrent = profile.name === currentProfileName;
+              const source = sources[profile.name];
               const displayModel = formatModelPillLabel(
                 profile.model,
                 freeModels,
@@ -153,9 +202,12 @@ export function ChatInputLlmProfileMenuContent({
                       />
                     )}
                   </span>
-                  {displayModel && (
-                    <span className="block truncate text-xs leading-4 text-muted">
-                      {displayModel}
+                  {(displayModel || source) && (
+                    <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs leading-4 text-muted">
+                      {displayModel && (
+                        <span className="truncate">{displayModel}</span>
+                      )}
+                      <LlmProfileSourceMeta source={source} />
                     </span>
                   )}
                   {isModelUnlisted(profile.model) && <ModelCatalogWarning />}
@@ -168,12 +220,20 @@ export function ChatInputLlmProfileMenuContent({
       {readOnlyProfileName && (
         <li className="text-sm" data-testid="chat-input-llm-profile-current">
           <div className="flex flex-col gap-0.5 p-2 leading-5 text-foreground">
-            <span className="truncate" title={readOnlyProfileName}>
-              {readOnlyProfileName}
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="truncate" title={readOnlyProfileName}>
+                {readOnlyProfileName}
+              </span>
+              {readOnlyProfileSource?.missing && <MissingSourceBadge />}
             </span>
-            {currentProfileModel && (
-              <span className="truncate text-xs leading-4 text-muted">
-                {formatModelPillLabel(currentProfileModel, freeModels)}
+            {(currentProfileModel || readOnlyProfileSource) && (
+              <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs leading-4 text-muted">
+                {currentProfileModel && (
+                  <span className="truncate">
+                    {formatModelPillLabel(currentProfileModel, freeModels)}
+                  </span>
+                )}
+                <LlmProfileSourceMeta source={readOnlyProfileSource} />
               </span>
             )}
             {isModelUnlisted(currentProfileModel) && <ModelCatalogWarning />}
