@@ -80,4 +80,25 @@ describe("SettingsSection", () => {
       screen.queryByText("AUTOMATIONS$DETAIL$TIMEOUT"),
     ).not.toBeInTheDocument();
   });
+
+  it.each([
+    { max_budget_per_run: 2.5, shown: "$2.50" },
+    { max_budget_per_run: 1e-7, shown: "$0.0000001" },
+    { max_budget_per_run: null, shown: null },
+    { max_budget_per_run: undefined, shown: null },
+  ])(
+    "shows the run budget only when one is saved ($max_budget_per_run)",
+    ({ max_budget_per_run, shown }) => {
+      // Act
+      render(
+        <SettingsSection automation={{ ...automation, max_budget_per_run }} />,
+      );
+
+      // Assert
+      expect(
+        screen.queryByText("AUTOMATIONS$DETAIL$RUN_BUDGET") !== null,
+      ).toBe(shown !== null);
+      if (shown) expect(screen.getByText(shown)).toBeInTheDocument();
+    },
+  );
 });

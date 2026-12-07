@@ -28,3 +28,10 @@ export const SERVICE_ACCOUNT_RUN_AS_FEATURE = "serviceAccountRunAs";
  * `OpenHands/automation` PR #751).
  */
 export const FACTORIES_FEATURE = "factories";
+
+/**
+ * The capabilities feature flag the automation service advertises when it
+ * enforces `max_budget_per_run` on built-in prompt automations whose runs
+ * start a fresh conversation.
+ */
+export const MAX_BUDGET_PER_RUN_FEATURE = "maxBudgetPerRun";

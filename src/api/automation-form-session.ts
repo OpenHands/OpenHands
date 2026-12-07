@@ -71,6 +71,7 @@ const STRING_FIELDS = [
   "model",
   "agentProfileId",
   "timeoutSeconds",
+  "runBudgetUsd",
 ] as const satisfies readonly AutomationSetupField[];
 
 const sessions = new Map<string, AutomationSetupDraft>();
@@ -84,6 +85,13 @@ function isAutomationSetupKind(value: unknown): value is AutomationSetupKind {
 
 function isAutomationVisibility(value: unknown): value is AutomationVisibility {
   return value === "organization" || value === "private";
+}
+
+function isStoredRunBudget(value: unknown): value is number | null {
+  return (
+    value === null ||
+    (typeof value === "number" && Number.isFinite(value) && value > 0)
+  );
 }
 
 function normalizeString(value: unknown): string | null {
@@ -235,6 +243,9 @@ function normalizeDraft(value: AutomationSetupDraft): AutomationSetupDraft {
     ...(isAutomationVisibility(value.existingVisibility)
       ? { existingVisibility: value.existingVisibility }
       : {}),
+    ...(isStoredRunBudget(value.existingMaxBudgetPerRun)
+      ? { existingMaxBudgetPerRun: value.existingMaxBudgetPerRun }
+      : {}),
     ...(value.generatedEventKey === true ? { generatedEventKey: true } : {}),
     ...(serverDraftId ? { serverDraftId } : {}),
     ...(savedDraftRequestKey ? { savedDraftRequestKey } : {}),
@@ -290,6 +301,24 @@ export function setAutomationFormSessionRepositories(
   sessions.set(
     conversationId,
     normalizeDraft({ ...existing, existingRepositories: repositories }),
+  );
+}
+
+/** Record an edited automation's run budget after a save. */
+export function setAutomationFormSessionMaxBudgetPerRun(
+  conversationId: string,
+  maxBudgetPerRun: number | null | undefined,
+) {
+  const existing = sessions.get(conversationId);
+  if (!existing) return;
+  const { existingMaxBudgetPerRun: _previous, ...rest } = existing;
+  sessions.set(
+    conversationId,
+    normalizeDraft(
+      maxBudgetPerRun === undefined
+        ? rest
+        : { ...rest, existingMaxBudgetPerRun: maxBudgetPerRun },
+    ),
   );
 }
 

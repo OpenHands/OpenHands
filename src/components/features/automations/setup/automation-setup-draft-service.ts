@@ -15,6 +15,7 @@ import type {
 } from "#/manifests/types";
 import { I18nKey } from "#/i18n/declaration";
 import { getApiErrorBody } from "#/utils/api-error-message";
+import { formatRunBudgetInput } from "#/utils/automation-run-budget";
 import type { AutomationRun } from "#/types/automation";
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -29,6 +30,14 @@ function getStringField(
 ): string | undefined {
   const field = value[key];
   return typeof field === "string" ? field : undefined;
+}
+
+function getNumberField(
+  value: Record<string, unknown>,
+  key: string,
+): number | undefined {
+  const field = value[key];
+  return typeof field === "number" ? field : undefined;
 }
 
 function getObjectArray(
@@ -138,6 +147,10 @@ export function setupDraftFromServerDraft(
     form.showTimeout = true;
     form.timeoutSeconds = String(body.timeout);
   }
+  const savedRunBudget = getNumberField(body, "max_budget_per_run");
+  if (savedRunBudget !== undefined) {
+    form.runBudgetUsd = formatRunBudgetInput(savedRunBudget);
+  }
 
   const prompt = form.prompt ?? "";
   return {
@@ -212,6 +225,11 @@ export function formFromServerDraft(
       typeof body.timeout === "number"
         ? String(body.timeout)
         : base.timeoutSeconds,
+    // A draft saved without a budget has none; the form's value does not
+    // carry over the way it does for fields every draft holds.
+    runBudgetUsd: formatRunBudgetInput(
+      getNumberField(body, "max_budget_per_run"),
+    ),
   };
 }
 

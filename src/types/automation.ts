@@ -153,6 +153,14 @@ export interface Automation {
    * does not expose it.
    */
   keep_alive?: boolean | null;
+  /**
+   * Run budget in USD: each run stops once its LLM cost reaches it, so the
+   * last step can cross it. Only a built-in prompt automation whose runs start
+   * a fresh conversation takes one. `null` means none; absent from an
+   * automation service that does not advertise `maxBudgetPerRun`. In a PATCH,
+   * a number sets it, `null` clears it and omitting it keeps it.
+   */
+  max_budget_per_run?: number | null;
 
   created_at: string;
   updated_at: string;
@@ -229,6 +237,7 @@ export type AutomationSpec = Omit<
   | "disabled_reason"
   | "disabled_detail"
   | "disabled_at"
+  | "max_budget_per_run"
 > & {
   /** Present for a script automation, whose `prompt` is null. */
   script?: AutomationScriptBundle;

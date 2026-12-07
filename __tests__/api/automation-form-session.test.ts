@@ -4,6 +4,7 @@ import {
   getAutomationFormSession,
   initializeAutomationFormSession,
   patchAutomationFormSession,
+  setAutomationFormSessionMaxBudgetPerRun,
 } from "#/api/automation-form-session";
 
 const BUNDLE_PATH =
@@ -101,5 +102,64 @@ describe("automation form session", () => {
     );
 
     expect(getAutomationFormSession("conv-1")?.form?.runAsUserId).toBe("sa-1");
+  });
+
+  it("keeps a typed run budget and the saved one through a field edit", () => {
+    // Arrange
+    initializeAutomationFormSession("conv-1", {
+      prompt: "Review PRs",
+      kind: "prompt",
+      editingAutomationId: "automation-1",
+      existingMaxBudgetPerRun: 5,
+      form: { runBudgetUsd: "5" },
+    });
+
+    // Act
+    patchAutomationFormSession(
+      "conv-1",
+      { runBudgetUsd: "2.5" },
+      { source: "user" },
+    );
+
+    // Assert
+    const session = getAutomationFormSession("conv-1");
+    expect(session?.form?.runBudgetUsd).toBe("2.5");
+    expect(session?.existingMaxBudgetPerRun).toBe(5);
+  });
+
+  it("keeps a saved budget of none apart from one the service did not report", () => {
+    // Arrange
+    initializeAutomationFormSession("conv-1", {
+      prompt: "Review PRs",
+      kind: "prompt",
+      existingMaxBudgetPerRun: 5,
+    });
+
+    // Act
+    setAutomationFormSessionMaxBudgetPerRun("conv-1", null);
+    const cleared = getAutomationFormSession("conv-1");
+    setAutomationFormSessionMaxBudgetPerRun("conv-1", undefined);
+    const unreported = getAutomationFormSession("conv-1");
+
+    // Assert
+    expect(cleared?.existingMaxBudgetPerRun).toBeNull();
+    expect(unreported).not.toHaveProperty("existingMaxBudgetPerRun");
+  });
+
+  it("drops a saved run budget that is not a positive finite amount", () => {
+    // Arrange
+    initializeAutomationFormSession("conv-1", {
+      prompt: "Review PRs",
+      kind: "prompt",
+      existingMaxBudgetPerRun: 5,
+    });
+
+    // Act
+    setAutomationFormSessionMaxBudgetPerRun("conv-1", Infinity);
+
+    // Assert
+    expect(getAutomationFormSession("conv-1")).not.toHaveProperty(
+      "existingMaxBudgetPerRun",
+    );
   });
 });
