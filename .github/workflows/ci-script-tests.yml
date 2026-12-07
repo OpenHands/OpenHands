@@ -35,4 +35,3 @@ jobs:
 
             - name: Run script tests
               run: python -m pytest .github/scripts/tests/ -v
-

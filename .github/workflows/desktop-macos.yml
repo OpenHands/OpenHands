@@ -223,4 +223,3 @@ jobs:
           printf '%s\n\n%s\n' "$body" "$(cat "$note_file")" \
             | gh release edit "$RELEASE_TAG" --notes-file -
           echo "Appended macOS install note to $RELEASE_TAG."
-

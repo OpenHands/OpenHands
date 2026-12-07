@@ -515,4 +515,3 @@ jobs:
       - name: Fail live E2E job when tests fail
         if: always() && steps.live_credential.outputs.has_key == 'true' && steps.pr_context.outputs.is_fork != 'true' && steps.latest_commit.outputs.artifact_only != 'true'
         run: exit "${{ steps.live_status.outputs.exit_code }}"
-

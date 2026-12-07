@@ -248,6 +248,16 @@ describe("vite library build", () => {
     expect(declarations(recipe("bg-canvas-background"))).toEqual({
       "background-color": "var(--oh-background)",
     });
+    expect(declarations(recipe("border-planning-accent"))["border-color"]).toBe(
+      "#597ff4",
+    );
+    expect(
+      declarations(recipe("bg-planning-accent-surface"))["background-color"],
+    ).toBe("#4a67bd");
+    expect(declarations(recipe("text-planning-accent-surface")).color).toBe(
+      "#4a67bd",
+    );
+
     expect(declarations(recipe("text-on-accent"))).toEqual({
       color: "var(--oh-accent-foreground)",
     });
@@ -345,6 +355,16 @@ describe("vite library build", () => {
     });
     expect(css).not.toMatch(/(^|[{},])\.extension-dialog-viewport\{/);
 
+    expect(
+      declarations(recipe("settings-combobox-list-height"))["max-height"],
+    ).toBe("18rem");
+    expect(declarations(recipe("llm-profile-menu-height"))["max-height"]).toBe(
+      "var(--llm-profile-menu-max-height,60vh)",
+    );
+    expect(
+      declarations(recipe("left-(--selected-model-badge-left)")).left,
+    ).toBe("var(--selected-model-badge-left)");
+
     expect(declarations(recipe("w-commit-sha")).width).toBe("7ch");
     expect(declarations(recipe("h-(--editor-height)")).height).toBe(
       "var(--editor-height)",
@@ -367,6 +387,33 @@ describe("vite library build", () => {
       "border-radius": "15px",
       "margin-bottom": "-15px",
     });
+    expect(declarations(recipe("rounded-sparkline-bar"))["border-radius"]).toBe(
+      "1px",
+    );
+    for (const variant of [
+      "group-hover/spark-bar",
+      "group-focus-visible/spark-bar",
+    ]) {
+      for (const [axis, percent] of [
+        ["x", "140"],
+        ["y", "115"],
+      ]) {
+        const classSelector = `.${`${variant}:scale-${axis}-${percent}`.replace(/([^\w-])/g, "\\$1")}`;
+        const matches: Rule[] = [];
+        stylesheet.walkRules((rule) => {
+          if (rule.selector.includes(classSelector)) matches.push(rule);
+        });
+        expect(matches).toHaveLength(1);
+        expect(matches[0].selector).toContain("[data-agent-server-ui]");
+        expect(declarations(matches[0])[`--tw-scale-${axis}`]).toBe(
+          `${percent}%`,
+        );
+        expect(declarations(matches[0]).scale).toBe(
+          "var(--tw-scale-x) var(--tw-scale-y)",
+        );
+      }
+    }
+
     const tray = declarations(recipe("automation-setup-joined-tray"));
     expect(tray).toMatchObject({
       "border-bottom-right-radius": "15px",
@@ -479,10 +526,10 @@ describe("vite library build", () => {
     const commandBackdrop = declarations(recipe("command-menu-backdrop"));
     expect(commandBackdrop["--tw-backdrop-blur"]).toBe("blur(2px)");
     expect(commandBackdrop["backdrop-filter"]).toContain(
-      "var(--tw-backdrop-blur,)",
+      "var(--tw-backdrop-blur, )",
     );
     expect(commandBackdrop["backdrop-filter"]).toContain(
-      "var(--tw-backdrop-brightness,)",
+      "var(--tw-backdrop-brightness, )",
     );
     expect(commandBackdrop["-webkit-backdrop-filter"]).toBe(
       commandBackdrop["backdrop-filter"],
@@ -630,6 +677,11 @@ describe("vite library build", () => {
       name: "media",
       params: "(width>=48rem)",
     });
+    expect(declarations(recipe("font-medium"))["font-weight"]).toBe(
+      "var(--font-weight-medium)",
+    );
+    expect(declarations(recipe("meta-profile-menu-width")).width).toBe("160px");
+
     expect(declarations(recipe("workspace-section-label"))).toMatchObject({
       "font-size": "11px",
     });
@@ -669,6 +721,16 @@ describe("vite library build", () => {
     expect(declarations(recipe("mcp-editor-viewport-height"))).toMatchObject({
       "max-height": "90vh",
     });
+
+    expect(declarations(recipe("btw-messages-height"))["max-height"]).toBe(
+      "40vh",
+    );
+    expect(
+      declarations(recipe("overview-mobile-content-height"))["max-height"],
+    ).toBe("min(50vh,420px)");
+    expect(declarations(recipe("dialog-scroll-height"))["max-height"]).toBe(
+      "60vh",
+    );
 
     const menuGeometryContracts = {
       "tools-menu-offset": {

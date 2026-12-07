@@ -147,6 +147,24 @@ describe("buildAutomationCommand", () => {
     expect(args).not.toContain("--python");
   });
 
+  it("holds only the default release to the constraints file", () => {
+    // See buildUvxConstraintsArgs in dev-safe.mjs: the file is resolved for
+    // the default release, so any other source has to stay unpinned.
+    const uvVersion = "uv 0.13.12";
+
+    expect(buildAutomationCommand({}, uvVersion).args).toContain(
+      "--constraints",
+    );
+    for (const env of [
+      { OH_AUTOMATION_VERSION: "1.0.0" },
+      { OH_AUTOMATION_GIT_REF: "main" },
+    ]) {
+      expect(buildAutomationCommand(env, uvVersion).args).not.toContain(
+        "--constraints",
+      );
+    }
+  });
+
   it("uses custom git ref from OH_AUTOMATION_GIT_REF", () => {
     const cmd = buildAutomationCommand({
       OH_AUTOMATION_GIT_REF: "feat/my-feature",

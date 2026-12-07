@@ -43,4 +43,3 @@ jobs:
               env:
                   GITHUB_TOKEN: ${{ github.token }}
               run: python .github/scripts/check_pr_description.py --files-file pr-files.txt
-

@@ -151,4 +151,3 @@ jobs:
 
       - name: Publish to npm with provenance
         run: npm publish --access public --provenance --tag ${{ steps.dist_tag.outputs.dist_tag }}
-

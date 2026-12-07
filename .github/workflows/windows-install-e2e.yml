@@ -170,4 +170,3 @@ jobs:
             ${{ runner.temp }}/agent-canvas.*.log
             playwright-report-windows-install/
             test-results-windows-install/
-

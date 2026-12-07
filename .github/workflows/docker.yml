@@ -567,4 +567,3 @@ jobs:
           regex: "<!-- AGENT_CANVAS_DOCKER_START -->.*?<!-- AGENT_CANVAS_DOCKER_END -->"
           regexFlags: s
           token: ${{ secrets.GITHUB_TOKEN }}
-

@@ -108,4 +108,3 @@ jobs:
                         // Fail closed: when the file list cannot be trusted, do not pass.
                         core.setFailed(`Verify skill isolation could not run: ${error.message}`);
                       }
-

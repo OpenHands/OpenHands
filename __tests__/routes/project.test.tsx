@@ -131,6 +131,52 @@ describe("ProjectPage", () => {
     expect(ProjectsService.getProject).not.toHaveBeenCalled();
   });
 
+  it("shows a failed project request and retries it", async () => {
+    setProjectsFeature(true);
+    const getProject = vi.mocked(ProjectsService.getProject);
+    const project = await getProject(PROJECT_ID);
+    getProject.mockRejectedValue(new Error("Server unavailable"));
+    renderPage();
+
+    expect(
+      await screen.findByRole("alert", {}, { timeout: 5000 }),
+    ).toHaveTextContent(I18nKey.PROJECTS$LOAD_FAILED);
+    expect(screen.queryByTestId("project-name")).not.toBeInTheDocument();
+    getProject.mockResolvedValue(project);
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.BUTTON$RETRY }),
+    );
+    expect(await screen.findByTestId("project-name")).toHaveTextContent(
+      "Insider 0.2",
+    );
+  });
+
+  it("shows a failed board request instead of claiming there is no work", async () => {
+    setProjectsFeature(true);
+    const list = vi.mocked(ProjectsService.listConversations);
+    const board = await list(PROJECT_ID);
+    list.mockRejectedValue(new Error("Server unavailable"));
+    renderPage();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      I18nKey.PROJECTS$BOARD_LOAD_FAILED,
+    );
+    expect(
+      screen.queryByText(I18nKey.PROJECTS$BOARD_EMPTY),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("project-name")).toHaveTextContent("Insider 0.2");
+    list.mockResolvedValue(board);
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.BUTTON$RETRY }),
+    );
+    expect(
+      within(await screen.findByTestId("project-group-needs_you")).getByText(
+        "Changelog",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("shows the coordinator, the board grouped by what needs you, and files", async () => {
     setProjectsFeature(true);
     renderPage();
