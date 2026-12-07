@@ -10,12 +10,19 @@ interface GitControlBarBranchButtonProps {
   selectedBranch: string | null | undefined;
   selectedRepository: string | null | undefined;
   gitProvider: Provider | null | undefined;
+  /**
+   * Render the Focus-Forward "locked" chip (muted fill, subtle border) used
+   * once a conversation has started. Pre-conversation surfaces keep the
+   * "selected" tint.
+   */
+  locked?: boolean;
 }
 
 export function GitControlBarBranchButton({
   selectedBranch,
   selectedRepository,
   gitProvider,
+  locked = false,
 }: GitControlBarBranchButtonProps) {
   const { t } = useTranslation("openhands");
   const { data: settings } = useSettings();
@@ -47,9 +54,11 @@ export function GitControlBarBranchButton({
       rel="noopener noreferrer"
       className={cn(
         "group flex h-6 flex-row items-center justify-between gap-1.5 px-2.5 rounded-pill w-fit shrink-0 max-w-50 truncate relative",
-        hasLinkableBranch
-          ? "border border-transparent bg-interactive-selected hover:bg-interactive-hover cursor-pointer"
-          : "border border-border-subtle bg-contrast/8 dark:border-git-control cursor-default opacity-80 min-w-27",
+        !hasLinkableBranch
+          ? "border border-border-subtle bg-contrast/8 dark:border-git-control cursor-default opacity-80 min-w-27"
+          : locked
+            ? "border border-border-subtle bg-contrast/8 hover:border-border cursor-pointer"
+            : "border border-transparent bg-interactive-selected hover:bg-interactive-hover cursor-pointer",
       )}
     >
       <div className="flex size-3.5 items-center justify-center shrink-0 text-contrast">

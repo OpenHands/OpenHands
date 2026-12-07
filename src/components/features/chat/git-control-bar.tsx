@@ -241,6 +241,7 @@ export function GitControlBar({ onSuggestionsClick }: GitControlBarProps) {
             selectedBranch={selectedBranch}
             selectedRepository={selectedRepository}
             gitProvider={gitProvider}
+            locked
           />
         ) : null}
 
