@@ -73,31 +73,54 @@ export const chatInputIconButtonClassName = cn(
   formControlMutedHoverClassName,
 );
 
-/** Below-composer Focus-Forward (#5) selected chip (24px / h-6, tinted fill, borderless). */
+/*
+ * Below-composer Focus-Forward (#5) chips (24px / h-6). Each state reads its
+ * own `--oh-chip-*` token (tailwind.css, overridden per color theme), so every
+ * workspace, environment, plugins, repository, and branch chip shares one
+ * grammar:
+ *
+ *   selected   — tinted fill, borderless (a chosen value, pre-start)
+ *   unselected — transparent, subtle outline (empty / call to action)
+ *   open       — add to selected/unselected while the chip's popover is open
+ *   locked     — muted fill, subtle outline, faded (read-only in an active chat)
+ *   disabled   — transparent, subtle outline, strongly faded (unavailable)
+ */
+const composerChipBaseClassName = cn(
+  "inline-flex h-6 items-center gap-1.5 rounded-pill border px-2.5",
+  "text-xs leading-5 whitespace-nowrap min-w-0",
+  "focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/60",
+  formControlTransitionClassName,
+);
+
 export const composerChipSelectedClassName = cn(
-  "inline-flex h-6 items-center gap-1.5 rounded-pill border border-transparent bg-interactive-selected px-2.5",
-  "text-xs font-medium leading-5 text-contrast whitespace-nowrap min-w-0 cursor-pointer",
-  "focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/60",
-  formControlTransitionClassName,
-  "hover:bg-interactive-hover",
+  composerChipBaseClassName,
+  "border-transparent bg-chip-selected font-medium text-contrast cursor-pointer",
+  "hover:bg-chip-selected-hover",
 );
 
-/** Below-composer Focus-Forward (#5) unselected/empty chip (24px / h-6, outlined, transparent). */
 export const composerChipUnselectedClassName = cn(
-  "inline-flex h-6 items-center gap-1.5 rounded-pill border border-border-subtle bg-transparent px-2.5",
-  "text-xs font-normal leading-5 text-muted whitespace-nowrap min-w-0 cursor-pointer",
-  "focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/60",
-  formControlTransitionClassName,
-  "hover:border-border hover:bg-contrast/10 hover:text-contrast",
+  composerChipBaseClassName,
+  "border-chip-border bg-transparent font-normal text-muted cursor-pointer",
+  "hover:border-chip-border-hover hover:bg-chip-quiet-hover hover:text-contrast",
 );
 
-/** Below-composer open/active focus ring for expanded popovers. */
-export const composerChipOpenClassName = "border-focus/50 text-contrast";
+export const composerChipOpenClassName =
+  "border-chip-open-border text-contrast";
 
-/** Below-composer locked chip (24px / h-6, muted fill, subtle border, 80% opacity). */
 export const composerChipLockedClassName = cn(
-  "inline-flex h-6 items-center gap-1.5 rounded-pill border border-border-subtle bg-contrast/8 px-2.5",
-  "text-xs font-normal leading-5 text-contrast opacity-80 whitespace-nowrap min-w-0 cursor-default",
+  composerChipBaseClassName,
+  "border-chip-border bg-chip-locked font-normal text-contrast opacity-80 cursor-default",
+);
+
+/** A locked chip that still links out (e.g. to the repository or branch). */
+export const composerChipLockedLinkClassName = cn(
+  composerChipLockedClassName,
+  "cursor-pointer hover:border-chip-border-hover hover:opacity-100",
+);
+
+export const composerChipDisabledClassName = cn(
+  composerChipBaseClassName,
+  "border-chip-border bg-transparent font-normal text-muted opacity-45 cursor-not-allowed",
 );
 
 export const formControlFocusClassName =

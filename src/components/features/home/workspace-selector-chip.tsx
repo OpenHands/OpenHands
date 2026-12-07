@@ -8,6 +8,7 @@ import { Divider } from "#/ui/divider";
 import { StyledTooltip } from "#/components/shared/buttons/styled-tooltip";
 import { cn } from "#/utils/utils";
 import {
+  composerChipDisabledClassName,
   composerChipOpenClassName,
   composerChipSelectedClassName,
 } from "#/utils/form-control-classes";
@@ -108,11 +109,11 @@ export function WorkspaceSelectorChip({
       disabled={disabled}
       onClick={() => setOpen((next) => !next)}
       className={cn(
-        composerChipSelectedClassName,
+        disabled
+          ? composerChipDisabledClassName
+          : composerChipSelectedClassName,
         "max-w-52 pr-2",
         open && !disabled && composerChipOpenClassName,
-        disabled &&
-          "cursor-not-allowed opacity-45 hover:bg-interactive-selected",
       )}
     >
       <span className="flex size-3.5 shrink-0 items-center justify-center">

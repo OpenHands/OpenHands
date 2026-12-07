@@ -13,6 +13,7 @@ import { cn } from "#/utils/utils";
 import { ComboboxCaretInline } from "#/ui/combobox-caret";
 import { Divider } from "#/ui/divider";
 import {
+  composerChipDisabledClassName,
   composerChipOpenClassName,
   composerChipSelectedClassName,
 } from "#/utils/form-control-classes";
@@ -109,11 +110,11 @@ export function WorkspaceModeSelector({
         disabled={disabled}
         onClick={() => setOpen((next) => !next)}
         className={cn(
-          composerChipSelectedClassName,
+          disabled
+            ? composerChipDisabledClassName
+            : composerChipSelectedClassName,
           isIconOnly ? "gap-1 px-2" : "gap-1.5 pl-2.5 pr-2",
           open && !disabled && composerChipOpenClassName,
-          disabled &&
-            "cursor-not-allowed opacity-45 hover:bg-interactive-selected",
         )}
       >
         <span className="flex size-3.5 shrink-0 items-center justify-center">

@@ -54,6 +54,30 @@ describe("git control bar chip icons", () => {
       "main",
     ],
     [
+      "locked linked branch chip (branch, lock and external-link icons)",
+      () => (
+        <GitControlBarBranchButton
+          selectedBranch="main"
+          selectedRepository="owner/repo"
+          gitProvider="github"
+          locked
+        />
+      ),
+      "main",
+    ],
+    [
+      "locked local workspace chip (folder and lock icons)",
+      () => (
+        <GitControlBarRepoButton
+          selectedRepository={null}
+          gitProvider={null}
+          workspaceName="qa-repo"
+          disabled
+        />
+      ),
+      "qa-repo",
+    ],
+    [
       "unlinked branch chip",
       () => (
         <GitControlBarBranchButton

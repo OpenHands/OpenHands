@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  composerChipLockedClassName,
+  composerChipSelectedClassName,
   formControlBorderClassName,
   formControlButtonClassName,
   formControlFieldClassName,
@@ -7,6 +9,14 @@ import {
 } from "#/utils/form-control-classes";
 import { dropdownFilterTriggerClassName } from "#/utils/dropdown-classes";
 import { cn } from "#/utils/utils";
+import {
+  ALL_THEMES,
+  colorUtility,
+  contrast,
+  over,
+  surfaceColor,
+  utilityColor,
+} from "../themes/theme-color-resolver";
 
 describe("formControlClasses", () => {
   it("standardizes fields, shells, and buttons to 36px with rounded-lg", () => {
@@ -39,4 +49,51 @@ describe("formControlClasses", () => {
       "dark:focus-visible:border-contrast/40",
     );
   });
+});
+
+describe("below-composer chip states", () => {
+  // Chips sit on the page background under the composer.
+  const page = (theme: (typeof ALL_THEMES)[number]) =>
+    surfaceColor(theme, "--oh-color-base");
+  const fill = (
+    theme: (typeof ALL_THEMES)[number],
+    classList: string,
+    variant = "",
+  ) =>
+    over(
+      utilityColor(theme, colorUtility(classList, "bg", variant)),
+      page(theme),
+    );
+
+  it.each(ALL_THEMES)(
+    "%s gives selected chips a visible tint that strengthens on hover",
+    (theme) => {
+      const rest = contrast(
+        fill(theme, composerChipSelectedClassName),
+        page(theme),
+      );
+      const hover = contrast(
+        fill(theme, composerChipSelectedClassName, "hover:"),
+        page(theme),
+      );
+
+      expect(rest).toBeGreaterThan(1.1);
+      expect(hover).toBeGreaterThan(rest);
+    },
+  );
+
+  it.each(ALL_THEMES)(
+    "%s keeps selected and locked chip labels readable",
+    (theme) => {
+      const ink = surfaceColor(theme, "--oh-contrast");
+      for (const classList of [
+        composerChipSelectedClassName,
+        composerChipLockedClassName,
+      ]) {
+        expect(contrast(ink, fill(theme, classList))).toBeGreaterThanOrEqual(
+          4.5,
+        );
+      }
+    },
+  );
 });

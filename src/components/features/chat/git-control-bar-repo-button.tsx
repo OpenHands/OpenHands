@@ -5,8 +5,15 @@ import { Provider } from "#/types/settings";
 import { I18nKey } from "#/i18n/declaration";
 import { GitProviderIcon } from "#/components/shared/git-provider-icon";
 import { GitExternalLinkIcon } from "./git-external-link-icon";
+import { GitChipLockIcon } from "./git-chip-lock-icon";
 import RepoForkedIcon from "#/icons/repo-forked.svg?react";
 import { useSettings } from "#/hooks/query/use-settings";
+import {
+  composerChipDisabledClassName,
+  composerChipLockedClassName,
+  composerChipLockedLinkClassName,
+  composerChipUnselectedClassName,
+} from "#/utils/form-control-classes";
 
 interface GitControlBarRepoButtonProps {
   selectedRepository: string | null | undefined;
@@ -44,6 +51,9 @@ export function GitControlBarRepoButton({
     : undefined;
 
   const showConnectRepoCta = !selectedRepository && !workspaceName;
+  // A known workspace or repo that can't be changed here reads as the
+  // Focus-Forward "locked" chip; the Connect Repo CTA stays an outlined action.
+  const isLocked = !showConnectRepoCta && !!disabled;
   const buttonText =
     selectedRepository || workspaceName || t(I18nKey.COMMON$CONNECT_REPO);
 
@@ -54,8 +64,8 @@ export function GitControlBarRepoButton({
         target="_blank"
         rel="noopener noreferrer"
         className={cn(
-          "group flex h-6 flex-row items-center justify-between gap-1.5 px-2.5 rounded-pill flex-1 truncate relative",
-          "border border-border-subtle bg-contrast/8 hover:border-border cursor-pointer",
+          composerChipLockedLinkClassName,
+          "group relative flex-1 truncate",
         )}
       >
         <div className="flex size-3.5 items-center justify-center shrink-0">
@@ -65,11 +75,12 @@ export function GitControlBarRepoButton({
           />
         </div>
         <div
-          className="font-normal text-contrast text-xs leading-5 truncate flex-1 min-w-0"
+          className="text-contrast truncate flex-1 min-w-0"
           title={buttonText}
         >
           {buttonText}
         </div>
+        <GitChipLockIcon hideOnHover />
         <GitExternalLinkIcon />
       </a>
     );
@@ -81,11 +92,12 @@ export function GitControlBarRepoButton({
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        "group flex h-6 flex-row items-center justify-between gap-1.5 px-2.5 rounded-pill truncate relative",
-        "border border-border-subtle bg-contrast/8 dark:border-git-control text-contrast",
-        disabled
-          ? "cursor-default opacity-80"
-          : "cursor-pointer hover:border-muted dark:hover:border-border-subtle",
+        "group relative truncate",
+        isLocked && composerChipLockedClassName,
+        !isLocked &&
+          (disabled
+            ? composerChipDisabledClassName
+            : composerChipUnselectedClassName),
       )}
     >
       <div className="flex size-3.5 items-center justify-center shrink-0 text-contrast">
@@ -100,12 +112,10 @@ export function GitControlBarRepoButton({
           <Folder className="size-3.5" strokeWidth={1.85} aria-hidden />
         )}
       </div>
-      <div
-        className="font-normal text-contrast text-xs leading-5 truncate flex-1 min-w-0"
-        title={buttonText}
-      >
+      <div className="text-contrast truncate flex-1 min-w-0" title={buttonText}>
         {buttonText}
       </div>
+      {isLocked ? <GitChipLockIcon /> : null}
     </button>
   );
 }

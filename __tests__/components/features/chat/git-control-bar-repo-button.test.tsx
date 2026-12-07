@@ -77,6 +77,17 @@ describe("GitControlBarRepoButton", () => {
       expect(screen.getByTestId("git-external-link-icon")).toBeInTheDocument();
     });
 
+    it("should mark the repository as locked for the conversation", () => {
+      render(
+        <GitControlBarRepoButton
+          selectedRepository="owner/repo"
+          gitProvider="github"
+        />,
+      );
+
+      expect(screen.getByTestId("git-chip-lock-icon")).toBeInTheDocument();
+    });
+
     it("should not show repo forked icon", () => {
       render(
         <GitControlBarRepoButton
@@ -100,6 +111,21 @@ describe("GitControlBarRepoButton", () => {
       );
 
       expect(screen.getByText("test")).toBeInTheDocument();
+    });
+  });
+
+  describe("when an inert workspace name is provided", () => {
+    it("should mark the workspace as locked for the conversation", () => {
+      render(
+        <GitControlBarRepoButton
+          selectedRepository={null}
+          gitProvider={null}
+          workspaceName="my-project"
+          disabled
+        />,
+      );
+
+      expect(screen.getByTestId("git-chip-lock-icon")).toBeInTheDocument();
     });
   });
 
@@ -128,6 +154,20 @@ describe("GitControlBarRepoButton", () => {
       expect(
         screen.getByTestId("git-control-bar-connect-repo-icon"),
       ).toBeInTheDocument();
+    });
+
+    it("should keep the connect-repo CTA unlocked", () => {
+      render(
+        <GitControlBarRepoButton
+          selectedRepository={null}
+          gitProvider={null}
+          disabled
+        />,
+      );
+
+      expect(
+        screen.queryByTestId("git-chip-lock-icon"),
+      ).not.toBeInTheDocument();
     });
 
     it("should not show external link icon", () => {

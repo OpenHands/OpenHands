@@ -26,7 +26,6 @@ describe("WorkspaceSelectorChip", () => {
 
     const trigger = screen.getByTestId("open-workspace-button");
     expect(trigger).toHaveTextContent("HOME$NO_WORKSPACE_OPTION");
-    expect(trigger).toHaveClass("bg-interactive-selected");
 
     fireEvent.click(trigger);
 
@@ -75,7 +74,6 @@ describe("WorkspaceSelectorChip", () => {
 
     const trigger = screen.getByTestId("open-repository-button");
     expect(trigger).toHaveTextContent("COMMON$NO_REPOSITORY");
-    expect(trigger).toHaveClass("bg-interactive-selected");
 
     fireEvent.click(trigger);
     expect(screen.getByTestId("repository-option-none")).toHaveAttribute(

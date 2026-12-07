@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { I18nKey } from "#/i18n/declaration";
 import { cn } from "#/utils/utils";
 import {
+  composerChipDisabledClassName,
   composerChipSelectedClassName,
   composerChipUnselectedClassName,
 } from "#/utils/form-control-classes";
@@ -30,10 +31,11 @@ export function PluginPickerTrigger({
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        hasPlugins
-          ? composerChipSelectedClassName
-          : composerChipUnselectedClassName,
-        disabled && "cursor-not-allowed opacity-45",
+        disabled
+          ? composerChipDisabledClassName
+          : hasPlugins
+            ? composerChipSelectedClassName
+            : composerChipUnselectedClassName,
       )}
     >
       <Puzzle className="size-3.5 shrink-0" strokeWidth={1.85} aria-hidden />

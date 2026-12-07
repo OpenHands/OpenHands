@@ -150,6 +150,15 @@
   --color-interactive-active: var(--oh-interactive-active);
   --color-interactive-selected: var(--oh-interactive-selected);
 
+  /* Below-composer chip state aliases */
+  --color-chip-selected: var(--oh-chip-selected);
+  --color-chip-selected-hover: var(--oh-chip-selected-hover);
+  --color-chip-quiet-hover: var(--oh-chip-quiet-hover);
+  --color-chip-locked: var(--oh-chip-locked);
+  --color-chip-border: var(--oh-chip-border);
+  --color-chip-border-hover: var(--oh-chip-border-hover);
+  --color-chip-open-border: var(--oh-chip-open-border);
+
   /* Status / accent / warning (danger & success already aliased above) */
   --color-semantic-success: var(--oh-success);
   --color-semantic-danger: var(--oh-danger);
@@ -244,6 +253,15 @@
   --oh-interactive-selected: var(
     --cool-grey-600
   ); /* selected within a panel (on 800/925 bg) */
+  /* Below-composer Focus-Forward chips: one token per state so every theme
+     tunes them directly (see composerChip*ClassName in form-control-classes). */
+  --oh-chip-selected: var(--cool-grey-800); /* soft tint: a chosen workspace, environment, or plugins */
+  --oh-chip-selected-hover: color-mix(in srgb, var(--oh-chip-selected) 88%, var(--oh-contrast)); /* selected chip hover, a step toward the ink */
+  --oh-chip-quiet-hover: color-mix(in srgb, var(--oh-contrast) 8%, transparent); /* hover fill for an unselected / empty chip */
+  --oh-chip-locked: color-mix(in srgb, var(--oh-contrast) 8%, transparent); /* read-only fill once a conversation has started */
+  --oh-chip-border: var(--oh-border-subtle); /* outline for unselected, locked, and disabled chips */
+  --oh-chip-border-hover: var(--oh-border);
+  --oh-chip-open-border: color-mix(in srgb, var(--oh-focus) 50%, var(--oh-border)); /* chip whose popover is open */
   --oh-context-window-foreground: var(--oh-foreground);
   --oh-context-window-track-weight: 42%;
   --oh-scrollbar: color-mix(in srgb, var(--cool-grey-400) 30%, transparent);
