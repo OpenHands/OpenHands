@@ -78,6 +78,7 @@ import {
   uvicornLogLevel,
   buildNpmScriptCommand,
   buildRuntimeServicesInfo,
+  buildUvxConstraintsArgs,
   buildUvxPythonArgs,
   formatMissingUvxGuidance,
   resolveFrontendPort,
@@ -358,8 +359,11 @@ function validateLocalAutomationPath(localPath) {
  *
  * UV_PYTHON, when set, replaces the default interpreter request (the
  * python.uvxRequest range in config/defaults.json) given to uvx.
+ *
+ * Only the default release is held to config/python-constraints.txt; see
+ * buildUvxConstraintsArgs in dev-safe.mjs.
  */
-function buildAutomationCommand(env = process.env) {
+function buildAutomationCommand(env = process.env, uvVersion) {
   const localPath = env.OH_AUTOMATION_LOCAL_PATH;
   const gitRef = env.OH_AUTOMATION_GIT_REF;
   const version = env.OH_AUTOMATION_VERSION;
@@ -410,6 +414,7 @@ function buildAutomationCommand(env = process.env) {
   } else {
     // Default to released PyPI version
     uvxArgs.push(
+      ...buildUvxConstraintsArgs(env, uvVersion),
       "--from",
       `${DEFAULT_AUTOMATION_PACKAGE}==${DEFAULT_AUTOMATION_VERSION}`,
       "uvicorn",
