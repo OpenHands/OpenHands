@@ -67,6 +67,9 @@ export const SETTINGS_QUERY_KEYS = {
 
 export const LLM_PROFILES_QUERY_KEYS = {
   all: ["llm-profiles"] as const,
+  // Nested under `all` so profile mutations invalidate cached details too.
+  detail: (backendId: string, orgId: string | null | undefined, name: string) =>
+    ["llm-profiles", backendId, orgId ?? null, "detail", name] as const,
 } as const;
 
 export const META_PROFILES_QUERY_KEYS = {

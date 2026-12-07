@@ -1,6 +1,7 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "test-utils";
+import ProfilesService from "#/api/profiles-service/profiles-service.api";
 
 const useAgentProfilesMock = vi.fn();
 const useAgentProfileAvailabilityMock = vi.fn();
@@ -8,6 +9,8 @@ const useActiveConversationMock = vi.fn();
 const useChatInputLlmProfileStateMock = vi.fn();
 const useChatInputModelStateMock = vi.fn();
 const activateProfileMutate = vi.fn();
+const switchAcpEffortMutate = vi.fn();
+const switchLlmProfileAndLogMock = vi.fn();
 
 vi.mock("#/hooks/query/use-agent-profiles", () => ({
   useAgentProfiles: () => useAgentProfilesMock(),
@@ -40,6 +43,20 @@ vi.mock("#/hooks/mutation/use-create-conversation", () => ({
   CREATE_CONVERSATION_MUTATION_KEY: ["create-conversation"],
 }));
 
+vi.mock("#/hooks/mutation/use-switch-acp-effort", () => ({
+  useSwitchAcpEffort: () => ({
+    mutate: switchAcpEffortMutate,
+    isPending: false,
+  }),
+}));
+
+vi.mock("#/hooks/mutation/use-switch-llm-profile-and-log", () => ({
+  useSwitchLlmProfileAndLog: () => ({
+    switchAndLog: switchLlmProfileAndLogMock,
+    isPending: false,
+  }),
+}));
+
 vi.mock("#/hooks/use-chat-input-llm-profile-state", () => ({
   useChatInputLlmProfileState: () => useChatInputLlmProfileStateMock(),
 }));
@@ -69,6 +86,20 @@ describe("ChatInputAgentModelPicker", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.spyOn(ProfilesService, "getProfile").mockResolvedValue({
+      name: "sonnet-5",
+      config: {
+        model: "claude-sonnet-5",
+        api_key: "encrypted-secret",
+        reasoning_effort: "high",
+      },
+      api_key_set: true,
+    });
+    vi.spyOn(ProfilesService, "saveProfile").mockResolvedValue({
+      name: "sonnet-5",
+      message: "Profile saved",
+    });
+
     useAgentProfileAvailabilityMock.mockReturnValue(true);
     useAgentProfilesMock.mockReturnValue({
       data: { profiles: PROFILES, active_agent_profile_id: "id-default" },
@@ -107,17 +138,25 @@ describe("ChatInputAgentModelPicker", () => {
     });
   });
 
-  it("renders a combined pill with brand mark and opens a two-column popover pre-start", () => {
+  it("defaults to Brand Mark + Model + Effort on the trigger pill and opens a two-column popover", async () => {
     renderWithProviders(<ChatInputAgentModelPicker />, {
       navigation: { conversationId: null },
     });
 
     const trigger = screen.getByTestId("chat-input-agent-model-picker");
-    expect(trigger).toHaveTextContent("default");
+    expect(trigger).not.toHaveTextContent("default");
     expect(trigger).toHaveTextContent("sonnet-5");
     expect(
       screen.getByTestId("agent-brand-icon-openhands"),
     ).toBeInTheDocument();
+    expect(trigger).toHaveAttribute(
+      "title",
+      expect.stringContaining("default"),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("chat-input-effort-label")).toBeInTheDocument();
+    });
 
     fireEvent.click(trigger);
 
@@ -126,6 +165,9 @@ describe("ChatInputAgentModelPicker", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByTestId("agent-model-popover-models-column"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByTestId("chat-input-llm-effort-section"),
     ).toBeInTheDocument();
 
     fireEvent.click(
@@ -139,7 +181,17 @@ describe("ChatInputAgentModelPicker", () => {
     expect(selectLlmProfile).toHaveBeenCalledWith("opus-4.7");
   });
 
-  it("shows monogram fallback for custom profiles in the combined pill", () => {
+  it("renders the agent profile name on the pill when showAgentName is true", () => {
+    renderWithProviders(<ChatInputAgentModelPicker showAgentName />, {
+      navigation: { conversationId: null },
+    });
+
+    const trigger = screen.getByTestId("chat-input-agent-model-picker");
+    expect(trigger).toHaveTextContent("default");
+    expect(trigger).toHaveTextContent("sonnet-5");
+  });
+
+  it("shows monogram fallback for custom profiles in the Brand Mark pill", () => {
     useAgentProfilesMock.mockReturnValue({
       data: { profiles: PROFILES, active_agent_profile_id: "id-pr" },
       isLoading: false,
@@ -154,6 +206,116 @@ describe("ChatInputAgentModelPicker", () => {
     );
   });
 
+  it("updates OpenHands LLM profile reasoning effort while preserving encrypted config", async () => {
+    renderWithProviders(<ChatInputAgentModelPicker />, {
+      navigation: { conversationId: null },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("chat-input-effort-label")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId("chat-input-agent-model-picker"));
+
+    const highButton = screen.getByTestId("chat-input-llm-effort-option-high");
+    expect(highButton).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(screen.getByTestId("chat-input-llm-effort-option-medium"));
+
+    await waitFor(() => {
+      expect(ProfilesService.getProfile).toHaveBeenCalledWith(
+        "sonnet-5",
+        "encrypted",
+      );
+      expect(ProfilesService.saveProfile).toHaveBeenCalledWith("sonnet-5", {
+        llm: {
+          model: "claude-sonnet-5",
+          api_key: "encrypted-secret",
+          reasoning_effort: "medium",
+        },
+        include_secrets: true,
+      });
+    });
+  });
+
+  it("shows an inline search filter when 8 or more LLM profiles are configured", () => {
+    const manyProfiles = Array.from({ length: 12 }, (_, idx) => ({
+      name: `profile-${idx + 1}`,
+      model: idx === 11 ? "openai/o3-mini" : `anthropic/claude-${idx + 1}`,
+    }));
+    useChatInputLlmProfileStateMock.mockReturnValue({
+      profiles: manyProfiles,
+      currentProfileName: "profile-1",
+      currentProfileModel: "anthropic/claude-1",
+      isLoading: false,
+      isSwitching: false,
+      canSwitchProfile: true,
+      selectProfile: selectLlmProfile,
+    });
+
+    renderWithProviders(<ChatInputAgentModelPicker />, {
+      navigation: { conversationId: null },
+    });
+
+    fireEvent.click(screen.getByTestId("chat-input-agent-model-picker"));
+
+    expect(screen.getByTestId("chat-input-model-count")).toHaveTextContent(
+      "12",
+    );
+    const searchInput = screen.getByTestId("chat-input-llm-filter");
+    fireEvent.change(searchInput, { target: { value: "o3-mini" } });
+
+    expect(
+      screen.getByTestId("chat-input-llm-profile-option-profile-12"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("chat-input-llm-profile-option-profile-1"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("renders ACP reasoning effort choices in the pinned bottom row", () => {
+    useChatInputModelStateMock.mockReturnValue({
+      isAcpContext: true,
+      displayModel: "Claude Opus 4.7 · High",
+      currentModelId: "opus-4.7",
+      selectedModelId: "opus-4.7",
+      availableAcpModels: [
+        { id: "opus-4.7", label: "Claude Opus 4.7" },
+        { id: "sonnet-4.6", label: "Claude Sonnet 4.6" },
+      ],
+      agentDefaultLabel: null,
+      effortChoices: [
+        { value: "low", label: "Low" },
+        { value: "high", label: "High" },
+      ],
+      selectedEffort: "high",
+      agentDefaultEffortLabel: null,
+      showAcpPicker: true,
+      switchConversationId: "conv-acp-1",
+      destinationPath: "/settings/agents",
+      destinationLabel: "Agent Settings",
+    });
+
+    renderWithProviders(<ChatInputAgentModelPicker />, {
+      navigation: { conversationId: "conv-acp-1" },
+    });
+
+    expect(screen.getByTestId("chat-input-effort-label")).toHaveTextContent(
+      "High",
+    );
+
+    fireEvent.click(screen.getByTestId("chat-input-agent-model-picker"));
+    expect(
+      screen.getByTestId("chat-input-acp-effort-section"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("chat-input-acp-effort-option-low"));
+    expect(switchAcpEffortMutate).toHaveBeenCalledWith({
+      conversationId: "conv-acp-1",
+      effort: "low",
+    });
+  });
+
   it("locks agent profile switching in an active conversation while keeping LLM switching live", () => {
     useActiveConversationMock.mockReturnValue({
       data: {
@@ -163,20 +325,15 @@ describe("ChatInputAgentModelPicker", () => {
       isLoading: false,
     });
 
-    renderWithProviders(
-      <ChatInputAgentModelPicker hasStartedConversation />,
-      {
-        navigation: { conversationId: "conv-1" },
-      },
-    );
-
-    expect(
-      screen.getByTestId("chat-input-agent-locked-icon"),
-    ).toBeInTheDocument();
+    renderWithProviders(<ChatInputAgentModelPicker hasStartedConversation />, {
+      navigation: { conversationId: "conv-1" },
+    });
 
     fireEvent.click(screen.getByTestId("chat-input-agent-model-picker"));
 
-    expect(screen.getByTestId("agent-profile-locked-badge")).toBeInTheDocument();
+    expect(
+      screen.getByTestId("agent-profile-locked-badge"),
+    ).toBeInTheDocument();
     expect(
       screen.getByTestId("chat-input-agent-profile-option-Codex"),
     ).toBeDisabled();

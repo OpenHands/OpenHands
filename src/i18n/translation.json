@@ -48544,5 +48544,41 @@
     "uk": "Нова тека…",
     "ca": "Carpeta nova…",
     "id": "Folder Baru…"
+  },
+  "CHAT$FILTER_LLM_PROFILES": {
+    "en": "Filter profiles…",
+    "ja": "プロファイルを絞り込む…",
+    "zh-CN": "筛选配置…",
+    "zh-TW": "篩選設定檔…",
+    "ko-KR": "프로필 필터링…",
+    "no": "Filtrer profiler…",
+    "it": "Filtra profili…",
+    "pt": "Filtrar perfis…",
+    "es": "Filtrar perfiles…",
+    "ar": "تصفية الملفات…",
+    "fr": "Filtrer les profils…",
+    "tr": "Profilleri filtrele…",
+    "de": "Profile filtern…",
+    "uk": "Фільтрувати профілі…",
+    "ca": "Filtra els perfils…",
+    "id": "Filter profil…"
+  },
+  "CHAT$NO_MATCHING_PROFILES": {
+    "en": "No matching profiles",
+    "ja": "一致するプロファイルがありません",
+    "zh-CN": "没有匹配的配置",
+    "zh-TW": "沒有符合的設定檔",
+    "ko-KR": "일치하는 프로필이 없습니다",
+    "no": "Ingen samsvarende profiler",
+    "it": "Nessun profilo corrispondente",
+    "pt": "Nenhum perfil correspondente",
+    "es": "No hay perfiles coincidentes",
+    "ar": "لا توجد ملفات مطابقة",
+    "fr": "Aucun profil correspondant",
+    "tr": "Eşleşen profil yok",
+    "de": "Keine passenden Profile",
+    "uk": "Немає відповідних профілів",
+    "ca": "Cap perfil coincident",
+    "id": "Tidak ada profil yang cocok"
   }
 }

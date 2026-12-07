@@ -35,6 +35,9 @@ interface ChatInputLlmProfileMenuContentProps {
   settingsLinkClassName?: string;
   settingsIconClassName?: string;
   onAddProfileToConversation?: () => void;
+  filterQuery?: string;
+  hideSectionLabel?: boolean;
+  hideFooter?: boolean;
 }
 
 /**
@@ -49,6 +52,9 @@ export function ChatInputLlmProfileMenuContent({
   settingsLinkClassName,
   settingsIconClassName,
   onAddProfileToConversation,
+  filterQuery,
+  hideSectionLabel = false,
+  hideFooter = false,
 }: ChatInputLlmProfileMenuContentProps) {
   const { t } = useTranslation("openhands");
   const freeModels = useFreeModels();
@@ -67,7 +73,15 @@ export function ChatInputLlmProfileMenuContent({
   const readOnlyProfileName = canSwitchProfile ? null : currentProfileName;
   // Locked-to-Cloud blocks the Canvas LLM page this links to (OHE-3457).
   const showSettingsLink =
-    getLockedCloudHost() === null && !onAddProfileToConversation;
+    !hideFooter && getLockedCloudHost() === null && !onAddProfileToConversation;
+  const normalizedFilter = filterQuery?.trim().toLowerCase() ?? "";
+  const filteredProfiles = normalizedFilter
+    ? profiles.filter(
+        (profile) =>
+          profile.name.toLowerCase().includes(normalizedFilter) ||
+          (profile.model?.toLowerCase().includes(normalizedFilter) ?? false),
+      )
+    : profiles;
 
   const handleSelect = (profileName: string) => {
     selectProfile(profileName);
@@ -80,60 +94,72 @@ export function ChatInputLlmProfileMenuContent({
         <>
           {/* role="presentation" keeps this a valid <li> child of the
               ContextMenu <ul> without exposing the label as a menu item. */}
-          <li role="presentation" className="px-2 pt-1 pb-0.5">
-            <Typography.Text className="menu-caption-text font-medium text-text-dim uppercase tracking-wide leading-4">
-              {t(I18nKey.SETTINGS$AVAILABLE_PROFILES)}
-            </Typography.Text>
-          </li>
-          {profiles.map((profile) => {
-            const isCurrent = profile.name === currentProfileName;
-            const displayModel = formatModelPillLabel(
-              profile.model,
-              freeModels,
-            );
-            return (
-              <ContextMenuListItem
-                key={profile.name}
-                testId={`chat-input-llm-profile-option-${profile.name}`}
-                onClick={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  if (isCurrent) {
-                    onClose();
-                    return;
-                  }
-                  handleSelect(profile.name);
-                }}
-                className={cn(
-                  "flex flex-col items-stretch gap-0.5",
-                  isCurrent && "bg-interactive-hover",
-                )}
-              >
-                <span className="flex items-center gap-2">
-                  <span
-                    className="flex-1 truncate text-sm leading-5"
-                    title={profile.model ?? profile.name}
-                  >
-                    {profile.name}
-                  </span>
-                  {isCurrent && (
-                    <CheckIcon
-                      width={14}
-                      height={14}
-                      className="shrink-0"
-                      aria-hidden
-                    />
+          {!hideSectionLabel && (
+            <li role="presentation" className="px-2 pt-1 pb-0.5">
+              <Typography.Text className="menu-caption-text font-medium text-text-dim uppercase tracking-wide leading-4">
+                {t(I18nKey.SETTINGS$AVAILABLE_PROFILES)}
+              </Typography.Text>
+            </li>
+          )}
+          {filteredProfiles.length === 0 ? (
+            <li
+              role="presentation"
+              data-testid="chat-input-llm-profile-empty"
+              className="px-2 py-4 text-center text-xs text-muted"
+            >
+              {t(I18nKey.CHAT$NO_MATCHING_PROFILES)}
+            </li>
+          ) : (
+            filteredProfiles.map((profile) => {
+              const isCurrent = profile.name === currentProfileName;
+              const displayModel = formatModelPillLabel(
+                profile.model,
+                freeModels,
+              );
+              return (
+                <ContextMenuListItem
+                  key={profile.name}
+                  testId={`chat-input-llm-profile-option-${profile.name}`}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (isCurrent) {
+                      onClose();
+                      return;
+                    }
+                    handleSelect(profile.name);
+                  }}
+                  className={cn(
+                    "flex flex-col items-stretch gap-0.5",
+                    isCurrent && "bg-interactive-hover",
                   )}
-                </span>
-                {displayModel && (
-                  <span className="block truncate text-xs leading-4 text-muted">
-                    {displayModel}
+                >
+                  <span className="flex items-center gap-2">
+                    <span
+                      className="flex-1 truncate text-sm leading-5"
+                      title={profile.model ?? profile.name}
+                    >
+                      {profile.name}
+                    </span>
+                    {isCurrent && (
+                      <CheckIcon
+                        width={14}
+                        height={14}
+                        className="shrink-0"
+                        aria-hidden
+                      />
+                    )}
                   </span>
-                )}
-                {isModelUnlisted(profile.model) && <ModelCatalogWarning />}
-              </ContextMenuListItem>
-            );
-          })}
+                  {displayModel && (
+                    <span className="block truncate text-xs leading-4 text-muted">
+                      {displayModel}
+                    </span>
+                  )}
+                  {isModelUnlisted(profile.model) && <ModelCatalogWarning />}
+                </ContextMenuListItem>
+              );
+            })
+          )}
         </>
       )}
       {readOnlyProfileName && (
@@ -151,11 +177,12 @@ export function ChatInputLlmProfileMenuContent({
           </div>
         </li>
       )}
-      {onAddProfileToConversation &&
+      {!hideFooter &&
+        onAddProfileToConversation &&
         (showProfileList || readOnlyProfileName) && (
           <Divider inset={dividerInset} />
         )}
-      {onAddProfileToConversation && (
+      {!hideFooter && onAddProfileToConversation && (
         <li className="text-sm">
           <ContextMenuListItem
             testId="chat-input-add-llm-profile-to-conversation"
