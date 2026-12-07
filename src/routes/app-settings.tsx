@@ -15,6 +15,7 @@ import { GettingStartedChecklistSwitch } from "#/components/features/settings/ap
 import { RecommendedAutomationsSwitch } from "#/components/features/settings/app-settings/recommended-automations-switch";
 import { useDesktopNotificationsStore } from "#/stores/desktop-notifications-store";
 import { VoiceInputSettings } from "#/components/features/settings/app-settings/voice-input-settings";
+import { RunningVersionsSection } from "#/components/features/settings/app-settings/running-versions-section";
 import {
   displayErrorToast,
   displaySuccessToast,
@@ -368,6 +369,7 @@ function AppSettingsForm() {
           </div>
         </fieldset>
       )}
+      <RunningVersionsSection />
     </form>
   );
 }
