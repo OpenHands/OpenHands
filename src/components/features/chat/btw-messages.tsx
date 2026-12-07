@@ -19,7 +19,7 @@ export function BtwMessages({ conversationId }: BtwMessagesProps) {
   return (
     <div
       data-testid="btw-messages"
-      className="custom-scrollbar-always flex max-h-[40vh] w-full flex-col overflow-y-auto overscroll-contain"
+      className="custom-scrollbar-always flex btw-messages-height w-full flex-col overflow-y-auto overscroll-contain"
     >
       {entries.map((entry) => {
         const isPending = entry.status === "pending";
