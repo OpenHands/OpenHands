@@ -5,10 +5,16 @@ import { readFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
 import { compile } from "@tailwindcss/node";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  notifyManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import toast from "react-hot-toast";
 
 import { HomeChatLauncher } from "#/components/features/home/home-chat-launcher";
+import { ConversationLaunchView } from "#/components/features/chat/conversation-launch-view";
+import { useGitLabRelayHandoffStore } from "#/stores/gitlab-relay-handoff-store";
 import type { WorkspaceMode } from "#/api/conversation-metadata-store";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import AutomationService from "#/api/automation-service/automation-service.api";
@@ -119,6 +125,9 @@ vi.mock("#/stores/conversation-store", () => ({
     {
       getState: () => ({
         imagesMarkedUploadAsFile: [] as string[],
+        images: [] as File[],
+        files: [] as File[],
+        setMessageToSend: vi.fn(),
         addImages: vi.fn(),
         addFiles: vi.fn(),
         toggleImageUploadAsFile: vi.fn(),
@@ -126,6 +135,21 @@ vi.mock("#/stores/conversation-store", () => ({
     },
   ),
 }));
+
+// Only the failed-launch route view (rendered by the GitLab relay Edit
+// handoff tests) uses these; the launcher itself does not.
+vi.mock("#/components/features/chat/interactive-chat-box", () => ({
+  InteractiveChatBox: () => <textarea disabled aria-label="Message" />,
+}));
+
+vi.mock(
+  "#/components/features/conversation/conversation-main/conversation-main",
+  () => ({
+    ConversationMain: ({ children }: import("react").PropsWithChildren) => (
+      <>{children}</>
+    ),
+  }),
+);
 
 vi.mock("#/utils/custom-toast-handlers", async (importOriginal) => {
   const actual =
@@ -368,23 +392,22 @@ vi.mock("#/components/features/plugins/plugin-picker-modal", () => ({
   ),
 }));
 
-const renderLauncher = () =>
-  render(<HomeChatLauncher />, {
+let lastQueryClient: QueryClient;
+
+const renderLauncher = () => {
+  const client = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false },
+      mutations: { retry: false },
+    },
+  });
+  lastQueryClient = client;
+  return render(<HomeChatLauncher />, {
     wrapper: ({ children }) => (
-      <QueryClientProvider
-        client={
-          new QueryClient({
-            defaultOptions: {
-              queries: { retry: false },
-              mutations: { retry: false },
-            },
-          })
-        }
-      >
-        {children}
-      </QueryClientProvider>
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
     ),
   });
+};
 
 function makeBranch(name: string) {
   return { name, commit_sha: "abc", protected: false };
@@ -443,6 +466,7 @@ const cloudBackend = {
 describe("HomeChatLauncher", () => {
   beforeEach(() => {
     useConversationLaunchStore.setState({ launches: {} });
+    useGitLabRelayHandoffStore.setState({ intent: null });
     vi.restoreAllMocks();
     vi.clearAllMocks();
     mockImages = [];
@@ -1810,37 +1834,351 @@ describe("HomeChatLauncher", () => {
       ).not.toBeChecked();
     });
 
-    it("surfaces an invalidated selection and never retries direct when the server rejects the relay", async () => {
+    const httpError = (status: number, response: unknown) =>
+      Object.assign(new Error(`HTTP request failed (${status})`), {
+        name: "HttpError",
+        status,
+        response,
+      });
+    const relayRefusal = (status = 403) =>
+      httpError(status, {
+        detail: {
+          code: "gitlab_relay_route_unavailable",
+          message: "The GitLab relay is not available for this repository.",
+        },
+      });
+
+    const launchIdFromNavigation = () => {
+      const target = mockNavigate.mock.calls
+        .map(([path]) => String(path))
+        .reverse()
+        .find((path) => path.startsWith("/conversations/launch-"));
+      if (!target) throw new Error("no client launch navigation");
+      return target.slice("/conversations/".length);
+    };
+
+    // The real route: a cloud launch navigates to /conversations/<launch-id>,
+    // which unmounts the home launcher and mounts ConversationLaunchView; its
+    // Edit navigates back home, remounting a fresh launcher.
+    const editThroughLaunchRoute = async (
+      user: ReturnType<typeof userEvent.setup>,
+      launcher: ReturnType<typeof renderLauncher>,
+    ) => {
+      const launchId = launchIdFromNavigation();
+      await waitFor(() =>
+        expect(
+          useConversationLaunchStore.getState().launches[launchId]?.error,
+        ).toBeTruthy(),
+      );
+      launcher.unmount();
+      const launchView = render(<ConversationLaunchView launchId={launchId} />);
+      await user.click(
+        await screen.findByRole("button", { name: "BUTTON$EDIT" }),
+      );
+      expect(mockNavigate).toHaveBeenCalledWith("/conversations");
+      launchView.unmount();
+      return renderLauncher();
+    };
+
+    // Deliver probe results synchronously so the tests can wait on query state.
+    beforeEach(() => {
+      notifyManager.setScheduler((callback) => callback());
+    });
+    afterEach(() => {
+      notifyManager.setScheduler((callback) => setTimeout(callback, 0));
+    });
+
+    const settleProbe = () =>
+      waitFor(() => {
+        const probes = lastQueryClient
+          .getQueryCache()
+          .findAll({ queryKey: ["gitlab-relay", "availability"] });
+        expect(probes.length).toBeGreaterThan(0);
+        for (const probe of probes) {
+          expect(probe.state.fetchStatus).toBe("idle");
+          expect(probe.state.status).not.toBe("pending");
+        }
+      });
+
+    it("keeps the relay choice and the server's message on a coded relay refusal, and stops the next send", async () => {
       const createSpy = vi
         .spyOn(AgentServerConversationService, "createConversation")
-        .mockRejectedValue(
-          Object.assign(new Error("Forbidden"), {
-            name: "HttpError",
-            status: 403,
-          }),
-        );
+        .mockRejectedValueOnce(relayRefusal(403))
+        .mockResolvedValue(makeConversationResponse());
       renderLauncher();
       const user = userEvent.setup();
       await selectPrivateGitLabRepo(user);
       await user.click(await screen.findByTestId("gitlab-relay-use-checkbox"));
 
       await user.click(screen.getByTestId("stub-chat-submit"));
+      await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
 
+      const launchId = launchIdFromNavigation();
+      // The failed-launch view owns the error, worded by the server, once.
       await waitFor(() =>
-        expect(mockDisplayErrorToast).toHaveBeenCalledWith(
-          "HOME$GITLAB_RELAY_SELECTION_INVALID",
-        ),
+        expect(
+          useConversationLaunchStore.getState().launches[launchId]?.error,
+        ).toBe("The GitLab relay is not available for this repository."),
       );
-      expect(createSpy).toHaveBeenCalledTimes(1);
-      // A cloud launch shows its failure in place; back to the composer, the
-      // relay choice is cleared rather than retried without the relay.
+      expect(mockDisplayErrorToast).not.toHaveBeenCalled();
+
       await user.click(
         await screen.findByRole("button", { name: "BUTTON$EDIT" }),
       );
+      expect(
+        await screen.findByTestId("gitlab-relay-use-checkbox"),
+      ).toBeChecked();
+      expect(screen.getByTestId("gitlab-relay-invalid")).toBeInTheDocument();
+
+      // Clicking Send again cannot silently go direct.
+      mockRestoreMessageToInputIfEmpty.mockClear();
+      await user.click(screen.getByTestId("stub-chat-submit"));
       expect(createSpy).toHaveBeenCalledTimes(1);
+      expect(mockDisplayErrorToast).toHaveBeenCalledWith(
+        "HOME$GITLAB_RELAY_SELECTION_INVALID",
+      );
+      expect(mockRestoreMessageToInputIfEmpty).toHaveBeenCalledWith(
+        "hello world",
+      );
+
+      // Unchecking is the explicit choice to launch direct.
+      await user.click(screen.getByTestId("gitlab-relay-use-checkbox"));
+      await user.click(screen.getByTestId("stub-chat-submit"));
+      await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(2));
+      expect(createSpy.mock.lastCall?.[0]).not.toHaveProperty("gitlabBroker");
+    });
+
+    it.each([
+      {
+        name: "401",
+        error: () => httpError(401, { detail: "Session expired" }),
+        message: "Session expired",
+      },
+      {
+        name: "422",
+        error: () =>
+          httpError(422, {
+            detail: [{ loc: ["body", "title"], msg: "Title too long" }],
+          }),
+        message: "Title too long",
+      },
+      {
+        name: "uncoded 503",
+        error: () => httpError(503, { detail: "Service Unavailable" }),
+        message: "Service Unavailable",
+      },
+    ])(
+      "treats an ordinary $name as a launch failure, keeping the relay for the retry",
+      async ({ error, message }) => {
+        const createSpy = vi
+          .spyOn(AgentServerConversationService, "createConversation")
+          .mockRejectedValueOnce(error())
+          .mockResolvedValue(makeConversationResponse());
+        renderLauncher();
+        const user = userEvent.setup();
+        await selectPrivateGitLabRepo(user);
+        await user.click(
+          await screen.findByTestId("gitlab-relay-use-checkbox"),
+        );
+        await user.click(
+          screen.getByTestId("gitlab-relay-allow-push-checkbox"),
+        );
+
+        await user.click(screen.getByTestId("stub-chat-submit"));
+        await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+        const launchId = launchIdFromNavigation();
+        await waitFor(() =>
+          expect(
+            useConversationLaunchStore.getState().launches[launchId]?.error,
+          ).toBe(message),
+        );
+        expect(
+          useConversationLaunchStore.getState().launches[launchId]?.gitlabRelay
+            ?.rejected,
+        ).toBeFalsy();
+        expect(mockDisplayErrorToast).not.toHaveBeenCalled();
+
+        await user.click(
+          await screen.findByRole("button", { name: "BUTTON$EDIT" }),
+        );
+        expect(
+          await screen.findByTestId("gitlab-relay-use-checkbox"),
+        ).toBeChecked();
+        expect(
+          screen.queryByTestId("gitlab-relay-invalid"),
+        ).not.toBeInTheDocument();
+
+        await user.click(screen.getByTestId("stub-chat-submit"));
+        await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(2));
+        expect(createSpy.mock.lastCall?.[0]).toMatchObject({
+          gitlabBroker: {
+            project: "group/private",
+            access: "read_write",
+            gitProviderId: 7,
+          },
+        });
+      },
+    );
+
+    it("classifies a coded relay 503 as a refusal", async () => {
+      const createSpy = vi
+        .spyOn(AgentServerConversationService, "createConversation")
+        .mockRejectedValueOnce(relayRefusal(503));
+      renderLauncher();
+      const user = userEvent.setup();
+      await selectPrivateGitLabRepo(user);
+      await user.click(await screen.findByTestId("gitlab-relay-use-checkbox"));
+
+      await user.click(screen.getByTestId("stub-chat-submit"));
+      await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+      const launchId = launchIdFromNavigation();
+      await waitFor(() =>
+        expect(
+          useConversationLaunchStore.getState().launches[launchId]?.gitlabRelay,
+        ).toMatchObject({ access: "read", gitProviderId: 7, rejected: true }),
+      );
+      expect(mockDisplayErrorToast).not.toHaveBeenCalled();
+    });
+
+    it("retries a failed cloud launch through the same relay after Edit across unmount/remount", async () => {
+      const createSpy = vi
+        .spyOn(AgentServerConversationService, "createConversation")
+        .mockRejectedValueOnce(httpError(500, { detail: "Sandbox capacity" }))
+        .mockResolvedValue(makeConversationResponse());
+      const launcher = renderLauncher();
+      const user = userEvent.setup();
+      await selectPrivateGitLabRepo(user);
+      await user.click(await screen.findByTestId("gitlab-relay-use-checkbox"));
+      await user.click(screen.getByTestId("stub-chat-submit"));
+      await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+
+      await editThroughLaunchRoute(user, launcher);
+
+      expect(
+        await screen.findByTestId("gitlab-relay-use-checkbox"),
+      ).toBeChecked();
+      await settleProbe();
+      await user.click(screen.getByTestId("stub-chat-submit"));
+      await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(2));
+      expect(createSpy.mock.lastCall?.[0]).toMatchObject({
+        metadata: { selected_repository: "group/private" },
+        gitlabBroker: {
+          project: "group/private",
+          access: "read",
+          gitProviderId: 7,
+        },
+      });
+    });
+
+    it("stops pending an explicit choice after a relay refusal, across unmount/remount", async () => {
+      const createSpy = vi
+        .spyOn(AgentServerConversationService, "createConversation")
+        .mockRejectedValueOnce(relayRefusal(503))
+        .mockResolvedValue(makeConversationResponse());
+      const launcher = renderLauncher();
+      const user = userEvent.setup();
+      await selectPrivateGitLabRepo(user);
+      await user.click(await screen.findByTestId("gitlab-relay-use-checkbox"));
+      await user.click(screen.getByTestId("stub-chat-submit"));
+      await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+
+      // Relay no longer offered at all: the flagged choice still renders so
+      // unchecking stays the explicit way to go direct.
+      mockGetGitLabRelayAvailability.mockResolvedValue({ available: false });
+      await editThroughLaunchRoute(user, launcher);
+      expect(mockDisplayErrorToast).not.toHaveBeenCalled();
+      expect(
+        await screen.findByTestId("gitlab-relay-use-checkbox"),
+      ).toBeChecked();
+      expect(screen.getByTestId("gitlab-relay-invalid")).toBeInTheDocument();
+      await settleProbe();
+
+      mockRestoreMessageToInputIfEmpty.mockClear();
+      await user.click(screen.getByTestId("stub-chat-submit"));
+      await user.click(screen.getByTestId("stub-chat-submit"));
+      expect(createSpy).toHaveBeenCalledTimes(1);
+      expect(mockRestoreMessageToInputIfEmpty).toHaveBeenCalledWith(
+        "hello world",
+      );
+
+      await user.click(screen.getByTestId("gitlab-relay-use-checkbox"));
+      expect(
+        screen.queryByTestId("gitlab-relay-opt-in"),
+      ).not.toBeInTheDocument();
+      await user.click(screen.getByTestId("stub-chat-submit"));
+      await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(2));
+      expect(createSpy.mock.lastCall?.[0]).not.toHaveProperty("gitlabBroker");
+    });
+
+    it("hands a stale relay choice back without launching, keeping the draft and attachments", async () => {
+      const createSpy = vi
+        .spyOn(AgentServerConversationService, "createConversation")
+        .mockRejectedValueOnce(httpError(500, { detail: "Sandbox capacity" }))
+        .mockResolvedValue(makeConversationResponse());
+      const launcher = renderLauncher();
+      const user = userEvent.setup();
+      await selectPrivateGitLabRepo(user);
+      await user.click(await screen.findByTestId("gitlab-relay-use-checkbox"));
+      await user.click(screen.getByTestId("stub-chat-submit"));
+      await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+
+      // The org's relay route changed while the launch failed.
+      mockGetGitLabRelayAvailability.mockResolvedValue({
+        available: true,
+        git_provider_id: 9,
+      });
+      await editThroughLaunchRoute(user, launcher);
+      await waitFor(() =>
+        expect(mockGetGitLabRelayAvailability).toHaveBeenCalledTimes(2),
+      );
+      await settleProbe();
+
+      mockImages = [new File(["img"], "shot.png", { type: "image/png" })];
+      mockClearAllFiles.mockClear();
+      mockRestoreMessageToInputIfEmpty.mockClear();
+      await user.click(screen.getByTestId("stub-chat-submit"));
+
+      expect(createSpy).toHaveBeenCalledTimes(1);
+      expect(mockDisplayErrorToast).toHaveBeenCalledWith(
+        "HOME$GITLAB_RELAY_SELECTION_INVALID",
+      );
+      expect(mockRestoreMessageToInputIfEmpty).toHaveBeenCalledWith(
+        "hello world",
+      );
+      expect(mockClearAllFiles).not.toHaveBeenCalled();
+      expect(
+        await screen.findByTestId("gitlab-relay-invalid"),
+      ).toBeInTheDocument();
+    });
+
+    it("does not apply a handed-off relay choice to another repository", async () => {
+      const createSpy = vi
+        .spyOn(AgentServerConversationService, "createConversation")
+        .mockRejectedValueOnce(relayRefusal(403))
+        .mockResolvedValue(makeConversationResponse());
+      const launcher = renderLauncher();
+      const user = userEvent.setup();
+      await selectPrivateGitLabRepo(user);
+      await user.click(await screen.findByTestId("gitlab-relay-use-checkbox"));
+      await user.click(screen.getByTestId("stub-chat-submit"));
+      await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+
+      await editThroughLaunchRoute(user, launcher);
+      mockRepoSelection = {
+        ...privateGitLabRepoSelection,
+        repository: {
+          ...privateGitLabRepoSelection.repository,
+          id: "43",
+          full_name: "group/other",
+        },
+      };
+      await user.click(screen.getByTestId("stub-preview-repo-click"));
+      await user.click(await screen.findByTestId("stub-repo-dialog-confirm"));
+
       expect(
         await screen.findByTestId("gitlab-relay-use-checkbox"),
       ).not.toBeChecked();
+      expect(useGitLabRelayHandoffStore.getState().intent).toBeNull();
     });
   });
 });

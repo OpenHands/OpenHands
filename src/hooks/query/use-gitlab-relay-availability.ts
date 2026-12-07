@@ -29,6 +29,8 @@ export function useGitLabRelayAvailability({ enabled }: { enabled: boolean }) {
 
   return {
     isAvailable,
+    /** The probe has not answered yet for an eligible selection. */
+    isPending: enabled && isCloud && query.isPending,
     gitProviderId: isAvailable ? (query.data?.git_provider_id ?? null) : null,
     refetch: query.refetch,
   };

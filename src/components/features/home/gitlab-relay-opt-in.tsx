@@ -6,6 +6,11 @@ interface GitLabRelayOptInProps {
   useRelay: boolean;
   allowPush: boolean;
   disabled?: boolean;
+  /**
+   * The relay choice was refused or no longer holds. Sending stops until the
+   * user unchecks (launch direct) or re-checks (retry through the relay).
+   */
+  invalid?: boolean;
   onUseRelayChange: (value: boolean) => void;
   onAllowPushChange: (value: boolean) => void;
 }
@@ -19,6 +24,7 @@ export function GitLabRelayOptIn({
   useRelay,
   allowPush,
   disabled = false,
+  invalid = false,
   onUseRelayChange,
   onAllowPushChange,
 }: GitLabRelayOptInProps) {
@@ -41,9 +47,18 @@ export function GitLabRelayOptIn({
         />
         {t(I18nKey.HOME$GITLAB_RELAY_USE)}
       </label>
-      <p id={descriptionId} className="text-xs text-[var(--oh-muted)]">
+      <p id={descriptionId} className="text-xs text-muted">
         {t(I18nKey.HOME$GITLAB_RELAY_DESCRIPTION)}
       </p>
+      {useRelay && invalid && (
+        <p
+          role="alert"
+          data-testid="gitlab-relay-invalid"
+          className="text-xs text-danger"
+        >
+          {t(I18nKey.HOME$GITLAB_RELAY_SELECTION_INVALID)}
+        </p>
+      )}
       {useRelay && (
         <label className="flex cursor-pointer items-center gap-2 pl-6">
           <input

@@ -50,7 +50,11 @@ import type {
   PluginSpec,
 } from "#/api/conversation-service/agent-server-conversation-service.types";
 import { markAutomationSetupHandoff } from "#/api/automation-setup-handoff-store";
-import { isSdkHttpError } from "#/api/agent-server-compatibility";
+import { getGitLabRelayRefusalCode } from "#/utils/gitlab-relay-error";
+import {
+  useGitLabRelayHandoffStore,
+  type GitLabRelayLaunchIntent,
+} from "#/stores/gitlab-relay-handoff-store";
 import { useGitLabRelayAvailability } from "#/hooks/query/use-gitlab-relay-availability";
 import { PluginPickerModal } from "#/components/features/plugins/plugin-picker-modal";
 import { PluginPickerTrigger } from "#/components/features/plugins/plugin-picker-trigger";
@@ -76,12 +80,22 @@ interface GitLabRelayChoice {
   access: GitLabBrokerAccess;
   /** `git_provider_id` the availability probe returned at opt-in time. */
   gitProviderId: number | null;
+  /**
+   * The relay was refused or no longer holds. Sending stops until the user
+   * explicitly unchecks (direct) or re-checks (relay) — never a silent
+   * downgrade to a direct launch.
+   */
+  blocked: boolean;
 }
 
-// Client-error statuses on a relay launch mean the server rejected the relay
-// selection (stale org/route/repo access). Surface it and clear the choice —
-// never retry the launch without the relay.
-const GITLAB_RELAY_REJECTED_STATUSES = new Set([400, 401, 403, 404, 409, 422]);
+function choiceFromIntent(intent: GitLabRelayLaunchIntent): GitLabRelayChoice {
+  return {
+    scopeKey: intent.scopeKey,
+    access: intent.access,
+    gitProviderId: intent.gitProviderId,
+    blocked: !!intent.rejected,
+  };
+}
 
 // How long a create may run before the "Creating conversation…" toast appears.
 const CREATING_TOAST_DELAY_MS = 600;
@@ -236,13 +250,43 @@ export function HomeChatLauncher() {
     setGitLabRelaySeenScope(gitLabRelayScopeKey);
     setGitLabRelayChoice(null);
   }
-  const activeGitLabRelayChoice =
-    gitLabRelayChoice?.scopeKey === gitLabRelayScopeKey
-      ? gitLabRelayChoice
+  // A failed launch's Edit hands its relay choice back (the launcher may
+  // have unmounted meanwhile). It applies only to the same scope, and wins
+  // over any older local choice; derived here so even a send before the
+  // adopting effect below uses it.
+  const gitLabRelayHandoff = useGitLabRelayHandoffStore((s) => s.intent);
+  const handedOffGitLabRelayChoice =
+    gitLabRelayHandoff &&
+    gitLabRelayScopeKey &&
+    gitLabRelayHandoff.scopeKey === gitLabRelayScopeKey
+      ? choiceFromIntent(gitLabRelayHandoff)
       : null;
+  const activeGitLabRelayChoice =
+    handedOffGitLabRelayChoice ??
+    (gitLabRelayChoice?.scopeKey === gitLabRelayScopeKey
+      ? gitLabRelayChoice
+      : null);
+  useEffect(() => {
+    if (
+      !gitLabRelayHandoff ||
+      !gitLabRelayScopeKey ||
+      gitLabRelayHandoff.scopeKey !== gitLabRelayScopeKey
+    ) {
+      return;
+    }
+    setGitLabRelayChoice(choiceFromIntent(gitLabRelayHandoff));
+    useGitLabRelayHandoffStore.getState().clear();
+  }, [gitLabRelayHandoff, gitLabRelayScopeKey]);
 
-  const invalidateGitLabRelaySelection = () => {
-    setGitLabRelayChoice(null);
+  const updateGitLabRelayChoice = (next: GitLabRelayChoice | null) => {
+    useGitLabRelayHandoffStore.getState().clear();
+    setGitLabRelayChoice(next);
+  };
+
+  // The relay choice no longer holds: keep it (checked, flagged) so the next
+  // send stops instead of going direct, re-probe, and say so.
+  const invalidateGitLabRelaySelection = (choice: GitLabRelayChoice) => {
+    updateGitLabRelayChoice({ ...choice, blocked: true });
     void gitLabRelay.refetch();
     displayErrorToast(t(I18nKey.HOME$GITLAB_RELAY_SELECTION_INVALID));
   };
@@ -253,30 +297,66 @@ export function HomeChatLauncher() {
     if ((!trimmed && !hasAttachments) || isCreating || launchInFlight.current)
       return;
 
+    // The composer cleared itself on submit. A guard below that stops the
+    // send before anything is launched hands the typed prompt back (only into
+    // an empty composer); attachments stay in the store untouched.
+    const restoreDraft = () => {
+      if (trimmed) restoreMessageToInputIfEmpty(message);
+    };
+
     // Safety net: the input is disabled when there's no usable LLM, but never
     // create a conversation that can't run (it would fail with a cryptic
     // API-key error on the first turn).
-    if (llmBlocked) return;
+    if (llmBlocked) {
+      restoreDraft();
+      return;
+    }
 
     // Once the user chose the relay, the launch must go through it. If the
-    // selection no longer holds (availability gone, route changed), stop and
-    // say so instead of falling back to a direct launch.
+    // selection was refused or no longer holds (availability gone, route
+    // changed), stop and say so instead of falling back to a direct launch.
     let gitlabBroker: GitLabBrokerSelection | undefined;
-    if (activeGitLabRelayChoice) {
+    const relayChoice = activeGitLabRelayChoice;
+    if (relayChoice) {
+      if (relayChoice.blocked) {
+        restoreDraft();
+        displayErrorToast(t(I18nKey.HOME$GITLAB_RELAY_SELECTION_INVALID));
+        return;
+      }
+      if (gitLabRelay.isPending) {
+        // The probe has not answered yet; neither send direct nor flag it.
+        restoreDraft();
+        return;
+      }
       if (
         !relayRepository ||
         !isGitLabRelayUsable ||
-        gitLabRelay.gitProviderId !== activeGitLabRelayChoice.gitProviderId
+        gitLabRelay.gitProviderId !== relayChoice.gitProviderId
       ) {
-        invalidateGitLabRelaySelection();
+        restoreDraft();
+        invalidateGitLabRelaySelection(relayChoice);
         return;
       }
       gitlabBroker = {
         project: relayRepository.full_name,
-        access: activeGitLabRelayChoice.access,
-        gitProviderId: activeGitLabRelayChoice.gitProviderId,
+        access: relayChoice.access,
+        gitProviderId: relayChoice.gitProviderId,
       };
     }
+    const gitlabRelayIntent: GitLabRelayLaunchIntent | undefined =
+      gitlabBroker && relayChoice
+        ? {
+            scopeKey: relayChoice.scopeKey,
+            access: relayChoice.access,
+            gitProviderId: relayChoice.gitProviderId,
+          }
+        : undefined;
+    // The handed-off choice (if any) is consumed by this send; keep it as the
+    // local choice so a refusal below can still flag it.
+    if (handedOffGitLabRelayChoice) {
+      setGitLabRelayChoice(handedOffGitLabRelayChoice);
+    }
+    useGitLabRelayHandoffStore.getState().clear();
 
     launchInFlight.current = true;
     const ownsLaunch = () =>
@@ -293,6 +373,7 @@ export function HomeChatLauncher() {
             files: [...files],
             imagesMarkedUploadAsFile: [...imagesMarkedUploadAsFile],
           },
+          ...(gitlabRelayIntent ? { gitlabRelay: gitlabRelayIntent } : {}),
         })
       : null;
     if (clientLaunchId) {
@@ -503,17 +584,32 @@ export function HomeChatLauncher() {
         navigate(`/conversations/${targetConversationId}`);
       } catch (error) {
         dismissCreatingToast({ immediately: true });
-        // The server rejected the relay selection (stale org, route or repo
-        // access): clear the choice and say so. The server's own error still
-        // reaches the user below, and the launch is never retried direct.
-        const relayRejected =
-          !!gitlabBroker &&
+        // Enterprise refused the relay itself (a coded `gitlab_relay_*`
+        // error, whatever the status, 503 included). Flag the choice so the
+        // retry — here or after Edit hands it back — stops instead of going
+        // direct. Any other failure (an ordinary 401/422/5xx) keeps the relay
+        // choice as is for the retry. The server's own message is shown
+        // unchanged below; the failed-launch view owns it, so no extra toast
+        // from a launcher that has unmounted.
+        if (
+          gitlabRelayIntent &&
           !isCreated &&
-          isSdkHttpError(error) &&
-          GITLAB_RELAY_REJECTED_STATUSES.has(
-            (error as { status: number }).status,
-          );
-        if (relayRejected) invalidateGitLabRelaySelection();
+          getGitLabRelayRefusalCode(error) !== null
+        ) {
+          if (clientLaunchId) {
+            useConversationLaunchStore.getState().update(clientLaunchId, {
+              gitlabRelay: { ...gitlabRelayIntent, rejected: true },
+            });
+          }
+          if (isMountedRef.current) {
+            setGitLabRelayChoice((prev) =>
+              prev && prev.scopeKey === gitlabRelayIntent.scopeKey
+                ? { ...prev, blocked: true }
+                : prev,
+            );
+            void gitLabRelay.refetch();
+          }
+        }
         // Prefer the server's own message; without one, keep the launcher's
         // existing wording (the error's message).
         const fallback = error instanceof Error ? error.message : "";
@@ -589,6 +685,11 @@ export function HomeChatLauncher() {
               onEdit={() => {
                 useConversationLaunchStore.getState().remove(activeLaunch.id);
                 setPendingLaunchId(null);
+                if (activeLaunch.gitlabRelay) {
+                  useGitLabRelayHandoffStore
+                    .getState()
+                    .handOff(activeLaunch.gitlabRelay);
+                }
                 restoreMessageToInputIfEmpty(activeLaunch.message);
                 if (activeLaunch.attachments) {
                   const composer = useConversationStore.getState();
@@ -701,31 +802,40 @@ export function HomeChatLauncher() {
           />
         </div>
 
-        {!activeLaunch && gitLabRelayScopeKey && isGitLabRelayUsable && (
-          <GitLabRelayOptIn
-            useRelay={!!activeGitLabRelayChoice}
-            allowPush={activeGitLabRelayChoice?.access === "read_write"}
-            disabled={isCreating || isAutomateMode}
-            onUseRelayChange={(checked) =>
-              setGitLabRelayChoice(
-                checked
-                  ? {
-                      scopeKey: gitLabRelayScopeKey,
-                      access: "read",
-                      gitProviderId: gitLabRelay.gitProviderId,
-                    }
-                  : null,
-              )
-            }
-            onAllowPushChange={(checked) =>
-              setGitLabRelayChoice((prev) =>
-                prev
-                  ? { ...prev, access: checked ? "read_write" : "read" }
-                  : prev,
-              )
-            }
-          />
-        )}
+        {/* Also shown for a refused/stale choice when the relay is no longer
+            offered, so unchecking stays the explicit way to launch direct. */}
+        {!activeLaunch &&
+          gitLabRelayScopeKey &&
+          (isGitLabRelayUsable || !!activeGitLabRelayChoice) && (
+            <GitLabRelayOptIn
+              useRelay={!!activeGitLabRelayChoice}
+              allowPush={activeGitLabRelayChoice?.access === "read_write"}
+              invalid={!!activeGitLabRelayChoice?.blocked}
+              disabled={isCreating || isAutomateMode}
+              onUseRelayChange={(checked) =>
+                updateGitLabRelayChoice(
+                  checked
+                    ? {
+                        scopeKey: gitLabRelayScopeKey,
+                        access: "read",
+                        gitProviderId: gitLabRelay.gitProviderId,
+                        blocked: false,
+                      }
+                    : null,
+                )
+              }
+              onAllowPushChange={(checked) =>
+                updateGitLabRelayChoice(
+                  activeGitLabRelayChoice
+                    ? {
+                        ...activeGitLabRelayChoice,
+                        access: checked ? "read_write" : "read",
+                      }
+                    : null,
+                )
+              }
+            />
+          )}
 
         <div
           className={cn(
@@ -758,7 +868,7 @@ export function HomeChatLauncher() {
           onClose={() => setIsDialogOpen(false)}
           onConfirm={({ repository, branch, provider }) => {
             // Any repository (re)selection starts with the relay off.
-            setGitLabRelayChoice(null);
+            updateGitLabRelayChoice(null);
             setRepositorySelection({
               repository,
               branch,
