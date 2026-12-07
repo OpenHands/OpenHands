@@ -10,12 +10,22 @@ const { recordSyntaxHighlight } = vi.hoisted(() => ({
   recordSyntaxHighlight: vi.fn(),
 }));
 
-vi.mock("#/components/features/markdown/syntax-highlighter", () => ({
-  SyntaxHighlighter: ({ children }: { children?: ReactNode }) => {
-    recordSyntaxHighlight();
-    return <code>{children}</code>;
+vi.mock(
+  "#/components/features/markdown/syntax-highlighter",
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("#/components/features/markdown/syntax-highlighter")
+      >();
+    return {
+      ...actual,
+      SyntaxHighlighter: ({ children }: { children?: ReactNode }) => {
+        recordSyntaxHighlight();
+        return <code>{children}</code>;
+      },
+    };
   },
-}));
+);
 
 vi.mock(
   "#/components/shared/buttons/conversation-confirmation-buttons",
