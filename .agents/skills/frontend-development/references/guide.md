@@ -103,6 +103,10 @@ measurement. All three owners reject inline style properties while allowing
 numeric custom properties. Keep wheel propagation, search, selection, resize
 listeners and portal ownership unchanged.
 
+## Composer menu anchors and bounds
+
+Composer overflow retains fixed placement at z-index 9999, its measured top/left coordinates, 8px gap and transform: translateY(-100%) through composer-overflow-anchor. Keep fit calculations, portal ownership, focus and submenu actions unchanged. The model lists reuse dialog-scroll-height (60vh); submenus reuse tools-submenu-offset (-4px). Both composer menu owners reject arbitrary classes and inline style properties while allowing measured CSS custom properties.
+
 ## Shared motion recipes
 
 `src/utils/form-control-classes.ts` uses named shell and transform recipes.
@@ -448,7 +452,3 @@ short heights. Both slides reject new arbitrary values.
 The idle launcher uses `home-launcher-top-space` for its existing
 `max(4rem, 28vh)` top padding. The active launch path owns its compact padding.
 The Home launcher rejects new arbitrary values.
-
-## Composer menu anchors and bounds
-
-Composer overflow retains fixed placement at z-index 9999, its measured top/left coordinates, 8px gap and transform: translateY(-100%) through composer-overflow-anchor. Keep fit calculations, portal ownership, focus and submenu actions unchanged. The model lists reuse dialog-scroll-height (60vh); submenus reuse tools-submenu-offset (-4px). Both composer menu owners reject arbitrary classes and inline style properties while allowing measured CSS custom properties.
