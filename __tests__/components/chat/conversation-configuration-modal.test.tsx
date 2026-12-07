@@ -27,14 +27,16 @@ const cloudBackend = {
 };
 const cloudRuntimeUrl = `https://runtime.example/api/conversations/${conversationId}`;
 
-function renderCloudConfigurationModal() {
+function renderCloudConfigurationModal(
+  section: "secrets" | "mcp" | "models" = "models",
+) {
   setRegisteredBackends([cloudBackend]);
   setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
   return renderWithProviders(
     <ActiveBackendProvider>
       <ConversationConfigurationModal
         conversationId={conversationId}
-        section="models"
+        section={section}
         onClose={() => {}}
       />
     </ActiveBackendProvider>,
@@ -286,6 +288,123 @@ describe("conversation additions", () => {
         I18nKey.CHAT$CONVERSATION_CONFIGURATION_ALREADY_ADDED,
       ),
     ).toBeInTheDocument();
+  });
+
+  it("shows conversation-only secrets alongside saved global secrets", async () => {
+    server.use(
+      http.get("*/api/settings/secrets", () =>
+        HttpResponse.json({
+          secrets: [
+            { name: "GLOBAL_TOKEN", description: "Available globally" },
+          ],
+        }),
+      ),
+      http.get("*/api/conversations/:id", () =>
+        HttpResponse.json({
+          id: conversationId,
+          created_at: "2024-01-01T00:00:00Z",
+          updated_at: "2024-01-01T00:00:00Z",
+          agent: { kind: "Agent", llm: { model: "openai/gpt-4o" } },
+          secret_registry: {
+            secret_sources: {
+              CONVERSATION_ONLY_TOKEN: { kind: "StaticSecret" },
+            },
+          },
+        }),
+      ),
+    );
+
+    renderWithProviders(
+      <ConversationConfigurationModal
+        conversationId={conversationId}
+        section="secrets"
+        onClose={() => {}}
+      />,
+    );
+
+    const conversationOnly = await screen.findByTestId(
+      "conversation-secret-CONVERSATION_ONLY_TOKEN",
+    );
+    expect(
+      await screen.findByTestId("conversation-secret-GLOBAL_TOKEN"),
+    ).toBeInTheDocument();
+    expect(within(conversationOnly).getByRole("checkbox")).toBeChecked();
+    expect(within(conversationOnly).getByRole("checkbox")).toBeDisabled();
+    expect(
+      within(conversationOnly).getByText(
+        I18nKey.CHAT$CONVERSATION_CONFIGURATION_ALREADY_ADDED,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("marks cloud runtime secrets as attached while listing global secrets", async () => {
+    const requests: unknown[] = [];
+    mockCloudRuntimeConversation();
+    server.use(
+      http.get("https://cloud.example/api/v1/secrets/search", () =>
+        HttpResponse.json({
+          items: [
+            { name: "EXISTING_TOKEN", description: "Already scoped" },
+            { name: "NEW_TOKEN", description: "Available globally" },
+          ],
+          next_page_id: null,
+        }),
+      ),
+      http.get(
+        "https://runtime.example/api/conversations/:id",
+        ({ request }) => {
+          expect(request.headers.get("X-Session-API-Key")).toBe(
+            "runtime-session-key",
+          );
+          return HttpResponse.json({
+            id: conversationId,
+            created_at: "2024-01-01T00:00:00Z",
+            updated_at: "2024-01-01T00:00:00Z",
+            agent: { kind: "Agent", llm: { model: "openai/gpt-4o" } },
+            secret_registry: {
+              secret_sources: {
+                EXISTING_TOKEN: { kind: "LookupSecret" },
+                CONVERSATION_ONLY_TOKEN: { kind: "StaticSecret" },
+              },
+            },
+          });
+        },
+      ),
+      http.post(
+        "https://cloud.example/api/v1/app-conversations/:id/secrets",
+        async ({ request }) => {
+          requests.push(await request.json());
+          return HttpResponse.json({ success: true });
+        },
+      ),
+    );
+    const user = userEvent.setup();
+
+    renderCloudConfigurationModal("secrets");
+
+    const existing = await screen.findByTestId(
+      "conversation-secret-EXISTING_TOKEN",
+    );
+    const conversationOnly = await screen.findByTestId(
+      "conversation-secret-CONVERSATION_ONLY_TOKEN",
+    );
+    const available = await screen.findByTestId(
+      "conversation-secret-NEW_TOKEN",
+    );
+
+    expect(within(existing).getByRole("checkbox")).toBeChecked();
+    expect(within(existing).getByRole("checkbox")).toBeDisabled();
+    expect(within(conversationOnly).getByRole("checkbox")).toBeChecked();
+    expect(within(conversationOnly).getByRole("checkbox")).toBeDisabled();
+    expect(within(available).getByRole("checkbox")).not.toBeChecked();
+    expect(within(available).getByRole("checkbox")).toBeEnabled();
+
+    await user.click(within(available).getByRole("checkbox"));
+    await user.click(screen.getByTestId("conversation-secret-add-selected"));
+
+    await waitFor(() =>
+      expect(requests).toEqual([{ secret_names: ["NEW_TOKEN"] }]),
+    );
   });
 
   it("attaches only enabled, supported saved MCPs without updating settings", async () => {
