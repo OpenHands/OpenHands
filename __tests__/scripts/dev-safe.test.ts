@@ -24,6 +24,7 @@ import {
   buildAgentServerEnv,
   buildAgentServerTelemetryEnv,
   buildRuntimeServicesInfo,
+  buildUvxConstraintsArgs,
   buildUvxPythonArgs,
   formatMissingUvxGuidance,
   formatMissingFrontendDependenciesGuidance,
@@ -37,6 +38,7 @@ import {
   resetPersistedSessionApiKeyCache,
   resolveExtensionsDir,
   resolveFrontendPort,
+  UVX_CONSTRAINTS_FILE,
 } from "../../scripts/dev-safe.mjs";
 import {
   chmodSync,
@@ -617,13 +619,16 @@ describe("buildAgentServerTelemetryEnv", () => {
 
 describe("buildAgentServerCommand", () => {
   it("uses released PyPI version by default with all packages pinned", () => {
-    const cmd = buildAgentServerCommand({});
+    const cmd = buildAgentServerCommand({}, "uv 0.6.5");
 
     expect(cmd.command).toBe("uvx");
-    // Defaults to the released PyPI version with all SDK packages pinned to same version
+    // Defaults to the released PyPI version with all SDK packages pinned to
+    // same version, and their dependencies to the constraints file.
     expect(cmd.args).toEqual([
       "--python",
       ">=3.12,<3.15",
+      "--constraints",
+      UVX_CONSTRAINTS_FILE,
       "--from",
       "openhands-agent-server==1.66.0",
       "--with",
@@ -805,6 +810,44 @@ describe("buildAgentServerCommand", () => {
   });
 });
 
+describe("buildUvxConstraintsArgs", () => {
+  it("points uvx at the constraints file that ships with the launcher", () => {
+    expect(buildUvxConstraintsArgs({}, "uv 0.13.12 (abc 2026-11-20)")).toEqual([
+      "--constraints",
+      path.join(repoRoot, "config", "python-constraints.txt"),
+    ]);
+    expect(existsSync(UVX_CONSTRAINTS_FILE)).toBe(true);
+  });
+
+  it("leaves the user's own UV_CONSTRAINT file in charge", () => {
+    // --constraints on the command line would outrank the variable.
+    expect(
+      buildUvxConstraintsArgs({ UV_CONSTRAINT: "/tmp/mine.txt" }, "uv 0.13.12"),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ["uv 0.6.4 (older than the flag)", []],
+    ["uv 0.6.5", ["--constraints", UVX_CONSTRAINTS_FILE]],
+    ["uv 1.0.0", ["--constraints", UVX_CONSTRAINTS_FILE]],
+    ["", []],
+  ])("passes the flag only to a uv that accepts it: %j", (uvVersion, args) => {
+    expect(buildUvxConstraintsArgs({}, uvVersion)).toEqual(args);
+  });
+
+  it.each([
+    { OH_AGENT_SERVER_VERSION: "1.18.0" },
+    { OH_AGENT_SERVER_GIT_REF: "feature-branch" },
+    { OH_AGENT_SERVER_LOCAL_PATH: "/abs/path/to/software-agent-sdk" },
+  ])("does not hold another agent-server source to the file: %j", (env) => {
+    // The file is resolved for the default release only; uvx finds no
+    // solution when it is combined with any other version.
+    expect(buildAgentServerCommand(env, "uv 0.13.12").args).not.toContain(
+      "--constraints",
+    );
+  });
+});
+
 describe("buildUvxPythonArgs", () => {
   const defaults = JSON.parse(
     readFileSync(
@@ -830,7 +873,8 @@ describe("buildUvxPythonArgs", () => {
   it("leaves the interpreter choice to uv when UV_PYTHON is set", () => {
     // An explicit --python would outrank uv's own variable.
     expect(buildUvxPythonArgs({ UV_PYTHON: "3.13" })).toEqual([]);
-    const { args } = buildAgentServerCommand({ UV_PYTHON: "3.13" });
+    // No uv version, so no --constraints either (see buildUvxConstraintsArgs).
+    const { args } = buildAgentServerCommand({ UV_PYTHON: "3.13" }, "");
     expect(args).not.toContain("--python");
     expect(args[0]).toBe("--from");
   });
