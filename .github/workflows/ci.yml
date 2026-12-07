@@ -94,6 +94,138 @@ jobs:
         if: matrix.full_checks
         run: npm pack --dry-run
 
+  perf-e2e:
+    if: >-
+      github.event_name == 'pull_request' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Check whether performance-relevant files changed
+        id: perf_scope
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if ! git rev-parse --verify HEAD^1 >/dev/null 2>&1; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          should_run=false
+          while IFS= read -r changed_file; do
+            [ -n "$changed_file" ] || continue
+            case "$changed_file" in
+              src/*|\
+              tests/e2e/conversation-files-typing-performance.spec.ts|\
+              tests/e2e/conversation-markdown-render-performance.spec.ts|\
+              tests/e2e/scripts/render-perf-summary.mjs|\
+              playwright.config.ts|\
+              package.json|\
+              package-lock.json|\
+              .github/workflows/ci.yml)
+                should_run=true
+                break
+                ;;
+            esac
+          done < <(git diff --name-only HEAD^1 HEAD)
+
+          echo "should_run=$should_run" >> "$GITHUB_OUTPUT"
+          if [ "$should_run" != "true" ]; then
+            echo "::notice::Skipping perf-e2e because no frontend or performance harness files changed."
+          fi
+
+      - name: Set up Node.js with npm cache
+        if: steps.perf_scope.outputs.should_run == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+          cache: npm
+
+      - name: Use pinned npm
+        if: steps.perf_scope.outputs.should_run == 'true'
+        run: npm install --global npm@11.12.1 --ignore-scripts --no-audit --no-fund
+
+      - name: Install dependencies
+        if: steps.perf_scope.outputs.should_run == 'true'
+        run: npm ci
+
+      - name: Get Playwright version
+        if: steps.perf_scope.outputs.should_run == 'true'
+        id: pw_version
+        run: echo "version=$(npx playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        if: steps.perf_scope.outputs.should_run == 'true'
+        id: pw_cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw_version.outputs.version }}
+
+      - name: Install Playwright Chromium
+        if: steps.perf_scope.outputs.should_run == 'true' && steps.pw_cache.outputs.cache-hit != 'true'
+        run: npx playwright install chromium
+
+      - name: Install Playwright system deps
+        if: steps.perf_scope.outputs.should_run == 'true'
+        run: npx playwright install-deps chromium
+
+      - name: Run conversation performance benchmarks
+        id: perf_test
+        if: steps.perf_scope.outputs.should_run == 'true'
+        env:
+          RUN_CONVERSATION_MARKDOWN_PERF: "1"
+          PLAYWRIGHT_JSON_OUTPUT_NAME: test-results/playwright-perf-results.json
+        run: |
+          set +e
+          npx playwright test \
+            --project=chromium \
+            --workers=1 \
+            --reporter=list,json,html \
+            tests/e2e/conversation-files-typing-performance.spec.ts \
+            tests/e2e/conversation-markdown-render-performance.spec.ts
+          exit_code=$?
+          echo "exit_code=$exit_code" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Render performance summary
+        if: always() && steps.perf_scope.outputs.should_run == 'true'
+        run: |
+          node tests/e2e/scripts/render-perf-summary.mjs \
+            --input test-results/playwright-perf-results.json \
+            --extract-dir test-results \
+            --output "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload performance artifacts
+        if: always() && steps.perf_scope.outputs.should_run == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: conversation-perf-e2e
+          retention-days: 14
+          if-no-files-found: ignore
+          path: |
+            test-results/
+            playwright-report/
+
+      - name: Fail perf-e2e job when benchmarks fail
+        if: always() && steps.perf_scope.outputs.should_run == 'true'
+        run: |
+          exit_code="${{ steps.perf_test.outputs.exit_code }}"
+          if [ -z "$exit_code" ]; then
+            exit_code=1
+          fi
+          exit "$exit_code"
+
   live-e2e:
     if: >-
       github.event_name == 'workflow_dispatch' ||

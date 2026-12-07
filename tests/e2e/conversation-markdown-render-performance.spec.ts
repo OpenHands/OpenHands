@@ -132,10 +132,16 @@ async function runFixture(
       }
       await raf();
 
+      // Flush any pending longtask entries from initial history mount before
+      // measuring tail append and streaming updates.
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+      const measureStart = performance.now();
       const longTasks: number[] = [];
       const observer = new PerformanceObserver((list) => {
         for (const entry of list.getEntries()) {
-          longTasks.push(Number(entry.duration.toFixed(1)));
+          if (entry.startTime >= measureStart) {
+            longTasks.push(Number(entry.duration.toFixed(1)));
+          }
         }
       });
       observer.observe({ type: "longtask", buffered: true });
@@ -220,6 +226,7 @@ async function runFixture(
 test("keeps code-heavy history responsive across tail updates", async ({
   browser,
   browserName,
+  baseURL,
 }, testInfo) => {
   test.skip(
     !RUN_PERFORMANCE_ACCEPTANCE,
@@ -233,7 +240,9 @@ test("keeps code-heavy history responsive across tail updates", async ({
 
   const measurements: ContextMeasurement[] = [];
   for (let contextIndex = 0; contextIndex < 3; contextIndex += 1) {
-    const context = await browser.newContext({ baseURL: BASE_URL });
+    const context = await browser.newContext({
+      baseURL: baseURL ?? BASE_URL,
+    });
     await context.addInitScript(() => {
       window.localStorage.setItem("analytics-consent", "false");
       window.localStorage.setItem("openhands-telemetry-consent", "denied");
@@ -258,6 +267,9 @@ test("keeps code-heavy history responsive across tail updates", async ({
     });
 
     const page = await context.newPage();
+    // Hold the session WebSocket open in dev:mock so repeated reconnect
+    // failures don't invoke `clearStreamingSlots()` mid-benchmark.
+    await page.routeWebSocket(/\/sockets\/session\//, () => {});
     await page.goto("/conversations/" + FIXTURE_CONVERSATION_ID, {
       waitUntil: "domcontentloaded",
     });
