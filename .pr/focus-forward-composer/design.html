@@ -1,0 +1,649 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Design Doc · Focus-Forward Chat Composer</title>
+<style>
+  :root{
+    --fg:#1a1a1a; --muted:#5a5a5a; --subtle:#8a8a82;
+    --bg:#fdfdfb; --card:#ffffff; --elevated:#f7f6f1;
+    --accent:#2b4eaa; --accent-soft:#e6ecfa;
+    --rule:#e2e2dc; --rule-strong:#bdbcb4;
+    --code-bg:#f3f1ec; --warn:#b25b0e; --ok:#2f7a3a; --crit:#a02020;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--sans)}
+  body{line-height:1.6;font-size:15.5px}
+  .wrap{display:grid;grid-template-columns:256px minmax(0,1fr);gap:44px;max-width:1200px;margin:0 auto;padding:32px 28px 96px}
+  nav.toc{position:sticky;top:24px;align-self:start;font-size:13px;max-height:calc(100vh - 48px);overflow-y:auto;padding-right:8px}
+  nav.toc h2{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:16px 0 8px}
+  nav.toc h2:first-child{margin-top:0}
+  nav.toc ol{list-style:none;padding:0;margin:0;counter-reset:toc}
+  nav.toc ol li{counter-increment:toc;margin:4px 0}
+  nav.toc ol li::before{content:counter(toc) ". ";color:var(--muted)}
+  nav.toc ul{list-style:none;padding:0;margin:0}
+  nav.toc ul li{margin:3px 0;font-size:12px;display:flex;justify-content:space-between;gap:6px}
+  nav.toc a{color:var(--fg);text-decoration:none}
+  nav.toc a:hover{color:var(--accent)}
+  .stat{font-family:var(--mono);font-size:11px;color:var(--subtle);white-space:nowrap}
+  header.title{border-bottom:1px solid var(--rule);padding-bottom:22px;margin-bottom:26px}
+  header.title .eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);font-weight:700}
+  header.title h1{font-size:32px;margin:6px 0 8px;letter-spacing:-.015em;line-height:1.2}
+  header.title .sub{color:var(--muted);max-width:780px;margin:0 0 12px}
+  .meta-bar{display:flex;flex-wrap:wrap;gap:10px;font-family:var(--mono);font-size:12px;color:var(--muted)}
+  .meta-pill{background:var(--elevated);border:1px solid var(--rule);border-radius:999px;padding:2px 10px}
+  h2{font-size:21px;margin:40px 0 10px;line-height:1.3}
+  h2 .num{color:var(--muted);font-weight:500;margin-right:8px}
+  h3{font-size:15.5px;margin:22px 0 8px}
+  p{margin:8px 0 12px}
+  code{font-family:var(--mono);font-size:.86em;background:var(--code-bg);padding:1px 5px;border-radius:3px}
+  pre{font-family:var(--mono);font-size:12.5px;background:var(--code-bg);padding:14px 16px;border-radius:6px;overflow-x:auto;border:1px solid var(--rule);line-height:1.5}
+  pre code{background:transparent;padding:0}
+  .kw{color:#7048a8}.str{color:var(--ok)}.com{color:var(--subtle);font-style:italic}
+  table{border-collapse:collapse;width:100%;font-size:13.5px;margin:12px 0 18px}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+  th{font-weight:600;background:var(--code-bg)}
+  .callout{border-left:3px solid var(--accent);background:var(--accent-soft);padding:11px 14px;margin:14px 0;border-radius:0 4px 4px 0;font-size:14px}
+  .callout.warn{border-color:var(--warn);background:#fbf1e6}
+  .callout.note{border-color:var(--muted);background:#f3f1ec}
+  .fig{margin:18px 0 22px}
+  .fig svg{display:block;max-width:100%;height:auto;background:#fff;border:1px solid var(--rule);border-radius:6px}
+  .fig figcaption{font-size:13px;color:var(--muted);margin-top:6px;text-align:center}
+  a.src{font-family:var(--mono);font-size:12px;color:var(--accent);text-decoration:none;border-bottom:1px dotted var(--accent)}
+  a.src:hover{border-bottom-style:solid}
+  details{border:1px solid var(--rule);border-radius:6px;margin:10px 0;background:var(--card)}
+  details>summary{cursor:pointer;padding:8px 12px;color:var(--muted);font-size:13px;list-style:none}
+  details>summary::-webkit-details-marker{display:none}
+  details>summary::before{content:"▸ "}
+  details[open]>summary::before{content:"▾ "}
+  details>.inner{padding:0 14px 12px}
+  .card-grid{display:grid;grid-template-columns:1fr;gap:14px;margin:14px 0}
+  .card{background:var(--card);border:1px solid var(--rule);border-radius:8px;padding:14px 16px}
+  .card-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:6px;flex-wrap:wrap}
+  .card-head h3{margin:0;font-size:15px}
+  .tag{display:inline-block;font-family:var(--mono);font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid var(--rule);background:var(--elevated)}
+  .tag.add{color:var(--ok);border-color:#b7d9bc;background:#eef8f0}
+  .tag.del{color:var(--crit);border-color:#e5bcbc;background:#fdf0f0}
+  .tag.mod{color:var(--accent);border-color:#c2d0f2;background:var(--accent-soft)}
+  .ba{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+  @media(max-width:860px){.wrap{grid-template-columns:1fr}.ba{grid-template-columns:1fr}nav.toc{position:static;max-height:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="toc">
+    <h2>Sections</h2>
+    <ol>
+      <li><a href="#overview">Composer architecture: before → after</a></li>
+      <li><a href="#agent-model">Combined Agent + Model + Effort flyout</a></li>
+      <li><a href="#chips">Below-composer chip grammar &amp; tokens</a></li>
+      <li><a href="#modes">Affected Canvas modes &amp; compatibility</a></li>
+      <li><a href="#files">Per-file design cards &amp; mechanical table</a></li>
+      <li><a href="#risks">Risks, verification &amp; draft follow-ups</a></li>
+    </ol>
+    <h2>Changed Areas</h2>
+    <ul>
+      <li><a href="#card-agent-model">🟢 agent-model-picker</a><span class="stat">+954</span></li>
+      <li><a href="#card-effort-flyout">🟢 effort-flyout</a><span class="stat">+149</span></li>
+      <li><a href="#card-effort-hook">🟢 reasoning-effort hook</a><span class="stat">+217</span></li>
+      <li><a href="#card-profile-mark">🟢 agent-profile-mark</a><span class="stat">+147</span></li>
+      <li><a href="#card-workspace-chip">🟢 workspace-selector-chip</a><span class="stat">+385</span></li>
+      <li><a href="#card-env-selector">✏️ workspace-mode-selector</a><span class="stat">+167/-?</span></li>
+      <li><a href="#card-git-bar">✏️ git-control-bar &amp; -4 btns</a><span class="stat">-285</span></li>
+      <li><a href="#card-tokens">✏️ chip tokens &amp; classes</a><span class="stat">+140</span></li>
+      <li><a href="#card-mech">⚙️ i18n, themes, tests</a><span class="stat">26 files</span></li>
+    </ul>
+  </nav>
+
+  <main>
+    <header class="title">
+      <div class="eyebrow">PR Design Doc · Draft · Issue #18163</div>
+      <h1>Focus-Forward Chat Composer</h1>
+      <p class="sub">
+        Unifies the Agent Canvas chat composer across Home (new chat) and active conversations, Local and Cloud backends, OpenHands and ACP agents, and standalone and embedded builds. Consolidates separate agent/model pickers into one ghost-until-hover pill with a docked Reasoning Effort flyout, standardizes below-composer chips on per-theme <code>--oh-chip-*</code> tokens, and removes legacy git-action buttons from the active chat footer.
+      </p>
+      <div class="meta-bar">
+        <span class="meta-pill">51 files · +4,223 / −1,109</span>
+        <span class="meta-pill">Base: 9e276ba430</span>
+        <span class="meta-pill">Head: 16c26265b1</span>
+        <span class="meta-pill">Canvas-only (no SDK bump)</span>
+      </div>
+    </header>
+
+    <div class="callout">
+      <strong>★ Key takeaway:</strong> Every composer control now follows one two-tier visual grammar — quiet ghost pills (<code>h-7</code>) inside the prompt box for <em>who thinks</em> (Agent + Model + Reasoning Effort), and token-driven chips (<code>h-6</code>, <code>--oh-chip-*</code>) underneath for <em>where work runs</em> (Workspace/Repository, Environment, Plugins, locked Branch). No new Agent Server endpoints are added; <code>minimumAgentServer</code> stays at <code>1.63.1</code>.
+      Sources:
+      <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/16c26265b12d2b898679dbcaeb09834518df2840/src/components/features/chat/components/chat-input-agent-model-picker.tsx#L122">chat-input-agent-model-picker.tsx:122</a>,
+      <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/16c26265b12d2b898679dbcaeb09834518df2840/src/utils/form-control-classes.ts#L50-L124">form-control-classes.ts:50-124</a>.
+    </div>
+
+    <div class="callout warn">
+      <strong>⚠ Draft PR review notes:</strong>
+      (1) Live capture at <code>390×844</code> shows the compact popover (<code>left-0</code> anchored to the pill) clips ~22px on the right edge — needs viewport clamping before ready-for-review;
+      (2) <code>CHAT$ENVIRONMENT_LOCAL_SCRATCH_DESCRIPTION</code> still contains &ldquo;scratch&rdquo; wording flagged on <a class="src" href="https://github.com/OpenHands/OpenHands/issues/18163">#18163</a>;
+      (3) 8 files overlap with recent <code>upstream/main</code> commits and will need a rebase;
+      (4) Issue <code>#18163</code> does not yet carry <code>ready-for-dev</code> / <code>enhancement</code> labels.
+    </div>
+
+    <!-- SECTION 1 -->
+    <section id="overview">
+      <h2><span class="num">1</span>Composer architecture: before → after</h2>
+      <p>
+        Previously, composer controls diverged between Home and active conversations and split agent identity across multiple surfaces: a separate Agent Profile pill, a separate LLM/ACP Model pill, a duplicate agent-profile submenu inside the <code>+</code> tools menu, a duplicate Cloud <code>Code</code> pill on Home, ad-hoc workspace/repository buttons below the composer, and Pull/Push/PR action buttons in the active chat git bar.
+      </p>
+      <p>
+        This PR replaces those fragmented pieces with a single Focus-Forward shell: a focus-scoped input border (<code>:has(.chat-input:focus)</code>), one combined Agent + Model + Effort pill, a 3-group Workspace/Repository selector chip, an always-visible Environment strategy chip with contextual disabled reasons, and read-only locked chips with trailing locks once a conversation is active.
+      </p>
+
+      <figure class="fig">
+        <svg viewBox="0 0 960 410" role="img" aria-labelledby="f1-t f1-d">
+          <title id="f1-t">Chat composer surface before vs after</title>
+          <desc id="f1-d">Before had fragmented pills and git action buttons; after unifies inside-composer controls into ChatInputAgentModelPicker and standardizes below-composer chips on --oh-chip-* tokens.</desc>
+          <defs>
+            <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 Z" fill="var(--subtle)"/>
+            </marker>
+            <marker id="arr-chg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 Z" fill="var(--warn)"/>
+            </marker>
+            <linearGradient id="subj" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="var(--accent)" stop-opacity=".10"/>
+              <stop offset="1" stop-color="var(--accent)" stop-opacity=".02"/>
+            </linearGradient>
+            <style>
+              .panel-old{fill:var(--code-bg);stroke:var(--subtle);stroke-width:1.4;stroke-dasharray:5 3}
+              .panel-new{fill:url(#subj);stroke:var(--accent);stroke-width:2}
+              .box-old{fill:var(--card);stroke:var(--subtle);stroke-width:1.2;stroke-dasharray:4 3}
+              .box-new{fill:var(--card);stroke:var(--accent);stroke-width:1.6}
+              .box-del{fill:#fdf0f0;stroke:var(--crit);stroke-width:1.2;stroke-dasharray:4 3}
+              .h-old{font:700 13px var(--sans);fill:var(--muted)}
+              .h-new{font:800 13px var(--sans);fill:var(--accent)}
+              .sym{font:700 12px var(--sans);fill:var(--fg)}
+              .sym-old{font:600 12px var(--sans);fill:var(--muted)}
+              .sym-del{font:600 11.5px var(--sans);fill:var(--crit)}
+              .sub{font:10.5px var(--mono);fill:var(--subtle)}
+              .edge-chg{stroke:var(--warn);stroke-width:2;fill:none;stroke-dasharray:5 3}
+              .gap{font:700 11px var(--mono);fill:var(--warn)}
+            </style>
+          </defs>
+
+          <!-- BEFORE -->
+          <g>
+            <rect class="panel-old" x="20" y="20" width="420" height="370" rx="8"/>
+            <text class="h-old" x="36" y="44">BEFORE (merge-base 9e276ba)</text>
+
+            <!-- Inside composer old -->
+            <rect class="box-old" x="36" y="60" width="388" height="126" rx="6"/>
+            <text class="sym-old" x="48" y="80">ChatInputActions · chat-input-actions.tsx</text>
+            <rect class="box-old" x="48" y="92" width="112" height="36" rx="5"/>
+            <text class="sym-old" x="104" y="108" text-anchor="middle">+ Tools menu</text>
+            <text class="sub" x="104" y="121" text-anchor="middle">+ dup agent sub</text>
+
+            <rect class="box-old" x="168" y="92" width="118" height="36" rx="5"/>
+            <text class="sym-old" x="227" y="108" text-anchor="middle">ProfilePicker</text>
+            <text class="sub" x="227" y="121" text-anchor="middle">separate pill</text>
+
+            <rect class="box-old" x="294" y="92" width="118" height="36" rx="5"/>
+            <text class="sym-old" x="353" y="108" text-anchor="middle">Model / LLM</text>
+            <text class="sub" x="353" y="121" text-anchor="middle">separate pill</text>
+
+            <text class="sub" x="48" y="148">• Cloud Home showed duplicate Code pill alongside mode toggle</text>
+            <text class="sub" x="48" y="164">• No live OpenHands LLM reasoning effort control in composer</text>
+
+            <!-- Below composer old -->
+            <rect class="box-old" x="36" y="202" width="388" height="172" rx="6"/>
+            <text class="sym-old" x="48" y="222">Below-Composer (Home + Active Chat)</text>
+
+            <rect class="box-old" x="48" y="234" width="176" height="44" rx="5"/>
+            <text class="sym-old" x="136" y="253" text-anchor="middle">OpenLauncherButton</text>
+            <text class="sub" x="136" y="268" text-anchor="middle">or HomeGitControlBarPreview</text>
+
+            <rect class="box-old" x="234" y="234" width="178" height="44" rx="5"/>
+            <text class="sym-old" x="323" y="253" text-anchor="middle">WorkspaceModeSelector</text>
+            <text class="sub" x="323" y="268" text-anchor="middle">hides unavailable modes</text>
+
+            <rect class="box-del" x="48" y="290" width="364" height="42" rx="5"/>
+            <text class="sym-del" x="230" y="308" text-anchor="middle">Deleted: Pull / Push / Create PR / TooltipWrapper</text>
+            <text class="sub" x="230" y="323" text-anchor="middle">git-control-bar-{pull,push,pr}-button.tsx</text>
+
+            <text class="sub" x="48" y="356">• Ad-hoc bg-interactive-selected fills; no per-theme chip tokens</text>
+          </g>
+
+          <!-- DELTA ARROW -->
+          <g>
+            <path class="edge-chg" d="M446,205 L514,205" marker-end="url(#arr-chg)"/>
+            <rect x="452" y="183" width="56" height="18" rx="5" fill="var(--elevated)" stroke="var(--rule)"/>
+            <text class="gap" x="480" y="196" text-anchor="middle">unify</text>
+          </g>
+
+          <!-- AFTER -->
+          <g>
+            <rect class="panel-new" x="520" y="20" width="420" height="370" rx="8"/>
+            <text class="h-new" x="536" y="44">AFTER (head 16c2626)</text>
+
+            <!-- Inside composer new -->
+            <rect class="box-new" x="536" y="60" width="388" height="126" rx="6"/>
+            <text class="sym" x="548" y="80">ChatInputActions · chat-input-actions.tsx:71</text>
+
+            <rect class="box-new" x="548" y="92" width="76" height="36" rx="5"/>
+            <text class="sym" x="586" y="108" text-anchor="middle">+ Add</text>
+            <text class="sub" x="586" y="121" text-anchor="middle">h-7</text>
+
+            <rect class="box-new" x="632" y="92" width="280" height="36" rx="5"/>
+            <text class="sym" x="772" y="108" text-anchor="middle">ChatInputAgentModelPicker</text>
+            <text class="sub" x="772" y="121" text-anchor="middle">[Mark] Model · Effort ▾ → 2-col + Flyout</text>
+
+            <text class="sub" x="548" y="148">• Focus ring via :has(.chat-input:focus) · tailwind.css:1251</text>
+            <text class="sub" x="548" y="164">• ChangeAgentButton scoped to active Cloud OpenHands chats</text>
+
+            <!-- Below composer new -->
+            <rect class="box-new" x="536" y="202" width="388" height="172" rx="6"/>
+            <text class="sym" x="548" y="222">Tokenized Chip Row (--oh-chip-* · h-6)</text>
+
+            <rect class="box-new" x="548" y="234" width="118" height="44" rx="5"/>
+            <text class="sym" x="607" y="253" text-anchor="middle">WorkspaceChip</text>
+            <text class="sub" x="607" y="268" text-anchor="middle">3-group menu</text>
+
+            <rect class="box-new" x="674" y="234" width="124" height="44" rx="5"/>
+            <text class="sym" x="736" y="253" text-anchor="middle">Environment</text>
+            <text class="sub" x="736" y="268" text-anchor="middle">all 3 + reasons</text>
+
+            <rect class="box-new" x="806" y="234" width="106" height="44" rx="5"/>
+            <text class="sym" x="859" y="253" text-anchor="middle">Plugins</text>
+            <text class="sub" x="859" y="268" text-anchor="middle">selected/quiet</text>
+
+            <rect class="box-new" x="548" y="290" width="364" height="42" rx="5"/>
+            <text class="sym" x="730" y="308" text-anchor="middle">Active Chat: GitControlBar (Repo + Branch 🔒)</text>
+            <text class="sub" x="730" y="323" text-anchor="middle">composerChipLockedClassName + GitChipLockIcon</text>
+
+            <text class="sub" x="548" y="356">• 7 per-theme --oh-chip-* tokens in tailwind.css + 4 themes</text>
+          </g>
+        </svg>
+        <figcaption>Fig 1 · The composer now separates inside-composer agent/model controls (h-7 ghost pills) from below-composer workspace/runtime context (h-6 --oh-chip-* chips) across Home and active chats.</figcaption>
+      </figure>
+    </section>
+
+    <!-- SECTION 2 -->
+    <section id="agent-model">
+      <h2><span class="num">2</span>Combined Agent + Model pill &amp; docked Reasoning Effort flyout</h2>
+      <details>
+        <summary>Sources (5 files)</summary>
+        <div class="inner">
+          <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/16c26265b12d2b898679dbcaeb09834518df2840/src/components/features/chat/components/chat-input-agent-model-picker.tsx">chat-input-agent-model-picker.tsx</a> ·
+          <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/16c26265b12d2b898679dbcaeb09834518df2840/src/components/features/chat/components/chat-input-effort-flyout.tsx">chat-input-effort-flyout.tsx</a> ·
+          <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/16c26265b12d2b898679dbcaeb09834518df2840/src/hooks/use-llm-profile-reasoning-effort.ts">use-llm-profile-reasoning-effort.ts</a> ·
+          <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/16c26265b12d2b898679dbcaeb09834518df2840/src/components/shared/agent-profile-mark.tsx">agent-profile-mark.tsx</a> ·
+          <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/16c26265b12d2b898679dbcaeb09834518df2840/src/hooks/query/query-keys.ts">query-keys.ts</a>
+        </div>
+      </details>
+
+      <p>
+        <code>ChatInputAgentModelPicker</code> renders a single compact trigger pill defaulting to <code>[AgentProfileMark] Model · Effort ▾</code>. Opening it measures the actual clipping bounds from the trigger to the nearest overflow-clipping ancestor via <code>getClippingBounds()</code> (<a class="src" href="https://github.com/DevinVinson/OpenHands/blob/16c26265b12d2b898679dbcaeb09834518df2840/src/components/features/chat/components/chat-input-agent-model-picker.tsx#L99-L120">chat-input-agent-model-picker.tsx:99-120</a>) and picks between two layouts:
+      </p>
+      <ol>
+        <li><strong>Wide layout</strong> (available width ≥ <code>560px + 198px</code> with two columns, or <code>384px + 198px</code> single-column): renders the Agent Profile list (left), live LLM Profile or ACP Model list with search filter at ≥8 items (middle), and a docked <code>ChatInputEffortFlyout</code> (right) bound to the active model row.</li>
+        <li><strong>Compact layout</strong> (narrow chat panes / mobile): collapses into a single-column accordion where one section (<code>agent</code>, <code>model</code>, or <code>effort</code>) is expanded at a time and height is capped to <code>--agent-model-popover-max-height</code>.</li>
+      </ol>
+
+      <figure class="fig">
+        <svg viewBox="0 0 960 320" role="img" aria-labelledby="f2-t f2-d">
+          <title id="f2-t">Reasoning effort persistence and live update flow</title>
+          <desc id="f2-d">Selecting a reasoning effort in ChatInputEffortFlyout routes either to useLlmProfileReasoningEffort (encrypted profile fetch, save, cache update, live conversation switch) or useSwitchAcpEffort for ACP sessions.</desc>
+          <defs>
+            <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 Z" fill="var(--accent)"/>
+            </marker>
+            <marker id="a2-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 Z" fill="var(--warn)"/>
+            </marker>
+            <style>
+              .n{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.6}
+              .w{fill:var(--card);stroke:var(--rule-strong);stroke-width:1.4}
+              .t{font:700 12.5px var(--sans);fill:var(--fg)}
+              .t-a{font:700 12.5px var(--sans);fill:var(--accent)}
+              .m{font:10.5px var(--mono);fill:var(--muted)}
+              .e{stroke:var(--accent);stroke-width:1.6;fill:none}
+              .ew{stroke:var(--warn);stroke-width:1.8;fill:none;stroke-dasharray:5 3}
+              .p{font:600 10.5px var(--mono);fill:var(--warn)}
+            </style>
+          </defs>
+
+          <!-- Trigger & Flyout -->
+          <rect class="n" x="20" y="100" width="190" height="96" rx="7"/>
+          <text class="t-a" x="115" y="128" text-anchor="middle">ChatInputEffortFlyout</text>
+          <text class="m" x="115" y="148" text-anchor="middle">effort-flyout.tsx:125</text>
+          <text class="m" x="115" y="166" text-anchor="middle">onSelect(level)</text>
+
+          <!-- OpenHands branch -->
+          <path class="e" d="M210,130 L282,78" marker-end="url(#a2)"/>
+          <rect class="n" x="286" y="30" width="224" height="96" rx="7"/>
+          <text class="t-a" x="398" y="54" text-anchor="middle">useLlmProfileReasoningEffort</text>
+          <text class="m" x="398" y="72" text-anchor="middle">use-llm-profile-reasoning-effort.ts:76</text>
+          <text class="m" x="398" y="90" text-anchor="middle">1. getProfile(name, &quot;encrypted&quot;)</text>
+          <text class="m" x="398" y="106" text-anchor="middle">2. saveLlmProfile(include_secrets)</text>
+
+          <path class="e" d="M510,78 L586,78" marker-end="url(#a2)"/>
+          <rect class="w" x="590" y="30" width="160" height="96" rx="7"/>
+          <text class="t" x="670" y="56" text-anchor="middle">ProfilesService</text>
+          <text class="m" x="670" y="74" text-anchor="middle">ProfilesClient / Cloud</text>
+          <text class="m" x="670" y="92" text-anchor="middle">preserves API key</text>
+          <text class="m" x="670" y="108" text-anchor="middle">updates query cache</text>
+
+          <path class="ew" d="M750,78 L810,78" marker-end="url(#a2-w)"/>
+          <rect x="752" y="56" width="54" height="16" rx="4" fill="var(--elevated)" stroke="var(--rule)"/>
+          <text class="p" x="779" y="68" text-anchor="middle">if active</text>
+          <rect class="w" x="814" y="30" width="130" height="96" rx="7"/>
+          <text class="t" x="879" y="64" text-anchor="middle">switchAndLog</text>
+          <text class="m" x="879" y="82" text-anchor="middle">re-applies live</text>
+          <text class="m" x="879" y="98" text-anchor="middle">in conversation</text>
+
+          <!-- ACP branch -->
+          <path class="e" d="M210,166 L282,222" marker-end="url(#a2)"/>
+          <rect class="w" x="286" y="182" width="224" height="90" rx="7"/>
+          <text class="t" x="398" y="208" text-anchor="middle">useSwitchAcpEffort</text>
+          <text class="m" x="398" y="226" text-anchor="middle">pickerKind === &quot;model&quot;</text>
+          <text class="m" x="398" y="244" text-anchor="middle">Agent default + server choices</text>
+
+          <path class="e" d="M510,227 L586,227" marker-end="url(#a2)"/>
+          <rect class="w" x="590" y="182" width="354" height="90" rx="7"/>
+          <text class="t" x="767" y="210" text-anchor="middle">POST /api/conversations/{id}/switch_acp_effort</text>
+          <text class="m" x="767" y="230" text-anchor="middle">Existing SDK endpoint via typed client · live switch</text>
+          <text class="m" x="767" y="248" text-anchor="middle">Cloud non-admin OpenHands effort edit gated by canManageOrgProfiles</text>
+        </svg>
+        <figcaption>Fig 2 · Effort changes preserve encrypted secrets on OpenHands LLM profiles (re-applying live in active chats) and route directly to ACP effort switching in ACP sessions.</figcaption>
+      </figure>
+
+      <div class="callout note">
+        <strong>ⓘ Active conversation lock semantics:</strong>
+        Once a conversation has started (<code>!isPreStart</code>), the Agent Profile column displays a <code>Locked</code> badge and disables switching while LLM Profile / ACP Model and Reasoning Effort remain live-switchable (<a class="src" href="https://github.com/DevinVinson/OpenHands/blob/16c26265b12d2b898679dbcaeb09834518df2840/src/components/features/chat/components/chat-input-agent-model-picker.tsx#L161-L165">chat-input-agent-model-picker.tsx:161-165</a>). On an empty conversation (before first message), picking another agent profile starts a new conversation.
+      </div>
+    </section>
+
+    <!-- SECTION 3 -->
+    <section id="chips">
+      <h2><span class="num">3</span>Below-composer chip grammar &amp; <code>--oh-chip-*</code> tokens</h2>
+      <details>
+        <summary>Sources (8 files)</summary>
+        <div class="inner">
+          <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/16c26265b12d2b898679dbcaeb09834518df2840/src/tailwind.css#L153-L265">tailwind.css:153-265</a> ·
+          <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/16c26265b12d2b898679dbcaeb09834518df2840/src/utils/form-control-classes.ts#L76-L125">form-control-classes.ts:76-125</a> ·
+          <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/16c26265b12d2b898679dbcaeb09834518df2840/src/styles/agent-server-ui-style-scope.ts#L62-L71">agent-server-ui-style-scope.ts:62-71</a> ·
+          <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/16c26265b12d2b898679dbcaeb09834518df2840/src/components/features/home/workspace-selector-chip.tsx">workspace-selector-chip.tsx</a> ·
+          <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/16c26265b12d2b898679dbcaeb09834518df2840/src/components/features/chat/workspace-mode-selector.tsx">workspace-mode-selector.tsx</a> ·
+          <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/16c26265b12d2b898679dbcaeb09834518df2840/src/components/features/chat/git-control-bar.tsx">git-control-bar.tsx</a> ·
+          <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/16c26265b12d2b898679dbcaeb09834518df2840/src/components/features/chat/git-chip-lock-icon.tsx">git-chip-lock-icon.tsx</a> ·
+          <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/16c26265b12d2b898679dbcaeb09834518df2840/src/components/features/plugins/plugin-picker-trigger.tsx">plugin-picker-trigger.tsx</a>
+        </div>
+      </details>
+
+      <p>
+        Every below-composer chip (Workspace, Repository, Branch, Environment, Plugins) now shares five named class recipes in <code>src/utils/form-control-classes.ts</code> backed by seven CSS custom properties (<code>--oh-chip-*</code>) defined in <code>tailwind.css</code>, exposed in <code>AGENT_SERVER_UI_DEFAULT_CSS_VARIABLES</code> for embedded hosts, and tuned per color theme (<code>paper</code>, <code>light-plus</code>, <code>openhands-deepsea</code>, <code>solarized-light</code>).
+      </p>
+
+      <table>
+        <thead>
+          <tr>
+            <th>State</th>
+            <th>Class Export</th>
+            <th>Tokens Used</th>
+            <th>Consumers</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Selected</strong></td>
+            <td><code>composerChipSelectedClassName</code></td>
+            <td><code>bg-chip-selected</code>, <code>hover:bg-chip-selected-hover</code></td>
+            <td>Workspace/Repo chip (pre-start), Environment chip, Plugins chip (count &gt; 0)</td>
+          </tr>
+          <tr>
+            <td><strong>Unselected</strong></td>
+            <td><code>composerChipUnselectedClassName</code></td>
+            <td><code>border-chip-border</code>, <code>hover:bg-chip-quiet-hover</code></td>
+            <td>Plugins chip (0 selected), Cloud Connect Repo CTA</td>
+          </tr>
+          <tr>
+            <td><strong>Open</strong></td>
+            <td><code>composerChipOpenClassName</code></td>
+            <td><code>border-chip-open-border</code></td>
+            <td>Added while Workspace or Environment popover is open</td>
+          </tr>
+          <tr>
+            <td><strong>Locked</strong></td>
+            <td><code>composerChipLockedClassName</code> / <code>...LockedLinkClassName</code></td>
+            <td><code>bg-chip-locked</code>, <code>border-chip-border</code>, <code>opacity-80</code></td>
+            <td>Active-chat Repo/Workspace &amp; Branch chips with <code>GitChipLockIcon</code></td>
+          </tr>
+          <tr>
+            <td><strong>Disabled</strong></td>
+            <td><code>composerChipDisabledClassName</code></td>
+            <td><code>border-chip-border</code>, <code>opacity-45</code></td>
+            <td>Automate mode / creating conversation / unsupported backend</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <p>
+        In active conversations, <code>GitControlBar</code> drops the four legacy git-action buttons (<code>GitControlBarPullButton</code>, <code>GitControlBarPushButton</code>, <code>GitControlBarPrButton</code>, and <code>GitControlBarTooltipWrapper</code>) — git actions remain in the header&rsquo;s Git Actions popover — leaving only informational/linked locked Workspace/Repository and Branch chips below the composer (<a class="src" href="https://github.com/DevinVinson/OpenHands/blob/16c26265b12d2b898679dbcaeb09834518df2840/src/components/features/chat/git-control-bar.tsx#L196-L246">git-control-bar.tsx:196-246</a>).
+      </p>
+    </section>
+
+    <!-- SECTION 4 -->
+    <section id="modes">
+      <h2><span class="num">4</span>Affected Canvas modes &amp; compatibility</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Dimension</th>
+            <th>Variant</th>
+            <th>Behavior &amp; Verification</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Backend</strong></td>
+            <td>Local vs Cloud</td>
+            <td>
+              Local shows <code>WorkspaceSelectorChip(kind="local")</code> (with <code>New Folder…</code> → <code>FolderBrowserModal</code>) + <code>WorkspaceModeSelector</code> (Local / Worktree / Docker).
+              Cloud shows <code>WorkspaceSelectorChip(kind="cloud")</code> + <code>GitControlBarBranchButton</code> when a repo is selected, hides <code>WorkspaceModeSelector</code>, and gates LLM profile effort edits behind <code>canManageOrgProfiles</code> (<a class="src" href="https://github.com/DevinVinson/OpenHands/blob/16c26265b12d2b898679dbcaeb09834518df2840/src/hooks/use-llm-profile-reasoning-effort.ts#L125-L130">use-llm-profile-reasoning-effort.ts:125-130</a>).
+            </td>
+          </tr>
+          <tr>
+            <td><strong>Agent Kind</strong></td>
+            <td>OpenHands vs ACP</td>
+            <td>
+              <code>resolvePickerKind</code> switches the right column and effort flyout between OpenHands LLM profiles (<code>ChatInputLlmProfileMenuContent</code> + <code>useLlmProfileReasoningEffort</code>) and ACP models (<code>ChatInputModelMenuContent</code> + <code>useSwitchAcpEffort</code>). <code>AgentProfileMark</code> maps OpenHands and shipped ACP brands (Claude, Codex, Gemini, OpenCode, Pi) and falls back to deterministic 1–2 letter monograms for custom profiles.
+            </td>
+          </tr>
+          <tr>
+            <td><strong>Conversation Stage</strong></td>
+            <td>Home / Pre-start vs Active / Task</td>
+            <td>
+              Home allows switching Agent Profile, Workspace, Environment, and Plugins. Active conversations lock Agent Profile switching in the popover and render locked Repo/Workspace + Branch chips with <code>GitChipLockIcon</code>. Task routes (<code>task-*</code>) disable profile/effort mutations.
+            </td>
+          </tr>
+          <tr>
+            <td><strong>Hosting</strong></td>
+            <td>Standalone vs Embedded</td>
+            <td>
+              All 7 <code>--oh-chip-*</code> variables are registered in <code>AGENT_SERVER_UI_DEFAULT_CSS_VARIABLES</code> (<a class="src" href="https://github.com/DevinVinson/OpenHands/blob/16c26265b12d2b898679dbcaeb09834518df2840/src/styles/agent-server-ui-style-scope.ts#L62-L71">agent-server-ui-style-scope.ts:62-71</a>); <code>npm run build:lib</code> emits scoped CSS cleanly. <code>getLockedCloudHost()</code> suppresses settings navigation links when locked to a host.
+            </td>
+          </tr>
+          <tr>
+            <td><strong>Agent Server Compat</strong></td>
+            <td><code>minimumAgentServer: 1.63.1</code></td>
+            <td>
+              Unchanged. Uses existing typed SDK clients via <code>ProfilesService</code>, <code>AgentProfilesService</code>, and <code>useSwitchAcpEffort</code>. Verified by <code>src/api/no-direct-agent-server-calls.test.ts</code>.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- SECTION 5 -->
+    <section id="files">
+      <h2><span class="num">5</span>Per-file design cards &amp; mechanical changes</h2>
+      <div class="card-grid">
+        <div class="card" id="card-agent-model">
+          <div class="card-head">
+            <h3><code>ChatInputAgentModelPicker</code> — Combined pill + responsive 2-col / compact popover</h3>
+            <span class="tag add">🟢 added · +954</span>
+          </div>
+          <p>
+            Replaces separate Agent Profile and LLM/ACP Model triggers inside <code>ChatInputActions</code>. Defaults to Brand Mark + Model + Effort pill; opens a 2-column popover with docked effort flyout on wide layouts and a 1-section-open accordion on narrow layouts. Shows inline search when ≥8 models/profiles exist.
+            Sources: <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/16c26265b12d2b898679dbcaeb09834518df2840/src/components/features/chat/components/chat-input-agent-model-picker.tsx#L122-L350">chat-input-agent-model-picker.tsx:122-350</a>.
+          </p>
+        </div>
+
+        <div class="card" id="card-effort-flyout">
+          <div class="card-head">
+            <h3><code>ChatInputEffortFlyout</code> &amp; <code>ChatInputEffortOptions</code> — Shared effort panel</h3>
+            <span class="tag add">🟢 added · +149</span>
+          </div>
+          <p>
+            Single reusable options list rendered as a docked right-hand flyout on wide layouts and inline inside the compact accordion on narrow viewports. Displays localized one-line descriptions per level (Default, Low, Medium, High, Extra High, Max).
+            Sources: <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/16c26265b12d2b898679dbcaeb09834518df2840/src/components/features/chat/components/chat-input-effort-flyout.tsx#L44-L149">chat-input-effort-flyout.tsx:44-149</a>.
+          </p>
+        </div>
+
+        <div class="card" id="card-effort-hook">
+          <div class="card-head">
+            <h3><code>useLlmProfileReasoningEffort</code> — Live OpenHands profile effort persistence</h3>
+            <span class="tag add">🟢 added · +217</span>
+          </div>
+          <p>
+            Queries the active LLM profile detail via <code>LLM_PROFILES_QUERY_KEYS.detail</code>, fetches encrypted secrets before saving so stored API keys are preserved, updates the TanStack Query cache, and re-applies the profile live via <code>useSwitchLlmProfileAndLog</code> when inside an active conversation.
+            Sources: <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/16c26265b12d2b898679dbcaeb09834518df2840/src/hooks/use-llm-profile-reasoning-effort.ts#L76-L217">use-llm-profile-reasoning-effort.ts:76-217</a>.
+          </p>
+        </div>
+
+        <div class="card" id="card-profile-mark">
+          <div class="card-head">
+            <h3><code>AgentProfileMark</code> — Brand icon + deterministic 1–2 letter monogram</h3>
+            <span class="tag add">🟢 added · +147</span>
+          </div>
+          <p>
+            Resolves shipped SVG marks for OpenHands and known ACP providers (<code>claude-code</code>, <code>codex</code>, <code>gemini</code>, <code>opencode</code>, <code>pi</code>) and renders a crisp mono badge (e.g. <code>PR</code> for <code>pr-reviewer</code>) for custom profiles.
+            Sources: <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/16c26265b12d2b898679dbcaeb09834518df2840/src/components/shared/agent-profile-mark.tsx#L47-L147">agent-profile-mark.tsx:47-147</a>.
+          </p>
+        </div>
+
+        <div class="card" id="card-workspace-chip">
+          <div class="card-head">
+            <h3><code>WorkspaceSelectorChip</code> &amp; <code>HomeChatLauncher</code> — Unified workspace/repo selector</h3>
+            <span class="tag add">🟢 added · +385</span>
+            <span class="tag mod">✏️ changed · home-chat-launcher.tsx</span>
+          </div>
+          <p>
+            Replaces the split <code>OpenLauncherButton</code> / <code>HomeGitControlBarPreview</code> toggle on Home with a single tinted chip (<code>No Workspace ▾</code> / <code>No Repository ▾</code> or active selection) opening a 3-group menu: (1) Conversation-only default + <code>New Folder…</code> (opens <code>FolderBrowserModal</code> directly), (2) Recent Workspaces/Repositories, (3) Browse/Search modal.
+            Sources: <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/16c26265b12d2b898679dbcaeb09834518df2840/src/components/features/home/workspace-selector-chip.tsx#L46-L157">workspace-selector-chip.tsx:46-157</a>,
+            <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/16c26265b12d2b898679dbcaeb09834518df2840/src/components/features/home/home-chat-launcher.tsx#L595-L677">home-chat-launcher.tsx:595-677</a>.
+          </p>
+        </div>
+
+        <div class="card" id="card-env-selector">
+          <div class="card-head">
+            <h3><code>WorkspaceModeSelector</code> &amp; <code>getWorkspaceModeChoices</code> — Always-visible strategies</h3>
+            <span class="tag mod">✏️ changed · +167 / +91</span>
+          </div>
+          <p>
+            Always lists Local, Worktree, and Docker in the Environment popover with contextual helper text explaining why Worktree or Docker is disabled, and adds a persisted <code>Compact icon-only chip</code> display preference (<code>openhands-environment-chip-display</code>).
+            Sources: <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/16c26265b12d2b898679dbcaeb09834518df2840/src/components/features/chat/workspace-mode-selector.tsx#L43-L229">workspace-mode-selector.tsx:43-229</a>,
+            <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/16c26265b12d2b898679dbcaeb09834518df2840/src/utils/workspace-mode.ts#L60-L98">workspace-mode.ts:60-98</a>.
+          </p>
+        </div>
+
+        <div class="card" id="card-git-bar">
+          <div class="card-head">
+            <h3><code>GitControlBar</code>, <code>GitChipLockIcon</code> &amp; removed git-action chips</h3>
+            <span class="tag mod">✏️ changed</span>
+            <span class="tag del">🔴 4 files removed</span>
+          </div>
+          <p>
+            Removes
+            <a class="src" href="https://github.com/OpenHands/OpenHands/blob/9e276ba4301f114d1a057e230d0c7005d85f139d/src/components/features/chat/git-control-bar-pull-button.tsx">git-control-bar-pull-button.tsx</a>,
+            <a class="src" href="https://github.com/OpenHands/OpenHands/blob/9e276ba4301f114d1a057e230d0c7005d85f139d/src/components/features/chat/git-control-bar-push-button.tsx">git-control-bar-push-button.tsx</a>,
+            <a class="src" href="https://github.com/OpenHands/OpenHands/blob/9e276ba4301f114d1a057e230d0c7005d85f139d/src/components/features/chat/git-control-bar-pr-button.tsx">git-control-bar-pr-button.tsx</a>, and
+            <a class="src" href="https://github.com/OpenHands/OpenHands/blob/9e276ba4301f114d1a057e230d0c7005d85f139d/src/components/features/chat/git-control-bar-tooltip-wrapper.tsx">git-control-bar-tooltip-wrapper.tsx</a>.
+            Active conversations now display locked Repo/Workspace and Branch chips with a trailing <code>GitChipLockIcon</code> (fading into an external-link icon on hover when linked). Also fixes inverted Local/Cloud icons in <code>GitControlBarRepoButton</code>.
+            Sources: <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/16c26265b12d2b898679dbcaeb09834518df2840/src/components/features/chat/git-control-bar.tsx#L196-L246">git-control-bar.tsx:196-246</a>,
+            <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/16c26265b12d2b898679dbcaeb09834518df2840/src/components/features/chat/git-chip-lock-icon.tsx#L13-L25">git-chip-lock-icon.tsx:13-25</a>.
+          </p>
+        </div>
+
+        <div class="card" id="card-tokens">
+          <div class="card-head">
+            <h3>Composer shell, <code>--oh-chip-*</code> tokens &amp; toolbar target sizing</h3>
+            <span class="tag mod">✏️ changed · tailwind.css + form-control-classes.ts</span>
+          </div>
+          <p>
+            Adds <code>composer-input-focus</code>, <code>agent-model-popover-*</code> utilities, and <code>--oh-chip-*</code> / <code>--color-plan-accent</code> tokens. Normalizes inside-composer toolbar buttons (<code>ChatAddFileButton</code>, <code>ChatDictationButton</code>, <code>ChatSendButton</code>, <code>ChangeAgentButton</code>, <code>ContextWindowRing</code>) to <code>size-7</code> (28px) targets and tokenized tones.
+            Sources: <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/16c26265b12d2b898679dbcaeb09834518df2840/src/tailwind.css#L153-L265">tailwind.css:153-265</a>,
+            <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/16c26265b12d2b898679dbcaeb09834518df2840/src/utils/form-control-classes.ts#L50-L125">form-control-classes.ts:50-125</a>.
+          </p>
+        </div>
+      </div>
+
+      <h3 id="card-mech">Mechanical &amp; supporting files</h3>
+      <table>
+        <thead>
+          <tr><th>Area</th><th>Files</th><th>Change</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Theme overrides</td>
+            <td><code>light-plus.ts</code>, <code>openhands-deepsea.ts</code>, <code>paper/index.ts</code>, <code>solarized-light.ts</code></td>
+            <td>Set per-theme <code>--oh-chip-selected</code>, <code>--oh-chip-locked</code>, and hover/border values.</td>
+          </tr>
+          <tr>
+            <td>Embedded style scope</td>
+            <td><code>src/styles/agent-server-ui-style-scope.ts</code></td>
+            <td>Expose all 7 <code>--oh-chip-*</code> defaults in <code>AGENT_SERVER_UI_DEFAULT_CSS_VARIABLES</code>.</td>
+          </tr>
+          <tr>
+            <td>Picker subcomponents</td>
+            <td><code>chat-input-llm-profile-picker.tsx</code>, <code>chat-input-model.tsx</code>, <code>chat-input-container.tsx</code>, <code>chat-input-row.tsx</code>, <code>interactive-chat-box.tsx</code></td>
+            <td>Add <code>filterQuery</code>, <code>currentRowAccessory</code>, <code>hideSectionLabel</code>/<code>hideFooter</code> props and focus-ring shell class.</td>
+          </tr>
+          <tr>
+            <td>Translations</td>
+            <td><code>src/i18n/translation.json</code> (+540 lines)</td>
+            <td>Add composer, environment, workspace, search filter, and reasoning effort description keys across all 16 locales (verified by <code>check-translation-completeness.cjs</code>).</td>
+          </tr>
+          <tr>
+            <td>Unit tests</td>
+            <td>12 test files (3 added, 8 updated, 1 deleted)</td>
+            <td>Full behavioral coverage for <code>ChatInputAgentModelPicker</code>, <code>WorkspaceSelectorChip</code>, <code>AgentProfileMark</code>, <code>form-control-classes</code>, <code>WorkspaceModeSelector</code>, <code>HomeChatLauncher</code>, and <code>GitControlBar</code>.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- SECTION 6 -->
+    <section id="risks">
+      <h2><span class="num">6</span>Risks, verification &amp; draft follow-ups</h2>
+      <ol>
+        <li><strong>Mobile compact popover right-edge clip (~22px at <code>390×844</code>):</strong> Observed in live Canvas capture (<code>05-mobile-compact-popover.png</code>). Because the popover uses <code>left-0</code> relative to the trigger pill (~60px from the viewport left) with <code>width: min(22rem, calc(100vw - 2rem))</code>, its right edge extends slightly past 390px. Clamping horizontal offset or aligning to the composer container will resolve it.</li>
+        <li><strong>Wording tweak (<code>scratch</code>):</strong> <code>CHAT$ENVIRONMENT_LOCAL_SCRATCH_DESCRIPTION</code> in <code>translation.json</code> uses &ldquo;scratch&rdquo; wording noted on <a class="src" href="https://github.com/OpenHands/OpenHands/issues/18163">#18163</a>; planned for copy polish before marking ready.</li>
+        <li><strong>Upstream rebase needed:</strong> 8 files (<code>change-agent-button</code>, <code>chat-dictation-button</code>, <code>chat-input-container</code>, <code>chat-input-llm-profile-picker</code>, <code>query-keys</code>, <code>translation.json</code>, <code>tailwind.css</code>, and <code>change-agent-button.test.tsx</code>) overlap with recent commits on <code>upstream/main</code>.</li>
+        <li><strong>PR readiness gate:</strong> Issue <code>#18163</code> currently carries <code>priority:high</code> and <code>UI/UX</code>; before moving out of Draft, link an issue with <code>ready-for-dev</code> and <code>enhancement</code> (or update labels on <code>#18163</code>) and fill in the <code>HUMAN:</code> section.</li>
+      </ol>
+
+      <details>
+        <summary>Verification commands run (all passed)</summary>
+        <div class="inner">
+          <pre><code>npm run lint                                    <span class="com"># make-i18n + react-router typegen + tsc + eslint + prettier: PASS</span>
+node scripts/check-translation-completeness.cjs <span class="com"># All 16 locales complete: PASS</span>
+npm run build &amp;&amp; npm run build:lib              <span class="com"># App SPA + scoped library dist/styles.css: PASS</span>
+vitest run (all composer/home/guard suites)     <span class="com"># 68/68 files, 706/706 tests: PASS</span>
+control-openhands doctor + live capture         <span class="com"># Agent Server 1.66.0, 0 page/console errors, 7 PNGs + WebM</span></code></pre>
+        </div>
+      </details>
+    </section>
+  </main>
+</div>
+</body>
+</html>
