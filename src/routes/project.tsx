@@ -123,7 +123,7 @@ export default function ProjectPage() {
               data-testid="project-open-coordinator"
               className={cn(
                 formControlButtonClassName,
-                "flex items-center gap-2 bg-primary text-[var(--oh-accent-foreground)] hover:opacity-80",
+                "flex items-center gap-2 bg-primary text-on-accent hover:opacity-80",
               )}
             >
               <MessageSquare width={16} height={16} aria-hidden />
