@@ -1138,6 +1138,11 @@ describe("TemplateSetupPage", () => {
     mocks.runAction.mockResolvedValue({ response: { id: "automation-1" } });
     const { user } = renderPage();
     await fillForm(user);
+    expect(
+      within(screen.getByTestId("setup-review")).getByTestId(
+        "setup-field-widgetName",
+      ),
+    ).toHaveValue("Widgets");
 
     // Act
     await create(user);

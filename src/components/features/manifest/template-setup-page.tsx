@@ -251,7 +251,8 @@ export function TemplateSetupPage({
             ) : null}
 
             {isReady ? (
-              <>
+              // Review is now inline with the editable form, not a wizard step.
+              <div data-testid="setup-review" className="flex flex-col gap-6">
                 <TemplateConnections prerequisites={setup.prerequisites} />
                 <TemplateForm
                   entry={entry}
@@ -269,7 +270,7 @@ export function TemplateSetupPage({
                     {message}
                   </p>
                 ))}
-              </>
+              </div>
             ) : null}
           </div>
         </div>
