@@ -245,6 +245,14 @@ describe("vite library build", () => {
       return matches[0];
     };
     // These aliases resolve the exact public Canvas variables, including host overrides.
+    expect(declarations(recipe("top-(--settings-menu-top)"))).toEqual({
+      top: "var(--settings-menu-top)",
+    });
+    expect(declarations(recipe("right-(--settings-menu-right)"))).toEqual({
+      right: "var(--settings-menu-right)",
+    });
+    expect(declarations(recipe("z-9999"))).toEqual({ "z-index": "9999" });
+    expect(declarations(recipe("w-max"))).toEqual({ width: "max-content" });
     expect(declarations(recipe("bg-canvas-background"))).toEqual({
       "background-color": "var(--oh-background)",
     });
