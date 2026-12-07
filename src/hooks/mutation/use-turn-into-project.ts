@@ -11,8 +11,16 @@ import ProjectsService, {
 } from "#/api/projects-service/projects-service.api";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import type { AppConversation } from "#/api/conversation-service/agent-server-conversation-service.types";
-import { resolveNewConversationWorkspace } from "#/api/conversation-workspace";
-import { buildConversationLaunchPolicies } from "#/api/agent-server-adapter";
+import {
+  getConversationServerInfo,
+  resolveNewConversationWorkspace,
+  usesIsolatedWorkspace,
+} from "#/api/conversation-workspace";
+import {
+  TURNED_INTO_PROJECT_TAG_KEY,
+  buildConversationLaunchPolicies,
+} from "#/api/agent-server-adapter";
+import { getStoredConversationMetadata } from "#/api/conversation-metadata-store";
 import SettingsService from "#/api/settings-service/settings-service.api";
 import { conversationMention } from "#/components/features/markdown/conversation-mention";
 import { useActiveBackend } from "#/contexts/active-backend-context";
@@ -38,18 +46,46 @@ import { randomUUID } from "#/utils/random-uuid";
 /** What turning a conversation into a project needs to know about it. */
 export type TurnIntoProjectSource = Pick<
   AppConversation,
-  "id" | "title" | "tags" | "selected_workspace"
+  "id" | "title" | "tags" | "selected_workspace" | "workspace"
 >;
 
-/**
- * Tag a conversation gets once it was turned into a project: the project's
- * id. It does not make the conversation a member; only the coordinator
- * starts the project's conversations. Canvas reads it to offer "Open
- * project" instead of turning the conversation into a second project.
- */
-export const TURNED_INTO_PROJECT_TAG = "turnedintoproject";
-
 const TURN_INTO_PROJECT_MUTATION_KEY = ["turn-into-project"];
+
+/**
+ * The host folder the conversation works in, for the coordinator to share:
+ * the folder the user picked, else the folder the runtime made for it. A
+ * container's or an isolated server's path is not a host folder, so those
+ * start in a new folder like any new conversation.
+ */
+async function sourceFolder(
+  conversation: TurnIntoProjectSource,
+): Promise<string | undefined> {
+  if (conversation.selected_workspace) return conversation.selected_workspace;
+  const runtimeDir = conversation.workspace?.working_dir;
+  if (!runtimeDir) return undefined;
+  const inContainer =
+    getStoredConversationMetadata(conversation.id)?.workspace_mode ===
+    "docker_container";
+  if (inContainer) return undefined;
+  if (usesIsolatedWorkspace(await getConversationServerInfo())) {
+    return undefined;
+  }
+  return runtimeDir;
+}
+
+async function markTurnedIntoProject(
+  conversation: TurnIntoProjectSource,
+  projectId: string,
+) {
+  const [latest] =
+    await AgentServerConversationService.batchGetAppConversations([
+      conversation.id,
+    ]);
+  await AgentServerConversationService.updateConversationTags(conversation.id, {
+    ...(latest?.tags ?? conversation.tags),
+    [TURNED_INTO_PROJECT_TAG_KEY]: projectId,
+  });
+}
 
 /**
  * The coordinator's first message: system information naming the
@@ -89,13 +125,13 @@ export function useTurnIntoProject() {
   return useMutation({
     mutationKey: TURN_INTO_PROJECT_MUTATION_KEY,
     mutationFn: async (conversation: TurnIntoProjectSource) => {
-      // The coordinator works in the conversation's own folder when it has
-      // one, else in a new folder like any new conversation.
       const [{ workingDir }, settings] = await Promise.all([
-        resolveNewConversationWorkspace({
-          conversationId: randomUUID(),
-          workingDir: conversation.selected_workspace || undefined,
-        }),
+        sourceFolder(conversation).then((folder) =>
+          resolveNewConversationWorkspace({
+            conversationId: randomUUID(),
+            workingDir: folder,
+          }),
+        ),
         SettingsService.getSettings(),
       ]);
       const name =
@@ -114,11 +150,12 @@ export function useTurnIntoProject() {
         role: "user",
         content: [{ type: "text", text: turnIntoProjectMessage(conversation) }],
       });
-      // Best effort: the project stands without the mark.
-      await AgentServerConversationService.updateConversationTags(
-        conversation.id,
-        { ...conversation.tags, [TURNED_INTO_PROJECT_TAG]: project.id },
-      ).catch(() => undefined);
+      // Best effort: the project stands without the mark. The tag PATCH
+      // replaces the whole map, so start from the tags as they are now: the
+      // user may have pinned or tagged the conversation meanwhile.
+      await markTurnedIntoProject(conversation, project.id).catch(
+        () => undefined,
+      );
       return coordinatorId;
     },
     meta: { disableToast: true },
@@ -188,7 +225,7 @@ export function useTurnIntoProjectCommands() {
       ) {
         return undefined;
       }
-      const projectId = conversation.tags?.[TURNED_INTO_PROJECT_TAG];
+      const projectId = conversation.tags?.[TURNED_INTO_PROJECT_TAG_KEY];
       // A deleted project frees the conversation to be turned again; while
       // the list loads, the project is taken to exist.
       const projectExists =
