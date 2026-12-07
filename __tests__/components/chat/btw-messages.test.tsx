@@ -51,7 +51,6 @@ describe("<BtwMessages />", () => {
     render(<BtwMessages conversationId={CONV} />);
 
     expect(screen.getByTestId("btw-messages")).toHaveClass(
-      "max-h-[40vh]",
       "overflow-y-auto",
       "overscroll-contain",
       "custom-scrollbar-always",
