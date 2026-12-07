@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "test-utils";
 import ProfilesService from "#/api/profiles-service/profiles-service.api";
@@ -166,8 +166,25 @@ describe("ChatInputAgentModelPicker", () => {
     expect(
       screen.getByTestId("agent-model-popover-models-column"),
     ).toBeInTheDocument();
+    const effortFlyout = screen.getByTestId("chat-input-llm-effort-section");
     expect(
-      screen.getByTestId("chat-input-llm-effort-section"),
+      screen.getByTestId("chat-input-agent-model-popover"),
+    ).not.toContainElement(effortFlyout);
+    expect(
+      Array.from(effortFlyout.querySelectorAll("button")).map((button) =>
+        button.getAttribute("data-testid"),
+      ),
+    ).toEqual([
+      "chat-input-llm-effort-option-default",
+      "chat-input-llm-effort-option-low",
+      "chat-input-llm-effort-option-medium",
+      "chat-input-llm-effort-option-high",
+      "chat-input-llm-effort-option-xhigh",
+    ]);
+    expect(
+      within(
+        screen.getByTestId("chat-input-llm-profile-option-sonnet-5"),
+      ).getByTestId("chat-input-effort-badge"),
     ).toBeInTheDocument();
 
     fireEvent.click(
@@ -273,7 +290,7 @@ describe("ChatInputAgentModelPicker", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("renders ACP Agent default in the header row and keeps Low/Medium/High on row 1 of the 3-column grid", () => {
+  it("lists the ACP agent default first in the reasoning effort flyout", () => {
     useChatInputModelStateMock.mockReturnValue({
       isAcpContext: true,
       displayModel: "Claude Opus 4.7 · High",
@@ -313,14 +330,19 @@ describe("ChatInputAgentModelPicker", () => {
     );
     expect(defaultBtn).toHaveTextContent("Agent default");
     expect(defaultBtn).toHaveAttribute("aria-pressed", "true");
-
-    const effortGrid = screen.getByTestId("chat-input-acp-effort-grid");
-    expect(effortGrid).toHaveClass("grid-cols-3");
-    expect(effortGrid).not.toContainElement(defaultBtn);
-    const gridButtons = Array.from(effortGrid.querySelectorAll("button")).map(
-      (btn) => btn.textContent,
-    );
-    expect(gridButtons.slice(0, 3)).toEqual(["Low", "Medium", "High"]);
+    expect(
+      Array.from(effortSection.querySelectorAll("button")).map((btn) =>
+        btn.getAttribute("title"),
+      ),
+    ).toEqual([
+      "Agent default",
+      "Low",
+      "Medium",
+      "High",
+      "Xhigh",
+      "Max",
+      "Ultra",
+    ]);
 
     fireEvent.click(screen.getByTestId("chat-input-acp-effort-option-low"));
     expect(switchAcpEffortMutate).toHaveBeenCalledWith({
@@ -329,7 +351,7 @@ describe("ChatInputAgentModelPicker", () => {
     });
   });
 
-  it("promotes an explicit ACP default choice to the header row in active conversations", () => {
+  it("promotes an explicit ACP default choice to the top of the effort flyout", () => {
     useChatInputModelStateMock.mockReturnValue({
       isAcpContext: true,
       displayModel: "Default (recommended) · Default",
@@ -359,14 +381,14 @@ describe("ChatInputAgentModelPicker", () => {
     const defaultBtn = screen.getByTestId(
       "chat-input-acp-effort-option-default",
     );
-    const effortGrid = screen.getByTestId("chat-input-acp-effort-grid");
     expect(defaultBtn).toHaveAttribute("aria-pressed", "true");
-    expect(effortGrid).not.toContainElement(defaultBtn);
     expect(
-      Array.from(effortGrid.querySelectorAll("button")).map(
-        (btn) => btn.textContent,
-      ),
-    ).toEqual(["Low", "Medium", "High"]);
+      Array.from(
+        screen
+          .getByTestId("chat-input-acp-effort-section")
+          .querySelectorAll("button"),
+      ).map((btn) => btn.getAttribute("title")),
+    ).toEqual(["Default", "Low", "Medium", "High"]);
   });
 
   it("locks agent profile switching in an active conversation while keeping LLM switching live", () => {

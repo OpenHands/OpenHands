@@ -46,6 +46,8 @@ interface ChatInputModelMenuContentProps {
   hideSectionLabel?: boolean;
   hideEffortSection?: boolean;
   hideFooter?: boolean;
+  /** Rendered at the end of the active row, before its checkmark. */
+  currentRowAccessory?: React.ReactNode;
 }
 
 export function ChatInputModelMenuContent({
@@ -58,6 +60,7 @@ export function ChatInputModelMenuContent({
   hideSectionLabel = false,
   hideEffortSection = false,
   hideFooter = false,
+  currentRowAccessory,
 }: ChatInputModelMenuContentProps) {
   const { t } = useTranslation("openhands");
   const switchAcpModel = useSwitchAcpModel();
@@ -156,6 +159,7 @@ export function ChatInputModelMenuContent({
                   >
                     {option.label}
                   </span>
+                  {isSelected && currentRowAccessory}
                   {isSelected && (
                     <CheckIcon
                       width={14}

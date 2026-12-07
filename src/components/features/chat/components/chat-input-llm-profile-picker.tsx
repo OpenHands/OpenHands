@@ -38,6 +38,8 @@ interface ChatInputLlmProfileMenuContentProps {
   filterQuery?: string;
   hideSectionLabel?: boolean;
   hideFooter?: boolean;
+  /** Rendered at the end of the active row, before its checkmark. */
+  currentRowAccessory?: React.ReactNode;
 }
 
 /**
@@ -55,6 +57,7 @@ export function ChatInputLlmProfileMenuContent({
   filterQuery,
   hideSectionLabel = false,
   hideFooter = false,
+  currentRowAccessory,
 }: ChatInputLlmProfileMenuContentProps) {
   const { t } = useTranslation("openhands");
   const freeModels = useFreeModels();
@@ -141,6 +144,7 @@ export function ChatInputLlmProfileMenuContent({
                     >
                       {profile.name}
                     </span>
+                    {isCurrent && currentRowAccessory}
                     {isCurrent && (
                       <CheckIcon
                         width={14}
