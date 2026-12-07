@@ -168,7 +168,9 @@ export function ManageBackendsModal({
             "relative flex flex-col bg-surface border border-border rounded-xl",
             modalWidthClassName(view === "managed-agents" ? "xl" : "lg"),
             MODAL_MAX_WIDTH_VIEWPORT,
-            view === "managed-agents" ? "h-[80vh]" : "max-h-[70vh]",
+            view === "managed-agents"
+              ? "managed-agents-dialog-height"
+              : "backend-manager-height",
           )}
         >
           {recoveryMode ? null : (
