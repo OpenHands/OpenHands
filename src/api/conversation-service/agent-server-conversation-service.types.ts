@@ -40,6 +40,7 @@ export interface MetricsSnapshot {
   accumulated_cost: number | null;
   max_budget_per_task: number | null;
   accumulated_token_usage: TokenUsage | null;
+  usage_breakdown?: UsageBreakdownEntry[] | null;
 }
 
 // V1 API Types for requests
@@ -133,6 +134,12 @@ export interface AppConversationStartTask {
   status: AppConversationStartTaskStatus;
   detail: string | null;
   app_conversation_id: string | null;
+  /**
+   * Whether the sandbox this task started came from a warm pool rather than
+   * being newly created. Null or absent when the task reused a sandbox or the
+   * backend does not report it.
+   */
+  sandbox_from_warm_pool?: boolean | null;
   agent_server_url: string | null;
   request: AppConversationStartRequest;
   created_at: string;
@@ -157,6 +164,7 @@ export interface LaunchedAgentProfile {
 
 export interface AppConversation {
   title_generation?: ConversationTitleGeneration | null;
+  broken_reason?: "metadata" | "state";
   id: string;
   created_by_user_id: string | null;
   selected_repository: string | null;
@@ -307,6 +315,19 @@ export interface GetHooksResponse {
 // Runtime conversation types (from agent server)
 export interface RuntimeConversationStats {
   usage_to_metrics: Record<string, RuntimeMetrics>;
+}
+
+/** Cost and tokens of one model, summed over the usage ids that used it. */
+export interface UsageBreakdownEntry {
+  modelName: string;
+  accumulatedCost: number;
+  usage: Pick<
+    TokenUsage,
+    | "prompt_tokens"
+    | "completion_tokens"
+    | "cache_read_tokens"
+    | "cache_write_tokens"
+  >;
 }
 
 export interface RuntimeMetrics {
