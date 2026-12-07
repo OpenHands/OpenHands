@@ -178,7 +178,7 @@ test.describe("Apps lifecycle", () => {
     const confirmation = page.getByTestId("confirmation-modal");
     await expect(confirmation).toBeVisible();
     await expect(confirmation).toContainText(
-      "This app runs trusted JavaScript inside Agent Canvas",
+      "An app you enable runs its JavaScript inside Agent Canvas",
     );
     await confirmation.getByTestId("confirm-button").click();
 

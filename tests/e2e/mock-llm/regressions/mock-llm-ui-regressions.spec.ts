@@ -1257,7 +1257,7 @@ test.describe("UI regressions", () => {
   test("Apps trust notice follows the host warning color", async ({ page }) => {
     await routeSessionApiKey(page);
     await page.goto("/apps", { waitUntil: "domcontentloaded" });
-    const notice = page.getByText("This app runs trusted JavaScript", {
+    const notice = page.getByText("An app you enable runs its JavaScript", {
       exact: false,
     });
     await expect(notice).toBeVisible();
