@@ -709,6 +709,18 @@ describe("vite library build", () => {
     });
 
     // Preserve exact menu units and text metrics in the shipped scoped CSS.
+    for (const [name, property] of [
+      ["top-(--automation-menu-top)", "top"],
+      ["bottom-(--automation-menu-bottom)", "bottom"],
+      ["right-(--automation-menu-right)", "right"],
+      ["top-(--home-menu-top)", "top"],
+      ["bottom-(--home-menu-bottom)", "bottom"],
+      ["right-(--home-menu-right)", "right"],
+    ]) {
+      const variable = name.slice(name.indexOf("(") + 1, -1);
+      expect(declarations(recipe(name))[property]).toBe(`var(${variable})`);
+    }
+    expect(declarations(recipe("z-100000"))).toEqual({ "z-index": "100000" });
     expect(declarations(recipe("conversation-preview-width"))).toMatchObject({
       "max-width": "min(280px,90vw)",
     });

@@ -72,6 +72,10 @@ describe("Canvas inline-style error adoption", () => {
     "src/components/features/settings/settings-dropdown-input.tsx",
     "src/components/shared/modals/settings/model-selector.tsx",
     "src/components/features/chat/components/chat-input-llm-profile-picker.tsx",
+    "src/components/features/automations/add-automation-menu.tsx",
+    "src/components/features/automations/automation-view-toggle.tsx",
+    "src/components/features/automations/kebab-menu.tsx",
+    "src/components/features/home/featured-automations/home-automation-menu.tsx",
   ])(
     "rejects inline styling in migrated appearance owner %s while retaining variables",
     async (filePath) => {
