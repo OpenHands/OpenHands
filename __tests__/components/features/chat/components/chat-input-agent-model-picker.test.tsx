@@ -273,7 +273,7 @@ describe("ChatInputAgentModelPicker", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("renders ACP reasoning effort choices in a 3-column pinned bottom grid", () => {
+  it("renders ACP Agent default in the header row and keeps Low/Medium/High on row 1 of the 3-column grid", () => {
     useChatInputModelStateMock.mockReturnValue({
       isAcpContext: true,
       displayModel: "Claude Opus 4.7 · High",
@@ -290,9 +290,10 @@ describe("ChatInputAgentModelPicker", () => {
         { value: "high", label: "High" },
         { value: "xhigh", label: "Xhigh" },
         { value: "max", label: "Max" },
+        { value: "ultra", label: "Ultra" },
       ],
-      selectedEffort: "high",
-      agentDefaultEffortLabel: "Default",
+      selectedEffort: null,
+      agentDefaultEffortLabel: "Agent default",
       showAcpPicker: true,
       switchConversationId: "conv-acp-1",
       destinationPath: "/settings/agents",
@@ -303,27 +304,69 @@ describe("ChatInputAgentModelPicker", () => {
       navigation: { conversationId: "conv-acp-1" },
     });
 
-    expect(screen.getByTestId("chat-input-effort-label")).toHaveTextContent(
-      "High",
-    );
-
     fireEvent.click(screen.getByTestId("chat-input-agent-model-picker"));
     const effortSection = screen.getByTestId("chat-input-acp-effort-section");
     expect(effortSection).toBeInTheDocument();
-    expect(
-      screen.getByRole("group", {
-        name: /SCHEMA\$LLM\$REASONING_EFFORT\$LABEL|Reasoning Effort/i,
-      }),
-    ).toHaveClass("grid-cols-3");
-    expect(
-      screen.getByTestId("chat-input-acp-effort-option-max"),
-    ).toHaveTextContent("Max");
+
+    const defaultBtn = screen.getByTestId(
+      "chat-input-acp-effort-option-agent-default",
+    );
+    expect(defaultBtn).toHaveTextContent("Agent default");
+    expect(defaultBtn).toHaveAttribute("aria-pressed", "true");
+
+    const effortGrid = screen.getByTestId("chat-input-acp-effort-grid");
+    expect(effortGrid).toHaveClass("grid-cols-3");
+    expect(effortGrid).not.toContainElement(defaultBtn);
+    const gridButtons = Array.from(effortGrid.querySelectorAll("button")).map(
+      (btn) => btn.textContent,
+    );
+    expect(gridButtons.slice(0, 3)).toEqual(["Low", "Medium", "High"]);
 
     fireEvent.click(screen.getByTestId("chat-input-acp-effort-option-low"));
     expect(switchAcpEffortMutate).toHaveBeenCalledWith({
       conversationId: "conv-acp-1",
       effort: "low",
     });
+  });
+
+  it("promotes an explicit ACP default choice to the header row in active conversations", () => {
+    useChatInputModelStateMock.mockReturnValue({
+      isAcpContext: true,
+      displayModel: "Default (recommended) · Default",
+      currentModelId: "default",
+      selectedModelId: "default",
+      availableAcpModels: [{ id: "default", label: "Default (recommended)" }],
+      agentDefaultLabel: null,
+      effortChoices: [
+        { value: "default", label: "Default" },
+        { value: "low", label: "Low" },
+        { value: "medium", label: "Medium" },
+        { value: "high", label: "High" },
+      ],
+      selectedEffort: "default",
+      agentDefaultEffortLabel: null,
+      showAcpPicker: true,
+      switchConversationId: "conv-acp-2",
+      destinationPath: "/settings/agents",
+      destinationLabel: "Agent Settings",
+    });
+
+    renderWithProviders(<ChatInputAgentModelPicker />, {
+      navigation: { conversationId: "conv-acp-2" },
+    });
+
+    fireEvent.click(screen.getByTestId("chat-input-agent-model-picker"));
+    const defaultBtn = screen.getByTestId(
+      "chat-input-acp-effort-option-default",
+    );
+    const effortGrid = screen.getByTestId("chat-input-acp-effort-grid");
+    expect(defaultBtn).toHaveAttribute("aria-pressed", "true");
+    expect(effortGrid).not.toContainElement(defaultBtn);
+    expect(
+      Array.from(effortGrid.querySelectorAll("button")).map(
+        (btn) => btn.textContent,
+      ),
+    ).toEqual(["Low", "Medium", "High"]);
   });
 
   it("locks agent profile switching in an active conversation while keeping LLM switching live", () => {

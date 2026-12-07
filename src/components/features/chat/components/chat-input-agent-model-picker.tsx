@@ -208,12 +208,21 @@ export function ChatInputAgentModelPicker({
   const showSearch =
     modelItemCount >= PROFILE_SEARCH_THRESHOLD && canSwitchModel;
 
-  const acpEffortOptions = [
-    ...(modelState.agentDefaultEffortLabel
-      ? [{ value: null, label: modelState.agentDefaultEffortLabel }]
-      : []),
-    ...modelState.effortChoices,
-  ];
+  const explicitDefaultAcpChoice =
+    modelState.effortChoices.find(
+      (choice) => choice.value.trim().toLowerCase() === "default",
+    ) ?? null;
+  const acpDefaultEffortOption = modelState.agentDefaultEffortLabel
+    ? {
+        value: null as string | null,
+        label: modelState.agentDefaultEffortLabel,
+      }
+    : explicitDefaultAcpChoice;
+  const acpManualEffortOptions = explicitDefaultAcpChoice
+    ? modelState.effortChoices.filter(
+        (choice) => choice.value !== explicitDefaultAcpChoice.value,
+      )
+    : modelState.effortChoices;
   const showAcpEffortRow =
     pickerKind === "model" &&
     modelState.showAcpPicker &&
@@ -602,21 +611,50 @@ export function ChatInputAgentModelPicker({
                       className="flex flex-col gap-1 pt-1"
                     >
                       <Divider />
-                      <div className="px-1 pt-1">
-                        <Typography.Text className="menu-caption-text font-semibold uppercase tracking-wide text-muted leading-4">
-                          {t(I18nKey.SCHEMA$LLM$REASONING_EFFORT$LABEL)}
-                        </Typography.Text>
+                      <div
+                        role="group"
+                        aria-label={t(
+                          I18nKey.SCHEMA$LLM$REASONING_EFFORT$LABEL,
+                        )}
+                        className={cn(
+                          "px-1 pt-1",
+                          (!llmEffort.canEditEffort || llmEffort.isUpdating) &&
+                            "opacity-60",
+                        )}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <Typography.Text className="menu-caption-text shrink-0 font-semibold uppercase tracking-wide text-muted leading-4">
+                            {t(I18nKey.SCHEMA$LLM$REASONING_EFFORT$LABEL)}
+                          </Typography.Text>
+                          <button
+                            type="button"
+                            title={t(I18nKey.SETTINGS$PROFILE_DEFAULT)}
+                            data-testid="chat-input-llm-effort-option-default"
+                            aria-pressed={llmEffort.reasoningEffort === null}
+                            disabled={
+                              !llmEffort.canEditEffort || llmEffort.isUpdating
+                            }
+                            onClick={(event) => {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              void llmEffort.setReasoningEffort(null);
+                            }}
+                            className={cn(
+                              "max-w-44 truncate rounded-md px-2 py-0.5 text-2xs leading-4 transition-colors",
+                              llmEffort.canEditEffort && !llmEffort.isUpdating
+                                ? "cursor-pointer"
+                                : "cursor-not-allowed",
+                              llmEffort.reasoningEffort === null
+                                ? "bg-contrast font-semibold text-contrast-foreground"
+                                : "bg-surface text-muted hover:text-contrast",
+                            )}
+                          >
+                            {t(I18nKey.SETTINGS$PROFILE_DEFAULT)}
+                          </button>
+                        </div>
                         <div
-                          role="group"
-                          aria-label={t(
-                            I18nKey.SCHEMA$LLM$REASONING_EFFORT$LABEL,
-                          )}
-                          className={cn(
-                            "custom-scrollbar-always mt-1 grid max-h-24 grid-cols-3 gap-0.5 overflow-y-auto rounded-lg bg-surface p-0.5",
-                            (!llmEffort.canEditEffort ||
-                              llmEffort.isUpdating) &&
-                              "opacity-60",
-                          )}
+                          data-testid="chat-input-llm-effort-grid"
+                          className="custom-scrollbar-always mt-1.5 grid max-h-24 grid-cols-3 gap-0.5 overflow-y-auto rounded-lg bg-surface p-0.5"
                         >
                           {LLM_REASONING_EFFORT_OPTIONS.map((level) => {
                             const isSelected =
@@ -664,52 +702,93 @@ export function ChatInputAgentModelPicker({
                       className="flex flex-col gap-1 pt-1"
                     >
                       <Divider />
-                      <div className="px-1 pt-1">
-                        <Typography.Text className="menu-caption-text font-semibold uppercase tracking-wide text-muted leading-4">
-                          {t(I18nKey.SCHEMA$LLM$REASONING_EFFORT$LABEL)}
-                        </Typography.Text>
-                        <div
-                          role="group"
-                          aria-label={t(
-                            I18nKey.SCHEMA$LLM$REASONING_EFFORT$LABEL,
+                      <div
+                        role="group"
+                        aria-label={t(
+                          I18nKey.SCHEMA$LLM$REASONING_EFFORT$LABEL,
+                        )}
+                        className="px-1 pt-1"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <Typography.Text className="menu-caption-text shrink-0 font-semibold uppercase tracking-wide text-muted leading-4">
+                            {t(I18nKey.SCHEMA$LLM$REASONING_EFFORT$LABEL)}
+                          </Typography.Text>
+                          {acpDefaultEffortOption && (
+                            <button
+                              type="button"
+                              title={acpDefaultEffortOption.label}
+                              data-testid={`chat-input-acp-effort-option-${acpDefaultEffortOption.value ?? "agent-default"}`}
+                              aria-pressed={
+                                acpDefaultEffortOption.value ===
+                                modelState.selectedEffort
+                              }
+                              onClick={(event) => {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                if (
+                                  acpDefaultEffortOption.value !==
+                                  modelState.selectedEffort
+                                ) {
+                                  switchAcpEffort.mutate({
+                                    conversationId:
+                                      modelState.switchConversationId,
+                                    effort: acpDefaultEffortOption.value,
+                                  });
+                                }
+                              }}
+                              className={cn(
+                                "max-w-44 cursor-pointer truncate rounded-md px-2 py-0.5 text-2xs leading-4 transition-colors",
+                                acpDefaultEffortOption.value ===
+                                  modelState.selectedEffort
+                                  ? "bg-contrast font-semibold text-contrast-foreground"
+                                  : "bg-surface text-muted hover:text-contrast",
+                              )}
+                            >
+                              {acpDefaultEffortOption.label}
+                            </button>
                           )}
-                          className="custom-scrollbar-always mt-1 grid max-h-24 grid-cols-3 gap-0.5 overflow-y-auto rounded-lg bg-surface p-0.5"
-                        >
-                          {acpEffortOptions.map((option) => {
-                            const isSelected =
-                              option.value === modelState.selectedEffort;
-                            return (
-                              <button
-                                key={option.value ?? ""}
-                                type="button"
-                                title={option.label}
-                                data-testid={`chat-input-acp-effort-option-${option.value ?? "agent-default"}`}
-                                aria-pressed={isSelected}
-                                onClick={(event) => {
-                                  event.preventDefault();
-                                  event.stopPropagation();
-                                  if (
-                                    option.value !== modelState.selectedEffort
-                                  ) {
-                                    switchAcpEffort.mutate({
-                                      conversationId:
-                                        modelState.switchConversationId,
-                                      effort: option.value,
-                                    });
-                                  }
-                                }}
-                                className={cn(
-                                  "cursor-pointer truncate rounded-md px-1.5 py-1 text-center text-xs leading-4 transition-colors",
-                                  isSelected
-                                    ? "bg-contrast font-semibold text-contrast-foreground"
-                                    : "text-muted hover:text-contrast",
-                                )}
-                              >
-                                {option.label}
-                              </button>
-                            );
-                          })}
                         </div>
+                        {acpManualEffortOptions.length > 0 && (
+                          <div
+                            data-testid="chat-input-acp-effort-grid"
+                            className="custom-scrollbar-always mt-1.5 grid max-h-24 grid-cols-3 gap-0.5 overflow-y-auto rounded-lg bg-surface p-0.5"
+                          >
+                            {acpManualEffortOptions.map((option) => {
+                              const isSelected =
+                                option.value === modelState.selectedEffort;
+                              return (
+                                <button
+                                  key={option.value}
+                                  type="button"
+                                  title={option.label}
+                                  data-testid={`chat-input-acp-effort-option-${option.value}`}
+                                  aria-pressed={isSelected}
+                                  onClick={(event) => {
+                                    event.preventDefault();
+                                    event.stopPropagation();
+                                    if (
+                                      option.value !== modelState.selectedEffort
+                                    ) {
+                                      switchAcpEffort.mutate({
+                                        conversationId:
+                                          modelState.switchConversationId,
+                                        effort: option.value,
+                                      });
+                                    }
+                                  }}
+                                  className={cn(
+                                    "cursor-pointer truncate rounded-md px-1.5 py-1 text-center text-xs leading-4 transition-colors",
+                                    isSelected
+                                      ? "bg-contrast font-semibold text-contrast-foreground"
+                                      : "text-muted hover:text-contrast",
+                                  )}
+                                >
+                                  {option.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
                     </div>
                   )}

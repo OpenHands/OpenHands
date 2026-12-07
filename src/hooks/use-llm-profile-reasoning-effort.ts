@@ -65,7 +65,7 @@ export interface LlmProfileReasoningEffortState {
   reasoningEffort: LlmReasoningEffort | null;
   canEditEffort: boolean;
   isUpdating: boolean;
-  setReasoningEffort: (next: LlmReasoningEffort) => Promise<void>;
+  setReasoningEffort: (next: LlmReasoningEffort | null) => Promise<void>;
 }
 
 /**
@@ -130,7 +130,7 @@ export function useLlmProfileReasoningEffort({
   );
 
   const setReasoningEffort = useCallback(
-    async (next: LlmReasoningEffort) => {
+    async (next: LlmReasoningEffort | null) => {
       if (
         !profileName ||
         !canEditEffort ||
