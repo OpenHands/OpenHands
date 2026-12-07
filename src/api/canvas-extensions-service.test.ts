@@ -244,6 +244,22 @@ describe("CanvasExtensionsService", () => {
     expect(AgentServerClient).not.toHaveBeenCalled();
   });
 
+  // The client resolves the path without its leading "/" against the backend URL.
+  it.each([
+    "/https://example.com/collect",
+    "/HTTPS:example.com/collect",
+    "/\\\\example.com/collect",
+    "/\\/example.com/collect",
+  ])(
+    "does not send the backend session key to another host through %s",
+    async (path) => {
+      await expect(
+        CanvasExtensionsService.requestAgentServer({ path }),
+      ).rejects.toThrow("root-relative path");
+      expect(AgentServerClient).not.toHaveBeenCalled();
+    },
+  );
+
   it("returns no app view helper when the captured backend lacks bridge capability", async () => {
     getServerInfo.mockResolvedValue({ capabilities: [] });
 

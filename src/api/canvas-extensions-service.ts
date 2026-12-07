@@ -219,6 +219,17 @@ function installedExtensionPath(name: string): string {
   return `${CANVAS_EXTENSIONS_BASE_PATH}/installed/${encodeURIComponent(name)}`;
 }
 
+// The client resolves a path without its leading "/" against the backend URL,
+// so "/https://host/..." would send the session key to that host.
+function staysOnAgentServer(path: string): boolean {
+  const base = "http://agent-server.invalid/";
+  try {
+    return new URL(path.slice(1), base).origin === new URL(base).origin;
+  } catch {
+    return false;
+  }
+}
+
 function joinLocalExtensionPath(source: string, repoPath: string): string {
   const separator = source.includes("\\") && !source.includes("/") ? "\\" : "/";
   const basePath = source.replace(/[\\/]+$/, "");
@@ -373,7 +384,11 @@ class CanvasExtensionsService {
     request: CanvasExtensionAgentServerRequest,
     backend?: Backend,
   ): Promise<T> {
-    if (!request.path.startsWith("/") || request.path.startsWith("//")) {
+    if (
+      !request.path.startsWith("/") ||
+      request.path.startsWith("//") ||
+      !staysOnAgentServer(request.path)
+    ) {
       throw new Error(
         "Canvas Extension Agent Server requests must use a root-relative path.",
       );
