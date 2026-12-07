@@ -25,8 +25,9 @@ import { redactMcpSecrets } from "#/utils/redact-mcp-secrets";
 import { substituteRedactedMcpCredentials } from "./mcp-redacted-credentials";
 
 const OAUTH_MCP_TEST_TIMEOUT_SECONDS = 120;
-// Upper bound accepted by the app server's `POST /api/v1/mcp/test`.
-const MAX_CLOUD_MCP_TEST_TIMEOUT_SECONDS = 120;
+// Upper bound accepted by both probe endpoints: the agent-server's
+// `POST /api/mcp/test` and the app server's `POST /api/v1/mcp/test`.
+const MAX_MCP_TEST_TIMEOUT_SECONDS = 120;
 
 function toMcpServer(
   server: MCPServerConfig,
@@ -49,9 +50,15 @@ function toMcpServer(
   };
 }
 
+/**
+ * The saved server keeps FastMCP's per-request timeout in milliseconds, but
+ * the probe request takes seconds. This is the only place that converts.
+ * Zero (FastMCP: no deadline) falls back to the endpoint's default.
+ */
 function getMcpTestTimeout(server: MCPServerConfig): number | undefined {
-  if (server.auth?.strategy !== "oauth2") return server.timeout;
-  return OAUTH_MCP_TEST_TIMEOUT_SECONDS;
+  if (server.auth?.strategy === "oauth2") return OAUTH_MCP_TEST_TIMEOUT_SECONDS;
+  if (server.timeout === undefined || server.timeout <= 0) return undefined;
+  return Math.min(server.timeout / 1000, MAX_MCP_TEST_TIMEOUT_SECONDS);
 }
 
 async function buildMcpTestRequest(server: MCPServerConfig): Promise<{
@@ -285,9 +292,7 @@ class McpService {
         ...(server.auth && authHeaders === null && { auth: server.auth }),
       },
       ...(name ? { name } : {}),
-      ...(timeout !== undefined && {
-        timeout: Math.min(timeout, MAX_CLOUD_MCP_TEST_TIMEOUT_SECONDS),
-      }),
+      ...(timeout !== undefined && { timeout }),
       ...(validation ? { tool_call: validation.toolCall } : {}),
     };
     const result = await testCloudMcpServer(request);
