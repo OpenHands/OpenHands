@@ -134,6 +134,12 @@ export interface AppConversationStartTask {
   status: AppConversationStartTaskStatus;
   detail: string | null;
   app_conversation_id: string | null;
+  /**
+   * Whether the sandbox this task started came from a warm pool rather than
+   * being newly created. Null or absent when the task reused a sandbox or the
+   * backend does not report it.
+   */
+  sandbox_from_warm_pool?: boolean | null;
   agent_server_url: string | null;
   request: AppConversationStartRequest;
   created_at: string;

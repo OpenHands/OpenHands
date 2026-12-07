@@ -1,0 +1,5 @@
+# PyPI as it was at 18:00 UTC on December 4, 2026: opentelemetry-api 1.46.0 had
+# been out for 40 minutes, and 1.46.1 was still three hours away.
+exclude-newer = "2026-12-04T18:00:00Z"
+# openhands-automation 1.39.0, which main pins, was published later that day.
+exclude-newer-package = { openhands-automation = "2100-01-01T00:00:00Z" }
