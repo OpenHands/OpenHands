@@ -194,7 +194,7 @@ export function ChatMessage({
         type === "agent" && "mt-6 w-full max-w-full bg-transparent",
         isFromPlanningAgent &&
           type === "agent" &&
-          "border border-[#597ff4] bg-tertiary scroll-fade-tertiary p-4 mt-2",
+          "border border-planning-accent bg-tertiary scroll-fade-tertiary p-4 mt-2",
         pendingStatus === "error" && "border border-status-error/40",
       )}
     >
