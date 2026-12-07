@@ -54,6 +54,13 @@ import {
 } from "#/utils/form-control-classes";
 import { AppearancePortal } from "#/components/shared/appearance-portal";
 
+// Widest the overflow menu (`min-w-50`) and a submenu (`max-w-80`) get when
+// they sit side by side.
+const OVERFLOW_SIDE_BY_SIDE_WIDTH = 200 + 320;
+// Width of the single panel used when they don't fit side by side.
+const OVERFLOW_STACKED_WIDTH = 240;
+const OVERFLOW_VIEWPORT_MARGIN = 8;
+
 const ConversationConfigurationModal = React.lazy(() =>
   import("../conversation-configuration-modal").then((module) => ({
     default: module.ConversationConfigurationModal,
@@ -144,6 +151,8 @@ export function ChatInputActions({
   >(null);
   const [overflowPortalStyle, setOverflowPortalStyle] =
     React.useState<React.CSSProperties>();
+  // Set when a submenu has no room beside the menu: it then opens inside it.
+  const [isOverflowStacked, setIsOverflowStacked] = React.useState(false);
   const [configurationSection, setConfigurationSection] =
     React.useState<ConversationConfigurationSection | null>(null);
 
@@ -393,12 +402,29 @@ export function ChatInputActions({
     const updatePosition = () => {
       const rect = trigger.getBoundingClientRect();
       const GAP = 8;
+      const rightEdge = window.innerWidth - OVERFLOW_VIEWPORT_MARGIN;
+      const stacked = rect.left + OVERFLOW_SIDE_BY_SIDE_WIDTH > rightEdge;
+      const width = Math.min(
+        OVERFLOW_STACKED_WIDTH,
+        rightEdge - OVERFLOW_VIEWPORT_MARGIN,
+      );
+      setIsOverflowStacked(stacked);
       setOverflowPortalStyle({
         position: "fixed",
         top: rect.top - GAP,
-        left: rect.left,
+        left: stacked
+          ? Math.max(
+              OVERFLOW_VIEWPORT_MARGIN,
+              Math.min(rect.left, rightEdge - width),
+            )
+          : rect.left,
         transform: "translateY(-100%)",
         zIndex: 9999,
+        ...(stacked && {
+          width,
+          maxHeight: rect.top - GAP - OVERFLOW_VIEWPORT_MARGIN,
+          overflowY: "auto",
+        }),
       });
     };
 
@@ -411,6 +437,9 @@ export function ChatInputActions({
       window.removeEventListener("scroll", updatePosition, true);
     };
   }, [isOverflowOpen]);
+
+  const stackedSubmenuClassName =
+    "!static !mt-0 w-full min-w-0 max-w-full border-0 shadow-none";
 
   const overflowMenu = (
     <ContextMenu
@@ -444,16 +473,23 @@ export function ChatInputActions({
           {!isAgentSwitcherDisabled && (
             <div
               className={cn(
-                "absolute left-full top-[-4px] z-60 opacity-0 invisible pointer-events-none transition-all duration-200 ml-px",
-                "group-hover/overflow-agent:opacity-100 group-hover/overflow-agent:visible group-hover/overflow-agent:pointer-events-auto",
-                "hover:opacity-100 hover:visible hover:pointer-events-auto",
-                activeSubmenu === "agent" &&
-                  "opacity-100 visible pointer-events-auto",
+                isOverflowStacked
+                  ? activeSubmenu !== "agent" && "hidden"
+                  : [
+                      "absolute left-full top-[-4px] z-60 opacity-0 invisible pointer-events-none transition-all duration-200 ml-px",
+                      "group-hover/overflow-agent:opacity-100 group-hover/overflow-agent:visible group-hover/overflow-agent:pointer-events-auto",
+                      "hover:opacity-100 hover:visible hover:pointer-events-auto",
+                      activeSubmenu === "agent" &&
+                        "opacity-100 visible pointer-events-auto",
+                    ],
               )}
             >
               <ContextMenu
                 testId="overflow-agent-submenu"
-                className="overflow-visible min-w-48.75"
+                className={cn(
+                  "overflow-visible min-w-48.75",
+                  isOverflowStacked && stackedSubmenuClassName,
+                )}
               >
                 <ContextMenuListItem
                   testId="overflow-agent-code"
@@ -510,11 +546,15 @@ export function ChatInputActions({
           </ContextMenuListItem>
           <div
             className={cn(
-              "absolute left-full top-[-4px] z-60 opacity-0 invisible pointer-events-none transition-all duration-200 ml-px",
-              "group-hover/overflow-model:opacity-100 group-hover/overflow-model:visible group-hover/overflow-model:pointer-events-auto",
-              "hover:opacity-100 hover:visible hover:pointer-events-auto",
-              activeSubmenu === "model" &&
-                "opacity-100 visible pointer-events-auto",
+              isOverflowStacked
+                ? activeSubmenu !== "model" && "hidden"
+                : [
+                    "absolute left-full top-[-4px] z-60 opacity-0 invisible pointer-events-none transition-all duration-200 ml-px",
+                    "group-hover/overflow-model:opacity-100 group-hover/overflow-model:visible group-hover/overflow-model:pointer-events-auto",
+                    "hover:opacity-100 hover:visible hover:pointer-events-auto",
+                    activeSubmenu === "model" &&
+                      "opacity-100 visible pointer-events-auto",
+                  ],
             )}
           >
             {/* overflow-y-auto (not overflow-visible) so a long ACP model list
@@ -524,7 +564,10 @@ export function ChatInputActions({
                 + Settings link. Revisit if floating children are added here. */}
             <ContextMenu
               testId="overflow-model-submenu"
-              className="min-w-55 max-w-80 max-h-[60vh] overflow-y-auto gap-0"
+              className={cn(
+                "min-w-55 max-w-80 max-h-[60vh] overflow-y-auto gap-0",
+                isOverflowStacked && stackedSubmenuClassName,
+              )}
             >
               {pickerKind === "model" ? (
                 <ChatInputModelMenuContent
