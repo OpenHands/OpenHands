@@ -61,6 +61,23 @@ describe("git-diff-stats", () => {
     });
   });
 
+  it("treats a deleted binary file as having no line stats", () => {
+    // Arrange: the server decodes a binary blob into text, either keeping a
+    // NUL byte or replacing it with U+FFFD.
+    const nulDecoded = countGitChangeDiffStats({
+      original: "PNG\u0000\u0001IHDR",
+      modified: "",
+    });
+    const replacementDecoded = countGitChangeDiffStats({
+      original: "PNG\uFFFD\uFFFDIHDR",
+      modified: "",
+    });
+
+    // Assert: git counts no lines for a binary file.
+    expect(nulDecoded).toEqual({ additions: 0, deletions: 0 });
+    expect(replacementDecoded).toEqual({ additions: 0, deletions: 0 });
+  });
+
   it("counts a key added to a JSON object as only the inserted lines", () => {
     // Arrange: every inserted line also occurs further down the file.
     const original = ["{", '  "a": {', '    "v": 1', "  },", "}"].join("\n");

@@ -134,4 +134,97 @@ describe("useConversationOverviewGitDiffStats", () => {
       "/workspace/agent-canvas/src/old-module.py",
     );
   });
+
+  it("does not count a deleted binary file's decoded content as deletions", async () => {
+    // Arrange: a deleted binary blob decodes with replacement characters and
+    // a NUL byte instead of producing text lines.
+    const { wrapper } = prepareHook();
+    getGitChanges.mockResolvedValue([
+      { path: "assets/logo.png", status: "D" },
+      { path: "src/edited-a.ts", status: "M" },
+    ]);
+    getGitChangeDiff.mockImplementation(async (_id, _url, _key, path) => {
+      if (path.endsWith("assets/logo.png")) {
+        return { original: "PNG\uFFFD\uFFFDIHDR\u0000\u0001", modified: "" };
+      }
+      return EDITED_A_DIFF;
+    });
+
+    // Act
+    const { result } = renderHook(() => useConversationOverviewGitDiffStats(), {
+      wrapper,
+    });
+
+    // Assert: only the edited file contributes lines.
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current).toMatchObject({
+      additions: 2,
+      deletions: 2,
+      changeCount: 2,
+      isError: false,
+    });
+  });
+
+  it("does not count an unchanged rename as additions and deletions", async () => {
+    // Arrange: git mv without edits reaches us as separate DELETED and ADDED
+    // entries with strictly identical content.
+    const content = "export const value = 1;\n";
+    const { wrapper } = prepareHook();
+    getGitChanges.mockResolvedValue([
+      { path: "src/old-name.ts", status: "D" },
+      { path: "src/new-name.ts", status: "A" },
+    ]);
+    getGitChangeDiff.mockImplementation(async (_id, _url, _key, path) => {
+      if (path.endsWith("src/old-name.ts")) {
+        return { original: content, modified: "" };
+      }
+      return { original: "", modified: content };
+    });
+
+    // Act
+    const { result } = renderHook(() => useConversationOverviewGitDiffStats(), {
+      wrapper,
+    });
+
+    // Assert: a 100% rename has no line changes in git.
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current).toMatchObject({
+      additions: 0,
+      deletions: 0,
+      changeCount: 2,
+      isError: false,
+    });
+  });
+
+  it("counts a rename whose content changed", async () => {
+    // Arrange: the added content differs, so git reports the edit rather than
+    // a pure rename.
+    const original = "export const a = 1;\nexport const b = 2;";
+    const modified = "export const a = 1;\nexport const b = 3;";
+    const { wrapper } = prepareHook();
+    getGitChanges.mockResolvedValue([
+      { path: "src/old-name.ts", status: "D" },
+      { path: "src/new-name.ts", status: "A" },
+    ]);
+    getGitChangeDiff.mockImplementation(async (_id, _url, _key, path) => {
+      if (path.endsWith("src/old-name.ts")) {
+        return { original, modified: "" };
+      }
+      return { original: "", modified };
+    });
+
+    // Act
+    const { result } = renderHook(() => useConversationOverviewGitDiffStats(), {
+      wrapper,
+    });
+
+    // Assert: keep the existing per-file behavior for a modified rename.
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current).toMatchObject({
+      additions: 2,
+      deletions: 2,
+      changeCount: 2,
+      isError: false,
+    });
+  });
 });

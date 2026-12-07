@@ -1,8 +1,30 @@
-import type { GitChangeDiff } from "#/api/open-hands.types";
+import type { GitChangeDiff, GitChangeStatus } from "#/api/open-hands.types";
 
 export interface GitDiffLineStats {
   additions: number;
   deletions: number;
+}
+
+const BINARY_CONTENT_MARKERS = ["\u0000", "\uFFFD"] as const;
+
+function containsBinaryMarker(value: string | null | undefined): boolean {
+  return (
+    typeof value === "string" &&
+    BINARY_CONTENT_MARKERS.some((marker) => value.includes(marker))
+  );
+}
+
+/**
+ * Git treats a blob with a NUL byte as binary and gives it no line stats. The
+ * agent server decodes blobs as text, so an undecodable binary also reaches
+ * us with U+FFFD replacement characters.
+ */
+function isBinaryGitDiff(diff: GitChangeDiff & { diff?: string }): boolean {
+  return (
+    containsBinaryMarker(diff.diff) ||
+    containsBinaryMarker(diff.original) ||
+    containsBinaryMarker(diff.modified)
+  );
 }
 
 export function countUnifiedDiffStats(diff: string): {
@@ -493,11 +515,75 @@ class LineAligner {
 export function countGitChangeDiffStats(
   diff: GitChangeDiff & { diff?: string },
 ): GitDiffLineStats {
+  if (isBinaryGitDiff(diff)) {
+    return { additions: 0, deletions: 0 };
+  }
+
   if (typeof diff.diff === "string" && diff.diff.length > 0) {
     return countUnifiedDiffStats(diff.diff);
   }
 
   return countTextDiffStats(diff.original ?? "", diff.modified ?? "");
+}
+
+export interface GitChangeDiffEntry {
+  status: GitChangeStatus;
+  diff: (GitChangeDiff & { diff?: string }) | null | undefined;
+}
+
+/**
+ * Content a change adds or removes, used to detect a rename that the agent
+ * server reported as two separate changes.
+ */
+function changedContent(entry: GitChangeDiffEntry): string | null {
+  if (!entry.diff) return null;
+  if (entry.status === "D") return entry.diff.original ?? "";
+  if (entry.status === "A") return entry.diff.modified ?? "";
+  return null;
+}
+
+/**
+ * Line stats for a whole change list. A no-op rename arrives as a separate
+ * DELETED and ADDED file, so an ADDED file whose content is strictly
+ * identical to a DELETED file is treated as a 100% rename and both sides
+ * contribute no lines, matching git. A rename with edits keeps both sides'
+ * stats, as before.
+ */
+export function countGitChangesDiffStats(
+  entries: GitChangeDiffEntry[],
+): GitDiffLineStats {
+  const addedByContent = new Map<string, number[]>();
+  entries.forEach((entry, index) => {
+    if (entry.status !== "A" || !entry.diff || isBinaryGitDiff(entry.diff)) {
+      return;
+    }
+    const content = changedContent(entry);
+    if (content === null) return;
+    const matches = addedByContent.get(content);
+    if (matches) matches.push(index);
+    else addedByContent.set(content, [index]);
+  });
+
+  const paired = new Set<number>();
+  entries.forEach((entry, index) => {
+    if (entry.status !== "D" || !entry.diff || isBinaryGitDiff(entry.diff)) {
+      return;
+    }
+    const content = changedContent(entry);
+    if (content === null) return;
+    const addedIndex = addedByContent.get(content)?.shift();
+    if (addedIndex === undefined) return;
+    paired.add(index);
+    paired.add(addedIndex);
+  });
+
+  return sumGitDiffLineStats(
+    entries.flatMap((entry, index) =>
+      entry.diff && !paired.has(index)
+        ? [countGitChangeDiffStats(entry.diff)]
+        : [],
+    ),
+  );
 }
 
 export function sumGitDiffLineStats(
