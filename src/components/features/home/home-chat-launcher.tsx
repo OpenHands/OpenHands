@@ -603,7 +603,7 @@ export function HomeChatLauncher() {
           }
           if (isMountedRef.current) {
             setGitLabRelayChoice((prev) =>
-              prev && prev.scopeKey === gitlabRelayIntent.scopeKey
+              prev?.scopeKey === gitlabRelayIntent.scopeKey
                 ? { ...prev, blocked: true }
                 : prev,
             );
