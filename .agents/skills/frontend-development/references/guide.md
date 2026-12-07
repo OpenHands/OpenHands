@@ -17,6 +17,10 @@ values: `task-list-section.tsx`, `markdown-file-preview.tsx`,
 migration. Keep legitimate measured/portal geometry with its owner; do not
 expand this file list or add exemptions without auditing the remaining values.
 
+## MCP catalog paint and masks
+
+McpLogoBadge passes catalog-provided background, optional ink and white-mark mask URLs through local CSS custom properties. mcp-logo-mask retains contain/no-repeat/center. Keep bundled Slack SVGs, brand images, theme-aware white-mark masking, the tertiary fallback and image-error handling unchanged. Catalog background/ink still take precedence over normal caller color utilities; caller layout and important utilities keep their normal behavior. This owner rejects inline style properties; catalog data remains runtime-owned, not a palette approximation.
+
 ## MCP logo image inset
 
 `mcp-logo-image-inset` preserves the remote image's `22%` padding at every badge
@@ -448,7 +452,3 @@ short heights. Both slides reject new arbitrary values.
 The idle launcher uses `home-launcher-top-space` for its existing
 `max(4rem, 28vh)` top padding. The active launch path owns its compact padding.
 The Home launcher rejects new arbitrary values.
-
-## MCP catalog paint and masks
-
-McpLogoBadge passes catalog-provided background, optional ink and white-mark mask URLs through local CSS custom properties. mcp-logo-mask retains contain/no-repeat/center. Keep bundled Slack SVGs, brand images, theme-aware white-mark masking, the tertiary fallback and image-error handling unchanged. Catalog background/ink still take precedence over normal caller color utilities; caller layout and important utilities keep their normal behavior. This owner rejects inline style properties; catalog data remains runtime-owned, not a palette approximation.

@@ -618,6 +618,7 @@ export default [
     // Keep the rest warning-only until each owner's dynamic styles are audited.
     files: [
       "src/ui/divider.tsx",
+      "src/components/features/mcp-logo-badge.tsx",
       "src/ui/toggle-switch.tsx",
       "src/ui/combobox-caret.tsx",
       "src/components/features/backends/backend-status-dot.tsx",
@@ -627,7 +628,6 @@ export default [
       "src/components/features/settings/settings-dropdown-input.tsx",
       "src/components/shared/modals/settings/model-selector.tsx",
       "src/components/features/chat/components/chat-input-llm-profile-picker.tsx",
-      "src/components/features/mcp-logo-badge.tsx",
     ],
     rules: { "shadcn/no-inline-styles": "error" },
   },

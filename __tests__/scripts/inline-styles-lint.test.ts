@@ -63,6 +63,7 @@ describe("Canvas inline-style warning policy", () => {
 describe("Canvas inline-style error adoption", () => {
   it.each([
     "src/ui/divider.tsx",
+    "src/components/features/mcp-logo-badge.tsx",
     "src/ui/toggle-switch.tsx",
     "src/ui/combobox-caret.tsx",
     "src/components/features/backends/backend-status-dot.tsx",
@@ -72,7 +73,6 @@ describe("Canvas inline-style error adoption", () => {
     "src/components/features/settings/settings-dropdown-input.tsx",
     "src/components/shared/modals/settings/model-selector.tsx",
     "src/components/features/chat/components/chat-input-llm-profile-picker.tsx",
-    "src/components/features/mcp-logo-badge.tsx",
   ])(
     "rejects inline styling in migrated appearance owner %s while retaining variables",
     async (filePath) => {
