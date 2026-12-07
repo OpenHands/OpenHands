@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
   existsSync,
@@ -480,6 +480,69 @@ export function buildUvxPythonArgs(env = process.env) {
 }
 
 /**
+ * Exact versions of every Python package the default agent-server and
+ * automation launches install. Written by scripts/gen-python-constraints.mjs.
+ */
+export const UVX_CONSTRAINTS_FILE = path.join(
+  __dev_safe_dirname,
+  "..",
+  "config",
+  "python-constraints.txt",
+);
+// uvx accepts --constraints from uv 0.6.5 on; older versions reject the flag.
+const MIN_UV_FOR_UVX_CONSTRAINTS = [0, 6, 5];
+let warnedAboutOldUv = false;
+
+function readUvVersion() {
+  return spawnSync("uv", ["--version"], { encoding: "utf8" }).stdout ?? "";
+}
+
+/**
+ * uvx arguments that hold a released agent-server or automation launch to the
+ * versions in config/python-constraints.txt. Without them uvx resolves every
+ * transitive dependency from PyPI again on each launch, so a new upstream
+ * release changes what an installed Canvas runs (OpenHands/OpenHands#20321).
+ *
+ * `--constraints` would outrank uv's own UV_CONSTRAINT variable, so it is
+ * omitted when UV_CONSTRAINT is set. It is also omitted, with a warning, when
+ * uv is too old to accept it.
+ *
+ * @param {Record<string, string | undefined>} env
+ * @param {string} uvVersion output of `uv --version`
+ * @returns {string[]}
+ */
+export function buildUvxConstraintsArgs(
+  env = process.env,
+  uvVersion = readUvVersion(),
+) {
+  if (env.UV_CONSTRAINT) {
+    return [];
+  }
+  const version = /(\d+)\.(\d+)\.(\d+)/.exec(uvVersion)?.slice(1).map(Number);
+  if (!version) {
+    return [];
+  }
+  const differs = version.findIndex(
+    (part, i) => part !== MIN_UV_FOR_UVX_CONSTRAINTS[i],
+  );
+  if (
+    differs !== -1 &&
+    version[differs] < MIN_UV_FOR_UVX_CONSTRAINTS[differs]
+  ) {
+    if (!warnedAboutOldUv) {
+      warnedAboutOldUv = true;
+      console.warn(
+        `uv ${version.join(".")} cannot pin backend dependencies (needs ` +
+          `${MIN_UV_FOR_UVX_CONSTRAINTS.join(".")} or newer); starting with ` +
+          "the newest published versions. Run `uv self update` to pin them.",
+      );
+    }
+    return [];
+  }
+  return ["--constraints", UVX_CONSTRAINTS_FILE];
+}
+
+/**
  * Build the uvx command and arguments for running agent-server.
  *
  * Environment variables (highest precedence first):
@@ -498,10 +561,15 @@ export function buildUvxPythonArgs(env = process.env) {
  * UV_PYTHON, when set, replaces the default interpreter request (the
  * python.uvxRequest range in config/defaults.json) given to uvx.
  *
+ * Only the default release is held to config/python-constraints.txt (see
+ * buildUvxConstraintsArgs): the file is resolved for that release, and uvx
+ * finds no solution when another version is asked for.
+ *
  * @param {Record<string, string | undefined>} env
+ * @param {string} [uvVersion] output of `uv --version`; read from uv if omitted
  * @returns {{ command: string, args: string[], source: string }}
  */
-export function buildAgentServerCommand(env = process.env) {
+export function buildAgentServerCommand(env = process.env, uvVersion) {
   const localPath = env.OH_AGENT_SERVER_LOCAL_PATH;
   const gitRef = env.OH_AGENT_SERVER_GIT_REF;
   const version = env.OH_AGENT_SERVER_VERSION;
@@ -577,6 +645,7 @@ export function buildAgentServerCommand(env = process.env) {
     // Default to released PyPI version
     // Pin all SDK packages to the same version for consistency
     uvxArgs.push(
+      ...buildUvxConstraintsArgs(env, uvVersion),
       "--from",
       `${DEFAULT_AGENT_SERVER_PACKAGE}==${DEFAULT_AGENT_SERVER_VERSION}`,
       "--with",
