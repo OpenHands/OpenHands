@@ -1237,9 +1237,13 @@ code .token {
   }
 }
 
-/* Wide two-column Combined Agent + Model popover (zero vertical scrollbar). */
+/* Wide two-column Combined Agent + Model popover with room for 3-wide effort controls. */
 @utility agent-model-popover-width {
-  width: min(29.5rem, calc(100vw - 2rem));
+  width: min(35rem, calc(100vw - 2rem));
+}
+
+@utility agent-model-popover-grid {
+  grid-template-columns: minmax(12.5rem, 0.8fr) minmax(18rem, 1.2fr);
 }
 
 @utility new-conversation-menu-height {

@@ -273,7 +273,7 @@ describe("ChatInputAgentModelPicker", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("renders ACP reasoning effort choices in the pinned bottom row", () => {
+  it("renders ACP reasoning effort choices in a 3-column pinned bottom grid", () => {
     useChatInputModelStateMock.mockReturnValue({
       isAcpContext: true,
       displayModel: "Claude Opus 4.7 · High",
@@ -286,10 +286,13 @@ describe("ChatInputAgentModelPicker", () => {
       agentDefaultLabel: null,
       effortChoices: [
         { value: "low", label: "Low" },
+        { value: "medium", label: "Medium" },
         { value: "high", label: "High" },
+        { value: "xhigh", label: "Xhigh" },
+        { value: "max", label: "Max" },
       ],
       selectedEffort: "high",
-      agentDefaultEffortLabel: null,
+      agentDefaultEffortLabel: "Default",
       showAcpPicker: true,
       switchConversationId: "conv-acp-1",
       destinationPath: "/settings/agents",
@@ -305,9 +308,16 @@ describe("ChatInputAgentModelPicker", () => {
     );
 
     fireEvent.click(screen.getByTestId("chat-input-agent-model-picker"));
+    const effortSection = screen.getByTestId("chat-input-acp-effort-section");
+    expect(effortSection).toBeInTheDocument();
     expect(
-      screen.getByTestId("chat-input-acp-effort-section"),
-    ).toBeInTheDocument();
+      screen.getByRole("group", {
+        name: /SCHEMA\$LLM\$REASONING_EFFORT\$LABEL|Reasoning Effort/i,
+      }),
+    ).toHaveClass("grid-cols-3");
+    expect(
+      screen.getByTestId("chat-input-acp-effort-option-max"),
+    ).toHaveTextContent("Max");
 
     fireEvent.click(screen.getByTestId("chat-input-acp-effort-option-low"));
     expect(switchAcpEffortMutate).toHaveBeenCalledWith({

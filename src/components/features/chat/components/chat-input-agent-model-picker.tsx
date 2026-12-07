@@ -375,13 +375,13 @@ export function ChatInputAgentModelPicker({
             "absolute bottom-full left-0 z-60 mb-2 overflow-hidden rounded-xl border border-border bg-overlay text-foreground shadow-lg",
             hasAgentProfiles && hasLlmSurface
               ? "agent-model-popover-width"
-              : "min-w-56 max-w-80",
+              : "min-w-72 max-w-96",
           )}
         >
           <div
             className={cn(
               hasAgentProfiles && hasLlmSurface
-                ? "grid grid-cols-1 sm:grid-cols-2"
+                ? "grid grid-cols-1 sm:agent-model-popover-grid"
                 : "flex flex-col",
             )}
           >
@@ -612,7 +612,7 @@ export function ChatInputAgentModelPicker({
                             I18nKey.SCHEMA$LLM$REASONING_EFFORT$LABEL,
                           )}
                           className={cn(
-                            "mt-1 grid grid-cols-4 gap-0.5 rounded-lg bg-surface p-0.5",
+                            "custom-scrollbar-always mt-1 grid max-h-24 grid-cols-3 gap-0.5 overflow-y-auto rounded-lg bg-surface p-0.5",
                             (!llmEffort.canEditEffort ||
                               llmEffort.isUpdating) &&
                               "opacity-60",
@@ -621,10 +621,12 @@ export function ChatInputAgentModelPicker({
                           {LLM_REASONING_EFFORT_OPTIONS.map((level) => {
                             const isSelected =
                               llmEffort.reasoningEffort === level;
+                            const label = t(getReasoningEffortI18nKey(level));
                             return (
                               <button
                                 key={level}
                                 type="button"
+                                title={label}
                                 data-testid={`chat-input-llm-effort-option-${level}`}
                                 aria-pressed={isSelected}
                                 disabled={
@@ -637,7 +639,7 @@ export function ChatInputAgentModelPicker({
                                   void llmEffort.setReasoningEffort(level);
                                 }}
                                 className={cn(
-                                  "truncate rounded-md px-1 py-1 text-center text-2xs transition-colors",
+                                  "truncate rounded-md px-1.5 py-1 text-center text-xs leading-4 transition-colors",
                                   llmEffort.canEditEffort &&
                                     !llmEffort.isUpdating
                                     ? "cursor-pointer"
@@ -647,7 +649,7 @@ export function ChatInputAgentModelPicker({
                                     : "text-muted hover:text-contrast",
                                 )}
                               >
-                                {t(getReasoningEffortI18nKey(level))}
+                                {label}
                               </button>
                             );
                           })}
@@ -671,7 +673,7 @@ export function ChatInputAgentModelPicker({
                           aria-label={t(
                             I18nKey.SCHEMA$LLM$REASONING_EFFORT$LABEL,
                           )}
-                          className="mt-1 flex flex-wrap gap-1 rounded-lg bg-surface p-0.5"
+                          className="custom-scrollbar-always mt-1 grid max-h-24 grid-cols-3 gap-0.5 overflow-y-auto rounded-lg bg-surface p-0.5"
                         >
                           {acpEffortOptions.map((option) => {
                             const isSelected =
@@ -680,6 +682,7 @@ export function ChatInputAgentModelPicker({
                               <button
                                 key={option.value ?? ""}
                                 type="button"
+                                title={option.label}
                                 data-testid={`chat-input-acp-effort-option-${option.value ?? "agent-default"}`}
                                 aria-pressed={isSelected}
                                 onClick={(event) => {
@@ -696,7 +699,7 @@ export function ChatInputAgentModelPicker({
                                   }
                                 }}
                                 className={cn(
-                                  "flex-1 cursor-pointer truncate rounded-md px-1.5 py-1 text-center text-2xs transition-colors",
+                                  "cursor-pointer truncate rounded-md px-1.5 py-1 text-center text-xs leading-4 transition-colors",
                                   isSelected
                                     ? "bg-contrast font-semibold text-contrast-foreground"
                                     : "text-muted hover:text-contrast",
