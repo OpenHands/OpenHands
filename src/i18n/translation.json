@@ -19637,24 +19637,6 @@
     "ca": "Eines de Git",
     "id": "Alat Git"
   },
-  "COMMON$GIT_TOOLS_DISABLED_CONTENT": {
-    "en": "Git tools are only available for connected repositories",
-    "ja": "Gitツールは接続されたリポジトリでのみ利用可能です",
-    "zh-CN": "Git 工具仅适用于已连接的仓库",
-    "zh-TW": "Git 工具僅適用於已連接的儲存庫",
-    "ko-KR": "Git 도구는 연결된 저장소에서만 사용할 수 있습니다",
-    "fr": "Les outils Git sont uniquement disponibles pour les dépôts connectés",
-    "es": "Las herramientas de Git solo están disponibles para los repositorios conectados",
-    "de": "Git-Tools sind nur für verbundene Repositories verfügbar",
-    "it": "Gli strumenti Git sono disponibili solo per i repository collegati",
-    "pt": "As ferramentas Git estão disponíveis apenas para repositórios conectados",
-    "ar": "أدوات Git متاحة فقط للمستودعات المتصلة",
-    "no": "Git-verktøy er kun tilgjengelig for tilkoblede depoter",
-    "tr": "Git araçları yalnızca bağlı depolar için kullanılabilir",
-    "uk": "Інструменти Git доступні лише для підключених репозиторіїв",
-    "ca": "Les eines de Git només estan disponibles per als repositoris connectats",
-    "id": "Alat Git hanya tersedia untuk repositori yang terhubung"
-  },
   "COMMON$MACROS": {
     "en": "Macros",
     "ja": "マクロ",
@@ -19834,24 +19816,6 @@
     "uk": "Пул",
     "ca": "Pull",
     "id": "Tarik"
-  },
-  "COMMON$PULL_REQUEST": {
-    "en": "Pull Request",
-    "ja": "プルリクエスト",
-    "zh-CN": "拉取请求",
-    "zh-TW": "拉取請求",
-    "ko-KR": "풀 리퀘스트",
-    "fr": "Demande de tirage",
-    "es": "Solicitud de extracción",
-    "de": "Pull Request",
-    "it": "Richiesta di pull",
-    "pt": "Solicitação de pull",
-    "ar": "طلب السحب",
-    "no": "Trekkforespørsel",
-    "tr": "Çekme İsteği",
-    "uk": "Запит на злиття",
-    "ca": "Sol·licitud de canvis",
-    "id": "Pull Request"
   },
   "COMMON$PUSH": {
     "en": "Push",
