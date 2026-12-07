@@ -44,6 +44,7 @@ interface PendingRemoval {
   id: string;
   name: string;
   marsSessionId?: string;
+  groundboxSandboxId?: string;
 }
 
 /**
@@ -219,6 +220,7 @@ export function ManageBackendsModal({
                               id: backend.id,
                               name: backend.name,
                               marsSessionId: backend.marsSessionId,
+                              groundboxSandboxId: backend.groundboxSandboxId,
                             })
                           }
                           onLogin={
@@ -298,9 +300,16 @@ export function ManageBackendsModal({
         />
       ) : pendingRemoval ? (
         <ConfirmationModal
-          text={t(I18nKey.BACKEND$REMOVE_CONFIRMATION, {
-            name: pendingRemoval.name,
-          })}
+          text={[
+            t(I18nKey.BACKEND$REMOVE_CONFIRMATION, {
+              name: pendingRemoval.name,
+            }),
+            pendingRemoval.groundboxSandboxId
+              ? t(I18nKey.GROUNDBOX$REMOVE_DELETES_SANDBOX)
+              : null,
+          ]
+            .filter(Boolean)
+            .join(" ")}
           onConfirm={handleConfirmRemoval}
           onCancel={() => setPendingRemoval(null)}
         />

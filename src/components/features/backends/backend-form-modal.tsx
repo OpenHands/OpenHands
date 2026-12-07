@@ -2,6 +2,7 @@ import React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
+  Box,
   ChevronDown,
   ChevronRight,
   CloudCog,
@@ -14,6 +15,11 @@ import OpenHandsLogoWhite from "#/assets/branding/openhands-logo-white.svg?react
 import DigitalOceanLogo from "#/assets/branding/digitalocean-logo.svg?react";
 import { getMarsBridge } from "#/api/mars/mars-tunnel-backend";
 import { DigitalOceanConnectPanel } from "./managed-agents/digitalocean-connect-panel";
+import {
+  getGroundboxBridge,
+  GROUNDBOX_BACKEND_NAME,
+} from "#/api/groundbox/groundbox-bridge";
+import { GroundboxConnectPanel } from "./groundbox/groundbox-connect-panel";
 import { BackNavButton } from "#/components/shared/buttons/back-nav-button";
 import { ModalBackdrop } from "#/components/shared/modals/modal-backdrop";
 import {
@@ -1359,6 +1365,48 @@ function AgentServerGuidance({ location }: { location: AgentServerLocation }) {
   );
 }
 
+/** Providers the connect chooser can slide over to. */
+type ConnectProvider = "digitalocean" | "groundbox";
+
+function ProviderButton({
+  provider,
+  icon,
+  title,
+  description,
+  onSelect,
+}: {
+  provider: ConnectProvider;
+  icon: React.ReactNode;
+  title: string;
+  description: string;
+  onSelect: (provider: ConnectProvider) => void;
+}) {
+  return (
+    <button
+      type="button"
+      data-testid={`add-backend-provider-${provider}`}
+      onClick={() => onSelect(provider)}
+      className="flex w-full cursor-pointer items-center gap-3 rounded-xl border border-border bg-base-secondary px-4 py-3 text-left transition-colors hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+    >
+      <span
+        className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-surface-raised"
+        aria-hidden
+      >
+        {icon}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium text-contrast">
+          {title}
+        </span>
+        <span className="mt-0.5 block text-xs leading-tight text-muted">
+          {description}
+        </span>
+      </span>
+      <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
+    </button>
+  );
+}
+
 function AddBackendChooser({
   onConnected,
   onSelectProvider,
@@ -1369,7 +1417,7 @@ function AddBackendChooser({
     connectionMethod: BackendConnectionMethod,
     metadata?: BackendConnectionTestMetadata,
   ) => void;
-  onSelectProvider: () => void;
+  onSelectProvider: (provider: ConnectProvider) => void;
   source: BackendAddedSource;
 }) {
   const { t } = useTranslation("openhands");
@@ -1381,6 +1429,8 @@ function AddBackendChooser({
   const selectedTabId = `add-backend-option-${selectedOption}-tab`;
   const isCloudSelected = selectedOption === "cloud";
   const canUseDigitalOcean = getMarsBridge() !== null;
+  const canUseGroundbox = getGroundboxBridge() !== null;
+  const hasProviders = canUseDigitalOcean || canUseGroundbox;
 
   let panel: React.ReactNode;
   if (selectedOption === "providers") {
@@ -1389,28 +1439,24 @@ function AddBackendChooser({
         data-testid="add-backend-providers-panel"
         className="flex flex-col gap-4"
       >
-        <button
-          type="button"
-          data-testid="add-backend-provider-digitalocean"
-          onClick={onSelectProvider}
-          className="flex w-full cursor-pointer items-center gap-3 rounded-xl border border-border bg-base-secondary px-4 py-3 text-left transition-colors hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-        >
-          <span
-            className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-surface-raised"
-            aria-hidden
-          >
-            <DigitalOceanLogo width={32} height={32} />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-medium text-contrast">
-              {t(I18nKey.DO_AGENTS$BADGE)}
-            </span>
-            <span className="mt-0.5 block text-xs leading-tight text-muted">
-              {t(I18nKey.DO_AGENTS$TAB_DESCRIPTION)}
-            </span>
-          </span>
-          <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
-        </button>
+        {canUseDigitalOcean ? (
+          <ProviderButton
+            provider="digitalocean"
+            icon={<DigitalOceanLogo width={32} height={32} />}
+            title={t(I18nKey.DO_AGENTS$BADGE)}
+            description={t(I18nKey.DO_AGENTS$TAB_DESCRIPTION)}
+            onSelect={onSelectProvider}
+          />
+        ) : null}
+        {canUseGroundbox ? (
+          <ProviderButton
+            provider="groundbox"
+            icon={<Box className="size-6 text-contrast" />}
+            title={GROUNDBOX_BACKEND_NAME}
+            description={t(I18nKey.GROUNDBOX$TAB_DESCRIPTION)}
+            onSelect={onSelectProvider}
+          />
+        ) : null}
         <p className="text-xs text-muted">
           {t(I18nKey.BACKEND$PROVIDERS_COMING_SOON)}
         </p>
@@ -1496,7 +1542,7 @@ function AddBackendChooser({
         aria-label={t(I18nKey.BACKEND$CHOOSER_TITLE)}
         className={cn(
           "grid overflow-hidden rounded-lg border border-border",
-          canUseDigitalOcean ? "grid-cols-3" : "grid-cols-2",
+          hasProviders ? "grid-cols-3" : "grid-cols-2",
         )}
       >
         <BackendOptionTab
@@ -1526,7 +1572,7 @@ function AddBackendChooser({
           panelId={panelId}
           testId="add-backend-option-agent-server"
         />
-        {canUseDigitalOcean ? (
+        {hasProviders ? (
           <BackendOptionTab
             value="providers"
             selectedValue={selectedOption}
@@ -1563,7 +1609,7 @@ function AddBackendConnectionOptions({
 }: {
   onClose: () => void;
   source: BackendAddedSource;
-  onSelectProvider: () => void;
+  onSelectProvider: (provider: ConnectProvider) => void;
 }) {
   const { addBackend } = useActiveBackendContext();
   // @spec BM-002 — Adding a backend auto-switches the active selection to it
@@ -1622,19 +1668,23 @@ function AddBackendAddModeBody({
   source: BackendAddedSource;
 }) {
   const { t } = useTranslation("openhands");
-  const [providerOpen, setProviderOpen] = React.useState(false);
+  const [openProvider, setOpenProvider] =
+    React.useState<ConnectProvider | null>(null);
+  const lastProviderRef = React.useRef<ConnectProvider>("digitalocean");
+  const providerOpen = openProvider !== null;
   const railRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
-    const focusTarget = providerOpen
+    if (openProvider) lastProviderRef.current = openProvider;
+    const focusTarget = openProvider
       ? "add-backend-providers-back"
-      : "add-backend-provider-digitalocean";
+      : `add-backend-provider-${lastProviderRef.current}`;
     railRef.current
       ?.querySelector<HTMLButtonElement>(`[data-testid="${focusTarget}"]`)
       ?.focus();
-  }, [providerOpen]);
+  }, [openProvider]);
 
-  const goBack = () => setProviderOpen(false);
+  const goBack = () => setOpenProvider(null);
 
   return (
     <AnimatedPanelHeight>
@@ -1684,7 +1734,7 @@ function AddBackendAddModeBody({
             <AddBackendConnectionOptions
               onClose={onClose}
               source={source}
-              onSelectProvider={() => setProviderOpen(true)}
+              onSelectProvider={setOpenProvider}
             />
           </div>
         </div>
@@ -1710,13 +1760,23 @@ function AddBackendAddModeBody({
                   className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-surface-raised"
                   aria-hidden
                 >
-                  <DigitalOceanLogo width={32} height={32} />
+                  {openProvider === "groundbox" ? (
+                    <Box className="size-6 text-contrast" />
+                  ) : (
+                    <DigitalOceanLogo width={32} height={32} />
+                  )}
                 </span>
                 <h2 className={modalTitleLgMediumClassName}>
-                  {t(I18nKey.DO_AGENTS$BADGE)}
+                  {openProvider === "groundbox"
+                    ? GROUNDBOX_BACKEND_NAME
+                    : t(I18nKey.DO_AGENTS$BADGE)}
                 </h2>
               </div>
-              <DigitalOceanConnectPanel onConnected={onClose} />
+              {openProvider === "groundbox" ? (
+                <GroundboxConnectPanel onConnected={onClose} />
+              ) : (
+                <DigitalOceanConnectPanel onConnected={onClose} />
+              )}
             </div>
           ) : null}
         </div>
