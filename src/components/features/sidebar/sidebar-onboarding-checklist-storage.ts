@@ -6,6 +6,37 @@ import {
   SIDEBAR_ONBOARDING_CHECKLIST_SLACK_JOINED_STORAGE_KEY,
 } from "./sidebar-onboarding-checklist.constants";
 
+export function readLegacySidebarOnboardingChecklistDismissed():
+  boolean | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+
+  const raw = window.localStorage.getItem(
+    SIDEBAR_ONBOARDING_CHECKLIST_DISMISSED_STORAGE_KEY,
+  );
+  if (raw === "true") {
+    return true;
+  }
+  if (raw === "false") {
+    return false;
+  }
+  return null;
+}
+
+export function clearLegacySidebarOnboardingChecklistDismissed(): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+
+  window.localStorage.removeItem(
+    SIDEBAR_ONBOARDING_CHECKLIST_DISMISSED_STORAGE_KEY,
+  );
+  window.dispatchEvent(
+    new Event(SIDEBAR_ONBOARDING_CHECKLIST_DISMISSED_CHANGE_EVENT),
+  );
+}
+
 export function readSidebarOnboardingChecklistDismissed(): boolean {
   if (typeof window === "undefined") {
     return false;
