@@ -100,7 +100,10 @@ Before changing `scripts/mars-*` / `scripts/tunnel-*`, `src/api/mars/`, the Mana
   third-party npm or PyPI version, including transitive lockfile changes.
   A weekly update schedule alone does not enforce this minimum age.
 - Keep the npm Dependabot `cooldown.default-days: 7`. This repository has
-  no Python Dependabot entry or uv project/lock. Apply the PyPI age rule to
+  no Python Dependabot entry or uv project/lock. The launchers' Python
+  dependencies are pinned in `config/python-constraints.txt`, which
+  `scripts/gen-python-constraints.mjs` resolves with a seven-day cutoff; do
+  not edit it by hand. Apply the PyPI age rule to
   version changes in Docker or launcher install commands as well.
   Existing named first-party exceptions do not exempt their third-party
   dependencies. Do not add broad exemptions or disable the cutoff to make a
