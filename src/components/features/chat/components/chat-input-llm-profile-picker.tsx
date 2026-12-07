@@ -320,7 +320,7 @@ export function ChatInputLlmProfilePicker({
           position="top"
           alignment="left"
           spacing="none"
-          className="z-60 mb-2 min-w-50 max-w-80 profile-menu-height overflow-y-auto"
+          className="custom-scrollbar-always z-60 mb-2 min-w-50 max-w-80 profile-menu-height overflow-y-auto"
         >
           <ChatInputLlmProfileMenuContent
             onClose={() => setIsPopoverOpen(false)}

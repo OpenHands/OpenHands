@@ -243,7 +243,7 @@ export function WorkspaceSelectorChip({
                   ? t(I18nKey.HOME$RECENT_WORKSPACES)
                   : t(I18nKey.HOME$RECENT_REPOSITORIES)}
               </div>
-              <div className="flex max-h-48 flex-col gap-0.5 overflow-y-auto">
+              <div className="custom-scrollbar-always flex max-h-48 flex-col gap-0.5 overflow-y-auto pr-0.5">
                 {isLocal
                   ? recentWorkspaces.map((workspace) => {
                       const isSelected =

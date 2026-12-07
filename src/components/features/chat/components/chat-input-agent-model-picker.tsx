@@ -409,7 +409,7 @@ export function ChatInputAgentModelPicker({
                       </span>
                     )}
                   </div>
-                  <ul className="flex max-h-60 flex-col gap-0.5 overflow-y-auto">
+                  <ul className="custom-scrollbar-always flex max-h-60 flex-col gap-0.5 overflow-y-auto pr-0.5">
                     {profileState.profiles.map((profile) => {
                       const isCurrent =
                         profile.id != null &&
@@ -573,7 +573,7 @@ export function ChatInputAgentModelPicker({
                     </div>
                   )}
 
-                  <ul className="flex max-h-60 flex-col gap-0.5 overflow-y-auto">
+                  <ul className="custom-scrollbar-always flex max-h-60 flex-col gap-0.5 overflow-y-auto pr-0.5">
                     {pickerKind === "model" ? (
                       <ChatInputModelMenuContent
                         model={modelState}
