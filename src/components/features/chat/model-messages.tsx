@@ -1,4 +1,3 @@
-import React from "react";
 import { Trans } from "react-i18next";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useModelStore } from "#/stores/model-store";

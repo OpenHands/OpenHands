@@ -1564,7 +1564,7 @@ export function ConversationPanel({
           className={cn(
             // Pull flush to the sidebar edges: `-ml-2.5` matches aside `pl-2.5`;
             // width extends by that inset on the right now that aside is `pr-0`.
-            "-ml-2.5 w-[calc(100%+0.625rem)] max-w-none box-border border-b",
+            "-ml-2.5 sidebar-section-bleed-width max-w-none box-border border-b",
             isListScrolled ? "border-border" : "border-transparent",
           )}
         >
