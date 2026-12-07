@@ -91,6 +91,11 @@ export interface AutomationSetupDraft {
    * automation runs as a person and the service reports its visibility.
    */
   existingVisibility?: AutomationVisibility;
+  /**
+   * The form's event key is the GitHub default the setup form generated,
+   * not one a person or the agent chose or a saved event trigger stored.
+   */
+  generatedEventKey?: boolean;
   form?: AutomationSetupFormPatch;
   fieldMetadata?: Partial<
     Record<AutomationSetupField, AutomationSetupFieldMetadata>

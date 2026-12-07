@@ -1,4 +1,7 @@
-import type { DeploymentCapabilities } from "#/manifests/types";
+import type {
+  AutomationEventOption,
+  DeploymentCapabilities,
+} from "#/manifests/types";
 
 /**
  * What Canvas knows about a built-in event source beyond what the automation
@@ -12,7 +15,7 @@ export interface EventSourceGuide {
   /** Top-level payload field that names the event; its value is the event key. */
   eventKeyField: string;
   /** A payload shaped like the source's webhook for `eventKey`. */
-  samplePayload: (eventKey: string) => Record<string, unknown>;
+  samplePayload: (eventKey?: string) => Record<string, unknown>;
   /**
    * A trigger that an automation template for the source ships or has
    * shipped, so it has been run.
@@ -81,16 +84,37 @@ export const EVENT_SOURCE_GUIDES: Readonly<Record<string, EventSourceGuide>> = {
   },
 };
 
+/**
+ * A source's entry in a per-source catalog. Custom source names are free
+ * text, so a name such as `constructor` must not resolve to an inherited
+ * property of the catalog object.
+ */
+function sourceCatalogEntry<T>(
+  catalog: Record<string, T[]> | undefined,
+  source: string,
+): T[] | null {
+  const entry = catalog && Object.hasOwn(catalog, source) && catalog[source];
+  return Array.isArray(entry) ? entry : null;
+}
+
 /** The event key patterns a deployment reports for one source, if any. */
-function reportedEventKeys(
-  capabilities: DeploymentCapabilities,
+export function reportedEventKeys(
+  capabilities: DeploymentCapabilities | undefined,
   source: string,
 ): string[] | null {
-  if (capabilities.eventTypesBySource) {
-    return capabilities.eventTypesBySource[source] ?? null;
+  if (capabilities?.eventTypesBySource) {
+    return sourceCatalogEntry(capabilities.eventTypesBySource, source);
   }
   // Older services list GitHub's only.
-  return source === "github" ? capabilities.eventTypes : null;
+  return source === "github" ? (capabilities?.eventTypes ?? null) : null;
+}
+
+/** The friendly event choices a deployment suggests for one source. */
+export function reportedEventOptions(
+  capabilities: DeploymentCapabilities | undefined,
+  source: string,
+): AutomationEventOption[] {
+  return sourceCatalogEntry(capabilities?.eventOptionsBySource, source) ?? [];
 }
 
 function describeEventSource(
@@ -105,6 +129,12 @@ function describeEventSource(
       ? `event keys ${keys.join(", ")}.`
       : "any event key the source delivers.",
   ];
+  const options = reportedEventOptions(capabilities, source);
+  if (options.length) {
+    parts.push(
+      `Suggested events: ${options.map((option) => `${option.label} (${option.key})`).join(", ")}.`,
+    );
+  }
   if (guide) {
     parts.push(`The payload names the event in "${guide.eventKeyField}".`);
   }
