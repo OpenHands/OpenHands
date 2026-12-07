@@ -48,7 +48,7 @@ export function ConversationOverviewDrawer({
     }
 
     return (
-      <ConversationOverviewDrawerContent className="max-h-[min(50vh,420px)] w-full border-t border-border" />
+      <ConversationOverviewDrawerContent className="overview-mobile-content-height w-full border-t border-border" />
     );
   }
 
