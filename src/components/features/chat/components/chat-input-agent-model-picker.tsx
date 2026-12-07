@@ -42,7 +42,11 @@ import {
 import { resolvePickerKind } from "./resolve-picker-kind";
 import { ChatInputLlmProfileMenuContent } from "./chat-input-llm-profile-picker";
 import { ChatInputModelMenuContent } from "./chat-input-model";
-import { ChatInputEffortFlyout } from "./chat-input-effort-flyout";
+import {
+  ChatInputEffortFlyout,
+  ChatInputEffortOptions,
+  type ChatInputEffortOptionsProps,
+} from "./chat-input-effort-flyout";
 
 const MODEL_LABEL_MAX_CHARS = 22;
 const PROFILE_SEARCH_THRESHOLD = 8;
@@ -79,6 +83,42 @@ export interface ChatInputAgentModelPickerProps {
  * - In active conversations, the Agent column shows a Locked badge while the
  *   Model and Reasoning Effort controls stay live-switchable.
  */
+type AgentModelSection = "agent" | "model" | "effort";
+
+/** Popover widths in px: two columns (35rem) or one (24rem), plus the docked
+ *  effort flyout (12rem) and its gap. Narrower than this, the popover switches
+ *  to the compact one-section-open layout. */
+const TWO_COLUMN_POPOVER_WIDTH_PX = 560;
+const ONE_COLUMN_POPOVER_WIDTH_PX = 384;
+const EFFORT_FLYOUT_WIDTH_WITH_GAP_PX = 198;
+const VIEWPORT_GUTTER_PX = 16;
+const MIN_POPOVER_HEIGHT_PX = 240;
+
+/** The visible top and right edges for content inside `element`: the viewport,
+ *  narrowed by every ancestor that clips its overflow. */
+function getClippingBounds(element: HTMLElement): {
+  top: number;
+  right: number;
+} {
+  let top = 0;
+  let right = window.innerWidth;
+  for (
+    let node = element.parentElement;
+    node && node !== document.body;
+    node = node.parentElement
+  ) {
+    const style = window.getComputedStyle(node);
+    if (style.overflowX !== "visible" || style.overflowY !== "visible") {
+      const nodeRect = node.getBoundingClientRect();
+      if (nodeRect.width > 0 && nodeRect.height > 0) {
+        top = Math.max(top, nodeRect.top);
+        right = Math.min(right, nodeRect.right);
+      }
+    }
+  }
+  return { top, right };
+}
+
 export function ChatInputAgentModelPicker({
   hasStartedConversation,
   markStyle = "brand-auto",
@@ -98,10 +138,15 @@ export function ChatInputAgentModelPicker({
 
   const [isOpen, setIsOpen] = React.useState(false);
   const [filterQuery, setFilterQuery] = React.useState("");
+  const [openSection, setOpenSection] =
+    React.useState<AgentModelSection>("model");
+  const [isCompactLayout, setIsCompactLayout] = React.useState(false);
+  const [popoverMaxHeight, setPopoverMaxHeight] = React.useState(480);
 
   const closePopover = React.useCallback(() => {
     setIsOpen(false);
     setFilterQuery("");
+    setOpenSection("model");
   }, []);
 
   const triggerRef = React.useRef<HTMLButtonElement>(null);
@@ -131,6 +176,40 @@ export function ChatInputAgentModelPicker({
     canSwitchProfile: llmProfileState.canSwitchProfile,
     enabled: pickerKind === "llm-profile" && hasLlmSurface,
   });
+
+  // Pick the layout from the room the popover actually has: from the trigger
+  // to the right and top edges of the nearest clipping container (the chat
+  // pane, so an open sidebar or header counts). The height above the trigger
+  // also caps the compact layout.
+  const wideLayoutMinWidth =
+    (hasAgentProfiles && hasLlmSurface
+      ? TWO_COLUMN_POPOVER_WIDTH_PX
+      : ONE_COLUMN_POPOVER_WIDTH_PX) + EFFORT_FLYOUT_WIDTH_WITH_GAP_PX;
+  React.useLayoutEffect(() => {
+    if (!isOpen) return undefined;
+    const measureAvailableSpace = () => {
+      const trigger = triggerRef.current;
+      if (!trigger) return;
+      const rect = trigger.getBoundingClientRect();
+      const bounds = getClippingBounds(trigger);
+      setIsCompactLayout(
+        bounds.right - rect.left - VIEWPORT_GUTTER_PX < wideLayoutMinWidth,
+      );
+      setPopoverMaxHeight(
+        Math.max(
+          MIN_POPOVER_HEIGHT_PX,
+          rect.top - bounds.top - VIEWPORT_GUTTER_PX,
+        ),
+      );
+    };
+    measureAvailableSpace();
+    window.addEventListener("resize", measureAvailableSpace);
+    window.addEventListener("scroll", measureAvailableSpace, true);
+    return () => {
+      window.removeEventListener("resize", measureAvailableSpace);
+      window.removeEventListener("scroll", measureAvailableSpace, true);
+    };
+  }, [isOpen, wideLayoutMinWidth]);
 
   const isLoading =
     (agentProfilesAvailable && profileState.isLoading && !hasLlmSurface) ||
@@ -243,61 +322,53 @@ export function ChatInputAgentModelPicker({
   // beside the popover, Default first. Effort is saved on the active LLM
   // profile (or set live on the ACP session), so only the active row opens it.
   const llmDefaultEffortLabel = t(I18nKey.SETTINGS$PROFILE_DEFAULT);
-  let effortFlyout: React.ReactNode = null;
+  let effortProps: ChatInputEffortOptionsProps | null = null;
   let effortBadgeLabel: string | null = null;
   if (showLlmEffortRow) {
     effortBadgeLabel = activeEffortLabel ?? llmDefaultEffortLabel;
-    effortFlyout = (
-      <ChatInputEffortFlyout
-        testId="chat-input-llm-effort-section"
-        modelLabel={rawModelLabel}
-        defaultOption={{
-          value: null,
-          label: llmDefaultEffortLabel,
-          testId: "chat-input-llm-effort-option-default",
-        }}
-        options={LLM_REASONING_EFFORT_OPTIONS.map((level) => ({
-          value: level,
-          label: t(getReasoningEffortI18nKey(level)),
-          testId: `chat-input-llm-effort-option-${level}`,
-        }))}
-        selectedValue={llmEffort.reasoningEffort}
-        disabled={!llmEffort.canEditEffort || llmEffort.isUpdating}
-        onSelect={(value) => {
-          void llmEffort.setReasoningEffort(normalizeReasoningEffort(value));
-        }}
-      />
-    );
+    effortProps = {
+      testId: "chat-input-llm-effort-section",
+      defaultOption: {
+        value: null,
+        label: llmDefaultEffortLabel,
+        testId: "chat-input-llm-effort-option-default",
+      },
+      options: LLM_REASONING_EFFORT_OPTIONS.map((level) => ({
+        value: level,
+        label: t(getReasoningEffortI18nKey(level)),
+        testId: `chat-input-llm-effort-option-${level}`,
+      })),
+      selectedValue: llmEffort.reasoningEffort,
+      disabled: !llmEffort.canEditEffort || llmEffort.isUpdating,
+      onSelect: (value) => {
+        void llmEffort.setReasoningEffort(normalizeReasoningEffort(value));
+      },
+    };
   } else if (showAcpEffortRow) {
     effortBadgeLabel =
       activeEffortLabel ?? acpDefaultEffortOption?.label ?? null;
-    effortFlyout = (
-      <ChatInputEffortFlyout
-        testId="chat-input-acp-effort-section"
-        modelLabel={rawModelLabel}
-        defaultOption={
-          acpDefaultEffortOption
-            ? {
-                value: acpDefaultEffortOption.value,
-                label: acpDefaultEffortOption.label,
-                testId: `chat-input-acp-effort-option-${acpDefaultEffortOption.value ?? "agent-default"}`,
-              }
-            : null
-        }
-        options={acpManualEffortOptions.map((option) => ({
-          value: option.value,
-          label: option.label,
-          testId: `chat-input-acp-effort-option-${option.value}`,
-        }))}
-        selectedValue={modelState.selectedEffort}
-        onSelect={(effort) => {
-          switchAcpEffort.mutate({
-            conversationId: modelState.switchConversationId,
-            effort,
-          });
-        }}
-      />
-    );
+    effortProps = {
+      testId: "chat-input-acp-effort-section",
+      defaultOption: acpDefaultEffortOption
+        ? {
+            value: acpDefaultEffortOption.value,
+            label: acpDefaultEffortOption.label,
+            testId: `chat-input-acp-effort-option-${acpDefaultEffortOption.value ?? "agent-default"}`,
+          }
+        : null,
+      options: acpManualEffortOptions.map((option) => ({
+        value: option.value,
+        label: option.label,
+        testId: `chat-input-acp-effort-option-${option.value}`,
+      })),
+      selectedValue: modelState.selectedEffort,
+      onSelect: (effort) => {
+        switchAcpEffort.mutate({
+          conversationId: modelState.switchConversationId,
+          effort,
+        });
+      },
+    };
   }
   const effortBadge = effortBadgeLabel ? (
     <span
@@ -396,6 +467,271 @@ export function ChatInputAgentModelPicker({
     </>
   );
 
+  const agentCaptionRow = (
+    <div className="flex items-center justify-between gap-2 px-2 py-1">
+      <Typography.Text className="menu-caption-text font-semibold uppercase tracking-wide text-muted leading-4">
+        {t(I18nKey.CHAT$AGENT_PROFILE_LABEL)}
+      </Typography.Text>
+      {!canSwitchAgentProfile && (
+        <span
+          data-testid="agent-profile-locked-badge"
+          className="inline-flex items-center gap-1 text-2xs text-muted"
+        >
+          <Lock className="size-3 shrink-0" aria-hidden />
+          <span>{t(I18nKey.CHAT$AGENT_PROFILE_LOCKED)}</span>
+        </span>
+      )}
+    </div>
+  );
+  const agentProfileList = (
+    <>
+      <ul
+        className={cn(
+          "custom-scrollbar-always flex flex-col gap-0.5 overflow-y-auto pr-0.5",
+          isCompactLayout ? "min-h-0" : "max-h-60",
+        )}
+      >
+        {profileState.profiles.map((profile) => {
+          const isCurrent =
+            profile.id != null && profile.id === profileState.currentProfileId;
+          const isRowDisabled =
+            profileState.isSwitching || (!canSwitchAgentProfile && !isCurrent);
+
+          return (
+            <ContextMenuListItem
+              key={profile.id ?? profile.name}
+              testId={`chat-input-agent-profile-option-${profile.name}`}
+              isDisabled={isRowDisabled}
+              onClick={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                if (!canSwitchAgentProfile || isCurrent) {
+                  if (isCurrent) closePopover();
+                  return;
+                }
+                profileState.selectProfile(profile);
+                if (!hasLlmSurface) closePopover();
+              }}
+              className={cn(
+                "flex items-center gap-2 rounded-lg px-2 py-1.5",
+                isCurrent && "bg-interactive-selected text-contrast",
+                !canSwitchAgentProfile &&
+                  !isCurrent &&
+                  "opacity-40 cursor-not-allowed",
+              )}
+            >
+              <span className="flex w-5 shrink-0 items-center justify-center">
+                <AgentProfileMark
+                  name={profile.name}
+                  agentKind={profile.agent_kind}
+                  acpServer={isCurrent ? activeAcpServer : null}
+                  markStyle={markStyle}
+                  size={12}
+                />
+              </span>
+              <span
+                className="flex-1 truncate text-xs font-medium leading-4"
+                title={profile.name}
+              >
+                {profile.name}
+              </span>
+              {profile.agent_kind === "acp" && (
+                <span className="shrink-0 font-mono text-3xs text-muted">
+                  {t(I18nKey.CONVERSATION$ACP_AGENT_GENERIC)}
+                </span>
+              )}
+              {isCurrent && (
+                <CheckIcon
+                  width={14}
+                  height={14}
+                  className="shrink-0"
+                  aria-hidden
+                />
+              )}
+            </ContextMenuListItem>
+          );
+        })}
+      </ul>
+      {canSwitchAgentProfile && profileState.isInConversation && (
+        <div className="px-2 pt-1">
+          <Typography.Text className="menu-caption-text text-text-dim leading-4">
+            {t(I18nKey.CHAT$START_NEW_WITH_PROFILE_HINT)}
+          </Typography.Text>
+        </div>
+      )}
+    </>
+  );
+  const agentProfileFooter = showSettingsLink ? (
+    <div className="mt-1.5 pt-1.5">
+      <Divider />
+      <NavigationLink
+        to="/settings/agents"
+        onClick={closePopover}
+        className="mt-1 flex h-7 items-center gap-2 rounded-lg px-2 text-xs leading-5 text-muted transition-colors hover:bg-interactive-hover hover:text-contrast"
+      >
+        <SettingsGearIcon
+          width={14}
+          height={14}
+          className="shrink-0"
+          aria-hidden
+        />
+        <span className="truncate">
+          {t(I18nKey.CHAT$MANAGE_AGENT_PROFILES)}
+        </span>
+      </NavigationLink>
+    </div>
+  ) : null;
+  const modelCaptionRow = (
+    <div className="flex items-center justify-between gap-2 px-2 py-1">
+      <span className="inline-flex items-center gap-1.5">
+        <Typography.Text className="menu-caption-text font-semibold uppercase tracking-wide text-muted leading-4">
+          {pickerKind === "model"
+            ? t(I18nKey.CHAT$ACP_MODEL_LABEL)
+            : t(I18nKey.CHAT$LLM_PROFILE_LABEL)}
+        </Typography.Text>
+        {modelItemCount > 0 && (
+          <span
+            data-testid="chat-input-model-count"
+            className="rounded bg-surface px-1 font-mono text-3xs text-text-secondary"
+          >
+            {modelItemCount}
+          </span>
+        )}
+      </span>
+      {canSwitchModel && (
+        <span className="text-2xs font-medium text-status-success">
+          {t(I18nKey.CHAT$MODEL_LIVE_BADGE)}
+        </span>
+      )}
+    </div>
+  );
+  const modelSearchField = showSearch ? (
+    <div className="px-1">
+      <div className="flex h-7 items-center gap-1.5 rounded-lg border border-border-subtle bg-base-secondary px-2 focus-within:border-focus/50">
+        <Search className="size-3.5 shrink-0 text-muted" aria-hidden />
+        <input
+          type="text"
+          value={filterQuery}
+          onChange={(event) => setFilterQuery(event.target.value)}
+          placeholder={t(I18nKey.CHAT$FILTER_LLM_PROFILES)}
+          aria-label={t(I18nKey.CHAT$FILTER_LLM_PROFILES)}
+          data-testid="chat-input-llm-filter"
+          className="w-full min-w-0 bg-transparent text-xs text-contrast outline-none placeholder:text-muted"
+        />
+        {filterQuery && (
+          <button
+            type="button"
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              setFilterQuery("");
+            }}
+            aria-label={t(I18nKey.COMMAND_MENU$CLEAR_SEARCH_LABEL)}
+            className="shrink-0 cursor-pointer text-muted hover:text-contrast"
+          >
+            <X className="size-3" aria-hidden />
+          </button>
+        )}
+      </div>
+    </div>
+  ) : null;
+  const modelOptionList = (
+    <ul
+      className={cn(
+        "custom-scrollbar-always flex flex-col gap-0.5 overflow-y-auto pr-0.5",
+        isCompactLayout ? "min-h-0" : "max-h-60",
+      )}
+    >
+      {pickerKind === "model" ? (
+        <ChatInputModelMenuContent
+          model={modelState}
+          onClose={closePopover}
+          filterQuery={filterQuery}
+          hideSectionLabel
+          hideEffortSection
+          hideFooter
+          currentRowAccessory={effortBadge}
+        />
+      ) : (
+        <ChatInputLlmProfileMenuContent
+          onClose={closePopover}
+          onAddProfileToConversation={onAddProfileToConversation}
+          filterQuery={filterQuery}
+          hideSectionLabel
+          hideFooter
+          currentRowAccessory={effortBadge}
+        />
+      )}
+    </ul>
+  );
+  const modelColumnFooter = showModelColumnFooter ? (
+    <div className="pt-0.5">
+      <Divider />
+      {pickerKind === "llm-profile" && onAddProfileToConversation ? (
+        <button
+          type="button"
+          data-testid="chat-input-add-llm-profile-to-conversation"
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            closePopover();
+            onAddProfileToConversation();
+          }}
+          className="mt-1 flex h-7 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-xs leading-5 text-muted transition-colors hover:bg-interactive-hover hover:text-contrast"
+        >
+          <Sparkles className="size-3.5 shrink-0" aria-hidden />
+          <span className="truncate">
+            {t(I18nKey.SETTINGS$ADD_LLM_PROFILE)}
+          </span>
+        </button>
+      ) : (
+        <NavigationLink
+          to={
+            pickerKind === "model"
+              ? modelState.destinationPath
+              : "/settings/llm"
+          }
+          onClick={closePopover}
+          className="mt-1 flex h-7 items-center gap-2 rounded-lg px-2 text-xs leading-5 text-muted transition-colors hover:bg-interactive-hover hover:text-contrast"
+        >
+          <SettingsGearIcon
+            width={14}
+            height={14}
+            className="shrink-0"
+            aria-hidden
+          />
+          <span className="truncate">
+            {pickerKind === "model"
+              ? modelState.destinationLabel
+              : t(I18nKey.SETTINGS$LLM_PROFILES)}
+          </span>
+        </NavigationLink>
+      )}
+    </div>
+  ) : null;
+
+  const sectionSummaries: Record<AgentModelSection, string | null> = {
+    agent: activeAgentName,
+    model: rawModelLabel,
+    effort: effortBadgeLabel,
+  };
+  const compactSections: AgentModelSection[] = [
+    ...(hasAgentProfiles ? (["agent"] as const) : []),
+    ...(hasLlmSurface ? (["model"] as const) : []),
+    ...(effortProps ? (["effort"] as const) : []),
+  ];
+  const sectionLabels: Record<AgentModelSection, string> = {
+    agent: t(I18nKey.CHAT$AGENT_PROFILE_LABEL),
+    model:
+      pickerKind === "model"
+        ? t(I18nKey.CHAT$ACP_MODEL_LABEL)
+        : t(I18nKey.CHAT$LLM_PROFILE_LABEL),
+    effort: t(I18nKey.SCHEMA$LLM$REASONING_EFFORT$LABEL),
+  };
+  const activeCompactSection = compactSections.includes(openSection)
+    ? openSection
+    : compactSections[0];
+
   if (isCompletelyLocked) {
     return (
       <span
@@ -449,296 +785,168 @@ export function ChatInputAgentModelPicker({
       {isOpen && (
         <div
           ref={popoverRef}
-          className="absolute bottom-full left-0 z-60 mb-2 flex flex-col gap-1.5 lg:flex-row lg:items-start"
+          style={
+            {
+              "--agent-model-popover-max-height": `${popoverMaxHeight}px`,
+            } as React.CSSProperties
+          }
+          className={cn(
+            "absolute bottom-full left-0 z-60 mb-2",
+            !isCompactLayout && "flex flex-row items-start gap-1.5",
+          )}
         >
-          <div
-            role="dialog"
-            aria-label={t(I18nKey.CHAT$AGENT_PROFILE_LABEL)}
-            data-testid="chat-input-agent-model-popover"
-            className={cn(
-              "overflow-hidden rounded-xl border border-border bg-overlay text-foreground shadow-lg",
-              hasAgentProfiles && hasLlmSurface
-                ? "agent-model-popover-width"
-                : "min-w-72 max-w-96",
-            )}
-          >
+          {isCompactLayout ? (
             <div
-              className={cn(
-                hasAgentProfiles && hasLlmSurface
-                  ? "grid grid-cols-1 sm:agent-model-popover-grid"
-                  : "flex flex-col",
-              )}
+              role="dialog"
+              aria-label={t(I18nKey.CHAT$AGENT_PROFILE_LABEL)}
+              data-testid="chat-input-agent-model-popover"
+              data-layout="compact"
+              className="agent-model-popover-compact-width agent-model-popover-max-height flex flex-col overflow-hidden rounded-xl border border-border bg-overlay p-1.5 text-foreground shadow-lg"
             >
-              {hasAgentProfiles && (
-                <div
-                  data-testid="agent-model-popover-profiles-column"
-                  className={cn(
-                    "flex flex-col justify-between p-1.5",
-                    hasLlmSurface &&
-                      "border-b border-divider sm:border-r sm:border-b-0",
-                  )}
-                >
-                  <div className="flex flex-col gap-0.5">
-                    <div className="flex items-center justify-between gap-2 px-2 py-1">
-                      <Typography.Text className="menu-caption-text font-semibold uppercase tracking-wide text-muted leading-4">
-                        {t(I18nKey.CHAT$AGENT_PROFILE_LABEL)}
-                      </Typography.Text>
-                      {!canSwitchAgentProfile && (
-                        <span
-                          data-testid="agent-profile-locked-badge"
-                          className="inline-flex items-center gap-1 text-2xs text-muted"
-                        >
-                          <Lock className="size-3 shrink-0" aria-hidden />
-                          <span>{t(I18nKey.CHAT$AGENT_PROFILE_LOCKED)}</span>
-                        </span>
-                      )}
-                    </div>
-                    <ul className="custom-scrollbar-always flex max-h-60 flex-col gap-0.5 overflow-y-auto pr-0.5">
-                      {profileState.profiles.map((profile) => {
-                        const isCurrent =
-                          profile.id != null &&
-                          profile.id === profileState.currentProfileId;
-                        const isRowDisabled =
-                          profileState.isSwitching ||
-                          (!canSwitchAgentProfile && !isCurrent);
-
-                        return (
-                          <ContextMenuListItem
-                            key={profile.id ?? profile.name}
-                            testId={`chat-input-agent-profile-option-${profile.name}`}
-                            isDisabled={isRowDisabled}
-                            onClick={(event) => {
-                              event.preventDefault();
-                              event.stopPropagation();
-                              if (!canSwitchAgentProfile || isCurrent) {
-                                if (isCurrent) closePopover();
-                                return;
-                              }
-                              profileState.selectProfile(profile);
-                              if (!hasLlmSurface) closePopover();
-                            }}
-                            className={cn(
-                              "flex items-center gap-2 rounded-lg px-2 py-1.5",
-                              isCurrent &&
-                                "bg-interactive-selected text-contrast",
-                              !canSwitchAgentProfile &&
-                                !isCurrent &&
-                                "opacity-40 cursor-not-allowed",
-                            )}
-                          >
-                            <span className="flex w-5 shrink-0 items-center justify-center">
-                              <AgentProfileMark
-                                name={profile.name}
-                                agentKind={profile.agent_kind}
-                                acpServer={isCurrent ? activeAcpServer : null}
-                                markStyle={markStyle}
-                                size={12}
-                              />
-                            </span>
-                            <span
-                              className="flex-1 truncate text-xs font-medium leading-4"
-                              title={profile.name}
-                            >
-                              {profile.name}
-                            </span>
-                            {profile.agent_kind === "acp" && (
-                              <span className="shrink-0 font-mono text-3xs text-muted">
-                                {t(I18nKey.CONVERSATION$ACP_AGENT_GENERIC)}
-                              </span>
-                            )}
-                            {isCurrent && (
-                              <CheckIcon
-                                width={14}
-                                height={14}
-                                className="shrink-0"
-                                aria-hidden
-                              />
-                            )}
-                          </ContextMenuListItem>
-                        );
-                      })}
-                    </ul>
-                    {canSwitchAgentProfile && profileState.isInConversation && (
-                      <div className="px-2 pt-1">
-                        <Typography.Text className="menu-caption-text text-text-dim leading-4">
-                          {t(I18nKey.CHAT$START_NEW_WITH_PROFILE_HINT)}
-                        </Typography.Text>
-                      </div>
+              {compactSections.map((section, index) => {
+                const isSectionOpen = section === activeCompactSection;
+                const isSectionLocked =
+                  section === "agent" && !canSwitchAgentProfile;
+                const summary = sectionSummaries[section];
+                return (
+                  <div
+                    key={section}
+                    className={cn(
+                      "flex flex-col",
+                      isSectionOpen && "min-h-0 flex-1",
+                      index > 0 && "border-t border-divider",
                     )}
-                  </div>
-
-                  {showSettingsLink && (
-                    <div className="mt-1.5 pt-1.5">
-                      <Divider />
-                      <NavigationLink
-                        to="/settings/agents"
-                        onClick={closePopover}
-                        className="mt-1 flex h-7 items-center gap-2 rounded-lg px-2 text-xs leading-5 text-muted transition-colors hover:bg-interactive-hover hover:text-contrast"
-                      >
-                        <SettingsGearIcon
-                          width={14}
-                          height={14}
-                          className="shrink-0"
-                          aria-hidden
-                        />
-                        <span className="truncate">
-                          {t(I18nKey.CHAT$MANAGE_AGENT_PROFILES)}
-                        </span>
-                      </NavigationLink>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {hasLlmSurface && (
-                <div
-                  data-testid="agent-model-popover-models-column"
-                  className="flex min-w-0 flex-col justify-between gap-1.5 p-1.5"
-                >
-                  <div className="flex min-w-0 flex-col gap-1">
-                    <div className="flex items-center justify-between gap-2 px-2 py-1">
-                      <span className="inline-flex items-center gap-1.5">
-                        <Typography.Text className="menu-caption-text font-semibold uppercase tracking-wide text-muted leading-4">
-                          {pickerKind === "model"
-                            ? t(I18nKey.CHAT$ACP_MODEL_LABEL)
-                            : t(I18nKey.CHAT$LLM_PROFILE_LABEL)}
-                        </Typography.Text>
-                        {modelItemCount > 0 && (
-                          <span
-                            data-testid="chat-input-model-count"
-                            className="rounded bg-surface px-1 font-mono text-3xs text-text-secondary"
-                          >
-                            {modelItemCount}
-                          </span>
-                        )}
+                  >
+                    <button
+                      type="button"
+                      data-testid={`agent-model-section-toggle-${section}`}
+                      aria-expanded={isSectionOpen}
+                      aria-controls={`agent-model-section-${section}`}
+                      disabled={isSectionLocked}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        setOpenSection(section);
+                      }}
+                      className={cn(
+                        "flex h-9 w-full shrink-0 items-center gap-2 rounded-lg px-2 text-left text-xs transition-colors",
+                        isSectionLocked
+                          ? "cursor-default"
+                          : "cursor-pointer hover:bg-interactive-hover-low",
+                      )}
+                    >
+                      <span className="menu-caption-text shrink-0 font-semibold uppercase tracking-wide text-muted leading-4">
+                        {sectionLabels[section]}
                       </span>
-                      {canSwitchModel && (
-                        <span className="text-2xs font-medium text-status-success">
-                          {t(I18nKey.CHAT$MODEL_LIVE_BADGE)}
-                        </span>
-                      )}
-                    </div>
-
-                    {showSearch && (
-                      <div className="px-1">
-                        <div className="flex h-7 items-center gap-1.5 rounded-lg border border-border-subtle bg-base-secondary px-2 focus-within:border-focus/50">
-                          <Search
-                            className="size-3.5 shrink-0 text-muted"
-                            aria-hidden
-                          />
-                          <input
-                            type="text"
-                            value={filterQuery}
-                            onChange={(event) =>
-                              setFilterQuery(event.target.value)
-                            }
-                            placeholder={t(I18nKey.CHAT$FILTER_LLM_PROFILES)}
-                            aria-label={t(I18nKey.CHAT$FILTER_LLM_PROFILES)}
-                            data-testid="chat-input-llm-filter"
-                            className="w-full min-w-0 bg-transparent text-xs text-contrast outline-none placeholder:text-muted"
-                          />
-                          {filterQuery && (
-                            <button
-                              type="button"
-                              onClick={(event) => {
-                                event.preventDefault();
-                                event.stopPropagation();
-                                setFilterQuery("");
-                              }}
-                              aria-label={t(
-                                I18nKey.COMMAND_MENU$CLEAR_SEARCH_LABEL,
-                              )}
-                              className="shrink-0 cursor-pointer text-muted hover:text-contrast"
-                            >
-                              <X className="size-3" aria-hidden />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    )}
-
-                    <ul className="custom-scrollbar-always flex max-h-60 flex-col gap-0.5 overflow-y-auto pr-0.5">
-                      {pickerKind === "model" ? (
-                        <ChatInputModelMenuContent
-                          model={modelState}
-                          onClose={closePopover}
-                          filterQuery={filterQuery}
-                          hideSectionLabel
-                          hideEffortSection
-                          hideFooter
-                          currentRowAccessory={effortBadge}
+                      <span className="min-w-0 flex-1 truncate text-right text-contrast">
+                        {summary}
+                      </span>
+                      {isSectionLocked ? (
+                        <Lock
+                          className="size-3 shrink-0 opacity-65"
+                          aria-hidden
+                          data-testid="agent-profile-locked-badge"
                         />
                       ) : (
-                        <ChatInputLlmProfileMenuContent
-                          onClose={closePopover}
-                          onAddProfileToConversation={
-                            onAddProfileToConversation
-                          }
-                          filterQuery={filterQuery}
-                          hideSectionLabel
-                          hideFooter
-                          currentRowAccessory={effortBadge}
-                        />
+                        <ComboboxCaretInline isOpen={isSectionOpen} />
                       )}
-                    </ul>
-                  </div>
-
-                  <div className="flex flex-col gap-1.5">
-                    {showModelColumnFooter && (
-                      <div className="pt-0.5">
-                        <Divider />
-                        {pickerKind === "llm-profile" &&
-                        onAddProfileToConversation ? (
-                          <button
-                            type="button"
-                            data-testid="chat-input-add-llm-profile-to-conversation"
-                            onClick={(event) => {
-                              event.preventDefault();
-                              event.stopPropagation();
-                              closePopover();
-                              onAddProfileToConversation();
-                            }}
-                            className="mt-1 flex h-7 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-xs leading-5 text-muted transition-colors hover:bg-interactive-hover hover:text-contrast"
-                          >
-                            <Sparkles
-                              className="size-3.5 shrink-0"
-                              aria-hidden
-                            />
-                            <span className="truncate">
-                              {t(I18nKey.SETTINGS$ADD_LLM_PROFILE)}
-                            </span>
-                          </button>
-                        ) : (
-                          <NavigationLink
-                            to={
-                              pickerKind === "model"
-                                ? modelState.destinationPath
-                                : "/settings/llm"
-                            }
-                            onClick={closePopover}
-                            className="mt-1 flex h-7 items-center gap-2 rounded-lg px-2 text-xs leading-5 text-muted transition-colors hover:bg-interactive-hover hover:text-contrast"
-                          >
-                            <SettingsGearIcon
-                              width={14}
-                              height={14}
-                              className="shrink-0"
-                              aria-hidden
-                            />
-                            <span className="truncate">
-                              {pickerKind === "model"
-                                ? modelState.destinationLabel
-                                : t(I18nKey.SETTINGS$LLM_PROFILES)}
-                            </span>
-                          </NavigationLink>
+                    </button>
+                    {isSectionOpen && (
+                      <div
+                        id={`agent-model-section-${section}`}
+                        data-testid={
+                          section === "agent"
+                            ? "agent-model-popover-profiles-column"
+                            : section === "model"
+                              ? "agent-model-popover-models-column"
+                              : undefined
+                        }
+                        className="flex min-h-0 flex-1 flex-col gap-1 pb-1"
+                      >
+                        {section === "agent" && (
+                          <>
+                            {agentProfileList}
+                            {agentProfileFooter}
+                          </>
+                        )}
+                        {section === "model" && (
+                          <>
+                            {modelSearchField}
+                            {modelOptionList}
+                            {modelColumnFooter}
+                          </>
+                        )}
+                        {section === "effort" && effortProps && (
+                          <div className="custom-scrollbar-always min-h-0 overflow-y-auto text-xs">
+                            <ChatInputEffortOptions {...effortProps} />
+                          </div>
                         )}
                       </div>
                     )}
                   </div>
-                </div>
-              )}
+                );
+              })}
             </div>
-          </div>
-          {effortFlyout}
+          ) : (
+            <>
+              <div
+                role="dialog"
+                aria-label={t(I18nKey.CHAT$AGENT_PROFILE_LABEL)}
+                data-testid="chat-input-agent-model-popover"
+                data-layout="wide"
+                className={cn(
+                  "overflow-hidden rounded-xl border border-border bg-overlay text-foreground shadow-lg",
+                  hasAgentProfiles && hasLlmSurface
+                    ? "agent-model-popover-width"
+                    : "min-w-72 max-w-96",
+                )}
+              >
+                <div
+                  className={cn(
+                    hasAgentProfiles && hasLlmSurface
+                      ? "grid agent-model-popover-grid"
+                      : "flex flex-col",
+                  )}
+                >
+                  {hasAgentProfiles && (
+                    <div
+                      data-testid="agent-model-popover-profiles-column"
+                      className={cn(
+                        "flex flex-col justify-between p-1.5",
+                        hasLlmSurface && "border-r border-divider",
+                      )}
+                    >
+                      <div className="flex flex-col gap-0.5">
+                        {agentCaptionRow}
+                        {agentProfileList}
+                      </div>
+                      {agentProfileFooter}
+                    </div>
+                  )}
+
+                  {hasLlmSurface && (
+                    <div
+                      data-testid="agent-model-popover-models-column"
+                      className="flex min-w-0 flex-col justify-between gap-1.5 p-1.5"
+                    >
+                      <div className="flex min-w-0 flex-col gap-1">
+                        {modelCaptionRow}
+                        {modelSearchField}
+                        {modelOptionList}
+                      </div>
+                      {modelColumnFooter}
+                    </div>
+                  )}
+                </div>
+              </div>
+              {effortProps && (
+                <ChatInputEffortFlyout
+                  {...effortProps}
+                  modelLabel={rawModelLabel}
+                />
+              )}
+            </>
+          )}
         </div>
       )}
     </div>

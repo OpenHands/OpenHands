@@ -198,6 +198,52 @@ describe("ChatInputAgentModelPicker", () => {
     expect(selectLlmProfile).toHaveBeenCalledWith("opus-4.7");
   });
 
+  it("switches to a one-section-open stack when the composer is too narrow for side-by-side panels", () => {
+    const originalWidth = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      value: 480,
+    });
+
+    try {
+      renderWithProviders(<ChatInputAgentModelPicker />, {
+        navigation: { conversationId: null },
+      });
+
+      fireEvent.click(screen.getByTestId("chat-input-agent-model-picker"));
+
+      expect(
+        screen.getByTestId("chat-input-agent-model-popover"),
+      ).toHaveAttribute("data-layout", "compact");
+      expect(
+        screen.getByTestId("agent-model-section-toggle-model"),
+      ).toHaveAttribute("aria-expanded", "true");
+      expect(
+        screen.getByTestId("chat-input-llm-profile-option-opus-4.7"),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByTestId("chat-input-llm-effort-section"),
+      ).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId("agent-model-section-toggle-effort"));
+
+      expect(
+        screen.getByTestId("chat-input-llm-effort-option-default"),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByTestId("chat-input-llm-profile-option-opus-4.7"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByTestId("agent-model-section-toggle-model"),
+      ).toHaveAttribute("aria-expanded", "false");
+    } finally {
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        value: originalWidth,
+      });
+    }
+  });
+
   it("renders the agent profile name on the pill when showAgentName is true", () => {
     renderWithProviders(<ChatInputAgentModelPicker showAgentName />, {
       navigation: { conversationId: null },

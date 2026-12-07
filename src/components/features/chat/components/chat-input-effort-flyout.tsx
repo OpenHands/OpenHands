@@ -26,9 +26,8 @@ function getEffortDescriptionKey(
   return value ? (EFFORT_DESCRIPTION_KEYS[value.toLowerCase()] ?? null) : null;
 }
 
-interface ChatInputEffortFlyoutProps {
+export interface ChatInputEffortOptionsProps {
   testId: string;
-  modelLabel: string | null;
   /** The default option, listed first, followed by the explicit levels. */
   defaultOption: ChatInputEffortOption | null;
   options: ChatInputEffortOption[];
@@ -38,21 +37,19 @@ interface ChatInputEffortFlyoutProps {
 }
 
 /**
- * Focus-Forward "3rd flyout" reasoning-effort panel docked beside the combined
- * Agent + Model popover. It edits the active model's effort: Default first,
- * then each level with a one-line description.
+ * The reasoning-effort choices for the active model: Default first, then each
+ * level with a one-line description. Rendered inside the docked flyout on wide
+ * layouts and inside the effort section of the compact (one-section) layout.
  */
-export function ChatInputEffortFlyout({
+export function ChatInputEffortOptions({
   testId,
-  modelLabel,
   defaultOption,
   options,
   selectedValue,
   disabled = false,
   onSelect,
-}: ChatInputEffortFlyoutProps) {
+}: ChatInputEffortOptionsProps) {
   const { t } = useTranslation("openhands");
-  const label = t(I18nKey.SCHEMA$LLM$REASONING_EFFORT$LABEL);
   const rows = defaultOption
     ? [
         { ...defaultOption, isDefault: true },
@@ -62,12 +59,80 @@ export function ChatInputEffortFlyout({
 
   return (
     <div
+      role="group"
+      aria-label={t(I18nKey.SCHEMA$LLM$REASONING_EFFORT$LABEL)}
       data-testid={testId}
-      className="w-full shrink-0 rounded-xl border border-border bg-overlay p-1.5 text-xs text-foreground shadow-lg lg:w-48"
+      className={cn("flex flex-col gap-0.5", disabled && "opacity-60")}
     >
-      <div className="border-b border-divider px-2 pt-1 pb-1.5">
+      {rows.map((row) => {
+        const isSelected = row.value === selectedValue;
+        const descriptionKey = getEffortDescriptionKey(
+          row.value,
+          row.isDefault,
+        );
+        return (
+          <button
+            key={row.value ?? "default"}
+            type="button"
+            title={row.label}
+            data-testid={row.testId}
+            aria-pressed={isSelected}
+            disabled={disabled}
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              if (!isSelected) onSelect(row.value);
+            }}
+            className={cn(
+              "flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-colors",
+              disabled
+                ? "cursor-not-allowed"
+                : "cursor-pointer hover:bg-interactive-hover-low",
+              isSelected && "bg-interactive-selected text-contrast",
+            )}
+          >
+            <span className="min-w-0">
+              <span className="block truncate font-medium">{row.label}</span>
+              {descriptionKey && (
+                <span className="block truncate text-2xs leading-4 text-muted">
+                  {t(descriptionKey)}
+                </span>
+              )}
+            </span>
+            {isSelected && (
+              <CheckIcon
+                width={14}
+                height={14}
+                className="shrink-0"
+                aria-hidden
+              />
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+interface ChatInputEffortFlyoutProps extends ChatInputEffortOptionsProps {
+  modelLabel: string | null;
+}
+
+/**
+ * Focus-Forward "3rd flyout" reasoning-effort panel docked beside the combined
+ * Agent + Model popover on wide layouts.
+ */
+export function ChatInputEffortFlyout({
+  modelLabel,
+  ...optionsProps
+}: ChatInputEffortFlyoutProps) {
+  const { t } = useTranslation("openhands");
+
+  return (
+    <div className="w-48 shrink-0 rounded-xl border border-border bg-overlay p-1.5 text-xs text-foreground shadow-lg">
+      <div className="mb-1 border-b border-divider px-2 pt-1 pb-1.5">
         <div className="menu-caption-text font-semibold uppercase tracking-wide text-muted leading-4">
-          {label}
+          {t(I18nKey.SCHEMA$LLM$REASONING_EFFORT$LABEL)}
         </div>
         {modelLabel && (
           <div
@@ -78,58 +143,7 @@ export function ChatInputEffortFlyout({
           </div>
         )}
       </div>
-      <div
-        role="group"
-        aria-label={label}
-        className={cn("mt-1 flex flex-col gap-0.5", disabled && "opacity-60")}
-      >
-        {rows.map((row) => {
-          const isSelected = row.value === selectedValue;
-          const descriptionKey = getEffortDescriptionKey(
-            row.value,
-            row.isDefault,
-          );
-          return (
-            <button
-              key={row.value ?? "default"}
-              type="button"
-              title={row.label}
-              data-testid={row.testId}
-              aria-pressed={isSelected}
-              disabled={disabled}
-              onClick={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                if (!isSelected) onSelect(row.value);
-              }}
-              className={cn(
-                "flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-colors",
-                disabled
-                  ? "cursor-not-allowed"
-                  : "cursor-pointer hover:bg-interactive-hover-low",
-                isSelected && "bg-interactive-selected text-contrast",
-              )}
-            >
-              <span className="min-w-0">
-                <span className="block truncate font-medium">{row.label}</span>
-                {descriptionKey && (
-                  <span className="block truncate text-2xs leading-4 text-muted">
-                    {t(descriptionKey)}
-                  </span>
-                )}
-              </span>
-              {isSelected && (
-                <CheckIcon
-                  width={14}
-                  height={14}
-                  className="shrink-0"
-                  aria-hidden
-                />
-              )}
-            </button>
-          );
-        })}
-      </div>
+      <ChatInputEffortOptions {...optionsProps} />
     </div>
   );
 }

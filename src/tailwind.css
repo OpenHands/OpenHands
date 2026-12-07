@@ -1264,6 +1264,16 @@ code .token {
   grid-template-columns: minmax(12.5rem, 0.8fr) minmax(18rem, 1.2fr);
 }
 
+/* Compact (one-section-open) Agent + Model popover for narrow composers. */
+@utility agent-model-popover-compact-width {
+  width: min(22rem, calc(100vw - 2rem));
+}
+
+/* Measured room above the composer pill, set inline by the picker. */
+@utility agent-model-popover-max-height {
+  max-height: var(--agent-model-popover-max-height, 60vh);
+}
+
 @utility new-conversation-menu-height {
   max-height: 40vh;
 }
