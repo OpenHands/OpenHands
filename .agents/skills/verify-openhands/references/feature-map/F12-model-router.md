@@ -53,7 +53,7 @@ Server: F22.
 - Direct URL `/settings/meta-llm`. Used by most recipes (`browser goto`).
 - Command menu (`Control+k` or `Meta+k`, or `command-menu-trigger` in the sidebar): search "Model Router" (or "router", "meta"), choose **Model Router** ("Meta-profiles that route each task to the right LLM profile."). Used by `F12.page`.
 - Per-router actions: the row `...` button (`meta-profile-menu-trigger-<name>`), then Edit / Set active / Delete.
-- The effect of a router is seen in a conversation started from the home composer (`F12.route-first-message`; see F05/F06 for the composer and activity rendering).
+- The effect of a router is seen in a conversation started from the home composer (`F12.route-first-message`; see F05/F06 for the composer and activity rendering). Adding LLM profiles to one running conversation (composer `+` > **Add LLM Profile**) fills that conversation's own model-router routes (`api GET /api/conversations/<id>/model_router`), not a meta-profile: `F05.conversation-add-llm`. A conversation that routes through a meta-profile still reports `enabled` `false` with no routes there.
 
 ## Driving it with control-openhands
 
