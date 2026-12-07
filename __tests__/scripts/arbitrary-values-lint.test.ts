@@ -24,29 +24,46 @@ describe("Canvas arbitrary-value guard adoption", () => {
   it.each([
     "src/components/shared/modals/modal-backdrop.tsx",
     "src/components/features/backends/environment-switch-overlay.tsx",
+    "src/components/features/backends/manage-backends-modal.tsx",
     "src/components/features/chat/components/context-window-meter.tsx",
     "src/components/features/conversation-panel/conversation-panel-wrapper.tsx",
     "src/components/features/sidebar/sidebar.tsx",
     "src/components/features/sidebar/sidebar-rail-body.tsx",
     "src/components/features/conversation-panel/conversation-panel.tsx",
+    "src/components/features/projects/project-sidebar/project-sidebar.tsx",
+    "src/components/features/conversation/conversation-name-with-status.tsx",
     "src/components/features/command-menu/command-menu.tsx",
     "src/components/features/backends/backend-version.tsx",
     "src/components/features/settings/settings-nav-header.tsx",
     "src/utils/settings-list-classes.ts",
+    "src/components/features/settings/settings-switch.tsx",
+    "src/components/features/settings/meta-llm-profiles/meta-profile-actions-menu.tsx",
     "src/components/features/settings/backend-synced-settings-badge.tsx",
     "src/components/features/settings/agent-canvas-update-card.tsx",
     "src/components/features/settings/agent-canvas-version-modal.tsx",
     "src/components/features/settings/agent-canvas-version-tile.tsx",
+    "src/routes/agent-settings.tsx",
+    "src/components/features/settings/acp-credentials-section.tsx",
+    "src/components/features/settings/llm-profiles/profile-row.tsx",
     "src/utils/custom-toast-handlers.tsx",
     "src/utils/form-control-classes.ts",
     "src/components/features/conversation-panel/conversation-card/conversation-card-preview.tsx",
     "src/components/features/conversation/conversation-overview-panel.tsx",
+    "src/components/features/chat/btw-messages.tsx",
+    "src/components/features/conversation/conversation-overview-drawer.tsx",
+    "src/ui/pre.tsx",
+    "src/routes/launch.tsx",
     "src/components/features/chat/chat-status-indicator.tsx",
     "src/components/features/chat/components/context-window-ring.tsx",
     "src/components/features/chat/user-message-body.tsx",
+    "src/components/features/chat/change-agent-button.tsx",
+    "src/components/features/chat/chat-message.tsx",
+    "src/components/features/chat/components/chat-input-container.tsx",
+    "src/components/features/chat/plan-preview.tsx",
     "src/components/features/conversation/conversation-main/conversation-main.tsx",
     "src/components/features/chat/drag-over.tsx",
     "src/components/features/images/image-lightbox.tsx",
+    "src/components/features/mcp-page/custom-server-editor.tsx",
     "src/components/features/onboarding/steps/say-hello-step.tsx",
     "src/components/features/onboarding/steps/setup-llm-step.tsx",
     "src/components/features/chat/git-control-bar-branch-button.tsx",
@@ -71,6 +88,7 @@ describe("Canvas arbitrary-value guard adoption", () => {
     "src/components/features/chat/tool-visualizers/primitives/markdown-file-preview.tsx",
     "src/components/features/conversation-panel/skills-modal-section.tsx",
     "src/components/features/home/featured-automations/pinned-automation-card.tsx",
+    "src/components/features/home/featured-automations/automation-run-activity-sparkline.tsx",
     "src/components/features/home/home-chat-launcher.tsx",
     "src/components/features/markdown/headings.tsx",
     "src/components/features/mcp-page/mcp-logo-stack-badge.tsx",
@@ -80,6 +98,7 @@ describe("Canvas arbitrary-value guard adoption", () => {
     "src/components/features/skills/build-skill-pills.tsx",
     "src/components/shared/buttons/circle-plus-check-toggle.tsx",
     "src/routes/device-verify.tsx",
+    "src/routes/project.tsx",
     "src/utils/modal-classes.ts",
   ])("rejects an arbitrary value in migrated owner %s", async (filePath) => {
     const source = filePath.endsWith(".ts")
@@ -88,13 +107,12 @@ describe("Canvas arbitrary-value guard adoption", () => {
     expect(await severities(source, filePath)).toEqual([2]);
   });
 
-  it.each([
-    "src/routes/geometry-probe.tsx",
-    "src/ui/geometry-probe.tsx",
-    "src/components/features/chat/plan-preview.tsx",
-  ])("retains warnings in unadopted owner %s", async (filePath) => {
-    expect(await severities(arbitrary, filePath)).toEqual([1]);
-  });
+  it.each(["src/routes/geometry-probe.tsx", "src/ui/geometry-probe.tsx"])(
+    "retains warnings in unadopted owner %s",
+    async (filePath) => {
+      expect(await severities(arbitrary, filePath)).toEqual([1]);
+    },
+  );
 
   it("accepts the adopted named recipes and tokens", async () => {
     expect(

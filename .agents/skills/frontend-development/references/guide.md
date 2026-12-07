@@ -13,9 +13,7 @@ The cleaned letter-spacing and inset-shadow owners also reject new arbitrary
 values: `task-list-section.tsx`, `markdown-file-preview.tsx`,
 `skills-modal-section.tsx`, `headings.tsx`, `openai-subscription-auth-card.tsx`,
 `device-verify.tsx`, `modal-classes.ts`, `pinned-automation-card.tsx`,
-`mcp-logo-stack-badge.tsx` and `skill-icon-badge.tsx`. Plan Preview remains
-at warning severity while its remaining color and geometry findings are reviewed.
-Other components, routes and primitive implementations retain warnings during
+`mcp-logo-stack-badge.tsx` and `skill-icon-badge.tsx`. Other components, routes and primitive implementations retain warnings during
 migration. Keep legitimate measured/portal geometry with its owner; do not
 expand this file list or add exemptions without auditing the remaining values.
 
@@ -95,6 +93,17 @@ Public skills are loaded from the `@openhands/extensions` npm package at build t
 Bundled catalog skills use the persisted `enabled_skills` allow-list defaulted from `DEFAULT_ENABLED_SKILL_NAMES`. User and project skills remain enabled unless listed in `disabled_skills`. Keep this logic centralized in `src/utils/skill-enablement.ts`. The Agent Server no longer clones the extensions repository or uses `EXTENSIONS_REF` for public skills.
 
 
+## Model picker scrolling
+
+The shared settings dropdown and provider/model selectors apply the same
+18rem list cap, vertical scrolling and overscroll containment through classes.
+The selected free-model badge keeps its measured left offset in a local CSS
+property. The conversation profile menu keeps its measured maximum height in
+`--llm-profile-menu-max-height`, with the existing 60vh fallback before the
+measurement. All three owners reject inline style properties while allowing
+numeric custom properties. Keep wheel propagation, search, selection, resize
+listeners and portal ownership unchanged.
+
 ## Shared motion recipes
 
 `src/utils/form-control-classes.ts` uses named shell and transform recipes.
@@ -103,9 +112,42 @@ important modifier intact; `transition-transform` includes more properties than
 the existing transform-only contract. Register custom transition and animation
 names in `cn` so later caller utilities retain Tailwind's conflict precedence.
 
+## Automation activity bar geometry
+
+`rounded-sparkline-bar` preserves a fixed 1px radius for activity bars and
+their tooltip markers. Hover and focus-visible use the standard `scale-x-140`
+and `scale-y-115` values, equivalent to 1.4 and 1.15. Keep the 100ms transform
+transition, reduced-motion handling, hit targets, status colors and measured
+bar heights unchanged. The sparkline owner rejects new arbitrary classes.
+
 ## Exact rem layout aliases
 
 Automation popover widths, run-phase limits and conversation hover-action reserves use the existing spacing scale (`min-w-40`, `min-w-64`, `max-w-112`, `max-w-48`, `min-w-15`) instead of equivalent arbitrary rem literals. Preserve each responsive hover/focus variant. Geometry is equivalent on the default spacing scale; explicit host scale overrides follow normal named-token behavior. Do not apply this substitution to fixed pixel geometry: a rem alias would change behavior when the embedding root font size differs.
+
+## Settings control recipes
+
+Settings beta badges use the standard `font-medium` weight (500).
+`meta-profile-menu-width` retains the actions menu's fixed 160px width,
+including when an embedding root uses a different font size. Keep menu
+positioning, focus navigation and the controlled checkbox state with their
+existing owners. Both owners reject new arbitrary values.
+
+## Backend manager height
+
+`backend-manager-height` preserves the backend list's 70vh maximum.
+`managed-agents-dialog-height` preserves the managed view's 80vh height; it is
+a height, not a maximum. Keep the two view branches and their scroll owners
+unchanged. The modal rejects new arbitrary classes; measured inline styles
+elsewhere retain their existing policy.
+
+## Settings credential colors
+
+ACP settings retain the existing fixed dark overrides through
+`acp-settings-muted` (#717888) and `acp-settings-divider` (#3d4046).
+Do not substitute the theme-dependent cool-grey palette for these colors.
+Broken-provider profile badges use `text-on-warning`, resolving the existing
+`--oh-warning-foreground` hook, and retain their dark `text-black` override.
+The three settings appearance owners reject new arbitrary values.
 
 ## Canvas version feedback
 
@@ -127,6 +169,21 @@ The commit and Uncommitted rows reserve the same `7ch` monospace column through
 `w-commit-sha`. The Monaco wrapper applies its measured pixel height through
 `h-(--editor-height)`. Keep these three components free of arbitrary values.
 
+## Planning surface colors
+
+Planning borders and the mode switch share `planning-accent` (#597ff4).
+The mode switch fill and plan-preview link share `planning-accent-surface`
+(#4a67bd). These exact legacy colors are independent of theme palette overrides.
+Keep disabled, hover, planning-mode and execution-mode branches unchanged.
+The four planning appearance owners reject new arbitrary values.
+
+## Project coordinator foreground
+
+The project page's coordinator button uses `text-on-accent`, whose theme alias
+resolves to the existing `--oh-accent-foreground` value. Keep its primary
+background, hover opacity, route and visibility condition unchanged. The
+project route rejects new arbitrary classes; no color palette is changed.
+
 ## Workspace files
 
 The open-file strip hides the scrollbar through `file-strip-scrollbar-hidden`
@@ -135,6 +192,24 @@ while retaining horizontal scrolling. File discovery uses
 overflow on the dialog body. Both owners reject new arbitrary values.
 
 Local Files discovery preferences belong to `misc_settings.app_preferences.workspace_file_discovery`, keyed by working directory on the active backend. `useWorkspaceFileDiscovery` reads the settings cache and saves sparse workspace patches. Preserve default exclusions and the 2,000-file cap when no configuration exists. Fetch one extra result to distinguish truncation from an exact-size list. Cloud keeps its server-side listing contract without these controls.
+
+## Conversation reading bounds
+
+`btw-messages-height` retains 40vh and `overview-mobile-content-height`
+retains min(50vh, 420px). The large Pre variant reuses `dialog-scroll-height`
+(60vh), while message-only launch confirmations reuse `dialog-content-height`
+(80vh). Keep scrolling, expansion, dismissals and measured desktop drawer width
+with their current owners. Register the Pre max-height recipe in `cn` so a
+caller's later max-height still overrides it. These four owners reject new
+arbitrary classes; dynamic inline-style policy is unchanged.
+
+## Workspace navigation geometry
+
+Project sidebar headers reuse `sidebar-section-bleed-width` for the same
+100% + 0.625rem extension as conversation headers. Keep the project header's
+negative margin and padding intact. `conversation-status-dot-inset` retains
+the header status icon's fixed 3.5px margin. Both owners reject new arbitrary
+classes; menu positioning and status behavior remain with their current owners.
 
 ## Caret appearance contracts
 
@@ -156,6 +231,13 @@ Inline code and workspace-path chips share `px-code-inline-x` / `py-code-inline-
 nudges and toast content. Toasts also use Tailwind's `wrap-anywhere` for their
 independent overflow-wrap behavior. Do not replace the former with `break-words`: it
 sets a different CSS property. Toast-library container styles remain library-owned.
+
+## Custom MCP editor bounds
+
+The custom server editor reuses `dialog-viewport-width` for its 90vw width cap
+and uses `mcp-editor-viewport-height` for its 90vh height cap. Keep its 32.5rem
+preferred width, scrolling, pending-request dismissal guard and nested dialogs
+with the editor. This owner rejects new arbitrary classes.
 
 ## File-drop illustration geometry
 

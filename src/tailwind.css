@@ -55,6 +55,7 @@
   --radius-composer: 15px;
   --radius-file-action: 7px;
   --radius-facet-control: 3px;
+  --radius-sparkline-bar: 1px;
 
   /* Markdown code padding follows the code's own font size, not the root. */
   --spacing-code-inline-x: 0.4em;
@@ -131,6 +132,9 @@
   --color-git-control: rgba(71, 74, 84, 0.5);
   --color-border-subtle: var(--oh-border-subtle);
   --color-divider: var(--oh-divider);
+  --color-acp-settings-muted: #717888;
+  --color-acp-settings-divider: #3d4046;
+  --color-on-warning: var(--oh-warning-foreground);
   /* The ring and popover bar share a readable track across palettes. */
   --color-context-window-track: color-mix(
     in srgb,
@@ -163,6 +167,8 @@
   --color-canvas-update: #3b82f6;
   --color-canvas-update-surface: #1e3a5f;
   --color-canvas-version-copy: var(--oh-text);
+  --color-planning-accent: #597ff4;
+  --color-planning-accent-surface: #4a67bd;
 
   /* Status badge / banner pairs (see status-tone-classes.ts) */
   --color-success-soft: var(--oh-success-soft);
@@ -968,6 +974,14 @@ code .token {
 }
 
 /* Keep extension add/detail dialogs within their existing viewport limits. */
+@utility backend-manager-height {
+  max-height: 70vh;
+}
+
+@utility managed-agents-dialog-height {
+  height: 80vh;
+}
+
 @utility extension-dialog-viewport {
   max-width: 90vw;
   max-height: 85vh;
@@ -1189,6 +1203,10 @@ code .token {
   max-height: min(70vh, 39rem);
 }
 
+@utility meta-profile-menu-width {
+  width: 160px;
+}
+
 @utility workspace-manager-dialog {
   max-height: 70vh;
 }
@@ -1220,6 +1238,14 @@ code .token {
 
 @utility tools-git-submenu-offset {
   top: -6px;
+}
+
+@utility settings-combobox-list-height {
+  max-height: 18rem;
+}
+
+@utility llm-profile-menu-height {
+  max-height: var(--llm-profile-menu-max-height, 60vh);
 }
 
 @utility profile-menu-height {
@@ -1292,6 +1318,10 @@ code .token {
   bottom: -4px;
 }
 
+@utility conversation-status-dot-inset {
+  margin-left: 3.5px;
+}
+
 @utility file-strip-scrollbar-hidden {
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -1312,6 +1342,10 @@ code .token {
 
 @utility dialog-viewport-width {
   max-width: 90vw;
+}
+
+@utility mcp-editor-viewport-height {
+  max-height: 90vh;
 }
 
 @utility onboarding-viewport-height {
@@ -1336,6 +1370,14 @@ code .token {
 
 @utility automation-import-width {
   width: min(36rem, calc(100vw - 2rem));
+}
+
+@utility btw-messages-height {
+  max-height: 40vh;
+}
+
+@utility overview-mobile-content-height {
+  max-height: min(50vh, 420px);
 }
 
 @utility dialog-scroll-height {
