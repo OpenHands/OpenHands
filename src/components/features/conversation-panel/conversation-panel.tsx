@@ -91,6 +91,7 @@ import { uniqueById } from "#/utils/unique-by-id";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import { isEffectivelyArchivedConversation } from "#/utils/conversation-archive-status";
 import type { SandboxStatus } from "#/api/conversation-service/agent-server-conversation-service.types";
+import { useTurnIntoProjectCommands } from "#/hooks/mutation/use-turn-into-project";
 
 interface ConversationPanelProps {
   onClose?: () => void;
@@ -1130,6 +1131,8 @@ export function ConversationPanel({
   // Editing tags is a local agent-server affordance: Cloud conversations
   // don't carry server-side tags (`tags` stays null), so the card leaves
   // `onEditTags` undefined on Cloud and the menu item never appears there.
+  const turnIntoProjectCommand = useTurnIntoProjectCommands();
+
   const handleEditTags = React.useCallback((conversationId: string) => {
     setEditTagsModalVisible(true);
     setSelectedConversationId(conversationId);
@@ -1464,6 +1467,7 @@ export function ConversationPanel({
           handleStopConversation={handleStopConversation}
           handleNewConversationInSandbox={handleNewConversationInSandbox}
           handleEditTags={handleEditTags}
+          turnIntoProjectCommand={turnIntoProjectCommand}
           handleConversationTitleChange={handleConversationTitleChange}
           handleTogglePin={handleTogglePin}
           setOpenContextMenuId={setOpenContextMenuId}
@@ -1486,6 +1490,7 @@ export function ConversationPanel({
       handleDeleteProject,
       handleEditTags,
       handleNewConversationInSandbox,
+      turnIntoProjectCommand,
       handleStopConversation,
       handleTogglePin,
       handleUnarchiveProject,

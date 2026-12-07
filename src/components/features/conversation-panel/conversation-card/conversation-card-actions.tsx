@@ -9,6 +9,7 @@ import { useCloseOnEscape } from "#/hooks/use-close-on-escape";
 import { ConversationCardContextMenu } from "./conversation-card-context-menu";
 import { EllipsisButton } from "../ellipsis-button";
 import { AppearancePortal } from "#/components/shared/appearance-portal";
+import type { TurnIntoProjectAction } from "#/hooks/mutation/use-turn-into-project";
 
 interface ConversationCardActionsProps {
   contextMenuOpen: boolean;
@@ -22,6 +23,8 @@ interface ConversationCardActionsProps {
   ) => void;
   onEdit?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onEditTags?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  onTurnIntoProject?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  turnIntoProjectAction?: TurnIntoProjectAction;
   onDownloadViaVSCode?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onDownloadConversation?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   isShared?: boolean;
@@ -42,6 +45,8 @@ export function ConversationCardActions({
   onNewConversationInSandbox,
   onEdit,
   onEditTags,
+  onTurnIntoProject,
+  turnIntoProjectAction,
   onDownloadViaVSCode,
   onDownloadConversation,
   isShared,
@@ -139,6 +144,8 @@ export function ConversationCardActions({
             onNewConversationInSandbox={onNewConversationInSandbox}
             onEdit={onEdit}
             onEditTags={onEditTags}
+            onTurnIntoProject={onTurnIntoProject}
+            turnIntoProjectAction={turnIntoProjectAction}
             onDownloadViaVSCode={
               conversationId && showOptions ? onDownloadViaVSCode : undefined
             }
