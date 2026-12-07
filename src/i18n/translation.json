@@ -48311,5 +48311,41 @@
     "uk": "Переглянути події",
     "ca": "Explora els esdeveniments",
     "id": "Jelajahi peristiwa"
+  },
+  "BUTTON$RETRY": {
+    "en": "Retry",
+    "ja": "再試行",
+    "zh-CN": "重试",
+    "zh-TW": "重試",
+    "ko-KR": "다시 시도",
+    "no": "Prøv igjen",
+    "ar": "إعادة المحاولة",
+    "de": "Erneut versuchen",
+    "fr": "Réessayer",
+    "it": "Riprova",
+    "pt": "Tentar novamente",
+    "es": "Reintentar",
+    "ca": "Torna-ho a provar",
+    "tr": "Yeniden dene",
+    "uk": "Повторити",
+    "id": "Coba lagi"
+  },
+  "PROJECTS$BOARD_LOAD_FAILED": {
+    "en": "Couldn't load the project's conversations.",
+    "ja": "プロジェクトの会話を読み込めませんでした。",
+    "zh-CN": "无法加载项目的对话。",
+    "zh-TW": "無法載入專案的對話。",
+    "ko-KR": "프로젝트의 대화를 불러올 수 없습니다.",
+    "no": "Kunne ikke laste prosjektets samtaler.",
+    "it": "Impossibile caricare le conversazioni del progetto.",
+    "pt": "Não foi possível carregar as conversas do projeto.",
+    "es": "No se pudieron cargar las conversaciones del proyecto.",
+    "ar": "تعذر تحميل محادثات المشروع.",
+    "fr": "Impossible de charger les conversations du projet.",
+    "tr": "Projenin konuşmaları yüklenemedi.",
+    "de": "Die Unterhaltungen des Projekts konnten nicht geladen werden.",
+    "uk": "Не вдалося завантажити розмови проєкту.",
+    "ca": "No s'han pogut carregar les converses del projecte.",
+    "id": "Tidak dapat memuat percakapan proyek."
   }
 }
