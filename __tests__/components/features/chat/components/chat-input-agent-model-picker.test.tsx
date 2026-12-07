@@ -175,7 +175,6 @@ describe("ChatInputAgentModelPicker", () => {
         button.getAttribute("data-testid"),
       ),
     ).toEqual([
-      "chat-input-llm-effort-option-default",
       "chat-input-llm-effort-option-low",
       "chat-input-llm-effort-option-medium",
       "chat-input-llm-effort-option-high",
@@ -228,7 +227,7 @@ describe("ChatInputAgentModelPicker", () => {
       fireEvent.click(screen.getByTestId("agent-model-section-toggle-effort"));
 
       expect(
-        screen.getByTestId("chat-input-llm-effort-option-default"),
+        screen.getByTestId("chat-input-llm-effort-option-low"),
       ).toBeInTheDocument();
       expect(
         screen.queryByTestId("chat-input-llm-profile-option-opus-4.7"),

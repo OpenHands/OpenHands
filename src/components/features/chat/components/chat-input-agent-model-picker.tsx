@@ -319,20 +319,18 @@ export function ChatInputAgentModelPicker({
       : showSettingsLink;
 
   // Focus-Forward "3rd flyout": reasoning effort for the active model docks
-  // beside the popover, Default first. Effort is saved on the active LLM
-  // profile (or set live on the ACP session), so only the active row opens it.
-  const llmDefaultEffortLabel = t(I18nKey.SETTINGS$PROFILE_DEFAULT);
+  // beside the popover. Effort is saved on the active LLM profile (or set live
+  // on the ACP session), so only the active row opens it. A Default row is
+  // offered only when the agent server reports one: ACP agents expose their
+  // own default effort, while LLM profiles carry no per-model "default"
+  // capability (a null reasoning_effort just omits the parameter).
   let effortProps: ChatInputEffortOptionsProps | null = null;
   let effortBadgeLabel: string | null = null;
   if (showLlmEffortRow) {
-    effortBadgeLabel = activeEffortLabel ?? llmDefaultEffortLabel;
+    effortBadgeLabel = activeEffortLabel;
     effortProps = {
       testId: "chat-input-llm-effort-section",
-      defaultOption: {
-        value: null,
-        label: llmDefaultEffortLabel,
-        testId: "chat-input-llm-effort-option-default",
-      },
+      defaultOption: null,
       options: LLM_REASONING_EFFORT_OPTIONS.map((level) => ({
         value: level,
         label: t(getReasoningEffortI18nKey(level)),
