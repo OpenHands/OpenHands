@@ -23,17 +23,25 @@ const { state } = vi.hoisted(() => ({
       title: string | null;
       tags: Record<string, string>;
       selected_workspace: string | null;
+      workspace?: { working_dir: string | null };
       sandbox_status?: "RUNNING" | "MISSING";
     },
+    isolatedServer: false,
+    metadata: null as null | { workspace_mode: string },
   },
 }));
 
 vi.mock("#/api/conversation-workspace", () => ({
+  getConversationServerInfo: vi.fn(async () => null),
+  usesIsolatedWorkspace: () => state.isolatedServer,
   resolveNewConversationWorkspace: vi.fn(
     async ({ workingDir }: { workingDir?: string }) => ({
       workingDir: workingDir ?? "/work/new",
     }),
   ),
+}));
+vi.mock("#/api/conversation-metadata-store", () => ({
+  getStoredConversationMetadata: () => state.metadata,
 }));
 vi.mock("#/contexts/active-backend-context", () => ({
   useActiveBackend: () => ({ backend: { id: "local", kind: "local" } }),
@@ -91,7 +99,10 @@ function mockServer() {
   const tag = vi
     .spyOn(AgentServerConversationService, "updateConversationTags")
     .mockResolvedValue({} as never);
-  return { create, send, tag };
+  const latest = vi
+    .spyOn(AgentServerConversationService, "batchGetAppConversations")
+    .mockResolvedValue([]);
+  return { create, send, tag, latest };
 }
 
 describe("Turn into project", () => {
@@ -99,6 +110,8 @@ describe("Turn into project", () => {
     vi.restoreAllMocks();
     state.projectsOn = true;
     state.projects = undefined;
+    state.isolatedServer = false;
+    state.metadata = null;
     state.conversation = {
       id: CONVERSATION_ID,
       title: TITLE,
@@ -149,6 +162,74 @@ describe("Turn into project", () => {
       turnedintoproject: "p1",
     });
   });
+
+  it("keeps tags the user changed while the project was starting", async () => {
+    const { tag, latest } = mockServer();
+    latest.mockResolvedValue([
+      { id: CONVERSATION_ID, tags: { pinned: "true", idea: "" } },
+    ] as never);
+    const navigate = renderConversation();
+
+    await userEvent.click(screen.getByTestId("turn-into-project"));
+
+    await waitFor(() => expect(navigate).toHaveBeenCalled());
+    expect(tag).toHaveBeenCalledWith(CONVERSATION_ID, {
+      pinned: "true",
+      idea: "",
+      turnedintoproject: "p1",
+    });
+  });
+
+  it("starts the coordinator in the folder a conversation without a picked folder works in", async () => {
+    const { create } = mockServer();
+    state.conversation!.selected_workspace = null;
+    state.conversation!.workspace = { working_dir: "/home/u/.openhands/c1" };
+    const navigate = renderConversation();
+
+    await userEvent.click(screen.getByTestId("turn-into-project"));
+
+    await waitFor(() => expect(navigate).toHaveBeenCalled());
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        coordinator: expect.objectContaining({
+          working_dir: "/home/u/.openhands/c1",
+        }),
+      }),
+    );
+  });
+
+  it.each([
+    [
+      "in its own container",
+      () => {
+        state.metadata = { workspace_mode: "docker_container" };
+      },
+    ],
+    [
+      "on an isolated server",
+      () => {
+        state.isolatedServer = true;
+      },
+    ],
+  ])(
+    "starts the coordinator in a new folder for a conversation %s",
+    async (_label, arrange) => {
+      const { create } = mockServer();
+      state.conversation!.selected_workspace = null;
+      state.conversation!.workspace = { working_dir: "/workspace" };
+      arrange();
+      const navigate = renderConversation();
+
+      await userEvent.click(screen.getByTestId("turn-into-project"));
+
+      await waitFor(() => expect(navigate).toHaveBeenCalled());
+      expect(create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          coordinator: expect.objectContaining({ working_dir: "/work/new" }),
+        }),
+      );
+    },
+  );
 
   it("starts one project when clicked again while the first is starting", async () => {
     const { create } = mockServer();

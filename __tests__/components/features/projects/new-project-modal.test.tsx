@@ -165,6 +165,13 @@ describe("NewProjectModal", () => {
       const send = vi
         .spyOn(AgentServerConversationService, "sendMessage")
         .mockResolvedValue({ role: "user", content: [] });
+      // The mark starts from the tags as they are now.
+      vi.spyOn(
+        AgentServerConversationService,
+        "batchGetAppConversations",
+      ).mockResolvedValue([
+        { ...SOURCE, tags: { color: "blue", pinned: "true" } },
+      ] as never);
       const tag = vi
         .spyOn(AgentServerConversationService, "updateConversationTags")
         .mockResolvedValue({} as never);
@@ -227,7 +234,9 @@ describe("NewProjectModal", () => {
         (await screen.findAllByTestId("new-project-source-option"))[0],
       );
       const workspace = screen.getByTestId("new-project-workspace");
-      expect(workspace).toHaveValue(SOURCE.selected_workspace);
+      await waitFor(() =>
+        expect(workspace).toHaveValue(SOURCE.selected_workspace),
+      );
       await userEvent.selectOptions(workspace, "");
       await userEvent.click(screen.getByTestId("new-project-create"));
 
@@ -265,6 +274,7 @@ describe("NewProjectModal", () => {
       });
       expect(tag).toHaveBeenCalledWith(SOURCE.id, {
         color: "blue",
+        pinned: "true",
         turnedintoproject: "p1",
       });
       expect(onCreated).not.toHaveBeenCalled();

@@ -24,6 +24,7 @@ import { buildConversationLaunchPolicies } from "#/api/agent-server-adapter";
 import SettingsService from "#/api/settings-service/settings-service.api";
 import {
   introduceSourceConversation,
+  sourceFolder,
   type TurnIntoProjectSource,
 } from "#/hooks/mutation/use-turn-into-project";
 import { useNavigation } from "#/context/navigation-context";
@@ -56,22 +57,31 @@ export function NewProjectModal({ onClose, onCreated }: NewProjectModalProps) {
   );
   const { navigate } = useNavigation();
 
+  // The folder a pick filled in, so clearing takes back only that.
+  const pickedFolder = React.useRef<string | undefined>(undefined);
+  const sourceId = React.useRef<string | undefined>(undefined);
   const pickSource = (picked: TurnIntoProjectSource | null) => {
     // Picking fills only what the user has not filled in, and shows it: the
-    // conversation's folder becomes the selected workspace, and "A new
-    // folder" stays a real choice. Clearing takes back only what it filled.
-    if (picked) {
-      if (!name.trim()) setName(picked.title?.trim() ?? "");
-      if (!workspace && picked.selected_workspace) {
-        setWorkspace(picked.selected_workspace);
-      }
-    } else if (
-      source?.selected_workspace &&
-      workspace === source.selected_workspace
-    ) {
-      setWorkspace("");
-    }
+    // conversation's folder (as Turn into project picks it) becomes the
+    // selected workspace, and "A new folder" stays a real choice.
     setSource(picked);
+    sourceId.current = picked?.id;
+    if (!picked) {
+      if (pickedFolder.current && workspace === pickedFolder.current) {
+        setWorkspace("");
+      }
+      pickedFolder.current = undefined;
+      return;
+    }
+    if (!name.trim()) setName(picked.title?.trim() ?? "");
+    if (!workspace) {
+      sourceFolder(picked).then((folder) => {
+        // Too late once the pick was cleared or changed.
+        if (!folder || sourceId.current !== picked.id) return;
+        pickedFolder.current = folder;
+        setWorkspace((current) => current || folder);
+      });
+    }
   };
   // The source's folder may not be among the listed workspaces.
   const workspaceOptions = (workspaces?.workspaces ?? []).map((w) => ({

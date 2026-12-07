@@ -75,6 +75,7 @@ export function SourceConversationPicker({
       title: source.title,
       tags: source.tags,
       selected_workspace: source.selected_workspace,
+      workspace: source.workspace,
     });
     setQuery("");
     setIsOpen(false);
