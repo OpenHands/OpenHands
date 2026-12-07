@@ -27,6 +27,9 @@ vi.mock("#/hooks/query/use-agent-profiles", () => ({
 vi.mock("#/hooks/query/use-local-workspaces", () => ({
   useLocalWorkspaces: () => ({ data: [] }),
 }));
+vi.mock("#/hooks/query/use-experimental-features", () => ({
+  useIsExperimentalFeatureEnabled: (key: string) => key === "projects",
+}));
 vi.mock("#/contexts/active-backend-context", () => ({
   useActiveBackend: () => ({ backend: { id: "local", kind: "local" } }),
 }));
@@ -134,11 +137,24 @@ describe("NewProjectModal", () => {
           { id: "b1", title: "Markdown broken", broken_reason: "gone" },
           { id: "a1", title: "Markdown archived", tags: { archived: "true" } },
           { id: "m1", title: "Markdown gone", sandbox_status: "MISSING" },
+          {
+            id: "t1",
+            title: "Markdown turned",
+            tags: { turnedintoproject: "live" },
+          },
+          {
+            id: "t2",
+            title: "Markdown freed",
+            tags: { turnedintoproject: "deleted" },
+          },
           { id: "o1", title: "Release notes", tags: {} },
         ],
         next_page_id: null,
       } as never);
       withConversationSettings({ confirmation_mode: false });
+      vi.spyOn(ProjectsService, "listProjects").mockResolvedValue([
+        { id: "live" } as Project,
+      ]);
       const create = vi
         .spyOn(ProjectsService, "createProject")
         .mockResolvedValue({
@@ -171,7 +187,7 @@ describe("NewProjectModal", () => {
       return { create, send, tag, navigate, onCreated };
     }
 
-    it("offers only live conversations outside a project that match the search", async () => {
+    it("offers the conversations Turn into project would turn, matching the search", async () => {
       renderWithConversations();
 
       await userEvent.type(
@@ -179,10 +195,46 @@ describe("NewProjectModal", () => {
         "markdown",
       );
 
-      const options = await screen.findAllByTestId("new-project-source-option");
-      expect(options.map((option) => option.textContent)).toEqual([
-        SOURCE.title,
-      ]);
+      // Not in a project, not broken or archived, and not linked to a
+      // project that still exists.
+      await waitFor(() =>
+        expect(
+          screen
+            .getAllByTestId("new-project-source-option")
+            .map((option) => option.textContent),
+        ).toEqual([SOURCE.title, "Markdown freed"]),
+      );
+    });
+
+    it("never submits the dialog on Enter in the search", async () => {
+      const { create } = renderWithConversations();
+
+      await userEvent.type(screen.getByTestId("new-project-name"), "Site");
+      await userEvent.type(
+        screen.getByTestId("new-project-source-search"),
+        "no such conversation{Enter}",
+      );
+
+      expect(create).not.toHaveBeenCalled();
+      expect(screen.getByTestId("new-project-modal")).toBeInTheDocument();
+    });
+
+    it("shows the picked conversation's folder, and a new folder stays a choice", async () => {
+      const { create } = renderWithConversations();
+
+      await userEvent.click(screen.getByTestId("new-project-source-search"));
+      await userEvent.click(
+        (await screen.findAllByTestId("new-project-source-option"))[0],
+      );
+      const workspace = screen.getByTestId("new-project-workspace");
+      expect(workspace).toHaveValue(SOURCE.selected_workspace);
+      await userEvent.selectOptions(workspace, "");
+      await userEvent.click(screen.getByTestId("new-project-create"));
+
+      await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+      expect(create.mock.calls[0][0].coordinator?.working_dir).toBe(
+        "/work/new",
+      );
     });
 
     it("starts the project from the picked conversation and opens its coordinator", async () => {

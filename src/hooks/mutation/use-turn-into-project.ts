@@ -171,6 +171,30 @@ const isArchived = (conversation: TurnIntoProjectTarget) =>
     hasConversationTagFlag(conversation.tags, ARCHIVED_CONVERSATION_TAG_KEY),
   );
 
+/**
+ * Whether a project can start from this conversation: it is outside any
+ * project and not archived.
+ */
+export const canStartProjectFrom = (conversation: TurnIntoProjectTarget) =>
+  !conversation.tags?.project && !isArchived(conversation);
+
+/**
+ * The project this conversation was turned into, while that project exists.
+ * A deleted project frees the conversation to start another; while the list
+ * loads, the project is taken to exist.
+ */
+export function linkedProjectId(
+  conversation: TurnIntoProjectSource,
+  projects: Pick<Project, "id">[] | undefined,
+): string | undefined {
+  const projectId = conversation.tags?.[TURNED_INTO_PROJECT_TAG];
+  if (!projectId) return undefined;
+  const exists =
+    !projects ||
+    projects.some((p) => projectIdKey(p.id) === projectIdKey(projectId));
+  return exists ? projectId : undefined;
+}
+
 export interface TurnIntoProjectCommand {
   action: TurnIntoProjectAction;
   run: () => void;
@@ -198,22 +222,11 @@ export function useTurnIntoProjectCommands() {
     (
       conversation: TurnIntoProjectTarget | null | undefined,
     ): TurnIntoProjectCommand | undefined => {
-      if (
-        !enabled ||
-        !conversation ||
-        conversation.tags?.project ||
-        isArchived(conversation)
-      ) {
+      if (!enabled || !conversation || !canStartProjectFrom(conversation)) {
         return undefined;
       }
-      const projectId = conversation.tags?.[TURNED_INTO_PROJECT_TAG];
-      // A deleted project frees the conversation to be turned again; while
-      // the list loads, the project is taken to exist.
-      const projectExists =
-        !!projectId &&
-        (!projects ||
-          projects.some((p) => projectIdKey(p.id) === projectIdKey(projectId)));
-      if (projectExists) {
+      const projectId = linkedProjectId(conversation, projects);
+      if (projectId) {
         return { action: "open", run: () => navigate(projectPath(projectId)) };
       }
       return {

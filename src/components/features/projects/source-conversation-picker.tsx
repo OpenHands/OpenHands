@@ -4,15 +4,15 @@ import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import { useActiveBackend } from "#/contexts/active-backend-context";
-import type { TurnIntoProjectSource } from "#/hooks/mutation/use-turn-into-project";
+import {
+  canStartProjectFrom,
+  linkedProjectId,
+  type TurnIntoProjectSource,
+} from "#/hooks/mutation/use-turn-into-project";
+import { useProjects } from "#/hooks/query/use-projects";
 import { I18nKey } from "#/i18n/declaration";
 import { formControlFieldClassName } from "#/utils/form-control-classes";
 import { cn } from "#/utils/utils";
-import { isEffectivelyArchivedConversation } from "#/utils/conversation-archive-status";
-import {
-  ARCHIVED_CONVERSATION_TAG_KEY,
-  hasConversationTagFlag,
-} from "#/utils/conversation-tag-flags";
 
 /** Latest conversations offered, newest activity first. */
 const SEARCH_LIMIT = 100;
@@ -47,20 +47,19 @@ export function SourceConversationPicker({
       AgentServerConversationService.searchConversations(SEARCH_LIMIT),
     staleTime: 15_000,
   });
+  const { data: projects } = useProjects();
 
   const matches = React.useMemo(() => {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
     return (
       (data?.items ?? [])
-        // The same conversations Turn into project is offered for.
+        // The conversations Turn into project is offered for, less those
+        // whose project still exists: the menus open that project instead.
         .filter(
           (c) =>
-            !c.tags?.project &&
             !c.broken_reason &&
-            !isEffectivelyArchivedConversation(
-              c.sandbox_status,
-              hasConversationTagFlag(c.tags, ARCHIVED_CONVERSATION_TAG_KEY),
-            ),
+            canStartProjectFrom(c) &&
+            !linkedProjectId(c, projects),
         )
         .filter((c) => {
           const title = (c.title ?? "").toLowerCase();
@@ -68,7 +67,7 @@ export function SourceConversationPicker({
         })
         .slice(0, MAX_SHOWN)
     );
-  }, [data, query]);
+  }, [data, projects, query]);
 
   const pick = (source: TurnIntoProjectSource) => {
     onChange({
@@ -131,18 +130,26 @@ export function SourceConversationPicker({
           setIsOpen(true);
         }}
         onKeyDown={(event) => {
-          if (!showList || matches.length === 0) return;
-          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          if (event.key === "Enter") {
+            // Enter in the search only ever picks; it never submits the form.
+            event.preventDefault();
+            if (showList && matches.length > 0) {
+              pick(matches[Math.min(active, matches.length - 1)]);
+            }
+            return;
+          }
+          if (!showList) return;
+          if (event.key === "Escape") {
+            // Closes the list, not the dialog.
+            event.stopPropagation();
+            setIsOpen(false);
+          } else if (
+            matches.length > 0 &&
+            (event.key === "ArrowDown" || event.key === "ArrowUp")
+          ) {
             event.preventDefault();
             const step = event.key === "ArrowDown" ? 1 : -1;
             setActive((i) => (i + step + matches.length) % matches.length);
-          } else if (event.key === "Enter") {
-            // Picks instead of submitting the form.
-            event.preventDefault();
-            pick(matches[Math.min(active, matches.length - 1)]);
-          } else if (event.key === "Escape") {
-            event.stopPropagation();
-            setIsOpen(false);
           }
         }}
       />

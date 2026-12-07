@@ -57,10 +57,30 @@ export function NewProjectModal({ onClose, onCreated }: NewProjectModalProps) {
   const { navigate } = useNavigation();
 
   const pickSource = (picked: TurnIntoProjectSource | null) => {
+    // Picking fills only what the user has not filled in, and shows it: the
+    // conversation's folder becomes the selected workspace, and "A new
+    // folder" stays a real choice. Clearing takes back only what it filled.
+    if (picked) {
+      if (!name.trim()) setName(picked.title?.trim() ?? "");
+      if (!workspace && picked.selected_workspace) {
+        setWorkspace(picked.selected_workspace);
+      }
+    } else if (
+      source?.selected_workspace &&
+      workspace === source.selected_workspace
+    ) {
+      setWorkspace("");
+    }
     setSource(picked);
-    // Picking fills only what the user has not filled in.
-    if (picked && !name.trim()) setName(picked.title?.trim() ?? "");
   };
+  // The source's folder may not be among the listed workspaces.
+  const workspaceOptions = (workspaces?.workspaces ?? []).map((w) => ({
+    path: w.path,
+    name: w.name,
+  }));
+  if (workspace && !workspaceOptions.some((w) => w.path === workspace)) {
+    workspaceOptions.push({ path: workspace, name: workspace });
+  }
 
   const { mutate: create, isPending } = useMutation({
     mutationFn: async () => {
@@ -71,8 +91,7 @@ export function NewProjectModal({ onClose, onCreated }: NewProjectModalProps) {
       const [{ workingDir }, settings] = await Promise.all([
         resolveNewConversationWorkspace({
           conversationId: randomUUID(),
-          // A picked folder wins; else the source conversation's own.
-          workingDir: workspace || source?.selected_workspace || undefined,
+          workingDir: workspace || undefined,
         }),
         SettingsService.getSettings(),
       ]);
@@ -201,7 +220,7 @@ export function NewProjectModal({ onClose, onCreated }: NewProjectModalProps) {
               onChange={(event) => setWorkspace(event.target.value)}
             >
               <option value="">{t(I18nKey.PROJECTS$WORKSPACE_NEW)}</option>
-              {(workspaces?.workspaces ?? []).map((w) => (
+              {workspaceOptions.map((w) => (
                 <option key={w.path} value={w.path} title={w.path}>
                   {w.name}
                 </option>
