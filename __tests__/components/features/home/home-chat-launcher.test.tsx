@@ -12,6 +12,8 @@ import { HomeChatLauncher } from "#/components/features/home/home-chat-launcher"
 import type { WorkspaceMode } from "#/api/conversation-metadata-store";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import AutomationService from "#/api/automation-service/automation-service.api";
+import * as CloudGitProvidersService from "#/api/cloud/git-providers-service.api";
+import * as CloudSettingsService from "#/api/cloud/settings-service.api";
 import WorkspacesService from "#/api/workspaces-service/workspaces-service.api";
 import SettingsService from "#/api/settings-service/settings-service.api";
 import { MOCK_DEFAULT_USER_SETTINGS } from "#/mocks/handlers";
@@ -55,6 +57,7 @@ type StubRepoSelection = {
     full_name: string;
     git_provider: "github" | "gitlab";
     is_public: boolean;
+    git_provider_id?: number | null;
   };
   branch: { name: string };
   provider: "github" | "gitlab" | null;
@@ -1579,6 +1582,92 @@ describe("HomeChatLauncher", () => {
         },
       });
       expect(options).not.toHaveProperty("gitlabBroker");
+    });
+
+    it("offers the relay only for the matching GitLab connection", async () => {
+      const configSpy = vi
+        .spyOn(CloudSettingsService, "fetchCloudIntegrationsConfig")
+        .mockResolvedValue({
+          providersConfigured: ["gitlab"],
+          isJiraEnabled: false,
+          isJiraDcEnabled: false,
+          isLinearEnabled: false,
+          isSlackEnabled: false,
+          deploymentMode: null,
+          isOrgMcpServersEnabled: false,
+          isAgentProfilesEnabled: false,
+          isServiceAccountsEnabled: false,
+          isOauthV2LoginEnabled: true,
+          isModelRouterEnabled: false,
+          isFactoriesEnabled: false,
+        });
+      const providersSpy = vi
+        .spyOn(CloudGitProvidersService, "listCloudGitProviders")
+        .mockResolvedValue([
+          {
+            id: 7,
+            title: "GitLab (relay)",
+            providerType: "gitlab",
+            connected: true,
+            needsReconnect: false,
+          },
+          {
+            id: 9,
+            title: "GitLab (other)",
+            providerType: "gitlab",
+            connected: true,
+            needsReconnect: false,
+          },
+        ]);
+      const withConnection = (gitProviderId: number): StubRepoSelection => ({
+        ...privateGitLabRepoSelection,
+        repository: {
+          ...privateGitLabRepoSelection.repository,
+          git_provider_id: gitProviderId,
+        },
+      });
+
+      try {
+        const createSpy = vi
+          .spyOn(AgentServerConversationService, "createConversation")
+          .mockResolvedValue(makeConversationResponse());
+        mockRepoSelection = withConnection(7);
+        renderLauncher();
+        const user = userEvent.setup();
+
+        await selectPrivateGitLabRepo(user);
+        expect(
+          await screen.findByTestId("gitlab-relay-use-checkbox"),
+        ).toBeInTheDocument();
+        expect(mockGetGitLabRelayAvailability).toHaveBeenCalledTimes(1);
+
+        mockRepoSelection = withConnection(9);
+        await user.click(screen.getByTestId("stub-preview-repo-click"));
+        await user.click(await screen.findByTestId("stub-repo-dialog-confirm"));
+
+        expect(
+          screen.queryByTestId("gitlab-relay-opt-in"),
+        ).not.toBeInTheDocument();
+        expect(mockGetGitLabRelayAvailability).toHaveBeenCalledTimes(1);
+
+        await user.click(screen.getByTestId("stub-chat-submit"));
+
+        await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+        const options = createSpy.mock.lastCall?.[0];
+        expect(options).toMatchObject({
+          initialUserMsg: "hello world",
+          metadata: {
+            selected_repository: "group/private",
+            selected_branch: "main",
+            git_provider: "gitlab",
+            git_provider_id: 9,
+          },
+        });
+        expect(options).not.toHaveProperty("gitlabBroker");
+      } finally {
+        configSpy.mockRestore();
+        providersSpy.mockRestore();
+      }
     });
 
     it.each([

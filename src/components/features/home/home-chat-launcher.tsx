@@ -208,6 +208,14 @@ export function HomeChatLauncher() {
   const gitLabRelay = useGitLabRelayAvailability({
     enabled: isGitLabRelayCandidate,
   });
+  // An explicit connection mismatch makes the offer unusable. Keep probe
+  // availability out of the scope key so a stale opt-in still stops at submit.
+  const selectedGitProviderId = relayRepository?.git_provider_id ?? null;
+  const isGitLabRelayUsable =
+    gitLabRelay.isAvailable &&
+    (selectedGitProviderId === null ||
+      gitLabRelay.gitProviderId === null ||
+      selectedGitProviderId === gitLabRelay.gitProviderId);
   const gitLabRelayScopeKey =
     isGitLabRelayCandidate && relayRepository && relayBranch
       ? JSON.stringify([
@@ -257,7 +265,7 @@ export function HomeChatLauncher() {
     if (activeGitLabRelayChoice) {
       if (
         !relayRepository ||
-        !gitLabRelay.isAvailable ||
+        !isGitLabRelayUsable ||
         gitLabRelay.gitProviderId !== activeGitLabRelayChoice.gitProviderId
       ) {
         invalidateGitLabRelaySelection();
@@ -693,7 +701,7 @@ export function HomeChatLauncher() {
           />
         </div>
 
-        {!activeLaunch && gitLabRelayScopeKey && gitLabRelay.isAvailable && (
+        {!activeLaunch && gitLabRelayScopeKey && isGitLabRelayUsable && (
           <GitLabRelayOptIn
             useRelay={!!activeGitLabRelayChoice}
             allowPush={activeGitLabRelayChoice?.access === "read_write"}
