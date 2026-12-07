@@ -1,8 +1,6 @@
 /** The run budget as typed in the setup form. */
 export type RunBudgetInput =
-  | { kind: "empty" }
-  | { kind: "valid"; value: number }
-  | { kind: "invalid" };
+  { kind: "empty" } | { kind: "valid"; value: number } | { kind: "invalid" };
 
 // Plain decimal dollars with a "." separator, as stored and shown: no sign,
 // exponent, thousands separator or hex. A leading "." (".025") is accepted.
