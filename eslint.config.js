@@ -627,6 +627,7 @@ export default [
       "src/components/features/settings/settings-dropdown-input.tsx",
       "src/components/shared/modals/settings/model-selector.tsx",
       "src/components/features/chat/components/chat-input-llm-profile-picker.tsx",
+      "src/components/features/mcp-logo-badge.tsx",
     ],
     rules: { "shadcn/no-inline-styles": "error" },
   },

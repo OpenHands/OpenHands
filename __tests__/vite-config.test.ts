@@ -254,6 +254,18 @@ describe("vite library build", () => {
     expect(
       declarations(recipe("bg-planning-accent-surface"))["background-color"],
     ).toBe("#4a67bd");
+    expect(declarations(recipe("mcp-logo-mask"))).toMatchObject({
+      "mask-image": "var(--mcp-logo-mask)",
+      "mask-size": "contain",
+      "mask-repeat": "no-repeat",
+      "mask-position": "50%",
+    });
+    expect(declarations(recipe("bg-(--mcp-badge-background)"))).toEqual({
+      "background-color": "var(--mcp-badge-background)",
+    });
+    expect(declarations(recipe("text-(--mcp-badge-foreground)"))).toEqual({
+      color: "var(--mcp-badge-foreground)",
+    });
     expect(declarations(recipe("text-planning-accent-surface")).color).toBe(
       "#4a67bd",
     );
