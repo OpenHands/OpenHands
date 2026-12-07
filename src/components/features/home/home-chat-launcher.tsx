@@ -49,6 +49,7 @@ import { markAutomationSetupHandoff } from "#/api/automation-setup-handoff-store
 import { PluginPickerModal } from "#/components/features/plugins/plugin-picker-modal";
 import { PluginPickerTrigger } from "#/components/features/plugins/plugin-picker-trigger";
 import { RecommendedAutomationsLauncher } from "#/components/features/automations/recommended-automations-launcher";
+import { hasAutomationInterface } from "#/manifests/automation-interface";
 import { useHomeRecommendedAutomationsDismissed } from "./use-home-recommended-automations-dismissed";
 import { writeHomeRecommendedAutomationsDismissed } from "./home-recommended-automations-storage";
 import { PinnedAutomationsDashboard } from "./featured-automations/pinned-automations-dashboard";
@@ -591,23 +592,26 @@ export function HomeChatLauncher() {
           />
         </div>
 
-        <div
-          className={cn(
-            "mt-8 flex w-full flex-col gap-8",
-            activeLaunch && "hidden",
-          )}
-        >
-          {/* @spec HL-002 — Only Home's rail is dismissible; dismissal unmounts it, inset included */}
-          {!isRecommendedAutomationsDismissed && (
-            <RecommendedAutomationsLauncher
-              variant="rail"
-              dismissible
-              onDismiss={() => writeHomeRecommendedAutomationsDismissed(true)}
-            />
-          )}
-          <PinnedAutomationsDashboard />
-          <RunningAutomationsList />
-        </div>
+        {/* @spec AIA-001 — Home omits automation surfaces without an admitted interface manifest. */}
+        {hasAutomationInterface() && (
+          <div
+            className={cn(
+              "mt-8 flex w-full flex-col gap-8",
+              activeLaunch && "hidden",
+            )}
+          >
+            {/* @spec HL-002 — Only Home's rail is dismissible; dismissal unmounts it, inset included */}
+            {!isRecommendedAutomationsDismissed && (
+              <RecommendedAutomationsLauncher
+                variant="rail"
+                dismissible
+                onDismiss={() => writeHomeRecommendedAutomationsDismissed(true)}
+              />
+            )}
+            <PinnedAutomationsDashboard />
+            <RunningAutomationsList />
+          </div>
+        )}
       </div>
 
       {isLocal ? (

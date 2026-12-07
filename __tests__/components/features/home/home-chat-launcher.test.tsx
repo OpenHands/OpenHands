@@ -41,6 +41,7 @@ const enqueueHomeTaskPendingMessage = vi.fn();
 const mockDisplayErrorToast = vi.fn();
 const mockUseLlmConfigured = vi.fn();
 const mockUseConversationWorkspace = vi.fn();
+const mockHasAutomationInterface = vi.fn();
 const mockMarkAutomationSetupHandoff = vi.fn();
 
 let mockImages: File[] = [];
@@ -114,6 +115,13 @@ vi.mock("#/hooks/use-llm-configured", () => ({
 
 vi.mock("#/hooks/query/use-conversation-workspace", () => ({
   useConversationWorkspace: () => mockUseConversationWorkspace(),
+}));
+
+vi.mock("#/manifests/automation-interface", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("#/manifests/automation-interface")
+  >()),
+  hasAutomationInterface: () => mockHasAutomationInterface(),
 }));
 
 vi.mock("#/hooks/use-is-creating-conversation", () => ({
@@ -415,6 +423,7 @@ describe("HomeChatLauncher", () => {
     mockFiles = [];
     mockIsolated = false;
     mockUseActiveBackend.mockReturnValue(localBackend);
+    mockHasAutomationInterface.mockReturnValue(true);
     mockUseLlmConfigured.mockReturnValue({
       isConfigured: true,
       isLoading: false,
@@ -1452,7 +1461,9 @@ describe("HomeChatLauncher", () => {
     ).toBe(true);
 
     // Return to the composer from the failed-launch view and retry.
-    await user.click(await screen.findByRole("button", { name: "BUTTON$EDIT" }));
+    await user.click(
+      await screen.findByRole("button", { name: "BUTTON$EDIT" }),
+    );
     await user.click(screen.getByTestId("stub-chat-submit"));
     await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(2));
     expect(createSpy.mock.lastCall?.[0]).toMatchObject({
@@ -1488,5 +1499,16 @@ describe("HomeChatLauncher", () => {
     expect(createSpy.mock.lastCall?.[0]).not.toHaveProperty(
       "suppressRouterAtStart",
     );
+  });
+
+  // @spec AIA-001 — Home omits automation surfaces without an admitted interface manifest.
+  it("hides home automation sections when the interface manifest is absent", () => {
+    mockHasAutomationInterface.mockReturnValue(false);
+
+    renderLauncher();
+
+    expect(screen.queryByTestId("recommended-automations-rail")).toBeNull();
+    expect(AutomationService.checkHealth).not.toHaveBeenCalled();
+    expect(mockDisplayErrorToast).not.toHaveBeenCalled();
   });
 });

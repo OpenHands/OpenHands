@@ -12,6 +12,7 @@ import { useLlmConfigured } from "#/hooks/use-llm-configured";
 import { isSubscriptionCredential } from "#/constants/acp-providers";
 import { parseMcpConfig } from "#/utils/mcp-config";
 import { getLockedCloudHost } from "#/api/agent-server-config";
+import { hasAutomationInterface } from "#/manifests/automation-interface";
 import {
   isCustomizeChecklistPath,
   SIDEBAR_ONBOARDING_CHECKLIST_ITEM_IDS,
@@ -64,11 +65,15 @@ export function useSidebarOnboardingChecklist() {
   const { data: profilesData, isLoading: isProfilesLoading } = useLlmProfiles();
   const { data: secrets } = useSearchSecrets();
   const { data: conversationPage } = usePaginatedConversations(1);
-  const { data: healthData } = useAutomationHealth();
+  const automationInterfaceAvailable = hasAutomationInterface();
+  const { data: healthData } = useAutomationHealth({
+    enabled: automationInterfaceAvailable,
+  });
   const isAutomationBackendHealthy = healthData?.status === "ok";
   const { data: automationsData } = useAutomations({
     pageSize: 1,
-    enabled: isAutomationBackendHealthy,
+    // @spec AIA-001 — Do not query Automation endpoints that require a missing interface manifest.
+    enabled: automationInterfaceAvailable && isAutomationBackendHealthy,
   });
 
   useEffect(() => {
@@ -123,11 +128,15 @@ export function useSidebarOnboardingChecklist() {
 
   const items = useMemo(
     (): SidebarOnboardingChecklistItemState[] =>
-      SIDEBAR_ONBOARDING_CHECKLIST_ITEM_IDS.map((id) => ({
+      SIDEBAR_ONBOARDING_CHECKLIST_ITEM_IDS.filter(
+        (id) =>
+          // @spec AIA-001 — Do not link to the 404 Automation route without its interface manifest.
+          automationInterfaceAvailable || id !== "schedule-task",
+      ).map((id) => ({
         id,
         isComplete: completionById[id],
       })),
-    [completionById],
+    [automationInterfaceAvailable, completionById],
   );
 
   const completedCount = items.filter((item) => item.isComplete).length;
