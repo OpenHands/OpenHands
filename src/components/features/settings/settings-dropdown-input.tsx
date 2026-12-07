@@ -72,11 +72,8 @@ function ClearButton({
 }
 
 const comboBoxPopoverClassName = "rounded-xl";
-const comboBoxListBoxStyle = {
-  maxHeight: "18rem",
-  overflowY: "auto",
-  overscrollBehavior: "contain",
-} satisfies React.CSSProperties;
+const comboBoxListBoxClassName =
+  "settings-combobox-list-height overflow-y-auto overscroll-contain";
 
 const stopWheelPropagation: React.WheelEventHandler<HTMLElement> = (event) => {
   event.stopPropagation();
@@ -171,7 +168,7 @@ export function SettingsDropdownInput({
         <ComboBox.InputGroup
           className={cn(
             formControlSettingsFieldClassName,
-            "focus-within:border-contrast/40 dark:focus-within:border-contrast/40 focus-within:ring-1 focus-within:ring-contrast/20",
+            "pe-0 focus-within:border-contrast/40 dark:focus-within:border-contrast/40 focus-within:ring-1 focus-within:ring-contrast/20",
             inputWrapperClassName,
             inputClassName,
           )}
@@ -180,7 +177,7 @@ export function SettingsDropdownInput({
           <OpenOnClickInput
             testId={testId}
             name={name}
-            className="border-0 bg-transparent shadow-none outline-none focus:ring-0 focus-visible:ring-0 data-[focused=true]:ring-0"
+            className="min-w-0 flex-1 border-0 bg-transparent pe-3 shadow-none outline-none focus:ring-0 focus-visible:ring-0 data-[focused=true]:ring-0"
             placeholder={isLoading ? t(I18nKey.HOME$LOADING) : placeholder}
             ariaLabel={ariaLabel}
           />
@@ -191,7 +188,10 @@ export function SettingsDropdownInput({
             clearLabel={t(I18nKey.COMMON$CLEAR_SELECTION)}
           />
           <ComboBox.Trigger
-            className={heroUiAutocompleteSelectorButtonClassName}
+            className={cn(
+              heroUiAutocompleteSelectorButtonClassName,
+              "static translate-y-0",
+            )}
           />
         </ComboBox.InputGroup>
         <ComboBox.Popover
@@ -199,7 +199,7 @@ export function SettingsDropdownInput({
           onWheel={stopWheelPropagation}
         >
           <ListBox<{ key: React.Key; label: string }>
-            style={comboBoxListBoxStyle}
+            className={comboBoxListBoxClassName}
           >
             {(item) => (
               <ListBox.Item
