@@ -36,6 +36,7 @@ import { useChatInputModelState } from "#/hooks/use-chat-input-model-state";
 import { useChatInputLlmProfileState } from "#/hooks/use-chat-input-llm-profile-state";
 import { getLockedCloudHost } from "#/api/agent-server-config";
 import { useConversationStore } from "#/stores/conversation-store";
+import { useErrorMessageStore } from "#/stores/error-message-store";
 import { useAgentState } from "#/hooks/use-agent-state";
 import { AgentState } from "#/types/agent-state";
 import { useUnifiedWebSocketStatus } from "#/hooks/use-unified-websocket-status";
@@ -89,6 +90,9 @@ export function ChatInputActions({
   const unifiedPauseMutation = useUnifiedPauseConversation();
   const pauseConversationMutation = usePauseConversation();
   const resumeConversationMutation = useResumeConversation();
+  const removeErrorMessage = useErrorMessageStore(
+    (state) => state.removeErrorMessage,
+  );
   const { conversationId } = useOptionalConversationId();
   const { data: conversation } = useActiveConversation();
   const { backend } = useActiveBackend();
@@ -244,6 +248,9 @@ export function ChatInputActions({
 
   const handleResumeAgentClick = () => {
     if (!conversationId) return;
+    // Resuming a paused run and retrying a mid-turn error are both explicit
+    // user actions, so they clear the sticky conversation error banner.
+    removeErrorMessage();
     resumeConversationMutation.mutate({ conversationId });
   };
 
@@ -652,6 +659,7 @@ export function ChatInputActions({
             handleResumeAgent={handleResumeAgentClick}
             disabled={disabled}
             isPausing={isPausing}
+            isResuming={resumeConversationMutation.isPending}
           />
         )}
         <ContextWindowMeter />
