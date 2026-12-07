@@ -179,6 +179,37 @@ vi.mock("#/components/features/home/open-workspace-dialog", () => ({
     ) : null,
 }));
 
+vi.mock(
+  "#/components/features/home/workspace-dropdown/folder-browser-modal",
+  () => ({
+    FolderBrowserModal: ({
+      isOpen,
+      onClose,
+      onAdd,
+    }: {
+      isOpen: boolean;
+      onClose: () => void;
+      onAdd: (items: { id: string; name: string; path: string }[]) => void;
+    }) =>
+      isOpen ? (
+        <div role="dialog" aria-label="HOME$ADD_WORKSPACES_TITLE">
+          <button
+            type="button"
+            data-testid="stub-folder-browser-add"
+            onClick={() => {
+              onAdd([
+                { id: "/p/new-dir", name: "new-dir", path: "/p/new-dir" },
+              ]);
+              onClose();
+            }}
+          >
+            add
+          </button>
+        </div>
+      ) : null,
+  }),
+);
+
 vi.mock("#/components/features/home/open-repository-dialog", () => ({
   OpenRepositoryDialog: ({
     isOpen,
@@ -1480,7 +1511,9 @@ describe("HomeChatLauncher", () => {
     ).toBe(true);
 
     // Return to the composer from the failed-launch view and retry.
-    await user.click(await screen.findByRole("button", { name: "BUTTON$EDIT" }));
+    await user.click(
+      await screen.findByRole("button", { name: "BUTTON$EDIT" }),
+    );
     await user.click(screen.getByTestId("stub-chat-submit"));
     await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(2));
     expect(createSpy.mock.lastCall?.[0]).toMatchObject({
@@ -1515,6 +1548,41 @@ describe("HomeChatLauncher", () => {
     await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
     expect(createSpy.mock.lastCall?.[0]).not.toHaveProperty(
       "suppressRouterAtStart",
+    );
+  });
+
+  it("opens the Add workspaces modal from New folder and selects the added workspace", async () => {
+    const addWorkspacesSpy = vi
+      .spyOn(WorkspacesService, "addWorkspaces")
+      .mockResolvedValue({
+        workspaces: [{ id: "/p/new-dir", name: "new-dir", path: "/p/new-dir" }],
+        workspaceParents: [],
+      });
+
+    renderLauncher();
+    const user = userEvent.setup();
+
+    await user.click(screen.getByTestId("open-workspace-button"));
+    await user.click(screen.getByTestId("workspace-option-new-folder"));
+
+    expect(
+      screen.getByRole("dialog", { name: "HOME$ADD_WORKSPACES_TITLE" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("stub-workspace-dialog-confirm"),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByTestId("stub-folder-browser-add"));
+
+    await waitFor(() =>
+      expect(addWorkspacesSpy).toHaveBeenCalledWith([
+        { id: "/p/new-dir", name: "new-dir", path: "/p/new-dir" },
+      ]),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("open-workspace-button")).toHaveTextContent(
+        "new-dir",
+      ),
     );
   });
 });

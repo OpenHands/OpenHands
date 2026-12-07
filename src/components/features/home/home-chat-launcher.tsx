@@ -7,6 +7,10 @@ import { ConversationStartupProgress } from "#/components/features/chat/conversa
 import { CustomChatInput } from "#/components/features/chat/custom-chat-input";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useCreateConversation } from "#/hooks/mutation/use-create-conversation";
+import {
+  useAddWorkspaces,
+  useAddWorkspaceParents,
+} from "#/hooks/mutation/use-local-workspaces-mutations";
 import { useLocalWorkspaces } from "#/hooks/query/use-local-workspaces";
 import { useResolvedWorkspaces } from "#/hooks/query/use-resolved-workspaces";
 import { useLlmProfiles } from "#/hooks/query/use-llm-profiles";
@@ -66,6 +70,7 @@ import {
 } from "./home-launcher-mode-toggle";
 import { GitControlBarBranchButton } from "#/components/features/chat/git-control-bar-branch-button";
 import { WorkspaceSelectorChip } from "./workspace-selector-chip";
+import { FolderBrowserModal } from "./workspace-dropdown/folder-browser-modal";
 import { OpenWorkspaceDialog } from "./open-workspace-dialog";
 import { OpenRepositoryDialog } from "./open-repository-dialog";
 
@@ -93,8 +98,11 @@ export function HomeChatLauncher() {
   const isLocal = backend.kind === "local";
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [isFolderBrowserOpen, setIsFolderBrowserOpen] = useState(false);
   const [pendingWorkspace, setPendingWorkspace] =
     useState<LocalWorkspace | null>(null);
+  const { mutate: addWorkspaces } = useAddWorkspaces();
+  const { mutate: addWorkspaceParents } = useAddWorkspaceParents();
   const {
     selection: repositorySelection,
     setSelection: setRepositorySelection,
@@ -593,6 +601,7 @@ export function HomeChatLauncher() {
             onSelectWorkspace={setPendingWorkspace}
             onSelectRepository={handleSelectRecentRepository}
             onBrowseModal={() => setIsDialogOpen(true)}
+            onNewFolderModal={() => setIsFolderBrowserOpen(true)}
             disabled={
               isCreating ||
               isAutomateMode ||
@@ -646,11 +655,26 @@ export function HomeChatLauncher() {
       </div>
 
       {isLocal ? (
-        <OpenWorkspaceDialog
-          isOpen={isDialogOpen}
-          onClose={() => setIsDialogOpen(false)}
-          onConfirm={setPendingWorkspace}
-        />
+        <>
+          <OpenWorkspaceDialog
+            isOpen={isDialogOpen}
+            onClose={() => setIsDialogOpen(false)}
+            onConfirm={setPendingWorkspace}
+          />
+          <FolderBrowserModal
+            isOpen={isFolderBrowserOpen}
+            onClose={() => setIsFolderBrowserOpen(false)}
+            onAdd={(items) => {
+              const lastAdded = items[items.length - 1];
+              addWorkspaces(items, {
+                onSuccess: () => {
+                  if (lastAdded) setPendingWorkspace(lastAdded);
+                },
+              });
+            }}
+            onAddParent={(items) => addWorkspaceParents(items)}
+          />
+        </>
       ) : (
         <OpenRepositoryDialog
           isOpen={isDialogOpen}
