@@ -1,4 +1,3 @@
-import React from "react";
 import { ExternalLink, GitBranch, GitCommitHorizontal } from "lucide-react";
 import { FaCodeBranch } from "react-icons/fa";
 import { useTranslation } from "react-i18next";
