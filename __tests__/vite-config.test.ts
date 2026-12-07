@@ -258,6 +258,15 @@ describe("vite library build", () => {
       "#4a67bd",
     );
 
+    expect(declarations(recipe("composer-overflow-anchor"))).toEqual({
+      transform: "translateY(-100%)",
+    });
+    expect(declarations(recipe("top-(--composer-menu-top)"))).toEqual({
+      top: "var(--composer-menu-top)",
+    });
+    expect(declarations(recipe("left-(--composer-menu-left)"))).toEqual({
+      left: "var(--composer-menu-left)",
+    });
     expect(declarations(recipe("text-on-accent"))).toEqual({
       color: "var(--oh-accent-foreground)",
     });
