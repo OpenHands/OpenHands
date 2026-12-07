@@ -3337,8 +3337,12 @@ describe("useDraftPersistence — restoring a saved draft (#18202)", () => {
         return this.textContent ?? "";
       },
     });
-    const onInput = vi.fn();
-    input.addEventListener("input", onInput);
+    // Like the composer's `onInput` -> `syncCanSubmit`, Send follows the
+    // text the event sees.
+    let sendEnabled = false;
+    input.addEventListener("input", () => {
+      sendEnabled = (input.innerText ?? "").trim().length > 0;
+    });
     const inputRef = { current: input };
 
     // Act
@@ -3346,10 +3350,10 @@ describe("useDraftPersistence — restoring a saved draft (#18202)", () => {
       useDraftPersistence("conv-restore", inputRef),
     );
 
-    // Assert — the composer holds the text and saw the same input event a
-    // keystroke produces, which is what enables Send.
+    // Assert — the restored text leaves Send enabled without the user having
+    // typed a character.
     expect(input.textContent).toBe("QA branch check");
-    expect(onInput).toHaveBeenCalledTimes(1);
+    expect(sendEnabled).toBe(true);
     unmount();
   });
 
