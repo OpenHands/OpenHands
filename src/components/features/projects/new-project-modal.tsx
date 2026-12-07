@@ -10,7 +10,7 @@ import ProjectsService, {
   type Project,
 } from "#/api/projects-service/projects-service.api";
 import { useAgentProfiles } from "#/hooks/query/use-agent-profiles";
-import { useActiveBackend } from "#/contexts/active-backend-context";
+import { getActiveBackend } from "#/api/backend-registry/active-store";
 import { projectsQueryRoot } from "#/hooks/query/use-projects";
 import { displayApiErrorToast } from "#/utils/custom-toast-handlers";
 import {
@@ -22,6 +22,7 @@ import { useLocalWorkspaces } from "#/hooks/query/use-local-workspaces";
 import { resolveNewConversationWorkspace } from "#/api/conversation-workspace";
 import { buildConversationLaunchPolicies } from "#/api/agent-server-adapter";
 import SettingsService from "#/api/settings-service/settings-service.api";
+import { assertActiveEnvironment } from "#/utils/assert-active-environment";
 
 interface NewProjectModalProps {
   onClose: () => void;
@@ -36,7 +37,6 @@ interface NewProjectModalProps {
 export function NewProjectModal({ onClose, onCreated }: NewProjectModalProps) {
   const { t } = useTranslation("openhands");
   const queryClient = useQueryClient();
-  const { backend } = useActiveBackend();
   const { data: profiles } = useAgentProfiles();
   const [name, setName] = React.useState("");
   const [goal, setGoal] = React.useState("");
@@ -46,6 +46,7 @@ export function NewProjectModal({ onClose, onCreated }: NewProjectModalProps) {
 
   const { mutate: create, isPending } = useMutation({
     mutationFn: async () => {
+      const environment = getActiveBackend();
       // The coordinator is a normal conversation, so it needs a workspace:
       // the one picked, or a new folder like any new conversation gets.
       // It also asks for approval as the user's settings say, like any chat;
@@ -57,7 +58,8 @@ export function NewProjectModal({ onClose, onCreated }: NewProjectModalProps) {
         }),
         SettingsService.getSettings(),
       ]);
-      return ProjectsService.createProject({
+      assertActiveEnvironment(environment);
+      const project = await ProjectsService.createProject({
         name: name.trim(),
         description: goal.trim(),
         coordinator: {
@@ -69,10 +71,20 @@ export function NewProjectModal({ onClose, onCreated }: NewProjectModalProps) {
           ? { worker_agent_profile_id: workerProfileId }
           : {}),
       });
+      return { project, environment };
     },
     meta: { disableToast: true },
-    onSuccess: (project) => {
-      queryClient.invalidateQueries({ queryKey: projectsQueryRoot(backend) });
+    onSuccess: ({ project, environment }) => {
+      queryClient.invalidateQueries({
+        queryKey: projectsQueryRoot(environment.backend),
+      });
+      // The request may finish after the user has left this backend. Refresh
+      // its list, but do not open its project in the newly selected backend.
+      try {
+        assertActiveEnvironment(environment);
+      } catch {
+        return;
+      }
       onCreated(project);
     },
     onError: (error) =>

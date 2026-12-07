@@ -289,11 +289,18 @@ export function ChatInputLlmProfilePicker({
         <ContextMenu
           ref={popoverRef}
           testId="chat-input-llm-profile-popover"
-          style={{ maxHeight: popoverMaxHeight }}
+          style={
+            {
+              "--llm-profile-menu-max-height":
+                popoverMaxHeight === undefined
+                  ? undefined
+                  : `${popoverMaxHeight}px`,
+            } as React.CSSProperties
+          }
           position="top"
           alignment="left"
           spacing="none"
-          className="z-60 mb-2 min-w-50 max-w-80 profile-menu-height overflow-y-auto"
+          className="z-60 mb-2 min-w-50 max-w-80 llm-profile-menu-height overflow-y-auto"
         >
           <ChatInputLlmProfileMenuContent
             onClose={() => setIsPopoverOpen(false)}
