@@ -129,4 +129,111 @@ describe("ensureAgentHostTools", () => {
       profile.agent_kind === "openhands" ? profile.tools : null,
     ).toBeUndefined();
   });
+
+  it("retries after a transient catalog failure instead of locking out the session", async () => {
+    const getCatalog = vi
+      .spyOn(ToolCatalogService, "getCatalog")
+      .mockRejectedValueOnce(new Error("booting"));
+
+    await expect(ensureAgentHostTools(queryClient, "default")).resolves.toBe(
+      false,
+    );
+
+    getCatalog.mockRestore();
+
+    await expect(ensureAgentHostTools(queryClient, "default")).resolves.toBe(
+      true,
+    );
+    const { profile } = await AgentProfilesService.getProfile("default");
+    expect(
+      profile.agent_kind === "openhands" ? profile.tools : null,
+    ).toContainEqual({ name: "start_child_conversation", params: {} });
+  });
+
+  it("retries after a transient profile save failure", async () => {
+    const save = vi
+      .spyOn(AgentProfilesService, "saveProfile")
+      .mockRejectedValueOnce(new Error("transient write failure"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await expect(ensureAgentHostTools(queryClient, "default")).resolves.toBe(
+      false,
+    );
+
+    save.mockRestore();
+
+    await expect(ensureAgentHostTools(queryClient, "default")).resolves.toBe(
+      true,
+    );
+    const { profile } = await AgentProfilesService.getProfile("default");
+    expect(
+      profile.agent_kind === "openhands" ? profile.tools : null,
+    ).toContainEqual({ name: "start_child_conversation", params: {} });
+  });
+
+  it("skips Cloud backends without querying the tool catalog", async () => {
+    const cloudBackend: Backend = {
+      id: "cloud",
+      name: "Cloud",
+      host: "https://app.all-hands.dev",
+      apiKey: "",
+      kind: "cloud",
+      connectionRevision: 0,
+    };
+    setRegisteredBackends([cloudBackend]);
+    setActiveSelection({ backendId: cloudBackend.id });
+    const getCatalog = vi.spyOn(ToolCatalogService, "getCatalog");
+
+    await expect(ensureAgentHostTools(queryClient, "default")).resolves.toBe(
+      false,
+    );
+    expect(getCatalog).not.toHaveBeenCalled();
+  });
+
+  it("does not mutate the newly selected backend when the user switches mid-flight", async () => {
+    const otherLocal: Backend = {
+      id: "local-b",
+      name: "Local B",
+      host: "http://local-b.example",
+      apiKey: "local-b-key",
+      kind: "local",
+      connectionRevision: 0,
+    };
+    setRegisteredBackends([localBackend, otherLocal]);
+    setActiveSelection({ backendId: localBackend.id });
+
+    let resolveCatalog!: (
+      value: Awaited<ReturnType<typeof ToolCatalogService.getCatalog>>,
+    ) => void;
+    vi.spyOn(ToolCatalogService, "getCatalog").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveCatalog = resolve;
+        }),
+    );
+    const save = vi.spyOn(AgentProfilesService, "saveProfile");
+
+    const pending = ensureAgentHostTools(queryClient, "default");
+    setActiveSelection({ backendId: otherLocal.id });
+    resolveCatalog([
+      {
+        name: "terminal",
+        description: "Terminal",
+        in_default_set: true,
+        user_selectable: true,
+        usable: true,
+      },
+      {
+        name: "start_child_conversation",
+        description: "Start child",
+        in_default_set: false,
+        user_selectable: false,
+        usable: true,
+      },
+    ]);
+
+    await expect(pending).resolves.toBe(false);
+    expect(save).not.toHaveBeenCalled();
+  });
 });

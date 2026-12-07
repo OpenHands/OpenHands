@@ -1,6 +1,8 @@
 import type { QueryClient } from "@tanstack/react-query";
 
+import { agentProfileSupportsTools } from "#/api/agent-profiles-service/profile-field-support";
 import { getActiveBackend } from "#/api/backend-registry/active-store";
+import type { ResolvedActiveBackend } from "#/api/backend-registry/types";
 import { SERVER_CHILD_CONVERSATION_TOOL_NAME } from "#/constants/child-conversation";
 import {
   buildProfileToolsValue,
@@ -9,6 +11,7 @@ import {
 } from "#/constants/profile-tools";
 import { toolCatalogQueryOptions } from "#/hooks/query/use-tool-catalog";
 import { updateAgentProfile } from "#/hooks/mutation/sync-agent-profiles";
+import { assertActiveEnvironment } from "#/utils/assert-active-environment";
 
 /**
  * Agent-server tools the host attaches instead of the user picking them from
@@ -59,30 +62,49 @@ export function withHostTools(
   });
 }
 
+function isEnvironmentStillActive(expected: ResolvedActiveBackend): boolean {
+  try {
+    assertActiveEnvironment(expected);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function attachHostTools(
   queryClient: QueryClient,
   profileName: string,
-): Promise<boolean> {
-  const { backend } = getActiveBackend();
+  environment: ResolvedActiveBackend,
+): Promise<{ attached: boolean; retryable: boolean }> {
   const catalog = await queryClient
-    .ensureQueryData(toolCatalogQueryOptions(backend))
+    .ensureQueryData(toolCatalogQueryOptions(environment.backend))
     .catch(() => undefined);
-  if (!catalog) return false;
+  if (!catalog) return { attached: false, retryable: true };
+  if (!isEnvironmentStillActive(environment)) {
+    return { attached: false, retryable: true };
+  }
   const hostTools = usableHostTools(catalog);
-  if (hostTools.length === 0) return false;
+  if (hostTools.length === 0) return { attached: false, retryable: false };
   const standardTools = catalog
     .filter(({ in_default_set: inDefault, usable }) => inDefault && usable)
     .map(({ name }) => name);
+  let failed = false;
   await updateAgentProfile(
     queryClient,
     profileName,
-    (stored) =>
-      stored.agent_kind === "openhands"
+    (stored) => {
+      if (!isEnvironmentStillActive(environment)) {
+        failed = true;
+        return null;
+      }
+      return stored.agent_kind === "openhands"
         ? toToolsChange(withHostTools(stored.tools, hostTools, standardTools))
-        : null,
+        : null;
+    },
     {
       // Attaching is best effort: a launch must not fail over it.
       onError: (error: unknown) => {
+        failed = true;
         console.warn(
           "Could not attach the host tools to the agent profile:",
           error,
@@ -90,29 +112,50 @@ async function attachHostTools(
       },
     },
   );
-  return true;
+  return { attached: !failed, retryable: failed };
 }
 
-/** Profiles already attempted, per query client, as `backend:profile`. */
-const attemptedProfiles = new WeakMap<QueryClient, Set<string>>();
+/**
+ * In-flight or settled attempts per query client, keyed by
+ * `backendId:host:connectionRevision:profile`. Retryable failures evict their
+ * entry so a later launch can recover.
+ */
+const profileAttempts = new WeakMap<
+  QueryClient,
+  Map<string, Promise<boolean>>
+>();
 
 /**
  * Resolve once the profile carries the host tools the active backend offers.
- * Runs at most once per profile and session; nothing else writes these names.
+ * Concurrent launches share the same in-flight attempt; transient failures
+ * evict the entry so subsequent launches retry.
  */
 export function ensureAgentHostTools(
   queryClient: QueryClient,
   profileName: string,
 ): Promise<boolean> {
-  const { backend } = getActiveBackend();
-  const key = `${backend.id}:${profileName}`;
-  let attempted = attemptedProfiles.get(queryClient);
-  if (!attempted) {
-    attempted = new Set();
-    attemptedProfiles.set(queryClient, attempted);
+  if (!agentProfileSupportsTools()) return Promise.resolve(false);
+  const environment = getActiveBackend();
+  const { backend } = environment;
+  const key = `${backend.id}:${backend.host}:${backend.connectionRevision}:${profileName}`;
+  let attempts = profileAttempts.get(queryClient);
+  if (!attempts) {
+    attempts = new Map();
+    profileAttempts.set(queryClient, attempts);
   }
-  // Claimed before the request: concurrent launches share one attempt.
-  if (attempted.has(key)) return Promise.resolve(true);
-  attempted.add(key);
-  return attachHostTools(queryClient, profileName);
+  const existing = attempts.get(key);
+  if (existing) return existing;
+
+  const attempt = attachHostTools(queryClient, profileName, environment).then(
+    ({ attached, retryable }) => {
+      if (retryable) attempts.delete(key);
+      return attached;
+    },
+    () => {
+      attempts.delete(key);
+      return false;
+    },
+  );
+  attempts.set(key, attempt);
+  return attempt;
 }
