@@ -431,7 +431,7 @@ export function SidebarRailBody({
             </button>
             {collapsedBackendPopoverOpen ? (
               <div
-                className="absolute bottom-[-4px] left-full pl-2.5 z-40 w-68"
+                className="absolute sidebar-backend-popover-offset left-full pl-2.5 z-40 w-68"
                 onClick={(event) => event.stopPropagation()}
               >
                 <BackendSelector
@@ -464,7 +464,7 @@ export function SidebarRailBody({
           <div
             className={cn(
               "flex flex-col items-stretch max-w-none box-border shrink-0 gap-2",
-              "-ml-2.5 w-[calc(100%+0.625rem)] border-t border-border pt-2 px-2.5",
+              "-ml-2.5 sidebar-section-bleed-width border-t border-border pt-2 px-2.5",
             )}
           >
             <AgentCanvasVersionTile hideWhenUpToDate />
