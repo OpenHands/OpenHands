@@ -1266,6 +1266,28 @@ class AutomationService {
   }
 
   /**
+   * Delete a custom webhook event source. Needs `manage_automations`. The
+   * service answers 204, or 404 when the source is unknown or already gone.
+   * Backend: DELETE /api/automation/v1/webhooks/{webhook_id}
+   */
+  static async deleteCustomWebhook(id: string): Promise<void> {
+    const active = getActiveBackend().backend;
+    const path = `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("webhooks") || "/v1/webhooks"}/${encodeURIComponent(id)}`;
+
+    if (active.kind === "cloud") {
+      await callCloudProxy<unknown>({
+        backend: active,
+        method: "DELETE",
+        path,
+        headers: await buildAutomationRequestHeaders(),
+      });
+      return;
+    }
+
+    await localAutomationAxios.delete(path);
+  }
+
+  /**
    * Whether the active deployment advertises server-backed automation drafts
    * (the `automationDrafts` feature from `OpenHands/automation` PR #417). The
    * persisted-draft form flow gates on this so older deployments keep working

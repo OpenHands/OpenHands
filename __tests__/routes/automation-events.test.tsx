@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
@@ -46,6 +46,18 @@ vi.mock("#/manifests/manifest-sources", async (importOriginal) => {
     },
   };
 });
+
+// vitest.setup mocks `t` as identity, which drops interpolation. Keep that for
+// plain keys but render interpolated values so the delete confirmation can be
+// asserted to name the source it will remove.
+vi.mock("react-i18next", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react-i18next")>()),
+  useTranslation: () => ({
+    t: (key: string, params?: Record<string, unknown>) =>
+      params ? `${key} ${Object.values(params).join(" ")}` : key,
+    i18n: { language: "en", exists: () => false },
+  }),
+}));
 
 const localBackend: Backend = {
   id: "local-1",
@@ -419,6 +431,193 @@ describe("automation Events page", () => {
     expect(
       screen.queryByRole("button", { name: I18nKey.AUTOMATIONS$EVENTS$ADD }),
     ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", {
+        name: I18nKey.AUTOMATIONS$EVENTS$DELETE,
+      }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: I18nKey.AUTOMATIONS$EVENTS$COPY_URL,
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("deletes a source after a manager confirms, and keeps it on cancel", async () => {
+    const deleted: string[] = [];
+    let removed = false;
+    server.use(
+      http.get("*/api/automation/v1/webhooks", () =>
+        HttpResponse.json({
+          webhooks: removed ? [] : [webhook],
+          total: removed ? 0 : 1,
+        }),
+      ),
+      http.delete("*/api/automation/v1/webhooks/:id", ({ params }) => {
+        deleted.push(String(params.id));
+        removed = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderEvents();
+    expect(await screen.findByText("Issues")).toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.AUTOMATIONS$EVENTS$DELETE }),
+    );
+    const dialog = screen.getByRole("dialog", {
+      name: I18nKey.AUTOMATIONS$EVENTS$DELETE_CONFIRM_TITLE,
+    });
+    // Names the source and warns that dependent automations stop firing.
+    expect(dialog).toHaveTextContent(
+      I18nKey.AUTOMATIONS$EVENTS$DELETE_CONFIRM_MESSAGE,
+    );
+    expect(dialog).toHaveTextContent(webhook.name);
+
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: I18nKey.AUTOMATIONS$CANCEL }),
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(deleted).toEqual([]);
+    expect(screen.getByText("Issues")).toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.AUTOMATIONS$EVENTS$DELETE }),
+    );
+    await userEvent.click(
+      screen.getByTestId("automation-events-delete-confirm"),
+    );
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(
+      await screen.findByText(I18nKey.AUTOMATIONS$EVENTS$EMPTY),
+    ).toBeInTheDocument();
+    expect(deleted).toEqual([webhook.id]);
+  });
+
+  it("blocks a duplicate delete while in flight and retries a failed one in place", async () => {
+    let attempts = 0;
+    let releaseFirstAttempt: (() => void) | undefined;
+    const firstAttempt = new Promise<void>((resolve) => {
+      releaseFirstAttempt = resolve;
+    });
+    let removed = false;
+    server.use(
+      http.get("*/api/automation/v1/webhooks", () =>
+        HttpResponse.json({
+          webhooks: removed ? [] : [webhook],
+          total: removed ? 0 : 1,
+        }),
+      ),
+      http.delete("*/api/automation/v1/webhooks/:id", async () => {
+        attempts += 1;
+        if (attempts === 1) {
+          await firstAttempt;
+          return HttpResponse.json(
+            { detail: "Service unavailable" },
+            { status: 500 },
+          );
+        }
+        removed = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderEvents();
+    expect(await screen.findByText("Issues")).toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.AUTOMATIONS$EVENTS$DELETE }),
+    );
+    const confirm = screen.getByTestId("automation-events-delete-confirm");
+    await userEvent.click(confirm);
+
+    await waitFor(() => expect(confirm).toBeDisabled());
+    await userEvent.click(confirm);
+    releaseFirstAttempt!();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      I18nKey.AUTOMATIONS$EVENTS$DELETE_ERROR,
+    );
+    expect(attempts).toBe(1);
+    expect(screen.getByText("Issues")).toBeInTheDocument();
+
+    await waitFor(() => expect(confirm).toBeEnabled());
+    await userEvent.click(confirm);
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(
+      await screen.findByText(I18nKey.AUTOMATIONS$EVENTS$EMPTY),
+    ).toBeInTheDocument();
+    expect(attempts).toBe(2);
+  });
+
+  it("refreshes the list without an error when the source is already gone", async () => {
+    let lists = 0;
+    server.use(
+      http.get("*/api/automation/v1/webhooks", () => {
+        lists += 1;
+        return HttpResponse.json(
+          lists === 1
+            ? { webhooks: [webhook], total: 1 }
+            : { webhooks: [], total: 0 },
+        );
+      }),
+      http.delete("*/api/automation/v1/webhooks/:id", () =>
+        HttpResponse.json({ detail: "Not found" }, { status: 404 }),
+      ),
+    );
+    renderEvents();
+    expect(await screen.findByText("Issues")).toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.AUTOMATIONS$EVENTS$DELETE }),
+    );
+    await userEvent.click(
+      screen.getByTestId("automation-events-delete-confirm"),
+    );
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(
+      await screen.findByText(I18nKey.AUTOMATIONS$EVENTS$EMPTY),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("closes an open delete confirmation when the backend scope changes", async () => {
+    setRegisteredBackends([localBackend, cloudBackend]);
+    server.use(
+      http.get("*/api/automation/v1/webhooks", () =>
+        HttpResponse.json({ webhooks: [webhook], total: 1 }),
+      ),
+      http.get("*/api/organizations/org-1/me", () =>
+        HttpResponse.json({
+          org_id: "org-1",
+          user_id: "user-1",
+          role: "member",
+          permissions: ["view_automations"],
+        }),
+      ),
+    );
+    renderEvents();
+    expect(await screen.findByText("Issues")).toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.AUTOMATIONS$EVENTS$DELETE }),
+    );
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    act(() =>
+      setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" }),
+    );
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(await screen.findByText("Issues")).toBeInTheDocument();
   });
 
   it.each([403, 404])(

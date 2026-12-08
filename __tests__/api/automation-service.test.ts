@@ -53,8 +53,7 @@ vi.mock("axios", () => ({
             fn: (
               config: InternalAxiosRequestConfig,
             ) =>
-              | InternalAxiosRequestConfig
-              | Promise<InternalAxiosRequestConfig>,
+              InternalAxiosRequestConfig | Promise<InternalAxiosRequestConfig>,
           ) => {
             capturedInterceptors.push(fn);
           },
@@ -964,6 +963,35 @@ describe("AutomationService", () => {
         signature_scheme: "hmac_sha256_hex",
       });
       expect(result).toEqual(webhook);
+    });
+  });
+
+  describe("deleteCustomWebhook", () => {
+    it("deletes a webhook source through the local automation service", async () => {
+      mockDelete.mockResolvedValue({ status: 204 });
+
+      await AutomationService.deleteCustomWebhook("webhook/1");
+
+      expect(mockDelete).toHaveBeenCalledWith(
+        "/api/automation/v1/webhooks/webhook%2F1",
+      );
+    });
+
+    it("deletes a cloud webhook source through the cloud proxy", async () => {
+      mockGetActive.mockReturnValue({ backend: cloudBackend, orgId: "org-1" });
+      mockCallCloudProxy.mockResolvedValue(undefined);
+
+      await AutomationService.deleteCustomWebhook("webhook-1");
+
+      expect(mockCallCloudProxy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          backend: cloudBackend,
+          method: "DELETE",
+          path: "/api/automation/v1/webhooks/webhook-1",
+          headers: expectedAutomationTelemetryHeaders,
+        }),
+      );
+      expect(mockDelete).not.toHaveBeenCalled();
     });
   });
 

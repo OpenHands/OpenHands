@@ -1,8 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import AutomationService from "#/api/automation-service/automation-service.api";
+import AutomationService, {
+  type CustomWebhook,
+} from "#/api/automation-service/automation-service.api";
 import { useAutomationSubPageNav } from "#/components/features/automations/dashboard/use-automation-sub-page-nav";
+import { DeleteConfirmationModal } from "#/components/features/automations/delete-confirmation-modal";
 import { ManifestSubpageLayout } from "#/components/features/manifest/manifest-subpage-layout";
 import { BrandButton } from "#/components/features/settings/brand-button";
 import { useActiveBackend } from "#/contexts/active-backend-context";
@@ -45,6 +48,9 @@ function EventsContent({
   const [generatedSecret, setGeneratedSecret] = useState<string | null>(null);
   const [copyMessage, setCopyMessage] = useState<string | null>(null);
   const [suppliedSecretNotice, setSuppliedSecretNotice] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<CustomWebhook | null>(null);
+  const [isDeleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const queryKey = AUTOMATION_WEBHOOK_QUERY_KEYS.forScope(...scope);
   const list = useInfiniteQuery({
     queryKey,
@@ -113,6 +119,27 @@ function EventsContent({
       );
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function deleteSource() {
+    if (!deleteTarget || isDeleting) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await AutomationService.deleteCustomWebhook(deleteTarget.id);
+      setDeleteTarget(null);
+      await queryClient.invalidateQueries({ queryKey });
+    } catch (error) {
+      // Already gone elsewhere: the list is stale, not the deletion failed.
+      if (getErrorStatus(error) === 404) {
+        setDeleteTarget(null);
+        await queryClient.invalidateQueries({ queryKey });
+      } else {
+        setDeleteError(t(I18nKey.AUTOMATIONS$EVENTS$DELETE_ERROR));
+      }
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -325,13 +352,27 @@ function EventsContent({
                   <code className="block break-all py-2 text-sm">
                     {source.webhook_url}
                   </code>
-                  <BrandButton
-                    type="button"
-                    variant="secondary"
-                    onClick={() => copy(source.webhook_url)}
-                  >
-                    {t(I18nKey.AUTOMATIONS$EVENTS$COPY_URL)}
-                  </BrandButton>
+                  <div className="flex flex-wrap gap-2">
+                    <BrandButton
+                      type="button"
+                      variant="secondary"
+                      onClick={() => copy(source.webhook_url)}
+                    >
+                      {t(I18nKey.AUTOMATIONS$EVENTS$COPY_URL)}
+                    </BrandButton>
+                    {canManage && (
+                      <BrandButton
+                        type="button"
+                        variant="danger"
+                        onClick={() => {
+                          setDeleteTarget(source);
+                          setDeleteError(null);
+                        }}
+                      >
+                        {t(I18nKey.AUTOMATIONS$EVENTS$DELETE)}
+                      </BrandButton>
+                    )}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -351,6 +392,25 @@ function EventsContent({
             <p role="status">{copyMessage}</p>
           )}
         </>
+      )}
+      {deleteTarget && (
+        <DeleteConfirmationModal
+          automationName={deleteTarget.name}
+          isOpen
+          title={t(I18nKey.AUTOMATIONS$EVENTS$DELETE_CONFIRM_TITLE)}
+          message={t(I18nKey.AUTOMATIONS$EVENTS$DELETE_CONFIRM_MESSAGE, {
+            name: deleteTarget.name,
+          })}
+          confirmTestId="automation-events-delete-confirm"
+          isConfirming={isDeleting}
+          error={deleteError}
+          onConfirm={() => void deleteSource()}
+          onCancel={() => {
+            if (isDeleting) return;
+            setDeleteTarget(null);
+            setDeleteError(null);
+          }}
+        />
       )}
     </div>
   );
