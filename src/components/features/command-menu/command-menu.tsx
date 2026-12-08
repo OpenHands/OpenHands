@@ -4,8 +4,15 @@ import { Search, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { I18nKey } from "#/i18n/declaration";
 import { useNavigation } from "#/context/navigation-context";
+import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useCloseOnEscape } from "#/hooks/use-close-on-escape";
+import {
+  SIDEBAR_RAIL_COLLAPSE_MAX_WIDTH,
+  useBreakpoint,
+} from "#/hooks/use-breakpoint";
 import { useCommandMenuStore } from "#/stores/command-menu-store";
+import { useActiveConversation } from "#/hooks/query/use-active-conversation";
+import { useTurnIntoProjectCommand } from "#/hooks/mutation/use-turn-into-project";
 import { useSidebarStore } from "#/stores/sidebar-store";
 import { cn } from "#/utils/utils";
 import { buildAgentCanvasPath } from "#/utils/base-path";
@@ -62,6 +69,7 @@ function matchesQuery({
 export function CommandMenu() {
   const { t } = useTranslation("openhands");
   const { navigate } = useNavigation();
+  const { backend } = useActiveBackend();
   const isOpen = useCommandMenuStore((state) => state.isOpen);
   const open = useCommandMenuStore((state) => state.open);
   const close = useCommandMenuStore((state) => state.close);
@@ -69,6 +77,7 @@ export function CommandMenu() {
   const [activeIndex, setActiveIndex] = React.useState(0);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const optionRefs = React.useRef(new Map<string, HTMLElement>());
+  const isSidebarRailHidden = useBreakpoint(SIDEBAR_RAIL_COLLAPSE_MAX_WIDTH);
 
   React.useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -110,12 +119,18 @@ export function CommandMenu() {
     };
   }, [isOpen]);
 
+  const { data: activeConversation } = useActiveConversation();
+  const turnIntoProject = useTurnIntoProjectCommand(activeConversation);
+
   const items = React.useMemo(
     () =>
       createCommandMenuItems({
         toggleSidebar: () => useSidebarStore.getState().toggleCollapsed(),
+        backendKind: backend.kind,
+        includeDesktopSidebarToggle: !isSidebarRailHidden,
+        turnIntoProject,
       }),
-    [],
+    [backend.kind, isSidebarRailHidden, turnIntoProject],
   );
 
   const filteredItems = React.useMemo(
