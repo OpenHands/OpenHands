@@ -395,34 +395,36 @@ export function ConversationWebSocketProvider({
         usage: MetricsState["usage"];
       }>(
         (acc, metrics) => {
-          acc.cost += metrics.accumulated_cost;
+          acc.cost += metrics.accumulated_cost ?? 0;
           if (
             acc.maxBudgetPerTask === null &&
             metrics.max_budget_per_task !== null
           ) {
-            acc.maxBudgetPerTask = metrics.max_budget_per_task;
+            // Preserve absent budgets as undefined rather than coercing to null.
+            acc.maxBudgetPerTask = metrics.max_budget_per_task as number | null;
           }
           const tokenUsage = metrics.accumulated_token_usage;
           if (tokenUsage) {
             acc.usage = {
               prompt_tokens:
-                (acc.usage?.prompt_tokens ?? 0) + tokenUsage.prompt_tokens,
+                (acc.usage?.prompt_tokens ?? 0) +
+                (tokenUsage.prompt_tokens ?? 0),
               completion_tokens:
                 (acc.usage?.completion_tokens ?? 0) +
-                tokenUsage.completion_tokens,
+                (tokenUsage.completion_tokens ?? 0),
               cache_read_tokens:
                 (acc.usage?.cache_read_tokens ?? 0) +
-                tokenUsage.cache_read_tokens,
+                (tokenUsage.cache_read_tokens ?? 0),
               cache_write_tokens:
                 (acc.usage?.cache_write_tokens ?? 0) +
-                tokenUsage.cache_write_tokens,
+                (tokenUsage.cache_write_tokens ?? 0),
               context_window: Math.max(
                 acc.usage?.context_window ?? 0,
-                tokenUsage.context_window,
+                tokenUsage.context_window ?? 0,
               ),
               per_turn_token: Math.max(
                 acc.usage?.per_turn_token ?? 0,
-                tokenUsage.per_turn_token,
+                tokenUsage.per_turn_token ?? 0,
               ),
             };
           }
