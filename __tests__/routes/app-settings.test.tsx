@@ -1,12 +1,28 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AppSettingsScreen from "#/routes/app-settings";
 import SettingsService from "#/api/settings-service/settings-service.api";
+import AutomationService from "#/api/automation-service/automation-service.api";
+import RunningVersionsService from "#/api/running-versions-service";
+import { AGENT_CANVAS_CLIENT_VERSION } from "#/api/client-source";
 import { MOCK_DEFAULT_USER_SETTINGS } from "#/mocks/handlers";
 import { Settings } from "#/types/settings";
 import ProfilesService from "#/api/profiles-service/profiles-service.api";
+import {
+  displayErrorToast,
+  displaySuccessToast,
+} from "#/utils/custom-toast-handlers";
+import {
+  TRANSCRIPTION_API_KEY_STORAGE_KEY,
+  TRANSCRIPTION_ENDPOINT_STORAGE_KEY,
+} from "#/utils/transcription-endpoint-storage";
+
+vi.mock("#/utils/custom-toast-handlers", () => ({
+  displayErrorToast: vi.fn(),
+  displaySuccessToast: vi.fn(),
+}));
 
 const activeBackendState = vi.hoisted(() => ({
   id: "local",
@@ -15,7 +31,13 @@ const activeBackendState = vi.hoisted(() => ({
 
 vi.mock("#/contexts/active-backend-context", () => ({
   useActiveBackend: () => ({
-    backend: { id: activeBackendState.id, kind: activeBackendState.kind },
+    backend: {
+      id: activeBackendState.id,
+      kind: activeBackendState.kind,
+      host: "http://localhost:8000",
+      apiKey: "session-key",
+      connectionRevision: 0,
+    },
     orgId: null,
   }),
 }));
@@ -73,6 +95,73 @@ describe("AppSettingsScreen", () => {
     activeBackendState.kind = "local";
   });
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("keeps edits after a failed save and lets the user retry successfully", async () => {
+    // Arrange: a real save mutation remains pending until the service rejects.
+    const user = userEvent.setup();
+    let storedSettings = buildSettings({ enable_sound_notifications: false });
+    vi.spyOn(SettingsService, "getSettings").mockImplementation(
+      async () => storedSettings,
+    );
+    let rejectSave!: (error: Error) => void;
+    const save = vi
+      .spyOn(SettingsService, "saveSettings")
+      .mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            rejectSave = reject;
+          }),
+      );
+    renderAppSettingsScreen();
+    const sound = await screen.findByTestId(
+      "enable-sound-notifications-switch",
+    );
+    const name = screen.getByTestId("git-user-name-input");
+
+    // Act: edit both a switch and an uncontrolled text input, then save.
+    await user.click(sound);
+    await user.clear(name);
+    await user.type(name, "QA Tester");
+    await user.click(screen.getByTestId("submit-button"));
+
+    // Assert: inputs remain mounted during the request, with a pending button.
+    expect(sound).toBeInTheDocument();
+    expect(screen.getByTestId("submit-button")).toHaveTextContent(
+      "SETTINGS$SAVING",
+    );
+    expect(screen.getByTestId("submit-button")).toBeDisabled();
+    rejectSave(new Error("Save failed"));
+    await waitFor(() =>
+      expect(displayErrorToast).toHaveBeenCalledWith("Save failed"),
+    );
+    expect(sound).toBeChecked();
+    expect(name).toHaveValue("QA Tester");
+    expect(screen.getByTestId("submit-button")).toBeEnabled();
+
+    // Act: retry; the service persists the submitted values and refetches them.
+    save.mockImplementationOnce(async (settings) => {
+      storedSettings = buildSettings(settings);
+      return true;
+    });
+    await user.click(screen.getByTestId("submit-button"));
+
+    // Assert: the retry sends the same edit, then the form is clean.
+    await waitFor(() =>
+      expect(displaySuccessToast).toHaveBeenCalledWith("SETTINGS$SAVED"),
+    );
+    expect(save).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        enable_sound_notifications: true,
+        git_user_name: "QA Tester",
+      }),
+    );
+    expect(screen.getByTestId("submit-button")).toBeDisabled();
+    expect(sound).toBeChecked();
+  });
+
   it("renders the OSS application settings form", async () => {
     vi.spyOn(SettingsService, "getSettings").mockResolvedValue(
       buildSettings({
@@ -102,6 +191,99 @@ describe("AppSettingsScreen", () => {
     ).toHaveValue("SETTINGS$TITLE_GENERATION_AUTOMATIC");
   });
 
+  it("shows and refreshes current service versions in Application settings", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(SettingsService, "getSettings").mockResolvedValue(buildSettings());
+    const getBackendVersions = vi
+      .spyOn(RunningVersionsService, "getBackendVersions")
+      .mockResolvedValue({
+        serviceVersion: "1.94.0",
+        sdkVersion: "1.62.0",
+        toolsVersion: null,
+        workspaceVersion: null,
+      });
+    const getAutomationVersionInfo = vi
+      .spyOn(AutomationService, "getVersionInfo")
+      .mockResolvedValue({ packageVersion: "1.32.1", sdkVersion: "1.62.1" });
+
+    renderAppSettingsScreen();
+
+    await screen.findByText("1.94.0");
+    const versions = screen.getByTestId("running-versions");
+    expect(versions).toHaveTextContent("SETTINGS$RUNNING_VERSIONS_TITLE");
+    expect(versions).toHaveTextContent(AGENT_CANVAS_CLIENT_VERSION);
+    expect(versions).toHaveTextContent("@openhands/typescript-client");
+    expect(versions).toHaveTextContent("@openhands/extensions");
+    expect(versions).toHaveTextContent("1.94.0");
+    expect(versions).toHaveTextContent("1.32.1");
+    expect(versions).toHaveTextContent(
+      "SETTINGS$RUNNING_VERSIONS_NOT_REPORTED",
+    );
+
+    await user.click(screen.getByRole("button", { name: "BUTTON$REFRESH" }));
+
+    await waitFor(() => {
+      expect(getBackendVersions).toHaveBeenCalledTimes(2);
+      expect(getAutomationVersionInfo).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it("keeps voice input auto-save separate from the application form after reload", async () => {
+    const user = userEvent.setup();
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    vi.spyOn(SettingsService, "getSettings").mockResolvedValue(buildSettings());
+    const saveSettingsSpy = vi
+      .spyOn(SettingsService, "saveSettings")
+      .mockResolvedValue(true);
+
+    const { unmount } = renderAppSettingsScreen();
+    const baseUrlInput = await screen.findByTestId(
+      "transcription-base-url-input",
+    );
+    const apiKeyInput = screen.getByTestId("transcription-api-key-input");
+    const modelInput = screen.getByTestId("transcription-model-input");
+
+    expect(screen.getByTestId("voice-input-autosave-notice")).toHaveTextContent(
+      "SETTINGS$VOICE_INPUT_AUTOSAVE_NOTICE",
+    );
+    expect(baseUrlInput).toHaveAccessibleDescription(
+      "SETTINGS$VOICE_INPUT_AUTOSAVE_NOTICE",
+    );
+
+    await user.type(baseUrlInput, "http://127.0.0.1:9/v1");
+    await user.type(apiKeyInput, "fake-whisper-key");
+    await user.type(modelInput, "fake-whisper-model");
+
+    expect(screen.getByTestId("submit-button")).toBeDisabled();
+    expect(saveSettingsSpy).not.toHaveBeenCalled();
+    expect(
+      JSON.parse(
+        window.localStorage.getItem(TRANSCRIPTION_ENDPOINT_STORAGE_KEY) ?? "{}",
+      ),
+    ).toEqual({
+      baseUrl: "http://127.0.0.1:9/v1",
+      model: "fake-whisper-model",
+    });
+    expect(
+      window.sessionStorage.getItem(TRANSCRIPTION_API_KEY_STORAGE_KEY),
+    ).toBe("fake-whisper-key");
+
+    unmount();
+    renderAppSettingsScreen();
+
+    expect(
+      await screen.findByTestId("transcription-base-url-input"),
+    ).toHaveValue("http://127.0.0.1:9/v1");
+    expect(screen.getByTestId("transcription-api-key-input")).toHaveValue(
+      "fake-whisper-key",
+    );
+    expect(screen.getByTestId("transcription-model-input")).toHaveValue(
+      "fake-whisper-model",
+    );
+    expect(screen.getByTestId("submit-button")).toBeDisabled();
+  });
+
   it("renders the analytics toggle as checked and disabled for cloud backends", async () => {
     activeBackendState.kind = "cloud";
     vi.spyOn(SettingsService, "getSettings").mockResolvedValue(
@@ -115,11 +297,29 @@ describe("AppSettingsScreen", () => {
     );
     const submitButton = screen.getByTestId("submit-button");
 
+    expect(
+      screen.getByText("SETTINGS$RUNNING_VERSIONS_CLOUD_SERVICE"),
+    ).toBeInTheDocument();
     expect(analyticsSwitch).toBeChecked();
     expect(analyticsSwitch).toBeDisabled();
 
     await userEvent.click(analyticsSwitch);
     expect(submitButton).toBeDisabled();
+  });
+
+  it("hides the Getting Started checklist switch on a canvas locked to its Cloud host", async () => {
+    vi.stubEnv("VITE_LOCK_TO_CLOUD", "https://app.all-hands.dev");
+    activeBackendState.kind = "cloud";
+    vi.spyOn(SettingsService, "getSettings").mockResolvedValue(buildSettings());
+
+    renderAppSettingsScreen();
+
+    expect(
+      await screen.findByTestId("enable-sound-notifications-switch"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("show-getting-started-checklist-switch"),
+    ).not.toBeInTheDocument();
   });
 
   it("does not submit analytics consent for cloud backends", async () => {

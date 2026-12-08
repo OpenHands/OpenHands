@@ -1,4 +1,3 @@
-import React from "react";
 import { useTranslation } from "react-i18next";
 import { GitCommit } from "#/api/open-hands.types";
 import { I18nKey } from "#/i18n/declaration";
@@ -45,7 +44,7 @@ export function CommitRow({
         data-testid="commit-row-toggle"
         className="w-full flex h-10 items-center gap-2 px-3 border-b border-border text-sm text-content text-left hover:cursor-pointer"
       >
-        <code className="w-[7ch] flex-shrink-0 text-center font-mono text-xs text-muted">
+        <code className="w-commit-sha flex-shrink-0 text-center font-mono text-xs text-muted">
           {commit.shortSha}
         </code>
         <strong className="flex-1 truncate font-medium">
