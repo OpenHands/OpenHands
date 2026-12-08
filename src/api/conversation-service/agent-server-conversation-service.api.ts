@@ -1641,13 +1641,16 @@ class AgentServerConversationService {
 
   static async getConversationSecretRefs(
     conversationId: string,
+    runtime?: ConversationRuntimeContext | null,
   ): Promise<{ names: string[]; includesAllSavedSecrets: boolean }> {
-    if (getActiveBackend().backend.kind === "cloud") {
-      return { names: [], includesAllSavedSecrets: false };
-    }
-    const info = await new ConversationClient(
-      getAgentServerClientOptions(),
-    ).getConversation<DirectConversationInfo>(conversationId);
+    const conversationClient = await getConversationRuntimeClient(
+      conversationId,
+      runtime,
+    );
+    const info =
+      await conversationClient.getConversation<DirectConversationInfo>(
+        conversationId,
+      );
     const secretSources = info.secret_registry?.secret_sources;
     if (secretSources) {
       return {

@@ -308,9 +308,9 @@ describe("ChangeAgentButton mode selection", () => {
       "border-transparent",
       "bg-transparent",
       "cursor-pointer",
-      "text-plan-accent",
-      "hover:border-plan-accent/45",
-      "hover:bg-plan-accent/15",
+      "text-planning-accent",
+      "hover:border-planning-accent/45",
+      "hover:bg-planning-accent/15",
     );
     expect(screen.getByTestId("plan-agent-icon")).toBeInTheDocument();
     expect(screen.queryByTestId("code-agent-icon")).not.toBeInTheDocument();
@@ -403,10 +403,10 @@ describe("ChangeAgentButton availability", () => {
     expect(button).toBeDisabled();
     expect(button).toHaveClass("opacity-50", "cursor-not-allowed");
     if (overrides.conversationMode === "plan") {
-      expect(button).toHaveClass("text-plan-accent", "bg-transparent");
+      expect(button).toHaveClass("text-planning-accent", "bg-transparent");
       expect(button).not.toHaveClass(
         "cursor-pointer",
-        "hover:bg-plan-accent/15",
+        "hover:bg-planning-accent/15",
       );
       expect(screen.getByText("COMMON$PLAN")).toHaveClass("text-inherit");
     }
@@ -430,13 +430,13 @@ describe("ChangeAgentButton availability", () => {
       "border",
       "border-transparent",
       "bg-transparent",
-      "text-plan-accent",
+      "text-planning-accent",
       "opacity-50",
       "cursor-not-allowed",
     );
     expect(getModeButton()).not.toHaveClass(
       "cursor-pointer",
-      "hover:bg-plan-accent/15",
+      "hover:bg-planning-accent/15",
     );
   });
 

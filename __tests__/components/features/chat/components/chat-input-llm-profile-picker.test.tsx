@@ -113,11 +113,15 @@ describe("ChatInputLlmProfilePicker", () => {
     rect.mockReturnValue({ top: 200 } as DOMRect);
     fireEvent.click(trigger);
     const menu = screen.getByTestId("chat-input-llm-profile-popover");
-    expect(menu).toHaveStyle({ maxHeight: "184px" });
+    expect(menu.style.getPropertyValue("--llm-profile-menu-max-height")).toBe(
+      "184px",
+    );
 
     rect.mockReturnValue({ top: 100 } as DOMRect);
     act(() => window.dispatchEvent(new Event("scroll")));
-    expect(menu).toHaveStyle({ maxHeight: "84px" });
+    expect(menu.style.getPropertyValue("--llm-profile-menu-max-height")).toBe(
+      "84px",
+    );
     rect.mockRestore();
   });
 

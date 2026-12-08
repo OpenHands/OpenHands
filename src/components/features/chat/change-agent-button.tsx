@@ -181,14 +181,14 @@ export function ChangeAgentButton() {
                   chatInputPillOpenClassName,
               )
             : cn(
-                "inline-flex h-7 items-center gap-1.5 rounded-pill border border-transparent bg-transparent px-2 text-xs font-medium leading-5 text-plan-accent whitespace-nowrap min-w-0",
+                "inline-flex h-7 items-center gap-1.5 rounded-pill border border-transparent bg-transparent px-2 text-xs font-medium leading-5 text-planning-accent whitespace-nowrap min-w-0",
                 "focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/60",
                 formControlTransitionClassName,
                 !isButtonDisabled &&
-                  "cursor-pointer hover:border-plan-accent/45 hover:bg-plan-accent/15",
+                  "cursor-pointer hover:border-planning-accent/45 hover:bg-planning-accent/15",
                 contextMenuOpen &&
                   !isButtonDisabled &&
-                  "border-plan-accent/45 bg-plan-accent/15",
+                  "border-planning-accent/45 bg-planning-accent/15",
               ),
           isButtonDisabled &&
             "opacity-50 cursor-not-allowed hover:border-transparent hover:bg-transparent hover:text-inherit",
