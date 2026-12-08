@@ -10,11 +10,8 @@ import {
 import { TaskStartupProgress } from "./task-startup-progress";
 import React from "react";
 import { AppearancePortal } from "#/components/shared/appearance-portal";
-import { useNavigate } from "react-router";
 import { useTracking } from "#/hooks/use-tracking";
 import { useTranslation } from "react-i18next";
-import { isAcpAuthErrorCode } from "#/utils/acp-error-codes";
-import { getLockedCloudHost } from "#/api/agent-server-config";
 import { convertImageToBase64 } from "#/utils/convert-image-to-base-64";
 import { createChatMessage } from "#/services/chat-service";
 import { BtwMessages } from "./btw-messages";
@@ -58,6 +55,7 @@ import { ResolvedConversationBanner } from "./resolved-conversation-banner";
 import { LlmNotConfiguredBanner } from "#/components/features/home/llm-not-configured-banner";
 import { useLlmConfigured } from "#/hooks/use-llm-configured";
 import { useBudgetLimitError } from "#/hooks/use-budget-limit-error";
+import { useAcpReauthAction } from "#/hooks/use-acp-reauth-action";
 import {
   Messages,
   type MessagesHandle,
@@ -131,12 +129,8 @@ export function ChatInterface({
     removePlannerError,
   } = useErrorMessageStore();
   const budgetLimitError = useBudgetLimitError(errorMessage);
-  const navigate = useNavigate();
-  // Locked-to-Cloud blocks the Canvas agent settings page (OHE-3457).
-  const getReauthAction = (code: string | null) =>
-    isAcpAuthErrorCode(code) && getLockedCloudHost() === null
-      ? () => navigate("/settings/agents")
-      : undefined;
+  const acpReauth = useAcpReauthAction(errorCode);
+  const plannerAcpReauth = useAcpReauthAction(plannerError?.code ?? null);
   const { isTask, taskStatus, taskDetail } = useTaskPolling();
   // Hide empty-state chrome for the entire `/conversations/task-{uuid}` route,
   // including the brief READY window before redirect completes.
@@ -931,8 +925,13 @@ export function ChatInterface({
               )}
             {errorMessage && !hideConnectionError && (
               <ErrorMessageBanner
-                message={budgetLimitError?.message ?? errorMessage}
-                link={budgetLimitError?.link}
+                message={
+                  budgetLimitError?.message ??
+                  (acpReauth.hint
+                    ? `${errorMessage}\n${acpReauth.hint}`
+                    : errorMessage)
+                }
+                link={budgetLimitError?.link ?? acpReauth.link}
                 code={errorCode}
                 classification={errorClassification}
                 onDismiss={removeErrorMessage}
@@ -941,13 +940,18 @@ export function ChatInterface({
                     ? () => conversationWebSocket?.reconnect("main")
                     : undefined
                 }
-                onReauth={getReauthAction(errorCode)}
+                onReauth={acpReauth.onReauth}
               />
             )}
             {plannerError && (
               <ErrorMessageBanner
                 sourceLabel={t(I18nKey.COMMON$PLANNER)}
-                message={plannerError.message}
+                message={
+                  plannerAcpReauth.hint
+                    ? `${plannerError.message}\n${plannerAcpReauth.hint}`
+                    : plannerError.message
+                }
+                link={plannerAcpReauth.link}
                 code={plannerError.code}
                 classification={plannerError.classification}
                 onDismiss={removePlannerError}
@@ -956,7 +960,7 @@ export function ChatInterface({
                     ? () => conversationWebSocket?.reconnect("planner")
                     : undefined
                 }
-                onReauth={getReauthAction(plannerError.code)}
+                onReauth={plannerAcpReauth.onReauth}
               />
             )}
 

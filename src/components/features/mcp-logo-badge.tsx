@@ -93,7 +93,7 @@ export function McpLogoBadge({
         <img
           src={entry.logoUrl}
           alt={`${entry.name} logo`}
-          className="h-full w-full object-contain p-[22%]"
+          className="h-full w-full object-contain mcp-logo-image-inset"
           onError={(e) => {
             const image = e.currentTarget;
             image.style.display = "none";
