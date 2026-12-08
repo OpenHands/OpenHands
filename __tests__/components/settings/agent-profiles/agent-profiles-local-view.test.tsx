@@ -137,6 +137,13 @@ vi.mock("#/hooks/query/use-settings", () => ({
   useSettings: () => ({ data: settingsData }),
 }));
 
+let cloudConfigData: {
+  isAgentProfileLlmSelectorV2Enabled: boolean;
+};
+vi.mock("#/hooks/query/use-cloud-integrations-config", () => ({
+  useCloudIntegrationsConfig: () => ({ data: cloudConfigData }),
+}));
+
 vi.mock("#/contexts/settings-section-header-context", () => ({
   useSettingsSectionHeader: () => ({ setHideSectionHeader: vi.fn() }),
 }));
@@ -205,6 +212,7 @@ describe("AgentProfilesLocalView save mapping", () => {
       active_profile: "default",
     };
     settingsData = {};
+    cloudConfigData = { isAgentProfileLlmSelectorV2Enabled: false };
     editTarget = "my-agent";
     profileSupportsSkillsMock.mockReturnValue(true);
     backendKind.current = "local";
@@ -1123,6 +1131,76 @@ describe("AgentProfilesLocalView save mapping", () => {
       "my-agent",
     );
     expect(screen.getByTestId("save-agent-profile-btn")).toBeDisabled();
+  });
+
+  it("uses the legacy split LLM selector on Cloud when the flag is off", async () => {
+    backendKind.current = "cloud";
+    cloudConfigData = { isAgentProfileLlmSelectorV2Enabled: false };
+    llmProfilesData = {
+      profiles: [
+        { name: "default", model: "gpt-5" },
+        { name: "fast", model: "gpt-5-mini" },
+      ],
+      active_profile: "default",
+    };
+    emitControl = {
+      agentType: "openhands",
+      isValid: true,
+      isDirty: true,
+      buildAgentProfileFields: () => ({
+        agent_kind: "openhands",
+        mcp_server_refs: null,
+      }),
+      credentials: { isDirty: false, save: vi.fn(), reset: vi.fn() },
+    };
+
+    renderView();
+    const user = await openCreateAndName("cloud-agent");
+
+    expect(screen.getByTestId("agent-profile-available-llms")).toBeVisible();
+    const fastRadio = screen.getByTestId(
+      "agent-profile-llm-choices-option-fast",
+    );
+    await user.click(fastRadio);
+    expect(fastRadio).toBeChecked();
+
+    await user.click(screen.getByTestId("save-agent-profile-btn"));
+
+    await waitFor(() => expect(saveMutate).toHaveBeenCalledTimes(1));
+    expect(saveMutate.mock.calls[0][0].profile).toMatchObject({
+      llm_profile_ref: "fast",
+      available_llm_profile_refs: ["default", "fast"],
+    });
+  });
+
+  it("uses the toggle-row LLM selector on Cloud when the flag is on", async () => {
+    backendKind.current = "cloud";
+    cloudConfigData = { isAgentProfileLlmSelectorV2Enabled: true };
+    llmProfilesData = {
+      profiles: [
+        { name: "default", model: "gpt-5" },
+        { name: "fast", model: "gpt-5-mini" },
+      ],
+      active_profile: "default",
+    };
+
+    renderView();
+    const user = await openCreateAndName("cloud-agent");
+
+    expect(screen.queryByTestId("agent-profile-available-llms")).toBeNull();
+    expect(
+      screen.queryByTestId("agent-profile-llm-choices-option-default"),
+    ).toBeNull();
+    expect(
+      screen.getByTestId("agent-profile-available-llm-default"),
+    ).toBeChecked();
+    expect(
+      screen.getByTestId("agent-profile-available-llm-fast"),
+    ).not.toBeChecked();
+    await user.click(screen.getByTestId("agent-profile-available-llm-fast"));
+    expect(
+      screen.getByTestId("agent-profile-available-llm-fast"),
+    ).toBeChecked();
   });
 
   it("toggles LLM availability and manages saved profiles from one row", async () => {

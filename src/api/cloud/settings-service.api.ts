@@ -274,6 +274,11 @@ export interface CloudIntegrationsConfig {
   /** Whether the instance turns Factories on (`feature_flags.enable_factories`). */
   isFactoriesEnabled: boolean;
   /**
+   * Whether Cloud should use the new agent-profile LLM toggle-row selector
+   * (`feature_flags.enable_agent_profile_llm_selector_v2`).
+   */
+  isAgentProfileLlmSelectorV2Enabled?: boolean;
+  /**
    * Whether the instance serves organization-approved Apps
    * (`feature_flags.enable_canvas_apps`).
    */
@@ -296,6 +301,7 @@ export async function fetchCloudIntegrationsConfig(): Promise<CloudIntegrationsC
       enable_oauth_v2_login?: boolean;
       enable_model_router?: boolean;
       enable_factories?: boolean;
+      enable_agent_profile_llm_selector_v2?: boolean;
       enable_canvas_apps?: boolean;
     };
   }>({
@@ -319,6 +325,8 @@ export async function fetchCloudIntegrationsConfig(): Promise<CloudIntegrationsC
     isOauthV2LoginEnabled: config.feature_flags?.enable_oauth_v2_login === true,
     isModelRouterEnabled: config.feature_flags?.enable_model_router === true,
     isFactoriesEnabled: config.feature_flags?.enable_factories === true,
+    isAgentProfileLlmSelectorV2Enabled:
+      config.feature_flags?.enable_agent_profile_llm_selector_v2 === true,
     isCanvasAppsEnabled: config.feature_flags?.enable_canvas_apps === true,
   };
 }
