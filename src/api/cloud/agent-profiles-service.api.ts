@@ -10,21 +10,58 @@ import type { Backend } from "../backend-registry/types";
 import { callCloudProxy } from "./proxy";
 
 /**
- * Cloud transport for the Agent Profiles surface. The cloud enterprise
- * app-server exposes the SAME `/api/agent-profiles` contract as the local
- * agent-server (paths + response shapes mirror `agent_profiles_router.py`),
- * but cloud calls authenticate with the backend's bearer token + `X-Org-Id`
- * and must go through {@link callCloudProxy} — not the direct
- * `AgentProfilesClient` (which speaks `X-Session-API-Key` to a local host).
- *
- * The org is resolved server-side from the auth session (`EFFECTIVE_ORG_ID`),
- * so — unlike org LLM profiles — no `{org_id}` path segment is needed here.
- *
- * Mirrors the pattern in `cloud/settings-service.api.ts`. Consumed by
- * `AgentProfilesService` on the cloud path.
+ * Cloud transport for the Agent Profiles surface. Agent Canvas owns personal
+ * Agent Profiles in cloud mode, while launch resources may be inherited from
+ * the organization. Name-keyed profile CRUD therefore pins scope=personal.
  */
 
 const BASE = "/api/agent-profiles";
+const PERSONAL_SCOPE = "scope=personal";
+
+type ScopedSummary = AgentProfileListResponse["profiles"][number] & {
+  scope?: "personal" | "org";
+};
+
+export interface LaunchOptionBase {
+  id: string;
+  name: string;
+  scope: "personal" | "org";
+  editable: boolean;
+}
+
+export interface LaunchLlmProfileOption extends LaunchOptionBase {
+  model?: string | null;
+  base_url?: string | null;
+  api_key_set?: boolean;
+  provider_connection_id?: string | null;
+  provider_connection_broken?: boolean;
+}
+
+export interface LaunchMcpServerOption extends LaunchOptionBase {
+  type?: string | null;
+  description?: string | null;
+  managed_by?: string | null;
+  connected?: boolean | null;
+}
+
+export interface LaunchSecretOption extends LaunchOptionBase {
+  description?: string | null;
+}
+
+export interface AgentProfileLaunchOptionsResponse {
+  llm_profiles: LaunchLlmProfileOption[];
+  mcp_servers: LaunchMcpServerOption[];
+  secrets: LaunchSecretOption[];
+  capabilities: {
+    agent_profile_scope: "personal";
+    can_reference_org_llm_profiles: boolean;
+    can_reference_org_mcp_servers: boolean;
+    can_reference_org_secrets: boolean;
+    can_create_personal_llm_profiles: boolean;
+    can_create_personal_mcp_servers: boolean;
+    can_create_personal_secrets: boolean;
+  };
+}
 
 function activeCloudBackend(): Backend {
   const active = getActiveBackend().backend;
@@ -35,11 +72,23 @@ function activeCloudBackend(): Backend {
 }
 
 export async function listCloudAgentProfiles(): Promise<AgentProfileListResponse> {
-  return callCloudProxy<AgentProfileListResponse>({
+  const response = await callCloudProxy<AgentProfileListResponse>({
     backend: activeCloudBackend(),
     method: "GET",
     path: BASE,
   });
+  const personalProfiles = (response.profiles as ScopedSummary[]).filter(
+    (profile) => profile.scope !== "org",
+  );
+  return {
+    ...response,
+    profiles: personalProfiles,
+    active_agent_profile_id: personalProfiles.some(
+      (profile) => profile.id === response.active_agent_profile_id,
+    )
+      ? response.active_agent_profile_id
+      : null,
+  };
 }
 
 export async function getCloudAgentProfile(
@@ -48,7 +97,7 @@ export async function getCloudAgentProfile(
   return callCloudProxy<AgentProfileDetailResponse>({
     backend: activeCloudBackend(),
     method: "GET",
-    path: `${BASE}/${encodeURIComponent(name)}`,
+    path: `${BASE}/${encodeURIComponent(name)}?${PERSONAL_SCOPE}`,
   });
 }
 
@@ -59,7 +108,7 @@ export async function saveCloudAgentProfile(
   return callCloudProxy<AgentProfileMutationResponse>({
     backend: activeCloudBackend(),
     method: "POST",
-    path: `${BASE}/${encodeURIComponent(name)}`,
+    path: `${BASE}/${encodeURIComponent(name)}?${PERSONAL_SCOPE}`,
     body: profile,
   });
 }
@@ -70,7 +119,7 @@ export async function deleteCloudAgentProfile(
   return callCloudProxy<AgentProfileMutationResponse>({
     backend: activeCloudBackend(),
     method: "DELETE",
-    path: `${BASE}/${encodeURIComponent(name)}`,
+    path: `${BASE}/${encodeURIComponent(name)}?${PERSONAL_SCOPE}`,
   });
 }
 
@@ -81,7 +130,7 @@ export async function renameCloudAgentProfile(
   return callCloudProxy<AgentProfileMutationResponse>({
     backend: activeCloudBackend(),
     method: "POST",
-    path: `${BASE}/${encodeURIComponent(name)}/rename`,
+    path: `${BASE}/${encodeURIComponent(name)}/rename?${PERSONAL_SCOPE}`,
     body: { new_name: newName },
   });
 }
@@ -94,5 +143,13 @@ export async function activateCloudAgentProfile(
     method: "POST",
     path: `${BASE}/${encodeURIComponent(profileId)}/activate`,
     body: {},
+  });
+}
+
+export async function fetchCloudAgentProfileLaunchOptions(): Promise<AgentProfileLaunchOptionsResponse> {
+  return callCloudProxy<AgentProfileLaunchOptionsResponse>({
+    backend: activeCloudBackend(),
+    method: "GET",
+    path: `${BASE}/launch-options`,
   });
 }

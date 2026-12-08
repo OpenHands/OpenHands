@@ -30,6 +30,7 @@ import AgentProfilesService, {
 import { useSaveAgentProfile } from "#/hooks/mutation/use-save-agent-profile";
 import { useRenameAgentProfile } from "#/hooks/mutation/use-rename-agent-profile";
 import { useAgentProfiles } from "#/hooks/query/use-agent-profiles";
+import { useAgentProfileLaunchOptions } from "#/hooks/query/use-agent-profile-launch-options";
 import { useLlmProfiles } from "#/hooks/query/use-llm-profiles";
 import { useSettings } from "#/hooks/query/use-settings";
 import {
@@ -201,6 +202,7 @@ export function AgentProfilesLocalView() {
   const { data: profilesData } = useAgentProfiles();
   const { data: llmProfilesData, isLoading: isLlmProfilesLoading } =
     useLlmProfiles();
+  const launchOptions = useAgentProfileLaunchOptions();
   const { data: settings } = useSettings();
   const queryClient = useQueryClient();
   const { backend } = useActiveBackend();
@@ -246,7 +248,19 @@ export function AgentProfilesLocalView() {
     useState<AgentSettingsSaveControl | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
-  const llmProfiles = llmProfilesData?.profiles ?? [];
+  const cloudLlmProfiles =
+    launchOptions.data?.llm_profiles.map((profile) => ({
+      name: profile.name,
+      model: profile.model ?? null,
+      base_url: profile.base_url ?? null,
+      api_key_set: profile.api_key_set ?? false,
+      provider_connection_id: profile.provider_connection_id ?? null,
+      provider_connection_broken: profile.provider_connection_broken ?? false,
+    })) ?? [];
+  const llmProfiles =
+    backend.kind === "cloud"
+      ? cloudLlmProfiles
+      : (llmProfilesData?.profiles ?? []);
   const defaultLlmProfileRef =
     llmProfilesData?.active_profile ?? llmProfiles[0]?.name ?? "";
   const firstLlmProfileRef = llmProfiles[0]?.name ?? "";
@@ -847,6 +861,17 @@ export function AgentProfilesLocalView() {
       <AgentSettingsScreen
         key={viewMode === "edit" ? `edit-${editingProfile?.id}` : "new-profile"}
         agentSettingsOverride={override}
+        availableMcpServers={
+          backend.kind === "cloud"
+            ? launchOptions.data?.mcp_servers.map((server) => ({
+                name: server.name,
+                description:
+                  server.scope === "org"
+                    ? `${server.type ?? "MCP"} · Organization`
+                    : (server.type ?? "MCP"),
+              }))
+            : undefined
+        }
         onSaveControlChange={setSaveControl}
         onRouterEditingChange={setEditingRouter}
         isDefaultProfile={isEditingDefault}

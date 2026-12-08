@@ -128,6 +128,23 @@ vi.mock("#/hooks/query/use-llm-profiles", () => ({
   useLlmProfiles: () => ({ data: llmProfilesData }),
 }));
 
+let launchOptionsData: {
+  llm_profiles: {
+    name: string;
+    model: string | null;
+    base_url?: string | null;
+    api_key_set?: boolean;
+  }[];
+  mcp_servers: {
+    name: string;
+    type?: string | null;
+    scope: "personal" | "org";
+  }[];
+};
+vi.mock("#/hooks/query/use-agent-profile-launch-options", () => ({
+  useAgentProfileLaunchOptions: () => ({ data: launchOptionsData }),
+}));
+
 let settingsData: {
   enabled_skills?: string[];
   disabled_skills?: string[];
@@ -210,6 +227,10 @@ describe("AgentProfilesLocalView save mapping", () => {
     llmProfilesData = {
       profiles: [{ name: "default", model: "gpt-5" }],
       active_profile: "default",
+    };
+    launchOptionsData = {
+      llm_profiles: llmProfilesData.profiles,
+      mcp_servers: [],
     };
     settingsData = {};
     cloudConfigData = { isUnifiedAgentProfilesEnabled: false };
@@ -633,6 +654,10 @@ describe("AgentProfilesLocalView save mapping", () => {
           { name: "fast", model: "gpt-5" },
         ],
         active_profile: "fast",
+      };
+      launchOptionsData = {
+        llm_profiles: llmProfilesData.profiles,
+        mcp_servers: [],
       };
       settingsData = {
         enabled_skills: [OPTIONAL],
@@ -1133,7 +1158,7 @@ describe("AgentProfilesLocalView save mapping", () => {
     expect(screen.getByTestId("save-agent-profile-btn")).toBeDisabled();
   });
 
-  it("uses the legacy split LLM selector on Cloud when the flag is off", async () => {
+  it("uses the unified LLM selector on SaaS Cloud even without the old rollout flag", async () => {
     backendKind.current = "cloud";
     cloudConfigData = { isUnifiedAgentProfilesEnabled: false };
     llmProfilesData = {
@@ -1142,6 +1167,10 @@ describe("AgentProfilesLocalView save mapping", () => {
         { name: "fast", model: "gpt-5-mini" },
       ],
       active_profile: "default",
+    };
+    launchOptionsData = {
+      llm_profiles: llmProfilesData.profiles,
+      mcp_servers: [],
     };
     emitControl = {
       agentType: "openhands",
@@ -1157,18 +1186,13 @@ describe("AgentProfilesLocalView save mapping", () => {
     renderView();
     const user = await openCreateAndName("cloud-agent");
 
-    expect(screen.getByTestId("agent-profile-available-llms")).toBeVisible();
-    const fastRadio = screen.getByTestId(
-      "agent-profile-llm-choices-option-fast",
-    );
-    await user.click(fastRadio);
-    expect(fastRadio).toBeChecked();
-
+    expect(screen.queryByTestId("agent-profile-available-llms")).toBeNull();
+    await user.click(screen.getByTestId("agent-profile-available-llm-fast"));
     await user.click(screen.getByTestId("save-agent-profile-btn"));
 
     await waitFor(() => expect(saveMutate).toHaveBeenCalledTimes(1));
     expect(saveMutate.mock.calls[0][0].profile).toMatchObject({
-      llm_profile_ref: "fast",
+      llm_profile_ref: "default",
       available_llm_profile_refs: ["default", "fast"],
     });
   });
@@ -1182,6 +1206,10 @@ describe("AgentProfilesLocalView save mapping", () => {
         { name: "fast", model: "gpt-5-mini" },
       ],
       active_profile: "default",
+    };
+    launchOptionsData = {
+      llm_profiles: llmProfilesData.profiles,
+      mcp_servers: [],
     };
 
     renderView();
