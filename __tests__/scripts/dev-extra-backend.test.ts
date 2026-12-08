@@ -14,12 +14,16 @@ import process from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { server as mswServer } from "#/mocks/node";
 import { buildExtraBackendConfig } from "../../scripts/dev-extra-backend.mjs";
 import {
   buildSafeDevConfig,
   resetPersistedSessionApiKeyCache,
 } from "../../scripts/dev-safe.mjs";
+
+beforeAll(() => mswServer.close());
+afterAll(() => mswServer.listen({ onUnhandledFrame: "bypass" }));
 
 const repoRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -44,10 +48,7 @@ describe("buildExtraBackendConfig", () => {
   }
 
   it("defaults to ports 18002/18003 distinct from the bundled instance", () => {
-    const env = {
-      OH_CANVAS_ENABLE_VSCODE: "true",
-      OH_SESSION_API_KEY_PATH: isolatedKeyPath(),
-    };
+    const env = { OH_SESSION_API_KEY_PATH: isolatedKeyPath() };
     const bundled = buildSafeDevConfig(repoRoot, env);
     const extra = buildExtraBackendConfig(repoRoot, env);
 
@@ -61,7 +62,6 @@ describe("buildExtraBackendConfig", () => {
 
   it("honors OH_CANVAS_EXTRA_BACKEND_PORT and OH_CANVAS_EXTRA_VSCODE_PORT", () => {
     const config = buildExtraBackendConfig(repoRoot, {
-      OH_CANVAS_ENABLE_VSCODE: "true",
       OH_CANVAS_EXTRA_BACKEND_PORT: "29000",
       OH_CANVAS_EXTRA_VSCODE_PORT: "29001",
       OH_SESSION_API_KEY_PATH: isolatedKeyPath(),

@@ -18,6 +18,7 @@
  */
 
 import { test, expect } from "@playwright/test";
+import { INTEGRATION_CATALOG } from "@openhands/extensions/integrations";
 import {
   BACKEND_URL,
   SESSION_API_KEY,
@@ -39,6 +40,20 @@ import {
 const SLASH_COMMAND = "/standup-digest:setup";
 const AUTOMATION_CARD_ID = "slack-standup-digest";
 const REPLY_TOKEN = "PRESET_AUTOMATION_REPLY_OK";
+
+const SLACK_SHTTP_TRANSPORT = (() => {
+  const transport = INTEGRATION_CATALOG.find(
+    (entry) => entry.id === "slack",
+  )?.connectionOptions.find(
+    (option) => option.transport?.kind === "shttp",
+  )?.transport;
+  if (transport?.kind !== "shttp") {
+    throw new Error(
+      "Slack has no streamable HTTP option in the integration catalog.",
+    );
+  }
+  return transport;
+})();
 
 // ── Shared helpers ────────────────────────────────────────────────────
 
@@ -87,9 +102,7 @@ async function assertActivatedSkills(
           return Array.isArray(skills) && skills.length > 0;
         });
 
-        return found
-          ? "FOUND"
-          : `${items.length} events: [${diag.join(", ")}]`;
+        return found ? "FOUND" : `${items.length} events: [${diag.join(", ")}]`;
       },
       {
         message: "activated_skills not found in conversation events",
@@ -140,9 +153,9 @@ test.describe("preset automation → slash command conversation", () => {
   //
   // Configure a dummy Slack MCP server so the frontend sees it as
   // "installed" and the card is clickable without the install modal.
-  // The dummy `echo` command can't do MCP JSON-RPC, so the agent-server
-  // will error during tool initialization — but we only care that the
-  // card click navigated to a conversation and sent the right prompt.
+  // Slack now ships as hosted streamable HTTP, so the stand-in uses the
+  // catalog URL with a non-secret token. The agent-server may fail tool
+  // initialization later, but this test only verifies the card launch prompt.
   // The end-to-end skill activation + agent reply is tested in test 2
   // (without MCP).
 
@@ -163,12 +176,9 @@ test.describe("preset automation → slash command conversation", () => {
           agent_settings_diff: {
             mcp_config: {
               slack: {
-                command: "echo",
-                args: ["dummy-slack-mcp"],
-                env: {
-                  SLACK_BOT_TOKEN: "xoxb-test-token",
-                  SLACK_TEAM_ID: "T0000000000",
-                },
+                transport: "http",
+                url: SLACK_SHTTP_TRANSPORT.url,
+                headers: { Authorization: "Bearer xoxp-test-token" },
               },
             },
           },
@@ -237,9 +247,9 @@ test.describe("preset automation → slash command conversation", () => {
       }
 
       // Now verify the slash command appears as a sent user message
-      await expect(
-        userMessages.filter({ hasText: SLASH_COMMAND }),
-      ).toBeVisible({ timeout: 15_000 });
+      await expect(userMessages.filter({ hasText: SLASH_COMMAND })).toBeVisible(
+        { timeout: 15_000 },
+      );
     });
   });
 
@@ -294,9 +304,9 @@ test.describe("preset automation → slash command conversation", () => {
 
     await test.step("verify user message", async () => {
       const userMessages = page.locator('[data-testid="user-message"]');
-      await expect(
-        userMessages.filter({ hasText: SLASH_COMMAND }),
-      ).toBeVisible({ timeout: 15_000 });
+      await expect(userMessages.filter({ hasText: SLASH_COMMAND })).toBeVisible(
+        { timeout: 15_000 },
+      );
     });
 
     await test.step("verify agent reply", async () => {

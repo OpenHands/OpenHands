@@ -45,6 +45,41 @@ describe("ChatInputField auto-focus", () => {
 
     expect(screen.getByTestId("chat-input")).not.toBe(document.activeElement);
   });
+
+  it("uses the provided placeholder when one is passed", () => {
+    renderWithProviders(
+      <Harness disabled={false} placeholder="Custom placeholder" />,
+    );
+
+    expect(screen.getByTestId("chat-input")).toHaveAttribute(
+      "data-placeholder",
+      "Custom placeholder",
+    );
+  });
+});
+
+describe("ChatInputField accessibility semantics", () => {
+  it("exposes the enabled composer as a named multiline textbox", () => {
+    renderWithProviders(
+      <Harness disabled={false} placeholder="Custom placeholder" />,
+    );
+
+    const input = screen.getByRole("textbox", { name: "Custom placeholder" });
+
+    expect(input).toHaveAttribute("aria-multiline", "true");
+    expect(input).toHaveAttribute("contenteditable", "true");
+    expect(input).toHaveAttribute("tabindex", "0");
+  });
+
+  it("keeps the disabled composer out of the tab order", () => {
+    renderWithProviders(<Harness disabled placeholder="Custom placeholder" />);
+
+    const input = screen.getByRole("textbox", { name: "Custom placeholder" });
+
+    expect(input).toHaveAttribute("aria-disabled", "true");
+    expect(input).toHaveAttribute("contenteditable", "false");
+    expect(input).toHaveAttribute("tabindex", "-1");
+  });
 });
 
 function describeEngineeringTask() {
