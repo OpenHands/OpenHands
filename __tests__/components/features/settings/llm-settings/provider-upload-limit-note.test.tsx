@@ -29,22 +29,29 @@ vi.mock("react-i18next", async (importOriginal) => {
 });
 
 describe("ProviderUploadLimitNote", () => {
-  it("shows the provider's own image limit", () => {
+  it("shows the raw-image limit the provider enforces, not its encoded number", () => {
     render(<ProviderUploadLimitNote provider="anthropic" />);
 
+    // Anthropic publishes "5 MB (base64-encoded)"; the note must show the raw
+    // file size that stays within it (3.7MB), not the vendor's encoded 5MB.
     expect(
       screen.getByTestId("llm-provider-upload-limit-note").textContent,
     ).toBe(
-      "Anthropic accepts images up to 5MB. Other attachments are limited to 3MB.",
+      "Anthropic accepts images up to 3.7MB. Other attachments are limited to 3MB.",
     );
   });
 
   it("shows a provider with a larger limit", () => {
     render(<ProviderUploadLimitNote provider="gemini" />);
 
-    expect(
-      screen.getByTestId("llm-provider-upload-limit-note").textContent,
-    ).toContain("20MB");
+    // Gemini's 20MB is request-wide (prompt + inline bytes), so 1MB is held
+    // back for the prompt and the encoded budget left for the image is
+    // 19MB — 14.2MB of raw image.
+    const text = screen.getByTestId(
+      "llm-provider-upload-limit-note",
+    ).textContent;
+    expect(text).toContain("14.2MB");
+    expect(text).not.toContain("20MB");
   });
 
   it("says so when the provider has no published limit", () => {
