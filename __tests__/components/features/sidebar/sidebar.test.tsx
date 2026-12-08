@@ -333,7 +333,7 @@ describe("Sidebar", () => {
 
       await user.keyboard("{Enter}");
 
-      expect(navigate).toHaveBeenCalledWith("/settings/secrets");
+      expect(navigate).toHaveBeenCalledWith("/agents");
       expect(screen.queryByTestId("command-menu")).not.toBeInTheDocument();
       expect(drawer).toContainElement(document.activeElement as HTMLElement);
     },

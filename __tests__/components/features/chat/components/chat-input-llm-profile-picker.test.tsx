@@ -67,6 +67,7 @@ describe("ChatInputLlmProfilePicker", () => {
       isInConversation: false,
       isLoading: false,
       isSwitching: false,
+      isAvailable: true,
       selectProfile: selectAgentProfile,
     });
     useOptionalConversationIdMock.mockReset();
