@@ -230,7 +230,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     : globalProfilesQuery.isLoading;
   const queryClient = useQueryClient();
   const { data: agentProfiles } = useAgentProfiles({
-    enabled: !conversationId,
+    enabled: !conversationId || backend.kind === "cloud",
   });
   const agentProfilesAvailable = useAgentProfileAvailability();
   const canManageOrgProfiles = useCanManageOrgProfiles();
@@ -248,6 +248,23 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   );
   const homeLlmProfile = useModelStore((s) => s.homeLlmProfile);
   const setHomeLlmProfile = useModelStore((s) => s.setHomeLlmProfile);
+
+  // A cloud conversation carries no stamped profile. The agent profile it
+  // launched from names its LLM profile, which a model match cannot tell from
+  // another profile on the same model. Local keeps its stamp: `default` there
+  // launches with the active LLM profile, not its own.
+  const launchedAgentProfileId =
+    conversation?.launched_agent_profile?.agent_profile_id;
+  const launchedAgentProfile =
+    backend.kind === "cloud" && launchedAgentProfileId
+      ? agentProfiles?.profiles?.find(
+          (profile) => profile.id === launchedAgentProfileId,
+        )
+      : undefined;
+  const launchedLlmProfile =
+    launchedAgentProfile?.agent_kind === "openhands"
+      ? launchedAgentProfile.llm_profile_ref
+      : null;
 
   const allProfiles = data?.profiles ?? [];
   const profiles = useMemo(() => {
@@ -268,7 +285,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
 
     const activeProfile = profileForActiveLlm(
       allProfiles,
-      conversation?.active_profile,
+      conversation?.active_profile ?? launchedLlmProfile,
       conversation?.llm_model,
       data?.active_profile,
     );
@@ -278,6 +295,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     conversation?.active_profile,
     conversation?.llm_model,
     data?.active_profile,
+    launchedLlmProfile,
     modelRouterStatus,
     useConversationProfiles,
   ]);
