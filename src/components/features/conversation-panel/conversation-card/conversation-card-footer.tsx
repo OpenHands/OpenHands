@@ -6,11 +6,13 @@ import { RepositorySelection } from "#/api/open-hands.types";
 import { ExecutionStatus } from "#/types/agent-server/core/base/common";
 import { isExecutionPaused } from "#/utils/status";
 import {
+  type ACPModelOption,
   getAcpProviderDisplayName,
   labelForAcpModel,
   resolveAcpProviderIcon,
 } from "#/constants/acp-providers";
 import { useFreeModels } from "#/hooks/query/use-free-models";
+import { useRememberedAcpModels } from "#/hooks/use-remembered-acp-models";
 import { formatNativeModelName } from "#/utils/format-model-name";
 import {
   AgentBrandIcon,
@@ -20,6 +22,7 @@ import { getDisplayConversationTags } from "#/api/agent-server-adapter";
 import { ConversationRepoLink } from "./conversation-repo-link";
 import { NoRepository } from "./no-repository";
 import { ConversationTagChips } from "./conversation-tag-chips";
+import { projectIdKey, useProjectNames } from "#/hooks/query/use-project-names";
 import { CONVERSATION_CARD_META_CHIP_CLASSNAME } from "./conversation-card-meta-chip";
 
 interface ConversationCardFooterProps {
@@ -52,6 +55,8 @@ interface ConversationCardFooterProps {
    * useful chip.
    */
   acpServer?: string | null;
+  /** The models this conversation's session reported. */
+  acpModels?: readonly ACPModelOption[] | null;
   /**
    * Server-side conversation tags (``AppConversation.tags``). Non-reserved
    * entries render as value-only chips so API-/automation-born
@@ -83,12 +88,14 @@ export function ConversationCardFooter({
   showAgentChip = false,
   agentKind = null,
   acpServer = null,
+  acpModels = null,
   tags = null,
   showTags = false,
   isArchived = false,
 }: ConversationCardFooterProps) {
   const { t } = useTranslation("openhands");
   const freeModels = useFreeModels();
+  const rememberedModels = useRememberedAcpModels(acpServer);
 
   const isPaused = isExecutionPaused(executionStatus);
 
@@ -108,10 +115,12 @@ export function ConversationCardFooter({
       const providerName =
         getAcpProviderDisplayName(acpServer) ??
         t(I18nKey.CONVERSATION$ACP_AGENT_GENERIC);
-      // Prefer the provider's picker label (e.g. "Claude Opus 4.7") over the
-      // raw ``acp_model`` ID; falls back to the raw ID for custom overrides
-      // and to the provider name when there's no model at all.
-      const modelLabel = labelForAcpModel(acpServer, llmModel);
+      // Prefer the label the agent gave the model over its raw ID, and the
+      // provider name when there's no model at all.
+      const modelLabel = labelForAcpModel(
+        llmModel,
+        acpModels?.length ? acpModels : rememberedModels,
+      );
       const text = modelLabel ?? providerName;
       chip = {
         kind: resolveAcpProviderIcon(acpServer),
@@ -133,7 +142,23 @@ export function ConversationCardFooter({
   const metadataIndentClass =
     executionStatus !== undefined ? "pl-6.5" : undefined;
 
-  const displayTags = showTags ? getDisplayConversationTags(tags) : [];
+  const projects = useProjectNames();
+  // A ``project`` tag holds the project's id; show its name when known, and
+  // nothing while the backend has Projects turned off.
+  const displayTags: Array<[string, string]> = showTags
+    ? getDisplayConversationTags(tags).flatMap(
+        ([key, value]): Array<[string, string]> => {
+          const normalized = key.trim().toLowerCase();
+          // A project member's resolution is board state, hidden with
+          // Projects off like its project chip.
+          if (normalized === "resolved" && tags?.project && !projects.enabled)
+            return [];
+          if (normalized !== "project") return [[key, value]];
+          if (!projects.enabled) return [];
+          return [[key, projects.names.get(projectIdKey(value)) ?? value]];
+        },
+      )
+    : [];
 
   return (
     <div

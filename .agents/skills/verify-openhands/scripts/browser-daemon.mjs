@@ -15,14 +15,37 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { redactStorage } from "./lib/redact-storage.mjs";
-import { SECRET_KEY, SECRET_PATH, redactBody } from "./lib/network-bodies.mjs";
+import { HeldKeys } from "./lib/held-keys.mjs";
+import { installMediaObservation } from "./lib/media-observation.mjs";
+import {
+  observeWebSocket,
+  isWebSocketObservation,
+} from "./lib/websocket-events.mjs";
+import {
+  SECRET_KEY,
+  SECRET_PATH,
+  redactBody,
+  redactBodyFields,
+  networkEntryForOutput,
+} from "./lib/network-bodies.mjs";
+import { networkTiming, orderNetworkEntries } from "./lib/network-timing.mjs";
 import { buildLocator, toCss } from "./lib/selectors.mjs";
+import {
+  RECORD_DEFAULTS,
+  canvasSize,
+  encodeRecording,
+  findFfmpeg,
+  frameDurations,
+  videoToGif,
+  withoutPauses,
+} from "./lib/recording.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "../../../..");
@@ -37,6 +60,14 @@ if (!runDir) {
 const privateDir = join(runDir, "private");
 const evidenceDir = join(runDir, "evidence");
 const baseUrl = new URL(process.env.OH_VERIFY_BASE_URL);
+// Other origins this run serves (`launch --lock-to-cloud`): its own pages too.
+const runOrigins = new Set([
+  baseUrl.origin,
+  ...(process.env.OH_VERIFY_EXTRA_ORIGINS ?? "")
+    .split(",")
+    .filter(Boolean)
+    .map((u) => new URL(u).origin),
+]);
 const eventsPath = join(privateDir, "browser-events.jsonl");
 const VIEWPORTS = {
   desktop: { width: 1440, height: 1000 },
@@ -67,7 +98,17 @@ function spkiPins(files) {
 const trustPins = process.env.CONTROL_OPENHANDS_TRUST_CA
   ? spkiPins(process.env.CONTROL_OPENHANDS_TRUST_CA)
   : [];
+// The run's non-loopback origin (launch help, lanUrl): resolve its reserved
+// name to loopback here, in the browser, and keep it off any proxy. Chromium
+// sends ws:// through the HTTPS proxy of the environment, where the name does
+// not exist (the socket then fails with 502), so it goes on the no-proxy list
+// the browser inherits.
+const lanHost = process.env.OH_VERIFY_LAN_HOST;
+if (lanHost)
+  for (const name of ["NO_PROXY", "no_proxy"])
+    process.env[name] = [process.env[name], lanHost].filter(Boolean).join(",");
 const extraArgs = [
+  ...(lanHost ? [`--host-resolver-rules=MAP ${lanHost} 127.0.0.1`] : []),
   "--disable-background-networking",
   "--disable-component-update",
   "--no-first-run",
@@ -131,21 +172,31 @@ await context.addInitScript(() => {
   });
 });
 
-// Instrumentation, not mocking: record media playback so sound features can
-// be observed (`browser media`); playback itself still happens.
-await context.addInitScript(() => {
-  const original = HTMLMediaElement.prototype.play;
-  window.__ohMediaPlays = [];
-  HTMLMediaElement.prototype.play = function play(...args) {
-    window.__ohMediaPlays.push({
-      src: this.currentSrc || this.src || "",
-      ts: new Date().toISOString(),
-    });
-    return original.apply(this, args);
-  };
-});
+// Runs start in the Paper theme, so screenshots share one look. Seeded once per
+// browser profile: a check that clears or changes the theme keeps that choice
+// across reloads. CONTROL_OPENHANDS_THEME picks another theme; "default" keeps
+// the app's own default.
+const seedTheme = process.env.CONTROL_OPENHANDS_THEME ?? "paper";
+if (seedTheme && seedTheme !== "default") {
+  await context.addInitScript((theme) => {
+    try {
+      const marker = "openhands-verify-theme-seeded";
+      if (window.localStorage.getItem(marker)) return;
+      window.localStorage.setItem(marker, "1");
+      if (!window.localStorage.getItem("openhands-color-theme"))
+        window.localStorage.setItem("openhands-color-theme", theme);
+    } catch {
+      // Opaque origins (about:blank, data:) have no localStorage.
+    }
+  }, seedTheme);
+}
+
+// Read-only media observation. Normal microphone, playback and peer APIs still
+// execute; no responses, constraints, permissions or media are substituted.
+await context.addInitScript(installMediaObservation);
 
 let dialogPolicy = "dismiss";
+let networkOffline = false;
 // Events survive a daemon restart (`restart`, `browser reset`): reload the
 // ones recorded since the last `errors --clear` mark.
 const events = [];
@@ -168,6 +219,7 @@ if (existsSync(eventsPath)) {
 // bodies are never kept.
 const requests = [];
 const requestEntries = new WeakMap();
+const timing = networkTiming();
 
 function redactQuery(search) {
   if (!search) return "";
@@ -180,10 +232,17 @@ function redactQuery(search) {
 }
 let markIndex = 0;
 let activePage = context.pages()[0] ?? (await context.newPage());
+// One CDP session per tab keeps a `browser timezone` override alive.
+const timezoneSessions = new WeakMap();
+// Keys held with `browser key down` until `key up` or `key release-all`.
+const heldKeys = new HeldKeys();
 
 function originOf(url) {
   try {
-    return new URL(url).origin;
+    const parsed = new URL(url);
+    if (parsed.protocol === "ws:") parsed.protocol = "http:";
+    if (parsed.protocol === "wss:") parsed.protocol = "https:";
+    return parsed.origin;
   } catch {
     return "";
   }
@@ -198,7 +257,7 @@ function record(kind, page, detail) {
     ...detail,
   };
   const subject = entry.url || entry.page;
-  entry.appOrigin = originOf(subject) === baseUrl.origin;
+  entry.appOrigin = runOrigins.has(originOf(subject));
   events.push(entry);
   try {
     appendFileSync(eventsPath, `${JSON.stringify(entry)}\n`, { mode: 0o600 });
@@ -208,6 +267,12 @@ function record(kind, page, detail) {
 }
 
 function watch(page) {
+  page.on("websocket", (socket) =>
+    observeWebSocket(socket, (kind, detail) => record(kind, page, detail), {
+      connectionId: randomBytes(8).toString("hex"),
+      pageUrl: () => page.url(),
+    }),
+  );
   page.on("pageerror", (error) =>
     record("pageerror", page, {
       message: String(error?.message ?? error).slice(0, 2000),
@@ -237,12 +302,16 @@ function watch(page) {
     // The body of an app-origin write, redacted (see lib/network-bodies.mjs);
     // `network --bodies` shows it, so a recipe can prove what the page sent.
     let body;
+    let bodyDetails = {};
     if (
       origin === baseUrl.origin &&
       /^(POST|PUT|PATCH|DELETE)$/.test(request.method())
     ) {
       try {
-        body = redactBody(request.postData(), { all: SECRET_PATH.test(path) });
+        const rawBody = request.postData();
+        const options = { all: SECRET_PATH.test(path) };
+        body = redactBody(rawBody, options);
+        bodyDetails = redactBodyFields(rawBody, options);
       } catch {
         body = undefined;
       }
@@ -254,14 +323,22 @@ function watch(page) {
       query: query || undefined,
       method: request.method(),
       type: request.resourceType(),
-      app: origin === baseUrl.origin,
+      app: runOrigins.has(origin),
       body,
+      ...bodyDetails,
     };
+    timing.start(entry);
     requestEntries.set(request, entry);
     requests.push(entry);
     if (requests.length > 5000) requests.splice(0, 1000);
   });
+  page.on("requestfinished", (request) => {
+    const entry = requestEntries.get(request);
+    if (entry) timing.complete(entry, "finished");
+  });
   page.on("requestfailed", (request) => {
+    const entry = requestEntries.get(request);
+    if (entry) timing.complete(entry, "failed");
     const failure = request.failure()?.errorText ?? "failed";
     if (failure === "net::ERR_ABORTED") return;
     record("requestfailed", page, {
@@ -272,7 +349,10 @@ function watch(page) {
   });
   page.on("response", (response) => {
     const entry = requestEntries.get(response.request());
-    if (entry) entry.status = response.status();
+    if (entry) {
+      entry.status = response.status();
+      timing.response(entry);
+    }
     if (response.status() >= 400) {
       record("http-error", page, {
         url: response.url().slice(0, 500),
@@ -499,9 +579,9 @@ function evidencePath(feature, name, ext) {
 
 function assertAppUrl(target, allowExternal) {
   const url = new URL(target, baseUrl);
-  if (!allowExternal && url.origin !== baseUrl.origin) {
+  if (!allowExternal && !runOrigins.has(url.origin)) {
     throw new Error(
-      `Refusing to navigate outside this run (${baseUrl.origin}); pass --allow-external for a deliberate external check`,
+      `Refusing to navigate outside this run (${[...runOrigins].join(", ")}); pass --allow-external for a deliberate external check`,
     );
   }
   return url.toString();
@@ -515,6 +595,49 @@ async function failureShot() {
   } catch {
     return undefined;
   }
+}
+
+// One recording at a time (`browser record`). The loop captures whichever tab
+// is active, so it follows `browser tab`; see lib/recording.mjs for why it
+// polls instead of using a screencast. The text caret is hidden in each
+// capture, as in screenshots: its blink would make an idle page look busy.
+let recording = null;
+
+async function captureLoop(rec) {
+  while (!rec.stopping && Date.now() - rec.startedAt < rec.maxMs) {
+    const t = Date.now();
+    const page = activePage;
+    if (rec.pausedAt) {
+      await new Promise((r) => setTimeout(r, rec.intervalMs));
+      continue;
+    }
+    try {
+      const data = await page.screenshot({
+        type: "jpeg",
+        quality: 85,
+        caret: "hide",
+        timeout: 5_000,
+      });
+      rec.captures += 1;
+      const hash = createHash("sha1").update(data).digest("hex");
+      if (hash !== rec.lastHash) {
+        rec.lastHash = hash;
+        const file = join(
+          rec.dir,
+          `frame-${String(rec.frames.length).padStart(5, "0")}.jpg`,
+        );
+        writeFileSync(file, data);
+        const size = page.viewportSize() ?? {};
+        rec.frames.push({ file, t, width: size.width, height: size.height });
+      }
+    } catch {
+      // A navigation or a closed tab; the next tick captures the active page.
+      rec.misses += 1;
+    }
+    const wait = rec.intervalMs - (Date.now() - t);
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  }
+  rec.endedAt = Date.now();
 }
 
 async function collectTestids(scopeSelector, includeHidden) {
@@ -713,6 +836,15 @@ const handlers = {
     else await activePage.keyboard.press(key);
     return { url: activePage.url() };
   },
+  async "key-down"({ key, repeat, intervalMs }) {
+    return heldKeys.down(activePage, key, { repeat, intervalMs });
+  },
+  async "key-up"({ key }) {
+    return heldKeys.up(key);
+  },
+  async "key-release-all"() {
+    return heldKeys.releaseAll();
+  },
   async check({ selector, timeout }) {
     await locate(selector).check({ timeout });
     return { checked: true };
@@ -897,6 +1029,42 @@ const handlers = {
       time: new Date(time).toISOString(),
     };
   },
+  async timezone({ zone, reset }) {
+    // The browser's time zone, for states that depend on it differing from
+    // the server's (a timestamp written without an offset, a "3 hours ago"
+    // on a message sent now). It holds for the active tab, across reloads
+    // and navigations, until --reset; a tab opened later starts in the
+    // machine's zone. The server's zone is untouched.
+    if (!reset) {
+      // Chromium accepts an unknown name without changing anything, so the
+      // name is checked here first.
+      try {
+        new Intl.DateTimeFormat("en", { timeZone: String(zone) });
+      } catch {
+        throw new Error(
+          `Not a time zone: ${zone}. Use an IANA name such as America/Sao_Paulo or Asia/Tokyo.`,
+        );
+      }
+    }
+    let session = timezoneSessions.get(activePage);
+    if (!session) {
+      session = await context.newCDPSession(activePage);
+      timezoneSessions.set(activePage, session);
+    }
+    await session.send("Emulation.setTimezoneOverride", {
+      timezoneId: reset ? "" : String(zone),
+    });
+    const seen = await activePage.evaluate(() => ({
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      utcOffsetMinutes: -new Date().getTimezoneOffset(),
+      localTime: new Date().toString(),
+    }));
+    return {
+      timezone: reset ? "reset" : "set",
+      ...seen,
+      url: activePage.url(),
+    };
+  },
   async viewport({ size }) {
     const preset = VIEWPORTS[size];
     let next = preset;
@@ -914,6 +1082,7 @@ const handlers = {
     const relevant = slice.filter(
       (e) =>
         !["page-opened", "download", "dialog", "mark"].includes(e.kind) &&
+        !isWebSocketObservation(e.kind) &&
         !(noWarnings && e.kind === "console.warning"),
     );
     const filtered = appOnly ? relevant.filter((e) => e.appOrigin) : relevant;
@@ -1103,7 +1272,19 @@ const handlers = {
     if (keysOnly !== false) return { area, keys: Object.keys(data).sort() };
     return { area, storage: redactStorage(data) };
   },
-  async network({ clear, external, last, filter, bodies }) {
+  async "network-state"({ state }) {
+    if (!["offline", "online", "status"].includes(state))
+      throw new Error("network-state needs offline | online | status");
+    if (state !== "status") {
+      const offline = state === "offline";
+      if (offline !== networkOffline) {
+        await context.setOffline(offline);
+        networkOffline = offline;
+      }
+    }
+    return { offline: networkOffline };
+  },
+  async network({ clear, external, last, filter, bodies, order }) {
     const re = filter ? new RegExp(filter) : null;
     const list = requests.filter(
       (r) =>
@@ -1115,9 +1296,10 @@ const handlers = {
     const result = {
       total: list.length,
       byOrigin,
-      recent: list
-        .slice(-Number(last ?? 15))
-        .map(({ body, ...rest }) => (bodies ? { ...rest, body } : rest)),
+      order: order ?? "request",
+      recent: orderNetworkEntries(list, order, Number(last ?? 15)).map(
+        (entry) => networkEntryForOutput(entry, bodies),
+      ),
     };
     if (clear) requests.length = 0;
     return result;
@@ -1202,6 +1384,68 @@ const handlers = {
     });
     await activePage.mouse.up();
     return { dragged: source, by: { dx, dy: dy || 0 } };
+  },
+  async swipe({ selector, from, to, steps, holdMs }) {
+    // A one-finger swipe through Chromium's native touch input (CDP), the way
+    // a phone delivers it: touchStart, stepped touchMoves, a short rest, then
+    // touchEnd. --from/--to are offsets from the element's top-left corner.
+    const box = await locate(selector).first().boundingBox();
+    if (!box) throw new Error(`${selector} has no box to swipe on`);
+    const parse = (value, flag) => {
+      const [x, y] = String(value ?? "")
+        .split(",")
+        .map(Number);
+      if (!Number.isFinite(x) || !Number.isFinite(y))
+        throw new Error(`--${flag} needs X,Y offsets inside ${selector}`);
+      return [box.x + x, box.y + y];
+    };
+    const start = parse(from, "from");
+    const end = parse(to, "to");
+    const count = Math.max(1, Number(steps ?? 8));
+    const point = (step) => ({
+      x: start[0] + ((end[0] - start[0]) * step) / count,
+      y: start[1] + ((end[1] - start[1]) * step) / count,
+    });
+    const urlBefore = activePage.url();
+    const cdp = await activePage.context().newCDPSession(activePage);
+    try {
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [point(0)],
+      });
+      for (let step = 1; step <= count; step += 1) {
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: "touchMove",
+          touchPoints: [point(step)],
+        });
+      }
+      await activePage.waitForTimeout(Number(holdMs ?? 150));
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [point(count)],
+      });
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+    } finally {
+      await cdp.detach().catch(() => {});
+    }
+    // Two frames so React state set by the touch handlers has rendered.
+    await activePage.evaluate(
+      () =>
+        new Promise((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(resolve));
+        }),
+    );
+    return {
+      selector,
+      box,
+      from: point(0),
+      to: point(count),
+      urlBefore,
+      url: activePage.url(),
+    };
   },
   async "upload-via"({ trigger, files, timeout }) {
     // The real file chooser opened by a menu item or button.
@@ -1307,13 +1551,34 @@ const handlers = {
       value: await input.inputValue().catch(() => undefined),
     };
   },
-  async media({ clear }) {
+  async media({ clear, reducedMotion, voice }) {
+    if (reducedMotion !== undefined) {
+      if (!["reduce", "no-preference"].includes(reducedMotion))
+        throw new Error("media reduced-motion needs reduce | no-preference");
+      await activePage.emulateMedia({ reducedMotion });
+    }
     const plays = await activePage.evaluate((reset) => {
       const list = window.__ohMediaPlays ?? [];
       if (reset) window.__ohMediaPlays = [];
       return list;
     }, Boolean(clear));
-    return { plays };
+    return {
+      plays,
+      ...(voice
+        ? {
+            voice: await activePage.evaluate(async () =>
+              window.__ohMediaObservation
+                ? window.__ohMediaObservation.snapshot()
+                : { supported: false, reason: "instrumentation-unavailable" },
+            ),
+          }
+        : {}),
+      reducedMotion: await activePage.evaluate(() =>
+        matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "reduce"
+          : "no-preference",
+      ),
+    };
   },
   async uiprobe({ target, timeout }) {
     // Read-only health probe in a throwaway tab: the driving tab keeps its URL.
@@ -1353,6 +1618,153 @@ const handlers = {
     } finally {
       await probe.close();
     }
+  },
+  async "record-start"({ feature, name, fps, maxSeconds }) {
+    if (recording)
+      throw new Error(
+        "A recording is already running: end it with `browser record stop`.",
+      );
+    const rate = Number(fps ?? RECORD_DEFAULTS.fps);
+    if (!(rate >= 1 && rate <= 25))
+      throw new Error("--fps must be between 1 and 25");
+    const limit = Number(maxSeconds ?? RECORD_DEFAULTS.maxSeconds);
+    if (!(limit > 0 && limit <= 3600))
+      throw new Error("--max-seconds must be between 1 and 3600");
+    const ffmpeg = findFfmpeg();
+    if (!ffmpeg)
+      throw new Error(
+        "browser record needs ffmpeg: install it (MP4, --gif), or run `npx playwright install ffmpeg` (WebM). CONTROL_OPENHANDS_FFMPEG=/path picks one.",
+      );
+    const dir = join(privateDir, "recordings", String(Date.now()));
+    mkdirSync(dir, { recursive: true });
+    recording = {
+      feature,
+      name,
+      dir,
+      ffmpeg,
+      fps: rate,
+      intervalMs: 1000 / rate,
+      maxMs: limit * 1000,
+      startedAt: Date.now(),
+      frames: [],
+      cuts: [],
+      captures: 0,
+      misses: 0,
+    };
+    recording.loop = captureLoop(recording);
+    return {
+      recording: true,
+      fps: rate,
+      maxSeconds: limit,
+      format: ffmpeg.format,
+      ffmpeg: ffmpeg.path,
+      url: activePage.url(),
+    };
+  },
+  async "record-pause"() {
+    if (!recording || recording.endedAt)
+      throw new Error("No recording is running.");
+    if (recording.pausedAt) throw new Error("The recording is already paused.");
+    recording.pausedAt = Date.now();
+    return { paused: true };
+  },
+  async "record-resume"() {
+    if (!recording?.pausedAt) throw new Error("No recording is paused.");
+    if (recording.endedAt)
+      throw new Error(
+        "The recording reached --max-seconds while paused; stop it.",
+      );
+    const ms = Date.now() - recording.pausedAt;
+    recording.cuts.push({ at: recording.pausedAt, ms });
+    recording.pausedAt = undefined;
+    // The first capture after the cut is kept even if nothing changed.
+    recording.lastHash = undefined;
+    return { resumed: true, cutSeconds: Number((ms / 1000).toFixed(1)) };
+  },
+  async "record-status"() {
+    if (!recording) return { recording: false };
+    return {
+      recording: !recording.endedAt,
+      paused: Boolean(recording.pausedAt),
+      capped: Boolean(recording.endedAt),
+      seconds: ((recording.endedAt ?? Date.now()) - recording.startedAt) / 1000,
+      captures: recording.captures,
+      changes: recording.frames.length,
+      misses: recording.misses,
+    };
+  },
+  async "record-stop"({ gif, keepFrames, discard }) {
+    const rec = recording;
+    if (!rec)
+      throw new Error(
+        "No recording is running: start one with `browser record start`.",
+      );
+    rec.stopping = true;
+    await rec.loop;
+    recording = null;
+    if (discard) {
+      rmSync(rec.dir, { recursive: true, force: true });
+      return { discarded: true, captures: rec.captures };
+    }
+    if (!rec.frames.length)
+      throw new Error(
+        `No frame was captured (${rec.misses} failed captures); frames dir ${rec.dir}`,
+      );
+    // Stopped while paused: the video ends where the pause began.
+    const timeline = withoutPauses(
+      rec.frames,
+      rec.pausedAt ?? rec.endedAt,
+      rec.cuts,
+    );
+    const durations = frameDurations(timeline.frames, timeline.endT);
+    const { width, height } = canvasSize(rec.frames);
+    const path = evidencePath(rec.feature, rec.name, `.${rec.ffmpeg.format}`);
+    const written = await encodeRecording({
+      ffmpeg: rec.ffmpeg,
+      frames: rec.frames,
+      durations,
+      fps: rec.fps,
+      width,
+      height,
+      out: path,
+    }).catch((error) => {
+      throw new Error(`${error.message} (frames kept in ${rec.dir})`);
+    });
+    const result = {
+      path,
+      seconds: Number((written / rec.fps).toFixed(1)),
+      recordedSeconds: Number(
+        ((rec.endedAt - rec.startedAt) / 1000).toFixed(1),
+      ),
+      size: `${width}x${height}`,
+      fps: rec.fps,
+      captures: rec.captures,
+      changes: rec.frames.length,
+      misses: rec.misses,
+      capped: rec.endedAt - rec.startedAt >= rec.maxMs,
+      cutSeconds: Number(
+        (rec.cuts.reduce((sum, c) => sum + c.ms, 0) / 1000).toFixed(1),
+      ),
+      url: activePage.url(),
+    };
+    if (gif && !rec.ffmpeg.gif) {
+      result.gifError = `${rec.ffmpeg.path} cannot write GIF; install ffmpeg for --gif`;
+    } else if (gif) {
+      const out = evidencePath(rec.feature, rec.name, ".gif");
+      await videoToGif({
+        ffmpeg: rec.ffmpeg,
+        video: path,
+        out,
+        fps: Math.min(rec.fps, 12),
+        width: RECORD_DEFAULTS.gifWidth,
+      }).then(
+        () => (result.gif = out),
+        (error) => (result.gifError = error.message),
+      );
+    }
+    if (keepFrames) result.framesDir = rec.dir;
+    else rmSync(rec.dir, { recursive: true, force: true });
+    return result;
   },
   async shutdown() {
     setTimeout(async () => {
@@ -1394,7 +1806,7 @@ const server = createServer(async (req, res) => {
       .split("\n")
       .slice(0, 14)
       .join("\n");
-    let hint;
+    let hint = error?.hint;
     if (/strict mode violation/.test(message)) {
       hint =
         'Several elements match. Scope it (`testid=dialog >> role=button[name="Save"]`) or add `>> nth=0` after checking `browser testids`.';
@@ -1406,6 +1818,7 @@ const server = createServer(async (req, res) => {
       JSON.stringify({
         ok: false,
         error: message,
+        code: Number.isInteger(error?.code) ? error.code : undefined,
         hint,
         url: activePage.url(),
         failureScreenshot: await failureShot(),
@@ -1422,6 +1835,8 @@ server.listen(0, "127.0.0.1", () => {
       pid: process.pid,
       port,
       token,
+      // Tells the CLI this daemon resolves the run's non-loopback name.
+      lanHost,
       startedAt: new Date().toISOString(),
     }),
     { mode: 0o600 },
