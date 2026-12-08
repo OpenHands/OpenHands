@@ -1151,6 +1151,7 @@ describe("AgentProfilesLocalView save mapping", () => {
     };
     renderView();
     const user = await openCreateAndName("my-agent");
+    expect(screen.queryByTestId("agent-profile-available-llms")).toBeNull();
     const defaultChoice = screen.getByTestId(
       "agent-profile-llm-choices-option-default",
     );
