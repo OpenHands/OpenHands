@@ -71,6 +71,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: ./tools/example
+      - uses: OpenHands/extensions/plugins/issue-duplicate-checker@${sha}
       - uses: docker://alpine@sha256:${"a".repeat(64)}
       - run: |
           echo 'uses: example/only-text@main'
@@ -110,6 +111,12 @@ for (const [name, filename, render, ref, comment = ""] of [
     workflowPath,
     calledWorkflow,
     "OpenHands/release-actions/.github/workflows/pr-title.yml@main",
+  ],
+  [
+    "a branch on the untagged first-party action",
+    workflowPath,
+    workflowStep,
+    "OpenHands/extensions/plugins/issue-duplicate-checker@main",
   ],
   [
     "a short SHA in a nested composite",

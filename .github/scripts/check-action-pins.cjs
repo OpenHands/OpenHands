@@ -27,9 +27,8 @@ const floatingWorkflows = new Map([
   ],
 ]);
 
-// This first-party commit has no corresponding release tag to put in a comment.
-const untaggedCommit =
-  "OpenHands/extensions/plugins/issue-duplicate-checker@fb020c71eb8e7cd2678f0251ab24327d3738da7d";
+// This first-party action tracks commits between releases. It still needs a full SHA.
+const untaggedAction = "OpenHands/extensions/plugins/issue-duplicate-checker";
 
 function pinError(ref, caller, tagComment) {
   if (typeof ref !== "string")
@@ -41,8 +40,9 @@ function pinError(ref, caller, tagComment) {
       return "pin the image to a SHA-256 digest";
     return;
   }
-  if (!/@[0-9a-f]{40}$/i.test(ref)) return "pin to a full commit SHA";
-  if (ref !== untaggedCommit && !tagComment)
+  const pin = /^([^@\s]+)@[0-9a-f]{40}$/i.exec(ref);
+  if (!pin) return "pin to a full commit SHA";
+  if (pin[1] !== untaggedAction && !tagComment)
     return "add the inline release tag, e.g. # v1.2.3";
 }
 

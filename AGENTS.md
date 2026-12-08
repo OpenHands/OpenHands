@@ -105,8 +105,9 @@ the commit when a major tag moves.
 The Ubuntu CI job checks workflow calls and steps, including steps in tracked
 composite action manifests. Local references use repository code. The only
 floating calls follow the release and Cloud teams' workflows on `main`.
-The allowed callers and targets are listed in `.github/scripts/check-action-pins.cjs`. That script also records the untagged commit of
-the first-party duplicate checker. When adding a nested composite action,
+The allowed callers and targets are listed in `.github/scripts/check-action-pins.cjs`.
+The first-party duplicate checker tracks untagged commits, so its full SHA can
+advance without a release comment. When adding a nested composite action,
 include its directory in the GitHub Actions entry in `.github/dependabot.yml`
 so Dependabot can propose updates inside it.
 
