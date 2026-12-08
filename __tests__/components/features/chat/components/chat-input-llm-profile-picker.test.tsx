@@ -36,6 +36,7 @@ function state(overrides = {}) {
     isLoading: false,
     isSwitching: false,
     canSwitchProfile: true,
+    isSingleChatPick: false,
     selectProfile,
     ...overrides,
   };
@@ -251,5 +252,26 @@ describe("ChatInputLlmProfilePicker", () => {
     expect(
       container.ownerDocument.querySelector('a[href="/settings/llm"]'),
     ).not.toBeNull();
+  });
+
+  it("shows the single-chat hint on Home and omits it outside single-chat picks", () => {
+    useChatInputLlmProfileStateMock.mockReturnValue(
+      state({ isSingleChatPick: true }),
+    );
+    const { unmount } = renderWithProviders(<ChatInputLlmProfilePicker />);
+    fireEvent.click(screen.getByTestId("chat-input-llm-profile"));
+    expect(
+      screen.getByText("CHAT$LLM_PROFILE_THIS_CHAT_ONLY_HINT"),
+    ).toBeVisible();
+    unmount();
+
+    useChatInputLlmProfileStateMock.mockReturnValue(
+      state({ isSingleChatPick: false }),
+    );
+    renderWithProviders(<ChatInputLlmProfilePicker />);
+    fireEvent.click(screen.getByTestId("chat-input-llm-profile"));
+    expect(
+      screen.queryByText("CHAT$LLM_PROFILE_THIS_CHAT_ONLY_HINT"),
+    ).not.toBeInTheDocument();
   });
 });

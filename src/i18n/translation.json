@@ -1925,6 +1925,24 @@
     "ca": "Seleccionar inicia una nova conversa",
     "id": "Memilih akan memulai percakapan baru"
   },
+  "CHAT$LLM_PROFILE_THIS_CHAT_ONLY_HINT": {
+    "en": "For this chat only. Doesn't change your saved default.",
+    "ja": "このチャットのみに適用されます。保存されたデフォルトは変更されません。",
+    "zh-CN": "仅对本次对话生效，不会更改已保存的默认配置。",
+    "zh-TW": "僅對本次對話生效，不會變更已儲存的預設配置。",
+    "ko-KR": "이 채팅에만 적용됩니다. 저장된 기본값은 변경되지 않습니다.",
+    "no": "Kun for denne chatten. Endrer ikke den lagrede standarden.",
+    "ar": "لهذه المحادثة فقط. لن يغيّر الإعداد الافتراضي المحفوظ.",
+    "de": "Nur für diesen Chat. Ändert nicht den gespeicherten Standard.",
+    "fr": "Pour cette conversation uniquement. Ne modifie pas le réglage par défaut enregistré.",
+    "it": "Solo per questa chat. Non modifica il valore predefinito salvato.",
+    "pt": "Apenas para este chat. Não altera o padrão salvo.",
+    "es": "Solo para este chat. No cambia el valor predeterminado guardado.",
+    "ca": "Només per a aquest xat. No canvia el valor predeterminat desat.",
+    "tr": "Yalnızca bu sohbet için. Kayıtlı varsayılanı değiştirmez.",
+    "uk": "Лише для цього чату. Не змінює збережене значення за замовчуванням.",
+    "id": "Hanya untuk obrolan ini. Tidak mengubah default tersimpan Anda."
+  },
   "SETTINGS$COLOR_THEME": {
     "en": "Color Theme",
     "ja": "カラーテーマ",

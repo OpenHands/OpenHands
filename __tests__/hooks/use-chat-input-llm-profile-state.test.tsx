@@ -984,4 +984,17 @@ describe("useChatInputLlmProfileState", () => {
     expect(result.current.canSwitchProfile).toBe(false);
     expect(switchAndLog).not.toHaveBeenCalled();
   });
+
+  it("reports isSingleChatPick only on the Home pre-conversation composer", () => {
+    useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
+    expect(renderState({ home: true }).result.current.isSingleChatPick).toBe(
+      true,
+    );
+    expect(renderState().result.current.isSingleChatPick).toBe(false);
+
+    useOptionalConversationIdMock.mockReturnValue({ conversationId: "c1" });
+    expect(renderState({ home: true }).result.current.isSingleChatPick).toBe(
+      false,
+    );
+  });
 });

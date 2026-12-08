@@ -131,6 +131,11 @@ export interface ChatInputLlmProfileState {
    */
   canSwitchProfile: boolean;
   /**
+   * True on the Home composer, where picking a profile applies only to the
+   * next chat and leaves saved defaults untouched (#20323).
+   */
+  isSingleChatPick: boolean;
+  /**
    * Switch the LLM profile: live via `/switch_profile` inside a conversation.
    * On the home page the pick runs the next chat only and leaves the saved
    * Agent Profile and the org-wide active LLM profile untouched (#20323). Any
@@ -462,6 +467,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   // On a start-task route the pill still names the active profile; only the
   // selectable rows drop out.
   const canSwitchProfile = !isTaskRoute;
+  const isSingleChatPick = !conversationId && isHomeComposer;
 
   const selectProfile = useCallback(
     (profileName: string) => {
@@ -478,7 +484,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
       ) {
         return;
       }
-      if (!conversationId && isHomeComposer) {
+      if (isSingleChatPick) {
         // A home pick runs one chat and nothing else: it must never rewrite
         // the saved Agent Profile or activate an LLM profile org-wide
         // (#20323). Marking it for this (backend, org) also makes the next
@@ -526,7 +532,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
       currentProfileName,
       homePickScope,
       implicitHomeLlmProfile,
-      isHomeComposer,
+      isSingleChatPick,
       profiles,
       setHomeLlmPick,
       switchAndLog,
@@ -544,6 +550,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     isLoading,
     isSwitching,
     canSwitchProfile,
+    isSingleChatPick,
     selectProfile,
   };
 }
