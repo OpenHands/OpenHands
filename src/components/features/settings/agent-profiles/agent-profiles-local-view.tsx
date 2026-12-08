@@ -15,6 +15,7 @@ import { ApiKeyModalBase } from "#/components/features/settings/api-key-modal-ba
 import { BrandButton } from "#/components/features/settings/brand-button";
 import { SettingsSwitch } from "#/components/features/settings/settings-switch";
 import { useCanManageOrgProfiles } from "#/hooks/use-can-manage-org-profiles";
+import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
 import type { ProfileInfo } from "#/api/profiles-service/profiles-service.api";
 import {
   AgentSettingsScreen,
@@ -29,7 +30,6 @@ import AgentProfilesService, {
 import { useSaveAgentProfile } from "#/hooks/mutation/use-save-agent-profile";
 import { useRenameAgentProfile } from "#/hooks/mutation/use-rename-agent-profile";
 import { useAgentProfiles } from "#/hooks/query/use-agent-profiles";
-import { useCloudIntegrationsConfig } from "#/hooks/query/use-cloud-integrations-config";
 import { useLlmProfiles } from "#/hooks/query/use-llm-profiles";
 import { useSettings } from "#/hooks/query/use-settings";
 import {
@@ -204,11 +204,8 @@ export function AgentProfilesLocalView() {
   const { data: settings } = useSettings();
   const queryClient = useQueryClient();
   const { backend } = useActiveBackend();
-  const { data: cloudConfig } = useCloudIntegrationsConfig();
   const canManageLlmProfiles = useCanManageOrgProfiles();
-  const showToggleLlmSelector =
-    backend.kind !== "cloud" ||
-    cloudConfig?.isAgentProfileLlmSelectorV2Enabled === true;
+  const showToggleLlmSelector = useAgentProfileAvailability();
   // Edits must build on, and land after, the one-time `default` migration.
   const waitForMigration = useCallback(
     () =>

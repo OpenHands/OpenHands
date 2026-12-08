@@ -145,6 +145,7 @@ const saasInstanceConfig: CloudIntegrationsConfig = {
   isOauthV2LoginEnabled: false,
   isModelRouterEnabled: false,
   isFactoriesEnabled: false,
+  isUnifiedAgentProfilesEnabled: false,
 };
 const fetchCloudIntegrationsConfigMock = vi.fn(async () => saasInstanceConfig);
 vi.mock("#/api/cloud/settings-service.api", async () => ({
@@ -195,6 +196,10 @@ describe("ChatInputActions", () => {
         active_agent_profile_id: "p1",
       });
       if (backend === "cloud") {
+        fetchCloudIntegrationsConfigMock.mockResolvedValue({
+          ...saasInstanceConfig,
+          isUnifiedAgentProfilesEnabled: true,
+        });
         setRegisteredBackends([cloudBackend]);
         setActiveSelection({ backendId: cloudBackend.id });
       }
@@ -584,10 +589,7 @@ describe("ChatInputActions — Agent Profiles turned off on a self-hosted instan
       { navigation: { conversationId: null } },
     );
 
-    // Open until the instance config arrives, as on OpenHands Cloud.
-    expect(
-      await screen.findByTestId("agent-profile-pill-stub"),
-    ).toBeInTheDocument();
+    expect(screen.queryByTestId("agent-profile-pill-stub")).toBeNull();
 
     await act(async () => {
       reportInstance(
@@ -610,10 +612,39 @@ describe("ChatInputActions — Agent Profiles turned off on a self-hosted instan
     ).not.toBeInTheDocument();
   });
 
+  it("hides the agent profile switch on OpenHands Cloud when unified Agent Profiles are off", async () => {
+    fetchCloudIntegrationsConfigMock.mockResolvedValue(
+      instance({
+        deploymentMode: "cloud",
+        isAgentProfilesEnabled: false,
+        isUnifiedAgentProfilesEnabled: false,
+      }),
+    );
+
+    renderWithProviders(
+      <ActiveBackendProvider>
+        <ChatInputActions disabled={false} />
+      </ActiveBackendProvider>,
+      { navigation: { conversationId: null } },
+    );
+
+    await waitFor(() =>
+      expect(fetchCloudIntegrationsConfigMock).toHaveBeenCalled(),
+    );
+    expect(screen.queryByTestId("agent-profile-pill-stub")).toBeNull();
+    openPlusMenu();
+    expect(await screen.findByTestId("tools-context-menu")).toBeInTheDocument();
+    expect(screen.queryByTestId("switch-agent-profile-button")).toBeNull();
+  });
+
   it.each([
     [
-      "OpenHands Cloud, which reports the flag off",
-      { deploymentMode: "cloud", isAgentProfilesEnabled: false },
+      "OpenHands Cloud with unified Agent Profiles on",
+      {
+        deploymentMode: "cloud",
+        isAgentProfilesEnabled: false,
+        isUnifiedAgentProfilesEnabled: true,
+      },
     ],
     [
       "a self-hosted instance with Agent Profiles on",

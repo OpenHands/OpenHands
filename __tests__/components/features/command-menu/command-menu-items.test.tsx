@@ -6,14 +6,17 @@ import { OSS_NAV_ITEMS } from "#/constants/settings-nav";
 function createLocalCommandMenuItems({
   includeDesktopSidebarToggle = true,
   toggleSidebar = vi.fn(),
+  agentProfilesAvailable = true,
 }: {
   includeDesktopSidebarToggle?: boolean;
   toggleSidebar?: () => void;
+  agentProfilesAvailable?: boolean;
 } = {}) {
   return createCommandMenuItems({
     toggleSidebar,
     backendKind: "local",
     includeDesktopSidebarToggle,
+    agentProfilesAvailable,
   });
 }
 
@@ -109,6 +112,7 @@ describe("the command menu sidebar action", () => {
     // Act
     const items = createLocalCommandMenuItems({
       includeDesktopSidebarToggle: false,
+      agentProfilesAvailable: true,
       toggleSidebar,
     });
 

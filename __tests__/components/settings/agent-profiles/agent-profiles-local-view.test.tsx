@@ -138,7 +138,7 @@ vi.mock("#/hooks/query/use-settings", () => ({
 }));
 
 let cloudConfigData: {
-  isAgentProfileLlmSelectorV2Enabled: boolean;
+  isUnifiedAgentProfilesEnabled: boolean;
 };
 vi.mock("#/hooks/query/use-cloud-integrations-config", () => ({
   useCloudIntegrationsConfig: () => ({ data: cloudConfigData }),
@@ -212,7 +212,7 @@ describe("AgentProfilesLocalView save mapping", () => {
       active_profile: "default",
     };
     settingsData = {};
-    cloudConfigData = { isAgentProfileLlmSelectorV2Enabled: false };
+    cloudConfigData = { isUnifiedAgentProfilesEnabled: false };
     editTarget = "my-agent";
     profileSupportsSkillsMock.mockReturnValue(true);
     backendKind.current = "local";
@@ -1135,7 +1135,7 @@ describe("AgentProfilesLocalView save mapping", () => {
 
   it("uses the legacy split LLM selector on Cloud when the flag is off", async () => {
     backendKind.current = "cloud";
-    cloudConfigData = { isAgentProfileLlmSelectorV2Enabled: false };
+    cloudConfigData = { isUnifiedAgentProfilesEnabled: false };
     llmProfilesData = {
       profiles: [
         { name: "default", model: "gpt-5" },
@@ -1175,7 +1175,7 @@ describe("AgentProfilesLocalView save mapping", () => {
 
   it("uses the toggle-row LLM selector on Cloud when the flag is on", async () => {
     backendKind.current = "cloud";
-    cloudConfigData = { isAgentProfileLlmSelectorV2Enabled: true };
+    cloudConfigData = { isUnifiedAgentProfilesEnabled: true };
     llmProfilesData = {
       profiles: [
         { name: "default", model: "gpt-5" },
