@@ -13,8 +13,23 @@ import {
 const mergeTailwindClasses = extendTailwindMerge({
   extend: {
     theme: {
-      radius: ["pill", "composer", "file-action", "facet-control"],
+      spacing: ["code-inline-x", "code-inline-y", "code-block"],
+      radius: [
+        "pill",
+        "composer",
+        "file-action",
+        "facet-control",
+        "sparkline-bar",
+      ],
       text: ["4xs", "xs-plus", "sm-plus", "title"],
+      tracking: [
+        "metadata",
+        "label",
+        "title",
+        "heading",
+        "auth-code",
+        "device-code",
+      ],
     },
     classGroups: {
       transition: [
@@ -24,7 +39,13 @@ const mergeTailwindClasses = extendTailwindMerge({
         "transition-panel-width",
         "transition-sidebar-width",
       ],
+      "max-h": ["dialog-scroll-height"],
       animate: ["animate-chat-status-pulse"],
+      shadow: [
+        "shadow-badge-inset",
+        "shadow-reorder-before",
+        "shadow-reorder-after",
+      ],
     },
   },
 });

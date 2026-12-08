@@ -1,4 +1,3 @@
-import React from "react";
 import { AxiosError } from "axios";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -25,7 +24,7 @@ const DOT_CLASS_BY_STATUS: Record<McpServerHealth["status"], string> = {
   unchecked: "bg-text-tertiary",
   checking: "bg-interactive-selected animate-pulse",
   healthy: "bg-status-success",
-  failed: "bg-status-error",
+  failed: "bg-danger dark:bg-status-error",
 };
 
 const actionClassName =
