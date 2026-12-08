@@ -67,11 +67,16 @@ export function catalogEntryPath(
   }
 }
 
-/** A card's action: set up a template, install what is not installed, manage the rest. */
+/**
+ * A card's action: set up a template, install what is not installed (or
+ * replace a copy installed from another source), and manage the rest.
+ */
 export function catalogActionLabelKey(
-  entry: Pick<MarketplaceCardEntry, "kind" | "installed">,
+  entry: Pick<MarketplaceCardEntry, "kind" | "installed" | "install_state">,
 ): I18nKey {
   if (entry.kind === "automation") return I18nKey.MARKETPLACES$ACTION_SET_UP;
-  if (entry.installed === false) return I18nKey.MARKETPLACES$ACTION_INSTALL;
-  return I18nKey.MARKETPLACES$ACTION_MANAGE;
+  if (entry.installed !== false) return I18nKey.MARKETPLACES$ACTION_MANAGE;
+  return entry.install_state === "other_source"
+    ? I18nKey.MARKETPLACES$ACTION_REPLACE
+    : I18nKey.MARKETPLACES$ACTION_INSTALL;
 }

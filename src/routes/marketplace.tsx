@@ -22,7 +22,7 @@ function MarketplaceContent() {
   if (backend.kind === "local" && marketplacesQuery.isLoading) {
     return (
       <div
-        data-testid="marketplace-loading"
+        data-testid="marketplace-sources-loading"
         className="h-24 animate-pulse rounded-2xl bg-tertiary"
       />
     );

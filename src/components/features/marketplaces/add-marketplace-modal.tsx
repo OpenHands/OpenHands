@@ -7,6 +7,7 @@ import { SettingsInput } from "#/components/features/settings/settings-input";
 import { ToggleSwitch } from "#/ui/toggle-switch";
 import { useAddMarketplace } from "#/hooks/mutation/use-manage-marketplaces";
 import { I18nKey } from "#/i18n/declaration";
+import { parseGitTreeUrl } from "#/utils/parse-git-tree-url";
 import { cn } from "#/utils/utils";
 import { modalTitleLgClassName } from "#/utils/modal-classes";
 import type { MarketplaceSource } from "#/types/marketplaces";
@@ -35,11 +36,15 @@ export function AddMarketplaceModal({
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
     if (!canSubmit) return;
+    // A pasted `…/tree/<ref>` link names the repository and ref; a link into
+    // a folder is sent as typed, since a marketplace is a repository root.
+    const treeUrl = parseGitTreeUrl(trimmedSource);
+    const repoRoot = treeUrl?.repoPath === null ? treeUrl : null;
     addMarketplace.mutate(
       {
-        source: trimmedSource,
+        source: repoRoot?.source ?? trimmedSource,
         name: name.trim() || undefined,
-        ref: ref.trim() || null,
+        ref: ref.trim() || repoRoot?.ref || null,
         trusted,
         token_secret: tokenSecret.trim() || null,
       },

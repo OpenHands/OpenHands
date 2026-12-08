@@ -90,7 +90,10 @@ export function BundledMarketplace() {
     [catalog, isInstalled],
   );
 
-  const handleAction = (entry: MarketplaceCardEntry) => {
+  const handleAction = (
+    entry: MarketplaceCardEntry,
+    closePanel: () => void,
+  ) => {
     // Skills and templates are not installed here; the rest is installed, or
     // managed elsewhere: an organization's MCP servers live in its settings,
     // and only App managers install Apps on Cloud.
@@ -103,8 +106,10 @@ export function BundledMarketplace() {
       return;
     }
     if (entry.kind === "mcp") {
-      if (isIntegrationCatalogEntry(entry.manifest))
+      if (isIntegrationCatalogEntry(entry.manifest)) {
+        closePanel();
         setMcpEntry(entry.manifest);
+      }
       return;
     }
     if (entry.kind === "plugin") {
@@ -114,19 +119,22 @@ export function BundledMarketplace() {
       );
       const source = served ?? entry.install_source;
       if (source) {
-        run(entry.id, () =>
-          installPlugin.mutateAsync({
-            source: source.source,
-            ref: source.ref,
-            repo_path: source.repo_path,
-          }),
+        run(
+          entry.id,
+          () =>
+            installPlugin.mutateAsync({
+              source: source.source,
+              ref: source.ref,
+              repo_path: source.repo_path,
+            }),
+          closePanel,
         );
       }
       return;
     }
     if (entry.kind === "app" && entry.install_source) {
       const installSource = entry.install_source;
-      run(entry.id, () => installApp.mutateAsync(installSource));
+      run(entry.id, () => installApp.mutateAsync(installSource), closePanel);
     }
   };
 
@@ -138,7 +146,7 @@ export function BundledMarketplace() {
         actionFor={(entry) => ({
           label: t(catalogActionLabelKey(entry)),
           isBusy: isBusy(entry.id) || (entry.installed !== null && !isReady),
-          onAction: () => handleAction(entry),
+          onAction: (closePanel) => handleAction(entry, closePanel),
         })}
       />
       {mcpEntry && (

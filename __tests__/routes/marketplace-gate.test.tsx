@@ -23,6 +23,15 @@ vi.mock("#/components/features/skills/extensions-navigation", () => ({
   ),
 }));
 
+// No marketplaces API (Cloud), so the switch shows the bundled catalog.
+vi.mock("#/contexts/active-backend-context", () => ({
+  useActiveBackend: () => ({ backend: { kind: "cloud" } }),
+}));
+
+vi.mock("#/hooks/query/use-marketplaces", () => ({
+  useMarketplaces: () => ({ data: undefined, isLoading: false }),
+}));
+
 vi.mock("#/components/features/marketplaces/bundled-marketplace", () => ({
   BundledMarketplace: () => <div data-testid="bundled-marketplace" />,
 }));

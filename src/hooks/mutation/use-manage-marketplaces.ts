@@ -18,16 +18,22 @@ import type {
   UpdateMarketplaceRequest,
 } from "#/types/marketplaces";
 
+/** Refreshes the marketplaces after a change and toasts a failure. */
 function useMarketplaceMutation<TVariables, TResult>(
   mutationFn: (variables: TVariables) => Promise<TResult>,
+  onSuccess?: () => void,
 ) {
   const queryClient = useQueryClient();
   const { t } = useTranslation("openhands");
   return useMutation({
     meta: { disableToast: true },
     mutationFn,
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: MARKETPLACES_QUERY_KEYS.all }),
+    onSuccess: () => {
+      onSuccess?.();
+      return queryClient.invalidateQueries({
+        queryKey: MARKETPLACES_QUERY_KEYS.all,
+      });
+    },
     onError: (error) => displayApiErrorToast(error, t(I18nKey.ERROR$GENERIC)),
   });
 }
@@ -72,29 +78,21 @@ interface InstallEntryVariables {
 export function useInstallMarketplaceEntry() {
   const queryClient = useQueryClient();
   const { t } = useTranslation("openhands");
-  return useMutation({
-    meta: { disableToast: true },
-    mutationFn: ({ marketplace, ...request }: InstallEntryVariables) =>
+  return useMarketplaceMutation(
+    ({ marketplace, ...request }: InstallEntryVariables) =>
       MarketplacesService.installEntry(marketplace, request),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({
-        queryKey: MARKETPLACES_QUERY_KEYS.all,
-      });
-      void queryClient.invalidateQueries({ queryKey: ["skills"] });
-      void queryClient.invalidateQueries({
-        queryKey: SKILL_CATALOG_QUERY_KEYS.all,
-      });
-      void queryClient.invalidateQueries({
-        queryKey: PLUGINS_QUERY_KEYS.installed,
-      });
-      void queryClient.invalidateQueries({
-        queryKey: PLUGINS_QUERY_KEYS.marketplace,
-      });
-      void queryClient.invalidateQueries({
-        queryKey: CANVAS_EXTENSIONS_QUERY_KEYS.all,
-      });
+    () => {
+      // What was installed shows on its own page.
+      for (const queryKey of [
+        ["skills"],
+        SKILL_CATALOG_QUERY_KEYS.all,
+        PLUGINS_QUERY_KEYS.installed,
+        PLUGINS_QUERY_KEYS.marketplace,
+        CANVAS_EXTENSIONS_QUERY_KEYS.all,
+      ]) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
       displaySuccessToast(t(I18nKey.MARKETPLACES$INSTALLED_TOAST));
     },
-    onError: (error) => displayApiErrorToast(error, t(I18nKey.ERROR$GENERIC)),
-  });
+  );
 }

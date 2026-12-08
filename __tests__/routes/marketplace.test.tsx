@@ -7,6 +7,7 @@ import { AUTOMATION_CATALOG } from "@openhands/extensions/automations";
 import { INTEGRATION_CATALOG } from "@openhands/extensions/integrations";
 import MarketplaceScreen from "#/routes/marketplace";
 import SettingsService from "#/api/settings-service/settings-service.api";
+import McpService from "#/api/mcp-service/mcp-service.api";
 import MarketplacesService from "#/api/marketplaces-service";
 import {
   __resetActiveStoreForTests,
@@ -671,4 +672,231 @@ describe("MarketplaceScreen: managing marketplaces", () => {
     );
     expect(add).not.toHaveBeenCalled();
   });
+});
+
+describe("MarketplaceScreen: review follow-ups", () => {
+  const deepwiki = INTEGRATION_CATALOG.find(
+    (entry) => entry.id === "deepwiki",
+  )!;
+
+  it("installs an MCP server through its marketplace, not into settings", async () => {
+    withEntries(
+      catalogEntry({
+        kind: "mcp",
+        name: "deepwiki",
+        install_source: null,
+        manifest: deepwiki,
+      }),
+    );
+    vi.spyOn(McpService, "testServer").mockResolvedValue({
+      ok: true,
+      tools: [],
+    });
+    const install = vi
+      .spyOn(MarketplacesService, "installEntry")
+      .mockResolvedValue();
+    const createMcpServer = vi.spyOn(SettingsService, "createMcpServer");
+    renderScreen();
+    const { user, panel } = await openPanel("mcp-deepwiki");
+
+    await user.click(
+      within(panel).getByTestId("marketplace-entry-panel-action"),
+    );
+    await user.click(await screen.findByTestId("mcp-install-submit"));
+
+    await waitFor(() =>
+      expect(install).toHaveBeenCalledWith(
+        "acme",
+        expect.objectContaining({ kind: "mcp", name: "deepwiki" }),
+      ),
+    );
+    expect(createMcpServer).not.toHaveBeenCalled();
+  });
+
+  it("keeps each entry busy until its own install settles", async () => {
+    const settle: Array<() => void> = [];
+    vi.spyOn(MarketplacesService, "installEntry").mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          settle.push(resolve);
+        }),
+    );
+    renderScreen();
+    let { user, panel } = await openPanel("skill-lint");
+    await user.click(
+      within(panel).getByTestId("marketplace-entry-panel-action"),
+    );
+    await user.click(screen.getByTestId("marketplace-entry-panel-close"));
+    ({ user, panel } = await openPanel("plugin-pr-review"));
+    await user.click(
+      within(panel).getByTestId("marketplace-entry-panel-action"),
+    );
+    const lint = screen.getByTestId("catalog-entry-action-skill-lint");
+    const prReview = screen.getByTestId(
+      "catalog-entry-action-plugin-pr-review",
+    );
+    expect(lint).toBeDisabled();
+    expect(prReview).toBeDisabled();
+
+    act(() => settle[0]());
+
+    await waitFor(() => expect(lint).toBeEnabled());
+    expect(prReview).toBeDisabled();
+    expect(screen.getByTestId("marketplace-entry-panel")).toBeVisible();
+    act(() => settle[1]());
+    await waitFor(() => expect(prReview).toBeEnabled());
+  });
+
+  it("shows only the picked marketplace's entries and errors", async () => {
+    renderScreen();
+    expect(
+      await screen.findByTestId("catalog-entry-skill-github"),
+    ).toBeVisible();
+
+    await pick(/^private/);
+    expect(
+      await screen.findByTestId("catalog-entry-skill-secret"),
+    ).toBeVisible();
+    expect(
+      screen.queryByTestId("catalog-entry-skill-github"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("marketplace-catalog-errors"),
+    ).not.toBeInTheDocument();
+
+    await pick(/^acme/);
+    expect(await screen.findByTestId("catalog-entry-skill-lint")).toBeVisible();
+    expect(screen.getByTestId("marketplace-catalog-errors")).toBeVisible();
+  });
+
+  it("refreshes the picked marketplace", async () => {
+    const refresh = vi
+      .spyOn(MarketplacesService, "refresh")
+      .mockResolvedValue(source({}));
+    renderScreen();
+    const user = await pick(/^acme/);
+
+    await user.click(screen.getByTestId("marketplace-refresh"));
+
+    expect(refresh).toHaveBeenCalledWith("acme");
+  });
+
+  it("goes back to all marketplaces after removing the picked one", async () => {
+    vi.spyOn(MarketplacesService, "remove").mockResolvedValue();
+    renderScreen();
+    const user = await pick(/^acme/);
+    expect(screen.getByTestId("marketplace-trust-control")).toBeVisible();
+
+    await user.click(screen.getByTestId("marketplace-remove"));
+    await user.click(await screen.findByTestId("confirm-button"));
+
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId("marketplace-trust-control"),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it("closes the trust confirmation when trusting fails", async () => {
+    vi.spyOn(MarketplacesService, "update").mockRejectedValue(
+      new Error("denied"),
+    );
+    renderScreen();
+    const user = await pick(/^acme/);
+
+    await user.click(
+      within(screen.getByTestId("marketplace-trust-control")).getByRole(
+        "switch",
+      ),
+    );
+    await user.click(await screen.findByTestId("confirm-button"));
+
+    await waitFor(() =>
+      expect(screen.queryByTestId("confirm-button")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("picks a marketplace once it is added", async () => {
+    vi.spyOn(MarketplacesService, "add").mockResolvedValue(
+      source({ name: "tools" }),
+    );
+    const user = userEvent.setup();
+    renderScreen();
+    await user.click(await screen.findByTestId("marketplace-add-button"));
+    await user.type(
+      screen.getByTestId("add-marketplace-source-input"),
+      "github:acme/tools",
+    );
+    vi.spyOn(MarketplacesService, "list").mockResolvedValue([
+      ...MARKETPLACES,
+      source({ name: "tools" }),
+    ]);
+
+    await user.click(screen.getByTestId("add-marketplace-submit"));
+
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId("add-marketplace-modal"),
+      ).not.toBeInTheDocument(),
+    );
+    expect(
+      await screen.findByTestId("marketplace-trust-control"),
+    ).toBeVisible();
+    expect(screen.getByTestId("marketplace-remove")).toBeVisible();
+  });
+
+  it.each([
+    [
+      "trusted, from a repository link with a ref",
+      "https://github.com/acme/tools/tree/v2",
+      true,
+      { source: "https://github.com/acme/tools", ref: "v2", trusted: true },
+    ],
+    [
+      "as typed, from a link into a folder",
+      "https://github.com/acme/tools/tree/main/sub",
+      false,
+      {
+        source: "https://github.com/acme/tools/tree/main/sub",
+        ref: null,
+        trusted: false,
+      },
+    ],
+  ])("adds a marketplace %s", async (_label, typed, trust, expected) => {
+    const add = vi
+      .spyOn(MarketplacesService, "add")
+      .mockResolvedValue(source({ name: "tools" }));
+    const user = userEvent.setup();
+    renderScreen();
+
+    await user.click(await screen.findByTestId("marketplace-add-button"));
+    await user.type(screen.getByTestId("add-marketplace-source-input"), typed);
+    if (trust) {
+      await user.click(
+        within(screen.getByTestId("add-marketplace-modal")).getByRole("switch"),
+      );
+    }
+    await user.click(screen.getByTestId("add-marketplace-submit"));
+
+    expect(add).toHaveBeenCalledWith({
+      name: undefined,
+      token_secret: null,
+      ...expected,
+    });
+  });
+
+  it.each([
+    ["the marketplaces", "list", "marketplace-sources-loading"],
+    ["the catalog", "getCatalog", "marketplace-catalog-loading"],
+  ] as const)(
+    "shows a placeholder while %s load",
+    async (_label, method, testId) => {
+      vi.spyOn(MarketplacesService, method).mockReturnValue(
+        new Promise<never>(() => {}),
+      );
+      renderScreen();
+
+      expect(await screen.findByTestId(testId)).toBeVisible();
+    },
+  );
 });

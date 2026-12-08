@@ -10,9 +10,10 @@ export function useBusyIds() {
   const [ids, setIds] = React.useState<ReadonlySet<string>>(new Set());
 
   const run = React.useCallback(
-    (id: string, action: () => Promise<unknown>) => {
+    (id: string, action: () => Promise<unknown>, onSuccess?: () => void) => {
       setIds((current) => new Set(current).add(id));
       action()
+        .then(() => onSuccess?.())
         // The mutation's own onError reports the failure.
         .catch(() => undefined)
         .finally(() =>
