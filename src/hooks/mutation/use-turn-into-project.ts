@@ -8,6 +8,7 @@ import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 import ProjectsService, {
   projectIdKey,
+  type Project,
 } from "#/api/projects-service/projects-service.api";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import type { AppConversation } from "#/api/conversation-service/agent-server-conversation-service.types";
@@ -57,7 +58,7 @@ const TURN_INTO_PROJECT_MUTATION_KEY = ["turn-into-project"];
  * container's or an isolated server's path is not a host folder, so those
  * start in a new folder like any new conversation.
  */
-async function sourceFolder(
+export async function sourceFolder(
   conversation: TurnIntoProjectSource,
 ): Promise<string | undefined> {
   if (conversation.selected_workspace) return conversation.selected_workspace;
@@ -110,6 +111,29 @@ export function turnIntoProjectMessage(
 }
 
 /**
+ * What makes a new project start from a conversation: its coordinator's
+ * first message names the conversation, and the conversation is marked with
+ * the project. Returns the coordinator's id. Turn into project and the New
+ * project dialog's "Start from a conversation" both end here.
+ */
+export async function introduceSourceConversation(
+  project: Project,
+  conversation: TurnIntoProjectSource,
+): Promise<string> {
+  const coordinatorId = project.coordinator_conversation_id;
+  if (!coordinatorId) throw new Error("The project has no coordinator.");
+  await AgentServerConversationService.sendMessage(coordinatorId, {
+    role: "user",
+    content: [{ type: "text", text: turnIntoProjectMessage(conversation) }],
+  });
+  // Best effort: the project stands without the mark. The tag PATCH
+  // replaces the whole map, so start from the tags as they are now: the
+  // user may have pinned or tagged the conversation meanwhile.
+  await markTurnedIntoProject(conversation, project.id).catch(() => undefined);
+  return coordinatorId;
+}
+
+/**
  * Turns a conversation into a project in one step: creates a project named
  * after it, starts its coordinator, sends the coordinator a first message
  * naming the conversation, marks the conversation with the project, and
@@ -144,17 +168,9 @@ export function useTurnIntoProject() {
           ...buildConversationLaunchPolicies(settings),
         },
       });
-      const coordinatorId = project.coordinator_conversation_id;
-      if (!coordinatorId) throw new Error("The project has no coordinator.");
-      await AgentServerConversationService.sendMessage(coordinatorId, {
-        role: "user",
-        content: [{ type: "text", text: turnIntoProjectMessage(conversation) }],
-      });
-      // Best effort: the project stands without the mark. The tag PATCH
-      // replaces the whole map, so start from the tags as they are now: the
-      // user may have pinned or tagged the conversation meanwhile.
-      await markTurnedIntoProject(conversation, project.id).catch(
-        () => undefined,
+      const coordinatorId = await introduceSourceConversation(
+        project,
+        conversation,
       );
       return coordinatorId;
     },
@@ -190,6 +206,30 @@ const isArchived = (conversation: TurnIntoProjectTarget) =>
     hasConversationTagFlag(conversation.tags, ARCHIVED_CONVERSATION_TAG_KEY),
   );
 
+/**
+ * Whether a project can start from this conversation: it is outside any
+ * project and not archived.
+ */
+export const canStartProjectFrom = (conversation: TurnIntoProjectTarget) =>
+  !conversation.tags?.project && !isArchived(conversation);
+
+/**
+ * The project this conversation was turned into, while that project exists.
+ * A deleted project frees the conversation to start another; while the list
+ * loads, the project is taken to exist.
+ */
+export function linkedProjectId(
+  conversation: TurnIntoProjectSource,
+  projects: Pick<Project, "id">[] | undefined,
+): string | undefined {
+  const projectId = conversation.tags?.[TURNED_INTO_PROJECT_TAG_KEY];
+  if (!projectId) return undefined;
+  const exists =
+    !projects ||
+    projects.some((p) => projectIdKey(p.id) === projectIdKey(projectId));
+  return exists ? projectId : undefined;
+}
+
 export interface TurnIntoProjectCommand {
   action: TurnIntoProjectAction;
   run: () => void;
@@ -217,22 +257,11 @@ export function useTurnIntoProjectCommands() {
     (
       conversation: TurnIntoProjectTarget | null | undefined,
     ): TurnIntoProjectCommand | undefined => {
-      if (
-        !enabled ||
-        !conversation ||
-        conversation.tags?.project ||
-        isArchived(conversation)
-      ) {
+      if (!enabled || !conversation || !canStartProjectFrom(conversation)) {
         return undefined;
       }
-      const projectId = conversation.tags?.[TURNED_INTO_PROJECT_TAG_KEY];
-      // A deleted project frees the conversation to be turned again; while
-      // the list loads, the project is taken to exist.
-      const projectExists =
-        !!projectId &&
-        (!projects ||
-          projects.some((p) => projectIdKey(p.id) === projectIdKey(projectId)));
-      if (projectExists) {
+      const projectId = linkedProjectId(conversation, projects);
+      if (projectId) {
         return { action: "open", run: () => navigate(projectPath(projectId)) };
       }
       return {

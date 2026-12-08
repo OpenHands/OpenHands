@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   setupConversationPanelTest,
   cloudBackend,
@@ -17,14 +17,17 @@ import {
 } from "#/api/backend-registry/active-store";
 import {
   getCloudOrganizationMe,
+  getCloudOrganizationMember,
   getCloudOrganizations,
 } from "#/api/cloud/organization-service.api";
 import { updateCloudConversationPublicFlag } from "#/api/cloud/conversation-service.api";
 import { searchCloudSharedConversations } from "#/api/cloud/shared-conversation-service.api";
+import { useConversationPanelPreferencesStore } from "#/stores/conversation-panel-preferences-store";
 
 vi.mock("#/api/cloud/organization-service.api", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getCloudOrganizationMe: vi.fn(),
+  getCloudOrganizationMember: vi.fn(),
   getCloudOrganizations: vi.fn(),
 }));
 vi.mock("#/api/cloud/conversation-service.api", async (importOriginal) => ({
@@ -62,7 +65,10 @@ const teamOrg = (overrides = {}) => ({
   currentOrgId: TEAM_ORG_ID,
 });
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 // The caller is a member of the team org: their user id is not the org id.
+// Every member of the org resolves to an email at acme.com.
 const signInAsTeamOrgMember = () => {
   vi.mocked(getCloudOrganizationMe).mockResolvedValue({
     orgId: TEAM_ORG_ID,
@@ -71,6 +77,13 @@ const signInAsTeamOrgMember = () => {
     permissions: null,
   });
   vi.mocked(getCloudOrganizations).mockResolvedValue(teamOrg());
+  vi.mocked(getCloudOrganizationMember).mockImplementation(
+    async (orgId, userId) => ({
+      org_id: orgId,
+      user_id: userId,
+      email: `${userId}@acme.com`,
+    }),
+  );
 };
 
 const renderCloudPanel = (orgId: string) => {
@@ -104,6 +117,16 @@ const selectSharedList = async (user: ReturnType<typeof userEvent.setup>) =>
 
 describe("ConversationPanel shared list", () => {
   setupConversationPanelTest();
+
+  // The shared setup leaves the layout as the previous test set it.
+  beforeEach(() => {
+    useConversationPanelPreferencesStore.setState({
+      organizeMode: "chronological",
+      groupBy: "location",
+      conversationSort: "updated",
+      threadScope: "all",
+    });
+  });
 
   it("lists the conversations shared with a team org when Shared is selected", async () => {
     // Arrange
@@ -264,12 +287,288 @@ describe("ConversationPanel shared list", () => {
     ).toBeInTheDocument();
   });
 
-  it("does not offer the private list's layouts menu while Shared is selected", async () => {
+  it("names the creator of a shared conversation under its title", async () => {
     // Arrange
     const user = userEvent.setup();
     signInAsTeamOrgMember();
     vi.mocked(searchCloudSharedConversations).mockResolvedValue({
-      items: [],
+      items: [sharedConversation("shared-1", "Teammate handoff")],
+      next_page_id: null,
+    });
+    renderCloudPanel(TEAM_ORG_ID);
+
+    // Act
+    await selectSharedList(user);
+
+    // Assert
+    const row = await screen.findByRole("link", { name: /Teammate handoff/ });
+    expect(
+      await within(row).findByText("teammate@acme.com"),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the creator's id when the member can no longer be looked up", async () => {
+    // Arrange — the creator left the org, so the lookup answers 404.
+    const user = userEvent.setup();
+    signInAsTeamOrgMember();
+    vi.mocked(getCloudOrganizationMember).mockRejectedValue(
+      new Error("Member not found in this organization"),
+    );
+    vi.mocked(searchCloudSharedConversations).mockResolvedValue({
+      items: [sharedConversation("shared-1", "Teammate handoff")],
+      next_page_id: null,
+    });
+    renderCloudPanel(TEAM_ORG_ID);
+
+    // Act
+    await selectSharedList(user);
+
+    // Assert
+    const row = await screen.findByRole("link", { name: /Teammate handoff/ });
+    expect(await within(row).findByText("teammate")).toBeInTheDocument();
+  });
+
+  it("offers the View menu without Delete all while Shared is selected", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    signInAsTeamOrgMember();
+    vi.mocked(searchCloudSharedConversations).mockResolvedValue({
+      items: [sharedConversation("shared-1", "Teammate handoff")],
+      next_page_id: null,
+    });
+    renderCloudPanel(TEAM_ORG_ID);
+    await selectSharedList(user);
+    await screen.findByText("Teammate handoff");
+
+    // Act
+    await user.click(screen.getByTestId("conversation-layouts-toggle"));
+
+    // Assert
+    expect(
+      screen.getByTestId("layout-preset-recent-activity"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("delete-all-conversations"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("narrows the shared list to a tag chosen in the View menu", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    signInAsTeamOrgMember();
+    vi.mocked(searchCloudSharedConversations).mockResolvedValue({
+      items: [
+        {
+          ...sharedConversation("shared-1", "API handoff"),
+          tags: { team: "core" },
+        },
+        {
+          ...sharedConversation("shared-2", "Web handoff"),
+          tags: { team: "web" },
+        },
+      ],
+      next_page_id: null,
+    });
+    renderCloudPanel(TEAM_ORG_ID);
+    await selectSharedList(user);
+    await screen.findByText("Web handoff");
+
+    // Act
+    await user.click(screen.getByTestId("conversation-layouts-toggle"));
+    await user.click(screen.getByTestId("tag-filters-section"));
+    await user.click(screen.getByTestId("tag-facet-row-team=core"));
+
+    // Assert
+    await waitFor(() =>
+      expect(screen.queryByText("Web handoff")).not.toBeInTheDocument(),
+    );
+    expect(screen.getByText("API handoff")).toBeInTheDocument();
+  });
+
+  it("lets the user clear a tag filter from above the shared list", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    signInAsTeamOrgMember();
+    useConversationPanelPreferencesStore.setState({
+      selectedTagFacets: ["team=core"],
+    });
+    vi.mocked(searchCloudSharedConversations).mockResolvedValue({
+      items: [
+        {
+          ...sharedConversation("shared-1", "API handoff"),
+          tags: { team: "core" },
+        },
+        {
+          ...sharedConversation("shared-2", "Web handoff"),
+          tags: { team: "web" },
+        },
+      ],
+      next_page_id: null,
+    });
+    renderCloudPanel(TEAM_ORG_ID);
+    await selectSharedList(user);
+    await screen.findByText("API handoff");
+
+    // Act
+    await user.click(screen.getByTestId("active-tag-filter-team=core"));
+
+    // Assert
+    expect(await screen.findByText("Web handoff")).toBeInTheDocument();
+  });
+
+  it("groups shared conversations into a folder for each repository", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    signInAsTeamOrgMember();
+    useConversationPanelPreferencesStore.setState({ organizeMode: "grouped" });
+    vi.mocked(searchCloudSharedConversations).mockResolvedValue({
+      items: [
+        {
+          ...sharedConversation("shared-1", "API handoff"),
+          selected_repository: "acme/api",
+        },
+        {
+          ...sharedConversation("shared-2", "Web handoff"),
+          selected_repository: "acme/web",
+        },
+      ],
+      next_page_id: null,
+    });
+    renderCloudPanel(TEAM_ORG_ID);
+
+    // Act
+    await selectSharedList(user);
+
+    // Assert
+    const apiFolder = await screen.findByTestId("thread-folder-repo-acme-api");
+    expect(within(apiFolder).getByText("API handoff")).toBeInTheDocument();
+    const webFolder = screen.getByTestId("thread-folder-repo-acme-web");
+    expect(within(webFolder).getByText("Web handoff")).toBeInTheDocument();
+  });
+
+  it("does not offer to start a conversation from a shared folder", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    signInAsTeamOrgMember();
+    useConversationPanelPreferencesStore.setState({ organizeMode: "grouped" });
+    vi.mocked(searchCloudSharedConversations).mockResolvedValue({
+      items: [
+        {
+          ...sharedConversation("shared-1", "API handoff"),
+          selected_repository: "acme/api",
+        },
+      ],
+      next_page_id: null,
+    });
+    renderCloudPanel(TEAM_ORG_ID);
+
+    // Act
+    await selectSharedList(user);
+
+    // Assert
+    await screen.findByTestId("thread-folder-repo-acme-api");
+    expect(
+      screen.queryByTestId("add-conversation-to-group-repo-acme-api"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("groups shared conversations into a folder for each tag", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    signInAsTeamOrgMember();
+    useConversationPanelPreferencesStore.setState({
+      organizeMode: "grouped",
+      groupBy: "tag",
+    });
+    vi.mocked(searchCloudSharedConversations).mockResolvedValue({
+      items: [
+        {
+          ...sharedConversation("shared-1", "API handoff"),
+          tags: { team: "core" },
+        },
+      ],
+      next_page_id: null,
+    });
+    renderCloudPanel(TEAM_ORG_ID);
+
+    // Act
+    await selectSharedList(user);
+
+    // Assert
+    const folder = await screen.findByTestId("thread-folder-tag-team-core");
+    expect(within(folder).getByText("API handoff")).toBeInTheDocument();
+  });
+
+  it("lists shared conversations by when they were created when the View sorts by created", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    signInAsTeamOrgMember();
+    useConversationPanelPreferencesStore.setState({
+      conversationSort: "created",
+    });
+    vi.mocked(searchCloudSharedConversations).mockResolvedValue({
+      items: [
+        {
+          ...sharedConversation("shared-1", "Updated last"),
+          created_at: new Date(Date.now() - 2 * DAY_MS).toISOString(),
+        },
+        {
+          ...sharedConversation("shared-2", "Created last"),
+          updated_at: new Date(Date.now() - DAY_MS).toISOString(),
+        },
+      ],
+      next_page_id: null,
+    });
+    renderCloudPanel(TEAM_ORG_ID);
+
+    // Act
+    await selectSharedList(user);
+
+    // Assert
+    await screen.findByText("Created last");
+    const titles = within(screen.getByTestId("shared-conversation-list"))
+      .getAllByRole("link")
+      .map((row) => row.textContent);
+    expect(titles).toEqual([
+      expect.stringContaining("Created last"),
+      expect.stringContaining("Updated last"),
+    ]);
+  });
+
+  it("hides shared conversations older than the cutoff when the View hides older ones", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    signInAsTeamOrgMember();
+    useConversationPanelPreferencesStore.setState({
+      showOlderConversations: false,
+    });
+    vi.mocked(searchCloudSharedConversations).mockResolvedValue({
+      items: [
+        sharedConversation("shared-1", "Fresh handoff"),
+        {
+          ...sharedConversation("shared-2", "Stale handoff"),
+          updated_at: new Date(Date.now() - 30 * DAY_MS).toISOString(),
+        },
+      ],
+      next_page_id: null,
+    });
+    renderCloudPanel(TEAM_ORG_ID);
+
+    // Act
+    await selectSharedList(user);
+
+    // Assert
+    expect(await screen.findByText("Fresh handoff")).toBeInTheDocument();
+    expect(screen.queryByText("Stale handoff")).not.toBeInTheDocument();
+  });
+
+  it("keeps shared conversations listed when the View shows only active threads", async () => {
+    // Arrange — the listing has no runtime status to tell an active thread by.
+    const user = userEvent.setup();
+    signInAsTeamOrgMember();
+    useConversationPanelPreferencesStore.setState({ threadScope: "relevant" });
+    vi.mocked(searchCloudSharedConversations).mockResolvedValue({
+      items: [sharedConversation("shared-1", "Teammate handoff")],
       next_page_id: null,
     });
     renderCloudPanel(TEAM_ORG_ID);
@@ -279,8 +578,57 @@ describe("ConversationPanel shared list", () => {
 
     // Assert
     expect(
-      screen.queryByTestId("conversation-layouts-toggle"),
-    ).not.toBeInTheDocument();
+      await screen.findByRole("link", { name: /Teammate handoff/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("hides shared automation runs when the View hides automations", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    signInAsTeamOrgMember();
+    useConversationPanelPreferencesStore.setState({
+      automationFilterMode: "hide-automations",
+    });
+    vi.mocked(searchCloudSharedConversations).mockResolvedValue({
+      items: [
+        {
+          ...sharedConversation("shared-1", "Nightly triage"),
+          tags: { automationid: "automation-1" },
+        },
+        sharedConversation("shared-2", "Teammate handoff"),
+      ],
+      next_page_id: null,
+    });
+    renderCloudPanel(TEAM_ORG_ID);
+
+    // Act
+    await selectSharedList(user);
+
+    // Assert
+    expect(await screen.findByText("Teammate handoff")).toBeInTheDocument();
+    expect(screen.queryByText("Nightly triage")).not.toBeInTheDocument();
+  });
+
+  it("says no automation runs match when the View shows only automations and none is shared", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    signInAsTeamOrgMember();
+    useConversationPanelPreferencesStore.setState({
+      automationFilterMode: "only-automations",
+    });
+    vi.mocked(searchCloudSharedConversations).mockResolvedValue({
+      items: [sharedConversation("shared-1", "Teammate handoff")],
+      next_page_id: null,
+    });
+    renderCloudPanel(TEAM_ORG_ID);
+
+    // Act
+    await selectSharedList(user);
+
+    // Assert
+    expect(
+      await screen.findByTestId("shared-conversation-list-empty-state"),
+    ).toHaveTextContent("CONVERSATION_PANEL$NO_AUTOMATION_MATCHES");
   });
 
   it("goes back to the user's own conversations when Private is selected again", async () => {
