@@ -7,33 +7,38 @@ The real production Canvas build ran against the local Agent Server 1.60.1 on
 `scripts/static-server.mjs`, so the runtime-config injection path is the one
 the Docker and npm launchers use.
 
-## What the screenshot shows
+## What the screenshots show
 
-`llm-settings-provider-limit.png` is the **Settings → LLM → Edit profile LLM**
-screen with the provider set to **Anthropic**. Under the provider and model
-fields the note reads:
+`llm-settings-anthropic-3.7mb.png` is the **Settings → LLM → Edit profile LLM**
+screen with the provider set to **Anthropic**, served with **no** deployment
+override. Under the provider and model fields the note reads:
 
-> Anthropic aceita imagens de até 10MB. Outros anexos são limitados a 3MB.
+> Anthropic aceita imagens de até 3.7MB. Outros anexos são limitados a 3MB.
 
 Two facts are visible at once:
 
-- **10MB for images** — the deployment override
-  `AGENT_CANVAS_PROVIDER_UPLOAD_LIMITS='{"anthropic":10}'`, passed to the
-  static server as `--provider-upload-limits '{"anthropic":10}'`, is what the
-  UI reports for Anthropic. The same server injected
-  `window.__AGENT_CANVAS_PROVIDER_UPLOAD_LIMITS__="{\"anthropic\":10}"` into
-  the served `index.html`.
+- **3.7MB for images** — Anthropic publishes **5 MB (base64-encoded)**, which is
+  ~3.7MB of raw file once the 4/3 expansion and the data-URL prefix are
+  accounted for. The note prints the raw ceiling that is actually enforced, so
+  a file at the displayed number still fits what the provider accepts.
 - **3MB for every other attachment** — a PDF, a video or an archive is
   uploaded to the workspace and read from there by the agent, so the provider
   never receives its bytes and the provider's image limit says nothing about
   it. Those attachments keep the generic 3MB ceiling.
 
-Selecting a provider with no published limit (the screenshot before this one
-shows `minimax`) renders the fallback wording instead, so the number is never
-mistaken for a documented provider limit:
+`llm-settings-gemini-14.2mb.png` (`Gemini aceita imagens de até 14.2MB`) and
+`llm-settings-openai-fallback-3mb.png` show the other two states.
 
-> Não há limite de imagem publicado conhecido para minimax, então as imagens
+Selecting a provider with no published limit (OpenAI, minimax, moonshot …)
+renders the fallback wording instead, so the number is never mistaken for a
+documented provider limit:
+
+> Não há limite de imagem publicado conhecido para OpenAI, então as imagens
 > são limitadas a 3MB.
+
+The provider table holds the vendors' **encoded** ceilings and converts them to
+raw bytes on read (`rawBytesForEncodedMb` in `provider-upload-limits.ts`), with
+a 1MB prompt reserve for Gemini's request-wide 20MB budget.
 
 ## Runtime injection, verified against the served HTML
 
@@ -49,8 +54,8 @@ nothing keeps the compiled-in per-provider limits.
 
 ## Automated verification
 
-- `npm run lint` — 0 errors (132 pre-existing warnings, none in the changed
-  files).
+- `npx vitest run` on the 13 limit-related suites — **187 passed**.
+- `npm run lint` — 0 errors in the changed files.
 - `npx tsc --noEmit -p tsconfig.json` — clean, apart from two pre-existing
   `./+types/*` route-module errors that also reproduce on an unmodified
   `main`.

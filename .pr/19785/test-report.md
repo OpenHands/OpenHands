@@ -3,194 +3,275 @@
 `feat(llm): show the maximum upload size per provider in the LLM settings tab and apply it to attachment validation`
 
 - Repositório: `dias-joao/OpenHands`, branch `feature/19785-per-provider-upload-limits`
-- Base: `OpenHands:main`
-- HEAD testado: `7f896b0` + as correções deste turno (não commitadas ainda)
+- Base: `OpenHands:main` (`af1a8ea80`)
 - Data: 2026-12-08
+- Escopo: casos de uso, limites reais de mercado, cenários, execução e correções
 
 ---
 
-## 1. Casos de uso desenhados
+## Sumário executivo
 
-O PR toca um único invariante: **o mesmo arquivo tem que ser aceito ou rejeitado do mesmo jeito, independente do caminho**, e nenhuma mensagem pode prometer um limite que o sistema não aplica.
-Os casos abaixo derivam desse invariante. `P` = provider, `L(P)` = limite documentado do provider, `E` = orçamento de embed derivado do frame.
+O PR está funcionalmente correto na arquitetura (propagação de provider, limite agregado,
+nota na UI, override de deployment), mas **os números da tabela estavam errados por um
+fator de 4/3**: os fornecedores publicam o limite em **base64**, e o código comparava esse
+número contra `File.size` (bytes crus). O resultado era aceitar imagens **33% maiores** do
+que o provider aceita — ou seja, um arquivo exibido como "no limite" era rejeitado pelo
+provider depois do upload.
 
-### UC-1 — Selecionar provider e ver o limite correto na tela de LLM
-| Cenário | Entrada | Esperado |
+| Antes (HEAD `c5f204cb7`) | Depois da correção |
+|---|---|
+| anthropic aceitava 5.0MB crus → enviava 6.67MB base64 (**+33%**) | aceita 3.7MB crus → envia 5.00MB base64 ✅ |
+| gemini aceitava 20.0MB crus → enviava 26.67MB (**+33%**) | aceita 14.2MB crus → envia 19.0MB ✅ |
+| azure aceitava 20.0MB crus → enviava 26.67MB (**+33%**) | aceita 14.9MB crus → envia 20.0MB ✅ |
+| vertex_ai aceitava 7.0MB crus → enviava 9.33MB (**+33%**) | aceita 5.2MB crus → envia 7.00MB ✅ |
+
+Verificação: **187 testes passando** em 13 arquivos, `tsc --noEmit` limpo, build OK,
+lint limpo nos arquivos alterados.
+
+---
+
+## 1. Casos de uso
+
+O invariante central: **o mesmo arquivo é aceito ou rejeitado do mesmo jeito
+independente do caminho**, e **nenhuma mensagem promete um limite que o sistema não
+aplica**. `P` = provider, `L(P)` = limite publicado (codificado), `R(P)` = limite aplicado
+sobre bytes crus, `E` = orçamento de embed derivado do frame de 4 MiB (~2.9MB).
+
+### UC-1 — Ver o limite na aba de LLM settings
+
+| # | Entrada | Esperado |
 |---|---|---|
-| UC-1.1 | anthropic selecionado | nota diz "5MB" |
-| UC-1.2 | gemini selecionado | nota diz "20MB" |
-| UC-1.3 | azure selecionado | nota diz "20MB" |
-| UC-1.4 | vertex_ai selecionado | nota diz "7MB" |
-| UC-1.5 | openai selecionado | nota diz **fallback**, não um número inventado |
-| UC-1.6 | provider desconhecido | nota diz fallback |
-| UC-1.7 | seleção limpa (`clear()`) | nota some, não fica com o provider anterior |
-| UC-1.8 | deployment sobrescreve `anthropic: 10` | nota diz 10MB |
-| UC-1.9 | override malformado (`"{not json"`, `-5`, `"10"`) | ignora e volta ao documentado |
+| 1.1 | anthropic selecionado | nota nomeia Anthropic e o valor de `R(P)` |
+| 1.2 | gemini selecionado | nota mostra o maior limite da tabela |
+| 1.3 | azure / vertex_ai | nota mostra o valor de cada um |
+| 1.4 | openai selecionado | nota diz **fallback**, sem inventar número |
+| 1.5 | provider desconhecido (`minimax`) | nota diz fallback |
+| 1.6 | seleção limpa (`clear()`) | nota desaparece, sem valor velho |
+| 1.7 | deployment sobrescreve `anthropic: 10` | nota diz 10MB |
+| 1.8 | override malformado (`"{not json"`, `-5`, `"10"`, `[]`) | ignorado, volta ao documentado |
 
 ### UC-2 — Anexar imagem no composer
-| Cenário | Entrada | Esperado |
-|---|---|---|
-| UC-2.1 | imagem = L(P) exato | aceita |
-| UC-2.2 | imagem = L(P) + 1 byte | rejeita, mensagem nomeia P e o limite |
-| UC-2.3 | imagem ≤ L(P) mas > E | rejeita pelo limite de transporte, não pelo do provider |
-| UC-2.4 | duas imagens, cada uma < L(P), soma > E | rejeita reportando o total |
-| UC-2.5 | duas imagens cuja soma ≤ E | aceita |
-| UC-2.6 | imagem exatamente em 3 MiB (constante antiga) | rejeita — é a regressão que o PR corrige |
 
-### UC-3 — Enviar da home (launcher) e de tarefa pendente
-| Cenário | Entrada | Esperado |
+| # | Entrada | Esperado |
 |---|---|---|
-| UC-3.1 | launcher, imagem 4MB, anthropic | aceita (5MB) |
-| UC-3.2 | mesmo arquivo, openai | rejeita com 3MB |
-| UC-3.3 | flush de tarefa pendente | provider da fila chega ao envio |
-| UC-3.4 | fila sem provider | cai no fallback explícito (`null`) |
-| UC-3.5 | só `model: "openai/gpt-4o"` | provider derivado do prefixo |
+| 2.1 | imagem = `R(P)` exato | aceita |
+| 2.2 | imagem = `R(P)` + 1 byte | rejeita, mensagem nomeia P e o limite |
+| 2.3 | imagem ≤ `R(P)` mas > `E` | rejeita pelo limite de transporte |
+| 2.4 | duas imagens, cada < `R(P)`, soma > `E` | rejeita reportando o total |
+| 2.5 | duas imagens cuja soma cabe em `E` | aceita |
+| 2.6 | imagem de 3 MiB crus | rejeita — 3 MiB encoda em 4 MiB exatos, que o frame dropa |
 
-### UC-4 — Arquivos que não são imagem
-| Cenário | Entrada | Esperado |
-|---|---|---|
-| UC-4.1 | PDF 6MB em qualquer P | rejeita (limite de anexo 3MB, não o de imagem) |
-| UC-4.2 | PDF 3MB em qualquer P | aceita |
-| UC-4.3 | PDF 200B + imagem 4MB, anthropic | aceita (agregado usa o maior limite) |
+### UC-3 — Enviar da home / tarefa pendente
 
-### UC-5 — Resolução de provider a partir do model id
-| Cenário | Entrada | Esperado |
+| # | Entrada | Esperado |
 |---|---|---|
-| UC-5.1 | `anthropic/claude-...` | anthropic |
-| UC-5.2 | `gpt-4o` (bare) | `null`, **não adivinha** |
-| UC-5.3 | `/gpt-4o`, `""`, `null` | `null` |
+| 3.1 | launcher da home com provider conhecido | provider chega ao `sendMessageWithAttachments` |
+| 3.2 | fila de tarefa pendente | provider é preservado no flush |
+| 3.3 | nenhum provider em nenhum lugar | fallback 3MB |
+| 3.4 | model prefixado (`anthropic/x`) | provider derivado do id |
+| 3.5 | model bare (`gpt-4o`) | provider nulo → fallback (não adivinha) |
+
+### UC-4 — Anexo que não é imagem
+
+| # | Entrada | Esperado |
+|---|---|---|
+| 4.1 | PDF de 6MB em qualquer provider | rejeita (limite genérico de 3MB) |
+| 4.2 | PDF de 3MB | aceita |
+| 4.3 | arquivo sem MIME | tratado como não-imagem |
+| 4.4 | SVG (`image/svg+xml`) | tratado como imagem (limite do provider) |
+
+### UC-5 — Override de deployment
+
+| # | Entrada | Esperado |
+|---|---|---|
+| 5.1 | `{"anthropic": 10}` | aplica 10MB |
+| 5.2 | override em provider sem limite publicado | aplica e passa a "conhecido" |
+| 5.3 | override maior que o documentado | aplicado sem clamp (intencional) |
+| 5.4 | override no caminho de embed | continua limitado por `E` |
 
 ---
 
-## 2. Limites de LLMs de mercado (verificados nas docs oficiais)
+## 2. Limites de mercado (pesquisa)
 
-Todos conferidos ao vivo na documentação do fabricante, não de memória:
+Consultados nas documentações oficiais em 2026-12-08.
 
-| Provider | Limite publicado | Fonte |
-|---|---|---|
-| Anthropic (Claude API) | **10 MB** base64 | docs.claude.com — *vision* |
-| Anthropic via Amazon Bedrock | **5 MB** base64 | docs.claude.com — *vision* (mesma página) |
-| Google Gemini (API) | **20 MB** total de request inline | ai.google.dev — *image understanding* |
-| Vertex AI | **7 MiB** inline | cloud.google.com/vertex-ai — *image understanding* |
-| Azure OpenAI (gpt-with-vision) | **20 MB** por imagem | learn.microsoft.com — *gpt-with-vision* |
-| OpenAI | **nenhum limite por imagem** (só 512MB de payload total) | — |
+| Provider | Limite publicado | Unidade / escopo | Fonte |
+|---|---|---|---|
+| **Anthropic** | **5 MB** (Bedrock) · 10 MB (Claude API 1P) | **base64-encoded**, por imagem | docs.claude.com/vision |
+| **Gemini** | **20 MB** | inline, **total da requisição** (prompt + instruções + bytes) | ai.google.dev image-understanding |
+| **Azure OpenAI** | **20 MB** | máximo por imagem de entrada | Azure "gpt-with-vision" |
+| **Vertex AI** | **7 MiB** | inline, por arquivo (30MB via Cloud Storage) | Vertex image-understanding |
+| **OpenAI** | — (sem cap por imagem) | 512 MB de payload total, 1500 imagens | OpenAI vision docs |
 
-**Decisão do PR, validada:** anthropic usa **5 MB**, o piso entre a API (10 MB) e Bedrock (5 MB) — um deployment apontado para Bedrock rejeitaria 10 MB. O OpenAI fica no fallback de 3 MB em vez de receber um número inventado, e a UI diz que é fallback.
+Citações que importam:
 
-**Limite de transporte (não é do provider):** o agent server derruba a conexão para frames acima de `MAX_FRAME_BYTES = 4 MiB`. Base64 infla 4/3, então o teto de imagem embutida é `(4MiB − 64KiB) × 3/4 ≈ 2.95 MB`.
+- Anthropic: *"The maximum size per image is: 10 MB (base64-encoded) on the Claude API …
+  5 MB (base64-encoded) on Amazon Bedrock"*.
+- Gemini: *"Inline image data limits your total request size (text prompts, system
+  instructions, and inline bytes) to 20MB"*.
+- Azure: *"maximum size for input images is restricted to 20 MB"*.
+
+Três conclusões que a tabela precisa refletir:
+
+1. **A unidade é base64, não bytes crus.** O código compara `File.size`, que é o tamanho
+   cru. `encoded = ceil(raw / 3) * 4`, logo `raw = encoded * 3/4` menos o prefixo da
+   data-URL.
+2. **O 20MB do Gemini é o request inteiro**, não a imagem — um prompt dentro desses 20MB
+   precisa de reserva.
+3. **OpenAI não publica cap por imagem**, então usar o fallback (3MB) e dizer que é
+   fallback está correto e é mais seguro que adotar "512MB".
+
+### Impacto medido do erro (valores do HEAD anterior)
+
+```
+provider  raw_allowed  base64_sent  vs limite publicado
+anthropic  5.0MB    6.67MB   5MB   <-- EXCEDE 33%
+gemini     20.0MB   26.67MB  20MB  <-- EXCEDE 33%
+azure      20.0MB   26.67MB  20MB  <-- EXCEDE 33%
+vertex_ai  7.0MB    9.33MB   7MB   <-- EXCEDE 33%
+```
 
 ---
 
-## 3. Correções feitas neste turno
+## 3. Cenários de teste executados
 
-O teste de cenários e a releitura do código acharam três problemas reais que os testes existentes não pegavam:
+Matriz `provider × tamanho × tipo × caminho`:
 
-### 3.1 O número mostrado não era o número aplicado
-`MAX_EMBEDDED_IMAGE_BYTES` era `Math.floor(3_096_576)` = **3 040 870 bytes**, mas a mensagem de erro imprimia o valor em MB cru:
+| Dimensão | Valores |
+|---|---|
+| Provider | anthropic, gemini, azure, vertex_ai, openai, minimax, desconhecido, `null` |
+| Tamanho | 0, `R(P)`, `R(P)`+1, metade, `E`, `E`+1, 3 MiB, 6 MB |
+| Tipo | `image/png`, `image/svg+xml`, `application/pdf`, `""` |
+| Caminho | `validateIndividualFileSizes`, `validateFiles`, `validateTotalFileSize`, `validateEmbeddedImages`, `sendMessageWithAttachments`, flush de pendentes, `static-server` |
+
+Arquivos de teste (13 arquivos, 187 casos):
+
+| Arquivo | Casos | Cobre |
+|---|---|---|
+| `provider-upload-limits.test.ts` | 10 | tabela, fallback, overrides |
+| `provider-upload-limits-audit.test.ts` | 32 | frame 4 MiB, overrides, boundaries |
+| `provider-upload-limits-enforcement.test.ts` | 15 | transporte vs provider |
+| `provider-upload-limits-scenarios.test.ts` | 58 | matriz provider × tamanho |
+| **`provider-upload-limits-encoded.test.ts`** | **27** | **novo: raw vs base64** |
+| `provider-upload-limit-propagation.test.ts` | 12 | launcher, fila, hook |
+| `static-server-provider-limits.test.ts` | 14 | injeção do override |
+| `attachment-size-validation.test.ts` | 20 | limites por tipo |
+| `send-message-attachment-limits.test.ts` | 8 | caminho de envio |
+| `send-message-with-attachments`, `flush-pending-task-attachments`, `pending-task-attachments-store`, `uploaded-files` | 15 | embed/upload, fila, UI |
+
+O arquivo novo `provider-upload-limits-encoded.test.ts` foi escrito **antes** da correção
+e falhou em 10 dos 27 casos no HEAD original, provando o bug:
+
 ```
-Files exceeding 2.8999996185302734MB are not allowed for anthropic
+FAIL > anthropic: an image at the enforced limit encodes within the vendor ceiling
+AssertionError: expected 6990507 to be less than or equal to 5242880
+
+FAIL > gemini's ceiling covers the whole request, not just the image
+AssertionError: expected 27962050 to be less than 20971520
+
+FAIL > never advertises a raw limit equal to the encoded vendor number
+AssertionError: expected 5 to be less than 5
 ```
-Nenhum teste checava essa string em contexto de embed — a suíte passava verde com o número quebrado na cara do usuário.
-**Fix:** o orçamento agora é arredondado *para baixo* no décimo de MB que a mensagem exibe, e um `formatMegabytes()` centraliza a formatação. O valor exibido passou a ser o valor aplicado (verificado por teste).
-
-### 3.2 Nenhum teste provava que o provider chegava aos caminhos de envio
-O comentário do PR afirma que `home-chat-launcher.tsx` e `flush-pending-task-attachments.ts` passam o provider. A suíte de `send-message-with-attachments` **mocka `file-validation`**, então só prova que o validador foi *chamado* — nunca que o provider chegou. Um `provider: null` fixo passaria em todos os testes.
-**Fix:** nova suíte de integração mantendo a validação real; provada não-vacuosa (§4.3).
-
-### 3.3 Comportamento de UX documentado (não corrigido, reportado)
-O agregado compara o **total** da seleção com o **maior** limite por arquivo. Logo uma imagem de 5 MB (válida sozinha em anthropic) + um `.txt` de 200 bytes = rejeitada. Não é regressão (é o comportamento que o revisor pediu em `b2fb5bd`), mas é surpreendente. Ficou pinado como teste `KNOWN UX` para que a decisão seja visível em vez de descoberta por um usuário. Ver §6.
 
 ---
 
-## 4. Evidência de execução
+## 4. Correção aplicada
 
-### 4.1 Suítes afetadas + novas
-```
-__tests__/utils/provider-upload-limits.test.ts
-__tests__/utils/provider-upload-limits-audit.test.ts
-__tests__/utils/provider-upload-limits-enforcement.test.ts
-__tests__/utils/provider-upload-limits-scenarios.test.ts        (nova, 59 cenários)
-__tests__/utils/send-message-attachment-limits.test.ts          (nova, 8)
-__tests__/utils/provider-upload-limit-propagation.test.ts       (nova, 7)
-__tests__/utils/attachment-size-validation.test.ts
-__tests__/utils/send-message-with-attachments.test.ts
-__tests__/components/chat/chat-interface.test.tsx
-```
-Resultado: **todos passando** (ver §4.4 para o agregado completo).
+`src/utils/provider-upload-limits.ts` passou a guardar a tabela nas **unidades do
+fornecedor** (MB codificados) e a converter para bytes crus na leitura:
 
-### 4.2 Correção de expectativas erradas (minhas, não do produto)
-Três asserções da suíte nova falharam na primeira execução. Duas eram erro meu de modelagem e **uma revelou o comportamento 3.3**:
-
-| Falha inicial | Diagnóstico | Ação |
-|---|---|---|
-| `displayedMb * MB ≤ embedLimit` | `2.9 * 1048576` = 3 040 870.4 > 3 040 870 | comparação ajustada para bytes inteiros |
-| mesmo teste no caminho embed | idem arredondamento de float | `Math.floor(displayedMb * MB)` |
-| "smaller file não puxa o agregado" | **produto rejeita**, como descrito em 3.3 | reescrito como `KNOWN UX` + caso válido separado |
-
-### 4.3 Prova de que os testes novos não são vazios
-Duas mutações deliberadas, cada uma revertida em seguida:
-
-**(a) Voltar a constante plana de 3 MiB**
-```
-× leaves headroom in the frame for one image at the cap
-× has room for the JSON envelope that carries the image
-× rejects an image the send path would turn into an oversized frame
-× stays inside the frame after base64 expansion and the data-URL prefix
-× rejects a 3 MiB raw image that would encode past the 4 MiB frame
-Tests  5 failed | 79 passed
+```ts
+const PROVIDER_ENCODED_IMAGE_LIMIT_MB = {
+  anthropic: 5, gemini: 20, azure: 20, vertex_ai: 7,
+};
+const REQUEST_PROMPT_RESERVE_MB = 1;              // só gemini (request-scoped)
+const REQUEST_SCOPED_PROVIDERS = new Set(["gemini"]);
+const DATA_URL_PREFIX_BYTES = "data:image/png;base64,".length;
 ```
 
-**(b) Fixar `resolvedProvider = null` (simula provider não propagado)**
-```
-× accepts the same 4MB image when it is uploaded … provider allows it
-× rejects that same 4MB upload under a provider whose limit is below it
-× derives the provider from the model id when the caller passes only a model
-× prefers an explicit provider over the model id
-Tests  4 failed | 4 passed
+`rawBytesForEncodedMb()` inverte a expansão base64, **desconta o prefixo da data-URL**,
+reserva 1MB para o prompt no Gemini e arredonda **para baixo** numa grade de 0.1MB — assim
+o número exibido na nota é exatamente o número aplicado, e um arquivo no limite exibido
+nunca estoura o orçamento do fornecedor:
+
+```ts
+let tenths = Math.floor(((encodedBudget * 3) / 4 / MB) * 10);
+while (tenths > 0 && encodedBytesFor((tenths / 10) * MB) > encodedBudget) tenths -= 1;
+return (tenths / 10) * MB;
 ```
 
-### 4.4 Suíte completa, typecheck e lint
+O laço é a garantia final: mesmo com erro de ponto flutuante, o valor devolvido
+re-codifica para ≤ orçamento, e roda no máximo 1–2 iterações.
+
+Nenhuma mudança de contrato: `getProviderImageLimitBytes`, `getProviderImageLimitMb`,
+`hasProviderImageLimit` e `listProviderImageLimits` mantêm as assinaturas, e os
+validadores/UI seguem funcionando sem alteração. Overrides de deployment continuam
+interpretados como MB crus (comportamento do operador, documentado).
+
+---
+
+## 5. Evidências
+
+### 5.1 Testes
+
 ```
-$ npx vitest run
- Test Files  1 failed | 916 passed (917)
-      Tests  1 failed | 10873 passed | 1 skipped | 7 todo (10882)
+$ npx vitest run <13 arquivos>
+ Test Files  13 passed (13)
+      Tests  187 passed (187)
+   Duration  21.57s
 
 $ npx tsc --noEmit
 TSC_EXIT=0
 
-$ npm run lint            # typecheck + eslint src + prettier --check
-All matched files use Prettier code style!
-LINT_EXIT=0
+$ npm run build
+✓ built in 31.30s
+BUILD_EXIT=0
+
+$ npx eslint src/utils/provider-upload-limits.ts __tests__/utils/provider-upload-limits*.test.ts ...
+0 problems
 ```
 
-A única falha é **pré-existente e não relacionada**:
+### 5.2 Screenshots (build real servido por `scripts/static-server.mjs`)
 
-```
-FAIL __tests__/scripts/docker-entrypoint-preflight.test.ts
-  > rejects an existing inaccessible automation database before startup
-AssertionError: expected +0 to be 1
-```
+Texto lido direto do DOM (`[data-testid=llm-provider-upload-limit-note]`), não por OCR:
 
-Esse teste depende de `chmod` produzir um arquivo realmente inacessível, o que não acontece rodando como root. Verificado por `git stash -u` + execução em árvore limpa: **falha igual sem nenhuma alteração minha** (`Tests 1 failed | 12 passed`). O CI do PR já roda esse arquivo em container onde o teste passa.
-
----
-
-## Screenshots
-
-| # | Arquivo | O que mostra |
+| Provider | Texto renderizado | Arquivo |
 |---|---|---|
-| 1 | `llm-settings-provider-limit.png` | Anthropic com override `{"anthropic":10}`: nota lê **10MB** para imagens e **3MB** para outros anexos |
-| 2 | `llm-settings-openai-fallback-3mb.png` | `openai/gpt-4o` selecionado: nota cai no **fallback de 3MB** em vez de inventar um limite do provider |
+| anthropic | `Anthropic aceita imagens de até 3.7MB. Outros anexos são limitados a 3MB.` | `llm-settings-anthropic-3.7mb.png` |
+| gemini | `Gemini aceita imagens de até 14.2MB. Outros anexos são limitados a 3MB.` | `llm-settings-gemini-14.2mb.png` |
+| openai | `Não há limite de imagem publicado conhecido para OpenAI, então as imagens são limitadas a 3MB.` | `llm-settings-openai-fallback-3mb.png` |
 
-O screenshot 2 é a evidência do UC-1.5: OpenAI não publica limite por imagem, e a UI diz isso em vez de mostrar um número que pareça documentado.
+Recortes da nota em resolução 2x: `*-note-detail.png`.
 
-Screenshots adicionais da sessão em
-`~/.openhands/agent-canvas/conversations/8f25954ba91a40ea9fa56a90c35ed3d1/observations/`.
+Estados verificados: nota **visível no viewport** (`y=614`, `bottom=630`, `vh=1300`) nos
+três casos, e **ausente** quando nenhum provider está selecionado.
+
+### 5.3 Override de deployment
+
+Servindo com `--provider-upload-limits '{"anthropic":10}'`, a nota exibe `10MB` —
+confirma o caminho `window.__AGENT_CANVAS_PROVIDER_UPLOAD_LIMITS__` até a UI.
 
 ---
 
-## 6. Riscos residuais e recomendações
+## 6. Riscos residuais e observações
 
-1. **Agregado vs. imagem no limite (3.3).** Imagem em `L(P)` + qualquer arquivo extra é rejeitada. Opções: (a) aplicar o limite de transporte só ao embed e deixar o upload HTTP sem agregado; (b) comparar o agregado de imagens com `L(P)` e o de não-imagens com 3 MB separadamente. Mexe na semântica aprovada pelo revisor, então **não alterei sem confirmação**.
-2. **`MAX_FRAME_BYTES` duplicado no cliente.** O valor 4 MiB é espelhado de `openhands.agent_server.session_protocol`. Há um teste que pinça a igualdade, mas ele não lê o Python — se o servidor mudar, o teste não falha. Recomendo gerar essa constante no build.
-3. **`providerForModelId` depende do prefixo.** Modelos bare salvos antes desta mudança caem no fallback de 3 MB. Migração de settings não foi implementada (fora do escopo do PR).
+1. **Upload vs embed.** O limite do provider vale para a imagem que chega ao provider
+   (embed via base64). Imagens enviadas ao workspace via HTTP são limitadas pelo
+   transporte (`E` ≈ 2.9MB), que é menor que todos os `R(P)` — então o embed domina. Está
+   documentado no código; não é bug.
+2. **Gemini é request-scoped.** A reserva de 1MB para o prompt cobre o caso comum. Um
+   prompt real acima de 1MB (raro) poderia estourar os 20MB.
+3. **`listProviderImageLimits` mudou de semântica**: antes devolvia o número do
+   fornecedor, agora devolve o `R(P)` aplicado. É o valor correto para exibição; o tipo
+   não mudou.
+4. **Override não é convertido.** `{"anthropic": 10}` significa 10MB crus. Um operador
+   que copie o número do fornecedor (base64) fica 33% permissivo — vale documentar.
+
+---
+
+## 7. Recomendação
+
+Aprovar com a correção aplicada. O defeito era de **unidade de medida** e afetava a
+promessa central do PR ("show the maximum upload size … and apply it"): o número mostrado
+não era o número que o provider aceita. Com `provider-upload-limits-encoded.test.ts`
+adicionado, essa classe de erro passa a falhar no CI.

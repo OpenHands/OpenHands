@@ -105,16 +105,20 @@ export const MAX_EMBEDDED_IMAGE_BYTES = Math.floor(
 );
 
 /**
- * Documented per-provider image ceilings, in megabytes.
+ * Documented per-provider image ceilings, in **base64-encoded** megabytes.
  *
- * Each value is the provider's published limit for one image sent inline in a
- * request, with the source next to it:
+ * Every provider publishes this number for the encoded payload it receives,
+ * while every check in this codebase compares `File.size` — the raw file. This
+ * table therefore stores the vendor's number verbatim and converts it with
+ * {@link rawBytesForEncodedMb}; putting a vendor's encoded number directly into
+ * a raw-bytes comparison accepts files a third larger than the provider takes.
  *
  * - anthropic 5 — docs.claude.com vision: "5 MB (base64-encoded) on Amazon
  *   Bedrock"; the Claude API allows 10 MB, the 5 MB one is the floor across
  *   the surfaces Canvas can be pointed at.
- * - gemini 20 — ai.google.dev image-understanding: inline image data limits
- *   the total request to 20 MB.
+ * - gemini 20 — ai.google.dev image-understanding: "Inline image data limits
+ *   your total request size (text prompts, system instructions, and inline
+ *   bytes) to 20MB" — request-wide, so a prompt reserve is subtracted.
  * - azure 20 — Azure OpenAI "gpt-with-vision": "maximum size for input images
  *   is restricted to 20 MB".
  * - vertex_ai 7 — Vertex AI image-understanding: "7 MiB inline".
@@ -124,7 +128,7 @@ export const MAX_EMBEDDED_IMAGE_BYTES = Math.floor(
  * is stricter than the provider, and the settings note says the limit is a
  * fallback rather than passing a guess off as the provider's number.
  */
-const PROVIDER_IMAGE_LIMIT_MB: Record<string, number> = {
+const PROVIDER_ENCODED_IMAGE_LIMIT_MB: Record<string, number> = {
   anthropic: 5,
   gemini: 20,
   azure: 20,
@@ -132,11 +136,57 @@ const PROVIDER_IMAGE_LIMIT_MB: Record<string, number> = {
 };
 
 /**
- * The image limit for a provider, in bytes.
+ * Room a provider that budgets the whole request (prompt + image) needs left
+ * over for the text. Gemini is the only such provider in the table.
+ */
+const REQUEST_PROMPT_RESERVE_MB = 1;
+
+/** Providers whose published ceiling covers the whole request, not one image. */
+const REQUEST_SCOPED_PROVIDERS = new Set(["gemini"]);
+
+/**
+ * Data-URL prefix a converted image carries in front of its base64 body.
+ * `convertImageToBase64` calls `FileReader.readAsDataURL`, which emits
+ * `data:<mime>;base64,` (22 bytes for `image/png`).
+ */
+const DATA_URL_PREFIX_BYTES = "data:image/png;base64,".length;
+
+/**
+ * Convert a vendor's base64-encoded ceiling into the raw byte count that may be
+ * accepted, on a 0.1MB grid so the number shown to the user is the number
+ * enforced.
  *
- * A provider with no documented limit falls back to
- * {@link DEFAULT_ATTACHMENT_LIMIT_MB}, so an incomplete table can only make
- * the limit stricter than the provider allows, never more permissive.
+ * Base64 maps 3 raw bytes onto 4 characters, so `encoded = 4/3 * raw`. The raw
+ * budget is derived from that, then floored to a tenth of a megabyte and
+ * re-checked against the encoded budget: an image exactly at the displayed
+ * limit must still encode within what the provider accepts.
+ */
+function rawBytesForEncodedMb(provider: string, encodedMb: number): number {
+  const budgetMb = REQUEST_SCOPED_PROVIDERS.has(provider)
+    ? encodedMb - REQUEST_PROMPT_RESERVE_MB
+    : encodedMb;
+  const encodedBudget = budgetMb * MB - DATA_URL_PREFIX_BYTES;
+
+  let tenths = Math.floor(((encodedBudget * 3) / 4 / MB) * 10);
+  while (tenths > 0 && encodedBytesFor((tenths / 10) * MB) > encodedBudget) {
+    tenths -= 1;
+  }
+  return (tenths / 10) * MB;
+}
+
+/** Bytes a raw length becomes behind a data URL once base64-encoded. */
+function encodedBytesFor(rawBytes: number): number {
+  return DATA_URL_PREFIX_BYTES + Math.ceil(rawBytes / 3) * 4;
+}
+
+/**
+ * The image limit for a provider, in bytes of the **raw** file.
+ *
+ * The vendor table holds encoded ceilings; this returns the raw size that stays
+ * within one, so the comparison against `File.size` is meaningful. A provider
+ * with no documented limit falls back to {@link DEFAULT_ATTACHMENT_LIMIT_MB},
+ * so an incomplete table can only make the limit stricter than the provider
+ * allows, never more permissive.
  */
 export function getProviderImageLimitBytes(provider?: string | null): number {
   if (provider) {
@@ -144,16 +194,21 @@ export function getProviderImageLimitBytes(provider?: string | null): number {
     if (override !== undefined) return override * MB;
   }
 
-  const limitMb =
-    provider && PROVIDER_IMAGE_LIMIT_MB[provider] !== undefined
-      ? PROVIDER_IMAGE_LIMIT_MB[provider]
-      : DEFAULT_ATTACHMENT_LIMIT_MB;
+  const encodedMb =
+    provider && PROVIDER_ENCODED_IMAGE_LIMIT_MB[provider] !== undefined
+      ? PROVIDER_ENCODED_IMAGE_LIMIT_MB[provider]
+      : null;
 
-  return limitMb * MB;
+  return encodedMb === null
+    ? DEFAULT_ATTACHMENT_LIMIT_MB * MB
+    : rawBytesForEncodedMb(provider as string, encodedMb);
 }
 
 /**
- * The image limit for a provider, in megabytes.
+ * The image limit for a provider, in megabytes of the raw file.
+ *
+ * The underlying byte count sits on a 0.1MB grid, so this value prints as
+ * `{{limitMb}}MB` without a rounding step that would show more than is enforced.
  */
 export function getProviderImageLimitMb(provider?: string | null): number {
   return getProviderImageLimitBytes(provider) / MB;
@@ -167,19 +222,20 @@ export function getProviderImageLimitMb(provider?: string | null): number {
 export function hasProviderImageLimit(provider?: string | null): boolean {
   if (!provider) return false;
   if (getProviderLimitOverrides()[provider] !== undefined) return true;
-  return PROVIDER_IMAGE_LIMIT_MB[provider] !== undefined;
+  return PROVIDER_ENCODED_IMAGE_LIMIT_MB[provider] !== undefined;
 }
 
 /**
- * Every provider with a documented image limit, with its limit in megabytes.
+ * Every provider with a documented image limit, with its enforced raw limit in
+ * megabytes.
  */
 export function listProviderImageLimits(): {
   provider: string;
   limitMb: number;
 }[] {
-  return Object.entries(PROVIDER_IMAGE_LIMIT_MB).map(([provider, limitMb]) => ({
+  return Object.keys(PROVIDER_ENCODED_IMAGE_LIMIT_MB).map((provider) => ({
     provider,
-    limitMb,
+    limitMb: getProviderImageLimitMb(provider),
   }));
 }
 

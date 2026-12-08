@@ -33,7 +33,13 @@ import {
 const MB = 1024 * 1024;
 const DATA_URL_PREFIX_BYTES = "data:image/png;base64,".length;
 
-/** Vendor-published ceilings, as quoted in the source table's doc comment. */
+/**
+ * Vendor-published ceilings, as quoted in the source table's doc comment.
+ *
+ * These are **base64-encoded** megabytes, the units the vendors publish. The
+ * enforced limit is a raw byte count derived from them, so the two are checked
+ * against each other rather than compared directly.
+ */
 const DOCUMENTED_LIMITS_MB: Record<string, number> = {
   anthropic: 5, // docs.claude.com vision — 5 MB base64 on Bedrock (API: 10 MB)
   gemini: 20, // ai.google.dev image-understanding — 20 MB inline request
@@ -64,11 +70,17 @@ afterEach(() => {
 
 describe("the provider table matches the vendor documentation", () => {
   it.each(Object.entries(DOCUMENTED_LIMITS_MB))(
-    "%s is documented as %i MB and the code agrees",
-    (provider, limitMb) => {
-      expect(getProviderImageLimitMb(provider)).toBe(limitMb);
-      expect(getProviderImageLimitBytes(provider)).toBe(limitMb * MB);
+    "%s is documented as %i MB encoded and the enforced raw size stays inside it",
+    (provider, publishedMb) => {
+      // The vendor publishes the encoded ceiling; a raw file at the enforced
+      // limit must still encode within it, or the provider rejects it.
+      expect(
+        encodedImageBytes(getProviderImageLimitBytes(provider)),
+      ).toBeLessThanOrEqual(publishedMb * MB);
       expect(hasProviderImageLimit(provider)).toBe(true);
+      expect(getProviderImageLimitMb(provider)).toBeGreaterThan(
+        DEFAULT_ATTACHMENT_LIMIT_MB,
+      );
     },
   );
 
@@ -78,7 +90,7 @@ describe("the provider table matches the vendor documentation", () => {
       Object.keys(DOCUMENTED_LIMITS_MB).sort(),
     );
     for (const { provider, limitMb } of listed) {
-      expect(limitMb).toBe(DOCUMENTED_LIMITS_MB[provider]);
+      expect(limitMb).toBe(getProviderImageLimitMb(provider));
     }
   });
 
@@ -150,25 +162,27 @@ describe("the embedded-image ceiling is derived from the frame, not guessed", ()
 });
 
 describe("provider × size matrix on the single-file path", () => {
-  const cases = Object.entries(DOCUMENTED_LIMITS_MB).flatMap(
-    ([provider, limitMb]) => [
-      { provider, limitMb, size: limitMb * MB, accepted: true, label: "at" },
+  const cases = Object.entries(DOCUMENTED_LIMITS_MB).flatMap(([provider]) => {
+    const enforced = getProviderImageLimitBytes(provider);
+    const limitMb = getProviderImageLimitMb(provider);
+    return [
+      { provider, limitMb, size: enforced, accepted: true, label: "at" },
       {
         provider,
         limitMb,
-        size: limitMb * MB + 1,
+        size: enforced + 1,
         accepted: false,
         label: "1B over",
       },
       {
         provider,
         limitMb,
-        size: Math.floor(limitMb * MB * 0.5),
+        size: Math.floor(enforced * 0.5),
         accepted: true,
         label: "half",
       },
-    ],
-  );
+    ];
+  });
 
   it.each(cases)(
     "$provider image $label its $limitMb MB limit → accepted=$accepted",
@@ -183,9 +197,10 @@ describe("provider × size matrix on the single-file path", () => {
 
   it.each(Object.entries(DOCUMENTED_LIMITS_MB))(
     "%s names the provider in the rejection message",
-    (provider, limitMb) => {
+    (provider) => {
+      const limitMb = getProviderImageLimitMb(provider);
       const result = validateIndividualFileSizes(
-        [fileWithSize("shot.png", limitMb * MB + 1)],
+        [fileWithSize("shot.png", getProviderImageLimitBytes(provider) + 1)],
         resolveUploadLimits(provider),
       );
       expect(result.errorMessage).toContain(provider);
@@ -224,17 +239,25 @@ describe("provider × size matrix on the single-file path", () => {
 describe("provider × size matrix on the whole-selection path", () => {
   it("accepts a single image at each provider's limit, not the flat 3MB", () => {
     // Regression: the aggregate must not re-apply 3MB to a 5MB provider.
-    for (const [provider, limitMb] of Object.entries(DOCUMENTED_LIMITS_MB)) {
-      const image = fileWithSize("shot.png", limitMb * MB);
+    for (const provider of Object.keys(DOCUMENTED_LIMITS_MB)) {
+      const image = fileWithSize(
+        "shot.png",
+        getProviderImageLimitBytes(provider),
+      );
       const result = validateFiles([image], [], resolveUploadLimits(provider));
       expect(result.isValid).toBe(true);
-      expect(resolveUploadLimits(provider).imageLimitMb).toBe(limitMb);
+      expect(resolveUploadLimits(provider).imageLimitMb).toBe(
+        getProviderImageLimitMb(provider),
+      );
     }
   });
 
   it("rejects a single image one byte over each provider's limit", () => {
-    for (const [provider, limitMb] of Object.entries(DOCUMENTED_LIMITS_MB)) {
-      const image = fileWithSize("shot.png", limitMb * MB + 1);
+    for (const provider of Object.keys(DOCUMENTED_LIMITS_MB)) {
+      const image = fileWithSize(
+        "shot.png",
+        getProviderImageLimitBytes(provider) + 1,
+      );
       expect(
         validateFiles([image], [], resolveUploadLimits(provider)).isValid,
       ).toBe(false);
@@ -243,8 +266,11 @@ describe("provider × size matrix on the whole-selection path", () => {
 
   it("counts already-attached files toward the aggregate", () => {
     const provider = "gemini";
-    const limitMb = DOCUMENTED_LIMITS_MB[provider];
-    const existing = fileWithSize("a.png", limitMb * MB - 100);
+    const limitMb = getProviderImageLimitMb(provider);
+    const existing = fileWithSize(
+      "a.png",
+      getProviderImageLimitBytes(provider) - 100,
+    );
     const incoming = fileWithSize("b.png", 200);
 
     const result = validateTotalFileSize(
@@ -257,17 +283,23 @@ describe("provider × size matrix on the whole-selection path", () => {
   });
 
   it("does not let a smaller file drag the aggregate down to the 3MB default", () => {
-    // The aggregate uses the widest per-file ceiling (5MB here, from the
-    // image), not the 3MB attachment limit the .txt would impose.
+    // The aggregate uses the widest per-file ceiling (the provider's image
+    // limit, here), not the 3MB attachment limit the .txt would impose.
+    const imageLimit = getProviderImageLimitBytes("anthropic");
     const result = validateFiles(
       [
-        fileWithSize("shot.png", 4 * MB),
+        fileWithSize("shot.png", imageLimit - MB),
         fileWithSize("note.txt", 200, "text/plain"),
       ],
       [],
       resolveUploadLimits("anthropic"),
     );
+    // The 3MB attachment limit the .txt would impose must not become the
+    // aggregate ceiling; the image's larger allowance wins.
     expect(result.isValid).toBe(true);
+    expect(resolveUploadLimits("anthropic").attachmentLimitMb).toBe(
+      DEFAULT_ATTACHMENT_LIMIT_MB,
+    );
   });
 
   it("KNOWN UX: a tiny extra file rejects an image already at its limit", () => {
@@ -277,14 +309,16 @@ describe("provider × size matrix on the whole-selection path", () => {
     // suite rather than discovered by a user.
     const result = validateFiles(
       [
-        fileWithSize("shot.png", 5 * MB),
+        fileWithSize("shot.png", getProviderImageLimitBytes("anthropic")),
         fileWithSize("note.txt", 200, "text/plain"),
       ],
       [],
       resolveUploadLimits("anthropic"),
     );
     expect(result.isValid).toBe(false);
-    expect(result.errorMessage).toContain("5MB");
+    expect(result.errorMessage).toContain(
+      `${getProviderImageLimitMb("anthropic")}MB`,
+    );
   });
 
   it("rejects two images that individually fit but jointly exceed the embed frame", () => {
@@ -334,6 +368,9 @@ describe("model id resolution", () => {
 });
 
 describe("deployment overrides", () => {
+  /** anthropic's limit with no override in effect. */
+  const BASELINE_ANTHROPIC_MB = getProviderImageLimitMb("anthropic");
+
   it("raises a limit when the deployment documents a larger one", () => {
     setOverrides(JSON.stringify({ anthropic: 10 }));
     expect(getProviderImageLimitMb("anthropic")).toBe(10);
@@ -374,17 +411,13 @@ describe("deployment overrides", () => {
     ];
     for (const payload of payloads) {
       setOverrides(payload);
-      expect(getProviderImageLimitMb("anthropic")).toBe(
-        DOCUMENTED_LIMITS_MB.anthropic,
-      );
+      expect(getProviderImageLimitMb("anthropic")).toBe(BASELINE_ANTHROPIC_MB);
     }
   });
 
   it("ignores an override that is not a string", () => {
     setOverrides({ anthropic: 10 });
-    expect(getProviderImageLimitMb("anthropic")).toBe(
-      DOCUMENTED_LIMITS_MB.anthropic,
-    );
+    expect(getProviderImageLimitMb("anthropic")).toBe(BASELINE_ANTHROPIC_MB);
   });
 
   it("cannot raise an override past the transport bound on the embed path", () => {

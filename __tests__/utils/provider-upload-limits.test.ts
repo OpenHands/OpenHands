@@ -14,11 +14,15 @@ import {
 const MEBIBYTE = 1024 * 1024;
 
 describe("provider upload limits", () => {
-  it("reports each documented provider limit", () => {
-    expect(getProviderImageLimitMb("anthropic")).toBe(5);
-    expect(getProviderImageLimitMb("gemini")).toBe(20);
-    expect(getProviderImageLimitMb("azure")).toBe(20);
-    expect(getProviderImageLimitMb("vertex_ai")).toBe(7);
+  it("reports each documented provider limit as the raw size it enforces", () => {
+    // Vendors publish base64-encoded ceilings; the enforced number is the raw
+    // file size that re-encodes within one, so it is always smaller. Pinning
+    // the exact value also pins the conversion: anthropic's 5MB encoded budget
+    // is ~3.7MB of raw image.
+    expect(getProviderImageLimitMb("anthropic")).toBe(3.7);
+    expect(getProviderImageLimitMb("gemini")).toBe(14.2);
+    expect(getProviderImageLimitMb("azure")).toBe(14.9);
+    expect(getProviderImageLimitMb("vertex_ai")).toBe(5.2);
   });
 
   it("falls back to the default limit for a provider with no published limit", () => {
@@ -36,7 +40,8 @@ describe("provider upload limits", () => {
   });
 
   it("converts the limit to bytes", () => {
-    expect(getProviderImageLimitBytes("anthropic")).toBe(5 * MEBIBYTE);
+    // 3.7 MiB of raw image + base64 + data-URL prefix fits 5 MiB encoded.
+    expect(getProviderImageLimitBytes("anthropic")).toBe(3.7 * MEBIBYTE);
     expect(getProviderImageLimitBytes("unknown")).toBe(
       DEFAULT_ATTACHMENT_LIMIT_MB * MEBIBYTE,
     );
@@ -50,10 +55,10 @@ describe("provider upload limits", () => {
 
   it("lists every provider with a documented limit", () => {
     const listed = listProviderImageLimits();
-    expect(listed).toContainEqual({ provider: "anthropic", limitMb: 5 });
-    expect(listed).toContainEqual({ provider: "gemini", limitMb: 20 });
-    expect(listed).toContainEqual({ provider: "azure", limitMb: 20 });
-    expect(listed).toContainEqual({ provider: "vertex_ai", limitMb: 7 });
+    expect(listed).toContainEqual({ provider: "anthropic", limitMb: 3.7 });
+    expect(listed).toContainEqual({ provider: "gemini", limitMb: 14.2 });
+    expect(listed).toContainEqual({ provider: "azure", limitMb: 14.9 });
+    expect(listed).toContainEqual({ provider: "vertex_ai", limitMb: 5.2 });
     // A provider with no published per-image limit is not listed.
     expect(listed.map((entry) => entry.provider)).not.toContain("openai");
     // Every listed provider resolves to its own listed limit.
@@ -113,20 +118,20 @@ describe("provider upload limits", () => {
       (window as unknown as Record<string, unknown>)[WINDOW_KEY] =
         '{"anthropic":10}';
 
-      expect(getProviderImageLimitMb("gemini")).toBe(20);
+      expect(getProviderImageLimitMb("gemini")).toBe(14.2);
     });
 
     it("ignores an unparsable or malformed override", () => {
       (window as unknown as Record<string, unknown>)[WINDOW_KEY] = "not json";
-      expect(getProviderImageLimitMb("anthropic")).toBe(5);
+      expect(getProviderImageLimitMb("anthropic")).toBe(3.7);
 
       (window as unknown as Record<string, unknown>)[WINDOW_KEY] =
         '{"anthropic":"ten"}';
-      expect(getProviderImageLimitMb("anthropic")).toBe(5);
+      expect(getProviderImageLimitMb("anthropic")).toBe(3.7);
 
       (window as unknown as Record<string, unknown>)[WINDOW_KEY] =
         '{"anthropic":-1}';
-      expect(getProviderImageLimitMb("anthropic")).toBe(5);
+      expect(getProviderImageLimitMb("anthropic")).toBe(3.7);
     });
   });
 });

@@ -131,7 +131,7 @@ export function validateIndividualFileSizes(
  * only has to stop a selection whose *total* is unreasonable. It must not be
  * stricter than the roomiest file allows, or a single image the provider
  * accepts would be rejected by the aggregate — that was the bug a flat 3MB
- * aggregate caused on a 5MB provider.
+ * aggregate caused on a provider that allows more.
  *
  * Summing the per-file ceilings would instead make this check unreachable: a
  * selection whose every file passed individually can never exceed the sum of
@@ -212,7 +212,8 @@ export function validateFiles(
  * replay because the event is already persisted.
  *
  * The ceiling is the transport bound, not the provider's limit: a provider may
- * accept a 20MB image, but the frame cannot carry one.
+ * accept an image far larger than 3MB, but the frame cannot carry one that
+ * encodes past MAX_EMBEDDED_IMAGE_BYTES.
  */
 export function validateEmbeddedImages(
   images: File[],

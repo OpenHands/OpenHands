@@ -5,6 +5,10 @@ import {
   validateIndividualFileSizes,
   validateTotalFileSize,
 } from "#/utils/file-validation";
+import {
+  getProviderImageLimitBytes,
+  getProviderImageLimitMb,
+} from "#/utils/provider-upload-limits";
 
 const MEBIBYTE = 1024 * 1024;
 const THREE_MEBIBYTES = 3 * MEBIBYTE;
@@ -142,10 +146,11 @@ describe("attachment size validation", () => {
   it("holds an image to the provider's limit rather than the default one", () => {
     const limits = resolveUploadLimits("anthropic");
 
-    // 4 MB is over the 3 MB default but within Anthropic's 5 MB.
+    // Anthropic's enforced raw limit (~3.7MB) is over the 3 MB default.
+    expect(limits.imageLimitMb).toBeGreaterThan(limits.attachmentLimitMb);
     expect(
       validateIndividualFileSizes(
-        [imageWithSize("shot.png", 4 * MEBIBYTE)],
+        [imageWithSize("shot.png", getProviderImageLimitBytes("anthropic"))],
         limits,
       ),
     ).toEqual({ isValid: true });
@@ -157,8 +162,7 @@ describe("attachment size validation", () => {
       ),
     ).toEqual({
       isValid: false,
-      errorMessage:
-        "Files exceeding 5MB are not allowed for anthropic: shot.png",
+      errorMessage: `Files exceeding ${getProviderImageLimitMb("anthropic")}MB are not allowed for anthropic: shot.png`,
       oversizedFiles: ["shot.png"],
     });
   });
@@ -194,7 +198,7 @@ describe("attachment size validation", () => {
 
     expect(result.isValid).toBe(false);
     expect(result.errorMessage).toContain(
-      "Files exceeding 5MB are not allowed for anthropic: shot.png",
+      `Files exceeding ${getProviderImageLimitMb("anthropic")}MB are not allowed for anthropic: shot.png`,
     );
     expect(result.errorMessage).toContain(
       "Files exceeding 3MB are not allowed for anthropic: report.pdf",
@@ -233,35 +237,39 @@ describe("attachment size validation", () => {
   // every path that goes through `validateFiles` — attachment selection, the
   // send path, and the upload branch of sendMessageWithAttachments.
   describe("provider limit at the combined-validator entry points", () => {
-    it("accepts a 4MB image on a 5MB provider through validateFiles", () => {
+    it("accepts an image at the provider limit through validateFiles", () => {
       const limits = resolveUploadLimits("anthropic");
 
       expect(
-        validateFiles([imageWithSize("shot.png", 4 * MEBIBYTE)], [], limits),
+        validateFiles(
+          [imageWithSize("shot.png", getProviderImageLimitBytes("anthropic"))],
+          [],
+          limits,
+        ),
       ).toEqual({
         isValid: true,
       });
     });
 
     it("accepts an image over 3MB on each permissive provider through validateFiles", () => {
-      const cases: [string, number][] = [
-        ["anthropic", 5],
-        ["gemini", 20],
-        ["azure", 20],
-        ["vertex_ai", 7],
-      ];
-
-      for (const [provider, limitMb] of cases) {
+      for (const provider of ["anthropic", "gemini", "azure", "vertex_ai"]) {
         const limits = resolveUploadLimits(provider);
-        const under = (limitMb - 1) * MEBIBYTE;
+        const limitMb = getProviderImageLimitMb(provider);
+        const limitBytes = getProviderImageLimitBytes(provider);
 
+        // Every documented provider allows more than the 3MB default.
+        expect(limitMb).toBeGreaterThan(3);
         expect(
-          validateFiles([imageWithSize("shot.png", under)], [], limits),
+          validateFiles(
+            [imageWithSize("shot.png", limitBytes - MEBIBYTE)],
+            [],
+            limits,
+          ),
         ).toEqual({ isValid: true });
 
         expect(
           validateFiles(
-            [imageWithSize("shot.png", limitMb * MEBIBYTE + 1)],
+            [imageWithSize("shot.png", limitBytes + 1)],
             [],
             limits,
           ),
@@ -280,8 +288,7 @@ describe("attachment size validation", () => {
         validateFiles([imageWithSize("shot.png", 6 * MEBIBYTE)], [], limits),
       ).toEqual({
         isValid: false,
-        errorMessage:
-          "Files exceeding 5MB are not allowed for anthropic: shot.png",
+        errorMessage: `Files exceeding ${getProviderImageLimitMb("anthropic")}MB are not allowed for anthropic: shot.png`,
         oversizedFiles: ["shot.png"],
       });
     });
@@ -306,40 +313,44 @@ describe("attachment size validation", () => {
     it("keeps the message total within the provider's widest per-file limit", () => {
       const limits = resolveUploadLimits("anthropic");
 
-      // Two 4MB images are individually fine but 8MB exceeds the 5MB ceiling
-      // the aggregate uses for this provider. That ceiling is the widest
-      // per-file limit, so the aggregate never contradicts the individual
-      // check nor lets a message through that is larger than any single
-      // attachment the provider would accept.
+      // Two images each inside the limit together exceed the ceiling the
+      // aggregate uses for this provider. That ceiling is the widest per-file
+      // limit, so the aggregate never contradicts the individual check nor
+      // lets a message through larger than any single attachment the provider
+      // would accept.
+      const limitMb = getProviderImageLimitMb("anthropic");
+      const piece = Math.floor((limitMb * MEBIBYTE) / 2) + MEBIBYTE / 2;
+
       expect(
         validateFiles(
           [
-            imageWithSize("first.png", 4 * MEBIBYTE),
-            imageWithSize("second.png", 4 * MEBIBYTE),
+            imageWithSize("first.png", piece),
+            imageWithSize("second.png", piece),
           ],
           [],
           limits,
         ),
       ).toEqual({
         isValid: false,
-        errorMessage:
-          "Total file size would be 8.0MB, exceeding the 5MB limit. Please select fewer or smaller files.",
+        errorMessage: `Total file size would be ${((piece * 2) / MEBIBYTE).toFixed(1)}MB, exceeding the ${limitMb}MB limit. Please select fewer or smaller files.`,
       });
     });
 
     it("counts an existing attachment against the same provider ceiling", () => {
       const limits = resolveUploadLimits("anthropic");
 
+      const limitMb = getProviderImageLimitMb("anthropic");
+      const existingMb = limitMb - 1;
+
       expect(
         validateFiles(
-          [imageWithSize("new.png", 4 * MEBIBYTE)],
-          [imageWithSize("existing.png", 2 * MEBIBYTE)],
+          [imageWithSize("new.png", 2 * MEBIBYTE)],
+          [imageWithSize("existing.png", existingMb * MEBIBYTE)],
           limits,
         ),
       ).toEqual({
         isValid: false,
-        errorMessage:
-          "Total file size would be 6.0MB, exceeding the 5MB limit. Please select fewer or smaller files.",
+        errorMessage: `Total file size would be ${(existingMb + 2).toFixed(1)}MB, exceeding the ${limitMb}MB limit. Please select fewer or smaller files.`,
       });
     });
   });

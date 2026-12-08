@@ -14,6 +14,7 @@ import {
 import { flushPendingTaskAttachments } from "#/utils/flush-pending-task-attachments";
 import { renderHook } from "@testing-library/react";
 import { useCurrentUploadLimits } from "#/hooks/query/use-current-upload-limits";
+import { getProviderImageLimitMb } from "#/utils/provider-upload-limits";
 
 const sendMessageWithAttachments = vi.fn();
 const conversationState: { data: { llm_model?: string } | undefined } = {
@@ -94,7 +95,9 @@ describe("the provider survives to the send path", () => {
     const { result } = renderHook(() => useCurrentUploadLimits());
 
     expect(result.current.provider).toBe("anthropic");
-    expect(result.current.imageLimitMb).toBe(5);
+    expect(result.current.imageLimitMb).toBe(
+      getProviderImageLimitMb("anthropic"),
+    );
   });
 
   it("falls back to the default for a bare model id", () => {
@@ -113,7 +116,7 @@ describe("the provider survives to the send path", () => {
     const { result } = renderHook(() => useCurrentUploadLimits());
 
     expect(result.current.provider).toBe("gemini");
-    expect(result.current.imageLimitMb).toBe(20);
+    expect(result.current.imageLimitMb).toBe(getProviderImageLimitMb("gemini"));
   });
 
   it("uses the global setting when no conversation is active", () => {
@@ -122,7 +125,9 @@ describe("the provider survives to the send path", () => {
     const { result } = renderHook(() => useCurrentUploadLimits());
 
     expect(result.current.provider).toBe("vertex_ai");
-    expect(result.current.imageLimitMb).toBe(7);
+    expect(result.current.imageLimitMb).toBe(
+      getProviderImageLimitMb("vertex_ai"),
+    );
   });
 
   it("falls back to the default when there is no model at all", () => {

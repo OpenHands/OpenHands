@@ -8,6 +8,7 @@
  * asserts are the ones a user would hit.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getProviderImageLimitBytes } from "#/utils/provider-upload-limits";
 
 const mocks = vi.hoisted(() => ({
   convert: vi.fn(),
@@ -80,11 +81,14 @@ describe("sendMessageWithAttachments enforces the resolved provider limit", () =
     expect(mocks.sendMessage).not.toHaveBeenCalled();
   });
 
-  it("accepts the same 4MB image when it is uploaded instead of embedded and the provider allows it", async () => {
-    // Uploaded files travel over HTTP, so only the provider's 5MB matters.
+  it("accepts an image at the provider limit when it is uploaded instead of embedded", async () => {
+    // Uploaded files travel over HTTP, so only the provider's limit matters,
+    // not the 4 MiB WebSocket frame the embedded path is bound by.
     await sendMessageWithAttachments({
       ...baseOptions(),
-      images: [fileWithSize("shot.png", 4 * MB)],
+      images: [
+        fileWithSize("shot.png", getProviderImageLimitBytes("anthropic")),
+      ],
       imagesMarkedUploadAsFile: ["shot.png"],
       provider: "anthropic",
     });
@@ -95,7 +99,7 @@ describe("sendMessageWithAttachments enforces the resolved provider limit", () =
     expect(mocks.sendMessage).toHaveBeenCalled();
   });
 
-  it("rejects that same 4MB upload under a provider whose limit is below it", async () => {
+  it("rejects an upload over the limit of a provider with a smaller one", async () => {
     // openai has no documented limit, so it falls back to 3MB.
     await expect(
       sendMessageWithAttachments({
@@ -121,10 +125,13 @@ describe("sendMessageWithAttachments enforces the resolved provider limit", () =
   });
 
   it("prefers an explicit provider over the model id", async () => {
-    // The model says openai (3MB fallback) but the caller knows better.
+    // The model says openai (3MB fallback) but the caller knows better, so a
+    // file that only anthropic accepts goes through.
     await sendMessageWithAttachments({
       ...baseOptions(),
-      images: [fileWithSize("shot.png", 4 * MB)],
+      images: [
+        fileWithSize("shot.png", getProviderImageLimitBytes("anthropic")),
+      ],
       imagesMarkedUploadAsFile: ["shot.png"],
       model: "openai/gpt-4o",
       provider: "anthropic",

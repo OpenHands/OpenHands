@@ -5,6 +5,7 @@ import {
   MAX_EMBEDDED_IMAGE_BYTES,
   MAX_FRAME_BYTES,
   getEmbeddedImagePayloadLimitBytes,
+  getProviderImageLimitMb,
   isImageAttachment,
   providerForModelId,
 } from "#/utils/provider-upload-limits";
@@ -92,14 +93,14 @@ describe("provider upload limit enforcement", () => {
       const anthropic = resolveUploadLimits(
         providerForModelId("anthropic/claude-sonnet-4-5"),
       );
-      expect(anthropic.imageLimitMb).toBe(5);
+      expect(anthropic.imageLimitMb).toBe(getProviderImageLimitMb("anthropic"));
     });
   });
 
   describe("transport bound on the embedded path", () => {
     it("caps the embedded payload at the frame limit, not the provider limit", () => {
       const limits = resolveUploadLimits("gemini");
-      expect(limits.imageLimitMb).toBe(20);
+      expect(limits.imageLimitMb).toBe(getProviderImageLimitMb("gemini"));
 
       // The transport still bounds it.
       expect(getEmbeddedImagePayloadLimitBytes(limits)).toBe(
@@ -111,16 +112,19 @@ describe("provider upload limit enforcement", () => {
       // Every provider limit above 3MB is capped by the transport, because
       // base64 inflates the payload past the 4 MiB frame the server drops.
       const limits = resolveUploadLimits("anthropic");
-      expect(limits.imageLimitMb).toBe(5);
+      expect(limits.imageLimitMb).toBe(getProviderImageLimitMb("anthropic"));
       expect(getEmbeddedImagePayloadLimitBytes(limits)).toBe(
         MAX_EMBEDDED_IMAGE_BYTES,
       );
     });
 
     it("rejects an image the provider accepts but the transport cannot carry", () => {
-      // 4MB passes the provider's 5MB limit but its base64 payload is ~5.3MB,
-      // above the 4 MiB frame the server drops.
+      // 3.5MB is inside anthropic's raw limit (~3.7MB) but its base64 payload
+      // is ~4.7MB, above the 4 MiB frame the server drops. 4MB would not do:
+      // that encodes past the provider's own 5MB budget and is rejected on the
+      // per-file check, so it never reaches the transport bound.
       const limits = resolveUploadLimits("anthropic");
+      const providerAccepts = fileWithSize("shot.png", 3.5 * MB);
       const embedLimits = {
         ...limits,
         imageLimitBytes: getEmbeddedImagePayloadLimitBytes(limits),
@@ -128,15 +132,11 @@ describe("provider upload limit enforcement", () => {
       };
 
       expect(
-        validateIndividualFileSizes([fileWithSize("shot.png", 4 * MB)], limits)
-          .isValid,
+        validateIndividualFileSizes([providerAccepts], limits).isValid,
       ).toBe(true);
 
       expect(
-        validateIndividualFileSizes(
-          [fileWithSize("shot.png", 4 * MB)],
-          embedLimits,
-        ).isValid,
+        validateIndividualFileSizes([providerAccepts], embedLimits).isValid,
       ).toBe(false);
     });
   });
@@ -199,7 +199,9 @@ describe("provider upload limit enforcement", () => {
       );
 
       expect(result.isValid).toBe(false);
-      expect(result.errorMessage).toContain("5MB");
+      expect(result.errorMessage).toContain(
+        `${getProviderImageLimitMb("anthropic")}MB`,
+      );
       expect(result.errorMessage).toContain("anthropic");
     });
 

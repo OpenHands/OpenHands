@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_ATTACHMENT_LIMIT_MB,
   MAX_EMBEDDED_IMAGE_BYTES,
+  getProviderImageLimitBytes,
   getProviderImageLimitMb,
   hasProviderImageLimit,
   isImageAttachment,
@@ -16,6 +17,9 @@ import {
 } from "#/utils/file-validation";
 
 const MB = 1024 * 1024;
+/** The raw limit anthropic resolves to (its 5MB encoded budget, inverted). */
+const ENFORCED_ANTHROPIC_MB = getProviderImageLimitMb("anthropic");
+const ENFORCED_ANTHROPIC_BYTES = getProviderImageLimitBytes("anthropic");
 // Mirrors openhands.agent_server.session_protocol.MAX_FRAME_BYTES.
 const MAX_FRAME_BYTES = 4 * MB;
 const DATA_URL_PREFIX_BYTES = "data:image/png;base64,".length;
@@ -175,7 +179,7 @@ describe("audit: deployment overrides", () => {
 
     for (const value of cases) {
       setOverrides(value);
-      expect(getProviderImageLimitMb("anthropic")).toBe(5);
+      expect(getProviderImageLimitMb("anthropic")).toBe(ENFORCED_ANTHROPIC_MB);
     }
   });
 
@@ -211,12 +215,16 @@ describe("audit: boundaries and file types", () => {
   it("accepts a file exactly at the limit and rejects one byte more", () => {
     const limits = resolveUploadLimits("anthropic");
     expect(
-      validateIndividualFileSizes([fileWithSize("a.png", 5 * MB)], limits)
-        .isValid,
+      validateIndividualFileSizes(
+        [fileWithSize("a.png", ENFORCED_ANTHROPIC_BYTES)],
+        limits,
+      ).isValid,
     ).toBe(true);
     expect(
-      validateIndividualFileSizes([fileWithSize("a.png", 5 * MB + 1)], limits)
-        .isValid,
+      validateIndividualFileSizes(
+        [fileWithSize("a.png", ENFORCED_ANTHROPIC_BYTES + 1)],
+        limits,
+      ).isValid,
     ).toBe(false);
   });
 
@@ -247,7 +255,7 @@ describe("audit: boundaries and file types", () => {
     );
 
     expect(result.isValid).toBe(false);
-    expect(result.errorMessage).toContain("5MB");
+    expect(result.errorMessage).toContain(`${ENFORCED_ANTHROPIC_MB}MB`);
     expect(result.errorMessage).toContain("3MB");
     expect(result.errorMessage).toContain("big.png");
     expect(result.errorMessage).toContain("big.pdf");
