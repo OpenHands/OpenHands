@@ -29,7 +29,9 @@ import {
 } from "#/constants/acp-providers";
 import { getAgentServerClientOptions } from "./agent-server-client-options";
 import {
+  compareAgentServerVersions,
   getCachedAgentServerInfo,
+  getDisplayAgentServerVersion,
   type AgentServerInfo,
 } from "./agent-server-compatibility";
 import { getAgentServerWorkingDir } from "./agent-server-config";
@@ -1138,6 +1140,8 @@ type ProfileStartConversationPayload = StartConversationPayloadBase & {
     llm_profile_ref?: string;
     // Merged into the profile-resolved agent's skills by name.
     skills?: BundledSkill[];
+    // Given to the agent's terminal (or ACP subprocess) as git's env variables.
+    git_identity?: GitIdentity;
   };
   agent?: never;
   agent_settings?: never;
@@ -1151,6 +1155,51 @@ type RawAgentStartConversationPayload = StartConversationPayloadBase & {
   agent_profile_id?: never;
   parent_conversation_id?: string;
 };
+
+/** The `agent_launch_additions.git_identity` the agent's git commits use. */
+export interface GitIdentity {
+  name?: string;
+  email?: string;
+}
+
+/**
+ * `agent_launch_additions.git_identity` landed in software-agent-sdk#7393.
+ * Launch additions forbid unknown fields, so an older agent-server would
+ * reject the whole start request: send the identity only from this version.
+ */
+export const MIN_AGENT_SERVER_VERSION_FOR_GIT_IDENTITY = "1.67.0";
+
+/**
+ * The Git identity from Settings > Application, for the agent's commits
+ * (#17899). A field still at its built-in default (or empty) is left out, so
+ * the host's own git config keeps authoring commits until the user enters an
+ * identity. Null when neither field is set.
+ */
+export function buildGitIdentity(
+  settings: Pick<Settings, "git_user_name" | "git_user_email">,
+): GitIdentity | null {
+  const identity: GitIdentity = {};
+  const name = settings.git_user_name?.trim();
+  if (name && name !== DEFAULT_SETTINGS.git_user_name) identity.name = name;
+  const email = settings.git_user_email?.trim();
+  if (email && email !== DEFAULT_SETTINGS.git_user_email) {
+    identity.email = email;
+  }
+  return identity.name || identity.email ? identity : null;
+}
+
+/** Whether this agent-server accepts `agent_launch_additions.git_identity`. */
+export function supportsLaunchGitIdentity(
+  serverInfo: AgentServerInfo | null | undefined,
+): boolean {
+  const version = serverInfo ? getDisplayAgentServerVersion(serverInfo) : null;
+  if (!version) return false;
+  const comparison = compareAgentServerVersions(
+    version,
+    MIN_AGENT_SERVER_VERSION_FOR_GIT_IDENTITY,
+  );
+  return comparison !== null && comparison >= 0;
+}
 
 export interface StartConversationOptions {
   settings: Settings;
@@ -1197,6 +1246,8 @@ export interface StartConversationOptions {
   executionRuntime?: AgentServerInfo["execution_runtime"];
   workspaceHookConfig?: HookConfig | null;
   skillEnablement?: SkillEnablement | null;
+  /** Git identity for the agent's commits; see buildGitIdentity. */
+  gitIdentity?: GitIdentity | null;
 }
 
 /**
@@ -1269,6 +1320,7 @@ export function buildStartConversationRequest(
       ? { llm_profile_ref: options.llmProfileOverride }
       : {}),
     ...(launchSkills.length > 0 ? { skills: launchSkills } : {}),
+    ...(options.gitIdentity ? { git_identity: options.gitIdentity } : {}),
   };
 
   const sourceConversationOptions = options.encryptedConversationSettings
@@ -1759,6 +1811,9 @@ export async function buildStartConversationRequestWithEncryptedSettings(options
     ),
     executionRuntime: serverInfo?.execution_runtime,
     workspaceHookConfig,
+    gitIdentity: supportsLaunchGitIdentity(serverInfo)
+      ? buildGitIdentity(options.settings)
+      : null,
   });
 }
 

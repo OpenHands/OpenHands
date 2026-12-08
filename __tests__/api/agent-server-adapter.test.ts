@@ -83,7 +83,10 @@ vi.mock("#/api/agent-server-config", () => ({
   syncBakedSessionApiKey: vi.fn(),
 }));
 
-vi.mock("#/api/agent-server-compatibility", () => ({
+vi.mock("#/api/agent-server-compatibility", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("#/api/agent-server-compatibility")
+  >()),
   getCachedAgentServerInfo: mockGetCachedAgentServerInfo,
 }));
 
@@ -1578,6 +1581,43 @@ describe("buildStartConversationRequestWithEncryptedSettings", () => {
 
     expect(payload.hook_config).toBeUndefined();
     expect(payload.agent_profile_id).toBe("profile-1");
+  });
+
+  describe("git identity from Settings > Application (#17899)", () => {
+    const settings = {
+      ...DEFAULT_SETTINGS,
+      git_user_name: "QA Tester",
+      git_user_email: "qa-tester@example.com",
+    };
+
+    it("is sent to an agent-server that accepts it", async () => {
+      mockLoadHooks.mockResolvedValue({ hook_config: null });
+      mockGetServerInfo.mockResolvedValue({ version: "1.67.0" });
+
+      const payload = await buildStartConversationRequestWithEncryptedSettings({
+        ...PROFILE,
+        settings,
+      });
+
+      expect(payload.agent_launch_additions).toMatchObject({
+        git_identity: { name: "QA Tester", email: "qa-tester@example.com" },
+      });
+    });
+
+    it("is left out for an older agent-server, which would reject it", async () => {
+      mockLoadHooks.mockResolvedValue({ hook_config: null });
+      mockGetServerInfo.mockResolvedValue({ version: "1.66.0" });
+
+      const payload = await buildStartConversationRequestWithEncryptedSettings({
+        ...PROFILE,
+        settings,
+      });
+
+      expect(
+        (payload.agent_launch_additions as Record<string, unknown> | undefined)
+          ?.git_identity,
+      ).toBeUndefined();
+    });
   });
 
   describe("skills for an ACP launch", () => {

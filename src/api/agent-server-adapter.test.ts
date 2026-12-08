@@ -8,9 +8,11 @@ import {
   ACP_SERVER_TAG_KEY,
   AGENT_CANVAS_SOURCE,
   CLIENT_SOURCE_TAG_KEY,
+  buildGitIdentity,
   buildStartConversationRequest,
   buildStartPlanningConversationRequest,
   buildStartPlanningConversationRequestWithEncryptedSettings,
+  supportsLaunchGitIdentity,
   toConversationPage,
 } from "./agent-server-adapter";
 import SettingsService from "./settings-service/settings-service.api";
@@ -667,5 +669,61 @@ describe("buildStartConversationRequest — agentProfileId path", () => {
     expect(tagsFor("openhands")).toEqual({
       [CLIENT_SOURCE_TAG_KEY]: AGENT_CANVAS_SOURCE,
     });
+  });
+});
+
+describe("git identity from Settings > Application (#17899)", () => {
+  it("keeps the entered name and email and trims them", () => {
+    expect(
+      buildGitIdentity({
+        git_user_name: "  QA Tester ",
+        git_user_email: " qa-tester@example.com ",
+      }),
+    ).toEqual({ name: "QA Tester", email: "qa-tester@example.com" });
+  });
+
+  it("leaves out a field still at its built-in default or empty", () => {
+    expect(
+      buildGitIdentity({
+        git_user_name: DEFAULT_SETTINGS.git_user_name,
+        git_user_email: "qa-tester@example.com",
+      }),
+    ).toEqual({ email: "qa-tester@example.com" });
+    expect(
+      buildGitIdentity({ git_user_name: "QA Tester", git_user_email: "  " }),
+    ).toEqual({ name: "QA Tester" });
+  });
+
+  it("is null while both fields are at their defaults", () => {
+    expect(
+      buildGitIdentity({
+        git_user_name: DEFAULT_SETTINGS.git_user_name,
+        git_user_email: DEFAULT_SETTINGS.git_user_email,
+      }),
+    ).toBeNull();
+    expect(buildGitIdentity({})).toBeNull();
+  });
+
+  it("rides in the profile launch's additions", () => {
+    const payload = buildStartConversationRequest({
+      settings: makeSettings({ agent_kind: "openhands" }),
+      agentProfileId: "profile-xyz",
+      agentProfileKind: "openhands",
+      gitIdentity: { name: "QA Tester", email: "qa-tester@example.com" },
+    });
+
+    expect(payload.agent_launch_additions).toEqual({
+      git_identity: { name: "QA Tester", email: "qa-tester@example.com" },
+    });
+  });
+
+  it("goes only to agent-servers that accept it", () => {
+    const at = (version: string) =>
+      supportsLaunchGitIdentity({ version } as never);
+
+    expect(at("1.66.0")).toBe(false);
+    expect(at("1.67.0")).toBe(true);
+    expect(at("1.70.2")).toBe(true);
+    expect(supportsLaunchGitIdentity(null)).toBe(false);
   });
 });
