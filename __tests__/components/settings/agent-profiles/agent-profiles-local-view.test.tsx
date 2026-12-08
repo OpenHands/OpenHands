@@ -121,7 +121,13 @@ vi.mock("#/hooks/query/use-agent-profiles", () => ({
 }));
 
 let llmProfilesData: {
-  profiles: { name: string; model: string | null }[];
+  profiles: {
+    name: string;
+    model: string | null;
+    scope?: "personal" | "organization";
+    writable?: boolean;
+    deletable?: boolean;
+  }[];
   active_profile: string | null;
 };
 vi.mock("#/hooks/query/use-llm-profiles", () => ({
@@ -1241,6 +1247,47 @@ describe("AgentProfilesLocalView save mapping", () => {
       llm_profile_ref: "default",
       available_llm_profile_refs: "all",
     });
+  });
+
+  it("allows personal LLM edits while inherited organization LLMs stay selectable and read-only", async () => {
+    backendKind.current = "cloud";
+    llmProfilesData = {
+      profiles: [
+        {
+          name: "shared",
+          model: "gpt-5",
+          scope: "organization",
+          writable: true,
+          deletable: true,
+        },
+        { name: "mine", model: "gpt-5-mini", scope: "personal" },
+      ],
+      active_profile: null,
+    };
+    renderView();
+    const user = await openCreateAndName("my-agent");
+
+    expect(screen.getByTestId("agent-profile-add-llm")).toBeInTheDocument();
+    expect(
+      screen.getByTestId("agent-profile-llm-choices-edit-mine"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByTestId("agent-profile-llm-choices-delete-mine"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("agent-profile-llm-choices-edit-shared"),
+    ).toBeNull();
+    expect(
+      screen.queryByTestId("agent-profile-llm-choices-delete-shared"),
+    ).toBeNull();
+
+    expect(
+      screen.getByTestId("agent-profile-available-llm-shared"),
+    ).toBeChecked();
+    await user.click(screen.getByTestId("agent-profile-available-llm-mine"));
+    expect(
+      screen.getByTestId("agent-profile-available-llm-mine"),
+    ).toBeChecked();
   });
 
   it("blocks an OpenHands save when no LLM profile is available", async () => {

@@ -820,14 +820,13 @@ describe("conversation additions", () => {
           active_profile: null,
         }),
       ),
-      http.get("https://cloud.example/api/organizations/org-1/profiles", () => {
+      http.get("https://cloud.example/api/v1/agent-profile/options", () => {
         actions.push("list-global-profiles");
         return HttpResponse.json({
-          profiles: [
+          llm_profiles: [
             { name: "global-only", model: "openai/gpt-4o" },
             { name: "shared-name", model: "openhands/gpt-6-sol" },
           ],
-          active_profile: null,
         });
       }),
       http.get(
@@ -908,7 +907,7 @@ describe("conversation additions", () => {
         },
       ),
       http.post(
-        "https://cloud.example/api/organizations/org-1/profiles/:name",
+        "https://cloud.example/api/v1/agent-profile/llm-profiles/:name",
         async ({ params }) => {
           actions.push(`save-global:${String(params.name)}`);
           return HttpResponse.json({ status: "unexpected" });

@@ -13,7 +13,6 @@ import { DeleteProfileModal } from "#/components/features/settings/llm-profiles/
 import { ApiKeyModalBase } from "#/components/features/settings/api-key-modal-base";
 import { BrandButton } from "#/components/features/settings/brand-button";
 import { SettingsSwitch } from "#/components/features/settings/settings-switch";
-import { useCanManageOrgProfiles } from "#/hooks/use-can-manage-org-profiles";
 import type { ProfileInfo } from "#/api/profiles-service/profiles-service.api";
 import {
   AgentSettingsScreen,
@@ -202,7 +201,6 @@ export function AgentProfilesLocalView() {
   const { data: settings } = useSettings();
   const queryClient = useQueryClient();
   const { backend } = useActiveBackend();
-  const canManageLlmProfiles = useCanManageOrgProfiles();
   // Edits must build on, and land after, the one-time `default` migration.
   const waitForMigration = useCallback(
     () =>
@@ -629,6 +627,14 @@ export function AgentProfilesLocalView() {
                 const isAvailable = selectedAvailableLlmRefs.includes(
                   profile.name,
                 );
+                const canEditProfile =
+                  (backend.kind !== "cloud" ||
+                    profile.scope !== "organization") &&
+                  profile.writable !== false;
+                const canDeleteProfile =
+                  (backend.kind !== "cloud" ||
+                    profile.scope !== "organization") &&
+                  profile.deletable !== false;
                 return (
                   <div
                     key={profile.name}
@@ -662,7 +668,7 @@ export function AgentProfilesLocalView() {
                         </span>
                       </SettingsSwitch>
                     </div>
-                    {canManageLlmProfiles ? (
+                    {canEditProfile ? (
                       <button
                         type="button"
                         onClick={() => setLlmEditorTarget(profile)}
@@ -677,7 +683,7 @@ export function AgentProfilesLocalView() {
                         />
                       </button>
                     ) : null}
-                    {canManageLlmProfiles ? (
+                    {canDeleteProfile ? (
                       <button
                         type="button"
                         onClick={() => setLlmProfileToDelete(profile)}
@@ -723,17 +729,15 @@ export function AgentProfilesLocalView() {
           {t(I18nKey.SETTINGS$AGENT_PROFILE_DEFAULT_LLM_NOTE)}
         </p>
       ) : null}
-      {canManageLlmProfiles ? (
-        <BrandButton
-          testId="agent-profile-add-llm"
-          type="button"
-          variant="secondary"
-          className="self-start"
-          onClick={() => setLlmEditorTarget("create")}
-        >
-          {t(I18nKey.SETTINGS$ADD_LLM_PROFILE)}
-        </BrandButton>
-      ) : null}
+      <BrandButton
+        testId="agent-profile-add-llm"
+        type="button"
+        variant="secondary"
+        className="self-start"
+        onClick={() => setLlmEditorTarget("create")}
+      >
+        {t(I18nKey.SETTINGS$ADD_LLM_PROFILE)}
+      </BrandButton>
     </div>
   );
 
