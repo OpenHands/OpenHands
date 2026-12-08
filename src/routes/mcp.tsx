@@ -1,4 +1,5 @@
 import React from "react";
+import { Navigate } from "react-router";
 import { AxiosError } from "axios";
 import {
   ExtensionsNavigation,
@@ -25,6 +26,7 @@ import {
 } from "@openhands/extensions/integrations";
 import { MCPServerConfig } from "#/types/mcp-server";
 import { flattenMcpConfig } from "#/utils/mcp-installed-servers";
+import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
 import {
   InstalledServersSection,
   McpToolbar,
@@ -41,7 +43,7 @@ import {
 // both OpenHands and ACP agents. The same editor and MCP settings storage
 // drive both kinds.
 
-export default function MCPPage() {
+export function MCPPage() {
   const { t } = useTranslation("openhands");
   const { data: settings, isLoading } = useSettings();
   const { mutate: updateMcpServer } = useUpdateMcpServer();
@@ -212,5 +214,14 @@ export default function MCPPage() {
         )}
       </main>
     </div>
+  );
+}
+
+export default function MCPRoute() {
+  const unifiedAgentProfilesAvailable = useAgentProfileAvailability();
+  return unifiedAgentProfilesAvailable ? (
+    <Navigate to="/agents" replace />
+  ) : (
+    <MCPPage />
   );
 }
