@@ -247,6 +247,7 @@ describe("automation Events page", () => {
         source: "issues",
         event_key_expr: "type",
         signature_header: "X-Signature-256",
+        signature_scheme: "hmac_sha256_hex",
       },
     ]);
     await userEvent.click(
@@ -256,6 +257,181 @@ describe("automation Events page", () => {
       screen.queryByText("generated-signing-secret"),
     ).not.toBeInTheDocument();
     expect(await screen.findByText("Issues")).toBeInTheDocument();
+  });
+
+  it("creates a Slack v0 source with the Slack header, event key and signing secret", async () => {
+    let submitted: unknown;
+    server.use(
+      http.get("*/api/automation/v1/webhooks", () =>
+        HttpResponse.json({ webhooks: [], total: 0 }),
+      ),
+      http.post("*/api/automation/v1/webhooks", async ({ request }) => {
+        submitted = await request.json();
+        return HttpResponse.json(webhook, { status: 201 });
+      }),
+    );
+    renderEvents();
+    await screen.findByText(I18nKey.AUTOMATIONS$EVENTS$EMPTY);
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.AUTOMATIONS$EVENTS$ADD }),
+    );
+    const scheme = screen.getByRole("combobox", {
+      name: I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SIGNATURE_SCHEME,
+    });
+    expect(scheme).toHaveValue("hmac_sha256_hex");
+    expect(
+      within(scheme)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual([
+      I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SIGNATURE_SCHEME_HMAC,
+      I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SIGNATURE_SCHEME_STANDARD,
+      I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SIGNATURE_SCHEME_SLACK,
+    ]);
+    await userEvent.selectOptions(scheme, "slack_v0");
+    expect(
+      screen.getByRole("textbox", {
+        name: I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SIGNATURE_HEADER,
+      }),
+    ).toHaveValue("X-Slack-Signature");
+    expect(
+      screen.getByRole("textbox", {
+        name: I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_EVENT_KEY_EXPR,
+      }),
+    ).toHaveValue("event.type");
+    expect(
+      screen.getByText(I18nKey.AUTOMATIONS$EVENTS$SLACK_SIGNING_SECRET_HELP),
+    ).toBeInTheDocument();
+    await userEvent.type(
+      screen.getByRole("textbox", {
+        name: I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_NAME,
+      }),
+      "Slack",
+    );
+    await userEvent.type(
+      screen.getByRole("textbox", { name: /AUTOMATIONS\$EVENTS\$SOURCE/ }),
+      "slack",
+    );
+    await userEvent.type(
+      screen.getByLabelText(/AUTOMATIONS\$EVENTS\$SLACK_SIGNING_SECRET/),
+      "slack-signing-secret",
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.AUTOMATIONS$EVENTS$ADD }),
+    );
+    await screen.findByText(I18nKey.AUTOMATIONS$EVENTS$CREATED_WITH_OWN_SECRET);
+    expect(submitted).toEqual({
+      name: "Slack",
+      source: "slack",
+      event_key_expr: "event.type",
+      signature_header: "X-Slack-Signature",
+      signature_scheme: "slack_v0",
+      webhook_secret: "slack-signing-secret",
+    });
+    expect(screen.queryByText("slack-signing-secret")).not.toBeInTheDocument();
+  });
+
+  it("restores only the values Slack v0 prefilled when the scheme changes back", async () => {
+    server.use(
+      http.get("*/api/automation/v1/webhooks", () =>
+        HttpResponse.json({ webhooks: [], total: 0 }),
+      ),
+    );
+    renderEvents();
+    await screen.findByText(I18nKey.AUTOMATIONS$EVENTS$EMPTY);
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.AUTOMATIONS$EVENTS$ADD }),
+    );
+    const scheme = screen.getByRole("combobox", {
+      name: I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SIGNATURE_SCHEME,
+    });
+    const header = screen.getByRole("textbox", {
+      name: I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SIGNATURE_HEADER,
+    });
+    const eventKey = screen.getByRole("textbox", {
+      name: I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_EVENT_KEY_EXPR,
+    });
+    await userEvent.selectOptions(scheme, "slack_v0");
+    await userEvent.clear(header);
+    await userEvent.type(header, "X-Custom-Signature");
+    await userEvent.selectOptions(scheme, "standard_webhooks");
+    expect(header).toHaveValue("X-Custom-Signature");
+    expect(eventKey).toHaveValue("type");
+  });
+
+  it("resets the signature fields after a successful create and after cancelling", async () => {
+    server.use(
+      http.get("*/api/automation/v1/webhooks", () =>
+        HttpResponse.json({ webhooks: [], total: 0 }),
+      ),
+      http.post("*/api/automation/v1/webhooks", () =>
+        HttpResponse.json(
+          { ...webhook, webhook_secret: "generated-signing-secret" },
+          { status: 201 },
+        ),
+      ),
+    );
+    renderEvents();
+    await screen.findByText(I18nKey.AUTOMATIONS$EVENTS$EMPTY);
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.AUTOMATIONS$EVENTS$ADD }),
+    );
+    await userEvent.type(
+      screen.getByRole("textbox", {
+        name: I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_NAME,
+      }),
+      "Slack",
+    );
+    await userEvent.type(
+      screen.getByRole("textbox", { name: /AUTOMATIONS\$EVENTS\$SOURCE/ }),
+      "slack",
+    );
+    await userEvent.selectOptions(
+      screen.getByRole("combobox", {
+        name: I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SIGNATURE_SCHEME,
+      }),
+      "slack_v0",
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.AUTOMATIONS$EVENTS$ADD }),
+    );
+    await screen.findByText("generated-signing-secret");
+
+    const expectDefaults = () => {
+      expect(
+        screen.getByRole("combobox", {
+          name: I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SIGNATURE_SCHEME,
+        }),
+      ).toHaveValue("hmac_sha256_hex");
+      expect(
+        screen.getByRole("textbox", {
+          name: I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SIGNATURE_HEADER,
+        }),
+      ).toHaveValue("X-Signature-256");
+      expect(
+        screen.getByRole("textbox", {
+          name: I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_EVENT_KEY_EXPR,
+        }),
+      ).toHaveValue("type");
+    };
+
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.AUTOMATIONS$EVENTS$ADD }),
+    );
+    expectDefaults();
+    await userEvent.selectOptions(
+      screen.getByRole("combobox", {
+        name: I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SIGNATURE_SCHEME,
+      }),
+      "slack_v0",
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.BUTTON$CANCEL }),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.AUTOMATIONS$EVENTS$ADD }),
+    );
+    expectDefaults();
   });
 
   it("shows server validation errors without creating a source", async () => {
