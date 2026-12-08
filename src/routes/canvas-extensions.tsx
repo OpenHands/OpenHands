@@ -1,4 +1,10 @@
+import CanvasExtensionsService, {
+  type CanvasAppBackendStatus,
+} from "#/api/canvas-extensions-service";
+import { ProfileScopeList } from "#/components/features/settings/agent-profiles/profile-scope-list";
+import { useSearchSecrets } from "#/hooks/query/use-get-secrets";
 import React from "react";
+import { buildAgentCanvasPath } from "#/utils/base-path";
 import { useTranslation } from "react-i18next";
 import { ExternalLink } from "lucide-react";
 import {
@@ -13,9 +19,12 @@ import {
   CanvasExtensionsUnsupportedError,
   isCanvasExtensionsUnsupportedError,
 } from "#/api/canvas-extensions-service";
-import { isNoBackend } from "#/api/backend-registry/active-store";
 import { useActiveBackend } from "#/contexts/active-backend-context";
-import { useCanvasExtensions } from "#/hooks/query/use-canvas-extensions";
+import {
+  useCanvasExtensions,
+  useCanvasExtensionsSupported,
+} from "#/hooks/query/use-canvas-extensions";
+import { useCanManageCanvasApps } from "#/hooks/use-can-manage-canvas-apps";
 import {
   useRefreshCanvasExtension,
   useSetCanvasExtensionEnabled,
@@ -46,24 +55,105 @@ export default function CanvasExtensionsScreen() {
   const [pendingAction, setPendingAction] =
     React.useState<PendingAction | null>(null);
   const query = useCanvasExtensions();
+  const [approval, setApproval] = React.useState<CanvasAppBackendStatus | null>(
+    null,
+  );
+  const [selectedSecrets, setSelectedSecrets] = React.useState<string[]>([]);
+  const [approvalError, setApprovalError] = React.useState(false);
+  const catalog = useSearchSecrets({
+    enabled: pendingAction?.type === "enable",
+  });
+  React.useEffect(() => {
+    setPendingAction(null);
+  }, [backend.id, backend.connectionRevision]);
+  React.useEffect(() => {
+    let active = true;
+    setApproval(null);
+    setSelectedSecrets([]);
+    setApprovalError(false);
+    if (
+      pendingAction?.type === "enable" &&
+      pendingAction.extension.manifest?.backend
+    ) {
+      CanvasExtensionsService.backendStatus(
+        pendingAction.extension.name,
+        backend,
+      )
+        .then((status) => {
+          if (active) {
+            setApproval(status);
+            setSelectedSecrets(
+              status.secret_grant_revision === status.revision
+                ? (status.secret_refs ?? [])
+                : [],
+            );
+          }
+        })
+        .catch(() => {
+          if (active) setApprovalError(true);
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, [pendingAction, backend]);
+  const requiredSecrets =
+    pendingAction?.extension.manifest?.backend?.secret_refs ?? [];
+  const needsBackend =
+    pendingAction?.type === "enable" &&
+    !!pendingAction.extension.manifest?.backend;
+  const missingSecrets = requiredSecrets.filter(
+    (name) => !catalog.data.some((secret) => secret.name === name),
+  );
+  const consentReady =
+    !needsBackend ||
+    (!!approval?.revision &&
+      !approvalError &&
+      !catalog.isError &&
+      missingSecrets.length === 0 &&
+      requiredSecrets.every((name) => selectedSecrets.includes(name)));
+
   const setEnabled = useSetCanvasExtensionEnabled();
+  React.useEffect(() => {
+    const refresh = () => {
+      void query.refetch();
+    };
+    window.addEventListener("canvas-app-revoked", refresh);
+    return () => window.removeEventListener("canvas-app-revoked", refresh);
+  }, [query.refetch]);
   const uninstall = useUninstallCanvasExtension();
   const refresh = useRefreshCanvasExtension();
 
-  const backendCanSupportExtensions =
-    !isNoBackend(backend) && backend.kind === "local";
+  const support = useCanvasExtensionsSupported();
+  const canManage = useCanManageCanvasApps();
   const unsupported =
-    !backendCanSupportExtensions ||
-    isCanvasExtensionsUnsupportedError(query.error);
+    !support.isLoading &&
+    (!support.isSupported || isCanvasExtensionsUnsupportedError(query.error));
   const isBusy =
     setEnabled.isPending || uninstall.isPending || refresh.isPending;
 
+  const currentBackend = React.useRef(backend);
+  currentBackend.current = backend;
   const confirmAction = () => {
-    if (!pendingAction) return;
+    if (!pendingAction || !consentReady) return;
     if (pendingAction.type === "enable") {
       setEnabled.mutate(
-        { name: pendingAction.extension.name, enabled: true },
-        { onSuccess: () => setPendingAction(null) },
+        {
+          name: pendingAction.extension.name,
+          enabled: true,
+          backend,
+          consent: approval?.revision
+            ? {
+                revision: approval.revision,
+                secret_refs: selectedSecrets,
+              }
+            : undefined,
+        },
+        {
+          onSuccess: () => {
+            if (currentBackend.current === backend) setPendingAction(null);
+          },
+        },
       );
     } else {
       uninstall.mutate(pendingAction.extension.name, {
@@ -112,18 +202,20 @@ export default function CanvasExtensionsScreen() {
                 <ExternalLink className="size-3.5" aria-hidden />
               </a>
             </div>
-            <BrandButton
-              type="button"
-              variant="secondary"
-              testId="canvas-extensions-add-button"
-              isDisabled={
-                !backendCanSupportExtensions || unsupported || query.isLoading
-              }
-              className="flex-shrink-0 whitespace-nowrap"
-              onClick={() => setShowAddModal(true)}
-            >
-              {t(I18nKey.SETTINGS$APPS_ADD_BUTTON)}
-            </BrandButton>
+            {canManage && (
+              <BrandButton
+                type="button"
+                variant="secondary"
+                testId="canvas-extensions-add-button"
+                isDisabled={
+                  !support.isSupported || unsupported || query.isLoading
+                }
+                className="flex-shrink-0 whitespace-nowrap"
+                onClick={() => setShowAddModal(true)}
+              >
+                {t(I18nKey.SETTINGS$APPS_ADD_BUTTON)}
+              </BrandButton>
+            )}
           </div>
 
           <div className="rounded-xl border border-warning/40 bg-warning-soft px-4 py-3 text-sm text-warning-soft-foreground dark:border-warning/30 dark:bg-warning/5 dark:text-feedback-warning">
@@ -149,7 +241,7 @@ export default function CanvasExtensionsScreen() {
                         .message}
               </p>
             </div>
-          ) : query.isLoading ? (
+          ) : support.isLoading || query.isLoading ? (
             <div className="flex flex-col gap-4">
               {[1, 2].map((index) => (
                 <div
@@ -179,7 +271,7 @@ export default function CanvasExtensionsScreen() {
               <div className={extensionModuleCardGridClassName}>
                 {query.data.map((extension) => (
                   <CanvasExtensionCard
-                    key={extension.name}
+                    key={`${backend.id}:${backend.connectionRevision}:${extension.name}`}
                     extension={extension}
                     isBusy={isBusy}
                     onToggle={() => {
@@ -187,14 +279,22 @@ export default function CanvasExtensionsScreen() {
                         setEnabled.mutate({
                           name: extension.name,
                           enabled: false,
+                          backend,
                         });
                       } else {
                         setPendingAction({ type: "enable", extension });
                       }
                     }}
-                    onRefresh={() => refresh.mutate(extension)}
-                    onUninstall={() =>
-                      setPendingAction({ type: "uninstall", extension })
+                    onRefresh={
+                      backend.kind === "cloud"
+                        ? undefined
+                        : () => refresh.mutate(extension)
+                    }
+                    onUninstall={
+                      canManage
+                        ? () =>
+                            setPendingAction({ type: "uninstall", extension })
+                        : undefined
                     }
                   />
                 ))}
@@ -224,7 +324,55 @@ export default function CanvasExtensionsScreen() {
               : undefined
           }
           isConfirming={isBusy}
-        />
+          confirmDisabled={!consentReady}
+        >
+          {needsBackend && (
+            <>
+              <p>{t(I18nKey.SETTINGS$APPS_BACKEND_WARNING)}</p>
+              <ProfileScopeList
+                testId="app-secret"
+                items={requiredSecrets.map((name) => ({
+                  name,
+                  description: catalog.data.find(
+                    (secret) => secret.name === name,
+                  )?.description,
+                }))}
+                selected={selectedSecrets}
+                isDisabled={
+                  isBusy ||
+                  !approval ||
+                  catalog.isLoading ||
+                  missingSecrets.length > 0
+                }
+                onToggle={(name, checked) =>
+                  setSelectedSecrets((previous) =>
+                    checked
+                      ? [...previous, name]
+                      : previous.filter((entry) => entry !== name),
+                  )
+                }
+              />
+              {missingSecrets.length > 0 && (
+                <p role="alert">
+                  {t(I18nKey.SETTINGS$APPS_BACKEND_SECRETS, {
+                    names: missingSecrets.join(", "),
+                  })}{" "}
+                  —{" "}
+                  <a href={buildAgentCanvasPath("/settings/secrets")}>
+                    {t(I18nKey.COMMAND_MENU$SECRETS_SETTINGS_TITLE)}
+                  </a>
+                </p>
+              )}
+              {(approvalError || catalog.isError || setEnabled.isError) && (
+                <p role="alert">
+                  {setEnabled.error instanceof Error
+                    ? setEnabled.error.message
+                    : t(I18nKey.SETTINGS$APPS_BACKEND_ERROR)}
+                </p>
+              )}
+            </>
+          )}
+        </ConfirmationModal>
       ) : null}
     </div>
   );

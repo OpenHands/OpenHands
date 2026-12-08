@@ -64,11 +64,12 @@ describe("InstallServerModal", () => {
     });
   });
 
-  it("uses Slack's API fallback when the default option is OAuth", async () => {
+  it("installs Slack's hosted user-token option when provider OAuth is unavailable", async () => {
     const slack = MCP_MARKETPLACE.find((e) => e.id === "slack")!;
     const saveSpy = vi
       .spyOn(SettingsService, "saveSettings")
       .mockResolvedValue(true);
+    vi.spyOn(SecretsService, "createSecret").mockResolvedValue();
 
     const onClose = vi.fn();
     renderWith(
@@ -87,11 +88,8 @@ describe("InstallServerModal", () => {
       expect(saveSpy).not.toHaveBeenCalled();
     });
 
-    fireEvent.change(screen.getByTestId("mcp-install-field-SLACK_BOT_TOKEN"), {
-      target: { value: "xoxb-abc" },
-    });
-    fireEvent.change(screen.getByTestId("mcp-install-field-SLACK_TEAM_ID"), {
-      target: { value: "T01" },
+    fireEvent.change(screen.getByTestId("mcp-install-field-api_key"), {
+      target: { value: "xoxp-abc" },
     });
     fireEvent.click(screen.getByTestId("mcp-install-submit"));
 
@@ -103,11 +101,17 @@ describe("InstallServerModal", () => {
     };
     expect(sentMcpConfig.mcp_config).toMatchObject({
       slack: {
-        command: "npx",
-        args: ["-y", "@zencoderai/slack-mcp-server"],
-        env: { SLACK_BOT_TOKEN: "xoxb-abc", SLACK_TEAM_ID: "T01" },
+        url: "https://mcp.slack.com/mcp",
+        auth: { strategy: "bearer", value: "xoxp-abc" },
       },
     });
+    await waitFor(() =>
+      expect(SecretsService.createSecret).toHaveBeenCalledWith(
+        "SLACK_MCP_USER_TOKEN",
+        "xoxp-abc",
+        "User OAuth token",
+      ),
+    );
     expect(onClose).toHaveBeenCalled();
   });
 
@@ -115,24 +119,21 @@ describe("InstallServerModal", () => {
     // Arrange: a fresh install whose pre-save test passes. Its card must
     // show a verdict immediately after install, without a second probe.
     __resetMcpHealthStoreForTests();
-    const slack = MCP_MARKETPLACE.find((e) => e.id === "slack")!;
+    const tavily = MCP_MARKETPLACE.find((e) => e.id === "tavily")!;
     vi.spyOn(SettingsService, "saveSettings").mockResolvedValue(true);
 
     renderWith(
       <InstallServerModal
         existingServers={[]}
-        entry={slack}
+        entry={tavily}
         onClose={vi.fn()}
       />,
     );
     await screen.findByTestId("mcp-install-modal");
 
     // Act: complete the install.
-    fireEvent.change(screen.getByTestId("mcp-install-field-SLACK_BOT_TOKEN"), {
-      target: { value: "xoxb-abc" },
-    });
-    fireEvent.change(screen.getByTestId("mcp-install-field-SLACK_TEAM_ID"), {
-      target: { value: "T01" },
+    fireEvent.change(screen.getByTestId("mcp-install-field-TAVILY_API_KEY"), {
+      target: { value: "tvly-secret" },
     });
     fireEvent.click(screen.getByTestId("mcp-install-submit"));
 
@@ -141,10 +142,10 @@ describe("InstallServerModal", () => {
     const expectedKey = getMcpServerHealthKey({
       id: "irrelevant-for-key",
       type: "stdio",
-      name: "slack",
+      name: "tavily",
       command: "npx",
-      args: ["-y", "@zencoderai/slack-mcp-server"],
-      env: { SLACK_TEAM_ID: "T01", SLACK_BOT_TOKEN: "xoxb-abc" },
+      args: ["-y", "tavily-mcp"],
+      env: { TAVILY_API_KEY: "tvly-secret" },
     });
     await waitFor(() =>
       expect(getMcpHealthSnapshot()[expectedKey]).toMatchObject({
@@ -213,25 +214,22 @@ describe("InstallServerModal", () => {
       },
     ]);
     setActiveSelection({ backendId: "cloud-1" });
-    const slack = MCP_MARKETPLACE.find((e) => e.id === "slack")!;
+    const tavily = MCP_MARKETPLACE.find((e) => e.id === "tavily")!;
     const saveSpy = vi
       .spyOn(SettingsService, "saveSettings")
       .mockResolvedValue(true);
     renderWith(
       <InstallServerModal
         existingServers={[]}
-        entry={slack}
+        entry={tavily}
         onClose={vi.fn()}
       />,
     );
     await screen.findByTestId("mcp-install-modal");
 
     // Act
-    fireEvent.change(screen.getByTestId("mcp-install-field-SLACK_BOT_TOKEN"), {
-      target: { value: "xoxb-abc" },
-    });
-    fireEvent.change(screen.getByTestId("mcp-install-field-SLACK_TEAM_ID"), {
-      target: { value: "T01" },
+    fireEvent.change(screen.getByTestId("mcp-install-field-TAVILY_API_KEY"), {
+      target: { value: "tvly-secret" },
     });
     fireEvent.click(screen.getByTestId("mcp-install-submit"));
 
@@ -682,7 +680,7 @@ describe("InstallServerModal", () => {
         />,
       );
 
-      await screen.findByTestId("mcp-install-field-SLACK_BOT_TOKEN");
+      await screen.findByTestId("mcp-install-field-api_key");
       expect(
         screen.queryByTestId("mcp-install-options"),
       ).not.toBeInTheDocument();
@@ -1082,8 +1080,7 @@ describe("InstallServerModal", () => {
   });
 
   it("shows the credential-specific message when the pre-flight test reports invalid credentials", async () => {
-    // Arrange: installing Slack with credentials its verification call
-    // rejects (the service maps Slack's invalid_auth to "credentials").
+    // Arrange: the hosted Slack connection test rejects the user token.
     const slack = MCP_MARKETPLACE.find((e) => e.id === "slack")!;
     vi.spyOn(McpService, "testServer").mockResolvedValue({
       ok: false,
@@ -1100,12 +1097,9 @@ describe("InstallServerModal", () => {
     );
     await screen.findByTestId("mcp-install-modal");
 
-    // Act: fill the required fields and install.
-    fireEvent.change(screen.getByTestId("mcp-install-field-SLACK_BOT_TOKEN"), {
-      target: { value: "xoxb-invalid" },
-    });
-    fireEvent.change(screen.getByTestId("mcp-install-field-SLACK_TEAM_ID"), {
-      target: { value: "T-INVALID" },
+    // Act: fill the required token and install.
+    fireEvent.change(screen.getByTestId("mcp-install-field-api_key"), {
+      target: { value: "xoxp-invalid" },
     });
     fireEvent.click(screen.getByTestId("mcp-install-submit"));
 

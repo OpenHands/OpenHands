@@ -12,3 +12,6 @@ declare const __AGENT_CANVAS_DEV_FEATURE_POLICY__: {
   version: 1;
   disabled: string[];
 } | null;
+
+declare const __OPENHANDS_TYPESCRIPT_CLIENT_VERSION__: string;
+declare const __OPENHANDS_EXTENSIONS_VERSION__: string;

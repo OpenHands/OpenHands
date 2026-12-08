@@ -1,5 +1,5 @@
 import React from "react";
-import { ExternalLink, Gauge, Share2 } from "lucide-react";
+import { ExternalLink, FolderKanban, Gauge, Share2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useActiveConversation } from "#/hooks/query/use-active-conversation";
@@ -24,10 +24,16 @@ import { ConversationNameContextMenuIconText } from "./conversation-name-context
 import { ArchivedDisabledTooltip } from "../context-menu/archived-disabled-tooltip";
 import { useIsArchivedConversation } from "#/hooks/use-is-archived-conversation";
 import { AppearancePortal } from "#/components/shared/appearance-portal";
+import {
+  turnIntoProjectLabel,
+  type TurnIntoProjectCommand,
+} from "#/hooks/mutation/use-turn-into-project";
 
 interface ConversationNameContextMenuProps {
   onClose: () => void;
   onRename?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  /** Turn into project (or Open project); set only while Projects is on. */
+  turnIntoProject?: TurnIntoProjectCommand;
   onDelete?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onStop?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onDisplayCost?: (event: React.MouseEvent<HTMLButtonElement>) => void;
@@ -92,6 +98,7 @@ function PublicShareToggle({
 export function ConversationNameContextMenu({
   onClose,
   onRename,
+  turnIntoProject,
   onDelete,
   onStop,
   onDisplayCost,
@@ -208,6 +215,21 @@ export function ConversationNameContextMenu({
             text={t(I18nKey.BUTTON$RENAME)}
           />
         </ContextMenuListItem>
+      )}
+
+      {turnIntoProject && (
+        <>
+          <Divider testId="separator-project" inset="menu" />
+          <ContextMenuListItem
+            testId="turn-into-project-button"
+            onClick={turnIntoProject.run}
+          >
+            <ConversationNameContextMenuIconText
+              icon={<FolderKanban className="h-4 w-4" aria-hidden />}
+              text={t(turnIntoProjectLabel(turnIntoProject.action))}
+            />
+          </ContextMenuListItem>
+        </>
       )}
 
       {hasTools && <Divider testId="separator-tools" inset="menu" />}
