@@ -61,6 +61,7 @@ function EventsContent({
     DEFAULT_SIGNATURE_HEADER,
   );
   const [eventKeyExpr, setEventKeyExpr] = useState(DEFAULT_EVENT_KEY_EXPR);
+  const isSlackV0 = signatureScheme === "slack_v0";
   const queryKey = AUTOMATION_WEBHOOK_QUERY_KEYS.forScope(...scope);
   const list = useInfiniteQuery({
     queryKey,
@@ -123,6 +124,7 @@ function EventsContent({
     const form = event.currentTarget;
     const data = new FormData(form);
     const secret = String(data.get("webhook_secret") ?? "");
+    if (isSlackV0 && !secret.trim()) return;
     setCreating(true);
     setCreateError(null);
     try {
@@ -343,13 +345,15 @@ function EventsContent({
               </div>
               <label className="flex flex-col gap-1 text-sm">
                 {t(
-                  signatureScheme === "slack_v0"
+                  isSlackV0
                     ? I18nKey.AUTOMATIONS$EVENTS$SLACK_SIGNING_SECRET
                     : I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SECRET,
                 )}
                 <input
                   name="webhook_secret"
                   type="password"
+                  required={isSlackV0}
+                  pattern={isSlackV0 ? ".*\\S.*" : undefined}
                   minLength={8}
                   maxLength={255}
                   autoComplete="new-password"
@@ -357,7 +361,7 @@ function EventsContent({
                 />
                 <span className="text-muted">
                   {t(
-                    signatureScheme === "slack_v0"
+                    isSlackV0
                       ? I18nKey.AUTOMATIONS$EVENTS$SLACK_SIGNING_SECRET_HELP
                       : I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SECRET_HELP,
                   )}

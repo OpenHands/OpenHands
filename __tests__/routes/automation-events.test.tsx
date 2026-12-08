@@ -280,6 +280,9 @@ describe("automation Events page", () => {
     });
     expect(scheme).toHaveValue("hmac_sha256_hex");
     expect(
+      screen.getByLabelText(/AUTOMATION_SETUP\$CUSTOM_WEBHOOK_SECRET/),
+    ).not.toBeRequired();
+    expect(
       within(scheme)
         .getAllByRole("option")
         .map((option) => option.textContent),
@@ -312,10 +315,11 @@ describe("automation Events page", () => {
       screen.getByRole("textbox", { name: /AUTOMATIONS\$EVENTS\$SOURCE/ }),
       "slack",
     );
-    await userEvent.type(
-      screen.getByLabelText(/AUTOMATIONS\$EVENTS\$SLACK_SIGNING_SECRET/),
-      "slack-signing-secret",
+    const secretInput = screen.getByLabelText(
+      /AUTOMATIONS\$EVENTS\$SLACK_SIGNING_SECRET/,
     );
+    expect(secretInput).toBeRequired();
+    await userEvent.type(secretInput, "slack-signing-secret");
     await userEvent.click(
       screen.getByRole("button", { name: I18nKey.AUTOMATIONS$EVENTS$ADD }),
     );
@@ -357,19 +361,21 @@ describe("automation Events page", () => {
     await userEvent.selectOptions(scheme, "standard_webhooks");
     expect(header).toHaveValue("X-Custom-Signature");
     expect(eventKey).toHaveValue("type");
+    expect(
+      screen.getByLabelText(/AUTOMATION_SETUP\$CUSTOM_WEBHOOK_SECRET/),
+    ).not.toBeRequired();
   });
 
-  it("resets the signature fields after a successful create and after cancelling", async () => {
+  it("blocks blank Slack v0 signing secrets and resets the signature fields after create or cancel", async () => {
+    let postCount = 0;
     server.use(
       http.get("*/api/automation/v1/webhooks", () =>
         HttpResponse.json({ webhooks: [], total: 0 }),
       ),
-      http.post("*/api/automation/v1/webhooks", () =>
-        HttpResponse.json(
-          { ...webhook, webhook_secret: "generated-signing-secret" },
-          { status: 201 },
-        ),
-      ),
+      http.post("*/api/automation/v1/webhooks", () => {
+        postCount += 1;
+        return HttpResponse.json(webhook, { status: 201 });
+      }),
     );
     renderEvents();
     await screen.findByText(I18nKey.AUTOMATIONS$EVENTS$EMPTY);
@@ -392,10 +398,22 @@ describe("automation Events page", () => {
       }),
       "slack_v0",
     );
+    const slackSecret = screen.getByLabelText(
+      /AUTOMATIONS\$EVENTS\$SLACK_SIGNING_SECRET/,
+    );
+    expect(slackSecret).toBeRequired();
     await userEvent.click(
       screen.getByRole("button", { name: I18nKey.AUTOMATIONS$EVENTS$ADD }),
     );
-    await screen.findByText("generated-signing-secret");
+    expect(slackSecret).toBeInvalid();
+    expect(postCount).toBe(0);
+
+    await userEvent.type(slackSecret, "slack-signing-secret");
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.AUTOMATIONS$EVENTS$ADD }),
+    );
+    await screen.findByText(I18nKey.AUTOMATIONS$EVENTS$CREATED_WITH_OWN_SECRET);
+    expect(postCount).toBe(1);
 
     const expectDefaults = () => {
       expect(
@@ -413,6 +431,9 @@ describe("automation Events page", () => {
           name: I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_EVENT_KEY_EXPR,
         }),
       ).toHaveValue("type");
+      expect(
+        screen.getByLabelText(/AUTOMATION_SETUP\$CUSTOM_WEBHOOK_SECRET/),
+      ).not.toBeRequired();
     };
 
     await userEvent.click(
