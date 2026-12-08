@@ -5,7 +5,7 @@ import { sendMessageWithAttachments } from "#/utils/send-message-with-attachment
 const mocks = vi.hoisted(() => ({
   partition: vi.fn(),
   validate: vi.fn(),
-  validateIndividual: vi.fn(),
+  validateEmbedded: vi.fn(),
   convert: vi.fn(),
   resolveRuntime: vi.fn(),
   upload: vi.fn(),
@@ -17,17 +17,15 @@ vi.mock("#/components/features/chat/utils/chat-input.utils", () => ({
   partitionImagesForUpload: mocks.partition,
 }));
 
-vi.mock("#/utils/file-validation", () => ({
-  validateFiles: mocks.validate,
-  validateIndividualFileSizes: mocks.validateIndividual,
-  resolveUploadLimits: (provider?: string | null) => ({
-    imageLimitBytes: 3 * 1024 * 1024,
-    imageLimitMb: 3,
-    attachmentLimitBytes: 3 * 1024 * 1024,
-    attachmentLimitMb: 3,
-    provider: provider ?? null,
-  }),
-}));
+vi.mock("#/utils/file-validation", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("#/utils/file-validation")>();
+  return {
+    ...actual,
+    validateFiles: mocks.validate,
+    validateEmbeddedImages: mocks.validateEmbedded,
+  };
+});
 
 vi.mock("#/utils/convert-image-to-base-64", () => ({
   convertImageToBase64: mocks.convert,
@@ -78,7 +76,7 @@ describe("sendMessageWithAttachments", () => {
       imagesAsFiles: [imageFile],
     });
     mocks.validate.mockReturnValue({ isValid: true });
-    mocks.validateIndividual.mockReturnValue({ isValid: true });
+    mocks.validateEmbedded.mockReturnValue({ isValid: true });
     mocks.convert.mockResolvedValue("data:image/png;base64,aW1hZ2U=");
     mocks.resolveRuntime.mockResolvedValue({ kind: "remote" });
     mocks.upload.mockResolvedValue({
@@ -95,11 +93,12 @@ describe("sendMessageWithAttachments", () => {
       [image, imageFile],
       ["large.png"],
     );
-    // The embedded image is checked against the transport bound and the
-    // uploaded files against the provider's limit, in two separate calls.
-    expect(mocks.validateIndividual).toHaveBeenCalledWith(
+    // The embedded image goes through the transport-bounded validator, which
+    // applies the frame budget itself; the uploaded files go through the
+    // provider limit in a separate call.
+    expect(mocks.validateEmbedded).toHaveBeenCalledWith(
       [image],
-      expect.objectContaining({ imageLimitBytes: 3 * 1024 * 1024 }),
+      expect.objectContaining({ attachmentLimitMb: 3 }),
     );
     expect(mocks.validate).toHaveBeenCalledWith(
       [documentFile, imageFile],

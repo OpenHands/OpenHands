@@ -12,13 +12,10 @@ import { displayErrorToast } from "#/utils/custom-toast-handlers";
 import { partitionImagesForUpload } from "#/components/features/chat/utils/chat-input.utils";
 import {
   resolveUploadLimits,
+  validateEmbeddedImages,
   validateFiles,
-  validateIndividualFileSizes,
 } from "#/utils/file-validation";
-import {
-  getEmbeddedImagePayloadLimitBytes,
-  providerForModelId,
-} from "#/utils/provider-upload-limits";
+import { providerForModelId } from "#/utils/provider-upload-limits";
 import { I18nKey } from "#/i18n/declaration";
 
 export interface SendMessageWithAttachmentsResult {
@@ -72,27 +69,11 @@ export async function sendMessageWithAttachments(options: {
   // An embedded image is base64-encoded into the chat event, which the agent
   // server forwards to the browser as a WebSocket frame. The server drops the
   // connection for a frame larger than 4 MiB, so the embed path stays bounded
-  // by the transport even when the provider would accept more.
-  const embedLimitBytes = getEmbeddedImagePayloadLimitBytes(limits);
-  const embedValidation = validateIndividualFileSizes(imagesToEmbed, {
-    ...limits,
-    imageLimitBytes: embedLimitBytes,
-    imageLimitMb: embedLimitBytes / (1024 * 1024),
-  });
+  // by the transport even when the provider would accept more — per image and
+  // across the whole message, since every image shares the one frame.
+  const embedValidation = validateEmbeddedImages(imagesToEmbed, limits);
   if (!embedValidation.isValid) {
     throw new Error(embedValidation.errorMessage ?? "Invalid attachments");
-  }
-
-  // The bound above is per file; the frames carry every embedded image in one
-  // payload, so the combined raw size has to fit as well.
-  const embeddedTotalBytes = imagesToEmbed.reduce(
-    (sum, image) => sum + image.size,
-    0,
-  );
-  if (embeddedTotalBytes > embedLimitBytes) {
-    throw new Error(
-      `Embedded images total ${(embeddedTotalBytes / (1024 * 1024)).toFixed(1)}MB, exceeding the ${(embedLimitBytes / (1024 * 1024)).toFixed(0)}MB limit for embedded images. Please attach fewer images.`,
-    );
   }
 
   // Files uploaded to the workspace travel over HTTP and are bounded only by

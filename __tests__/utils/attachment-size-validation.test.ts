@@ -157,7 +157,8 @@ describe("attachment size validation", () => {
       ),
     ).toEqual({
       isValid: false,
-      errorMessage: "Files exceeding 5MB are not allowed for anthropic: shot.png",
+      errorMessage:
+        "Files exceeding 5MB are not allowed for anthropic: shot.png",
       oversizedFiles: ["shot.png"],
     });
   });
@@ -174,7 +175,8 @@ describe("attachment size validation", () => {
       ),
     ).toEqual({
       isValid: false,
-      errorMessage: "Files exceeding 3MB are not allowed for openai: report.pdf",
+      errorMessage:
+        "Files exceeding 3MB are not allowed for openai: report.pdf",
       oversizedFiles: ["report.pdf"],
     });
   });
@@ -245,9 +247,8 @@ describe("attachment size validation", () => {
       const cases: [string, number][] = [
         ["anthropic", 5],
         ["gemini", 20],
-        ["openai", 50],
-        ["azure", 50],
-        ["vertex_ai", 20],
+        ["azure", 20],
+        ["vertex_ai", 7],
       ];
 
       for (const [provider, limitMb] of cases) {
@@ -279,7 +280,8 @@ describe("attachment size validation", () => {
         validateFiles([imageWithSize("shot.png", 6 * MEBIBYTE)], [], limits),
       ).toEqual({
         isValid: false,
-        errorMessage: "Files exceeding 5MB are not allowed for anthropic: shot.png",
+        errorMessage:
+          "Files exceeding 5MB are not allowed for anthropic: shot.png",
         oversizedFiles: ["shot.png"],
       });
     });
@@ -295,7 +297,8 @@ describe("attachment size validation", () => {
         ),
       ).toEqual({
         isValid: false,
-        errorMessage: "Files exceeding 3MB are not allowed for openai: report.pdf",
+        errorMessage:
+          "Files exceeding 3MB are not allowed for openai: report.pdf",
         oversizedFiles: ["report.pdf"],
       });
     });

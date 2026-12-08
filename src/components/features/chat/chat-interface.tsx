@@ -62,11 +62,7 @@ import {
 } from "#/components/conversation-events/chat/messages";
 import { PendingUserMessages } from "./pending-user-messages";
 import { useUnifiedUploadFiles } from "#/hooks/mutation/use-unified-upload-files";
-import {
-  validateFiles,
-  validateIndividualFileSizes,
-} from "#/utils/file-validation";
-import { MAX_EMBEDDED_IMAGE_BYTES } from "#/utils/provider-upload-limits";
+import { validateEmbeddedImages, validateFiles } from "#/utils/file-validation";
 import { useCurrentUploadLimits } from "#/hooks/query/use-current-upload-limits";
 import { useConversationStore } from "#/stores/conversation-store";
 import ConfirmationModeEnabled from "./confirmation-mode-enabled";
@@ -581,20 +577,10 @@ export function ChatInterface({
     // The composer images are embedded as base64 below, and the agent server
     // forwards the resulting event to the browser as a WebSocket frame it drops
     // above 4 MiB. The embedded ones are therefore held to the transport
-    // bound, not just to the provider's limit; the files uploaded to the
-    // workspace travel over HTTP and are bounded by the provider alone.
-    const embedLimits = {
-      ...uploadLimits,
-      imageLimitBytes: Math.min(
-        uploadLimits.imageLimitBytes,
-        MAX_EMBEDDED_IMAGE_BYTES,
-      ),
-      imageLimitMb:
-        Math.min(uploadLimits.imageLimitBytes, MAX_EMBEDDED_IMAGE_BYTES) /
-        (1024 * 1024),
-    };
-
-    const embedValidation = validateIndividualFileSizes(images, embedLimits);
+    // bound — individually *and* in total — not just to the provider's limit;
+    // the files uploaded to the workspace travel over HTTP and are bounded by
+    // the provider alone.
+    const embedValidation = validateEmbeddedImages(images, uploadLimits);
     if (!embedValidation.isValid) {
       displayErrorToast(`Error: ${embedValidation.errorMessage}`);
       return; // Stop processing if validation fails

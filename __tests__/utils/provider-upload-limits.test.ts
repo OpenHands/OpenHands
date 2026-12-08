@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   DEFAULT_ATTACHMENT_LIMIT_MB,
   MAX_EMBEDDED_IMAGE_BYTES,
+  FRAME_RESERVE_BYTES,
+  MAX_FRAME_BYTES,
   getProviderImageLimitBytes,
   getProviderImageLimitMb,
   hasProviderImageLimit,
@@ -15,12 +17,15 @@ describe("provider upload limits", () => {
   it("reports each documented provider limit", () => {
     expect(getProviderImageLimitMb("anthropic")).toBe(5);
     expect(getProviderImageLimitMb("gemini")).toBe(20);
-    expect(getProviderImageLimitMb("openai")).toBe(50);
-    expect(getProviderImageLimitMb("azure")).toBe(50);
-    expect(getProviderImageLimitMb("vertex_ai")).toBe(20);
+    expect(getProviderImageLimitMb("azure")).toBe(20);
+    expect(getProviderImageLimitMb("vertex_ai")).toBe(7);
   });
 
   it("falls back to the default limit for a provider with no published limit", () => {
+    // OpenAI publishes no per-image cap (only a 512MB request cap and an image
+    // count), so it is a fallback rather than a documented number.
+    expect(getProviderImageLimitMb("openai")).toBe(DEFAULT_ATTACHMENT_LIMIT_MB);
+    expect(hasProviderImageLimit("openai")).toBe(false);
     expect(getProviderImageLimitMb("some-unknown-provider")).toBe(
       DEFAULT_ATTACHMENT_LIMIT_MB,
     );
@@ -47,19 +52,33 @@ describe("provider upload limits", () => {
     const listed = listProviderImageLimits();
     expect(listed).toContainEqual({ provider: "anthropic", limitMb: 5 });
     expect(listed).toContainEqual({ provider: "gemini", limitMb: 20 });
-    expect(listed).toContainEqual({ provider: "openai", limitMb: 50 });
+    expect(listed).toContainEqual({ provider: "azure", limitMb: 20 });
+    expect(listed).toContainEqual({ provider: "vertex_ai", limitMb: 7 });
+    // A provider with no published per-image limit is not listed.
+    expect(listed.map((entry) => entry.provider)).not.toContain("openai");
     // Every listed provider resolves to its own listed limit.
     for (const { provider, limitMb } of listed) {
       expect(getProviderImageLimitMb(provider)).toBe(limitMb);
     }
   });
 
-  it("keeps the embedded-image ceiling at the transport bound", () => {
-    // 4 MiB WebSocket frame minus ~4/3 base64 inflation.
-    expect(MAX_EMBEDDED_IMAGE_BYTES).toBe(3 * MEBIBYTE);
-    expect(MAX_EMBEDDED_IMAGE_BYTES).toBeLessThan(
-      getProviderImageLimitBytes("openai"),
+  it("keeps the embedded-image ceiling inside the transport bound", () => {
+    // The frame is 4 MiB and base64 inflates by 4/3, so the raw budget is
+    // (4 - reserve) * 3/4. A flat 3 MiB would encode to exactly the whole
+    // frame and leave nothing for the envelope or the prompt.
+    expect(MAX_EMBEDDED_IMAGE_BYTES).toBeLessThan(3 * MEBIBYTE);
+    expect(MAX_EMBEDDED_IMAGE_BYTES).toBeLessThanOrEqual(
+      Math.floor((MAX_FRAME_BYTES - 64 * 1024) * (3 / 4)),
     );
+    expect(MAX_EMBEDDED_IMAGE_BYTES).toBeGreaterThan(2.5 * MEBIBYTE);
+    // The budget is rounded down to the 0.1 MB the message displays, so the
+    // number shown to the user is the number enforced.
+    const budget = ((MAX_FRAME_BYTES - FRAME_RESERVE_BYTES) * 3) / 4;
+    expect(MAX_EMBEDDED_IMAGE_BYTES).toBeLessThanOrEqual(budget);
+    expect(MAX_EMBEDDED_IMAGE_BYTES).toBeGreaterThanOrEqual(
+      budget - 0.1 * MEBIBYTE,
+    );
+    expect((MAX_EMBEDDED_IMAGE_BYTES / MEBIBYTE).toFixed(1)).toBe("2.9");
   });
 
   it("classifies an image by its mime type", () => {

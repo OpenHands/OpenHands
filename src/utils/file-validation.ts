@@ -1,5 +1,6 @@
 import {
   DEFAULT_ATTACHMENT_LIMIT_MB,
+  getEmbeddedImagePayloadLimitBytes,
   getProviderImageLimitBytes,
   getProviderImageLimitMb,
   isImageAttachment,
@@ -29,6 +30,18 @@ export interface UploadLimits {
 }
 
 const ATTACHMENT_LIMIT_BYTES = DEFAULT_ATTACHMENT_LIMIT_MB * 1024 * 1024;
+
+/**
+ * Render a megabyte value for a user-facing message.
+ *
+ * The embedded-image ceiling is derived from the frame budget, so it is not a
+ * round number (`2.8999996...`); printing it raw puts that in the error the
+ * user reads. Whole values stay whole ("5MB") and fractions get one decimal.
+ */
+function formatMegabytes(mb: number): string {
+  const rounded = Number(mb.toFixed(1));
+  return Number.isInteger(rounded) ? `${rounded}MB` : `${rounded.toFixed(1)}MB`;
+}
 
 /**
  * Resolve the upload limits for a provider.
@@ -94,7 +107,7 @@ export function validateIndividualFileSizes(
     const message = [...byLimit.entries()]
       .map(
         ([limitMb, names]) =>
-          `Files exceeding ${limitMb}MB are not allowed${
+          `Files exceeding ${formatMegabytes(limitMb)} are not allowed${
             provider ? ` for ${provider}` : ""
           }: ${names.join(", ")}`,
       )
@@ -186,4 +199,48 @@ export function validateFiles(
 
   // Then check the combined size against the summed per-file ceilings.
   return validateTotalFileSize(newFiles, existingFiles, limits);
+}
+
+/**
+ * Validate the images that will be embedded in one message.
+ *
+ * Every embedded image travels in the same chat event, so the payload of all
+ * of them has to fit in one WebSocket frame. Checking each image on its own
+ * (what `validateIndividualFileSizes` does) lets two images that are fine
+ * individually exceed the frame together — and the agent server answers an
+ * oversized frame by dropping the connection, which then repeats on every
+ * replay because the event is already persisted.
+ *
+ * The ceiling is the transport bound, not the provider's limit: a provider may
+ * accept a 20MB image, but the frame cannot carry one.
+ */
+export function validateEmbeddedImages(
+  images: File[],
+  limits: UploadLimits = resolveUploadLimits(),
+): FileValidationResult {
+  const embedLimitBytes = getEmbeddedImagePayloadLimitBytes(limits);
+  const embedLimits: UploadLimits = {
+    ...limits,
+    imageLimitBytes: embedLimitBytes,
+    imageLimitMb: embedLimitBytes / (1024 * 1024),
+  };
+
+  const individualValidation = validateIndividualFileSizes(images, embedLimits);
+  if (!individualValidation.isValid) {
+    return individualValidation;
+  }
+
+  const totalBytes = images.reduce((sum, image) => sum + image.size, 0);
+  if (totalBytes <= embedLimitBytes) {
+    return { isValid: true };
+  }
+
+  const totalMb = (totalBytes / (1024 * 1024)).toFixed(1);
+  return {
+    isValid: false,
+    errorMessage: `Embedded images total ${totalMb}MB, exceeding the ${formatMegabytes(
+      embedLimitBytes / (1024 * 1024),
+    )} limit for embedded images. Please attach fewer images.`,
+    oversizedFiles: images.map((image) => image.name),
+  };
 }

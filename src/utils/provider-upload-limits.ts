@@ -67,30 +67,68 @@ function getProviderLimitOverrides(): Record<string, number> {
 export const DEFAULT_ATTACHMENT_LIMIT_MB = 3;
 
 /**
- * Largest image that can travel as an embedded (base64) attachment.
+ * Largest WebSocket frame the agent server will emit
+ * (`openhands.agent_server.session_protocol.MAX_FRAME_BYTES`). A frame above
+ * it drops the connection, and the event is already persisted by then, so
+ * every later replay of the conversation drops the connection again.
+ */
+export const MAX_FRAME_BYTES = 4 * MB;
+
+/** Room a frame needs for the event envelope, the prompt and the JSON keys. */
+export const FRAME_RESERVE_BYTES = 64 * 1024;
+
+/**
+ * Largest amount of raw image bytes one message may embed.
  *
  * Embedded images are base64-encoded into the chat event, which the agent
- * server forwards to the browser as a WebSocket frame. The server drops the
- * connection for a frame larger than `MAX_FRAME_BYTES` (4 MiB), and base64
- * inflates the payload by ~4/3, so ~3 MiB of raw image bytes is the ceiling
- * regardless of what the provider accepts.
+ * server forwards to the browser as a WebSocket frame. Base64 inflates the
+ * payload by 4/3 and the serialized frame adds the envelope and the prompt on
+ * top, so the raw bytes have to fit in
+ * `(MAX_FRAME_BYTES - FRAME_RESERVE_BYTES) * 3/4`.
+ *
+ * Sizing this off the frame rather than picking a round 3 MiB matters: 3 MiB
+ * of raw image encodes past 4 MiB once the data-URL prefix is added, which is
+ * already beyond the whole frame.
+ *
+ * The budget is rounded *down* to the nearest 0.1 MB so the number shown to
+ * the user (`.toFixed(1)`) is the number enforced. Rounding up — or keeping a
+ * longer fraction — would reject a file at the advertised limit.
  *
  * This bound applies to the embed path only. An image uploaded to the
  * workspace travels over HTTP and is bounded by the provider's limit.
  */
-export const MAX_EMBEDDED_IMAGE_BYTES = 3 * MB;
+const EMBEDDED_IMAGE_BUDGET_BYTES = Math.floor(
+  ((MAX_FRAME_BYTES - FRAME_RESERVE_BYTES) * 3) / 4,
+);
+export const MAX_EMBEDDED_IMAGE_BYTES = Math.floor(
+  (Math.floor((EMBEDDED_IMAGE_BUDGET_BYTES / MB) * 10) / 10) * MB,
+);
 
 /**
  * Documented per-provider image ceilings, in megabytes.
  *
- * The values are the providers' limits for an image sent inline in a request.
+ * Each value is the provider's published limit for one image sent inline in a
+ * request, with the source next to it:
+ *
+ * - anthropic 5 — docs.claude.com vision: "5 MB (base64-encoded) on Amazon
+ *   Bedrock"; the Claude API allows 10 MB, the 5 MB one is the floor across
+ *   the surfaces Canvas can be pointed at.
+ * - gemini 20 — ai.google.dev image-understanding: inline image data limits
+ *   the total request to 20 MB.
+ * - azure 20 — Azure OpenAI "gpt-with-vision": "maximum size for input images
+ *   is restricted to 20 MB".
+ * - vertex_ai 7 — Vertex AI image-understanding: "7 MiB inline".
+ *
+ * OpenAI publishes no per-image cap (only "512 MB total payload per request"
+ * and "1,500 images per request"), so it is deliberately absent: the fallback
+ * is stricter than the provider, and the settings note says the limit is a
+ * fallback rather than passing a guess off as the provider's number.
  */
 const PROVIDER_IMAGE_LIMIT_MB: Record<string, number> = {
   anthropic: 5,
   gemini: 20,
-  openai: 50,
-  azure: 50,
-  vertex_ai: 20,
+  azure: 20,
+  vertex_ai: 7,
 };
 
 /**
