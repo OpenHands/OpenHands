@@ -45,6 +45,7 @@ export const CUSTOM_WEBHOOK_REQUIREMENTS: Readonly<
 export type EventSourceStatus =
   /** Registered the way the template's runner needs. */
   | { kind: "ready" }
+  | { kind: "disabled" }
   /** A custom webhook registered some other way. */
   | { kind: "mismatch"; webhook: CustomWebhook }
   /** Another provider's built-in source, whose payloads the runner cannot read. */
@@ -73,8 +74,8 @@ export function eventSourceStatus(
   }
   const webhook = webhooks?.find((item) => item.source === name);
   if (required && webhook) {
+    if (!webhook.enabled) return { kind: "disabled" };
     const matches =
-      webhook.enabled &&
       webhook.event_key_expr.trim() === required.eventKeyExpr &&
       webhook.signature_scheme === required.signatureScheme;
     return matches ? { kind: "ready" } : { kind: "mismatch", webhook };

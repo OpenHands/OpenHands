@@ -195,6 +195,9 @@ function EventSourceGuidance({
     case "ready":
       lines.push(t(I18nKey.TEMPLATE_SETUP$EVENT_SOURCE_READY, { source }));
       break;
+    case "disabled":
+      lines.push(t(I18nKey.TEMPLATE_SETUP$EVENT_SOURCE_DISABLED, { source }));
+      break;
     case "mismatch":
       lines.push(
         t(I18nKey.TEMPLATE_SETUP$EVENT_SOURCE_MISMATCH, {

@@ -49067,6 +49067,24 @@
     "ca": "{{source}} està registrat amb la configuració que necessita aquesta plantilla.",
     "id": "{{source}} terdaftar dengan pengaturan yang dibutuhkan templat ini."
   },
+  "TEMPLATE_SETUP$EVENT_SOURCE_DISABLED": {
+    "en": "{{source}} is registered but turned off.",
+    "ja": "{{source}}は登録されていますが、無効になっています。",
+    "zh-CN": "{{source}}已注册，但未启用。",
+    "zh-TW": "{{source}}已註冊，但未啟用。",
+    "ko-KR": "{{source}}이(가) 등록되어 있지만 비활성화되어 있습니다.",
+    "no": "{{source}} er registrert, men deaktivert.",
+    "it": "{{source}} è registrata ma disattivata.",
+    "pt": "{{source}} está registrada, mas desativada.",
+    "es": "{{source}} está registrado, pero está desactivado.",
+    "ar": "{{source}} مسجّل ولكنه معطّل.",
+    "fr": "{{source}} est enregistrée, mais désactivée.",
+    "tr": "{{source}} kayıtlı ancak devre dışı.",
+    "de": "{{source}} ist registriert, aber deaktiviert.",
+    "uk": "{{source}} зареєстровано, але вимкнено.",
+    "ca": "{{source}} està registrat, però desactivat.",
+    "id": "{{source}} terdaftar tetapi dinonaktifkan."
+  },
   "TEMPLATE_SETUP$EVENT_SOURCE_MISMATCH": {
     "en": "{{source}} is registered with event key expression {{keyExpr}} and {{scheme}} signing, but this template needs {{requiredKeyExpr}} and {{requiredScheme}}. Choose another source or register a new one.",
     "ja": "{{source}} はイベントキー式 {{keyExpr}} と {{scheme}} 署名で登録されていますが、このテンプレートには {{requiredKeyExpr}} と {{requiredScheme}} が必要です。別のソースを選択するか、新しく登録してください。",

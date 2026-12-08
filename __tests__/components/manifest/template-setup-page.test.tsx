@@ -521,6 +521,25 @@ describe("TemplateSetupPage", () => {
     });
   });
 
+  it("explains when the default GitLab source is registered but disabled", async () => {
+    mocks.capabilities.mockReturnValue(ACTION_DISCOVERED);
+    vi.mocked(AutomationService.listCustomWebhooks).mockResolvedValue({
+      webhooks: [
+        {
+          ...customWebhook("gitlab", "object_kind", "standard_webhooks"),
+          enabled: false,
+        },
+      ],
+      total: 1,
+    });
+    const { user } = renderPage(SETUP_REGISTRY.findById("gitlab-mr-reviewer")!);
+    await user.click(screen.getByRole("radio", { name: /TRIGGER_EVENT/ }));
+
+    expect(
+      await screen.findByText(I18nKey.TEMPLATE_SETUP$EVENT_SOURCE_DISABLED),
+    ).toBeVisible();
+  });
+
   it("creates a GitLab automation with its default source before that source is registered", async () => {
     mocks.capabilities.mockReturnValue({
       ...ACTION_DISCOVERED,
