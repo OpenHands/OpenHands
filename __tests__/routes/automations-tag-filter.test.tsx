@@ -177,6 +177,8 @@ describe("AutomationsList — tag filter", () => {
       0,
       undefined,
       "software-factory",
+      undefined,
+      undefined,
     );
   });
 });
