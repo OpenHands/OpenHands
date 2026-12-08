@@ -6,6 +6,7 @@ import { ensureDefaultAgentProfileMigrated } from "#/hooks/use-migrate-default-a
 import { useTranslation } from "react-i18next";
 import { AgentProfilesManager } from "./agent-profiles-manager";
 import { ProfileChoiceList } from "./profile-choice-list";
+import { ProfileScopeList } from "./profile-scope-list";
 import { mergeAgentProfileSaveInput } from "./merge-agent-profile-save-input";
 import { newProfileSeed } from "./new-profile-seed";
 import { ProfileNameInput } from "#/components/features/settings/llm-profiles/profile-name-input";
@@ -13,6 +14,7 @@ import { LlmSettingsLocalView } from "#/components/features/settings/llm-profile
 import { DeleteProfileModal } from "#/components/features/settings/llm-profiles/delete-profile-modal";
 import { ApiKeyModalBase } from "#/components/features/settings/api-key-modal-base";
 import { BrandButton } from "#/components/features/settings/brand-button";
+import { SettingsSwitch } from "#/components/features/settings/settings-switch";
 import { useCanManageOrgProfiles } from "#/hooks/use-can-manage-org-profiles";
 import type { ProfileInfo } from "#/api/profiles-service/profiles-service.api";
 import {
@@ -54,6 +56,69 @@ import {
 import type { Settings } from "#/types/settings";
 
 type ViewMode = "list" | "create" | "edit";
+
+type AvailableLlmProfileRefs = string[] | "all";
+
+function orderedLlmProfileRefs(
+  refs: Iterable<string>,
+  llmProfiles: ProfileInfo[],
+): string[] {
+  const selected = new Set(Array.from(refs).filter(Boolean));
+  return [
+    ...llmProfiles
+      .map((profile) => profile.name)
+      .filter((name) => selected.delete(name)),
+    ...selected,
+  ];
+}
+
+function profileAvailableLlmRefs(
+  profile: AgentProfile | null,
+  defaultLlmProfileRef: string,
+  llmProfiles: ProfileInfo[],
+  isLlmProfilesLoading: boolean,
+): AvailableLlmProfileRefs {
+  if (profile?.agent_kind === "openhands") {
+    if (profile.available_llm_profile_refs === "all") return "all";
+    const refs = new Set([
+      ...(Array.isArray(profile.available_llm_profile_refs)
+        ? profile.available_llm_profile_refs
+        : []),
+      defaultLlmProfileRef,
+    ]);
+    if (!isLlmProfilesLoading) {
+      const live = new Set(llmProfiles.map((llmProfile) => llmProfile.name));
+      Array.from(refs).forEach((ref) => {
+        if (!live.has(ref)) refs.delete(ref);
+      });
+      if (defaultLlmProfileRef) refs.add(defaultLlmProfileRef);
+    }
+    return orderedLlmProfileRefs(refs, llmProfiles);
+  }
+  return defaultLlmProfileRef ? [defaultLlmProfileRef] : [];
+}
+
+function availableLlmRefsForSave(
+  refs: AvailableLlmProfileRefs,
+  defaultLlmProfileRef: string,
+  llmProfiles: ProfileInfo[],
+): AvailableLlmProfileRefs {
+  if (refs === "all") return "all";
+  return orderedLlmProfileRefs(
+    new Set([...refs, defaultLlmProfileRef]),
+    llmProfiles,
+  );
+}
+
+function sameAvailableLlmRefs(
+  left: AvailableLlmProfileRefs,
+  right: AvailableLlmProfileRefs,
+): boolean {
+  if (left === "all" || right === "all") return left === right;
+  return (
+    left.length === right.length && left.every((ref, i) => ref === right[i])
+  );
+}
 
 /**
  * Build the `agent_settings`-shaped seed the embedded {@link AgentSettingsScreen}
@@ -157,6 +222,8 @@ export function AgentProfilesLocalView() {
     SettingsValue
   > | null>(null);
   const [llmProfileRef, setLlmProfileRef] = useState("");
+  const [availableLlmProfileRefs, setAvailableLlmProfileRefs] =
+    useState<AvailableLlmProfileRefs>([]);
   const [llmEditorTarget, setLlmEditorTarget] = useState<
     ProfileInfo | "create" | null
   >(null);
@@ -214,11 +281,26 @@ export function AgentProfilesLocalView() {
       agent_kind: "openhands",
     });
     setLlmProfileRef(defaultLlmProfileRef);
+    setAvailableLlmProfileRefs(
+      profileAvailableLlmRefs(
+        seed,
+        defaultLlmProfileRef,
+        llmProfiles,
+        isLlmProfilesLoading,
+      ),
+    );
     setLlmEditorTarget(null);
     setEditingRouter(false);
     setSaveControl(null);
     setViewMode("create");
-  }, [backend.kind, waitForMigration, defaultLlmProfileRef, settings]);
+  }, [
+    backend.kind,
+    waitForMigration,
+    defaultLlmProfileRef,
+    settings,
+    llmProfiles,
+    isLlmProfilesLoading,
+  ]);
 
   const handleEditProfile = useCallback(
     async (summary: AgentProfileSummary) => {
@@ -240,13 +322,11 @@ export function AgentProfilesLocalView() {
             ? defaultProfileOverride(profile, settings)
             : toAgentSettingsOverride(profile),
         );
+        let nextLlmProfileRef = "";
         if (isDefault) {
-          setLlmProfileRef(
+          nextLlmProfileRef =
             defaultLlmProfileRef ||
-              (profile.agent_kind === "openhands"
-                ? profile.llm_profile_ref
-                : ""),
-          );
+            (profile.agent_kind === "openhands" ? profile.llm_profile_ref : "");
         } else if (profile.agent_kind === "openhands") {
           // A profile can reference an LLM profile that's since been deleted
           // (or renamed): the dropdown would render nothing selected while
@@ -258,12 +338,19 @@ export function AgentProfilesLocalView() {
           const refIsLive =
             isLlmProfilesLoading ||
             llmProfiles.some((p) => p.name === profile.llm_profile_ref);
-          setLlmProfileRef(
-            refIsLive ? profile.llm_profile_ref : defaultLlmProfileRef,
-          );
-        } else {
-          setLlmProfileRef("");
+          nextLlmProfileRef = refIsLive
+            ? profile.llm_profile_ref
+            : defaultLlmProfileRef;
         }
+        setLlmProfileRef(nextLlmProfileRef);
+        setAvailableLlmProfileRefs(
+          profileAvailableLlmRefs(
+            profile,
+            nextLlmProfileRef,
+            llmProfiles,
+            isLlmProfilesLoading,
+          ),
+        );
         setProfileName(profile.name);
         setLlmEditorTarget(null);
         setEditingRouter(false);
@@ -314,6 +401,11 @@ export function AgentProfilesLocalView() {
         input = {
           ...fields,
           llm_profile_ref: llmProfileRef,
+          available_llm_profile_refs: availableLlmRefsForSave(
+            availableLlmProfileRefs,
+            llmProfileRef,
+            llmProfiles,
+          ),
         } as AgentProfileSaveInput;
       } else {
         input = fields as AgentProfileSaveInput;
@@ -383,6 +475,8 @@ export function AgentProfilesLocalView() {
     editingRouter,
     llmEditorTarget,
     llmProfileRef,
+    availableLlmProfileRefs,
+    llmProfiles,
     profileName,
     viewMode,
     editingProfile,
@@ -447,13 +541,41 @@ export function AgentProfilesLocalView() {
     editingProfile?.agent_kind === "openhands"
       ? editingProfile.llm_profile_ref
       : "";
+  const loadedAvailableLlmRefs =
+    editingProfile?.agent_kind === "openhands"
+      ? profileAvailableLlmRefs(
+          editingProfile,
+          loadedLlmRef,
+          llmProfiles,
+          isLlmProfilesLoading,
+        )
+      : [];
   const llmRefDirty =
     viewMode === "edit" && isOpenHands && llmProfileRef !== loadedLlmRef;
+  const availableLlmRefsDirty =
+    viewMode === "edit" &&
+    isOpenHands &&
+    !sameAvailableLlmRefs(availableLlmProfileRefs, loadedAvailableLlmRefs);
   const hasUnsavedChanges =
     viewMode === "create" ||
     Boolean(saveControl?.isDirty) ||
     nameDirty ||
-    llmRefDirty;
+    llmRefDirty ||
+    availableLlmRefsDirty;
+
+  const selectLlmProfileRef = (name: string) => {
+    setLlmProfileRef(name);
+    setAvailableLlmProfileRefs((current) =>
+      current === "all"
+        ? current
+        : orderedLlmProfileRefs(new Set([...current, name]), llmProfiles),
+    );
+  };
+
+  const selectedAvailableLlmRefs =
+    availableLlmProfileRefs === "all"
+      ? llmProfiles.map((profile) => profile.name)
+      : availableLlmProfileRefs;
 
   // @spec FF-001 — Profile validation feedback follows the host error role
   const llmPicker = (
@@ -468,7 +590,7 @@ export function AgentProfilesLocalView() {
             description: profile.model,
           }))}
           selected={llmProfileRef}
-          onSelect={setLlmProfileRef}
+          onSelect={selectLlmProfileRef}
           onEdit={
             canManageLlmProfiles
               ? (name) =>
@@ -501,6 +623,58 @@ export function AgentProfilesLocalView() {
           </p>
         </div>
       )}
+      {llmProfiles.length > 0 ? (
+        <div
+          data-testid="agent-profile-available-llms"
+          className="flex flex-col gap-3 rounded-lg border border-border px-3 py-3"
+        >
+          <div className="flex flex-col gap-1">
+            <p className="text-sm font-medium text-foreground">
+              {t(I18nKey.SETTINGS$AGENT_PROFILE_AVAILABLE_LLM_LABEL)}
+            </p>
+            <Typography.Text className="text-xs text-tertiary-alt">
+              {t(I18nKey.SETTINGS$AGENT_PROFILE_AVAILABLE_LLM_DESCRIPTION)}
+            </Typography.Text>
+          </div>
+          <div className="flex flex-col gap-1">
+            <SettingsSwitch
+              testId="agent-profile-available-llm-all"
+              name="agent-profile-available-llm-all"
+              isToggled={availableLlmProfileRefs === "all"}
+              onToggle={(checked) =>
+                setAvailableLlmProfileRefs(
+                  checked ? "all" : llmProfileRef ? [llmProfileRef] : [],
+                )
+              }
+            >
+              {t(I18nKey.SETTINGS$AGENT_PROFILE_AVAILABLE_LLM_ALL)}
+            </SettingsSwitch>
+            <Typography.Text className="pl-11 text-xs text-tertiary-alt">
+              {t(I18nKey.SETTINGS$AGENT_PROFILE_AVAILABLE_LLM_ALL_DESCRIPTION)}
+            </Typography.Text>
+          </div>
+          {availableLlmProfileRefs === "all" ? null : (
+            <ProfileScopeList
+              testId="agent-profile-available-llm"
+              items={llmProfiles.map((profile) => ({
+                name: profile.name,
+                description: profile.model,
+              }))}
+              selected={selectedAvailableLlmRefs}
+              onToggle={(name, checked) => {
+                setAvailableLlmProfileRefs((current) => {
+                  if (current === "all") return current;
+                  const next = new Set(current);
+                  if (checked) next.add(name);
+                  else if (name !== llmProfileRef) next.delete(name);
+                  if (llmProfileRef) next.add(llmProfileRef);
+                  return orderedLlmProfileRefs(next, llmProfiles);
+                });
+              }}
+            />
+          )}
+        </div>
+      ) : null}
       {isEditingDefault ? (
         <p
           data-testid="agent-profile-llm-default-note"
@@ -598,12 +772,22 @@ export function AgentProfilesLocalView() {
                 llmEditorTarget === "create" ? undefined : llmEditorTarget
               }
               onSavedProfile={(name) => {
-                setLlmProfileRef((current) =>
-                  llmEditorTarget === "create" ||
-                  current === llmEditorTarget.name
-                    ? name
-                    : current,
-                );
+                setLlmProfileRef((current) => {
+                  const shouldSelect =
+                    llmEditorTarget === "create" ||
+                    current === llmEditorTarget.name;
+                  if (shouldSelect) {
+                    setAvailableLlmProfileRefs((available) =>
+                      available === "all"
+                        ? available
+                        : orderedLlmProfileRefs(
+                            new Set([...available, name]),
+                            llmProfiles,
+                          ),
+                    );
+                  }
+                  return shouldSelect ? name : current;
+                });
                 setLlmEditorTarget(null);
               }}
               onCancel={() => setLlmEditorTarget(null)}
@@ -614,14 +798,21 @@ export function AgentProfilesLocalView() {
       <DeleteProfileModal
         profile={llmProfileToDelete}
         onClose={() => setLlmProfileToDelete(null)}
-        onDeleted={(name) =>
+        onDeleted={(name) => {
+          const nextDefault =
+            llmProfiles.find((profile) => profile.name !== name)?.name ?? "";
           setLlmProfileRef((current) =>
-            current === name
-              ? (llmProfiles.find((profile) => profile.name !== name)?.name ??
-                "")
-              : current,
-          )
-        }
+            current === name ? nextDefault : current,
+          );
+          setAvailableLlmProfileRefs((current) => {
+            if (current === "all") return current;
+            const next = current.filter((ref) => ref !== name);
+            const required =
+              llmProfileRef === name ? nextDefault : llmProfileRef;
+            if (required) next.push(required);
+            return orderedLlmProfileRefs(new Set(next), llmProfiles);
+          });
+        }}
       />
 
       <div className="flex justify-start gap-3 pt-4">
