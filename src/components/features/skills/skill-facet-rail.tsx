@@ -6,7 +6,7 @@ import { cn } from "#/utils/utils";
 import { SKILL_CATEGORY_ICONS } from "#/utils/skill-category";
 import { SkillFacetRow, type SkillFacetRowLabel } from "./skill-facet-row";
 
-export type FacetRailRow = SkillFacetRowLabel & {
+type FacetRailRow = SkillFacetRowLabel & {
   value: string;
   count: number;
   checked: boolean;

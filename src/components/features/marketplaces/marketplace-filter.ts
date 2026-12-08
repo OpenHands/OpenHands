@@ -25,7 +25,7 @@ export const EMPTY_MARKETPLACE_FILTER: MarketplaceFilterState = {
   tags: new Set(),
 };
 
-export type MarketplaceFacetGroup = FacetRailGroup<MarketplaceFacetGroupId>;
+type MarketplaceFacetGroup = FacetRailGroup<MarketplaceFacetGroupId>;
 
 const STATUS_ORDER: readonly InstallState[] = ["installed", "not_installed"];
 const CONTENT_ORDER: readonly ContentFacet[] = ["runs_code", "no_code"];

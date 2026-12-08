@@ -25,7 +25,7 @@ import {
 import { MarketplaceKindTabs } from "./marketplace-kind-tabs";
 
 /** What an entry's button says and does; the catalog's source decides. */
-export interface CatalogEntryAction {
+interface CatalogEntryAction {
   label: string;
   isBusy: boolean;
   onAction: () => void;
@@ -36,20 +36,17 @@ interface MarketplaceCatalogViewProps {
   actionFor: (entry: MarketplaceCardEntry) => CatalogEntryAction;
 }
 
-/** The page title, with `action` on its right. */
-export function MarketplaceHeader({ action }: { action?: React.ReactNode }) {
+/** The page title. */
+export function MarketplaceHeader() {
   const { t } = useTranslation("openhands");
   return (
-    <div className="flex min-w-0 items-start justify-between gap-4">
-      <div className="min-w-0 space-y-1">
-        <h2 className="text-xl font-semibold leading-6 text-foreground">
-          {t(I18nKey.MARKETPLACES$TITLE)}
-        </h2>
-        <p className="max-w-2xl text-sm text-tertiary-light">
-          {t(I18nKey.MARKETPLACES$PAGE_DESCRIPTION)}
-        </p>
-      </div>
-      {action}
+    <div className="min-w-0 space-y-1">
+      <h2 className="text-xl font-semibold leading-6 text-foreground">
+        {t(I18nKey.MARKETPLACES$TITLE)}
+      </h2>
+      <p className="max-w-2xl text-sm text-tertiary-light">
+        {t(I18nKey.MARKETPLACES$PAGE_DESCRIPTION)}
+      </p>
     </div>
   );
 }

@@ -17,7 +17,7 @@ import { CATALOG_KIND_SINGULAR_KEYS } from "./catalog-kinds";
 interface CatalogEntryCardProps {
   entry: MarketplaceCardEntry;
   actionLabel: string;
-  isBusy?: boolean;
+  isBusy: boolean;
   onAction: () => void;
 }
 
@@ -29,7 +29,7 @@ interface CatalogEntryCardProps {
 export function CatalogEntryCard({
   entry,
   actionLabel,
-  isBusy = false,
+  isBusy,
   onAction,
 }: CatalogEntryCardProps) {
   const { t } = useTranslation("openhands");
