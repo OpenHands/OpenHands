@@ -38,12 +38,6 @@ import {
   ensureMockLLMProfileViaAPI,
 } from "../utils/mock-llm-helpers";
 
-// The read-only verification probe the service attaches for Slack.
-const SLACK_TOOL_CALL = {
-  name: "slack_list_channels",
-  arguments: { limit: 1 },
-};
-
 // Placeholder the settings API substitutes for secret env values when read
 // without X-Expose-Secrets (the MCP page's mode). The whole point of the fix
 // is that the test request must NOT carry this value.
@@ -51,7 +45,12 @@ const REDACTED = "**********";
 
 /** The JSON body the GUI POSTs to `/api/mcp/test` (captured via interception). */
 interface McpTestRequestBody {
-  server?: { type?: string; url?: string; env?: Record<string, string> };
+  server?: {
+    type?: string;
+    url?: string;
+    env?: Record<string, string>;
+    auth?: { value?: string };
+  };
   name?: string;
   timeout?: number;
   tool_call?: { name: string; arguments: Record<string, unknown> };
@@ -87,7 +86,7 @@ function hasSlackServer(settings: unknown): boolean {
   const servers = (settings as { agent_settings?: { mcp_config?: unknown } })
     ?.agent_settings?.mcp_config;
   if (!servers) return false;
-  return JSON.stringify(servers).includes("@zencoderai/slack-mcp-server");
+  return JSON.stringify(servers).includes("https://mcp.slack.com/mcp");
 }
 
 async function patchMcpConfig(request: APIRequestContext, mcpConfig: unknown) {
@@ -101,16 +100,15 @@ async function patchMcpConfig(request: APIRequestContext, mcpConfig: unknown) {
   expect(resp.ok(), `seed mcp_config: ${resp.status()}`).toBe(true);
 }
 
-/** Seed a Slack stdio server (matches the marketplace catalog entry). */
+/** Seed a Slack hosted HTTP server (matches the marketplace catalog entry). */
 async function installSlackViaAPI(
   request: APIRequestContext,
-  env: Record<string, string>,
+  userToken: string,
 ) {
   await patchMcpConfig(request, {
     slack: {
-      command: "npx",
-      args: ["-y", "@zencoderai/slack-mcp-server"],
-      env,
+      url: "https://mcp.slack.com/mcp",
+      auth: { strategy: "bearer", value: userToken },
     },
   });
 }
@@ -121,20 +119,17 @@ async function openSlackInstallModal(page: Page) {
   await expect(page.getByTestId("mcp-marketplace-grid")).toBeVisible({
     timeout: 30_000,
   });
-  await page.getByTestId("mcp-marketplace-card-slack").click();
   const modal = page.getByTestId("mcp-install-modal");
-  await expect(modal).toBeVisible({ timeout: 5_000 });
+  await expect(async () => {
+    await page.getByTestId("mcp-marketplace-toggle-slack").click();
+    await expect(modal).toBeVisible({ timeout: 1_500 });
+  }).toPass({ timeout: 10_000 });
   await expect(modal).toHaveAttribute("data-marketplace-id", "slack");
   return modal;
 }
 
-async function fillSlackCredentials(
-  page: Page,
-  teamId: string,
-  botToken: string,
-) {
-  await page.getByTestId("mcp-install-field-SLACK_TEAM_ID").fill(teamId);
-  await page.getByTestId("mcp-install-field-SLACK_BOT_TOKEN").fill(botToken);
+async function fillSlackCredentials(page: Page, userToken: string) {
+  await page.getByTestId("mcp-install-field-api_key").fill(userToken);
 }
 
 /** Open the editor for the first installed server (clicking its title avoids
@@ -167,7 +162,7 @@ test.describe("MCP Test Connection credential verification (Slack)", () => {
     await patchMcpConfig(request, null).catch(() => {});
   });
 
-  test("install: invalid Slack credentials are blocked with a credential-check error", async ({
+  test("install: hosted Slack token installs without a credential probe", async ({
     page,
     request,
   }) => {
@@ -182,20 +177,16 @@ test.describe("MCP Test Connection credential verification (Slack)", () => {
     });
 
     const modal = await openSlackInstallModal(page);
-    await fillSlackCredentials(page, "T_INVALID", "xoxb-invalid-token");
+    await fillSlackCredentials(page, "xoxp-invalid-token");
     await page.getByTestId("mcp-install-submit").click();
 
-    // The credential failure is surfaced and the modal stays open.
-    const error = page.getByTestId("mcp-install-modal-error");
-    await expect(error).toBeVisible({ timeout: 10_000 });
-    await expect(error).toContainText("Credential check failed: invalid_auth");
-    await expect(modal).toBeVisible();
+    await expect(modal).not.toBeVisible({ timeout: 10_000 });
 
-    // The read-only verification probe was attached to the test request.
-    expect(testRequests[0]?.tool_call).toEqual(SLACK_TOOL_CALL);
-
-    // Nothing was installed.
-    expect(hasSlackServer(await getSettings(request))).toBe(false);
+    // Hosted Slack currently has no read-only credential probe; the install only
+    // verifies the hosted MCP endpoint is reachable.
+    expect(testRequests[0]?.tool_call).toBeUndefined();
+    expect(testRequests[0]?.server?.auth?.value).not.toBe(REDACTED);
+    expect(hasSlackServer(await getSettings(request))).toBe(true);
   });
 
   test("install: a valid token missing only a scope still installs (missing_scope is not a credential failure)", async ({
@@ -203,25 +194,23 @@ test.describe("MCP Test Connection credential verification (Slack)", () => {
     request,
   }) => {
     await routeSessionApiKey(page);
+    const testRequests: McpTestRequestBody[] = [];
     await page.route("**/api/mcp/test", async (route) => {
+      testRequests.push(route.request().postDataJSON());
       await route.fulfill(
         jsonRoute(slackToolResult('{"ok":false,"error":"missing_scope"}')),
       );
     });
 
     const modal = await openSlackInstallModal(page);
-    await fillSlackCredentials(
-      page,
-      "T0123456",
-      "xoxb-valid-but-missing-scope",
-    );
+    await fillSlackCredentials(page, "xoxp-valid-but-missing-scope");
     await page.getByTestId("mcp-install-submit").click();
 
-    // missing_scope proves the token authenticated → install proceeds.
     await expect(modal).not.toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId("mcp-installed-list")).toBeVisible({
       timeout: 10_000,
     });
+    expect(testRequests[0]?.tool_call).toBeUndefined();
     expect(hasSlackServer(await getSettings(request))).toBe(true);
   });
 
@@ -236,21 +225,18 @@ test.describe("MCP Test Connection credential verification (Slack)", () => {
     });
 
     const modal = await openSlackInstallModal(page);
-    await fillSlackCredentials(page, "T0123456", "xoxb-some-token");
+    await fillSlackCredentials(page, "xoxp-some-token");
     await page.getByTestId("mcp-install-submit").click();
 
     await expect(modal).not.toBeVisible({ timeout: 10_000 });
     expect(hasSlackServer(await getSettings(request))).toBe(true);
   });
 
-  test("edit: Test Connection verifies the stored credentials and surfaces a credential failure", async ({
+  test("edit: Test Connection uses the stored Slack token", async ({
     page,
     request,
   }) => {
-    await installSlackViaAPI(request, {
-      SLACK_TEAM_ID: "T0123456",
-      SLACK_BOT_TOKEN: "xoxb-stored-secret",
-    });
+    await installSlackViaAPI(request, "xoxp-stored-secret");
     await routeSessionApiKey(page);
 
     const testRequests: McpTestRequestBody[] = [];
@@ -266,25 +252,19 @@ test.describe("MCP Test Connection credential verification (Slack)", () => {
 
     const message = page.getByTestId("mcp-test-message");
     await expect(message).toBeVisible({ timeout: 10_000 });
-    await expect(message).toContainText(
-      "Credential check failed: invalid_auth",
-    );
+    await expect(message).toContainText("2 tool(s) available");
 
-    // The Slack verification probe is attached in the edit flow too...
-    expect(testRequests[0]?.tool_call).toEqual(SLACK_TOOL_CALL);
-    // ...and the request tests the *stored* token, never the placeholder the
-    // browser sees in the redacted form (the second root cause the PR fixes).
-    expect(testRequests[0]?.server?.env?.SLACK_BOT_TOKEN).not.toBe(REDACTED);
+    // Hosted Slack has no credential probe, but the request still tests the
+    // stored token, never the placeholder the browser sees in the redacted form.
+    expect(testRequests[0]?.tool_call).toBeUndefined();
+    expect(testRequests[0]?.server?.auth?.value).not.toBe(REDACTED);
   });
 
   test("edit: Test Connection reports success for valid stored credentials", async ({
     page,
     request,
   }) => {
-    await installSlackViaAPI(request, {
-      SLACK_TEAM_ID: "T0123456",
-      SLACK_BOT_TOKEN: "xoxb-stored-secret",
-    });
+    await installSlackViaAPI(request, "xoxp-stored-secret");
     await routeSessionApiKey(page);
     await page.route("**/api/mcp/test", async (route) => {
       await route.fulfill(
