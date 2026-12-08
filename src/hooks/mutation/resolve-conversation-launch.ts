@@ -84,19 +84,26 @@ export async function resolveConversationLaunch(
     (p) => p.id === requestedAgentProfileId,
   );
   if (isCloud) {
-    if (await cloudFallsBackToDefault(options, profile)) return {};
+    // An explicit pick names the LLM the conversation runs, so the profile is
+    // launchable even when its own ref is gone.
+    if (!llmProfile && (await cloudFallsBackToDefault(options, profile)))
+      return {};
     return {
       agentProfileId: requestedAgentProfileId,
       agentProfileKind: profile?.agent_kind,
       llmProfile:
         profile?.agent_kind === "openhands"
-          ? (profile.llm_profile_ref ?? undefined)
+          ? (llmProfile ?? profile.llm_profile_ref ?? undefined)
           : undefined,
     };
   }
 
   let llmProfileOverride: string | undefined;
-  if (profile?.agent_kind === "openhands" && profile.llm_profile_ref) {
+  // An explicit pick overrides the profile's own LLM even when it names none.
+  if (
+    profile?.agent_kind === "openhands" &&
+    (profile.llm_profile_ref || llmProfile)
+  ) {
     // Await the list rather than a render snapshot: a send fired before the
     // LLM-profile query loads must still validate the ref.
     const llm = await queryClient

@@ -2,6 +2,8 @@ import { useCallback } from "react";
 import { useIsMutating } from "@tanstack/react-query";
 import type { AgentProfileSummary } from "#/api/agent-profiles-service/agent-profiles-service.api";
 import { getStoredConversationMetadata } from "#/api/conversation-metadata-store";
+import { useActiveBackend } from "#/contexts/active-backend-context";
+import { useIsHomeComposer } from "#/context/home-composer-context";
 import { useNavigation } from "#/context/navigation-context";
 import { useAgentProfiles } from "#/hooks/query/use-agent-profiles";
 import { useActiveConversation } from "#/hooks/query/use-active-conversation";
@@ -10,6 +12,8 @@ import {
   useCreateConversation,
   type CreateConversationVariables,
 } from "#/hooks/mutation/use-create-conversation";
+import { clearPendingHomeModelPick } from "#/hooks/use-chat-input-llm-profile-state";
+import { useModelStore } from "#/stores/model-store";
 import {
   useActivateAgentProfile,
   ACTIVATE_AGENT_PROFILE_MUTATION_KEY,
@@ -27,6 +31,9 @@ export interface ChatInputProfileState {
 
 export function useChatInputProfileState(): ChatInputProfileState {
   const { conversationId, navigate } = useNavigation();
+  const { backend, orgId } = useActiveBackend();
+  const isHomeComposer = useIsHomeComposer();
+  const setHomeLlmPick = useModelStore((s) => s.setHomeLlmPick);
   const { data: conversation, isLoading: isLoadingConversation } =
     useActiveConversation();
   const { data: agentProfiles, isLoading: isLoadingProfiles } =
@@ -58,6 +65,12 @@ export function useChatInputProfileState(): ChatInputProfileState {
     (profile: AgentProfileSummary) => {
       if (isTaskRoute || !profile.id || profile.id === currentProfileId) return;
       if (!isInConversation) {
+        if (isHomeComposer) {
+          // The newly selected Agent Profile runs its own saved model, so a
+          // pick made for the previous one no longer applies (#20323).
+          setHomeLlmPick(null);
+          clearPendingHomeModelPick(backend.id, orgId);
+        }
         activateProfile.mutate(profile.id);
         return;
       }
@@ -99,13 +112,17 @@ export function useChatInputProfileState(): ChatInputProfileState {
     },
     [
       activateProfile,
+      backend.id,
       conversation,
       conversationId,
       createConversation,
       currentProfileId,
+      isHomeComposer,
       isInConversation,
       isTaskRoute,
       navigate,
+      orgId,
+      setHomeLlmPick,
     ],
   );
 

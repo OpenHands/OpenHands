@@ -20,9 +20,10 @@ import {
 } from "#/hooks/query/query-keys";
 import type { ConversationRuntimeContext } from "#/api/conversation-file-upload.api";
 import { useCanManageOrgProfiles } from "#/hooks/use-can-manage-org-profiles";
+import { useIsHomeComposer } from "#/context/home-composer-context";
 import { useSwitchLlmProfileAndLog } from "#/hooks/mutation/use-switch-llm-profile-and-log";
 import { SWITCH_LLM_PROFILE_MUTATION_KEY } from "#/hooks/mutation/use-switch-llm-profile";
-import { useModelStore } from "#/stores/model-store";
+import { homePickScopeKey, useModelStore } from "#/stores/model-store";
 
 // Tracks the `(backendId, orgId)` for which a home-page LLM profile pick is
 // pending before the first message. Read and cleared only by `HomeChatLauncher`
@@ -31,23 +32,18 @@ import { useModelStore } from "#/stores/model-store";
 // over to another.
 let pendingHomePickKey: string | null = null;
 
-const toHomePickKey = (
-  backendId: string,
-  orgId: string | null | undefined,
-): string => JSON.stringify([backendId, orgId ?? null]);
-
 export function markHomeModelPick(
   backendId: string,
   orgId?: string | null,
 ): void {
-  pendingHomePickKey = toHomePickKey(backendId, orgId);
+  pendingHomePickKey = homePickScopeKey(backendId, orgId);
 }
 
 export function hasPendingHomeModelPick(
   backendId: string,
   orgId?: string | null,
 ): boolean {
-  return pendingHomePickKey === toHomePickKey(backendId, orgId);
+  return pendingHomePickKey === homePickScopeKey(backendId, orgId);
 }
 
 export function clearPendingHomeModelPick(
@@ -56,7 +52,7 @@ export function clearPendingHomeModelPick(
 ): void {
   if (
     backendId === undefined ||
-    pendingHomePickKey === toHomePickKey(backendId, orgId)
+    pendingHomePickKey === homePickScopeKey(backendId, orgId)
   ) {
     pendingHomePickKey = null;
   }
@@ -136,9 +132,9 @@ export interface ChatInputLlmProfileState {
   canSwitchProfile: boolean;
   /**
    * Switch the LLM profile: live via `/switch_profile` inside a conversation.
-   * On the home page it becomes the active agent profile's LLM, which for a
-   * local `default` means activating it (see {@link useSwitchLlmProfile}). A
-   * cloud member's home pick is held for the next home launch instead.
+   * On the home page the pick runs the next chat only and leaves the saved
+   * Agent Profile and the org-wide active LLM profile untouched (#20323). Any
+   * other pre-conversation composer keeps editing the saved profile.
    */
   selectProfile: (profileName: string) => void;
 }
@@ -155,6 +151,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   const { data: conversation, isFetching: isConversationFetching } =
     useActiveConversation();
   const { backend, orgId } = useActiveBackend();
+  const isHomeComposer = useIsHomeComposer();
   // A cloud `task-…` route has no real conversation id yet, so the
   // per-conversation /switch_profile would 404 and there is no runtime profile
   // store to read. Keep it on the launch/global profile list.
@@ -246,8 +243,11 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   const rawOptimistic = useModelStore((s) =>
     conversationId ? s.activeProfileByConversation[conversationId] : undefined,
   );
-  const homeLlmProfile = useModelStore((s) => s.homeLlmProfile);
-  const setHomeLlmProfile = useModelStore((s) => s.setHomeLlmProfile);
+  const homeLlmPick = useModelStore((s) => s.homeLlmPick);
+  const setHomeLlmPick = useModelStore((s) => s.setHomeLlmPick);
+  const homePickScope = homePickScopeKey(backend.id, orgId);
+  const homeLlmProfile =
+    homeLlmPick?.scopeKey === homePickScope ? homeLlmPick.profileName : null;
 
   const allProfiles = data?.profiles ?? [];
   const profiles = useMemo(() => {
@@ -315,10 +315,12 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   // fetch is not in flight.
   const conversationModelConfirmed =
     conversationModel !== null && !isConversationFetching;
-  // A cloud member's home pick names the profile the home launch (and its
-  // start-task route) runs, until that profile is gone.
+  // A home pick names the profile the next home launch (and its start-task
+  // route) runs, until that profile is gone. Non-home pre-conversation
+  // composers (automation setup) keep their own saved selection instead of
+  // displaying Home's pending pick.
   const homePick =
-    (!conversationId || isTaskRoute) &&
+    ((!conversationId && isHomeComposer) || isTaskRoute) &&
     homeLlmProfile &&
     profiles.some((p) => p.name === homeLlmProfile)
       ? homeLlmProfile
@@ -355,7 +357,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   //      browser stamp whose model disagrees with backend llm_model falls through
   //      to model matching.
   //   3. Profile whose model matches the running llm_model.
-  //   4. Before the first message, a cloud member's home pick, else the
+  //   4. Before the first message, a pending home pick, else the
   //      active agent profile's own LLM, which the launch runs, else the
   //      user-level active_profile.
   const stampedProfile = conversation?.active_profile ?? null;
@@ -439,6 +441,12 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
       backend.kind === "local" &&
       activeAgentProfile?.name === WELL_KNOWN_DEFAULT_AGENT_PROFILE_NAME
     );
+  // What a home launch runs when nothing is picked: a profile that owns its
+  // LLM runs that ref, anything else (a local `default`, a stale ref) runs the
+  // active LLM profile — the same resolution `resolveConversationLaunch` makes.
+  const implicitHomeLlmProfile = ownsHomeLlm
+    ? agentLlmProfile
+    : (data?.active_profile ?? null);
   const currentProfileName =
     optimisticActiveProfile ??
     routerActiveProfile ??
@@ -470,22 +478,29 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
       ) {
         return;
       }
-      if (!conversationId) {
-        // A home-page LLM profile pick is an explicit model choice made before
-        // the first message: mark it for this (backend, org) so the next home
-        // launch from `HomeChatLauncher` passes `suppressRouterAtStart: true`
-        // for that single conversation without affecting non-home launches or
-        // other backends/orgs.
-        markHomeModelPick(backend.id, orgId);
-        // A home pick edits the org's agent profile or activates the LLM
-        // profile org-wide, both of which a cloud member can only 403 on.
-        // Hold a member's pick for the next home launch (sent as
-        // `llm_profile`).
-        if (!canManageOrgProfiles) {
-          setHomeLlmProfile(profileName);
+      if (!conversationId && isHomeComposer) {
+        // A home pick runs one chat and nothing else: it must never rewrite
+        // the saved Agent Profile or activate an LLM profile org-wide
+        // (#20323). Marking it for this (backend, org) also makes the next
+        // home launch suppress route-at-start for that single conversation,
+        // without affecting non-home launches or other backends/orgs.
+        if (profileName === implicitHomeLlmProfile) {
+          // Back on the model the Agent Profile already saves: nothing to
+          // override, so drop any pick still pending for this environment.
+          setHomeLlmPick(null);
+          clearPendingHomeModelPick(backend.id, orgId);
           return;
         }
-        setHomeLlmProfile(null);
+        markHomeModelPick(backend.id, orgId);
+        setHomeLlmPick({ profileName, scopeKey: homePickScope });
+        return;
+      }
+      if (!conversationId) {
+        // A pre-conversation composer that cannot launch a Home chat (the
+        // automation setup form) has no launch to carry a pick, so it keeps
+        // editing the saved profile — but never queues anything for a later
+        // Home chat.
+        if (!canManageOrgProfiles) return;
         if (ownsHomeLlm && activeAgentProfile) {
           updateAgentProfile(
             queryClient,
@@ -509,8 +524,11 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
       conversationId,
       conversationModel,
       currentProfileName,
+      homePickScope,
+      implicitHomeLlmProfile,
+      isHomeComposer,
       profiles,
-      setHomeLlmProfile,
+      setHomeLlmPick,
       switchAndLog,
       ownsHomeLlm,
       activeAgentProfile,

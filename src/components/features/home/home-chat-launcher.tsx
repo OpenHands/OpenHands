@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { ConversationStartupProgress } from "#/components/features/chat/conversation-startup-progress";
 import { CustomChatInput } from "#/components/features/chat/custom-chat-input";
 import { useActiveBackend } from "#/contexts/active-backend-context";
+import { HomeComposerProvider } from "#/context/home-composer-context";
 import { useCreateConversation } from "#/hooks/mutation/use-create-conversation";
 import { useLocalWorkspaces } from "#/hooks/query/use-local-workspaces";
 import { useLlmProfiles } from "#/hooks/query/use-llm-profiles";
@@ -14,7 +15,7 @@ import { useLlmConfigured } from "#/hooks/use-llm-configured";
 import { HOME_PROMPT_DRAFT_KEY } from "#/hooks/chat/use-draft-persistence";
 import { useChatAttachmentUpload } from "#/hooks/chat/use-chat-attachment-upload";
 import { useConversationStore } from "#/stores/conversation-store";
-import { useModelStore } from "#/stores/model-store";
+import { homePickScopeKey, useModelStore } from "#/stores/model-store";
 import {
   clearPendingHomeModelPick,
   hasPendingHomeModelPick,
@@ -142,7 +143,12 @@ export function HomeChatLauncher() {
     restoreMessageToInputIfEmpty,
   } = useConversationStore();
   const { handleUpload } = useChatAttachmentUpload();
-  const homeLlmProfile = useModelStore((s) => s.homeLlmProfile);
+  const homeLlmPick = useModelStore((s) => s.homeLlmPick);
+  const setHomeLlmPick = useModelStore((s) => s.setHomeLlmPick);
+  const homePickScope = homePickScopeKey(backend.id, orgId);
+  // A pick made on another backend or org never reaches this launch.
+  const homeLlmProfile =
+    homeLlmPick?.scopeKey === homePickScope ? homeLlmPick.profileName : null;
   const { data: llmProfiles } = useLlmProfiles();
   const { error: workspacesError } = useLocalWorkspaces({ enabled: isLocal });
   const {
@@ -259,8 +265,8 @@ export function HomeChatLauncher() {
       variables = { ...variables, plugins: selectedPlugins };
     }
 
-    // A cloud member's home LLM pick (see useChatInputLlmProfileState), unless
-    // that profile has since gone.
+    // A home LLM pick (see useChatInputLlmProfileState), unless that profile
+    // has since gone.
     if (
       homeLlmProfile &&
       llmProfiles?.profiles.some((p) => p.name === homeLlmProfile)
@@ -307,8 +313,12 @@ export function HomeChatLauncher() {
       try {
         const data = await createConversation(variables);
         isCreated = true;
-        if (suppressRouterAtStart) {
-          clearPendingHomeModelPick(backend.id, orgId);
+        // The pick applied to this one chat, so the next chat runs the Agent
+        // Profile's saved model again. A failed create never reaches here, so
+        // the pick survives for the retry.
+        clearPendingHomeModelPick(backend.id, orgId);
+        if (useModelStore.getState().homeLlmPick?.scopeKey === homePickScope) {
+          setHomeLlmPick(null);
         }
         dismissCreatingToast();
         try {
@@ -510,16 +520,18 @@ export function HomeChatLauncher() {
         </div>
 
         <div className="w-full">
-          <CustomChatInput
-            onSubmit={handleSubmitWithModelGuard}
-            onFilesPaste={handleUpload}
-            disabled={isCreating || llmBlocked || !!activeLaunch}
-            placeholder={
-              isAutomateMode
-                ? t(I18nKey.HOME$AUTOMATE_PROMPT_PLACEHOLDER)
-                : t(I18nKey.SUGGESTIONS$WHAT_TO_BUILD)
-            }
-          />
+          <HomeComposerProvider>
+            <CustomChatInput
+              onSubmit={handleSubmitWithModelGuard}
+              onFilesPaste={handleUpload}
+              disabled={isCreating || llmBlocked || !!activeLaunch}
+              placeholder={
+                isAutomateMode
+                  ? t(I18nKey.HOME$AUTOMATE_PROMPT_PLACEHOLDER)
+                  : t(I18nKey.SUGGESTIONS$WHAT_TO_BUILD)
+              }
+            />
+          </HomeComposerProvider>
         </div>
 
         {!activeLaunch && isolated && (

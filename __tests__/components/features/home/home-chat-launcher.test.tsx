@@ -18,7 +18,7 @@ import { MOCK_DEFAULT_USER_SETTINGS } from "#/mocks/handlers";
 import ProfilesService from "#/api/profiles-service/profiles-service.api";
 import GitService from "#/api/git-service/git-service.api";
 import { useHomeStore } from "#/stores/home-store";
-import { useModelStore } from "#/stores/model-store";
+import { homePickScopeKey, useModelStore } from "#/stores/model-store";
 import {
   clearPendingHomeModelPick,
   hasPendingHomeModelPick,
@@ -454,7 +454,7 @@ describe("HomeChatLauncher", () => {
   afterEach(() => {
     toast.remove();
     window.localStorage.removeItem(LAST_LOCAL_WORKSPACE_MODE_STORAGE_KEY);
-    useModelStore.setState({ homeLlmProfile: null });
+    useModelStore.setState({ homeLlmPick: null });
     clearPendingHomeModelPick("local-id", null);
     clearPendingHomeModelPick("cloud-id", null);
     clearPendingHomeModelPick("cloud-id", "org-a");
@@ -1118,7 +1118,7 @@ describe("HomeChatLauncher", () => {
 
   it.each([
     {
-      description: "forwards a member's home LLM pick",
+      description: "forwards a home LLM pick",
       pick: "ops55",
       expected: "ops55",
     },
@@ -1142,7 +1142,12 @@ describe("HomeChatLauncher", () => {
         ],
         active_profile: null,
       });
-    useModelStore.setState({ homeLlmProfile: pick });
+    useModelStore.setState({
+      homeLlmPick: {
+        profileName: pick,
+        scopeKey: homePickScopeKey(cloudBackend.backend.id, cloudBackend.orgId),
+      },
+    });
     const createSpy = vi
       .spyOn(AgentServerConversationService, "createConversation")
       .mockResolvedValue(makeConversationResponse());
@@ -1412,6 +1417,12 @@ describe("HomeChatLauncher", () => {
       .mockResolvedValue(makeConversationResponse());
 
     markHomeModelPick(cloudBackend.backend.id, cloudBackend.orgId);
+    useModelStore.setState({
+      homeLlmPick: {
+        profileName: "ops55",
+        scopeKey: homePickScopeKey(cloudBackend.backend.id, cloudBackend.orgId),
+      },
+    });
 
     renderLauncher();
     const user = userEvent.setup();
@@ -1430,6 +1441,10 @@ describe("HomeChatLauncher", () => {
         hasPendingHomeModelPick(cloudBackend.backend.id, cloudBackend.orgId),
       ).toBe(false),
     );
+    // The next chat runs the Agent Profile's saved model again.
+    await waitFor(() =>
+      expect(useModelStore.getState().homeLlmPick).toBeNull(),
+    );
   });
 
   it("preserves the pending home model pick when the home launch fails so a retry still suppresses (#19138)", async () => {
@@ -1440,6 +1455,11 @@ describe("HomeChatLauncher", () => {
       .mockResolvedValueOnce(makeConversationResponse());
 
     markHomeModelPick(cloudBackend.backend.id, cloudBackend.orgId);
+    const homePick = {
+      profileName: "ops55",
+      scopeKey: homePickScopeKey(cloudBackend.backend.id, cloudBackend.orgId),
+    };
+    useModelStore.setState({ homeLlmPick: homePick });
 
     renderLauncher();
     const user = userEvent.setup();
@@ -1450,9 +1470,12 @@ describe("HomeChatLauncher", () => {
     expect(
       hasPendingHomeModelPick(cloudBackend.backend.id, cloudBackend.orgId),
     ).toBe(true);
+    expect(useModelStore.getState().homeLlmPick).toEqual(homePick);
 
     // Return to the composer from the failed-launch view and retry.
-    await user.click(await screen.findByRole("button", { name: "BUTTON$EDIT" }));
+    await user.click(
+      await screen.findByRole("button", { name: "BUTTON$EDIT" }),
+    );
     await user.click(screen.getByTestId("stub-chat-submit"));
     await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(2));
     expect(createSpy.mock.lastCall?.[0]).toMatchObject({
@@ -1465,6 +1488,9 @@ describe("HomeChatLauncher", () => {
       expect(
         hasPendingHomeModelPick(cloudBackend.backend.id, cloudBackend.orgId),
       ).toBe(false),
+    );
+    await waitFor(() =>
+      expect(useModelStore.getState().homeLlmPick).toBeNull(),
     );
   });
 
