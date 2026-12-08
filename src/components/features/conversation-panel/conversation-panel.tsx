@@ -55,6 +55,7 @@ import { ConversationPanelNewThreadPicker } from "./conversation-panel-new-threa
 import { ConversationGroupFolderList } from "./conversation-group-folder-list";
 import { ConversationPanelPinnedSection } from "./conversation-panel-pinned-section";
 import { SharedConversationList } from "./shared-conversation-list";
+import { SharedConversationLayoutsMenu } from "./shared-conversation-layouts-menu";
 import { SegmentedToggle } from "#/components/features/files-tab/segmented-toggle";
 import { ConversationSubConversationGroup } from "./conversation-sub-conversation-group";
 import {
@@ -1600,8 +1601,16 @@ export function ConversationPanel({
               <ConversationPanelNewThreadPicker
                 backendKind={activeBackend.kind}
               />
-              {/* Its filters and "Delete all" act on the private list only. */}
-              {!showSharedList && (
+              {/* The View settings apply to whichever list shows. The shared
+                  list's menu offers that list's facets and no "Delete all". */}
+              {showSharedList ? (
+                <SharedConversationLayoutsMenu
+                  menuOpen={filterMenuOpen}
+                  setMenuOpen={setFilterMenuOpen}
+                  menuRef={filterMenuRef}
+                  backendKind={activeBackend.kind}
+                />
+              ) : (
                 <ConversationLayoutsMenu
                   menuOpen={filterMenuOpen}
                   setMenuOpen={setFilterMenuOpen}
@@ -1643,7 +1652,7 @@ export function ConversationPanel({
 
       {/* Sits above the list, not inside the scroll container: a filter that
           scrolls out of view is a filter the user can't see. */}
-      {!compact && !showSharedList && (
+      {!compact && (
         <ConversationActiveTagFilters
           selectedFacets={selectedTagFacets}
           onToggleFacet={toggleTagFacet}
