@@ -1125,7 +1125,7 @@ describe("AgentProfilesLocalView save mapping", () => {
     expect(screen.getByTestId("save-agent-profile-btn")).toBeDisabled();
   });
 
-  it("selects one LLM and manages any saved profile without changing the selection", async () => {
+  it("toggles LLM availability and manages saved profiles from one row", async () => {
     llmProfilesData = {
       profiles: [
         { name: "default", model: "gpt-5" },
@@ -1146,16 +1146,17 @@ describe("AgentProfilesLocalView save mapping", () => {
     renderView();
     const user = await openCreateAndName("my-agent");
     expect(screen.queryByTestId("agent-profile-available-llms")).toBeNull();
-    const defaultChoice = screen.getByTestId(
-      "agent-profile-llm-choices-option-default",
+    expect(
+      screen.queryByTestId("agent-profile-llm-choices-option-default"),
+    ).toBeNull();
+    const defaultToggle = screen.getByTestId(
+      "agent-profile-available-llm-default",
     );
-    const fastChoice = screen.getByTestId(
-      "agent-profile-llm-choices-option-fast",
-    );
-    expect(defaultChoice).toBeChecked();
-    await user.click(fastChoice);
-    expect(fastChoice).toBeChecked();
-    expect(defaultChoice).not.toBeChecked();
+    const fastToggle = screen.getByTestId("agent-profile-available-llm-fast");
+    expect(defaultToggle).toBeChecked();
+    expect(fastToggle).not.toBeChecked();
+    await user.click(fastToggle);
+    expect(fastToggle).toBeChecked();
 
     await user.click(
       screen.getByTestId("agent-profile-llm-choices-delete-default"),
@@ -1163,7 +1164,7 @@ describe("AgentProfilesLocalView save mapping", () => {
     expect(screen.getAllByRole("dialog")[0]).toHaveTextContent(
       "SETTINGS$PROFILE_DELETE_CONFIRMATION",
     );
-    expect(fastChoice).toBeChecked();
+    expect(defaultToggle).toBeChecked();
     await user.click(
       screen.getAllByRole("button", { name: "BUTTON$CANCEL" }).at(-1)!,
     );
@@ -1171,7 +1172,7 @@ describe("AgentProfilesLocalView save mapping", () => {
     await user.click(screen.getByTestId("save-agent-profile-btn"));
     await waitFor(() => expect(saveMutate).toHaveBeenCalledTimes(1));
     expect(saveMutate.mock.calls[0][0].profile).toMatchObject({
-      llm_profile_ref: "fast",
+      llm_profile_ref: "default",
       available_llm_profile_refs: ["default", "fast"],
     });
   });
@@ -1199,13 +1200,14 @@ describe("AgentProfilesLocalView save mapping", () => {
     renderView();
     const user = await openCreateAndName("multi-agent");
     await user.click(screen.getByTestId("agent-profile-available-llm-fast"));
+    await user.click(screen.getByTestId("agent-profile-available-llm-default"));
 
     await user.click(screen.getByTestId("save-agent-profile-btn"));
 
     await waitFor(() => expect(saveMutate).toHaveBeenCalledTimes(1));
     expect(saveMutate.mock.calls[0][0].profile).toMatchObject({
-      llm_profile_ref: "default",
-      available_llm_profile_refs: ["default", "fast"],
+      llm_profile_ref: "fast",
+      available_llm_profile_refs: ["fast"],
     });
   });
 

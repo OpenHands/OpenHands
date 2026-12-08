@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Info } from "lucide-react";
+import { Info, Pencil, Trash2 } from "lucide-react";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { ensureDefaultAgentProfileMigrated } from "#/hooks/use-migrate-default-agent-profile";
 import { useTranslation } from "react-i18next";
@@ -39,6 +39,7 @@ import { isProfileNameValid } from "#/utils/derive-profile-name";
 import { retrieveAxiosErrorMessage } from "#/utils/retrieve-axios-error-message";
 import { SettingsValue } from "#/types/settings";
 import { BackNavButton } from "#/components/shared/buttons/back-nav-button";
+import { settingsListIconActionButtonClassName } from "#/utils/settings-list-classes";
 import { Typography } from "#/ui/typography";
 import { parseCommand } from "#/utils/acp-command";
 import { agentProfileSupportsSkills } from "#/api/agent-profiles-service/profile-field-support";
@@ -106,6 +107,16 @@ function availableLlmRefsForSave(
     new Set([...refs, defaultLlmProfileRef]),
     llmProfiles,
   );
+}
+
+function defaultLlmRefForAvailable(
+  refs: AvailableLlmProfileRefs,
+  fallback: string,
+  llmProfiles: ProfileInfo[],
+): string {
+  if (refs === "all") return llmProfiles[0]?.name ?? fallback;
+  const orderedRefs = orderedLlmProfileRefs(refs, llmProfiles);
+  return orderedRefs[0] ?? fallback;
 }
 
 function sameAvailableLlmRefs(
@@ -235,6 +246,7 @@ export function AgentProfilesLocalView() {
   const llmProfiles = llmProfilesData?.profiles ?? [];
   const defaultLlmProfileRef =
     llmProfilesData?.active_profile ?? llmProfiles[0]?.name ?? "";
+  const firstLlmProfileRef = llmProfiles[0]?.name ?? "";
 
   const existingNames = useMemo(
     () => new Set(profilesData?.profiles?.map((p) => p.name) ?? []),
@@ -278,11 +290,11 @@ export function AgentProfilesLocalView() {
           : {}),
       agent_kind: "openhands",
     });
-    setLlmProfileRef(defaultLlmProfileRef);
+    setLlmProfileRef(firstLlmProfileRef);
     setAvailableLlmProfileRefs(
       profileAvailableLlmRefs(
         seed,
-        defaultLlmProfileRef,
+        firstLlmProfileRef,
         llmProfiles,
         isLlmProfilesLoading,
       ),
@@ -294,7 +306,7 @@ export function AgentProfilesLocalView() {
   }, [
     backend.kind,
     waitForMigration,
-    defaultLlmProfileRef,
+    firstLlmProfileRef,
     settings,
     llmProfiles,
     isLlmProfilesLoading,
@@ -392,16 +404,21 @@ export function AgentProfilesLocalView() {
     try {
       const fields = saveControl.buildAgentProfileFields();
       if (fields.agent_kind === "openhands") {
-        if (!llmProfileRef) {
+        const defaultForSave = defaultLlmRefForAvailable(
+          availableLlmProfileRefs,
+          llmProfileRef || defaultLlmProfileRef,
+          llmProfiles,
+        );
+        if (!defaultForSave) {
           displayErrorToast(t(I18nKey.SETTINGS$AGENT_PROFILE_LLM_REQUIRED));
           return;
         }
         input = {
           ...fields,
-          llm_profile_ref: llmProfileRef,
+          llm_profile_ref: defaultForSave,
           available_llm_profile_refs: availableLlmRefsForSave(
             availableLlmProfileRefs,
-            llmProfileRef,
+            defaultForSave,
             llmProfiles,
           ),
         } as AgentProfileSaveInput;
@@ -548,8 +565,6 @@ export function AgentProfilesLocalView() {
           isLlmProfilesLoading,
         )
       : [];
-  const llmRefDirty =
-    viewMode === "edit" && isOpenHands && llmProfileRef !== loadedLlmRef;
   const availableLlmRefsDirty =
     viewMode === "edit" &&
     isOpenHands &&
@@ -558,17 +573,7 @@ export function AgentProfilesLocalView() {
     viewMode === "create" ||
     Boolean(saveControl?.isDirty) ||
     nameDirty ||
-    llmRefDirty ||
     availableLlmRefsDirty;
-
-  const selectLlmProfileRef = (name: string) => {
-    setLlmProfileRef(name);
-    setAvailableLlmProfileRefs((current) =>
-      current === "all"
-        ? current
-        : orderedLlmProfileRefs(new Set([...current, name]), llmProfiles),
-    );
-  };
 
   const selectedAvailableLlmRefs =
     availableLlmProfileRefs === "all"
@@ -580,8 +585,7 @@ export function AgentProfilesLocalView() {
       if (current === "all") return current;
       const next = new Set(current);
       if (checked) next.add(name);
-      else if (name !== llmProfileRef) next.delete(name);
-      if (llmProfileRef) next.add(llmProfileRef);
+      else next.delete(name);
       return orderedLlmProfileRefs(next, llmProfiles);
     });
   };
@@ -603,7 +607,11 @@ export function AgentProfilesLocalView() {
                   isToggled={availableLlmProfileRefs === "all"}
                   onToggle={(checked) =>
                     setAvailableLlmProfileRefs(
-                      checked ? "all" : llmProfileRef ? [llmProfileRef] : [],
+                      checked
+                        ? "all"
+                        : firstLlmProfileRef
+                          ? [firstLlmProfileRef]
+                          : [],
                     )
                   }
                 >
@@ -618,7 +626,6 @@ export function AgentProfilesLocalView() {
             </div>
             <div className="max-h-56 overflow-y-auto">
               {llmProfiles.map((profile) => {
-                const isDefault = llmProfileRef === profile.name;
                 const isAvailable = selectedAvailableLlmRefs.includes(
                   profile.name,
                 );
@@ -627,69 +634,62 @@ export function AgentProfilesLocalView() {
                     key={profile.name}
                     className="flex min-w-0 items-center gap-3 border-b border-border px-3 py-2 last:border-b-0"
                   >
-                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
-                      <input
-                        type="radio"
-                        name="agent-profile-llm"
-                        value={profile.name}
-                        checked={isDefault}
-                        onChange={() => selectLlmProfileRef(profile.name)}
-                        data-testid={`agent-profile-llm-choices-option-${profile.name}`}
-                        className="shrink-0 accent-primary"
-                      />
-                      <span className="flex min-w-0 flex-col">
-                        <span
-                          className="truncate text-sm text-foreground"
-                          title={profile.name}
-                        >
-                          {profile.name}
-                        </span>
-                        {profile.model ? (
+                    <div className="min-w-0 flex-1">
+                      <SettingsSwitch
+                        testId={`agent-profile-available-llm-${profile.name}`}
+                        name={`agent-profile-available-llm-${profile.name}`}
+                        isToggled={isAvailable}
+                        isDisabled={availableLlmProfileRefs === "all"}
+                        onToggle={(checked) =>
+                          toggleAvailableLlmProfile(profile.name, checked)
+                        }
+                      >
+                        <span className="flex min-w-0 flex-col">
                           <span
-                            className="truncate text-xs text-muted"
-                            title={profile.model}
+                            className="truncate text-sm text-foreground"
+                            title={profile.name}
                           >
-                            {profile.model}
+                            {profile.name}
                           </span>
-                        ) : null}
-                      </span>
-                    </label>
-                    <SettingsSwitch
-                      testId={`agent-profile-available-llm-${profile.name}`}
-                      name={`agent-profile-available-llm-${profile.name}`}
-                      isToggled={isAvailable}
-                      isDisabled={
-                        availableLlmProfileRefs === "all" || isDefault
-                      }
-                      onToggle={(checked) =>
-                        toggleAvailableLlmProfile(profile.name, checked)
-                      }
-                    >
-                      <span className="sr-only">
-                        {t(I18nKey.SETTINGS$AGENT_PROFILE_AVAILABLE_LLM_LABEL)}{" "}
-                        {profile.name}
-                      </span>
-                    </SettingsSwitch>
+                          {profile.model ? (
+                            <span
+                              className="truncate text-xs text-muted"
+                              title={profile.model}
+                            >
+                              {profile.model}
+                            </span>
+                          ) : null}
+                        </span>
+                      </SettingsSwitch>
+                    </div>
                     {canManageLlmProfiles ? (
                       <button
                         type="button"
                         onClick={() => setLlmEditorTarget(profile)}
-                        className="shrink-0 rounded px-2 py-1 text-xs text-foreground hover:bg-interactive-hover"
+                        className={settingsListIconActionButtonClassName}
                         data-testid={`agent-profile-llm-choices-edit-${profile.name}`}
                         aria-label={`${t(I18nKey.BUTTON$EDIT)} ${profile.name}`}
                       >
-                        {t(I18nKey.BUTTON$EDIT)}
+                        <Pencil
+                          aria-hidden
+                          className="size-4"
+                          strokeWidth={2}
+                        />
                       </button>
                     ) : null}
                     {canManageLlmProfiles ? (
                       <button
                         type="button"
                         onClick={() => setLlmProfileToDelete(profile)}
-                        className="shrink-0 rounded px-2 py-1 text-xs text-feedback-error hover:bg-interactive-hover"
+                        className={settingsListIconActionButtonClassName}
                         data-testid={`agent-profile-llm-choices-delete-${profile.name}`}
                         aria-label={`${t(I18nKey.BUTTON$DELETE)} ${profile.name}`}
                       >
-                        {t(I18nKey.BUTTON$DELETE)}
+                        <Trash2
+                          aria-hidden
+                          className="size-4"
+                          strokeWidth={2}
+                        />
                       </button>
                     ) : null}
                   </div>
