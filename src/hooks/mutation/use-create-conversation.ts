@@ -3,7 +3,10 @@ import {
   useSessionActivityStore,
 } from "#/stores/session-activity-store";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { PluginSpec } from "#/api/conversation-service/agent-server-conversation-service.types";
+import {
+  PluginSpec,
+  SandboxWorkspace,
+} from "#/api/conversation-service/agent-server-conversation-service.types";
 import { SuggestedTask } from "#/utils/types";
 import { Provider } from "#/types/settings";
 import { useTracking } from "#/hooks/use-tracking";
@@ -44,9 +47,14 @@ export interface CreateConversationVariables {
   workingDir?: string;
   workspaceMode?: WorkspaceMode;
   // Cloud only: start inside this existing sandbox instead of provisioning
-  // one (the sidebar's "New Conversation in Sandbox"). Local backends have no
+  // one (the sidebar's "New Conversation"). Local backends have no
   // sandboxes, and the local launch path ignores it.
   sandboxId?: string;
+  // Cloud only: the conversation the new one starts from, and whether it
+  // gets a workspace of its own in that conversation's sandbox or shares its
+  // workspace. Sent together.
+  sourceConversationId?: string;
+  sandboxWorkspace?: SandboxWorkspace;
   // Launch from a specific AgentProfile (local backend). When omitted, the
   // active AgentProfile (if any) is used so home-composed conversations
   // launch from the user's selected profile (#3727).
@@ -121,6 +129,8 @@ export const useCreateConversation = ({
         agentProfileId,
         llmProfile,
         sandboxId,
+        sourceConversationId,
+        sandboxWorkspace,
         suppressRouterAtStart,
       } = variables;
 
@@ -157,6 +167,9 @@ export const useCreateConversation = ({
           agentType,
           ...(llmProfile ? { llmProfile } : {}),
           ...(sandboxId ? { sandboxId } : {}),
+          ...(sourceConversationId && sandboxWorkspace
+            ? { sourceConversationId, sandboxWorkspace }
+            : {}),
           // Cloud only; a local launch reads the toggle itself and gates it
           // on the launched profile's router. Only stamped when on, so the
           // e2e snapshot tests that assert the exact createConversation
