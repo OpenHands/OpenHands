@@ -20,6 +20,13 @@ import ThreeDotsVerticalIcon from "#/icons/three-dots-vertical.svg?react";
 import { CodePillIcon } from "#/icons/code-pill";
 import { useUnifiedPauseConversation } from "#/hooks/mutation/use-unified-stop-conversation";
 import { useOptionalConversationId } from "#/hooks/use-conversation-id";
+import { useActiveConversation } from "#/hooks/query/use-active-conversation";
+import { useIsArchivedConversation } from "#/hooks/use-is-archived-conversation";
+import {
+  useConversationConfigurationCapability,
+  useConversationLlmCapabilities,
+} from "#/hooks/query/use-conversation-configuration-capability";
+import type { ConversationConfigurationSection } from "../conversation-configuration-modal";
 import { usePauseConversation } from "#/hooks/mutation/use-pause-conversation";
 import { useResumeConversation } from "#/hooks/mutation/use-resume-conversation";
 import { useActiveBackend } from "#/contexts/active-backend-context";
@@ -46,6 +53,12 @@ import {
   formControlTransitionClassName,
 } from "#/utils/form-control-classes";
 import { AppearancePortal } from "#/components/shared/appearance-portal";
+
+const ConversationConfigurationModal = React.lazy(() =>
+  import("../conversation-configuration-modal").then((module) => ({
+    default: module.ConversationConfigurationModal,
+  })),
+);
 
 interface ChatInputActionsProps {
   disabled: boolean;
@@ -77,7 +90,9 @@ export function ChatInputActions({
   const pauseConversationMutation = usePauseConversation();
   const resumeConversationMutation = useResumeConversation();
   const { conversationId } = useOptionalConversationId();
+  const { data: conversation } = useActiveConversation();
   const { backend } = useActiveBackend();
+  const isArchived = useIsArchivedConversation();
   const isCloud = backend.kind === "cloud";
   const modelState = useChatInputModelState();
   const llmProfileState = useChatInputLlmProfileState();
@@ -124,6 +139,43 @@ export function ChatInputActions({
   >(null);
   const [overflowPortalStyle, setOverflowPortalStyle] =
     React.useState<React.CSSProperties>();
+  const [configurationSection, setConfigurationSection] =
+    React.useState<ConversationConfigurationSection | null>(null);
+
+  const canAddConfiguration =
+    !!conversationId &&
+    conversation?.id === conversationId &&
+    !disabled &&
+    !isArchived;
+  const conversationRuntime = React.useMemo(
+    () => ({
+      conversationUrl: conversation?.conversation_url,
+      sessionApiKey: conversation?.session_api_key,
+      sandboxStatus: conversation?.sandbox_status,
+    }),
+    [
+      conversation?.conversation_url,
+      conversation?.session_api_key,
+      conversation?.sandbox_status,
+    ],
+  );
+  const { data: canConfigureConversation } =
+    useConversationConfigurationCapability(
+      canAddConfiguration,
+      conversationRuntime,
+    );
+  const { canRoute: canConfigureLlmRoutes } = useConversationLlmCapabilities(
+    canAddConfiguration,
+    conversationRuntime,
+  );
+  const canAddProfileToConversation = Boolean(
+    canConfigureConversation &&
+    canConfigureLlmRoutes &&
+    conversation?.agent_kind !== "acp",
+  );
+  const openAddProfileToConversation = React.useCallback(() => {
+    setConfigurationSection("models");
+  }, []);
 
   React.useEffect(() => {
     const rowEl = actionsRowRef.current;
@@ -269,7 +321,8 @@ export function ChatInputActions({
   const hasModelMenuRows =
     pickerKind === "model"
       ? modelState.showAcpPicker || Boolean(modelState.displayModel)
-      : (llmProfileState.canSwitchProfile &&
+      : Boolean(canAddProfileToConversation) ||
+        (llmProfileState.canSwitchProfile &&
           llmProfileState.profiles.length > 0) ||
         (!llmProfileState.canSwitchProfile &&
           Boolean(llmProfileState.currentProfileName));
@@ -481,6 +534,11 @@ export function ChatInputActions({
                   dividerInset="menu"
                   settingsLinkClassName={overflowSettingsLinkClassName}
                   settingsIconClassName={overflowSettingsIconClassName}
+                  onAddProfileToConversation={
+                    canAddProfileToConversation
+                      ? openAddProfileToConversation
+                      : undefined
+                  }
                 />
               )}
             </ContextMenu>
@@ -540,7 +598,13 @@ export function ChatInputActions({
             {pickerKind === "model" ? (
               <ChatInputModel />
             ) : (
-              <ChatInputLlmProfilePicker />
+              <ChatInputLlmProfilePicker
+                onAddProfileToConversation={
+                  canAddProfileToConversation
+                    ? openAddProfileToConversation
+                    : undefined
+                }
+              />
             )}
           </div>
 
@@ -605,6 +669,18 @@ export function ChatInputActions({
           />
         )}
       </div>
+      {configurationSection &&
+        canConfigureConversation &&
+        conversationId === conversation?.id && (
+          <React.Suspense fallback={null}>
+            <ConversationConfigurationModal
+              key={`${conversationId}:${configurationSection}`}
+              conversationId={conversationId}
+              section={configurationSection}
+              onClose={() => setConfigurationSection(null)}
+            />
+          </React.Suspense>
+        )}
     </div>
   );
 }

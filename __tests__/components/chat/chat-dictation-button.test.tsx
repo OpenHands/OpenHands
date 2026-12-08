@@ -54,6 +54,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   localStorage.clear();
   sessionStorage.clear();
+  delete window.desktopShell;
 });
 
 describe("ChatDictationButton", () => {
@@ -61,6 +62,26 @@ describe("ChatDictationButton", () => {
     render(<ChatDictationButton onTranscript={vi.fn()} />);
 
     expect(screen.queryByTestId("chat-dictation-button")).toBeNull();
+  });
+
+  it("renders nothing in the desktop app without a transcription endpoint", () => {
+    window.desktopShell = { platform: "darwin" };
+    vi.stubGlobal("webkitSpeechRecognition", FakeSpeechRecognition);
+
+    render(<ChatDictationButton onTranscript={vi.fn()} />);
+
+    expect(screen.queryByTestId("chat-dictation-button")).toBeNull();
+  });
+
+  it("dictates through the transcription endpoint in the desktop app", () => {
+    window.desktopShell = { platform: "win32" };
+    writeTranscriptionEndpoint({ baseUrl: "http://localhost:9000/v1" });
+    vi.stubGlobal("MediaRecorder", FakeMediaRecorder);
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: vi.fn() } });
+
+    render(<ChatDictationButton onTranscript={vi.fn()} />);
+
+    expect(screen.getByTestId("chat-dictation-button")).toBeInTheDocument();
   });
 
   it("dictates with browser speech recognition until stopped", async () => {
@@ -118,12 +139,16 @@ describe("ChatDictationButton", () => {
     expect((init?.body as FormData).get("model")).toBe("whisper-1");
   });
 
-  it("shows an error toast when microphone access is denied", async () => {
+  it("names the denied microphone permission when recording is refused", async () => {
     writeTranscriptionEndpoint({ baseUrl: "http://localhost:9000/v1" });
     vi.stubGlobal("MediaRecorder", FakeMediaRecorder);
     vi.stubGlobal("navigator", {
       mediaDevices: {
-        getUserMedia: vi.fn().mockRejectedValue(new Error("NotAllowedError")),
+        getUserMedia: vi
+          .fn()
+          .mockRejectedValue(
+            new DOMException("Permission denied", "NotAllowedError"),
+          ),
       },
     });
     const user = userEvent.setup();
@@ -132,9 +157,26 @@ describe("ChatDictationButton", () => {
     await user.click(screen.getByTestId("chat-dictation-button"));
 
     expect(displayErrorToast).toHaveBeenCalledWith(
-      I18nKey.CHAT_INTERFACE$DICTATION_FAILED,
+      I18nKey.CHAT_INTERFACE$DICTATION_MICROPHONE_DENIED,
     );
   });
+
+  it.each([
+    ["not-allowed", I18nKey.CHAT_INTERFACE$DICTATION_MICROPHONE_DENIED],
+    ["network", I18nKey.CHAT_INTERFACE$DICTATION_FAILED],
+  ])(
+    "maps the speech recognition %s error to its toast",
+    async (error, message) => {
+      vi.stubGlobal("webkitSpeechRecognition", FakeSpeechRecognition);
+      const user = userEvent.setup();
+      render(<ChatDictationButton onTranscript={vi.fn()} />);
+
+      await user.click(screen.getByTestId("chat-dictation-button"));
+      act(() => FakeSpeechRecognition.instance.onerror?.({ error }));
+
+      expect(displayErrorToast).toHaveBeenCalledWith(message);
+    },
+  );
 
   it("ignores clicks while the permission prompt is open", async () => {
     writeTranscriptionEndpoint({ baseUrl: "http://localhost:9000/v1" });

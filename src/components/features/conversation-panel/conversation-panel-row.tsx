@@ -9,6 +9,7 @@ import {
   isRuntimeUnavailableSandboxStatus,
 } from "#/utils/conversation-archive-status";
 import { ConversationCard } from "./conversation-card/conversation-card";
+import type { TurnIntoProjectCommand } from "#/hooks/mutation/use-turn-into-project";
 import { ConversationCardPreview } from "./conversation-card/conversation-card-preview";
 
 interface ConversationPanelRowProps {
@@ -22,6 +23,7 @@ interface ConversationPanelRowProps {
   isArchived: boolean;
   explicitlyArchived: boolean;
   contextMenuOpen: boolean;
+  contextMenuId: string;
   isInMobileDrawer: boolean;
   inPinnedSection: boolean;
   allowEditTags: boolean;
@@ -38,6 +40,9 @@ interface ConversationPanelRowProps {
   handleStopConversation: (id: string) => void;
   handleNewConversationInSandbox: (sandboxId: string) => void;
   handleEditTags: (id: string) => void;
+  turnIntoProjectCommand: (
+    conversation: AppConversation,
+  ) => TurnIntoProjectCommand | undefined;
   handleConversationTitleChange: (id: string, title: string) => void;
   handleTogglePin: (conversation: AppConversation) => void;
   setOpenContextMenuId: (id: string | null) => void;
@@ -54,6 +59,7 @@ export const ConversationPanelRow = React.memo(function ConversationPanelRow({
   isArchived,
   explicitlyArchived,
   contextMenuOpen,
+  contextMenuId,
   isInMobileDrawer,
   inPinnedSection,
   allowEditTags,
@@ -70,11 +76,15 @@ export const ConversationPanelRow = React.memo(function ConversationPanelRow({
   handleStopConversation,
   handleNewConversationInSandbox,
   handleEditTags,
+  turnIntoProjectCommand,
   handleConversationTitleChange,
   handleTogglePin,
   setOpenContextMenuId,
 }: ConversationPanelRowProps) {
   const runtimeMissing = isMissingSandboxStatus(conversation.sandbox_status);
+  const turnIntoProject = isArchived
+    ? undefined
+    : turnIntoProjectCommand(conversation);
   const sandboxId = conversation.sandbox_id;
   return (
     <Tooltip
@@ -161,6 +171,7 @@ export const ConversationPanelRow = React.memo(function ConversationPanelRow({
           onEditTags={
             allowEditTags ? () => handleEditTags(conversation.id) : undefined
           }
+          turnIntoProject={turnIntoProject}
           onChangeTitle={(title) =>
             handleConversationTitleChange(conversation.id, title)
           }
@@ -179,7 +190,7 @@ export const ConversationPanelRow = React.memo(function ConversationPanelRow({
           conversationId={conversation.id}
           contextMenuOpen={contextMenuOpen}
           onContextMenuToggle={(isOpen) =>
-            setOpenContextMenuId(isOpen ? conversation.id : null)
+            setOpenContextMenuId(isOpen ? contextMenuId : null)
           }
           isActive={isActive}
           workspaceWorkingDir={

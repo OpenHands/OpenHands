@@ -25,7 +25,7 @@ Source: `src/routes/projects.tsx`, `src/routes/project.tsx`, `src/routes/project
 - `F32.resolve`: Resolve sets `resolved=user` and keeps the other tags; Reopen removes `resolved` (and an automatic resolve's `resolvenote`); the card moves groups both ways.
 - `F32.membership`: only the coordinator adds conversations (the project page has no New conversation button or Add a conversation picker); **Remove** asks `Remove "<title>" from this project? The conversation itself is kept.`, then drops the member's `project` tag (with the board's `turn` and `resolved` tags) and takes its card off the board; the coordinator cannot be removed.
 - `F32.files`: Upload adds a file marked "Added by you"; a file a conversation saved reads `Saved by <conversation title>` with a link to that conversation; clicking a text file shows its contents, an image or PDF shows inline, other files say there is no preview; Download saves the file; Delete asks first, then removes it.
-- `F32.attach`: in a member conversation, the composer's **+** menu offers **Project file**, which picks one of the project's files and attaches it to the message; it is absent outside a project or with `projects` off.
+- `F32.attach`: in a member conversation, the composer's **+** menu offers **Add Project File** (last, after **Add Files and Images**), which picks one of the project's files and attaches it to the message; it is absent outside a project or with `projects` off.
 - `F32.badge`: a member conversation's header shows the project's name as a link to its project page.
 - `F32.memory`: the project page's **Memory · N** lists `MEMORY.md` and the topic files the project's conversations wrote (`update_project_memory`), with their age; clicking one shows its text below the list. With none it says `Nothing remembered yet. The project's conversations write here what later ones should know.`
 - `F32.sidebar`: on a project's page and in its conversations the sidebar shows **All projects** (to `/projects`), `PROJECT` and the project's name (a link to the project page, plain text on the page itself), the Coordinator pinned on top, then the board's groups with each conversation's state, age and saved-file count (`1 file`). Resolved starts folded unless the open conversation is in it; the open conversation reads `You are here`. On `/projects` and outside a project the normal conversation list returns. The phone drawer shows the same list.
@@ -50,12 +50,9 @@ Preconditions:
 - A local stack whose Agent Server serves Projects (`POST /api/projects`
   with `coordinator`) and meets the UI's minimum Agent Server version:
   `control-openhands api GET /api/settings/experimental` must list the key
-  `projects`. The released 1.63.1 server (the pin) does not; software-agent-sdk
-  `main` at `0988e97` (version 1.63.1) does, so launch with
-  `control-openhands launch --new --sdk-ref <a software-agent-sdk main commit that has projects_router.py>`.
-  The #6602 branch head reports 1.63.0, below the UI minimum, and every page
-  shows the backend-compatibility gate. Without such a backend only `F32.off`
-  can run; record the rest `blocked`.
+  `projects`. The pinned Agent Server (1.65.0) lists it, so a default
+  `control-openhands launch --new` runs every F32 recipe. On an Agent Server
+  that does not list it, only `F32.off` can run; record the rest `blocked`.
 - Canvas reads the flag through `@openhands/typescript-client`'s
   `listExperimentalFeatures`. A client without it reads every flag as off, so
   F32 shows nothing; record the client version with the run.
@@ -140,7 +137,9 @@ Preconditions:
 
 - **Attach (`F32.attach`).** In a worker, open the composer's **+** and click
   `testid=add-project-file-button`; `testid=project-file-picker` lists
-  `testid=project-file-pick` rows, and picking one attaches it to the message
+  `testid=project-file-pick` rows (`browser text 'testid=project-file-picker'`
+  reads `Add a file from this project`, each file name with its age (`qa-plan.md` `29s`), `Cancel`), and picking
+  one attaches it to the message as a chip (`qa-plan.md` `MD`)
   (`testid=project-file-picker-cancel` closes it). In a conversation outside
   the project, the item is absent.
 
