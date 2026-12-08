@@ -1,3 +1,4 @@
+import { parseDelimitedList } from "#/utils/parse-delimited-list";
 import {
   useRef,
   useState,
@@ -50,18 +51,6 @@ function truncateLabel(label: string): string {
   return label.length <= PROFILE_LABEL_MAX_CHARS
     ? label
     : `${label.slice(0, PROFILE_LABEL_MAX_CHARS)}…`;
-}
-
-function parseRepositories(value: string): string[] {
-  const seen = new Set<string>();
-  return value
-    .split(/[\n,]+/)
-    .map((entry) => entry.trim())
-    .filter((entry) => {
-      if (!entry || seen.has(entry)) return false;
-      seen.add(entry);
-      return true;
-    });
 }
 
 // Typing in the repository menu stays inside it, except Escape, which closes
@@ -581,7 +570,7 @@ export function AutomationSetupPromptStack({
     enabled: isRepositoryMenuOpen && repositoryProvider !== null,
     allowMissingProvider: isLocalBackend,
   });
-  const repositories = parseRepositories(repository);
+  const repositories = parseDelimitedList(repository, /[\n,]+/);
   const repositoryPages = repositoryQuery.data?.pages ?? [];
   const isLocalGithubTokenMissing =
     isLocalBackend && repositoryPages.some((page) => page.missing_token);
@@ -717,7 +706,7 @@ export function AutomationSetupPromptStack({
           >
             <div
               data-testid="automation-setup-repository"
-              className="flex w-full min-w-0 items-start gap-1"
+              className="@container flex w-full min-w-0 items-start gap-1"
             >
               <div className="relative flex shrink-0 items-center gap-2">
                 <span className="text-sm">

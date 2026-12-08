@@ -55,6 +55,7 @@
   --radius-composer: 15px;
   --radius-file-action: 7px;
   --radius-facet-control: 3px;
+  --radius-sparkline-bar: 1px;
 
   /* Markdown code padding follows the code's own font size, not the root. */
   --spacing-code-inline-x: 0.4em;
@@ -131,6 +132,9 @@
   --color-git-control: rgba(71, 74, 84, 0.5);
   --color-border-subtle: var(--oh-border-subtle);
   --color-divider: var(--oh-divider);
+  --color-acp-settings-muted: #717888;
+  --color-acp-settings-divider: #3d4046;
+  --color-on-warning: var(--oh-warning-foreground);
   /* The ring and popover bar share a readable track across palettes. */
   --color-context-window-track: color-mix(
     in srgb,
@@ -159,6 +163,12 @@
   --color-on-accent: var(--oh-accent-foreground);
   --color-info: var(--oh-info);
   --color-warning: var(--oh-warning);
+  /* Existing update feedback colors and the version dialog's host text hook. */
+  --color-canvas-update: #3b82f6;
+  --color-canvas-update-surface: #1e3a5f;
+  --color-canvas-version-copy: var(--oh-text);
+  --color-planning-accent: #597ff4;
+  --color-planning-accent-surface: #4a67bd;
 
   /* Status badge / banner pairs (see status-tone-classes.ts) */
   --color-success-soft: var(--oh-success-soft);
@@ -885,6 +895,10 @@ code .token {
     0px 10px 15px -3px rgba(0, 0, 0, 0.1);
 }
 
+@utility home-launcher-top-space {
+  padding-top: max(4rem, 28vh);
+}
+
 /* Fixed SVG illustration coordinates stay in pixels in embedded roots. */
 @utility file-drop-image {
   top: -40px;
@@ -960,6 +974,14 @@ code .token {
 }
 
 /* Keep extension add/detail dialogs within their existing viewport limits. */
+@utility backend-manager-height {
+  max-height: 70vh;
+}
+
+@utility managed-agents-dialog-height {
+  height: 80vh;
+}
+
 @utility extension-dialog-viewport {
   max-width: 90vw;
   max-height: 85vh;
@@ -1031,8 +1053,10 @@ code .token {
   max-height: 85vh;
 }
 
+/* The repository row is a size container, so the menu opened from its start
+   stays within the row however deeply the card nests it. */
 @utility automation-setup-repository-menu {
-  width: min(28rem, calc(100vw - 3rem));
+  width: min(28rem, 100cqw);
 }
 
 /* Command palette geometry and effects keep their viewport and filter composition. */
@@ -1175,6 +1199,14 @@ code .token {
   font-size: 11px;
 }
 
+@utility settings-list-height {
+  max-height: min(70vh, 39rem);
+}
+
+@utility meta-profile-menu-width {
+  width: 160px;
+}
+
 @utility workspace-manager-dialog {
   max-height: 70vh;
 }
@@ -1185,6 +1217,10 @@ code .token {
 
 @utility context-menu-icon-stroke {
   stroke-width: 1.75;
+}
+
+@utility mcp-logo-image-inset {
+  padding: 22%;
 }
 
 @utility catalog-remove-icon-stroke {
@@ -1202,6 +1238,14 @@ code .token {
 
 @utility tools-git-submenu-offset {
   top: -6px;
+}
+
+@utility settings-combobox-list-height {
+  max-height: 18rem;
+}
+
+@utility llm-profile-menu-height {
+  max-height: var(--llm-profile-menu-max-height, 60vh);
 }
 
 @utility profile-menu-height {
@@ -1262,6 +1306,22 @@ code .token {
   max-height: min(60vh, calc(100dvh - 5rem));
 }
 
+@utility mobile-sidebar-width {
+  width: min(300px, 85vw);
+}
+
+@utility sidebar-section-bleed-width {
+  width: calc(100% + 0.625rem);
+}
+
+@utility sidebar-backend-popover-offset {
+  bottom: -4px;
+}
+
+@utility conversation-status-dot-inset {
+  margin-left: 3.5px;
+}
+
 @utility file-strip-scrollbar-hidden {
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -1269,6 +1329,11 @@ code .token {
   &::-webkit-scrollbar {
     display: none;
   }
+}
+
+@utility image-lightbox-bounds {
+  max-height: 90vh;
+  max-width: 90vw;
 }
 
 @utility file-discovery-viewport-height {
@@ -1279,8 +1344,16 @@ code .token {
   max-width: 90vw;
 }
 
+@utility mcp-editor-viewport-height {
+  max-height: 90vh;
+}
+
 @utility onboarding-viewport-height {
   max-height: 90vh;
+}
+
+@utility onboarding-step-height {
+  max-height: calc(90vh - 7rem);
 }
 
 @utility dialog-content-height {
@@ -1297,6 +1370,14 @@ code .token {
 
 @utility automation-import-width {
   width: min(36rem, calc(100vw - 2rem));
+}
+
+@utility btw-messages-height {
+  max-height: 40vh;
+}
+
+@utility overview-mobile-content-height {
+  max-height: min(50vh, 420px);
 }
 
 @utility dialog-scroll-height {
@@ -1324,6 +1405,14 @@ code .token {
 /* Message bubbles blend wide-table edges into their tertiary fill. */
 @utility scroll-fade-tertiary {
   --oh-scroll-fade-from: var(--oh-color-tertiary);
+}
+
+@utility conversation-preview-width {
+  max-width: min(280px, 90vw);
+}
+
+@utility conversation-overview-value-width {
+  max-width: 45%;
 }
 
 @utility metadata-grid-columns {
