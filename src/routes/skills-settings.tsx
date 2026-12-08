@@ -30,6 +30,7 @@ import { useSkillCatalog } from "#/hooks/query/use-skill-catalog";
 import { useSkills } from "#/hooks/query/use-skills";
 import { useSkillEnablement } from "#/hooks/use-skill-enablement";
 import { I18nKey } from "#/i18n/declaration";
+import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
 import type { SkillInfo } from "#/types/settings";
 import { getSkillKey } from "#/utils/skill-key";
 import {
@@ -319,5 +320,10 @@ export function SkillsSettingsScreen({
 }
 
 export default function SkillsSettingsRoute() {
-  return <Navigate to="/agents" replace />;
+  const unifiedAgentProfilesAvailable = useAgentProfileAvailability();
+  return unifiedAgentProfilesAvailable ? (
+    <Navigate to="/agents" replace />
+  ) : (
+    <SkillsSettingsScreen />
+  );
 }

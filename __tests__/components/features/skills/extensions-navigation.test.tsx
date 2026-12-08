@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -92,24 +92,51 @@ describe("ExtensionsNavigation", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("does not link Cloud Skills externally from Customize", () => {
+  it("keeps main's Cloud MCP and Skills links when unified Agent Profiles are off", () => {
     setRegisteredBackends([cloudBackend]);
     setActiveSelection({ backendId: cloudBackend.id });
     renderExtensionsNavigation(<ExtensionsNavigation />);
     const nav = screen.getByTestId("extensions-navbar-desktop");
+
+    expect(within(nav).getByTestId("sidebar-extensions-/mcp")).toHaveAttribute(
+      "href",
+      "/mcp",
+    );
     expect(
-      within(nav).queryByTestId("sidebar-extensions-/skills"),
+      within(nav).getByTestId("sidebar-extensions-/skills"),
+    ).toHaveAttribute("href", "https://app.all-hands.dev/settings/skills");
+    expect(
+      within(nav).queryByTestId("sidebar-extensions-/plugins"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(nav).queryByTestId("sidebar-extensions-/apps"),
     ).not.toBeInTheDocument();
   });
 
   describe("cloud backend", () => {
-    it("hides the Plugins and Apps items", () => {
+    it("hides the old MCP and Skills links once unified Agent Profiles are on", async () => {
       setRegisteredBackends([cloudBackend]);
       setActiveSelection({ backendId: cloudBackend.id });
+      server.use(
+        http.get("*/api/v1/web-client/config", () =>
+          HttpResponse.json({
+            providers_configured: [],
+            feature_flags: { enable_unified_agent_profiles: true },
+          }),
+        ),
+      );
 
       renderExtensionsNavigation(<ExtensionsNavigation />);
 
       const nav = screen.getByTestId("extensions-navbar-desktop");
+      await waitFor(() =>
+        expect(
+          within(nav).queryByTestId("sidebar-extensions-/mcp"),
+        ).not.toBeInTheDocument(),
+      );
+      expect(
+        within(nav).queryByTestId("sidebar-extensions-/skills"),
+      ).not.toBeInTheDocument();
       expect(
         within(nav).queryByTestId("sidebar-extensions-/plugins"),
       ).not.toBeInTheDocument();
@@ -126,7 +153,10 @@ describe("ExtensionsNavigation", () => {
         http.get("*/api/v1/web-client/config", () =>
           HttpResponse.json({
             providers_configured: [],
-            feature_flags: { enable_canvas_apps: true },
+            feature_flags: {
+              enable_canvas_apps: true,
+              enable_unified_agent_profiles: true,
+            },
           }),
         ),
       );

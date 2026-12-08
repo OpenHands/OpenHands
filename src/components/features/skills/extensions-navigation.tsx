@@ -1,9 +1,11 @@
 import { useTranslation } from "react-i18next";
-import { Blocks } from "lucide-react";
+import { Blocks, ExternalLink } from "lucide-react";
 import { CompactSectionNavigation } from "#/components/shared/compact-section-navigation";
 import { useNavigation } from "#/context/navigation-context";
 import { NavigationLink } from "#/components/shared/navigation-link";
 import { cn } from "#/utils/utils";
+import SkillsIcon from "#/icons/skills.svg?react";
+import ServerProcessIcon from "#/icons/server-process.svg?react";
 import { BackendSyncedSettingsBadge } from "#/components/features/settings/backend-synced-settings-badge";
 import {
   SIDEBAR_ROW_INTERACTIVE_CLASS,
@@ -13,12 +15,20 @@ import { I18nKey } from "#/i18n/declaration";
 import { useActiveBackendContext } from "#/contexts/active-backend-context";
 import { isNoBackend } from "#/api/backend-registry/active-store";
 import { useCanvasExtensionsSupported } from "#/hooks/query/use-canvas-extensions";
+import { useCloudMcpSettingsUrl } from "#/hooks/use-cloud-mcp-settings-url";
+import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
 
+/**
+ * The Skills item points to a cloud-hosted page; so does the MCP Servers item
+ * on an OpenHands Enterprise instance with organization MCP servers on.
+ */
+const CLOUD_LINKED_EXTENSION_PATH = "/skills";
 /**
  * Backend-installed artifacts are not available on Cloud backends yet. Apps
  * are, on an instance that serves organization-approved Apps.
  */
 const CLOUD_HIDDEN_EXTENSION_PATHS = new Set(["/plugins", "/apps"]);
+const UNIFIED_AGENT_EXTENSION_PATHS = new Set(["/mcp", "/skills"]);
 
 interface ExtensionNavItem {
   to: string;
@@ -28,7 +38,24 @@ interface ExtensionNavItem {
   comingSoon?: boolean;
 }
 
+interface VisibleExtensionNavItem extends ExtensionNavItem {
+  externalUrl: string | null;
+  isCloudSkillsLink: boolean;
+}
+
 export const EXTENSIONS_NAV_ITEMS: ExtensionNavItem[] = [
+  {
+    to: "/mcp",
+    label: "MCP Servers",
+    icon: <ServerProcessIcon width={16} height={16} />,
+    end: true,
+  },
+  {
+    to: "/skills",
+    label: "Skills",
+    icon: <SkillsIcon width={16} height={16} aria-hidden="true" />,
+    end: true,
+  },
   {
     to: "/plugins",
     label: "Plugins",
@@ -60,16 +87,38 @@ export const EXTENSIONS_NAV_ITEMS: ExtensionNavItem[] = [
   },
 ];
 
-export function useVisibleExtensionNavItems(): ExtensionNavItem[] {
+export function useVisibleExtensionNavItems(): VisibleExtensionNavItem[] {
   const { active } = useActiveBackendContext();
   const { backend } = active;
   const isCloudBackend = !isNoBackend(backend) && backend.kind === "cloud";
   const { isSupported: areAppsSupported } = useCanvasExtensionsSupported();
-  return EXTENSIONS_NAV_ITEMS.filter(
-    (item) =>
+  const { url: cloudMcpSettingsUrl } = useCloudMcpSettingsUrl();
+  const unifiedAgentProfilesAvailable = useAgentProfileAvailability();
+
+  return EXTENSIONS_NAV_ITEMS.filter((item) => {
+    if (
+      unifiedAgentProfilesAvailable &&
+      UNIFIED_AGENT_EXTENSION_PATHS.has(item.to)
+    ) {
+      return false;
+    }
+    return (
       !(CLOUD_HIDDEN_EXTENSION_PATHS.has(item.to) && isCloudBackend) ||
-      (item.to === "/apps" && areAppsSupported),
-  );
+      (item.to === "/apps" && areAppsSupported)
+    );
+  }).map((item) => {
+    const isCloudSkillsLink =
+      !unifiedAgentProfilesAvailable &&
+      item.to === CLOUD_LINKED_EXTENSION_PATH &&
+      isCloudBackend;
+    let externalUrl: string | null = null;
+    if (isCloudSkillsLink) {
+      externalUrl = `${backend.host.replace(/\/+$/, "")}/settings/skills`;
+    } else if (!unifiedAgentProfilesAvailable && item.to === "/mcp") {
+      externalUrl = cloudMcpSettingsUrl;
+    }
+    return { ...item, externalUrl, isCloudSkillsLink };
+  });
 }
 
 export function ExtensionsNavigation() {
@@ -102,12 +151,42 @@ function ExtensionsNavigationLinks() {
             {item.icon}
           </span>
         );
-        const label = <span className="truncate">{item.label}</span>;
+        const label = (
+          <span className="truncate">
+            {item.isCloudSkillsLink
+              ? t(I18nKey.SIDEBAR$SKILLS_AND_PLUGINS_CLOUD_LINK)
+              : item.label}
+          </span>
+        );
         const comingSoonBadge = item.comingSoon && (
-          <span className="ml-auto shrink-0 rounded-full border border-contrast/20 bg-contrast/5 px-1.5 py-0.5 text-[10px] font-medium text-text-dim">
+          <span className="ml-auto shrink-0 rounded-full border border-contrast/20 bg-contrast/5 px-1.5 py-0.5 text-3xs font-medium text-text-dim">
             {t(I18nKey.NAV$COMING_SOON)}
           </span>
         );
+
+        if (item.externalUrl) {
+          return (
+            <a
+              key={item.to}
+              data-testid={`sidebar-extensions-${item.to}`}
+              href={item.externalUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={cn(
+                sidebarNavRowClassName(),
+                "truncate",
+                SIDEBAR_ROW_INTERACTIVE_CLASS.idle,
+              )}
+            >
+              {baseRow}
+              {label}
+              <ExternalLink
+                className="ml-auto size-4 shrink-0 text-muted"
+                aria-hidden
+              />
+            </a>
+          );
+        }
 
         return (
           <NavigationLink
