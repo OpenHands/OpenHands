@@ -14,6 +14,7 @@ import {
   toggleSkill,
   toSkillEnablement,
 } from "#/utils/skill-enablement";
+import { saveCustomSkill } from "#/utils/custom-skills-storage";
 
 // Two anchors from the bundled catalog: `add-skill` carries `defaultEnabled`,
 // `add-javadoc` is the language-specific kind of skill OpenHands#16302 asked
@@ -159,6 +160,18 @@ describe("findInvokedCatalogSkill", () => {
     expect(findInvokedCatalogSkill("   ")).toBeUndefined();
     expect(findInvokedCatalogSkill("just a message")).toBeUndefined();
     expect(findInvokedCatalogSkill("/not-a-real-skill")).toBeUndefined();
+  });
+
+  it("prioritizes custom skills over catalog skills when names or triggers collide", () => {
+    saveCustomSkill({
+      name: "code-review",
+      description: "Custom code review instructions",
+      triggers: ["codereview"],
+      content: "# Custom instructions",
+    });
+
+    expect(findInvokedCatalogSkill("/code-review")).toBe("code-review");
+    expect(findInvokedCatalogSkill("/codereview")).toBe("code-review");
   });
 });
 

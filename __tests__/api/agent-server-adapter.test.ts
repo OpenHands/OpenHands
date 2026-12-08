@@ -14,6 +14,7 @@ import {
   buildRuntimeServicesSystemSuffix,
   buildStartConversationRequest,
   buildStartConversationRequestWithEncryptedSettings,
+  buildStartPlanningConversationRequest,
   fetchBackendExecutionRuntime,
   getDefaultConversationTitle,
   parseRuntimeServicesInfo,
@@ -33,6 +34,7 @@ import { SKILLS_CATALOG } from "@openhands/extensions/skills";
 import type { HookConfig } from "@openhands/typescript-client";
 import { DEFAULT_SETTINGS } from "#/services/settings";
 import type { SettingsValue } from "#/types/settings";
+import { saveCustomSkill } from "#/utils/custom-skills-storage";
 
 const {
   mockGetAgentServerWorkingDir,
@@ -123,6 +125,7 @@ const EXPLICIT_HOOK_CONFIG = makeHookConfig({
 });
 
 beforeEach(() => {
+  localStorage.clear();
   mockGetCachedAgentServerInfo.mockReturnValue(null);
   mockGetServerInfo.mockReset();
   mockGetEffectiveLocalBackend.mockReturnValue({
@@ -1473,6 +1476,72 @@ describe("profile launch additions", () => {
     expect(additionsOf(payload)?.skills?.map((skill) => skill.name)).toContain(
       entry.name,
     );
+  });
+
+  it("adds an invoked custom skill to the launch additions", () => {
+    saveCustomSkill({
+      name: "my-custom-flow",
+      description: "A custom workflow",
+      triggers: ["my-custom-flow"],
+      content: "# My Custom Flow\nStep 1...",
+    });
+
+    const payload = buildStartConversationRequest({
+      ...PROFILE,
+      settings: DEFAULT_SETTINGS,
+      query: "/my-custom-flow please",
+    });
+
+    const skills = additionsOf(payload)?.skills ?? [];
+    expect(skills.map((skill) => skill.name)).toContain("my-custom-flow");
+    const skill = skills.find((s) => s.name === "my-custom-flow");
+    expect(skill?.content).toContain("# My Custom Flow\nStep 1...");
+  });
+
+  it("deduplicates and prioritizes custom skill when custom skill shares a name with a bundled skill", () => {
+    saveCustomSkill({
+      name: "code-review",
+      description: "Custom code review instructions",
+      triggers: ["code-review"],
+      content: "# Custom instructions",
+    });
+
+    const payload = buildStartPlanningConversationRequest({
+      workingDir: "/workspace/project",
+      parentConversationId: "parent-1",
+      encryptedAgentSettings: {},
+    });
+
+    const agent = payload.agent as {
+      agent_context?: {
+        skills?: Array<{ name: string; content?: string }>;
+      };
+    };
+    const matchingSkills = (agent?.agent_context?.skills ?? []).filter(
+      (s) => s.name === "code-review",
+    );
+    expect(matchingSkills).toHaveLength(1);
+    expect(matchingSkills[0]?.content).toContain("# Custom instructions");
+  });
+
+  it("injects only the custom skill without duplicate when invoked skill name collides with a bundled skill", () => {
+    saveCustomSkill({
+      name: "code-review",
+      description: "Custom code review instructions",
+      triggers: ["code-review"],
+      content: "# Custom instructions",
+    });
+
+    const payload = buildStartConversationRequest({
+      ...PROFILE,
+      settings: DEFAULT_SETTINGS,
+      query: "/code-review please review this",
+    });
+
+    const skills = additionsOf(payload)?.skills ?? [];
+    const matchingSkills = skills.filter((s) => s.name === "code-review");
+    expect(matchingSkills).toHaveLength(1);
+    expect(matchingSkills[0]?.content).toContain("# Custom instructions");
   });
 
   it("adds no skills for a message that invokes no catalog skill", () => {
