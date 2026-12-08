@@ -1,9 +1,9 @@
 {
   "_comment": "Single source of truth for version pins, ports, paths, and defaults shared across the npm and Docker install paths. Read by scripts/dev-safe.mjs, scripts/dev-with-automation.mjs, docker/entrypoint.sh (via generated defaults.env), and .github/workflows/docker.yml.",
   "versions": {
-    "agentServer": "1.66.0",
-    "agentCanvas": "1.50.0",
-    "automation": "1.39.0"
+    "agentServer": "1.67.0",
+    "agentCanvas": "1.51.0",
+    "automation": "1.39.1"
   },
   "compatibility": {
     "minimumAgentServer": "1.63.1"
