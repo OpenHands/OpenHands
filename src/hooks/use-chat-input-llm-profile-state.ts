@@ -20,6 +20,12 @@ import {
 } from "#/hooks/query/query-keys";
 import type { ConversationRuntimeContext } from "#/api/conversation-file-upload.api";
 import { useCanManageOrgProfiles } from "#/hooks/use-can-manage-org-profiles";
+import { useProviderConnections } from "#/hooks/query/use-provider-connections";
+import {
+  buildLlmProfileSources,
+  type LlmProfileSource,
+  type MissingProfileSource,
+} from "#/utils/llm-profile-source";
 import { useSwitchLlmProfileAndLog } from "#/hooks/mutation/use-switch-llm-profile-and-log";
 import { SWITCH_LLM_PROFILE_MUTATION_KEY } from "#/hooks/mutation/use-switch-llm-profile";
 import { useModelStore } from "#/stores/model-store";
@@ -135,6 +141,13 @@ export interface ChatInputLlmProfileState {
    */
   canSwitchProfile: boolean;
   /**
+   * Provider/source of each listed profile plus the active one, keyed by
+   * profile name. A profile the conversation runs but the backend no longer
+   * offers is present with `missing: true`, so the picker can name it and flag
+   * the missing source instead of substituting another choice.
+   */
+  profileSources: Record<string, LlmProfileSource>;
+  /**
    * Switch the LLM profile: live via `/switch_profile` inside a conversation.
    * On the home page it becomes the active agent profile's LLM, which for a
    * local `default` means activating it (see {@link useSwitchLlmProfile}). A
@@ -161,6 +174,12 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   const isTaskRoute = conversationId?.startsWith("task-") ?? false;
   const useConversationProfiles = Boolean(conversationId && !isTaskRoute);
   const globalProfilesQuery = useLlmProfiles();
+  // Provider connections come from the same hook Settings uses, which owns the
+  // cloud org gating: a cloud backend without an org bound never fires the
+  // org-scoped request, so the composer adds no unauthorized traffic.
+  const providerConnectionsQuery = useProviderConnections();
+  const providerConnections = providerConnectionsQuery.data;
+  const providerConnectionsLoaded = providerConnections !== undefined;
   const activeConversationRuntime =
     useMemo<ConversationRuntimeContext | null>(() => {
       if (!conversationId || conversation?.id !== conversationId) return null;
@@ -281,6 +300,42 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     modelRouterStatus,
     useConversationProfiles,
   ]);
+  // The profile the conversation runs, when the backend no longer offers it —
+  // deleted, or re-pointed away when its provider connection went away. It is
+  // shown (with a missing-source state) rather than silently replaced by the
+  // profile whose model happens to match.
+  const missingActiveProfile = useMemo<MissingProfileSource | null>(() => {
+    // A routed conversation names a route, not a profile, and the route list is
+    // the source of truth for what it can switch to.
+    if (!useConversationProfiles || modelRouterStatus?.enabled) return null;
+    const stamped = conversation?.active_profile;
+    if (!stamped) return null;
+    if (allProfiles.some((profile) => profile.name === stamped)) return null;
+    return { name: stamped, model: conversation?.llm_model ?? null };
+  }, [
+    allProfiles,
+    conversation?.active_profile,
+    conversation?.llm_model,
+    modelRouterStatus,
+    useConversationProfiles,
+  ]);
+  // Provider/source of every listed choice (and the active one), so the picker
+  // can name where a model is served from without re-deriving it per render.
+  const profileSources = useMemo(
+    () =>
+      buildLlmProfileSources(
+        profiles,
+        providerConnections,
+        missingActiveProfile,
+        providerConnectionsLoaded,
+      ),
+    [
+      profiles,
+      providerConnections,
+      missingActiveProfile,
+      providerConnectionsLoaded,
+    ],
+  );
   const routerActiveProfile = useMemo(() => {
     const routes = modelRouterStatus?.routes ?? [];
     const selectedRouteName =
@@ -443,11 +498,13 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     optimisticActiveProfile ??
     routerActiveProfile ??
     conversationProfile ??
+    missingActiveProfile?.name ??
     (conversationModel
       ? (profiles.find((p) => p.model === conversationModel)?.name ?? null)
       : (homePick ?? agentLlmProfile ?? data?.active_profile ?? null));
   const currentProfileModel =
     profiles.find((p) => p.name === currentProfileName)?.model ??
+    missingActiveProfile?.model ??
     conversationModel ??
     null;
 
@@ -526,6 +583,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     isLoading,
     isSwitching,
     canSwitchProfile,
+    profileSources,
     selectProfile,
   };
 }

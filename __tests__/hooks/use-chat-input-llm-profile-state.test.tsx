@@ -54,6 +54,12 @@ vi.mock("#/hooks/query/use-active-conversation", () => ({
 vi.mock("#/hooks/query/use-llm-profiles", () => ({
   useLlmProfiles: () => useLlmProfilesMock(),
 }));
+// Provider connections are org/cloud-gated inside this hook and must not fire in
+// a unit test; drive the composer's source identification per test instead.
+const useProviderConnectionsMock = vi.fn();
+vi.mock("#/hooks/query/use-provider-connections", () => ({
+  useProviderConnections: () => useProviderConnectionsMock(),
+}));
 vi.mock("#/hooks/mutation/use-switch-llm-profile-and-log", () => ({
   useSwitchLlmProfileAndLog: () => ({ switchAndLog, isPending: false }),
 }));
@@ -142,6 +148,8 @@ describe("useChatInputLlmProfileState", () => {
       data: { profiles: PROFILES, active_profile: "Fast" },
       isLoading: false,
     });
+    useProviderConnectionsMock.mockReset();
+    useProviderConnectionsMock.mockReturnValue({ data: [] });
     listConversationLlmProfilesMock.mockReset();
     listConversationLlmProfilesMock.mockResolvedValue({
       profiles: PROFILES,
@@ -704,13 +712,108 @@ describe("useChatInputLlmProfileState", () => {
     expect(switchAndLog).toHaveBeenCalledWith("c1", "Fast");
   });
 
-  it("ignores a stamped profile that is no longer in the list", () => {
+  it("keeps naming a stamped profile that is no longer offered, flagging the missing source instead of substituting the model match", async () => {
     useActiveConversationMock.mockReturnValue({
       data: { active_profile: "Deleted", llm_model: "claude-opus" },
     });
+    getModelRouterMock.mockResolvedValue({
+      enabled: false,
+      routes: [],
+      selection: null,
+      last_route_name: null,
+    });
+
     const { result } = renderState();
-    // Deleted is not in PROFILES → fall through to the model match.
-    expect(result.current.currentProfileName).toBe("Smart");
+
+    // Deleted is not in the backend's list, but the conversation still runs it:
+    // the pill keeps its name and model, and the source is flagged as missing
+    // rather than silently naming the profile whose model happens to match.
+    await waitFor(() =>
+      expect(result.current.currentProfileName).toBe("Deleted"),
+    );
+    expect(result.current.currentProfileModel).toBe("claude-opus");
+    expect(result.current.profileSources.Deleted).toMatchObject({
+      missing: true,
+      model: "claude-opus",
+    });
+    expect(result.current.currentProfileName).not.toBe("Smart");
+  });
+
+  it("identifies each choice's provider and connection source", () => {
+    const connections = [
+      {
+        id: "conn-work",
+        display_name: "Work Anthropic",
+        provider: "anthropic",
+        base_url: null,
+        api_key_set: true,
+        created_at: 0,
+        updated_at: 0,
+      },
+      {
+        id: "conn-home",
+        display_name: "Home Ollama",
+        provider: "custom",
+        base_url: "http://localhost:11434/v1",
+        api_key_set: true,
+        created_at: 0,
+        updated_at: 0,
+      },
+    ];
+    useProviderConnectionsMock.mockReturnValue({ data: connections });
+    useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
+    useLlmProfilesMock.mockReturnValue({
+      data: {
+        profiles: [
+          {
+            name: "Claude Work",
+            model: "anthropic/claude-opus",
+            base_url: null,
+            api_key_set: true,
+            provider_connection_id: "conn-work",
+          },
+          {
+            name: "Claude Personal",
+            model: "anthropic/claude-opus",
+            base_url: null,
+            api_key_set: true,
+            provider_connection_id: "conn-home",
+          },
+          {
+            name: "Inline",
+            model: "openai/gpt-4o-mini",
+            base_url: null,
+            api_key_set: true,
+          },
+        ],
+        active_profile: "Claude Work",
+      },
+      isLoading: false,
+    });
+
+    const { result } = renderState();
+
+    expect(result.current.profileSources["Claude Work"]).toMatchObject({
+      kind: "hosted",
+      providerLabel: "Anthropic",
+      connectionName: "Work Anthropic",
+      connectionBroken: false,
+      showConnectionName: true,
+      missing: false,
+    });
+    expect(result.current.profileSources["Claude Personal"]).toMatchObject({
+      kind: "local",
+      providerLabel: null,
+      connectionName: "Home Ollama",
+      showConnectionName: true,
+    });
+    // A model no other listed profile exposes carries no extra connection label.
+    expect(result.current.profileSources.Inline).toMatchObject({
+      kind: "hosted",
+      providerLabel: "OpenAI",
+      connectionName: null,
+      showConnectionName: false,
+    });
   });
 
   it("passes active runtime context when switching conversation-scoped profiles", () => {

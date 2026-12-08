@@ -16,7 +16,7 @@ import {
 import { LlmSettingsLocalView } from "#/components/features/settings/llm-profiles";
 import { I18nKey } from "#/i18n/declaration";
 import { Settings, SettingsSchema, SettingsScope } from "#/types/settings";
-import { extractModelAndProvider } from "#/utils/extract-model-and-provider";
+import { isProviderDefaultBaseUrl } from "#/utils/llm-base-url";
 import {
   inferInitialView,
   type SettingsFormValues,
@@ -67,37 +67,6 @@ const getSchemaFieldDefaultValue = (
   schema?.sections
     .flatMap((section) => section.fields)
     .find((field) => field.key === fieldKey)?.default ?? null;
-
-const KNOWN_PROVIDER_DEFAULT_BASE_URLS: Partial<Record<string, Set<string>>> = {
-  openai: new Set(["https://api.openai.com", "https://api.openai.com/v1"]),
-  moonshot: new Set(["https://api.kimi.com/coding/v1"]),
-};
-
-const normalizeBaseUrl = (baseUrl: string) => {
-  try {
-    const parsedUrl = new URL(baseUrl);
-    const normalizedPath = parsedUrl.pathname.replace(/\/+$/, "") || "";
-    return `${parsedUrl.origin}${normalizedPath}`;
-  } catch {
-    return baseUrl.trim().replace(/\/+$/, "");
-  }
-};
-
-const isProviderDefaultBaseUrl = (model: string, baseUrl: string) => {
-  const normalizedBaseUrl = normalizeBaseUrl(baseUrl);
-  const { provider } = extractModelAndProvider(model);
-
-  if (provider) {
-    const knownDefaults = KNOWN_PROVIDER_DEFAULT_BASE_URLS[provider];
-    if (knownDefaults) {
-      return knownDefaults.has(normalizedBaseUrl);
-    }
-  }
-
-  return Object.values(KNOWN_PROVIDER_DEFAULT_BASE_URLS).some((knownDefaults) =>
-    knownDefaults?.has(normalizedBaseUrl),
-  );
-};
 
 interface OpenHandsApiKeyHelpProps {
   testId: string;
