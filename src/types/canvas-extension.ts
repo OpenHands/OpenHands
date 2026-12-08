@@ -80,6 +80,43 @@ export interface CanvasExtensionConversationPanel {
   mount: CanvasExtensionConversationPanelMount;
 }
 
+/** `user`: this user only. `org`: every member of the organization. */
+export type CanvasExtensionStorageScope = "user" | "org";
+
+export interface CanvasExtensionStorageOptions {
+  /** Defaults to `user`. */
+  scope?: CanvasExtensionStorageScope;
+}
+
+/**
+ * Small JSON documents an App keeps for the current user or organization, on
+ * either backend. Keys are 1-256 characters of letters, digits, `.`, `_`, `-`
+ * and `/`, with at most 250 between `/` and only the last part ending in
+ * `.json`; a value is at most 1 MiB once JSON-encoded.
+ */
+export interface CanvasExtensionStorage {
+  /** The stored value, or null when the key is absent. */
+  get: <T = unknown>(
+    key: string,
+    options?: CanvasExtensionStorageOptions,
+  ) => Promise<T | null>;
+  set: (
+    key: string,
+    value: unknown,
+    options?: CanvasExtensionStorageOptions,
+  ) => Promise<void>;
+  /** Resolves when the key is absent too. */
+  delete: (
+    key: string,
+    options?: CanvasExtensionStorageOptions,
+  ) => Promise<void>;
+  /** The keys starting with `prefix`, sorted. */
+  list: (
+    prefix?: string,
+    options?: CanvasExtensionStorageOptions,
+  ) => Promise<string[]>;
+}
+
 export interface CanvasExtensionAgentServerRequest {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   path: string;
@@ -239,6 +276,11 @@ export interface CanvasExtensionHost {
   conversation: CanvasExtensionConversationHost;
   workspace: CanvasExtensionWorkspaceHost;
   navigate: (path: string) => void;
+  /**
+   * Storage that works on local and cloud backends. Absent on Canvas releases
+   * before App storage: check for it before calling.
+   */
+  storage: CanvasExtensionStorage;
   agentServer: {
     request: <T = unknown>(
       request: CanvasExtensionAgentServerRequest,
