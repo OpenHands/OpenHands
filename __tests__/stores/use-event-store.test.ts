@@ -399,6 +399,164 @@ describe("event store cap", () => {
     expect(result.current.uiEvents).toHaveLength(2050);
   });
 
+  it("live append after a prepend keeps the prepended page", () => {
+    const { result } = renderHook(() => useEventStore());
+    const tail = Array.from({ length: 2000 }, (_, i) => makeEvent(i * 1000));
+    // Oldest first, all older than the tail.
+    const olderPage = Array.from({ length: 50 }, (_, i) =>
+      makeEvent(-1049000 + i * 1000),
+    );
+    const live = Array.from({ length: 10 }, (_, i) =>
+      makeEvent(10000000 + i * 1000),
+    );
+
+    act(() => {
+      result.current.addEvents(tail, {
+        nextPageId: "page-2",
+        hasMore: true,
+      });
+    });
+    act(() => {
+      result.current.addEvents(olderPage, {
+        nextPageId: "page-3",
+        hasMore: true,
+        prepend: true,
+      });
+    });
+    // Live growth pushes the store past the live cap.
+    act(() => {
+      for (const event of live) {
+        result.current.addEvent(event);
+      }
+    });
+
+    const eventIds = new Set(result.current.events.map((event) => event.id));
+    // Every prepended event survives live-growth eviction, in both lists.
+    for (const event of olderPage) {
+      expect(eventIds.has(event.id)).toBe(true);
+      expect(result.current.uiEvents.some((ui) => ui.id === event.id)).toBe(
+        true,
+      );
+    }
+    expect(result.current.events).toHaveLength(2050);
+    expect(result.current.uiEvents).toHaveLength(2050);
+    expect(result.current.events[0].id).toBe(olderPage[0].id);
+    // The oldest *live* events were evicted instead.
+    for (const event of tail.slice(0, 10)) {
+      expect(eventIds.has(event.id)).toBe(false);
+    }
+    expect(eventIds.has(tail[10].id)).toBe(true);
+    expect(result.current.events[result.current.events.length - 1].id).toBe(
+      live[live.length - 1].id,
+    );
+    // Ids are never removed from the dedupe set.
+    expect(result.current.eventIds.size).toBe(2060);
+  });
+
+  it("bounds the prepended segment separately from the live cap", () => {
+    const { result } = renderHook(() => useEventStore());
+    const tail = Array.from({ length: 100 }, (_, i) => makeEvent(i * 1000));
+    // 1200 older events, oldest first, all older than the tail.
+    const older = Array.from({ length: 1200 }, (_, i) =>
+      makeEvent(-5000000 + i * 1000),
+    );
+
+    act(() => {
+      result.current.addEvents(tail, {
+        nextPageId: "page-2",
+        hasMore: true,
+      });
+    });
+    // "Load older" twice: the second page is older than the first.
+    act(() => {
+      result.current.addEvents(older.slice(600), {
+        nextPageId: "page-3",
+        hasMore: true,
+        prepend: true,
+      });
+    });
+    act(() => {
+      result.current.addEvents(older.slice(0, 600), {
+        nextPageId: "page-4",
+        hasMore: true,
+        prepend: true,
+      });
+    });
+
+    const eventIds = new Set(result.current.events.map((event) => event.id));
+    const prepended = result.current.events.filter((event) =>
+      older.some((page) => page.id === event.id),
+    );
+    expect(prepended).toHaveLength(1000);
+    // The newest 1000 prepended events are kept; the oldest 200 are evicted.
+    for (const event of older.slice(0, 200)) {
+      expect(eventIds.has(event.id)).toBe(false);
+    }
+    for (const event of older.slice(200)) {
+      expect(eventIds.has(event.id)).toBe(true);
+    }
+    // The live tail is fully intact.
+    for (const event of tail) {
+      expect(eventIds.has(event.id)).toBe(true);
+    }
+    expect(result.current.events).toHaveLength(1100);
+    expect(result.current.prependedEventIds.size).toBe(1000);
+  });
+
+  it("evicted ids still dedupe after a protected prepend is trimmed", () => {
+    const { result } = renderHook(() => useEventStore());
+    const tail = Array.from({ length: 2000 }, (_, i) => makeEvent(i * 1000));
+    const olderPage = Array.from({ length: 50 }, (_, i) =>
+      makeEvent(-1000000 - i * 1000),
+    );
+    const live = Array.from({ length: 10 }, (_, i) =>
+      makeEvent(10000000 + i * 1000),
+    );
+
+    act(() => {
+      result.current.addEvents(tail, { nextPageId: "page-2", hasMore: true });
+    });
+    act(() => {
+      result.current.addEvents(olderPage, {
+        nextPageId: "page-3",
+        hasMore: true,
+        prepend: true,
+      });
+    });
+    act(() => {
+      for (const event of live) {
+        result.current.addEvent(event);
+      }
+    });
+
+    const evicted = tail.slice(0, 10);
+    for (const event of evicted) {
+      expect(result.current.eventIds.has(event.id)).toBe(true);
+    }
+
+    // Replaying an evicted event must not re-append it.
+    act(() => {
+      result.current.addEvents(evicted);
+    });
+    expect(result.current.events).toHaveLength(2050);
+    expect(
+      result.current.events.some((event) => event.id === evicted[0].id),
+    ).toBe(false);
+
+    // A streaming slot cannot reopen for an evicted durable event.
+    act(() => {
+      result.current.openStreamingSlot({
+        type: "item_started",
+        item_id: evicted[0].id,
+      });
+    });
+    expect(
+      result.current.uiEvents.some(
+        (event) => isStreamingDeltaEvent(event) && event.id === evicted[0].id,
+      ),
+    ).toBe(false);
+  });
+
   it("never evicts an open streaming slot", () => {
     const { result } = renderHook(() => useEventStore());
     const incoming = Array.from({ length: 2000 }, (_, i) =>
