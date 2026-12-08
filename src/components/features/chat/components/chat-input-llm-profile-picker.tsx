@@ -196,7 +196,7 @@ export function ChatInputLlmProfileMenuContent({
               className={cn("shrink-0", settingsIconClassName)}
               aria-hidden
             />
-            <span>{t(I18nKey.CHAT$MANAGE_AGENT_PROFILES)}</span>
+            <span>{t(I18nKey.DO_AGENTS$MANAGE)}</span>
           </NavigationLink>
         </li>
       )}
@@ -367,7 +367,7 @@ function ChatInputHomeProfilesMenuContent({
               className="flex h-9 items-center gap-2 rounded p-2 leading-5 text-foreground hover:bg-interactive-hover transition-colors"
             >
               <SettingsGearIcon width={16} height={16} aria-hidden />
-              <span>{t(I18nKey.CHAT$MANAGE_AGENT_PROFILES)}</span>
+              <span>{t(I18nKey.DO_AGENTS$MANAGE)}</span>
             </NavigationLink>
           </li>
         </>
@@ -394,6 +394,7 @@ export function ChatInputLlmProfilePicker({
     isSwitching,
     selectProfile,
   } = llmProfileState;
+  const agentProfileState = useChatInputProfileState();
   const isModelUnlisted = useModelCatalogWarning();
   const [isPopoverOpen, setIsPopoverOpen] = React.useState(false);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
@@ -437,6 +438,9 @@ export function ChatInputLlmProfilePicker({
 
   const label = currentProfileName ?? t(I18nKey.LLM$SELECT_MODEL_PLACEHOLDER);
   const isHomePicker = !conversationId && !onAddProfileToConversation;
+  const currentAgentProfileName = isHomePicker
+    ? agentProfileState.currentProfileName
+    : null;
 
   return (
     <div className="relative min-w-0">
@@ -458,7 +462,17 @@ export function ChatInputLlmProfilePicker({
         }}
       >
         {isHomePicker && (
-          <RobotIcon width={14} height={14} className="shrink-0" aria-hidden />
+          <span
+            data-testid="chat-input-home-agent-icon"
+            className="flex size-4 shrink-0 items-center justify-center rounded bg-interactive-hover text-4xs font-semibold text-text-dim"
+            aria-hidden
+          >
+            {currentAgentProfileName ? (
+              profileInitials(currentAgentProfileName)
+            ) : (
+              <RobotIcon width={12} height={12} />
+            )}
+          </span>
         )}
         <span className="truncate">{truncateLabel(label)}</span>
         {isModelUnlisted(currentProfileModel) && (

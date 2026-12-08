@@ -275,13 +275,20 @@ describe("ChatInputLlmProfilePicker", () => {
 
     const link = container.ownerDocument.querySelector('a[href="/agents"]');
     expect(link).not.toBeNull();
-    expect(link).toHaveTextContent("CHAT$MANAGE_AGENT_PROFILES");
+    expect(link).toHaveTextContent("DO_AGENTS$MANAGE");
   });
 
   it("shows agent and scoped LLM choices together on the home page", () => {
     useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
 
     const { container } = renderWithProviders(<ChatInputLlmProfilePicker />);
+    expect(screen.getByTestId("chat-input-llm-profile")).toHaveTextContent(
+      "Fast",
+    );
+    expect(screen.getByTestId("chat-input-home-agent-icon")).toHaveTextContent(
+      "D",
+    );
+
     fireEvent.click(screen.getByTestId("chat-input-llm-profile"));
 
     expect(
