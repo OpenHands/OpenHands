@@ -1886,6 +1886,29 @@ describe("AutomationSetupPanel", () => {
     clearAutomationFormSession(conversationId);
   });
 
+  it("shows the connections of the template a setup conversation started from", async () => {
+    // Arrange — the template page started this conversation.
+    const conversationId = "conv-from-template";
+    initializeAutomationFormSession(conversationId, {
+      prompt: "",
+      kind: "prompt",
+      templateId: "linear-issue-to-github-pr",
+    });
+
+    // Act
+    renderPanel(getAutomationFormSession(conversationId)!, conversationId);
+
+    // Assert — the same integrations the template page listed.
+    const connections = await screen.findByTestId("setup-prerequisites");
+    expect(
+      within(connections).getByTestId("setup-prerequisite-linear"),
+    ).toBeInTheDocument();
+    expect(
+      within(connections).getByTestId("setup-prerequisite-github"),
+    ).toBeInTheDocument();
+    clearAutomationFormSession(conversationId);
+  });
+
   it("keeps an agent update that lands while a returning panel mounts", () => {
     const conversationId = "conv-update-during-mount";
     initializeAutomationFormSession(conversationId, {

@@ -34,7 +34,6 @@ import {
   BUILT_IN_INTEGRATION_NAMES,
   getAutomationAvailability,
   getAutomationLaunchPrompt,
-  getRequiredIntegrationIds,
   getTemplateGitProviderIds,
 } from "#/utils/automation-catalog";
 import { isResponderAutomation } from "#/utils/responder-deployment";
@@ -72,22 +71,6 @@ interface RecommendedAutomationsLauncherProps {
   className?: string;
   dismissible?: boolean;
   onDismiss?: () => void;
-}
-
-/**
- * The marketplace entries a launch may wait on. An integration the automation
- * is willing to start without is deliberately absent, so it never queues an
- * install modal the user has to dismiss.
- */
-function getRequiredEntries(automation: RecommendedAutomation) {
-  return getRequiredIntegrationIds(automation)
-    .filter(
-      // Worker templates read this secret directly; they do not use an MCP server.
-      (id) =>
-        !(id === "github" && automation.setup?.form.args.githubTokenSecret),
-    )
-    .map((id) => getMarketplaceEntryById(id, MCP_MARKETPLACE))
-    .filter((entry): entry is MarketplaceEntry => !!entry);
 }
 
 /**
@@ -225,9 +208,9 @@ export function RecommendedAutomationsLauncher({
       }
       launchInFlightRef.current = true;
 
-      // An automation that ships a setup experience is configured from its own
-      // form, so the answers are collected before anything is created. The rest
-      // still hand a slash command to an agent to interpret.
+      // Every template opens its setup page, which connects the integrations
+      // its manifest names. Only an entry whose published setup block was
+      // rejected still hands its slash command straight to an agent.
       if (SETUP_REGISTRY.findById(automation.id)) {
         navigate?.(automationSetupPath(automation.id));
         onLaunched?.();
@@ -274,33 +257,6 @@ export function RecommendedAutomationsLauncher({
       trackPrebuiltAutomationEnabled,
     ],
   );
-
-  // A required integration is satisfied by an installed MCP server or a
-  // connected native integration. One this backend can connect neither way
-  // (e.g. Jira's HTTP-only option) is excluded — the install queue can't do
-  // anything with it — but the automation card keeps it visible and labels it
-  // as needing external setup.
-  const getMissingEntries = useCallback(
-    (automation: RecommendedAutomation) =>
-      getRequiredEntries(automation).filter((entry) => {
-        if (findInstalledEntryMatch(entry, installedMcpConfig)) return false;
-        const native = getNativeIntegration(entry.id);
-        if (native) return !native.isConnected;
-        return isMcpInstallableEntry(entry);
-      }),
-    [getNativeIntegration, installedMcpConfig],
-  );
-
-  const proceedWithLocalLaunch = (automation: RecommendedAutomation) => {
-    const missingEntries = getMissingEntries(automation);
-    if (missingEntries.length === 0) {
-      launchAutomation(automation);
-      return;
-    }
-
-    setPendingAutomation(automation);
-    setInstallQueue(missingEntries);
-  };
 
   const isBuiltInIntegrationEnabled = (entryId: string) => {
     if (entryId === "slack") return isSlackEnabled;
@@ -400,7 +356,7 @@ export function RecommendedAutomationsLauncher({
       return;
     }
 
-    proceedWithLocalLaunch(automation);
+    launchAutomation(automation);
   };
 
   const handleProviderNoticeContinue = () => {
@@ -408,13 +364,7 @@ export function RecommendedAutomationsLauncher({
     setProviderNotice(null);
     if (!notice) return;
 
-    const queue = [
-      ...notice.entries.filter(isMcpInstallableEntry),
-      ...getMissingEntries(notice.automation),
-    ].filter(
-      (entry, index, entries) =>
-        entries.findIndex((other) => other.id === entry.id) === index,
-    );
+    const queue = notice.entries.filter(isMcpInstallableEntry);
     if (queue.length === 0) {
       launchAutomation(notice.automation);
       return;
@@ -440,7 +390,7 @@ export function RecommendedAutomationsLauncher({
   const handleContinuePollingSetup = () => {
     const automation = builtInChoice?.automation;
     setBuiltInChoice(null);
-    if (automation) proceedWithLocalLaunch(automation);
+    if (automation) launchAutomation(automation);
   };
 
   const handleDeploymentContinueLocal = async () => {
@@ -455,7 +405,7 @@ export function RecommendedAutomationsLauncher({
       if (!isSecretReady) return;
 
       setDeploymentChoiceAutomation(null);
-      proceedWithLocalLaunch(automation);
+      launchAutomation(automation);
     } finally {
       localSetupInFlightRef.current = false;
       setIsPreparingLocalResponder(false);

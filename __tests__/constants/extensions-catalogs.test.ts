@@ -24,9 +24,10 @@ describe("OpenHands extensions catalogs", () => {
     ).toBe(true);
   });
 
-  it("admits every setup experience the automation catalog ships", () => {
+  it("admits every template, keeping each setup experience the catalog ships", () => {
     // Arrange — the pinned package is the whole source of setup manifests, and
-    // a shipped one that fails admission is dropped silently.
+    // a shipped one that fails admission is dropped silently. A template that
+    // ships none is set up in a conversation instead.
     const shipped = AUTOMATION_CATALOG.filter(
       (automation) => !!automation.setup,
     );
@@ -34,7 +35,10 @@ describe("OpenHands extensions catalogs", () => {
 
     // Act / Assert
     expect(SETUP_REGISTRY.entries.map((entry) => entry.id)).toEqual(
-      shipped.map((automation) => automation.id),
+      AUTOMATION_CATALOG.map((automation) => automation.id),
+    );
+    shipped.forEach((automation) =>
+      expect(SETUP_REGISTRY.findById(automation.id)).toBe(automation),
     );
   });
 });

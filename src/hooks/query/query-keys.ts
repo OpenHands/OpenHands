@@ -166,6 +166,12 @@ export const SETUP_QUERY_KEYS = {
 export const AUTOMATION_WEBHOOK_QUERY_KEYS = {
   forScope: (backendId: string, orgId: string | null, revision: number) =>
     ["automation-webhooks", backendId, orgId, revision] as const,
+  /** One page of sources, under the scope key so registering one refreshes it. */
+  sources: (backendId: string, orgId: string | null, revision: number) =>
+    [
+      ...AUTOMATION_WEBHOOK_QUERY_KEYS.forScope(backendId, orgId, revision),
+      "sources",
+    ] as const,
 } as const;
 
 export const MARS_QUERY_KEYS = {

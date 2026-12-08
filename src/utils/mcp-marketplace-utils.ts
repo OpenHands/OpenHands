@@ -138,6 +138,20 @@ export function getMcpOAuthAuthenticationConfig(
   return Object.keys(authentication).length > 1 ? authentication : undefined;
 }
 
+/**
+ * The secret names an integration's connection options save its token as,
+ * which a script that reads the token directly is expected to default to.
+ */
+export function getIntegrationCredentialSecretNames(
+  entry: MarketplaceEntry,
+): string[] {
+  const names = entry.connectionOptions.flatMap((option) => {
+    const { credentialSecretName } = option.auth as McpIntegrationAuthConfig;
+    return credentialSecretName ? [credentialSecretName] : [];
+  });
+  return [...new Set(names)];
+}
+
 export function getMcpMarketplaceCatalog(
   catalog: MarketplaceEntry[],
 ): MarketplaceEntry[] {
