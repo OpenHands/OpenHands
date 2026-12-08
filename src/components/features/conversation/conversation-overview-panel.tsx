@@ -48,7 +48,7 @@ function OverviewRow({ icon, label, value, testId }: OverviewRowProps) {
       <span className="min-w-0 flex-1 truncate text-sm text-foreground">
         {label}
       </span>
-      <span className="max-w-[45%] shrink-0 truncate text-right text-sm text-muted">
+      <span className="conversation-overview-value-width shrink-0 truncate text-right text-sm text-muted">
         {value}
       </span>
     </li>

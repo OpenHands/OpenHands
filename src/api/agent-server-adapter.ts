@@ -602,6 +602,13 @@ export function buildWorkspaceTags(
 // the agent-server's `^[a-z0-9]+$`.
 export const REPOSITORY_TAG_KEY = "repository";
 export const SELECTED_BRANCH_TAG_KEY = "selectedbranch";
+
+/**
+ * Set on a conversation turned into a project: the project's id. It does not
+ * make the conversation a member; Canvas reads it to offer "Open project"
+ * instead of turning the conversation into a second project.
+ */
+export const TURNED_INTO_PROJECT_TAG_KEY = "turnedintoproject";
 export const GIT_PROVIDER_TAG_KEY = "gitprovider";
 
 export const AUTOMATION_TRIGGER_TAG_KEY = "automationtrigger";
@@ -685,6 +692,9 @@ export const RESERVED_CONVERSATION_TAG_KEYS: ReadonlySet<string> = new Set([
   "ask",
   "resolvenote",
   "prs",
+  // The project a conversation was turned into: its menus offer "Open
+  // project", so it is not a chip, a tag group or an editable tag.
+  TURNED_INTO_PROJECT_TAG_KEY,
 ]);
 
 /**

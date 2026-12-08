@@ -94,6 +94,7 @@ import type {
   SandboxStatus,
   SandboxWorkspace,
 } from "#/api/conversation-service/agent-server-conversation-service.types";
+import { useTurnIntoProjectCommands } from "#/hooks/mutation/use-turn-into-project";
 
 interface ConversationPanelProps {
   onClose?: () => void;
@@ -1140,6 +1141,8 @@ export function ConversationPanel({
   // Editing tags is a local agent-server affordance: Cloud conversations
   // don't carry server-side tags (`tags` stays null), so the card leaves
   // `onEditTags` undefined on Cloud and the menu item never appears there.
+  const turnIntoProjectCommand = useTurnIntoProjectCommands();
+
   const handleEditTags = React.useCallback((conversationId: string) => {
     setEditTagsModalVisible(true);
     setSelectedConversationId(conversationId);
@@ -1474,6 +1477,7 @@ export function ConversationPanel({
           handleStopConversation={handleStopConversation}
           handleNewConversationInSandbox={handleNewConversationInSandbox}
           handleEditTags={handleEditTags}
+          turnIntoProjectCommand={turnIntoProjectCommand}
           handleConversationTitleChange={handleConversationTitleChange}
           handleTogglePin={handleTogglePin}
           setOpenContextMenuId={setOpenContextMenuId}
@@ -1496,6 +1500,7 @@ export function ConversationPanel({
       handleDeleteProject,
       handleEditTags,
       handleNewConversationInSandbox,
+      turnIntoProjectCommand,
       handleStopConversation,
       handleTogglePin,
       handleUnarchiveProject,
@@ -1574,7 +1579,7 @@ export function ConversationPanel({
           className={cn(
             // Pull flush to the sidebar edges: `-ml-2.5` matches aside `pl-2.5`;
             // width extends by that inset on the right now that aside is `pr-0`.
-            "-ml-2.5 w-[calc(100%+0.625rem)] max-w-none box-border border-b",
+            "-ml-2.5 sidebar-section-bleed-width max-w-none box-border border-b",
             isListScrolled ? "border-border" : "border-transparent",
           )}
         >

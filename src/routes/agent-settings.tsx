@@ -1715,7 +1715,7 @@ export function AgentSettingsScreen({
             </Typography.Text>
             <textarea
               data-testid="agent-command-input"
-              className="bg-tertiary border border-border-input dark:border-[#717888] rounded-sm p-2 text-sm font-mono text-contrast placeholder:text-text-dim dark:placeholder:text-[#717888] min-h-15 resize-y focus:outline-none focus:border-contrast dark:focus:border-contrast"
+              className="bg-tertiary border border-border-input dark:border-acp-settings-muted rounded-sm p-2 text-sm font-mono text-contrast placeholder:text-text-dim dark:placeholder:text-acp-settings-muted min-h-15 resize-y focus:outline-none focus:border-contrast dark:focus:border-contrast"
               value={commandText}
               placeholder={commandPlaceholder}
               onChange={(e) => {
@@ -1740,7 +1740,7 @@ export function AgentSettingsScreen({
                 setCommandText(nextCommandText);
               }}
             />
-            <Typography.Text className="text-xs text-text-dim dark:text-[#717888]">
+            <Typography.Text className="text-xs text-text-dim dark:text-acp-settings-muted">
               {t(I18nKey.SETTINGS$AGENT_COMMAND_HINT)}
             </Typography.Text>
           </div>
@@ -1749,7 +1749,7 @@ export function AgentSettingsScreen({
 
       {isAcp && selectedPreset !== ACP_CUSTOM_PRESET_KEY && (
         <>
-          <hr className="border-divider dark:border-[#3D4046]" />
+          <hr className="border-divider dark:border-acp-settings-divider" />
           <AcpCredentialsSection
             form={acpCredentialForm}
             providerKey={selectedPreset}
@@ -1757,7 +1757,7 @@ export function AgentSettingsScreen({
               liveModels.discovery?.error?.code === "ACPAuthRequired"
             }
           />
-          <hr className="border-divider dark:border-[#3D4046]" />
+          <hr className="border-divider dark:border-acp-settings-divider" />
         </>
       )}
 
@@ -1862,7 +1862,7 @@ export function AgentSettingsScreen({
           {liveModels.isDiscovering && selectedProvider && (
             <Typography.Text
               testId="agent-model-discovering"
-              className="text-xs text-text-dim dark:text-[#717888]"
+              className="text-xs text-text-dim dark:text-acp-settings-muted"
             >
               {t(I18nKey.SETTINGS$AGENT_MODEL_DISCOVERING, {
                 agent: selectedProvider.display_name,
@@ -1873,7 +1873,7 @@ export function AgentSettingsScreen({
             selectedProvider && (
               <Typography.Text
                 testId="agent-model-discovery-needs-auth"
-                className="text-xs text-text-dim dark:text-[#717888]"
+                className="text-xs text-text-dim dark:text-acp-settings-muted"
               >
                 {t(I18nKey.SETTINGS$AGENT_MODEL_DISCOVERY_NEEDS_AUTH, {
                   agent: selectedProvider.display_name,
@@ -1883,12 +1883,12 @@ export function AgentSettingsScreen({
           {modelListHint && selectedProvider && (
             <Typography.Text
               testId={modelListHint.testId}
-              className="text-xs text-text-dim dark:text-[#717888]"
+              className="text-xs text-text-dim dark:text-acp-settings-muted"
             >
               {t(modelListHint.key, { agent: selectedProvider.display_name })}
             </Typography.Text>
           )}
-          <Typography.Text className="text-xs text-text-dim dark:text-[#717888]">
+          <Typography.Text className="text-xs text-text-dim dark:text-acp-settings-muted">
             {t(I18nKey.SETTINGS$AGENT_MODEL_HINT)}
           </Typography.Text>
         </div>

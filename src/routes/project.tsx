@@ -25,14 +25,48 @@ import { formControlButtonClassName } from "#/utils/form-control-classes";
 import { cn } from "#/utils/utils";
 import { settingsLikeMainScrollClassName } from "#/utils/settings-like-page-layout-classes";
 import { PROJECTS_PATH } from "#/utils/project-paths";
+import { BrandButton } from "#/components/features/settings/brand-button";
+
+function ProjectLoadError({
+  message,
+  isRetrying,
+  onRetry,
+}: {
+  message: string;
+  isRetrying: boolean;
+  onRetry: () => void;
+}) {
+  const { t } = useTranslation("openhands");
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <p role="alert" className="text-sm text-danger">
+        {message}
+      </p>
+      <BrandButton
+        type="button"
+        variant="secondary"
+        isDisabled={isRetrying}
+        aria-busy={isRetrying}
+        onClick={onRetry}
+      >
+        {t(I18nKey.BUTTON$RETRY)}
+      </BrandButton>
+    </div>
+  );
+}
 
 /** /projects/:projectId: the coordinator, the board, the files and the memory. */
 export default function ProjectPage() {
   const { t } = useTranslation("openhands");
   const { projectId } = useParams();
   const enabled = useProjectsEnabled();
-  const { data: project, error } = useProject(projectId);
-  const { data: board } = useProjectConversations(projectId);
+  const { data: project, error, isFetching, refetch } = useProject(projectId);
+  const {
+    data: board,
+    error: boardError,
+    isFetching: isBoardFetching,
+    refetch: refetchBoard,
+  } = useProjectConversations(projectId);
   const { navigate } = useNavigation();
   const [isEditing, setIsEditing] = React.useState(false);
 
@@ -54,6 +88,14 @@ export default function ProjectPage() {
   } else if (error instanceof HttpError && error.status === 404) {
     body = (
       <p className="text-sm text-muted">{t(I18nKey.PROJECTS$NOT_FOUND)}</p>
+    );
+  } else if (error) {
+    body = (
+      <ProjectLoadError
+        message={t(I18nKey.PROJECTS$LOAD_FAILED)}
+        isRetrying={isFetching}
+        onRetry={() => void refetch()}
+      />
     );
   } else if (!project || !projectId) {
     body = <p className="text-sm text-muted">{t(I18nKey.PROJECTS$LOADING)}</p>;
@@ -123,7 +165,7 @@ export default function ProjectPage() {
               data-testid="project-open-coordinator"
               className={cn(
                 formControlButtonClassName,
-                "flex items-center gap-2 bg-primary text-[var(--oh-accent-foreground)] hover:opacity-80",
+                "flex items-center gap-2 bg-primary text-on-accent hover:opacity-80",
               )}
             >
               <MessageSquare width={16} height={16} aria-hidden />
@@ -142,7 +184,18 @@ export default function ProjectPage() {
           >
             {t(I18nKey.PROJECTS$CONVERSATIONS)}
           </h2>
-          <ProjectBoard projectId={projectId} conversations={conversations} />
+          {boardError ? (
+            <ProjectLoadError
+              message={t(I18nKey.PROJECTS$BOARD_LOAD_FAILED)}
+              isRetrying={isBoardFetching}
+              onRetry={() => void refetchBoard()}
+            />
+          ) : null}
+          {board ? (
+            <ProjectBoard projectId={projectId} conversations={conversations} />
+          ) : !boardError ? (
+            <p className="text-sm text-muted">{t(I18nKey.PROJECTS$LOADING)}</p>
+          ) : null}
         </section>
 
         <ProjectFiles projectId={projectId} titles={titles} />
