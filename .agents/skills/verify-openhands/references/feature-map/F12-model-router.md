@@ -53,7 +53,7 @@ Server: F22.
 - Direct URL `/settings/meta-llm`. Used by most recipes (`browser goto`).
 - Command menu (`Control+k` or `Meta+k`, or `command-menu-trigger` in the sidebar): search "Model Router" (or "router", "meta"), choose **Model Router** ("Meta-profiles that route each task to the right LLM profile."). Used by `F12.page`.
 - Per-router actions: the row `...` button (`meta-profile-menu-trigger-<name>`), then Edit / Set active / Delete.
-- The effect of a router is seen in a conversation started from the home composer (`F12.route-first-message`; see F05/F06 for the composer and activity rendering).
+- The effect of a router is seen in a conversation started from the home composer (`F12.route-first-message`; see F05/F06 for the composer and activity rendering). Adding LLM profiles to one running conversation (composer `+` > **Add LLM Profile**) fills that conversation's own model-router routes (`api GET /api/conversations/<id>/model_router`), not a meta-profile: `F05.conversation-add-llm`. A conversation that routes through a meta-profile still reports `enabled` `false` with no routes there.
 
 ## Driving it with control-openhands
 
@@ -103,6 +103,6 @@ Preconditions:
 - The agent decides whether to call `route_task_to_model`: a prompt that conflicts with routing (`Reply with only the word pong.`) made deepseek-flash skip the call even with the instruction present. Even the task-like prompt can go unrouted: the model may answer `echo routed` without the call while the system prompt carries the instruction. Assert the system prompt via `events/search` for the instruction itself, and start one more conversation before recording a missing route action as a failure.
 - `conversation events` does not print the system prompt; read it with `control-openhands api GET "/api/conversations/<id>/events/search?limit=1" --max-bytes 200000` and grep the output.
 - `service stop agent-server` does not show this page's error state: the whole app switches to the Manage backends card (F02). Run `control-openhands restart` afterwards.
-- The selection in the classifier and connection pickers is a combobox: open it with a click on the input, then click `role=option[name="..."]`. A free-text classifier can also be typed or `browser fill`ed into the field; it is kept as typed. Both pickers carry a **Clear selection** (×) button beside the chevron (see F16's `F16.title-model-clear` for the shared click problem).
+- The selection in the classifier and connection pickers is a combobox: open it with a click on the input, then click `role=option[name="..."]`. A free-text classifier can also be typed or `browser fill`ed into the field; it is kept as typed. Both pickers carry a **Clear selection** (×) button beside the chevron: a click on the × (`browser mouse-click` at its centre, or `browser click '<picker> >> xpath=../..//button[@aria-label="Clear selection"]'`) empties the classifier or sets the connection picker back to `Don't create profiles` without opening the list, and the chevron (`Show suggestions`) opens it (as in `F16.title-model-clear`).
 - At 390 px the row truncates the name (`QA_route…`) and summary; read names with `browser text`, not the screenshot.
 - The Model table placeholder displays separate lines (`F12.template-custom`).

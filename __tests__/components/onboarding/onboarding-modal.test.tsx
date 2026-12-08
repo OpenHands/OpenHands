@@ -17,7 +17,6 @@ import {
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
 import { OnboardingModal } from "#/components/features/onboarding/onboarding-modal";
 import { ONBOARDING_DEFAULT_LLM_MODEL } from "#/components/features/onboarding/steps/setup-llm-step";
-import { SIDEBAR_ONBOARDING_CHECKLIST_DISMISSED_STORAGE_KEY } from "#/components/features/sidebar/sidebar-onboarding-checklist.constants";
 import { NavigationProvider } from "#/context/navigation-context";
 import SettingsService from "#/api/settings-service/settings-service.api";
 import { SecretsService } from "#/api/secrets-service";
@@ -1369,11 +1368,11 @@ describe("OnboardingModal", () => {
         screen.getByTestId("onboarding-skip-getting-started-checklist"),
       );
 
-      expect(
-        window.localStorage.getItem(
-          SIDEBAR_ONBOARDING_CHECKLIST_DISMISSED_STORAGE_KEY,
-        ),
-      ).toBe("true");
+      await waitFor(() => {
+        expect(SettingsService.saveSettings).toHaveBeenCalledWith({
+          getting_started_checklist_dismissed: true,
+        });
+      });
     });
   });
 });
