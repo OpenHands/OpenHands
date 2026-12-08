@@ -11,6 +11,8 @@ import {
   useBreakpoint,
 } from "#/hooks/use-breakpoint";
 import { useCommandMenuStore } from "#/stores/command-menu-store";
+import { useActiveConversation } from "#/hooks/query/use-active-conversation";
+import { useTurnIntoProjectCommand } from "#/hooks/mutation/use-turn-into-project";
 import { useSidebarStore } from "#/stores/sidebar-store";
 import { cn } from "#/utils/utils";
 import { buildAgentCanvasPath } from "#/utils/base-path";
@@ -117,14 +119,18 @@ export function CommandMenu() {
     };
   }, [isOpen]);
 
+  const { data: activeConversation } = useActiveConversation();
+  const turnIntoProject = useTurnIntoProjectCommand(activeConversation);
+
   const items = React.useMemo(
     () =>
       createCommandMenuItems({
         toggleSidebar: () => useSidebarStore.getState().toggleCollapsed(),
         backendKind: backend.kind,
         includeDesktopSidebarToggle: !isSidebarRailHidden,
+        turnIntoProject,
       }),
-    [backend.kind, isSidebarRailHidden],
+    [backend.kind, isSidebarRailHidden, turnIntoProject],
   );
 
   const filteredItems = React.useMemo(
