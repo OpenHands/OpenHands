@@ -1,5 +1,5 @@
-import React from "react";
-import { Tooltip } from "@heroui/react";
+import { ConversationTitleText } from "#/components/features/conversation/conversation-title-text";
+import { Tooltip } from "#/components/shared/tooltip";
 import { useTranslation } from "react-i18next";
 import type { ACPModelOption } from "#/constants/acp-providers";
 import { NavigationLink } from "#/components/shared/navigation-link";
@@ -16,6 +16,7 @@ import { isMissingSandboxStatus } from "#/utils/conversation-archive-status";
 interface CompactConversationRowProps {
   conversationId: string;
   title: string;
+  titlePending?: boolean;
   selectedRepository: RepositorySelection | null;
   executionStatus?: ExecutionStatus | null;
   sandboxStatus?: SandboxStatus | null;
@@ -48,6 +49,7 @@ interface CompactConversationRowProps {
 export function CompactConversationRow({
   conversationId,
   title,
+  titlePending,
   selectedRepository,
   executionStatus,
   sandboxStatus,
@@ -84,7 +86,10 @@ export function CompactConversationRow({
           className="text-sm font-medium text-contrast truncate"
           title={title}
         >
-          {title || t(I18nKey.CONVERSATION$UNTITLED)}
+          <ConversationTitleText
+            title={title || t(I18nKey.CONVERSATION$UNTITLED)}
+            pending={titlePending}
+          />
         </span>
       </div>
       <ConversationCardFooter

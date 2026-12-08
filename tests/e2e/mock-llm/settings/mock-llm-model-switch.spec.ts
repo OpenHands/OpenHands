@@ -114,18 +114,10 @@ test.describe("mock-LLM /model slash command", () => {
       `Profile "${PROFILE_B_NAME}" should appear in the list`,
     ).toBe(true);
 
-    // Register a trajectory with THREE entries:
-    //   Turn 0: padding — the agent-server makes an internal LLM call
-    //           (condenser/skill-analysis) before the agent's main loop.
-    //           This consumes one trajectory response.  If the SDK removes
-    //           that internal call, this padding entry will cause an
-    //           off-by-one; delete it at that point.
-    //           Ref: same pattern in mock-llm-automation.spec.ts;
-    //           upstream SDK code: openhands-sdk CondensationMixin.
-    //   Turn 1: actual reply to the initial user message
-    //   Turn 2: reply to the post-switch follow-up message
+    // Title generation consumes the first response. A blank is retried by
+    // the SDK and would steal INITIAL_REPLY_TOKEN from the conversation.
     await registerTrajectory(request, "model-switch", [
-      { text: "" }, // padding for internal LLM call (see comment above)
+      { text: "Model switch check" },
       { text: INITIAL_REPLY_TOKEN },
       { text: POST_SWITCH_REPLY_TOKEN },
     ]);
@@ -139,21 +131,18 @@ test.describe("mock-LLM /model slash command", () => {
   }) => {
     test.setTimeout(120_000);
 
-    // Track whether the switch_llm POST was intercepted.
-    // The frontend calls POST /api/conversations/{id}/switch_llm with the full
-    // encrypted profile config (model + api_key + base_url) rather than calling
-    // /switch_profile by name — this avoids an extra agent-server secrets fetch.
-    let switchLlmCalled = false;
-    let switchLlmBody: Record<string, unknown> | null = null;
+    // Track whether the model-router switch PATCH was intercepted.
+    let modelRouterSwitchCalled = false;
+    let modelRouterSwitchBody: Record<string, unknown> | null = null;
     page.on("request", (req) => {
       const url = new URL(req.url());
       if (
-        req.method() === "POST" &&
-        url.pathname.match(/\/api\/conversations\/[^/]+\/switch_llm/)
+        req.method() === "PATCH" &&
+        url.pathname.match(/\/api\/conversations\/[^/]+\/model_router$/)
       ) {
-        switchLlmCalled = true;
+        modelRouterSwitchCalled = true;
         try {
-          switchLlmBody = req.postDataJSON();
+          modelRouterSwitchBody = req.postDataJSON();
         } catch {
           // non-JSON body
         }
@@ -199,21 +188,22 @@ test.describe("mock-LLM /model slash command", () => {
       await waitForNonUserMessageText(page, PROFILE_B_NAME, 30_000);
     });
 
-    // ── Verify: the switch_llm POST was made ──
+    // ── Verify: the model-router PATCH was made ──
 
-    await test.step("verify switch_llm API was called with profile B model", async () => {
-      expect(switchLlmCalled, "POST /switch_llm should have been called").toBe(
-        true,
-      );
-      expect(switchLlmBody).toBeTruthy();
-      // ConversationClient.switchLLM posts { llm: <config> } to switch_llm,
-      // so the model is nested under the "llm" key in the HTTP body.
-      const llm = switchLlmBody!.llm as Record<string, unknown> | undefined;
-      expect(llm, "switch_llm body should contain an llm object").toBeTruthy();
+    await test.step("verify model router switched to profile B", async () => {
       expect(
-        llm!.model,
-        `switch_llm body.llm.model should be "${MODEL_B}"`,
-      ).toBe(MODEL_B);
+        modelRouterSwitchCalled,
+        "PATCH /model_router should have been called",
+      ).toBe(true);
+      expect(modelRouterSwitchBody).toBeTruthy();
+      const selection = modelRouterSwitchBody!.selection as
+        Record<string, unknown> | undefined;
+      expect(
+        selection,
+        "model_router body should contain a selection",
+      ).toBeTruthy();
+      expect(selection!.mode).toBe("manual");
+      expect(selection!.manual_route_name).toBe(PROFILE_B_NAME);
     });
 
     // ── Send a follow-up message to verify conversation still works ──

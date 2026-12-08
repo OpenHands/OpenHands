@@ -1,4 +1,4 @@
-import { Tooltip } from "@heroui/react";
+import { Tooltip } from "#/components/shared/tooltip";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { NavigationLink } from "#/components/shared/navigation-link";
@@ -66,7 +66,7 @@ function RunActivityBarTooltip({
         <span
           aria-hidden="true"
           className={cn(
-            "h-3 w-1.5 shrink-0 rounded-[1px]",
+            "h-3 w-1.5 shrink-0 rounded-sparkline-bar",
             barColorClassForStatus(display.badgeStatus),
           )}
         />
@@ -130,14 +130,18 @@ function RunActivityBar({
       >
         <span
           className={cn(
-            "w-1 shrink-0 origin-bottom rounded-[1px]",
+            "h-(--automation-run-bar-height) w-1 shrink-0 origin-bottom rounded-sparkline-bar",
             "transition-transform duration-100 ease-out motion-reduce:transition-none",
             // Grow the hovered/focused bar so it reads clearly among neighbors.
-            "group-hover/spark-bar:scale-x-[1.4] group-hover/spark-bar:scale-y-[1.15]",
-            "group-focus-visible/spark-bar:scale-x-[1.4] group-focus-visible/spark-bar:scale-y-[1.15]",
+            "group-hover/spark-bar:scale-x-140 group-hover/spark-bar:scale-y-115",
+            "group-focus-visible/spark-bar:scale-x-140 group-focus-visible/spark-bar:scale-y-115",
             barColorClassForStatus(display.badgeStatus),
           )}
-          style={{ height: durationMsToSparklineBarHeightPx(durationMs) }}
+          style={
+            {
+              "--automation-run-bar-height": `${durationMsToSparklineBarHeightPx(durationMs)}px`,
+            } as CSSProperties
+          }
         />
       </NavigationLink>
     </Tooltip>
