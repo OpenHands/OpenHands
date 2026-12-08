@@ -5,17 +5,18 @@ import {
   useBreakpoint,
 } from "#/hooks/use-breakpoint";
 import { ExtensionsMobileHub } from "#/components/features/skills/extensions-mobile-hub";
+import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
 
 export default function ExtensionsHub() {
   const isMobile = useBreakpoint(SETTINGS_COMPACT_MAX_WIDTH);
   const marketplace = useMarketplaceEnabled();
-
-  if (isMobile) {
-    return <ExtensionsMobileHub />;
-  }
+  const unifiedAgentProfilesAvailable = useAgentProfileAvailability();
 
   if (marketplace.isLoading) return null;
+  // With the Marketplace on, Customize is just the Marketplace, on phones too.
+  if (marketplace.isEnabled) return <Navigate to="/marketplace" replace />;
+  if (isMobile) return <ExtensionsMobileHub />;
   return (
-    <Navigate to={marketplace.isEnabled ? "/marketplace" : "/mcp"} replace />
+    <Navigate to={unifiedAgentProfilesAvailable ? "/apps" : "/mcp"} replace />
   );
 }

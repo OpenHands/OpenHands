@@ -17,8 +17,10 @@ vi.mock("#/hooks/query/use-marketplace-enabled", () => ({
 }));
 
 vi.mock("#/components/features/skills/extensions-navigation", () => ({
-  ExtensionsNavigation: () => null,
-  ExtensionsCompactNavigation: () => null,
+  ExtensionsNavigation: () => <nav data-testid="customize-menu" />,
+  ExtensionsCompactNavigation: () => (
+    <nav data-testid="customize-compact-menu" />
+  ),
 }));
 
 vi.mock("#/components/features/marketplaces/bundled-marketplace", () => ({
@@ -37,6 +39,15 @@ describe("MarketplaceScreen behind the Marketplace switch", () => {
 
     expect(screen.getByTestId("bundled-marketplace")).toBeInTheDocument();
     expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it("has no Customize menu: Customize is just the Marketplace", () => {
+    render(<MarketplaceScreen />);
+
+    expect(screen.queryByTestId("customize-menu")).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("customize-compact-menu"),
+    ).not.toBeInTheDocument();
   });
 
   it("sends a visit to MCP Servers while the switch is off", () => {
