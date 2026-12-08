@@ -12,6 +12,7 @@ import {
 } from "#/stores/conversation-store";
 import { I18nKey } from "#/i18n/declaration";
 import {
+  AppWindow,
   FolderKanban,
   Gauge,
   Globe,
@@ -34,6 +35,7 @@ import {
   dropdownMenuRowIconWrapperClassName,
 } from "#/utils/dropdown-classes";
 import { AppearancePortal } from "#/components/shared/appearance-portal";
+import { useCanvasExtensionsRuntime } from "#/components/features/canvas-extensions/canvas-extensions-runtime";
 
 /** Space between the trigger and the portaled menu. */
 const MENU_GAP_PX = 8;
@@ -114,6 +116,7 @@ export function ConversationTabsContextMenu({
   const { navigateToTab } = useSelectConversationTab();
 
   const { hasTaskList } = useTaskList();
+  const { conversationPanels } = useCanvasExtensionsRuntime();
   const isArchivedConversation = useIsArchivedConversation();
 
   const tabConfig = [
@@ -154,6 +157,19 @@ export function ConversationTabsContextMenu({
     });
   }
 
+  const menuTabs = [
+    ...tabConfig.map(({ tab, icon, i18nKey }) => ({
+      tab,
+      icon,
+      label: t(i18nKey),
+    })),
+    ...conversationPanels.map((panel) => ({
+      tab: panel.tab,
+      icon: AppWindow,
+      label: panel.title,
+    })),
+  ];
+
   const handleOpenTab = (tab: string) => {
     if (isArchivedConversation) {
       return;
@@ -177,7 +193,7 @@ export function ConversationTabsContextMenu({
       setUnpinnedTabs(newUnpinnedTabs);
 
       if (selectedTab === tab && isRightPanelShown) {
-        const nextPinnedTab = tabConfig.find(
+        const nextPinnedTab = menuTabs.find(
           ({ tab: tabKey }) =>
             tabKey !== tab && !newUnpinnedTabs.includes(tabKey),
         );
@@ -203,7 +219,7 @@ export function ConversationTabsContextMenu({
       spacing={isPortaled ? "none" : "default"}
       className={cn("z-9999 w-fit", isPortaled ? "mt-0" : "mt-2")}
     >
-      {tabConfig.map(({ tab, icon: Icon, i18nKey }) => {
+      {menuTabs.map(({ tab, icon: Icon, label }) => {
         const pinned = !state.unpinnedTabs.includes(tab);
         return (
           <li key={tab} className="list-none">
@@ -234,7 +250,7 @@ export function ConversationTabsContextMenu({
                   >
                     <Icon className="h-4 w-4" />
                   </span>
-                  <span className="text-sm">{t(i18nKey)}</span>
+                  <span className="text-sm">{label}</span>
                 </button>
                 <button
                   type="button"

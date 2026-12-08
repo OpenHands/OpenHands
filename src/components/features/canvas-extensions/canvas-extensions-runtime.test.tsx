@@ -5,6 +5,7 @@ import CanvasExtensionPage from "#/routes/canvas-extension-page";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppTitle } from "#/hooks/use-app-title";
 import CanvasExtensionsService from "#/api/canvas-extensions-service";
+import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import {
   setActiveSelection,
   setRegisteredBackends,
@@ -146,6 +147,58 @@ describe("CanvasExtensionsRuntimeProvider", () => {
 
     rendered.unmount();
     expect(disposeActivation).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects workspace calls once the App is deactivated", async () => {
+    // Arrange
+    const batchGet = vi.spyOn(
+      AgentServerConversationService,
+      "batchGetAppConversations",
+    );
+    let activeHost: CanvasExtensionHost | undefined;
+    const rendered = renderRuntime(async () => ({
+      activate: (host: CanvasExtensionHost) => {
+        activeHost = host;
+      },
+    }));
+    await waitFor(() => expect(activeHost).toBeDefined());
+
+    // Act
+    rendered.unmount();
+
+    // Assert
+    await expect(
+      activeHost!.workspace.readText("conv-1", "README.md"),
+    ).rejects.toThrow("App demo-extension is no longer active.");
+    expect(batchGet).not.toHaveBeenCalled();
+  });
+
+  it("starts conversations through New Chat's create mutation and rejects them once deactivated", async () => {
+    // Arrange
+    const create = vi
+      .spyOn(AgentServerConversationService, "createConversation")
+      .mockResolvedValue({
+        id: "conv-new",
+        app_conversation_id: "conv-new",
+        status: "READY",
+      } as never);
+    let activeHost: CanvasExtensionHost | undefined;
+    const rendered = renderRuntime(async () => ({
+      activate: (host: CanvasExtensionHost) => {
+        activeHost = host;
+      },
+    }));
+    await waitFor(() => expect(activeHost).toBeDefined());
+    expect(typeof activeHost!.conversation.watch).toBe("function");
+
+    // Act
+    rendered.unmount();
+
+    // Assert
+    await expect(
+      activeHost!.conversation.start!({ message: "Make a space shooter" }),
+    ).rejects.toThrow("App demo-extension is no longer active.");
+    expect(create).not.toHaveBeenCalled();
   });
 
   it.each([

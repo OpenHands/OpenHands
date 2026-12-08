@@ -29,6 +29,8 @@ export async function sendMessageWithAttachments(options: {
   imagesMarkedUploadAsFile: string[];
   t: TFunction;
   requireAllAttachments?: boolean;
+  /** Runs right before the message is posted; throw to cancel it. */
+  beforeSend?: () => void;
 }): Promise<SendMessageWithAttachmentsResult> {
   const environment = getActiveBackend();
   const {
@@ -88,6 +90,7 @@ export async function sendMessageWithAttachments(options: {
   }
 
   assertActiveEnvironment(environment);
+  options.beforeSend?.();
   await AgentServerConversationService.sendMessage(
     conversationId,
     messageContent,
