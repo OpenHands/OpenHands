@@ -3,6 +3,7 @@ import {
   CanvasExtensionsClient,
   CloudClient,
 } from "@openhands/typescript-client/clients";
+import { HttpError } from "@openhands/typescript-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CanvasExtensionsService, {
   CanvasExtensionsUnsupportedError,
@@ -483,6 +484,56 @@ describe("CanvasExtensionsService on a cloud backend with an organization select
     expect(AgentServerClient).not.toHaveBeenCalled();
   });
 
+  it("reports an organization the instance has not turned Apps on for", async () => {
+    // Arrange
+    cloudRequest.mockRejectedValue(
+      new HttpError(403, "Forbidden", {
+        detail: "Agent Canvas Apps are turned off on this instance.",
+      }),
+    );
+
+    // Act
+    const result = CanvasExtensionsService.listInstalled();
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(
+      CanvasExtensionsUnsupportedError,
+    );
+    await expect(result).rejects.toEqual(
+      expect.objectContaining({
+        reason: "org-not-enabled",
+        message: "Apps are not turned on for this organization.",
+      }),
+    );
+  });
+
+  it.each([401, 404, 500])(
+    "passes a %s from the organization's list through unchanged",
+    async (status) => {
+      // Arrange
+      const error = new HttpError(status, "Error");
+      cloudRequest.mockRejectedValue(error);
+
+      // Act
+      const result = CanvasExtensionsService.listInstalled();
+
+      // Assert
+      await expect(result).rejects.toBe(error);
+    },
+  );
+
+  it("does not treat a 403 on another Apps request as the organization being off", async () => {
+    // Arrange
+    const error = new HttpError(403, "Forbidden");
+    cloudRequest.mockRejectedValue(error);
+
+    // Act
+    const result = CanvasExtensionsService.uninstall(extension.name);
+
+    // Assert
+    await expect(result).rejects.toBe(error);
+  });
+
   it("sends an App's coordinates as given and allows for the backend's clone", async () => {
     // Arrange
     const coordinates = {
@@ -548,7 +599,7 @@ describe("CanvasExtensionsService on a cloud backend with an organization select
     );
   });
 
-  it("fetches the bundle the organization's backend stored", async () => {
+  it("fetches the bundle the organization's backend stored, allowing a slow download", async () => {
     // Arrange
     cloudRequest.mockResolvedValue("export const activate = () => {};");
 
@@ -564,6 +615,7 @@ describe("CanvasExtensionsService on a cloud backend with an organization select
       expect.objectContaining({
         method: "GET",
         path: `${appsPath}/installed/demo-extension/bundle`,
+        timeoutSeconds: 120,
       }),
     );
   });
