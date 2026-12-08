@@ -28,6 +28,7 @@ export const EMPTY_MARKETPLACE_FILTER: MarketplaceFilterState = {
 export type MarketplaceFacetGroup = FacetRailGroup<MarketplaceFacetGroupId>;
 
 const STATUS_ORDER: readonly InstallState[] = ["installed", "not_installed"];
+const CONTENT_ORDER: readonly ContentFacet[] = ["runs_code", "no_code"];
 
 const STATUS_LABEL_KEYS: Record<InstallState, I18nKey> = {
   installed: I18nKey.MARKETPLACES$STATUS_INSTALLED,
@@ -65,24 +66,48 @@ function matchesTab(entry: MarketplaceCardEntry, tab: KindTab): boolean {
   return tab === "all" || entry.kind === tab;
 }
 
-/** Facets OR within a group and AND across groups, as the Skills page does. */
+function matchesGroup(
+  entry: MarketplaceCardEntry,
+  filter: MarketplaceFilterState,
+  group: MarketplaceFacetGroupId,
+): boolean {
+  switch (group) {
+    case "status":
+      return (
+        filter.statuses.size === 0 ||
+        statusesOf(entry).some((status) => filter.statuses.has(status))
+      );
+    case "content":
+      return (
+        filter.contents.size === 0 || filter.contents.has(contentOf(entry))
+      );
+    case "tag":
+      return (
+        filter.tags.size === 0 || entry.tags.some((tag) => filter.tags.has(tag))
+      );
+    default:
+      return true;
+  }
+}
+
+const FACET_GROUPS: readonly MarketplaceFacetGroupId[] = [
+  "status",
+  "content",
+  "tag",
+];
+
+/**
+ * Facets OR within a group and AND across groups, as the Skills page does.
+ * `except` leaves one group out, for that group's own counts.
+ */
 function matchesFacets(
   entry: MarketplaceCardEntry,
   filter: MarketplaceFilterState,
+  except?: MarketplaceFacetGroupId,
 ): boolean {
-  if (
-    filter.statuses.size > 0 &&
-    !statusesOf(entry).some((status) => filter.statuses.has(status))
-  ) {
-    return false;
-  }
-  if (filter.contents.size > 0 && !filter.contents.has(contentOf(entry))) {
-    return false;
-  }
-  if (filter.tags.size > 0 && !entry.tags.some((tag) => filter.tags.has(tag))) {
-    return false;
-  }
-  return true;
+  return FACET_GROUPS.every(
+    (group) => group === except || matchesGroup(entry, filter, group),
+  );
 }
 
 export function filterEntries(
@@ -103,8 +128,9 @@ export function countActiveFacets(filter: MarketplaceFilterState): number {
 }
 
 /**
- * Facet rows for the current tab and search. Counts ignore the facets
- * themselves so a row still says how many entries it would add.
+ * Facet rows for the current tab and search. A row's count applies the other
+ * groups' selections but not its own group's, so it says how many entries
+ * the row matches given everything else that is selected.
  */
 export function buildFacetGroups(
   entries: MarketplaceCardEntry[],
@@ -114,36 +140,47 @@ export function buildFacetGroups(
   const scoped = entries.filter(
     (entry) => matchesTab(entry, tab) && matchesQuery(entry, filter.query),
   );
-  const count = <T>(values: T[], pick: (entry: MarketplaceCardEntry) => T) =>
-    values.map((value) => scoped.filter((e) => pick(e) === value).length);
+  const scopedFor = (group: MarketplaceFacetGroupId) =>
+    scoped.filter((entry) => matchesFacets(entry, filter, group));
 
+  const forStatus = scopedFor("status");
   const statusCounts = STATUS_ORDER.map(
-    (status) => scoped.filter((e) => statusesOf(e).includes(status)).length,
+    (status) => forStatus.filter((e) => statusesOf(e).includes(status)).length,
   );
-  const contentValues: ContentFacet[] = ["runs_code", "no_code"];
-  const contentCounts = count(contentValues, contentOf);
+  const forContent = scopedFor("content");
+  const contentCounts = CONTENT_ORDER.map(
+    (value) => forContent.filter((e) => contentOf(e) === value).length,
+  );
 
-  const tagCounts = new Map<string, number>();
-  for (const entry of scoped) {
-    for (const tag of entry.tags) {
-      tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
+  const countTags = (list: MarketplaceCardEntry[]) => {
+    const counts = new Map<string, number>();
+    for (const entry of list) {
+      for (const tag of entry.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
     }
-  }
-  const topTags = Array.from(tagCounts.entries())
+    return counts;
+  };
+  // Rows are picked from the tab and search alone, as on the Skills page, so
+  // the other groups' selections cannot make the tag group vanish mid-click.
+  const topTags = Array.from(countTags(scoped).entries())
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    .slice(0, MAX_TAG_ROWS);
-  const shown = new Set(topTags.map(([tag]) => tag));
+    .slice(0, MAX_TAG_ROWS)
+    .map(([tag]) => tag);
+  const shown = new Set(topTags);
   // A selected tag stays visible even when it drops out of the top rows.
-  const selectedExtra = Array.from(filter.tags)
-    .filter((tag) => !shown.has(tag))
-    .map((tag) => [tag, tagCounts.get(tag) ?? 0] as [string, number]);
-  const tagRows = [...topTags, ...selectedExtra].map(([tag, n]) => ({
-    value: tag,
-    label: tag,
-    count: n,
-    checked: filter.tags.has(tag),
-    disabled: n === 0 && !filter.tags.has(tag),
-  }));
+  const selectedExtra = Array.from(filter.tags).filter(
+    (tag) => !shown.has(tag),
+  );
+  const tagCounts = countTags(scopedFor("tag"));
+  const tagRows = [...topTags, ...selectedExtra].map((tag) => {
+    const n = tagCounts.get(tag) ?? 0;
+    return {
+      value: tag,
+      label: tag,
+      count: n,
+      checked: filter.tags.has(tag),
+      disabled: n === 0 && !filter.tags.has(tag),
+    };
+  });
 
   const groups: MarketplaceFacetGroup[] = [
     {
@@ -160,7 +197,7 @@ export function buildFacetGroups(
     {
       id: "content",
       labelKey: I18nKey.COMMON$CONTENT,
-      rows: contentValues.map((value, i) => ({
+      rows: CONTENT_ORDER.map((value, i) => ({
         value,
         labelKey: CONTENT_LABEL_KEYS[value],
         count: contentCounts[i],
@@ -191,16 +228,18 @@ export function toggleFacet(
     return next;
   };
   switch (groupId) {
-    case "status":
-      return {
-        ...filter,
-        statuses: toggle(filter.statuses, value as InstallState),
-      };
-    case "content":
-      return {
-        ...filter,
-        contents: toggle(filter.contents, value as ContentFacet),
-      };
+    case "status": {
+      const status = STATUS_ORDER.find((known) => known === value);
+      return status
+        ? { ...filter, statuses: toggle(filter.statuses, status) }
+        : filter;
+    }
+    case "content": {
+      const content = CONTENT_ORDER.find((known) => known === value);
+      return content
+        ? { ...filter, contents: toggle(filter.contents, content) }
+        : filter;
+    }
     case "tag":
       return { ...filter, tags: toggle(filter.tags, value) };
     default:

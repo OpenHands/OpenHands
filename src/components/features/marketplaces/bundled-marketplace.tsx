@@ -2,7 +2,7 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import type { IntegrationCatalogEntry } from "@openhands/extensions/integrations";
 import { InstallServerModal } from "#/components/features/mcp-page";
-import { SKILL_FILTER_QUERY_PARAM } from "#/components/features/skills/skill-filter";
+import { isExtensionPathVisible } from "#/components/features/skills/extensions-navigation";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useNavigation } from "#/context/navigation-context";
 import { useCanvasExtensionsSupported } from "#/hooks/query/use-canvas-extensions";
@@ -10,25 +10,24 @@ import { useNativeGitIntegrations } from "#/hooks/query/use-native-git-integrati
 import { usePluginsMarketplace } from "#/hooks/query/use-plugins-marketplace";
 import { useInstallPlugin } from "#/hooks/mutation/use-install-plugin";
 import { useInstallCanvasExtension } from "#/hooks/mutation/use-manage-canvas-extensions";
+import { useBusyIds } from "#/hooks/use-busy-ids";
 import { useCanManageCanvasApps } from "#/hooks/use-can-manage-canvas-apps";
 import { useCloudMcpSettingsUrl } from "#/hooks/use-cloud-mcp-settings-url";
 import { useMarketplaceInstallState } from "#/hooks/use-marketplace-install-state";
-import { I18nKey } from "#/i18n/declaration";
+import { getTemplatesPageSpec } from "#/manifests/automation-interface";
 import { getAutomationAvailability } from "#/utils/automation-catalog";
 import { buildDefaultMarketplaceCatalog } from "#/utils/default-marketplace-catalog";
 import { isIntegrationCatalogEntry } from "#/utils/mcp-marketplace-utils";
 import type { CatalogKind, MarketplaceCardEntry } from "#/types/marketplaces";
-import { CATALOG_KIND_PAGES } from "./catalog-kinds";
+import {
+  CATALOG_KIND_PAGES,
+  catalogActionLabelKey,
+  catalogEntryPath,
+} from "./catalog-kinds";
 import {
   MarketplaceCatalogView,
   MarketplaceHeader,
 } from "./marketplace-catalog-view";
-
-function actionLabelKey(entry: MarketplaceCardEntry): I18nKey {
-  if (entry.kind === "automation") return I18nKey.MARKETPLACES$ACTION_SET_UP;
-  if (entry.installed === false) return I18nKey.MARKETPLACES$ACTION_INSTALL;
-  return I18nKey.MARKETPLACES$ACTION_MANAGE;
-}
 
 /**
  * The OpenHands extensions catalog bundled with Canvas. Each kind keeps its
@@ -51,16 +50,22 @@ export function BundledMarketplace() {
 
   const [mcpEntry, setMcpEntry] =
     React.useState<IntegrationCatalogEntry | null>(null);
-  const [busyIds, setBusyIds] = React.useState<ReadonlySet<string>>(new Set());
+  const { isBusy, run } = useBusyIds();
 
-  // Plugins and Apps are installed on the agent-server, which a Cloud backend
-  // offers for Apps only when its instance serves them.
+  // A kind is offered where Customize offers its page; templates need the
+  // automation service's Templates page, which not every deployment serves.
   const hiddenKinds = React.useMemo(() => {
-    const hidden = new Set<CatalogKind>();
-    if (backend.kind === "cloud") {
-      hidden.add("plugin");
-      if (!appsSupported) hidden.add("app");
-    }
+    const visibility = {
+      isCloudBackend: backend.kind === "cloud",
+      areAppsSupported: appsSupported,
+      isMarketplaceEnabled: true,
+    };
+    const hidden = new Set(
+      (Object.keys(CATALOG_KIND_PAGES) as CatalogKind[]).filter(
+        (kind) => !isExtensionPathVisible(CATALOG_KIND_PAGES[kind], visibility),
+      ),
+    );
+    if (!getTemplatesPageSpec()) hidden.add("automation");
     return hidden;
   }, [backend.kind, appsSupported]);
 
@@ -85,40 +90,16 @@ export function BundledMarketplace() {
     [catalog, isInstalled],
   );
 
-  const track = (id: string) => {
-    setBusyIds((ids) => new Set(ids).add(id));
-    return {
-      onSettled: () =>
-        setBusyIds((ids) => {
-          const next = new Set(ids);
-          next.delete(id);
-          return next;
-        }),
-    };
-  };
-
   const handleAction = (entry: MarketplaceCardEntry) => {
-    if (entry.kind === "skill") {
-      const query = new URLSearchParams({
-        [SKILL_FILTER_QUERY_PARAM]: entry.name,
-      });
-      navigate(`${CATALOG_KIND_PAGES.skill}?${query}`);
-      return;
-    }
-    if (entry.kind === "automation") {
-      navigate(
-        `${CATALOG_KIND_PAGES.automation}?${new URLSearchParams({ q: entry.title })}`,
-      );
-      return;
-    }
-    // Installed, or managed elsewhere: an organization's MCP servers live in
-    // its settings, and only App managers install Apps on Cloud.
+    // Skills and templates are not installed here; the rest is installed, or
+    // managed elsewhere: an organization's MCP servers live in its settings,
+    // and only App managers install Apps on Cloud.
     if (
       entry.installed !== false ||
       (entry.kind === "mcp" && orgMcpSettingsUrl) ||
       (entry.kind === "app" && !canManageApps)
     ) {
-      navigate(CATALOG_KIND_PAGES[entry.kind]);
+      navigate(catalogEntryPath(entry));
       return;
     }
     if (entry.kind === "mcp") {
@@ -133,19 +114,19 @@ export function BundledMarketplace() {
       );
       const source = served ?? entry.install_source;
       if (source) {
-        installPlugin.mutate(
-          {
+        run(entry.id, () =>
+          installPlugin.mutateAsync({
             source: source.source,
             ref: source.ref,
             repo_path: source.repo_path,
-          },
-          track(entry.id),
+          }),
         );
       }
       return;
     }
     if (entry.kind === "app" && entry.install_source) {
-      installApp.mutate(entry.install_source, track(entry.id));
+      const installSource = entry.install_source;
+      run(entry.id, () => installApp.mutateAsync(installSource));
     }
   };
 
@@ -155,9 +136,8 @@ export function BundledMarketplace() {
       <MarketplaceCatalogView
         entries={entries}
         actionFor={(entry) => ({
-          label: t(actionLabelKey(entry)),
-          isBusy:
-            busyIds.has(entry.id) || (entry.installed !== null && !isReady),
+          label: t(catalogActionLabelKey(entry)),
+          isBusy: isBusy(entry.id) || (entry.installed !== null && !isReady),
           onAction: () => handleAction(entry),
         })}
       />

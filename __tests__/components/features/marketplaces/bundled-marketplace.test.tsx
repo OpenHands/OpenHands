@@ -27,6 +27,16 @@ const managed = {
   selfHosted: false,
 };
 
+const templatesPage = { served: true };
+vi.mock("#/manifests/automation-interface", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("#/manifests/automation-interface")>();
+  return {
+    ...actual,
+    getTemplatesPageSpec: () =>
+      templatesPage.served ? actual.getTemplatesPageSpec() : undefined,
+  };
+});
 vi.mock("#/hooks/use-can-manage-canvas-apps", () => ({
   useCanManageCanvasApps: () => managed.canManageApps,
 }));
@@ -106,6 +116,16 @@ function renderScreen() {
   });
 }
 
+const CARD_TEST_ID = /^catalog-entry-(mcp|skill|plugin|app|automation)-[^-]/;
+
+function cardKinds() {
+  return new Set(
+    screen
+      .queryAllByTestId(CARD_TEST_ID)
+      .map((card) => card.dataset.testid?.split("-")[2]),
+  );
+}
+
 async function search(text: string) {
   const user = userEvent.setup();
   const input = await screen.findByTestId("skills-search-input");
@@ -121,6 +141,7 @@ describe("BundledMarketplace", () => {
     managed.canManageApps = true;
     managed.orgMcpSettingsUrl = null;
     managed.selfHosted = false;
+    templatesPage.served = true;
     __resetActiveStoreForTests();
     setRegisteredBackends([localBackend]);
     setActiveSelection({ backendId: localBackend.id });
@@ -248,9 +269,9 @@ describe("BundledMarketplace", () => {
     expect(await screen.findByTestId("mcp-install-modal")).toBeVisible();
   });
 
-  it("opens skills and templates on their own pages", async () => {
+  it("opens skills, templates and their setup forms on their own pages", async () => {
     renderScreen();
-    const user = await search("github");
+    let user = await search("github");
 
     await user.click(
       await screen.findByTestId("catalog-entry-action-skill-github"),
@@ -258,11 +279,126 @@ describe("BundledMarketplace", () => {
     await user.click(
       screen.getByTestId("catalog-entry-action-automation-github-pr-reviewer"),
     );
+    user = await search("research");
+    await user.click(
+      await screen.findByTestId(
+        "catalog-entry-action-automation-research-brief-writer",
+      ),
+    );
 
     expect(navigateMock).toHaveBeenNthCalledWith(1, "/skills?q=github");
-    expect(navigateMock.mock.calls[1][0]).toMatch(
+    // A template that ships a setup form opens it; the rest open Templates.
+    expect(navigateMock).toHaveBeenNthCalledWith(
+      2,
+      "/automations/new/github-pr-reviewer",
+    );
+    expect(navigateMock.mock.calls[2][0]).toMatch(
       /^\/automations\/templates\?q=/,
     );
+  });
+
+  it("hides templates where the automation service serves no Templates page", async () => {
+    templatesPage.served = false;
+    renderScreen();
+
+    expect(
+      await screen.findByTestId("catalog-entry-skill-github"),
+    ).toBeVisible();
+    expect(cardKinds().has("automation")).toBe(false);
+  });
+
+  it("filters by kind tab and counts every entry under All", async () => {
+    renderScreen();
+    await screen.findByTestId("catalog-entry-skill-github");
+    const total = screen.queryAllByTestId(CARD_TEST_ID).length;
+
+    expect(screen.getByTestId("marketplace-tab-all")).toHaveTextContent(
+      `(${total})`,
+    );
+    await userEvent.setup().click(screen.getByTestId("marketplace-tab-app"));
+
+    expect(screen.getByTestId("marketplace-tab-app")).toHaveTextContent("(3)");
+    expect(cardKinds()).toEqual(new Set(["app"]));
+    expect(screen.queryAllByTestId(CARD_TEST_ID)).toHaveLength(3);
+  });
+
+  it("applies a facet and clears it without clearing the search", async () => {
+    renderScreen();
+    const user = await search("github");
+    expect(
+      await screen.findByTestId("catalog-entry-skill-github"),
+    ).toBeVisible();
+
+    await user.click(screen.getByTestId("skill-facet-content-runs_code"));
+    expect(
+      screen.queryByTestId("catalog-entry-skill-github"),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByTestId("marketplace-clear-filters"));
+    expect(screen.getByTestId("catalog-entry-skill-github")).toBeVisible();
+    expect(screen.getByTestId("skills-search-input")).toHaveValue("github");
+  });
+
+  it.each([
+    [
+      "a flat MCP config",
+      {
+        agent_settings: {
+          ...MOCK_DEFAULT_USER_SETTINGS.agent_settings,
+          mcp_config: undefined,
+        },
+        mcp_config: {
+          linear: { transport: "http", url: "https://mcp.linear.app/mcp" },
+        },
+      },
+    ],
+    [
+      "the agent settings' MCP config",
+      {
+        mcp_config: undefined,
+        agent_settings: {
+          ...MOCK_DEFAULT_USER_SETTINGS.agent_settings,
+          mcp_config: {
+            mcpServers: { linear: { url: "https://mcp.linear.app/mcp" } },
+          },
+        },
+      },
+    ],
+  ])(
+    "marks an MCP server configured in %s as installed",
+    async (_label, settings) => {
+      vi.spyOn(SettingsService, "getSettings").mockResolvedValue({
+        ...MOCK_DEFAULT_USER_SETTINGS,
+        ...settings,
+      } as never);
+      renderScreen();
+      const user = await search("linear");
+
+      expect(
+        await screen.findByTestId("catalog-entry-installed-mcp-linear"),
+      ).toBeVisible();
+      await user.click(screen.getByTestId("catalog-entry-action-mcp-linear"));
+
+      expect(navigateMock).toHaveBeenCalledWith("/mcp");
+      expect(screen.queryByTestId("mcp-install-modal")).not.toBeInTheDocument();
+    },
+  );
+
+  it("marks an installed App and opens Apps to manage it", async () => {
+    vi.spyOn(CanvasExtensionsService, "listInstalled").mockResolvedValue([
+      { name: "whiteboard" },
+    ] as never);
+    const install = vi.spyOn(CanvasExtensionsService, "install");
+    renderScreen();
+    const user = await search("whiteboard");
+
+    expect(
+      await screen.findByTestId("catalog-entry-installed-app-whiteboard"),
+    ).toBeVisible();
+    await user.click(screen.getByTestId("catalog-entry-action-app-whiteboard"));
+
+    expect(navigateMock).toHaveBeenCalledWith("/apps");
+    expect(install).not.toHaveBeenCalled();
   });
 
   it.each<[string, boolean, string[]]>([
@@ -297,6 +433,10 @@ describe("BundledMarketplace", () => {
           expect(Boolean(screen.queryByTestId(testId))).toBe(
             shown.includes(kind),
           );
+          // A kind with no entries keeps its tab, disabled.
+          expect(
+            screen.getByTestId(`marketplace-tab-${kind}`).closest("button"),
+          ).toHaveProperty("disabled", !shown.includes(kind));
         }
       });
     },
@@ -347,6 +487,36 @@ describe("BundledMarketplace", () => {
     expect(
       screen.queryByTestId("catalog-entry-installed-plugin-pr-review"),
     ).not.toBeInTheDocument();
+  });
+
+  it("keeps each card busy until its own install settles", async () => {
+    const settle: Array<() => void> = [];
+    vi.spyOn(PluginsManagementService, "installPlugin").mockImplementation(
+      ({ repo_path }) =>
+        new Promise((resolve) => {
+          settle.push(() =>
+            resolve(installedPlugin(String(repo_path).replace("plugins/", ""))),
+          );
+        }),
+    );
+    renderScreen();
+    const user = userEvent.setup();
+    await user.click(await screen.findByTestId("marketplace-tab-plugin"));
+    const first = await screen.findByTestId(
+      "catalog-entry-action-plugin-pr-review",
+    );
+    const second = screen.getByTestId("catalog-entry-action-plugin-qa-changes");
+
+    await user.click(first);
+    await user.click(second);
+    expect(first).toBeDisabled();
+    expect(second).toBeDisabled();
+    settle[0]();
+
+    await waitFor(() => expect(first).toBeEnabled());
+    expect(second).toBeDisabled();
+    settle[1]();
+    await waitFor(() => expect(second).toBeEnabled());
   });
 
   it("does not offer Install before it knows what is installed", async () => {

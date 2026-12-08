@@ -2,7 +2,7 @@ import React from "react";
 import { useSettings } from "#/hooks/query/use-settings";
 import { usePlugins } from "#/hooks/query/use-plugins";
 import { useCanvasExtensions } from "#/hooks/query/use-canvas-extensions";
-import { parseMcpConfig } from "#/utils/mcp-config";
+import { getSettingsMcpConfig } from "#/utils/mcp-config";
 import { flattenMcpConfig } from "#/utils/mcp-installed-servers";
 import {
   findInstalledEntryMatch,
@@ -33,11 +33,7 @@ export function useMarketplaceInstallState(): MarketplaceInstallState {
   const apps = appsQuery.data;
 
   const mcpServers = React.useMemo(
-    () =>
-      flattenMcpConfig(
-        settings?.mcp_config ??
-          parseMcpConfig(settings?.agent_settings?.mcp_config),
-      ),
+    () => flattenMcpConfig(getSettingsMcpConfig(settings)),
     [settings],
   );
 

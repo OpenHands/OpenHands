@@ -149,6 +149,15 @@ describe("toggleFacet and countActiveFacets", () => {
     expect(countActiveFacets(EMPTY_MARKETPLACE_FILTER)).toBe(0);
   });
 
+  it("ignores a status or content value it does not know", () => {
+    expect(toggleFacet(EMPTY_MARKETPLACE_FILTER, "status", "x")).toBe(
+      EMPTY_MARKETPLACE_FILTER,
+    );
+    expect(toggleFacet(EMPTY_MARKETPLACE_FILTER, "content", "x")).toBe(
+      EMPTY_MARKETPLACE_FILTER,
+    );
+  });
+
   it("ignores a group it does not know", () => {
     const state = filter({ tag: ["code"] });
 
@@ -159,24 +168,56 @@ describe("toggleFacet and countActiveFacets", () => {
 });
 
 describe("buildFacetGroups", () => {
-  it("counts rows over the tab and query, not over the facets themselves", () => {
+  it("counts each group under the other groups' selections, not its own", () => {
     const [status, content, tags] = buildFacetGroups(
       ENTRIES,
       "all",
       filter({ status: ["installed"] }),
     );
 
+    // Status ignores its own selection, so its other row stays clickable.
     expect(status.rows.map((r) => [r.value, r.count, r.checked])).toEqual([
       ["installed", 1, true],
       ["not_installed", 2, false],
     ]);
-    expect(content.rows.map((r) => [r.value, r.count])).toEqual([
-      ["runs_code", 3],
-      ["no_code", 2],
+    // Only github is installed: it runs no code and has no tags.
+    expect(content.rows.map((r) => [r.value, r.count, r.disabled])).toEqual([
+      ["runs_code", 0, true],
+      ["no_code", 1, false],
     ]);
-    expect(tags.rows.map((r) => [r.label, r.count])).toEqual([
-      ["code", 2],
-      ["review", 1],
+    // Tag rows stay listed from the tab and search, so the group does not
+    // vanish when another group narrows the list to untagged entries.
+    expect(tags.rows.map((r) => [r.label, r.count, r.disabled])).toEqual([
+      ["code", 0, true],
+      ["review", 0, true],
+    ]);
+  });
+
+  it("applies the tab and query to every count", () => {
+    const [status, content] = buildFacetGroups(
+      ENTRIES,
+      "mcp",
+      filter({ query: "local", content: ["runs_code"] }),
+    );
+
+    expect(status.rows.map((r) => r.count)).toEqual([0, 1]);
+    expect(content.rows.map((r) => [r.value, r.count, r.checked])).toEqual([
+      ["runs_code", 1, true],
+      ["no_code", 0, false],
+    ]);
+  });
+
+  it("counts tags under the content selection", () => {
+    const [, , tags] = buildFacetGroups(
+      ENTRIES,
+      "all",
+      filter({ content: ["runs_code"], tag: ["review"] }),
+    );
+
+    // triage runs code and is tagged code; lint (code, review) runs none.
+    expect(tags.rows.map((r) => [r.label, r.count, r.checked])).toEqual([
+      ["code", 1, false],
+      ["review", 0, true],
     ]);
   });
 

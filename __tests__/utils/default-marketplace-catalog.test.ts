@@ -6,6 +6,7 @@ import { SKILLS_CATALOG } from "@openhands/extensions/skills";
 import { countByKind } from "#/components/features/marketplaces/marketplace-filter";
 import { buildDefaultMarketplaceCatalog } from "#/utils/default-marketplace-catalog";
 import { getMcpMarketplaceCatalog } from "#/utils/mcp-marketplace-utils";
+import openhandsMarketplace from "@openhands/extensions/marketplaces/openhands-extensions.json";
 
 describe("buildDefaultMarketplaceCatalog", () => {
   const catalog = buildDefaultMarketplaceCatalog();
@@ -63,6 +64,36 @@ describe("buildDefaultMarketplaceCatalog", () => {
     for (const entry of catalog) {
       expect(entry.tags).toEqual(
         Array.from(new Set(entry.tags.map((tag) => tag.toLowerCase()))),
+      );
+    }
+  });
+
+  it("marks an MCP server that runs locally over stdio as running code", () => {
+    expect(byId.get("mcp:fetch@openhands-extensions")?.runs_code).toBe(true);
+    expect(byId.get("mcp:linear@openhands-extensions")?.runs_code).toBe(false);
+  });
+
+  it("lists only the plugins kept in the repository's plugins folder", () => {
+    const plugins = catalog.filter((entry) => entry.kind === "plugin");
+    const skillFolders = openhandsMarketplace.plugins.filter(
+      (plugin) => !String(plugin.source).startsWith("./plugins/"),
+    );
+
+    expect(skillFolders.length).toBeGreaterThan(0);
+    expect(
+      plugins.every((entry) =>
+        entry.install_source?.repo_path?.startsWith("plugins/"),
+      ),
+    ).toBe(true);
+    expect(plugins.map((entry) => entry.name)).not.toContain(
+      skillFolders[0].name,
+    );
+  });
+
+  it("tags beta Apps", () => {
+    for (const app of APPS_CATALOG) {
+      expect(byId.get(`app:${app.id}@openhands-extensions`)?.tags).toEqual(
+        app.beta ? ["beta"] : [],
       );
     }
   });
