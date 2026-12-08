@@ -1,4 +1,22 @@
-import type { AutomationUpdate } from "#/types/automation";
+import { parseDelimitedList } from "#/utils/parse-delimited-list";
+import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
+import { AutomationEventPicker } from "./automation-event-picker";
+import type {
+  AutomationEventOption,
+  AutomationDraftApiResponse,
+  SetupRequestBody,
+} from "#/manifests/types";
+import {
+  buildAutomationEventTrigger,
+  formatAutomationEventKeys,
+  parseAutomationEventKeys,
+} from "#/api/automation-setup-events";
+import type {
+  AutomationUpdate,
+  Automation,
+  AutomationRun,
+  AutomationVisibility,
+} from "#/types/automation";
 import {
   statusToneBadgeClassName,
   statusToneBannerClassName,
@@ -43,6 +61,7 @@ import {
   initializeAutomationFormSession,
   isPendingAutomationSetupId,
   patchAutomationFormSession,
+  setAutomationFormSessionSavedDraftRequestKey,
   setAutomationFormSessionRepositories,
   subscribeAutomationFormSession,
 } from "#/api/automation-form-session";
@@ -85,7 +104,6 @@ import { useSendMessage } from "#/hooks/use-send-message";
 import {
   formControlBorderClassName,
   formControlFieldClassName,
-  formControlFocusWithinClassName,
   formControlHeightClassName,
   formControlMultilineFieldClassName,
   formControlRadiusClassName,
@@ -99,8 +117,17 @@ import {
   useServiceAccountRunAsEnabled,
   useServiceAccounts,
 } from "#/hooks/query/use-service-accounts";
+import { useAutomationPermissions } from "#/hooks/use-automation-permissions";
+import {
+  useFactories,
+  useFactoriesSupported,
+} from "#/hooks/query/use-factories";
+import { useActiveBackend } from "#/contexts/active-backend-context";
 import { AUTOMATION_DETAIL_QUERY_KEY } from "#/hooks/query/use-automation-detail";
-import { AUTOMATIONS_QUERY_KEY } from "#/hooks/query/use-automations";
+import {
+  AUTOMATIONS_QUERY_KEY,
+  invalidateAutomationLists,
+} from "#/hooks/query/use-automations";
 import {
   invalidateConversationQueries,
   patchConversationInCache,
@@ -108,12 +135,8 @@ import {
 import { displayErrorToast } from "#/utils/custom-toast-handlers";
 import { getApiErrorMessage } from "#/utils/api-error-message";
 import { useNavigation } from "#/context/navigation-context";
-import type {
-  AutomationDraftApiResponse,
-  DeploymentCapabilities,
-  SetupRequestBody,
-} from "#/manifests/types";
-import type { Automation, AutomationRun } from "#/types/automation";
+import { factoryPath, withFactoryContext } from "#/constants/factories";
+import { useFactoryContext } from "#/hooks/use-factory-context";
 import { formatRelativeTime } from "#/utils/format-relative-time";
 import { ActivityLogItem } from "../detail/activity-log-item";
 import { requestAutomationSetupAgent } from "./automation-setup-agent-request";
@@ -143,7 +166,11 @@ import {
   automationRepositoriesChanged,
   buildAutomationRepoSources,
 } from "#/utils/automation-repo-sources";
-import { EVENT_SOURCE_GUIDES } from "#/utils/automation-event-sources";
+import {
+  EVENT_SOURCE_GUIDES,
+  reportedEventKeys,
+  reportedEventOptions,
+} from "#/utils/automation-event-sources";
 
 const DEFAULT_TIMEZONE = "America/New_York";
 const DEFAULT_TIME = "09:00";
@@ -153,6 +180,9 @@ const DEFAULT_EVENT_SOURCE = "github";
 const REPO_UPDATE_FEATURE = "repoUpdate";
 const PLUGIN_CONFIG_UPDATE_FEATURE = "pluginConfigUpdate";
 const AGENT_PROFILES_FEATURE = "agentProfiles";
+const PRESET_AGENT_PROFILES_FEATURE = "presetAgentProfiles";
+// Capability feature: an automation that runs as a person can be private.
+const AUTOMATION_VISIBILITY_FEATURE = "automationVisibility";
 /**
  * Used when the deployment has not advertised its event sources yet. These are
  * the automation service's built-in providers, which it reserves as source
@@ -208,6 +238,7 @@ const AUTOMATION_SETUP_FIELD_RENDER_ORDER: AutomationSetupField[] = [
   "kind",
   "name",
   "runAsUserId",
+  "factoryId",
   "prompt",
   "pluginSource",
   "pluginRef",
@@ -254,7 +285,9 @@ const DEFAULT_CUSTOM_WEBHOOK_SIGNATURE_SCHEME: CustomWebhookSignatureScheme =
 const NON_CHARACTER_STREAM_FIELDS = new Set<AutomationSetupField>([
   "kind",
   "runAsUserId",
+  "factoryId",
   "triggerKind",
+  "eventKey",
   "frequency",
   "weekday",
   "model",
@@ -266,18 +299,6 @@ const NON_CHARACTER_STREAM_FIELDS = new Set<AutomationSetupField>([
 ]);
 const streamingFieldHighlightClassName =
   "rounded-xl ring-2 ring-[#D5C76B]/80 ring-offset-2 ring-offset-base shadow-[0_0_24px_rgba(213,199,107,0.24)]";
-
-export function parseAutomationSetupRepositories(value: string): string[] {
-  const seen = new Set<string>();
-  return value
-    .split(/[\n,]+/)
-    .map((entry) => entry.trim())
-    .filter((entry) => {
-      if (!entry || seen.has(entry)) return false;
-      seen.add(entry);
-      return true;
-    });
-}
 
 type Frequency = (typeof FREQUENCIES)[number];
 type StatusMessage = { kind: "success" | "error"; text: string } | null;
@@ -337,15 +358,6 @@ function onceCron(scheduleDateTime: string): string {
   const day = Number(match[3]);
   const month = Number(match[2]);
   return `${minute} ${hour} ${day} ${month} *`;
-}
-
-function eventKeyPayload(value: string): string | string[] {
-  const keys = value
-    .split(",")
-    .map((key) => key.trim())
-    .filter(Boolean);
-  if (keys.length <= 1) return keys[0] ?? DEFAULT_EVENT_KEY;
-  return keys;
 }
 
 function cronWeekday(weekday: string): number {
@@ -421,31 +433,9 @@ function streamingHighlightClassName(isStreaming: boolean) {
   return isStreaming ? streamingFieldHighlightClassName : undefined;
 }
 
-/**
- * The event types the service offers for a source. A service without
- * `eventTypesBySource` lists GitHub's only, in `eventTypes`.
- */
-function eventTypeOptionsForSource(
-  capabilities: DeploymentCapabilities | undefined,
-  eventSource: string,
-): string[] {
-  if (capabilities?.eventTypesBySource) {
-    return capabilities.eventTypesBySource[eventSource] ?? [];
-  }
-  return eventSource === DEFAULT_EVENT_SOURCE
-    ? (capabilities?.eventTypes ?? [])
-    : [];
-}
-
-function eventTypeMatches(pattern: string, eventKey: string): boolean {
-  return pattern.endsWith(".*")
-    ? eventKey.startsWith(pattern.slice(0, -1))
-    : pattern === eventKey;
-}
-
 function buildDefaultEventTestPayload(
   eventSource: string = DEFAULT_EVENT_SOURCE,
-  eventKey: string = DEFAULT_EVENT_KEY,
+  eventKey?: string,
 ): string {
   // A source Canvas knows gets a payload shaped like its webhook.
   const sample = EVENT_SOURCE_GUIDES[eventSource]?.samplePayload;
@@ -454,7 +444,7 @@ function buildDefaultEventTestPayload(
       ? sample(eventKey)
       : {
           source: eventSource || DEFAULT_EVENT_SOURCE,
-          event: eventKey || DEFAULT_EVENT_KEY,
+          event: eventKey,
           action: "test",
         },
     null,
@@ -487,6 +477,8 @@ function buildInitialForm(
     kind,
     name: form.name ?? deriveName(prompt),
     runAsUserId: form.runAsUserId ?? "",
+    factoryId: form.factoryId ?? draft.factoryId ?? "",
+    visibility: form.visibility ?? draft.existingVisibility ?? "organization",
     prompt,
     repository: form.repository ?? "",
     pluginSource: pluginEntries[0]?.source ?? "",
@@ -556,7 +548,7 @@ function DraftStatusBar({
       data-testid="automation-setup-draft-details"
       className="flex flex-col gap-2 rounded-xl border border-border bg-surface px-3 py-2"
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <h3 className="truncate text-sm text-content">
             {t(I18nKey.AUTOMATION_SETUP$DRAFT_STATUS_TITLE)}
@@ -569,7 +561,7 @@ function DraftStatusBar({
             )}
           </span>
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           {validationMessage || saveFailed ? null : (
             <span
               data-testid="automation-setup-draft-validity"
@@ -768,6 +760,7 @@ const ACTION_SECTION_FIELDS: readonly AutomationSetupField[] = [
 const SETTINGS_SECTION_FIELDS: readonly AutomationSetupField[] = [
   "name",
   "runAsUserId",
+  "factoryId",
   "showTimeout",
   "timeoutSeconds",
 ];
@@ -783,6 +776,7 @@ export function AutomationSetupPanel({
 }: AutomationSetupPanelProps) {
   const { t } = useTranslation("openhands");
   const { navigate } = useNavigation();
+  const factoryContext = useFactoryContext();
   const deploymentCapabilities = useDeploymentCapabilities();
   // Connected self-hosted providers name their hosts here; a repository on
   // one of them is sent with its provider so the run can authenticate, as
@@ -796,8 +790,28 @@ export function AutomationSetupPanel({
     ? (getAutomationFormSession(conversationId) ?? draft)
     : draft;
   const [form, setForm] = useState(() => buildInitialForm(initialDraft));
+  // Whether the event key is still the GitHub default the form generated,
+  // not one a person or the agent chose or a saved event trigger stored.
+  // Leaving GitHub clears only a generated key.
+  const generatedEventKeyRef = useRef(
+    initialDraft.generatedEventKey === true ||
+      initialDraft.form?.eventKey === undefined,
+  );
   const serviceAccountRunAsEnabled = useServiceAccountRunAsEnabled();
   const serviceAccounts = useServiceAccounts().data;
+  const { backend, orgId } = useActiveBackend();
+  const { userId, canManage } = useAutomationPermissions();
+  // There is someone to hide an automation from only in a cloud team
+  // workspace (a personal one's org id is the user id), and only a service
+  // that advertises the feature stores a visibility.
+  const visibilitySupported =
+    backend.kind === "cloud" &&
+    !!orgId &&
+    !!userId &&
+    orgId !== userId &&
+    (deploymentCapabilities.data?.features ?? []).includes(
+      AUTOMATION_VISIBILITY_FEATURE,
+    );
   const [eventTestPayload, setEventTestPayload] = useState(() =>
     buildDefaultEventTestPayload(DEFAULT_EVENT_SOURCE, DEFAULT_EVENT_KEY),
   );
@@ -816,6 +830,14 @@ export function AutomationSetupPanel({
   const [fieldMetadata, setFieldMetadata] = useState(
     () => initialDraft.fieldMetadata ?? {},
   );
+  // A conversation reopened in this page keeps its form session, which can
+  // hold edits made after its draft was last saved.
+  const restoredSessionRef = useRef(
+    conversationId && !isPendingAutomationSetupId(conversationId)
+      ? getAutomationFormSession(conversationId)
+      : null,
+  );
+  const keptRestoredFormRef = useRef(false);
   const [statusMessage, setStatusMessage] = useState<StatusMessage>(null);
   const toastedStatusRef = useRef<StatusMessage>(null);
   useEffect(() => {
@@ -868,6 +890,13 @@ export function AutomationSetupPanel({
     getAutomationEditIdFromTags(conversationTags) ||
     "";
   const isEditingExisting = editingAutomationId.length > 0;
+  // Putting an automation in a factory needs manage_automations, and only a
+  // new automation is placed: an existing one uses Change factory.
+  const { isSupported: isFactoriesSupported } = useFactoriesSupported();
+  const showFactoryPicker =
+    isFactoriesSupported && canManage && !isEditingExisting;
+  const factoriesQuery = useFactories({ enabled: showFactoryPicker });
+  const factories = factoriesQuery.data;
   const [existingPluginSpec, setExistingPluginSpec] = useState(
     draft.existingPluginSpec,
   );
@@ -988,6 +1017,10 @@ export function AutomationSetupPanel({
       saved: AutomationDraftApiResponse,
       nextForm: AutomationSetupFormValues,
     ) => {
+      const savedTrigger = (saved.draft as { trigger?: { on?: unknown } })
+        .trigger;
+      generatedEventKeyRef.current =
+        formatAutomationEventKeys(savedTrigger?.on) === undefined;
       if (!conversationId) return;
       initializeAutomationFormSession(conversationId, {
         ...draft,
@@ -995,6 +1028,7 @@ export function AutomationSetupPanel({
         kind: nextForm.kind ?? draft.kind,
         form: nextForm,
         fieldMetadata,
+        generatedEventKey: generatedEventKeyRef.current,
         serverDraftId: saved.id,
         ...(saved.materializedAutomationId
           ? { materializedAutomationId: saved.materializedAutomationId }
@@ -1025,6 +1059,7 @@ export function AutomationSetupPanel({
         if (cancelled) return;
         const next = setupDraftFromAutomation(automation);
         const nextForm = buildInitialForm(next);
+        generatedEventKeyRef.current = next.form?.eventKey === undefined;
         initializeAutomationFormSession(conversationId, next);
         setExistingCustomTarballPath(next.existingCustomTarballPath ?? "");
         setExistingRepositories(next.existingRepositories ?? []);
@@ -1058,6 +1093,15 @@ export function AutomationSetupPanel({
     AutomationService.getServerDraft(taggedServerDraftId)
       .then((saved) => {
         if (cancelled) return;
+        const restoredSession = restoredSessionRef.current;
+        restoredSessionRef.current = null;
+        if (restoredSession?.serverDraftId === saved.id) {
+          keptRestoredFormRef.current = true;
+          setServerDraft(saved);
+          setDraftRuns([]);
+          setSavedDraftRequestKey(restoredSession.savedDraftRequestKey ?? null);
+          return;
+        }
         const nextForm = formFromServerDraft(saved, buildInitialForm(draft));
         setServerDraft(saved);
         setDraftRuns([]);
@@ -1092,6 +1136,8 @@ export function AutomationSetupPanel({
     kind,
     name,
     runAsUserId,
+    factoryId,
+    visibility = "organization",
     prompt,
     repository,
     pluginSource,
@@ -1116,26 +1162,34 @@ export function AutomationSetupPanel({
     showTimeout,
     timeoutSeconds,
   } = form;
-  const eventTypeOptions = eventTypeOptionsForSource(
-    deploymentCapabilities.data,
-    eventSource,
-  );
+  const isEventSelectionMissing =
+    triggerKind === "event" && parseAutomationEventKeys(eventKey).length === 0;
+  const eventTypeOptions =
+    reportedEventKeys(deploymentCapabilities.data, eventSource) ?? [];
   const hasExistingCustomBundle = Boolean(
     isEditingExisting && kind === "custom" && existingCustomTarballPath.trim(),
   );
-  // Only uploaded-script automations run from an agent profile; the prompt
-  // and plugin presets reject the field (OpenHands/automation#615 tracks it).
+  // Services that run scripts from an agent profile may still refuse one on
+  // a prompt or plugin preset; those advertise a feature of their own.
+  const agentProfilesAvailable = useAgentProfileAvailability();
   const canSelectAgentProfile =
-    kind === "custom" &&
+    agentProfilesAvailable &&
     (deploymentCapabilities.data?.features ?? []).includes(
-      AGENT_PROFILES_FEATURE,
+      kind === "custom"
+        ? AGENT_PROFILES_FEATURE
+        : PRESET_AGENT_PROFILES_FEATURE,
     );
   const selectedAgentProfileId =
     (canSelectAgentProfile && agentProfileId.trim()) || null;
 
   useEffect(() => {
     if (isEventTestPayloadDirty) return;
-    setEventTestPayload(buildDefaultEventTestPayload(eventSource, eventKey));
+    setEventTestPayload(
+      buildDefaultEventTestPayload(
+        eventSource,
+        parseAutomationEventKeys(eventKey)[0],
+      ),
+    );
   }, [eventSource, eventKey, isEventTestPayloadDirty]);
 
   const clearQueuedStreams = useCallback(() => {
@@ -1245,12 +1299,32 @@ export function AutomationSetupPanel({
 
   useEffect(() => {
     if (!conversationId) return undefined;
-    initializeAutomationFormSession(conversationId, {
-      ...draft,
-      form,
-      fieldMetadata,
-    });
-    return () => clearAutomationFormSession(conversationId);
+    const restoredSession = restoredSessionRef.current;
+    const currentSession = getAutomationFormSession(conversationId);
+    if (
+      restoredSession &&
+      currentSession &&
+      currentSession !== restoredSession
+    ) {
+      // An agent update landed after the first render, before the panel
+      // subscribed; take it rather than overwrite it.
+      setForm(buildInitialForm(currentSession));
+      setFieldMetadata(currentSession.fieldMetadata ?? {});
+    } else {
+      initializeAutomationFormSession(conversationId, {
+        ...draft,
+        form,
+        fieldMetadata,
+        generatedEventKey: generatedEventKeyRef.current,
+      });
+    }
+    // Keep a conversation's form for when the user comes back to it; only the
+    // page for a new automation starts clean each time.
+    return () => {
+      if (isPendingAutomationSetupId(conversationId)) {
+        clearAutomationFormSession(conversationId);
+      }
+    };
   }, [conversationId]);
 
   useEffect(() => {
@@ -1310,20 +1384,41 @@ export function AutomationSetupPanel({
     );
   }, [clearQueuedStreams, conversationId, streamingField]);
 
-  const updateField = <FieldName extends AutomationSetupField>(
-    field: FieldName,
-    value: AutomationSetupFormValues[FieldName],
+  const updateFields = (
+    patch: AutomationSetupFormPatch,
+    derivedFields?: readonly AutomationSetupField[],
   ) => {
     clearQueuedStreams();
     setStatusMessage(null);
     setSaveState("idle");
-    setForm((previous) => ({ ...previous, [field]: value }));
+    setForm((previous) => ({ ...previous, ...patch }));
     if (!conversationId) return;
-    patchAutomationFormSession(
-      conversationId,
-      { [field]: value } as AutomationSetupFormPatch,
-      { source: "user" },
-    );
+    patchAutomationFormSession(conversationId, patch, {
+      source: "user",
+      derivedFields,
+    });
+  };
+
+  const updateField = <FieldName extends AutomationSetupField>(
+    field: FieldName,
+    value: AutomationSetupFormValues[FieldName],
+  ) => {
+    if (field === "eventKey") generatedEventKeyRef.current = false;
+    updateFields({ [field]: value } as AutomationSetupFormPatch);
+  };
+
+  const updateEventSource = (source: string) => {
+    const leavingUntouchedDefault =
+      eventSource === DEFAULT_EVENT_SOURCE &&
+      source.trim().toLowerCase() !== DEFAULT_EVENT_SOURCE &&
+      eventKey === DEFAULT_EVENT_KEY &&
+      generatedEventKeyRef.current &&
+      !fieldMetadata.eventKey;
+    if (leavingUntouchedDefault) {
+      updateFields({ eventSource: source, eventKey: "" }, ["eventKey"]);
+    } else {
+      updateField("eventSource", source);
+    }
   };
 
   const pluginEntries = useMemo(
@@ -1395,15 +1490,12 @@ export function AutomationSetupPanel({
   const normalizedName = () => name.trim() || deriveName(prompt);
   const buildTrigger = () =>
     triggerKind === "event"
-      ? {
-          // Fields the form does not edit, such as `destination`, keep the
-          // values the edited automation already has.
-          ...(isEditingExisting ? existingEventTrigger : {}),
-          type: "event",
-          source: eventSource.trim() || DEFAULT_EVENT_SOURCE,
-          on: eventKeyPayload(eventKey),
-          ...(eventFilter.trim() ? { filter: eventFilter.trim() } : {}),
-        }
+      ? buildAutomationEventTrigger(
+          eventSource.trim() || DEFAULT_EVENT_SOURCE,
+          eventKey,
+          eventFilter,
+          isEditingExisting ? existingEventTrigger : undefined,
+        )
       : {
           type: "cron",
           schedule: toCron(
@@ -1418,15 +1510,27 @@ export function AutomationSetupPanel({
   // Only a new automation picks who it runs as; an existing one uses Change Runs As.
   const showRunAsPicker = serviceAccountRunAsEnabled && !isEditingExisting;
   const newAutomationRunAsId = showRunAsPicker ? runAsUserId : "";
-  const buildPresetBody = (): SetupRequestBody => {
+  // Only an automation that runs as a person can be private: a new one that
+  // runs as the caller, or an existing one that reported its visibility.
+  const showVisibility =
+    visibilitySupported &&
+    (isEditingExisting
+      ? initialDraft.existingVisibility !== undefined
+      : !newAutomationRunAsId);
+  const newAutomationIsPrivate = showVisibility && visibility === "private";
+  // Only the final create runs enabled: drafts and preflight validation must
+  // stay inert, so the flag travels with the caller's intent.
+  // Only a new automation is placed in a factory; an edit leaves it where it is.
+  const newAutomationFactoryId = showFactoryPicker ? factoryId.trim() : "";
+  const buildPresetBody = (enabled: boolean): SetupRequestBody => {
     const trimmedPrompt = prompt.trim();
     const body: SetupRequestBody = {
       name: normalizedName(),
       ...(trimmedPrompt ? { prompt: trimmedPrompt } : {}),
       trigger: buildTrigger(),
-      enabled: false,
+      enabled,
     } as SetupRequestBody;
-    const repositories = parseAutomationSetupRepositories(repository);
+    const repositories = parseDelimitedList(repository, /[\n,]+/);
     if (repositories.length > 0) {
       body.repos = buildAutomationRepoSources(
         repositories,
@@ -1440,14 +1544,22 @@ export function AutomationSetupPanel({
     if (configuredPlugins.length > 0) {
       body.plugins = configuredPlugins;
     }
-    if (model.trim()) body.model = model.trim();
+    // An agent profile brings its own LLM profile; the service refuses both.
+    if (selectedAgentProfileId) body.agent_profile_id = selectedAgentProfileId;
+    else if (model.trim()) body.model = model.trim();
     if (newAutomationRunAsId) body.run_as_user_id = newAutomationRunAsId;
+    if (newAutomationFactoryId) body.factory_id = newAutomationFactoryId;
+    if (newAutomationIsPrivate) body.visibility = "private";
     return body;
   };
-  const buildCustomBody = (tarballPath: string): SetupRequestBody =>
+  const buildCustomBody = (
+    tarballPath: string,
+    enabled: boolean,
+  ): SetupRequestBody =>
     ({
       name: normalizedName(),
       trigger: buildTrigger(),
+      enabled,
       tarball_path: tarballPath,
       entrypoint: entrypoint.trim(),
       setup_script_path: setupScriptPath.trim(),
@@ -1461,6 +1573,8 @@ export function AutomationSetupPanel({
         ? { timeout: Number(timeoutSeconds) }
         : {}),
       ...(newAutomationRunAsId ? { run_as_user_id: newAutomationRunAsId } : {}),
+      ...(newAutomationFactoryId ? { factory_id: newAutomationFactoryId } : {}),
+      ...(newAutomationIsPrivate ? { visibility: "private" } : {}),
     }) as SetupRequestBody;
   /**
    * The request body sent to a server-backed draft. Custom drafts reference a
@@ -1471,7 +1585,9 @@ export function AutomationSetupPanel({
   const draftRequestBody = (
     tarballPath: string = PREFLIGHT_TARBALL_PATH,
   ): SetupRequestBody =>
-    kind === "custom" ? buildCustomBody(tarballPath) : buildPresetBody();
+    kind === "custom"
+      ? buildCustomBody(tarballPath, false)
+      : buildPresetBody(false);
   const draftValidationByField = useMemo(() => {
     const byField = new Map<string, string>();
     for (const error of serverDraft?.validationErrors ?? []) {
@@ -1540,6 +1656,7 @@ export function AutomationSetupPanel({
       showTimeout,
       timeoutSeconds,
       newAutomationRunAsId,
+      newAutomationIsPrivate,
     ],
   );
   const isDraftDirty = savedDraftRequestKey
@@ -1558,8 +1675,24 @@ export function AutomationSetupPanel({
     }
     if (!wasHydratingServerDraftRef.current || !serverDraft) return;
     wasHydratingServerDraftRef.current = false;
+    // A restored form is compared with the server draft instead.
+    if (keptRestoredFormRef.current) {
+      keptRestoredFormRef.current = false;
+      return;
+    }
     setSavedDraftRequestKey(currentDraftRequestKey);
-  }, [currentDraftRequestKey, isHydratingServerDraft, serverDraft]);
+    if (conversationId) {
+      setAutomationFormSessionSavedDraftRequestKey(
+        conversationId,
+        currentDraftRequestKey,
+      );
+    }
+  }, [
+    conversationId,
+    currentDraftRequestKey,
+    isHydratingServerDraft,
+    serverDraft,
+  ]);
 
   const ensureCustomWebhookSource = async (): Promise<boolean> => {
     if (triggerKind !== "event" || !customWebhook.enabled) return true;
@@ -1634,14 +1767,27 @@ export function AutomationSetupPanel({
       : await AutomationService.createServerDraft(request);
     setServerDraft(saved);
     saveDraftInFormSession(saved, form);
-    setSavedDraftRequestKey(
-      draftRequestKey(request.endpoint, request.name ?? "", request.draft),
+    const savedRequestKey = draftRequestKey(
+      request.endpoint,
+      request.name ?? "",
+      request.draft,
     );
+    setSavedDraftRequestKey(savedRequestKey);
+    if (conversationId) {
+      setAutomationFormSessionSavedDraftRequestKey(
+        conversationId,
+        savedRequestKey,
+      );
+    }
     setIsTaggedDraftMissing(false);
     if (isPendingAutomationSetupId(conversationId) && !serverDraftId) {
-      navigate(`/automations/setup?draftId=${encodeURIComponent(saved.id)}`, {
-        replace: true,
-      });
+      navigate(
+        withFactoryContext(
+          `/automations/setup?draftId=${encodeURIComponent(saved.id)}`,
+          factoryContext,
+        ),
+        { replace: true },
+      );
     }
     await updateConversationDraftTags(saved.id);
     return saved;
@@ -1651,8 +1797,8 @@ export function AutomationSetupPanel({
       endpoint: draftValidationEndpoint(kind, pluginEndpointSource),
       draft:
         kind === "custom"
-          ? buildCustomBody(PREFLIGHT_TARBALL_PATH)
-          : buildPresetBody(),
+          ? buildCustomBody(PREFLIGHT_TARBALL_PATH, false)
+          : buildPresetBody(false),
     });
     setStatusMessage({
       kind: result.valid ? "success" : "error",
@@ -1662,6 +1808,7 @@ export function AutomationSetupPanel({
     });
   };
   const validateRequiredFields = (): boolean => {
+    if (isEventSelectionMissing) return false;
     if (existingPluginSpec)
       return (
         pluginConfigEditable && parsePluginConfig(form.pluginConfig) !== null
@@ -1718,6 +1865,7 @@ export function AutomationSetupPanel({
     return true;
   };
   const handleSaveDraft = async () => {
+    if (isEventSelectionMissing) return;
     setIsSubmitting(true);
     setSaveState("saving");
     try {
@@ -1848,17 +1996,27 @@ export function AutomationSetupPanel({
       if (kind === "custom") {
         const tarballPath = await uploadCustomArchive();
         created = await AutomationService.createAutomationDraft(
-          buildCustomBody(tarballPath),
+          buildCustomBody(tarballPath, true),
           kind,
         );
       } else {
         created = await AutomationService.createAutomationDraft(
-          buildPresetBody(),
+          buildPresetBody(true),
           presetKindForEndpoint(kind, pluginEndpointSource),
         );
       }
       setSaveState("saved");
-      toast.success(t(I18nKey.AUTOMATION_SETUP$CREATED));
+      const createdFactory = factories?.find(
+        (factory) => factory.id === newAutomationFactoryId,
+      );
+      toast.success(
+        createdFactory
+          ? t(I18nKey.AUTOMATION_SETUP$CREATED_IN_FACTORY, {
+              factory: createdFactory.name,
+            })
+          : t(I18nKey.AUTOMATION_SETUP$CREATED),
+      );
+      invalidateAutomationLists(queryClient);
       // The draft has been finalized into a real automation; drop the
       // persisted draft row so it does not linger as an incomplete setup.
       if (serverDraftId) {
@@ -1874,7 +2032,12 @@ export function AutomationSetupPanel({
         }
       }
       if (typeof created.id === "string")
-        navigate(automationDetailPath(created.id));
+        navigate(
+          withFactoryContext(
+            automationDetailPath(created.id),
+            newAutomationFactoryId,
+          ),
+        );
     } catch (error) {
       displayErrorToast(
         getApiErrorMessage(error, t(I18nKey.SETUP$SUBMIT_FAILED)),
@@ -1933,21 +2096,23 @@ export function AutomationSetupPanel({
       model: model.trim() || null,
       timeout:
         showTimeout && timeoutSeconds.trim() ? Number(timeoutSeconds) : null,
+      ...(showVisibility ? { visibility } : {}),
     };
     if (existingPluginSpec) {
       delete body.model;
       body.config = parsePluginConfig(form.pluginConfig);
       return body as AutomationUpdate;
     }
-    if (kind === "custom") {
+    if (kind === "custom" || canSelectAgentProfile) {
       // Without the capability the picker is hidden; keep the stored profile.
       body.agent_profile_id = canSelectAgentProfile
         ? selectedAgentProfileId
         : agentProfileId.trim() || null;
       // Clear a saved model when a profile replaces it.
       if (selectedAgentProfileId) body.model = null;
-    } else body.prompt = prompt.trim();
-    const repositories = parseAutomationSetupRepositories(repository);
+    }
+    if (kind !== "custom") body.prompt = prompt.trim();
+    const repositories = parseDelimitedList(repository, /[\n,]+/);
     if (
       repositoriesEditable &&
       automationRepositoriesChanged(repositories, existingRepositories)
@@ -2024,8 +2189,13 @@ export function AutomationSetupPanel({
   const closeEditor = () => {
     navigate(
       isEditingExisting
-        ? automationDetailPath(editingAutomationId)
-        : automationListPath(),
+        ? withFactoryContext(
+            automationDetailPath(editingAutomationId),
+            factoryContext,
+          )
+        : factoryContext
+          ? factoryPath(factoryContext)
+          : automationListPath(),
     );
   };
 
@@ -2043,7 +2213,8 @@ export function AutomationSetupPanel({
   // Server drafts have to be saved before a test can run. Until then the
   // toolbar button stays visible and inactive.
   const canTestDraft =
-    !draftsSupported || (serverDraft !== null && !isDraftDirty);
+    !isEventSelectionMissing &&
+    (!draftsSupported || (serverDraft !== null && !isDraftDirty));
 
   const renderToolbarActions = () => (
     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -2075,6 +2246,7 @@ export function AutomationSetupPanel({
             className={compactToolbarButtonClassName}
             isDisabled={
               isSubmitting ||
+              isEventSelectionMissing ||
               (!!existingPluginSpec &&
                 (!pluginConfigEditable ||
                   parsePluginConfig(form.pluginConfig) === null))
@@ -2101,7 +2273,7 @@ export function AutomationSetupPanel({
             variant="secondary"
             testId="automation-setup-save-draft"
             className={compactToolbarButtonClassName}
-            isDisabled={isSubmitting}
+            isDisabled={isSubmitting || isEventSelectionMissing}
             onClick={handleSaveDraft}
           >
             {t(I18nKey.AUTOMATION_SETUP$SAVE_DRAFT)}
@@ -2125,7 +2297,7 @@ export function AutomationSetupPanel({
             variant="primary"
             testId="automation-setup-create"
             className={compactToolbarButtonClassName}
-            isDisabled={isSubmitting}
+            isDisabled={isSubmitting || isEventSelectionMissing}
             aria-busy={isSubmitting}
             onClick={handleCreate}
           >
@@ -2329,6 +2501,10 @@ export function AutomationSetupPanel({
                         eventTestPayload={eventTestPayload}
                         eventSourceOptions={eventSourceOptions}
                         eventTypeOptions={eventTypeOptions}
+                        eventOptions={reportedEventOptions(
+                          deploymentCapabilities.data,
+                          eventSource,
+                        )}
                         customWebhook={customWebhook}
                         customWebhookRegistration={customWebhookRegistration}
                         usesExistingAutomationTestPayload={isEditingExisting}
@@ -2338,23 +2514,7 @@ export function AutomationSetupPanel({
                           eventFilter: agentUpdatedSuffix("eventFilter"),
                         }}
                         streamingField={streamingField}
-                        setEventSource={(value) => {
-                          updateField("eventSource", value);
-                          // Keep the key when the new source delivers it; otherwise
-                          // start from the new source's first event type.
-                          const options = eventTypeOptionsForSource(
-                            deploymentCapabilities.data,
-                            value,
-                          );
-                          if (
-                            options.length > 0 &&
-                            !options.some((option) =>
-                              eventTypeMatches(option, eventKey),
-                            )
-                          ) {
-                            updateField("eventKey", options[0]);
-                          }
-                        }}
+                        setEventSource={updateEventSource}
                         setEventKey={(value) => updateField("eventKey", value)}
                         setEventFilter={(value) =>
                           updateField("eventFilter", value)
@@ -2489,6 +2649,13 @@ export function AutomationSetupPanel({
                               model={model}
                               onModelChange={(value) =>
                                 updateField("model", value)
+                              }
+                              agentProfileId={agentProfileId}
+                              onAgentProfileChange={
+                                canSelectAgentProfile
+                                  ? (value) =>
+                                      updateField("agentProfileId", value)
+                                  : undefined
                               }
                             />
                           ) : hasExistingCustomBundle ? (
@@ -2787,6 +2954,87 @@ export function AutomationSetupPanel({
                                 {account.name}
                               </option>
                             ))}
+                        </select>
+                        <ChevronDown
+                          className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+                          aria-hidden
+                        />
+                      </div>
+                    </Field>
+                  ) : null}
+                  {showFactoryPicker ? (
+                    <Field
+                      label={t(I18nKey.AUTOMATIONS$CHANGE_FACTORY_TARGET)}
+                      errorText={fieldError("factory_id")}
+                    >
+                      <div className="relative">
+                        <select
+                          data-testid="automation-setup-factory"
+                          value={factoryId}
+                          disabled={factoriesQuery.isLoading}
+                          onChange={(event) =>
+                            updateField("factoryId", event.target.value)
+                          }
+                          className={cn(
+                            formControlFieldClassName,
+                            "appearance-none pr-8",
+                          )}
+                        >
+                          <option value="">
+                            {t(I18nKey.AUTOMATIONS$CHANGE_FACTORY_NONE)}
+                          </option>
+                          {/* The factory a draft was opened with stays selected while
+                              the list loads, and if it was deleted since. */}
+                          {factoryId &&
+                          !(factories ?? []).some(
+                            (factory) => factory.id === factoryId,
+                          ) ? (
+                            <option value={factoryId}>
+                              {t(
+                                factoriesQuery.isLoading
+                                  ? I18nKey.HOME$LOADING
+                                  : I18nKey.AUTOMATION_SETUP$FACTORY_UNKNOWN,
+                              )}
+                            </option>
+                          ) : null}
+                          {(factories ?? []).map((factory) => (
+                            <option key={factory.id} value={factory.id}>
+                              {factory.name}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown
+                          className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+                          aria-hidden
+                        />
+                      </div>
+                    </Field>
+                  ) : null}
+                  {showVisibility ? (
+                    <Field label={t(I18nKey.AUTOMATION_SETUP$VISIBILITY)}>
+                      <div className="relative">
+                        <select
+                          data-testid="automation-setup-visibility"
+                          value={visibility}
+                          onChange={(event) =>
+                            updateField(
+                              "visibility",
+                              event.target.value as AutomationVisibility,
+                            )
+                          }
+                          className={cn(
+                            formControlFieldClassName,
+                            "appearance-none pr-8",
+                          )}
+                        >
+                          <option value="organization">
+                            {t(
+                              I18nKey.AUTOMATION_SETUP$VISIBILITY_ORGANIZATION,
+                            )}
+                          </option>
+                          <option value="private">
+                            {t(I18nKey.AUTOMATION_SETUP$VISIBILITY_PRIVATE)}
+                          </option>
                         </select>
                         <ChevronDown
                           className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted"
@@ -3562,6 +3810,7 @@ function EventFields({
   eventTestPayload,
   eventSourceOptions,
   eventTypeOptions,
+  eventOptions,
   customWebhook,
   customWebhookRegistration,
   usesExistingAutomationTestPayload,
@@ -3580,6 +3829,7 @@ function EventFields({
   eventTestPayload: string;
   eventSourceOptions: string[];
   eventTypeOptions: string[];
+  eventOptions: AutomationEventOption[];
   customWebhook: CustomWebhookFormState;
   customWebhookRegistration: CustomWebhookCreateResponse | null;
   usesExistingAutomationTestPayload: boolean;
@@ -3612,6 +3862,12 @@ function EventFields({
     knownSources.some(
       (option) => option.toLowerCase() === source.trim().toLowerCase(),
     );
+  const pickerOptions: AutomationEventOption[] = [
+    ...eventOptions,
+    ...eventTypeOptions
+      .filter((key) => !eventOptions.some((option) => option.key === key))
+      .map((key) => ({ key, label: key, group: "", kind: "event" as const })),
+  ];
   const handleEventSourceChange = (value: string) => {
     const leavingKnownSource =
       sourceIsKnown(eventSource) && !sourceIsKnown(value);
@@ -3648,10 +3904,10 @@ function EventFields({
             {t(I18nKey.AUTOMATION_SETUP$EVENT_PUBLIC_URL_NOTICE)}
           </p>
         </div>
-        <div className="flex min-w-0 flex-wrap items-end gap-2 self-start">
+        <div className="flex min-w-0 flex-col gap-2 self-start">
           <div
             className={cn(
-              "flex min-w-48 flex-1 flex-col gap-2",
+              "flex min-w-0 flex-col gap-2",
               streamingHighlightClassName(streamingField === "eventKey"),
             )}
           >
@@ -3666,67 +3922,52 @@ function EventFields({
                 </span>
               ) : null}
             </label>
-            <div
-              className={cn(
-                "flex w-full min-w-0 overflow-hidden",
-                formControlHeightClassName,
-                formControlRadiusClassName,
-                formControlBorderClassName,
-                formControlSurfaceClassName,
-                formControlTransitionClassName,
-                formControlFocusWithinClassName,
-                streamingHighlightClassName(streamingField === "eventFilter"),
-              )}
-            >
-              <input
-                id="automation-setup-event-key"
-                data-testid="automation-setup-event-key"
+            <div className="flex min-w-0 items-start gap-2">
+              <AutomationEventPicker
                 value={eventKey}
-                list="automation-setup-event-key-options"
-                onChange={(event) => setEventKey(event.target.value)}
-                className="min-w-0 flex-1 border-0 bg-transparent px-3 text-sm text-contrast outline-none"
+                options={pickerOptions}
+                onChange={setEventKey}
               />
-              <datalist id="automation-setup-event-key-options">
-                {eventTypeOptions.map((eventType) => (
-                  <option key={eventType} value={eventType} />
-                ))}
-              </datalist>
-              {showEventFilter ? null : (
-                <button
-                  type="button"
-                  data-testid="automation-setup-add-event-filter"
-                  onClick={() => setIsEventFilterOpen(true)}
-                  className="inline-flex shrink-0 items-center border-l border-border bg-tertiary px-3 text-sm text-content hover:bg-interactive-hover"
-                >
-                  {t(I18nKey.AUTOMATION_SETUP$ADD_FILTER)}
-                </button>
-              )}
             </div>
           </div>
-          <button
-            type="button"
-            data-testid="automation-setup-ask-agent"
-            className={cn(addOptionButtonClassName, "h-9 gap-1.5")}
-            onClick={() => {
-              const prompt = t(I18nKey.AUTOMATION_SETUP$ASK_AGENT_EVENT_PROMPT);
-              // Outside a setup conversation there is nothing to send into:
-              // start one with the prompt instead of dropping the click.
-              if (onAskAgent) {
-                onAskAgent(prompt);
-                return;
-              }
-              requestAutomationSetupAgent();
-              void send({
-                action: "message",
-                args: {
-                  content: prompt,
-                },
-              });
-            }}
-          >
-            <SparkleIcon className="size-3.5 shrink-0" aria-hidden />
-            {t(I18nKey.AUTOMATION_SETUP$ASK_AGENT)}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            {showEventFilter ? null : (
+              <button
+                type="button"
+                data-testid="automation-setup-add-event-filter"
+                onClick={() => setIsEventFilterOpen(true)}
+                className={cn(addOptionButtonClassName, "h-9")}
+              >
+                {t(I18nKey.AUTOMATION_SETUP$ADD_FILTER)}
+              </button>
+            )}
+            <button
+              type="button"
+              data-testid="automation-setup-ask-agent"
+              className={cn(addOptionButtonClassName, "h-9 gap-1.5")}
+              onClick={() => {
+                const prompt = t(
+                  I18nKey.AUTOMATION_SETUP$ASK_AGENT_EVENT_PROMPT,
+                );
+                // Outside a setup conversation there is nothing to send into:
+                // start one with the prompt instead of dropping the click.
+                if (onAskAgent) {
+                  onAskAgent(prompt);
+                  return;
+                }
+                requestAutomationSetupAgent();
+                void send({
+                  action: "message",
+                  args: {
+                    content: prompt,
+                  },
+                });
+              }}
+            >
+              <SparkleIcon className="size-3.5 shrink-0" aria-hidden />
+              {t(I18nKey.AUTOMATION_SETUP$ASK_AGENT)}
+            </button>
+          </div>
         </div>
         {showEventFilter ? (
           <div className="@min-[640px]:col-span-2">

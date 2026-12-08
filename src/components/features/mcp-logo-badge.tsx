@@ -63,7 +63,7 @@ export function McpLogoBadge({
       data-testid={testId}
       className={cn(
         "inline-flex shrink-0 items-center justify-center overflow-hidden",
-        "border border-contrast/10 shadow-[inset_0_1px_0_color-mix(in_srgb,var(--oh-contrast)_18%,transparent)]",
+        "border border-contrast/10 shadow-badge-inset",
         sizeClassNames[size],
         className,
       )}
@@ -93,7 +93,7 @@ export function McpLogoBadge({
         <img
           src={entry.logoUrl}
           alt={`${entry.name} logo`}
-          className="h-full w-full object-contain p-[22%]"
+          className="h-full w-full object-contain mcp-logo-image-inset"
           onError={(e) => {
             const image = e.currentTarget;
             image.style.display = "none";

@@ -66,6 +66,12 @@ describe("Canvas inline-style error adoption", () => {
     "src/ui/toggle-switch.tsx",
     "src/ui/combobox-caret.tsx",
     "src/components/features/backends/backend-status-dot.tsx",
+    "src/components/features/chat/components/context-window-meter.tsx",
+    "src/components/features/chat/components/context-window-ring.tsx",
+    "src/components/features/conversation/usage-panel/context-meter.tsx",
+    "src/components/features/settings/settings-dropdown-input.tsx",
+    "src/components/shared/modals/settings/model-selector.tsx",
+    "src/components/features/chat/components/chat-input-llm-profile-picker.tsx",
   ])(
     "rejects inline styling in migrated appearance owner %s while retaining variables",
     async (filePath) => {

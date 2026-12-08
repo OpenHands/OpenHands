@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { compile } from "@tailwindcss/node";
@@ -23,6 +24,11 @@ import {
 import { ConversationCardActions } from "#/components/features/conversation-panel/conversation-card/conversation-card-actions";
 import { useCommandMenuStore } from "#/stores/command-menu-store";
 import { useSidebarStore } from "#/stores/sidebar-store";
+import { ActiveBackendProvider } from "#/contexts/active-backend-context";
+import {
+  setActiveSelection,
+  setRegisteredBackends,
+} from "#/api/backend-registry/active-store";
 import { renderWithProviders } from "../../../../test-utils";
 
 vi.mock("react-i18next", async (importOriginal) => ({
@@ -92,11 +98,63 @@ function withNavigation(navigate: NavigationContextValue["navigate"]) {
 beforeEach(() => {
   navigateMock.mockReset();
   window.localStorage.clear();
+  setRegisteredBackends([]);
+  setActiveSelection(null);
   useCommandMenuStore.setState({ isOpen: false });
   useSidebarStore.setState({ collapsed: false });
 });
 
 describe("CommandMenu", () => {
+  it("updates backend-specific settings when switching Local to Cloud and back without remounting", async () => {
+    setRegisteredBackends([
+      {
+        id: "local",
+        name: "Local",
+        kind: "local",
+        host: "http://local.test",
+        apiKey: "",
+      },
+      {
+        id: "cloud",
+        name: "Cloud",
+        kind: "cloud",
+        host: "https://cloud.test",
+        apiKey: "",
+      },
+    ]);
+    setActiveSelection({ backendId: "local", orgId: null });
+    renderWithProviders(
+      <ActiveBackendProvider>
+        <CommandMenu />
+      </ActiveBackendProvider>,
+    );
+    fireEvent.keyDown(window, { key: "k", metaKey: true });
+    const experimental = "NAV_EXPERIMENTAL";
+    const condenser = "CONDENSER_SETTINGS_TITLE";
+    expect(
+      await screen.findByRole("option", { name: new RegExp(experimental) }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("option", { name: new RegExp(condenser) }),
+    ).not.toBeInTheDocument();
+
+    act(() => setActiveSelection({ backendId: "cloud", orgId: "qa-org" }));
+    expect(
+      screen.queryByRole("option", { name: new RegExp(experimental) }),
+    ).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole("option", { name: new RegExp(condenser) }),
+    ).toBeInTheDocument();
+
+    act(() => setActiveSelection({ backendId: "local", orgId: null }));
+    expect(
+      await screen.findByRole("option", { name: new RegExp(experimental) }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("option", { name: new RegExp(condenser) }),
+    ).not.toBeInTheDocument();
+  });
+
   it("opens from the global command-k shortcut and closes with escape", async () => {
     renderCommandMenu();
 
@@ -480,7 +538,7 @@ describe("CommandMenu", () => {
       name: SEARCH_LABEL_KEY,
     });
     expect(reopenedInput).toHaveValue("");
-    expect(screen.getAllByRole("option")).toHaveLength(14);
+    expect(screen.getAllByRole("option")).toHaveLength(15);
     expect(screen.getAllByRole("option")[0]).toHaveAttribute(
       "aria-selected",
       "true",
@@ -569,8 +627,10 @@ describe("CommandMenu", () => {
     expect(declarations(surface)["max-height"]).toBe("min(720px, 78vh)");
     const blur = declarations(backdrop);
     expect(blur["--tw-backdrop-blur"]).toBe("blur(2px)");
-    expect(blur["backdrop-filter"]).toContain("var(--tw-backdrop-blur,)");
-    expect(blur["backdrop-filter"]).toContain("var(--tw-backdrop-brightness,)");
+    expect(blur["backdrop-filter"]).toContain("var(--tw-backdrop-blur, )");
+    expect(blur["backdrop-filter"]).toContain(
+      "var(--tw-backdrop-brightness, )",
+    );
     expect(blur["-webkit-backdrop-filter"]).toBe(blur["backdrop-filter"]);
     const panelShadow = declarations(surface);
     expect(panelShadow["--tw-shadow"]).toContain("0 24px 90px");
@@ -639,7 +699,13 @@ describe("CommandMenu", () => {
     });
 
     try {
-      expect(renderToStaticMarkup(<ServerCommandMenu />)).toBe("");
+      expect(
+        renderToStaticMarkup(
+          <QueryClientProvider client={new QueryClient()}>
+            <ServerCommandMenu />
+          </QueryClientProvider>,
+        ),
+      ).toBe("");
     } finally {
       Object.defineProperty(globalThis, "document", {
         configurable: true,
