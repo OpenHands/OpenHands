@@ -128,7 +128,7 @@ export function AdvancedConversationOptionsModal({
           </BaseModalDescription>
         </div>
 
-        <div className="relative -mx-6 w-[calc(100%+3rem)] min-h-0">
+        <div className="relative -mx-6 conversation-options-bleed-width min-h-0">
           <div
             aria-hidden
             data-testid="advanced-options-scroll-edge-top"
@@ -147,7 +147,7 @@ export function AdvancedConversationOptionsModal({
             // out of the natural Tab order (the rows are tabbable buttons).
             tabIndex={-1}
             data-testid="advanced-options-scroll"
-            className="custom-scrollbar-always flex max-h-[60vh] w-full flex-col overflow-y-auto px-6"
+            className="custom-scrollbar-always flex dialog-scroll-height w-full flex-col overflow-y-auto px-6"
             onClick={(event) => event.stopPropagation()}
             onScroll={updateScrollEdges}
           >
@@ -155,16 +155,44 @@ export function AdvancedConversationOptionsModal({
             <MenuRow
               icon={Folder}
               label={groupedLabel}
-              selected={preferences.organizeMode === "grouped"}
+              selected={
+                preferences.organizeMode === "grouped" &&
+                preferences.groupBy === "location"
+              }
               testId="organize-grouped"
-              onClick={() => preferences.setOrganizeMode("grouped")}
+              onClick={() =>
+                preferences.applyLayoutSettings({
+                  organizeMode: "grouped",
+                  groupBy: "location",
+                })
+              }
+            />
+            <MenuRow
+              icon={Tag}
+              label={t(I18nKey.CONVERSATION_PANEL$BY_TAG)}
+              selected={
+                preferences.organizeMode === "grouped" &&
+                preferences.groupBy === "tag"
+              }
+              testId="organize-by-tag"
+              onClick={() =>
+                preferences.applyLayoutSettings({
+                  organizeMode: "grouped",
+                  groupBy: "tag",
+                })
+              }
             />
             <MenuRow
               icon={Clock3}
               label={t(I18nKey.CONVERSATION_PANEL$CHRONOLOGICAL)}
               selected={preferences.organizeMode === "chronological"}
               testId="organize-chronological"
-              onClick={() => preferences.setOrganizeMode("chronological")}
+              onClick={() =>
+                preferences.applyLayoutSettings({
+                  organizeMode: "chronological",
+                  groupBy: "location",
+                })
+              }
             />
 
             <MenuSeparator />
