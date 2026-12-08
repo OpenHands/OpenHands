@@ -539,12 +539,12 @@ describe("HomeChatLauncher", () => {
     }
   });
 
-  it("hides the model selector in the homepage composer", () => {
+  it("shows the model selector in the homepage composer", () => {
     renderLauncher();
 
     expect(screen.getByTestId("stub-chat-submit")).toHaveAttribute(
       "data-show-model-selector",
-      "false",
+      "true",
     );
   });
 

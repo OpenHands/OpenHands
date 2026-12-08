@@ -176,7 +176,11 @@ describe("useChatInputLlmProfileState", () => {
     window.localStorage.clear();
   });
 
-  const activeAgent = (name: string, llmProfileRef: string) =>
+  const activeAgent = (
+    name: string,
+    llmProfileRef: string,
+    overrides: Record<string, unknown> = {},
+  ) =>
     useAgentProfilesMock.mockReturnValue({
       data: {
         profiles: [
@@ -185,6 +189,7 @@ describe("useChatInputLlmProfileState", () => {
             name,
             agent_kind: "openhands",
             llm_profile_ref: llmProfileRef,
+            ...overrides,
           },
         ],
         active_agent_profile_id: `id-${name}`,
@@ -198,6 +203,34 @@ describe("useChatInputLlmProfileState", () => {
     const { result } = renderState();
 
     expect(result.current.currentProfileName).toBe("Smart");
+  });
+
+  it("scopes home LLM choices to the active agent profile access list", () => {
+    useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
+    activeAgent("reviewer", "Smart", {
+      available_llm_profile_refs: ["Smart"],
+    });
+
+    const { result } = renderState();
+
+    expect(result.current.profiles.map((profile) => profile.name)).toEqual([
+      "Smart",
+    ]);
+    expect(result.current.currentProfileName).toBe("Smart");
+  });
+
+  it("allows every home LLM profile when the active agent profile says all", () => {
+    useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
+    activeAgent("reviewer", "Smart", {
+      available_llm_profile_refs: "all",
+    });
+
+    const { result } = renderState();
+
+    expect(result.current.profiles.map((profile) => profile.name)).toEqual([
+      "Fast",
+      "Smart",
+    ]);
   });
 
   it("saves a home pick as a named agent profile's own LLM", () => {

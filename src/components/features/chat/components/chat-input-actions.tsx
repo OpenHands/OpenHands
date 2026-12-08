@@ -304,7 +304,9 @@ export function ChatInputActions({
     ? false
     : fitWithOverflow.showCodeInline;
   const showModelInline = fitWithOverflow.showModelInline;
-  const showAgentProfileInline = fitWithOverflow.showAgentProfileInline;
+  const showAgentProfileInline =
+    fitWithOverflow.showAgentProfileInline &&
+    !(showModelSelector && !conversationId);
   const showAddFileInline = true;
   // Below this width the status label is visually hidden, but the status
   // control itself (Stop, Resume, progress) always stays in the row.
