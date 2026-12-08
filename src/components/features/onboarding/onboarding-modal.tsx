@@ -384,19 +384,22 @@ export function OnboardingModal({
           </div>
         </section>
 
+        {/* Skip and the checklist box sit outside the card, on the modal's
+            black scrim, which is dark in every theme: theme text colours
+            (dark ink in the light themes) would vanish on it. */}
         {currentStep < totalSteps - 1 && !hideSkip ? (
           <button
             type="button"
             data-testid="onboarding-skip"
             onClick={handleSkipOrDismiss}
-            className="rounded-md px-3 py-2 text-sm text-muted transition-colors hover:bg-contrast/5 hover:text-contrast cursor-pointer"
+            className="rounded-md px-3 py-2 text-sm text-white transition-colors hover:bg-white/10 cursor-pointer"
           >
             {t(I18nKey.ONBOARDING$SKIP)}
           </button>
         ) : null}
 
         {currentPhase === "hello" ? (
-          <label className="flex cursor-pointer items-center justify-center gap-2 text-sm text-muted">
+          <label className="flex cursor-pointer items-center justify-center gap-2 text-sm text-white">
             <input
               data-testid="onboarding-skip-getting-started-checklist"
               type="checkbox"
