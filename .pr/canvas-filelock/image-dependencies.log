@@ -1,0 +1,10 @@
+{'filelock': '4.3.2', 'openhands-sdk': '1.66.0', 'openhands-agent-server': '1.66.0', 'openhands-tools': '1.66.0', 'openhands-workspace': '1.66.0', 'openhands-automation': '1.38.0'}
+Using Python 3.13.15 environment at: /usr/local
+Checked 210 packages in 90ms
+All installed packages are compatible
+FileLock acquire/release: PASS
+/root/.cache/uv: 0
+/root/.cache/pip: absent
+/home/openhands/.cache/uv: absent
+/home/openhands/.cache/pip: absent
+/usr/local/lib/python3.13/site-packages/filelock-4.3.2.dist-info

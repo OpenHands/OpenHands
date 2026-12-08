@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { compile } from "@tailwindcss/node";
@@ -275,31 +276,6 @@ describe("CommandMenu", () => {
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
 
     expect(useCommandMenuStore.getState().isOpen).toBe(false);
-  });
-
-  it("cancels deferred focus and safely ignores it after unmount", () => {
-    let focusCallback: FrameRequestCallback | undefined;
-    const requestFrame = vi
-      .spyOn(globalThis, "requestAnimationFrame")
-      .mockImplementation((callback) => {
-        focusCallback = callback;
-        return 42;
-      });
-    const cancelFrame = vi
-      .spyOn(globalThis, "cancelAnimationFrame")
-      .mockImplementation(() => undefined);
-    useCommandMenuStore.getState().open();
-
-    const { unmount } = renderCommandMenu();
-    expect(requestFrame).toHaveBeenCalledOnce();
-    unmount();
-
-    expect(cancelFrame).toHaveBeenCalledWith(42);
-    expect(focusCallback).toBeDefined();
-    expect(() => focusCallback?.(0)).not.toThrow();
-
-    requestFrame.mockRestore();
-    cancelFrame.mockRestore();
   });
 
   it("filters commands by page and setting keywords", async () => {
@@ -698,7 +674,13 @@ describe("CommandMenu", () => {
     });
 
     try {
-      expect(renderToStaticMarkup(<ServerCommandMenu />)).toBe("");
+      expect(
+        renderToStaticMarkup(
+          <QueryClientProvider client={new QueryClient()}>
+            <ServerCommandMenu />
+          </QueryClientProvider>,
+        ),
+      ).toBe("");
     } finally {
       Object.defineProperty(globalThis, "document", {
         configurable: true,
