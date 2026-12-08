@@ -43,6 +43,7 @@ export const APP_PREFERENCE_FIELDS = [
   "run_router_at_conversation_start",
   "workspace_file_discovery",
   "home_pinned_automations",
+  "getting_started_checklist_dismissed",
   "default_profile_migrated",
 ] as const;
 
