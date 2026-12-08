@@ -69,8 +69,11 @@ export function ChatInputLlmProfileMenuContent({
   const showProfileList = canSwitchProfile && profiles.length > 0;
   const readOnlyProfileName = canSwitchProfile ? null : currentProfileName;
   // Locked-to-Cloud blocks the Canvas LLM page this links to (OHE-3457).
+  const agentProfileState = useChatInputProfileState();
   const showSettingsLink =
-    getLockedCloudHost() === null && !onAddProfileToConversation;
+    agentProfileState.isAvailable &&
+    getLockedCloudHost() === null &&
+    !onAddProfileToConversation;
 
   const handleSelect = (profileName: string) => {
     selectProfile(profileName);
@@ -437,7 +440,10 @@ export function ChatInputLlmProfilePicker({
   }
 
   const label = currentProfileName ?? t(I18nKey.LLM$SELECT_MODEL_PLACEHOLDER);
-  const isHomePicker = !conversationId && !onAddProfileToConversation;
+  const isHomePicker =
+    agentProfileState.isAvailable &&
+    !conversationId &&
+    !onAddProfileToConversation;
   const currentAgentProfileName = isHomePicker
     ? agentProfileState.currentProfileName
     : null;

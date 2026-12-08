@@ -120,10 +120,12 @@ export const createCommandMenuItems = ({
   backendKind,
   includeDesktopSidebarToggle,
   turnIntoProject,
+  agentProfilesAvailable,
 }: {
   toggleSidebar: () => void;
   backendKind: BackendKind;
   includeDesktopSidebarToggle: boolean;
+  agentProfilesAvailable: boolean;
   /** The open conversation's Turn into project command, while Projects is on. */
   turnIntoProject?: TurnIntoProjectCommand;
 }): CommandMenuItemDefinition[] => {
@@ -282,6 +284,8 @@ export const createCommandMenuItems = ({
       (isCloud ||
         (item.to !== COMMAND_MENU_ROUTE.condenserSettings &&
           item.to !== COMMAND_MENU_ROUTE.metaLlmSettings)) &&
+      (agentProfilesAvailable ||
+        item.to !== COMMAND_MENU_ROUTE.agentSettings) &&
       // Experimental features live on a local agent server.
       (!isCloud || item.to !== COMMAND_MENU_ROUTE.experimentalSettings) &&
       (!isLockedToCloud ||

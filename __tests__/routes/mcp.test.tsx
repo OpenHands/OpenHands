@@ -1,7 +1,11 @@
 import { createElement } from "react";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("#/hooks/use-agent-profile-availability", () => ({
+  useAgentProfileAvailability: () => true,
+}));
 import MCPRoute from "#/routes/mcp";
 import LlmSettingsRoute from "#/routes/llm-settings";
 import SecretsSettingsRoute from "#/routes/secrets-settings";
