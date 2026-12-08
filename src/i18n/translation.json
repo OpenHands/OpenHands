@@ -8585,6 +8585,24 @@
     "ca": "Aturat",
     "id": "Dihentikan"
   },
+  "CHAT_INTERFACE$DELETING": {
+    "en": "Deleting",
+    "ja": "削除中",
+    "zh-CN": "正在删除",
+    "zh-TW": "正在刪除",
+    "ko-KR": "삭제 중",
+    "no": "Sletter",
+    "it": "Eliminazione in corso",
+    "pt": "Excluindo",
+    "es": "Eliminando",
+    "ar": "جارٍ الحذف",
+    "fr": "Suppression en cours",
+    "tr": "Siliniyor",
+    "de": "Wird gelöscht",
+    "uk": "Видалення",
+    "ca": "S'està eliminant",
+    "id": "Menghapus"
+  },
   "CHAT_INTERFACE$AGENT_RATE_LIMITED_STOPPED_MESSAGE": {
     "en": "Agent is rate-limited. Stopped.",
     "zh-CN": "智能体已达到速率限制。已停止。",
