@@ -606,6 +606,7 @@ export function useTemplateSetup(
    * rejection lands on the field it is about.
    */
   const create = async () => {
+    if (blurTimerRef.current) window.clearTimeout(blurTimerRef.current);
     const submittedValues = effectiveValues;
     const submittedPayload = payload;
     const failures = validateFormValues(
