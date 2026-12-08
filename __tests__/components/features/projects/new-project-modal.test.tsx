@@ -170,6 +170,13 @@ describe("NewProjectModal", () => {
     expect(onCreated).not.toHaveBeenCalled();
   });
 
+  it("caps its width to the viewport so it fits a phone screen", () => {
+    renderModal();
+    expect(screen.getByTestId("new-project-modal")).toHaveClass(
+      "dialog-viewport-width",
+    );
+  });
+
   it("offers no ACP profile for the workers, since the server refuses one", () => {
     agentProfiles.profiles = [
       { id: "p1", name: "Builder", agent_kind: "openhands" },
