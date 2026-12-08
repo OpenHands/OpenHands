@@ -7,7 +7,10 @@ import { ChatInputAgentModelPicker } from "./chat-input-agent-model-picker";
 import { ChatInputModelMenuContent } from "./chat-input-model";
 import { ChatInputLlmProfileMenuContent } from "./chat-input-llm-profile-picker";
 import { resolvePickerKind } from "./resolve-picker-kind";
-import { ChatAddFileButton } from "../chat-add-file-button";
+import {
+  ChatAddFileButton,
+  type ChatPlusMenuAction,
+} from "../chat-add-file-button";
 import { ChatSendButton } from "../chat-send-button";
 import { ChatDictationButton } from "../chat-dictation-button";
 import { ContextWindowMeter } from "./context-window-meter";
@@ -66,6 +69,7 @@ interface ChatInputActionsProps {
   onDictationTranscript?: (text: string) => void;
   /** Tracks the text field's editability, not submit availability. */
   isDictationDisabled?: boolean;
+  plusMenuActions?: ChatPlusMenuAction[];
 }
 
 export function ChatInputActions({
@@ -78,6 +82,7 @@ export function ChatInputActions({
   handleSubmit = () => {},
   onDictationTranscript,
   isDictationDisabled = false,
+  plusMenuActions,
 }: ChatInputActionsProps) {
   const { t } = useTranslation("openhands");
   const isComposerDockedMinimal = useComposerDockedMinimal();
@@ -535,6 +540,7 @@ export function ChatInputActions({
             <ChatAddFileButton
               disabled={disabled}
               handleFileIconClick={onAddFileClick}
+              extraActions={plusMenuActions}
             />
           </div>
           {showChangeAgentButton && (

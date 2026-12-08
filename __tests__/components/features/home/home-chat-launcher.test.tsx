@@ -135,20 +135,39 @@ vi.mock("#/components/features/chat/custom-chat-input", () => ({
     onSubmit,
     disabled,
     placeholder,
+    plusMenuActions = [],
   }: {
     onSubmit: (msg: string) => void;
     disabled?: boolean;
     placeholder?: string;
+    plusMenuActions?: {
+      testId: string;
+      label: string;
+      onClick: () => void;
+    }[];
   }) => (
-    <button
-      type="button"
-      data-testid="stub-chat-submit"
-      data-placeholder={placeholder}
-      disabled={disabled}
-      onClick={() => onSubmit("hello world")}
-    >
-      stub submit
-    </button>
+    <>
+      <button
+        type="button"
+        data-testid="stub-chat-submit"
+        data-placeholder={placeholder}
+        disabled={disabled}
+        onClick={() => onSubmit("hello world")}
+      >
+        stub submit
+      </button>
+      {/* The real + menu is covered by chat-add-file-button.test.tsx. */}
+      {plusMenuActions.map((action) => (
+        <button
+          key={action.testId}
+          type="button"
+          data-testid={action.testId}
+          onClick={action.onClick}
+        >
+          {action.label}
+        </button>
+      ))}
+    </>
   ),
 }));
 
@@ -584,7 +603,9 @@ describe("HomeChatLauncher", () => {
       "false",
     );
     expect(screen.getByTestId("open-workspace-button")).toBeEnabled();
-    expect(screen.getByTestId("open-plugin-picker")).toBeEnabled();
+    expect(
+      screen.getByTestId("open-plugin-picker-menu-item"),
+    ).toBeInTheDocument();
     expect(screen.getByTestId("stub-chat-submit")).toHaveAttribute(
       "data-placeholder",
       "SUGGESTIONS$WHAT_TO_BUILD",
@@ -600,7 +621,9 @@ describe("HomeChatLauncher", () => {
       "true",
     );
     expect(screen.getByTestId("open-workspace-button")).toBeDisabled();
-    expect(screen.getByTestId("open-plugin-picker")).toBeDisabled();
+    expect(
+      screen.queryByTestId("open-plugin-picker-menu-item"),
+    ).not.toBeInTheDocument();
     expect(screen.getByTestId("stub-chat-submit")).toHaveAttribute(
       "data-placeholder",
       "HOME$AUTOMATE_PROMPT_PLACEHOLDER",
@@ -648,6 +671,10 @@ describe("HomeChatLauncher", () => {
     // The send is disabled, so the agent can't be handed a request it can't run.
     expect(screen.getByTestId("stub-chat-submit")).toBeDisabled();
     expect(createSpy).not.toHaveBeenCalled();
+    // Plugins can still be picked from the + menu, as with the former chip.
+    expect(
+      screen.getByTestId("open-plugin-picker-menu-item"),
+    ).toBeInTheDocument();
   });
 
   it("passes the picked workspace path as working_dir on a local backend", async () => {
@@ -1352,10 +1379,18 @@ describe("HomeChatLauncher", () => {
 
   it.each([
     {
-      name: "code mode with picked plugins",
+      name: "code mode with plugins picked from the + menu",
       prepare: async () => {
-        await userEvent.click(screen.getByTestId("open-plugin-picker"));
+        expect(
+          screen.queryByTestId("open-plugin-picker"),
+        ).not.toBeInTheDocument();
+        await userEvent.click(
+          screen.getByTestId("open-plugin-picker-menu-item"),
+        );
         await userEvent.click(await screen.findByTestId("stub-plugin-pick"));
+        expect(screen.getByTestId("plugin-picker-count")).toHaveTextContent(
+          "1",
+        );
       },
       expectedPlugins: [{ source: "github:o/a", ref: null, repo_path: null }],
       expectedAutomationSetup: false,

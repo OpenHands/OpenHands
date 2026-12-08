@@ -3,6 +3,7 @@ import { useConversationWorkspace } from "#/hooks/query/use-conversation-workspa
 import { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
+import { Puzzle } from "lucide-react";
 import { ConversationStartupProgress } from "#/components/features/chat/conversation-startup-progress";
 import { CustomChatInput } from "#/components/features/chat/custom-chat-input";
 import { useActiveBackend } from "#/contexts/active-backend-context";
@@ -559,6 +560,20 @@ export function HomeChatLauncher() {
             onSubmit={handleSubmitWithModelGuard}
             onFilesPaste={handleUpload}
             disabled={isCreating || llmBlocked || !!activeLaunch}
+            // Same gates as the former Plugins chip, so Plugins stays
+            // reachable while a missing model config blocks sending.
+            plusMenuActions={
+              isAutomateMode || isCreating || activeLaunch
+                ? []
+                : [
+                    {
+                      testId: "open-plugin-picker-menu-item",
+                      icon: <Puzzle className="size-4" aria-hidden />,
+                      label: t(I18nKey.PLUGINS$PICKER_TRIGGER),
+                      onClick: () => setIsPluginPickerOpen(true),
+                    },
+                  ]
+            }
             placeholder={
               isAutomateMode
                 ? t(I18nKey.HOME$AUTOMATE_PROMPT_PLACEHOLDER)
@@ -628,11 +643,15 @@ export function HomeChatLauncher() {
               disabled={isCreating || isAutomateMode}
             />
           ) : null}
-          <PluginPickerTrigger
-            count={selectedPlugins.length}
-            onClick={() => setIsPluginPickerOpen(true)}
-            disabled={isCreating || isAutomateMode}
-          />
+          {/* Plugins are added from the composer's + menu; this chip only
+              shows (and reopens) a non-empty selection. */}
+          {selectedPlugins.length > 0 ? (
+            <PluginPickerTrigger
+              count={selectedPlugins.length}
+              onClick={() => setIsPluginPickerOpen(true)}
+              disabled={isCreating || isAutomateMode}
+            />
+          ) : null}
         </div>
 
         <div

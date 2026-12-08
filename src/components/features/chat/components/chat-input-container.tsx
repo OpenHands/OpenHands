@@ -3,6 +3,7 @@ import { DragOver } from "../drag-over";
 import { UploadedFiles } from "../uploaded-files";
 import { ChatInputRow } from "./chat-input-row";
 import { ChatInputActions } from "./chat-input-actions";
+import type { ChatPlusMenuAction } from "../chat-add-file-button";
 import { SlashCommandMenu } from "./slash-command-menu";
 import { ConversationMentionMenu } from "./conversation-mention-menu";
 import { useConversationStore } from "#/stores/conversation-store";
@@ -40,6 +41,7 @@ interface ChatInputContainerProps {
   mentionItems?: ConversationMentionItem[];
   mentionSelectedIndex?: number;
   onMentionSelect?: (item: ConversationMentionItem) => void;
+  plusMenuActions?: ChatPlusMenuAction[];
 }
 
 export function ChatInputContainer({
@@ -71,6 +73,7 @@ export function ChatInputContainer({
   mentionItems = [],
   mentionSelectedIndex = 0,
   onMentionSelect,
+  plusMenuActions,
 }: ChatInputContainerProps) {
   const conversationMode = useConversationStore(
     (state) => state.conversationMode,
@@ -134,6 +137,7 @@ export function ChatInputContainer({
           insertTextAtCaret(chatInputRef.current, text)
         }
         isDictationDisabled={isNewConversationPending}
+        plusMenuActions={plusMenuActions}
       />
     </div>
   );

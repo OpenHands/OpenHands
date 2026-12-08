@@ -11,6 +11,7 @@ import { ChatInputContainer } from "./components/chat-input-container";
 import { HiddenFileInput } from "./components/hidden-file-input";
 import { useConversationStore } from "#/stores/conversation-store";
 import { cn } from "#/utils/utils";
+import type { ChatPlusMenuAction } from "./chat-add-file-button";
 
 export interface CustomChatInputProps {
   disabled?: boolean;
@@ -33,6 +34,8 @@ export interface CustomChatInputProps {
   ) => void;
   className?: React.HTMLAttributes<HTMLDivElement>["className"];
   buttonClassName?: React.HTMLAttributes<HTMLButtonElement>["className"];
+  /** Extra actions for the composer's + menu. */
+  plusMenuActions?: ChatPlusMenuAction[];
 }
 
 export function CustomChatInput({
@@ -48,6 +51,7 @@ export function CustomChatInput({
   onFilesPaste,
   className = "",
   buttonClassName = "",
+  plusMenuActions,
 }: CustomChatInputProps) {
   const [canSubmit, setCanSubmit] = React.useState(false);
   const {
@@ -235,6 +239,7 @@ export function CustomChatInput({
           mentionItems={mentionItems}
           mentionSelectedIndex={mentionSelectedIndex}
           onMentionSelect={selectMentionItem}
+          plusMenuActions={plusMenuActions}
         />
       </div>
     </div>
