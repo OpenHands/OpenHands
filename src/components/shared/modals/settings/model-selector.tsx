@@ -143,10 +143,11 @@ export function ModelSelector({
   };
 
   const handleChangeModel = (model: string) => {
-    let fullModel = `${selectedProvider}/${model}`;
-    if (selectedProvider === "openai") {
-      fullModel = model;
-    }
+    // Keep the provider prefix for every provider, openai included. A bare id
+    // cannot say which provider will receive the request, and the agent server
+    // accepts the prefixed form (`openai/gpt-4o`) just as well as the bare
+    // one — the repository's own default model is stored prefixed.
+    const fullModel = `${selectedProvider}/${model}`;
     setLitellmId(fullModel);
     setSelectedModel(model);
     onChange?.(selectedProvider, model);

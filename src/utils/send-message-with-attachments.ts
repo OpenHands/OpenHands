@@ -15,7 +15,10 @@ import {
   validateFiles,
   validateIndividualFileSizes,
 } from "#/utils/file-validation";
-import { MAX_EMBEDDED_IMAGE_BYTES } from "#/utils/provider-upload-limits";
+import {
+  getEmbeddedImagePayloadLimitBytes,
+  providerForModelId,
+} from "#/utils/provider-upload-limits";
 import { I18nKey } from "#/i18n/declaration";
 
 export interface SendMessageWithAttachmentsResult {
@@ -34,8 +37,16 @@ export async function sendMessageWithAttachments(options: {
   imagesMarkedUploadAsFile: string[];
   t: TFunction;
   requireAllAttachments?: boolean;
-  /** The provider that will receive the attachments, for its image limit. */
+  /**
+   * The provider that will receive the attachments, for its image limit.
+   *
+   * Callers that know the active model pass it; the ones that do not fall back
+   * to the default limits, so the same attachment is never held to two
+   * different ceilings.
+   */
   provider?: string | null;
+  /** The model the attachments will be sent with, used to derive the provider. */
+  model?: string | null;
 }): Promise<SendMessageWithAttachmentsResult> {
   const environment = getActiveBackend();
   const {
@@ -45,7 +56,7 @@ export async function sendMessageWithAttachments(options: {
     files,
     imagesMarkedUploadAsFile,
     t,
-    provider,
+    model,
   } = options;
 
   const { imagesToEmbed, imagesAsFiles } = partitionImagesForUpload(
@@ -54,16 +65,15 @@ export async function sendMessageWithAttachments(options: {
   );
   const filesToUpload = [...files, ...imagesAsFiles];
 
-  const limits = resolveUploadLimits(provider ?? null);
+  const resolvedProvider =
+    options.provider ?? providerForModelId(model ?? null);
+  const limits = resolveUploadLimits(resolvedProvider);
 
   // An embedded image is base64-encoded into the chat event, which the agent
   // server forwards to the browser as a WebSocket frame. The server drops the
   // connection for a frame larger than 4 MiB, so the embed path stays bounded
   // by the transport even when the provider would accept more.
-  const embedLimitBytes = Math.min(
-    limits.imageLimitBytes,
-    MAX_EMBEDDED_IMAGE_BYTES,
-  );
+  const embedLimitBytes = getEmbeddedImagePayloadLimitBytes(limits);
   const embedValidation = validateIndividualFileSizes(imagesToEmbed, {
     ...limits,
     imageLimitBytes: embedLimitBytes,
@@ -71,6 +81,18 @@ export async function sendMessageWithAttachments(options: {
   });
   if (!embedValidation.isValid) {
     throw new Error(embedValidation.errorMessage ?? "Invalid attachments");
+  }
+
+  // The bound above is per file; the frames carry every embedded image in one
+  // payload, so the combined raw size has to fit as well.
+  const embeddedTotalBytes = imagesToEmbed.reduce(
+    (sum, image) => sum + image.size,
+    0,
+  );
+  if (embeddedTotalBytes > embedLimitBytes) {
+    throw new Error(
+      `Embedded images total ${(embeddedTotalBytes / (1024 * 1024)).toFixed(1)}MB, exceeding the ${(embedLimitBytes / (1024 * 1024)).toFixed(0)}MB limit for embedded images. Please attach fewer images.`,
+    );
   }
 
   // Files uploaded to the workspace travel over HTTP and are bounded only by

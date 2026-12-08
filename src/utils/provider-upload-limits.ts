@@ -154,3 +154,33 @@ export function listProviderImageLimits(): {
 export function isImageAttachment(file: File): boolean {
   return file.type.startsWith("image/");
 }
+
+/**
+ * The ceiling for the images embedded in one message.
+ *
+ * Base64 inflates the payload by ~4/3, and the agent server drops any
+ * WebSocket frame above `MAX_FRAME_BYTES` (4 MiB). The raw bytes of the
+ * embedded images therefore have to fit in {@link MAX_EMBEDDED_IMAGE_BYTES}
+ * *in total*, not just one file at a time: two 2.5MB images each pass the
+ * per-file check but leave as a single ~6.7MB request.
+ */
+export function getEmbeddedImagePayloadLimitBytes(limits: {
+  imageLimitBytes: number;
+}): number {
+  return Math.min(limits.imageLimitBytes, MAX_EMBEDDED_IMAGE_BYTES);
+}
+
+/**
+ * Resolve the provider for a model id, for the callers that only have the id.
+ *
+ * A prefixed id (`anthropic/claude-sonnet-4-5`) names its provider. A bare id
+ * does not, and Canvas persists OpenAI models bare, so the provider cannot be
+ * recovered from the id alone — the caller that knows the selection must pass
+ * it in. This helper therefore returns null for a bare id instead of guessing.
+ */
+export function providerForModelId(model: string | null): string | null {
+  if (!model) return null;
+  const separator = model.indexOf("/");
+  if (separator <= 0) return null;
+  return model.slice(0, separator);
+}

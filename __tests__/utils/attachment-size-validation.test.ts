@@ -157,7 +157,7 @@ describe("attachment size validation", () => {
       ),
     ).toEqual({
       isValid: false,
-      errorMessage: "Files exceeding 5MB are not allowed: shot.png",
+      errorMessage: "Files exceeding 5MB are not allowed for anthropic: shot.png",
       oversizedFiles: ["shot.png"],
     });
   });
@@ -174,7 +174,7 @@ describe("attachment size validation", () => {
       ),
     ).toEqual({
       isValid: false,
-      errorMessage: "Files exceeding 3MB are not allowed: report.pdf",
+      errorMessage: "Files exceeding 3MB are not allowed for openai: report.pdf",
       oversizedFiles: ["report.pdf"],
     });
   });
@@ -192,10 +192,10 @@ describe("attachment size validation", () => {
 
     expect(result.isValid).toBe(false);
     expect(result.errorMessage).toContain(
-      "Files exceeding 5MB are not allowed: shot.png",
+      "Files exceeding 5MB are not allowed for anthropic: shot.png",
     );
     expect(result.errorMessage).toContain(
-      "Files exceeding 3MB are not allowed: report.pdf",
+      "Files exceeding 3MB are not allowed for anthropic: report.pdf",
     );
     expect(result.oversizedFiles).toEqual(["shot.png", "report.pdf"]);
   });
@@ -210,7 +210,8 @@ describe("attachment size validation", () => {
       ),
     ).toEqual({
       isValid: false,
-      errorMessage: "Files exceeding 3MB are not allowed: shot.png",
+      errorMessage:
+        "Files exceeding 3MB are not allowed for some-unknown-provider: shot.png",
       oversizedFiles: ["shot.png"],
     });
   });
@@ -265,7 +266,7 @@ describe("attachment size validation", () => {
           ),
         ).toEqual({
           isValid: false,
-          errorMessage: `Files exceeding ${limitMb}MB are not allowed: shot.png`,
+          errorMessage: `Files exceeding ${limitMb}MB are not allowed for ${provider}: shot.png`,
           oversizedFiles: ["shot.png"],
         });
       }
@@ -278,7 +279,7 @@ describe("attachment size validation", () => {
         validateFiles([imageWithSize("shot.png", 6 * MEBIBYTE)], [], limits),
       ).toEqual({
         isValid: false,
-        errorMessage: "Files exceeding 5MB are not allowed: shot.png",
+        errorMessage: "Files exceeding 5MB are not allowed for anthropic: shot.png",
         oversizedFiles: ["shot.png"],
       });
     });
@@ -294,7 +295,7 @@ describe("attachment size validation", () => {
         ),
       ).toEqual({
         isValid: false,
-        errorMessage: "Files exceeding 3MB are not allowed: report.pdf",
+        errorMessage: "Files exceeding 3MB are not allowed for openai: report.pdf",
         oversizedFiles: ["report.pdf"],
       });
     });

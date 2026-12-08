@@ -90,10 +90,13 @@ export function validateIndividualFileSizes(
       names.push(file.name);
       byLimit.set(limit.limitMb, names);
     }
+    const provider = limits.provider;
     const message = [...byLimit.entries()]
       .map(
         ([limitMb, names]) =>
-          `Files exceeding ${limitMb}MB are not allowed: ${names.join(", ")}`,
+          `Files exceeding ${limitMb}MB are not allowed${
+            provider ? ` for ${provider}` : ""
+          }: ${names.join(", ")}`,
       )
       .join(" ");
 

@@ -11,6 +11,11 @@ export interface PendingTaskAttachments {
   images: File[];
   files: File[];
   imagesMarkedUploadAsFile: string[];
+  /**
+   * The provider the attachments will be sent to, so the queued upload is held
+   * to the same limit as a direct send.
+   */
+  provider?: string | null;
 }
 
 interface PendingTaskAttachmentsState {
