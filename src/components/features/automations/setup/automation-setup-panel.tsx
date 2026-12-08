@@ -265,18 +265,6 @@ const NON_CHARACTER_STREAM_FIELDS = new Set<AutomationSetupField>([
   "pluginConfig",
 ]);
 
-export function parseAutomationSetupRepositories(value: string): string[] {
-  const seen = new Set<string>();
-  return value
-    .split(/[\n,]+/)
-    .map((entry) => entry.trim())
-    .filter((entry) => {
-      if (!entry || seen.has(entry)) return false;
-      seen.add(entry);
-      return true;
-    });
-}
-
 type StatusMessage = { kind: "success" | "error"; text: string } | null;
 
 interface AutomationSetupPanelProps {
