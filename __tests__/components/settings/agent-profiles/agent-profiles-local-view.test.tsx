@@ -376,6 +376,7 @@ describe("AgentProfilesLocalView save mapping", () => {
     expect(profile).toEqual({
       agent_kind: "openhands",
       llm_profile_ref: "default",
+      available_llm_profile_refs: ["default"],
       tools: [{ name: "terminal", params: {} }],
       tool_concurrency_limit: 3,
       system_message_suffix: "Be terse.",
@@ -471,6 +472,7 @@ describe("AgentProfilesLocalView save mapping", () => {
         agent_kind: "openhands",
         mcp_server_refs: null,
         llm_profile_ref: "default",
+        available_llm_profile_refs: ["default"],
         public_skills: [...DEFAULT_ENABLED_SKILL_NAMES],
       },
     });
@@ -1175,6 +1177,72 @@ describe("AgentProfilesLocalView save mapping", () => {
     await waitFor(() => expect(saveMutate).toHaveBeenCalledTimes(1));
     expect(saveMutate.mock.calls[0][0].profile).toMatchObject({
       llm_profile_ref: "fast",
+      available_llm_profile_refs: ["default", "fast"],
+    });
+  });
+
+  it("saves an explicit set of available LLM profiles", async () => {
+    llmProfilesData = {
+      profiles: [
+        { name: "default", model: "gpt-5" },
+        { name: "fast", model: "gpt-5-mini" },
+        { name: "deep", model: "gpt-5-pro" },
+      ],
+      active_profile: "default",
+    };
+    emitControl = {
+      agentType: "openhands",
+      isValid: true,
+      isDirty: true,
+      buildAgentProfileFields: () => ({
+        agent_kind: "openhands",
+        mcp_server_refs: null,
+      }),
+      credentials: { isDirty: false, save: vi.fn(), reset: vi.fn() },
+    };
+
+    renderView();
+    const user = await openCreateAndName("multi-agent");
+    await user.click(screen.getByTestId("agent-profile-available-llm-fast"));
+
+    await user.click(screen.getByTestId("save-agent-profile-btn"));
+
+    await waitFor(() => expect(saveMutate).toHaveBeenCalledTimes(1));
+    expect(saveMutate.mock.calls[0][0].profile).toMatchObject({
+      llm_profile_ref: "default",
+      available_llm_profile_refs: ["default", "fast"],
+    });
+  });
+
+  it("saves all LLM profiles as available", async () => {
+    llmProfilesData = {
+      profiles: [
+        { name: "default", model: "gpt-5" },
+        { name: "fast", model: "gpt-5-mini" },
+      ],
+      active_profile: "default",
+    };
+    emitControl = {
+      agentType: "openhands",
+      isValid: true,
+      isDirty: true,
+      buildAgentProfileFields: () => ({
+        agent_kind: "openhands",
+        mcp_server_refs: null,
+      }),
+      credentials: { isDirty: false, save: vi.fn(), reset: vi.fn() },
+    };
+
+    renderView();
+    const user = await openCreateAndName("all-agent");
+    await user.click(screen.getByTestId("agent-profile-available-llm-all"));
+
+    await user.click(screen.getByTestId("save-agent-profile-btn"));
+
+    await waitFor(() => expect(saveMutate).toHaveBeenCalledTimes(1));
+    expect(saveMutate.mock.calls[0][0].profile).toMatchObject({
+      llm_profile_ref: "default",
+      available_llm_profile_refs: "all",
     });
   });
 
