@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { server } from "#/mocks/node";
 import { NavigationProvider } from "#/context/navigation-context";
 import { MemoryRouter } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -21,7 +23,7 @@ import {
 vi.mock("react-i18next", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react-i18next")>()),
   useTranslation: () => ({
-    t: (key: string) => (key === "NAV$EXTENSIONS" ? "Apps" : key),
+    t: (key: string) => key,
     i18n: { language: "en", exists: () => false },
   }),
 }));
@@ -189,6 +191,63 @@ describe("ExtensionsNavigation", () => {
       const mcpItem = within(nav).getByTestId("sidebar-extensions-/mcp");
       expect(mcpItem).not.toHaveAttribute("target");
       expect(mcpItem).toHaveAttribute("href", "/mcp");
+    });
+
+    it("links the MCP Servers item to {cloudHost}/settings/mcp on an Enterprise instance with organization MCP servers", async () => {
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
+      server.use(
+        http.get("*/api/v1/web-client/config", () =>
+          HttpResponse.json({
+            providers_configured: [],
+            feature_flags: {
+              deployment_mode: "self_hosted",
+              enable_org_mcp_servers: true,
+            },
+          }),
+        ),
+      );
+
+      renderExtensionsNavigation(<ExtensionsNavigation />);
+
+      const nav = screen.getByTestId("extensions-navbar-desktop");
+      await waitFor(() =>
+        expect(
+          within(nav).getByTestId("sidebar-extensions-/mcp"),
+        ).toHaveAttribute(
+          "href",
+          "https://app.all-hands.dev/settings/mcp?org=org-1",
+        ),
+      );
+      expect(
+        within(nav).getByTestId("sidebar-extensions-/mcp"),
+      ).toHaveAttribute("target", "_blank");
+    });
+
+    it("shows the Apps item on an instance that serves organization-approved Apps", async () => {
+      // Arrange
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
+      server.use(
+        http.get("*/api/v1/web-client/config", () =>
+          HttpResponse.json({
+            providers_configured: [],
+            feature_flags: { enable_canvas_apps: true },
+          }),
+        ),
+      );
+
+      // Act
+      renderExtensionsNavigation(<ExtensionsNavigation />);
+
+      // Assert
+      const nav = screen.getByTestId("extensions-navbar-desktop");
+      expect(
+        await within(nav).findByTestId("sidebar-extensions-/apps"),
+      ).toHaveAttribute("href", "/apps");
+      expect(
+        within(nav).queryByTestId("sidebar-extensions-/plugins"),
+      ).not.toBeInTheDocument();
     });
   });
 

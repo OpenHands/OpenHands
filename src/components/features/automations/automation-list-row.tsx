@@ -1,15 +1,14 @@
-import { Tooltip } from "@heroui/react";
+import { Tooltip } from "#/components/shared/tooltip";
 import { useTranslation } from "react-i18next";
 import { Zap } from "lucide-react";
 import { I18nKey } from "#/i18n/declaration";
 import type { Automation } from "#/types/automation";
 import { getAutomationRunDisplay } from "#/utils/automation-run-display";
 import { KebabMenu } from "./kebab-menu";
-import {
-  useAutomationPermissions,
-  useIsAutomationOwner,
-} from "#/hooks/use-automation-permissions";
+import { useAutomationAccess } from "#/hooks/use-automation-access";
 import { useNavigation } from "#/context/navigation-context";
+import { withFactoryContext } from "#/constants/factories";
+import { useFactoryContext } from "#/hooks/use-factory-context";
 import { NavigationLink } from "#/components/shared/navigation-link";
 import PlayIcon from "#/icons/play.svg?react";
 import ClockIcon from "#/icons/clock.svg?react";
@@ -33,14 +32,15 @@ import {
   formatTriggerSourceLabel,
   getLastRunTimestamp,
   getTriggerEventLabel,
-  getTriggerScheduleLabel,
   getTriggerSource,
 } from "#/components/features/home/featured-automations/automation-run-health";
 import type { AutomationInsightsProps } from "./automation-card";
 import { toLatestRunState } from "./to-latest-run-state";
+import { AutomationFactoryPill } from "./automation-factory-pill";
 import { AutomationTagPill } from "./automation-tag-pill";
 import { resolveAutomationImpactStatement } from "#/utils/automation-catalog";
 import { isDraftAutomation } from "#/utils/automation-state";
+import { describeSchedule } from "#/utils/automation-trigger-description";
 
 interface AutomationListRowProps {
   automation: Automation;
@@ -50,6 +50,8 @@ interface AutomationListRowProps {
   onDelete: (id: string) => void;
   onExport: (automation: Automation) => void;
   onEdit?: (id: string) => void;
+  /** When provided, the menu offers Change factory. */
+  onChangeFactory?: (id: string) => void;
   insights?: AutomationInsightsProps;
 }
 
@@ -61,33 +63,33 @@ export function AutomationListRow({
   onDelete,
   onExport,
   onEdit,
+  onChangeFactory,
   insights,
 }: AutomationListRowProps) {
   const { navigate } = useNavigation();
+  const factoryContext = useFactoryContext();
   const { t, i18n } = useTranslation("openhands");
-  const { canManage: hasManagePermission } = useAutomationPermissions();
-  const isOwner = useIsAutomationOwner(automation);
-  // Write actions on a specific automation: manage OR creator (escape hatch).
-  const canManage = hasManagePermission || isOwner;
+  const { canManage, canEdit, canToggle } = useAutomationAccess(automation);
   const isDraft = isDraftAutomation(automation);
-  // Non-creators may turn an automation off but not back on. Draft test
-  // artifacts are finalized through the draft setup flow, not this toggle.
-  const canToggle = isDraft ? false : automation.enabled ? canManage : isOwner;
 
   const handleView = () => {
-    navigate?.(`/automations/${automation.id}`);
+    navigate?.(
+      withFactoryContext(`/automations/${automation.id}`, factoryContext),
+    );
   };
 
   const menuItems = buildAutomationMenuItems({
     automation,
     t,
     canManage,
+    canEdit,
     canToggle,
     onRunNow,
     isRunPending,
     onView: handleView,
     onExport,
     onEdit,
+    onChangeFactory,
     onToggle,
     onDelete,
   });
@@ -95,7 +97,11 @@ export function AutomationListRow({
   const isEventTrigger = automation.trigger.type === "event";
   const TriggerIcon = isEventTrigger ? Zap : ClockIcon;
   const triggerEventLabel = getTriggerEventLabel(automation);
-  const triggerScheduleLabel = getTriggerScheduleLabel(automation);
+  const triggerScheduleLabel = describeSchedule(
+    automation.trigger,
+    t,
+    i18n.language,
+  );
   const triggerSource = getTriggerSource(automation);
   const hasTriggerMeta = Boolean(
     triggerEventLabel || triggerScheduleLabel || triggerSource,
@@ -117,7 +123,10 @@ export function AutomationListRow({
     : null;
   const hasMeta =
     hasTriggerMeta || Boolean(whenLabel) || Boolean(latestRun?.status);
-  const detailHref = `/automations/${encodeURIComponent(automation.id)}`;
+  const detailHref = withFactoryContext(
+    `/automations/${encodeURIComponent(automation.id)}`,
+    factoryContext,
+  );
   const statusLabelKey = getRunStatusLabelKey(runState);
   const disableAnimation = import.meta.env.MODE === "test";
   const showDraftBadge = isDraft;
@@ -144,7 +153,7 @@ export function AutomationListRow({
           aria-label={`${automation.name} ${t(statusLabelKey)}`}
           className="flex min-w-0 flex-1 items-center justify-between gap-3 px-3 py-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
         >
-          <div className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] gap-x-2">
+          <div className="grid min-w-0 flex-1 automation-summary-columns gap-x-2">
             <span
               data-testid={`automation-health-${automation.id}`}
               className="inline-flex h-5 w-2.5 shrink-0 items-center justify-center"
@@ -157,6 +166,13 @@ export function AutomationListRow({
               </span>
               {showDraftBadge ? (
                 <ActiveStatusBadge automation={automation} compact />
+              ) : null}
+              {automation.factory_id &&
+              automation.factory_id !== factoryContext ? (
+                <AutomationFactoryPill
+                  factoryId={automation.factory_id}
+                  className="px-1.5 py-0 text-text-secondary"
+                />
               ) : null}
               {automation.tags?.length ? (
                 // Tags take only the room the name leaves (zero flex basis)

@@ -14,6 +14,7 @@ import { ThemeInput } from "#/components/features/settings/app-settings/theme-in
 import { GettingStartedChecklistSwitch } from "#/components/features/settings/app-settings/getting-started-checklist-switch";
 import { RecommendedAutomationsSwitch } from "#/components/features/settings/app-settings/recommended-automations-switch";
 import { VoiceInputSettings } from "#/components/features/settings/app-settings/voice-input-settings";
+import { RunningVersionsSection } from "#/components/features/settings/app-settings/running-versions-section";
 import {
   displayErrorToast,
   displaySuccessToast,
@@ -272,7 +273,7 @@ function AppSettingsForm() {
             {getLockedCloudHost() === null && (
               <NavigationLink
                 to="/settings/llm"
-                className="mt-3 inline-block text-sm text-primary hover:underline"
+                className="mt-3 inline-block text-sm text-link hover:underline"
               >
                 {t(I18nKey.SETTINGS$MANAGE_LLM_PROFILES)}
               </NavigationLink>
@@ -324,6 +325,7 @@ function AppSettingsForm() {
           </div>
         </fieldset>
       )}
+      <RunningVersionsSection />
     </form>
   );
 }

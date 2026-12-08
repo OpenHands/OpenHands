@@ -24,6 +24,7 @@ import { ConversationCardFooter } from "./conversation-card-footer";
 import { ConversationStatusBadges } from "./conversation-status-badges";
 import { isMissingSandboxStatus } from "#/utils/conversation-archive-status";
 import { useDownloadConversation } from "#/hooks/use-download-conversation";
+import type { TurnIntoProjectCommand } from "#/hooks/mutation/use-turn-into-project";
 
 interface ConversationCardProps {
   onClick?: () => void;
@@ -49,12 +50,17 @@ interface ConversationCardProps {
    * leaves this undefined there and the menu item disappears.
    */
   onEditTags?: () => void;
+  /** Turn into project (or Open project); set only while Projects is on. */
+  turnIntoProject?: TurnIntoProjectCommand;
   showOptions?: boolean;
   title: string;
+  titlePending?: boolean;
   selectedRepository: RepositorySelection | null;
   lastUpdatedAt: string;
+  timestampLabel?: string;
   createdAt?: string;
   executionStatus?: ExecutionStatus | null;
+  isStarting?: boolean;
   sandboxStatus?: SandboxStatus | null;
   conversationId?: string;
   contextMenuOpen?: boolean;
@@ -81,6 +87,10 @@ interface ConversationCardProps {
   onTogglePin?: () => void;
   /** When true and pinned, keep the pin icon visible without hovering. */
   alwaysShowPinIcon?: boolean;
+  /** Whether the conversation is shared with the org. */
+  isShared?: boolean;
+  /** Adds a "Share with Org users" switch to the menu; receives the new state. */
+  onToggleShared?: (isShared: boolean) => void;
 }
 
 export function ConversationCard({
@@ -92,13 +102,17 @@ export function ConversationCard({
   onNewConversationInSandbox,
   onChangeTitle,
   onEditTags,
+  turnIntoProject,
   showOptions,
   title,
+  titlePending,
   selectedRepository,
   lastUpdatedAt,
+  timestampLabel,
   createdAt,
   conversationId,
   executionStatus,
+  isStarting,
   sandboxStatus,
   contextMenuOpen = false,
   onContextMenuToggle,
@@ -116,6 +130,8 @@ export function ConversationCard({
   isPinned = false,
   onTogglePin,
   alwaysShowPinIcon = false,
+  isShared = false,
+  onToggleShared,
 }: ConversationCardProps) {
   const { t } = useTranslation("openhands");
   const { trackDownloadVsCodeButtonClicked } = useTracking();
@@ -189,6 +205,15 @@ export function ConversationCard({
     onContextMenuToggle?.(false);
   };
 
+  const handleTurnIntoProject = (
+    event: React.MouseEvent<HTMLButtonElement>,
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+    turnIntoProject?.run();
+    onContextMenuToggle?.(false);
+  };
+
   const handleDownloadViaVSCode = async (
     event: React.MouseEvent<HTMLButtonElement>,
   ) => {
@@ -203,7 +228,7 @@ export function ConversationCard({
         if (data.vscode_url) {
           const transformedUrl = transformVSCodeUrl(data.vscode_url);
           if (transformedUrl) {
-            window.open(transformedUrl, "_blank");
+            window.open(transformedUrl, "_blank", "noopener,noreferrer");
           }
         }
         // VS Code URL not available
@@ -229,6 +254,13 @@ export function ConversationCard({
         // menu as on success instead of leaking the rejection.
       }
     }
+    onContextMenuToggle?.(false);
+  };
+
+  const handleToggleShared = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    onToggleShared?.(!isShared);
     onContextMenuToggle?.(false);
   };
 
@@ -271,6 +303,8 @@ export function ConversationCard({
     onUnarchive ||
     onChangeTitle ||
     onEditTags ||
+    turnIntoProject ||
+    onToggleShared ||
     showOptions
   );
   const hasHoverActions = hasContextMenu || !!onTogglePin;
@@ -297,9 +331,11 @@ export function ConversationCard({
         <div className="flex items-center gap-2 flex-1 min-w-0 overflow-hidden">
           <ConversationCardHeader
             title={title}
+            titlePending={titlePending}
             titleMode={titleMode}
             onTitleSave={onTitleSave}
             executionStatus={executionStatus}
+            isStarting={isStarting}
             sandboxStatus={sandboxStatus}
             isArchived={effectiveArchived}
           />
@@ -319,7 +355,7 @@ export function ConversationCard({
             // coarse-pointer devices also keep the reserve so the ellipsis stays
             // clickable without a hover pass.
             showPersistentPinIcon
-              ? "min-w-[3.75rem]"
+              ? "min-w-15"
               : hasHoverActions && hoverRevealReserveClassName(contextMenuOpen),
           )}
         >
@@ -330,7 +366,9 @@ export function ConversationCard({
                 hasHoverActions && hoverRevealYieldClassName(contextMenuOpen),
               )}
             >
-              <time>{formatTimeDelta(lastUpdatedAt ?? createdAt)}</time>
+              <time>
+                {timestampLabel ?? formatTimeDelta(lastUpdatedAt ?? createdAt)}
+              </time>
             </p>
           )}
 
@@ -363,9 +401,16 @@ export function ConversationCard({
                       }
                       onEdit={onChangeTitle && handleEdit}
                       onEditTags={onEditTags && handleEditTags}
+                      onTurnIntoProject={
+                        turnIntoProject && handleTurnIntoProject
+                      }
+                      turnIntoProjectAction={turnIntoProject?.action}
                       onDownloadViaVSCode={handleDownloadViaVSCode}
                       onDownloadConversation={handleDownloadConversation}
+                      isShared={isShared}
+                      onToggleShared={onToggleShared && handleToggleShared}
                       executionStatus={executionStatus}
+                      sandboxStatus={sandboxStatus}
                       conversationId={conversationId}
                       showOptions={showOptions}
                     />
@@ -377,7 +422,10 @@ export function ConversationCard({
                       hoverRevealPinnedTimestampClassName(contextMenuOpen),
                     )}
                   >
-                    <time>{formatTimeDelta(lastUpdatedAt ?? createdAt)}</time>
+                    <time>
+                      {timestampLabel ??
+                        formatTimeDelta(lastUpdatedAt ?? createdAt)}
+                    </time>
                   </p>
                 </div>
               ) : null}
@@ -394,9 +442,14 @@ export function ConversationCard({
                   }
                   onEdit={onChangeTitle && handleEdit}
                   onEditTags={onEditTags && handleEditTags}
+                  onTurnIntoProject={turnIntoProject && handleTurnIntoProject}
+                  turnIntoProjectAction={turnIntoProject?.action}
                   onDownloadViaVSCode={handleDownloadViaVSCode}
                   onDownloadConversation={handleDownloadConversation}
+                  isShared={isShared}
+                  onToggleShared={onToggleShared && handleToggleShared}
                   executionStatus={executionStatus}
+                  sandboxStatus={sandboxStatus}
                   conversationId={conversationId}
                   showOptions={showOptions}
                 />

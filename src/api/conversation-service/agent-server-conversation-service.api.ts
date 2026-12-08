@@ -1,8 +1,10 @@
 import {
+  type ACPEffortOption,
   type ACPModelInfo,
   ConversationSortOrder,
   type ForkConversationRequest,
-  type LLMConfig,
+  type MCPConfig,
+  type ModelRouterStatus,
   type VSCodeStatusResponse,
 } from "@openhands/typescript-client";
 import {
@@ -11,7 +13,8 @@ import {
   ProfilesClient,
   VSCodeClient,
 } from "@openhands/typescript-client/clients";
-import { v4 as uuidv4 } from "uuid";
+import { randomUUID } from "#/utils/random-uuid";
+import { isOpenHandsProviderModel } from "#/utils/format-model-name";
 import { AgentKind, Provider } from "#/types/settings";
 import type { ConversationRuntimeContext } from "#/api/conversation-file-upload.api";
 import { getAgentServerWorkingDir } from "../agent-server-config";
@@ -20,12 +23,18 @@ import {
   resolveNewConversationWorkspace,
 } from "../conversation-workspace";
 import HooksService from "../hooks-service";
+import type { Backend } from "../backend-registry/types";
 import {
   getActiveBackend,
   getEffectiveLocalBackend,
 } from "../backend-registry/active-store";
 import { callCloudProxy } from "../cloud/proxy";
-import ProfilesService from "../profiles-service/profiles-service.api";
+import { activeOrgForBackend } from "../cloud/client";
+import ProfilesService, {
+  type ProfileListResponse,
+  type ProfileMutationResponse,
+  type SaveProfileRequest,
+} from "../profiles-service/profiles-service.api";
 import {
   batchGetCloudConversations,
   createCloudAppConversation,
@@ -48,7 +57,6 @@ import {
   GIT_PROVIDER_TAG_KEY,
   REPOSITORY_TAG_KEY,
   SELECTED_BRANCH_TAG_KEY,
-  assertSubscriptionAuthReady,
   buildRouterAtStartSystemSuffix,
   buildStartConversationRequestWithEncryptedSettings,
   buildStartPlanningConversationRequestWithEncryptedSettings,
@@ -76,10 +84,20 @@ import {
   type WorkspaceMode,
 } from "../conversation-metadata-store";
 import { resolveTitleLlmProfile } from "#/utils/title-llm-profile";
-import { toAcpModelOptions } from "#/constants/acp-providers";
-import { isPlannerConversationOf } from "#/utils/plan-file";
+import {
+  toAcpEffortChoices,
+  toAcpModelOptions,
+} from "#/constants/acp-providers";
+import {
+  isPlannerConversationOf,
+  LOCAL_PLANNER_PARENT_TAG_KEY,
+} from "#/utils/plan-file";
 import { buildAutomationSetupModeTags } from "#/utils/automation-draft-tags";
-import { AUTOMATION_FORM_UPDATE_CLIENT_TOOL } from "../automation-form-client-tool";
+import {
+  AUTOMATION_SETUP_SYSTEM_SUFFIX,
+  buildAutomationFormUpdateClientTool,
+} from "../automation-form-client-tool";
+import type { DeploymentCapabilities } from "#/manifests/types";
 import { CANVAS_UI_CLIENT_TOOL } from "../canvas-ui-client-tool";
 import { LAUNCH_CHILD_CONVERSATION_CLIENT_TOOL } from "../launch-child-conversation-client-tool";
 import type {
@@ -97,6 +115,20 @@ import type {
 } from "./agent-server-conversation-service.types";
 
 const DEFAULT_CONVERSATION_TIMESTAMP = "1970-01-01T00:00:00.000Z";
+
+/** Captured synchronously before a delete mutation's asynchronous callbacks. */
+export type ConversationDeletionScope =
+  | {
+      kind: "local";
+      client: ConversationClient;
+      backend: Backend;
+      orgId: string | null;
+    }
+  | {
+      kind: "cloud";
+      backend: Backend;
+      orgId: string | null;
+    };
 // Creating the first conversation right after a cold agent-server boot (fresh
 // machine or the packaged desktop app, where uvx may still be warming caches)
 // can exceed the client's 60s default timeout.
@@ -108,8 +140,121 @@ const INVALID_CONVERSATION_RESPONSE_MESSAGE =
   "Unable to load conversations because the selected agent server returned " +
   "data this UI does not understand. Check the backend URL/session key and " +
   "update the agent server if needed.";
+const CONVERSATION_SANDBOX_STARTING_MESSAGE =
+  "Conversation sandbox is still starting. Wait for it to finish, then try again.";
 function invalidConversationResponse(): Error {
   return new Error(INVALID_CONVERSATION_RESPONSE_MESSAGE);
+}
+
+async function resolveCloudConversationRuntime(
+  conversationId: string,
+  runtime?: ConversationRuntimeContext | null,
+): Promise<
+  ConversationRuntimeContext & {
+    conversationUrl: string;
+    sessionApiKey: string;
+  }
+> {
+  let conversationUrl = runtime?.conversationUrl?.trim() ?? null;
+  let sessionApiKey = runtime?.sessionApiKey?.trim() ?? null;
+
+  if (!conversationUrl || !sessionApiKey) {
+    const [conversation] = await batchGetCloudConversations([conversationId]);
+    conversationUrl = conversation?.conversation_url?.trim() ?? null;
+    sessionApiKey = conversation?.session_api_key?.trim() ?? null;
+  }
+
+  if (!conversationUrl || !sessionApiKey) {
+    throw new Error(CONVERSATION_SANDBOX_STARTING_MESSAGE);
+  }
+
+  return { conversationUrl, sessionApiKey };
+}
+
+async function getConversationRuntimeClient(
+  conversationId: string,
+  runtime?: ConversationRuntimeContext | null,
+): Promise<ConversationClient> {
+  if (getActiveBackend().backend.kind !== "cloud") {
+    return new ConversationClient(getAgentServerClientOptions());
+  }
+
+  const cloudRuntime = await resolveCloudConversationRuntime(
+    conversationId,
+    runtime,
+  );
+  return new ConversationClient(
+    getAgentServerClientOptions({ conversationId, ...cloudRuntime }),
+  );
+}
+
+async function getConversationProfilesClient(
+  conversationId: string,
+  runtime?: ConversationRuntimeContext | null,
+): Promise<ProfilesClient> {
+  if (getActiveBackend().backend.kind !== "cloud") {
+    return new ProfilesClient(getAgentServerClientOptions());
+  }
+
+  const cloudRuntime = await resolveCloudConversationRuntime(
+    conversationId,
+    runtime,
+  );
+  return new ProfilesClient(
+    getAgentServerClientOptions({ conversationId, ...cloudRuntime }),
+  );
+}
+
+function nonBlankString(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+async function addRuntimeOpenHandsCredentialIfNeeded(
+  profilesClient: ProfilesClient,
+  profileName: string,
+  request: SaveProfileRequest,
+): Promise<SaveProfileRequest> {
+  if (getActiveBackend().backend.kind !== "cloud") return request;
+  const llm = isRecord(request.llm) ? request.llm : null;
+  const model = nonBlankString(llm?.model);
+  if (!llm || !isOpenHandsProviderModel(model)) return request;
+  if (nonBlankString(llm.api_key)) return request;
+
+  let profileNames: string[] = [];
+  try {
+    const profiles = await profilesClient.listProfiles();
+    profileNames = [
+      profiles.active_profile,
+      ...profiles.profiles
+        .filter((profile) => profile.name !== profileName)
+        .map((profile) => profile.name),
+    ].filter((name): name is string => Boolean(name));
+  } catch {
+    return request;
+  }
+
+  for (const sourceName of [...new Set(profileNames)]) {
+    try {
+      const source = await profilesClient.getProfile(sourceName, {
+        exposeSecrets: "encrypted",
+      });
+      const config = isRecord(source.config) ? source.config : {};
+      if (!isOpenHandsProviderModel(nonBlankString(config.model))) continue;
+      const apiKey = nonBlankString(config.api_key);
+      if (!apiKey) continue;
+
+      const nextLlm = { ...llm, api_key: apiKey };
+      const baseUrl = nonBlankString(config.base_url);
+      if (baseUrl && !nonBlankString(nextLlm.base_url)) {
+        nextLlm.base_url = baseUrl;
+      }
+      return { ...request, llm: nextLlm as SaveProfileRequest["llm"] };
+    } catch {
+      // Try the next profile; a dangling active_profile should not block save.
+    }
+  }
+
+  return request;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -126,6 +271,15 @@ function numberOrZero(value: unknown): number {
 
 function stringOrNull(value: unknown): string | null {
   return typeof value === "string" ? value : null;
+}
+
+function normalizeAcpEfforts(value: unknown): ACPEffortOption[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) =>
+    isRecord(entry) && typeof entry.value === "string"
+      ? [{ value: entry.value, name: stringOrNull(entry.name) }]
+      : [],
+  );
 }
 
 function normalizeAcpModels(value: unknown): ACPModelInfo[] {
@@ -295,10 +449,23 @@ function normalizeLaunchedAgentProfile(
 }
 
 function normalizeAbsolutePath(path: string): string | null {
-  if (!path.startsWith("/")) return null;
+  const normalizedPath = path.replace(/\\/g, "/");
+
+  let root: string;
+  let remainder: string;
+
+  if (/^[A-Za-z]:\//.test(normalizedPath)) {
+    root = normalizedPath.slice(0, 3);
+    remainder = normalizedPath.slice(3);
+  } else if (normalizedPath.startsWith("/")) {
+    root = "/";
+    remainder = normalizedPath.slice(1);
+  } else {
+    return null;
+  }
 
   const segments: string[] = [];
-  for (const segment of path.split("/")) {
+  for (const segment of remainder.split("/")) {
     if (segment && segment !== ".") {
       if (segment === "..") {
         if (!segments.length) return null;
@@ -309,7 +476,7 @@ function normalizeAbsolutePath(path: string): string | null {
     }
   }
 
-  return `/${segments.join("/")}`;
+  return `${root}${segments.join("/")}`;
 }
 
 function requirePathInsideDirectory(path: string, directory: string): string {
@@ -328,8 +495,14 @@ function requirePathInsideDirectory(path: string, directory: string): string {
   return normalizedPath;
 }
 
+function hasConversationId(
+  item: unknown,
+): item is Record<string, unknown> & { id: string } {
+  return isRecord(item) && typeof item.id === "string" && !!item.id.trim();
+}
+
 function requireDirectConversationInfo(item: unknown): DirectConversationInfo {
-  if (!isRecord(item) || typeof item.id !== "string" || !item.id.trim()) {
+  if (!hasConversationId(item)) {
     throw invalidConversationResponse();
   }
 
@@ -339,6 +512,7 @@ function requireDirectConversationInfo(item: unknown): DirectConversationInfo {
     created_at: readTimestamp(item, "created_at", "createdAt"),
     updated_at: readTimestamp(item, "updated_at", "updatedAt"),
     execution_status: stringOrNull(item.execution_status),
+    max_budget_per_run: numberOrNull(item.max_budget_per_run),
     sandbox_status: stringOrNull(item.sandbox_status),
     runtime_info: normalizeRuntimeInfo(item.runtime_info),
     metrics: normalizeMetrics(item.metrics),
@@ -352,6 +526,7 @@ function requireDirectConversationInfo(item: unknown): DirectConversationInfo {
     sub_conversation_ids: normalizeSubConversationIds(
       item.sub_conversation_ids,
     ),
+    parent_conversation_id: stringOrNull(item.parent_conversation_id),
     // SDK-runtime ACP model fields (populated when the agent-server supports
     // ``ConversationInfo.current_model_*``). Consumed by the conversation
     // adapter to drive the per-card chip's model text. Older agent-servers
@@ -359,16 +534,9 @@ function requireDirectConversationInfo(item: unknown): DirectConversationInfo {
     current_model_id: stringOrNull(item.current_model_id),
     current_model_name: stringOrNull(item.current_model_name),
     available_models: normalizeAcpModels(item.available_models),
+    current_effort: stringOrNull(item.current_effort),
+    available_efforts: normalizeAcpEfforts(item.available_efforts),
   };
-}
-
-function requireDirectConversationItems(
-  items: unknown,
-): DirectConversationInfo[] {
-  if (!Array.isArray(items)) {
-    throw invalidConversationResponse();
-  }
-  return items.map(requireDirectConversationInfo);
 }
 
 /**
@@ -387,26 +555,48 @@ function requireDirectConversationBatch(
   );
 }
 
-function requireConversationSearchPage(page: unknown): {
-  items: DirectConversationInfo[];
-  next_page_id: string | null;
-} {
-  if (Array.isArray(page)) {
-    return {
-      items: requireDirectConversationItems(page),
-      next_page_id: null,
-    };
-  }
-
-  if (!isRecord(page)) {
+function readConversationSearchPage(response: unknown): AppConversationPage {
+  const page = Array.isArray(response) ? { items: response } : response;
+  if (!isRecord(page) || !Array.isArray(page.items)) {
     throw invalidConversationResponse();
   }
 
-  return {
-    items: requireDirectConversationItems(page.items),
+  const result = toConversationPage({
+    items: page.items
+      .filter(hasConversationId)
+      .map(requireDirectConversationInfo),
     next_page_id:
       typeof page.next_page_id === "string" ? page.next_page_id : null,
-  };
+  });
+  if (!Array.isArray(page.broken_items)) return result;
+
+  const healthyCount = result.items.length;
+  const existingIds = new Set(result.items.map(({ id }) => id));
+  for (const rawItem of page.broken_items) {
+    if (!hasConversationId(rawItem)) continue;
+    const { reason } = rawItem;
+    if (reason !== "metadata" && reason !== "state") continue;
+    const item = requireDirectConversationInfo(rawItem);
+    if (existingIds.has(item.id) || item.tags?.[LOCAL_PLANNER_PARENT_TAG_KEY]) {
+      continue;
+    }
+    existingIds.add(item.id);
+    result.items.push({
+      ...toAppConversation(item),
+      broken_reason: reason,
+      conversation_url: null,
+      session_api_key: null,
+      execution_status: null,
+      llm_model: null,
+    });
+  }
+  if (result.items.length > healthyCount) {
+    result.items.sort(
+      (left, right) =>
+        Date.parse(right.updated_at) - Date.parse(left.updated_at),
+    );
+  }
+  return result;
 }
 
 const RUNTIME_STATUSES = new Set<string>([
@@ -445,6 +635,9 @@ export interface CreateConversationOptions {
   initialUserMsg?: string;
   automationSetup?: boolean;
   automationSetupTags?: Record<string, string>;
+  automationSetupContext?: string;
+  /** The automation service's capabilities, for the setup assistant's form tool. */
+  automationSetupCapabilities?: DeploymentCapabilities | null;
   conversationInstructions?: string;
   plugins?: PluginSpec[];
   metadata?: ConversationMetadata | null;
@@ -475,6 +668,13 @@ export interface CreateConversationOptions {
   hasActiveMetaProfile?: boolean;
   /** Local only: the launched profile carries a Model Router. */
   profileHasRouter?: boolean;
+  /**
+   * A home-page model pick was made before the first message, so the
+   * route-at-start suffix should be suppressed for this single launch. The
+   * home launch decides this once and threads it down so the local builder
+   * needn't read UI state — child/`/new` launches omit it and route as usual.
+   */
+  suppressRouterAtStart?: boolean;
   /** Local only: the launched ACP profile's server, for the conversation tag. */
   acpServer?: string;
   // The LLM profile the launched agent profile runs. When set and no explicit
@@ -488,6 +688,23 @@ export interface CreateConversationOptions {
 }
 
 class AgentServerConversationService {
+  static async answerAskUser(
+    conversationId: string,
+    askId: string,
+    answer: { optionIndex?: number; text?: string },
+    runtime?: ConversationRuntimeContext | null,
+  ) {
+    if (
+      getActiveBackend().backend.kind === "cloud" &&
+      (!runtime?.conversationUrl || !runtime.sessionApiKey)
+    ) {
+      throw new Error("Conversation sandbox is still starting.");
+    }
+    return new ConversationClient(
+      getAgentServerClientOptions(runtime ?? {}),
+    ).answerAskUser(conversationId, askId, answer);
+  }
+
   static async sendMessage(
     conversationId: string,
     message: SendMessageRequest,
@@ -510,9 +727,7 @@ class AgentServerConversationService {
       }
 
       if (!conversationUrl || !sessionApiKey) {
-        throw new Error(
-          "Conversation sandbox is still starting. Wait for it to finish, then try again.",
-        );
+        throw new Error(CONVERSATION_SANDBOX_STARTING_MESSAGE);
       }
     }
 
@@ -532,6 +747,8 @@ class AgentServerConversationService {
       initialUserMsg,
       automationSetup,
       automationSetupTags,
+      automationSetupContext,
+      automationSetupCapabilities,
       conversationInstructions,
       plugins,
       metadata,
@@ -565,16 +782,30 @@ class AgentServerConversationService {
         options.hasActiveMetaProfile ?? false,
       );
       const request: AppConversationStartRequest = {
+        generate_title_on_submit: true,
         initial_message: initialUserMsg
           ? {
               role: "user",
-              content: [{ type: "text", text: initialUserMsg }],
+              content: [
+                {
+                  type: "text",
+                  text:
+                    automationSetup &&
+                    agentProfileKind === "acp" &&
+                    automationSetupContext
+                      ? `${initialUserMsg}\n\n${automationSetupContext}`
+                      : initialUserMsg,
+                },
+              ],
             }
           : null,
         title: conversationInstructions ?? null,
         selected_repository: metadata?.selected_repository ?? null,
         selected_branch: metadata?.selected_branch ?? null,
         git_provider: metadata?.git_provider ?? null,
+        ...(metadata?.git_provider_id != null
+          ? { git_provider_id: metadata.git_provider_id }
+          : {}),
         plugins: plugins ?? null,
         parent_conversation_id: parentConversationId ?? null,
         agent_type: agentType,
@@ -597,8 +828,16 @@ class AgentServerConversationService {
               client_tools: [
                 CANVAS_UI_CLIENT_TOOL,
                 LAUNCH_CHILD_CONVERSATION_CLIENT_TOOL,
-                AUTOMATION_FORM_UPDATE_CLIENT_TOOL,
+                buildAutomationFormUpdateClientTool(
+                  automationSetupCapabilities,
+                ),
               ],
+              system_message_suffix: [
+                AUTOMATION_SETUP_SYSTEM_SUFFIX,
+                automationSetupContext,
+              ]
+                .filter(Boolean)
+                .join("\n\n"),
             }
           : {}),
       };
@@ -617,7 +856,7 @@ class AgentServerConversationService {
       profiles,
       agentLlmProfileRef,
     );
-    const conversationId = uuidv4();
+    const conversationId = randomUUID();
     const resolvedWorkspaceMode =
       workspaceMode ?? (workingDirOverride ? "local_repo" : "new_worktree");
     const inContainer = resolvedWorkspaceMode === "docker_container";
@@ -643,6 +882,8 @@ class AgentServerConversationService {
       query: initialUserMsg,
       automationSetup,
       automationSetupTags,
+      automationSetupContext,
+      automationSetupCapabilities,
       conversationInstructions,
       plugins,
       conversationId,
@@ -658,6 +899,7 @@ class AgentServerConversationService {
       agentProfileKind,
       llmProfileOverride: agentLlmProfileOverride,
       profileHasRouter,
+      suppressRouterAtStart: options.suppressRouterAtStart,
       acpServer,
       titleLlmProfile,
     });
@@ -729,8 +971,7 @@ class AgentServerConversationService {
       agent_server_url: localBackend.host,
       request: {
         initial_message: payload.initial_message as
-          | AppConversationStartRequest["initial_message"]
-          | undefined,
+          AppConversationStartRequest["initial_message"] | undefined,
         plugins: plugins ?? null,
       },
       created_at: data.created_at,
@@ -806,18 +1047,20 @@ class AgentServerConversationService {
    */
   static async getLocalPlanningConversationIds(
     parentConversationId: string,
+    client?: ConversationClient,
   ): Promise<string[]> {
-    if (getActiveBackend().backend.kind === "cloud") return [];
+    if (!client && getActiveBackend().backend.kind === "cloud") return [];
 
     const ids = new Set<string>();
 
     try {
-      const [parent] = await this.batchGetAppConversations([
-        parentConversationId,
-      ]);
+      const [parent] = await this.batchGetAppConversations(
+        [parentConversationId],
+        client,
+      );
       const childIds = parent?.sub_conversation_ids ?? [];
       if (childIds.length > 0) {
-        const children = await this.batchGetAppConversations(childIds);
+        const children = await this.batchGetAppConversations(childIds, client);
         for (const child of children) {
           if (child && isPlannerConversationOf(child, parentConversationId)) {
             ids.add(child.id);
@@ -915,15 +1158,16 @@ class AgentServerConversationService {
 
   static async batchGetAppConversations(
     ids: string[],
+    client?: ConversationClient,
   ): Promise<(AppConversation | null)[]> {
     if (ids.length === 0) return [];
 
-    if (getActiveBackend().backend.kind === "cloud") {
+    if (!client && getActiveBackend().backend.kind === "cloud") {
       return batchGetCloudConversations(ids);
     }
 
-    const data: unknown = await new ConversationClient(
-      getAgentServerClientOptions(),
+    const data: unknown = await (
+      client ?? new ConversationClient(getAgentServerClientOptions())
     ).getConversations<DirectConversationInfo>(ids);
 
     return requireDirectConversationBatch(data).map((item) =>
@@ -946,6 +1190,7 @@ class AgentServerConversationService {
     repository: string | null,
     branch?: string | null,
     gitProvider?: Provider | null,
+    gitProviderId?: number | null,
   ): Promise<AppConversation> {
     // Cloud conversations keep the repository on the server, so other
     // browsers and server features see it. Best effort: an older server can
@@ -958,6 +1203,7 @@ class AgentServerConversationService {
           repository,
           branch ?? null,
           gitProvider ?? null,
+          gitProviderId,
         );
       } catch (error) {
         console.warn(
@@ -967,12 +1213,15 @@ class AgentServerConversationService {
       }
     }
     if (repository) {
-      const existing = getStoredConversationMetadata(conversationId);
+      // The previous id belongs to the previous repository, so drop it.
+      const { git_provider_id: _previous, ...existing } =
+        getStoredConversationMetadata(conversationId) ?? {};
       setStoredConversationMetadata(conversationId, {
-        ...(existing ?? {}),
+        ...existing,
         selected_repository: repository,
         selected_branch: branch ?? null,
         git_provider: gitProvider ?? null,
+        ...(gitProviderId != null ? { git_provider_id: gitProviderId } : {}),
       });
     } else {
       removeStoredConversationMetadata(conversationId);
@@ -1059,8 +1308,11 @@ class AgentServerConversationService {
       created_at: data.created_at,
       updated_at: data.updated_at,
       status: toRuntimeStatus(data.execution_status),
+      max_budget_per_run: data.max_budget_per_run,
       stats: data.stats ?? { usage_to_metrics: {} },
       available_models: toAcpModelOptions(data.available_models),
+      current_effort: data.current_effort ?? null,
+      available_efforts: toAcpEffortChoices(data.available_efforts),
     };
   }
 
@@ -1109,12 +1361,33 @@ class AgentServerConversationService {
       sort_order: ConversationSortOrder.UPDATED_AT_DESC,
     });
 
-    return toConversationPage(requireConversationSearchPage(data));
+    return readConversationSearchPage(data);
   }
 
-  static async deleteConversation(conversationId: string): Promise<void> {
-    if (getActiveBackend().backend.kind === "cloud") {
-      await deleteCloudConversation(conversationId);
+  static createConversationDeletionScope(): ConversationDeletionScope {
+    const { backend, orgId } = getActiveBackend();
+    if (backend.kind === "cloud") {
+      return {
+        kind: "cloud",
+        backend,
+        orgId: activeOrgForBackend(backend),
+      };
+    }
+    return {
+      kind: "local",
+      client: new ConversationClient(getAgentServerClientOptions()),
+      backend,
+      orgId,
+    };
+  }
+
+  static async deleteConversation(
+    conversationId: string,
+    scope: ConversationDeletionScope = this.createConversationDeletionScope(),
+    { broken = false }: { broken?: boolean } = {},
+  ): Promise<void> {
+    if (scope.kind === "cloud") {
+      await deleteCloudConversation(conversationId, scope);
       removeStoredConversationMetadata(conversationId);
       return;
     }
@@ -1123,10 +1396,14 @@ class AgentServerConversationService {
     // planner helper is hidden from the conversation list by its
     // `plannerparent` tag — so without this it would survive its parent as an
     // invisible, unreachable conversation (plus its events and state).
-    const planningConversationIds =
-      await this.getLocalPlanningConversationIds(conversationId);
+    const planningConversationIds = broken
+      ? []
+      : await this.getLocalPlanningConversationIds(
+          conversationId,
+          scope.client,
+        );
 
-    const client = new ConversationClient(getAgentServerClientOptions());
+    const { client } = scope;
     await Promise.all(
       planningConversationIds.map(async (planningConversationId) => {
         try {
@@ -1171,8 +1448,9 @@ class AgentServerConversationService {
    * agent-server PATCH is replace-all, so callers must merge user edits with
    * any reserved/internal keys before calling). Mirrors
    * `updateConversationTitle`; local agent-server conversations only — Cloud
-   * callers go through {@link updateConversationTagFlags}, which uses the
-   * app-server's merge patch instead.
+   * callers go through {@link updateConversationTagFlags} or
+   * {@link replaceConversationTags}, which use the app-server's merge patch
+   * instead.
    */
   static async updateConversationTags(
     conversationId: string,
@@ -1187,6 +1465,31 @@ class AgentServerConversationService {
       conversationId,
     ]);
     return requireAppConversation(conversation, conversationId);
+  }
+
+  /**
+   * Replaces the tag map `currentTags` with `nextTags` on either backend. The
+   * local agent-server receives `nextTags` (its PATCH is replace-all). The
+   * Cloud app-server's PATCH is a merge patch that rejects server-managed keys
+   * even when unchanged, so it receives only the keys that differ: their new
+   * value, or `null` for a key `nextTags` drops.
+   */
+  static async replaceConversationTags(
+    conversationId: string,
+    currentTags: Record<string, string> | null | undefined,
+    nextTags: Record<string, string>,
+  ): Promise<AppConversation> {
+    if (getActiveBackend().backend.kind === "cloud") {
+      const patch: Record<string, string | null> = {};
+      for (const [key, value] of Object.entries(nextTags)) {
+        if (currentTags?.[key] !== value) patch[key] = value;
+      }
+      for (const key of Object.keys(currentTags ?? {})) {
+        if (!(key in nextTags)) patch[key] = null;
+      }
+      return updateCloudConversationTags(conversationId, patch);
+    }
+    return this.updateConversationTags(conversationId, nextTags);
   }
 
   /**
@@ -1273,25 +1576,21 @@ class AgentServerConversationService {
   }
 
   /**
-   * Switches the LLM profile for the running conversation when one is open
-   * (POST /switch_profile — per-conversation swap, doesn't change the user's
-   * default profile). When called without a conversationId (home page),
-   * falls back to POST /activate so the next conversation created picks up
-   * the chosen profile.
+   * Switches the LLM profile for the running conversation when one is open.
+   * Local conversations reuse an existing Model Router route for the saved
+   * profile, or add one when missing, then pin the router to that route. This
+   * keeps secrets and provider fixups on the
+   * agent-server side and avoids direct client round-trips through /switch_llm.
    *
-   * The per-conversation endpoint accepts only the profile name, so the UI does
-   * not need to fetch or forward profile secrets. That keeps switching working
-   * even when the agent server has no OH_SECRET_KEY for encrypted secret export.
-   *
-   * Cloud backends route to the app-server's per-conversation
-   * `/switch_profile`, which owns the profiles and resolves the swap
-   * server-side (base_url/api_key fixups, usage_id derivation, then the
-   * agent-server's switch_llm) — so the client only forwards the profile name,
-   * mirroring {@link switchAcpModel}.
+   * Without a conversationId (home page), this still activates the profile
+   * globally so the next conversation starts with it. Cloud conversation
+   * switches go through the conversation runtime so scoped profiles added after
+   * launch are visible to the router.
    */
   static async switchProfile(
     conversationId: string | null,
     profileName: string,
+    runtime?: ConversationRuntimeContext | null,
   ): Promise<void> {
     const { backend } = getActiveBackend();
 
@@ -1303,12 +1602,12 @@ class AgentServerConversationService {
         await ProfilesService.activateProfile(profileName);
         return;
       }
-      await callCloudProxy({
-        backend,
-        method: "POST",
-        path: `/api/v1/app-conversations/${conversationId}/switch_profile`,
-        body: { profile_name: profileName },
-      });
+      await this.addModelRouterRoute(conversationId, profileName, runtime);
+      const conversationClient = await getConversationRuntimeClient(
+        conversationId,
+        runtime,
+      );
+      await conversationClient.switchModelRouter(conversationId, profileName);
       return;
     }
 
@@ -1319,32 +1618,119 @@ class AgentServerConversationService {
       return;
     }
 
-    const clientOptions = getAgentServerClientOptions();
-    const conversationClient = new ConversationClient(clientOptions);
-    const profile = await new ProfilesClient(clientOptions).getProfile(
-      profileName,
-      { exposeSecrets: "encrypted" },
+    await this.addModelRouterRoute(conversationId, profileName);
+    const conversationClient = new ConversationClient(
+      getAgentServerClientOptions(),
     );
-    const model =
-      typeof profile.config.model === "string" ? profile.config.model : "";
-    if (!model) throw new Error(`Profile '${profileName}' has no model.`);
-    await assertSubscriptionAuthReady({ llm: profile.config });
-    await conversationClient.switchLLM(conversationId, {
-      ...profile.config,
-      model,
-      // Keep streaming on after a switch (parity with conversation start);
-      // the profile config would otherwise default it to stream=False.
-      stream: true,
-      // Avoid stale first-write-wins entries in the backend LLM registry.
-      usage_id: `profile:${profileName}:${uuidv4()}`,
-    } as LLMConfig);
+    await conversationClient.switchModelRouter(conversationId, profileName);
+  }
+
+  static async getConversationMcpConfig(
+    conversationId: string,
+  ): Promise<MCPConfig> {
+    if (getActiveBackend().backend.kind === "cloud") return {};
+    const info = await new ConversationClient(
+      getAgentServerClientOptions(),
+    ).getConversation<
+      DirectConversationInfo & {
+        agent?: { mcp_config?: MCPConfig | null } | null;
+      }
+    >(conversationId);
+    return info.agent?.mcp_config ?? {};
+  }
+
+  static async getConversationSecretRefs(
+    conversationId: string,
+    runtime?: ConversationRuntimeContext | null,
+  ): Promise<{ names: string[]; includesAllSavedSecrets: boolean }> {
+    const conversationClient = await getConversationRuntimeClient(
+      conversationId,
+      runtime,
+    );
+    const info =
+      await conversationClient.getConversation<DirectConversationInfo>(
+        conversationId,
+      );
+    const secretSources = info.secret_registry?.secret_sources;
+    if (secretSources) {
+      return {
+        names: Object.keys(secretSources),
+        includesAllSavedSecrets: false,
+      };
+    }
+    const launchRefs = info.launched_agent_profile?.secret_refs;
+    return {
+      names: Array.isArray(launchRefs) ? launchRefs : [],
+      includesAllSavedSecrets: launchRefs === null,
+    };
+  }
+
+  static async listConversationLlmProfiles(
+    conversationId: string,
+    runtime?: ConversationRuntimeContext | null,
+  ): Promise<ProfileListResponse> {
+    const profilesClient = await getConversationProfilesClient(
+      conversationId,
+      runtime,
+    );
+    return profilesClient.listProfiles();
+  }
+
+  static async saveConversationLlmProfile(
+    conversationId: string,
+    profileName: string,
+    request: SaveProfileRequest,
+    runtime?: ConversationRuntimeContext | null,
+  ): Promise<ProfileMutationResponse> {
+    const profilesClient = await getConversationProfilesClient(
+      conversationId,
+      runtime,
+    );
+    const requestToSave = await addRuntimeOpenHandsCredentialIfNeeded(
+      profilesClient,
+      profileName,
+      request,
+    );
+    return profilesClient.saveProfile(profileName, requestToSave);
+  }
+
+  static async getModelRouter(
+    conversationId: string,
+    runtime?: ConversationRuntimeContext | null,
+  ): Promise<ModelRouterStatus | null> {
+    const conversationClient = await getConversationRuntimeClient(
+      conversationId,
+      runtime,
+    );
+    return conversationClient.getModelRouter(conversationId);
+  }
+
+  static async addModelRouterRoute(
+    conversationId: string,
+    profileName: string,
+    runtime?: ConversationRuntimeContext | null,
+  ): Promise<ModelRouterStatus | null> {
+    const conversationClient = await getConversationRuntimeClient(
+      conversationId,
+      runtime,
+    );
+    const router = await conversationClient.getModelRouter(conversationId);
+    if (router.routes?.some((route) => route.name === profileName)) {
+      return router;
+    }
+    return conversationClient.addModelRouterRoute(
+      conversationId,
+      profileName,
+      profileName,
+    );
   }
 
   /**
-   * Switches the model of a running ACP conversation in place (POST
-   * /switch_acp_model — the ACP analog of {@link switchProfile}'s /switch_profile).
-   * The agent-server calls the ACP wrapper's ``session/set_model`` on the live
-   * session, preserving context. Mirrors {@link switchProfile}'s
+   * Switches the model of a running ACP conversation in place via POST
+   * /switch_acp_model — the ACP analog of {@link switchProfile}'s
+   * conversation-scoped model swap. The agent-server calls the ACP wrapper's
+   * ``session/set_model`` on the live session, preserving context. Mirrors
+   * {@link switchProfile}'s
    * local-backend-only guard and per-conversation ConversationClient call.
    *
    * Works on a created-but-not-yet-run conversation too: the agent-server
@@ -1371,6 +1757,31 @@ class AgentServerConversationService {
     await new ConversationClient(getAgentServerClientOptions()).switchAcpModel(
       conversationId,
       model,
+    );
+  }
+
+  /**
+   * Switch a started ACP conversation's reasoning effort live (or persist it
+   * for one not yet run). The ACP analog of {@link switchAcpModel}.
+   */
+  static async switchAcpEffort(
+    conversationId: string,
+    effort: string,
+  ): Promise<void> {
+    const { backend } = getActiveBackend();
+    if (backend.kind === "cloud") {
+      await callCloudProxy({
+        backend,
+        method: "POST",
+        path: `/api/v1/app-conversations/${conversationId}/switch_acp_effort`,
+        body: { effort },
+      });
+      return;
+    }
+
+    await new ConversationClient(getAgentServerClientOptions()).switchAcpEffort(
+      conversationId,
+      effort,
     );
   }
 }

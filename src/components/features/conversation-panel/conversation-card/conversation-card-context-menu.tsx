@@ -7,7 +7,16 @@ import { ContextMenuListItem } from "../../context-menu/context-menu-list-item";
 import { I18nKey } from "#/i18n/declaration";
 import { ConversationNameContextMenuIconText } from "../../conversation/conversation-name-context-menu-icon-text";
 
-import { Archive, ArchiveRestore, Gauge, SquarePlus, Tags } from "lucide-react";
+import {
+  Archive,
+  ArchiveRestore,
+  FolderKanban,
+  Gauge,
+  Share2,
+  SquarePlus,
+  Tags,
+} from "lucide-react";
+import { ToggleSwitchVisual } from "#/ui/toggle-switch";
 import EditIcon from "#/icons/u-edit.svg?react";
 import SkillsIcon from "#/icons/skills.svg?react";
 import ToolsIcon from "#/icons/u-tools.svg?react";
@@ -15,6 +24,10 @@ import DownloadIcon from "#/icons/u-download.svg?react";
 import CloseIcon from "#/icons/u-close.svg?react";
 import DeleteIcon from "#/icons/u-delete.svg?react";
 import { Divider } from "#/ui/divider";
+import {
+  turnIntoProjectLabel,
+  type TurnIntoProjectAction,
+} from "#/hooks/mutation/use-turn-into-project";
 
 interface ConversationCardContextMenuProps {
   onClose: () => void;
@@ -27,11 +40,17 @@ interface ConversationCardContextMenuProps {
   ) => void;
   onEdit?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onEditTags?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  /** Turn into project (or Open project); set only while Projects is on. */
+  onTurnIntoProject?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  turnIntoProjectAction?: TurnIntoProjectAction;
   onDisplayCost?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onShowAgentTools?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onShowSkills?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onDownloadViaVSCode?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onDownloadConversation?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  /** Whether the conversation is shared with the org; drives the share switch. */
+  isShared?: boolean;
+  onToggleShared?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   position?: "top" | "bottom";
   /**
    * Fixed coordinates for a portaled menu (conversation list overflow
@@ -50,11 +69,15 @@ export function ConversationCardContextMenu({
   onNewConversationInSandbox,
   onEdit,
   onEditTags,
+  onTurnIntoProject,
+  turnIntoProjectAction = "turn",
   onDisplayCost,
   onShowAgentTools,
   onShowSkills,
   onDownloadViaVSCode,
   onDownloadConversation,
+  isShared = false,
+  onToggleShared,
   position = "bottom",
   floatingStyle,
   ignoreOutsideClickRef,
@@ -67,7 +90,7 @@ export function ConversationCardContextMenu({
   );
   const stopLabelKey =
     backend.kind === "cloud"
-      ? I18nKey.COMMON$CLOSE_CONVERSATION_STOP_RUNTIME
+      ? I18nKey.COMMON$STOP_SANDBOX
       : I18nKey.COMMON$STOP_CONVERSATION;
 
   const generateSection = useCallback(
@@ -102,8 +125,8 @@ export function ConversationCardContextMenu({
       spacing={isPortaled ? "none" : "default"}
       className={
         isPortaled
-          ? "mt-0 min-w-50 w-max max-w-[min(280px,100vw-16px)]"
-          : "z-[200] mt-0"
+          ? "mt-0 min-w-50 w-max conversation-card-menu-width"
+          : "z-200 mt-0"
       }
     >
       {generateSection(
@@ -138,6 +161,24 @@ export function ConversationCardContextMenu({
       )}
       {generateSection(
         [
+          onTurnIntoProject && (
+            <ContextMenuListItem
+              key="turn-into-project-button"
+              testId="turn-into-project-button"
+              onClick={onTurnIntoProject}
+            >
+              <ConversationNameContextMenuIconText
+                icon={<FolderKanban className="h-4 w-4" aria-hidden />}
+                text={t(turnIntoProjectLabel(turnIntoProjectAction))}
+              />
+            </ContextMenuListItem>
+          ),
+        ],
+        // eslint-disable-next-line i18next/no-literal-string -- internal section id, not user-facing
+        "project-section",
+      )}
+      {generateSection(
+        [
           onShowAgentTools && (
             <ContextMenuListItem
               key="show-agent-tools-button"
@@ -161,7 +202,7 @@ export function ConversationCardContextMenu({
                   <SkillsIcon
                     width={16}
                     height={16}
-                    className="stroke-[1.75]"
+                    className="context-menu-icon-stroke"
                     aria-hidden
                   />
                 }
@@ -239,6 +280,19 @@ export function ConversationCardContextMenu({
                 icon={<Gauge size={16} />}
                 text={t(I18nKey.BUTTON$DISPLAY_COST)}
               />
+            </ContextMenuListItem>
+          ),
+          onToggleShared && (
+            <ContextMenuListItem
+              key="toggle-shared-button"
+              testId="toggle-shared-button"
+              onClick={onToggleShared}
+            >
+              <ConversationNameContextMenuIconText
+                icon={<Share2 size={16} />}
+                text={t(I18nKey.CONVERSATION$SHARE_WITH_ORG_USERS)}
+              />
+              <ToggleSwitchVisual enabled={isShared} size="sm" />
             </ContextMenuListItem>
           ),
           onArchive && (
