@@ -3,9 +3,10 @@
 `feat(llm): show the maximum upload size per provider in the LLM settings tab and apply it to attachment validation`
 
 - Repositório: `dias-joao/OpenHands`, branch `feature/19785-per-provider-upload-limits`
-- Base: `OpenHands:main` (`af1a8ea80`)
+- HEAD testado: **`649eed7ca0`** (6 commits sobre `upstream/main` `866c20e347`)
 - Data: 2026-12-08
 - Escopo: casos de uso, limites reais de mercado, cenários, execução e correções
+- Rodadas: R1 (correção base64, `5be3caff4`) e **R2 (bordas + bug da nota, `649eed7ca0`)**
 
 ---
 
@@ -152,6 +153,8 @@ Arquivos de teste (13 arquivos, 187 casos):
 | `provider-upload-limits-audit.test.ts` | 32 | frame 4 MiB, overrides, boundaries |
 | `provider-upload-limits-enforcement.test.ts` | 15 | transporte vs provider |
 | `provider-upload-limits-scenarios.test.ts` | 58 | matriz provider × tamanho |
+| **`provider-upload-limits-round2.test.ts`** | **45** | **R2: ids, overrides hostis, agregado misto, exibido==aplicado** |
+| **`provider-upload-limit-note.test.tsx`** | **4** | **R2: nota da UI (estava vermelho, corrigido)** |
 | **`provider-upload-limits-encoded.test.ts`** | **27** | **novo: raw vs base64** |
 | `provider-upload-limit-propagation.test.ts` | 12 | launcher, fila, hook |
 | `static-server-provider-limits.test.ts` | 14 | injeção do override |
@@ -215,10 +218,10 @@ interpretados como MB crus (comportamento do operador, documentado).
 ### 5.1 Testes
 
 ```
-$ npx vitest run <13 arquivos>
- Test Files  13 passed (13)
-      Tests  187 passed (187)
-   Duration  21.57s
+$ npx vitest run <17 arquivos>        # inclui a R2
+ Test Files  17 passed (17)
+      Tests  384 passed | 1 todo (385)
+   Duration 23.81s
 
 $ npx tsc --noEmit
 TSC_EXIT=0
@@ -230,6 +233,37 @@ BUILD_EXIT=0
 $ npx eslint src/utils/provider-upload-limits.ts __tests__/utils/provider-upload-limits*.test.ts ...
 0 problems
 ```
+
+### 5.1b Segunda rodada (`649eed7ca0`)
+
+A rodada de testes do PR encontrou **um teste stale que estava vermelho no próprio HEAD**:
+`provider-upload-limit-note.test.tsx` ainda afirmava os números *codificados* do fornecedor
+(`5MB` / `20MB`) dois commits depois de o código passar a aplicar os valores convertidos.
+Ou seja: o CI deste PR já falharia, independentemente do merge.
+
+```
+FAIL > ProviderUploadLimitNote > shows the provider's own image limit
+  expected "Anthropic accepts images up to 3.7MB..." to be "...up to 5MB..."
+FAIL > ProviderUploadLimitNote > shows a provider with a larger limit
+  expected "Gemini accepts images up to 14.2MB..." to contain "20MB"
+Tests  2 failed | 2 passed (4)
+```
+
+Corrigido em `649eed7ca0`. Além disso foi adicionado `provider-upload-limits-round2.test.ts`
+(**45 casos**) atacando as bordas que a R1 deixou abertas:
+
+| Grupo | Casos | O que trava |
+|---|---|---|
+| Ids de provider reais | 7 | case-sensitivity (`Anthropic` ≠ `anthropic`), string vazia, `anthropic/`, ids multi-segmento (`openrouter/anthropic/x`), `null` para `/claude` |
+| Overrides hostis | 10 | payload não-string, `0`, negativo, `NaN`, `Infinity`, `"10"` (string), `0.5` (aceito), array, não-JSON, override criando provider novo, override não vazando para outro provider, override nunca furando o bound do frame |
+| Número exibido == aplicado | 8 | por provider: valor na grade de 0.1MB, aceito exatamente nele, **+1 byte rejeitado** |
+| Não-imagem | 9 | PDF no limite genérico em 6 providers, PDF de 10MB rejeitado no gemini, mensagem dupla (imagem + arquivo com tetos distintos), classificação por MIME |
+| Agregado misto | 5 | teto mais largo (não o genérico), rejeição de soma acima do teto, arquivo existente não rebaixa o teto, ordem individual→agregado, seleção vazia |
+| Embed vs provider | 6 | por provider: imagem no limite do provider aceita/rejeitada conforme o frame, mensagem nomeia o provider, seleção vazia |
+
+Achado de borda registrado (não é bug): o construtor `File` **normaliza o MIME para
+minúsculas**, então `IMAGE/HEIC` vira `image/heic` e `isImageAttachment` acerta sem
+precisar de case-fold próprio. O teste pina esse comportamento.
 
 ### 5.2 Screenshots (build real servido por `scripts/static-server.mjs`)
 
