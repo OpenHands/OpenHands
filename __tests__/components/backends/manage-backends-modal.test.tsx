@@ -161,6 +161,8 @@ function TestSeed({
 }
 
 beforeEach(() => {
+  vi.stubEnv("VITE_LOCK_TO_CLOUD", "");
+  vi.stubEnv("VITE_BACKEND_BASE_URL", "http://localhost:8000");
   captureMock = vi.spyOn(telemetry, "trackEvent").mockResolvedValue(undefined);
   vi.spyOn(telemetry, "isTelemetryEnabled").mockReturnValue(true);
   window.localStorage.clear();
@@ -347,48 +349,39 @@ describe("ManageBackendsModal", () => {
     expect(screen.getByTestId("manage-backends-done")).toBeInTheDocument();
   });
 
-  it("hides the add button on the recovery screen too, without leaving an empty footer", async () => {
-    // Arrange: recovery mode is the root no-backend gate, which normally
-    // offers adding as its only action.
+  it("keeps the only backend editable by keyboard during recovery with adding off", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    getServerInfoMock.mockRejectedValue(new Error("Connection refused"));
+
     renderWithProviders(
       <FeaturePolicyProvider
         policy={{ version: 1, disabled: ["backends.add"] }}
       >
-        <ManageBackendsModal onClose={vi.fn()} recoveryMode />
+        <ManageBackendsModal onClose={onClose} recoveryMode />
       </FeaturePolicyProvider>,
     );
 
-    // Assert
-    expect(
-      await screen.findByTestId("manage-backends-list"),
-    ).toBeInTheDocument();
+    const edit = await screen.findByTestId("manage-backends-edit-Local");
     expect(screen.queryByTestId("manage-backends-add")).not.toBeInTheDocument();
     expect(
       screen.queryByTestId("manage-backends-done"),
     ).not.toBeInTheDocument();
-  });
-
-  it("keeps the last backend when adding is off, so the window never runs out of actions", async () => {
-    // Arrange: only the seeded Local backend exists.
-    renderWithProviders(
-      <FeaturePolicyProvider
-        policy={{ version: 1, disabled: ["backends.add"] }}
-      >
-        <ManageBackendsModal onClose={vi.fn()} recoveryMode />
-      </FeaturePolicyProvider>,
-    );
-
-    // Assert
-    expect(
-      await screen.findByTestId("manage-backends-row-Local"),
-    ).toBeInTheDocument();
     expect(
       screen.queryByTestId("manage-backends-remove-Local"),
     ).not.toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    await user.tab();
+    expect(edit).toHaveFocus();
+    await user.keyboard("{Enter}");
+
+    expect(await screen.findByTestId("edit-backend-name")).toHaveValue("Local");
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("lets a backend be removed when adding is off but another remains", async () => {
-    // Arrange
+    const user = userEvent.setup();
     renderWithProviders(
       <FeaturePolicyProvider
         policy={{ version: 1, disabled: ["backends.add"] }}
@@ -408,13 +401,18 @@ describe("ManageBackendsModal", () => {
       </FeaturePolicyProvider>,
     );
 
-    // Assert
-    expect(
+    await user.click(
       await screen.findByTestId("manage-backends-remove-Second"),
-    ).toBeInTheDocument();
+    );
+    await user.click(await screen.findByTestId("confirm-button"));
+
     expect(
-      screen.getByTestId("manage-backends-remove-Local"),
-    ).toBeInTheDocument();
+      screen.queryByTestId("manage-backends-row-Second"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("manage-backends-row-Local")).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("manage-backends-remove-Local"),
+    ).not.toBeInTheDocument();
   });
 
   it("still offers adding when no policy is set", async () => {
@@ -449,13 +447,6 @@ describe("ManageBackendsModal", () => {
   });
 
   it("opens an edit form pre-filled with the row's backend, and persists changes via updateBackend", async () => {
-    // These tests exercise edit-form behavior, not lock behavior; isolate
-    // them from a local .env that sets VITE_LOCK_TO_CLOUD and would hide the
-    // pencil button this test depends on.
-    vi.stubEnv("VITE_LOCK_TO_CLOUD", "");
-    delete (window as unknown as Record<string, unknown>)
-      .__AGENT_CANVAS_LOCK_TO_CLOUD__;
-
     const user = userEvent.setup();
 
     let backendId = "";
@@ -506,10 +497,6 @@ describe("ManageBackendsModal", () => {
   });
 
   it("preserves kind:cloud when renaming a cloud backend on a custom domain", async () => {
-    vi.stubEnv("VITE_LOCK_TO_CLOUD", "");
-    delete (window as unknown as Record<string, unknown>)
-      .__AGENT_CANVAS_LOCK_TO_CLOUD__;
-
     const user = userEvent.setup();
 
     let backendId = "";
@@ -559,10 +546,6 @@ describe("ManageBackendsModal", () => {
   });
 
   it("closes the edit form when the header close button is clicked", async () => {
-    vi.stubEnv("VITE_LOCK_TO_CLOUD", "");
-    delete (window as unknown as Record<string, unknown>)
-      .__AGENT_CANVAS_LOCK_TO_CLOUD__;
-
     const user = userEvent.setup();
 
     renderWithProviders(
@@ -596,10 +579,6 @@ describe("ManageBackendsModal", () => {
   });
 
   it("keeps the edit form and its draft open on Escape", async () => {
-    vi.stubEnv("VITE_LOCK_TO_CLOUD", "");
-    delete (window as unknown as Record<string, unknown>)
-      .__AGENT_CANVAS_LOCK_TO_CLOUD__;
-
     const user = userEvent.setup();
     const onClose = vi.fn();
 
@@ -1335,12 +1314,6 @@ describe("BackendRow", () => {
   });
 
   it("renders edit and remove buttons when the deployment is not locked to a cloud host", async () => {
-    // The repo's .env may set VITE_LOCK_TO_CLOUD; clear it explicitly so this
-    // test exercises the unlocked code path regardless of local env state.
-    vi.stubEnv("VITE_LOCK_TO_CLOUD", "");
-    delete (window as unknown as Record<string, unknown>)
-      .__AGENT_CANVAS_LOCK_TO_CLOUD__;
-
     const user = userEvent.setup();
     const onEdit = vi.fn();
     const onRemove = vi.fn();

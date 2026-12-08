@@ -2,33 +2,29 @@ import React from "react";
 import {
   type FeatureId,
   type FeaturePolicy,
-  readInjectedFeaturePolicy,
+  getDisabledFeatures,
 } from "./feature-policy";
 
 export interface FeaturePolicyChecker {
   isEnabled: (id: FeatureId) => boolean;
 }
 
-function createChecker(policy: FeaturePolicy): FeaturePolicyChecker {
-  const disabled = new Set(policy.disabled);
-  return { isEnabled: (id) => !disabled.has(id) };
-}
-
-// Standalone Canvas needs no provider: the default is the injected policy.
-const FeaturePolicyContext = React.createContext<FeaturePolicyChecker>(
-  createChecker(readInjectedFeaturePolicy()),
+const FeaturePolicyContext = React.createContext<FeaturePolicy | undefined>(
+  undefined,
 );
 
 export function FeaturePolicyProvider({
   policy,
   children,
 }: {
-  policy: FeaturePolicy;
+  policy?: FeaturePolicy;
   children: React.ReactNode;
 }) {
-  const checker = React.useMemo(() => createChecker(policy), [policy]);
+  const parentPolicy = React.useContext(FeaturePolicyContext);
   return (
-    <FeaturePolicyContext.Provider value={checker}>
+    <FeaturePolicyContext.Provider
+      value={policy === undefined ? parentPolicy : policy}
+    >
       {children}
     </FeaturePolicyContext.Provider>
   );
@@ -42,5 +38,9 @@ export function FeaturePolicyProvider({
  *   if (!featurePolicy.isEnabled("backends.add")) …
  */
 export function useFeaturePolicy(): FeaturePolicyChecker {
-  return React.useContext(FeaturePolicyContext);
+  const policy = React.useContext(FeaturePolicyContext);
+  return React.useMemo(() => {
+    const disabled = getDisabledFeatures(policy);
+    return { isEnabled: (id: FeatureId) => !disabled.includes(id) };
+  }, [policy]);
 }

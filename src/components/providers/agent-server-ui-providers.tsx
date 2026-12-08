@@ -18,10 +18,7 @@ import { ActiveBackendProvider } from "#/contexts/active-backend-context";
 import { CloudOrganizationBoundary } from "#/components/features/backends/cloud-organization-boundary";
 import { useHydrateFreeModels } from "#/hooks/query/use-free-models";
 import type { TelemetryConfig } from "#/services/telemetry";
-import {
-  type FeaturePolicy,
-  readInjectedFeaturePolicy,
-} from "#/feature-policy/feature-policy";
+import type { FeaturePolicy } from "../../feature-policy/feature-policy";
 import { FeaturePolicyProvider } from "#/feature-policy/feature-policy-context";
 import { TelemetryProvider } from "./telemetry-provider";
 import {
@@ -51,7 +48,7 @@ export interface AgentServerUIProvidersProps extends Pick<
   withStyleRoot?: boolean;
   /** Opt in only after authentication; otherwise mount CloudOrganizationBoundary after the host auth gate. */
   resolveCloudOrganization?: boolean;
-  /** Features the host turns off. Omit to use the policy injected into the page, if any. */
+  /** Overrides the enclosing policy. Omit to inherit from the nearest provider or the page. */
   featurePolicy?: FeaturePolicy;
 }
 
@@ -120,9 +117,7 @@ export function AgentServerUIProviders({
   // Always mounted, so a host that supplies the prop after its first render
   // does not remount everything below.
   const gatedChildren = (
-    <FeaturePolicyProvider
-      policy={featurePolicy ?? readInjectedFeaturePolicy()}
-    >
+    <FeaturePolicyProvider policy={featurePolicy}>
       {children}
     </FeaturePolicyProvider>
   );

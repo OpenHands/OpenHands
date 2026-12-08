@@ -179,35 +179,33 @@ before they can use it. Without `--public`, the key is auto-injected into
 the frontend (convenient for local-only use, but unsafe for a
 publicly-reachable deployment).
 
-### Limit what users can change (optional)
+### Hide Add Backend (optional)
 
-A feature policy turns off individual Agent Canvas controls at startup, so you
-can configure an instance fully and then hand it to users without the controls
-for changing that setup:
+To simplify a configured Canvas instance, put this line in the service's
+`[Service]` section. Quote the whole assignment so systemd preserves the
+double quotes inside the JSON.
 
 ```ini
 Environment='AGENT_CANVAS_FEATURES={"version":1,"disabled":["backends.add"]}'
 ```
 
-The single quotes around the whole assignment matter: systemd strips the inner
-double quotes from an unquoted `Environment=` value, and Agent Canvas then
-rejects the result as invalid JSON.
+This hides **Add Backend** in the expanded and collapsed backend selector and
+in **Manage Backends**, including its recovery screen. Users can still select
+and edit existing backends. Canvas hides Remove on the last backend so users
+can repair that connection. First-run backend setup, Cloud sign-in and
+DigitalOcean Managed Agents attachment remain available where supported.
 
-Or put the same JSON in a file and set
+Alternatively, save the same JSON in a file and set
 `AGENT_CANVAS_FEATURES_FILE=/etc/agent-canvas/policy.json`. Use an absolute
-path — a relative one is resolved against the Agent Canvas install directory,
-not the directory you started it from. Every feature is on unless listed. The
-IDs you can use, and exactly which controls each one hides, are in
-[`config/features.json`](../config/features.json); the list grows one control
-at a time. An invalid policy fails the frontend at startup rather than serving
-the full UI: the page returns an error instead of the full Canvas, and the
-reason is logged as a `[static]` line. Changing the policy needs a restart, not
-a rebuild.
+path because the launcher starts the frontend from the install directory.
+Choose one source and restart the service to apply changes. The default UI
+appears when both variables are unset or the disabled list is empty. The
+[catalog](../config/features.json) lists the supported IDs. Invalid settings
+prevent the frontend from serving Canvas. The launcher logs the reason on a
+`[static]` line.
 
-> [!IMPORTANT]
-> The policy hides controls in the Agent Canvas UI; it is not a security
-> boundary. Anyone with the API key can call the agent server directly, and
-> the agent itself has a shell on the machine.
+The policy controls which actions Canvas displays. Agent Server access and
+authentication follow the deployment's existing configuration.
 
 ## 4. (Optional) Get a domain and put nginx + Let's Encrypt in front
 

@@ -132,6 +132,7 @@ function queryMenuRow(fullLabel: string) {
 }
 
 beforeEach(() => {
+  vi.stubEnv("VITE_LOCK_TO_CLOUD", "");
   window.localStorage.clear();
   vi.stubEnv("VITE_BACKEND_BASE_URL", "http://localhost:9000");
   vi.stubEnv("VITE_SESSION_API_KEY", "session-key");
@@ -885,27 +886,31 @@ describe("BackendSelector", () => {
     });
   });
 
-  it("hides only the Add Backend action when the operator turned adding off", async () => {
-    // Arrange
-    renderWithProviders(
-      <FeaturePolicyProvider
-        policy={{ version: 1, disabled: ["backends.add"] }}
-      >
-        <BackendSelector />
-      </FeaturePolicyProvider>,
-    );
+  it.each([false, true])(
+    "keeps Manage available with adding off (collapsed selector: %s)",
+    async (collapsed) => {
+      renderWithProviders(
+        <FeaturePolicyProvider
+          policy={{ version: 1, disabled: ["backends.add"] }}
+        >
+          <BackendSelector hideTrigger={collapsed} defaultOpen={collapsed} />
+        </FeaturePolicyProvider>,
+      );
 
-    // Act
-    await openDropdown();
+      const user = collapsed ? userEvent.setup() : await openDropdown();
+      expect(
+        screen.queryByTestId("add-backend-menu-item"),
+      ).not.toBeInTheDocument();
+      await user.click(screen.getByTestId("manage-backends-menu-item"));
 
-    // Assert
-    expect(
-      screen.queryByTestId("add-backend-menu-item"),
-    ).not.toBeInTheDocument();
-    expect(screen.getByTestId("manage-backends-menu-item")).toHaveTextContent(
-      "BACKEND$MANAGE",
-    );
-  });
+      expect(
+        await screen.findByTestId("manage-backends-modal"),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByTestId("manage-backends-add"),
+      ).not.toBeInTheDocument();
+    },
+  );
 
   it("hides add-backend footer action when locked to Cloud", async () => {
     vi.stubEnv("VITE_LOCK_TO_CLOUD", "https://app.all-hands.dev");

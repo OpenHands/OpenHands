@@ -8,43 +8,38 @@ export type FeatureId = (typeof FEATURE_IDS)[number];
 
 export interface FeaturePolicy {
   version: 1;
-  disabled: readonly FeatureId[];
+  disabled?: readonly FeatureId[];
 }
-
-export const FULL_FEATURE_POLICY: FeaturePolicy = { version: 1, disabled: [] };
 
 const FEATURE_POLICY_WINDOW_KEY = "__AGENT_CANVAS_FEATURE_POLICY__";
 
-const LOCKED_FEATURE_POLICY: FeaturePolicy = {
-  version: 1,
-  disabled: FEATURE_IDS,
-};
-
-function isFeaturePolicy(value: unknown): value is FeaturePolicy {
-  if (!value || typeof value !== "object") return false;
-  const { version, disabled } = value as Record<string, unknown>;
-  return (
-    version === 1 &&
-    Array.isArray(disabled) &&
-    disabled.every((id) => typeof id === "string")
-  );
-}
-
-/**
- * The operator's policy as injected by static-server, or resolved by the Vite
- * dev server. No policy here means none was configured: every feature is
- * available. Both sources are validated at startup, but a host page can set
- * the window global itself, so a malformed one turns every feature off rather
- * than silently serving the full UI.
- */
-export function readInjectedFeaturePolicy(): FeaturePolicy {
-  let injected: unknown = null;
+function readInjectedFeaturePolicy(): unknown {
   if (typeof window !== "undefined") {
-    injected = (window as unknown as Record<string, unknown>)[
+    const policy = (window as unknown as Record<string, unknown>)[
       FEATURE_POLICY_WINDOW_KEY
     ];
+    if (policy !== undefined) return policy;
   }
-  if (!injected) injected = __AGENT_CANVAS_DEV_FEATURE_POLICY__;
-  if (!injected) return FULL_FEATURE_POLICY;
-  return isFeaturePolicy(injected) ? injected : LOCKED_FEATURE_POLICY;
+  return __AGENT_CANVAS_DEV_FEATURE_POLICY__ ?? { version: 1 };
+}
+
+/** A malformed page or host policy hides every catalogued control. */
+export function getDisabledFeatures(
+  policy: unknown = readInjectedFeaturePolicy(),
+): readonly FeatureId[] {
+  if (!policy || typeof policy !== "object" || Array.isArray(policy)) {
+    return FEATURE_IDS;
+  }
+  const { version, disabled = [] } = policy as Record<string, unknown>;
+  if (
+    version !== 1 ||
+    Object.keys(policy).some(
+      (key) => key !== "version" && key !== "disabled",
+    ) ||
+    !Array.isArray(disabled) ||
+    !disabled.every((id) => FEATURE_IDS.includes(id))
+  ) {
+    return FEATURE_IDS;
+  }
+  return disabled;
 }
