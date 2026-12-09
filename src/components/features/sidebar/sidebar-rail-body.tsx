@@ -7,7 +7,6 @@ import {
   Plus,
   Server,
   Settings,
-  FolderKanban,
 } from "lucide-react";
 import { OpenHandsLogoButton } from "#/components/shared/buttons/openhands-logo-button";
 import { NavigationLink } from "#/components/shared/navigation-link";
@@ -33,6 +32,8 @@ import { AgentCanvasVersionTile } from "#/components/features/settings/agent-can
 import { SidebarConversationList } from "./sidebar-conversation-list";
 import { SidebarOnboardingChecklist } from "./sidebar-onboarding-checklist";
 import AutomationsIcon from "#/icons/automations.svg?react";
+import RobotIcon from "#/icons/u-robot.svg?react";
+import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
 import {
   SIDEBAR_COLLAPSE_TOGGLE_OVERLAY_CLASS,
   SIDEBAR_COLLAPSED_LOGO_WRAPPER_CLASS,
@@ -51,8 +52,13 @@ import { CanvasExtensionIcon } from "#/components/features/canvas-extensions/can
 import type { Backend } from "#/api/backend-registry/types";
 import { useProjectsEnabled } from "#/hooks/query/use-projects";
 import { useProjectView } from "#/hooks/query/use-conversation-project";
-import { NEW_PROJECT_PATH, PROJECTS_PATH } from "#/utils/project-paths";
-import { useNavigation } from "#/context/navigation-context";
+import { useActiveConversation } from "#/hooks/query/use-active-conversation";
+import { useOptionalConversationId } from "#/hooks/use-conversation-id";
+import { useProjectsNavStore } from "#/stores/projects-nav-store";
+import {
+  SidebarProjectsNavItem,
+  SidebarProjectsSection,
+} from "./sidebar-projects";
 
 const ICON_SIZE = 18;
 const SIDEBAR_LOGO_WIDTH = 34;
@@ -104,9 +110,31 @@ export function SidebarRailBody({
   onOpenManageBackends,
 }: SidebarRailBodyProps) {
   const { t } = useTranslation("openhands");
+  const agentProfilesAvailable = useAgentProfileAvailability();
   const projectsEnabled = useProjectsEnabled();
   const inProject = useProjectView() !== undefined;
-  const { navigate } = useNavigation();
+  const pathOutsideProject = useProjectsNavStore(
+    (state) => state.pathOutsideProject,
+  );
+  const rememberPathOutsideProject = useProjectsNavStore(
+    (state) => state.rememberPathOutsideProject,
+  );
+  // Back leaves a project for the last page the user saw outside one. A
+  // conversation still loading may turn out to be in a project, so it waits.
+  const { conversationId } = useOptionalConversationId();
+  const { data: activeConversation } = useActiveConversation();
+  const settled = !conversationId || activeConversation !== undefined;
+  React.useEffect(() => {
+    if (projectsEnabled && !inProject && settled) {
+      rememberPathOutsideProject(currentPath);
+    }
+  }, [
+    projectsEnabled,
+    inProject,
+    settled,
+    currentPath,
+    rememberPathOutsideProject,
+  ]);
   const { pages: canvasExtensionPages } = useCanvasExtensionsRuntime();
   const backendCloseTimerRef = collapsedBackendCloseTimer;
   const { isPinnedRoute, togglePinnedRoute } = usePinnedHomeRoute();
@@ -220,12 +248,13 @@ export function SidebarRailBody({
       <nav className={sidebarNavListClassName(collapsed)}>
         {inProject ? (
           // A project has the sidebar to itself: the app's navigation gives
-          // way to one row that leads back out to all projects.
+          // way to one row that leads back to where the user came from.
           <SidebarNavLink
-            to={PROJECTS_PATH}
+            to={pathOutsideProject}
             end
-            label={t(I18nKey.PROJECTS$ALL_PROJECTS)}
-            testId="sidebar-projects-link"
+            forceInactive
+            label={t(I18nKey.PROJECTS$BACK)}
+            testId="sidebar-projects-back"
             collapsed={collapsed}
             icon={<ChevronLeft width={ICON_SIZE} height={ICON_SIZE} />}
           />
@@ -240,6 +269,19 @@ export function SidebarRailBody({
               collapsed={collapsed}
               icon={<Plus width={ICON_SIZE} height={ICON_SIZE} />}
             />
+            {agentProfilesAvailable ? (
+              <SidebarNavLink
+                to="/agents"
+                label={t(I18nKey.SETTINGS$NAV_AGENT)}
+                testId="sidebar-agents-link"
+                collapsed={collapsed}
+                icon={<RobotIcon width={ICON_SIZE} height={ICON_SIZE} />}
+                pinAction={buildPinAction(
+                  "/agents",
+                  "sidebar-pin-home-toggle-agents",
+                )}
+              />
+            ) : null}
             <SidebarNavLink
               to={CUSTOMIZE_PATH}
               label={t(I18nKey.NAV$CUSTOMIZE)}
@@ -295,18 +337,7 @@ export function SidebarRailBody({
               />
             )}
             {projectsEnabled && (
-              <SidebarNavLink
-                to={PROJECTS_PATH}
-                label={t(I18nKey.PROJECTS$TITLE)}
-                testId="sidebar-projects-link"
-                collapsed={collapsed}
-                icon={<FolderKanban width={ICON_SIZE} height={ICON_SIZE} />}
-                addAction={{
-                  label: t(I18nKey.PROJECTS$NEW),
-                  testId: "sidebar-new-project",
-                  onClick: () => navigate(NEW_PROJECT_PATH),
-                }}
-              />
+              <SidebarProjectsNavItem collapsed={collapsed} />
             )}
             {hasAutomationInterface() && isFactoriesSupported && (
               <SidebarNavLink
@@ -336,6 +367,10 @@ export function SidebarRailBody({
           </>
         )}
       </nav>
+
+      {projectsEnabled && !collapsed && !inProject ? (
+        <SidebarProjectsSection />
+      ) : null}
 
       <SidebarConversationList collapsed={collapsed} />
 
