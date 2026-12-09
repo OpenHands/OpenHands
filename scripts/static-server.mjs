@@ -39,6 +39,7 @@ import {
   DEFAULT_BIND_HOST,
   isForeignLoopbackRequest,
 } from "./bind-host.mjs";
+import { resolveFeaturePolicy } from "./feature-policy.mjs";
 import { mountMarsWebBridge } from "./mars-web-bridge.mjs";
 import {
   createProxyHandlers,
@@ -107,6 +108,8 @@ export function parseArgs(argv = process.argv.slice(2), env = process.env) {
     // Also settable via the --disable-telemetry flag below.
     disableTelemetry: isEnvFlagEnabled(env.AGENT_CANVAS_DISABLE_TELEMETRY),
     skipOnboarding: isEnvFlagEnabled(env.AGENT_CANVAS_SKIP_ONBOARDING),
+    // Resolved after the argument loop so a bad policy cannot break --help.
+    featurePolicy: null,
   };
 
   for (let i = 0; i < argv.length; i++) {
@@ -202,6 +205,11 @@ export function parseArgs(argv = process.argv.slice(2), env = process.env) {
         throw new Error(`Unknown flag: ${flag}`);
     }
   }
+
+  // Throws on an invalid policy so startup fails instead of serving full
+  // Canvas. After the loop above so `--help` still works when the environment
+  // holds a bad policy — that is when the operator most needs the usage text.
+  config.featurePolicy = resolveFeaturePolicy(env);
 
   // Fallback: allow the session API key to be supplied via the
   // SESSION_API_KEY environment variable instead of the command line, so
@@ -314,6 +322,14 @@ OPTIONS:
                                mode to cleanly reject API paths.
   -h, --help                   Show this help
 
+ENVIRONMENT:
+  AGENT_CANVAS_FEATURES        Inline JSON feature policy, e.g.
+                               {"version":1,"disabled":["backends.add"]}.
+                               IDs are listed in config/features.json.
+  AGENT_CANVAS_FEATURES_FILE   Path to a JSON file with the same policy.
+                               Setting both, or an invalid policy, is a
+                               startup error.
+
 ROUTING:
   • Routes are matched by longest prefix first (most-specific wins).
   • Reject prefixes are checked before SPA fallback — matching requests
@@ -378,6 +394,10 @@ ROUTING:
  *   event) at runtime without VITE_DO_NOT_TRACK baked in. Read by
  *   `isDoNotTrackEnabled()` in `#/services/telemetry`. Enabled by
  *   AGENT_CANVAS_DISABLE_TELEMETRY=1 or the --disable-telemetry flag.
+ *
+ * - `featurePolicy`: the operator's resolved feature policy (see
+ *   `feature-policy.mjs`), exposed as `window.__AGENT_CANVAS_FEATURE_POLICY__`.
+ *   Read by `readInjectedFeaturePolicy()` in `#/feature-policy/feature-policy`.
  */
 export function serializeForInlineScript(value) {
   return JSON.stringify(value)
@@ -396,6 +416,7 @@ function makeConfigInjectionScript(
   vscodeBasePath,
   disableTelemetry,
   skipOnboarding,
+  featurePolicy,
 ) {
   const parts = [];
 
@@ -459,6 +480,12 @@ function makeConfigInjectionScript(
     parts.push(`window.__AGENT_CANVAS_SKIP_ONBOARDING__=true;`);
   }
 
+  if (featurePolicy) {
+    parts.push(
+      `window.__AGENT_CANVAS_FEATURE_POLICY__=${serializeForInlineScript(featurePolicy)};`,
+    );
+  }
+
   if (parts.length === 0) return "";
 
   return `<script>(function(){${parts.join("")}}());</script>`;
@@ -481,6 +508,7 @@ async function serveInjectedIndexHtml(
     vscodeBasePath,
     disableTelemetry,
     skipOnboarding,
+    featurePolicy,
   } = {},
 ) {
   let content;
@@ -499,6 +527,7 @@ async function serveInjectedIndexHtml(
     vscodeBasePath,
     disableTelemetry,
     skipOnboarding,
+    featurePolicy,
   );
   // Inject right before </head> so the key is available before any app code runs.
   // replace() targets the first (and only) </head> in well-formed HTML.
@@ -550,6 +579,7 @@ function needsRuntimeInjection(injectionOpts) {
     injectionOpts.vscodeBasePath ||
     injectionOpts.disableTelemetry ||
     injectionOpts.skipOnboarding ||
+    injectionOpts.featurePolicy ||
     (injectionOpts.basePath && injectionOpts.basePath !== "/"),
   );
 }
@@ -706,6 +736,7 @@ export function startStaticServer(config) {
     vscodeBasePath: config.vscodeBasePath || null,
     disableTelemetry: config.disableTelemetry || false,
     skipOnboarding: config.skipOnboarding || false,
+    featurePolicy: config.featurePolicy || null,
   };
   const basePath = injectionOpts.basePath;
   const rejectPrefixes = config.rejectPrefixes ?? [];
@@ -810,6 +841,11 @@ export function startStaticServer(config) {
       }
       if (config.lockToCloud) {
         console.log(`  Backend setup locked to Cloud: ${config.lockToCloud}`);
+      }
+      if (config.featurePolicy?.disabled.length) {
+        console.log(
+          `  Features disabled: ${config.featurePolicy.disabled.join(", ")}`,
+        );
       }
       console.log("  * (default) -> static files + SPA fallback");
       console.log("");

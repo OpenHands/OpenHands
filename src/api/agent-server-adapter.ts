@@ -602,6 +602,13 @@ export function buildWorkspaceTags(
 // the agent-server's `^[a-z0-9]+$`.
 export const REPOSITORY_TAG_KEY = "repository";
 export const SELECTED_BRANCH_TAG_KEY = "selectedbranch";
+
+/**
+ * Set on a conversation turned into a project: the project's id. It does not
+ * make the conversation a member; Canvas reads it to offer "Open project"
+ * instead of turning the conversation into a second project.
+ */
+export const TURNED_INTO_PROJECT_TAG_KEY = "turnedintoproject";
 export const GIT_PROVIDER_TAG_KEY = "gitprovider";
 
 export const AUTOMATION_TRIGGER_TAG_KEY = "automationtrigger";
@@ -685,6 +692,9 @@ export const RESERVED_CONVERSATION_TAG_KEYS: ReadonlySet<string> = new Set([
   "ask",
   "resolvenote",
   "prs",
+  // The project a conversation was turned into: its menus offer "Open
+  // project", so it is not a chip, a tag group or an editable tag.
+  TURNED_INTO_PROJECT_TAG_KEY,
 ]);
 
 /**
@@ -1125,7 +1135,7 @@ type ProfileStartConversationPayload = StartConversationPayloadBase & {
     // Appended to the profile-resolved agent's system-message suffix.
     system_message_suffix_append?: string;
     // Runs the profile with this LLM profile instead of its own.
-    llm_profile_ref?: string;
+    selected_llm_profile_ref?: string;
     // Merged into the profile-resolved agent's skills by name.
     skills?: BundledSkill[];
   };
@@ -1256,7 +1266,7 @@ export function buildStartConversationRequest(
   const launchAdditions = {
     ...(launchSuffix ? { system_message_suffix_append: launchSuffix } : {}),
     ...(options.llmProfileOverride
-      ? { llm_profile_ref: options.llmProfileOverride }
+      ? { selected_llm_profile_ref: options.llmProfileOverride }
       : {}),
     ...(launchSkills.length > 0 ? { skills: launchSkills } : {}),
   };
