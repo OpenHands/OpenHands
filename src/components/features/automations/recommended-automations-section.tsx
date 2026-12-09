@@ -101,6 +101,13 @@ export interface AutomationIntegration {
 }
 
 /**
+ * The count pill's key. Resolved as a plain string so i18next can pick the
+ * `_one`/`_other` plural forms; the generated enum only carries the base key.
+ */
+export const MISSING_CONNECT_I18N_KEY =
+  "RECOMMENDED_AUTOMATIONS$MISSING_CONNECT";
+
+/**
  * Every integration the automation declares, including the ones it is willing
  * to start without: the card describes what the automation uses, so an
  * optional integration still belongs on it. Entries are resolved against the
@@ -221,7 +228,7 @@ function buildRecommendedAutomationPills(
       id: "missing-connect",
       node: (
         <span className={extensionModuleCardPillClassName}>
-          {translate(I18nKey.RECOMMENDED_AUTOMATIONS$MISSING_CONNECT, {
+          {translate(MISSING_CONNECT_I18N_KEY, {
             count: missingCount,
           })}
         </span>
