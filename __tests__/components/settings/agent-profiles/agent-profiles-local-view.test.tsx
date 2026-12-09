@@ -1310,7 +1310,12 @@ describe("AgentProfilesLocalView save mapping", () => {
 
     renderView();
     const user = await openCreateAndName("all-agent");
-    await user.click(screen.getByTestId("agent-profile-available-llm-all"));
+    await user.click(screen.getByTestId("agent-profile-available-llm-mode"));
+    await user.click(
+      await screen.findByRole("option", {
+        name: "SETTINGS$AGENT_PROFILE_RESOURCE_USE_ALL",
+      }),
+    );
 
     await user.click(screen.getByTestId("save-agent-profile-btn"));
 
