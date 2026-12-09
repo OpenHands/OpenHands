@@ -1957,7 +1957,7 @@ describe("AgentSettingsScreen — skills", () => {
     ).toBeTruthy();
   });
 
-  it("tells the default profile its list is the Skills page", async () => {
+  it("tells the default profile that new profiles copy its skills", async () => {
     renderAgentSettingsScreen({
       agentSettingsOverride: {
         agent_kind: "openhands",
