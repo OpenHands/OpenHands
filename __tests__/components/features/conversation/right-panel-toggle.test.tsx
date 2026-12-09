@@ -32,11 +32,17 @@ vi.mock("#/hooks/use-is-archived-conversation", () => ({
   useIsArchivedConversation: () => false,
 }));
 
+let mockProjectId: string | undefined;
+vi.mock("#/hooks/query/use-conversation-project", () => ({
+  useConversationProjectId: () => mockProjectId,
+}));
+
 describe("RightPanelToggle", () => {
   beforeEach(() => {
     localStorage.clear();
     mockNavigate.mockClear();
     breakpointIsMobile.value = false;
+    mockProjectId = undefined;
     useConversationStore.setState({
       selectedTab: "files",
       isRightPanelShown: true,
@@ -126,5 +132,37 @@ describe("RightPanelToggle", () => {
     const storeState = useConversationStore.getState();
     expect(storeState.hasRightPanelToggled).toBe(true);
     expect(storeState.isRightPanelShown).toBe(true);
+  });
+
+  describe("in a project conversation", () => {
+    const openFrom = async (selectedTab: "files" | "browser" | null) => {
+      mockProjectId = "aa000000000040008000000000000001";
+      useConversationStore.setState({
+        selectedTab,
+        isRightPanelShown: false,
+        hasRightPanelToggled: false,
+      });
+      render(<RightPanelToggle />);
+      await userEvent.setup().click(screen.getByTestId("right-panel-toggle"));
+    };
+
+    it("opens on the Project tab instead of a hidden one", async () => {
+      await openFrom("files");
+      expect(useConversationStore.getState().selectedTab).toBe("project");
+      const storedState = JSON.parse(
+        localStorage.getItem(`conversation-state-${CONVERSATION_ID}`)!,
+      );
+      expect(storedState.selectedTab).toBe("project");
+    });
+
+    it("opens on the Project tab when none was used", async () => {
+      await openFrom(null);
+      expect(useConversationStore.getState().selectedTab).toBe("project");
+    });
+
+    it("keeps a tab the project shows", async () => {
+      await openFrom("browser");
+      expect(useConversationStore.getState().selectedTab).toBe("browser");
+    });
   });
 });
