@@ -1,6 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
-import { http, HttpResponse } from "msw";
 import { MemoryRouter, Route, Routes } from "react-router";
 import CanvasExtensionPage from "#/routes/canvas-extension-page";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,7 +11,6 @@ import {
 } from "#/api/backend-registry/active-store";
 import type { Backend } from "#/api/backend-registry/types";
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
-import { server } from "#/mocks/node";
 import type {
   CanvasExtensionHost,
   InstalledCanvasExtensionInfo,
@@ -21,7 +19,6 @@ import {
   CanvasExtensionsRuntimeProvider,
   useCanvasExtensionsRuntime,
 } from "./canvas-extensions-runtime";
-import { CanvasExtensionConversationPanel } from "./canvas-extension-conversation-panel";
 
 const backend: Backend = {
   id: "extension-backend",
@@ -78,7 +75,6 @@ function renderRuntime(
     activate: (host: CanvasExtensionHost) => void | (() => void);
   }>,
   path = "/",
-  children: React.ReactNode = null,
 ) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -96,7 +92,6 @@ function renderRuntime(
               />
               <Route path="*" element={null} />
             </Routes>
-            {children}
           </CanvasExtensionsRuntimeProvider>
         </MemoryRouter>
       </ActiveBackendProvider>
@@ -228,121 +223,24 @@ describe("CanvasExtensionsRuntimeProvider", () => {
     expect(screen.queryByText("Dashboard mounted")).not.toBeInTheDocument();
   });
 
-  it("gives each App storage that closes when the App is deactivated", async () => {
+  it("gives each App storage bound to the backend and organization it was activated on", async () => {
     // Arrange
-    const fetchSpy = vi.spyOn(globalThis, "fetch");
     let activeHost: CanvasExtensionHost | undefined;
-    const rendered = renderRuntime(async () => ({
+
+    // Act
+    renderRuntime(async () => ({
       activate: (host: CanvasExtensionHost) => {
         activeHost = host;
       },
     }));
-    await waitFor(() => expect(activeHost).toBeDefined());
-    fetchSpy.mockClear();
-
-    // Act
-    rendered.unmount();
-    await new Promise((resolve) => {
-      setTimeout(resolve, 10);
-    });
 
     // Assert
+    await waitFor(() => expect(activeHost?.storage).toBeDefined());
     expect(CanvasExtensionsService.createAppStorage).toHaveBeenCalledWith(
       extension.name,
       expect.objectContaining({ id: backend.id }),
       null,
     );
-    await expect(activeHost!.storage.get("prefs")).rejects.toThrow(
-      "no longer active",
-    );
-    expect(fetchSpy).not.toHaveBeenCalled();
-  });
-
-  it("lets page and panel cleanups save to storage, even after they return, when the App is re-activated", async () => {
-    // Arrange
-    const savedPaths: string[] = [];
-    server.use(
-      http.get("*/api/file/home", () =>
-        HttpResponse.json({ home: "/home/me" }),
-      ),
-      http.get(
-        "*/api/file/download",
-        () => new HttpResponse(null, { status: 404 }),
-      ),
-      http.post("*/api/file/upload", ({ request }) => {
-        savedPaths.push(new URL(request.url).searchParams.get("path") ?? "");
-        return HttpResponse.json({ success: true });
-      }),
-    );
-    const saves: Promise<void>[] = [];
-    const events: string[] = [];
-    const moduleLoader = vi.fn().mockResolvedValue({
-      activate: (host: CanvasExtensionHost) => {
-        if (moduleLoader.mock.calls.length > 1) return;
-        host.registerPage("dashboard", ({ container }) => {
-          container.append("Dashboard mounted");
-          // Saves after the cleanup has returned, as a debounced flush does.
-          return () => {
-            events.push("page cleanup");
-            saves.push(
-              Promise.resolve().then(() => host.storage.set("page", 1)),
-            );
-          };
-        });
-        host.registerConversationPanel({
-          id: "notes",
-          title: "Notes",
-          mount: ({ container }) => {
-            container.append("Notes mounted");
-            return () => {
-              events.push("panel cleanup");
-              saves.push(
-                (async () => {
-                  await host.storage.get("panel");
-                  await host.storage.set("panel", 1);
-                })(),
-              );
-            };
-          },
-        });
-      },
-    });
-    const { queryClient } = renderRuntime(
-      moduleLoader,
-      "/extensions/demo-extension/dashboard",
-      <CanvasExtensionConversationPanel
-        tab="app:demo-extension:notes"
-        conversationId="conv-1"
-      />,
-    );
-    await screen.findByText("Dashboard mounted");
-    await screen.findByText("Notes mounted");
-    const appStorage = vi.mocked(CanvasExtensionsService.createAppStorage).mock
-      .results[0].value as ReturnType<
-      typeof CanvasExtensionsService.createAppStorage
-    >;
-    const closeStorage = appStorage.dispose;
-    appStorage.dispose = () => {
-      events.push("storage closes");
-      closeStorage();
-    };
-
-    // Act
-    vi.mocked(CanvasExtensionsService.listInstalled).mockResolvedValue([
-      { ...extension, installed_at: "2026-08-02T00:00:00Z" },
-    ]);
-    await queryClient.invalidateQueries();
-    await waitFor(() => expect(moduleLoader).toHaveBeenCalledTimes(2));
-
-    // Assert
-    await waitFor(() => expect(events).toHaveLength(3));
-    expect(events.at(-1)).toBe("storage closes");
-    expect(saves).toHaveLength(2);
-    await expect(Promise.all(saves)).resolves.toBeDefined();
-    expect(savedPaths.sort()).toEqual([
-      "/home/me/.openhands/canvas-extensions/storage/demo-extension/user/page.json",
-      "/home/me/.openhands/canvas-extensions/storage/demo-extension/user/panel.json",
-    ]);
   });
 
   it("rejects registrations that were not declared in the manifest", async () => {

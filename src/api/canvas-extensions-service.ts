@@ -26,6 +26,12 @@ import { unpackTarGzip } from "#/utils/tar-unpack";
 
 const CANVAS_EXTENSIONS_BASE_PATH = "/api/canvas-extensions";
 const CANVAS_APP_BACKEND_BRIDGE_CAPABILITY = "canvas_app_backend_bridge_v1";
+// The cloud backend's exact `detail` for a 403 because Apps are off for the
+// organization (or, on older backends, the whole instance).
+const APPS_TURNED_OFF_DETAILS = new Set([
+  "Agent Canvas Apps are not turned on for this organization.",
+  "Agent Canvas Apps are turned off on this instance.",
+]);
 const REMOTE_EXTENSION_SOURCE_PATTERN =
   /^(?:github:|https?:\/\/|git:\/\/|file:\/\/|[\w.-]+@[\w.-]+:)/i;
 
@@ -148,18 +154,11 @@ const APP_STORAGE_MAX_SEGMENT_LENGTH = 250;
 const APP_STORAGE_MAX_VALUE_BYTES = 1024 * 1024;
 const APP_STORAGE_KEY_CHARACTERS = /^[A-Za-z0-9._/-]*$/;
 const APP_STORAGE_LOCAL_DIR = ".openhands/canvas-extensions/storage";
-// How long a deactivated App's storage keeps taking calls while they finish.
-const APP_STORAGE_CLOSE_GRACE_MS = 10_000;
 
-export interface CanvasExtensionStorageHandle {
-  storage: CanvasExtensionStorage;
-  /**
-   * Closes the storage once the App's calls have finished. Calls made until
-   * then still run, so a page's final save on unmount lands; calls after it
-   * reject without reaching the backend.
-   */
-  dispose: () => void;
-}
+// Calls on one key run one after another, in the order the App made them, so
+// a write never overtakes an earlier read or write of that key, even one made
+// by an earlier activation of the App.
+const appStorageKeyQueues = new Map<string, Promise<void>>();
 
 interface AppStorageBackend {
   get: (scope: CanvasExtensionStorageScope, key: string) => Promise<unknown>;
@@ -174,7 +173,6 @@ interface AppStorageBackend {
     scope: CanvasExtensionStorageScope,
     prefix: string,
   ) => Promise<string[]>;
-  close: () => void;
 }
 
 function storageScope(
@@ -287,7 +285,6 @@ function cloudAppStorage(
       );
       return response.keys ?? [];
     },
-    close: () => undefined,
   };
 }
 
@@ -313,8 +310,8 @@ function localAppStorage(backend: Backend, name: string): AppStorageBackend {
     key: string,
     json: string,
   ) => {
-    await client.files.uploadFile(
-      new Blob([json], { type: "application/json" }),
+    await client.files.uploadTextFile(
+      json,
       await filePath(scope, key),
       `${key.split("/").pop()}.json`,
     );
@@ -322,16 +319,16 @@ function localAppStorage(backend: Backend, name: string): AppStorageBackend {
   return {
     get: async (scope, key) => {
       const path = await filePath(scope, key);
-      let content: ArrayBuffer;
+      let content: string;
       try {
-        content = await client.files.downloadFile(path);
+        content = await client.files.downloadTextFile(path);
       } catch (error) {
         if (isSdkHttpStatusError(error, 404)) return null;
         throw error;
       }
-      if (content.byteLength === 0) return null;
+      if (content === "") return null;
       try {
-        return JSON.parse(new TextDecoder().decode(content));
+        return JSON.parse(content);
       } catch {
         throw new Error(`App storage value "${key}" is not valid JSON.`);
       }
@@ -369,7 +366,6 @@ function localAppStorage(backend: Backend, name: string): AppStorageBackend {
         .filter((key) => isStorageKey(key) && key.startsWith(prefix))
         .sort();
     },
-    close: () => client.close(),
   };
 }
 
@@ -377,110 +373,66 @@ function createAppStorage(
   name: string,
   backend: Backend,
   orgId: string | null,
-): CanvasExtensionStorageHandle {
+): CanvasExtensionStorage {
   const cloud = getCloudAppsRequest(backend, orgId);
   let storageBackend: AppStorageBackend | null = null;
-  let closing = false;
-  let closed = false;
-  // Calls on one key run one after another, in the order the App made them,
-  // so a write never overtakes an earlier read or write of that key.
-  const keyQueues = new Map<string, Promise<void>>();
-  // Calls that have not settled yet; a closing storage closes once there
-  // are none.
-  const pending = new Set<Promise<unknown>>();
 
-  const checkOpen = () => {
-    if (closed) {
-      throw new Error(
-        `App ${name} is no longer active; its storage is closed.`,
-      );
-    }
-  };
   const connect = () => {
     storageBackend ??= cloud
       ? cloudAppStorage(cloud, name)
       : localAppStorage(backend, name);
     return storageBackend;
   };
-  const track = <T>(call: Promise<T>): Promise<T> => {
-    pending.add(call);
-    const forget = () => {
-      pending.delete(call);
-    };
-    call.then(forget, forget);
-    return call;
-  };
   const inKeyOrder = <T>(
     scope: CanvasExtensionStorageScope,
     key: string,
     operation: (target: AppStorageBackend) => Promise<T>,
   ): Promise<T> => {
-    checkOpen();
-    const queueKey = `${scope}:${key}`;
-    const result = track(
-      (keyQueues.get(queueKey) ?? Promise.resolve()).then(() =>
-        operation(connect()),
-      ),
-    );
+    const queueKey = `${backend.id}:${orgId}:${name}:${scope}:${key}`;
+    const result = (
+      appStorageKeyQueues.get(queueKey) ?? Promise.resolve()
+    ).then(() => operation(connect()));
     const settled = result.then(
       () => undefined,
       () => undefined,
     );
-    keyQueues.set(queueKey, settled);
+    appStorageKeyQueues.set(queueKey, settled);
     void settled.then(() => {
-      if (keyQueues.get(queueKey) === settled) keyQueues.delete(queueKey);
+      if (appStorageKeyQueues.get(queueKey) === settled) {
+        appStorageKeyQueues.delete(queueKey);
+      }
     });
     return result;
   };
 
   return {
-    storage: {
-      get: async <T = unknown>(
-        key: string,
-        options?: CanvasExtensionStorageOptions,
-      ) => {
-        const scope = storageScope(options);
-        checkStorageKey(key);
-        return (await inKeyOrder(scope, key, (target) =>
-          target.get(scope, key),
-        )) as T | null;
-      },
-      set: async (key, value, options) => {
-        const scope = storageScope(options);
-        checkStorageKey(key);
-        const json = encodeStorageValue(value);
-        await inKeyOrder(scope, key, (target) =>
-          target.set(scope, key, value, json),
-        );
-      },
-      delete: async (key, options) => {
-        const scope = storageScope(options);
-        checkStorageKey(key);
-        await inKeyOrder(scope, key, (target) => target.delete(scope, key));
-      },
-      list: async (prefix = "", options) => {
-        const scope = storageScope(options);
-        checkStoragePrefix(prefix);
-        checkOpen();
-        return track(connect().list(scope, prefix));
-      },
+    get: async <T = unknown>(
+      key: string,
+      options?: CanvasExtensionStorageOptions,
+    ) => {
+      const scope = storageScope(options);
+      checkStorageKey(key);
+      return (await inKeyOrder(scope, key, (target) =>
+        target.get(scope, key),
+      )) as T | null;
     },
-    dispose: () => {
-      if (closing) return;
-      closing = true;
-      const deadline = Date.now() + APP_STORAGE_CLOSE_GRACE_MS;
-      void (async () => {
-        // Wait a task past the last settled call too: a cleanup's save often
-        // comes from a continuation of the cleanup or of an earlier call.
-        do {
-          await Promise.allSettled(pending);
-          await new Promise((resolve) => {
-            setTimeout(resolve, 0);
-          });
-        } while (pending.size > 0 && Date.now() < deadline);
-        closed = true;
-        storageBackend?.close();
-      })();
+    set: async (key, value, options) => {
+      const scope = storageScope(options);
+      checkStorageKey(key);
+      const json = encodeStorageValue(value);
+      await inKeyOrder(scope, key, (target) =>
+        target.set(scope, key, value, json),
+      );
+    },
+    delete: async (key, options) => {
+      const scope = storageScope(options);
+      checkStorageKey(key);
+      await inKeyOrder(scope, key, (target) => target.delete(scope, key));
+    },
+    list: async (prefix = "", options) => {
+      const scope = storageScope(options);
+      checkStoragePrefix(prefix);
+      return connect().list(scope, prefix);
     },
   };
 }
@@ -635,8 +587,18 @@ class CanvasExtensionsService {
         return response.canvas_extensions ?? [];
       } catch (error) {
         // An instance can turn Apps on for some organizations only, and
-        // refuses the list for the others.
-        if (isSdkHttpStatusError(error, 403)) return null;
+        // refuses the list for the others. Any other 403, such as a suspended
+        // organization, is an error.
+        if (isSdkHttpStatusError(error, 403)) {
+          const detail = (error as { response?: { detail?: unknown } }).response
+            ?.detail;
+          if (
+            typeof detail === "string" &&
+            APPS_TURNED_OFF_DETAILS.has(detail)
+          ) {
+            return null;
+          }
+        }
         throw error;
       }
     }
@@ -739,13 +701,13 @@ class CanvasExtensionsService {
 
   /**
    * `host.storage` for one App, bound to the backend and organization it was
-   * activated on. Dispose it with the activation.
+   * activated on.
    */
   static createAppStorage(
     name: string,
     backend: Backend,
     orgId: string | null,
-  ): CanvasExtensionStorageHandle {
+  ): CanvasExtensionStorage {
     return createAppStorage(name, backend, orgId);
   }
 

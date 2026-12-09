@@ -364,7 +364,13 @@ describe("CanvasExtensionsScreen", () => {
       selectCloudOrganization({ appsEnabled: true, permissions: [] });
       server.use(
         http.get("*/api/organizations/org-1/canvas-extensions/installed", () =>
-          HttpResponse.json({ detail: "off" }, { status: 403 }),
+          HttpResponse.json(
+            {
+              detail:
+                "Agent Canvas Apps are not turned on for this organization.",
+            },
+            { status: 403 },
+          ),
         ),
       );
 
@@ -415,7 +421,13 @@ describe("CanvasExtensionsScreen", () => {
             () =>
               turnedOn
                 ? HttpResponse.json({ canvas_extensions: [buildExtension()] })
-                : HttpResponse.json({ detail: "off" }, { status: 403 }),
+                : HttpResponse.json(
+                    {
+                      detail:
+                        "Agent Canvas Apps are not turned on for this organization.",
+                    },
+                    { status: 403 },
+                  ),
           ),
         );
         renderAppsScreen();

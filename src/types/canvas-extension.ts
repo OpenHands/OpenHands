@@ -254,7 +254,7 @@ export interface CanvasExtensionHost {
    * Storage that works on local and cloud backends. Absent on Canvas releases
    * before App storage: check for it before calling.
    */
-  storage: CanvasExtensionStorage;
+  storage?: CanvasExtensionStorage;
   agentServer: {
     request: <T = unknown>(
       request: CanvasExtensionAgentServerRequest,
