@@ -50,7 +50,6 @@ function selectCloudOrganization(appsEnabled: boolean) {
   });
 }
 
-/** Renders both hooks together, as the Apps page and the runtime use them. */
 function renderAppsHooks() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
