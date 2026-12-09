@@ -272,7 +272,7 @@ export function SidebarRailBody({
             {agentProfilesAvailable ? (
               <SidebarNavLink
                 to="/agents"
-                label={t(I18nKey.SETTINGS$NAV_AGENT)}
+                label={t(I18nKey.SIDEBAR$AGENTS)}
                 testId="sidebar-agents-link"
                 collapsed={collapsed}
                 icon={<RobotIcon width={ICON_SIZE} height={ICON_SIZE} />}
