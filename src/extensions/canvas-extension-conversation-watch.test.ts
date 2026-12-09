@@ -22,7 +22,6 @@ import type { CanvasExtensionConversationItem } from "#/types/canvas-extension";
 import type { OpenHandsEvent } from "#/types/agent-server/core";
 import { createCanvasExtensionConversationHost } from "./canvas-extension-conversation-host";
 
-/** A WebSocket the test drives by hand. */
 class FakeWebSocket {
   static CONNECTING = 0;
 
@@ -62,7 +61,6 @@ class FakeWebSocket {
     this.onopen?.();
   }
 
-  /** The server dropping the connection. */
   drop() {
     this.close();
   }
@@ -168,7 +166,6 @@ function mockHistory(events: unknown[], count = events.length) {
   });
 }
 
-/** Starts a watch and waits for its socket. */
 async function watchUntilSocket(
   host: ReturnType<typeof activate>["host"],
   items: CanvasExtensionConversationItem[],
@@ -240,7 +237,6 @@ describe("host.conversation.watch", () => {
       { type: "status", status: "idle" },
       { type: "message", id: "a2", role: "agent", text: "Done." },
     ]);
-    // The socket resumes after the history page and authenticates.
     expect(socket.url).toBe(
       "ws://127.0.0.1:8000/sockets/session/conv-1?after_seq=2",
     );
@@ -344,7 +340,7 @@ describe("host.conversation.watch", () => {
         text: "Your game is ready.",
       },
     ]);
-    // The summaries are plain text: the chat's <path>/<cmd> markup is gone.
+    // The chat's <path>/<cmd> markup is stripped.
     for (const item of items) {
       if (item.type === "step") expect(item.summary).not.toMatch(/[<>]/);
     }

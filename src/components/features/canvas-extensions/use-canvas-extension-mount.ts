@@ -6,11 +6,8 @@ export type CanvasExtensionViewMount = (
 ) => void | CanvasExtensionDispose | Promise<void | CanvasExtensionDispose>;
 
 /**
- * Mounts an App's page or panel into `containerRef` whenever `mount` changes,
- * and runs the App's cleanup and empties the container when it changes again
- * or the view unmounts. `failed` is true once the current `mount` threw, with
- * its message when the App threw an Error; a new `mount` clears it, so a
- * refreshed App or another route renders the container and mounts again.
+ * Mounts `mount` into `containerRef`, cleaning up when it changes or unmounts.
+ * `failed` covers only the current `mount`, so a new one renders and mounts again.
  */
 export function useCanvasExtensionMount(
   mount: CanvasExtensionViewMount | null,

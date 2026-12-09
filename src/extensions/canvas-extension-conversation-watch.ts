@@ -41,10 +41,9 @@ import { sendWebSocketAuth } from "#/utils/websocket-auth";
 import { startHandshakeWatchdog } from "#/utils/websocket-handshake";
 import { buildWebSocketUrl } from "#/utils/websocket-url";
 
-// Reconnect backoff, as the chat's socket: 1s, 2s, 4s, ... capped at 30s.
+// Same backoff as the chat's socket.
 const RECONNECT_BASE_DELAY_MS = 1_000;
 const RECONNECT_MAX_DELAY_MS = 30_000;
-/** How often a conversation with no runtime to connect to is checked again. */
 const RUNTIME_POLL_MS = 5_000;
 
 const FILE_EDIT_COMMANDS = new Set([
@@ -54,7 +53,6 @@ const FILE_EDIT_COMMANDS = new Set([
   "undo_edit",
 ]);
 
-/** Maps an absolute path from an action to a workspace-relative one, or null. */
 type ToWorkspacePath = (path: string) => string | null;
 
 function toConversationStatus(
@@ -71,7 +69,6 @@ function toConversationStatus(
   }
 }
 
-/** The status a conversation's REST record reports. */
 function getConversationStatus(
   conversation: AppConversation,
 ): CanvasExtensionConversationStatus {
@@ -124,9 +121,8 @@ function getACPEditPaths(
 }
 
 /**
- * The App-facing item for one event, or null for events Apps don't get:
- * observations, system prompts, condensations, tool errors, state updates and
- * anything the chat itself hides.
+ * Null for observations, system prompts, condensations, tool errors, state
+ * updates and whatever the chat hides.
  */
 function toConversationItem(
   event: OpenHandsEvent,
@@ -177,8 +173,7 @@ function toConversationItem(
     };
   }
 
-  // An ACP tool call is persisted as a started and a finished event; the
-  // finished one is the step, so its diff (and paths) are known.
+  // ACP tool calls persist a started and a finished event; only the finished one has the diff.
   if (
     isACPToolCallEvent(event) &&
     event.status !== "pending" &&
@@ -201,9 +196,7 @@ interface WatchConversationOptions {
   conversationId: string;
   listener: (item: CanvasExtensionConversationItem) => void;
   environment: ResolvedActiveBackend;
-  /** Throws once the App or its backend is no longer active. */
   assertUsable: () => void;
-  /** A client of the App's own: the open chat's cached history stays untouched. */
   historyClient: QueryClient;
   getWorkspacePath: (
     conversation: AppConversation,
@@ -212,9 +205,8 @@ interface WatchConversationOptions {
 }
 
 /**
- * Follows one conversation over the same transport as the chat: the chat's
- * first REST history page (the newest 50 events), then the session socket
- * resumed from the cursor that page returns, reconnecting with backoff.
+ * Follows a conversation as the chat does: its newest REST history page, then
+ * the session socket resumed from that page's cursor, reconnecting with backoff.
  */
 export function watchConversation({
   conversationId,
@@ -234,7 +226,6 @@ export function watchConversation({
   let timer: ReturnType<typeof setTimeout> | null = null;
   const delivered = new Set<string>();
   const cursor = createSeqCursor();
-  // Replay bookkeeping, as the chat's socket keeps it.
   let replayThroughSeq: number | null = null;
   let replayStatus: ExecutionStatus | null = null;
   let replayOwnsStatus = false;

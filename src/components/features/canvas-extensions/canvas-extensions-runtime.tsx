@@ -201,16 +201,14 @@ export function CanvasExtensionsRuntimeProvider({
   );
   const appViewLabelsRef = React.useRef(appViewLabels);
   appViewLabelsRef.current = appViewLabels;
-  // `host.conversation.start` creates conversations through New Chat's own
-  // mutation; the App reports a failure itself, so no global toast.
+  // The App reports a failed `host.conversation.start` itself, so no toast.
   const { mutateAsync: createConversation } = useCreateConversation({
     disableToast: true,
   });
   const createConversationRef = React.useRef(createConversation);
   createConversationRef.current = createConversation;
-  // `host.conversation.delete` deletes through the conversation list's own
-  // mutation, so the list, session activity and local storage stay in step,
-  // and leaves the deleted conversation's page as the list does.
+  // The list's own mutation keeps the list, session activity and local storage
+  // in step; like the list, a delete then leaves the deleted conversation's page.
   const { mutateAsync: deleteConversation } = useDeleteConversation();
   const deleteConversationRef = React.useRef(deleteConversation);
   deleteConversationRef.current = deleteConversation;

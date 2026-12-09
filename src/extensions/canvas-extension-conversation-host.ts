@@ -19,34 +19,23 @@ import { getGitPath } from "#/utils/get-git-path";
 import { sendMessageWithAttachments } from "#/utils/send-message-with-attachments";
 import { watchConversation } from "./canvas-extension-conversation-watch";
 
-/** How often `start` checks a Cloud start task until its conversation exists. */
 const START_TASK_POLL_MS = 2_000;
-/** Consecutive failed start-task checks before `start` gives up. */
 const START_TASK_MAX_FAILURES = 3;
 
-/** How often `wake` checks a resuming sandbox, and how long it waits in all. */
 const WAKE_POLL_MS = 2_000;
 const WAKE_TIMEOUT_MS = 180_000;
-/** Consecutive failed checks before `wake` gives up. */
 const WAKE_MAX_FAILURES = 3;
 
-/**
- * Creates a conversation as New Chat does (`useCreateConversation`); resolves
- * with its id, or `task-<id>` while a Cloud sandbox is still starting.
- */
+/** Resolves with `task-<id>` while a Cloud sandbox is still starting. */
 type CanvasExtensionCreateConversation = (
   variables: CreateConversationVariables,
 ) => Promise<{ conversation_id: string; task_id?: string }>;
 
-/** Deletes a conversation as the conversation list does (`useDeleteConversation`). */
 type CanvasExtensionDeleteConversation = (
   conversationId: string,
 ) => Promise<void>;
 
-/**
- * The most ids `conversation.exists` takes in one call: the Agent Server's and the
- * Cloud app server's batch lookups both refuse 100 or more.
- */
+/** Both backends' batch lookups refuse 100 or more ids. */
 const MAX_EXISTS_IDS = 99;
 
 function requireConversationId(conversationId: unknown): string {
@@ -56,7 +45,6 @@ function requireConversationId(conversationId: unknown): string {
   return conversationId;
 }
 
-/** An action's path relative to the workspace root, or null outside it. */
 function toWorkspacePath(
   conversation: AppConversation,
   isCloud: boolean,
@@ -65,8 +53,7 @@ function toWorkspacePath(
   const absolute = /^(?:\/|[A-Za-z]:)/;
   let relative = path.replace(/\\/g, "/");
   if (absolute.test(relative)) {
-    // The directory the Files tab lists; a local conversation has none until
-    // its runtime reports one.
+    // A local conversation has no working dir until its runtime reports one.
     const workingDir = conversation.workspace?.working_dir?.trim();
     if (!isCloud && !workingDir) return null;
     let root = getGitPath(conversation.selected_repository, workingDir);
@@ -89,11 +76,7 @@ const delay = (ms: number) =>
     setTimeout(resolve, ms);
   });
 
-/**
- * Builds the conversation member of an App's host. Every call runs against
- * the backend the App was activated for (`environment`) and rejects once that
- * backend is no longer active or the App is deactivated.
- */
+/** Calls reject once `environment` is no longer active or the App is deactivated. */
 export function createCanvasExtensionConversationHost({
   extensionName,
   environment,
@@ -112,8 +95,7 @@ export function createCanvasExtensionConversationHost({
   let disposed = false;
   const watches = new Set<CanvasExtensionDispose>();
   const wakesInFlight = new Map<string, Promise<void>>();
-  // `watch` reads history through the chat's query options, but into a
-  // client of its own so the open chat's cache is never touched.
+  // A separate client, so `watch` never touches the open chat's cached history.
   const historyClient = new QueryClient();
 
   const assertUsable = () => {
@@ -137,7 +119,6 @@ export function createCanvasExtensionConversationHost({
     return conversation;
   };
 
-  /** Waits for a Cloud start task to become a conversation, as the chat route does. */
   const waitForStartTask = async (taskId: string): Promise<string> => {
     let failures = 0;
     for (;;) {
@@ -183,7 +164,6 @@ export function createCanvasExtensionConversationHost({
     return { conversationId };
   };
 
-  /** Resumes a paused Cloud sandbox once, then waits until it runs. */
   const wakeConversation = async (id: string) => {
     const deadline = Date.now() + WAKE_TIMEOUT_MS;
     let resumed = false;
@@ -318,8 +298,7 @@ export function createCanvasExtensionConversationHost({
       wake,
       getPreviewUrls: async (conversationId) => {
         const conversation = await getConversation(conversationId);
-        // A local Agent Server runs the agent's apps on the user's machine
-        // and exposes no URLs for them.
+        // A local Agent Server exposes no URLs for the agent's apps.
         if (!isCloud || !conversation.sandbox_id) return [];
         const [sandbox] = await batchGetCloudSandboxes([
           conversation.sandbox_id,

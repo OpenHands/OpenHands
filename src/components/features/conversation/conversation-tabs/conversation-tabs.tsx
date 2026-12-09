@@ -187,7 +187,6 @@ export function ConversationTabs({
     });
   }
 
-  // Apps' panels follow the conversation's own tabs.
   for (const panel of conversationPanels) {
     tabs.push({
       tabValue: panel.tab,

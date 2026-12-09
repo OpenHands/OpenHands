@@ -129,11 +129,11 @@ export interface CanvasExtensionPreviewUrl {
 }
 
 export type CanvasExtensionConversationStatus =
-  | "starting" // sandbox or runtime not ready yet (Cloud sandbox booting, local runtime starting)
+  | "starting" // sandbox or runtime not ready yet
   | "running" // the agent is working
-  | "idle" // waiting for the user (finished a turn, or stopped)
-  | "paused" // a Cloud sandbox paused while idle: `wake` resumes it
-  | "deleted" // the sandbox is gone for good: only the history is left
+  | "idle" // waiting for the user
+  | "paused" // Cloud sandbox paused: `wake` resumes it
+  | "deleted" // sandbox gone for good; history kept
   | "error"; // the conversation or its runtime failed
 
 export type CanvasExtensionConversationItem =
@@ -141,66 +141,49 @@ export type CanvasExtensionConversationItem =
   | {
       type: "step";
       id: string;
-      /** One line, as the chat's collapsed action title shows it, e.g. "Edit game/main.js". */
+      /** The chat's one-line action title, e.g. "Edit game/main.js". */
       summary: string;
-      /** Workspace-relative paths the step created or edited (file editor / str_replace / create
-       *  actions); [] for any other step, including terminal commands. */
+      /** Workspace-relative paths the step created or edited; [] for other steps. */
       paths: string[];
     }
   | { type: "status"; status: CanvasExtensionConversationStatus };
 
 export interface CanvasExtensionConversationHost {
   /**
-   * URLs the conversation's sandbox serves its apps on: on a Cloud backend
-   * the WORKER_1/WORKER_2 exposed ports (12000/12001). Empty when there are
-   * none, which is always the case on a local Agent Server, and while a
-   * Cloud sandbox is paused: `wake` it first.
+   * URLs the sandbox serves its apps on (Cloud WORKER_1/WORKER_2). Empty on a
+   * local Agent Server and while a Cloud sandbox is paused: `wake` it first.
    */
   getPreviewUrls: (
     conversationId: string,
   ) => Promise<CanvasExtensionPreviewUrl[]>;
   /**
-   * Sends a user message to the conversation, as if typed in its composer.
-   * Rejects when the conversation's sandbox is gone or has failed, or when a
-   * Cloud sandbox is paused or still starting (it has no runtime to send to).
+   * Sends a user message as if typed in the composer. Rejects when the sandbox
+   * is gone, failed, paused or still starting.
    */
   send: (conversationId: string, text: string) => Promise<void>;
   /**
-   * Makes the conversation's sandbox run, as opening its chat does: resumes a
-   * paused Cloud sandbox and resolves once it runs (at most 3 minutes); resolves
-   * at once for one that already runs. Rejects when the sandbox is gone for
-   * good, has failed, or the App is deactivated. Call it when the user opens or
-   * acts on the conversation, never in the background: on Cloud each running
-   * sandbox counts against the user's limit, and the oldest is paused to make room.
+   * Resumes a paused Cloud sandbox; resolves once it runs (at most 3 minutes), rejects if it is gone
+   * or failed. Call only on user action: each running Cloud sandbox counts against the user's limit.
    */
   wake?: (conversationId: string) => Promise<void>;
   /**
-   * Starts a conversation the way New Chat does (same backend, agent profile, model and default
-   * workspace) and sends `message` as its first user message. Resolves once the conversation
-   * exists, with the id `/conversations/<id>` opens. Rejects once the App is deactivated.
+   * Starts a conversation as New Chat does, with `message` as its first user message.
+   * Resolves with its id once it exists.
    */
   start?: (options: { message: string }) => Promise<{ conversationId: string }>;
   /**
-   * Which of these conversations still exist: resolves with the ids, in the given order, that
-   * have not been deleted, in one request. A conversation whose Cloud sandbox is gone still
-   * exists (its status is "deleted", its history is kept); one the user deleted does not.
-   * At most 99 ids per call, the backends' batch limit.
+   * Resolves with the given ids, in order, that the user has not deleted (one whose Cloud sandbox
+   * is gone still exists). At most 99 ids per call.
    */
   exists?: (conversationIds: string[]) => Promise<string[]>;
   /**
-   * Deletes the conversation as Delete in the conversation list does: its history, its
-   * sandbox, and its entry in the list. Resolves once it is deleted, and also when it no longer
+   * Deletes the conversation as the conversation list does; also resolves when it no longer
    * exists. Call it only when the user asked for it.
    */
   delete?: (conversationId: string) => Promise<void>;
   /**
-   * Follows a conversation: calls `listener` with the items already in it (oldest first, then one
-   * current `status`), then with each new item as it arrives, until the returned function is
-   * called or the App is deactivated. Items have stable ids; the same id is never delivered twice.
-   * Only user and agent messages, agent actions (as steps) and status changes are delivered;
-   * observations, system prompts, condensations and errors from tools are not.
-   * A failure to connect is delivered as `{ type: "status", status: "error" }`, and following
-   * resumes by itself when the connection comes back.
+   * Calls `listener` with the existing items (oldest first, then one `status`), then each new one,
+   * never twice per id, until disposed. A lost connection is status "error" and recovers by itself.
    */
   watch?: (
     conversationId: string,
@@ -234,17 +217,13 @@ export interface CanvasExtensionHost {
     contributionId: string,
     mount: CanvasExtensionPageMount,
   ) => CanvasExtensionDispose;
-  /**
-   * Adds a tab beside the chat of every conversation. Absent on Canvas
-   * releases before conversation panels: check for it before calling.
-   */
+  /** Adds a tab beside every conversation's chat. Absent on older Canvas releases: check first. */
   registerConversationPanel: (
     panel: CanvasExtensionConversationPanel,
   ) => CanvasExtensionDispose;
   /**
-   * The conversations an App starts, follows and messages. Calls reject once
-   * the App is deactivated. Absent on Canvas releases before it: check for it
-   * before calling.
+   * Start, follow and message conversations; calls reject once the App is deactivated.
+   * Absent on older Canvas releases: check first.
    */
   conversation: CanvasExtensionConversationHost;
   navigate: (path: string) => void;

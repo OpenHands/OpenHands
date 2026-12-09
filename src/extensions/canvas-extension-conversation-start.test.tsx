@@ -16,8 +16,7 @@ import type { AppConversationStartTask } from "#/api/conversation-service/agent-
 import { useCreateConversation } from "#/hooks/mutation/use-create-conversation";
 import { createCanvasExtensionConversationHost } from "./canvas-extension-conversation-host";
 
-// The create mutation New Chat uses runs for real below; only its data
-// sources are replaced, as in use-create-conversation.test.tsx.
+// New Chat's create mutation runs for real; only its data sources are mocked.
 vi.mock("#/hooks/use-tracking", () => ({
   useTracking: () => ({ trackConversationCreated: vi.fn() }),
 }));
@@ -120,7 +119,6 @@ function startTask(
   } as AppConversationStartTask;
 }
 
-/** The App's host, creating conversations through New Chat's mutation. */
 function setUp(backend: Backend) {
   setRegisteredBackends([localBackend, cloudBackend]);
   setActiveSelection({ backendId: backend.id });
@@ -143,7 +141,6 @@ function setUp(backend: Backend) {
     createConversation: (variables) => result.current.mutateAsync(variables),
     deleteConversation: vi.fn(),
   });
-  /** What the home composer sends for the same text with nothing selected. */
   const sendFromHome = () =>
     result.current.mutateAsync({
       query: MESSAGE,
@@ -188,8 +185,7 @@ describe("host.conversation.start", () => {
     // Assert
     expect(started).toEqual({ conversationId: "conv-new" });
     const [fromApp] = create.mock.calls[1];
-    // The home composer says `automationSetup: false` outright; the App
-    // leaves it unset. Every other option is the same.
+    // Only `automationSetup` differs: home sends false, the App leaves it unset.
     expect(fromHome?.automationSetup).toBe(false);
     expect({ ...fromApp, automationSetup: false }).toEqual(fromHome);
     expect(fromApp).toMatchObject({

@@ -11,7 +11,6 @@ interface CanvasExtensionConversationPanelProps {
   conversationId: string;
 }
 
-/** Mounts the App panel behind `tab` into the conversation drawer. */
 export function CanvasExtensionConversationPanel({
   tab,
   conversationId,
@@ -59,8 +58,8 @@ export function CanvasExtensionConversationPanel({
   }
 
   return (
-    // Keyed so React never reuses the App's container for the notice above:
-    // the App's cleanup empties it after the notice has already rendered.
+    // Keyed so React never reuses this node for the notice above, which the
+    // App's cleanup would then empty.
     <div
       key="panel"
       ref={containerRef}
