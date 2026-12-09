@@ -50,9 +50,15 @@ jobs:
       expect: ${{ inputs.expect || github.event.client_payload.expect || '' }}
       dry-run: ${{ inputs.dry-run || false }}
       node-version: "24.22.1"
+      uv: true
       # required-by follows only openhands-sdk; the checker also compares the
       # other SDK packages the automation release pins, and a failure here
       # stops the run before anything is pushed.
+      #
+      # gen-python-constraints.mjs rewrites config/python-constraints.txt for
+      # the new pins, and once a week for the pins main already has, so this
+      # pull request can also carry that file alone.
       command: |
         node scripts/bump-pins.mjs
         node scripts/check-sdk-version-sync.mjs
+        node scripts/gen-python-constraints.mjs

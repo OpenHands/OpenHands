@@ -72,11 +72,8 @@ function ClearButton({
 }
 
 const comboBoxPopoverClassName = "rounded-xl";
-const comboBoxListBoxStyle = {
-  maxHeight: "18rem",
-  overflowY: "auto",
-  overscrollBehavior: "contain",
-} satisfies React.CSSProperties;
+const comboBoxListBoxClassName =
+  "settings-combobox-list-height overflow-y-auto overscroll-contain";
 
 const stopWheelPropagation: React.WheelEventHandler<HTMLElement> = (event) => {
   event.stopPropagation();
@@ -202,7 +199,7 @@ export function SettingsDropdownInput({
           onWheel={stopWheelPropagation}
         >
           <ListBox<{ key: React.Key; label: string }>
-            style={comboBoxListBoxStyle}
+            className={comboBoxListBoxClassName}
           >
             {(item) => (
               <ListBox.Item

@@ -435,6 +435,7 @@ describe("AutomationSetupPanel", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    __resetActiveStoreForTests();
   });
 
   it("preserves fixed card edges and root-scaled schedule fields in compiled CSS", async () => {
@@ -2997,11 +2998,51 @@ describe("AutomationSetupPanel", () => {
     });
 
     it("hides profile selection when the backend disables it despite automation support", () => {
+      const cloudBackend: Backend = {
+        id: "cloud-1",
+        name: "Enterprise",
+        host: "https://app.example.test",
+        apiKey: "bearer-token",
+        kind: "cloud",
+      };
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id });
       withCapabilities(["agentProfiles", "presetAgentProfiles"]);
       mockInstanceConfig.mockReturnValue({
-        data: { deploymentMode: "self_hosted", isAgentProfilesEnabled: false },
+        data: {
+          deploymentMode: "self_hosted",
+          isAgentProfilesEnabled: false,
+          isUnifiedAgentProfilesEnabled: false,
+        },
       });
-      renderPanel({ prompt: "Run a custom security check", kind: "custom" });
+
+      const navigation: NavigationContextValue = {
+        currentPath: "/conversations/conv-1",
+        conversationId: "conv-1",
+        isNavigating: false,
+        navigate: mockNavigate,
+      };
+      render(
+        <QueryClientProvider
+          client={
+            new QueryClient({ defaultOptions: { queries: { retry: false } } })
+          }
+        >
+          <ActiveBackendProvider>
+            <NavigationProvider value={navigation}>
+              <AutomationSetupPanel
+                draft={{
+                  prompt: "Run a custom security check",
+                  kind: "custom",
+                }}
+                conversationId="conv-1"
+                conversationTags={null}
+              />
+            </NavigationProvider>
+          </ActiveBackendProvider>
+        </QueryClientProvider>,
+      );
+
       expect(
         screen.queryByTestId("automation-setup-agent-profile"),
       ).not.toBeInTheDocument();

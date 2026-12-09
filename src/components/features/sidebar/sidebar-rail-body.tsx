@@ -33,6 +33,8 @@ import { AgentCanvasVersionTile } from "#/components/features/settings/agent-can
 import { SidebarConversationList } from "./sidebar-conversation-list";
 import { SidebarOnboardingChecklist } from "./sidebar-onboarding-checklist";
 import AutomationsIcon from "#/icons/automations.svg?react";
+import RobotIcon from "#/icons/u-robot.svg?react";
+import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
 import {
   SIDEBAR_COLLAPSE_TOGGLE_OVERLAY_CLASS,
   SIDEBAR_COLLAPSED_LOGO_WRAPPER_CLASS,
@@ -104,6 +106,7 @@ export function SidebarRailBody({
   onOpenManageBackends,
 }: SidebarRailBodyProps) {
   const { t } = useTranslation("openhands");
+  const agentProfilesAvailable = useAgentProfileAvailability();
   const projectsEnabled = useProjectsEnabled();
   const inProject = useProjectView() !== undefined;
   const { navigate } = useNavigation();
@@ -240,6 +243,19 @@ export function SidebarRailBody({
               collapsed={collapsed}
               icon={<Plus width={ICON_SIZE} height={ICON_SIZE} />}
             />
+            {agentProfilesAvailable ? (
+              <SidebarNavLink
+                to="/agents"
+                label={t(I18nKey.SETTINGS$NAV_AGENT)}
+                testId="sidebar-agents-link"
+                collapsed={collapsed}
+                icon={<RobotIcon width={ICON_SIZE} height={ICON_SIZE} />}
+                pinAction={buildPinAction(
+                  "/agents",
+                  "sidebar-pin-home-toggle-agents",
+                )}
+              />
+            ) : null}
             <SidebarNavLink
               to={CUSTOMIZE_PATH}
               label={t(I18nKey.NAV$CUSTOMIZE)}
@@ -431,7 +447,7 @@ export function SidebarRailBody({
             </button>
             {collapsedBackendPopoverOpen ? (
               <div
-                className="absolute bottom-[-4px] left-full pl-2.5 z-40 w-68"
+                className="absolute sidebar-backend-popover-offset left-full pl-2.5 z-40 w-68"
                 onClick={(event) => event.stopPropagation()}
               >
                 <BackendSelector
@@ -464,7 +480,7 @@ export function SidebarRailBody({
           <div
             className={cn(
               "flex flex-col items-stretch max-w-none box-border shrink-0 gap-2",
-              "-ml-2.5 w-[calc(100%+0.625rem)] border-t border-border pt-2 px-2.5",
+              "-ml-2.5 sidebar-section-bleed-width border-t border-border pt-2 px-2.5",
             )}
           >
             <AgentCanvasVersionTile hideWhenUpToDate />
