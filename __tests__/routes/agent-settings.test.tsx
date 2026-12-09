@@ -1214,7 +1214,7 @@ describe("AgentSettingsScreen — MCP server scope", () => {
     await user.keyboard("{ArrowDown}");
     await user.click(
       await screen.findByRole("option", {
-        name: "SETTINGS$AGENT_PROFILE_MCP_CHOOSE",
+        name: "SETTINGS$AGENT_PROFILE_RESOURCE_CUSTOMIZE",
       }),
     );
 
@@ -1460,7 +1460,7 @@ describe("AgentSettingsScreen — MCP scope dirty tracking", () => {
         await user.click(screen.getByTestId("agent-settings-mcp-mode"));
         await user.click(
           await screen.findByRole("option", {
-            name: "SETTINGS$AGENT_PROFILE_MCP_CHOOSE",
+            name: "SETTINGS$AGENT_PROFILE_RESOURCE_CUSTOMIZE",
           }),
         );
         expect(control!.buildAgentProfileFields()).toMatchObject({
@@ -1548,7 +1548,7 @@ describe("AgentSettingsScreen — MCP scope dirty tracking", () => {
         await user.click(screen.getByTestId("agent-settings-secrets-mode"));
         await user.click(
           await screen.findByRole("option", {
-            name: "SETTINGS$AGENT_PROFILE_SECRETS_CHOOSE",
+            name: "SETTINGS$AGENT_PROFILE_RESOURCE_CUSTOMIZE",
           }),
         );
 
@@ -1642,7 +1642,7 @@ describe("AgentSettingsScreen — MCP scope dirty tracking", () => {
       await user.click(screen.getByTestId("agent-settings-secrets-mode"));
       await user.click(
         await screen.findByRole("option", {
-          name: "SETTINGS$AGENT_PROFILE_SECRETS_CHOOSE",
+          name: "SETTINGS$AGENT_PROFILE_RESOURCE_CUSTOMIZE",
         }),
       );
 
@@ -1914,18 +1914,15 @@ describe("AgentSettingsScreen — skills", () => {
       "agent-secrets-section",
       "agent-mcp-section",
       "agent-settings-skills-section",
-      "agent-behavior-section",
     ]) {
       expect(screen.getByTestId(section)).not.toHaveAttribute("open");
     }
+    expect(screen.getByTestId("agent-behavior-section")).toBeVisible();
+    expect(screen.getByTestId("agent-settings-tools-mode")).toBeVisible();
     await user.click(
       screen.getByTestId("agent-mcp-section").querySelector("summary")!,
     );
     expect(screen.getByTestId("agent-mcp-setup")).toBeVisible();
-    await user.click(
-      screen.getByTestId("agent-behavior-section").querySelector("summary")!,
-    );
-    expect(screen.getByTestId("agent-settings-tools-mode")).toBeVisible();
   });
 
   it("shows the LLM picker for OpenHands profiles only", async () => {
@@ -1994,6 +1991,68 @@ describe("AgentSettingsScreen — skills", () => {
     expect(control!.buildAgentProfileFields()).not.toHaveProperty(
       "public_skills",
     );
+  });
+
+  it("uses Use all and Customize modes for skills", async () => {
+    const user = userEvent.setup();
+    let control: AgentSettingsSaveControl | null = null;
+    renderAgentSettingsScreen({
+      agentSettingsOverride: {
+        agent_kind: "openhands",
+        public_skills: null,
+        disabled_skills: [],
+      },
+      onSaveControlChange: (next) => {
+        control = next;
+      },
+    });
+
+    const beta = await screen.findByTestId("agent-settings-skills-beta");
+    expect(beta).toBeDisabled();
+
+    await user.click(screen.getByTestId("agent-settings-skills-mode"));
+    await user.click(
+      await screen.findByRole("option", {
+        name: "SETTINGS$AGENT_PROFILE_RESOURCE_CUSTOMIZE",
+      }),
+    );
+    expect(beta).not.toBeDisabled();
+    await user.click(beta);
+
+    await waitFor(() => expect(control!.isDirty).toBe(true));
+    expect(control!.buildAgentProfileFields()).toMatchObject({
+      public_skills: ["alpha"],
+      disabled_skills: [],
+    });
+  });
+
+  it("clears a stored skill list when switching back to Use all", async () => {
+    const user = userEvent.setup();
+    let control: AgentSettingsSaveControl | null = null;
+    renderAgentSettingsScreen({
+      agentSettingsOverride: {
+        agent_kind: "openhands",
+        public_skills: ["alpha"],
+        disabled_skills: [],
+      },
+      onSaveControlChange: (next) => {
+        control = next;
+      },
+    });
+
+    await screen.findByTestId("agent-settings-skills-beta");
+    await user.click(screen.getByTestId("agent-settings-skills-mode"));
+    await user.click(
+      await screen.findByRole("option", {
+        name: "SETTINGS$AGENT_PROFILE_RESOURCE_USE_ALL",
+      }),
+    );
+
+    await waitFor(() => expect(control!.isDirty).toBe(true));
+    expect(control!.buildAgentProfileFields()).toMatchObject({
+      public_skills: null,
+      disabled_skills: [],
+    });
   });
 
   it("hides skills and leaves them out of the save on a cloud backend", async () => {

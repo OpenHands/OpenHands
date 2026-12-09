@@ -14,6 +14,7 @@ import { DeleteProfileModal } from "#/components/features/settings/llm-profiles/
 import { ApiKeyModalBase } from "#/components/features/settings/api-key-modal-base";
 import { BrandButton } from "#/components/features/settings/brand-button";
 import { SettingsSwitch } from "#/components/features/settings/settings-switch";
+import { SettingsDropdownInput } from "#/components/features/settings/settings-dropdown-input";
 import { useCanManageOrgProfiles } from "#/hooks/use-can-manage-org-profiles";
 import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
 import type { ProfileInfo } from "#/api/profiles-service/profiles-service.api";
@@ -606,6 +607,17 @@ export function AgentProfilesLocalView() {
     });
   };
 
+  const setAvailableLlmMode = (mode: "standard" | "custom") => {
+    setAvailableLlmProfileRefs((current) => {
+      if (mode === "standard") return "all";
+      const seedRef = llmProfileRef || firstLlmProfileRef;
+      return current === "all" ? (seedRef ? [seedRef] : []) : current;
+    });
+  };
+
+  const availableLlmMode =
+    availableLlmProfileRefs === "all" ? "standard" : "custom";
+
   // @spec FF-001 — Profile validation feedback follows the host error role
   const llmPicker = (
     <div className="flex flex-col gap-2">
@@ -615,32 +627,29 @@ export function AgentProfilesLocalView() {
             <legend className="mb-2 text-sm">
               {t(I18nKey.SETTINGS$AGENT_PROFILE_LLM_LABEL)}
             </legend>
+            <SettingsDropdownInput
+              testId="agent-profile-available-llm-mode"
+              name="agent-profile-available-llm-mode"
+              label=""
+              ariaLabel={t(I18nKey.SETTINGS$AGENT_PROFILE_AVAILABLE_LLM_LABEL)}
+              items={[
+                {
+                  key: "standard",
+                  label: t(I18nKey.SETTINGS$AGENT_PROFILE_RESOURCE_USE_ALL),
+                },
+                {
+                  key: "custom",
+                  label: t(I18nKey.SETTINGS$AGENT_PROFILE_RESOURCE_CUSTOMIZE),
+                },
+              ]}
+              selectedKey={availableLlmMode}
+              onSelectionChange={(key) => {
+                if (key === "standard" || key === "custom") {
+                  setAvailableLlmMode(key);
+                }
+              }}
+            />
             <div className="overflow-hidden rounded-lg border border-border">
-              <div className="flex min-w-0 items-start justify-between gap-3 border-b border-border px-3 py-3">
-                <div className="min-w-0 flex-1">
-                  <SettingsSwitch
-                    testId="agent-profile-available-llm-all"
-                    name="agent-profile-available-llm-all"
-                    isToggled={availableLlmProfileRefs === "all"}
-                    onToggle={(checked) =>
-                      setAvailableLlmProfileRefs(
-                        checked
-                          ? "all"
-                          : firstLlmProfileRef
-                            ? [firstLlmProfileRef]
-                            : [],
-                      )
-                    }
-                  >
-                    {t(I18nKey.SETTINGS$AGENT_PROFILE_AVAILABLE_LLM_ALL)}
-                  </SettingsSwitch>
-                  <Typography.Text className="block pl-11 pt-1 text-xs text-tertiary-alt">
-                    {t(
-                      I18nKey.SETTINGS$AGENT_PROFILE_AVAILABLE_LLM_ALL_DESCRIPTION,
-                    )}
-                  </Typography.Text>
-                </div>
-              </div>
               <div className="max-h-56 overflow-y-auto">
                 {llmProfiles.map((profile) => {
                   const isAvailable = selectedAvailableLlmRefs.includes(
@@ -761,18 +770,30 @@ export function AgentProfilesLocalView() {
                   {t(I18nKey.SETTINGS$AGENT_PROFILE_AVAILABLE_LLM_DESCRIPTION)}
                 </Typography.Text>
               </div>
-              <SettingsSwitch
-                testId="agent-profile-available-llm-all"
-                name="agent-profile-available-llm-all"
-                isToggled={availableLlmProfileRefs === "all"}
-                onToggle={(checked) =>
-                  setAvailableLlmProfileRefs(
-                    checked ? "all" : llmProfileRef ? [llmProfileRef] : [],
-                  )
-                }
-              >
-                {t(I18nKey.SETTINGS$AGENT_PROFILE_AVAILABLE_LLM_ALL)}
-              </SettingsSwitch>
+              <SettingsDropdownInput
+                testId="agent-profile-available-llm-mode"
+                name="agent-profile-available-llm-mode"
+                label=""
+                ariaLabel={t(
+                  I18nKey.SETTINGS$AGENT_PROFILE_AVAILABLE_LLM_LABEL,
+                )}
+                items={[
+                  {
+                    key: "standard",
+                    label: t(I18nKey.SETTINGS$AGENT_PROFILE_RESOURCE_USE_ALL),
+                  },
+                  {
+                    key: "custom",
+                    label: t(I18nKey.SETTINGS$AGENT_PROFILE_RESOURCE_CUSTOMIZE),
+                  },
+                ]}
+                selectedKey={availableLlmMode}
+                onSelectionChange={(key) => {
+                  if (key === "standard" || key === "custom") {
+                    setAvailableLlmMode(key);
+                  }
+                }}
+              />
               {availableLlmProfileRefs === "all" ? null : (
                 <div className="flex flex-col gap-2.5">
                   {llmProfiles.map((profile) => (
