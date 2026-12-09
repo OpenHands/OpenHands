@@ -40,8 +40,8 @@ const revokeAppBackendSession = vi.fn();
 const closeAppBackendClient = vi.fn();
 const cloudRequest = vi.fn();
 const getHome = vi.fn();
-const downloadFile = vi.fn();
-const uploadFile = vi.fn();
+const downloadTextFile = vi.fn();
+const uploadTextFile = vi.fn();
 const downloadArchiveBuffer = vi.fn();
 
 const localBackend: Backend = {
@@ -96,7 +96,12 @@ beforeEach(() => {
         delete: remove,
         request,
         server: { getServerInfo },
-        files: { getHome, downloadFile, uploadFile, downloadArchiveBuffer },
+        files: {
+          getHome,
+          downloadTextFile,
+          uploadTextFile,
+          downloadArchiveBuffer,
+        },
         canvasExtensions: {
           getBackendStatus,
           revokeBackendSecrets,
@@ -627,10 +632,6 @@ function httpError(status: number) {
   });
 }
 
-function jsonFile(value: unknown): ArrayBuffer {
-  return new TextEncoder().encode(JSON.stringify(value)).buffer as ArrayBuffer;
-}
-
 describe("App storage on a cloud backend", () => {
   const storagePath =
     "/api/organizations/org-1/canvas-extensions/installed/demo-extension/storage";
@@ -766,7 +767,7 @@ describe("App storage on a local backend", () => {
 
   beforeEach(() => {
     getHome.mockResolvedValue({ home: "/home/me/" });
-    uploadFile.mockResolvedValue({ success: true });
+    uploadTextFile.mockResolvedValue({ success: true });
   });
 
   function localAppStorage() {
@@ -785,18 +786,16 @@ describe("App storage on a local backend", () => {
     await storage.set("boards/main", { columns: 3 }, { scope: "org" });
 
     // Assert
-    expect(uploadFile).toHaveBeenCalledWith(
-      expect.any(Blob),
+    expect(uploadTextFile).toHaveBeenCalledWith(
+      '{"columns":3}',
       `${appDir}/org/boards/main.json`,
       "main.json",
     );
-    const [file] = uploadFile.mock.calls[0] as [Blob];
-    expect(await file.text()).toBe('{"columns":3}');
   });
 
   it("reads a stored value back", async () => {
     // Arrange
-    downloadFile.mockResolvedValue(jsonFile({ theme: "dark" }));
+    downloadTextFile.mockResolvedValue(JSON.stringify({ theme: "dark" }));
 
     // Act
     const value = await localAppStorage().get("prefs");
@@ -807,10 +806,10 @@ describe("App storage on a local backend", () => {
 
   it.each([
     ["a missing file", () => Promise.reject(httpError(404))],
-    ["a deleted key", () => Promise.resolve(new ArrayBuffer(0))],
+    ["a deleted key", () => Promise.resolve("")],
   ])("reads %s as null", async (_label, response) => {
     // Arrange
-    downloadFile.mockImplementation(response);
+    downloadTextFile.mockImplementation(response);
 
     // Act
     const value = await localAppStorage().get("prefs");
@@ -824,13 +823,11 @@ describe("App storage on a local backend", () => {
     await localAppStorage().delete("prefs");
 
     // Assert
-    expect(uploadFile).toHaveBeenCalledWith(
-      expect.any(Blob),
+    expect(uploadTextFile).toHaveBeenCalledWith(
+      "",
       `${appDir}/user/prefs.json`,
       "prefs.json",
     );
-    const [file] = uploadFile.mock.calls[0] as [Blob];
-    expect(file.size).toBe(0);
   });
 
   it("lists the scope's stored keys from an archive of the App directory", async () => {
@@ -873,7 +870,7 @@ describe("App storage on a local backend", () => {
 
     // Assert
     await expect(read).rejects.toBe(error);
-    expect(downloadFile).not.toHaveBeenCalled();
+    expect(downloadTextFile).not.toHaveBeenCalled();
   });
 
   it("lists no keys before the App stored anything", async () => {
@@ -892,7 +889,7 @@ describe("App storage on a local backend", () => {
   it("propagates backend errors without poisoning later writes to the key", async () => {
     // Arrange
     const error = httpError(500);
-    uploadFile.mockRejectedValueOnce(error);
+    uploadTextFile.mockRejectedValueOnce(error);
     const storage = localAppStorage();
 
     // Act
@@ -902,13 +899,13 @@ describe("App storage on a local backend", () => {
     // Assert
     await expect(failed).rejects.toBe(error);
     await expect(next).resolves.toBeUndefined();
-    expect(uploadFile).toHaveBeenCalledTimes(2);
+    expect(uploadTextFile).toHaveBeenCalledTimes(2);
   });
 
   it("runs calls on one key in the order the App made them", async () => {
     // Arrange
     let finishFirstWrite!: () => void;
-    uploadFile.mockImplementationOnce(
+    uploadTextFile.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
           finishFirstWrite = () => resolve({ success: true });
@@ -916,7 +913,9 @@ describe("App storage on a local backend", () => {
     );
     const storage = localAppStorage();
     const writtenPaths = () =>
-      uploadFile.mock.calls.map(([, path]) => String(path).split("/").pop());
+      uploadTextFile.mock.calls.map(([, path]) =>
+        String(path).split("/").pop(),
+      );
 
     // Act
     const first = storage.set("board", 1);
@@ -928,8 +927,7 @@ describe("App storage on a local backend", () => {
     finishFirstWrite();
     await Promise.all([first, second]);
     expect(writtenPaths()).toEqual(["board.json", "other.json", "board.json"]);
-    const [secondFile] = uploadFile.mock.calls[2] as [Blob];
-    expect(await secondFile.text()).toBe("2");
+    expect(uploadTextFile.mock.calls[2][0]).toBe("2");
   });
 });
 
@@ -1019,7 +1017,7 @@ describe("App storage validation", () => {
     async (key) => {
       // Arrange
       getHome.mockResolvedValue({ home: "/home/me" });
-      uploadFile.mockResolvedValue({ success: true });
+      uploadTextFile.mockResolvedValue({ success: true });
 
       // Act
       const write = CanvasExtensionsService.createAppStorage(
@@ -1036,7 +1034,7 @@ describe("App storage validation", () => {
   it("accepts a value of exactly 1 MiB once JSON-encoded", async () => {
     // Arrange
     getHome.mockResolvedValue({ home: "/home/me" });
-    uploadFile.mockResolvedValue({ success: true });
+    uploadTextFile.mockResolvedValue({ success: true });
     const value = "x".repeat(1024 * 1024 - 2);
 
     // Act

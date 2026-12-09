@@ -299,8 +299,8 @@ function localAppStorage(backend: Backend, name: string): AppStorageBackend {
     key: string,
     json: string,
   ) => {
-    await client.files.uploadFile(
-      new Blob([json], { type: "application/json" }),
+    await client.files.uploadTextFile(
+      json,
       await filePath(scope, key),
       `${key.split("/").pop()}.json`,
     );
@@ -308,16 +308,16 @@ function localAppStorage(backend: Backend, name: string): AppStorageBackend {
   return {
     get: async (scope, key) => {
       const path = await filePath(scope, key);
-      let content: ArrayBuffer;
+      let content: string;
       try {
-        content = await client.files.downloadFile(path);
+        content = await client.files.downloadTextFile(path);
       } catch (error) {
         if (isSdkHttpStatusError(error, 404)) return null;
         throw error;
       }
-      if (content.byteLength === 0) return null;
+      if (content === "") return null;
       try {
-        return JSON.parse(new TextDecoder().decode(content));
+        return JSON.parse(content);
       } catch {
         throw new Error(`App storage value "${key}" is not valid JSON.`);
       }
