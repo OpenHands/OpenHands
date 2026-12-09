@@ -8,9 +8,8 @@
  * platform's own `DecompressionStream`.
  *
  * Only regular files are returned. Directories, links, and GNU extension
- * headers are skipped without being applied. A pax extended header's `path`
- * record does name the member that follows it, since Python's `tarfile` (the
- * Agent Server's archives) writes long names only there.
+ * headers are skipped. A pax header's `path` names the next member: Python's
+ * `tarfile` (Agent Server archives) writes long names only there.
  */
 
 const BLOCK_SIZE = 512;
@@ -110,7 +109,6 @@ function entrySize(header: Uint8Array): number {
   return size;
 }
 
-/** The `path` record of a pax extended header, if it has one. */
 function paxPath(records: Uint8Array): string | null {
   // Each record is `<length> <key>=<value>\n`, its length counted in bytes.
   let path: string | null = null;

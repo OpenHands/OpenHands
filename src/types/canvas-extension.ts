@@ -71,13 +71,11 @@ export interface CanvasExtensionStorageOptions {
 }
 
 /**
- * Small JSON documents an App keeps for the current user or organization, on
- * either backend. Keys are 1-256 characters of letters, digits, `.`, `_`, `-`
- * and `/`, with at most 250 between `/` and only the last part ending in
- * `.json`; a value is at most 1 MiB once JSON-encoded.
+ * Small JSON values per user or organization. Rejects values over 1 MiB and keys
+ * not 1-256 of `A-Za-z0-9._/-`, ≤250 per `/` part, `.json` ending only the last.
  */
 export interface CanvasExtensionStorage {
-  /** The stored value, or null when the key is absent. */
+  /** Null when the key is absent. */
   get: <T = unknown>(
     key: string,
     options?: CanvasExtensionStorageOptions,
@@ -133,10 +131,7 @@ export interface CanvasExtensionHost {
     mount: CanvasExtensionPageMount,
   ) => CanvasExtensionDispose;
   navigate: (path: string) => void;
-  /**
-   * Storage that works on local and cloud backends. Absent on Canvas releases
-   * before App storage: check for it before calling.
-   */
+  /** Per-App storage on any backend. Absent on older Canvas releases: check first. */
   storage?: CanvasExtensionStorage;
   agentServer: {
     request: <T = unknown>(

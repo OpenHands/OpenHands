@@ -18,16 +18,14 @@ function useInstalledCanvasExtensionsQuery(enabled: boolean) {
       active.orgId,
       connectionRevision,
     ),
-    // A refusal is data (null) rather than an error, so a refetch keeps it
-    // instead of going back to loading.
+    // A refusal is null data, not an error, so a refetch doesn't reset to loading.
     queryFn: () => CanvasExtensionsService.listInstalled(),
     enabled,
     retry: false,
     staleTime: 0,
     refetchOnWindowFocus: true,
     // An App removed for the organization has to leave a tab that stays open,
-    // and an organization the instance turns Apps on for gets them without a
-    // reload.
+    // and Apps turned on for it appear without a reload.
     refetchInterval:
       active.backend.kind === "cloud" ? CLOUD_REFETCH_INTERVAL_MS : false,
     meta: {
@@ -39,11 +37,7 @@ function useInstalledCanvasExtensionsQuery(enabled: boolean) {
   });
 }
 
-/**
- * Whether the active backend may be asked for its Apps. A local Agent Server
- * owns its own Apps. A cloud backend serves the Apps approved for the selected
- * organization, and only when the instance turns them on (`enable_canvas_apps`).
- */
+/** Whether the active backend may be asked for its Apps. */
 function useCanvasAppsSwitch() {
   const { backend, orgId } = useActiveBackend();
   const cloudConfig = useCloudIntegrationsConfig();
@@ -63,10 +57,8 @@ function useCanvasAppsSwitch() {
 }
 
 /**
- * Whether the active backend serves Apps. A cloud instance can turn Apps on
- * for some organizations only: it refuses the list for the others, so a cloud
- * backend is supported once the selected organization's list is not refused.
- * `isLoading` is true until a cloud instance has answered both.
+ * Cloud instances can turn Apps on per organization and refuse the list for
+ * the rest, so cloud support waits for the list (`isLoading` until it answers).
  */
 export function useCanvasExtensionsSupported() {
   const appsSwitch = useCanvasAppsSwitch();
@@ -88,10 +80,7 @@ interface UseCanvasExtensionsOptions {
   enabled?: boolean;
 }
 
-/**
- * The active backend's installed Apps. `data` is `null` when a cloud instance
- * has not turned Apps on for the selected organization.
- */
+/** `data` is null when the cloud instance has Apps off for the organization. */
 export function useCanvasExtensions(options: UseCanvasExtensionsOptions = {}) {
   const appsSwitch = useCanvasAppsSwitch();
   return useInstalledCanvasExtensionsQuery(

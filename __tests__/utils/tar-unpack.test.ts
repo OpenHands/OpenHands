@@ -84,7 +84,7 @@ describe("unpackTarGzip", () => {
   });
 
   it("names a member after the pax path record before it", async () => {
-    // Arrange: Python's tarfile keeps a long name only in a pax header.
+    // Arrange
     const longPath = `app/user/${"x".repeat(120)}.json`;
     const record = `path=${longPath}\n`;
     // A record's length counts its own three digits and the space.

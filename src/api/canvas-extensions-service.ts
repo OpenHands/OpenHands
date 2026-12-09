@@ -26,8 +26,7 @@ import { unpackTarGzip } from "#/utils/tar-unpack";
 
 const CANVAS_EXTENSIONS_BASE_PATH = "/api/canvas-extensions";
 const CANVAS_APP_BACKEND_BRIDGE_CAPABILITY = "canvas_app_backend_bridge_v1";
-// The cloud backend's exact `detail` for a 403 because Apps are off for the
-// organization (or, on older backends, the whole instance).
+// 403 `detail`s meaning Apps are off for the organization (older backends: instance).
 const APPS_TURNED_OFF_DETAILS = new Set([
   "Agent Canvas Apps are not turned on for this organization.",
   "Agent Canvas Apps are turned off on this instance.",
@@ -148,16 +147,14 @@ function getCloudAppsRequest(backend: Backend, capturedOrgId?: string | null) {
 type CloudAppsRequest = NonNullable<ReturnType<typeof getCloudAppsRequest>>;
 
 const APP_STORAGE_MAX_KEY_LENGTH = 256;
-// The local backend stores a key as `<segment>.json` files, and file names
-// are at most 255 bytes.
+// Local keys are `<segment>.json` files; file names are at most 255 bytes.
 const APP_STORAGE_MAX_SEGMENT_LENGTH = 250;
 const APP_STORAGE_MAX_VALUE_BYTES = 1024 * 1024;
 const APP_STORAGE_KEY_CHARACTERS = /^[A-Za-z0-9._/-]*$/;
 const APP_STORAGE_LOCAL_DIR = ".openhands/canvas-extensions/storage";
 
-// Calls on one key run one after another, in the order the App made them, so
-// a write never overtakes an earlier read or write of that key, even one made
-// by an earlier activation of the App.
+// Module-level so calls on one key stay in order across App activations: a
+// write never overtakes an earlier read or write of that key.
 const appStorageKeyQueues = new Map<string, Promise<void>>();
 
 interface AppStorageBackend {
@@ -288,11 +285,8 @@ function cloudAppStorage(
   };
 }
 
-/**
- * The Agent Server's file API has no delete and lists directories only, so a
- * deleted key is an empty file (no JSON document is empty) and `list` reads
- * the App's storage directory back as a tar.gz archive.
- */
+// The Agent Server file API has no delete or file listing: a deleted key is an
+// empty file, and `list` unpacks a tar.gz of the App's directory.
 function localAppStorage(backend: Backend, name: string): AppStorageBackend {
   if (!isStorageKey(name) || name.includes("/")) {
     throw new Error(`App ${name} has a name that cannot be a directory.`);
@@ -339,8 +333,8 @@ function localAppStorage(backend: Backend, name: string): AppStorageBackend {
       const dir = await appDir();
       let archive: ArrayBuffer;
       try {
-        // The archive covers the App's directory rather than the scope's, so
-        // the archive's own manifest file can never pass for a stored key.
+        // Archive the App's directory, not the scope's, so the archive's own
+        // manifest file cannot pass for a stored key.
         archive = await client.files.downloadArchiveBuffer(dir, {
           format: "tar.gz",
           useDefaultExcludes: false,
@@ -573,10 +567,7 @@ class CanvasExtensionsService {
     );
   }
 
-  /**
-   * The installed Apps, or null when a cloud instance has not turned Apps on
-   * for the selected organization.
-   */
+  /** Null when the cloud instance has Apps off for the selected organization. */
   static async listInstalled(): Promise<InstalledCanvasExtensionInfo[] | null> {
     const cloud = getCloudAppsRequest(getActiveBackend().backend);
     if (cloud) {
@@ -586,9 +577,8 @@ class CanvasExtensionsService {
         }>("GET", "/installed");
         return response.canvas_extensions ?? [];
       } catch (error) {
-        // An instance can turn Apps on for some organizations only, and
-        // refuses the list for the others. Any other 403, such as a suspended
-        // organization, is an error.
+        // Apps off for this organization is a 403 with a known detail; any
+        // other 403, such as a suspended organization, is still an error.
         if (isSdkHttpStatusError(error, 403)) {
           const detail = (error as { response?: { detail?: unknown } }).response
             ?.detail;
@@ -668,8 +658,7 @@ class CanvasExtensionsService {
   static async fetchBundle(name: string, backend?: Backend): Promise<string> {
     const cloud = getCloudAppsRequest(backend ?? getActiveBackend().backend);
     if (cloud) {
-      // A bundle can carry a whole game engine: allow a slow connection more
-      // than the default 30 s to download it.
+      // A bundle can hold a whole game engine: the default 30 s is too short.
       return cloud("GET", `/installed/${encodeURIComponent(name)}/bundle`, {
         timeoutSeconds: 120,
       });
@@ -699,10 +688,7 @@ class CanvasExtensionsService {
     );
   }
 
-  /**
-   * `host.storage` for one App, bound to the backend and organization it was
-   * activated on.
-   */
+  /** `host.storage` bound to the backend and organization the App activated on. */
   static createAppStorage(
     name: string,
     backend: Backend,

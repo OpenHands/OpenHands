@@ -968,7 +968,7 @@ describe("App storage on a local backend", () => {
 
     // Act
     const read = localAppStorage().get("board");
-    // Give the new activation's read a task to overtake the save in.
+    // Give the read a chance to overtake the save.
     await new Promise((resolve) => {
       setTimeout(resolve, 0);
     });
