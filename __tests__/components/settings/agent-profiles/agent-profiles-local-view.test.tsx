@@ -3,13 +3,20 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import userEvent from "@testing-library/user-event";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
+import { MemoryRouter, useLocation, useNavigate } from "react-router";
 import type { AgentSettingsSaveControl } from "#/routes/agent-settings";
 import { AgentProfilesLocalView } from "#/components/features/settings/agent-profiles/agent-profiles-local-view";
 import AgentProfilesSettingsRoute from "#/routes/agent-profiles-settings";
 import AgentProfilesService from "#/api/agent-profiles-service/agent-profiles-service.api";
 import { displayErrorToast } from "#/utils/custom-toast-handlers";
 import { ensureDefaultAgentProfileMigrated } from "#/hooks/use-migrate-default-agent-profile";
+import { NavigationLink } from "#/components/shared/navigation-link";
+import {
+  NavigationProvider,
+  type NavigationContextValue,
+  useCurrentPathGetter,
+} from "#/context/navigation-context";
 
 // The embedded Agent settings form is stubbed to emit a caller-provided
 // control, so the tests exercise the view's mapping to AgentProfileSaveInput.
@@ -148,6 +155,25 @@ vi.mock("#/contexts/settings-section-header-context", () => ({
   useSettingsSectionHeader: () => ({ setHideSectionHeader: vi.fn() }),
 }));
 
+function TestNavigationProvider({ children }: { children: React.ReactNode }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const getCurrentPath = useCurrentPathGetter(location.pathname);
+  const value = useMemo<NavigationContextValue>(
+    () => ({
+      currentPath: location.pathname,
+      currentSearch: location.search,
+      conversationId: null,
+      isNavigating: false,
+      navigate,
+      getCurrentPath,
+    }),
+    [location.pathname, location.search, navigate, getCurrentPath],
+  );
+
+  return <NavigationProvider value={value}>{children}</NavigationProvider>;
+}
+
 vi.mock("#/utils/custom-toast-handlers");
 
 const profileSupportsSkillsMock = vi.hoisted(() => vi.fn(() => true));
@@ -204,6 +230,7 @@ async function openCreateAndName(name: string) {
 describe("AgentProfilesLocalView save mapping", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(AgentProfilesService.getProfile).mockReset();
     vi.mocked(ensureDefaultAgentProfileMigrated).mockResolvedValue(true);
     emitControl = null;
     agentProfilesData = { profiles: [], active_agent_profile_id: null };
@@ -219,17 +246,57 @@ describe("AgentProfilesLocalView save mapping", () => {
   });
 
   it("renders the Agents route as a standalone page without settings navigation", () => {
-    render(<AgentProfilesSettingsRoute />, {
-      wrapper: ({ children }) => (
-        <QueryClientProvider client={new QueryClient()}>
-          {children}
-        </QueryClientProvider>
-      ),
-    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={["/agents"]}>
+          <AgentProfilesSettingsRoute />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
 
     expect(screen.getAllByRole("main")).toHaveLength(1);
     expect(screen.getByTestId("add-agent-profile")).toBeInTheDocument();
     expect(screen.queryByTestId("settings-navbar-desktop")).toBeNull();
+  });
+
+  it("returns from the editor to the list when Agents is selected again", async () => {
+    vi.mocked(AgentProfilesService.getProfile).mockResolvedValue({
+      name: "my-agent",
+      profile: {
+        id: "p-1",
+        name: "my-agent",
+        revision: 1,
+        agent_kind: "openhands",
+        llm_profile_ref: "default",
+        mcp_server_refs: null,
+      },
+    } as never);
+
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={["/agents"]}>
+          <TestNavigationProvider>
+            <NavigationLink to="/agents" data-testid="agents-sidebar-link">
+              Agent
+            </NavigationLink>
+            <AgentProfilesSettingsRoute />
+          </TestNavigationProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("edit-agent-profile"));
+    expect(
+      await screen.findByTestId("agent-profile-editor-title"),
+    ).toHaveTextContent("SETTINGS$EDIT_AGENT_PROFILE");
+
+    await user.click(screen.getByTestId("agents-sidebar-link"));
+
+    await waitFor(() =>
+      expect(screen.queryByTestId("agent-profile-editor-title")).toBeNull(),
+    );
+    expect(screen.getByTestId("add-agent-profile")).toBeInTheDocument();
   });
 
   it("keeps the list focused on agent profiles rather than separate resource libraries", () => {
