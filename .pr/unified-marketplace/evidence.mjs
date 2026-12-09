@@ -80,7 +80,7 @@ if (phase === "before") {
   );
   await shot("after");
 
-  await page.getByTestId("marketplace-search-input").fill("github");
+  await page.getByTestId("skills-search-input").fill("github");
   await page.waitForTimeout(500);
   console.log(
     "search github:",
@@ -88,7 +88,7 @@ if (phase === "before") {
   );
   await shot("after-search");
 
-  await page.getByTestId("marketplace-search-input").fill("linear");
+  await page.getByTestId("skills-search-input").fill("linear");
   await page.getByTestId("catalog-entry-action-mcp-linear").click();
   await page.getByTestId("mcp-install-modal").waitFor();
   await shot("after-mcp-install");
