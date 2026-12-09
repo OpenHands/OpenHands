@@ -32201,6 +32201,24 @@
     "ca": "Commuta el menú de configuració",
     "id": "Alihkan menu pengaturan"
   },
+  "SIDEBAR$AGENTS": {
+    "en": "Agents",
+    "ja": "エージェント",
+    "zh-CN": "代理",
+    "zh-TW": "代理",
+    "ko-KR": "에이전트",
+    "no": "Agenter",
+    "it": "Agenti",
+    "pt": "Agentes",
+    "es": "Agentes",
+    "ar": "الوكلاء",
+    "fr": "Agents",
+    "tr": "Ajanlar",
+    "de": "Agenten",
+    "uk": "Агенти",
+    "ca": "Agents",
+    "id": "Agen"
+  },
   "SIDEBAR$NEW_CHAT": {
     "en": "New Chat",
     "zh-CN": "新建对话",
