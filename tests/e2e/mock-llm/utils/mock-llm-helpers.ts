@@ -978,6 +978,9 @@ export const BACKEND_ONLY_URL = `http://localhost:${BACKEND_ONLY_INGRESS_PORT}`;
 /** Reply token the mock ACP server includes in its responses. */
 export const ACP_REPLY_TOKEN = "MOCK_ACP_E2E_REPLY_OK";
 
+/** Token the mock ACP server emits inside its `agent_thought_chunk`. */
+export const ACP_THOUGHT_TOKEN = "MOCK_ACP_E2E_THOUGHT_OK";
+
 /**
  * Absolute path to the Python binary for the mock ACP server.
  *
