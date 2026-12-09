@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -888,6 +888,26 @@ describe("AgentSettingsScreen", () => {
     });
   });
 
+  it("shows OpenHands and ACP as direct agent type choices", async () => {
+    renderAgentSettingsScreen({
+      agentSettingsOverride: { agent_kind: "openhands" },
+    });
+
+    const selector = await screen.findByTestId("agent-type-selector");
+    const openHandsOption = within(selector).getByRole("radio", {
+      name: "SETTINGS$AGENT_TYPE_OPENHANDS",
+    });
+    const acpOption = within(selector).getByRole("radio", {
+      name: "SETTINGS$AGENT_TYPE_ACP",
+    });
+
+    expect(openHandsOption).toHaveAttribute("aria-checked", "true");
+    expect(acpOption).toHaveAttribute("aria-checked", "false");
+    expect(
+      within(selector).queryByLabelText("COMMON$CLEAR_SELECTION"),
+    ).toBeNull();
+  });
+
   it("prefills Claude Code when switching to ACP", async () => {
     const user = userEvent.setup();
     const { control } = renderAgentSettingsScreen({
@@ -895,10 +915,7 @@ describe("AgentSettingsScreen", () => {
     });
     await screen.findByTestId("agent-settings-screen");
 
-    await user.click(screen.getByTestId("agent-type-selector"));
-    await user.click(
-      await screen.findByRole("option", { name: "SETTINGS$AGENT_TYPE_ACP" }),
-    );
+    await user.click(screen.getByTestId("agent-type-selector-option-acp"));
 
     const commandInput = (await screen.findByTestId(
       "agent-command-input",
@@ -923,11 +940,8 @@ describe("AgentSettingsScreen", () => {
     });
     await screen.findByTestId("agent-command-input");
 
-    await user.click(screen.getByTestId("agent-type-selector"));
     await user.click(
-      await screen.findByRole("option", {
-        name: "SETTINGS$AGENT_TYPE_OPENHANDS",
-      }),
+      screen.getByTestId("agent-type-selector-option-openhands"),
     );
 
     const fields = control().buildAgentProfileFields();
@@ -1010,17 +1024,11 @@ describe("AgentSettingsScreen", () => {
     await screen.findByTestId("agent-type-selector");
     expect(control().isDirty).toBe(false);
 
-    await user.click(screen.getByTestId("agent-type-selector"));
-    await user.click(
-      await screen.findByRole("option", { name: "SETTINGS$AGENT_TYPE_ACP" }),
-    );
+    await user.click(screen.getByTestId("agent-type-selector-option-acp"));
     expect(control().isDirty).toBe(true);
 
-    await user.click(screen.getByTestId("agent-type-selector"));
     await user.click(
-      await screen.findByRole("option", {
-        name: "SETTINGS$AGENT_TYPE_OPENHANDS",
-      }),
+      screen.getByTestId("agent-type-selector-option-openhands"),
     );
     expect(control().isDirty).toBe(false);
   });
@@ -1033,10 +1041,7 @@ describe("AgentSettingsScreen", () => {
     });
     await screen.findByTestId("agent-settings-screen");
 
-    await user.click(screen.getByTestId("agent-type-selector"));
-    await user.click(
-      await screen.findByRole("option", { name: "SETTINGS$AGENT_TYPE_ACP" }),
-    );
+    await user.click(screen.getByTestId("agent-type-selector-option-acp"));
     await user.type(
       await screen.findByTestId("settings-acp-secret-ANTHROPIC_API_KEY"),
       "sk-ant-xyz",
@@ -1761,11 +1766,8 @@ describe("AgentSettingsScreen — MCP scope dirty tracking", () => {
       });
 
       const user = userEvent.setup();
-      await user.click(screen.getByTestId("agent-type-selector"));
       await user.click(
-        await screen.findByRole("option", {
-          name: "SETTINGS$AGENT_TYPE_OPENHANDS",
-        }),
+        screen.getByTestId("agent-type-selector-option-openhands"),
       );
 
       await waitFor(() =>
