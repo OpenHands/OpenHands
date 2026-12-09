@@ -3,10 +3,10 @@
 `feat(llm): show the maximum upload size per provider in the LLM settings tab and apply it to attachment validation`
 
 - Repositório: `dias-joao/OpenHands`, branch `feature/19785-per-provider-upload-limits`
-- HEAD testado: **`649eed7ca0`** (6 commits sobre `upstream/main` `866c20e347`)
+- HEAD testado: **`74f96889fc`** (merge de `upstream/main` `576b3c77e1` na branch)
 - Data: 2026-12-08
 - Escopo: casos de uso, limites reais de mercado, cenários, execução e correções
-- Rodadas: R1 (correção base64, `5be3caff4`) e **R2 (bordas + bug da nota, `649eed7ca0`)**
+- Rodadas: R1 (correção base64, `5be3caff4`), R2 (bordas + bug da nota, `649eed7ca0`) e **R3 (merge com `main`)**
 
 ---
 
@@ -309,3 +309,68 @@ Aprovar com a correção aplicada. O defeito era de **unidade de medida** e afet
 promessa central do PR ("show the maximum upload size … and apply it"): o número mostrado
 não era o número que o provider aceita. Com `provider-upload-limits-encoded.test.ts`
 adicionado, essa classe de erro passa a falhar no CI.
+
+
+---
+
+## 8. Rodada 3 — merge com `main` (`74f96889fc`)
+
+O GitHub voltou a reportar `mergeable_state: dirty` depois que `main` avançou. A causa não
+era o arquivo que antes conflitava, mas **`scripts/static-server.mjs`**: `main` acrescentou
+uma injeção `--feature-policy` exatamente nos seis pontos em que esta branch acrescenta
+`--provider-upload-limits`.
+
+Resolução por **união** — nenhuma das duas features foi removida:
+
+| Ponto | Resolução |
+|---|---|
+| `makeConfigInjectionScript(...)` | assinatura aceita `providerUploadLimits, featurePolicy` |
+| corpo da injeção | dois `if` independentes, cada um emitindo seu `window.__…__` |
+| `injectRuntimeConfig(...)` | parâmetros + repasse aos dois |
+| `needsRuntimeInjection(...)` | `providerUploadLimits \|\| featurePolicy` |
+| `injectionOpts` | os dois campos vindos de `config` |
+
+`node --check` OK. Verificação de que nada da `main` foi perdido:
+
+```
+$ git diff --stat upstream2/main HEAD -- scripts/static-server.mjs
+ (só as linhas de providerUploadLimits)
+
+$ grep -c featurePolicy scripts/static-server.mjs   -> 6
+$ grep -c providerUploadLimits scripts/static-server.mjs -> 12
+```
+
+### Typecheck: a falha aparente era ambiente, não código
+
+`tsc` acusou 31 erros em `main`'s `agent-profiles`/`sidebar-projects`/i18n. Duas causas,
+ambas locais:
+
+1. `src/i18n/declaration.ts` é **gerado e gitignored** (`npm run make-i18n`); a cópia
+   local estava velha.
+2. `node_modules` tinha `@openhands/typescript-client@1.66.0` enquanto o `package.json`
+   da `main` fixa **1.67.0** (que traz `available_llm_profile_refs`).
+
+Depois de `npm ci` + `npm run typecheck` (o pipeline oficial: `react-router typegen && tsc`):
+**0 erros**. Nenhum arquivo de código precisou mudar para isso.
+
+### Evidência da rodada 3
+
+```
+$ npm run typecheck                 -> 0 errors
+$ npx eslint src                     -> 0 errors (83 warnings pré-existentes)
+$ npx vitest run <17 arquivos>       -> 392 passed | 1 todo
+$ npm run build                      -> OK (SPA mode)
+$ npm run build:lib                  -> OK (16.75s)
+```
+
+`eslint scripts/static-server.mjs` acusa 1 erro `no-fallthrough` na linha 205 — é
+**pré-existente** (vem da `main`, no `case "-h": case "--help":`) e fora do escopo do
+`npm run lint`, que roda `eslint src` apenas.
+
+### Estado do PR
+
+`mergeable: true` contra a ponta de `main` `576b3c77e1`, `0` conflitos. O
+`mergeable_state` continua `blocked` por `REVIEW_REQUIRED`. O job
+`test-and-build (ubuntu)` foi **cancelado** (não falhou) após 25 min; `windows` passou.
+Não tenho permissão de admin no repo upstream para reexecutá-lo, então reproduzi os
+mesmos passos (`lint`, `test` da suíte inteira, `build`, `build:lib`) localmente.
