@@ -246,7 +246,7 @@ function ChatInputHomeProfilesMenuContent({
     <>
       <li
         role="presentation"
-        className="grid w-[min(90vw,44rem)] grid-cols-1 overflow-hidden sm:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)]"
+        className="grid w-[min(90vw,44rem)] max-w-full grid-cols-1 overflow-hidden sm:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)]"
       >
         <div className="flex max-h-80 min-w-0 flex-col gap-1 overflow-y-auto border-b border-border-subtle p-2 sm:border-r sm:border-b-0">
           <Typography.Text className="menu-caption-text px-2 pb-1 font-medium text-text-dim uppercase tracking-wide leading-4">
@@ -379,6 +379,9 @@ function ChatInputHomeProfilesMenuContent({
   );
 }
 
+/** Viewport gutter kept beside the menu (matches its `100vw - 2rem` cap). */
+const MENU_GUTTER_PX = 16;
+
 interface ChatInputLlmProfilePickerProps {
   onAddProfileToConversation?: () => void;
 }
@@ -402,6 +405,9 @@ export function ChatInputLlmProfilePicker({
   const [isPopoverOpen, setIsPopoverOpen] = React.useState(false);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
   const [popoverMaxHeight, setPopoverMaxHeight] = React.useState<number>();
+  // Horizontal shift (<= 0) that keeps the left-aligned menu inside the
+  // viewport when the pill sits too far right for the menu's width (phones).
+  const [popoverOffsetX, setPopoverOffsetX] = React.useState(0);
   const popoverRef = useClickOutsideElement<HTMLUListElement>(
     () => setIsPopoverOpen(false),
     triggerRef,
@@ -413,21 +419,34 @@ export function ChatInputLlmProfilePicker({
     const measureAvailableSpace = () => {
       const trigger = triggerRef.current;
       if (!trigger) return;
+      const triggerRect = trigger.getBoundingClientRect();
       // Leave room for the menu margin and an 8px viewport gutter.
       setPopoverMaxHeight(
-        Math.max(
-          0,
-          Math.min(
-            window.innerHeight * 0.6,
-            trigger.getBoundingClientRect().top - 16,
-          ),
-        ),
+        Math.max(0, Math.min(window.innerHeight * 0.6, triggerRect.top - 16)),
+      );
+      // The menu opens at the pill's left edge; slide it left just enough
+      // that its right edge keeps the same 1rem gutter its max width
+      // assumes, but never past the left gutter.
+      const menuWidth = popoverRef.current?.offsetWidth ?? 0;
+      const overflow =
+        triggerRect.left + menuWidth - (window.innerWidth - MENU_GUTTER_PX);
+      setPopoverOffsetX(
+        overflow > 0
+          ? -Math.min(overflow, Math.max(0, triggerRect.left - MENU_GUTTER_PX))
+          : 0,
       );
     };
     measureAvailableSpace();
     window.addEventListener("resize", measureAvailableSpace);
     window.addEventListener("scroll", measureAvailableSpace, true);
+    // Re-fit when the menu's own width changes (e.g. profiles load late).
+    const resizeObserver =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(measureAvailableSpace);
+    if (popoverRef.current) resizeObserver?.observe(popoverRef.current);
     return () => {
+      resizeObserver?.disconnect();
       window.removeEventListener("resize", measureAvailableSpace);
       window.removeEventListener("scroll", measureAvailableSpace, true);
     };
@@ -493,6 +512,7 @@ export function ChatInputLlmProfilePicker({
           testId="chat-input-llm-profile-popover"
           style={
             {
+              "--llm-profile-menu-offset-x": `${popoverOffsetX}px`,
               "--llm-profile-menu-max-height":
                 popoverMaxHeight === undefined
                   ? undefined
@@ -503,7 +523,7 @@ export function ChatInputLlmProfilePicker({
           alignment="left"
           spacing="none"
           className={cn(
-            "z-60 mb-2 min-w-50",
+            "z-60 mb-2 min-w-50 left-(--llm-profile-menu-offset-x)",
             isHomePicker
               ? "max-w-[calc(100vw-2rem)] overflow-hidden"
               : "max-w-80 llm-profile-menu-height overflow-y-auto",
