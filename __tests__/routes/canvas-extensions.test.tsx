@@ -323,6 +323,124 @@ describe("CanvasExtensionsScreen", () => {
       expect(listSpy).not.toHaveBeenCalled();
     });
 
+    it("hides Apps from an organization the instance has not turned them on for", async () => {
+      // Arrange
+      selectCloudOrganization({
+        appsEnabled: true,
+        permissions: ["manage_super_admins"],
+      });
+      server.use(
+        http.get("*/api/organizations/org-1/canvas-extensions/installed", () =>
+          HttpResponse.json(
+            { detail: "Agent Canvas Apps are turned off on this instance." },
+            { status: 403 },
+          ),
+        ),
+      );
+
+      // Act
+      renderAppsScreen();
+
+      // Assert
+      expect(
+        await screen.findByText(
+          "Apps are not turned on for this organization.",
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByTestId("sidebar-extensions-/apps"),
+      ).not.toBeInTheDocument();
+      expect(screen.getByTestId("canvas-extensions-add-button")).toBeDisabled();
+    });
+
+    it("translates the notice for an organization without Apps", async () => {
+      // Arrange
+      i18next.addResource(
+        "en",
+        "app-secret-test",
+        "SETTINGS$APPS_ORG_NOT_ENABLED",
+        "Translated: no Apps here.",
+      );
+      selectCloudOrganization({ appsEnabled: true, permissions: [] });
+      server.use(
+        http.get("*/api/organizations/org-1/canvas-extensions/installed", () =>
+          HttpResponse.json({ detail: "off" }, { status: 403 }),
+        ),
+      );
+
+      // Act
+      renderAppsScreen();
+
+      // Assert
+      expect(
+        await screen.findByText("Translated: no Apps here."),
+      ).toBeInTheDocument();
+    });
+
+    it("keeps Apps available, with a retry, when the organization's list fails otherwise", async () => {
+      // Arrange
+      selectCloudOrganization({ appsEnabled: true, permissions: [] });
+      server.use(
+        http.get("*/api/organizations/org-1/canvas-extensions/installed", () =>
+          HttpResponse.json({ detail: "boom" }, { status: 500 }),
+        ),
+      );
+
+      // Act
+      renderAppsScreen();
+
+      // Assert
+      expect(
+        await screen.findByRole("button", {
+          name: translations.AUTOMATIONS$ERROR_RETRY.en,
+        }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText("Apps are not turned on for this organization."),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getAllByTestId("sidebar-extensions-/apps").length,
+      ).toBeGreaterThan(0);
+    });
+
+    it("shows Apps once the instance turns them on for the organization, without a reload", async () => {
+      // Arrange
+      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+      try {
+        selectCloudOrganization({ appsEnabled: true, permissions: [] });
+        let turnedOn = false;
+        server.use(
+          http.get(
+            "*/api/organizations/org-1/canvas-extensions/installed",
+            () =>
+              turnedOn
+                ? HttpResponse.json({ canvas_extensions: [buildExtension()] })
+                : HttpResponse.json({ detail: "off" }, { status: 403 }),
+          ),
+        );
+        renderAppsScreen();
+        await screen.findByText(
+          "Apps are not turned on for this organization.",
+        );
+
+        // Act
+        turnedOn = true;
+        act(() => {
+          vi.advanceTimersByTime(60_000);
+        });
+
+        // Assert
+        expect(
+          await screen.findByTestId("canvas-extension-card-demo-page"),
+        ).toBeInTheDocument();
+        expect(
+          screen.queryByText("Apps are not turned on for this organization."),
+        ).not.toBeInTheDocument();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("drops an App removed for the organization while the page stays open", async () => {
       // Arrange
       vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
