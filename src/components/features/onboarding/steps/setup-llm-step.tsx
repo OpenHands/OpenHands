@@ -27,7 +27,10 @@ import { useSettings } from "#/hooks/query/use-settings";
 import { useAgentSettingsSchema } from "#/hooks/query/use-agent-settings-schema";
 import { useBackendsHealth } from "#/hooks/query/use-backends-health";
 import { LlmSettingsInputsSkeleton } from "#/components/features/settings/llm-settings/llm-settings-inputs-skeleton";
-import { deriveProfileNameFromModel } from "#/utils/derive-profile-name";
+import {
+  deriveProfileNameFromModel,
+  isProfileNameValid,
+} from "#/utils/derive-profile-name";
 import ProfilesService, {
   type SaveProfileRequest,
 } from "#/api/profiles-service/profiles-service.api";
@@ -188,9 +191,20 @@ export function resolveOnboardingProfileName(
   if (editingProfileName) taken.delete(editingProfileName);
   if (!taken.has(derived)) return derived;
   for (let suffix = 2; ; suffix += 1) {
-    const candidate = `${derived}-${suffix}`;
-    if (!taken.has(candidate)) return candidate;
+    // A 64-character derived name leaves no room for the suffix, so trim it
+    // to keep the candidate inside the profile name pattern.
+    const candidate = withSuffix(derived, suffix);
+    if (!taken.has(candidate) && isProfileNameValid(candidate)) {
+      return candidate;
+    }
   }
+}
+
+function withSuffix(name: string, suffix: number): string {
+  const tail = `-${suffix}`;
+  const room = 64 - tail.length;
+  const trimmed = name.slice(0, Math.max(room, 1)).replace(/-+$/, "");
+  return `${trimmed || "profile"}${tail}`;
 }
 
 /**

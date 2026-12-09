@@ -4,7 +4,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ONBOARDING_DEFAULT_LLM_MODEL,
   SetupLlmStep,
+  resolveOnboardingProfileName,
 } from "#/components/features/onboarding/steps/setup-llm-step";
+import { isProfileNameValid } from "#/utils/derive-profile-name";
 import { I18nKey } from "#/i18n/declaration";
 import type { SdkSectionSaveControl } from "#/components/features/settings/sdk-settings/sdk-section-page";
 import type { SettingsFormValues } from "#/utils/sdk-settings-schema";
@@ -647,6 +649,23 @@ describe("SetupLlmStep", () => {
     );
     expect(saveProfile).not.toHaveBeenCalled();
     expect(onNext).not.toHaveBeenCalled();
+  });
+
+  it("keeps a suffixed name inside the 64-character profile name limit", () => {
+    // Arrange — the model-derived name is already at the 64-character ceiling,
+    // so appending a suffix would produce a name the server rejects.
+    const derived = "m".repeat(64);
+
+    // Act
+    const name = resolveOnboardingProfileName(derived, {
+      editingProfileName: null,
+      existingNames: [derived],
+    });
+
+    // Assert
+    expect(name).not.toBe(derived);
+    expect(isProfileNameValid(name, { isRequired: true })).toBe(true);
+    expect(name.length).toBeLessThanOrEqual(64);
   });
 
   it("keeps Cloud onboarding on its settings save path", async () => {
