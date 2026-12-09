@@ -4,7 +4,6 @@ import { HttpError } from "@openhands/typescript-client";
 import ProjectsService, {
   type Project,
   type ProjectConversation,
-  type ProjectConversations,
 } from "#/api/projects-service/projects-service.api";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { needsUser } from "#/utils/project-conversation-state";
@@ -90,6 +89,10 @@ export interface ProjectNavItem {
   /** When its latest conversation last changed, else when the project did (ms). */
   lastActive: number;
 }
+
+type ProjectConversations = Awaited<
+  ReturnType<typeof ProjectsService.listConversations>
+>;
 
 const summarize = (
   project: Project,
