@@ -190,7 +190,8 @@ describe("ModelSelector", () => {
     renderWithQuery(<ModelSelector onChange={onChange} />);
 
     await user.type(screen.getByLabelText("LLM Provider"), term);
-    await user.click(screen.getByRole("option", { name: "CoreWeave (wandb)" }));
+    await user.click(screen.getByRole("option", { name: "CoreWeave" }));
+    expect(screen.getByLabelText("LLM Provider")).toHaveValue("CoreWeave");
     await user.click(screen.getByLabelText("LLM Model"));
     await user.click(
       screen.getByRole("option", { name: "zai-org/GLM-5.3-Flash" }),
