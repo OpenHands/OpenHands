@@ -3,8 +3,8 @@
 A project groups the conversations that work toward one goal. The Agent Server
 stores it ([software-agent-sdk#6602](https://github.com/OpenHands/software-agent-sdk/pull/6602)):
 the record, a `project` tag on each member, a coordinator conversation that
-starts workers, and project files. Canvas shows what the server stores: a
-Projects list, a project page with the coordinator, a board grouped by what
+starts workers, and project files. Canvas shows what the server stores: the
+projects in the sidebar, a project page with the coordinator, a board grouped by what
 needs the user, the files and the project's memory. Inside a project (its page
 or one of its conversations) the sidebar lists the project's conversations
 instead of all conversations, and a member conversation gets a **Project** tab
@@ -15,16 +15,16 @@ the new coordinator is told to read it first, and the conversation itself
 stays outside. Everything sits behind the `projects` experimental feature
 (Settings › Experimental).
 
-Source: `src/routes/project.tsx`, `src/routes/project-tab.tsx`, `src/hooks/query/use-conversation-project.ts`, `src/hooks/mutation/use-attach-project-file.ts`, `src/hooks/query/use-pull-request-status.ts`, `src/api/git-service/pull-request-status.api.ts`, `src/utils/project-board-group.ts`, `src/utils/pull-request-attention.ts`, `src/utils/user-activity.ts`, `src/components/features/projects/`, `src/api/projects-service/projects-service.api.ts`, `src/hooks/query/use-projects.ts`, `src/hooks/query/use-project-names.ts`, `src/components/features/conversation/project-badge.tsx`, `src/components/features/chat/project-message-header-line.tsx`, `src/utils/project-message-header.ts`, `src/components/features/sidebar/sidebar-rail-body.tsx`, `src/components/features/sidebar/sidebar-nav-link.tsx`, `src/components/features/chat/chat-add-file-button.tsx`, `src/utils/project-artifact-kind.ts`, `src/hooks/mutation/use-turn-into-project.ts`.
+Source: `src/routes/project.tsx`, `src/routes/project-tab.tsx`, `src/hooks/query/use-conversation-project.ts`, `src/hooks/mutation/use-attach-project-file.ts`, `src/hooks/query/use-pull-request-status.ts`, `src/api/git-service/pull-request-status.api.ts`, `src/utils/project-board-group.ts`, `src/utils/pull-request-attention.ts`, `src/utils/user-activity.ts`, `src/components/features/projects/`, `src/api/projects-service/projects-service.api.ts`, `src/hooks/query/use-projects.ts`, `src/hooks/query/use-project-names.ts`, `src/components/features/conversation/project-badge.tsx`, `src/components/features/chat/project-message-header-line.tsx`, `src/utils/project-message-header.ts`, `src/components/features/sidebar/sidebar-rail-body.tsx`, `src/components/features/sidebar/sidebar-projects.tsx`, `src/stores/projects-nav-store.ts`, `src/components/features/sidebar/sidebar-nav-link.tsx`, `src/components/features/chat/chat-add-file-button.tsx`, `src/utils/project-artifact-kind.ts`, `src/hooks/mutation/use-turn-into-project.ts`.
 
 ## Sub-features
 
-- `F32.off`: with `projects` off (or an Agent Server without Projects), the rail has no Projects item, conversation cards and headers show no project badge, a conversation tagged `project=<hex>` gets no project sidebar, Project tab or **Project file** item, and `/projects` and `/projects/<id>` say `Projects is turned off on this Agent Server. Turn it on in Settings › Experimental.` with a link to `/settings/experimental`, without calling `/api/projects`.
-- `F32.entry`: with `projects` on, the rail shows **Projects** with an always-visible **+**; the item opens `/projects`, the **+** opens New project.
+- `F32.off`: with `projects` off (or an Agent Server without Projects), the rail has no Projects row or section, conversation cards and headers show no project badge, a conversation tagged `project=<hex>` gets no project sidebar, Project tab or **Project file** item, and `/projects/<id>` says `Projects is turned off on this Agent Server. Turn it on in Settings › Experimental.` with a link to `/settings/experimental`, without calling `/api/projects`.
+- `F32.entry`: with `projects` on and no projects, the rail shows a **Projects** row that is a button, not a link: it opens New project where you are. Once a project exists the row is gone from the nav and a **Projects** section follows it (outside a project view), with a fold toggle and an always-visible **+** for New project; in the collapsed rail the Projects icon opens a popover with the same list. `/projects` is no longer a page.
 - `F32.create`: New project takes a name, goal, optional worker agent profile and the coordinator's workspace; Create sends one `POST /api/projects` with `coordinator`, and the server's new coordinator conversation exists, idle, tagged `project=<id hex>`. At phone width the dialog fits the viewport (`browser bbox 'testid=new-project-modal'` `insideViewport` `true`, as Edit's `edit-project-modal`). Known failure (reproduced 2026-12-08): at 390 px both dialogs are 520 px wide at x -65, clipping fields and buttons ([#20447](https://github.com/OpenHands/OpenHands/issues/20447)).
 - `F32.start-from-conversation`: New project's optional **Start from a conversation** searches the latest conversations that are outside any project, not archived and not already turned into a project that still exists (`No conversation outside a project matches` otherwise); picking one fills an empty name with its title and the coordinator's workspace with its folder, and clearing it takes back only that folder. Create then does what Turn into project does, with the dialog's name and goal, and lands on the coordinator.
-- `F32.list`: `/projects` lists the backend's projects newest first with name and goal, and an empty backend says `No projects yet.`
-- `F32.edit`: the pencil beside the project name (`project-edit`) opens Edit with the name and goal filled in; Save renames the project on the page and on the server. **Delete project** (`edit-project-delete`) asks `Delete "<name>"? Its files and memory are deleted. Its conversations are kept.`; confirming opens `/projects` without it, and its conversations remain (the coordinator loses its project tag).
+- `F32.list`: the sidebar's Projects section lists the backend's projects, those with a conversation that needs the user first (a count badge, `N need you`), then by latest activity; a project with a working conversation reads `Working` (the state yields to the ⋮ on hover). Five show, then **Show all N** / **Show fewer**. Clicking a name opens its coordinator conversation (the project page if it has none); right-click or the row's ⋮ offers **Board** (the project page), **Rename** (Edit) and **Delete** (straight to the delete confirmation).
+- `F32.edit`: the pencil beside the project name (`project-edit`) opens Edit with the name and goal filled in; Save renames the project on the page and on the server. **Delete project** (`edit-project-delete`) asks `Delete "<name>"? Its files and memory are deleted. Its conversations are kept.`; confirming opens the last page you were on outside a project (Home if none), the sidebar no longer lists it, and its conversations remain (the coordinator loses its project tag).
 - `F32.coordinator`: the project page's **Talk to the coordinator** opens the coordinator in the normal chat view; a message sent there reaches it like any conversation.
 - `F32.board`: the conversations the coordinator starts appear on the board without a reload, grouped Needs you (attention needs_you + asking), Working, Idle, Resolved; a card that stopped on a question shows that question. A worker that resolves itself when it finishes (`resolved=auto`) moves to Resolved (it may show in Idle briefly first) with `Resolved automatically: <why>` on its card.
 - `F32.resolve`: Resolve sets `resolved=user` and keeps the other tags; Reopen removes `resolved` (and an automatic resolve's `resolvenote`); the card moves groups both ways.
@@ -33,7 +33,7 @@ Source: `src/routes/project.tsx`, `src/routes/project-tab.tsx`, `src/hooks/query
 - `F32.attach`: in a member conversation, the composer's **+** menu offers **Add Project File** (last, after **Add Files and Images**), which picks one of the project's files and attaches it to the message; it is absent outside a project or with `projects` off.
 - `F32.badge`: a member conversation's header shows the project's name as a link to its project page. At phone width the header still shows the conversation's title and its ⋮ menu can be tapped, without overlapping Git actions. Known failure (reproduced 2026-12-08): at 390 px the badge keeps up to 192 px, `conversation-name-title` is 0 px wide and the ⋮ sits under `conversation-git-actions-toggle` ([#20448](https://github.com/OpenHands/OpenHands/issues/20448)).
 - `F32.memory`: the project page's **Memory · N** lists `MEMORY.md` and the topic files the project's conversations wrote (`update_project_memory`), with their age; clicking one shows its text below the list. With none it says `Nothing remembered yet. The project's conversations write here what later ones should know.`
-- `F32.sidebar`: on a project's page and in its conversations the sidebar shows **All projects** (to `/projects`), `PROJECT` and the project's name (a link to the project page, plain text on the page itself), the Coordinator pinned on top, then the board's groups with each conversation's state, age and saved-file count (`1 file`). Resolved starts folded unless the open conversation is in it; the open conversation reads `You are here`. On `/projects` and outside a project the normal conversation list returns. The phone drawer shows the same list.
+- `F32.sidebar`: on a project's page and in its conversations the sidebar shows **Back** (to the last page you were on outside the project, Home if none), `PROJECT` and the project's name (a link to the project page, plain text on the page itself), the Coordinator pinned on top, then the board's groups with each conversation's state, age and saved-file count (`1 file`). Resolved starts folded unless the open conversation is in it; the open conversation reads `You are here`. Outside a project the normal conversation list and the Projects section return. The phone drawer shows the same list.
 - `F32.project-tab`: a member conversation's right panel has a **Project** tab first. **Files · N** groups the project's files into From agents and From you, each with its source and age; clicking one previews it in place, **Attach** adds it to the composer, and **Upload file** adds a file to the project (download and delete stay on the project page). **PRs** lists the pull requests the project's conversations opened, or `No pull requests yet. When a conversation in this project opens one, it shows here.` At phone width the tab is on the `/conversations/<id>/panel` page.
 - `F32.headers`: in the coordinator, the server's `[Update from …]`, `[Sent by …]`, `[Reply in …]`, `[Message from the user in …]` and `[Paused by the user: …]` header lines render as one compact line with a working mention; the user's own bracketed text is untouched.
 - `F32.turn-into-project`: for a conversation outside any project (not archived), the header ⋮ menu, the sidebar row ⋮ menu and the command menu (Ctrl+K, `Start a project from this conversation`) offer **Turn into project**. One click shows `Starting project…`, creates a project named after the conversation whose coordinator shares the conversation's folder, sends the coordinator `[System: the user started this project from the conversation <mention>.] Read that conversation with read_conversation. …`, and opens the coordinator. The conversation stays outside the project with a hidden `turnedintoproject=<id>` tag (no chip, not in Edit tags); while that project exists the three places read **Open project** and open it; once it is deleted they read Turn into project again. Conversations in a project have neither item.
@@ -43,9 +43,12 @@ Source: `src/routes/project.tsx`, `src/routes/project-tab.tsx`, `src/hooks/query
 
 - Turn on **Settings › Experimental › Projects**, or
   `control-openhands api PATCH /api/settings/experimental/projects --data '{"enabled": true}'`.
-- Rail **Projects** (`sidebar-projects-link`) or `/projects`; its **+**
-  (`sidebar-new-project`) or `/projects?new=1` for New project, whose
+- Rail **Projects** (`sidebar-projects-button`) with no projects, or the
+  Projects section's **+** (`sidebar-new-project`), opens New project, whose
   **Start from a conversation** field starts it from an existing conversation.
+- The Projects section (`sidebar-projects`) lists the projects
+  (`sidebar-project`); a name opens the coordinator, right-click or ⋮
+  (`sidebar-project-more`) gives Board, Rename and Delete.
 - **Turn into project** / **Open project** in a conversation's header ⋮ menu
   (`conversation-name` › `ellipsis-button`), its sidebar row ⋮ menu (hover the
   row; the phone drawer has the same) and the command menu (Ctrl+K, type
@@ -75,24 +78,37 @@ Preconditions:
 
 - **Off (`F32.off`).** With `projects` off,
   `control-openhands browser goto /conversations` and
-  `control-openhands browser count 'testid=sidebar-projects-link'` → 0.
-  `control-openhands browser goto /projects`: `testid=projects-off` is visible
-  and links to `/settings/experimental`. A conversation tagged
+  `control-openhands browser count 'testid=sidebar-projects-button'` and
+  `browser count 'testid=sidebar-projects'` → 0.
+  `control-openhands browser goto /projects/<any hex>`: `testid=projects-off`
+  is visible and links to `/settings/experimental`. A conversation tagged
   `project=<hex>` shows no project chip on its card and no
   `testid=conversation-project-badge` in its header.
 
 - **Entry and create (`F32.entry`, `F32.create`, `F32.list`).** Turn
   `projects` on (`control-openhands browser click 'testid=experimental-switch-projects' --force`
-  on `/settings/experimental`) and reload. Before creating anything,
-  `/projects` shows `No projects yet.` (`testid=projects-empty`). Click `testid=sidebar-new-project`;
-  `testid=new-project-modal` opens over `/projects?new=1`. Fill
+  on `/settings/experimental`) and reload. Before creating anything the rail
+  shows `testid=sidebar-projects-button` and no `testid=sidebar-projects`;
+  `browser goto /conversations`, click the button: `testid=new-project-modal`
+  opens and the URL stays `/conversations`. Fill
   `testid=new-project-name` (`QA F32`), `testid=new-project-goal`, leave the
   worker profile on the default, pick the workspace, click
-  `testid=new-project-create`. The URL becomes `/projects/<id>`;
-  `control-openhands api GET /api/projects/<id>` has
-  `coordinator_conversation_id`, and that conversation is idle with tag
-  `project=<id>` and no user message. Back on `/projects`, `testid=project-row`
-  lists QA F32 first; a second project created the same way lists above it.
+  `testid=new-project-create`. The URL becomes
+  `/conversations/<coordinator>`; `control-openhands api GET /api/projects`
+  has QA F32 with that `coordinator_conversation_id`, and the conversation is
+  idle with tag `project=<id>` and no user message. Click
+  `testid=sidebar-projects-back`: the rail now has no Projects button, and
+  `testid=sidebar-projects` lists QA F32 (`testid=sidebar-project-link`,
+  leading to the coordinator); its **+** (`testid=sidebar-new-project`) opens
+  New project. A second project created the same way lists above it.
+  Right-click a row (`browser click 'testid=sidebar-project >> nth=0' --button right`,
+  or hover and click `testid=sidebar-project-more`): `testid=sidebar-project-board`
+  opens `/projects/<id>`, `testid=sidebar-project-rename` opens Edit and
+  `testid=sidebar-project-delete` opens the delete confirmation directly
+  (Cancel closes it). With six or more projects `testid=sidebar-projects-show-all`
+  reads `Show all N`, then `Show fewer`. `testid=sidebar-projects-toggle` folds
+  the section, and the fold survives a reload. In the collapsed rail
+  `testid=sidebar-projects-button` opens `testid=sidebar-projects-popover`.
 
 - **Edit and delete (`F32.edit`).** On a second project's page click
   `testid=project-edit`; `browser value 'testid=edit-project-name'` is its
@@ -100,7 +116,8 @@ Preconditions:
   `testid=project-name` and `api GET /api/projects/<id>` show it. Click
   `testid=project-edit`, then `testid=edit-project-delete`; the confirmation
   reads `Delete "<name>"? Its files and memory are deleted. Its conversations are kept.`
-  `testid=confirm-button` opens `/projects` without its row, `api GET
+  `testid=confirm-button` opens the last page outside a project, the
+  sidebar has no row for it, `api GET
   /api/projects/<id>` is `404`, and its coordinator is still in
   `control-openhands conversation list`.
 
@@ -167,7 +184,9 @@ Preconditions:
   the coordinator its row reads `You are here · <state>` and, once it saved a
   file, `1 file`; finished workers that resolved themselves sit under a folded
   `Resolved · N`. `testid=project-sidebar-name` opens the project page and
-  **All projects** opens `/projects`, where `testid=project-sidebar` is gone.
+  **Back** (`testid=sidebar-projects-back`) opens the last page you were on
+  outside the project (Home if none), where `testid=project-sidebar` is gone
+  and `testid=sidebar-projects` is back.
   Open a resolved worker after `browser reload`: the Resolved group's toggle
   (`testid=project-panel-group-resolved-toggle`) has `aria-expanded=true` and
   the worker reads `You are here`. At `browser viewport phone`,
@@ -257,9 +276,8 @@ Preconditions:
   service stop agent-server` (do not reload: a reload shows the
   backend-unavailable screen). `browser wait-text "Couldn't load the project's
   conversations."`: a **Retry** button (`role=button[name="Retry"]`) sits
-  beside it; clicking it while the server is down keeps the error. Click the
-  rail Projects link (`/projects` says `Couldn't load projects.`, no Retry),
-  then `browser back`: within a few seconds (the cached project shows first)
+  beside it; clicking it while the server is down keeps the error. Click
+  **Back** (`testid=sidebar-projects-back`), then `browser back`: within a few seconds (the cached project shows first)
   `browser text 'testid=project-page'` reads `Couldn't load projects.` with
   Retry, never `Loading…`; `wait-text` alone also matches the sidebar's copy of
   that message. `control-openhands restart`, click Retry: the project,
