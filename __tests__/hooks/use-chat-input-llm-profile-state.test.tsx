@@ -180,6 +180,7 @@ describe("useChatInputLlmProfileState", () => {
     fetchCloudIntegrationsConfigMock.mockResolvedValue({
       deploymentMode: "cloud",
       isAgentProfilesEnabled: false,
+      isUnifiedAgentProfilesEnabled: true,
     });
     backendKind.id = "b1";
     backendKind.kind = "local";
@@ -189,7 +190,11 @@ describe("useChatInputLlmProfileState", () => {
     window.localStorage.clear();
   });
 
-  const activeAgent = (name: string, llmProfileRef: string) =>
+  const activeAgent = (
+    name: string,
+    llmProfileRef: string,
+    overrides: Record<string, unknown> = {},
+  ) =>
     useAgentProfilesMock.mockReturnValue({
       data: {
         profiles: [
@@ -198,6 +203,7 @@ describe("useChatInputLlmProfileState", () => {
             name,
             agent_kind: "openhands",
             llm_profile_ref: llmProfileRef,
+            ...overrides,
           },
         ],
         active_agent_profile_id: `id-${name}`,
@@ -211,6 +217,34 @@ describe("useChatInputLlmProfileState", () => {
     const { result } = renderState();
 
     expect(result.current.currentProfileName).toBe("Smart");
+  });
+
+  it("scopes home LLM choices to the active agent profile access list", () => {
+    useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
+    activeAgent("reviewer", "Smart", {
+      available_llm_profile_refs: ["Smart"],
+    });
+
+    const { result } = renderState();
+
+    expect(result.current.profiles.map((profile) => profile.name)).toEqual([
+      "Smart",
+    ]);
+    expect(result.current.currentProfileName).toBe("Smart");
+  });
+
+  it("allows every home LLM profile when the active agent profile says all", () => {
+    useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
+    activeAgent("reviewer", "Smart", {
+      available_llm_profile_refs: "all",
+    });
+
+    const { result } = renderState();
+
+    expect(result.current.profiles.map((profile) => profile.name)).toEqual([
+      "Fast",
+      "Smart",
+    ]);
   });
 
   it("holds a home pick for the next chat instead of saving it on the agent profile", () => {
@@ -243,13 +277,15 @@ describe("useChatInputLlmProfileState", () => {
     });
   });
 
-  it("holds a home pick on a cloud profile named default", () => {
+  it("holds a home pick on a cloud profile named default", async () => {
     backendKind.kind = "cloud";
     useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
     activeAgent("default", "Smart");
 
     const { result } = renderState({ home: true });
-    expect(result.current.currentProfileName).toBe("Smart");
+    await waitFor(() =>
+      expect(result.current.currentProfileName).toBe("Smart"),
+    );
     result.current.selectProfile("Fast");
 
     expect(switchAndLog).not.toHaveBeenCalled();
@@ -262,7 +298,9 @@ describe("useChatInputLlmProfileState", () => {
 
   it("drops a pending home pick when the agent profile's own model is picked again", () => {
     useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
-    activeAgent("reviewer", "Smart");
+    activeAgent("reviewer", "Smart", {
+      available_llm_profile_refs: "all",
+    });
     markHomeModelPick("b1", null);
     modelStoreState = {
       ...modelStoreState,
@@ -284,7 +322,9 @@ describe("useChatInputLlmProfileState", () => {
 
   it("ignores a pending pick made on another backend or org", () => {
     useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
-    activeAgent("reviewer", "Smart");
+    activeAgent("reviewer", "Smart", {
+      available_llm_profile_refs: "all",
+    });
     modelStoreState = {
       ...modelStoreState,
       homeLlmPick: {
@@ -305,6 +345,7 @@ describe("useChatInputLlmProfileState", () => {
       fetchCloudIntegrationsConfigMock.mockResolvedValue({
         deploymentMode: "self_hosted",
         isAgentProfilesEnabled: false,
+        isUnifiedAgentProfilesEnabled: false,
       });
       // Activated before the feature was turned off.
       activeAgent("reviewer", "Smart");
