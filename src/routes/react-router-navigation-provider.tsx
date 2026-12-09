@@ -9,7 +9,7 @@ import {
   NavigationProvider,
   type NavigationContextValue,
   useCurrentPathGetter,
-} from "#/context/navigation-context";
+} from "#/contexts/navigation-context";
 
 interface MatchWithParams {
   params?: {

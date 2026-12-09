@@ -1,6 +1,6 @@
 import React from "react";
 import { matchPath } from "react-router";
-import { useNavigation } from "#/context/navigation-context";
+import { useNavigation } from "#/contexts/navigation-context";
 import { useOptionalConversationId } from "#/hooks/use-conversation-id";
 import { PROJECTS_PATH } from "#/utils/project-paths";
 import { useActiveConversation } from "./use-active-conversation";

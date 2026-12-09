@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SidebarConversationList } from "#/components/features/sidebar/sidebar-conversation-list";
-import { NavigationProvider } from "#/context/navigation-context";
+import { NavigationProvider } from "#/contexts/navigation-context";
 import { experimentalFeaturesService } from "#/api/experimental-features-service/experimental-features-service.api";
 import ProjectsService from "#/api/projects-service/projects-service.api";
 import {

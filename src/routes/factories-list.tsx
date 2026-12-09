@@ -12,7 +12,7 @@ import {
 import { BrandButton } from "#/components/features/settings/brand-button";
 import { FactoryNameModal } from "#/components/features/factories/factory-name-modal";
 import { NavigationLink } from "#/components/shared/navigation-link";
-import { useNavigation } from "#/context/navigation-context";
+import { useNavigation } from "#/contexts/navigation-context";
 import { factoryPath } from "#/constants/factories";
 import {
   useCreateFactory,

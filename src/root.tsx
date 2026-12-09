@@ -55,7 +55,7 @@ import { useOnboardingCompletion } from "#/components/features/onboarding/use-on
 import {
   NavigationProvider,
   useCurrentPathGetter,
-} from "#/context/navigation-context";
+} from "#/contexts/navigation-context";
 import {
   applyColorTheme,
   COLOR_THEME_BOOTSTRAP_SCRIPT,

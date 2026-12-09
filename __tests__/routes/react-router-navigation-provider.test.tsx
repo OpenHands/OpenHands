@@ -7,7 +7,7 @@ import { ReactRouterNavigationProvider } from "#/routes/react-router-navigation-
 import {
   useNavigation,
   type NavigationContextValue,
-} from "#/context/navigation-context";
+} from "#/contexts/navigation-context";
 
 const captured: { navigation?: NavigationContextValue } = {};
 const observedPaths: string[] = [];

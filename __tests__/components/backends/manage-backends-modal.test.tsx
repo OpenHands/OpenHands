@@ -18,7 +18,7 @@ import {
 import {
   NavigationProvider,
   type NavigationContextValue,
-} from "#/context/navigation-context";
+} from "#/contexts/navigation-context";
 import { ManageBackendsModal } from "#/components/features/backends/manage-backends-modal";
 import { FeaturePolicyProvider } from "#/feature-policy/feature-policy-context";
 import { BackendVersion } from "#/components/features/backends/backend-version";

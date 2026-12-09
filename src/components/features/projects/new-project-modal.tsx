@@ -31,7 +31,7 @@ import {
   sourceFolder,
   type TurnIntoProjectSource,
 } from "#/hooks/mutation/use-turn-into-project";
-import { useNavigation } from "#/context/navigation-context";
+import { useNavigation } from "#/contexts/navigation-context";
 import { SourceConversationPicker } from "./source-conversation-picker";
 
 interface NewProjectModalProps {

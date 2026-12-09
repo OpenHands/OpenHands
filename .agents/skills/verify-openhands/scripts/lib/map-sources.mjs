@@ -168,7 +168,7 @@ const SHARED_PREFIXES = [
   "src/stores/",
   "src/utils/",
   "src/types/",
-  "src/context/",
+  "src/contexts/",
   "src/contexts/",
   "src/services/",
   "src/lib/",
