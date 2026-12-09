@@ -12,6 +12,7 @@ const mockProviders: LLMProvider[] = [
   { name: "openai", verified: true },
   { name: "azure", verified: false },
   { name: "vertex_ai", verified: false },
+  { name: "wandb", verified: false },
 ];
 
 const model = (
@@ -37,6 +38,7 @@ const mockModelsByProvider: Record<string, LLMModel[]> = {
     model({ provider: "vertex_ai", name: "chat-bison" }),
     model({ provider: "vertex_ai", name: "chat-bison-32k" }),
   ],
+  wandb: [model({ provider: "wandb", name: "zai-org/GLM-5.3-Flash" })],
 };
 
 vi.mock("#/hooks/query/use-search-providers", () => ({
@@ -180,6 +182,21 @@ describe("ModelSelector", () => {
     // Assert
     expect(onChange).toHaveBeenNthCalledWith(2, "azure", "ada");
     expect(modelSelector).toHaveValue("ada");
+  });
+
+  it.each(["CoreWeave", "wandb"])("finds CoreWeave using %s", async (term) => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    renderWithQuery(<ModelSelector onChange={onChange} />);
+
+    await user.type(screen.getByLabelText("LLM Provider"), term);
+    await user.click(screen.getByRole("option", { name: "CoreWeave (wandb)" }));
+    await user.click(screen.getByLabelText("LLM Model"));
+    await user.click(
+      screen.getByRole("option", { name: "zai-org/GLM-5.3-Flash" }),
+    );
+
+    expect(onChange).toHaveBeenLastCalledWith("wandb", "zai-org/GLM-5.3-Flash");
   });
 
   it("reverts a typed provider name that is not committed on blur", async () => {
