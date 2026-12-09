@@ -1062,6 +1062,24 @@ describe("toAppConversation", () => {
     ]);
   });
 
+  it("carries native OpenHands effort separately from ACP effort", () => {
+    const result = toAppConversation({
+      ...baseInfo,
+      agent: { kind: "Agent", llm: { model: "openhands/deepseek-v4-flash" } },
+      current_effort: "high",
+      available_efforts: [{ value: "low" }, { value: "high", name: "High" }],
+    });
+
+    expect(result.agent_kind).toBe("openhands");
+    expect(result.acp_current_effort).toBeNull();
+    expect(result.acp_available_efforts).toBeNull();
+    expect(result.llm_current_effort).toBe("high");
+    expect(result.llm_available_efforts).toEqual([
+      { value: "low", label: "Low" },
+      { value: "high", label: "High" },
+    ]);
+  });
+
   it("prefers ACP runtime model fields over configured acp_model", () => {
     const result = toAppConversation({
       ...baseInfo,

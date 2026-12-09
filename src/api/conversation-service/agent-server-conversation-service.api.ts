@@ -2,6 +2,7 @@ import {
   type ACPEffortOption,
   type ACPModelInfo,
   ConversationSortOrder,
+  type LLMConfig,
   type ForkConversationRequest,
   type MCPConfig,
   type ModelRouterStatus,
@@ -31,6 +32,7 @@ import {
 import { callCloudProxy } from "../cloud/proxy";
 import { activeOrgForBackend } from "../cloud/client";
 import ProfilesService, {
+  type ProfileDetailResponse,
   type ProfileListResponse,
   type ProfileMutationResponse,
   type SaveProfileRequest,
@@ -1692,6 +1694,20 @@ class AgentServerConversationService {
     return profilesClient.listProfiles();
   }
 
+  static async getConversationLlmProfile(
+    conversationId: string,
+    profileName: string,
+    runtime?: ConversationRuntimeContext | null,
+  ): Promise<ProfileDetailResponse> {
+    const profilesClient = await getConversationProfilesClient(
+      conversationId,
+      runtime,
+    );
+    return profilesClient.getProfile(profileName, {
+      exposeSecrets: "encrypted",
+    });
+  }
+
   static async saveConversationLlmProfile(
     conversationId: string,
     profileName: string,
@@ -1739,6 +1755,32 @@ class AgentServerConversationService {
       profileName,
       profileName,
     );
+  }
+
+  /**
+   * Switches the reasoning effort of a native OpenHands conversation by
+   * re-installing the active LLM profile config with a conversation-scoped
+   * ``reasoning_effort`` override.
+   */
+  static async switchReasoningEffort(
+    conversationId: string,
+    profileName: string,
+    effort: string | null,
+    runtime?: ConversationRuntimeContext | null,
+  ): Promise<void> {
+    const profile = await this.getConversationLlmProfile(
+      conversationId,
+      profileName,
+      runtime,
+    );
+    const conversationClient = await getConversationRuntimeClient(
+      conversationId,
+      runtime,
+    );
+    await conversationClient.switchLLM(conversationId, {
+      ...profile.config,
+      reasoning_effort: effort,
+    } as unknown as LLMConfig);
   }
 
   /**

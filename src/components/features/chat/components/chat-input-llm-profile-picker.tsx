@@ -61,7 +61,11 @@ export function ChatInputLlmProfileMenuContent({
     currentProfileName,
     currentProfileModel,
     canSwitchProfile,
+    effortChoices,
+    selectedEffort,
+    profileDefaultEffortLabel,
     selectProfile,
+    selectEffort,
   } = useChatInputLlmProfileState();
   // A read-only surface (a cloud start-task route) still names the active
   // profile — the same shape ChatInputModelMenuContent uses when the ACP
@@ -77,6 +81,18 @@ export function ChatInputLlmProfileMenuContent({
 
   const handleSelect = (profileName: string) => {
     selectProfile(profileName);
+    onClose();
+  };
+
+  const effortOptions = [
+    ...(profileDefaultEffortLabel
+      ? [{ value: null, label: profileDefaultEffortLabel }]
+      : []),
+    ...effortChoices,
+  ];
+
+  const handleSelectEffort = (effort: string | null) => {
+    selectEffort(effort);
     onClose();
   };
 
@@ -154,6 +170,38 @@ export function ChatInputLlmProfileMenuContent({
               </span>
             )}
             {isModelUnlisted(currentProfileModel) && <ModelCatalogWarning />}
+          </div>
+        </li>
+      )}
+      {effortChoices.length > 0 && (
+        <li role="presentation" className="px-2 pt-2 pb-1">
+          <Typography.Text className="menu-caption-text font-medium text-text-dim uppercase tracking-wide leading-4">
+            {t(I18nKey.SCHEMA$LLM$REASONING_EFFORT$LABEL)}
+          </Typography.Text>
+          <div
+            role="group"
+            aria-label={t(I18nKey.SCHEMA$LLM$REASONING_EFFORT$LABEL)}
+            className="mt-1 flex flex-wrap gap-1"
+          >
+            {effortOptions.map((option) => (
+              <button
+                key={option.value ?? ""}
+                type="button"
+                data-testid={`chat-input-llm-effort-option-${option.value ?? "profile-default"}`}
+                aria-pressed={option.value === selectedEffort}
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  handleSelectEffort(option.value);
+                }}
+                className={cn(
+                  "rounded-pill border border-border px-2 text-xs leading-5 text-foreground hover:bg-interactive-hover transition-colors",
+                  option.value === selectedEffort && "bg-interactive-hover",
+                )}
+              >
+                {option.label}
+              </button>
+            ))}
           </div>
         </li>
       )}

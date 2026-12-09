@@ -1773,6 +1773,51 @@ describe("AgentServerConversationService", () => {
     });
   });
 
+  describe("switchReasoningEffort", () => {
+    beforeEach(() => {
+      window.localStorage.clear();
+      __resetActiveStoreForTests();
+    });
+
+    afterEach(() => {
+      window.localStorage.clear();
+      __resetActiveStoreForTests();
+    });
+
+    it("switches native effort with an encrypted conversation profile config", async () => {
+      mockGetProfile.mockResolvedValue({
+        name: "haiku",
+        api_key_set: true,
+        config: {
+          model: "openhands/deepseek-v4-flash",
+          api_key: "encrypted-key",
+          usage_id: "profile:haiku",
+          reasoning_effort: "high",
+        },
+      });
+      mockSwitchLLM.mockResolvedValue(undefined);
+
+      await AgentServerConversationService.switchReasoningEffort(
+        "conv-1",
+        "haiku",
+        "low",
+      );
+
+      expect(mockGetProfile).toHaveBeenCalledWith("haiku", {
+        exposeSecrets: "encrypted",
+      });
+      expect(mockSwitchLLM).toHaveBeenCalledWith(
+        "conv-1",
+        expect.objectContaining({
+          model: "openhands/deepseek-v4-flash",
+          api_key: "encrypted-key",
+          usage_id: "profile:haiku",
+          reasoning_effort: "low",
+        }),
+      );
+    });
+  });
+
   describe("switchProfile", () => {
     beforeEach(() => {
       window.localStorage.clear();
