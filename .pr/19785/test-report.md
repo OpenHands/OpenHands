@@ -376,33 +376,59 @@ Não tenho permissão de admin no repo upstream para reexecutá-lo, então repro
 mesmos passos (`lint`, `test` da suíte inteira, `build`, `build:lib`) localmente.
 
 
-## 9. Suíte completa (`npm test`) — resultado e as 2 falhas pré-existentes
+## 9. Suíte completa (`npm test`) — resultado e as 2 falhas locais
 
 ```
 Test Files  2 failed | 983 passed (985)
      Tests  2 failed | 12004 passed | 3 skipped | 7 todo (12016)
 ```
 
-As duas falhas **não** vêm desta branch. Prova: rodadas num worktree limpo de
-`upstream2/main` (`576b3c77e1`), com `make-i18n` e `react-router typegen` já executados,
-elas falham **identicamente**:
+**Nenhuma das duas falhas é defeito de código, e nenhuma é pré-existente na `main` como eu
+havia escrito antes de investigar.** As duas são artefatos deste sandbox:
+
+### 9.1 `routes/automations-subpages-absent.test.tsx` — flake sob carga
 
 ```
-$ git -C /tmp/mainwt log --oneline -1
-576b3c77e1 chore(deps): bump lucide-react from 1.84.0 to 1.85.0 (#20468)
-
-$ npx vitest run __tests__/routes/automations-subpages-absent.test.tsx \
-                 __tests__/scripts/docker-entrypoint-preflight.test.ts
-Test Files  2 failed (2)
-     Tests  2 failed | 13 passed (15)
+$ npx vitest run __tests__/routes/automations-subpages-absent.test.tsx
+Tests  2 passed (2)          # isolado passa
 ```
 
-| Teste | Falha | Por que é alheia a este PR |
-|---|---|---|
-| `routes/automations-subpages-absent.test.tsx` | `Unable to find an element with the text: Daily digest` | testa a lista de automações; nossa branch não toca `automations*` |
-| `scripts/docker-entrypoint-preflight.test.ts` | `expected +0 to be 1` em `docker/entrypoint.sh` | `docker/entrypoint.sh` idêntico à `main`; a asserção depende de permissões de FS (uid 10001, não-root) |
+Só falha com a suíte inteira rodando em paralelo (`Unable to find an element with the text:
+Daily digest`). O teste passa isoladamente e passa no CI.
 
-`git diff --name-only upstream2/main HEAD -- <esses 3 arquivos>` devolve **0**.
+### 9.2 `scripts/docker-entrypoint-preflight.test.ts` — `chmod` não é aplicado aqui
 
-Ou seja: o job `test-and-build` deste PR falharia por esses dois testes em qualquer
-branch, inclusive na `main`. Não os "consertei" porque estão fora do escopo deste PR.
+O teste faz `chmodSync(db, 0o400)` e espera que o entrypoint recuse o arquivo. Neste
+sandbox o `chmod` **não tem efeito**:
+
+```
+$ echo x > t.db && chmod 400 t.db && ls -l t.db
+-r-------- 1 openhands openhands 2 Dec 9 14:38 t.db
+$ echo y >> t.db
+WRITE SUCCEEDED (chmod NOT enforced)
+
+$ stat -f -c %T /tmp   -> UNKNOWN (0x6a656a63)   # fs tipo FUSE
+$ grep Cap /proc/self/status -> CapEff: 0000000000000000
+```
+
+Como a escrita continua permitida, a preflight conclui que o DB é gravável e o processo
+sai com `0` em vez de `1`. Em runner Linux normal (`ubuntu-24.04`) o `chmod` vale e o
+teste passa.
+
+### 9.3 O CI real passou
+
+Contra o mesmo commit `d7dc17c292`, `test-and-build (ubuntu)` roda com `full_checks: true`
+— ou seja executa `npm test` de verdade — e o resultado foi **success**:
+
+```
+test-and-build (ubuntu)  | completed | success
+test-and-build (windows) | completed | success
+```
+
+Isso fecha a questão: as duas falhas acima são do meu ambiente, não do PR.
+
+### 9.4 `scripts/static-server.mjs` (lint fora de escopo)
+
+`eslint scripts/static-server.mjs` acusa 1 erro `no-fallthrough` (linha 205) que já existe
+na `main`, no `case "-h": case "--help":`. `npm run lint` roda `eslint src` apenas, então
+não afeta o CI.
