@@ -2,10 +2,7 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import { isNoBackend } from "#/api/backend-registry/active-store";
 import { getLockedCloudHost, isSameCloudHost } from "#/api/agent-server-config";
-import {
-  readSidebarOnboardingChecklistDismissed,
-  writeSidebarOnboardingChecklistDismissed,
-} from "#/components/features/sidebar/sidebar-onboarding-checklist-storage";
+import { useSidebarOnboardingChecklistDismissed } from "#/components/features/sidebar/use-sidebar-onboarding-checklist-dismissed";
 import { ModalBackdrop } from "#/components/shared/modals/modal-backdrop";
 import {
   MODAL_MAX_WIDTH_VIEWPORT,
@@ -182,8 +179,12 @@ export function OnboardingModal({
   );
   const [selectedAgentId, setSelectedAgentId] =
     React.useState<OnboardingAgentId>("openhands");
-  const [skipGettingStartedChecklist, setSkipGettingStartedChecklist] =
-    React.useState(() => readSidebarOnboardingChecklistDismissed());
+  const {
+    isDismissed: skipGettingStartedChecklist,
+    isLoading: isChecklistPreferenceLoading,
+    isPending: isChecklistPreferencePending,
+    setDismissed: setSkipGettingStartedChecklist,
+  } = useSidebarOnboardingChecklistDismissed();
 
   // When the backend slide drops out of the flow (skipBackendStep flips
   // true), a user still parked on "backend" must be moved forward to the
@@ -203,7 +204,6 @@ export function OnboardingModal({
   ) => {
     const skip = event.target.checked;
     setSkipGettingStartedChecklist(skip);
-    writeSidebarOnboardingChecklistDismissed(skip);
   };
 
   // Backend connectivity is "settled" once we know whether the active backend
@@ -401,6 +401,9 @@ export function OnboardingModal({
               data-testid="onboarding-skip-getting-started-checklist"
               type="checkbox"
               checked={skipGettingStartedChecklist}
+              disabled={
+                isChecklistPreferenceLoading || isChecklistPreferencePending
+              }
               onChange={handleSkipGettingStartedChange}
               className="size-4 cursor-pointer"
             />

@@ -644,7 +644,7 @@ describe("buildStartConversationRequest — agentProfileId path", () => {
     });
 
     expect(payload.agent_launch_additions).toEqual({
-      llm_profile_ref: "fast",
+      selected_llm_profile_ref: "fast",
     });
   });
   it("stamps the launched ACP profile's server as the ACP server tag", () => {

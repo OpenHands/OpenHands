@@ -2,7 +2,10 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ModalBackdrop } from "#/components/shared/modals/modal-backdrop";
-import { ModalBody } from "#/components/shared/modals/modal-body";
+import {
+  MODAL_MAX_WIDTH_VIEWPORT,
+  ModalBody,
+} from "#/components/shared/modals/modal-body";
 import { ConfirmationModal } from "#/components/shared/modals/confirmation-modal";
 import { BrandButton } from "#/components/features/settings/brand-button";
 import { I18nKey } from "#/i18n/declaration";
@@ -86,7 +89,7 @@ export function EditProjectModal({
       <ModalBody
         width="md"
         testID="edit-project-modal"
-        className="items-stretch"
+        className={cn("items-stretch", MODAL_MAX_WIDTH_VIEWPORT)}
       >
         <form
           className="flex flex-col gap-4"
