@@ -147,4 +147,16 @@ describe("formatUsageCost", () => {
     // Assert
     expect(result.accumulated_token_usage?.per_turn_token).toBe(8000);
   });
+
+  it("keeps the agent's own entry when the condenser is a dormant all-zero read", () => {
+    // Arrange — #13939's condenser entry exists but has never measured a
+    // prompt; its zero must not pull the agent's live fill down to 0.
+    const result = snapshotFrom({
+      default: metrics("gpt-4o", 1, usage({ per_turn_token: 2000 })),
+      condenser: metrics("gpt-4o-mini", 0, usage({ per_turn_token: 0 })),
+    });
+
+    // Assert
+    expect(result.accumulated_token_usage?.per_turn_token).toBe(2000);
+  });
 });
