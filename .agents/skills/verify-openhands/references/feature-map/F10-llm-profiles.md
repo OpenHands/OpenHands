@@ -39,7 +39,7 @@ Server: F20, F23, F24.
 - `F10.subscription`: Authentication → ChatGPT subscription swaps the model fields for a subscription model list and a device-login card (code, sign-in link, poll, cancel); switching back restores the API-key model.
 - `F10.schema-unavailable`: a backend without the settings-schema endpoints shows `SDK settings schema unavailable.` with an upgrade or session-key hint.
 - `F10.cloud-readonly`: Cloud org members without edit rights see the card's profiles without pencil, trash or **Add LLM Profile**.
-- `F10.phone`: the LLM card and the Add/Edit modal fit a 390 px viewport without horizontal overflow.
+- `F10.phone`: the LLM card and the Add/Edit modal fit a 390 px viewport without horizontal overflow. Known failure (reproduced 2026-12-09, [#20491](https://github.com/OpenHands/OpenHands/issues/20491)): the agent form's inline modal (`agent-inline-llm-editor`) has scrollWidth 314 and clientWidth 301 at 390 px (238 at 320 px); the LLM Provider and LLM Model fields and their chevrons are clipped.
 - `F10.default-used`: a conversation started from an agent profile runs on that profile's LLM (for `default`, the active LLM profile), including one created inline.
 
 ## How to get to it (user POV)

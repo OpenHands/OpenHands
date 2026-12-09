@@ -8,7 +8,7 @@ longer reachable. A user can still create a connection from the Model Router
 editor's **Add connection** (inside the agent form's Model Router card, F12),
 link an LLM profile to one in the LLM profile editor (`F10.connection-link`) and
 run conversations on the linked profile. Editing, rotating and deleting a
-connection have no UI.
+connection have no UI (Known issue [#20493](https://github.com/OpenHands/OpenHands/issues/20493)).
 
 Source: `src/components/features/settings/llm-profiles/provider-connections-manager.tsx`, `src/components/features/settings/llm-profiles/provider-connection-row.tsx`, `src/components/features/settings/llm-profiles/provider-connection-actions-menu.tsx`, `src/components/features/settings/llm-profiles/provider-connection-modal.tsx`, `src/components/features/settings/llm-profiles/delete-provider-connection-modal.tsx`, `src/components/features/settings/llm-profiles/llm-profiles-manager.tsx`, `src/api/provider-connections-service/`.
 
