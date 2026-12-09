@@ -28493,6 +28493,24 @@
     "ca": "No hi ha cap aplicació instal·lada en aquest backend.",
     "id": "Tidak ada aplikasi yang terinstal di backend ini."
   },
+  "SETTINGS$APPS_ORG_NOT_ENABLED": {
+    "en": "Apps are not turned on for this organization.",
+    "ja": "この組織ではアプリが有効になっていません。",
+    "zh-CN": "此组织尚未启用应用。",
+    "zh-TW": "此組織尚未啟用應用程式。",
+    "ko-KR": "이 조직에는 앱이 켜져 있지 않습니다.",
+    "no": "Apper er ikke slått på for denne organisasjonen.",
+    "ar": "التطبيقات غير مفعّلة لهذه المؤسسة.",
+    "de": "Apps sind für diese Organisation nicht aktiviert.",
+    "fr": "Les applications ne sont pas activées pour cette organisation.",
+    "it": "Le app non sono attivate per questa organizzazione.",
+    "pt": "Os aplicativos não estão ativados para esta organização.",
+    "es": "Las aplicaciones no están activadas para esta organización.",
+    "tr": "Bu kuruluş için uygulamalar açık değil.",
+    "uk": "Застосунки не ввімкнено для цієї організації.",
+    "ca": "Les aplicacions no estan activades per a aquesta organització.",
+    "id": "Aplikasi belum diaktifkan untuk organisasi ini."
+  },
   "SETTINGS$APPS_TRUST_NOTICE": {
     "en": "This app runs trusted JavaScript inside Agent Canvas and can make authenticated requests to the active Agent Server. Review its source and revision before enabling it.",
     "ja": "このアプリは Agent Canvas 内で信頼された JavaScript を実行し、アクティブな Agent Server に認証済みリクエストを送信できます。有効にする前に、ソースとリビジョンを確認してください。",
