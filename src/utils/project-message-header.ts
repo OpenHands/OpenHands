@@ -5,12 +5,12 @@
  * message's first text block. The user sees a compact line instead.
  */
 export type ProjectHeaderKind =
-  "message" | "update" | "user_turn" | "user_message" | "paused";
+  "agent_message" | "update" | "reply_to_user" | "user_message" | "paused";
 
 const KINDS: ReadonlySet<string> = new Set<ProjectHeaderKind>([
-  "message",
+  "agent_message",
   "update",
-  "user_turn",
+  "reply_to_user",
   "user_message",
   "paused",
 ]);

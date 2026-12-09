@@ -9,9 +9,9 @@ import type {
 } from "#/utils/project-message-header";
 
 const LABELS: Record<ProjectHeaderKind, I18nKey> = {
-  message: I18nKey.PROJECTS$HEADER_SENT_BY,
+  agent_message: I18nKey.PROJECTS$HEADER_SENT_BY,
   update: I18nKey.PROJECTS$HEADER_UPDATE_FROM,
-  user_turn: I18nKey.PROJECTS$HEADER_REPLY_IN,
+  reply_to_user: I18nKey.PROJECTS$HEADER_REPLY_IN,
   user_message: I18nKey.PROJECTS$HEADER_USER_IN,
   paused: I18nKey.PROJECTS$HEADER_PAUSED,
 };

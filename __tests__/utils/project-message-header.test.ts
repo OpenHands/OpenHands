@@ -25,9 +25,9 @@ describe("projectMessageHeader", () => {
 
   it("reads every kind the server sends", () => {
     for (const kind of [
-      "message",
+      "agent_message",
       "update",
-      "user_turn",
+      "reply_to_user",
       "user_message",
       "paused",
     ]) {
