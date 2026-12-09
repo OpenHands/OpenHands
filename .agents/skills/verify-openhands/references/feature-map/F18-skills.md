@@ -4,7 +4,7 @@ On a local backend skills are chosen per agent profile in the **Skills ·
 Optional** card of the agent form on the Agents page (`/agents`, F13): a
 search box over the Agent Server's skill catalog (`GET /api/skills/catalog`:
 the public skills of the bundled `@openhands/extensions` package plus personal
-skills, each row labelled `Catalog` or `User`), one switch per skill, and an
+skills, each row labelled `Catalog` or `Your skill`), one switch per skill, and an
 **Add a skill** button that explains `/add-skill`. Switch changes are saved
 with the profile (Save); the `default` profile's list is what new profiles
 start from. `/skills` redirects to `/agents`, and Customize no longer lists
@@ -27,9 +27,9 @@ Server: F25.
 - `F18.filters-modal`: (standalone Skills page: Cloud backend without unified agent profiles, blocked here) below 768 px the rail is replaced by a **Filters** button with an active-count badge that opens the same facets in a modal with Clear filters and Close.
 - `F18.card`: (standalone Skills page: Cloud backend without unified agent profiles, blocked here) each card shows icon, name, source, a two-line description and pills; extra pills collapse into a `+N` popover; click, Enter or Space opens the detail modal.
 - `F18.copy-source`: (standalone Skills page: Cloud backend without unified agent profiles, blocked here) personal and project skills (path sources) have a copy-path button on the card and in the modal that flips to "Copied to clipboard" for 2 s; built-in skills (source `public`) have none.
-- `F18.agent-card`: the agent form's Skills card (collapsed by default) lists every catalog skill as a switch row (name, then `Catalog` or `User`), with a search box that filters rows by name (`docker` leaves `docker` and `kubernetes`; no match leaves an empty list), the hint `This agent loads the skills switched on here. New profiles start from the skills selected on the Skills page. Skills from a repository always load.` and **Add a skill**. A new profile starts with the `default` profile's switches.
+- `F18.agent-card`: the agent form's Skills card (collapsed by default) lists every catalog skill as a switch row (name, then `Catalog`, or `Your skill` for a personal skill), with a search box that filters rows by name (`docker` leaves `docker` and `kubernetes`; no match leaves an empty list), the hint `This agent loads the skills switched on here. New profiles start from the skills selected on the Skills page. Skills from a repository always load.` and **Add a skill**. A new profile starts with the `default` profile's switches.
 - `F18.toggle`: a switch in the Skills card turns a built-in skill on or off for that profile; nothing is written until **Save** (`save-agent-profile-btn`, toast `Profile "<name>" updated`), after which the profile's `public_skills` list holds it and the switch keeps it when the form is reopened.
-- `F18.toggle-local`: switching a personal skill (`User` row) off in the `default` profile's Skills card and saving writes its `disabled_skills`; new conversations then do not load it, and do again once it is back on.
+- `F18.toggle-local`: switching a personal skill (`Your skill` row) off in the `default` profile's Skills card and saving writes its `disabled_skills`; new conversations then do not load it, and do again once it is back on.
 - `F18.toggle-error`: (standalone Skills page: Cloud backend without unified agent profiles, blocked here) a failed save shows an error toast and nothing is persisted. When the `default` agent profile cannot be read, the page shows an error toast and the card and modal switches are disabled, so no edit is accepted that could not be saved.
 - `F18.skill-in-chat`: an enabled skill is loaded into new conversations and fires on its trigger; a disabled one is not.
 - `F18.project-skill`: a skill committed under `<workspace>/.agents/skills/<name>/SKILL.md` is loaded into every conversation started in that workspace, in Local and Worktree mode alike, and its trigger word activates it (the chat shows a **Skill Ready** row naming it); workspace skills are not listed on the Skills page.
