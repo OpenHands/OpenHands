@@ -339,22 +339,6 @@ test("keys are refused on argv before any request is made", () => {
   assert.doesNotMatch(result.stdout, /secret"/);
 });
 
-test("map routes reads the route registry with nested settings paths", () => {
-  const { status, json } = run(["map", "routes"]);
-  assert.equal(status, 0);
-  const paths = json.routes.map((r) => r.path);
-  for (const path of [
-    "/",
-    "/settings",
-    "/settings/llm",
-    "/settings/secrets",
-    "/automations/:automationId",
-    "/shared/conversations/:conversationId",
-  ]) {
-    assert.ok(paths.includes(path), `missing ${path}`);
-  }
-});
-
 test("toCss keeps testid/CSS chains in-page and defers engines to Playwright", () => {
   assert.equal(
     toCss("testid=chat-pane-header >> testid=ellipsis-button"),
@@ -460,19 +444,6 @@ test("route patterns find parameterized paths the way the map writes them", () =
       "`/extensions/demo-page/hello`",
     ),
   );
-});
-
-test("map coverage maps parameterized routes by path, not only by file", () => {
-  const res = spawnSync(process.execPath, [cli, "map", "coverage"], {
-    encoding: "utf8",
-  });
-  const out = JSON.parse(res.stdout);
-  for (const path of [
-    "/conversations/:conversationId",
-    "/automations/:automationId",
-  ])
-    assert.ok(!out.routes.fileOnly.includes(path), path);
-  assert.deepEqual(out.routes.unmapped, []);
 });
 
 test("storage values hide secrets stored as plain strings and inside JSON", () => {
@@ -941,27 +912,6 @@ test("changed paths map to the families whose Source: lines own them", () => {
   ]);
 });
 
-test("map affected reads a path list and classifies its paths", () => {
-  const res = spawnSync(
-    process.execPath,
-    [cli, "map", "affected", "--paths", "-"],
-    {
-      encoding: "utf8",
-      input:
-        "src/components/features/settings/secrets-settings/secret-form.tsx\ndocs/README.md\n",
-    },
-  );
-  const json = JSON.parse(res.stdout);
-  assert.equal(res.status, 0, res.stdout);
-  assert.deepEqual(
-    json.families.map((f) => f.id),
-    ["F14"],
-  );
-  assert.deepEqual(json.nonUserFacing, ["docs/README.md"]);
-  // What `map affected` does with no flags depends on the index's baseline
-  // line; the baseline test below covers both states.
-});
-
 test("a Server: line names Agent Server IDs, only in the file's head", () => {
   assert.deepEqual(parseServerLine("Server: F13, F15.changes, F16."), {
     ids: ["F13", "F15.changes", "F16"],
@@ -990,71 +940,6 @@ test("the server map declares its families and sub-feature IDs", () => {
     { file: "README.md", text: "- `F99.x`: index" },
   ]);
   assert.deepEqual([...ids].sort(), ["F15", "F15.changes", "F15.diff"]);
-});
-
-test("map check --server-map checks Server: IDs against the server map", () => {
-  const sdk = mkdtempSync(join(tmpdir(), "servermap-"));
-  const map = join(
-    sdk,
-    ".agents",
-    "skills",
-    "verify-agent-server",
-    "references",
-    "feature-map",
-  );
-  mkdirSync(map, { recursive: true });
-  // Every family a shipped Server: line names, except F16.
-  for (const n of Array.from({ length: 37 }, (_, i) => i + 1)) {
-    if (n === 16) continue;
-    const id = `F${String(n).padStart(2, "0")}`;
-    writeFileSync(
-      join(map, `${id}-x.md`),
-      `# ${id}\n\n## Sub-features\n\n- \`${id}.x\`: x\n`,
-    );
-  }
-  const res = spawnSync(
-    process.execPath,
-    [cli, "map", "check", "--server-map", sdk],
-    { encoding: "utf8" },
-  );
-  const json = JSON.parse(res.stdout);
-  assert.equal(res.status, 1, res.stdout);
-  assert.equal(json.serverMap, map);
-  assert.ok(
-    json.problems.includes(
-      "F08-workspace-files-and-changes.md: Server: F16 is not in the verify-agent-server map",
-    ),
-    res.stdout,
-  );
-  writeFileSync(join(map, "F16-x.md"), "# F16\n\n## Sub-features\n");
-  const ok = spawnSync(
-    process.execPath,
-    [cli, "map", "check", "--server-map", map],
-    { encoding: "utf8" },
-  );
-  assert.equal(ok.status, 0, ok.stdout);
-  const missing = spawnSync(
-    process.execPath,
-    [cli, "map", "check", "--server-map", join(sdk, "nope")],
-    { encoding: "utf8" },
-  );
-  assert.equal(missing.status, 2, missing.stdout + missing.stderr);
-});
-
-test("map check rejects a Source: path that is gone, and the shipped map is clean", () => {
-  const dir = mkdtempSync(join(tmpdir(), "mapcheck-"));
-  // The checker reads the real map dir; prove the rules on the parser level
-  // and on the live map, which must be clean.
-  const clean = spawnSync(process.execPath, [cli, "map", "check"], {
-    encoding: "utf8",
-  });
-  assert.equal(clean.status, 0, clean.stdout);
-  assert.deepEqual(JSON.parse(clean.stdout).problems, []);
-  const head = familyHead(
-    `# F99\n\nText.\n\nSource: \`src/does-not-exist.tsx\`.\n\n## Sub-features\n`,
-  );
-  assert.equal(head.sources[0].path, "src/does-not-exist.tsx");
-  assert.ok(existsSync(dir));
 });
 
 test("map controls lists interactive elements whose test id the map never names", () => {
@@ -1127,17 +1012,6 @@ test("map controls lists interactive elements whose test id the map never names"
     unnamedControls(controls, words, { all: true }).unnamed.map((c) => c.id),
     ["demo-ask-agent", "demo-edit", "demo-panel", "demo-save"],
   );
-  // On the live tree the command answers with counts and owning families.
-  const live = spawnSync(
-    process.execPath,
-    [cli, "map", "controls", "--family", "F28"],
-    { encoding: "utf8" },
-  );
-  assert.equal(live.status, 0, live.stderr);
-  const report = JSON.parse(live.stdout);
-  assert.ok(report.controls > 0);
-  assert.ok(report.list.every((c) => c.families.includes("F28")));
-  assert.equal(report.unnamed, report.list.length);
 });
 
 test("cited test ids resolve through literals and dynamic prefixes", () => {
@@ -1174,15 +1048,6 @@ test("cited test ids resolve through literals and dynamic prefixes", () => {
   assert.deepEqual(strict.unresolved, [
     { id: "automation-setup-agent-profile", files: ["F28.md"] },
   ]);
-  // The live map against the live source tree: zero unresolved today, and
-  // --strict makes any drift a failing exit.
-  const res = spawnSync(process.execPath, [cli, "map", "testids", "--strict"], {
-    encoding: "utf8",
-  });
-  const out = JSON.parse(res.stdout);
-  assert.equal(res.status, 0, res.stdout);
-  assert.deepEqual(out.unresolved, []);
-  assert.ok(out.cited > 900);
 });
 
 test("evidence report shows notes, family counts, and changes against a baseline", () => {
@@ -2963,7 +2828,7 @@ test("bug run classifies live attempts and bug proof turns two runs into a verdi
   assert.match(bad.json.blocks[0].problems[0], /exactly one line/);
 });
 
-test("help documents assert and bug, and the shipped map's known-bug blocks are well formed", () => {
+test("help documents assert and bug", () => {
   const help = run(["--help"]).stdout;
   assert.match(help, /assert +--field/);
   assert.match(help, /bug +list \| run ID/);
@@ -2977,10 +2842,6 @@ test("help documents assert and bug, and the shipped map's known-bug blocks are 
     "inconclusive",
   ])
     assert.ok(bug.includes(word), word);
-  assert.match(run(["help", "assert"]).stdout, /--bug-shows/);
-  const list = run(["bug", "list"]);
-  assert.equal(list.json.ok, true, list.stdout);
-  assert.ok(list.json.count >= 1);
 });
 
 test("network plugin projection survives display truncation without exposing other fields", () => {

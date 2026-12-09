@@ -65,53 +65,29 @@ describe("ExtensionsMobileHub", () => {
     );
   });
 
+  it("keeps main's Cloud MCP and Skills links when unified Agent Profiles are off", () => {
+    setRegisteredBackends([cloudBackend]);
+    setActiveSelection({ backendId: cloudBackend.id });
+    renderMobileHub(<ExtensionsMobileHub />);
+    const hub = screen.getByTestId("extensions-mobile-hub");
+    expect(within(hub).getByTestId("sidebar-extensions-/mcp")).toHaveAttribute(
+      "href",
+      "/mcp",
+    );
+    expect(
+      within(hub).getByTestId("sidebar-extensions-/skills"),
+    ).toHaveAttribute("href", "https://app.all-hands.dev/settings/skills");
+  });
+
   describe("cloud backend", () => {
-    it("renders the Skills item as an external link to {cloudHost}/settings/skills with the renamed label", () => {
+    it("hides old MCP and Skills once unified Agent Profiles are on", async () => {
       setRegisteredBackends([cloudBackend]);
       setActiveSelection({ backendId: cloudBackend.id });
-
-      renderMobileHub(<ExtensionsMobileHub />);
-
-      const hub = screen.getByTestId("extensions-mobile-hub");
-      const skillsItem = within(hub).getByTestId("sidebar-extensions-/skills");
-      expect(skillsItem.tagName).toBe("A");
-      expect(skillsItem).toHaveAttribute(
-        "href",
-        "https://app.all-hands.dev/settings/skills",
-      );
-      expect(skillsItem).toHaveAttribute("target", "_blank");
-      expect(skillsItem).toHaveAttribute("rel", "noopener noreferrer");
-      expect(skillsItem).toHaveTextContent(
-        "SIDEBAR$SKILLS_AND_PLUGINS_CLOUD_LINK",
-      );
-    });
-
-    it("hides the Plugins and Apps items", () => {
-      setRegisteredBackends([cloudBackend]);
-      setActiveSelection({ backendId: cloudBackend.id });
-
-      renderMobileHub(<ExtensionsMobileHub />);
-
-      const hub = screen.getByTestId("extensions-mobile-hub");
-      expect(
-        within(hub).queryByTestId("sidebar-extensions-/plugins"),
-      ).not.toBeInTheDocument();
-      expect(
-        within(hub).queryByTestId("sidebar-extensions-/apps"),
-      ).not.toBeInTheDocument();
-    });
-
-    it("links the MCP Servers item, under its own label, to {cloudHost}/settings/mcp on an Enterprise instance with organization MCP servers", async () => {
-      setRegisteredBackends([cloudBackend]);
-      setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
       server.use(
         http.get("*/api/v1/web-client/config", () =>
           HttpResponse.json({
             providers_configured: [],
-            feature_flags: {
-              deployment_mode: "self_hosted",
-              enable_org_mcp_servers: true,
-            },
+            feature_flags: { enable_unified_agent_profiles: true },
           }),
         ),
       );
@@ -121,15 +97,18 @@ describe("ExtensionsMobileHub", () => {
       const hub = screen.getByTestId("extensions-mobile-hub");
       await waitFor(() =>
         expect(
-          within(hub).getByTestId("sidebar-extensions-/mcp"),
-        ).toHaveAttribute(
-          "href",
-          "https://app.all-hands.dev/settings/mcp?org=org-1",
-        ),
+          within(hub).queryByTestId("sidebar-extensions-/mcp"),
+        ).not.toBeInTheDocument(),
       );
-      const mcpItem = within(hub).getByTestId("sidebar-extensions-/mcp");
-      expect(mcpItem).toHaveAttribute("target", "_blank");
-      expect(mcpItem).toHaveTextContent("MCP Servers");
+      expect(
+        within(hub).queryByTestId("sidebar-extensions-/skills"),
+      ).not.toBeInTheDocument();
+      expect(
+        within(hub).queryByTestId("sidebar-extensions-/plugins"),
+      ).not.toBeInTheDocument();
+      expect(
+        within(hub).queryByTestId("sidebar-extensions-/apps"),
+      ).not.toBeInTheDocument();
     });
 
     it("shows the Apps item on an instance that serves organization-approved Apps", async () => {
@@ -140,7 +119,10 @@ describe("ExtensionsMobileHub", () => {
         http.get("*/api/v1/web-client/config", () =>
           HttpResponse.json({
             providers_configured: [],
-            feature_flags: { enable_canvas_apps: true },
+            feature_flags: {
+              enable_canvas_apps: true,
+              enable_unified_agent_profiles: true,
+            },
           }),
         ),
       );
