@@ -58,12 +58,6 @@ export type AutomationRunAsKind = "user" | "service";
  */
 export type AutomationVisibility = "organization" | "private";
 
-/**
- * Whether every run gets a new sandbox, or the automation's runs reuse one
- * sandbox that no other automation uses.
- */
-export type AutomationSandboxPolicy = "new" | "reuse";
-
 export interface AutomationPluginSpec {
   plugin: { source: string; ref?: string; repo_path?: string };
   config: Record<string, unknown>;
@@ -159,12 +153,6 @@ export interface Automation {
    * does not expose it.
    */
   keep_alive?: boolean | null;
-  /**
-   * `reuse` makes the automation's runs share one sandbox; the service
-   * refuses it together with `keep_alive`. Absent on an automation service
-   * older than sandbox reuse; treat it as `new`.
-   */
-  sandbox_policy?: AutomationSandboxPolicy;
 
   created_at: string;
   updated_at: string;

@@ -271,36 +271,4 @@ describe("setupDraftFromServerDraft", () => {
     // Assert
     expect(form.visibility).toBe("private");
   });
-
-  it("reopens a draft that reuses its sandbox with that policy", () => {
-    // Arrange
-    const saved = {
-      ...baseSavedDraft,
-      draft: { prompt: "Triage issues", sandbox_policy: "reuse" },
-    } satisfies AutomationDraftApiResponse;
-
-    // Act
-    const draft = setupDraftFromServerDraft(saved);
-
-    // Assert
-    expect(draft.form?.sandboxPolicy).toBe("reuse");
-  });
-
-  it("keeps the sandbox policy being edited when its saved draft does not say", () => {
-    // Arrange: the form sends the policy only for reuse, so a draft saved
-    // without one is restored over the automation's own policy.
-    const saved = {
-      ...baseSavedDraft,
-      draft: { prompt: "Triage issues" },
-    } satisfies AutomationDraftApiResponse;
-
-    // Act
-    const form = formFromServerDraft(saved, {
-      ...baseForm,
-      sandboxPolicy: "reuse",
-    });
-
-    // Assert
-    expect(form.sandboxPolicy).toBe("reuse");
-  });
 });

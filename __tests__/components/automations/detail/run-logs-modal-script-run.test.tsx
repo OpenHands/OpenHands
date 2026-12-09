@@ -10,7 +10,6 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { I18nKey } from "#/i18n/declaration";
 import { RunLogsModal } from "#/components/features/automations/detail/run-logs-modal";
-import { AutomationRunStatus, type AutomationRun } from "#/types/automation";
 import {
   __resetActiveStoreForTests,
   setActiveSelection,
@@ -42,7 +41,7 @@ const runningSandbox = {
   created_at: "2026-01-01T00:00:00Z",
 };
 
-function renderModal(run?: AutomationRun) {
+function renderModal() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -55,7 +54,6 @@ function renderModal(run?: AutomationRun) {
           bashCommandId="cmd-1"
           isOpen
           onClose={() => {}}
-          run={run}
         />
       </ActiveBackendProvider>
     </QueryClientProvider>,
@@ -84,33 +82,6 @@ afterEach(() => {
 });
 
 describe("RunLogsModal — script run without a conversation (cloud)", () => {
-  it("names the sandbox the run used in the run details", async () => {
-    // Arrange
-    batchGetCloudSandboxesMock.mockResolvedValue([runningSandbox]);
-    listOutputsMock.mockResolvedValue([]);
-    const run: AutomationRun = {
-      id: "run-1",
-      status: AutomationRunStatus.COMPLETED,
-      conversation_id: null,
-      bash_command_id: "cmd-1",
-      sandbox_id: "sb-1",
-      error_detail: null,
-      started_at: "2026-01-01T10:00:00Z",
-      completed_at: "2026-01-01T10:02:00Z",
-    };
-
-    // Act
-    renderModal(run);
-
-    // Assert
-    expect(
-      await screen.findByText(I18nKey.AUTOMATIONS$DETAIL$SANDBOX_LABEL),
-    ).toBeInTheDocument();
-    expect(screen.getByTestId("automation-run-sandbox-id")).toHaveTextContent(
-      "sb-1",
-    );
-  });
-
   it("shows the run's output instead of loading forever", async () => {
     // Arrange
     batchGetCloudSandboxesMock.mockResolvedValue([runningSandbox]);

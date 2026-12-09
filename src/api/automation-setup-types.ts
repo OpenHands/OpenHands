@@ -1,7 +1,6 @@
 import type {
   AutomationPluginSpec,
   AutomationRepository,
-  AutomationSandboxPolicy,
   AutomationVisibility,
 } from "#/types/automation";
 
@@ -20,8 +19,6 @@ export interface AutomationSetupFormValues {
   factoryId: string;
   /** Who can see the automation; absent means the whole organization. */
   visibility?: AutomationVisibility;
-  /** Whether runs reuse one sandbox; absent means a new sandbox each run. */
-  sandboxPolicy?: AutomationSandboxPolicy;
   prompt: string;
   repository: string;
   pluginSource: string;
@@ -94,12 +91,6 @@ export interface AutomationSetupDraft {
    * automation runs as a person and the service reports its visibility.
    */
   existingVisibility?: AutomationVisibility;
-  /**
-   * The edited automation's sandbox policy. Set only when it can be changed:
-   * the service reports it and the automation does not keep its sandboxes
-   * alive, which the service refuses together with reuse.
-   */
-  existingSandboxPolicy?: AutomationSandboxPolicy;
   /**
    * The form's event key is the GitHub default the setup form generated,
    * not one a person or the agent chose or a saved event trigger stored.

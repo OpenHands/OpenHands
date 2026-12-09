@@ -50,7 +50,6 @@ vi.mock("#/api/automation-service/automation-service.api", () => ({
     getKvEntry: vi.fn(),
     setKvEntries: vi.fn(),
     changeRunAs: vi.fn(),
-    resetAutomationSandbox: vi.fn(),
     supportsFactories: vi.fn(),
     listFactories: vi.fn(),
     getFactory: vi.fn(),
@@ -1745,10 +1744,6 @@ describe("AutomationDetail — keep sandbox alive", () => {
       },
     },
     { reason: "a service without the field", overrides: {} },
-    {
-      reason: "an automation whose runs reuse a sandbox",
-      overrides: { keep_alive: false, sandbox_policy: "reuse" as const },
-    },
   ])(
     "leaves the item out of the menu for $reason",
     async ({ backendId, overrides }) => {
@@ -1834,108 +1829,4 @@ describe("AutomationDetail — keep sandbox alive", () => {
       }),
     ).toBeInTheDocument();
   });
-});
-
-describe("AutomationDetail — reset sandbox", () => {
-  const reusing: Automation = {
-    ...automation,
-    keep_alive: false,
-    sandbox_policy: "reuse",
-  };
-
-  /** Opens the reset confirmation from the actions menu. */
-  async function openResetConfirmation(
-    user: ReturnType<typeof userEvent.setup>,
-  ) {
-    await user.click(
-      await screen.findByLabelText(I18nKey.AUTOMATIONS$ACTIONS_MENU),
-    );
-    await user.click(
-      screen.getByRole("button", { name: I18nKey.AUTOMATIONS$RESET_SANDBOX }),
-    );
-  }
-
-  beforeEach(() => {
-    setActiveSelection({ backendId: cloudBackend.id });
-    vi.mocked(AutomationService.resetAutomationSandbox).mockReset();
-    vi.mocked(AutomationService.getAutomation).mockResolvedValue(reusing);
-  });
-
-  it("resets the sandbox once the confirmation is accepted", async () => {
-    // Arrange
-    vi.mocked(AutomationService.resetAutomationSandbox).mockResolvedValue();
-    const user = userEvent.setup();
-    renderDetail();
-    await openResetConfirmation(user);
-
-    // Act
-    await user.click(screen.getByTestId("automation-reset-sandbox-confirm"));
-
-    // Assert
-    expect(AutomationService.resetAutomationSandbox).toHaveBeenCalledWith(
-      automation.id,
-    );
-    await waitFor(() =>
-      expect(displaySuccessToast).toHaveBeenCalledWith(
-        I18nKey.AUTOMATIONS$RESET_SANDBOX_SUCCESS,
-      ),
-    );
-  });
-
-  it("shows the service's reason when the reset fails", async () => {
-    // Arrange
-    vi.mocked(AutomationService.resetAutomationSandbox).mockRejectedValue(
-      new HttpError(403, "Forbidden", {
-        detail: "You cannot manage this automation",
-      }),
-    );
-    const user = userEvent.setup();
-    renderDetail();
-    await openResetConfirmation(user);
-
-    // Act
-    await user.click(screen.getByTestId("automation-reset-sandbox-confirm"));
-
-    // Assert
-    await waitFor(() =>
-      expect(displayErrorToast).toHaveBeenCalledWith(
-        "You cannot manage this automation",
-      ),
-    );
-  });
-
-  it.each([
-    {
-      reason: "an automation whose runs each get a new sandbox",
-      overrides: { sandbox_policy: "new" as const },
-    },
-    { reason: "a local backend", backendId: localBackend.id, overrides: {} },
-  ])(
-    "leaves the item out of the menu for $reason",
-    async ({ backendId, overrides }) => {
-      // Arrange
-      if (backendId) setActiveSelection({ backendId });
-      vi.mocked(AutomationService.getAutomation).mockResolvedValue({
-        ...reusing,
-        ...overrides,
-      });
-      const user = userEvent.setup();
-      renderDetail();
-
-      // Act
-      await user.click(
-        await screen.findByLabelText(I18nKey.AUTOMATIONS$ACTIONS_MENU),
-      );
-
-      // Assert
-      expect(
-        screen.getByRole("button", { name: I18nKey.AUTOMATIONS$DELETE }),
-      ).toBeInTheDocument();
-      expect(
-        screen.queryByRole("button", {
-          name: I18nKey.AUTOMATIONS$RESET_SANDBOX,
-        }),
-      ).not.toBeInTheDocument();
-    },
-  );
 });

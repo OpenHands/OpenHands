@@ -392,25 +392,6 @@ describe("AutomationService", () => {
     });
   });
 
-  describe("resetAutomationSandbox", () => {
-    it("posts to the reset-sandbox endpoint for cloud backends", async () => {
-      // Arrange
-      mockGetActive.mockReturnValue({ backend: cloudBackend, orgId: "org-1" });
-      mockCallCloudProxy.mockResolvedValue(undefined);
-
-      // Act
-      await AutomationService.resetAutomationSandbox("1");
-
-      // Assert
-      expect(mockCallCloudProxy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          method: "POST",
-          path: "/api/automation/v1/1/reset-sandbox",
-        }),
-      );
-    });
-  });
-
   describe("deleteAutomation", () => {
     it("deletes an automation by id", async () => {
       mockDelete.mockResolvedValue({});

@@ -853,27 +853,6 @@ class AutomationService {
     return data;
   }
 
-  /**
-   * Discard the sandbox an automation's runs reuse, so its next run starts in
-   * a new one. Backend: POST /api/automation/v1/{id}/reset-sandbox
-   */
-  static async resetAutomationSandbox(id: string): Promise<void> {
-    const active = getActiveBackend().backend;
-    const path = `${AUTOMATION_BASE_PATH}${getAutomationIdEndpoint("detail", id)}/reset-sandbox`;
-
-    if (active.kind === "cloud") {
-      await callCloudProxy<unknown>({
-        backend: active,
-        method: "POST",
-        path,
-        headers: await buildAutomationRequestHeaders(),
-      });
-      return;
-    }
-
-    await localAutomationAxios.post(path);
-  }
-
   static async deleteAutomation(id: string): Promise<void> {
     const active = getActiveBackend().backend;
     const path = `${AUTOMATION_BASE_PATH}${getAutomationIdEndpoint("detail", id)}`;

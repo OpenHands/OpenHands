@@ -69,25 +69,6 @@ describe("SettingsSection", () => {
     },
   );
 
-  it.each([
-    { sandbox_policy: "reuse" as const, shown: true },
-    { sandbox_policy: "new" as const, shown: false },
-  ])(
-    "says runs reuse a sandbox only when they do ($sandbox_policy)",
-    ({ sandbox_policy, shown }) => {
-      // Arrange
-      const subject = { ...automation, sandbox_policy };
-
-      // Act
-      render(<SettingsSection automation={subject} />);
-
-      // Assert
-      expect(
-        screen.queryByText("AUTOMATION_SETUP$SANDBOX_POLICY_REUSE") !== null,
-      ).toBe(shown);
-    },
-  );
-
   it("leaves out runs-as and timeout when there is nothing to show", () => {
     // Local backends and in-flight lookups pass no identity.
     render(<SettingsSection automation={{ ...automation, timeout: null }} />);
