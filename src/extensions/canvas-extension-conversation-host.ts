@@ -34,12 +34,12 @@ const WAKE_MAX_FAILURES = 3;
  * Creates a conversation as New Chat does (`useCreateConversation`); resolves
  * with its id, or `task-<id>` while a Cloud sandbox is still starting.
  */
-export type CanvasExtensionCreateConversation = (
+type CanvasExtensionCreateConversation = (
   variables: CreateConversationVariables,
 ) => Promise<{ conversation_id: string; task_id?: string }>;
 
 /** Deletes a conversation as the conversation list does (`useDeleteConversation`). */
-export type CanvasExtensionDeleteConversation = (
+type CanvasExtensionDeleteConversation = (
   conversationId: string,
 ) => Promise<void>;
 
@@ -49,55 +49,11 @@ export type CanvasExtensionDeleteConversation = (
  */
 const MAX_EXISTS_IDS = 99;
 
-/**
- * Normalizes a workspace-relative path to `a/b/c` ("" for the root). Rejects
- * absolute paths and `..` segments.
- */
-function toRelativePath(path: unknown): string {
-  if (
-    typeof path !== "string" ||
-    path.includes("\0") ||
-    /^(?:[\\/]|[A-Za-z]:)/.test(path)
-  ) {
-    throw new Error(
-      `Workspace path "${String(path)}" must be relative to the workspace root.`,
-    );
-  }
-  const segments = path
-    .split(/[\\/]/)
-    .filter((segment) => segment && segment !== ".");
-  if (segments.includes("..")) {
-    throw new Error(`Workspace path "${path}" must stay inside the workspace.`);
-  }
-  return segments.join("/");
-}
-
 function requireConversationId(conversationId: unknown): string {
   if (typeof conversationId !== "string" || !conversationId.trim()) {
     throw new Error("A conversation id is required.");
   }
   return conversationId;
-}
-
-/** The directory the Files tab lists, with no trailing separator. */
-function getWorkspaceRoot(
-  conversation: AppConversation,
-  isCloud: boolean,
-): string {
-  const workingDir = conversation.workspace?.working_dir?.trim();
-  let root: string;
-  if (isCloud) {
-    // Same anchor as the cloud Files tab: the runtime needs an absolute path.
-    const gitPath = getGitPath(conversation.selected_repository, workingDir);
-    root = gitPath.startsWith("/") ? gitPath : `/${gitPath}`;
-  } else if (workingDir) {
-    root = workingDir;
-  } else {
-    throw new Error(
-      `Conversation "${conversation.id}" has no workspace directory yet.`,
-    );
-  }
-  return root.replace(/[\\/]+$/, "");
 }
 
 /** An action's path relative to the workspace root, or null outside it. */
@@ -106,23 +62,26 @@ function toWorkspacePath(
   isCloud: boolean,
   path: string,
 ): string | null {
-  const normalized = path.replace(/\\/g, "/");
-  let relative = normalized;
-  if (/^(?:\/|[A-Za-z]:)/.test(normalized)) {
-    let root: string;
-    try {
-      root = getWorkspaceRoot(conversation, isCloud).replace(/\\/g, "/");
-    } catch {
-      return null;
-    }
-    if (!normalized.startsWith(`${root}/`)) return null;
-    relative = normalized.slice(root.length + 1);
+  const absolute = /^(?:\/|[A-Za-z]:)/;
+  let relative = path.replace(/\\/g, "/");
+  if (absolute.test(relative)) {
+    // The directory the Files tab lists; a local conversation has none until
+    // its runtime reports one.
+    const workingDir = conversation.workspace?.working_dir?.trim();
+    if (!isCloud && !workingDir) return null;
+    let root = getGitPath(conversation.selected_repository, workingDir);
+    // Same anchor as the cloud Files tab: the runtime needs an absolute path.
+    if (isCloud && !root.startsWith("/")) root = `/${root}`;
+    root = root.replace(/\\/g, "/").replace(/\/+$/, "");
+    if (!relative.startsWith(`${root}/`)) return null;
+    relative = relative.slice(root.length + 1);
   }
-  try {
-    return toRelativePath(relative) || null;
-  } catch {
-    return null;
-  }
+  if (relative.includes("\0") || absolute.test(relative)) return null;
+  const segments = relative
+    .split("/")
+    .filter((segment) => segment && segment !== ".");
+  if (!segments.length || segments.includes("..")) return null;
+  return segments.join("/");
 }
 
 const delay = (ms: number) =>

@@ -90,7 +90,7 @@ export function buildCanvasExtensionPageHref(
     .join("/")}`;
 }
 
-export function buildCanvasExtensionConversationTab(
+function buildCanvasExtensionConversationTab(
   extensionName: string,
   panelId: string,
 ): AppConversationTab {

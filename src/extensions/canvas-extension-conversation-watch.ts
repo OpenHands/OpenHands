@@ -55,9 +55,9 @@ const FILE_EDIT_COMMANDS = new Set([
 ]);
 
 /** Maps an absolute path from an action to a workspace-relative one, or null. */
-export type ToWorkspacePath = (path: string) => string | null;
+type ToWorkspacePath = (path: string) => string | null;
 
-export function toConversationStatus(
+function toConversationStatus(
   executionStatus: ExecutionStatus | null | undefined,
 ): CanvasExtensionConversationStatus {
   switch (executionStatus) {
@@ -72,7 +72,7 @@ export function toConversationStatus(
 }
 
 /** The status a conversation's REST record reports. */
-export function getConversationStatus(
+function getConversationStatus(
   conversation: AppConversation,
 ): CanvasExtensionConversationStatus {
   if (isMissingSandboxStatus(conversation.sandbox_status)) return "deleted";
@@ -128,7 +128,7 @@ function getACPEditPaths(
  * observations, system prompts, condensations, tool errors, state updates and
  * anything the chat itself hides.
  */
-export function toConversationItem(
+function toConversationItem(
   event: OpenHandsEvent,
   toWorkspacePath: ToWorkspacePath,
 ): CanvasExtensionConversationItem | null {
@@ -197,7 +197,7 @@ export function toConversationItem(
   return null;
 }
 
-export interface WatchConversationOptions {
+interface WatchConversationOptions {
   conversationId: string;
   listener: (item: CanvasExtensionConversationItem) => void;
   environment: ResolvedActiveBackend;
