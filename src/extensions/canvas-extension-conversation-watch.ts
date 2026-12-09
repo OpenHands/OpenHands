@@ -314,6 +314,8 @@ export function watchConversation({
   };
 
   const openSocket = (live: AppConversation) => {
+    // A listener may have disposed the watch while history was delivered.
+    if (closed) return;
     const url = buildWebSocketUrl(conversationId, live.conversation_url);
     if (!url) {
       fail();

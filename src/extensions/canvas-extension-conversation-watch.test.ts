@@ -547,6 +547,23 @@ describe("host.conversation.watch", () => {
     expect(items).toEqual([{ type: "status", status: "idle" }]);
   });
 
+  it("opens no socket when disposed from a listener during history", async () => {
+    // Arrange
+    const { host } = activate(localBackend);
+    mockHistory([userMessage("u1", "Hello")]);
+    const items: CanvasExtensionConversationItem[] = [];
+
+    // Act
+    const dispose = host.conversation.watch!("conv-1", (item) => {
+      items.push(item);
+      dispose();
+    });
+    await vi.waitFor(() => expect(items).toHaveLength(1));
+
+    // Assert
+    expect(FakeWebSocket.instances).toHaveLength(0);
+  });
+
   it("closes every watch when the App is deactivated", async () => {
     // Arrange
     const { host } = activate(localBackend);
