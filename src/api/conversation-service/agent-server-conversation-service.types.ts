@@ -151,6 +151,12 @@ export interface AppConversationStartTask {
    * backend does not report it.
    */
   sandbox_from_warm_pool?: boolean | null;
+  /**
+   * True when the task asked for a workspace in a running sandbox and started
+   * a new sandbox because none could be reused; false when it joined one.
+   * Null or absent when the task did not ask, or the backend does not report it.
+   */
+  sandbox_reuse_fallback?: boolean | null;
   agent_server_url: string | null;
   request: AppConversationStartRequest;
   created_at: string;

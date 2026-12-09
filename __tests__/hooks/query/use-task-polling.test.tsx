@@ -352,6 +352,32 @@ describe("useTaskPolling", () => {
     );
   });
 
+  it("records on the startup session that the task found no sandbox to reuse", async () => {
+    // Arrange
+    useSessionActivityStore.setState({ entries: {} });
+    vi.mocked(AgentServerConversationService.getStartTask).mockResolvedValue({
+      ...readyTask,
+      status: "WAITING_FOR_SANDBOX",
+      app_conversation_id: null,
+      sandbox_reuse_fallback: true,
+    });
+    const { backend, orgId } = getActiveBackend();
+    const key = sessionActivityKey(backend.id, orgId, "task-123");
+
+    // Act
+    renderHook(() => useTaskPollingController(), { wrapper: createWrapper() });
+
+    // Assert
+    await waitFor(() =>
+      expect(
+        useSessionActivityStore.getState().entries[key]?.at(-1),
+      ).toMatchObject({
+        currentStatus: "WAITING_FOR_SANDBOX",
+        sandboxReuseFallback: true,
+      }),
+    );
+  });
+
   it("handles a ready task once when multiple components consume polling state", async () => {
     vi.mocked(AgentServerConversationService.getStartTask).mockResolvedValue(
       readyTask,
