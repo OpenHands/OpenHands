@@ -5,25 +5,29 @@ export interface GitDiffLineStats {
   deletions: number;
 }
 
-const BINARY_CONTENT_MARKERS = ["\u0000", "\uFFFD"] as const;
+// Git looks for a NUL byte in the first 8000 bytes of a blob (FIRST_FEW_BYTES
+// in git's xdiff-interface.c).
+const BINARY_SNIFF_LENGTH = 8000;
 
-function containsBinaryMarker(value: string | null | undefined): boolean {
+function containsNulByte(value: string | null | undefined): boolean {
   return (
     typeof value === "string" &&
-    BINARY_CONTENT_MARKERS.some((marker) => value.includes(marker))
+    value.slice(0, BINARY_SNIFF_LENGTH).includes("\u0000")
   );
 }
 
 /**
- * Git treats a blob with a NUL byte as binary and gives it no line stats. The
- * agent server decodes blobs as text, so an undecodable binary also reaches
- * us with U+FFFD replacement characters.
+ * Git treats a blob with a NUL byte near its start as binary and gives it no
+ * line stats. The agent server decodes blobs as text with replacement, which
+ * keeps NUL bytes, so the same check works on the decoded strings. U+FFFD is
+ * not a binary marker: a text file that is not valid UTF-8 (for example a
+ * Latin-1 file) decodes with U+FFFD, and git still counts its lines.
  */
 function isBinaryGitDiff(diff: GitChangeDiff & { diff?: string }): boolean {
   return (
-    containsBinaryMarker(diff.diff) ||
-    containsBinaryMarker(diff.original) ||
-    containsBinaryMarker(diff.modified)
+    containsNulByte(diff.diff) ||
+    containsNulByte(diff.original) ||
+    containsNulByte(diff.modified)
   );
 }
 
@@ -532,56 +536,21 @@ export interface GitChangeDiffEntry {
 }
 
 /**
- * Content a change adds or removes, used to detect a rename that the agent
- * server reported as two separate changes.
- */
-function changedContent(entry: GitChangeDiffEntry): string | null {
-  if (!entry.diff) return null;
-  if (entry.status === "D") return entry.diff.original ?? "";
-  if (entry.status === "A") return entry.diff.modified ?? "";
-  return null;
-}
-
-/**
- * Line stats for a whole change list. A no-op rename arrives as a separate
- * DELETED and ADDED file, so an ADDED file whose content is strictly
- * identical to a DELETED file is treated as a 100% rename and both sides
- * contribute no lines, matching git. A rename with edits keeps both sides'
- * stats, as before.
+ * Line stats for a whole change list: the sum of each file's stats. A change
+ * whose diff request failed or is still loading contributes nothing.
+ *
+ * A rename is only treated as one when the agent server reports it (status
+ * "R", from Git's own rename detection): its diff then holds the old and new
+ * blobs, so an unchanged rename counts no lines. A DELETED and an ADDED file
+ * are never paired by comparing their returned contents, because the server
+ * normalizes line terminators and equal strings do not prove an exact rename.
  */
 export function countGitChangesDiffStats(
   entries: GitChangeDiffEntry[],
 ): GitDiffLineStats {
-  const addedByContent = new Map<string, number[]>();
-  entries.forEach((entry, index) => {
-    if (entry.status !== "A" || !entry.diff || isBinaryGitDiff(entry.diff)) {
-      return;
-    }
-    const content = changedContent(entry);
-    if (content === null) return;
-    const matches = addedByContent.get(content);
-    if (matches) matches.push(index);
-    else addedByContent.set(content, [index]);
-  });
-
-  const paired = new Set<number>();
-  entries.forEach((entry, index) => {
-    if (entry.status !== "D" || !entry.diff || isBinaryGitDiff(entry.diff)) {
-      return;
-    }
-    const content = changedContent(entry);
-    if (content === null) return;
-    const addedIndex = addedByContent.get(content)?.shift();
-    if (addedIndex === undefined) return;
-    paired.add(index);
-    paired.add(addedIndex);
-  });
-
   return sumGitDiffLineStats(
-    entries.flatMap((entry, index) =>
-      entry.diff && !paired.has(index)
-        ? [countGitChangeDiffStats(entry.diff)]
-        : [],
+    entries.flatMap((entry) =>
+      entry.diff ? [countGitChangeDiffStats(entry.diff)] : [],
     ),
   );
 }

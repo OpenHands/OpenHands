@@ -165,20 +165,15 @@ describe("useConversationOverviewGitDiffStats", () => {
     });
   });
 
-  it("does not count an unchanged rename as additions and deletions", async () => {
-    // Arrange: git mv without edits reaches us as separate DELETED and ADDED
-    // entries with strictly identical content.
+  it("does not count a rename that the agent server reports without edits", async () => {
+    // Arrange: Git's rename detection reports a MOVED change, whose diff holds
+    // the old and the new blob.
     const content = "export const value = 1;\n";
     const { wrapper } = prepareHook();
-    getGitChanges.mockResolvedValue([
-      { path: "src/old-name.ts", status: "D" },
-      { path: "src/new-name.ts", status: "A" },
-    ]);
-    getGitChangeDiff.mockImplementation(async (_id, _url, _key, path) => {
-      if (path.endsWith("src/old-name.ts")) {
-        return { original: content, modified: "" };
-      }
-      return { original: "", modified: content };
+    getGitChanges.mockResolvedValue([{ path: "src/new-name.ts", status: "R" }]);
+    getGitChangeDiff.mockResolvedValue({
+      original: content,
+      modified: content,
     });
 
     // Act
@@ -191,6 +186,38 @@ describe("useConversationOverviewGitDiffStats", () => {
     expect(result.current).toMatchObject({
       additions: 0,
       deletions: 0,
+      changeCount: 1,
+      isError: false,
+    });
+  });
+
+  it("does not pair a deleted and an added file by their returned contents", async () => {
+    // Arrange: a renamed file whose formatter added the missing final newline.
+    // The server strips final line terminators, so both sides arrive equal,
+    // but Git replaced the last line: equal strings do not prove a rename.
+    const returned = "export const a = 1;\nexport const b = 2;";
+    const { wrapper } = prepareHook();
+    getGitChanges.mockResolvedValue([
+      { path: "src/old-name.ts", status: "D" },
+      { path: "src/new-name.ts", status: "A" },
+    ]);
+    getGitChangeDiff.mockImplementation(async (_id, _url, _key, path) => {
+      if (path.endsWith("src/old-name.ts")) {
+        return { original: returned, modified: "" };
+      }
+      return { original: "", modified: returned };
+    });
+
+    // Act
+    const { result } = renderHook(() => useConversationOverviewGitDiffStats(), {
+      wrapper,
+    });
+
+    // Assert: both sides keep their lines instead of disappearing.
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current).toMatchObject({
+      additions: 2,
+      deletions: 2,
       changeCount: 2,
       isError: false,
     });
