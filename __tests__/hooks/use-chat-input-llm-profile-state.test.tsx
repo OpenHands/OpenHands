@@ -9,6 +9,17 @@ import {
 const useOptionalConversationIdMock = vi.fn();
 const useActiveConversationMock = vi.fn();
 const useLlmProfilesMock = vi.fn();
+const listConversationLlmProfilesMock = vi.hoisted(() => vi.fn());
+const getModelRouterMock = vi.hoisted(() => vi.fn());
+vi.mock(
+  "#/api/conversation-service/agent-server-conversation-service.api",
+  () => ({
+    default: {
+      listConversationLlmProfiles: listConversationLlmProfilesMock,
+      getModelRouter: getModelRouterMock,
+    },
+  }),
+);
 const switchAndLog = vi.fn();
 const setHomeLlmProfile = vi.fn();
 const clearActiveProfile = vi.fn((id: string) => {
@@ -131,6 +142,21 @@ describe("useChatInputLlmProfileState", () => {
       data: { profiles: PROFILES, active_profile: "Fast" },
       isLoading: false,
     });
+    listConversationLlmProfilesMock.mockReset();
+    listConversationLlmProfilesMock.mockResolvedValue({
+      profiles: PROFILES,
+      active_profile: "Fast",
+    });
+    getModelRouterMock.mockReset();
+    getModelRouterMock.mockResolvedValue({
+      enabled: true,
+      routes: PROFILES.map((profile) => ({
+        name: profile.name,
+        model: profile.model,
+      })),
+      selection: null,
+      last_route_name: null,
+    });
     useCanManageOrgProfilesMock.mockReset();
     // Local backends always own their profiles.
     useCanManageOrgProfilesMock.mockReturnValue(true);
@@ -141,6 +167,7 @@ describe("useChatInputLlmProfileState", () => {
     fetchCloudIntegrationsConfigMock.mockResolvedValue({
       deploymentMode: "cloud",
       isAgentProfilesEnabled: false,
+      isUnifiedAgentProfilesEnabled: true,
     });
     backendKind.id = "b1";
     backendKind.kind = "local";
@@ -150,7 +177,11 @@ describe("useChatInputLlmProfileState", () => {
     window.localStorage.clear();
   });
 
-  const activeAgent = (name: string, llmProfileRef: string) =>
+  const activeAgent = (
+    name: string,
+    llmProfileRef: string,
+    overrides: Record<string, unknown> = {},
+  ) =>
     useAgentProfilesMock.mockReturnValue({
       data: {
         profiles: [
@@ -159,6 +190,7 @@ describe("useChatInputLlmProfileState", () => {
             name,
             agent_kind: "openhands",
             llm_profile_ref: llmProfileRef,
+            ...overrides,
           },
         ],
         active_agent_profile_id: `id-${name}`,
@@ -172,6 +204,34 @@ describe("useChatInputLlmProfileState", () => {
     const { result } = renderState();
 
     expect(result.current.currentProfileName).toBe("Smart");
+  });
+
+  it("scopes home LLM choices to the active agent profile access list", () => {
+    useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
+    activeAgent("reviewer", "Smart", {
+      available_llm_profile_refs: ["Smart"],
+    });
+
+    const { result } = renderState();
+
+    expect(result.current.profiles.map((profile) => profile.name)).toEqual([
+      "Smart",
+    ]);
+    expect(result.current.currentProfileName).toBe("Smart");
+  });
+
+  it("allows every home LLM profile when the active agent profile says all", () => {
+    useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
+    activeAgent("reviewer", "Smart", {
+      available_llm_profile_refs: "all",
+    });
+
+    const { result } = renderState();
+
+    expect(result.current.profiles.map((profile) => profile.name)).toEqual([
+      "Fast",
+      "Smart",
+    ]);
   });
 
   it("saves a home pick as a named agent profile's own LLM", () => {
@@ -200,13 +260,15 @@ describe("useChatInputLlmProfileState", () => {
     expect(switchAndLog).toHaveBeenCalledWith(null, "Smart");
   });
 
-  it("treats a cloud profile named default like any other profile", () => {
+  it("treats a cloud profile named default like any other profile", async () => {
     backendKind.kind = "cloud";
     useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
     activeAgent("default", "Smart");
 
     const { result } = renderState();
-    expect(result.current.currentProfileName).toBe("Smart");
+    await waitFor(() =>
+      expect(result.current.currentProfileName).toBe("Smart"),
+    );
     result.current.selectProfile("Fast");
 
     expect(switchAndLog).not.toHaveBeenCalled();
@@ -220,6 +282,7 @@ describe("useChatInputLlmProfileState", () => {
       fetchCloudIntegrationsConfigMock.mockResolvedValue({
         deploymentMode: "self_hosted",
         isAgentProfilesEnabled: false,
+        isUnifiedAgentProfilesEnabled: false,
       });
       // Activated before the feature was turned off.
       activeAgent("reviewer", "Smart");
@@ -245,6 +308,226 @@ describe("useChatInputLlmProfileState", () => {
       expect(switchAndLog).toHaveBeenCalledWith(null, "Smart");
       expect(updateAgentProfileMock).not.toHaveBeenCalled();
     });
+  });
+
+  it("uses model-router routes as the conversation profile dropdown", async () => {
+    const runtimeOnlyProfile = {
+      name: "RuntimeOnly",
+      model: "openhands/glm-5.2",
+      base_url: null,
+      api_key_set: true,
+    };
+    const notRoutedProfile = {
+      name: "NotRouted",
+      model: "openai/gpt-5",
+      base_url: null,
+      api_key_set: true,
+    };
+    const duplicateRuntimeProfile = {
+      name: "RuntimeOnlyCopy",
+      model: "openhands/glm-5.2",
+      base_url: null,
+      api_key_set: true,
+    };
+    useLlmProfilesMock.mockReturnValue({
+      data: { profiles: [PROFILES[0]], active_profile: "Fast" },
+      isLoading: false,
+    });
+    useActiveConversationMock.mockReturnValue({
+      data: {
+        id: "c1",
+        conversation_url: "https://runtime.example.com",
+        session_api_key: "runtime-session-key",
+        llm_model: null,
+      },
+      isFetching: false,
+    });
+    listConversationLlmProfilesMock.mockResolvedValue({
+      profiles: [
+        PROFILES[0],
+        runtimeOnlyProfile,
+        duplicateRuntimeProfile,
+        notRoutedProfile,
+      ],
+      active_profile: "Fast",
+    });
+    getModelRouterMock.mockResolvedValue({
+      enabled: true,
+      routes: [
+        { name: "Fast", model: "gpt-4o-mini" },
+        { name: "managed-glm", model: "glm-5.2" },
+        { name: "route-only-gpt-sol-6", model: "openhands/gpt-sol-6" },
+      ],
+      selection: { mode: "manual", manual_route_name: "route-only-gpt-sol-6" },
+      last_route_name: null,
+    });
+
+    const { result } = renderState();
+
+    await waitFor(() =>
+      expect(result.current.profiles.map((profile) => profile.name)).toEqual([
+        "Fast",
+        "managed-glm",
+        "route-only-gpt-sol-6",
+      ]),
+    );
+    expect(result.current.currentProfileName).toBe("route-only-gpt-sol-6");
+    expect(listConversationLlmProfilesMock).toHaveBeenCalledWith("c1", {
+      conversationUrl: "https://runtime.example.com",
+      sessionApiKey: "runtime-session-key",
+    });
+  });
+
+  it("shows the router base route default once model routing is enabled", async () => {
+    useActiveConversationMock.mockReturnValue({
+      data: {
+        id: "c1",
+        llm_model: "openhands/gpt-6.2-sol",
+      },
+      isFetching: false,
+    });
+    listConversationLlmProfilesMock.mockResolvedValue({
+      profiles: [
+        {
+          name: "gpt-6.2-sol",
+          model: "openhands/gpt-6.2-sol",
+          base_url: null,
+          api_key_set: true,
+        },
+        {
+          name: "glm-5.2",
+          model: "openhands/glm-5.2",
+          base_url: null,
+          api_key_set: true,
+        },
+      ],
+      active_profile: "gpt-6.2-sol",
+    });
+    getModelRouterMock.mockResolvedValue({
+      enabled: true,
+      routes: [
+        { name: "default", model: "openhands/gpt-6.2-sol" },
+        { name: "gpt-6.2-sol", model: "openhands/gpt-6.2-sol" },
+        { name: "glm-5.2", model: "openhands/glm-5.2" },
+      ],
+      selection: { mode: "manual", manual_route_name: "default" },
+      last_route_name: null,
+    });
+
+    const { result } = renderState();
+
+    await waitFor(() =>
+      expect(result.current.profiles.map((profile) => profile.name)).toEqual([
+        "default",
+        "gpt-6.2-sol",
+        "glm-5.2",
+      ]),
+    );
+    expect(result.current.currentProfileName).toBe("default");
+  });
+
+  it("keeps the launched LLM visible before any router routes exist", async () => {
+    useActiveConversationMock.mockReturnValue({
+      data: { active_profile: "Fast", llm_model: "gpt-4o-mini" },
+      isFetching: false,
+    });
+    getModelRouterMock.mockResolvedValue({
+      enabled: false,
+      routes: [],
+      selection: null,
+      last_route_name: null,
+    });
+
+    const { result } = renderState();
+
+    await waitFor(() =>
+      expect(result.current.profiles.map((profile) => profile.name)).toEqual([
+        "Fast",
+      ]),
+    );
+    expect(result.current.currentProfileName).toBe("Fast");
+  });
+
+  it("keeps one option when a routed profile and stamped profile share a model", async () => {
+    useActiveConversationMock.mockReturnValue({
+      data: { active_profile: "gpt-sol", llm_model: "openhands/gpt-6-sol" },
+      isFetching: false,
+    });
+    listConversationLlmProfilesMock.mockResolvedValue({
+      profiles: [
+        {
+          name: "gpt-6-sol",
+          model: "openhands/gpt-6-sol",
+          base_url: null,
+          api_key_set: true,
+        },
+        {
+          name: "gpt-sol",
+          model: "openhands/gpt-6-sol",
+          base_url: null,
+          api_key_set: true,
+        },
+      ],
+      active_profile: "gpt-sol",
+    });
+    getModelRouterMock.mockResolvedValue({
+      enabled: true,
+      routes: [{ name: "gpt-6-sol", model: "openhands/gpt-6-sol" }],
+      selection: { mode: "manual", manual_route_name: "gpt-6-sol" },
+      last_route_name: null,
+    });
+
+    const { result } = renderState();
+
+    await waitFor(() =>
+      expect(result.current.profiles.map((profile) => profile.name)).toEqual([
+        "gpt-6-sol",
+      ]),
+    );
+    expect(result.current.currentProfileName).toBe("gpt-6-sol");
+  });
+
+  it("keeps distinct routed profile names that share a model", async () => {
+    useActiveConversationMock.mockReturnValue({
+      data: { active_profile: "gpt-6-sol", llm_model: "openhands/gpt-6-sol" },
+      isFetching: false,
+    });
+    listConversationLlmProfilesMock.mockResolvedValue({
+      profiles: [
+        {
+          name: "gpt-6-sol",
+          model: "openhands/gpt-6-sol",
+          base_url: null,
+          api_key_set: true,
+        },
+        {
+          name: "gpt-sol",
+          model: "openhands/gpt-6-sol",
+          base_url: null,
+          api_key_set: true,
+        },
+      ],
+      active_profile: "gpt-6-sol",
+    });
+    getModelRouterMock.mockResolvedValue({
+      enabled: true,
+      routes: [
+        { name: "gpt-6-sol", model: "openhands/gpt-6-sol" },
+        { name: "gpt-sol", model: "openhands/gpt-6-sol" },
+      ],
+      selection: { mode: "manual", manual_route_name: "gpt-6-sol" },
+      last_route_name: null,
+    });
+
+    const { result } = renderState();
+
+    await waitFor(() =>
+      expect(result.current.profiles.map((profile) => profile.name)).toEqual([
+        "gpt-6-sol",
+        "gpt-sol",
+      ]),
+    );
+    expect(result.current.currentProfileName).toBe("gpt-6-sol");
   });
 
   it("falls back to model-matching when stamped profile's model differs from llm_model", () => {
@@ -290,6 +573,24 @@ describe("useChatInputLlmProfileState", () => {
     const { result } = renderState();
     // Both profiles have model "gpt-4o-mini", stamp "Fast-B" matches model so it wins.
     expect(result.current.currentProfileName).toBe("Fast-B");
+  });
+
+  it("uses the active model-router route over stale conversation fields", async () => {
+    useActiveConversationMock.mockReturnValue({
+      data: { active_profile: "Fast", llm_model: "gpt-4o-mini" },
+      isFetching: false,
+    });
+    getModelRouterMock.mockResolvedValue({
+      enabled: true,
+      selection: { mode: "manual", manual_route_name: "Smart" },
+      routes: [{ name: "Smart", model: "claude-opus" }],
+    });
+
+    const { result } = renderState();
+
+    await waitFor(() => {
+      expect(result.current.currentProfileName).toBe("Smart");
+    });
   });
 
   it("falls back to the profile whose model matches the running llm_model", () => {
@@ -372,9 +673,7 @@ describe("useChatInputLlmProfileState", () => {
     expect(stored?.stamped_at).toBe("2026-11-09T00:00:00.000Z");
     expect(stored?.selected_repository).toBe("owner/repo");
     // The optimistic entry is NOT cleared.
-    expect(
-      modelStoreState.activeProfileByConversation.c1,
-    ).toBe("Smart");
+    expect(modelStoreState.activeProfileByConversation.c1).toBe("Smart");
   });
 
   it("runs the repair once the post-switch refetch lands and the stamp still conflicts", () => {
@@ -449,6 +748,26 @@ describe("useChatInputLlmProfileState", () => {
     const { result } = renderState();
     // Deleted is not in PROFILES → fall through to the model match.
     expect(result.current.currentProfileName).toBe("Smart");
+  });
+
+  it("passes active runtime context when switching conversation-scoped profiles", () => {
+    useActiveConversationMock.mockReturnValue({
+      data: {
+        id: "c1",
+        conversation_url: "https://runtime.example/api/conversations/c1",
+        session_api_key: "runtime-key",
+        llm_model: "openai/gpt-4o-mini",
+      },
+      isFetching: false,
+    });
+    const { result } = renderState();
+
+    result.current.selectProfile("Smart");
+
+    expect(switchAndLog).toHaveBeenCalledWith("c1", "Smart", {
+      conversationUrl: "https://runtime.example/api/conversations/c1",
+      sessionApiKey: "runtime-key",
+    });
   });
 
   it("live-switches a different profile against the conversation id", () => {

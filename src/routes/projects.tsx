@@ -14,7 +14,7 @@ import {
 } from "#/hooks/query/use-projects";
 import type { Project } from "#/api/projects-service/projects-service.api";
 import { useNavigation } from "#/context/navigation-context";
-import { settingsLikeMainScrollClassName } from "#/utils/settings-like-page-layout-classes";
+import { asideFreeMainScrollClassName } from "#/utils/settings-like-page-layout-classes";
 import { projectPath } from "#/utils/project-paths";
 
 /** One project in the list, with how many of its conversations need the user. */
@@ -98,7 +98,7 @@ export default function ProjectsPage() {
 
   return (
     <div data-testid="projects-page" className="flex h-full">
-      <main className={settingsLikeMainScrollClassName}>
+      <main className={asideFreeMainScrollClassName}>
         <div className="mx-auto flex w-full min-w-0 max-w-200 flex-col gap-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0 flex-1 basis-64 space-y-1">

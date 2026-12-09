@@ -259,11 +259,9 @@ export function HomeChatLauncher() {
       variables = { ...variables, plugins: selectedPlugins };
     }
 
-    // A cloud member's home LLM pick (see useChatInputLlmProfileState), unless
-    // that profile has since gone.
     if (
       homeLlmProfile &&
-      llmProfiles?.profiles.some((p) => p.name === homeLlmProfile)
+      llmProfiles?.profiles.some((profile) => profile.name === homeLlmProfile)
     ) {
       variables = { ...variables, llmProfile: homeLlmProfile };
     }
@@ -449,7 +447,7 @@ export function HomeChatLauncher() {
       data-testid="home-chat-launcher"
       className={cn(
         "flex w-full flex-col items-center",
-        activeLaunch ? "h-full min-h-0 py-4" : "pt-[max(4rem,28vh)] pb-10",
+        activeLaunch ? "h-full min-h-0 py-4" : "home-launcher-top-space pb-10",
       )}
     >
       <div
@@ -514,6 +512,7 @@ export function HomeChatLauncher() {
             onSubmit={handleSubmitWithModelGuard}
             onFilesPaste={handleUpload}
             disabled={isCreating || llmBlocked || !!activeLaunch}
+            showModelSelector
             placeholder={
               isAutomateMode
                 ? t(I18nKey.HOME$AUTOMATE_PROMPT_PLACEHOLDER)
