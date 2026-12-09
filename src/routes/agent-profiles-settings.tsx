@@ -8,7 +8,10 @@ export default function AgentsRoute() {
   if (!agentProfilesAvailable) return <Navigate to="/settings" replace />;
 
   return (
-    <main data-testid="agents-page" className={settingsLikeMainScrollClassName}>
+    <main
+      data-testid="agents-page"
+      className={`${settingsLikeMainScrollClassName} h-full`}
+    >
       <div className="mx-auto flex w-full min-w-0 max-w-200 flex-col gap-6">
         <AgentProfilesLocalView />
       </div>

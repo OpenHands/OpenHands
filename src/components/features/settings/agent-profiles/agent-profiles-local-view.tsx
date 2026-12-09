@@ -900,7 +900,7 @@ export function AgentProfilesLocalView() {
     <div className="flex flex-col gap-6">
       <header
         data-testid="agent-profile-editor-actions"
-        className="fixed left-4 right-4 top-4 z-50 flex flex-wrap items-center justify-between gap-3 bg-background py-2 md:left-80"
+        className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 bg-background py-2"
       >
         <BackNavButton
           testId="back-to-agent-profiles"
@@ -928,7 +928,6 @@ export function AgentProfilesLocalView() {
           </BrandButton>
         </div>
       </header>
-      <div aria-hidden="true" className="h-14" />
 
       <AgentSettingsScreen
         key={viewMode === "edit" ? `edit-${editingProfile?.id}` : "new-profile"}
