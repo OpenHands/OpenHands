@@ -153,6 +153,8 @@ function activate(
     host: createCanvasExtensionConversationHost({
       extensionName: "game-studio",
       environment: getActiveBackend(),
+      createConversation: vi.fn(),
+      deleteConversation: vi.fn(),
     }),
   };
 }

@@ -10,6 +10,7 @@ import {
   VALID_CONVERSATION_OVERVIEW_GIT_PARTS,
   VALID_CONVERSATION_OVERVIEW_SECTIONS,
 } from "#/components/features/conversation/conversation-overview-sections";
+import { isAppConversationTab } from "#/components/features/conversation/conversation-tabs/conversation-tab-ids";
 
 export const LOCAL_STORAGE_KEYS = {
   CONVERSATION_STATE: "conversation-state",
@@ -116,8 +117,7 @@ function sanitizeStoredState(
       (result.selectedTab as string) === "changes" ||
       !(
         VALID_CONVERSATION_TABS.has(result.selectedTab as ConversationTab) ||
-        (typeof result.selectedTab === "string" &&
-          result.selectedTab.startsWith("app:"))
+        isAppConversationTab(result.selectedTab)
       ))
   ) {
     const selectedTab = result.selectedTab as string;

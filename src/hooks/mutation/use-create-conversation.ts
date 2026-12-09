@@ -66,8 +66,6 @@ export interface CreateConversationVariables {
   // Non-home callers omit it so they route as usual.
   suppressRouterAtStart?: boolean;
   entryPoint?: string; // analytics only; not forwarded to the service
-  /** Runs right before the create request; throw to cancel the launch. */
-  beforeCreate?: () => void;
 }
 
 export const CREATE_CONVERSATION_MUTATION_KEY = ["create-conversation"];
@@ -134,7 +132,6 @@ export const useCreateConversation = ({
         sourceConversationId,
         sandboxWorkspace,
         suppressRouterAtStart,
-        beforeCreate,
       } = variables;
 
       // The active AgentProfile is the default launch profile for new
@@ -146,7 +143,6 @@ export const useCreateConversation = ({
           orgId,
           isCloud: backend.kind === "cloud",
           agentProfileId,
-          beforeCreate,
         },
         {
           initialUserMsg: query,

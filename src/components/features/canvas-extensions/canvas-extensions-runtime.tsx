@@ -361,7 +361,6 @@ export function CanvasExtensionsRuntimeProvider({
             return unregister;
           },
           conversation: conversationHost.conversation,
-          workspace: conversationHost.workspace,
           navigate: (path) => navigate(path),
           storage: appStorage.storage,
           agentServer: {

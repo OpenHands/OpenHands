@@ -1,21 +1,14 @@
 import { QueryClient } from "@tanstack/react-query";
 import type { ResolvedActiveBackend } from "#/api/backend-registry/types";
-import {
-  listCloudConversationFiles,
-  readCloudConversationFile,
-  resumeCloudSandbox,
-} from "#/api/cloud/conversation-service.api";
+import { resumeCloudSandbox } from "#/api/cloud/conversation-service.api";
 import { batchGetCloudSandboxes } from "#/api/cloud/sandbox-service.api";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import type { AppConversation } from "#/api/conversation-service/agent-server-conversation-service.types";
-import AgentServerRuntimeService from "#/api/runtime-service/agent-server-runtime-service";
 import type { CreateConversationVariables } from "#/hooks/mutation/use-create-conversation";
 import i18n, { OPENHANDS_I18N_NAMESPACE } from "#/i18n";
 import type {
   CanvasExtensionConversationHost,
   CanvasExtensionDispose,
-  CanvasExtensionWorkspaceEntry,
-  CanvasExtensionWorkspaceHost,
 } from "#/types/canvas-extension";
 import { assertActiveEnvironment } from "#/utils/assert-active-environment";
 import {
@@ -24,27 +17,7 @@ import {
 } from "#/utils/conversation-archive-status";
 import { getGitPath } from "#/utils/get-git-path";
 import { sendMessageWithAttachments } from "#/utils/send-message-with-attachments";
-import {
-  buildWindowsWorkspaceFileListCommand,
-  buildWorkspaceFileListCommand,
-  DEFAULT_FILE_DISCOVERY,
-  isWindowsWorkingDir,
-  parseWindowsWorkspaceFileList,
-  parseWorkspaceFileList,
-} from "#/utils/workspace-file-discovery";
 import { watchConversation } from "./canvas-extension-conversation-watch";
-
-/**
- * `workspace.list` runs the Files tab's recursive listing on the runtime, and a
- * flood of those requests can overload it. Identical calls in flight share one
- * request, and each conversation gets at most this many requests per window;
- * calls past the limit reject.
- */
-const LIST_REQUESTS_PER_WINDOW = 5;
-const LIST_WINDOW_MS = 1000;
-
-const SANDBOX_STARTING_MESSAGE =
-  "Conversation sandbox is still starting. Wait for it to finish, then try again.";
 
 /** How often `start` checks a Cloud start task until its conversation exists. */
 const START_TASK_POLL_MS = 2_000;
@@ -78,7 +51,7 @@ const MAX_EXISTS_IDS = 99;
 
 /**
  * Normalizes a workspace-relative path to `a/b/c` ("" for the root). Rejects
- * absolute paths and `..` segments before any request is made.
+ * absolute paths and `..` segments.
  */
 function toRelativePath(path: unknown): string {
   if (
@@ -106,12 +79,6 @@ function requireConversationId(conversationId: unknown): string {
   return conversationId;
 }
 
-function toFilePath(path: unknown): string {
-  const relativePath = toRelativePath(path);
-  if (!relativePath) throw new Error("A workspace file path is required.");
-  return relativePath;
-}
-
 /** The directory the Files tab lists, with no trailing separator. */
 function getWorkspaceRoot(
   conversation: AppConversation,
@@ -131,10 +98,6 @@ function getWorkspaceRoot(
     );
   }
   return root.replace(/[\\/]+$/, "");
-}
-
-function joinWorkspacePath(root: string, relativePath: string): string {
-  return relativePath ? `${root}/${relativePath}` : root;
 }
 
 /** An action's path relative to the workspace root, or null outside it. */
@@ -167,29 +130,10 @@ const delay = (ms: number) =>
     setTimeout(resolve, ms);
   });
 
-/** Collapses a recursive file listing into the directory's direct children. */
-function toDirectoryEntries(
-  directory: string,
-  files: string[],
-): CanvasExtensionWorkspaceEntry[] {
-  const children = new Map<string, boolean>();
-  for (const file of files) {
-    const [name, ...rest] = file
-      .split("/")
-      .filter((segment) => segment && segment !== ".");
-    if (name) children.set(name, children.get(name) || rest.length > 0);
-  }
-  return Array.from(children, ([name, isDirectory]) => ({
-    path: directory ? `${directory}/${name}` : name,
-    name,
-    isDirectory,
-  })).sort((left, right) => left.name.localeCompare(right.name));
-}
-
 /**
- * Builds the conversation and workspace members of an App's host. Every call
- * runs against the backend the App was activated for (`environment`) and
- * rejects once that backend is no longer active or the App is deactivated.
+ * Builds the conversation member of an App's host. Every call runs against
+ * the backend the App was activated for (`environment`) and rejects once that
+ * backend is no longer active or the App is deactivated.
  */
 export function createCanvasExtensionConversationHost({
   extensionName,
@@ -199,41 +143,19 @@ export function createCanvasExtensionConversationHost({
 }: {
   extensionName: string;
   environment: ResolvedActiveBackend;
-  /** Absent: the App gets no `conversation.start`. */
-  createConversation?: CanvasExtensionCreateConversation;
-  /** Absent: the App gets no `conversation.delete`. */
-  deleteConversation?: CanvasExtensionDeleteConversation;
+  createConversation: CanvasExtensionCreateConversation;
+  deleteConversation: CanvasExtensionDeleteConversation;
 }): {
   conversation: CanvasExtensionConversationHost;
-  workspace: CanvasExtensionWorkspaceHost;
   dispose: () => void;
 } {
   const isCloud = environment.backend.kind === "cloud";
   let disposed = false;
-  const listsInFlight = new Map<
-    string,
-    Promise<CanvasExtensionWorkspaceEntry[]>
-  >();
-  const listRequestTimes = new Map<string, number[]>();
   const watches = new Set<CanvasExtensionDispose>();
   const wakesInFlight = new Map<string, Promise<void>>();
   // `watch` reads history through the chat's query options, but into a
   // client of its own so the open chat's cache is never touched.
   const historyClient = new QueryClient();
-
-  /** Counts one `workspace.list` request against `id`'s budget. */
-  const takeListRequest = (id: string) => {
-    const now = Date.now();
-    const recent = (listRequestTimes.get(id) ?? []).filter(
-      (time) => now - time < LIST_WINDOW_MS,
-    );
-    if (recent.length >= LIST_REQUESTS_PER_WINDOW) {
-      throw new Error(
-        `workspace.list allows ${LIST_REQUESTS_PER_WINDOW} requests per second per conversation. Try again shortly.`,
-      );
-    }
-    listRequestTimes.set(id, [...recent, now]);
-  };
 
   const assertUsable = () => {
     if (disposed) {
@@ -254,60 +176,6 @@ export function createCanvasExtensionConversationHost({
       throw new Error(`Conversation "${id}" was not found.`);
     }
     return conversation;
-  };
-
-  const listFiles = async (
-    conversation: AppConversation,
-    directory: string,
-  ): Promise<string[]> => {
-    const absoluteDirectory = joinWorkspacePath(
-      getWorkspaceRoot(conversation, isCloud),
-      directory,
-    );
-    if (isCloud) {
-      return listCloudConversationFiles(conversation.id, absoluteDirectory);
-    }
-    const onWindowsHost = isWindowsWorkingDir(absoluteDirectory);
-    const result = await AgentServerRuntimeService.executeCommand(
-      conversation.conversation_url,
-      conversation.session_api_key,
-      onWindowsHost
-        ? buildWindowsWorkspaceFileListCommand(
-            DEFAULT_FILE_DISCOVERY,
-            absoluteDirectory,
-          )
-        : buildWorkspaceFileListCommand(DEFAULT_FILE_DISCOVERY),
-      absoluteDirectory,
-      30,
-      conversation.id,
-    );
-    if (result.exit_code !== 0) {
-      throw new Error(result.stderr.trim() || "Failed to list workspace files");
-    }
-    return (
-      onWindowsHost
-        ? parseWindowsWorkspaceFileList(
-            result.stdout,
-            absoluteDirectory,
-            DEFAULT_FILE_DISCOVERY,
-          )
-        : parseWorkspaceFileList(result.stdout, DEFAULT_FILE_DISCOVERY.maxFiles)
-    ).paths;
-  };
-
-  const readBytes = async (conversationId: string, path: string) => {
-    const relativePath = toFilePath(path);
-    const conversation = await getConversation(conversationId);
-    if (isCloud && !conversation.conversation_url) {
-      throw new Error(SANDBOX_STARTING_MESSAGE);
-    }
-    const bytes = await AgentServerRuntimeService.downloadFile(
-      conversation.conversation_url,
-      conversation.session_api_key,
-      joinWorkspacePath(getWorkspaceRoot(conversation, isCloud), relativePath),
-    );
-    assertUsable();
-    return bytes;
   };
 
   /** Waits for a Cloud start task to become a conversation, as the chat route does. */
@@ -337,19 +205,15 @@ export function createCanvasExtensionConversationHost({
     }
   };
 
-  const start = async (
-    create: CanvasExtensionCreateConversation,
-    options: { message: string } | undefined,
-  ) => {
+  const start = async (options: { message: string } | undefined) => {
     const message = (options as { message?: unknown } | undefined)?.message;
     if (typeof message !== "string" || !message.trim()) {
       throw new Error("A conversation needs a first message with some text.");
     }
     assertUsable();
-    const created = await create({
+    const created = await createConversation({
       query: message.trim(),
       entryPoint: "canvas_extension",
-      beforeCreate: assertUsable,
     });
     assertUsable();
     const conversationId = created.conversation_id.startsWith("task-")
@@ -465,26 +329,15 @@ export function createCanvasExtensionConversationHost({
 
   return {
     conversation: {
-      ...(createConversation
-        ? {
-            start: (options: { message: string }) =>
-              start(createConversation, options),
-          }
-        : {}),
-      ...(deleteConversation
-        ? {
-            delete: async (conversationId: string) => {
-              const id = requireConversationId(conversationId);
-              assertUsable();
-              const [found] =
-                await AgentServerConversationService.batchGetAppConversations([
-                  id,
-                ]);
-              assertUsable();
-              if (found) await deleteConversation(id);
-            },
-          }
-        : {}),
+      start,
+      delete: async (conversationId) => {
+        const id = requireConversationId(conversationId);
+        assertUsable();
+        const [found] =
+          await AgentServerConversationService.batchGetAppConversations([id]);
+        assertUsable();
+        if (found) await deleteConversation(id);
+      },
       exists: async (conversationIds) => {
         if (
           !Array.isArray(conversationIds) ||
@@ -535,56 +388,11 @@ export function createCanvasExtensionConversationHost({
           files: [],
           imagesMarkedUploadAsFile: [],
           t: i18n.getFixedT(null, OPENHANDS_I18N_NAMESPACE),
-          beforeSend: assertUsable,
         });
       },
     },
-    workspace: {
-      list: async (conversationId, path = "") => {
-        requireConversationId(conversationId);
-        const directory = toRelativePath(path);
-        assertUsable();
-        const key = JSON.stringify([conversationId, directory]);
-        const inFlight = listsInFlight.get(key);
-        if (inFlight) return inFlight;
-
-        takeListRequest(conversationId);
-
-        const request = (async () => {
-          const conversation = await getConversation(conversationId);
-          // The backend accepts several spellings of one id: count each
-          // listing against the id it resolved to as well.
-          if (conversation.id !== conversationId) {
-            takeListRequest(conversation.id);
-          }
-          const files = await listFiles(conversation, directory);
-          assertUsable();
-          return toDirectoryEntries(directory, files);
-        })().finally(() => listsInFlight.delete(key));
-        listsInFlight.set(key, request);
-        return request;
-      },
-      readText: async (conversationId, path) => {
-        if (!isCloud) {
-          return new TextDecoder().decode(
-            await readBytes(conversationId, path),
-          );
-        }
-        const relativePath = toFilePath(path);
-        const conversation = await getConversation(conversationId);
-        const text = await readCloudConversationFile(
-          conversation.id,
-          joinWorkspacePath(getWorkspaceRoot(conversation, true), relativePath),
-        );
-        assertUsable();
-        return text;
-      },
-      readBytes,
-    },
     dispose: () => {
       disposed = true;
-      listsInFlight.clear();
-      listRequestTimes.clear();
       wakesInFlight.clear();
       for (const stop of [...watches]) stop();
       historyClient.clear();

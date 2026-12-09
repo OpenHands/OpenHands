@@ -141,6 +141,7 @@ function setUp(backend: Backend) {
     extensionName: "game-studio",
     environment: getActiveBackend(),
     createConversation: (variables) => result.current.mutateAsync(variables),
+    deleteConversation: vi.fn(),
   });
   /** What the home composer sends for the same text with nothing selected. */
   const sendFromHome = () =>
@@ -287,32 +288,6 @@ describe("host.conversation.start", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  it("creates nothing when the App is deactivated while the launch resolves", async () => {
-    // Arrange: hold the agent-profile lookup the launch waits on.
-    let releaseProfiles!: () => void;
-    listAgentProfilesMock.mockReturnValue(
-      new Promise((resolve) => {
-        releaseProfiles = () =>
-          resolve({ profiles: [PROFILE], active_agent_profile_id: PROFILE.id });
-      }),
-    );
-    const create = vi.spyOn(
-      AgentServerConversationService,
-      "createConversation",
-    );
-    const { host } = setUp(localBackend);
-
-    // Act
-    const started = host.conversation.start!({ message: MESSAGE });
-    await vi.waitFor(() => expect(listAgentProfilesMock).toHaveBeenCalled());
-    host.dispose();
-    releaseProfiles();
-
-    // Assert
-    await expect(started).rejects.toThrow("no longer active");
-    expect(create).not.toHaveBeenCalled();
-  });
-
   it("passes a failed create on to the App", async () => {
     vi.spyOn(
       AgentServerConversationService,
@@ -323,18 +298,5 @@ describe("host.conversation.start", () => {
     await expect(
       host.conversation.start!({ message: MESSAGE }),
     ).rejects.toThrow("Agent server is unreachable");
-  });
-
-  it("is absent when the host has no way to create conversations", () => {
-    setRegisteredBackends([localBackend]);
-    setActiveSelection({ backendId: localBackend.id });
-
-    const host = createCanvasExtensionConversationHost({
-      extensionName: "game-studio",
-      environment: getActiveBackend(),
-    });
-
-    expect(host.conversation.start).toBeUndefined();
-    expect(typeof host.conversation.watch).toBe("function");
   });
 });
