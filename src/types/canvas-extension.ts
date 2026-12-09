@@ -163,8 +163,8 @@ export interface CanvasExtensionConversationHost {
   ) => Promise<CanvasExtensionPreviewUrl[]>;
   /**
    * Sends a user message to the conversation, as if typed in its composer.
-   * Rejects when the conversation's sandbox is gone, or when a Cloud
-   * sandbox is paused or still starting.
+   * Rejects when the conversation's sandbox is gone or has failed, or when a
+   * Cloud sandbox is paused or still starting (it has no runtime to send to).
    */
   send: (conversationId: string, text: string) => Promise<void>;
   /**

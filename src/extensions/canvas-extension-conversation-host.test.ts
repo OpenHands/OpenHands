@@ -153,21 +153,27 @@ describe("createCanvasExtensionConversationHost", () => {
       },
     );
 
-    it("refuses a conversation whose sandbox is gone", async () => {
-      const host = activate(cloudBackend, {
-        ...cloudConversation,
-        sandbox_status: "MISSING",
-      });
-      const sendMessage = vi.spyOn(
-        AgentServerConversationService,
-        "sendMessage",
-      );
+    it.each([
+      ["is gone", "MISSING", "read-only: its sandbox is gone"],
+      ["failed", "ERROR", "read-only: its sandbox failed"],
+    ])(
+      "refuses a conversation whose sandbox %s",
+      async (_label, sandboxStatus, message) => {
+        const host = activate(cloudBackend, {
+          ...cloudConversation,
+          sandbox_status: sandboxStatus,
+        } as unknown as AppConversation);
+        const sendMessage = vi.spyOn(
+          AgentServerConversationService,
+          "sendMessage",
+        );
 
-      await expect(host.conversation.send("conv-1", "hi")).rejects.toThrow(
-        "read-only",
-      );
-      expect(sendMessage).not.toHaveBeenCalled();
-    });
+        await expect(host.conversation.send("conv-1", "hi")).rejects.toThrow(
+          message,
+        );
+        expect(sendMessage).not.toHaveBeenCalled();
+      },
+    );
 
     it("refuses a paused cloud sandbox like the send path does", async () => {
       const host = activate(cloudBackend, {

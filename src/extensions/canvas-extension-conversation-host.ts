@@ -377,8 +377,11 @@ export function createCanvasExtensionConversationHost({
         const conversation = await getConversation(conversationId);
         // The chat composer is hidden for these conversations too.
         if (isRuntimeUnavailableSandboxStatus(conversation.sandbox_status)) {
+          const reason = isMissingSandboxStatus(conversation.sandbox_status)
+            ? "is gone"
+            : "failed";
           throw new Error(
-            `Conversation "${conversation.id}" is read-only: its sandbox is gone.`,
+            `Conversation "${conversation.id}" is read-only: its sandbox ${reason}.`,
           );
         }
         await sendMessageWithAttachments({
