@@ -1203,6 +1203,109 @@ describe("AgentProfilesLocalView save mapping", () => {
     ).toBeChecked();
   });
 
+  it("hides the explicit default chooser when only one LLM is available", async () => {
+    llmProfilesData = {
+      profiles: [
+        { name: "default", model: "gpt-5" },
+        { name: "fast", model: "gpt-5-mini" },
+      ],
+      active_profile: "default",
+    };
+
+    renderView();
+    await openCreateAndName("single-default-agent");
+
+    expect(
+      screen.getByTestId("agent-profile-available-llm-default"),
+    ).toBeChecked();
+    expect(
+      screen.queryByTestId("agent-profile-default-llm-default"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("saves an explicit default from the available LLM profiles", async () => {
+    llmProfilesData = {
+      profiles: [
+        { name: "default", model: "gpt-5" },
+        { name: "fast", model: "gpt-5-mini" },
+      ],
+      active_profile: "default",
+    };
+    emitControl = {
+      agentType: "openhands",
+      isValid: true,
+      isDirty: true,
+      buildAgentProfileFields: () => ({
+        agent_kind: "openhands",
+        mcp_server_refs: null,
+      }),
+      credentials: { isDirty: false, save: vi.fn(), reset: vi.fn() },
+    };
+
+    renderView();
+    const user = await openCreateAndName("multi-default-agent");
+    await user.click(screen.getByTestId("agent-profile-available-llm-fast"));
+
+    const defaultChoice = screen.getByTestId(
+      "agent-profile-default-llm-default",
+    );
+    const fastChoice = screen.getByTestId("agent-profile-default-llm-fast");
+    expect(defaultChoice).toBeChecked();
+    expect(fastChoice).not.toBeChecked();
+
+    await user.click(fastChoice);
+    await user.click(screen.getByTestId("save-agent-profile-btn"));
+
+    await waitFor(() => expect(saveMutate).toHaveBeenCalledTimes(1));
+    expect(saveMutate.mock.calls[0][0].profile).toMatchObject({
+      llm_profile_ref: "fast",
+      available_llm_profile_refs: ["default", "fast"],
+    });
+  });
+
+  it("reopens with the saved default LLM checked", async () => {
+    llmProfilesData = {
+      profiles: [
+        { name: "default", model: "gpt-5" },
+        { name: "fast", model: "gpt-5-mini" },
+      ],
+      active_profile: "default",
+    };
+    vi.mocked(AgentProfilesService.getProfile).mockResolvedValue({
+      name: "my-agent",
+      profile: {
+        schema_version: 1,
+        id: "p-1",
+        name: "my-agent",
+        revision: 1,
+        agent_kind: "openhands",
+        llm_profile_ref: "fast",
+        available_llm_profile_refs: ["default", "fast"],
+      },
+    } as never);
+    emitControl = {
+      agentType: "openhands",
+      isValid: true,
+      isDirty: false,
+      buildAgentProfileFields: () => ({
+        agent_kind: "openhands",
+        mcp_server_refs: null,
+      }),
+      credentials: { isDirty: false, save: vi.fn(), reset: vi.fn() },
+    };
+
+    renderView();
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("edit-agent-profile"));
+    await screen.findByTestId("mock-agent-settings");
+
+    expect(screen.getByTestId("agent-profile-default-llm-fast")).toBeChecked();
+    expect(
+      screen.getByTestId("agent-profile-default-llm-default"),
+    ).not.toBeChecked();
+    expect(screen.getByTestId("save-agent-profile-btn")).toBeDisabled();
+  });
+
   it("toggles LLM availability and manages saved profiles from one row", async () => {
     llmProfilesData = {
       profiles: [
