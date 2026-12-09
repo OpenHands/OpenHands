@@ -1,4 +1,4 @@
-import type { MCPServer } from "@openhands/typescript-client";
+import type { MarketplaceInstallState } from "@openhands/typescript-client";
 
 /**
  * The Customize marketplace catalog.
@@ -24,7 +24,7 @@ export function isCatalogKind(kind: string): kind is CatalogKind {
   return (CATALOG_KINDS as readonly string[]).includes(kind);
 }
 
-interface CatalogInstallSource {
+export interface CatalogInstallSource {
   source: string;
   ref: string | null;
   repo_path: string | null;
@@ -63,73 +63,19 @@ export interface CatalogEntry {
   installed_from: string | null;
 }
 
-type MarketplaceInstallState = "installed" | "other_source" | "not_installed";
-
 /** An entry as the page shows it: `installed` is null for kinds with no install. */
 export interface MarketplaceCardEntry extends CatalogEntry {
   installed: boolean | null;
 }
 
-/**
- * Agent-server `/api/marketplaces` shapes. Mirrored here until the published
- * `@openhands/typescript-client` ships `MarketplacesClient`.
- */
-export type MarketplaceScope = "instance" | "personal";
-
-export interface MarketplaceSource {
-  name: string;
-  source: string;
-  ref: string | null;
-  repo_path: string | null;
-  scope: MarketplaceScope;
-  /** Entries that run code may only be installed from a trusted source. */
-  trusted: boolean;
-  auto_load: boolean | string[];
-  /** Name of the secret holding the repository token; never its value. */
-  token_secret: string | null;
-  is_default: boolean;
-  resolved_ref: string | null;
-  last_refreshed_at: string | null;
-  error_count: number;
-}
-
-export interface CatalogError {
-  marketplace: string;
-  /** Any kind the repository declares, including ones Canvas does not show. */
-  kind: string | null;
-  /** Entry name or file; null when the whole marketplace failed. */
-  entry: string | null;
-  message: string;
-}
-
-export interface CombinedMarketplaceCatalog {
-  marketplaces: MarketplaceSource[];
-  entries: CatalogEntry[];
-  errors: CatalogError[];
-}
-
-export interface AddMarketplaceRequest {
-  name?: string;
-  source: string;
-  ref?: string | null;
-  trusted?: boolean;
-  token_secret?: string | null;
-}
-
-export interface UpdateMarketplaceRequest {
-  trusted?: boolean;
-}
-
-/** Kinds the marketplace installs; templates are set up by the automation service. */
-export type MarketplaceInstallKind = "skill" | "plugin" | "app" | "mcp";
-
-export interface InstallMarketplaceEntryRequest {
-  kind: MarketplaceInstallKind;
-  name: string;
-  /** Replace what is installed under the same name. */
-  force?: boolean;
-  /** MCP only: the key to store the server under. */
-  settings_key?: string;
-  /** MCP only: the server configured from the entry, credentials included. */
-  mcp_server?: MCPServer;
-}
+/** Agent-server `/api/marketplaces` shapes, from the published client. */
+export type {
+  AddMarketplaceRequest,
+  CombinedMarketplaceCatalog,
+  InstallMarketplaceEntryRequest,
+  MarketplaceCatalogError as CatalogError,
+  MarketplaceInstallKind,
+  MarketplaceScope,
+  MarketplaceSource,
+  UpdateMarketplaceRequest,
+} from "@openhands/typescript-client";

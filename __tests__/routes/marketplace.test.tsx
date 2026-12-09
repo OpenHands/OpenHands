@@ -19,8 +19,8 @@ import { MOCK_DEFAULT_USER_SETTINGS } from "#/mocks/handlers";
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
 import { SETUP_REGISTRY } from "#/manifests/manifest-sources";
 import { automationSetupPath } from "#/manifests/automation-interface";
+import type { MarketplaceCatalogEntry } from "@openhands/typescript-client";
 import type {
-  CatalogEntry,
   CombinedMarketplaceCatalog,
   MarketplaceSource,
 } from "#/types/marketplaces";
@@ -76,8 +76,9 @@ function source(overrides: Partial<MarketplaceSource>): MarketplaceSource {
 }
 
 function catalogEntry(
-  overrides: Partial<CatalogEntry> & Pick<CatalogEntry, "kind" | "name">,
-): CatalogEntry {
+  overrides: Partial<MarketplaceCatalogEntry> &
+    Pick<MarketplaceCatalogEntry, "kind" | "name">,
+): MarketplaceCatalogEntry {
   const marketplace = overrides.marketplace ?? "acme";
   return {
     id: `${overrides.kind}:${overrides.name}@${marketplace}`,
@@ -114,7 +115,7 @@ const CATALOG: CombinedMarketplaceCatalog = {
       name: "linear",
       marketplace: DEFAULT,
       install_source: null,
-      manifest: linear,
+      manifest: { ...linear },
     }),
     catalogEntry({
       kind: "skill",
@@ -202,7 +203,7 @@ async function pick(name: RegExp) {
   return user;
 }
 
-function withEntries(...entries: CatalogEntry[]) {
+function withEntries(...entries: MarketplaceCatalogEntry[]) {
   vi.spyOn(MarketplacesService, "getCatalog").mockResolvedValue({
     ...CATALOG,
     entries: [...CATALOG.entries, ...entries],
@@ -440,7 +441,14 @@ describe("MarketplaceScreen: one card, one panel, one install", () => {
   ])(
     "lists an MCP server with %s only when it can be installed",
     async (_description, manifest, shown) => {
-      withEntries(catalogEntry({ kind: "mcp", name: "db", manifest }));
+      // A malformed manifest from an added marketplace, whatever its type says.
+      withEntries(
+        catalogEntry({
+          kind: "mcp",
+          name: "db",
+          manifest: manifest as MarketplaceCatalogEntry["manifest"],
+        }),
+      );
       renderScreen();
 
       expect(
@@ -685,7 +693,7 @@ describe("MarketplaceScreen: review follow-ups", () => {
         kind: "mcp",
         name: "deepwiki",
         install_source: null,
-        manifest: deepwiki,
+        manifest: { ...deepwiki },
       }),
     );
     vi.spyOn(McpService, "testServer").mockResolvedValue({

@@ -1,64 +1,56 @@
-import { AgentServerClient } from "@openhands/typescript-client/clients";
+import { MarketplacesClient } from "@openhands/typescript-client/clients";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import MarketplacesService from "#/api/marketplaces-service";
-
-const CLONE_TIMEOUT = { timeoutSeconds: 120 };
-
-function stub(method: "get" | "post" | "patch" | "delete") {
-  return vi
-    .spyOn(AgentServerClient.prototype, method)
-    .mockResolvedValue(undefined as never);
-}
 
 describe("MarketplacesService", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it("lists marketplaces and reads the combined catalog", async () => {
-    const get = stub("get");
+  it("passes each call to the published marketplaces client", async () => {
+    const list = vi
+      .spyOn(MarketplacesClient.prototype, "listMarketplaces")
+      .mockResolvedValue(undefined as never);
+    const catalog = vi
+      .spyOn(MarketplacesClient.prototype, "getCatalog")
+      .mockResolvedValue(undefined as never);
+    const add = vi
+      .spyOn(MarketplacesClient.prototype, "addMarketplace")
+      .mockResolvedValue(undefined as never);
+    const update = vi
+      .spyOn(MarketplacesClient.prototype, "updateMarketplace")
+      .mockResolvedValue(undefined as never);
+    const remove = vi
+      .spyOn(MarketplacesClient.prototype, "removeMarketplace")
+      .mockResolvedValue(undefined as never);
+    const refresh = vi
+      .spyOn(MarketplacesClient.prototype, "refreshMarketplace")
+      .mockResolvedValue(undefined as never);
+    const install = vi
+      .spyOn(MarketplacesClient.prototype, "installEntry")
+      .mockResolvedValue(undefined as never);
+    const request = { source: "github:acme/tools", trusted: false };
 
     await MarketplacesService.list();
     await MarketplacesService.getCatalog();
-
-    expect(get.mock.calls).toEqual([
-      ["/api/marketplaces"],
-      ["/api/marketplaces/catalog", CLONE_TIMEOUT],
-    ]);
-  });
-
-  it("gives every request that clones a repository the clone timeout", async () => {
-    const post = stub("post");
-    const request = { source: "github:acme/tools", trusted: false };
-
     await MarketplacesService.add(request);
+    await MarketplacesService.update("acme", { trusted: true });
+    await MarketplacesService.remove("acme");
     await MarketplacesService.refresh("acme");
     await MarketplacesService.installEntry("acme", {
       kind: "skill",
       name: "lint",
     });
 
-    expect(post.mock.calls).toEqual([
-      ["/api/marketplaces", request, CLONE_TIMEOUT],
-      ["/api/marketplaces/acme/refresh", {}, CLONE_TIMEOUT],
-      [
-        "/api/marketplaces/acme/install",
-        { kind: "skill", name: "lint" },
-        CLONE_TIMEOUT,
-      ],
-    ]);
-  });
-
-  it("encodes the marketplace name in its path", async () => {
-    const patch = stub("patch");
-    const del = stub("delete");
-
-    await MarketplacesService.update("a b/c", { trusted: true });
-    await MarketplacesService.remove("a b/c");
-
-    expect(patch).toHaveBeenCalledWith("/api/marketplaces/a%20b%2Fc", {
-      trusted: true,
+    expect(list).toHaveBeenCalledWith();
+    expect(catalog).toHaveBeenCalledWith();
+    expect(add).toHaveBeenCalledWith(request);
+    expect(update).toHaveBeenCalledWith("acme", { trusted: true });
+    expect(remove).toHaveBeenCalledWith("acme");
+    expect(refresh).toHaveBeenCalledWith("acme");
+    expect(install).toHaveBeenCalledWith("acme", {
+      kind: "skill",
+      name: "lint",
     });
-    expect(del).toHaveBeenCalledWith("/api/marketplaces/a%20b%2Fc");
   });
 });
