@@ -2005,6 +2005,30 @@ describe("AgentServerConversationService", () => {
       });
     });
 
+    it("sends launch-only reasoning effort on the cloud start request", async () => {
+      const requests = captureRequests(["post"], {
+        id: "task-1",
+        status: "WORKING",
+        app_conversation_id: null,
+        agent_server_url: null,
+        request: {},
+        created_at: "2024-01-01",
+        updated_at: "2024-01-01",
+      });
+
+      await AgentServerConversationService.createConversation({
+        metadata: null,
+        llmProfile: "ops55",
+        selectedReasoningEffort: "high",
+      });
+
+      expect(requests).toHaveLength(1);
+      expect(requests[0].body).toMatchObject({
+        llm_profile: "ops55",
+        agent_launch_additions: { selected_reasoning_effort: "high" },
+      });
+    });
+
     it("sends a picked LLM profile as llm_profile on the cloud start request", async () => {
       const requests = captureRequests(["post"], {
         id: "task-1",

@@ -26,6 +26,11 @@ vi.mock(
 );
 const switchAndLog = vi.fn();
 const setHomeLlmProfile = vi.fn();
+const setHomeReasoningSelection = vi.fn(
+  (selection: { profileName: string; effort: string } | null) => {
+    modelStoreState.homeReasoningSelection = selection;
+  },
+);
 const clearActiveProfile = vi.fn((id: string) => {
   delete modelStoreState.activeProfileByConversation[id];
 });
@@ -33,7 +38,12 @@ const clearActiveProfile = vi.fn((id: string) => {
 const freshModelStoreState = () => ({
   activeProfileByConversation: {} as Record<string, string>,
   homeLlmProfile: null as string | null,
+  homeReasoningSelection: null as {
+    profileName: string;
+    effort: string;
+  } | null,
   setHomeLlmProfile,
+  setHomeReasoningSelection,
   clearActiveProfile,
 });
 
@@ -139,6 +149,7 @@ describe("useChatInputLlmProfileState", () => {
   beforeEach(() => {
     switchAndLog.mockReset();
     setHomeLlmProfile.mockReset();
+    setHomeReasoningSelection.mockClear();
     modelStoreState = freshModelStoreState();
     useOptionalConversationIdMock.mockReturnValue({ conversationId: "c1" });
     useActiveConversationMock.mockReturnValue({ data: undefined });
@@ -354,6 +365,22 @@ describe("useChatInputLlmProfileState", () => {
         { conversationUrl: null, sessionApiKey: null },
       ),
     );
+  });
+
+  it("keeps home reasoning effort as a launch-only override", () => {
+    useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
+    activeAgent("default", "Fast");
+
+    const { result } = renderState();
+    result.current.selectHomeReasoningEffort("Smart", "high");
+
+    expect(setHomeLlmProfile).toHaveBeenCalledWith("Smart");
+    expect(setHomeReasoningSelection).toHaveBeenCalledWith({
+      profileName: "Smart",
+      effort: "high",
+    });
+    expect(switchAndLog).not.toHaveBeenCalled();
+    expect(updateAgentProfileMock).not.toHaveBeenCalled();
   });
 
   it("uses model-router routes as the conversation profile dropdown", async () => {

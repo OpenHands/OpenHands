@@ -1333,6 +1333,7 @@ describe("buildRuntimeServicesSystemSuffix", () => {
 type LaunchAdditions = {
   system_message_suffix_append?: string;
   llm_profile_ref?: string;
+  selected_reasoning_effort?: string;
   skills?: Array<{ name: string; source: string; content: string }>;
 };
 
@@ -1430,6 +1431,17 @@ describe("profile launch additions", () => {
       expect(appended.includes(AUTOMATION_SETUP_SYSTEM_SUFFIX)).toBe(expected);
     },
   );
+
+  it("adds launch-only reasoning effort without changing profile settings", () => {
+    const payload = buildStartConversationRequest({
+      ...PROFILE,
+      settings: DEFAULT_SETTINGS,
+      selectedReasoningEffort: "high",
+      query: "hello",
+    });
+
+    expect(additionsOf(payload)?.selected_reasoning_effort).toBe("high");
+  });
 
   it("suppresses the route-at-start suffix when the home launch passes suppressRouterAtStart", () => {
     // The flag is threaded in by useCreateConversation (read-and-cleared from

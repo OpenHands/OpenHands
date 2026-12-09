@@ -36,6 +36,7 @@ const PROFILES = [
 
 const selectProfile = vi.fn();
 const selectEffort = vi.fn();
+const selectHomeReasoningEffort = vi.fn();
 const selectAgentProfile = vi.fn();
 
 function state(overrides = {}) {
@@ -49,8 +50,10 @@ function state(overrides = {}) {
     effortChoices: [],
     selectedEffort: null,
     profileDefaultEffortLabel: null,
+    homeReasoningProfileName: null,
     selectProfile,
     selectEffort,
+    selectHomeReasoningEffort,
     ...overrides,
   };
 }
@@ -59,6 +62,7 @@ describe("ChatInputLlmProfilePicker", () => {
   beforeEach(() => {
     selectProfile.mockReset();
     selectEffort.mockReset();
+    selectHomeReasoningEffort.mockReset();
     selectAgentProfile.mockReset();
     useChatInputLlmProfileStateMock.mockReset();
     useChatInputLlmProfileStateMock.mockReturnValue(state());
@@ -301,6 +305,39 @@ describe("ChatInputLlmProfilePicker", () => {
     expect(
       screen.queryByTestId("chat-input-llm-profile-popover"),
     ).not.toBeInTheDocument();
+  });
+
+  it("opens the home reasoning drawer on hover and stores a launch-only effort", () => {
+    useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
+    useChatInputLlmProfileStateMock.mockReturnValue(
+      state({
+        effortChoices: [
+          { value: "low", label: "Low" },
+          { value: "high", label: "High" },
+        ],
+        selectedEffort: "high",
+        homeReasoningProfileName: "Smart",
+        currentProfileName: "Smart",
+        currentProfileModel: "anthropic/claude-opus",
+      }),
+    );
+
+    renderWithProviders(<ChatInputLlmProfilePicker />);
+    fireEvent.click(screen.getByTestId("chat-input-llm-profile"));
+    fireEvent.mouseEnter(
+      screen.getByTestId("chat-input-llm-profile-option-Fast"),
+    );
+
+    expect(
+      screen.getByTestId("chat-input-home-reasoning-drawer"),
+    ).toHaveTextContent("Fast");
+
+    fireEvent.click(
+      screen.getByTestId("chat-input-home-reasoning-option-Fast-low"),
+    );
+
+    expect(selectHomeReasoningEffort).toHaveBeenCalledWith("Fast", "low");
+    expect(selectProfile).not.toHaveBeenCalled();
   });
 
   it("links to the agent settings page", () => {

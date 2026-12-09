@@ -156,6 +156,18 @@ function translatedReasoningEfforts(
   }));
 }
 
+function homeReasoningEfforts(t: (key: I18nKey) => string): ACPEffortChoice[] {
+  return translatedReasoningEfforts(
+    [
+      { value: "low", label: "Low" },
+      { value: "medium", label: "Medium" },
+      { value: "high", label: "High" },
+      { value: "xhigh", label: "Extra High" },
+    ],
+    t,
+  );
+}
+
 function filterProfilesForAgentAccess(
   allProfiles: ProfileInfo[],
   activeAgentProfile:
@@ -208,8 +220,13 @@ export interface ChatInputLlmProfileState {
    * local `default` means activating it (see {@link useSwitchLlmProfile}). A
    * cloud member's home pick is held for the next home launch instead.
    */
+  homeReasoningProfileName: string | null;
   selectProfile: (profileName: string) => void;
   selectEffort: (effort: string | null) => void;
+  selectHomeReasoningEffort: (
+    profileName: string,
+    effort: string | null,
+  ) => void;
 }
 
 /**
@@ -321,7 +338,11 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     conversationId ? s.activeProfileByConversation[conversationId] : undefined,
   );
   const homeLlmProfile = useModelStore((s) => s.homeLlmProfile);
+  const homeReasoningSelection = useModelStore((s) => s.homeReasoningSelection);
   const setHomeLlmProfile = useModelStore((s) => s.setHomeLlmProfile);
+  const setHomeReasoningSelection = useModelStore(
+    (s) => s.setHomeReasoningSelection,
+  );
 
   const allProfiles = data?.profiles ?? [];
   // An instance with Agent Profiles off launches without the activated
@@ -401,12 +422,18 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     conversationModel !== null && !isConversationFetching;
   // A cloud member's home pick names the profile the home launch (and its
   // start-task route) runs, until that profile is gone.
+  const homeReasoningProfile =
+    (!conversationId || isTaskRoute) &&
+    homeReasoningSelection &&
+    profiles.some((p) => p.name === homeReasoningSelection.profileName)
+      ? homeReasoningSelection.profileName
+      : null;
   const homePick =
     (!conversationId || isTaskRoute) &&
     homeLlmProfile &&
     profiles.some((p) => p.name === homeLlmProfile)
       ? homeLlmProfile
-      : null;
+      : homeReasoningProfile;
 
   // An in-flight switch's optimistic entry wins during the pending switch window.
   // Outside that window, a stale optimistic entry that conflicts with confirmed
@@ -530,12 +557,18 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     conversationId && conversation?.agent_kind === "openhands"
       ? (conversation.llm_available_efforts ?? [])
       : [];
-  const effortChoices = translatedReasoningEfforts(rawEffortChoices, t);
-  const selectedEffort = effortChoices.some(
-    ({ value }) => value === conversation?.llm_current_effort,
-  )
-    ? (conversation?.llm_current_effort ?? null)
-    : null;
+  const effortChoices = conversationId
+    ? translatedReasoningEfforts(rawEffortChoices, t)
+    : homeReasoningEfforts(t);
+  const selectedEffort = conversationId
+    ? effortChoices.some(
+        ({ value }) => value === conversation?.llm_current_effort,
+      )
+      ? (conversation?.llm_current_effort ?? null)
+      : null
+    : homeReasoningSelection?.profileName === currentProfileName
+      ? homeReasoningSelection.effort
+      : null;
   // The runtime URL changes with the session key; keep session API keys out of the cache key.
   // eslint-disable-next-line @tanstack/query/exhaustive-deps
   const currentProfileDetailQuery = useQuery({
@@ -568,13 +601,14 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     typeof currentProfileDetailQuery.data?.config.reasoning_effort === "string"
       ? currentProfileDetailQuery.data.config.reasoning_effort
       : null;
-  const profileDefaultEffortLabel = effortChoices.length
-    ? t(I18nKey.SETTINGS$AGENT_MODEL_AGENT_DEFAULT_IS, {
-        model:
-          labelForReasoningEffort(profileDefaultEffort, effortChoices, t) ??
-          t(I18nKey.SETTINGS$AGENT_MODEL_AGENT_DEFAULT),
-      })
-    : null;
+  const profileDefaultEffortLabel =
+    conversationId && effortChoices.length
+      ? t(I18nKey.SETTINGS$AGENT_MODEL_AGENT_DEFAULT_IS, {
+          model:
+            labelForReasoningEffort(profileDefaultEffort, effortChoices, t) ??
+            t(I18nKey.SETTINGS$AGENT_MODEL_AGENT_DEFAULT),
+        })
+      : null;
 
   // On a start-task route the pill still names the active profile; only the
   // selectable rows drop out.
@@ -665,11 +699,28 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     ],
   );
 
+  const selectHomeReasoningEffort = useCallback(
+    (profileName: string, effort: string | null) => {
+      if (conversationId) return;
+      markHomeModelPick(backend.id, orgId);
+      setHomeLlmProfile(profileName);
+      setHomeReasoningSelection(effort ? { profileName, effort } : null);
+    },
+    [
+      backend.id,
+      conversationId,
+      orgId,
+      setHomeLlmProfile,
+      setHomeReasoningSelection,
+    ],
+  );
+
   return {
     profiles,
     effortChoices,
     selectedEffort,
     profileDefaultEffortLabel,
+    homeReasoningProfileName: homeReasoningProfile,
     currentProfileName,
     currentProfileModel,
     isLoading,
@@ -677,5 +728,6 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     canSwitchProfile,
     selectProfile,
     selectEffort,
+    selectHomeReasoningEffort,
   };
 }

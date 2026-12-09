@@ -124,6 +124,7 @@ export interface AppConversationStartRequest {
    */
   agent_launch_additions?: {
     system_message_suffix_append?: string | null;
+    selected_reasoning_effort?: string | null;
   } | null;
 }
 
