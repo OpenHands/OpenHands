@@ -136,7 +136,7 @@
   "devDependencies": {
     "@eslint/eslintrc": "3.3.7",
     "@eslint/js": "10.0.1",
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "@react-router/dev": "8.5.3",
     "@shadcn/lint": "0.2.5",
     "@stryker-mutator/core": "10.1.1",
