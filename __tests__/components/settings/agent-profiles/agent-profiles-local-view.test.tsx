@@ -33,6 +33,7 @@ vi.mock("#/routes/agent-settings", () => {
     isDefaultProfile,
     profileNameField,
     llmPicker,
+    selectAddedSecretOnSave,
   }: {
     agentSettingsOverride?: Record<string, unknown> | null;
     onSaveControlChange?: (c: AgentSettingsSaveControl) => void;
@@ -40,6 +41,7 @@ vi.mock("#/routes/agent-settings", () => {
     isDefaultProfile?: boolean;
     profileNameField?: React.ReactNode;
     llmPicker?: React.ReactNode;
+    selectAddedSecretOnSave?: boolean;
   }) => {
     useEffect(() => {
       if (emitControl) onSaveControlChange?.(emitControl);
@@ -51,6 +53,7 @@ vi.mock("#/routes/agent-settings", () => {
         data-testid="mock-agent-settings"
         data-override={JSON.stringify(agentSettingsOverride)}
         data-default-profile={String(Boolean(isDefaultProfile))}
+        data-select-added-secret={String(selectAddedSecretOnSave)}
       >
         {profileNameField}
         {emitControl?.agentType === "acp" ? null : llmPicker}
@@ -449,6 +452,58 @@ describe("AgentProfilesLocalView save mapping", () => {
     expect(
       screen.getByTestId("agent-profile-editor-description"),
     ).toHaveTextContent("SETTINGS$AGENT_PROFILE_SAVE_HINT");
+  });
+
+  it("keeps Save in the editor header and reports profile save state", async () => {
+    vi.mocked(AgentProfilesService.getProfile).mockResolvedValueOnce({
+      name: "my-agent",
+      profile: {
+        schema_version: 1,
+        id: "p-1",
+        name: "my-agent",
+        revision: 1,
+        agent_kind: "openhands",
+        llm_profile_ref: "default",
+      },
+    } as never);
+    emitControl = {
+      agentType: "openhands",
+      isValid: true,
+      isDirty: false,
+      buildAgentProfileFields: () => ({
+        agent_kind: "openhands",
+        mcp_server_refs: null,
+      }),
+      credentials: { isDirty: false, save: vi.fn(), reset: vi.fn() },
+    };
+
+    renderView();
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("edit-agent-profile"));
+    await screen.findByTestId("mock-agent-settings");
+
+    const header = screen.getByTestId("agent-profile-editor-actions");
+    expect(header).toContainElement(
+      screen.getByTestId("back-to-agent-profiles"),
+    );
+    expect(header).toContainElement(
+      screen.getByTestId("save-agent-profile-btn"),
+    );
+    expect(screen.getByTestId("agent-profile-save-status")).toHaveTextContent(
+      "SETTINGS$AGENT_PROFILE_NO_CHANGES",
+    );
+    expect(screen.getByTestId("save-agent-profile-btn")).toBeDisabled();
+    expect(screen.getByTestId("mock-agent-settings")).toHaveAttribute(
+      "data-select-added-secret",
+      "false",
+    );
+
+    await user.type(screen.getByTestId("agent-profile-name-input"), "-renamed");
+
+    expect(screen.getByTestId("agent-profile-save-status")).toHaveTextContent(
+      "SETTINGS$AGENT_PROFILE_UNSAVED_CHANGES",
+    );
+    expect(screen.getByTestId("save-agent-profile-btn")).toBeEnabled();
   });
 
   it("saves an OpenHands profile with the selected llm_profile_ref", async () => {
