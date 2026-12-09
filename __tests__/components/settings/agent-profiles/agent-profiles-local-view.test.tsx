@@ -1321,6 +1321,94 @@ describe("AgentProfilesLocalView save mapping", () => {
     });
   });
 
+  describe("the launch LLM on save", () => {
+    async function editProfile(
+      llmProfileRef: string,
+      availableLlmProfileRefs: string[] | "all",
+    ) {
+      llmProfilesData = {
+        profiles: [
+          { name: "flash", model: "deepseek-chat" },
+          { name: "pro", model: "deepseek-reasoner" },
+          { name: "other", model: "gpt-5" },
+        ],
+        active_profile: "flash",
+      };
+      vi.mocked(AgentProfilesService.getProfile).mockResolvedValue({
+        name: "my-agent",
+        profile: {
+          schema_version: 1,
+          id: "p-1",
+          name: "my-agent",
+          revision: 2,
+          agent_kind: "openhands",
+          llm_profile_ref: llmProfileRef,
+          available_llm_profile_refs: availableLlmProfileRefs,
+        },
+      } as never);
+      emitControl = {
+        agentType: "openhands",
+        isValid: true,
+        isDirty: true,
+        buildAgentProfileFields: () => ({
+          agent_kind: "openhands",
+          mcp_server_refs: null,
+        }),
+        credentials: { isDirty: false, save: vi.fn(), reset: vi.fn() },
+      };
+      renderView();
+      const user = userEvent.setup();
+      await user.click(screen.getByTestId("edit-agent-profile"));
+      await screen.findByTestId("mock-agent-settings");
+      await waitFor(() =>
+        expect(
+          screen.getByTestId("agent-profile-available-llm-pro"),
+        ).toBeChecked(),
+      );
+      return user;
+    }
+
+    async function savedProfile(user: ReturnType<typeof userEvent.setup>) {
+      await user.click(screen.getByTestId("save-agent-profile-btn"));
+      await waitFor(() => expect(saveMutate).toHaveBeenCalledTimes(1));
+      return saveMutate.mock.calls[0][0].profile;
+    }
+
+    it("keeps a launch LLM that is not first in the list on an unrelated save", async () => {
+      const user = await editProfile("pro", ["flash", "pro"]);
+      expect(await savedProfile(user)).toMatchObject({
+        llm_profile_ref: "pro",
+        available_llm_profile_refs: ["flash", "pro"],
+      });
+    });
+
+    it("keeps the launch LLM when an LLM listed earlier is switched on", async () => {
+      const user = await editProfile("pro", ["pro"]);
+      await user.click(screen.getByTestId("agent-profile-available-llm-flash"));
+      expect(await savedProfile(user)).toMatchObject({
+        llm_profile_ref: "pro",
+        available_llm_profile_refs: ["flash", "pro"],
+      });
+    });
+
+    it("keeps the launch LLM when every LLM profile is available", async () => {
+      const user = await editProfile("pro", "all");
+      expect(await savedProfile(user)).toMatchObject({
+        llm_profile_ref: "pro",
+        available_llm_profile_refs: "all",
+      });
+    });
+
+    it("falls back to the first switched-on LLM when the launch LLM is switched off", async () => {
+      const user = await editProfile("pro", ["pro", "other"]);
+      await user.click(screen.getByTestId("agent-profile-available-llm-pro"));
+      expect(await savedProfile(user)).toMatchObject({
+        llm_profile_ref: "other",
+        available_llm_profile_refs: ["other"],
+      });
+    });
+  });
+
   it("blocks an OpenHands save when no LLM profile is available", async () => {
     llmProfilesData = { profiles: [], active_profile: null };
     emitControl = {

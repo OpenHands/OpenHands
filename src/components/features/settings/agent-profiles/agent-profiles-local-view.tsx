@@ -111,14 +111,20 @@ function availableLlmRefsForSave(
   );
 }
 
+// Keep the profile's launch LLM while it is still switched on, so an
+// unrelated save (or switching on another LLM) doesn't replace a choice made
+// elsewhere, e.g. on Home; fall back to the first switched-on LLM otherwise.
 function defaultLlmRefForAvailable(
   refs: AvailableLlmProfileRefs,
-  fallback: string,
+  current: string,
   llmProfiles: ProfileInfo[],
 ): string {
-  if (refs === "all") return llmProfiles[0]?.name ?? fallback;
-  const orderedRefs = orderedLlmProfileRefs(refs, llmProfiles);
-  return orderedRefs[0] ?? fallback;
+  const available =
+    refs === "all"
+      ? llmProfiles.map((profile) => profile.name)
+      : orderedLlmProfileRefs(refs, llmProfiles);
+  if (current && available.includes(current)) return current;
+  return available[0] ?? current;
 }
 
 function sameAvailableLlmRefs(
