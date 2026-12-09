@@ -32,6 +32,22 @@ describe('checkTranslations', () => {
     expect(missingTranslations).toEqual({ 'SOME$KEY': ['ja'] });
   });
 
+  it('exempts a plural form a language does not use', () => {
+    // A plural family's suffixed keys only carry the categories that language
+    // uses (Arabic has _two, French does not), so they are not expected to
+    // cover every supported locale the way a base key is.
+    const { missingTranslations } = checkTranslations(
+      {
+        'SOME$COUNT': { en: '{{count}} item', fr: '{{count}} élément', ja: '{{count}}個' },
+        'SOME$COUNT_one': { en: '{{count}} item', fr: '{{count}} élément', ja: '{{count}}個' },
+        'SOME$COUNT_two': { ar: '{{count}} عنصران' },
+      },
+      languages,
+    );
+
+    expect(missingTranslations).toEqual({});
+  });
+
   it('reports languages not in the supported list', () => {
     const { extraLanguages } = checkTranslations(
       { 'SOME$KEY': { en: 'Hello', fr: 'Bonjour', ja: 'こんにちは', xx: 'Hello' } },
@@ -129,7 +145,18 @@ describe('translation.json', () => {
     const mismatches: string[] = [];
 
     Object.entries(translationJson).forEach(([key, translations]) => {
-      const expected = getPlaceholders(translations.en ?? '').join(',');
+      // A category only some languages use (Arabic _two, Ukrainian _few) has
+      // no English entry of its own; compare it with the family's English
+      // template so the `{{count}}` placeholder is still checked.
+      const family = key.replace(/_(zero|one|two|few|many|other)$/, '');
+      const template =
+        translations.en ??
+        translationJson[`${family}_other`]?.en ??
+        translationJson[`${family}_one`]?.en;
+      if (template === undefined) {
+        return;
+      }
+      const expected = getPlaceholders(template).join(',');
 
       Object.entries(translations).forEach(([lang, value]) => {
         if (lang === 'en') {

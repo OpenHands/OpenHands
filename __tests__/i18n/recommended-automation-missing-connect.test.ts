@@ -30,7 +30,7 @@ describe("RECOMMENDED_AUTOMATIONS$MISSING_CONNECT plurals", () => {
     );
   });
 
-  it("never falls back to English and never says MCP for a single integration", async () => {
+  it("uses each language's own plural forms instead of falling back to English", async () => {
     expect(await missingConnect("de", 1)).toBe(
       "1 Integration vor dem Start verbinden",
     );
@@ -38,5 +38,11 @@ describe("RECOMMENDED_AUTOMATIONS$MISSING_CONNECT plurals", () => {
       "2 intégrations à connecter avant le lancement",
     );
     expect(await missingConnect("zh-CN", 1)).toBe("启动前需连接 1 个集成");
+  });
+
+  it("resolves every Ukrainian plural category", async () => {
+    expect(await missingConnect("uk", 1)).toContain("інтеграцію");
+    expect(await missingConnect("uk", 3)).toContain("інтеграції");
+    expect(await missingConnect("uk", 5)).toContain("інтеграцій");
   });
 });
