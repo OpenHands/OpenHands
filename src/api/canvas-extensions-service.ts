@@ -149,6 +149,11 @@ const APP_STORAGE_MAX_VALUE_BYTES = 1024 * 1024;
 const APP_STORAGE_KEY_CHARACTERS = /^[A-Za-z0-9._/-]*$/;
 const APP_STORAGE_LOCAL_DIR = ".openhands/canvas-extensions/storage";
 
+// Calls on one key run one after another, in the order the App made them, so
+// a write never overtakes an earlier read or write of that key, even one made
+// by an earlier activation of the App.
+const appStorageKeyQueues = new Map<string, Promise<void>>();
+
 interface AppStorageBackend {
   get: (scope: CanvasExtensionStorageScope, key: string) => Promise<unknown>;
   set: (
@@ -365,9 +370,6 @@ function createAppStorage(
 ): CanvasExtensionStorage {
   const cloud = getCloudAppsRequest(backend, orgId);
   let storageBackend: AppStorageBackend | null = null;
-  // Calls on one key run one after another, in the order the App made them,
-  // so a write never overtakes an earlier read or write of that key.
-  const keyQueues = new Map<string, Promise<void>>();
 
   const connect = () => {
     storageBackend ??= cloud
@@ -380,18 +382,18 @@ function createAppStorage(
     key: string,
     operation: (target: AppStorageBackend) => Promise<T>,
   ): Promise<T> => {
-    const queueKey = `${scope}:${key}`;
-    const result = (keyQueues.get(queueKey) ?? Promise.resolve()).then(() =>
-      operation(connect()),
-    );
+    const queueKey = `${backend.id}:${orgId}:${name}:${scope}:${key}`;
+    const result = (
+      appStorageKeyQueues.get(queueKey) ?? Promise.resolve()
+    ).then(() => operation(connect()));
     const settled = result.then(
       () => undefined,
       () => undefined,
     );
-    keyQueues.set(queueKey, settled);
+    appStorageKeyQueues.set(queueKey, settled);
     void settled.then(() => {
-      if (keyQueues.get(queueKey) === settled) {
-        keyQueues.delete(queueKey);
+      if (appStorageKeyQueues.get(queueKey) === settled) {
+        appStorageKeyQueues.delete(queueKey);
       }
     });
     return result;

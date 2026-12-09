@@ -929,6 +929,36 @@ describe("App storage on a local backend", () => {
     expect(writtenPaths()).toEqual(["board.json", "other.json", "board.json"]);
     expect(uploadTextFile.mock.calls[2][0]).toBe("2");
   });
+
+  it("lets a re-activated App read the save its earlier activation was still making", async () => {
+    // Arrange
+    let stored = "";
+    let finishSave!: () => void;
+    uploadTextFile.mockImplementationOnce(
+      (text: string) =>
+        new Promise((resolve) => {
+          finishSave = () => {
+            stored = text;
+            resolve({ success: true });
+          };
+        }),
+    );
+    downloadTextFile.mockImplementation(async () => stored);
+    const save = localAppStorage().set("board", { columns: 3 });
+    await vi.waitFor(() => expect(uploadTextFile).toHaveBeenCalledTimes(1));
+
+    // Act
+    const read = localAppStorage().get("board");
+    // Give the new activation's read a task to overtake the save in.
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    finishSave();
+
+    // Assert
+    await expect(save).resolves.toBeUndefined();
+    await expect(read).resolves.toEqual({ columns: 3 });
+  });
 });
 
 describe("App storage validation", () => {
