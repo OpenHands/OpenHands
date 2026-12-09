@@ -1,0 +1,21 @@
+name: pr label
+
+# Applies the `type:` label on fork and Dependabot PRs, where `pr` runs on
+# plain pull_request with a read-only token and can only lint the title.
+# workflow_run runs this file from main, in the base repository, with a
+# writable token. Safe because the reusable workflow never checks out PR code
+# and reads the PR's title from GitHub's API. Don't add `secrets: inherit`.
+on:
+  workflow_run:
+    workflows: [pr]
+    types: [completed]
+
+jobs:
+  pr-title:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      (github.event.workflow_run.head_repository.full_name != github.repository ||
+      github.event.workflow_run.actor.login == 'dependabot[bot]')
+    permissions:
+      pull-requests: write
+    uses: OpenHands/release-actions/.github/workflows/pr-title.yml@main

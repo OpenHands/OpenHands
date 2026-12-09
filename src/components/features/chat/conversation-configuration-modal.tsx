@@ -181,9 +181,19 @@ function SavedSecretsSection({
   const { data: secrets, isLoading, isError, refetch } = useSearchSecrets();
   const [selected, setSelected] = React.useState(() => new Set<string>());
 
+  const displayedSecrets = React.useMemo(() => {
+    const byName = new Map(
+      (secrets ?? []).map((secret) => [secret.name, secret]),
+    );
+    for (const name of attached) {
+      if (!byName.has(name)) byName.set(name, { name });
+    }
+    return [...byName.values()];
+  }, [attached, secrets]);
+
   const isAttached = (name: string) =>
     allSavedSecretsAttached || attached.has(name);
-  const pendingSecrets = (secrets ?? []).filter(
+  const pendingSecrets = displayedSecrets.filter(
     (secret) => selected.has(secret.name) && !isAttached(secret.name),
   );
 
@@ -214,12 +224,12 @@ function SavedSecretsSection({
         >
           {t(I18nKey.MCP$HEALTH_RETRY)}
         </BrandButton>
-      ) : !secrets?.length ? (
+      ) : displayedSecrets.length === 0 ? (
         <p className="text-sm text-muted">{t(I18nKey.SECRETS$EMPTY)}</p>
       ) : (
         <>
           <ul className="max-h-44 space-y-2 overflow-y-auto">
-            {secrets.map((secret) => {
+            {displayedSecrets.map((secret) => {
               const secretAttached = isAttached(secret.name);
               return (
                 <li
@@ -601,6 +611,7 @@ export function ConversationConfigurationModal({
     let cancelled = false;
     void AgentServerConversationService.getConversationSecretRefs(
       conversationId,
+      activeConversationRuntime,
     )
       .then(({ names, includesAllSavedSecrets }) => {
         if (!cancelled) {
@@ -612,7 +623,7 @@ export function ConversationConfigurationModal({
     return () => {
       cancelled = true;
     };
-  }, [conversationId, section]);
+  }, [activeConversationRuntime, conversationId, section]);
 
   React.useEffect(() => {
     if (section !== "models") return;

@@ -110,6 +110,7 @@ import type {
   MetricsSnapshot,
   RuntimeConversationInfo,
   RuntimeConversationStats,
+  SandboxWorkspace,
   SendMessageRequest,
   SendMessageResponse,
 } from "./agent-server-conversation-service.types";
@@ -646,6 +647,13 @@ export interface CreateConversationOptions {
   parentConversationId?: string;
   agentType?: "default" | "plan";
   sandboxId?: string;
+  /**
+   * Cloud only: start a top-level conversation from this existing one, in its
+   * sandbox and with its repositories. Needs `sandboxWorkspace`.
+   */
+  sourceConversationId?: string;
+  /** Cloud only: where a conversation started from another keeps its files. */
+  sandboxWorkspace?: SandboxWorkspace;
   // The saved AgentProfile the server builds the agent from (#3727). Required
   // on local; cloud without one launches the org's default (OpenHands #15060).
   agentProfileId?: string;
@@ -757,6 +765,8 @@ class AgentServerConversationService {
       parentConversationId,
       agentType,
       sandboxId,
+      sourceConversationId,
+      sandboxWorkspace,
       agentProfileId,
       agentProfileKind,
       agentLlmProfileRef,
@@ -810,6 +820,12 @@ class AgentServerConversationService {
         parent_conversation_id: parentConversationId ?? null,
         agent_type: agentType,
         sandbox_id: sandboxId ?? null,
+        ...(sourceConversationId && sandboxWorkspace
+          ? {
+              source_conversation_id: sourceConversationId,
+              sandbox_workspace: sandboxWorkspace,
+            }
+          : {}),
         agent_profile_id: agentProfileId ?? null,
         ...(llmProfile ? { llm_profile: llmProfile } : {}),
         ...(routerAtStartSuffix
@@ -1641,13 +1657,16 @@ class AgentServerConversationService {
 
   static async getConversationSecretRefs(
     conversationId: string,
+    runtime?: ConversationRuntimeContext | null,
   ): Promise<{ names: string[]; includesAllSavedSecrets: boolean }> {
-    if (getActiveBackend().backend.kind === "cloud") {
-      return { names: [], includesAllSavedSecrets: false };
-    }
-    const info = await new ConversationClient(
-      getAgentServerClientOptions(),
-    ).getConversation<DirectConversationInfo>(conversationId);
+    const conversationClient = await getConversationRuntimeClient(
+      conversationId,
+      runtime,
+    );
+    const info =
+      await conversationClient.getConversation<DirectConversationInfo>(
+        conversationId,
+      );
     const secretSources = info.secret_registry?.secret_sources;
     if (secretSources) {
       return {
