@@ -21,9 +21,9 @@ Source: `src/routes/projects.tsx`, `src/routes/project.tsx`, `src/routes/project
 
 - `F32.off`: with `projects` off (or an Agent Server without Projects), the rail has no Projects item, conversation cards and headers show no project badge, a conversation tagged `project=<hex>` gets no project sidebar, Project tab or **Project file** item, and `/projects` and `/projects/<id>` say `Projects is turned off on this Agent Server. Turn it on in Settings › Experimental.` with a link to `/settings/experimental`, without calling `/api/projects`.
 - `F32.entry`: with `projects` on, the rail shows **Projects** with an always-visible **+**; the item opens `/projects`, the **+** opens New project.
-- `F32.create`: New project takes a name, goal, optional worker agent profile and the coordinator's workspace; Create sends one `POST /api/projects` with `coordinator`, and the server's new coordinator conversation exists, idle, tagged `project=<id hex>`. At phone width the dialog fits the viewport (`browser bbox 'testid=new-project-modal'` `insideViewport` `true`, as Edit's `edit-project-modal`). Known failure (reproduced 2026-12-08): at 390 px both dialogs are 520 px wide at x -65, clipping fields and buttons ([#20447](https://github.com/OpenHands/OpenHands/issues/20447)).
+- `F32.create`: New project takes a name, goal, optional worker agent profile and the coordinator's workspace; Create sends one `POST /api/projects` with `coordinator`, and the server's new coordinator conversation exists, idle, tagged `project=<id hex>`. At phone width the dialog fits the viewport: at 390 px it is 351 px wide at x 19.5 (`browser bbox 'testid=new-project-modal'` `insideViewport` `true`, no page overflow), and so is Edit's `edit-project-modal`.
 - `F32.start-from-conversation`: New project's optional **Start from a conversation** searches the latest conversations that are outside any project, not archived and not already turned into a project that still exists (`No conversation outside a project matches` otherwise); picking one fills an empty name with its title and the coordinator's workspace with its folder, and clearing it takes back only that folder. Create then does what Turn into project does, with the dialog's name and goal, and lands on the coordinator.
-- `F32.list`: `/projects` lists the backend's projects newest first with name and goal, and an empty backend says `No projects yet.`
+- `F32.list`: `/projects` lists the backend's projects newest first with name and goal, and an empty backend says `No projects yet.` On desktop widths `/projects` and the project page keep a 40 px inset from the app sidebar (content never touches it).
 - `F32.edit`: the pencil beside the project name (`project-edit`) opens Edit with the name and goal filled in; Save renames the project on the page and on the server. **Delete project** (`edit-project-delete`) asks `Delete "<name>"? Its files and memory are deleted. Its conversations are kept.`; confirming opens `/projects` without it, and its conversations remain (the coordinator loses its project tag).
 - `F32.coordinator`: the project page's **Talk to the coordinator** opens the coordinator in the normal chat view; a message sent there reaches it like any conversation.
 - `F32.board`: the conversations the coordinator starts appear on the board without a reload, grouped Needs you (attention needs_you + asking), Working, Idle, Resolved; a card that stopped on a question shows that question. A worker that resolves itself when it finishes (`resolved=auto`) moves to Resolved (it may show in Idle briefly first) with `Resolved automatically: <why>` on its card.
@@ -62,7 +62,7 @@ Preconditions:
 - A local stack whose Agent Server serves Projects (`POST /api/projects`
   with `coordinator`) and meets the UI's minimum Agent Server version:
   `control-openhands api GET /api/settings/experimental` must list the key
-  `projects`. The pinned Agent Server (1.66.0) lists it, so a default
+  `projects`. The pinned Agent Server (1.67.0) lists it, so a default
   `control-openhands launch --new` runs every F32 recipe. On an Agent Server
   that does not list it, only `F32.off` can run; record the rest `blocked`.
 - Canvas reads the flag through `@openhands/typescript-client`'s
@@ -93,16 +93,35 @@ Preconditions:
   `coordinator_conversation_id`, and that conversation is idle with tag
   `project=<id>` and no user message. Back on `/projects`, `testid=project-row`
   lists QA F32 first; a second project created the same way lists above it.
+  The inset: at `browser viewport 1100x900`, `control-openhands browser eval "(()=>{const m=document.querySelector('[data-testid=projects-page] main');return [getComputedStyle(m).paddingLeft,document.querySelector('aside').getBoundingClientRect().right,m.firstElementChild.getBoundingClientRect().left]})()"`
+  is `["40px",300,340]`, and the same with `project-page` on `/projects/<id>`
+  (`browser screenshot --feature F32.list --name inset-1100`). At
+  `browser viewport phone`, `browser goto '/projects?new=1'`: `browser bbox
+  'testid=new-project-modal'` has `x` 19.5, `width` 351, `insideViewport`
+  `true` and `pageHorizontalOverflow` `false`; fill the name and goal and
+  `browser click 'testid=new-project-create' --expect-url '/projects/[0-9a-f]+'`
+  creates the second project (`--feature F32.create --name phone-new-dialog`).
+  The worker profile select (`testid=new-project-worker-profile`) offers
+  `Your active agent profile` (the default) and each agent profile:
+  `browser select 'testid=new-project-worker-profile' default` before Create
+  makes the `POST /api/projects` body (`browser network --filter api/projects
+  --bodies`) carry `worker_agent_profile_id` with that profile's id.
 
 - **Edit and delete (`F32.edit`).** On a second project's page click
   `testid=project-edit`; `browser value 'testid=edit-project-name'` is its
-  name. Fill a new name and click `testid=edit-project-save`:
-  `testid=project-name` and `api GET /api/projects/<id>` show it. Click
+  name and `browser value 'testid=edit-project-goal'` its goal. Fill a new
+  name (and goal) and click `testid=edit-project-save`:
+  `testid=project-name` (and the goal under it) and `api GET
+  /api/projects/<id>` (`name`, `description`) show them. Click
   `testid=project-edit`, then `testid=edit-project-delete`; the confirmation
   reads `Delete "<name>"? Its files and memory are deleted. Its conversations are kept.`
   `testid=confirm-button` opens `/projects` without its row, `api GET
   /api/projects/<id>` is `404`, and its coordinator is still in
-  `control-openhands conversation list`.
+  `control-openhands conversation list`. Run it at `browser viewport phone`
+  too: `browser bbox 'testid=edit-project-modal'` is 351 px wide at x 19.5
+  (288 px at x 16 at `browser viewport narrow`), `insideViewport` `true`, and
+  the delete confirmation is inside the viewport (`--feature F32.edit --name
+  phone-edit-dialog`).
 
 - **Coordinator and board (`F32.coordinator`, `F32.board`).** Click
   `testid=project-open-coordinator` → `/conversations/<coordinator>`. Send:
