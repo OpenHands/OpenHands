@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { fetchCloudAgentProfileLaunchOptions } from "#/api/cloud/agent-profiles-service.api";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import {
+  AGENT_PROFILE_LAUNCH_OPTIONS_QUERY_KEYS,
   AGENT_PROFILES_RETRY_OPTIONS,
   CONFIG_CACHE_OPTIONS,
 } from "#/hooks/query/query-keys";
@@ -15,7 +16,10 @@ export function useAgentProfileLaunchOptions(
 ) {
   const { backend, orgId } = useActiveBackend();
   return useQuery({
-    queryKey: ["agent-profile-launch-options", backend.id, orgId],
+    queryKey: AGENT_PROFILE_LAUNCH_OPTIONS_QUERY_KEYS.byBackend(
+      backend.id,
+      orgId,
+    ),
     queryFn: fetchCloudAgentProfileLaunchOptions,
     enabled: backend.kind === "cloud" && (options.enabled ?? true),
     ...CONFIG_CACHE_OPTIONS,
