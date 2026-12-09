@@ -24,7 +24,7 @@
     "@heroui/styles": "3.2.8",
     "@microlink/react-json-view": "1.31.53",
     "@monaco-editor/react": "4.7.0",
-    "@openhands/extensions": "0.45.0",
+    "@openhands/extensions": "0.46.0",
     "@openhands/typescript-client": "1.67.0",
     "@react-router/node": "8.5.3",
     "@tailwindcss/vite": "4.3.5",
