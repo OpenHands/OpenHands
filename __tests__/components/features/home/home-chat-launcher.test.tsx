@@ -26,6 +26,7 @@ import { MOCK_DEFAULT_USER_SETTINGS } from "#/mocks/handlers";
 import GitService from "#/api/git-service/git-service.api";
 import { useHomeStore } from "#/stores/home-store";
 import { useModelStore } from "#/stores/model-store";
+import { HOME_PROMPT_DRAFT_KEY } from "#/hooks/chat/use-draft-persistence";
 import { LLM_PROFILES_QUERY_KEYS } from "#/hooks/query/query-keys";
 import {
   clearPendingHomeModelPick,
@@ -217,11 +218,17 @@ vi.mock("#/components/features/chat/custom-chat-input", () => ({
       data-placeholder={placeholder}
       data-show-model-selector={showModelSelector}
       disabled={disabled}
-      onClick={() => onSubmit("hello world")}
+      onClick={() => onSubmit(mockStubSubmitMessage)}
     >
       stub submit
     </button>
   ),
+}));
+
+const mockSwitchAndLog = vi.fn();
+let mockStubSubmitMessage = "hello world";
+vi.mock("#/hooks/mutation/use-switch-llm-profile-and-log", () => ({
+  useSwitchLlmProfileAndLog: () => ({ switchAndLog: mockSwitchAndLog }),
 }));
 
 // Stub the selection dialogs. We mirror the real component's contract:
@@ -652,6 +659,28 @@ describe("HomeChatLauncher", () => {
     expect(
       screen.getByTestId("recommended-automations-rail"),
     ).toBeInTheDocument();
+  });
+
+  it("clears the stored Home draft when a /model command is handled", async () => {
+    const createSpy = vi.spyOn(
+      AgentServerConversationService,
+      "createConversation",
+    );
+    sessionStorage.setItem(HOME_PROMPT_DRAFT_KEY, "/model deepseek-pro");
+    mockStubSubmitMessage = "/model deepseek-pro";
+    try {
+      renderLauncher();
+      const user = userEvent.setup();
+
+      await user.click(screen.getByTestId("stub-chat-submit"));
+
+      expect(mockSwitchAndLog).toHaveBeenCalledWith(null, "deepseek-pro");
+      expect(createSpy).not.toHaveBeenCalled();
+      expect(sessionStorage.getItem(HOME_PROMPT_DRAFT_KEY)).toBeNull();
+    } finally {
+      mockStubSubmitMessage = "hello world";
+      sessionStorage.removeItem(HOME_PROMPT_DRAFT_KEY);
+    }
   });
 
   it("creates a conversation with just the typed query and navigates when no workspace is selected", async () => {

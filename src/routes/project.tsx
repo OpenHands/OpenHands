@@ -23,8 +23,8 @@ import {
 } from "#/utils/project-conversation-state";
 import { formControlButtonClassName } from "#/utils/form-control-classes";
 import { cn } from "#/utils/utils";
-import { settingsLikeMainScrollClassName } from "#/utils/settings-like-page-layout-classes";
-import { PROJECTS_PATH } from "#/utils/project-paths";
+import { asideFreeMainScrollClassName } from "#/utils/settings-like-page-layout-classes";
+import { useProjectsNavStore } from "#/stores/projects-nav-store";
 import { BrandButton } from "#/components/features/settings/brand-button";
 
 function ProjectLoadError({
@@ -68,6 +68,9 @@ export default function ProjectPage() {
     refetch: refetchBoard,
   } = useProjectConversations(projectId);
   const { navigate } = useNavigation();
+  const pathOutsideProject = useProjectsNavStore(
+    (state) => state.pathOutsideProject,
+  );
   const [isEditing, setIsEditing] = React.useState(false);
 
   const coordinator = board?.coordinator ?? null;
@@ -204,7 +207,7 @@ export default function ProjectPage() {
           <EditProjectModal
             project={project}
             onClose={() => setIsEditing(false)}
-            onDeleted={() => navigate(PROJECTS_PATH)}
+            onDeleted={() => navigate(pathOutsideProject)}
           />
         ) : null}
       </>
@@ -213,15 +216,15 @@ export default function ProjectPage() {
 
   return (
     <div data-testid="project-page" className="flex h-full">
-      <main className={settingsLikeMainScrollClassName}>
+      <main className={asideFreeMainScrollClassName}>
         <div className="mx-auto flex w-full min-w-0 max-w-260 flex-col gap-6">
           <NavigationLink
-            to={PROJECTS_PATH}
+            to={pathOutsideProject}
             end
             className="inline-flex w-fit items-center gap-1 text-sm text-muted hover:text-foreground"
           >
             <ArrowLeft width={14} height={14} aria-hidden />
-            {t(I18nKey.PROJECTS$ALL_PROJECTS)}
+            {t(I18nKey.PROJECTS$BACK)}
           </NavigationLink>
           {body}
         </div>
