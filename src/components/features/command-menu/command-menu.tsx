@@ -14,6 +14,7 @@ import {
 import { useCommandMenuStore } from "#/stores/command-menu-store";
 import { useActiveConversation } from "#/hooks/query/use-active-conversation";
 import { useTurnIntoProjectCommand } from "#/hooks/mutation/use-turn-into-project";
+import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
 import { useSidebarStore } from "#/stores/sidebar-store";
 import { cn } from "#/utils/utils";
 import { buildAgentCanvasPath } from "#/utils/base-path";
@@ -121,6 +122,7 @@ function CommandMenuDialog() {
 
   const { data: activeConversation } = useActiveConversation();
   const turnIntoProject = useTurnIntoProjectCommand(activeConversation);
+  const agentProfilesAvailable = useAgentProfileAvailability();
 
   const items = React.useMemo(
     () =>
@@ -129,8 +131,14 @@ function CommandMenuDialog() {
         backendKind: backend.kind,
         includeDesktopSidebarToggle: !isSidebarRailHidden,
         turnIntoProject,
+        agentProfilesAvailable,
       }),
-    [backend.kind, isSidebarRailHidden, turnIntoProject],
+    [
+      agentProfilesAvailable,
+      backend.kind,
+      isSidebarRailHidden,
+      turnIntoProject,
+    ],
   );
 
   const filteredItems = React.useMemo(

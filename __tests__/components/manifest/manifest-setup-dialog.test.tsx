@@ -29,6 +29,7 @@ const mocks = vi.hoisted(() => ({
   llmProfiles: vi.fn(),
   nativeIntegrations: vi.fn(),
   instanceConfig: vi.fn(),
+  activeBackend: { backend: { id: "local-1", kind: "local" }, orgId: null },
   missingCreateEndpoints: vi.fn<
     (entry: SetupEntry, action?: string | null) => string[]
   >(() => []),
@@ -49,10 +50,7 @@ vi.mock("react-router", async (importOriginal) => ({
 // A local backend, where the repository field is a plain input rather than the
 // picker only a cloud backend can populate.
 vi.mock("#/contexts/active-backend-context", () => ({
-  useActiveBackend: () => ({
-    backend: { id: "local-1", kind: "local" },
-    orgId: null,
-  }),
+  useActiveBackend: () => mocks.activeBackend,
 }));
 
 // External deployment configuration is controlled; the availability hook runs for real.
@@ -181,6 +179,10 @@ beforeEach(() => {
   // clearAllMocks resets calls, not implementations, so the one case that
   // stubs a manifest without the bundle endpoints would leak into the rest.
   mocks.missingCreateEndpoints.mockReturnValue([]);
+  mocks.activeBackend = {
+    backend: { id: "local-1", kind: "local" },
+    orgId: null,
+  };
   mocks.instanceConfig.mockReturnValue({ data: undefined });
   mocks.prerequisites.mockReturnValue(NOTHING_TO_CONNECT);
   mocks.nativeIntegrations.mockReturnValue(NO_NATIVE_INTEGRATIONS);
@@ -1042,6 +1044,10 @@ it("creates a bundle with an optional selected agent profile", async () => {
 it.each([false, true])(
   "respects backend profile availability (%s) in template setup",
   async (enabled) => {
+    mocks.activeBackend = {
+      backend: { id: "cloud-1", kind: "cloud" },
+      orgId: null,
+    };
     mocks.instanceConfig.mockReturnValue({
       data: { deploymentMode: "self_hosted", isAgentProfilesEnabled: enabled },
     });
@@ -1059,6 +1065,13 @@ it.each([false, true])(
 );
 
 it("drops a selected profile from review and submission when backend availability changes", async () => {
+  mocks.activeBackend = {
+    backend: { id: "cloud-1", kind: "cloud" },
+    orgId: null,
+  };
+  mocks.instanceConfig.mockReturnValue({
+    data: { deploymentMode: "self_hosted", isAgentProfilesEnabled: true },
+  });
   mocks.capabilities.mockReturnValue({
     capabilities: ACTION_CAPABILITIES,
     supported: true,
@@ -1086,6 +1099,13 @@ it("drops a selected profile from review and submission when backend availabilit
 });
 
 it("cancels queued profile preflight when eligibility changes", async () => {
+  mocks.activeBackend = {
+    backend: { id: "cloud-1", kind: "cloud" },
+    orgId: null,
+  };
+  mocks.instanceConfig.mockReturnValue({
+    data: { deploymentMode: "self_hosted", isAgentProfilesEnabled: true },
+  });
   mocks.capabilities.mockReturnValue({
     capabilities: ACTION_CAPABILITIES,
     supported: true,
@@ -1108,6 +1128,13 @@ it("cancels queued profile preflight when eligibility changes", async () => {
 });
 
 it("returns to form when reviewed execution inputs change", async () => {
+  mocks.activeBackend = {
+    backend: { id: "cloud-1", kind: "cloud" },
+    orgId: null,
+  };
+  mocks.instanceConfig.mockReturnValue({
+    data: { deploymentMode: "self_hosted", isAgentProfilesEnabled: true },
+  });
   mocks.capabilities.mockReturnValue({
     capabilities: ACTION_CAPABILITIES,
     supported: true,

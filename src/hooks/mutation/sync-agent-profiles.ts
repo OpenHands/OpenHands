@@ -200,19 +200,53 @@ export const withSkillSelection =
       : toProfileSkillFields(selection);
   };
 
+function replaceAvailableLlmRef(
+  refs: "all" | string[] | null | undefined,
+  from: string,
+  to: string,
+): string[] | null {
+  if (!Array.isArray(refs) || !refs.includes(from)) return null;
+  return Array.from(new Set(refs.map((ref) => (ref === from ? to : ref))));
+}
+
+function addAvailableLlmRef(
+  refs: "all" | string[] | null | undefined,
+  name: string,
+): string[] | null {
+  if (refs === "all" || !Array.isArray(refs) || refs.includes(name)) {
+    return null;
+  }
+  return [...refs, name];
+}
+
 export const llmProfileMovedOff =
   (from: string, to: string): ProfileChange =>
-  (profile) =>
-    profile.agent_kind === "openhands" && profile.llm_profile_ref === from
-      ? { llm_profile_ref: to }
-      : null;
+  (profile) => {
+    if (profile.agent_kind !== "openhands") return null;
+    const changes: Partial<typeof profile> = {};
+    if (profile.llm_profile_ref === from) changes.llm_profile_ref = to;
+    const available = replaceAvailableLlmRef(
+      profile.available_llm_profile_refs,
+      from,
+      to,
+    );
+    if (available) changes.available_llm_profile_refs = available;
+    return Object.keys(changes).length > 0 ? changes : null;
+  };
 
 export const llmProfileMirrored =
   (name: string): ProfileChange =>
-  (profile) =>
-    profile.agent_kind === "openhands" && profile.llm_profile_ref !== name
-      ? { llm_profile_ref: name }
-      : null;
+  (profile) => {
+    if (profile.agent_kind !== "openhands") return null;
+    const changes: Partial<typeof profile> = {};
+    if (profile.llm_profile_ref !== name) changes.llm_profile_ref = name;
+    const available = addAvailableLlmRef(
+      profile.available_llm_profile_refs,
+      name,
+    );
+    if (available) changes.available_llm_profile_refs = available;
+    return Object.keys(changes).length > 0 ? changes : null;
+  };
 
 function mcpConfigOf(settings: Settings | undefined) {
   return (
