@@ -26,6 +26,12 @@ import { unpackTarGzip } from "#/utils/tar-unpack";
 
 const CANVAS_EXTENSIONS_BASE_PATH = "/api/canvas-extensions";
 const CANVAS_APP_BACKEND_BRIDGE_CAPABILITY = "canvas_app_backend_bridge_v1";
+// The cloud backend's exact `detail` for a 403 because Apps are off for the
+// organization (or, on older backends, the whole instance).
+const APPS_TURNED_OFF_DETAILS = new Set([
+  "Agent Canvas Apps are not turned on for this organization.",
+  "Agent Canvas Apps are turned off on this instance.",
+]);
 const REMOTE_EXTENSION_SOURCE_PATTERN =
   /^(?:github:|https?:\/\/|git:\/\/|file:\/\/|[\w.-]+@[\w.-]+:)/i;
 
@@ -581,8 +587,18 @@ class CanvasExtensionsService {
         return response.canvas_extensions ?? [];
       } catch (error) {
         // An instance can turn Apps on for some organizations only, and
-        // refuses the list for the others.
-        if (isSdkHttpStatusError(error, 403)) return null;
+        // refuses the list for the others. Any other 403, such as a suspended
+        // organization, is an error.
+        if (isSdkHttpStatusError(error, 403)) {
+          const detail = (error as { response?: { detail?: unknown } }).response
+            ?.detail;
+          if (
+            typeof detail === "string" &&
+            APPS_TURNED_OFF_DETAILS.has(detail)
+          ) {
+            return null;
+          }
+        }
         throw error;
       }
     }

@@ -496,20 +496,39 @@ describe("CanvasExtensionsService on a cloud backend with an organization select
     expect(AgentServerClient).not.toHaveBeenCalled();
   });
 
-  it("reports an organization the instance has not turned Apps on for", async () => {
-    // Arrange
-    cloudRequest.mockRejectedValue(
-      new HttpError(403, "Forbidden", {
-        detail: "Agent Canvas Apps are turned off on this instance.",
-      }),
-    );
+  it.each([
+    "Agent Canvas Apps are not turned on for this organization.",
+    "Agent Canvas Apps are turned off on this instance.",
+  ])(
+    "reports Apps as not turned on when the backend says %j",
+    async (detail) => {
+      // Arrange
+      cloudRequest.mockRejectedValue(
+        new HttpError(403, "Forbidden", { detail }),
+      );
 
-    // Act
-    const result = CanvasExtensionsService.listInstalled();
+      // Act
+      const result = CanvasExtensionsService.listInstalled();
 
-    // Assert
-    await expect(result).resolves.toBeNull();
-  });
+      // Assert
+      await expect(result).resolves.toBeNull();
+    },
+  );
+
+  it.each([{ detail: "Organization is suspended" }, undefined])(
+    "passes any other 403 from the organization's list through, here %j",
+    async (body) => {
+      // Arrange
+      const error = new HttpError(403, "Forbidden", body);
+      cloudRequest.mockRejectedValue(error);
+
+      // Act
+      const result = CanvasExtensionsService.listInstalled();
+
+      // Assert
+      await expect(result).rejects.toBe(error);
+    },
+  );
 
   it.each([401, 404, 500])(
     "passes a %s from the organization's list through unchanged",
