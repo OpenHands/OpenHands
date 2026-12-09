@@ -23,7 +23,7 @@ import {
 } from "#/utils/project-conversation-state";
 import { formControlButtonClassName } from "#/utils/form-control-classes";
 import { cn } from "#/utils/utils";
-import { settingsLikeMainScrollClassName } from "#/utils/settings-like-page-layout-classes";
+import { asideFreeMainScrollClassName } from "#/utils/settings-like-page-layout-classes";
 import { PROJECTS_PATH } from "#/utils/project-paths";
 import { BrandButton } from "#/components/features/settings/brand-button";
 
@@ -213,7 +213,7 @@ export default function ProjectPage() {
 
   return (
     <div data-testid="project-page" className="flex h-full">
-      <main className={settingsLikeMainScrollClassName}>
+      <main className={asideFreeMainScrollClassName}>
         <div className="mx-auto flex w-full min-w-0 max-w-260 flex-col gap-6">
           <NavigationLink
             to={PROJECTS_PATH}
