@@ -29,6 +29,7 @@ describe("projectMessageHeader", () => {
       "update",
       "reply_to_user",
       "user_message",
+      "user_reaction",
       "paused",
     ]) {
       expect(

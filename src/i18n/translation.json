@@ -45899,6 +45899,24 @@
     "ca": "Vas escriure a",
     "id": "Anda menulis di"
   },
+  "PROJECTS$HEADER_USER_REACTION": {
+    "en": "You reacted in",
+    "ja": "あなたがリアクションした会話:",
+    "zh-CN": "你在此回应：",
+    "zh-TW": "你在此回應：",
+    "ko-KR": "내가 반응한 대화:",
+    "no": "Du reagerte i",
+    "it": "Hai reagito in",
+    "pt": "Você reagiu em",
+    "es": "Reaccionaste en",
+    "ar": "تفاعلت في",
+    "fr": "Vous avez réagi dans",
+    "tr": "Tepki verdiğiniz yer:",
+    "de": "Sie reagierten in",
+    "uk": "Ви відреагували в",
+    "ca": "Vas reaccionar a",
+    "id": "Anda bereaksi di"
+  },
   "PROJECTS$HEADER_PAUSED": {
     "en": "You paused",
     "ja": "一時停止した会話:",

@@ -13,6 +13,7 @@ const LABELS: Record<ProjectHeaderKind, I18nKey> = {
   update: I18nKey.PROJECTS$HEADER_UPDATE_FROM,
   reply_to_user: I18nKey.PROJECTS$HEADER_REPLY_IN,
   user_message: I18nKey.PROJECTS$HEADER_USER_IN,
+  user_reaction: I18nKey.PROJECTS$HEADER_USER_REACTION,
   paused: I18nKey.PROJECTS$HEADER_PAUSED,
 };
 
