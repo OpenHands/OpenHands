@@ -109,7 +109,6 @@ export function parseArgs(argv = process.argv.slice(2), env = process.env) {
     disableTelemetry: isEnvFlagEnabled(env.AGENT_CANVAS_DISABLE_TELEMETRY),
     // Resolved after the argument loop so a bad policy cannot break --help.
     featurePolicy: null,
-    contentSecurityPolicy: null,
   };
 
   for (let i = 0; i < argv.length; i++) {
