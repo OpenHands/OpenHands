@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ModalBackdrop } from "#/components/shared/modals/modal-backdrop";
 import {
+  MODAL_MAX_HEIGHT_VIEWPORT,
   MODAL_MAX_WIDTH_VIEWPORT,
   ModalBody,
 } from "#/components/shared/modals/modal-body";
@@ -89,7 +90,11 @@ export function EditProjectModal({
       <ModalBody
         width="md"
         testID="edit-project-modal"
-        className={cn("items-stretch", MODAL_MAX_WIDTH_VIEWPORT)}
+        className={cn(
+          "items-stretch",
+          MODAL_MAX_WIDTH_VIEWPORT,
+          MODAL_MAX_HEIGHT_VIEWPORT,
+        )}
       >
         <form
           className="flex flex-col gap-4"

@@ -177,6 +177,14 @@ describe("NewProjectModal", () => {
     );
   });
 
+  it("caps its height to the viewport and scrolls, so a short phone reaches every field", () => {
+    renderModal();
+    expect(screen.getByTestId("new-project-modal")).toHaveClass(
+      "dialog-viewport-height",
+      "overflow-y-auto",
+    );
+  });
+
   it("offers no ACP profile for the workers, since the server refuses one", () => {
     agentProfiles.profiles = [
       { id: "p1", name: "Builder", agent_kind: "openhands" },

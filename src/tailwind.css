@@ -1344,6 +1344,10 @@ code .token {
   max-width: 90vw;
 }
 
+@utility dialog-viewport-height {
+  max-height: 90dvh;
+}
+
 @utility mcp-editor-viewport-height {
   max-height: 90vh;
 }
