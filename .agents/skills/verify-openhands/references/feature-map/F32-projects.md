@@ -246,10 +246,10 @@ Preconditions:
   project` again. At `browser viewport phone` the header ⋮, the drawer row ⋮
   (`testid=sidebar-mobile-menu-toggle`, then hover the row) and the drawer's
   Search commands show the same items, and turning lands on the coordinator.
-  In the drawer's Search commands, click the item
-  (`role=option[name=/Turn into project/]`): typing and Enter do not reach the
-  menu there (Known failure (reproduced 2026-12-08):
-  [#20033](https://github.com/OpenHands/OpenHands/issues/20033)).
+  The drawer's Search commands opens with its field focused: `browser type
+  'role=combobox[name="Search commands"]' project` leaves the one option
+  `Turn into project Start a project from this conversation` (selected), and
+  `browser press Enter` runs it, closing the menu and the drawer.
 
 - **Start from a conversation (`F32.start-from-conversation`).** Start a
   second conversation (`QA plan a slug helper. …`) and open New project
