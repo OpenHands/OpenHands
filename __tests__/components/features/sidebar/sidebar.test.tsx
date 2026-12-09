@@ -910,4 +910,53 @@ describe("Sidebar", () => {
       JSON.stringify("/customize"),
     );
   });
+
+  it("pins and unpins the Agent row as the home route", () => {
+    // Arrange: the mocked active backend is `local` with no org.
+    const pinKey = getPinnedHomeRouteKey("local", null);
+    const { navigate } = renderSidebar("/conversations");
+    const pinToggle = screen.getByTestId("sidebar-pin-home-toggle-agents");
+    expect(pinToggle).toHaveAttribute("aria-pressed", "false");
+    expect(pinToggle).toHaveAttribute("aria-label", "Pin as home page");
+
+    // Act: pin Agent as the home page.
+    fireEvent.click(pinToggle);
+
+    // Assert: the affordance and the stored pin agree.
+    expect(pinToggle).toHaveAttribute("aria-pressed", "true");
+    expect(pinToggle).toHaveAttribute("aria-label", "Unpin as home page");
+    expect(window.localStorage.getItem(pinKey)).toBe(JSON.stringify("/agents"));
+    expect(navigate).not.toHaveBeenCalled();
+
+    // Act: unpin from the same control.
+    fireEvent.click(pinToggle);
+
+    // Assert: the pin is gone again.
+    expect(pinToggle).toHaveAttribute("aria-pressed", "false");
+    expect(window.localStorage.getItem(pinKey)).not.toBe(
+      JSON.stringify("/agents"),
+    );
+  });
+
+  it("keeps a single home pin when another row is pinned", () => {
+    // Arrange
+    const pinKey = getPinnedHomeRouteKey("local", null);
+    renderSidebar("/conversations");
+    const agentPin = screen.getByTestId("sidebar-pin-home-toggle-agents");
+    const customizePin = screen.getByTestId(
+      "sidebar-pin-home-toggle-customize",
+    );
+    fireEvent.click(agentPin);
+    expect(agentPin).toHaveAttribute("aria-pressed", "true");
+
+    // Act: pin a second page.
+    fireEvent.click(customizePin);
+
+    // Assert: one home route at a time.
+    expect(customizePin).toHaveAttribute("aria-pressed", "true");
+    expect(agentPin).toHaveAttribute("aria-pressed", "false");
+    expect(window.localStorage.getItem(pinKey)).toBe(
+      JSON.stringify("/customize"),
+    );
+  });
 });

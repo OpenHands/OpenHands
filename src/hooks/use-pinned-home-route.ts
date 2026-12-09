@@ -15,6 +15,9 @@ export const PINNED_HOME_ROUTE_KEY = "oh:pinned-home-route";
 /** Sidebar Customize entry; also the pin target, so the two cannot drift. */
 export const CUSTOMIZE_PATH = "/customize";
 
+/** Sidebar Agent entry; shared with the pin affordance for the same reason. */
+export const AGENTS_PATH = "/agents";
+
 /**
  * The pin is stored per backend + org: it may reference a surface that only
  * exists on the backend that set it (e.g. /automations requires that
@@ -38,6 +41,9 @@ export function getPinnedHomeRouteKey(
  */
 export function isPinnableRoute(path: string): boolean {
   if (path === CUSTOMIZE_PATH) return true;
+  // /agents falls back to /settings when the deployment does not offer agent
+  // profiles, so a pin there lands on a working page instead of an empty one.
+  if (path === AGENTS_PATH) return true;
   if (path === automationListPath()) return hasAutomationInterface();
   return false;
 }

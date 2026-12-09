@@ -17,11 +17,16 @@ import {
   hasAutomationInterface,
 } from "#/manifests/automation-interface";
 import {
+  AGENTS_PATH,
   CUSTOMIZE_PATH,
+  isPinnableRoute,
   usePinnedHomeRoute,
 } from "#/hooks/use-pinned-home-route";
 import { SidebarCollapsedIconSlot } from "./sidebar-collapsed-icon-slot";
-import { SidebarNavLink } from "./sidebar-nav-link";
+import {
+  SidebarNavLink,
+  type SidebarNavLinkPinAction,
+} from "./sidebar-nav-link";
 import { I18nKey } from "#/i18n/declaration";
 import { cn } from "#/utils/utils";
 import { StyledTooltip } from "#/components/shared/buttons/styled-tooltip";
@@ -143,7 +148,13 @@ export function SidebarRailBody({
   // Setup and detail pages opened from a factory keep Factories selected.
   const inFactoryFlow = useFactoryContext() !== null && isFactoriesSupported;
 
-  const buildPinAction = (path: string, testId: string) => {
+  // Only routes the pin gate accepts get an affordance, so the row never
+  // offers a toggle that would silently do nothing.
+  const buildPinAction = (
+    path: string,
+    testId: string,
+  ): SidebarNavLinkPinAction | undefined => {
+    if (!isPinnableRoute(path)) return undefined;
     const pinned = isPinnedRoute(path);
     return {
       pinned,
@@ -271,13 +282,13 @@ export function SidebarRailBody({
             />
             {agentProfilesAvailable ? (
               <SidebarNavLink
-                to="/agents"
+                to={AGENTS_PATH}
                 label={t(I18nKey.SETTINGS$NAV_AGENT)}
                 testId="sidebar-agents-link"
                 collapsed={collapsed}
                 icon={<RobotIcon width={ICON_SIZE} height={ICON_SIZE} />}
                 pinAction={buildPinAction(
-                  "/agents",
+                  AGENTS_PATH,
                   "sidebar-pin-home-toggle-agents",
                 )}
               />
