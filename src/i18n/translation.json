@@ -29560,12 +29560,15 @@
     "id": "{{count}} integrasi untuk dihubungkan sebelum peluncuran"
   },
   "RECOMMENDED_AUTOMATIONS$MISSING_CONNECT_two": {
+    "en": "{{count}} integrations to connect before launch",
     "ar": "يجب توصيل {{count}} من التكاملين قبل التشغيل"
   },
   "RECOMMENDED_AUTOMATIONS$MISSING_CONNECT_few": {
+    "en": "{{count}} integrations to connect before launch",
     "uk": "{{count}} інтеграції потрібно підключити перед запуском"
   },
   "RECOMMENDED_AUTOMATIONS$MISSING_CONNECT_many": {
+    "en": "{{count}} integrations to connect before launch",
     "uk": "{{count}} інтеграцій потрібно підключити перед запуском"
   },
   "RECOMMENDED_AUTOMATIONS$MISSING_CONNECT_other": {

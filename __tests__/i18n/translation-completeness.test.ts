@@ -145,18 +145,7 @@ describe('translation.json', () => {
     const mismatches: string[] = [];
 
     Object.entries(translationJson).forEach(([key, translations]) => {
-      // A category only some languages use (Arabic _two, Ukrainian _few) has
-      // no English entry of its own; compare it with the family's English
-      // template so the `{{count}}` placeholder is still checked.
-      const family = key.replace(/_(zero|one|two|few|many|other)$/, '');
-      const template =
-        translations.en ??
-        translationJson[`${family}_other`]?.en ??
-        translationJson[`${family}_one`]?.en;
-      if (template === undefined) {
-        return;
-      }
-      const expected = getPlaceholders(template).join(',');
+      const expected = getPlaceholders(translations.en ?? '').join(',');
 
       Object.entries(translations).forEach(([lang, value]) => {
         if (lang === 'en') {
