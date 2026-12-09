@@ -1,180 +1,88 @@
 /**
- * ProjectsService talks to the agent-server's Projects API (`/api/projects`).
+ * ProjectsService talks to the agent-server's Projects API (`/api/projects`)
+ * through the typed `ProjectsClient` of `@openhands/typescript-client`.
  *
  * A project is a named group of conversations led by an optional coordinator
  * conversation. Membership is the conversation's ``project`` tag, which holds
  * the project's id in plain hex. The whole API answers 404 while the
  * `projects` experimental feature is off, and on servers without Projects.
  */
-import { AgentServerClient } from "@openhands/typescript-client/clients";
+import {
+  ProjectsClient,
+  projectIdKey,
+  type CreateProjectRequest,
+  type NewProjectCoordinator,
+  type Project,
+  type ProjectArtifact,
+  type ProjectAttention,
+  type ProjectConversation,
+  type ProjectConversationsResponse,
+  type ProjectMemoryFile,
+  type ProjectMemoryFileContent,
+  type ProjectPullRequest,
+  type UpdateProjectRequest,
+} from "@openhands/typescript-client/clients";
 
 import { getAgentServerClientOptions } from "../agent-server-client-options";
 import { artifactMediaType } from "#/utils/project-artifact-kind";
 
-export interface ProjectSummary {
-  id: string;
-  name: string;
-}
+export { projectIdKey };
+export type {
+  Project,
+  ProjectArtifact,
+  ProjectAttention,
+  ProjectConversation,
+  ProjectMemoryFile,
+  ProjectMemoryFileContent,
+  ProjectPullRequest,
+};
 
-export interface Project extends ProjectSummary {
-  description: string;
-  coordinator_conversation_id: string | null;
-  worker_agent_profile_id: string | null;
-  created_at: string;
-  updated_at: string;
-}
+/**
+ * The client types the coordinator's `confirmation_policy` and
+ * `security_analyzer` from the generated schema, whose kind-tagged unions
+ * accept no value (`{ kind: "NeverConfirm" }` included). Canvas sends them as
+ * plain records, as it does for every conversation start.
+ */
+export type CreateProjectInput = Omit<CreateProjectRequest, "coordinator"> & {
+  coordinator?: Omit<
+    NewProjectCoordinator,
+    "confirmation_policy" | "security_analyzer"
+  > & {
+    confirmation_policy?: Record<string, unknown>;
+    security_analyzer?: Record<string, unknown>;
+  };
+};
 
-/** What a conversation needs from the user, most urgent first. */
-export const PROJECT_ATTENTION_ORDER = [
-  "needs_you",
-  "asking",
-  "working",
-  "idle",
-  "resolved",
-] as const;
-
-export type ProjectAttention = (typeof PROJECT_ATTENTION_ORDER)[number];
-
-/** A GitHub pull request a project conversation's agent opened. */
-export interface ProjectPullRequest {
-  owner: string;
-  repo: string;
-  number: number;
-}
-
-export interface ProjectConversation {
-  conversation_id: string;
-  title: string | null;
-  execution_status: string;
-  attention: ProjectAttention;
-  resolved: "user" | "auto" | null;
-  /** Why the server resolved it (`0.93 nothing`, `0.95 critic`); newer servers. */
-  resolve_note?: string | null;
-  turn: "asking" | "finished" | null;
-  ask: string | null;
-  /** GitHub pull requests the agent opened, oldest first. */
-  pull_requests: ProjectPullRequest[];
-  automation_id: string | null;
-  parent_conversation_id: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface ProjectConversations {
-  project_id: string;
-  coordinator: ProjectConversation | null;
-  conversations: ProjectConversation[];
-}
-
-export interface ProjectArtifact {
-  name: string;
-  size: number;
-  /** `user` for an upload, `agent` for a file a conversation saved. */
-  source: "user" | "agent";
-  conversation_id: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-/** A file of the project's memory: `MEMORY.md` or a topic file. */
-export interface ProjectMemoryFile {
-  name: string;
-  size: number;
-  revision: string;
-  updated_at: string;
-}
-
-/** A coordinator conversation the server starts together with the project. */
-export interface NewProjectCoordinator {
-  working_dir: string;
-  agent_profile_id?: string;
-  title?: string;
-  /** As in a conversation start request; unset, the server never asks. */
-  confirmation_policy?: Record<string, unknown>;
-  security_analyzer?: Record<string, unknown>;
-  max_iterations?: number;
-}
-
-export interface CreateProjectInput {
-  name: string;
-  description?: string;
-  /** The new coordinator the server starts with the project. */
-  coordinator?: NewProjectCoordinator;
-  worker_agent_profile_id?: string | null;
-}
-
-export type UpdateProjectInput = Partial<
-  Omit<CreateProjectInput, "coordinator">
->;
-
-const client = () => new AgentServerClient(getAgentServerClientOptions());
-
-const projectPath = (projectId: string, rest = "") =>
-  `/api/projects/${encodeURIComponent(projectId)}${rest}`;
-
-const artifactPath = (projectId: string, name?: string) =>
-  projectPath(
-    projectId,
-    `/artifacts${name === undefined ? "" : `/${encodeURIComponent(name)}`}`,
-  );
-
-/** Ids compare without dashes or case: tags store the plain hex form. */
-export const projectIdKey = (id: string) => id.replace(/-/g, "").toLowerCase();
+const client = () => new ProjectsClient(getAgentServerClientOptions());
 
 class ProjectsService {
   static async listProjects(): Promise<Project[]> {
-    const response = await client().request<{ projects?: Project[] }>({
-      method: "GET",
-      path: "/api/projects",
-    });
-    return (response?.projects ?? []).filter(
-      (project) =>
-        typeof project?.id === "string" && typeof project?.name === "string",
-    );
+    return client().listProjects();
   }
 
   static async getProject(projectId: string): Promise<Project> {
-    return client().request<Project>({
-      method: "GET",
-      path: projectPath(projectId),
-    });
+    return client().getProject(projectId);
   }
 
   static async createProject(input: CreateProjectInput): Promise<Project> {
-    return client().request<Project>({
-      method: "POST",
-      path: "/api/projects",
-      body: input,
-    });
+    return client().createProject(input as CreateProjectRequest);
   }
 
   static async updateProject(
     projectId: string,
-    input: UpdateProjectInput,
+    input: UpdateProjectRequest,
   ): Promise<Project> {
-    return client().request<Project>({
-      method: "PATCH",
-      path: projectPath(projectId),
-      body: input,
-    });
+    return client().updateProject(projectId, input);
   }
 
   static async deleteProject(projectId: string): Promise<void> {
-    await client().request({ method: "DELETE", path: projectPath(projectId) });
+    await client().deleteProject(projectId);
   }
 
   static async listConversations(
     projectId: string,
-  ): Promise<ProjectConversations> {
-    const response = await client().request<ProjectConversations>({
-      method: "GET",
-      path: projectPath(projectId, "/conversations"),
-    });
-    return {
-      project_id: response?.project_id ?? projectId,
-      coordinator: response?.coordinator ?? null,
-      conversations: response?.conversations ?? [],
-    };
+  ): Promise<ProjectConversationsResponse> {
+    return client().listConversations(projectId);
   }
 
   /**
@@ -187,47 +95,29 @@ class ProjectsService {
     conversationId: string,
     resolved: boolean,
   ): Promise<void> {
-    await client().request({
-      method: "POST",
-      path: projectPath(
-        projectId,
-        `/conversations/${encodeURIComponent(conversationId)}/${resolved ? "resolve" : "reopen"}`,
-      ),
-    });
+    if (resolved) {
+      await client().resolveConversation(projectId, conversationId);
+    } else {
+      await client().reopenConversation(projectId, conversationId);
+    }
   }
 
   static async removeConversation(
     projectId: string,
     conversationId: string,
   ): Promise<void> {
-    await client().request({
-      method: "DELETE",
-      path: projectPath(
-        projectId,
-        `/conversations/${encodeURIComponent(conversationId)}`,
-      ),
-    });
+    await client().removeConversation(projectId, conversationId);
   }
 
   static async listArtifacts(projectId: string): Promise<ProjectArtifact[]> {
-    const response = await client().request<{ artifacts?: ProjectArtifact[] }>({
-      method: "GET",
-      path: artifactPath(projectId),
-    });
-    return response?.artifacts ?? [];
+    return client().listArtifacts(projectId);
   }
 
   static async uploadArtifact(
     projectId: string,
     file: File,
   ): Promise<ProjectArtifact> {
-    const body = new FormData();
-    body.append("file", file, file.name);
-    return client().request<ProjectArtifact>({
-      method: "POST",
-      path: artifactPath(projectId),
-      body,
-    });
+    return client().uploadArtifact(projectId, file);
   }
 
   /** A text file's contents, for the preview. */
@@ -235,14 +125,7 @@ class ProjectsService {
     projectId: string,
     name: string,
   ): Promise<string> {
-    const response = await client().request<unknown>({
-      method: "GET",
-      path: artifactPath(projectId, name),
-      responseType: "text",
-    });
-    return typeof response === "string"
-      ? response
-      : JSON.stringify(response, null, 2);
+    return client().readArtifactText(projectId, name);
   }
 
   /**
@@ -253,36 +136,22 @@ class ProjectsService {
     projectId: string,
     name: string,
   ): Promise<Blob> {
-    const blob = await client().request<Blob>({
-      method: "GET",
-      path: artifactPath(projectId, name),
-      responseType: "blob",
-    });
+    const blob = await client().downloadArtifact(projectId, name);
     return new Blob([blob], { type: artifactMediaType(name) });
+  }
+
+  static async deleteArtifact(projectId: string, name: string): Promise<void> {
+    await client().deleteArtifact(projectId, name);
   }
 
   /** The project's memory files, `MEMORY.md` first. */
   static async listMemory(projectId: string): Promise<ProjectMemoryFile[]> {
-    const response = await client().request<{ files?: ProjectMemoryFile[] }>({
-      method: "GET",
-      path: projectPath(projectId, "/memory"),
-    });
-    return response?.files ?? [];
+    return client().listMemory(projectId);
   }
 
   static async readMemory(projectId: string, name: string): Promise<string> {
-    const response = await client().request<{ content?: string }>({
-      method: "GET",
-      path: projectPath(projectId, `/memory/${encodeURIComponent(name)}`),
-    });
-    return response?.content ?? "";
-  }
-
-  static async deleteArtifact(projectId: string, name: string): Promise<void> {
-    await client().request({
-      method: "DELETE",
-      path: artifactPath(projectId, name),
-    });
+    const file = await client().readMemory(projectId, name);
+    return file.content;
   }
 }
 
