@@ -236,11 +236,11 @@ export default function CanvasExtensionsScreen() {
                   ? query.error.message
                   : query.data === null
                     ? t(I18nKey.SETTINGS$APPS_ORG_NOT_ENABLED)
-                    : new CanvasExtensionsUnsupportedError(
-                        backend.kind === "cloud"
-                          ? "cloud-backend"
-                          : "no-backend",
-                      ).message}
+                    : backend.kind === "cloud"
+                      ? new CanvasExtensionsUnsupportedError("cloud-backend")
+                          .message
+                      : new CanvasExtensionsUnsupportedError("no-backend")
+                          .message}
               </p>
             </div>
           ) : support.isLoading || query.isLoading ? (

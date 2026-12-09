@@ -1,36 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import CanvasExtensionsService, {
-  isCanvasExtensionsUnsupportedError,
-} from "#/api/canvas-extensions-service";
+import CanvasExtensionsService from "#/api/canvas-extensions-service";
 import { isNoBackend } from "#/api/backend-registry/active-store";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { CANVAS_EXTENSIONS_QUERY_KEYS } from "#/hooks/query/query-keys";
-import type { InstalledCanvasExtensionInfo } from "#/types/canvas-extension";
 import { useCloudIntegrationsConfig } from "./use-cloud-integrations-config";
 
 /** How often an open tab re-reads the organization's approved Apps. */
 const CLOUD_REFETCH_INTERVAL_MS = 60_000;
-
-/**
- * The installed Apps, or `null` when the instance has not turned Apps on for
- * the selected organization. A refusal is data rather than an error so that a
- * refetch keeps it instead of going back to loading.
- */
-async function listInstalledUnlessRefused(): Promise<
-  InstalledCanvasExtensionInfo[] | null
-> {
-  try {
-    return await CanvasExtensionsService.listInstalled();
-  } catch (error) {
-    if (
-      isCanvasExtensionsUnsupportedError(error) &&
-      error.reason === "org-not-enabled"
-    ) {
-      return null;
-    }
-    throw error;
-  }
-}
 
 function useInstalledCanvasExtensionsQuery(enabled: boolean) {
   const active = useActiveBackend();
@@ -42,7 +18,9 @@ function useInstalledCanvasExtensionsQuery(enabled: boolean) {
       active.orgId,
       connectionRevision,
     ),
-    queryFn: listInstalledUnlessRefused,
+    // A refusal is data (null) rather than an error, so a refetch keeps it
+    // instead of going back to loading.
+    queryFn: () => CanvasExtensionsService.listInstalled(),
     enabled,
     retry: false,
     staleTime: 0,

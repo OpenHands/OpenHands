@@ -3,9 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import CanvasExtensionsService, {
-  CanvasExtensionsUnsupportedError,
-} from "#/api/canvas-extensions-service";
+import CanvasExtensionsService from "#/api/canvas-extensions-service";
 import {
   __resetActiveStoreForTests,
   setActiveSelection,
@@ -139,9 +137,7 @@ describe("useCanvasExtensionsSupported", () => {
   it("is unsupported for an organization whose list the instance refuses", async () => {
     // Arrange
     selectCloudOrganization(true);
-    vi.spyOn(CanvasExtensionsService, "listInstalled").mockRejectedValue(
-      new CanvasExtensionsUnsupportedError("org-not-enabled"),
-    );
+    vi.spyOn(CanvasExtensionsService, "listInstalled").mockResolvedValue(null);
 
     // Act
     const { result } = renderAppsHooks();

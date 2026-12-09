@@ -180,6 +180,28 @@ export function CanvasExtensionsRuntimeProvider({
   React.useEffect(() => {
     let cancelled = false;
     const disposers: CanvasExtensionDispose[] = [];
+    // Cleanups of the mounted App views. Deactivation runs them before
+    // anything else, while the App's host still works, so a page can save on
+    // the way out; React's unmount, which comes later, then finds them done.
+    const mountedViewDisposers = new Set<CanvasExtensionDispose>();
+    const trackMount =
+      <Context,>(
+        mount: (
+          context: Context,
+        ) =>
+          | void
+          | CanvasExtensionDispose
+          | Promise<void | CanvasExtensionDispose>,
+      ) =>
+      async (context: Context) => {
+        const dispose = await mount(context);
+        if (typeof dispose !== "function") return undefined;
+        const disposeOnce = () => {
+          if (mountedViewDisposers.delete(disposeOnce)) dispose();
+        };
+        mountedViewDisposers.add(disposeOnce);
+        return disposeOnce;
+      };
     const { backend, orgId } = activeRef.current;
     const extensionsToActivate = enabledExtensionsRef.current;
     setPages([]);
@@ -208,13 +230,19 @@ export function CanvasExtensionsRuntimeProvider({
           appBackendViewClient?.dispose();
           return;
         }
+        const appStorage = CanvasExtensionsService.createAppStorage(
+          extension.name,
+          backend,
+          orgId,
+        );
         const mountedAppViews = new Set<CanvasExtensionDispose>();
-        const disposeAppBackendViews = () => {
+        const disposeHostResources = () => {
+          appStorage.dispose();
           for (const dispose of mountedAppViews) dispose();
           mountedAppViews.clear();
           appBackendViewClient?.dispose();
         };
-        disposers.push(disposeAppBackendViews);
+        disposers.push(disposeHostResources);
 
         const host: CanvasExtensionHost = {
           apiVersion: CANVAS_EXTENSION_HOST_API_VERSION,
@@ -238,7 +266,7 @@ export function CanvasExtensionsRuntimeProvider({
             const page: RegisteredCanvasExtensionPage = {
               extension,
               contribution,
-              mount,
+              mount: trackMount(mount),
               href: buildCanvasExtensionPageHref(
                 extension.name,
                 contribution.path,
@@ -250,6 +278,7 @@ export function CanvasExtensionsRuntimeProvider({
             return unregister;
           },
           navigate: (path) => navigate(path),
+          storage: appStorage.storage,
           agentServer: {
             request: (request) =>
               CanvasExtensionsService.requestAgentServer(request, backend),
@@ -284,12 +313,12 @@ export function CanvasExtensionsRuntimeProvider({
         try {
           disposeActivation = await extensionModule.activate(host);
         } catch (error) {
-          disposeAppBackendViews();
+          disposeHostResources();
           throw error;
         }
         if (cancelled) {
           if (typeof disposeActivation === "function") disposeActivation();
-          disposeAppBackendViews();
+          disposeHostResources();
           return;
         }
         if (typeof disposeActivation === "function") {
@@ -324,7 +353,7 @@ export function CanvasExtensionsRuntimeProvider({
     return () => {
       cancelled = true;
       setPages([]);
-      for (const dispose of disposers.reverse()) {
+      for (const dispose of [...mountedViewDisposers, ...disposers.reverse()]) {
         try {
           dispose();
         } catch (error) {
