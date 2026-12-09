@@ -182,6 +182,41 @@ describe("ModelSelector", () => {
     expect(modelSelector).toHaveValue("ada");
   });
 
+  it("shows every model on open and filters as the selected model is edited", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    renderWithQuery(<ModelSelector currentModel="openai/gpt-4o" />);
+    const modelSelector = screen.getByLabelText("LLM Model");
+    await waitFor(() => expect(modelSelector).toHaveValue("gpt-4o"));
+
+    // Act: open the list, which shows every model despite the selected text.
+    await user.click(modelSelector);
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "gpt-4o",
+      "gpt-4o-mini",
+    ]);
+
+    // Act: delete one character.
+    await user.type(modelSelector, "{End}{Backspace}");
+
+    // Assert: the edited text still matches both verified models.
+    expect(modelSelector).toHaveValue("gpt-4");
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "gpt-4o",
+      "gpt-4o-mini",
+    ]);
+
+    // Act: narrow the filter further.
+    await user.type(modelSelector, "o-m");
+
+    // Assert: only the matching model remains and it can still be selected.
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "gpt-4o-mini",
+    ]);
+    await user.click(screen.getByRole("option", { name: "gpt-4o-mini" }));
+    expect(modelSelector).toHaveValue("gpt-4o-mini");
+  });
+
   it("reverts a typed provider name that is not committed on blur", async () => {
     // Arrange
     const user = userEvent.setup();
