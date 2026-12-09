@@ -374,3 +374,35 @@ $ npm run build:lib                  -> OK (16.75s)
 `test-and-build (ubuntu)` foi **cancelado** (não falhou) após 25 min; `windows` passou.
 Não tenho permissão de admin no repo upstream para reexecutá-lo, então reproduzi os
 mesmos passos (`lint`, `test` da suíte inteira, `build`, `build:lib`) localmente.
+
+
+## 9. Suíte completa (`npm test`) — resultado e as 2 falhas pré-existentes
+
+```
+Test Files  2 failed | 983 passed (985)
+     Tests  2 failed | 12004 passed | 3 skipped | 7 todo (12016)
+```
+
+As duas falhas **não** vêm desta branch. Prova: rodadas num worktree limpo de
+`upstream2/main` (`576b3c77e1`), com `make-i18n` e `react-router typegen` já executados,
+elas falham **identicamente**:
+
+```
+$ git -C /tmp/mainwt log --oneline -1
+576b3c77e1 chore(deps): bump lucide-react from 1.84.0 to 1.85.0 (#20468)
+
+$ npx vitest run __tests__/routes/automations-subpages-absent.test.tsx \
+                 __tests__/scripts/docker-entrypoint-preflight.test.ts
+Test Files  2 failed (2)
+     Tests  2 failed | 13 passed (15)
+```
+
+| Teste | Falha | Por que é alheia a este PR |
+|---|---|---|
+| `routes/automations-subpages-absent.test.tsx` | `Unable to find an element with the text: Daily digest` | testa a lista de automações; nossa branch não toca `automations*` |
+| `scripts/docker-entrypoint-preflight.test.ts` | `expected +0 to be 1` em `docker/entrypoint.sh` | `docker/entrypoint.sh` idêntico à `main`; a asserção depende de permissões de FS (uid 10001, não-root) |
+
+`git diff --name-only upstream2/main HEAD -- <esses 3 arquivos>` devolve **0**.
+
+Ou seja: o job `test-and-build` deste PR falharia por esses dois testes em qualquer
+branch, inclusive na `main`. Não os "consertei" porque estão fora do escopo deste PR.
