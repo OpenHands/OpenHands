@@ -137,16 +137,24 @@ export function useProjectNavItems(): {
   const { data: projects, isSuccess } = useProjects();
   const summaries = useQuery({
     queryKey: [...projectsQueryRoot(backend), "summaries"],
-    queryFn: () => ProjectsService.listSummaries(),
+    queryFn: async () => {
+      try {
+        return await ProjectsService.listSummaries();
+      } catch (error) {
+        // Cache an unsupported endpoint as data so a refetch keeps the
+        // legacy boards subscribed while checking the endpoint again.
+        if (summariesUnsupported(error)) return null;
+        throw error;
+      }
+    },
     enabled: enabled && !!projects?.length,
     staleTime: 10_000,
-    refetchInterval: (query) =>
-      summariesUnsupported(query.state.error) ? false : 20_000,
+    refetchInterval: (query) => (query.state.data === null ? false : 20_000),
     refetchIntervalInBackground: false,
     meta: { disableToast: true },
-    retry: (count, error) => !summariesUnsupported(error) && count < 2,
+    retry: 2,
   });
-  const useLegacyBoards = summariesUnsupported(summaries.error);
+  const useLegacyBoards = summaries.data === null;
   const boards = useQueries({
     queries: (useLegacyBoards ? (projects ?? []) : []).map((project) => ({
       queryKey: [...projectsQueryRoot(backend), "conversations", project.id],

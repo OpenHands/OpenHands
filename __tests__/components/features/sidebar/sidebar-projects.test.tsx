@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -6,7 +7,12 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  focusManager,
+  notifyManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import { HttpError } from "@openhands/typescript-client";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -61,15 +67,14 @@ const member = (
 
 const navigate = vi.fn();
 
-function renderSidebar(collapsed = false) {
+function renderSidebar(
+  collapsed = false,
+  client = new QueryClient({
+    defaultOptions: { queries: { retry: false, retryDelay: 0 } },
+  }),
+) {
   return render(
-    <QueryClientProvider
-      client={
-        new QueryClient({
-          defaultOptions: { queries: { retry: false, retryDelay: 0 } },
-        })
-      }
-    >
+    <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={["/conversations"]}>
         <NavigationProvider
           value={{
@@ -204,6 +209,71 @@ describe("Projects in the sidebar", () => {
       expect(
         within(rows[1]).getByTestId("sidebar-project-working"),
       ).toBeInTheDocument();
+    },
+  );
+
+  it.each([404, 422])(
+    "keeps fallback badges and order during a focus refetch after %s",
+    async (status) => {
+      vi.spyOn(ProjectsService, "listProjects").mockResolvedValue([
+        project(QUIET, "Quiet"),
+        project(BUSY, "Busy"),
+      ]);
+      const unsupported = new HttpError(status, "Summary endpoint unavailable");
+      let rejectRecheck!: () => void;
+      const recheck = new Promise<never>((_, reject) => {
+        rejectRecheck = () => reject(unsupported);
+      });
+      const summaries = vi.mocked(ProjectsService.listSummaries);
+      summaries.mockRejectedValueOnce(unsupported).mockReturnValueOnce(recheck);
+      vi.spyOn(ProjectsService, "listConversations").mockImplementation(
+        async (projectId) => ({
+          project_id: projectId,
+          coordinator: null,
+          conversations: [member(projectId === BUSY ? "needs_you" : "working")],
+        }),
+      );
+      const client = new QueryClient({
+        defaultOptions: { queries: { refetchOnWindowFocus: "always" } },
+      });
+      const sidebar = renderSidebar(false, client);
+
+      try {
+        expect(
+          await screen.findByTestId("sidebar-project-needs-you"),
+        ).toHaveTextContent("1");
+        await screen.findByTestId("sidebar-project-working");
+
+        await act(async () => {
+          focusManager.setFocused(false);
+          focusManager.setFocused(true);
+        });
+        await waitFor(() => expect(summaries).toHaveBeenCalledTimes(2));
+        // Flush the observer notification while the second response is pending.
+        await act(
+          () => new Promise<void>((done) => notifyManager.schedule(done)),
+        );
+        const assertBadgesAndOrder = () => {
+          const rows = screen.getAllByTestId("sidebar-project");
+          expect(rows[0]).toHaveTextContent("Busy");
+          expect(
+            within(rows[0]).getByTestId("sidebar-project-needs-you"),
+          ).toHaveTextContent("1");
+          expect(
+            within(rows[1]).getByTestId("sidebar-project-working"),
+          ).toBeInTheDocument();
+        };
+        assertBadgesAndOrder();
+
+        await act(async () => {
+          rejectRecheck();
+          await recheck.catch(() => undefined);
+        });
+        assertBadgesAndOrder();
+      } finally {
+        sidebar.unmount();
+        focusManager.setFocused(undefined);
+      }
     },
   );
 
