@@ -2,6 +2,7 @@ import React from "react";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import CanvasExtensionsService from "#/api/canvas-extensions-service";
+import { useNavigation } from "#/context/navigation-context";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { mountCanvasExtensionAppView } from "#/extensions/canvas-extension-app-view";
 import { createCanvasExtensionConversationHost } from "#/extensions/canvas-extension-conversation-host";
@@ -208,10 +209,14 @@ export function CanvasExtensionsRuntimeProvider({
   const createConversationRef = React.useRef(createConversation);
   createConversationRef.current = createConversation;
   // `host.conversation.delete` deletes through the conversation list's own
-  // mutation, so the list, session activity and local storage stay in step.
+  // mutation, so the list, session activity and local storage stay in step,
+  // and leaves the deleted conversation's page as the list does.
   const { mutateAsync: deleteConversation } = useDeleteConversation();
   const deleteConversationRef = React.useRef(deleteConversation);
   deleteConversationRef.current = deleteConversation;
+  const { conversationId: currentConversationId } = useNavigation();
+  const currentConversationIdRef = React.useRef(currentConversationId);
+  currentConversationIdRef.current = currentConversationId;
 
   React.useEffect(() => {
     let cancelled = false;
@@ -263,6 +268,9 @@ export function CanvasExtensionsRuntimeProvider({
             createConversationRef.current(variables),
           deleteConversation: async (conversationId) => {
             await deleteConversationRef.current({ conversationId });
+            if (conversationId === currentConversationIdRef.current) {
+              navigate("/conversations");
+            }
           },
         });
         disposers.push(conversationHost.dispose);
