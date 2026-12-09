@@ -262,8 +262,9 @@ How to write and prove new entries: [../mapping.md](../mapping.md).
 | F30 | [Experimental features and reactions](F30-experimental-features.md) | Experimental settings page, flag switches, notice; agent and user emoji reactions, picker placement | `/settings/experimental`, settings navigation, command menu; reactions under messages | LLM; local backend (Cloud hides it) | 7 |
 | F31 | [Factories](F31-factories.md) | Factories list and factory pages, create and rename, the dashboard limited to one factory, moving an automation out of a factory, the experimental switch | sidebar **Factories**, `/factories`, `/factories/<id>`, an automation's actions menu | local backend with Agent Server 1.63.1 or newer and an automation service with factories; Cloud and Enterprise flag and member view: blocked | 14 |
 | F32 | [Projects (default view)](F32-projects.md) | flag gate, New project with a server-started coordinator, board grouped by what needs you, Resolve/Reopen, membership, files (preview, download, delete), attach to a message, badge and compact headers | rail Projects and its +, `/projects`, `/projects/<id>`, project badge | `projects` experimental flag; Agent Server with #6602 (73513fdee+); real LLM for coordinator branches | 19 |
+| F33 | [Marketplace](F33-marketplace.md) | the Marketplace switch, Customize landing on it, kind tabs, search, facets, details panel, marketplace picker, add/trust/refresh/remove marketplaces, trusted installs, bundled-catalog fallback | **Customize** with the switch on, `/marketplace`, Customize navigation | `marketplace` experimental feature (Agent Server 1.67.0+); network for added repositories; Cloud flag and bundled fallback blocked | 16 |
 
-32 families, 950 sub-features. `control-openhands map ids` lists every ID with its file.
+33 families, 966 sub-features. `control-openhands map ids` lists every ID with its file.
 
 ### Neighbouring families
 
@@ -274,7 +275,7 @@ Several pages are shared. Each behavior has one owner; the others reference its 
 - LLM settings: profiles are F10, provider connections F11 (same page), routers F12, agent profiles F13.
 - Automations: dashboard F21, creation F22, detail and runs F23, Git Sync F24; the setup page's form, drafts and Test are F28 (F22 keeps the agent-assisted recipes, F23 owns edit mode).
 - Factories: the Factories pages, the experimental switch for them and Change factory are F31; the dashboard a factory page shows is F21's, limited to the factory.
-- Customize: MCP F17, skills F18, plugins F19, apps F20; the hub and its navigation are in F17.
+- Customize: MCP F17, skills F18, plugins F19, apps F20; the hub and its navigation are in F17. The Marketplace page, its switch and where Customize lands while the switch is on are F33; installs it hands to a kind's own flow (the MCP install form, `/plugins`, `/apps`, template setup) are verified by that kind's family.
 - Backends: adding and switching backends is F25; launcher flags that create them are F26.
 
 ## Not mapped

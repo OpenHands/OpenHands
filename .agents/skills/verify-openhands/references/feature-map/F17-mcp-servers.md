@@ -7,7 +7,8 @@ integrations, install one through a modal (credentials masked, optionally also
 saved as secrets), hand-author custom SSE, Streamable HTTP or STDIO servers,
 test connections, check each installed server's health, enable or disable,
 edit and delete servers. Enabled servers are offered to every new
-conversation's agent.
+conversation's agent. With the Marketplace switch on, Customize lands on
+`/marketplace` instead and its navigation lists Marketplace first (F33).
 
 Source: `src/routes/extensions-hub.tsx`, `src/routes/mcp.tsx`, `src/components/features/skills/extensions-navigation.tsx`, `src/components/shared/compact-section-navigation.tsx`, `src/components/features/skills/extensions-mobile-hub.tsx`, `src/components/features/mcp-page/`, `src/components/features/mcp-logo-badge.tsx`, `src/components/features/settings/mcp-settings/mcp-server-form.tsx`, `src/utils/mcp-marketplace-utils.ts`, `src/api/mcp-health/`, `src/hooks/mutation/use-add-mcp-server.ts`, `src/hooks/use-cloud-mcp-settings-url.ts`, `src/utils/mobile-section-nav.ts`.
 
