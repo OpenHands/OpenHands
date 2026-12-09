@@ -206,6 +206,10 @@ export function parseArgs(argv = process.argv.slice(2), env = process.env) {
   // Canvas. After the loop above so `--help` still works when the environment
   // holds a bad policy — that is when the operator most needs the usage text.
   config.featurePolicy = resolveFeaturePolicy(env);
+  config.contentSecurityPolicy = resolveContentSecurityPolicy(
+    config.lockToCloud,
+    env,
+  );
 
   // Fallback: allow the session API key to be supplied via the
   // SESSION_API_KEY environment variable instead of the command line, so
@@ -243,6 +247,86 @@ export function parseArgs(argv = process.argv.slice(2), env = process.env) {
   }
 
   return config;
+}
+
+// Monaco is loaded from this CDN path by @monaco-editor/loader; a test keeps it
+// in step with the installed loader. The whole host would also serve any npm
+// package or GitHub file.
+export const MONACO_CDN_PATH =
+  "https://cdn.jsdelivr.net/npm/monaco-editor@0.55.1/";
+
+/**
+ * The Content-Security-Policy a cloud-locked Canvas is served with, or null.
+ *
+ * Apps run in Canvas with the user's session, so code and data may only come
+ * from this origin, the cloud and its runtime hosts, and the few services
+ * Canvas itself calls. Runtime hosts are siblings of the cloud's host
+ * (app.all-hands.dev -> *.all-hands.dev). AGENT_CANVAS_CONTENT_SECURITY_POLICY
+ * replaces the policy; set it empty to send none. Local Canvas sends none: it
+ * connects to whatever backends the user adds.
+ */
+export function resolveContentSecurityPolicy(lockToCloud, env = process.env) {
+  const override = env.AGENT_CANVAS_CONTENT_SECURITY_POLICY;
+  if (override !== undefined) return override.trim() || null;
+  if (!lockToCloud) return null;
+
+  const cloud = new URL(lockToCloud);
+  const labels = cloud.hostname.split(".");
+  // An IP address or a single-label host such as localhost has no siblings.
+  const hasSiblings = labels.length > 1 && !/^[\d.]+$|:/.test(cloud.hostname);
+  const parent = (labels.length > 2 ? labels.slice(1) : labels).join(".");
+  const ws = cloud.protocol === "https:" ? "wss:" : "ws:";
+  const runtime = [
+    cloud.origin,
+    ...(hasSiblings
+      ? [`${cloud.protocol}//*.${parent}`, `${ws}//*.${parent}`]
+      : []),
+  ];
+  const directives = {
+    "default-src": ["'self'"],
+    // 'unsafe-inline' for the injected runtime config and router bootstrap;
+    // blob: for App bundles, which are imported from blob URLs.
+    "script-src": [
+      "'self'",
+      "'unsafe-inline'",
+      "blob:",
+      "https://z.openhands.dev",
+      MONACO_CDN_PATH,
+    ],
+    "style-src": [
+      "'self'",
+      "'unsafe-inline'",
+      "https://fonts.googleapis.com",
+      MONACO_CDN_PATH,
+    ],
+    "font-src": [
+      "'self'",
+      "data:",
+      "https://fonts.gstatic.com",
+      MONACO_CDN_PATH,
+    ],
+    "img-src": ["'self'", "data:", "blob:", "https:"],
+    "media-src": ["'self'", "data:", "blob:"],
+    // Telemetry, the public git-provider APIs of the conversation panel and
+    // the default dictation endpoint.
+    "connect-src": [
+      "'self'",
+      ...runtime,
+      "https://z.openhands.dev",
+      "https://api.github.com",
+      "https://gitlab.com",
+      "https://api.openai.com",
+    ],
+    "frame-src": ["'self'", "blob:", ...runtime],
+    "worker-src": ["'self'", "blob:"],
+    "object-src": ["'none'"],
+    "base-uri": ["'self'"],
+    "form-action": ["'self'"],
+    "frame-ancestors": ["'self'"],
+  };
+  return Object.entries(directives)
+    .map(([name, sources]) => `${name} ${sources.join(" ")}`)
+    .join("; ");
 }
 
 function normalizeBasePath(value) {
@@ -766,6 +850,9 @@ export function startStaticServer(config) {
       }
       proxy.proxyHttp(req, res, backend);
       return;
+    }
+    if (config.contentSecurityPolicy) {
+      res.setHeader("Content-Security-Policy", config.contentSecurityPolicy);
     }
     handleStatic(
       req,

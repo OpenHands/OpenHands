@@ -17,7 +17,9 @@ import { WebSocket, WebSocketServer } from "ws";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  MONACO_CDN_PATH,
   parseArgs,
+  resolveContentSecurityPolicy,
   serializeForInlineScript,
   startStaticServer,
 } from "../../scripts/static-server.mjs";
@@ -603,6 +605,96 @@ describe("static-server.mjs", () => {
 
       expect(response.status).toBe(200);
       expect(body).toContain("__AGENT_CANVAS_LOCK_TO_CLOUD__");
+    });
+  });
+
+  describe("content security policy", () => {
+    it("is sent only by a cloud-locked Canvas", () => {
+      expect(parseArgs([], {}).contentSecurityPolicy).toBeNull();
+      expect(
+        parseArgs(["--lock-to-cloud", "https://app.all-hands.dev"], {})
+          .contentSecurityPolicy,
+      ).toContain("default-src 'self'");
+    });
+
+    it("lets Canvas connect to the cloud and its sibling runtime hosts only", () => {
+      const policy = resolveContentSecurityPolicy(
+        "https://app.all-hands.dev",
+        {},
+      );
+      const directive = (name: string) =>
+        policy!.split("; ").find((d) => d.startsWith(`${name} `));
+
+      expect(directive("connect-src")).toBe(
+        "connect-src 'self' https://app.all-hands.dev https://*.all-hands.dev " +
+          "wss://*.all-hands.dev https://z.openhands.dev https://api.github.com " +
+          "https://gitlab.com https://api.openai.com",
+      );
+      expect(directive("script-src")).toBe(
+        `script-src 'self' 'unsafe-inline' blob: https://z.openhands.dev ${MONACO_CDN_PATH}`,
+      );
+      expect(directive("frame-ancestors")).toBe("frame-ancestors 'self'");
+    });
+
+    it.each([
+      ["https://app.oh.example.co.uk", "https://*.oh.example.co.uk"],
+      ["https://example.com", "https://*.example.com"],
+    ])("derives the runtime hosts of %s", (cloud, siblings) => {
+      expect(resolveContentSecurityPolicy(cloud, {})).toContain(siblings);
+    });
+
+    it("names no sibling hosts for localhost", () => {
+      const policy = resolveContentSecurityPolicy("http://localhost:3000", {});
+
+      expect(policy).toContain(
+        "connect-src 'self' http://localhost:3000 https:",
+      );
+      expect(policy).not.toContain("*.");
+    });
+
+    it.each([
+      ["", null],
+      ["  default-src 'none'  ", "default-src 'none'"],
+    ])(
+      "is replaced by AGENT_CANVAS_CONTENT_SECURITY_POLICY=%j",
+      (value, expected) => {
+        expect(
+          resolveContentSecurityPolicy("https://app.all-hands.dev", {
+            AGENT_CANVAS_CONTENT_SECURITY_POLICY: value,
+          }),
+        ).toBe(expected);
+      },
+    );
+
+    it("allows the Monaco path @monaco-editor/loader loads from", () => {
+      const loaderConfig = readFileSync(
+        path.join(
+          process.cwd(),
+          "node_modules/@monaco-editor/loader/lib/cjs/config/index.js",
+        ),
+        "utf8",
+      );
+
+      expect(loaderConfig).toContain(`${MONACO_CDN_PATH}min/vs`);
+    });
+
+    it("is sent with the page and its assets", async () => {
+      const buildDir = mkdtempSync(path.join(tmpdir(), "agent-canvas-build-"));
+      tempDirs.push(buildDir);
+      writeFileSync(path.join(buildDir, "index.html"), "<html></html>");
+      mkdirSync(path.join(buildDir, "assets"));
+      writeFileSync(path.join(buildDir, "assets", "app.js"), "");
+
+      const origin = await startServer(buildDir, {
+        contentSecurityPolicy: "default-src 'self'",
+      });
+
+      for (const route of ["/", "/deep/route", "/assets/app.js"]) {
+        const response = await fetch(`${origin}${route}`);
+        expect(response.headers.get("content-security-policy")).toBe(
+          "default-src 'self'",
+        );
+      }
     });
   });
 
