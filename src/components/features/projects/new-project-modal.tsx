@@ -13,6 +13,7 @@ import ProjectsService, {
   type Project,
 } from "#/api/projects-service/projects-service.api";
 import { useAgentProfiles } from "#/hooks/query/use-agent-profiles";
+import { useIsProjectAgentProfile } from "#/hooks/use-project-profiles";
 import { getActiveBackend } from "#/api/backend-registry/active-store";
 import { projectsQueryRoot } from "#/hooks/query/use-projects";
 import { displayApiErrorToast } from "#/utils/custom-toast-handlers";
@@ -50,6 +51,7 @@ export function NewProjectModal({ onClose, onCreated }: NewProjectModalProps) {
   const { t } = useTranslation("openhands");
   const queryClient = useQueryClient();
   const { data: profiles } = useAgentProfiles();
+  const isProjectAgentProfile = useIsProjectAgentProfile();
   const [name, setName] = React.useState("");
   const [goal, setGoal] = React.useState("");
   const [workerProfileId, setWorkerProfileId] = React.useState("");
@@ -221,8 +223,12 @@ export function NewProjectModal({ onClose, onCreated }: NewProjectModalProps) {
               </option>
               {(profiles?.profiles ?? []).flatMap((profile) =>
                 // An ACP agent builds its own prompt and takes no server
-                // tools, so the server refuses it for a project.
-                profile.id && profile.agent_kind !== "acp"
+                // tools, so the server refuses it for a project. The
+                // project-worker profile is what the default already uses,
+                // and the coordinator's is not a worker's.
+                profile.id &&
+                profile.agent_kind !== "acp" &&
+                !isProjectAgentProfile(profile)
                   ? [
                       <option key={profile.id} value={profile.id}>
                         {profile.name}
