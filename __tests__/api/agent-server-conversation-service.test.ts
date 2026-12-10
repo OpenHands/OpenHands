@@ -1932,6 +1932,34 @@ describe("AgentServerConversationService", () => {
       });
     });
 
+    it("names the source conversation and its workspace choice on the cloud start request", async () => {
+      // Arrange
+      const requests = captureRequests(["post"], {
+        id: "task-1",
+        status: "WORKING",
+        app_conversation_id: null,
+        agent_server_url: null,
+        request: {},
+        created_at: "2024-01-01",
+        updated_at: "2024-01-01",
+      });
+
+      // Act
+      await AgentServerConversationService.createConversation({
+        metadata: null,
+        sandboxId: "sandbox-9",
+        sourceConversationId: "source-conv-1",
+        sandboxWorkspace: "same",
+      });
+
+      // Assert
+      expect(requests[0].body).toMatchObject({
+        sandbox_id: "sandbox-9",
+        source_conversation_id: "source-conv-1",
+        sandbox_workspace: "same",
+      });
+    });
+
     it("sends a picked LLM profile as llm_profile on the cloud start request", async () => {
       const requests = captureRequests(["post"], {
         id: "task-1",

@@ -1,8 +1,8 @@
 # Exact versions of every Python package the default agent-server and
 # automation launches install. Passed to uvx as --constraints.
 # Written by scripts/gen-python-constraints.mjs; do not edit.
-# requirements: openhands-agent-server==1.66.0 openhands-sdk==1.66.0 openhands-tools==1.66.0 openhands-workspace==1.66.0 posthog>=6,<7 openhands-automation==1.39.0
-# exclude-newer: 2026-11-29T00:00:00Z
+# requirements: openhands-agent-server==1.67.0 openhands-sdk==1.67.0 openhands-tools==1.67.0 openhands-workspace==1.67.0 posthog>=6,<7 openhands-automation==1.39.1
+# exclude-newer: 2026-12-01T00:00:00Z
 agent-client-protocol==1.0.0
 aiofile==3.12.3
 aiofiles==25.1.0
@@ -24,12 +24,12 @@ beartype==0.23.1
 beautifulsoup4==4.15.0
 binaryornot==0.6.0
 blake3==1.0.11
-boto3==1.44.13
-botocore==1.44.13
+boto3==1.44.15
+botocore==1.44.15
 browser-use==0.11.13
 browser-use-sdk==3.12.1
 bubus==1.5.6
-cachetools==8.0.3
+cachetools==8.0.4
 caio==0.12.10
 cdp-use==1.4.5
 certifi==2026.11.20
@@ -74,18 +74,18 @@ googleapis-common-protos==1.76.0
 greenlet==3.5.6
 griffelib==2.4.1
 groq==1.7.0
-grpcio==1.85.4
-grpcio-status==1.85.4
+grpcio==1.86.0
+grpcio-status==1.86.0
 h11==0.16.0
 h2==4.4.1
 hf-xet==1.8.0 ; platform_machine == 'AMD64' or platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'arm64' or platform_machine == 'x86_64'
 hpack==4.2.0
 httpcore==1.0.9
-httpcore2==2.16.2 ; sys_platform != 'emscripten'
+httpcore2==2.17.0 ; sys_platform != 'emscripten'
 httplib2==0.32.1
 httptools==0.9.0
 httpx==0.29.0
-httpx2==2.16.2
+httpx2==2.17.0
 httpx2-jsfetch==1.0 ; sys_platform == 'emscripten'
 huggingface-hub==1.33.0
 hyperframe==6.1.0
@@ -106,7 +106,7 @@ litellm==1.108.21
 lmnr==0.7.67
 lmnr-claude-code-proxy==0.2.0
 lupa==2.8
-lxml==6.2.0
+lxml==6.2.1
 mako==1.4.3
 markdown-it-py==4.3.0
 markdownify==1.2.4
@@ -119,11 +119,11 @@ oauthlib==4.0.1
 ollama==0.6.3
 openai==2.54.0
 openapi-pydantic==0.6.0
-openhands-agent-server==1.66.0
-openhands-automation==1.39.0
-openhands-sdk==1.66.0
-openhands-tools==1.66.0
-openhands-workspace==1.66.0
+openhands-agent-server==1.67.0
+openhands-automation==1.39.1
+openhands-sdk==1.67.0
+openhands-tools==1.67.0
+openhands-workspace==1.67.0
 opentelemetry-api==1.45.2
 opentelemetry-exporter-http-transport==0.66b2
 opentelemetry-exporter-otlp-common==0.66b2
@@ -140,7 +140,7 @@ orjson==3.13.0
 packaging==26.4
 pathable==0.6.0
 pfzy==0.3.4
-pg8000==1.31.6
+pg8000==1.31.7
 pillow==13.0.0
 platformdirs==4.14.9
 portalocker==2.10.1
@@ -162,168 +162,169 @@ pygments==2.21.0
 pyjwt==2.15.1
 pyobjc==13.1 ; platform_system == 'darwin'
 pyobjc-core==13.1 ; platform_system == 'darwin' or sys_platform == 'darwin'
-pyobjc-framework-accessibility==13.1 ; platform_release >= '20.0' and platform_system == 'darwin'
-pyobjc-framework-accessoryaccess==13.1 ; platform_release >= '26.0' and platform_system == 'darwin'
-pyobjc-framework-accounts==13.1 ; platform_release >= '12.0' and platform_system == 'darwin'
+pyobjc-framework-accessibility==13.1 ; (platform_release >= '20.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '20' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-accessoryaccess==13.1 ; (platform_release >= '26.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '26' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-accounts==13.1 ; (platform_release >= '12.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '12' and platform_system == 'darwin' and sys_platform == 'darwin')
 pyobjc-framework-addressbook==13.1 ; platform_system == 'darwin'
-pyobjc-framework-adservices==13.1 ; platform_release >= '20.0' and platform_system == 'darwin'
-pyobjc-framework-adsupport==13.1 ; platform_release >= '18.0' and platform_system == 'darwin'
+pyobjc-framework-adservices==13.1 ; (platform_release >= '20.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '20' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-adsupport==13.1 ; (platform_release >= '18.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '18' and platform_system == 'darwin' and sys_platform == 'darwin')
 pyobjc-framework-applescriptkit==13.1 ; platform_system == 'darwin'
-pyobjc-framework-applescriptobjc==13.1 ; platform_release >= '10.0' and platform_system == 'darwin'
+pyobjc-framework-applescriptobjc==13.1 ; (platform_release >= '10.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '10' and platform_system == 'darwin' and sys_platform == 'darwin')
 pyobjc-framework-applicationservices==13.1 ; platform_system == 'darwin'
-pyobjc-framework-apptrackingtransparency==13.1 ; platform_release >= '20.0' and platform_system == 'darwin'
-pyobjc-framework-arkit==13.1 ; platform_release >= '25.0' and platform_system == 'darwin'
-pyobjc-framework-audiovideobridging==13.1 ; platform_release >= '12.0' and platform_system == 'darwin'
-pyobjc-framework-authenticationservices==13.1 ; platform_release >= '19.0' and platform_system == 'darwin'
-pyobjc-framework-automaticassessmentconfiguration==13.1 ; platform_release >= '19.0' and platform_system == 'darwin'
+pyobjc-framework-apptrackingtransparency==13.1 ; (platform_release >= '20.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '20' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-arkit==13.1 ; (platform_release >= '25.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '25' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-audiovideobridging==13.1 ; (platform_release >= '12.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '12' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-authenticationservices==13.1 ; (platform_release >= '19.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '19' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-automaticassessmentconfiguration==13.1 ; (platform_release >= '19.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '19' and platform_system == 'darwin' and sys_platform == 'darwin')
 pyobjc-framework-automator==13.1 ; platform_system == 'darwin'
-pyobjc-framework-avfoundation==13.1 ; platform_release >= '11.0' and platform_system == 'darwin'
-pyobjc-framework-avkit==13.1 ; platform_release >= '13.0' and platform_system == 'darwin'
-pyobjc-framework-avrouting==13.1 ; platform_release >= '22.0' and platform_system == 'darwin'
-pyobjc-framework-backgroundassets==13.1 ; platform_release >= '22.0' and platform_system == 'darwin'
-pyobjc-framework-browserenginekit==13.1 ; platform_release >= '23.4' and platform_system == 'darwin'
-pyobjc-framework-businesschat==13.1 ; platform_release >= '18.0' and platform_system == 'darwin'
-pyobjc-framework-calendarstore==13.1 ; platform_release >= '9.0' and platform_system == 'darwin'
-pyobjc-framework-callkit==13.1 ; platform_release >= '20.0' and platform_system == 'darwin'
+pyobjc-framework-avfoundation==13.1 ; (platform_release >= '11.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '11' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-avkit==13.1 ; (platform_release >= '13.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '13' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-avrouting==13.1 ; (platform_release >= '22.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '22' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-backgroundassets==13.1 ; (platform_release >= '22.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '22' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-browserenginekit==13.1 ; platform_release >= '23.4' and platform_system == 'darwin' and (sys_platform != 'darwin' or sys_platform == 'darwin')
+pyobjc-framework-businesschat==13.1 ; (platform_release >= '18.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '18' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-calendarstore==13.1 ; (platform_release >= '9.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '9' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-callkit==13.1 ; (platform_release >= '20.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '20' and platform_system == 'darwin' and sys_platform == 'darwin')
 pyobjc-framework-carbon==13.1 ; platform_system == 'darwin'
 pyobjc-framework-cfnetwork==13.1 ; platform_system == 'darwin'
-pyobjc-framework-cinematic==13.1 ; platform_release >= '23.0' and platform_system == 'darwin'
-pyobjc-framework-classkit==13.1 ; platform_release >= '20.0' and platform_system == 'darwin'
-pyobjc-framework-cloudkit==13.1 ; platform_release >= '14.0' and platform_system == 'darwin'
+pyobjc-framework-cinematic==13.1 ; (platform_release >= '23.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '23' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-classkit==13.1 ; (platform_release >= '20.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '20' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-cloudkit==13.1 ; (platform_release >= '14.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '14' and platform_system == 'darwin' and sys_platform == 'darwin')
 pyobjc-framework-cocoa==13.1 ; platform_system == 'darwin' or sys_platform == 'darwin'
-pyobjc-framework-collaboration==13.1 ; platform_release >= '9.0' and platform_system == 'darwin'
-pyobjc-framework-colorsync==13.1 ; platform_release >= '17.0' and platform_system == 'darwin'
-pyobjc-framework-compositorservices==13.1 ; platform_release >= '25.0' and platform_system == 'darwin'
-pyobjc-framework-contacts==13.1 ; platform_release >= '15.0' and platform_system == 'darwin'
-pyobjc-framework-contactsui==13.1 ; platform_release >= '15.0' and platform_system == 'darwin'
+pyobjc-framework-collaboration==13.1 ; (platform_release >= '9.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '9' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-colorsync==13.1 ; (platform_release >= '17.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '17' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-compositorservices==13.1 ; (platform_release >= '25.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '25' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-contacts==13.1 ; (platform_release >= '15.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '15' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-contactsui==13.1 ; (platform_release >= '15.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '15' and platform_system == 'darwin' and sys_platform == 'darwin')
 pyobjc-framework-coreaudio==13.1 ; platform_system == 'darwin'
 pyobjc-framework-coreaudiokit==13.1 ; platform_system == 'darwin'
-pyobjc-framework-corebluetooth==13.1 ; platform_release >= '14.0' and platform_system == 'darwin'
+pyobjc-framework-corebluetooth==13.1 ; (platform_release >= '14.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '14' and platform_system == 'darwin' and sys_platform == 'darwin')
 pyobjc-framework-coredata==13.1 ; platform_system == 'darwin'
-pyobjc-framework-corehaptics==13.1 ; platform_release >= '19.0' and platform_system == 'darwin'
-pyobjc-framework-corelocation==13.1 ; platform_release >= '10.0' and platform_system == 'darwin'
-pyobjc-framework-coremedia==13.1 ; platform_release >= '11.0' and platform_system == 'darwin'
-pyobjc-framework-coremediaio==13.1 ; platform_release >= '11.0' and platform_system == 'darwin'
+pyobjc-framework-corehaptics==13.1 ; (platform_release >= '19.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '19' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-corelocation==13.1 ; (platform_release >= '10.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '10' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-coremedia==13.1 ; (platform_release >= '11.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '11' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-coremediaio==13.1 ; (platform_release >= '11.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '11' and platform_system == 'darwin' and sys_platform == 'darwin')
 pyobjc-framework-coremidi==13.1 ; platform_system == 'darwin'
-pyobjc-framework-coreml==13.1 ; platform_release >= '17.0' and platform_system == 'darwin'
-pyobjc-framework-coremotion==13.1 ; platform_release >= '19.0' and platform_system == 'darwin'
+pyobjc-framework-coreml==13.1 ; (platform_release >= '17.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '17' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-coremotion==13.1 ; (platform_release >= '19.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '19' and platform_system == 'darwin' and sys_platform == 'darwin')
 pyobjc-framework-coreservices==13.1 ; platform_system == 'darwin'
-pyobjc-framework-corespotlight==13.1 ; platform_release >= '17.0' and platform_system == 'darwin'
+pyobjc-framework-corespotlight==13.1 ; (platform_release >= '17.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '17' and platform_system == 'darwin' and sys_platform == 'darwin')
 pyobjc-framework-coretext==13.1 ; platform_system == 'darwin'
-pyobjc-framework-corewlan==13.1 ; platform_release >= '10.0' and platform_system == 'darwin'
-pyobjc-framework-cryptotokenkit==13.1 ; platform_release >= '14.0' and platform_system == 'darwin'
-pyobjc-framework-datadetection==13.1 ; platform_release >= '21.0' and platform_system == 'darwin'
-pyobjc-framework-devicecheck==13.1 ; platform_release >= '19.0' and platform_system == 'darwin'
-pyobjc-framework-devicediscoveryextension==13.1 ; platform_release >= '24.0' and platform_system == 'darwin'
-pyobjc-framework-dictionaryservices==13.1 ; platform_release >= '9.0' and platform_system == 'darwin'
+pyobjc-framework-corewlan==13.1 ; (platform_release >= '10.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '10' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-cryptotokenkit==13.1 ; (platform_release >= '14.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '14' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-datadetection==13.1 ; (platform_release >= '21.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '21' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-devicecheck==13.1 ; (platform_release >= '19.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '19' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-devicediscoveryextension==13.1 ; (platform_release >= '24.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '24' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-dictionaryservices==13.1 ; (platform_release >= '9.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '9' and platform_system == 'darwin' and sys_platform == 'darwin')
 pyobjc-framework-discrecording==13.1 ; platform_system == 'darwin'
 pyobjc-framework-discrecordingui==13.1 ; platform_system == 'darwin'
 pyobjc-framework-diskarbitration==13.1 ; platform_system == 'darwin'
 pyobjc-framework-dvdplayback==13.1 ; platform_system == 'darwin'
-pyobjc-framework-eventkit==13.1 ; platform_release >= '12.0' and platform_system == 'darwin'
+pyobjc-framework-eventkit==13.1 ; (platform_release >= '12.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '12' and platform_system == 'darwin' and sys_platform == 'darwin')
 pyobjc-framework-exceptionhandling==13.1 ; platform_system == 'darwin'
-pyobjc-framework-executionpolicy==13.1 ; platform_release >= '19.0' and platform_system == 'darwin'
-pyobjc-framework-extensionkit==13.1 ; platform_release >= '22.0' and platform_system == 'darwin'
-pyobjc-framework-externalaccessory==13.1 ; platform_release >= '17.0' and platform_system == 'darwin'
-pyobjc-framework-fileprovider==13.1 ; platform_release >= '19.0' and platform_system == 'darwin'
-pyobjc-framework-fileproviderui==13.1 ; platform_release >= '19.0' and platform_system == 'darwin'
-pyobjc-framework-findersync==13.1 ; platform_release >= '14.0' and platform_system == 'darwin'
+pyobjc-framework-executionpolicy==13.1 ; (platform_release >= '19.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '19' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-extensionkit==13.1 ; (platform_release >= '22.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '22' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-externalaccessory==13.1 ; (platform_release >= '17.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '17' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-fileprovider==13.1 ; (platform_release >= '19.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '19' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-fileproviderui==13.1 ; (platform_release >= '19.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '19' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-findersync==13.1 ; (platform_release >= '14.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '14' and platform_system == 'darwin' and sys_platform == 'darwin')
 pyobjc-framework-fsevents==13.1 ; platform_system == 'darwin'
-pyobjc-framework-fskit==13.1 ; platform_release >= '24.4' and platform_system == 'darwin'
-pyobjc-framework-gamecenter==13.1 ; platform_release >= '12.0' and platform_system == 'darwin'
-pyobjc-framework-gamecontroller==13.1 ; platform_release >= '13.0' and platform_system == 'darwin'
-pyobjc-framework-gamekit==13.1 ; platform_release >= '12.0' and platform_system == 'darwin'
-pyobjc-framework-gameplaykit==13.1 ; platform_release >= '15.0' and platform_system == 'darwin'
-pyobjc-framework-gamesave==13.1 ; platform_release >= '25.0' and platform_system == 'darwin'
-pyobjc-framework-healthkit==13.1 ; platform_release >= '22.0' and platform_system == 'darwin'
-pyobjc-framework-imagecapturecore==13.1 ; platform_release >= '10.0' and platform_system == 'darwin'
-pyobjc-framework-inputmethodkit==13.1 ; platform_release >= '9.0' and platform_system == 'darwin'
+pyobjc-framework-fskit==13.1 ; platform_release >= '24.4' and platform_system == 'darwin' and (sys_platform != 'darwin' or sys_platform == 'darwin')
+pyobjc-framework-gamecenter==13.1 ; (platform_release >= '12.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '12' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-gamecontroller==13.1 ; (platform_release >= '13.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '13' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-gamekit==13.1 ; (platform_release >= '12.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '12' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-gameplaykit==13.1 ; (platform_release >= '15.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '15' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-gamesave==13.1 ; (platform_release >= '25.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '25' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-healthkit==13.1 ; (platform_release >= '22.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '22' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-imagecapturecore==13.1 ; (platform_release >= '10.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '10' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-inputmethodkit==13.1 ; (platform_release >= '9.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '9' and platform_system == 'darwin' and sys_platform == 'darwin')
 pyobjc-framework-installerplugins==13.1 ; platform_system == 'darwin'
-pyobjc-framework-instantmessage==13.1 ; platform_release >= '9.0' and platform_system == 'darwin'
-pyobjc-framework-intents==13.1 ; platform_release >= '16.0' and platform_system == 'darwin'
-pyobjc-framework-intentsui==13.1 ; platform_release >= '21.0' and platform_system == 'darwin'
+pyobjc-framework-instantmessage==13.1 ; (platform_release >= '9.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '9' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-intents==13.1 ; (platform_release >= '16.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '16' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-intentsui==13.1 ; (platform_release >= '21.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '21' and platform_system == 'darwin' and sys_platform == 'darwin')
 pyobjc-framework-iobluetooth==13.1 ; platform_system == 'darwin'
 pyobjc-framework-iobluetoothui==13.1 ; platform_system == 'darwin'
-pyobjc-framework-iosurface==13.1 ; platform_release >= '10.0' and platform_system == 'darwin'
-pyobjc-framework-ituneslibrary==13.1 ; platform_release >= '10.0' and platform_system == 'darwin'
-pyobjc-framework-kernelmanagement==13.1 ; platform_release >= '20.0' and platform_system == 'darwin'
+pyobjc-framework-iosurface==13.1 ; (platform_release >= '10.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '10' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-ituneslibrary==13.1 ; (platform_release >= '10.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '10' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-kernelmanagement==13.1 ; (platform_release >= '20.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '20' and platform_system == 'darwin' and sys_platform == 'darwin')
 pyobjc-framework-latentsemanticmapping==13.1 ; platform_system == 'darwin'
 pyobjc-framework-launchservices==13.1 ; platform_system == 'darwin'
-pyobjc-framework-libdispatch==13.1 ; platform_release >= '12.0' and platform_system == 'darwin'
-pyobjc-framework-libxpc==13.1 ; platform_release >= '12.0' and platform_system == 'darwin'
-pyobjc-framework-linkpresentation==13.1 ; platform_release >= '19.0' and platform_system == 'darwin'
-pyobjc-framework-linksecurity==13.1 ; platform_release >= '26.0' and platform_system == 'darwin'
-pyobjc-framework-localauthentication==13.1 ; platform_release >= '14.0' and platform_system == 'darwin'
-pyobjc-framework-localauthenticationembeddedui==13.1 ; platform_release >= '21.0' and platform_system == 'darwin'
-pyobjc-framework-mailkit==13.1 ; platform_release >= '21.0' and platform_system == 'darwin'
-pyobjc-framework-mapkit==13.1 ; platform_release >= '13.0' and platform_system == 'darwin'
-pyobjc-framework-mediaaccessibility==13.1 ; platform_release >= '13.0' and platform_system == 'darwin'
-pyobjc-framework-mediaextension==13.1 ; platform_release >= '24.0' and platform_system == 'darwin'
-pyobjc-framework-medialibrary==13.1 ; platform_release >= '13.0' and platform_system == 'darwin'
-pyobjc-framework-mediaplayer==13.1 ; platform_release >= '16.0' and platform_system == 'darwin'
-pyobjc-framework-mediatoolbox==13.1 ; platform_release >= '13.0' and platform_system == 'darwin'
-pyobjc-framework-metal==13.1 ; platform_release >= '15.0' and platform_system == 'darwin'
-pyobjc-framework-metalfx==13.1 ; platform_release >= '22.0' and platform_system == 'darwin'
-pyobjc-framework-metalkit==13.1 ; platform_release >= '15.0' and platform_system == 'darwin'
-pyobjc-framework-metalperformanceshaders==13.1 ; platform_release >= '17.0' and platform_system == 'darwin'
-pyobjc-framework-metalperformanceshadersgraph==13.1 ; platform_release >= '20.0' and platform_system == 'darwin'
-pyobjc-framework-metrickit==13.1 ; platform_release >= '21.0' and platform_system == 'darwin'
-pyobjc-framework-mlcompute==13.1 ; platform_release >= '20.0' and platform_system == 'darwin'
-pyobjc-framework-modelio==13.1 ; platform_release >= '15.0' and platform_system == 'darwin'
-pyobjc-framework-multipeerconnectivity==13.1 ; platform_release >= '14.0' and platform_system == 'darwin'
-pyobjc-framework-naturallanguage==13.1 ; platform_release >= '18.0' and platform_system == 'darwin'
-pyobjc-framework-netfs==13.1 ; platform_release >= '10.0' and platform_system == 'darwin'
-pyobjc-framework-network==13.1 ; platform_release >= '18.0' and platform_system == 'darwin'
-pyobjc-framework-networkextension==13.1 ; platform_release >= '15.0' and platform_system == 'darwin'
-pyobjc-framework-notificationcenter==13.1 ; platform_release >= '14.0' and platform_system == 'darwin'
-pyobjc-framework-opendirectory==13.1 ; platform_release >= '10.0' and platform_system == 'darwin'
+pyobjc-framework-libdispatch==13.1 ; (platform_release >= '12.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '12' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-libxpc==13.1 ; (platform_release >= '12.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '12' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-linkpresentation==13.1 ; (platform_release >= '19.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '19' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-linksecurity==13.1 ; (platform_release >= '26.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '26' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-localauthentication==13.1 ; (platform_release >= '14.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '14' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-localauthenticationembeddedui==13.1 ; (platform_release >= '21.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '21' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-mailkit==13.1 ; (platform_release >= '21.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '21' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-mapkit==13.1 ; (platform_release >= '13.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '13' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-mediaaccessibility==13.1 ; (platform_release >= '13.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '13' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-mediaextension==13.1 ; (platform_release >= '24.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '24' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-medialibrary==13.1 ; (platform_release >= '13.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '13' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-mediaplayer==13.1 ; (platform_release >= '16.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '16' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-mediatoolbox==13.1 ; (platform_release >= '13.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '13' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-metal==13.1 ; (platform_release >= '15.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '15' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-metalfx==13.1 ; (platform_release >= '22.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '22' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-metalkit==13.1 ; (platform_release >= '15.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '15' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-metalperformanceshaders==13.1 ; (platform_release >= '17.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '17' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-metalperformanceshadersgraph==13.1 ; (platform_release >= '20.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '20' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-metrickit==13.1 ; (platform_release >= '21.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '21' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-mlcompute==13.1 ; (platform_release >= '20.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '20' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-modelio==13.1 ; (platform_release >= '15.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '15' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-multipeerconnectivity==13.1 ; (platform_release >= '14.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '14' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-naturallanguage==13.1 ; (platform_release >= '18.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '18' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-netfs==13.1 ; (platform_release >= '10.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '10' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-network==13.1 ; (platform_release >= '18.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '18' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-networkextension==13.1 ; (platform_release >= '15.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '15' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-notificationcenter==13.1 ; (platform_release >= '14.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '14' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-opendirectory==13.1 ; (platform_release >= '10.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '10' and platform_system == 'darwin' and sys_platform == 'darwin')
 pyobjc-framework-osakit==13.1 ; platform_system == 'darwin'
-pyobjc-framework-oslog==13.1 ; platform_release >= '19.0' and platform_system == 'darwin'
-pyobjc-framework-passkit==13.1 ; platform_release >= '20.0' and platform_system == 'darwin'
-pyobjc-framework-pencilkit==13.1 ; platform_release >= '19.0' and platform_system == 'darwin'
-pyobjc-framework-phase==13.1 ; platform_release >= '21.0' and platform_system == 'darwin'
-pyobjc-framework-photos==13.1 ; platform_release >= '15.0' and platform_system == 'darwin'
-pyobjc-framework-photosui==13.1 ; platform_release >= '15.0' and platform_system == 'darwin'
+pyobjc-framework-oslog==13.1 ; (platform_release >= '19.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '19' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-passkit==13.1 ; (platform_release >= '20.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '20' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-pencilkit==13.1 ; (platform_release >= '19.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '19' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-phase==13.1 ; (platform_release >= '21.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '21' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-photos==13.1 ; (platform_release >= '15.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '15' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-photosui==13.1 ; (platform_release >= '15.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '15' and platform_system == 'darwin' and sys_platform == 'darwin')
 pyobjc-framework-preferencepanes==13.1 ; platform_system == 'darwin'
-pyobjc-framework-pushkit==13.1 ; platform_release >= '19.0' and platform_system == 'darwin'
+pyobjc-framework-pubsub==13.1 ; platform_release >= '9' and platform_release < '18' and platform_system == 'darwin' and sys_platform == 'darwin'
+pyobjc-framework-pushkit==13.1 ; (platform_release >= '19.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '19' and platform_system == 'darwin' and sys_platform == 'darwin')
 pyobjc-framework-quartz==13.1 ; platform_system == 'darwin'
-pyobjc-framework-quicklookthumbnailing==13.1 ; platform_release >= '19.0' and platform_system == 'darwin'
-pyobjc-framework-replaykit==13.1 ; platform_release >= '20.0' and platform_system == 'darwin'
-pyobjc-framework-safariservices==13.1 ; platform_release >= '16.0' and platform_system == 'darwin'
-pyobjc-framework-safetykit==13.1 ; platform_release >= '22.0' and platform_system == 'darwin'
-pyobjc-framework-scenekit==13.1 ; platform_release >= '11.0' and platform_system == 'darwin'
-pyobjc-framework-screencapturekit==13.1 ; platform_release >= '21.4' and platform_system == 'darwin'
+pyobjc-framework-quicklookthumbnailing==13.1 ; (platform_release >= '19.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '19' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-replaykit==13.1 ; (platform_release >= '20.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '20' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-safariservices==13.1 ; (platform_release >= '16.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '16' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-safetykit==13.1 ; (platform_release >= '22.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '22' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-scenekit==13.1 ; (platform_release >= '11.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '11' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-screencapturekit==13.1 ; platform_release >= '21.4' and platform_system == 'darwin' and (sys_platform != 'darwin' or sys_platform == 'darwin')
 pyobjc-framework-screensaver==13.1 ; platform_system == 'darwin'
-pyobjc-framework-screentime==13.1 ; platform_release >= '20.0' and platform_system == 'darwin'
-pyobjc-framework-scriptingbridge==13.1 ; platform_release >= '9.0' and platform_system == 'darwin'
+pyobjc-framework-screentime==13.1 ; (platform_release >= '20.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '20' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-scriptingbridge==13.1 ; (platform_release >= '9.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '9' and platform_system == 'darwin' and sys_platform == 'darwin')
 pyobjc-framework-searchkit==13.1 ; platform_system == 'darwin'
 pyobjc-framework-security==13.1 ; platform_system == 'darwin'
 pyobjc-framework-securityfoundation==13.1 ; platform_system == 'darwin'
 pyobjc-framework-securityinterface==13.1 ; platform_system == 'darwin'
-pyobjc-framework-securityui==13.1 ; platform_release >= '24.4' and platform_system == 'darwin'
-pyobjc-framework-sensitivecontentanalysis==13.1 ; platform_release >= '23.0' and platform_system == 'darwin'
-pyobjc-framework-servicemanagement==13.1 ; platform_release >= '10.0' and platform_system == 'darwin'
-pyobjc-framework-sharedwithyou==13.1 ; platform_release >= '22.0' and platform_system == 'darwin'
-pyobjc-framework-sharedwithyoucore==13.1 ; platform_release >= '22.0' and platform_system == 'darwin'
-pyobjc-framework-shazamkit==13.1 ; platform_release >= '21.0' and platform_system == 'darwin'
-pyobjc-framework-social==13.1 ; platform_release >= '12.0' and platform_system == 'darwin'
-pyobjc-framework-soundanalysis==13.1 ; platform_release >= '19.0' and platform_system == 'darwin'
-pyobjc-framework-speech==13.1 ; platform_release >= '19.0' and platform_system == 'darwin'
-pyobjc-framework-spritekit==13.1 ; platform_release >= '13.0' and platform_system == 'darwin'
-pyobjc-framework-statereporting==13.1 ; platform_release >= '26.0' and platform_system == 'darwin'
-pyobjc-framework-storekit==13.1 ; platform_release >= '11.0' and platform_system == 'darwin'
-pyobjc-framework-symbols==13.1 ; platform_release >= '23.0' and platform_system == 'darwin'
+pyobjc-framework-securityui==13.1 ; platform_release >= '24.4' and platform_system == 'darwin' and (sys_platform != 'darwin' or sys_platform == 'darwin')
+pyobjc-framework-sensitivecontentanalysis==13.1 ; (platform_release >= '23.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '23' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-servicemanagement==13.1 ; (platform_release >= '10.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '10' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-sharedwithyou==13.1 ; (platform_release >= '22.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '22' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-sharedwithyoucore==13.1 ; (platform_release >= '22.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '22' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-shazamkit==13.1 ; (platform_release >= '21.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '21' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-social==13.1 ; (platform_release >= '12.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '12' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-soundanalysis==13.1 ; (platform_release >= '19.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '19' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-speech==13.1 ; (platform_release >= '19.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '19' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-spritekit==13.1 ; (platform_release >= '13.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '13' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-statereporting==13.1 ; (platform_release >= '26.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '26' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-storekit==13.1 ; (platform_release >= '11.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '11' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-symbols==13.1 ; (platform_release >= '23.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '23' and platform_system == 'darwin' and sys_platform == 'darwin')
 pyobjc-framework-syncservices==13.1 ; platform_system == 'darwin'
 pyobjc-framework-systemconfiguration==13.1 ; platform_system == 'darwin'
-pyobjc-framework-systemextensions==13.1 ; platform_release >= '19.0' and platform_system == 'darwin'
-pyobjc-framework-threadnetwork==13.1 ; platform_release >= '22.0' and platform_system == 'darwin'
-pyobjc-framework-uniformtypeidentifiers==13.1 ; platform_release >= '20.0' and platform_system == 'darwin'
-pyobjc-framework-usernotifications==13.1 ; platform_release >= '18.0' and platform_system == 'darwin'
-pyobjc-framework-usernotificationsui==13.1 ; platform_release >= '20.0' and platform_system == 'darwin'
-pyobjc-framework-videosubscriberaccount==13.1 ; platform_release >= '18.0' and platform_system == 'darwin'
-pyobjc-framework-videotoolbox==13.1 ; platform_release >= '12.0' and platform_system == 'darwin'
-pyobjc-framework-virtualization==13.1 ; platform_release >= '20.0' and platform_system == 'darwin'
-pyobjc-framework-vision==13.1 ; platform_release >= '17.0' and platform_system == 'darwin'
+pyobjc-framework-systemextensions==13.1 ; (platform_release >= '19.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '19' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-threadnetwork==13.1 ; (platform_release >= '22.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '22' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-uniformtypeidentifiers==13.1 ; (platform_release >= '20.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '20' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-usernotifications==13.1 ; (platform_release >= '18.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '18' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-usernotificationsui==13.1 ; (platform_release >= '20.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '20' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-videosubscriberaccount==13.1 ; (platform_release >= '18.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '18' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-videotoolbox==13.1 ; (platform_release >= '12.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '12' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-virtualization==13.1 ; (platform_release >= '20.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '20' and platform_system == 'darwin' and sys_platform == 'darwin')
+pyobjc-framework-vision==13.1 ; (platform_release >= '17.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '17' and platform_system == 'darwin' and sys_platform == 'darwin')
 pyobjc-framework-webkit==13.1 ; platform_system == 'darwin'
 pyotp==2.12.2
 pyparsing==3.3.3
@@ -339,7 +340,7 @@ pywin32==312 ; sys_platform == 'win32'
 pyyaml==6.0.4
 redis==8.2.0
 referencing==0.37.0
-regex==2026.11.25
+regex==2026.11.30
 reportlab==5.1.2
 requests==2.34.2
 requests-oauthlib==2.0.0
@@ -369,7 +370,7 @@ truststore==0.10.5 ; sys_platform != 'emscripten'
 typing-extensions==4.16.0
 typing-inspection==0.4.5
 tzdata==2026.6
-uncalled-for==0.6.2
+uncalled-for==0.6.3
 uritemplate==4.2.0
 urllib3==2.8.0
 uuid7==0.1.0

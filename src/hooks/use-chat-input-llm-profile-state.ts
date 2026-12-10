@@ -120,6 +120,35 @@ function profileForActiveLlm(
     : null;
 }
 
+function filterProfilesForAgentAccess(
+  allProfiles: ProfileInfo[],
+  activeAgentProfile:
+    | {
+        agent_kind: string;
+        llm_profile_ref: string | null;
+        available_llm_profile_refs?: string[] | "all" | null;
+      }
+    | null
+    | undefined,
+): ProfileInfo[] {
+  if (activeAgentProfile?.agent_kind !== "openhands") {
+    return allProfiles;
+  }
+  if (activeAgentProfile.available_llm_profile_refs === "all") {
+    return allProfiles;
+  }
+  const allowed = new Set<string>();
+  if (Array.isArray(activeAgentProfile.available_llm_profile_refs)) {
+    activeAgentProfile.available_llm_profile_refs.forEach((ref) =>
+      allowed.add(ref),
+    );
+  }
+  if (activeAgentProfile.llm_profile_ref) {
+    allowed.add(activeAgentProfile.llm_profile_ref);
+  }
+  return allProfiles.filter((profile) => allowed.has(profile.name));
+}
+
 export interface ChatInputLlmProfileState {
   profiles: ProfileInfo[];
   /** The LLM profile the running conversation is currently using. */
@@ -230,7 +259,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     : globalProfilesQuery.isLoading;
   const queryClient = useQueryClient();
   const { data: agentProfiles } = useAgentProfiles({
-    enabled: !conversationId,
+    enabled: !conversationId || backend.kind === "cloud",
   });
   const agentProfilesAvailable = useAgentProfileAvailability();
   const canManageOrgProfiles = useCanManageOrgProfiles();
@@ -249,10 +278,36 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   const homeLlmProfile = useModelStore((s) => s.homeLlmProfile);
   const setHomeLlmProfile = useModelStore((s) => s.setHomeLlmProfile);
 
+  // A cloud conversation carries no stamped profile. The agent profile it
+  // launched from names its LLM profile, which a model match cannot tell from
+  // another profile on the same model. Local keeps its stamp: `default` there
+  // launches with the active LLM profile, not its own.
+  const launchedAgentProfileId =
+    conversation?.launched_agent_profile?.agent_profile_id;
+  const launchedAgentProfile =
+    backend.kind === "cloud" && launchedAgentProfileId
+      ? agentProfiles?.profiles?.find(
+          (profile) => profile.id === launchedAgentProfileId,
+        )
+      : undefined;
+  const launchedLlmProfile =
+    launchedAgentProfile?.agent_kind === "openhands"
+      ? launchedAgentProfile.llm_profile_ref
+      : null;
+
   const allProfiles = data?.profiles ?? [];
+  // An instance with Agent Profiles off launches without the activated
+  // profile, so that profile neither names nor takes the home pick.
+  const activeAgentProfile = agentProfilesAvailable
+    ? agentProfiles?.profiles?.find(
+        (profile) =>
+          profile.id != null &&
+          profile.id === agentProfiles.active_agent_profile_id,
+      )
+    : undefined;
   const profiles = useMemo(() => {
     if (!useConversationProfiles) {
-      return allProfiles;
+      return filterProfilesForAgentAccess(allProfiles, activeAgentProfile);
     }
     if (modelRouterStatus?.enabled) {
       const routedProfiles: ProfileInfo[] = [];
@@ -268,16 +323,18 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
 
     const activeProfile = profileForActiveLlm(
       allProfiles,
-      conversation?.active_profile,
+      conversation?.active_profile ?? launchedLlmProfile,
       conversation?.llm_model,
       data?.active_profile,
     );
     return activeProfile ? [activeProfile] : [];
   }, [
     allProfiles,
+    activeAgentProfile,
     conversation?.active_profile,
     conversation?.llm_model,
     data?.active_profile,
+    launchedLlmProfile,
     modelRouterStatus,
     useConversationProfiles,
   ]);
@@ -416,15 +473,6 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     isSwitching,
   ]);
 
-  // An instance with Agent Profiles off launches without the activated
-  // profile, so that profile neither names nor takes the home pick.
-  const activeAgentProfile = agentProfilesAvailable
-    ? agentProfiles?.profiles?.find(
-        (profile) =>
-          profile.id != null &&
-          profile.id === agentProfiles.active_agent_profile_id,
-      )
-    : undefined;
   const agentLlmProfile =
     activeAgentProfile?.agent_kind === "openhands" &&
     profiles.some((p) => p.name === activeAgentProfile.llm_profile_ref)
