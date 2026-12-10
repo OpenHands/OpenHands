@@ -92,7 +92,6 @@ Public skills are loaded from the `@openhands/extensions` npm package at build t
 
 Bundled catalog skills use the persisted `enabled_skills` allow-list defaulted from `DEFAULT_ENABLED_SKILL_NAMES`. User and project skills remain enabled unless listed in `disabled_skills`. Keep this logic centralized in `src/utils/skill-enablement.ts`. The Agent Server no longer clones the extensions repository or uses `EXTENSIONS_REF` for public skills.
 
-
 ## Model picker scrolling
 
 The shared settings dropdown and provider/model selectors apply the same
@@ -104,6 +103,10 @@ measurement. All three owners reject inline style properties while allowing
 numeric custom properties. Keep wheel propagation, search, selection, resize
 listeners and portal ownership unchanged.
 
+## Composer menu anchors and bounds
+
+Composer overflow retains fixed placement at z-index 9999, its measured top/left coordinates, 8px gap and transform: translateY(-100%) through composer-overflow-anchor. Keep fit calculations, portal ownership, focus and submenu actions unchanged. The model lists reuse dialog-scroll-height (60vh); submenus reuse tools-submenu-offset (-4px). Both composer menu owners reject arbitrary classes and inline style properties while allowing measured CSS custom properties.
+
 ## Shared motion recipes
 
 `src/utils/form-control-classes.ts` uses named shell and transform recipes.
@@ -111,6 +114,10 @@ Keep each transition's property list, timing fallback, duration fallback and
 important modifier intact; `transition-transform` includes more properties than
 the existing transform-only contract. Register custom transition and animation
 names in `cn` so later caller utilities retain Tailwind's conflict precedence.
+
+## Measured automation menu anchors
+
+Dashboard add/view menus and kebabs retain fixed placement at z-index 9999; the Home menu retains z-index 100000. Keep existing gaps, measured-height bottom flipping, viewport gutter, resize/scroll updates and focus handling with their owners. CSS custom properties carry only measured pixel coordinates; omit the unused top/bottom variable when flipping so its CSS inset computes to auto. These four menu owners reject inline style properties.
 
 ## Automation activity bar geometry
 
@@ -123,6 +130,10 @@ bar heights unchanged. The sparkline owner rejects new arbitrary classes.
 ## Exact rem layout aliases
 
 Automation popover widths, run-phase limits and conversation hover-action reserves use the existing spacing scale (`min-w-40`, `min-w-64`, `max-w-112`, `max-w-48`, `min-w-15`) instead of equivalent arbitrary rem literals. Preserve each responsive hover/focus variant. Geometry is equivalent on the default spacing scale; explicit host scale overrides follow normal named-token behavior. Do not apply this substitution to fixed pixel geometry: a rem alias would change behavior when the embedding root font size differs.
+
+## Measured settings menu anchors
+
+Agent, LLM, provider-connection and model-router menus retain their 8px gap, fixed positioning, z-index 9999 and max-content portal width. Keep top/right measurements and resize/scroll listeners with each owner; only numeric pixel coordinates cross into CSS custom properties. Unanchored rendering and keyboard/focus behavior remain unchanged. These four menu owners reject inline style properties.
 
 ## Settings control recipes
 
@@ -342,7 +353,6 @@ if (backend.kind === "clould") { … }
 
 When adding code that needs a new string, decide up front which rule it falls under: if a user reads it → Rule 1; if the program reads it → Rule 2; if it tags a union → Rule 3. Do not commit code that fails any of these rules just because the linter happens not to catch it.
 
-
 - Vite dev mode can black-screen on first load with `504 Outdated Optimize Dep` if core client-entry deps are not prebundled; keep `react`, `react/jsx-runtime`, `react-dom/client`, and `react-router/dom` in `optimizeDeps.include`.
 - Vercel deployment note: React Router builds for this repo must keep `build/client` intact on actual Vercel builds and include `presets: [vercelPreset()]` from `@vercel/react-router/vite`; flattening `build/client` during a Vercel build produces deployments with empty outputs (`routes: null`, no static files) and a production 404.
 
@@ -417,8 +427,6 @@ When adding code that needs a new string, decide up front which rule it falls un
   - Conditional UI is `React.lazy`'d to keep eager graphs small. Current examples include `AlertBanner` and `CommandMenu` in `root-layout.tsx`, `SettingsModal` in the sidebar, and backend/onboarding modals in `root.tsx`. Tests that assert on these mounted nodes may need `await screen.findByTestId(...)` / `waitFor(...)` instead of synchronous `getByTestId(...)`.
   - The terminal tab (`components/features/terminal/terminal.tsx`) is `React.lazy`'d in `conversation-tab-content.tsx` alongside the other tabs, so xterm + addon-fit + xterm.css don't enter the conversation route's eager graph (they ship as a separate `terminal-*.js` chunk now).
   - `components/conversation-events/chat/` and `components/features/command-menu/` deliberately have no barrel `index.ts`. Import deep paths (`./messages`, `./event-message-components/<name>`, `./event-content-helpers/should-render-event`, `command-menu/command-menu`) so Vite dev doesn't fan out a barrel.
-
-
 
 - ESLint config (flat, ESLint 9): the project uses `eslint.config.js` (not `.eslintrc`) and runs on `eslint@9.x`, not 10. The constraint pinning us below 10 is `eslint-plugin-react@7.37.x`, which still calls `context.getFilename()` at rule-load time — that API was removed in ESLint 10 and `@eslint/compat`'s `fixupPluginRules` does NOT shim it. Don't try to bump eslint past 9 until eslint-plugin-react ships a v10-compatible release. Import rules come from `eslint-plugin-import-x` (the maintained fork of `eslint-plugin-import`) but are registered under both `import-x/` and `import/` prefixes via `plugins: { import: importXPlugin, ... }` so existing `// eslint-disable-next-line import/...` directives keep working. `linterOptions.reportUnusedDisableDirectives` is set to `"warn"` (not "off") so stale airbnb-era disable comments still surface in lint output without failing CI. The TS-overrides block has an `ignores: ["src/hooks/query/query-keys.ts"]` so the `no-restricted-syntax` rule banning raw `["settings", ...]` query keys doesn't fire on the file that defines the helpers themselves. No `.npmrc` / `legacy-peer-deps` flag is needed — all our plugins declare ESLint 9 peer compatibility.
 
