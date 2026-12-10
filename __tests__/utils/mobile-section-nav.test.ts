@@ -8,6 +8,10 @@ describe("getMobileTopBarState", () => {
     expect(getMobileTopBarState("/customize")).toEqual({ mode: "menu" });
   });
 
+  it("shows menu on the Marketplace, where Customize redirects", () => {
+    expect(getMobileTopBarState("/marketplace")).toEqual({ mode: "menu" });
+  });
+
   it("backs from settings detail pages to the settings hub", () => {
     expect(getMobileTopBarState("/settings/llm")).toEqual({
       mode: "back",
