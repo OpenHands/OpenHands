@@ -115,7 +115,7 @@ function PendingSignIn({
           type="button"
           onClick={onCancel}
           data-testid="managed-agents-sign-in-abort"
-          className="cursor-pointer text-xs text-muted hover:text-white"
+          className="cursor-pointer text-xs text-muted hover:text-contrast"
         >
           {t(I18nKey.BUTTON$CANCEL)}
         </button>
@@ -222,7 +222,7 @@ export function ManagedAgentsSignIn({
           aria-expanded={isTokenOpen}
           aria-controls="managed-agents-token-form"
           data-testid="managed-agents-use-token"
-          className="cursor-pointer text-xs text-muted hover:text-white"
+          className="cursor-pointer text-xs text-muted hover:text-contrast"
         >
           {t(I18nKey.DO_AGENTS$USE_TOKEN_INSTEAD)}
         </button>
