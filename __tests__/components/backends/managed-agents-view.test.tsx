@@ -531,6 +531,23 @@ describe("ManagedAgentsView", () => {
       expect(screen.getByTestId("managed-agents-token")).toBeInTheDocument();
     });
 
+    // A fixed white hover made these vanish on light themes (#20554).
+    it("hovers its secondary actions to the theme's contrast text, not white", async () => {
+      window.marsBridge = oauthBridge().bridge;
+      vi.spyOn(window, "open").mockReturnValue(null);
+      renderView();
+      await userEvent.click(await screen.findByTestId("managed-agents-oauth"));
+      await screen.findByTestId("managed-agents-pending-sign-in");
+
+      ["managed-agents-use-token", "managed-agents-sign-in-abort"].forEach(
+        (testId) => {
+          const button = screen.getByTestId(testId);
+          expect(button).toHaveClass("hover:text-contrast");
+          expect(button).not.toHaveClass("hover:text-white");
+        },
+      );
+    });
+
     it("opens DigitalOcean in the tab the click made, then shows the agents", async () => {
       const { bridge, finish } = oauthBridge();
       window.marsBridge = bridge;
