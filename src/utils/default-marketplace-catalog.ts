@@ -6,7 +6,10 @@ import {
 import { AUTOMATION_CATALOG } from "@openhands/extensions/automations";
 import { APPS_CATALOG } from "@openhands/extensions/apps";
 import openhandsMarketplace from "@openhands/extensions/marketplaces/openhands-extensions.json";
-import { getIntegrationIds } from "#/utils/automation-catalog";
+import {
+  getRequiredBuiltInIntegrations,
+  getRequiredIntegrationIds,
+} from "#/utils/automation-catalog";
 import { getMcpMarketplaceCatalog } from "#/utils/mcp-marketplace-utils";
 import type { CatalogEntry, CatalogInstallSource } from "#/types/marketplaces";
 
@@ -129,7 +132,12 @@ export function buildDefaultMarketplaceCatalog(): CatalogEntry[] {
       version: automation.version ?? null,
       // Templates ship bundle files that the automation service runs.
       runs_code: true,
-      requires: getIntegrationIds(automation),
+      // What it cannot run without: an integration marked optional is set up
+      // during setup, if at all, and a built-in one is the instance's own.
+      requires: [
+        ...getRequiredIntegrationIds(automation),
+        ...getRequiredBuiltInIntegrations(automation),
+      ],
       manifest: automation,
     }),
   );

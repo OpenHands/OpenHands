@@ -90,6 +90,21 @@ describe("buildDefaultMarketplaceCatalog", () => {
     );
   });
 
+  it.each([
+    ["github-pr-reviewer", ["github"]],
+    // GitHub is optional for it, so it is not something it needs.
+    ["custom-automation", []],
+    // Built-in integrations count, though it declares no other.
+    [
+      "jira-data-center-issue-to-bitbucket-data-center-pr",
+      ["jira_dc", "bitbucket_data_center"],
+    ],
+  ])("says what the %s template cannot run without", (id, requires) => {
+    expect(byId.get(`automation:${id}@openhands-extensions`)?.requires).toEqual(
+      requires,
+    );
+  });
+
   it("tags beta Apps", () => {
     for (const app of APPS_CATALOG) {
       expect(byId.get(`app:${app.id}@openhands-extensions`)?.tags).toEqual(

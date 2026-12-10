@@ -51,6 +51,19 @@ export function isExtensionPathVisible(
   return to === "/apps" && areAppsSupported;
 }
 
+/**
+ * Where the section at `to` is managed: Agents, once unified agent profiles
+ * manage MCP servers and skills, else the section's own page.
+ */
+export function extensionManagementPath(
+  to: string,
+  unifiedAgentProfilesAvailable: boolean,
+): string {
+  return unifiedAgentProfilesAvailable && UNIFIED_AGENT_EXTENSION_PATHS.has(to)
+    ? "/agents"
+    : to;
+}
+
 interface ExtensionNavItem {
   to: string;
   label: string;

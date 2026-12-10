@@ -7,9 +7,10 @@ import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useNavigation } from "#/context/navigation-context";
 import { useCanvasExtensionsSupported } from "#/hooks/query/use-canvas-extensions";
 import { useNativeGitIntegrations } from "#/hooks/query/use-native-git-integrations";
-import { usePluginsMarketplace } from "#/hooks/query/use-plugins-marketplace";
+import { usePluginsMarketplaceCatalog } from "#/hooks/query/use-plugins-marketplace";
 import { useInstallPlugin } from "#/hooks/mutation/use-install-plugin";
 import { useInstallCanvasExtension } from "#/hooks/mutation/use-manage-canvas-extensions";
+import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
 import { useBusyIds } from "#/hooks/use-busy-ids";
 import { useCanManageCanvasApps } from "#/hooks/use-can-manage-canvas-apps";
 import { useCloudMcpSettingsUrl } from "#/hooks/use-cloud-mcp-settings-url";
@@ -44,7 +45,8 @@ export function BundledMarketplace() {
   const { url: orgMcpSettingsUrl } = useCloudMcpSettingsUrl();
   const { deploymentMode, builtInIntegrations } = useNativeGitIntegrations();
   const { isInstalled, mcpServers, isReady } = useMarketplaceInstallState();
-  const { data: pluginCatalog } = usePluginsMarketplace();
+  const unifiedAgentProfilesAvailable = useAgentProfileAvailability();
+  const { data: pluginCatalog } = usePluginsMarketplaceCatalog();
   const installPlugin = useInstallPlugin();
   const installApp = useInstallCanvasExtension();
 
@@ -66,8 +68,10 @@ export function BundledMarketplace() {
       ),
     );
     if (!getTemplatesPageSpec()) hidden.add("automation");
+    // The operator turned the public catalog off; it is where these come from.
+    if (pluginCatalog?.disabled) hidden.add("plugin");
     return hidden;
-  }, [backend.kind, appsSupported]);
+  }, [backend.kind, appsSupported, pluginCatalog?.disabled]);
 
   // Templates the Templates page never offers on this backend.
   const hiddenTemplates = React.useMemo(
@@ -102,7 +106,7 @@ export function BundledMarketplace() {
       (entry.kind === "mcp" && orgMcpSettingsUrl) ||
       (entry.kind === "app" && !canManageApps)
     ) {
-      navigate(catalogEntryPath(entry));
+      navigate(catalogEntryPath(entry, unifiedAgentProfilesAvailable));
       return;
     }
     if (entry.kind === "mcp") {
@@ -114,7 +118,7 @@ export function BundledMarketplace() {
     }
     if (entry.kind === "plugin") {
       // The agent-server's catalog has the coordinates it can install from.
-      const served = pluginCatalog?.find(
+      const served = pluginCatalog?.plugins.find(
         (plugin) => plugin.name === entry.name,
       );
       const source = served ?? entry.install_source;
@@ -145,7 +149,11 @@ export function BundledMarketplace() {
         entries={entries}
         actionFor={(entry) => ({
           label: t(catalogActionLabelKey(entry)),
-          isBusy: isBusy(entry.id) || (entry.installed !== null && !isReady),
+          isBusy:
+            isBusy(entry.id) ||
+            (entry.installed !== null && !isReady) ||
+            // Until the agent-server says whether its catalog is turned off.
+            (entry.kind === "plugin" && !pluginCatalog),
           onAction: (closePanel) => handleAction(entry, closePanel),
         })}
       />

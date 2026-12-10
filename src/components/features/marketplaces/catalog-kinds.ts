@@ -1,10 +1,7 @@
+import { extensionManagementPath } from "#/components/features/skills/extensions-navigation";
 import { SKILL_FILTER_QUERY_PARAM } from "#/components/features/skills/skill-filter";
 import { I18nKey } from "#/i18n/declaration";
-import {
-  automationSetupPath,
-  automationTemplatesPath,
-} from "#/manifests/automation-interface";
-import { SETUP_REGISTRY } from "#/manifests/manifest-sources";
+import { automationTemplatesPath } from "#/manifests/automation-interface";
 import type {
   CatalogEntry,
   CatalogKind,
@@ -45,25 +42,28 @@ export const CATALOG_KIND_PAGES: Record<CatalogKind, string> = {
 };
 
 /**
- * Where an entry is set up or managed: its kind's page, opened on the entry
- * where that page can filter, or a template's own setup form when it ships one.
+ * Where an entry is set up or managed: the page that manages its kind, opened
+ * on the entry where that page can filter. A template opens on the Templates
+ * page, whose launcher asks where it runs and what it needs before its setup.
  */
 export function catalogEntryPath(
   entry: Pick<CatalogEntry, "kind" | "name" | "title">,
+  unifiedAgentProfilesAvailable: boolean,
 ): string {
+  const page = extensionManagementPath(
+    CATALOG_KIND_PAGES[entry.kind],
+    unifiedAgentProfilesAvailable,
+  );
+  if (page !== CATALOG_KIND_PAGES[entry.kind]) return page;
   switch (entry.kind) {
     case "skill":
-      return `${CATALOG_KIND_PAGES.skill}?${new URLSearchParams({
+      return `${page}?${new URLSearchParams({
         [SKILL_FILTER_QUERY_PARAM]: entry.name,
       })}`;
     case "automation":
-      return SETUP_REGISTRY.findById(entry.name)
-        ? automationSetupPath(entry.name)
-        : `${CATALOG_KIND_PAGES.automation}?${new URLSearchParams({
-            q: entry.title,
-          })}`;
+      return `${page}?${new URLSearchParams({ q: entry.title })}`;
     default:
-      return CATALOG_KIND_PAGES[entry.kind];
+      return page;
   }
 }
 

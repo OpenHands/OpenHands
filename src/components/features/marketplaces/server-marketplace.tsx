@@ -7,6 +7,7 @@ import { ConfirmationModal } from "#/components/shared/modals/confirmation-modal
 import { useNavigation } from "#/context/navigation-context";
 import { useMarketplaceCatalog } from "#/hooks/query/use-marketplaces";
 import { useSettings } from "#/hooks/query/use-settings";
+import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
 import { useBusyIds } from "#/hooks/use-busy-ids";
 import {
   useInstallMarketplaceEntry,
@@ -77,6 +78,7 @@ interface ServerMarketplaceProps {
 export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
   const { t } = useTranslation("openhands");
   const { navigate } = useNavigation();
+  const unifiedAgentProfilesAvailable = useAgentProfileAvailability();
   const { data: settings } = useSettings();
   const catalogQuery = useMarketplaceCatalog();
   const installEntry = useInstallMarketplaceEntry();
@@ -144,7 +146,7 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
     // Templates are set up in the automation service; installed entries are
     // managed on their own pages.
     if (entry.kind === "automation" || entry.installed === true) {
-      navigate(catalogEntryPath(entry));
+      navigate(catalogEntryPath(entry, unifiedAgentProfilesAvailable));
       return;
     }
     if (entry.kind === "mcp") {

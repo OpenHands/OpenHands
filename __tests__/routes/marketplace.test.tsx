@@ -18,7 +18,6 @@ import type { Backend } from "#/api/backend-registry/types";
 import { MOCK_DEFAULT_USER_SETTINGS } from "#/mocks/handlers";
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
 import { SETUP_REGISTRY } from "#/manifests/manifest-sources";
-import { automationSetupPath } from "#/manifests/automation-interface";
 import type { MarketplaceCatalogEntry } from "@openhands/typescript-client";
 import type {
   CombinedMarketplaceCatalog,
@@ -376,8 +375,9 @@ describe("MarketplaceScreen: one card, one panel, one install", () => {
   });
 
   it.each([
-    ["skill", "github", "/skills?q=github"],
-    ["mcp", "linear", "/mcp"],
+    // Skills and MCP servers are managed on Agents with unified agent profiles.
+    ["skill", "github", "/agents"],
+    ["mcp", "linear", "/agents"],
     ["app", "whiteboard", "/apps"],
   ])("manages an installed %s %s on its own page", async (kind, name, page) => {
     vi.spyOn(MarketplacesService, "getCatalog").mockResolvedValue({
@@ -400,19 +400,22 @@ describe("MarketplaceScreen: one card, one panel, one install", () => {
     expect(install).not.toHaveBeenCalled();
   });
 
-  it.each([
-    [withSetup.id, automationSetupPath(withSetup.id)],
-    [withoutSetup.id, "/automations/templates?q="],
-  ])("sets up template %s in the automation service", async (id, page) => {
-    renderScreen();
-    const { user, panel } = await openPanel(`automation-${id}`);
+  // Even one that ships a setup form: the Templates launcher checks first.
+  it.each([withSetup.id, withoutSetup.id])(
+    "opens template %s on Templates",
+    async (id) => {
+      renderScreen();
+      const { user, panel } = await openPanel(`automation-${id}`);
 
-    await user.click(
-      within(panel).getByTestId("marketplace-entry-panel-action"),
-    );
+      await user.click(
+        within(panel).getByTestId("marketplace-entry-panel-action"),
+      );
 
-    expect(navigateMock.mock.calls[0][0]).toContain(page);
-  });
+      expect(navigateMock.mock.calls).toEqual([
+        [expect.stringMatching(/^\/automations\/templates\?q=/)],
+      ]);
+    },
+  );
 
   const mcpOption = {
     provider: "mcp",
