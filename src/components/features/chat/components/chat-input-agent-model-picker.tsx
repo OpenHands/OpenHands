@@ -22,12 +22,7 @@ import { useChatInputProfileState } from "#/hooks/use-chat-input-profile-state";
 import { useChatInputLlmProfileState } from "#/hooks/use-chat-input-llm-profile-state";
 import { useChatInputModelState } from "#/hooks/use-chat-input-model-state";
 import { useSwitchAcpEffort } from "#/hooks/mutation/use-switch-acp-effort";
-import {
-  LLM_REASONING_EFFORT_OPTIONS,
-  getReasoningEffortI18nKey,
-  normalizeReasoningEffort,
-  useLlmProfileReasoningEffort,
-} from "#/hooks/use-llm-profile-reasoning-effort";
+import { useLlmProfileReasoningEffort } from "#/hooks/use-llm-profile-reasoning-effort";
 import { useModelCatalogWarning } from "#/hooks/use-model-catalog-warning";
 import { useClickOutsideElement } from "#/hooks/use-click-outside-element";
 import { useCloseOnEscape } from "#/hooks/use-close-on-escape";
@@ -281,11 +276,7 @@ export function ChatInputAgentModelPicker({
 
   const displayModelLabel = rawModelLabel ? truncateLabel(rawModelLabel) : null;
   const activeEffortLabel =
-    pickerKind === "model"
-      ? acpEffortLabel
-      : llmEffort.reasoningEffort
-        ? t(getReasoningEffortI18nKey(llmEffort.reasoningEffort))
-        : null;
+    pickerKind === "model" ? acpEffortLabel : llmEffort.reasoningEffortLabel;
 
   const canSwitchModel =
     pickerKind === "model"
@@ -294,11 +285,6 @@ export function ChatInputAgentModelPicker({
 
   const showSettingsLink =
     agentProfilesAvailable && getLockedCloudHost() === null;
-  const isCompletelyLocked =
-    !canSwitchAgentProfile &&
-    !canSwitchModel &&
-    !showSettingsLink &&
-    !onAddProfileToConversation;
   const isBusy = profileState.isSwitching || llmProfileState.isSwitching;
 
   const tooltipLabel = [activeAgentName, rawModelLabel, activeEffortLabel]
@@ -334,7 +320,15 @@ export function ChatInputAgentModelPicker({
   const showLlmEffortRow =
     pickerKind === "llm-profile" &&
     Boolean(llmProfileState.currentProfileName) &&
-    canSwitchModel;
+    llmEffort.effortChoices.length > 0 &&
+    (conversationId ? !isTaskRoute : canSwitchModel);
+  const isCompletelyLocked =
+    !canSwitchAgentProfile &&
+    !canSwitchModel &&
+    !showLlmEffortRow &&
+    !showAcpEffortRow &&
+    !showSettingsLink &&
+    !onAddProfileToConversation;
 
   const showModelColumnFooter =
     pickerKind === "llm-profile"
@@ -342,27 +336,33 @@ export function ChatInputAgentModelPicker({
       : showSettingsLink;
 
   // Focus-Forward "3rd flyout": reasoning effort for the active model docks
-  // beside the popover. Effort is saved on the active LLM profile (or set live
-  // on the ACP session), so only the active row opens it. A Default row is
-  // offered only when the agent server reports one: ACP agents expose their
-  // own default effort, while LLM profiles carry no per-model "default"
-  // capability (a null reasoning_effort just omits the parameter).
+  // beside the popover. On Home, LLM effort is stored as a launch-only
+  // override (`selected_reasoning_effort`); in an active conversation it reads
+  // the server-reported levels and switches conversation-scoped via
+  // `/switch_reasoning_effort` (leaving the saved LLM profile untouched).
   let effortProps: ChatInputEffortOptionsProps | null = null;
   let effortBadgeLabel: string | null = null;
   if (showLlmEffortRow) {
-    effortBadgeLabel = activeEffortLabel;
+    effortBadgeLabel =
+      activeEffortLabel ?? llmEffort.defaultOption?.label ?? null;
     effortProps = {
       testId: "chat-input-llm-effort-section",
-      defaultOption: null,
-      options: LLM_REASONING_EFFORT_OPTIONS.map((level) => ({
-        value: level,
-        label: t(getReasoningEffortI18nKey(level)),
-        testId: `chat-input-llm-effort-option-${level}`,
+      defaultOption: llmEffort.defaultOption
+        ? {
+            value: null,
+            label: llmEffort.defaultOption.label,
+            testId: "chat-input-llm-effort-option-default",
+          }
+        : null,
+      options: llmEffort.effortChoices.map((choice) => ({
+        value: choice.value,
+        label: choice.label,
+        testId: `chat-input-llm-effort-option-${choice.value}`,
       })),
       selectedValue: llmEffort.reasoningEffort,
       disabled: !llmEffort.canEditEffort || llmEffort.isUpdating,
       onSelect: (value) => {
-        void llmEffort.setReasoningEffort(normalizeReasoningEffort(value));
+        void llmEffort.setReasoningEffort(value);
       },
     };
   } else if (showAcpEffortRow) {

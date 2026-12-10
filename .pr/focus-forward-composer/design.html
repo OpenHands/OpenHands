@@ -114,7 +114,7 @@
     </header>
 
     <div class="callout">
-      <strong>★ Key takeaway:</strong> Every composer control now follows one two-tier visual grammar — quiet ghost pills (<code>h-7</code>) inside the prompt box for <em>who thinks</em> (Agent + Model + Reasoning Effort), and token-driven chips (<code>h-6</code>, <code>--oh-chip-*</code>) underneath for <em>where work runs</em> (Workspace/Repository, Environment, Plugins, locked Branch). No new Agent Server endpoints are added; <code>minimumAgentServer</code> stays at <code>1.63.1</code>.
+      <strong>★ Key takeaway:</strong> Every composer control now follows one two-tier visual grammar — quiet ghost pills (<code>h-7</code>) inside the prompt box for <em>who thinks</em> (Agent + Model + Reasoning Effort), and token-driven chips (<code>h-6</code>, <code>--oh-chip-*</code>) underneath for <em>where work runs</em> (Workspace/Repository, Environment, Plugins, locked Branch). Full native OpenHands reasoning-effort switching requires <a class="src" href="https://github.com/OpenHands/software-agent-sdk/pull/7446">OpenHands/software-agent-sdk#7446</a> (<code>ConversationInfo.current_effort</code> / <code>available_efforts</code>, <code>POST /switch_reasoning_effort</code>, and <code>agent_launch_additions.selected_reasoning_effort</code>); <code>minimumAgentServer</code> stays at <code>1.63.1</code> with backward-compatible fallbacks for older servers.
       Sources:
       <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/5bb5e4d459ae38fe0fadf0dd9fc6a4fdac5ea75d/src/components/features/chat/components/chat-input-agent-model-picker.tsx#L125">chat-input-agent-model-picker.tsx:125</a>,
       <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/5bb5e4d459ae38fe0fadf0dd9fc6a4fdac5ea75d/src/utils/form-control-classes.ts#L50-L124">form-control-classes.ts:50-124</a>.
@@ -284,8 +284,8 @@
 
       <figure class="fig">
         <svg viewBox="0 0 960 320" role="img" aria-labelledby="f2-t f2-d">
-          <title id="f2-t">Reasoning effort persistence and live update flow</title>
-          <desc id="f2-d">Selecting a reasoning effort in ChatInputEffortFlyout routes either to useLlmProfileReasoningEffort (encrypted profile fetch, save, cache update, live conversation switch) or useSwitchAcpEffort for ACP sessions.</desc>
+          <title id="f2-t">Reasoning effort launch override and live switching flow</title>
+          <desc id="f2-d">Selecting a reasoning effort in ChatInputEffortFlyout routes either to useLlmProfileReasoningEffort (launch-only selected_reasoning_effort on Home, conversation-scoped switch_reasoning_effort with switchLLM fallback in active OpenHands conversations; never mutates the saved LLM profile) or useSwitchAcpEffort for ACP sessions.</desc>
           <defs>
             <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
               <path d="M0,0 L10,5 L0,10 Z" fill="var(--accent)"/>
@@ -309,30 +309,25 @@
           <rect class="n" x="20" y="100" width="190" height="96" rx="7"/>
           <text class="t-a" x="115" y="128" text-anchor="middle">ChatInputEffortFlyout</text>
           <text class="m" x="115" y="148" text-anchor="middle">effort-flyout.tsx:125</text>
-          <text class="m" x="115" y="166" text-anchor="middle">onSelect(level)</text>
+          <text class="m" x="115" y="166" text-anchor="middle">onSelect(level | null)</text>
 
           <!-- OpenHands branch -->
           <path class="e" d="M210,130 L282,78" marker-end="url(#a2)"/>
           <rect class="n" x="286" y="30" width="224" height="96" rx="7"/>
           <text class="t-a" x="398" y="54" text-anchor="middle">useLlmProfileReasoningEffort</text>
-          <text class="m" x="398" y="72" text-anchor="middle">use-llm-profile-reasoning-effort.ts:76</text>
-          <text class="m" x="398" y="90" text-anchor="middle">1. getProfile(name, &quot;encrypted&quot;)</text>
-          <text class="m" x="398" y="106" text-anchor="middle">2. saveLlmProfile(include_secrets)</text>
+          <text class="m" x="398" y="72" text-anchor="middle">use-llm-profile-reasoning-effort.ts</text>
+          <text class="m" x="398" y="90" text-anchor="middle">Home: model-store override</text>
+          <text class="m" x="398" y="106" text-anchor="middle">Chat: server available_efforts</text>
 
-          <path class="e" d="M510,78 L586,78" marker-end="url(#a2)"/>
-          <rect class="w" x="590" y="30" width="160" height="96" rx="7"/>
-          <text class="t" x="670" y="56" text-anchor="middle">ProfilesService</text>
-          <text class="m" x="670" y="74" text-anchor="middle">ProfilesClient / Cloud</text>
-          <text class="m" x="670" y="92" text-anchor="middle">preserves API key</text>
-          <text class="m" x="670" y="108" text-anchor="middle">updates query cache</text>
+          <path class="e" d="M510,60 L586,60" marker-end="url(#a2)"/>
+          <rect class="w" x="590" y="20" width="354" height="52" rx="7"/>
+          <text class="t" x="767" y="42" text-anchor="middle">Home → agent_launch_additions.selected_reasoning_effort</text>
+          <text class="m" x="767" y="58" text-anchor="middle">OpenHands profiles only · saved profile untouched (SDK #7446)</text>
 
-          <path class="ew" d="M750,78 L810,78" marker-end="url(#a2-w)"/>
-          <rect x="752" y="56" width="54" height="16" rx="4" fill="var(--elevated)" stroke="var(--rule)"/>
-          <text class="p" x="779" y="68" text-anchor="middle">if active</text>
-          <rect class="w" x="814" y="30" width="130" height="96" rx="7"/>
-          <text class="t" x="879" y="64" text-anchor="middle">switchAndLog</text>
-          <text class="m" x="879" y="82" text-anchor="middle">re-applies live</text>
-          <text class="m" x="879" y="98" text-anchor="middle">in conversation</text>
+          <path class="ew" d="M510,104 L586,104" marker-end="url(#a2-w)"/>
+          <rect class="w" x="590" y="82" width="354" height="56" rx="7"/>
+          <text class="t" x="767" y="104" text-anchor="middle">Active Chat → POST /switch_reasoning_effort</text>
+          <text class="m" x="767" y="122" text-anchor="middle">Conversation-scoped · switchLLM fallback on older clients/servers</text>
 
           <!-- ACP branch -->
           <path class="e" d="M210,166 L282,222" marker-end="url(#a2)"/>
@@ -345,9 +340,9 @@
           <rect class="w" x="590" y="182" width="354" height="90" rx="7"/>
           <text class="t" x="767" y="210" text-anchor="middle">POST /api/conversations/{id}/switch_acp_effort</text>
           <text class="m" x="767" y="230" text-anchor="middle">Existing SDK endpoint via typed client · live switch</text>
-          <text class="m" x="767" y="248" text-anchor="middle">Cloud non-admin OpenHands effort edit gated by canManageOrgProfiles</text>
+          <text class="m" x="767" y="248" text-anchor="middle">ACP path unchanged &amp; isolated from native OpenHands effort</text>
         </svg>
-        <figcaption>Fig 2 · Effort changes preserve encrypted secrets on OpenHands LLM profiles (re-applying live in active chats) and route directly to ACP effort switching in ACP sessions.</figcaption>
+        <figcaption>Fig 2 · Native OpenHands effort selections never mutate saved LLM profiles: Home sends a launch-only <code>selected_reasoning_effort</code> override and active conversations call <code>switch_reasoning_effort</code> (requiring SDK #7446, with graceful fallback on older servers). ACP effort switching remains unchanged.</figcaption>
       </figure>
 
       <div class="callout note">
@@ -442,7 +437,7 @@
             <td>Local vs Cloud</td>
             <td>
               Local shows <code>WorkspaceSelectorChip(kind="local")</code> (with <code>New Folder…</code> → <code>FolderBrowserModal</code>) + <code>WorkspaceModeSelector</code> (Local / Worktree / Docker).
-              Cloud shows <code>WorkspaceSelectorChip(kind="cloud")</code> + <code>GitControlBarBranchButton</code> when a repo is selected, hides <code>WorkspaceModeSelector</code>, and gates LLM profile effort edits behind <code>canManageOrgProfiles</code> (<a class="src" href="https://github.com/DevinVinson/OpenHands/blob/5bb5e4d459ae38fe0fadf0dd9fc6a4fdac5ea75d/src/hooks/use-llm-profile-reasoning-effort.ts#L125-L130">use-llm-profile-reasoning-effort.ts:125-130</a>).
+              Cloud shows <code>WorkspaceSelectorChip(kind="cloud")</code> + <code>GitControlBarBranchButton</code> when a repo is selected, hides <code>WorkspaceModeSelector</code>, and supports native reasoning-effort overrides on Home and in running conversations for all org members (no saved org profile mutation).
             </td>
           </tr>
           <tr>
@@ -468,9 +463,9 @@
           </tr>
           <tr>
             <td><strong>Agent Server Compat</strong></td>
-            <td><code>minimumAgentServer: 1.63.1</code></td>
+            <td><code>minimumAgentServer: 1.63.1</code> · requires <a class="src" href="https://github.com/OpenHands/software-agent-sdk/pull/7446">SDK #7446</a> for native effort</td>
             <td>
-              Unchanged. Uses existing typed SDK clients via <code>ProfilesService</code>, <code>AgentProfilesService</code>, and <code>useSwitchAcpEffort</code>. Verified by <code>src/api/no-direct-agent-server-calls.test.ts</code>.
+              Native OpenHands reasoning-effort switching (<code>ConversationInfo.current_effort</code> / <code>available_efforts</code>, <code>POST /switch_reasoning_effort</code>, and <code>agent_launch_additions.selected_reasoning_effort</code>) requires <a class="src" href="https://github.com/OpenHands/software-agent-sdk/pull/7446">OpenHands/software-agent-sdk#7446</a>. On older servers (<code>1.63.1–1.68.0</code>), active conversations hide the native effort flyout when no levels are reported, Home retries cleanly on 422 <code>extra_forbidden</code>, and <code>switchReasoningEffort</code> falls back to conversation-scoped <code>switchLLM</code> when <code>ConversationClient.switchReasoningEffort</code> is absent or 404/405. Verified by <code>src/api/no-direct-agent-server-calls.test.ts</code>.
             </td>
           </tr>
         </tbody>
@@ -495,22 +490,21 @@
         <div class="card" id="card-effort-flyout">
           <div class="card-head">
             <h3><code>ChatInputEffortFlyout</code> &amp; <code>ChatInputEffortOptions</code> — Shared effort panel</h3>
-            <span class="tag add">🟢 added · +149</span>
+            <span class="tag add">🟢 added · +159</span>
           </div>
           <p>
-            Single reusable options list rendered as a docked right-hand flyout on wide layouts and inline inside the compact accordion on narrow viewports. Displays localized one-line descriptions per level (Default, Low, Medium, High, Extra High, Max).
+            Single reusable options list rendered as a docked right-hand flyout on wide layouts and inline inside the compact accordion on narrow viewports. Displays localized one-line descriptions per level (Default, None, Low, Medium, High, Extra High, Max).
             Sources: <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/5bb5e4d459ae38fe0fadf0dd9fc6a4fdac5ea75d/src/components/features/chat/components/chat-input-effort-flyout.tsx#L44-L149">chat-input-effort-flyout.tsx:44-149</a>.
           </p>
         </div>
 
         <div class="card" id="card-effort-hook">
           <div class="card-head">
-            <h3><code>useLlmProfileReasoningEffort</code> — Live OpenHands profile effort persistence</h3>
-            <span class="tag add">🟢 added · +217</span>
+            <h3><code>useLlmProfileReasoningEffort</code> — Native OpenHands reasoning effort (SDK #7446)</h3>
+            <span class="tag add">🟢 added · +304</span>
           </div>
           <p>
-            Queries the active LLM profile detail via <code>LLM_PROFILES_QUERY_KEYS.detail</code>, fetches encrypted secrets before saving so stored API keys are preserved, updates the TanStack Query cache, and re-applies the profile live via <code>useSwitchLlmProfileAndLog</code> when inside an active conversation.
-            Sources: <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/5bb5e4d459ae38fe0fadf0dd9fc6a4fdac5ea75d/src/hooks/use-llm-profile-reasoning-effort.ts#L76-L217">use-llm-profile-reasoning-effort.ts:76-217</a>.
+            Manages reasoning effort for non-ACP OpenHands profiles without mutating saved LLM profiles: on Home it stores a launch-only override (<code>useModelStore.homeReasoningSelection</code> → <code>agent_launch_additions.selected_reasoning_effort</code>); in active conversations it reads server-reported <code>llm_available_efforts</code> / <code>llm_current_effort</code> (plus Cloud runtime state) and switches conversation-scoped via <code>useSwitchReasoningEffort</code> (<code>POST /switch_reasoning_effort</code> with <code>switchLLM</code> fallback).
           </p>
         </div>
 

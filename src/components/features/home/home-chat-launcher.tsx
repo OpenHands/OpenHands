@@ -203,6 +203,7 @@ export function HomeChatLauncher() {
   } = useConversationStore();
   const { handleUpload } = useChatAttachmentUpload();
   const homeLlmProfile = useModelStore((s) => s.homeLlmProfile);
+  const homeReasoningSelection = useModelStore((s) => s.homeReasoningSelection);
   const recentRepositories = useHomeStore((s) => s.recentRepositories);
   const addRecentRepository = useHomeStore((s) => s.addRecentRepository);
   const { data: llmProfiles } = useLlmProfiles();
@@ -494,6 +495,18 @@ export function HomeChatLauncher() {
     ) {
       variables = { ...variables, llmProfile: homeLlmProfile };
     }
+    if (
+      homeReasoningSelection?.effort &&
+      llmProfiles?.profiles.some(
+        (profile) => profile.name === homeReasoningSelection.profileName,
+      ) &&
+      (!homeLlmProfile || homeLlmProfile === homeReasoningSelection.profileName)
+    ) {
+      variables = {
+        ...variables,
+        selectedReasoningEffort: homeReasoningSelection.effort,
+      };
+    }
 
     const openAutomationSetupMode = (conversationId: string) => {
       if (!isAutomateMode) return;
@@ -537,6 +550,7 @@ export function HomeChatLauncher() {
         if (suppressRouterAtStart) {
           clearPendingHomeModelPick(backend.id, orgId);
         }
+        useModelStore.getState().setHomeReasoningSelection(null);
         dismissCreatingToast();
         try {
           if (sessionStorage.getItem(HOME_PROMPT_DRAFT_KEY) === message)

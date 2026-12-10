@@ -2,6 +2,8 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "test-utils";
 import ProfilesService from "#/api/profiles-service/profiles-service.api";
+import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
+import { useModelStore } from "#/stores/model-store";
 
 const useAgentProfilesMock = vi.fn();
 const useAgentProfileAvailabilityMock = vi.fn();
@@ -86,6 +88,7 @@ describe("ChatInputAgentModelPicker", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    useModelStore.getState().clearAll();
     vi.spyOn(ProfilesService, "getProfile").mockResolvedValue({
       name: "sonnet-5",
       config: {
@@ -99,6 +102,10 @@ describe("ChatInputAgentModelPicker", () => {
       name: "sonnet-5",
       message: "Profile saved",
     });
+    vi.spyOn(
+      AgentServerConversationService,
+      "switchReasoningEffort",
+    ).mockResolvedValue(undefined);
 
     useAgentProfileAvailabilityMock.mockReturnValue(true);
     useAgentProfilesMock.mockReturnValue({
@@ -178,6 +185,7 @@ describe("ChatInputAgentModelPicker", () => {
         button.getAttribute("data-testid"),
       ),
     ).toEqual([
+      "chat-input-llm-effort-option-none",
       "chat-input-llm-effort-option-low",
       "chat-input-llm-effort-option-medium",
       "chat-input-llm-effort-option-high",
@@ -271,7 +279,7 @@ describe("ChatInputAgentModelPicker", () => {
     );
   });
 
-  it("updates OpenHands LLM profile reasoning effort while preserving encrypted config", async () => {
+  it("stores a home reasoning effort change as a launch-only override without mutating the saved profile", async () => {
     renderWithProviders(<ChatInputAgentModelPicker />, {
       navigation: { conversationId: null },
     });
@@ -287,20 +295,111 @@ describe("ChatInputAgentModelPicker", () => {
 
     fireEvent.click(screen.getByTestId("chat-input-llm-effort-option-medium"));
 
+    expect(useModelStore.getState().homeReasoningSelection).toEqual({
+      profileName: "sonnet-5",
+      effort: "medium",
+    });
+    expect(
+      screen.getByTestId("chat-input-llm-effort-option-medium"),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(ProfilesService.saveProfile).not.toHaveBeenCalled();
+
+    // Picking the profile's saved effort again clears the launch override.
+    fireEvent.click(screen.getByTestId("chat-input-llm-effort-option-high"));
+    expect(useModelStore.getState().homeReasoningSelection).toBeNull();
+  });
+
+  it("uses server-reported native reasoning efforts in an active conversation and switches conversation-scoped", async () => {
+    useActiveConversationMock.mockReturnValue({
+      data: {
+        id: "conv-1",
+        agent_kind: "openhands",
+        conversation_url: null,
+        session_api_key: null,
+        launched_agent_profile: { agent_profile_id: "id-default", revision: 1 },
+        llm_current_effort: "high",
+        llm_available_efforts: [
+          { value: "none", label: "None" },
+          { value: "low", label: "Low" },
+          { value: "medium", label: "Medium" },
+          { value: "high", label: "High" },
+          { value: "xhigh", label: "Extra High" },
+        ],
+      },
+      isLoading: false,
+    });
+
+    renderWithProviders(<ChatInputAgentModelPicker hasStartedConversation />, {
+      navigation: { conversationId: "conv-1" },
+    });
+
+    expect(screen.getByTestId("chat-input-effort-label")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("chat-input-agent-model-picker"));
+
+    const effortSection = screen.getByTestId("chat-input-llm-effort-section");
+    expect(
+      Array.from(effortSection.querySelectorAll("button")).map((button) =>
+        button.getAttribute("data-testid"),
+      ),
+    ).toEqual([
+      "chat-input-llm-effort-option-default",
+      "chat-input-llm-effort-option-none",
+      "chat-input-llm-effort-option-low",
+      "chat-input-llm-effort-option-medium",
+      "chat-input-llm-effort-option-high",
+      "chat-input-llm-effort-option-xhigh",
+    ]);
+    expect(
+      screen.getByTestId("chat-input-llm-effort-option-high"),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(screen.getByTestId("chat-input-llm-effort-option-low"));
+
     await waitFor(() => {
-      expect(ProfilesService.getProfile).toHaveBeenCalledWith(
-        "sonnet-5",
-        "encrypted",
-      );
-      expect(ProfilesService.saveProfile).toHaveBeenCalledWith("sonnet-5", {
-        llm: {
-          model: "claude-sonnet-5",
-          api_key: "encrypted-secret",
-          reasoning_effort: "medium",
-        },
-        include_secrets: true,
+      expect(
+        AgentServerConversationService.switchReasoningEffort,
+      ).toHaveBeenCalledWith("conv-1", "low", {
+        profileName: "sonnet-5",
+        runtime: { conversationUrl: null, sessionApiKey: null },
       });
     });
+    expect(ProfilesService.saveProfile).not.toHaveBeenCalled();
+
+    // Selecting Agent default sends null to clear the conversation-scoped override.
+    fireEvent.click(screen.getByTestId("chat-input-llm-effort-option-default"));
+    await waitFor(() => {
+      expect(
+        AgentServerConversationService.switchReasoningEffort,
+      ).toHaveBeenCalledWith("conv-1", null, {
+        profileName: "sonnet-5",
+        runtime: { conversationUrl: null, sessionApiKey: null },
+      });
+    });
+  });
+
+  it("hides the native reasoning effort flyout in an active conversation when the model reports none", () => {
+    useActiveConversationMock.mockReturnValue({
+      data: {
+        id: "conv-no-effort",
+        agent_kind: "openhands",
+        launched_agent_profile: { agent_profile_id: "id-default", revision: 1 },
+        llm_current_effort: null,
+        llm_available_efforts: [],
+      },
+      isLoading: false,
+    });
+
+    renderWithProviders(<ChatInputAgentModelPicker hasStartedConversation />, {
+      navigation: { conversationId: "conv-no-effort" },
+    });
+
+    expect(
+      screen.queryByTestId("chat-input-effort-label"),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("chat-input-agent-model-picker"));
+    expect(
+      screen.queryByTestId("chat-input-llm-effort-section"),
+    ).not.toBeInTheDocument();
   });
 
   it("shows an inline search filter when 8 or more LLM profiles are configured", () => {

@@ -577,7 +577,10 @@ describe("HomeChatLauncher", () => {
   afterEach(() => {
     toast.remove();
     window.localStorage.removeItem(LAST_LOCAL_WORKSPACE_MODE_STORAGE_KEY);
-    useModelStore.setState({ homeLlmProfile: null });
+    useModelStore.setState({
+      homeLlmProfile: null,
+      homeReasoningSelection: null,
+    });
     clearPendingHomeModelPick("local-id", null);
     clearPendingHomeModelPick("cloud-id", null);
     clearPendingHomeModelPick("cloud-id", "org-a");
@@ -1333,6 +1336,34 @@ describe("HomeChatLauncher", () => {
     },
   );
 
+  it("forwards a home reasoning effort override and clears it after launch", async () => {
+    useModelStore.setState({
+      homeReasoningSelection: { profileName: "default-llm", effort: "medium" },
+    });
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(
+      [...LLM_PROFILES_QUERY_KEYS.all, localBackend.backend.id, null],
+      {
+        profiles: [{ name: "default-llm", model: "openai/o3" }],
+        active_profile: "default-llm",
+      },
+    );
+    const createSpy = vi
+      .spyOn(AgentServerConversationService, "createConversation")
+      .mockResolvedValue(makeConversationResponse());
+
+    renderLauncher(queryClient);
+    await userEvent.click(screen.getByTestId("stub-chat-submit"));
+
+    await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+    expect(createSpy.mock.lastCall?.[0]?.selectedReasoningEffort).toBe(
+      "medium",
+    );
+    await waitFor(() =>
+      expect(useModelStore.getState().homeReasoningSelection).toBeNull(),
+    );
+  });
+
   it("does not pass query to createConversation when attachments are present", async () => {
     mockImages = [new File(["x"], "shot.png", { type: "image/png" })];
     const createSpy = vi
@@ -1917,9 +1948,9 @@ describe("HomeChatLauncher", () => {
 
         await selectPrivateGitLabRepo(user);
 
-        expect(
-          screen.getByTestId("open-repository-button"),
-        ).toHaveTextContent(selection.repository.full_name);
+        expect(screen.getByTestId("open-repository-button")).toHaveTextContent(
+          selection.repository.full_name,
+        );
         expect(mockGetGitLabRelayAvailability).not.toHaveBeenCalled();
         expect(
           screen.queryByTestId("gitlab-relay-opt-in"),

@@ -50291,6 +50291,24 @@
     "ca": "Usa la configuració del model",
     "id": "Gunakan pengaturan model"
   },
+  "CHAT$REASONING_EFFORT_NONE_DESCRIPTION": {
+    "en": "No extended reasoning",
+    "ja": "拡張推論なし",
+    "zh-CN": "无扩展推理",
+    "zh-TW": "無延伸推理",
+    "ko-KR": "확장 추론 없음",
+    "no": "Ingen utvidet resonnering",
+    "it": "Nessun ragionamento esteso",
+    "pt": "Sem raciocínio estendido",
+    "es": "Sin razonamiento extendido",
+    "ar": "بدون استدلال موسّع",
+    "fr": "Pas de raisonnement étendu",
+    "tr": "Genişletilmiş akıl yürütme yok",
+    "de": "Kein erweitertes Nachdenken",
+    "uk": "Без розширеного міркування",
+    "ca": "Sense raonament ampliat",
+    "id": "Tanpa penalaran diperluas"
+  },
   "CHAT$REASONING_EFFORT_LOW_DESCRIPTION": {
     "en": "Fastest · minimal thinking",
     "ja": "最速 · 最小限の思考",

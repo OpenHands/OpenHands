@@ -22,6 +22,7 @@ vi.mock(
 );
 const switchAndLog = vi.fn();
 const setHomeLlmProfile = vi.fn();
+const setHomeReasoningSelection = vi.fn();
 const clearActiveProfile = vi.fn((id: string) => {
   delete modelStoreState.activeProfileByConversation[id];
 });
@@ -29,7 +30,12 @@ const clearActiveProfile = vi.fn((id: string) => {
 const freshModelStoreState = () => ({
   activeProfileByConversation: {} as Record<string, string>,
   homeLlmProfile: null as string | null,
+  homeReasoningSelection: null as {
+    profileName: string;
+    effort: string;
+  } | null,
   setHomeLlmProfile,
+  setHomeReasoningSelection,
   clearActiveProfile,
 });
 
@@ -135,6 +141,7 @@ describe("useChatInputLlmProfileState", () => {
   beforeEach(() => {
     switchAndLog.mockReset();
     setHomeLlmProfile.mockReset();
+    setHomeReasoningSelection.mockReset();
     modelStoreState = freshModelStoreState();
     useOptionalConversationIdMock.mockReturnValue({ conversationId: "c1" });
     useActiveConversationMock.mockReturnValue({ data: undefined });
