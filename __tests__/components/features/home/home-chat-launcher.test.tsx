@@ -1,5 +1,5 @@
 import { useConversationLaunchStore } from "#/stores/conversation-launch-store";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
@@ -15,10 +15,11 @@ import AutomationService from "#/api/automation-service/automation-service.api";
 import WorkspacesService from "#/api/workspaces-service/workspaces-service.api";
 import SettingsService from "#/api/settings-service/settings-service.api";
 import { MOCK_DEFAULT_USER_SETTINGS } from "#/mocks/handlers";
-import ProfilesService from "#/api/profiles-service/profiles-service.api";
 import GitService from "#/api/git-service/git-service.api";
 import { useHomeStore } from "#/stores/home-store";
 import { useModelStore } from "#/stores/model-store";
+import { HOME_PROMPT_DRAFT_KEY } from "#/hooks/chat/use-draft-persistence";
+import { LLM_PROFILES_QUERY_KEYS } from "#/hooks/query/query-keys";
 import {
   clearPendingHomeModelPick,
   hasPendingHomeModelPick,
@@ -135,21 +136,30 @@ vi.mock("#/components/features/chat/custom-chat-input", () => ({
     onSubmit,
     disabled,
     placeholder,
+    showModelSelector,
   }: {
     onSubmit: (msg: string) => void;
     disabled?: boolean;
     placeholder?: string;
+    showModelSelector?: boolean;
   }) => (
     <button
       type="button"
       data-testid="stub-chat-submit"
       data-placeholder={placeholder}
+      data-show-model-selector={showModelSelector}
       disabled={disabled}
-      onClick={() => onSubmit("hello world")}
+      onClick={() => onSubmit(mockStubSubmitMessage)}
     >
       stub submit
     </button>
   ),
+}));
+
+const mockSwitchAndLog = vi.fn();
+let mockStubSubmitMessage = "hello world";
+vi.mock("#/hooks/mutation/use-switch-llm-profile-and-log", () => ({
+  useSwitchLlmProfileAndLog: () => ({ switchAndLog: mockSwitchAndLog }),
 }));
 
 // Stub the selection dialogs. We mirror the real component's contract:
@@ -334,21 +344,17 @@ vi.mock("#/components/features/plugins/plugin-picker-modal", () => ({
   ),
 }));
 
-const renderLauncher = () =>
+const renderLauncher = (
+  queryClient = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false },
+      mutations: { retry: false },
+    },
+  }),
+) =>
   render(<HomeChatLauncher />, {
     wrapper: ({ children }) => (
-      <QueryClientProvider
-        client={
-          new QueryClient({
-            defaultOptions: {
-              queries: { retry: false },
-              mutations: { retry: false },
-            },
-          })
-        }
-      >
-        {children}
-      </QueryClientProvider>
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     ),
   });
 
@@ -540,6 +546,15 @@ describe("HomeChatLauncher", () => {
     }
   });
 
+  it("shows the model selector in the homepage composer", () => {
+    renderLauncher();
+
+    expect(screen.getByTestId("stub-chat-submit")).toHaveAttribute(
+      "data-show-model-selector",
+      "true",
+    );
+  });
+
   it("defaults to Code mode and switches to Automate mode", async () => {
     renderLauncher();
     const user = userEvent.setup();
@@ -577,6 +592,28 @@ describe("HomeChatLauncher", () => {
     expect(
       screen.getByTestId("recommended-automations-rail"),
     ).toBeInTheDocument();
+  });
+
+  it("clears the stored Home draft when a /model command is handled", async () => {
+    const createSpy = vi.spyOn(
+      AgentServerConversationService,
+      "createConversation",
+    );
+    sessionStorage.setItem(HOME_PROMPT_DRAFT_KEY, "/model deepseek-pro");
+    mockStubSubmitMessage = "/model deepseek-pro";
+    try {
+      renderLauncher();
+      const user = userEvent.setup();
+
+      await user.click(screen.getByTestId("stub-chat-submit"));
+
+      expect(mockSwitchAndLog).toHaveBeenCalledWith(null, "deepseek-pro");
+      expect(createSpy).not.toHaveBeenCalled();
+      expect(sessionStorage.getItem(HOME_PROMPT_DRAFT_KEY)).toBeNull();
+    } finally {
+      mockStubSubmitMessage = "hello world";
+      sessionStorage.removeItem(HOME_PROMPT_DRAFT_KEY);
+    }
   });
 
   it("creates a conversation with just the typed query and navigates when no workspace is selected", async () => {
@@ -1117,45 +1154,31 @@ describe("HomeChatLauncher", () => {
   });
 
   it.each([
-    {
-      description: "forwards a member's home LLM pick",
-      pick: "ops55",
-      expected: "ops55",
-    },
-    {
-      description: "drops a home LLM pick whose profile is gone",
-      pick: "Deleted",
-      expected: undefined,
-    },
-  ])("$description on a cloud launch", async ({ pick, expected }) => {
-    mockUseActiveBackend.mockReturnValue(cloudBackend);
-    const listProfilesSpy = vi
-      .spyOn(ProfilesService, "listProfiles")
-      .mockResolvedValue({
-        profiles: [
-          {
-            name: "ops55",
-            model: "anthropic/claude-opus-5-5",
-            base_url: null,
-            api_key_set: true,
-          },
-        ],
-        active_profile: null,
-      });
-    useModelStore.setState({ homeLlmProfile: pick });
-    const createSpy = vi
-      .spyOn(AgentServerConversationService, "createConversation")
-      .mockResolvedValue(makeConversationResponse());
-    renderLauncher();
-    await waitFor(() => expect(listProfilesSpy).toHaveBeenCalled());
-    // Let the resolved profile list reach the launcher before submitting.
-    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    { pick: "ops55", expected: "ops55" },
+    { pick: "Deleted", expected: undefined },
+  ])(
+    "forwards only a valid home LLM choice ($pick) alongside the selected agent",
+    async ({ pick, expected }) => {
+      mockUseActiveBackend.mockReturnValue(cloudBackend);
+      useModelStore.setState({ homeLlmProfile: pick });
+      const queryClient = new QueryClient();
+      queryClient.setQueryData(
+        [...LLM_PROFILES_QUERY_KEYS.all, cloudBackend.backend.id, null],
+        {
+          profiles: [{ name: "ops55", model: "anthropic/claude-opus-5-5" }],
+          active_profile: null,
+        },
+      );
+      const createSpy = vi
+        .spyOn(AgentServerConversationService, "createConversation")
+        .mockResolvedValue(makeConversationResponse());
+      renderLauncher(queryClient);
+      await userEvent.click(screen.getByTestId("stub-chat-submit"));
 
-    await userEvent.click(screen.getByTestId("stub-chat-submit"));
-
-    await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
-    expect(createSpy.mock.lastCall?.[0]?.llmProfile).toBe(expected);
-  });
+      await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+      expect(createSpy.mock.lastCall?.[0]?.llmProfile).toBe(expected);
+    },
+  );
 
   it("does not pass query to createConversation when attachments are present", async () => {
     mockImages = [new File(["x"], "shot.png", { type: "image/png" })];
@@ -1452,7 +1475,9 @@ describe("HomeChatLauncher", () => {
     ).toBe(true);
 
     // Return to the composer from the failed-launch view and retry.
-    await user.click(await screen.findByRole("button", { name: "BUTTON$EDIT" }));
+    await user.click(
+      await screen.findByRole("button", { name: "BUTTON$EDIT" }),
+    );
     await user.click(screen.getByTestId("stub-chat-submit"));
     await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(2));
     expect(createSpy.mock.lastCall?.[0]).toMatchObject({

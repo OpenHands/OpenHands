@@ -523,4 +523,19 @@ describe("fetchCloudIntegrationsConfig", () => {
       expect(config.isModelRouterEnabled).toBe(isModelRouterEnabled);
     },
   );
+
+  it.each([
+    ["on", { enable_marketplace: true }, true],
+    ["off", { enable_marketplace: false }, false],
+    ["not reported", {}, false],
+  ])(
+    "reads whether the instance has the Marketplace %s",
+    async (_state, flags, isMarketplaceEnabled) => {
+      stubGet("/api/v1/web-client/config", { feature_flags: flags });
+
+      const config = await fetchCloudIntegrationsConfig();
+
+      expect(config.isMarketplaceEnabled).toBe(isMarketplaceEnabled);
+    },
+  );
 });

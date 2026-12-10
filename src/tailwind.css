@@ -55,6 +55,7 @@
   --radius-composer: 15px;
   --radius-file-action: 7px;
   --radius-facet-control: 3px;
+  --radius-sparkline-bar: 1px;
 
   /* Markdown code padding follows the code's own font size, not the root. */
   --spacing-code-inline-x: 0.4em;
@@ -166,6 +167,8 @@
   --color-canvas-update: #3b82f6;
   --color-canvas-update-surface: #1e3a5f;
   --color-canvas-version-copy: var(--oh-text);
+  --color-planning-accent: #597ff4;
+  --color-planning-accent-surface: #4a67bd;
 
   /* Status badge / banner pairs (see status-tone-classes.ts) */
   --color-success-soft: var(--oh-success-soft);
@@ -1200,6 +1203,10 @@ code .token {
   max-height: min(70vh, 39rem);
 }
 
+@utility meta-profile-menu-width {
+  width: 160px;
+}
+
 @utility workspace-manager-dialog {
   max-height: 70vh;
 }
@@ -1225,12 +1232,24 @@ code .token {
   left: -16px;
 }
 
+@utility composer-overflow-anchor {
+  transform: translateY(-100%);
+}
+
 @utility tools-submenu-offset {
   top: -4px;
 }
 
 @utility tools-git-submenu-offset {
   top: -6px;
+}
+
+@utility settings-combobox-list-height {
+  max-height: 18rem;
+}
+
+@utility llm-profile-menu-height {
+  max-height: var(--llm-profile-menu-max-height, 60vh);
 }
 
 @utility profile-menu-height {
@@ -1355,6 +1374,14 @@ code .token {
 
 @utility automation-import-width {
   width: min(36rem, calc(100vw - 2rem));
+}
+
+@utility btw-messages-height {
+  max-height: 40vh;
+}
+
+@utility overview-mobile-content-height {
+  max-height: min(50vh, 420px);
 }
 
 @utility dialog-scroll-height {
