@@ -184,3 +184,48 @@ test("Paper remains usable at phone width with keyboard navigation and reduced m
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();
 });
+
+test("the wide composer picker anchors its main panel above the trigger", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  // Seed the profile list before the Home composer first requests it.
+  await page.addInitScript(() => {
+    const fetchFromBackend = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const url = new URL(
+        input instanceof Request ? input.url : String(input),
+        location.href,
+      );
+      if (url.pathname.endsWith("/api/profiles")) {
+        return Promise.resolve(
+          Response.json({
+            active_profile: "default",
+            profiles: [
+              { name: "default", model: "openai/gpt-5", api_key_set: true },
+            ],
+          }),
+        );
+      }
+      return fetchFromBackend(input, init);
+    };
+  });
+  await openMockPage(page, "/");
+  const trigger = page.getByTestId("chat-input-agent-model-picker");
+  await trigger.click();
+  const panel = page.getByTestId("chat-input-agent-model-popover");
+  await expect(panel).toHaveAttribute("data-layout", "wide");
+  const effort = page
+    .getByTestId("chat-input-llm-effort-section")
+    .locator("..");
+  await expect(effort).toBeVisible();
+
+  const triggerBox = (await trigger.boundingBox())!;
+  const panelBox = (await panel.boundingBox())!;
+  const effortBox = (await effort.boundingBox())!;
+  expect(effortBox.height).toBeGreaterThan(panelBox.height);
+  expect(effortBox.y).toBeCloseTo(panelBox.y, 0);
+  const gap = triggerBox.y - (panelBox.y + panelBox.height);
+  expect(gap).toBeGreaterThanOrEqual(0);
+  expect(gap).toBeLessThanOrEqual(10);
+});

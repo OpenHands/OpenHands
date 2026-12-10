@@ -129,7 +129,7 @@ export function ChatInputEffortFlyout({
   const { t } = useTranslation("openhands");
 
   return (
-    <div className="w-48 shrink-0 rounded-xl border border-border bg-overlay p-1.5 text-xs text-foreground shadow-lg">
+    <div className="absolute top-0 left-full ml-1.5 w-48 rounded-xl border border-border bg-overlay p-1.5 text-xs text-foreground shadow-lg">
       <div className="mb-1 border-b border-divider px-2 pt-1 pb-1.5">
         <div className="menu-caption-text font-semibold uppercase tracking-wide text-muted leading-4">
           {t(I18nKey.SCHEMA$LLM$REASONING_EFFORT$LABEL)}

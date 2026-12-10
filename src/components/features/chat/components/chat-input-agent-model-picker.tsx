@@ -811,10 +811,7 @@ export function ChatInputAgentModelPicker({
               "--agent-model-popover-max-height": `${popoverMaxHeight}px`,
             } as React.CSSProperties
           }
-          className={cn(
-            "absolute bottom-full left-(--compact-picker-offset) z-60 mb-2",
-            !isCompactLayout && "flex flex-row items-start gap-1.5",
-          )}
+          className="absolute bottom-full left-(--compact-picker-offset) z-60 mb-2"
         >
           {isCompactLayout ? (
             <div
