@@ -1,5 +1,10 @@
 import type React from "react";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  act,
+  renderHook as renderHookBase,
+  waitFor,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useConversationNameContextMenu } from "#/hooks/use-conversation-name-context-menu";
 import { I18nKey } from "#/i18n/declaration";
@@ -7,6 +12,7 @@ import { ExecutionStatus } from "#/types/agent-server/core/base/common";
 import { useEventStore } from "#/stores/use-event-store";
 import { setStoredConversationMetadata } from "#/api/conversation-metadata-store";
 import type { Backend } from "#/api/backend-registry/types";
+import EventService from "#/api/event-service/event-service.api";
 
 const harness = vi.hoisted(() => ({
   currentConversationId: null as string | null,
@@ -92,6 +98,23 @@ vi.mock("#/utils/custom-toast-handlers", () => ({
   displayErrorToast: harness.displayErrorToast,
 }));
 
+vi.mock("#/api/event-service/event-service.api", () => ({
+  default: {
+    searchEvents: vi.fn(),
+  },
+}));
+
+const renderHook = <Result,>(callback: () => Result) => {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return renderHookBase(callback, {
+    wrapper: ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    ),
+  });
+};
+
 const clickEvent = () => {
   const preventDefault = vi.fn();
   const stopPropagation = vi.fn();
@@ -121,6 +144,10 @@ describe("useConversationNameContextMenu", () => {
   beforeEach(() => {
     window.localStorage.clear();
     vi.clearAllMocks();
+    vi.mocked(EventService.searchEvents).mockResolvedValue({
+      items: [],
+      next_page_id: null,
+    });
     harness.currentConversationId = null;
     harness.backend = {
       id: "local",
