@@ -570,6 +570,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     // cached conversation's active_profile. Only repair the stamp we checked.
     if (
       isStampConflicting &&
+      !routerActiveProfile &&
       getStoredConversationMetadata(conversationId)?.active_profile ===
         stampedProfile
     ) {
@@ -629,6 +630,17 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     optimisticActiveProfile ??
     routerActiveProfile ??
     conversationProfile ??
+    (!isRouterEnabled &&
+    !stampedProfile &&
+    launchedLlmProfile &&
+    profiles.some(
+      (profile) =>
+        profile.name === launchedLlmProfile &&
+        (!conversationModel ||
+          isSameRunningModel(profile.model, conversationModel)),
+    )
+      ? launchedLlmProfile
+      : null) ??
     (conversationModel
       ? (findProfileForRunningModel(profiles, conversationModel, allProfiles)
           ?.name ?? null)

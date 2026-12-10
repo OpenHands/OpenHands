@@ -1407,6 +1407,59 @@ describe("useChatInputLlmProfileState", () => {
       expect(getStoredConversationMetadata("c1")).toEqual(stamp);
     });
 
+    it("keeps a cloud launched profile ahead of an exact-model sibling", async () => {
+      const exact = {
+        ...BARE_PROFILE,
+        name: "Exact",
+        model: "openai/gpt-6.2-sol",
+      };
+      backendKind.kind = "cloud";
+      activeAgent("reviewer", BARE_PROFILE.name);
+      mockProfileLists([exact, BARE_PROFILE], exact.name);
+      mockRouterDisabled();
+      useActiveConversationMock.mockReturnValue({
+        data: {
+          llm_model: exact.model,
+          launched_agent_profile: { agent_profile_id: "id-reviewer" },
+        },
+        isFetching: false,
+      });
+      const { result } = await renderSettled([BARE_PROFILE]);
+      expect(result.current.currentProfileName).toBe(BARE_PROFILE.name);
+    });
+
+    it("does not repair a stamp from a lagging model while a router route is selected", async () => {
+      const stamp = {
+        selected_repository: null,
+        selected_branch: null,
+        git_provider: null,
+        active_profile: BARE_PROFILE.name,
+        stamped_at: "2026-11-24T00:00:00.000Z",
+      };
+      mockProfileLists(
+        [BARE_PROFILE, PROFILES[0], PROFILES[1]],
+        PROFILES[1].name,
+      );
+      setStoredConversationMetadata("c1", stamp);
+      useActiveConversationMock.mockReturnValue({
+        data: {
+          active_profile: BARE_PROFILE.name,
+          llm_model: PROFILES[0].model,
+        },
+        isFetching: false,
+      });
+      getModelRouterMock.mockResolvedValue({
+        enabled: true,
+        routes: [BARE_PROFILE, PROFILES[0], PROFILES[1]],
+        selection: { mode: "manual", manual_route_name: PROFILES[1].name },
+        last_route_name: null,
+      });
+      const { queryClient, result } = renderState();
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+      expect(result.current.currentProfileName).toBe(PROFILES[1].name);
+      expect(getStoredConversationMetadata("c1")).toEqual(stamp);
+    });
+
     it("keeps the stored pick when a confirmed router selection identifies it but the reported model lags", async () => {
       mockProfileLists([BARE_PROFILE, PROFILES[1]], PROFILES[1].name);
       const stamp = {
