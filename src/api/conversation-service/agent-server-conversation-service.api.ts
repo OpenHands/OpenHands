@@ -107,9 +107,11 @@ import type {
   AppConversationPage,
   AppConversationStartRequest,
   AppConversationStartTask,
+  GitLabBrokerSelection,
   MetricsSnapshot,
   RuntimeConversationInfo,
   RuntimeConversationStats,
+  SandboxWorkspace,
   SendMessageRequest,
   SendMessageResponse,
 } from "./agent-server-conversation-service.types";
@@ -628,6 +630,49 @@ function requireAppConversation(
   return conversation;
 }
 
+const GITLAB_BROKER_ACCESS_LEVELS = new Set(["read", "read_write"]);
+
+/**
+ * Build the opt-in GitLab relay fields for a cloud start request. Only
+ * called when the user explicitly opted in; the selection must match the
+ * repository being launched. The server re-validates everything (it is the
+ * authorization boundary) — this only refuses obviously inconsistent input
+ * instead of sending it.
+ *
+ * The connection rides the existing `git_provider_id` field: the picked
+ * connection (metadata) wins, the relay's only fills it when none was
+ * picked, and a disagreement is refused so one request names one connection.
+ */
+function buildGitLabBrokerStartFields(
+  selection: GitLabBrokerSelection,
+  metadata: ConversationMetadata | null | undefined,
+): Pick<AppConversationStartRequest, "gitlab_broker" | "git_provider_id"> {
+  const pickedProviderId = metadata?.git_provider_id;
+  const relayProviderId =
+    typeof selection.gitProviderId === "number"
+      ? selection.gitProviderId
+      : null;
+  if (
+    !selection.project ||
+    metadata?.git_provider !== "gitlab" ||
+    metadata.selected_repository !== selection.project ||
+    !GITLAB_BROKER_ACCESS_LEVELS.has(selection.access) ||
+    (typeof pickedProviderId === "number" &&
+      relayProviderId !== null &&
+      pickedProviderId !== relayProviderId)
+  ) {
+    throw new Error(
+      "GitLab relay selection does not match the selected repository.",
+    );
+  }
+  return {
+    gitlab_broker: { project: selection.project, access: selection.access },
+    ...(typeof pickedProviderId !== "number" && relayProviderId !== null
+      ? { git_provider_id: relayProviderId }
+      : {}),
+  };
+}
+
 /**
  * Options for {@link AgentServerConversationService.createConversation}.
  */
@@ -646,6 +691,13 @@ export interface CreateConversationOptions {
   parentConversationId?: string;
   agentType?: "default" | "plan";
   sandboxId?: string;
+  /**
+   * Cloud only: start a top-level conversation from this existing one, in its
+   * sandbox and with its repositories. Needs `sandboxWorkspace`.
+   */
+  sourceConversationId?: string;
+  /** Cloud only: where a conversation started from another keeps its files. */
+  sandboxWorkspace?: SandboxWorkspace;
   // The saved AgentProfile the server builds the agent from (#3727). Required
   // on local; cloud without one launches the org's default (OpenHands #15060).
   agentProfileId?: string;
@@ -685,6 +737,11 @@ export interface CreateConversationOptions {
   agentLlmProfileOverride?: string;
   /** Cloud only: run this conversation on the named LLM profile (`llm_profile`). */
   llmProfile?: string;
+  /**
+   * Cloud only: opt-in Enterprise GitLab relay. Omitted unless the user
+   * opted in; a local launch with it is refused, never run direct.
+   */
+  gitlabBroker?: GitLabBrokerSelection;
 }
 
 class AgentServerConversationService {
@@ -757,6 +814,8 @@ class AgentServerConversationService {
       parentConversationId,
       agentType,
       sandboxId,
+      sourceConversationId,
+      sandboxWorkspace,
       agentProfileId,
       agentProfileKind,
       agentLlmProfileRef,
@@ -764,6 +823,7 @@ class AgentServerConversationService {
       profileHasRouter,
       acpServer,
       llmProfile,
+      gitlabBroker,
     } = options;
 
     if (getActiveBackend().backend.kind === "cloud") {
@@ -810,7 +870,16 @@ class AgentServerConversationService {
         parent_conversation_id: parentConversationId ?? null,
         agent_type: agentType,
         sandbox_id: sandboxId ?? null,
+        ...(sourceConversationId && sandboxWorkspace
+          ? {
+              source_conversation_id: sourceConversationId,
+              sandbox_workspace: sandboxWorkspace,
+            }
+          : {}),
         agent_profile_id: agentProfileId ?? null,
+        ...(gitlabBroker
+          ? buildGitLabBrokerStartFields(gitlabBroker, metadata)
+          : {}),
         ...(llmProfile ? { llm_profile: llmProfile } : {}),
         ...(routerAtStartSuffix
           ? {
@@ -842,6 +911,12 @@ class AgentServerConversationService {
           : {}),
       };
       return createCloudAppConversation(request);
+    }
+
+    if (gitlabBroker) {
+      // Never silently drop the relay choice and launch a direct local
+      // conversation instead.
+      throw new Error("The GitLab relay requires a cloud backend.");
     }
 
     if (!agentProfileId) {
@@ -1641,13 +1716,16 @@ class AgentServerConversationService {
 
   static async getConversationSecretRefs(
     conversationId: string,
+    runtime?: ConversationRuntimeContext | null,
   ): Promise<{ names: string[]; includesAllSavedSecrets: boolean }> {
-    if (getActiveBackend().backend.kind === "cloud") {
-      return { names: [], includesAllSavedSecrets: false };
-    }
-    const info = await new ConversationClient(
-      getAgentServerClientOptions(),
-    ).getConversation<DirectConversationInfo>(conversationId);
+    const conversationClient = await getConversationRuntimeClient(
+      conversationId,
+      runtime,
+    );
+    const info =
+      await conversationClient.getConversation<DirectConversationInfo>(
+        conversationId,
+      );
     const secretSources = info.secret_registry?.secret_sources;
     if (secretSources) {
       return {

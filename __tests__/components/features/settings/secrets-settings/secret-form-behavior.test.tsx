@@ -181,6 +181,37 @@ describe("Secret form behavior", () => {
     expect(mocks.create).not.toHaveBeenCalled();
   });
 
+  it("shows the secret naming rule inline and clears invalid state once valid", async () => {
+    const user = userEvent.setup();
+    renderForm();
+
+    expect(screen.getByTestId("name-input-rule")).toHaveTextContent(
+      I18nKey.SETTINGS$SECRET_NAME_PATTERN_TITLE,
+    );
+
+    await user.type(screen.getByTestId("name-input"), "bad-name");
+    await user.type(screen.getByTestId("value-input"), "secret-value");
+
+    expect(screen.getByTestId("name-input")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    expect(screen.getByTestId("name-input-rule")).toHaveClass("text-danger");
+    expect(screen.getByTestId("submit-button")).toBeDisabled();
+    fireEvent.submit(screen.getByTestId("add-secret-form"));
+    expect(mocks.create).not.toHaveBeenCalled();
+
+    await user.clear(screen.getByTestId("name-input"));
+    await user.type(screen.getByTestId("name-input"), "GOOD_NAME");
+
+    expect(screen.getByTestId("name-input")).toHaveAttribute(
+      "aria-invalid",
+      "false",
+    );
+    expect(screen.getByTestId("name-input-rule")).toHaveClass("text-muted");
+    expect(screen.getByTestId("submit-button")).toBeEnabled();
+  });
+
   it("renders an edit form with the selected secret and trimmed description", () => {
     mocks.secrets = [
       { name: "EDIT_ME", description: "  production credential  " },

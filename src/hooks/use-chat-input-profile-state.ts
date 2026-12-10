@@ -14,6 +14,7 @@ import {
   useActivateAgentProfile,
   ACTIVATE_AGENT_PROFILE_MUTATION_KEY,
 } from "#/hooks/mutation/use-activate-agent-profile";
+import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
 
 export interface ChatInputProfileState {
   profiles: AgentProfileSummary[];
@@ -22,15 +23,17 @@ export interface ChatInputProfileState {
   isInConversation: boolean;
   isLoading: boolean;
   isSwitching: boolean;
+  isAvailable: boolean;
   selectProfile: (profile: AgentProfileSummary) => void;
 }
 
 export function useChatInputProfileState(): ChatInputProfileState {
   const { conversationId, navigate } = useNavigation();
+  const isAvailable = useAgentProfileAvailability();
   const { data: conversation, isLoading: isLoadingConversation } =
     useActiveConversation();
   const { data: agentProfiles, isLoading: isLoadingProfiles } =
-    useAgentProfiles();
+    useAgentProfiles({ enabled: isAvailable });
   const createConversation = useCreateConversation();
   const activateProfile = useActivateAgentProfile();
   const activatingProfiles = useIsMutating({
@@ -115,10 +118,11 @@ export function useChatInputProfileState(): ChatInputProfileState {
     currentProfileName,
     isInConversation,
     isLoading:
-      isLoadingProfiles ||
+      (isAvailable && isLoadingProfiles) ||
       isTaskRoute ||
       (isInConversation && isLoadingConversation),
     isSwitching,
+    isAvailable,
     selectProfile,
   };
 }

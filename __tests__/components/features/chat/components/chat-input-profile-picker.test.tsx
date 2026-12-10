@@ -96,7 +96,7 @@ describe("ChatInputProfileMenuContent", () => {
     const { container } = renderMenu();
 
     expect(
-      container.ownerDocument.querySelector('a[href="/settings/agents"]'),
+      container.ownerDocument.querySelector('a[href="/agents"]'),
     ).not.toBeNull();
   });
 
@@ -310,7 +310,7 @@ describe("ChatInputAgentProfilePicker", () => {
       await screen.findByText("CHAT$NO_AGENT_PROFILES"),
     ).toBeInTheDocument();
     expect(
-      container.ownerDocument.querySelector('a[href="/settings/agents"]'),
+      container.ownerDocument.querySelector('a[href="/agents"]'),
     ).not.toBeNull();
     expect(activateProfileMutate).not.toHaveBeenCalled();
   });

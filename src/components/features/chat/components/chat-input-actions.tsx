@@ -73,6 +73,7 @@ interface ChatInputActionsProps {
   hasStartedConversation?: boolean;
   onAddFileClick?: () => void;
   showButton?: boolean;
+  showModelSelector?: boolean;
   buttonClassName?: string;
   handleSubmit?: () => void;
   onDictationTranscript?: (text: string) => void;
@@ -86,6 +87,7 @@ export function ChatInputActions({
   hasStartedConversation,
   onAddFileClick = () => {},
   showButton = true,
+  showModelSelector = true,
   buttonClassName = "",
   handleSubmit = () => {},
   onDictationTranscript,
@@ -103,12 +105,6 @@ export function ChatInputActions({
   const isCloud = backend.kind === "cloud";
   const modelState = useChatInputModelState();
   const llmProfileState = useChatInputLlmProfileState();
-  // Agent-profile switching lives in the "+" tools menu while the conversation
-  // hasn't started (OSS-5735) — the pill itself is always an LLM selector. The
-  // gate is computed here (not in the menu) so ToolsContextMenu only mounts the
-  // profile submenu when it can actually be used: pre-start, not on a task
-  // route, and only when the backend has profiles (#1571 fallback). Fetch is
-  // limited to the pre-start window.
   const isPreStart = !conversationId || hasStartedConversation === false;
   const agentProfilesForStart = useAgentProfiles({ enabled: isPreStart });
   const agentProfilesAvailable = useAgentProfileAvailability();
@@ -149,10 +145,15 @@ export function ChatInputActions({
   const [activeSubmenu, setActiveSubmenu] = React.useState<
     "agent" | "model" | null
   >(null);
-  const [overflowPortalStyle, setOverflowPortalStyle] =
-    React.useState<React.CSSProperties>();
-  // Set when a submenu has no room beside the menu: it then opens inside it.
-  const [isOverflowStacked, setIsOverflowStacked] = React.useState(false);
+  const [overflowPortalPosition, setOverflowPortalPosition] = React.useState<{
+    top: number;
+    left: number;
+    // Set when a submenu has no room beside the menu: it then opens inside it.
+    stacked: boolean;
+    width: number;
+    maxHeight: number;
+  }>();
+  const isOverflowStacked = overflowPortalPosition?.stacked ?? false;
   const [configurationSection, setConfigurationSection] =
     React.useState<ConversationConfigurationSection | null>(null);
 
@@ -203,7 +204,7 @@ export function ChatInputActions({
       !rowEl ||
       !rightEl ||
       !addEl ||
-      !modelEl ||
+      (showModelSelector && !modelEl) ||
       (showChangeAgentButton && !codeEl) ||
       typeof ResizeObserver === "undefined"
     ) {
@@ -214,12 +215,13 @@ export function ChatInputActions({
       const nextRowWidth = rowEl.getBoundingClientRect().width;
       const nextRightWidth = rightEl.getBoundingClientRect().width;
       const nextAddWidth = addEl.getBoundingClientRect().width;
-      const nextModelWidth = modelEl.getBoundingClientRect().width;
-
       if (nextRowWidth > 0) setActionsRowWidth(nextRowWidth);
       if (nextRightWidth > 0) setRightSectionWidth(nextRightWidth);
       if (nextAddWidth > 0) setAddFileWidth(nextAddWidth);
-      if (nextModelWidth > 0) setModelWidth(nextModelWidth);
+      if (modelEl) {
+        const nextModelWidth = modelEl.getBoundingClientRect().width;
+        if (nextModelWidth > 0) setModelWidth(nextModelWidth);
+      }
 
       if (codeEl) {
         const nextCodeWidth = codeEl.getBoundingClientRect().width;
@@ -238,7 +240,9 @@ export function ChatInputActions({
     observer.observe(rowEl);
     observer.observe(rightEl);
     observer.observe(addEl);
-    observer.observe(modelEl);
+    if (modelEl) {
+      observer.observe(modelEl);
+    }
     if (codeEl) {
       observer.observe(codeEl);
     }
@@ -249,7 +253,7 @@ export function ChatInputActions({
     syncWidths();
 
     return () => observer.disconnect();
-  }, [showChangeAgentButton, showAgentProfilePill]);
+  }, [showChangeAgentButton, showAgentProfilePill, showModelSelector]);
 
   const handlePauseAgent = () => {
     if (!conversationId) return;
@@ -288,7 +292,7 @@ export function ChatInputActions({
         remaining -= codeWidth + INLINE_GAP;
       }
 
-      if (remaining >= modelWidth) {
+      if (showModelSelector && remaining >= modelWidth) {
         next.showModelInline = true;
         remaining -= modelWidth + INLINE_GAP;
       }
@@ -298,6 +302,7 @@ export function ChatInputActions({
     [
       showChangeAgentButton,
       codeWidth,
+      showModelSelector,
       modelWidth,
       showAgentProfilePill,
       agentProfileWidth,
@@ -310,7 +315,7 @@ export function ChatInputActions({
   const fitWithoutOverflow = fitOptionalItems(leftBaseWidth);
   const allOptionalFit =
     (!showChangeAgentButton || fitWithoutOverflow.showCodeInline) &&
-    fitWithoutOverflow.showModelInline;
+    (!showModelSelector || fitWithoutOverflow.showModelInline);
 
   const fitWithOverflow = allOptionalFit
     ? fitWithoutOverflow
@@ -342,7 +347,9 @@ export function ChatInputActions({
         (!llmProfileState.canSwitchProfile &&
           Boolean(llmProfileState.currentProfileName));
   const showOverflowModel =
-    !showModelInline && (getLockedCloudHost() === null || hasModelMenuRows);
+    showModelSelector &&
+    !showModelInline &&
+    (getLockedCloudHost() === null || hasModelMenuRows);
 
   const hasOverflowItems =
     !showAddFileInline ||
@@ -408,9 +415,7 @@ export function ChatInputActions({
         OVERFLOW_STACKED_WIDTH,
         rightEdge - OVERFLOW_VIEWPORT_MARGIN,
       );
-      setIsOverflowStacked(stacked);
-      setOverflowPortalStyle({
-        position: "fixed",
+      setOverflowPortalPosition({
         top: rect.top - GAP,
         left: stacked
           ? Math.max(
@@ -418,13 +423,9 @@ export function ChatInputActions({
               Math.min(rect.left, rightEdge - width),
             )
           : rect.left,
-        transform: "translateY(-100%)",
-        zIndex: 9999,
-        ...(stacked && {
-          width,
-          maxHeight: rect.top - GAP - OVERFLOW_VIEWPORT_MARGIN,
-          overflowY: "auto",
-        }),
+        stacked,
+        width,
+        maxHeight: rect.top - GAP - OVERFLOW_VIEWPORT_MARGIN,
       });
     };
 
@@ -476,7 +477,7 @@ export function ChatInputActions({
                 isOverflowStacked
                   ? activeSubmenu !== "agent" && "hidden"
                   : [
-                      "absolute left-full top-[-4px] z-60 opacity-0 invisible pointer-events-none transition-all duration-200 ml-px",
+                      "absolute left-full tools-submenu-offset z-60 opacity-0 invisible pointer-events-none transition-all duration-200 ml-px",
                       "group-hover/overflow-agent:opacity-100 group-hover/overflow-agent:visible group-hover/overflow-agent:pointer-events-auto",
                       "hover:opacity-100 hover:visible hover:pointer-events-auto",
                       activeSubmenu === "agent" &&
@@ -549,7 +550,7 @@ export function ChatInputActions({
               isOverflowStacked
                 ? activeSubmenu !== "model" && "hidden"
                 : [
-                    "absolute left-full top-[-4px] z-60 opacity-0 invisible pointer-events-none transition-all duration-200 ml-px",
+                    "absolute left-full tools-submenu-offset z-60 opacity-0 invisible pointer-events-none transition-all duration-200 ml-px",
                     "group-hover/overflow-model:opacity-100 group-hover/overflow-model:visible group-hover/overflow-model:pointer-events-auto",
                     "hover:opacity-100 hover:visible hover:pointer-events-auto",
                     activeSubmenu === "model" &&
@@ -565,7 +566,7 @@ export function ChatInputActions({
             <ContextMenu
               testId="overflow-model-submenu"
               className={cn(
-                "min-w-55 max-w-80 max-h-[60vh] overflow-y-auto gap-0",
+                "min-w-55 max-w-80 dialog-scroll-height overflow-y-auto gap-0",
                 isOverflowStacked && stackedSubmenuClassName,
               )}
             >
@@ -641,21 +642,21 @@ export function ChatInputActions({
               <ChatInputAgentProfilePicker />
             </div>
           )}
-          <div ref={modelRef} className={cn(!showModelInline && "hidden")}>
-            {/* Picker depends on backend + ACP context; see the `pickerKind`
-                cases above. */}
-            {pickerKind === "model" ? (
-              <ChatInputModel />
-            ) : (
-              <ChatInputLlmProfilePicker
-                onAddProfileToConversation={
-                  canAddProfileToConversation
-                    ? openAddProfileToConversation
-                    : undefined
-                }
-              />
-            )}
-          </div>
+          {showModelSelector && (
+            <div ref={modelRef} className={cn(!showModelInline && "hidden")}>
+              {pickerKind === "model" ? (
+                <ChatInputModel />
+              ) : (
+                <ChatInputLlmProfilePicker
+                  onAddProfileToConversation={
+                    canAddProfileToConversation
+                      ? openAddProfileToConversation
+                      : undefined
+                  }
+                />
+              )}
+            </div>
+          )}
 
           {hasOverflowItems && (
             <div className="relative shrink-0">
@@ -681,9 +682,25 @@ export function ChatInputActions({
 
               {isOverflowOpen &&
                 typeof document !== "undefined" &&
-                overflowPortalStyle && (
+                overflowPortalPosition && (
                   <AppearancePortal>
-                    <div style={overflowPortalStyle}>{overflowMenu}</div>
+                    <div
+                      className={cn(
+                        "fixed z-9999 composer-overflow-anchor top-(--composer-menu-top) left-(--composer-menu-left)",
+                        isOverflowStacked &&
+                          "w-(--composer-menu-width) max-h-(--composer-menu-max-height) overflow-y-auto",
+                      )}
+                      style={
+                        {
+                          "--composer-menu-top": `${overflowPortalPosition.top}px`,
+                          "--composer-menu-left": `${overflowPortalPosition.left}px`,
+                          "--composer-menu-width": `${overflowPortalPosition.width}px`,
+                          "--composer-menu-max-height": `${overflowPortalPosition.maxHeight}px`,
+                        } as React.CSSProperties
+                      }
+                    >
+                      {overflowMenu}
+                    </div>
                   </AppearancePortal>
                 )}
             </div>
