@@ -286,19 +286,18 @@ function safeEqual(a, b) {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
-/** Whether a socket's first message is the Agent Server login with the key. */
-function isAuthFrame(text, key) {
+/** The SDK login frame is bridge protocol, not guest application data. */
+function socketLoginKey(data, isBinary) {
+  if (isBinary) return null;
   let message;
   try {
-    message = JSON.parse(text);
+    message = JSON.parse(data.toString("utf8"));
   } catch {
-    return false;
+    return null;
   }
-  return (
-    message?.type === "auth" &&
-    typeof message.session_api_key === "string" &&
-    safeEqual(message.session_api_key, key)
-  );
+  return message?.type === "auth" && typeof message.session_api_key === "string"
+    ? message.session_api_key
+    : null;
 }
 
 /** Whether a request brought the key header or a bridge cookie, right or not. */
@@ -315,7 +314,7 @@ function presentsCredentials(req) {
  * RELAY_HIGH_WATER_BYTES unsent, so a slow reader cannot make this process
  * buffer without bound.
  */
-function relayFrames(from, to) {
+function relayFrames(from, to, { consumeLogin = false } = {}) {
   const early = [];
   const forward = (data, isBinary) => {
     to.send(data, { binary: isBinary }, () => {
@@ -326,6 +325,7 @@ function relayFrames(from, to) {
     if (to.bufferedAmount > RELAY_HIGH_WATER_BYTES) from.pause();
   };
   from.on("message", (data, isBinary) => {
+    if (consumeLogin && socketLoginKey(data, isBinary) !== null) return;
     if (to.readyState === WebSocket.CONNECTING) {
       early.push([data, isBinary]);
       from.pause();
@@ -804,8 +804,8 @@ export function createMarsWebBridge({
     });
   }
 
-  /** Accepts upgrades that log in by their first message. */
-  const firstMessageAuth = new WebSocketServer({ noServer: true });
+  /** Terminates keyed session sockets on the Canvas side of the tunnel. */
+  const sessionSockets = new WebSocketServer({ noServer: true });
   /** Sockets taken but not yet logged in. */
   let pendingLogins = 0;
 
@@ -838,7 +838,7 @@ export function createMarsWebBridge({
     socket.on("data", countBytes);
     socket.once("close", loggedInOrGone);
     track(socket);
-    firstMessageAuth.handleUpgrade(req, socket, head, (client) => {
+    sessionSockets.handleUpgrade(req, socket, head, (client) => {
       client.on("error", () => {});
       const timer = setTimeout(
         () => client.close(CLOSE_AUTH_FAILED, "Authentication failed"),
@@ -850,7 +850,8 @@ export function createMarsWebBridge({
         // socket keeps its place and byte limit until it is gone: the peer
         // may take its time answering the close.
         if (client.readyState !== WebSocket.OPEN) return;
-        if (isBinary || !isAuthFrame(data.toString("utf8"), key)) {
+        const presented = socketLoginKey(data, isBinary);
+        if (presented === null || !safeEqual(presented, key)) {
           client.close(CLOSE_AUTH_FAILED, "Authentication failed");
           return;
         }
@@ -873,9 +874,11 @@ export function createMarsWebBridge({
     try {
       // The guest's pings are passed to the agent and its pongs back, so a
       // dead agent connection is noticed instead of answered for here.
-      upstream = new WebSocket(`${target.replace(/^http/, "ws")}${path}`, {
-        autoPong: false,
-      });
+      upstream = new WebSocket(
+        `${target.replace(/^http/, "ws")}${path}`,
+        client.protocol ? [client.protocol] : [],
+        { autoPong: false },
+      );
     } catch {
       // ws refuses some URLs synchronously; that must not escape the handler.
       client.close(CLOSE_UNREACHABLE, "session is not reachable");
@@ -883,7 +886,7 @@ export function createMarsWebBridge({
     }
     track(upstream);
     upstream.on("error", () => {});
-    relayFrames(client, upstream);
+    relayFrames(client, upstream, { consumeLogin: true });
     relayFrames(upstream, client);
     upstream.on("ping", (data) => {
       if (client.readyState === WebSocket.OPEN) client.ping(data);
@@ -908,8 +911,17 @@ export function createMarsWebBridge({
       socket.end("HTTP/1.1 409 Conflict\r\n\r\n");
       return;
     }
-    toUpstreamRequest(req, path);
     track(socket);
+    if (key) {
+      // The browser can supply its cookie on the upgrade while its SDK also
+      // sends a login frame. Terminate both forms of login at Canvas.
+      sessionSockets.handleUpgrade(req, socket, head, (client) => {
+        client.on("error", () => {});
+        relayWebSocket(client, { sessionId, path });
+      });
+      return;
+    }
+    toUpstreamRequest(req, path);
     proxy.proxyWebSocket(req, socket, head, target);
   }
 
