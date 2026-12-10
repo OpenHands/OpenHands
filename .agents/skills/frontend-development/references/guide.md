@@ -111,6 +111,10 @@ important modifier intact; `transition-transform` includes more properties than
 the existing transform-only contract. Register custom transition and animation
 names in `cn` so later caller utilities retain Tailwind's conflict precedence.
 
+## Measured automation menu anchors
+
+Dashboard add/view menus and kebabs retain fixed placement at z-index 9999; the Home menu retains z-index 100000. Keep existing gaps, measured-height bottom flipping, viewport gutter, resize/scroll updates and focus handling with their owners. CSS custom properties carry only measured pixel coordinates; omit the unused top/bottom variable when flipping so its CSS inset computes to auto. These four menu owners reject inline style properties.
+
 ## Automation activity bar geometry
 
 `rounded-sparkline-bar` preserves a fixed 1px radius for activity bars and
