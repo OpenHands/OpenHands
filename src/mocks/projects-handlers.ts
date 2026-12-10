@@ -4,7 +4,7 @@ import type {
   Project,
   ProjectArtifact,
   ProjectConversation,
-  ProjectMemoryFile,
+  ProjectMemoryFileContent,
 } from "#/api/projects-service/projects-service.api";
 
 /**
@@ -47,7 +47,7 @@ interface MockProject {
   coordinator: ProjectConversation | null;
   conversations: ProjectConversation[];
   artifacts: Array<ProjectArtifact & { text: string }>;
-  memory: Array<ProjectMemoryFile & { content: string }>;
+  memory: ProjectMemoryFileContent[];
 }
 
 const seed = (): MockProject[] => [
