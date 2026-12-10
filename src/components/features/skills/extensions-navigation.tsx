@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Blocks, ExternalLink } from "lucide-react";
+import { Blocks, ExternalLink, Store } from "lucide-react";
 import { CompactSectionNavigation } from "#/components/shared/compact-section-navigation";
 import { useNavigation } from "#/context/navigation-context";
 import { NavigationLink } from "#/components/shared/navigation-link";
@@ -14,6 +14,7 @@ import {
 import { I18nKey } from "#/i18n/declaration";
 import { useActiveBackendContext } from "#/contexts/active-backend-context";
 import { isNoBackend } from "#/api/backend-registry/active-store";
+import { useMarketplaceEnabled } from "#/hooks/query/use-marketplace-enabled";
 import { useCanvasExtensionsSupported } from "#/hooks/query/use-canvas-extensions";
 import { useCloudMcpSettingsUrl } from "#/hooks/use-cloud-mcp-settings-url";
 import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
@@ -30,6 +31,39 @@ const CLOUD_LINKED_EXTENSION_PATH = "/skills";
 const CLOUD_HIDDEN_EXTENSION_PATHS = new Set(["/plugins", "/apps"]);
 const UNIFIED_AGENT_EXTENSION_PATHS = new Set(["/mcp", "/skills"]);
 
+interface ExtensionPathVisibility {
+  isCloudBackend: boolean;
+  areAppsSupported: boolean;
+  isMarketplaceEnabled: boolean;
+}
+
+/** Whether Customize offers the section at `to` on the active backend. */
+export function isExtensionPathVisible(
+  to: string,
+  {
+    isCloudBackend,
+    areAppsSupported,
+    isMarketplaceEnabled,
+  }: ExtensionPathVisibility,
+): boolean {
+  if (to === "/marketplace") return isMarketplaceEnabled;
+  if (!isCloudBackend || !CLOUD_HIDDEN_EXTENSION_PATHS.has(to)) return true;
+  return to === "/apps" && areAppsSupported;
+}
+
+/**
+ * Where the section at `to` is managed: Agents, once unified agent profiles
+ * manage MCP servers and skills, else the section's own page.
+ */
+export function extensionManagementPath(
+  to: string,
+  unifiedAgentProfilesAvailable: boolean,
+): string {
+  return unifiedAgentProfilesAvailable && UNIFIED_AGENT_EXTENSION_PATHS.has(to)
+    ? "/agents"
+    : to;
+}
+
 interface ExtensionNavItem {
   to: string;
   label: string;
@@ -44,6 +78,12 @@ interface VisibleExtensionNavItem extends ExtensionNavItem {
 }
 
 export const EXTENSIONS_NAV_ITEMS: ExtensionNavItem[] = [
+  {
+    to: "/marketplace",
+    label: "Marketplace",
+    icon: <Store width={16} height={16} aria-hidden="true" />,
+    end: true,
+  },
   {
     to: "/mcp",
     label: "MCP Servers",
@@ -94,6 +134,7 @@ export function useVisibleExtensionNavItems(): VisibleExtensionNavItem[] {
   const { isSupported: areAppsSupported } = useCanvasExtensionsSupported();
   const { url: cloudMcpSettingsUrl } = useCloudMcpSettingsUrl();
   const unifiedAgentProfilesAvailable = useAgentProfileAvailability();
+  const { isEnabled: isMarketplaceEnabled } = useMarketplaceEnabled();
 
   return EXTENSIONS_NAV_ITEMS.filter((item) => {
     if (
@@ -102,10 +143,11 @@ export function useVisibleExtensionNavItems(): VisibleExtensionNavItem[] {
     ) {
       return false;
     }
-    return (
-      !(CLOUD_HIDDEN_EXTENSION_PATHS.has(item.to) && isCloudBackend) ||
-      (item.to === "/apps" && areAppsSupported)
-    );
+    return isExtensionPathVisible(item.to, {
+      isCloudBackend,
+      areAppsSupported,
+      isMarketplaceEnabled,
+    });
   }).map((item) => {
     const isCloudSkillsLink =
       !unifiedAgentProfilesAvailable &&

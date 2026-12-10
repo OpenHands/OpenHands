@@ -862,7 +862,7 @@ describe("Sidebar", () => {
     );
   });
 
-  it.each(["/customize", "/plugins", "/apps"])(
+  it.each(["/customize", "/marketplace", "/plugins", "/apps"])(
     "marks the Customize row as the current page on %s",
     (path) => {
       renderSidebar(path);
@@ -873,6 +873,12 @@ describe("Sidebar", () => {
       );
     },
   );
+
+  it("reaches the Marketplace through Customize, with no rail entry of its own", () => {
+    renderSidebar("/marketplace");
+
+    expect(screen.queryByTestId("sidebar-marketplace-link")).toBeNull();
+  });
 
   it.each(["/conversations", "/automations"])(
     "does not mark the Customize row as current on %s",
