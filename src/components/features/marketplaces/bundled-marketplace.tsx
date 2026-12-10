@@ -20,6 +20,7 @@ import { getAutomationAvailability } from "#/utils/automation-catalog";
 import { buildDefaultMarketplaceCatalog } from "#/utils/default-marketplace-catalog";
 import { isIntegrationCatalogEntry } from "#/utils/mcp-marketplace-utils";
 import type { CatalogKind, MarketplaceCardEntry } from "#/types/marketplaces";
+import { appendInstalledApps } from "./append-installed-apps";
 import {
   CATALOG_KIND_PAGES,
   catalogActionLabelKey,
@@ -44,7 +45,8 @@ export function BundledMarketplace() {
   const canManageApps = useCanManageCanvasApps();
   const { url: orgMcpSettingsUrl } = useCloudMcpSettingsUrl();
   const { deploymentMode, builtInIntegrations } = useNativeGitIntegrations();
-  const { isInstalled, mcpServers, isReady } = useMarketplaceInstallState();
+  const { isInstalled, mcpServers, installedApps, isReady } =
+    useMarketplaceInstallState();
   const unifiedAgentProfilesAvailable = useAgentProfileAvailability();
   const { data: pluginCatalog } = usePluginsMarketplaceCatalog();
   const installPlugin = useInstallPlugin();
@@ -90,8 +92,12 @@ export function BundledMarketplace() {
     [hiddenKinds, hiddenTemplates],
   );
   const entries = React.useMemo<MarketplaceCardEntry[]>(
-    () => catalog.map((entry) => ({ ...entry, installed: isInstalled(entry) })),
-    [catalog, isInstalled],
+    () =>
+      appendInstalledApps(
+        catalog.map((entry) => ({ ...entry, installed: isInstalled(entry) })),
+        backend.kind === "local" && appsSupported ? installedApps : undefined,
+      ),
+    [catalog, isInstalled, backend.kind, appsSupported, installedApps],
   );
 
   const handleAction = (
