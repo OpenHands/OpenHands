@@ -25,6 +25,7 @@ const managed = {
   canManageApps: true,
   orgMcpSettingsUrl: null as string | null,
   selfHosted: false,
+  unifiedAgentProfiles: true,
 };
 
 const templatesPage = { served: true };
@@ -55,6 +56,9 @@ vi.mock("#/hooks/query/use-native-git-integrations", async (importOriginal) => {
     },
   };
 });
+vi.mock("#/hooks/use-agent-profile-availability", () => ({
+  useAgentProfileAvailability: () => managed.unifiedAgentProfiles,
+}));
 vi.mock("#/hooks/use-cloud-mcp-settings-url", () => ({
   useCloudMcpSettingsUrl: () => ({
     url: managed.orgMcpSettingsUrl,
@@ -141,6 +145,7 @@ describe("BundledMarketplace", () => {
     managed.canManageApps = true;
     managed.orgMcpSettingsUrl = null;
     managed.selfHosted = false;
+    managed.unifiedAgentProfiles = true;
     templatesPage.served = true;
     __resetActiveStoreForTests();
     setRegisteredBackends([localBackend]);
@@ -148,16 +153,19 @@ describe("BundledMarketplace", () => {
     vi.spyOn(SettingsService, "getSettings").mockResolvedValue(
       MOCK_DEFAULT_USER_SETTINGS,
     );
-    vi.spyOn(PluginsService, "getPluginsMarketplace").mockResolvedValue([
-      {
-        name: "pr-review",
-        description: null,
-        source: "github:OpenHands/extensions",
-        ref: "main",
-        repo_path: "plugins/pr-review",
-        installed: false,
-      },
-    ]);
+    vi.spyOn(PluginsService, "getPluginsMarketplaceCatalog").mockResolvedValue({
+      plugins: [
+        {
+          name: "pr-review",
+          description: null,
+          source: "github:OpenHands/extensions",
+          ref: "main",
+          repo_path: "plugins/pr-review",
+          installed: false,
+        },
+      ],
+      disabled: false,
+    });
     vi.spyOn(
       PluginsManagementService,
       "listInstalledPlugins",
@@ -230,6 +238,7 @@ describe("BundledMarketplace", () => {
   it("sends organization-managed MCP servers and Apps to their pages", async () => {
     managed.orgMcpSettingsUrl = "https://ohe.example/settings/mcp";
     managed.canManageApps = false;
+    managed.unifiedAgentProfiles = false;
     const install = vi.spyOn(CanvasExtensionsService, "install");
     renderScreen();
     let user = await search("linear");
@@ -269,15 +278,32 @@ describe("BundledMarketplace", () => {
     expect(await screen.findByTestId("mcp-install-modal")).toBeVisible();
   });
 
-  it("opens skills, templates and their setup forms on their own pages", async () => {
-    renderScreen();
-    let user = await search("github");
+  it.each([
+    [true, "/agents"],
+    [false, "/skills?q=github"],
+  ])(
+    "with unified agent profiles %s, opens a skill at %s",
+    async (unified, path) => {
+      managed.unifiedAgentProfiles = unified;
+      renderScreen();
+      const user = await search("github");
 
+      await user.click(
+        await screen.findByTestId("catalog-entry-action-skill-github"),
+      );
+
+      expect(navigateMock.mock.calls).toEqual([[path]]);
+    },
+  );
+
+  it("opens every template on Templates, whose launcher runs its setup checks", async () => {
+    renderScreen();
+    let user = await search("GitHub code review");
+    // It ships a setup form; Templates still opens first.
     await user.click(
-      await screen.findByTestId("catalog-entry-action-skill-github"),
-    );
-    await user.click(
-      screen.getByTestId("catalog-entry-action-automation-github-pr-reviewer"),
+      await screen.findByTestId(
+        "catalog-entry-action-automation-github-pr-reviewer",
+      ),
     );
     user = await search("research");
     await user.click(
@@ -286,15 +312,10 @@ describe("BundledMarketplace", () => {
       ),
     );
 
-    expect(navigateMock).toHaveBeenNthCalledWith(1, "/skills?q=github");
-    // A template that ships a setup form opens it; the rest open Templates.
-    expect(navigateMock).toHaveBeenNthCalledWith(
-      2,
-      "/automations/new/github-pr-reviewer",
-    );
-    expect(navigateMock.mock.calls[2][0]).toMatch(
-      /^\/automations\/templates\?q=/,
-    );
+    expect(navigateMock.mock.calls).toEqual([
+      ["/automations/templates?q=GitHub+code+review"],
+      [expect.stringMatching(/^\/automations\/templates\?q=/)],
+    ]);
   });
 
   it("hides templates where the automation service serves no Templates page", async () => {
@@ -379,7 +400,7 @@ describe("BundledMarketplace", () => {
       ).toBeVisible();
       await user.click(screen.getByTestId("catalog-entry-action-mcp-linear"));
 
-      expect(navigateMock).toHaveBeenCalledWith("/mcp");
+      expect(navigateMock).toHaveBeenCalledWith("/agents");
       expect(screen.queryByTestId("mcp-install-modal")).not.toBeInTheDocument();
     },
   );
@@ -443,7 +464,10 @@ describe("BundledMarketplace", () => {
   );
 
   it("falls back to the catalog's coordinates for a plugin the server does not list", async () => {
-    vi.spyOn(PluginsService, "getPluginsMarketplace").mockResolvedValue([]);
+    vi.spyOn(PluginsService, "getPluginsMarketplaceCatalog").mockResolvedValue({
+      plugins: [],
+      disabled: false,
+    });
     const install = vi
       .spyOn(PluginsManagementService, "installPlugin")
       .mockResolvedValue(installedPlugin("pr-review"));
@@ -459,6 +483,49 @@ describe("BundledMarketplace", () => {
       ref: null,
       repo_path: "plugins/pr-review",
     });
+  });
+
+  it.each([
+    [false, true],
+    [true, false],
+  ])(
+    "with the public catalog disabled %s, offers plugins %s",
+    async (disabled, shown) => {
+      vi.spyOn(
+        PluginsService,
+        "getPluginsMarketplaceCatalog",
+      ).mockResolvedValue({ plugins: [], disabled });
+      renderScreen();
+
+      expect(
+        await screen.findByTestId("catalog-entry-skill-github"),
+      ).toBeVisible();
+      await waitFor(() => {
+        expect(
+          screen.getByTestId("marketplace-tab-plugin").closest("button"),
+        ).toHaveProperty("disabled", !shown);
+      });
+      expect(
+        Boolean(screen.queryByTestId("catalog-entry-plugin-pr-review")),
+      ).toBe(shown);
+    },
+  );
+
+  it("does not install a plugin before the agent-server's catalog answers", async () => {
+    vi.spyOn(PluginsService, "getPluginsMarketplaceCatalog").mockReturnValue(
+      new Promise(() => {}),
+    );
+    const install = vi.spyOn(PluginsManagementService, "installPlugin");
+    renderScreen();
+    const user = await search("pr-review");
+
+    const action = await screen.findByTestId(
+      "catalog-entry-action-plugin-pr-review",
+    );
+    await user.click(action);
+
+    expect(action).toBeDisabled();
+    expect(install).not.toHaveBeenCalled();
   });
 
   it("installs once while a request is running and frees the card when it fails", async () => {

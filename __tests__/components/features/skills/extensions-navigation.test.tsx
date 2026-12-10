@@ -18,6 +18,7 @@ import type { Backend } from "#/api/backend-registry/types";
 import {
   ExtensionsNavigation,
   ExtensionsCompactNavigation,
+  extensionManagementPath,
   isExtensionPathVisible,
 } from "#/components/features/skills/extensions-navigation";
 
@@ -273,4 +274,20 @@ describe("isExtensionPathVisible", () => {
       expected,
     );
   });
+});
+
+describe("extensionManagementPath", () => {
+  it.each<[string, boolean, string]>([
+    ["/mcp", true, "/agents"],
+    ["/skills", true, "/agents"],
+    ["/plugins", true, "/plugins"],
+    ["/apps", true, "/apps"],
+    ["/mcp", false, "/mcp"],
+    ["/skills", false, "/skills"],
+  ])(
+    "%s with unified agent profiles %s is managed at %s",
+    (to, unified, path) => {
+      expect(extensionManagementPath(to, unified)).toBe(path);
+    },
+  );
 });
