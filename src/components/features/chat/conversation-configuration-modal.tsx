@@ -52,6 +52,7 @@ import {
   getMcpMarketplaceCatalog,
 } from "#/utils/mcp-marketplace-utils";
 import { retrieveAxiosErrorMessage } from "#/utils/retrieve-axios-error-message";
+import { cn } from "#/utils/utils";
 import {
   deriveProfileNameFromModel,
   isProfileNameValid,
@@ -84,6 +85,10 @@ import type { CustomSecretWithoutValue } from "#/api/secrets-service.types";
 import type { ConversationRuntimeContext } from "#/api/conversation-file-upload.api";
 import { CONVERSATION_CONFIGURATION_QUERY_KEYS } from "#/hooks/query/query-keys";
 import { getStoredConversationMetadata } from "#/api/conversation-metadata-store";
+import {
+  isSecretNameValid,
+  SECRET_NAME_PATTERN_SOURCE,
+} from "#/utils/secret-name-validation";
 
 export type ConversationConfigurationSection = "secrets" | "mcp" | "models";
 
@@ -646,6 +651,9 @@ export function ConversationConfigurationModal({
   }, [activeConversationRuntime, conversationId, section]);
 
   const valueId = React.useId();
+  const secretNameRuleId = React.useId();
+  const secretNameRule = t(I18nKey.SETTINGS$SECRET_NAME_PATTERN_TITLE);
+  const isNewSecretNameInvalid = name !== "" && !isSecretNameValid(name);
 
   const closeNewSecretForm = () => {
     setEditingNewSecret(false);
@@ -801,7 +809,9 @@ export function ConversationConfigurationModal({
   const handleSecretSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmedName = name.trim();
-    if (!trimmedName || !value.trim() || pending) return;
+    if (!trimmedName || !isSecretNameValid(name) || !value.trim() || pending) {
+      return;
+    }
     void applySecret(trimmedName, value);
   };
 
@@ -1037,9 +1047,24 @@ export function ConversationConfigurationModal({
                   value={name}
                   onChange={setName}
                   required
-                  pattern="[a-zA-Z][a-zA-Z0-9_]{0,63}"
-                  title={t(I18nKey.SETTINGS$SECRET_NAME_PATTERN_TITLE)}
+                  pattern={SECRET_NAME_PATTERN_SOURCE}
+                  title={secretNameRule}
+                  ariaDescribedBy={secretNameRuleId}
+                  ariaInvalid={isNewSecretNameInvalid}
+                  inputClassName={
+                    isNewSecretNameInvalid ? "border-danger" : undefined
+                  }
                 />
+                <p
+                  id={secretNameRuleId}
+                  data-testid="conversation-secret-name-rule"
+                  className={cn(
+                    "text-xs -mt-1",
+                    isNewSecretNameInvalid ? "text-danger" : "text-muted",
+                  )}
+                >
+                  {secretNameRule}
+                </p>
                 <div className="w-full space-y-2">
                   <label htmlFor={valueId} className="text-sm">
                     {t(I18nKey.FORM$VALUE)}
@@ -1078,7 +1103,7 @@ export function ConversationConfigurationModal({
                   <BrandButton
                     type="submit"
                     variant="primary"
-                    isDisabled={pending}
+                    isDisabled={pending || isNewSecretNameInvalid}
                     aria-busy={pending}
                   >
                     {t(I18nKey.SECRETS$ADD_SECRET)}

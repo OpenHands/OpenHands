@@ -116,9 +116,15 @@ function defaultLlmRefForAvailable(
   fallback: string,
   llmProfiles: ProfileInfo[],
 ): string {
-  if (refs === "all") return llmProfiles[0]?.name ?? fallback;
+  if (refs === "all") {
+    return llmProfiles.some((profile) => profile.name === fallback)
+      ? fallback
+      : (llmProfiles[0]?.name ?? fallback);
+  }
   const orderedRefs = orderedLlmProfileRefs(refs, llmProfiles);
-  return orderedRefs[0] ?? fallback;
+  return orderedRefs.includes(fallback)
+    ? fallback
+    : (orderedRefs[0] ?? fallback);
 }
 
 function sameAvailableLlmRefs(
@@ -572,15 +578,33 @@ export function AgentProfilesLocalView() {
           isLlmProfilesLoading,
         )
       : [];
+  const effectiveDefaultLlmProfileRef = defaultLlmRefForAvailable(
+    availableLlmProfileRefs,
+    llmProfileRef || defaultLlmProfileRef,
+    llmProfiles,
+  );
+  const loadedDefaultLlmProfileRef =
+    editingProfile?.agent_kind === "openhands"
+      ? defaultLlmRefForAvailable(
+          loadedAvailableLlmRefs,
+          loadedLlmRef || defaultLlmProfileRef,
+          llmProfiles,
+        )
+      : "";
   const availableLlmRefsDirty =
     viewMode === "edit" &&
     isOpenHands &&
     !sameAvailableLlmRefs(availableLlmProfileRefs, loadedAvailableLlmRefs);
+  const llmProfileRefDirty =
+    viewMode === "edit" &&
+    isOpenHands &&
+    effectiveDefaultLlmProfileRef !== loadedDefaultLlmProfileRef;
   const hasUnsavedChanges =
     viewMode === "create" ||
     Boolean(saveControl?.isDirty) ||
     nameDirty ||
-    availableLlmRefsDirty;
+    availableLlmRefsDirty ||
+    llmProfileRefDirty;
 
   const selectLlmProfileRef = (name: string) => {
     setLlmProfileRef(name);
@@ -595,6 +619,14 @@ export function AgentProfilesLocalView() {
     availableLlmProfileRefs === "all"
       ? llmProfiles.map((profile) => profile.name)
       : availableLlmProfileRefs;
+  const hasMultipleAvailableLlmProfiles = selectedAvailableLlmRefs.length > 1;
+
+  const setAllLlmProfilesAvailable = (checked: boolean) => {
+    setAvailableLlmProfileRefs(
+      checked ? "all" : firstLlmProfileRef ? [firstLlmProfileRef] : [],
+    );
+    if (!checked && firstLlmProfileRef) setLlmProfileRef(firstLlmProfileRef);
+  };
 
   const toggleAvailableLlmProfile = (name: string, checked: boolean) => {
     setAvailableLlmProfileRefs((current) => {
@@ -602,7 +634,11 @@ export function AgentProfilesLocalView() {
       const next = new Set(current);
       if (checked) next.add(name);
       else next.delete(name);
-      return orderedLlmProfileRefs(next, llmProfiles);
+      const ordered = orderedLlmProfileRefs(next, llmProfiles);
+      if (!checked && effectiveDefaultLlmProfileRef === name) {
+        setLlmProfileRef(ordered[0] ?? "");
+      }
+      return ordered;
     });
   };
 
@@ -622,15 +658,7 @@ export function AgentProfilesLocalView() {
                     testId="agent-profile-available-llm-all"
                     name="agent-profile-available-llm-all"
                     isToggled={availableLlmProfileRefs === "all"}
-                    onToggle={(checked) =>
-                      setAvailableLlmProfileRefs(
-                        checked
-                          ? "all"
-                          : firstLlmProfileRef
-                            ? [firstLlmProfileRef]
-                            : [],
-                      )
-                    }
+                    onToggle={setAllLlmProfilesAvailable}
                   >
                     {t(I18nKey.SETTINGS$AGENT_PROFILE_AVAILABLE_LLM_ALL)}
                   </SettingsSwitch>
@@ -679,6 +707,26 @@ export function AgentProfilesLocalView() {
                           </span>
                         </SettingsSwitch>
                       </div>
+                      {hasMultipleAvailableLlmProfiles ? (
+                        <label
+                          className="flex shrink-0 cursor-pointer items-center gap-2 text-xs text-tertiary-alt has-disabled:cursor-not-allowed has-disabled:opacity-50"
+                          title={`${t(I18nKey.SETTINGS$PROFILE_SET_DEFAULT)} ${profile.name}`}
+                        >
+                          <input
+                            type="radio"
+                            name="agent-profile-default-llm"
+                            className="size-4"
+                            checked={
+                              profile.name === effectiveDefaultLlmProfileRef
+                            }
+                            disabled={!isAvailable}
+                            onChange={() => selectLlmProfileRef(profile.name)}
+                            data-testid={`agent-profile-default-llm-${profile.name}`}
+                            aria-label={`${t(I18nKey.SETTINGS$PROFILE_SET_DEFAULT)} ${profile.name}`}
+                          />
+                          {t(I18nKey.SETTINGS$PROFILE_DEFAULT)}
+                        </label>
+                      ) : null}
                       {canManageLlmProfiles ? (
                         <button
                           type="button"

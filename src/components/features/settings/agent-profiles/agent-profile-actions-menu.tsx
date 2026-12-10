@@ -10,7 +10,6 @@ import { Copy } from "lucide-react";
 import { cn } from "#/utils/utils";
 import { dropdownMenuListClassName } from "#/utils/dropdown-classes";
 import { I18nKey } from "#/i18n/declaration";
-import EditIcon from "#/icons/u-edit.svg?react";
 import CheckCircleIcon from "#/icons/u-check-circle.svg?react";
 import DeleteIcon from "#/icons/u-delete.svg?react";
 import { MenuItem } from "#/components/features/settings/llm-profiles/profile-actions-menu-item";
@@ -24,7 +23,6 @@ const getEnabledItems = (items: (HTMLButtonElement | null)[]) =>
   );
 
 interface AgentProfileActionsMenuProps {
-  onEdit: () => void;
   onDuplicate: () => void;
   onSetActive: () => void;
   onDelete: () => void;
@@ -42,7 +40,6 @@ interface AgentProfileActionsMenuProps {
 }
 
 export function AgentProfileActionsMenu({
-  onEdit,
   onDuplicate,
   onSetActive,
   onDelete,
@@ -57,7 +54,10 @@ export function AgentProfileActionsMenu({
   const menuItemsRef = useRef<(HTMLButtonElement | null)[]>([]);
 
   const anchorElement = anchorRef?.current ?? null;
-  const [portalStyle, setPortalStyle] = useState<React.CSSProperties>();
+  const [portalPosition, setPortalPosition] = useState<{
+    top: number;
+    right: number;
+  }>();
 
   useLayoutEffect(() => {
     if (!anchorElement) return undefined;
@@ -66,12 +66,9 @@ export function AgentProfileActionsMenu({
       const rect = anchorElement.getBoundingClientRect();
       if (!rect) return;
       const gap = 8;
-      setPortalStyle({
-        position: "fixed",
-        zIndex: 9999,
+      setPortalPosition({
         top: rect.bottom + gap,
         right: window.innerWidth - rect.right,
-        width: "max-content",
       });
     };
 
@@ -86,7 +83,7 @@ export function AgentProfileActionsMenu({
 
   // The anchored menu renders nothing until its position is measured, so wait
   // for the items to exist before focusing the first enabled one.
-  const isMenuRendered = !anchorElement || portalStyle !== undefined;
+  const isMenuRendered = !anchorElement || portalPosition !== undefined;
   useEffect(() => {
     if (isMenuRendered) getEnabledItems(menuItemsRef.current)[0]?.focus();
   }, [isMenuRendered]);
@@ -160,15 +157,6 @@ export function AgentProfileActionsMenu({
     >
       <MenuItem
         index={0}
-        icon={<EditIcon width={16} height={16} />}
-        label={t(I18nKey.SETTINGS$PROFILE_EDIT)}
-        onClick={() => handleAction(onEdit)}
-        onKeyDown={handleKeyDown}
-        menuItemsRef={menuItemsRef}
-        testId="agent-profile-edit"
-      />
-      <MenuItem
-        index={1}
         icon={<Copy aria-hidden className="size-4" strokeWidth={2} />}
         label={t(I18nKey.BUTTON$DUPLICATE)}
         onClick={() => handleAction(onDuplicate)}
@@ -177,7 +165,7 @@ export function AgentProfileActionsMenu({
         testId="agent-profile-duplicate"
       />
       <MenuItem
-        index={2}
+        index={1}
         icon={<CheckCircleIcon width={16} height={16} />}
         label={t(I18nKey.SETTINGS$PROFILE_SET_ACTIVE)}
         onClick={() => handleAction(onSetActive)}
@@ -187,7 +175,7 @@ export function AgentProfileActionsMenu({
         testId="agent-profile-set-active"
       />
       <MenuItem
-        index={3}
+        index={2}
         icon={<DeleteIcon width={16} height={16} />}
         label={t(I18nKey.BUTTON$DELETE)}
         onClick={() => handleAction(onDelete)}
@@ -201,12 +189,22 @@ export function AgentProfileActionsMenu({
   );
 
   if (isPortaled) {
-    if (typeof document === "undefined" || !portalStyle) {
+    if (typeof document === "undefined" || !portalPosition) {
       return null;
     }
     return (
       <AppearancePortal>
-        <div style={portalStyle}>{menu}</div>
+        <div
+          className="fixed z-9999 w-max top-(--settings-menu-top) right-(--settings-menu-right)"
+          style={
+            {
+              "--settings-menu-top": `${portalPosition.top}px`,
+              "--settings-menu-right": `${portalPosition.right}px`,
+            } as React.CSSProperties
+          }
+        >
+          {menu}
+        </div>
       </AppearancePortal>
     );
   }
