@@ -1960,6 +1960,129 @@ describe("AgentServerConversationService", () => {
       });
     });
 
+    describe("GitLab relay opt-in", () => {
+      const gitlabMetadata = {
+        selected_repository: "group/private",
+        selected_branch: "main",
+        git_provider: "gitlab" as const,
+      };
+      const startTask = {
+        id: "task-relay",
+        status: "WORKING",
+        app_conversation_id: null,
+        agent_server_url: null,
+        request: {},
+        created_at: "2024-01-01",
+        updated_at: "2024-01-01",
+      };
+
+      it("omits the relay fields from the default cloud payload", async () => {
+        const requests = captureRequests(["post"], startTask);
+
+        await AgentServerConversationService.createConversation({
+          initialUserMsg: "hi",
+          metadata: gitlabMetadata,
+        });
+
+        expect(requests).toHaveLength(1);
+        expect(requests[0].body).not.toHaveProperty("gitlab_broker");
+        expect(requests[0].body).not.toHaveProperty("git_provider_id");
+      });
+
+      it("sends gitlab_broker and the relay's git_provider_id when opted in", async () => {
+        const requests = captureRequests(["post"], startTask);
+
+        await AgentServerConversationService.createConversation({
+          initialUserMsg: "hi",
+          metadata: gitlabMetadata,
+          gitlabBroker: {
+            project: "group/private",
+            access: "read_write",
+            gitProviderId: 7,
+          },
+        });
+
+        expect(requests).toHaveLength(1);
+        expect(requests[0].body).toMatchObject({
+          selected_repository: "group/private",
+          git_provider: "gitlab",
+          gitlab_broker: { project: "group/private", access: "read_write" },
+          git_provider_id: 7,
+          trigger: "gui",
+        });
+      });
+
+      it("keeps the picked connection when it matches the relay's", async () => {
+        const requests = captureRequests(["post"], startTask);
+
+        await AgentServerConversationService.createConversation({
+          initialUserMsg: "hi",
+          metadata: { ...gitlabMetadata, git_provider_id: 7 },
+          gitlabBroker: {
+            project: "group/private",
+            access: "read",
+            gitProviderId: 7,
+          },
+        });
+
+        expect(requests).toHaveLength(1);
+        expect(requests[0].body).toMatchObject({ git_provider_id: 7 });
+        expect(
+          (requests[0].body as { gitlab_broker?: unknown }).gitlab_broker,
+        ).toEqual({ project: "group/private", access: "read" });
+      });
+
+      it("omits git_provider_id when neither the pick nor the relay has one", async () => {
+        const requests = captureRequests(["post"], startTask);
+
+        await AgentServerConversationService.createConversation({
+          initialUserMsg: "hi",
+          metadata: gitlabMetadata,
+          gitlabBroker: {
+            project: "group/private",
+            access: "read",
+            gitProviderId: null,
+          },
+        });
+
+        expect(requests).toHaveLength(1);
+        expect(
+          (requests[0].body as { gitlab_broker?: unknown }).gitlab_broker,
+        ).toEqual({ project: "group/private", access: "read" });
+        expect(requests[0].body).not.toHaveProperty("git_provider_id");
+      });
+
+      it("refuses a relay selection for a different repository without sending", async () => {
+        const requests = captureRequests(["post"], startTask);
+
+        await expect(
+          AgentServerConversationService.createConversation({
+            initialUserMsg: "hi",
+            metadata: gitlabMetadata,
+            gitlabBroker: { project: "group/other", access: "read" },
+          }),
+        ).rejects.toThrow();
+        expect(requests).toHaveLength(0);
+      });
+
+      it("refuses a relay whose connection differs from the picked one without sending", async () => {
+        const requests = captureRequests(["post"], startTask);
+
+        await expect(
+          AgentServerConversationService.createConversation({
+            initialUserMsg: "hi",
+            metadata: { ...gitlabMetadata, git_provider_id: 9 },
+            gitlabBroker: {
+              project: "group/private",
+              access: "read",
+              gitProviderId: 7,
+            },
+          }),
+        ).rejects.toThrow();
+        expect(requests).toHaveLength(0);
+      });
+    });
+
     it("sends a picked LLM profile as llm_profile on the cloud start request", async () => {
       const requests = captureRequests(["post"], {
         id: "task-1",

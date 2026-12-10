@@ -107,6 +107,13 @@ export const LLM_SUBSCRIPTION_QUERY_KEYS = {
   openaiModels: ["llm-subscription", "openai", "models"] as const,
 } as const;
 
+export const GITLAB_RELAY_QUERY_KEYS = {
+  all: ["gitlab-relay"] as const,
+  /** Scoped to the active backend + org: availability is per org. */
+  availability: (backendId: string, orgId: string | null) =>
+    ["gitlab-relay", "availability", backendId, orgId] as const,
+} as const;
+
 export const LOCAL_WORKSPACES_QUERY_KEYS = {
   all: ["local-workspaces"] as const,
 } as const;
