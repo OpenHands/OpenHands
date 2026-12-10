@@ -426,6 +426,20 @@ describe("MarketplaceScreen: one card, one panel, one install", () => {
       { id: "db", name: "DB", connectionOptions: [mcpOption] },
       true,
     ],
+    [
+      "an option without auth",
+      {
+        id: "db",
+        name: "DB",
+        connectionOptions: [{ ...mcpOption, auth: undefined }],
+      },
+      false,
+    ],
+    [
+      "an auth without a strategy",
+      { id: "db", name: "DB", connectionOptions: [{ ...mcpOption, auth: {} }] },
+      false,
+    ],
     ["no manifest", null, false],
     ["a string manifest", "db", false],
     [
@@ -478,18 +492,40 @@ describe("MarketplaceScreen: one card, one panel, one install", () => {
 const BUNDLED_ONLY_ENTRY = "catalog-entry-mcp-github";
 
 describe("MarketplaceScreen: loading", () => {
-  it.each([404, 500])(
-    "shows the bundled catalog when /api/marketplaces answers %s",
-    async (status) => {
-      vi.spyOn(MarketplacesService, "list").mockRejectedValue(
-        new HttpError(status, "Error", {}, `HTTP request failed (${status})`),
-      );
-      const catalog = vi.spyOn(MarketplacesService, "getCatalog");
+  it("shows the bundled catalog when /api/marketplaces answers 404", async () => {
+    vi.spyOn(MarketplacesService, "list").mockRejectedValue(
+      new HttpError(404, "Not Found", {}, "HTTP request failed (404)"),
+    );
+    const catalog = vi.spyOn(MarketplacesService, "getCatalog");
+    renderScreen();
+
+    expect(await screen.findByTestId(BUNDLED_ONLY_ENTRY)).toBeVisible();
+    expect(screen.queryByTestId("marketplace-add-button")).toBeNull();
+    expect(catalog).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    new HttpError(409, "Conflict", {}, "Settings file is corrupted"),
+    new HttpError(500, "Error", {}, "HTTP request failed (500)"),
+    new Error("Failed to fetch"),
+  ])(
+    "says when the marketplaces cannot be listed ($message) and offers a retry",
+    async (failure) => {
+      const list = vi
+        .spyOn(MarketplacesService, "list")
+        .mockRejectedValueOnce(failure);
+      const user = userEvent.setup();
       renderScreen();
 
-      expect(await screen.findByTestId(BUNDLED_ONLY_ENTRY)).toBeVisible();
-      expect(screen.queryByTestId("marketplace-add-button")).toBeNull();
-      expect(catalog).not.toHaveBeenCalled();
+      const error = await screen.findByTestId("marketplace-sources-load-error");
+      expect(error).toHaveTextContent(failure.message);
+      expect(screen.queryByTestId(BUNDLED_ONLY_ENTRY)).toBeNull();
+      await user.click(within(error).getByRole("button"));
+
+      expect(
+        await screen.findByTestId("catalog-entry-skill-lint"),
+      ).toBeVisible();
+      expect(list).toHaveBeenCalledTimes(2);
     },
   );
 
@@ -629,6 +665,7 @@ describe("MarketplaceScreen: managing marketplaces", () => {
       source: "github:acme/tools",
       name: undefined,
       ref: null,
+      repo_path: null,
       trusted: false,
       token_secret: null,
     });
@@ -858,15 +895,21 @@ describe("MarketplaceScreen: review follow-ups", () => {
       "trusted, from a repository link with a ref",
       "https://github.com/acme/tools/tree/v2",
       true,
-      { source: "https://github.com/acme/tools", ref: "v2", trusted: true },
+      {
+        source: "https://github.com/acme/tools",
+        ref: "v2",
+        repo_path: null,
+        trusted: true,
+      },
     ],
     [
-      "as typed, from a link into a folder",
+      "in a folder, from a link into that folder",
       "https://github.com/acme/tools/tree/main/sub",
       false,
       {
-        source: "https://github.com/acme/tools/tree/main/sub",
-        ref: null,
+        source: "https://github.com/acme/tools",
+        ref: "main",
+        repo_path: "sub",
         trusted: false,
       },
     ],

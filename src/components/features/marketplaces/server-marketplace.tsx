@@ -21,14 +21,13 @@ import {
   getMcpMarketplaceCatalog,
   isIntegrationCatalogEntry,
 } from "#/utils/mcp-marketplace-utils";
-import { extensionModuleEmptyStateClassName } from "#/utils/extension-module-card-classes";
 import type {
   CatalogEntry,
   MarketplaceCardEntry,
   MarketplaceSource,
 } from "#/types/marketplaces";
 import { AddMarketplaceModal } from "./add-marketplace-modal";
-import { CatalogErrors } from "./catalog-errors";
+import { CatalogErrors, LoadError } from "./catalog-errors";
 import { catalogActionLabelKey, catalogEntryPath } from "./catalog-kinds";
 import {
   MarketplaceCatalogView,
@@ -216,24 +215,11 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
       <CatalogErrors errors={errors} />
 
       {catalogQuery.isError ? (
-        <div
-          data-testid="marketplace-catalog-load-error"
-          className={extensionModuleEmptyStateClassName}
-        >
-          <p className="text-sm text-tertiary-light">
-            {catalogQuery.error instanceof Error
-              ? catalogQuery.error.message
-              : t(I18nKey.ERROR$GENERIC)}
-          </p>
-          <BrandButton
-            type="button"
-            variant="secondary"
-            className="mt-3"
-            onClick={() => catalogQuery.refetch()}
-          >
-            {t(I18nKey.BUTTON$REFRESH)}
-          </BrandButton>
-        </div>
+        <LoadError
+          testId="marketplace-catalog-load-error"
+          error={catalogQuery.error}
+          onRetry={() => catalogQuery.refetch()}
+        />
       ) : null}
 
       {catalogQuery.isLoading ? (

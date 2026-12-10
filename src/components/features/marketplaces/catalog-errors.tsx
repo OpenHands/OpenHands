@@ -1,6 +1,8 @@
 import { useTranslation } from "react-i18next";
 import { AlertTriangle } from "lucide-react";
+import { BrandButton } from "#/components/features/settings/brand-button";
 import { I18nKey } from "#/i18n/declaration";
+import { extensionModuleEmptyStateClassName } from "#/utils/extension-module-card-classes";
 import { type CatalogError, isCatalogKind } from "#/types/marketplaces";
 import { CATALOG_KIND_LABEL_KEYS } from "./catalog-kinds";
 
@@ -37,5 +39,31 @@ export function CatalogErrors({ errors }: CatalogErrorsProps) {
         ))}
       </ul>
     </section>
+  );
+}
+
+interface LoadErrorProps {
+  error: unknown;
+  onRetry: () => void;
+  testId: string;
+}
+
+/** A request the Marketplace needs failed: what went wrong, and a retry. */
+export function LoadError({ error, onRetry, testId }: LoadErrorProps) {
+  const { t } = useTranslation("openhands");
+  return (
+    <div data-testid={testId} className={extensionModuleEmptyStateClassName}>
+      <p className="text-sm text-tertiary-light">
+        {error instanceof Error ? error.message : t(I18nKey.ERROR$GENERIC)}
+      </p>
+      <BrandButton
+        type="button"
+        variant="secondary"
+        className="mt-3"
+        onClick={onRetry}
+      >
+        {t(I18nKey.BUTTON$REFRESH)}
+      </BrandButton>
+    </div>
   );
 }

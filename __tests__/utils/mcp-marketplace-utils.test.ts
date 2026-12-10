@@ -914,6 +914,20 @@ describe("isIntegrationCatalogEntry", () => {
       "a string auth",
       { ...valid, connectionOptions: [{ provider: "mcp", auth: "oauth2" }] },
     ],
+    [
+      "an MCP option without auth",
+      {
+        ...valid,
+        connectionOptions: [{ ...valid.connectionOptions[0], auth: undefined }],
+      },
+    ],
+    [
+      "an MCP auth without a strategy",
+      {
+        ...valid,
+        connectionOptions: [{ ...valid.connectionOptions[0], auth: {} }],
+      },
+    ],
   ])("rejects %s from an added marketplace", (_label, value) => {
     expect(isIntegrationCatalogEntry(value)).toBe(false);
   });

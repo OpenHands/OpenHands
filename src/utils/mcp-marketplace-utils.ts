@@ -186,7 +186,10 @@ export function isIntegrationCatalogEntry(
         isObject(option) &&
         typeof option.provider === "string" &&
         (option.transport === undefined || isTransport(option.transport)) &&
-        (option.auth === undefined || isObject(option.auth)),
+        (option.auth === undefined || isObject(option.auth)) &&
+        // The MCP install form reads every MCP option's `auth.strategy`.
+        (option.provider !== "mcp" ||
+          (isObject(option.auth) && typeof option.auth.strategy === "string")),
     )
   );
 }

@@ -36,15 +36,15 @@ export function AddMarketplaceModal({
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
     if (!canSubmit) return;
-    // A pasted `…/tree/<ref>` link names the repository and ref; a link into
-    // a folder is sent as typed, since a marketplace is a repository root.
+    // A pasted `…/tree/<ref>[/<folder>]` link names the repository, the ref
+    // and the folder the marketplace is in.
     const treeUrl = parseGitTreeUrl(trimmedSource);
-    const repoRoot = treeUrl?.repoPath === null ? treeUrl : null;
     addMarketplace.mutate(
       {
-        source: repoRoot?.source ?? trimmedSource,
+        source: treeUrl?.source ?? trimmedSource,
         name: name.trim() || undefined,
-        ref: ref.trim() || repoRoot?.ref || null,
+        ref: ref.trim() || treeUrl?.ref || null,
+        repo_path: treeUrl?.repoPath ?? null,
         trusted,
         token_secret: tokenSecret.trim() || null,
       },

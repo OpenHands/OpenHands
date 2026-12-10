@@ -1,5 +1,7 @@
 import { Navigate } from "react-router";
+import { HttpError } from "@openhands/typescript-client";
 import { BundledMarketplace } from "#/components/features/marketplaces/bundled-marketplace";
+import { LoadError } from "#/components/features/marketplaces/catalog-errors";
 import { ServerMarketplace } from "#/components/features/marketplaces/server-marketplace";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useMarketplaceEnabled } from "#/hooks/query/use-marketplace-enabled";
@@ -24,6 +26,18 @@ function MarketplaceContent() {
       <div
         data-testid="marketplace-sources-loading"
         className="h-24 animate-pulse rounded-2xl bg-tertiary"
+      />
+    );
+  }
+  const { error } = marketplacesQuery;
+  // Only an agent-server without the API (404) gets the bundled catalog; any
+  // other failure would hide the user's marketplaces without saying why.
+  if (error && !(error instanceof HttpError && error.status === 404)) {
+    return (
+      <LoadError
+        testId="marketplace-sources-load-error"
+        error={error}
+        onRetry={() => marketplacesQuery.refetch()}
       />
     );
   }
