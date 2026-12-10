@@ -5,6 +5,8 @@ import { InstallServerModal } from "#/components/features/mcp-page";
 import { BrandButton } from "#/components/features/settings/brand-button";
 import { ConfirmationModal } from "#/components/shared/modals/confirmation-modal";
 import { useNavigation } from "#/context/navigation-context";
+import { useActiveBackend } from "#/contexts/active-backend-context";
+import { useCanvasExtensions } from "#/hooks/query/use-canvas-extensions";
 import { useMarketplaceCatalog } from "#/hooks/query/use-marketplaces";
 import { useSettings } from "#/hooks/query/use-settings";
 import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
@@ -28,6 +30,7 @@ import type {
   MarketplaceSource,
 } from "#/types/marketplaces";
 import { AddMarketplaceModal } from "./add-marketplace-modal";
+import { appendInstalledApps } from "./append-installed-apps";
 import { CatalogErrors, LoadError } from "./catalog-errors";
 import { catalogActionLabelKey, catalogEntryPath } from "./catalog-kinds";
 import {
@@ -78,6 +81,10 @@ interface ServerMarketplaceProps {
 export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
   const { t } = useTranslation("openhands");
   const { navigate } = useNavigation();
+  const { backend } = useActiveBackend();
+  const { data: installedApps } = useCanvasExtensions({
+    enabled: backend.kind === "local",
+  });
   const unifiedAgentProfilesAvailable = useAgentProfileAvailability();
   const { data: settings } = useSettings();
   const catalogQuery = useMarketplaceCatalog();
@@ -108,15 +115,18 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
     [marketplaces],
   );
 
-  const entries = React.useMemo<MarketplaceCardEntry[]>(
-    () =>
-      installableEntries(catalogQuery.data?.entries ?? [])
-        .filter(
-          (entry) => selected === null || entry.marketplace === selected.name,
-        )
-        .map(toCardEntry),
-    [catalogQuery.data, selected],
-  );
+  const entries = React.useMemo<MarketplaceCardEntry[]>(() => {
+    const catalog = installableEntries(catalogQuery.data?.entries ?? []);
+    if (selected) {
+      return catalog
+        .filter((entry) => entry.marketplace === selected.name)
+        .map(toCardEntry);
+    }
+    return appendInstalledApps(
+      catalog.map(toCardEntry),
+      backend.kind === "local" ? installedApps : undefined,
+    );
+  }, [catalogQuery.data, selected, backend.kind, installedApps]);
   const errors = (catalogQuery.data?.errors ?? []).filter(
     (error) => selected === null || error.marketplace === selected.name,
   );

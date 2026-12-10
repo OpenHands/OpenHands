@@ -9,6 +9,7 @@ import {
   isIntegrationCatalogEntry,
 } from "#/utils/mcp-marketplace-utils";
 import type { MCPServerConfig } from "#/types/mcp-server";
+import type { InstalledCanvasExtensionInfo } from "#/types/canvas-extension";
 import type { CatalogEntry } from "#/types/marketplaces";
 
 interface MarketplaceInstallState {
@@ -16,6 +17,7 @@ interface MarketplaceInstallState {
   isInstalled: (entry: CatalogEntry) => boolean | null;
   /** The configured MCP servers, which the MCP install form needs. */
   mcpServers: MCPServerConfig[];
+  installedApps: InstalledCanvasExtensionInfo[] | undefined;
   /** False until the sources above have answered; actions wait for it. */
   isReady: boolean;
 }
@@ -60,5 +62,5 @@ export function useMarketplaceInstallState(): MarketplaceInstallState {
     (query) => query.isLoading,
   );
 
-  return { isInstalled, mcpServers, isReady };
+  return { isInstalled, mcpServers, installedApps: apps, isReady };
 }

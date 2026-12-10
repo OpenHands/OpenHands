@@ -4,12 +4,16 @@ import { http, HttpResponse } from "msw";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BundledMarketplace } from "#/components/features/marketplaces/bundled-marketplace";
+import { ServerMarketplace } from "#/components/features/marketplaces/server-marketplace";
+import MarketplacesService from "#/api/marketplaces-service";
 import SettingsService from "#/api/settings-service/settings-service.api";
 import PluginsService from "#/api/plugins-service";
 import PluginsManagementService, {
   type InstalledPluginInfo,
 } from "#/api/plugins-management-service";
 import CanvasExtensionsService from "#/api/canvas-extensions-service";
+import type { InstalledCanvasExtensionInfo } from "#/types/canvas-extension";
+import { buildDefaultMarketplaceCatalog } from "#/utils/default-marketplace-catalog";
 import {
   __resetActiveStoreForTests,
   setActiveSelection,
@@ -106,8 +110,8 @@ function installedPlugin(name: string): InstalledPluginInfo {
   };
 }
 
-function renderScreen() {
-  return render(<BundledMarketplace />, {
+function renderScreen(screenContent = <BundledMarketplace />) {
+  return render(screenContent, {
     wrapper: ({ children }) => (
       <QueryClientProvider
         client={
@@ -198,6 +202,71 @@ describe("BundledMarketplace", () => {
       screen.getByTestId("catalog-entry-automation-github-pr-reviewer"),
     ).toBeVisible();
   });
+
+  it.each(["bundled", "server"])(
+    "lists a disabled local App outside the %s catalog and opens Apps to manage it",
+    async (catalog) => {
+      const customApp: InstalledCanvasExtensionInfo = {
+        name: "status-app",
+        version: "1.0.0",
+        enabled: false,
+        source: "github:example/status-app",
+        installed_at: "2026-12-01T00:00:00Z",
+        install_path: "/home/.openhands/apps/status-app",
+      };
+      vi.mocked(CanvasExtensionsService.listInstalled).mockResolvedValue([
+        customApp,
+        { ...customApp, name: "whiteboard" },
+      ]);
+      if (catalog === "server") {
+        vi.spyOn(MarketplacesService, "getCatalog").mockResolvedValue({
+          marketplaces: [],
+          entries: buildDefaultMarketplaceCatalog()
+            .filter((entry) => entry.kind === "app")
+            .map((entry) => ({
+              ...entry,
+              manifest: null,
+              install_state:
+                entry.name === "whiteboard" ? "installed" : "not_installed",
+            })),
+          errors: [],
+        });
+        renderScreen(<ServerMarketplace marketplaces={[]} />);
+      } else {
+        renderScreen();
+      }
+      const user = userEvent.setup();
+
+      expect(
+        await screen.findByTestId("catalog-entry-app-status-app"),
+      ).toBeVisible();
+      await user.click(screen.getByTestId("marketplace-tab-app"));
+      await user.click(screen.getByTestId("skill-facet-status-installed"));
+
+      expect(
+        screen.getByTestId("catalog-entry-installed-app-status-app"),
+      ).toBeVisible();
+      expect(
+        screen.getAllByTestId("catalog-entry-installed-app-whiteboard"),
+      ).toHaveLength(1);
+      expect(
+        screen.queryByTestId("catalog-entry-app-vscode"),
+      ).not.toBeInTheDocument();
+      await user.click(
+        screen.getByTestId("catalog-entry-action-app-status-app"),
+      );
+      const panel = screen.getByTestId("marketplace-entry-panel");
+      expect(
+        within(panel).getByTestId("marketplace-panel-source"),
+      ).toBeVisible();
+      const action = within(panel).getByTestId(
+        "marketplace-entry-panel-action",
+      );
+      expect(action).toHaveTextContent("MARKETPLACES$ACTION_MANAGE");
+      await user.click(action);
+      expect(navigateMock).toHaveBeenCalledWith("/apps");
+    },
+  );
 
   it("installs a plugin with the agent-server's coordinates", async () => {
     const install = vi
