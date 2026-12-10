@@ -1,7 +1,7 @@
 # Exact versions of every Python package the default agent-server and
 # automation launches install. Passed to uvx as --constraints.
 # Written by scripts/gen-python-constraints.mjs; do not edit.
-# requirements: openhands-agent-server==1.68.0 openhands-sdk==1.68.0 openhands-tools==1.68.0 openhands-workspace==1.68.0 posthog>=6,<7 openhands-automation==1.39.2
+# requirements: openhands-agent-server==1.68.0 openhands-sdk==1.68.0 openhands-tools==1.68.0 openhands-workspace==1.68.0 posthog>=6,<7 openhands-automation==1.39.3
 # exclude-newer: 2026-12-03T00:00:00Z
 agent-client-protocol==1.0.0
 aiofile==3.12.3
@@ -120,7 +120,7 @@ ollama==0.6.4
 openai==2.54.0
 openapi-pydantic==0.6.0
 openhands-agent-server==1.68.0
-openhands-automation==1.39.2
+openhands-automation==1.39.3
 openhands-sdk==1.68.0
 openhands-tools==1.68.0
 openhands-workspace==1.68.0
