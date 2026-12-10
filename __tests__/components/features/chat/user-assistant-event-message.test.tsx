@@ -263,6 +263,30 @@ describe("UserAssistantEventMessage — branch action", () => {
     );
   });
 
+  it("titles the fork when the route carries the source id as plain hex", async () => {
+    // Projects links and conversation mentions route by the 32-char hex id,
+    // while the tracked conversation keeps the dashed UUID.
+    const hexId = "3d9f4d7a83a24dbdb0bc23a3997b9434";
+    useOptionalConversationIdMock.mockReturnValue({ conversationId: hexId });
+    navigationState.currentPath = `/conversations/${hexId}`;
+    ConversationService.setCurrentConversation({
+      id: "3D9F4D7A-83A2-4DBD-B0BC-23A3997B9434",
+      title: "Trip planning",
+    } as AppConversation);
+    renderMessage(makeEvent("agent", "evt-agent"));
+
+    fireEvent.mouseEnter(screen.getByTestId("agent-message"));
+    fireEvent.click(screen.getByRole("button", { name: BRANCH_LABEL }));
+
+    await waitFor(() =>
+      expect(forkSpy).toHaveBeenCalledWith(
+        hexId,
+        "evt-agent",
+        "Trip planning (branch)",
+      ),
+    );
+  });
+
   it("does not prefill when the backend ignored from_event_id (older agent-server)", async () => {
     // leaf_event_id != requested branch point => the message was NOT excluded
     // (the fork copied the whole conversation), so prefilling would duplicate.
@@ -312,6 +336,24 @@ describe("UserAssistantEventMessage — branch action", () => {
 
     await waitFor(() =>
       expect(forkSpy).toHaveBeenCalledWith("conv-1", "evt-parent", undefined),
+    );
+  });
+
+  it("omits the fork title when a hex route names a different conversation", async () => {
+    const hexId = "3d9f4d7a83a24dbdb0bc23a3997b9434";
+    useOptionalConversationIdMock.mockReturnValue({ conversationId: hexId });
+    navigationState.currentPath = `/conversations/${hexId}`;
+    ConversationService.setCurrentConversation({
+      id: "9b1c2e4f-0a6d-4f3e-8c7b-5d2a1e0f9c84",
+      title: "Stale title",
+    } as AppConversation);
+    renderMessage(makeEvent("agent", "evt-agent"));
+
+    fireEvent.mouseEnter(screen.getByTestId("agent-message"));
+    fireEvent.click(screen.getByRole("button", { name: BRANCH_LABEL }));
+
+    await waitFor(() =>
+      expect(forkSpy).toHaveBeenCalledWith(hexId, "evt-agent", undefined),
     );
   });
 
