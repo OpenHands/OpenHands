@@ -88,8 +88,9 @@ function StateIcon({ mark }: { mark: StateMark }) {
 
 /**
  * The one muted line under a title: the question it waits on, else the pull
- * request that moved it to Needs you, else why it resolved, else its state.
- * The age sits beside the title.
+ * request that moved it to Needs you, else why it resolved, else its state
+ * (Working, Idle, Resolved, or what stopped it). The age sits beside the
+ * title.
  */
 function StatusLine({
   conversation,
@@ -267,7 +268,6 @@ function ConversationRow({
             data-testid="project-conversation-status"
             className="line-clamp-2 text-xs text-muted"
           >
-            {isCurrent ? `${t(I18nKey.PROJECTS$YOU_ARE_HERE)} · ` : null}
             <StatusLine conversation={conversation} statuses={statuses} />
           </span>
         </span>

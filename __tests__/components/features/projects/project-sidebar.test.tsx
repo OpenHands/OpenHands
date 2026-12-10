@@ -140,11 +140,14 @@ describe("Sidebar in a project view", () => {
     );
   });
 
-  it("marks where the user is and shows the question it waits on", async () => {
+  it("marks the open row and says where each conversation stands", async () => {
     renderSidebar();
     const coordinator = await rowOf("PROJECTS$COORDINATOR");
     expect(coordinator).toHaveAttribute("aria-current", "page");
-    expect(coordinator).toHaveTextContent("PROJECTS$YOU_ARE_HERE · ");
+    // The open row is marked by its look alone; its line is its state.
+    expect(
+      within(coordinator).getByTestId("project-conversation-status"),
+    ).toHaveTextContent(/^PROJECTS\$GROUP_IDLE$/);
     expect(await rowOf("Rate-limit login")).toHaveTextContent(
       "PROJECTS$ASKS 5 or 10 tries per minute?",
     );

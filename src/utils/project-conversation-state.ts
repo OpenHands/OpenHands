@@ -11,17 +11,20 @@ const BY_STATUS: Record<string, I18nKey> = {
 
 /**
  * What a project conversation is doing, in the user's words: which of the
- * things under Needs you it is (an approval, a question, a failure), not the
- * server's status string.
+ * things under Needs you it is (an approval, a question, a failure), else
+ * Working, Resolved or Idle, not the server's status string.
  */
 export function conversationStateLabel(
-  conversation: Pick<ProjectConversation, "execution_status" | "turn">,
+  conversation: Pick<
+    ProjectConversation,
+    "attention" | "execution_status" | "turn"
+  >,
 ): I18nKey {
   const byStatus = BY_STATUS[conversation.execution_status];
   if (byStatus) return byStatus;
   if (conversation.turn === "asking") return I18nKey.PROJECTS$STATE_ASKED;
-  return conversation.execution_status === "finished"
-    ? I18nKey.PROJECTS$STATE_FINISHED
+  return conversation.attention === "resolved"
+    ? I18nKey.PROJECTS$GROUP_RESOLVED
     : I18nKey.PROJECTS$GROUP_IDLE;
 }
 
