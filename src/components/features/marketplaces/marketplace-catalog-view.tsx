@@ -11,6 +11,7 @@ import {
 } from "#/utils/extension-module-card-classes";
 import type { MarketplaceCardEntry } from "#/types/marketplaces";
 import { CatalogEntryCard } from "./catalog-entry-card";
+import { MarketplaceEntryPanel } from "./marketplace-entry-panel";
 import {
   buildFacetGroups,
   countActiveFacets,
@@ -24,11 +25,14 @@ import {
 } from "./marketplace-filter";
 import { MarketplaceKindTabs } from "./marketplace-kind-tabs";
 
-/** What an entry's button says and does; the catalog's source decides. */
+/** What an entry's action says and does; the catalog's source decides. */
 interface CatalogEntryAction {
   label: string;
   isBusy: boolean;
-  onAction: () => void;
+  /** Why it cannot be installed here; the action is disabled. */
+  blockedReason?: string;
+  /** Runs from the details panel, which `closePanel` closes. */
+  onAction: (closePanel: () => void) => void;
 }
 
 interface MarketplaceCatalogViewProps {
@@ -36,24 +40,28 @@ interface MarketplaceCatalogViewProps {
   actionFor: (entry: MarketplaceCardEntry) => CatalogEntryAction;
 }
 
-/** The page title. */
-export function MarketplaceHeader() {
+/** The page title, with `action` on its right. */
+export function MarketplaceHeader({ action }: { action?: React.ReactNode }) {
   const { t } = useTranslation("openhands");
   return (
-    <div className="min-w-0 space-y-1">
-      <h2 className="text-xl font-semibold leading-6 text-foreground">
-        {t(I18nKey.MARKETPLACES$TITLE)}
-      </h2>
-      <p className="max-w-2xl text-sm text-tertiary-light">
-        {t(I18nKey.MARKETPLACES$PAGE_DESCRIPTION)}
-      </p>
+    <div className="flex min-w-0 items-start justify-between gap-4">
+      <div className="min-w-0 space-y-1">
+        <h2 className="text-xl font-semibold leading-6 text-foreground">
+          {t(I18nKey.MARKETPLACES$TITLE)}
+        </h2>
+        <p className="max-w-2xl text-sm text-tertiary-light">
+          {t(I18nKey.MARKETPLACES$PAGE_DESCRIPTION)}
+        </p>
+      </div>
+      {action}
     </div>
   );
 }
 
 /**
  * A catalog as the Marketplace shows it, wherever its entries come from: kind
- * tabs, the Skills page's search and facets, and one card per entry.
+ * tabs, the Skills page's search and facets, one card per entry, and the
+ * details panel every card opens.
  */
 export function MarketplaceCatalogView({
   entries,
@@ -65,6 +73,7 @@ export function MarketplaceCatalogView({
     EMPTY_MARKETPLACE_FILTER,
   );
   const [isFiltersModalOpen, setIsFiltersModalOpen] = React.useState(false);
+  const [panelId, setPanelId] = React.useState<string | null>(null);
 
   const counts = React.useMemo(() => countByKind(entries), [entries]);
   const groups = React.useMemo(
@@ -76,6 +85,8 @@ export function MarketplaceCatalogView({
     [entries, tab, filter],
   );
   const activeFacets = countActiveFacets(filter);
+  const panelEntry = entries.find((entry) => entry.id === panelId) ?? null;
+  const panelAction = panelEntry ? actionFor(panelEntry) : null;
   const toggleFilter = (groupId: MarketplaceFacetGroupId, value: string) =>
     setFilter((current) => toggleFacet(current, groupId, value));
   const clearFacets = () =>
@@ -144,7 +155,8 @@ export function MarketplaceCatalogView({
                       entry={entry}
                       actionLabel={action.label}
                       isBusy={action.isBusy}
-                      onAction={action.onAction}
+                      blockedReason={action.blockedReason}
+                      onAction={() => setPanelId(entry.id)}
                     />
                   );
                 })}
@@ -153,6 +165,23 @@ export function MarketplaceCatalogView({
           )}
         </section>
       </div>
+
+      {panelEntry && panelAction && (
+        <MarketplaceEntryPanel
+          entry={panelEntry}
+          actionLabel={panelAction.label}
+          blockedReason={panelAction.blockedReason}
+          isBusy={panelAction.isBusy}
+          onAction={() => {
+            const { id } = panelEntry;
+            // An install can finish after another entry's panel was opened.
+            panelAction.onAction(() =>
+              setPanelId((current) => (current === id ? null : current)),
+            );
+          }}
+          onClose={() => setPanelId(null)}
+        />
+      )}
 
       {isFiltersModalOpen && (
         <SkillFiltersModal

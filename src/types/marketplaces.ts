@@ -1,11 +1,12 @@
+import type { MarketplaceInstallState } from "@openhands/typescript-client";
+
 /**
  * The Customize marketplace catalog.
  *
  * A marketplace is a repository laid out like `OpenHands/extensions`. Its
  * catalog lists every kind of Customize resource it ships, so one page can
  * browse all of them. The entry shape is the agent-server's
- * `GET /api/marketplaces/catalog` entry, so the default catalog built from the
- * bundled package and a server-side catalog render the same way.
+ * `GET /api/marketplaces/catalog` entry.
  */
 
 export type CatalogKind = "mcp" | "skill" | "plugin" | "app" | "automation";
@@ -18,6 +19,10 @@ export const CATALOG_KINDS: readonly CatalogKind[] = [
   "app",
   "automation",
 ];
+
+export function isCatalogKind(kind: string): kind is CatalogKind {
+  return (CATALOG_KINDS as readonly string[]).includes(kind);
+}
 
 export interface CatalogInstallSource {
   source: string;
@@ -48,9 +53,29 @@ export interface CatalogEntry {
    * type guard such as `isIntegrationCatalogEntry`.
    */
   manifest: unknown;
+  /**
+   * Whether it is installed on this server. `other_source`: something of the
+   * same kind and name was installed from another repository. Null for
+   * automation templates, which the automation service sets up.
+   */
+  install_state: MarketplaceInstallState | null;
+  /** Source of the installed copy when `install_state` is `other_source`. */
+  installed_from: string | null;
 }
 
 /** An entry as the page shows it: `installed` is null for kinds with no install. */
 export interface MarketplaceCardEntry extends CatalogEntry {
   installed: boolean | null;
 }
+
+/** Agent-server `/api/marketplaces` shapes, from the published client. */
+export type {
+  AddMarketplaceRequest,
+  CombinedMarketplaceCatalog,
+  InstallMarketplaceEntryRequest,
+  MarketplaceCatalogError as CatalogError,
+  MarketplaceInstallKind,
+  MarketplaceScope,
+  MarketplaceSource,
+  UpdateMarketplaceRequest,
+} from "@openhands/typescript-client";

@@ -47,7 +47,7 @@ function contentOf(entry: MarketplaceCardEntry): ContentFacet {
   return entry.runs_code ? "runs_code" : "no_code";
 }
 
-/** Skills and templates are not installed, so they have no status. */
+/** Templates are not installed, so they have no status. */
 function statusesOf(entry: MarketplaceCardEntry): InstallState[] {
   if (entry.installed === null) return [];
   return [entry.installed ? "installed" : "not_installed"];
