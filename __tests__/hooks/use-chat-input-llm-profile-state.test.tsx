@@ -1428,6 +1428,36 @@ describe("useChatInputLlmProfileState", () => {
       expect(result.current.currentProfileName).toBe(BARE_PROFILE.name);
     });
 
+    it.each([true, false])(
+      "clears a different confirmed router pick, even when its model matches: %s",
+      async (sameModel) => {
+        const other = {
+          ...BARE_PROFILE,
+          name: "Other",
+          model: sameModel ? BARE_PROFILE.model : "claude-opus",
+        };
+        mockProfileLists([BARE_PROFILE, other], BARE_PROFILE.name);
+        modelStoreState.activeProfileByConversation.c1 = BARE_PROFILE.name;
+        useActiveConversationMock.mockReturnValue({
+          data: { llm_model: "openai/gpt-6.2-sol" },
+          isFetching: false,
+        });
+        getModelRouterMock.mockResolvedValue({
+          enabled: true,
+          routes: [BARE_PROFILE, other],
+          selection: { mode: "manual", manual_route_name: other.name },
+          last_route_name: null,
+        });
+
+        const { queryClient, result } = renderState();
+        await waitFor(() => {
+          expect(queryClient.isFetching()).toBe(0);
+          expect(result.current.currentProfileName).toBe(other.name);
+          expect(modelStoreState.activeProfileByConversation.c1).toBeUndefined();
+        });
+      },
+    );
+
     it("does not repair a stamp from a lagging model while a router route is selected", async () => {
       const stamp = {
         selected_repository: null,

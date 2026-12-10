@@ -596,7 +596,10 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
       const optProfile =
         allProfiles.find((p) => p.name === opt) ??
         (isRouterEnabled ? profiles.find((p) => p.name === opt) : undefined);
-      if (!isSameRunningModel(optProfile?.model, conversationModel)) {
+      if (
+        routerActiveProfile ||
+        !isSameRunningModel(optProfile?.model, conversationModel)
+      ) {
         useModelStore.getState().clearActiveProfile(conversationId);
       }
     }
