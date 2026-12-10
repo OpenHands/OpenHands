@@ -131,6 +131,76 @@ describe("conversation additions", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("validates a conversation secret name inline before submit", async () => {
+    const requests: unknown[] = [];
+    server.use(
+      http.post("*/api/conversations/:id/secrets", async ({ request }) => {
+        requests.push(await request.json());
+        return HttpResponse.json({ success: true });
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(
+      <ConversationConfigurationModal
+        conversationId={conversationId}
+        section="secrets"
+        onClose={() => {}}
+      />,
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: I18nKey.SECRETS$ADD_NEW_SECRET }),
+    );
+    expect(
+      screen.getByTestId("conversation-secret-name-rule"),
+    ).toHaveTextContent(I18nKey.SETTINGS$SECRET_NAME_PATTERN_TITLE);
+
+    await user.type(screen.getByTestId("conversation-secret-name"), "bad-name");
+    await user.type(
+      screen.getByTestId("conversation-secret-value"),
+      "private-value",
+    );
+
+    expect(screen.getByTestId("conversation-secret-name")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    expect(screen.getByTestId("conversation-secret-name-rule")).toHaveClass(
+      "text-danger",
+    );
+    expect(
+      screen.getByRole("button", { name: I18nKey.SECRETS$ADD_SECRET }),
+    ).toBeDisabled();
+    expect(requests).toEqual([]);
+
+    await user.clear(screen.getByTestId("conversation-secret-name"));
+    await user.type(
+      screen.getByTestId("conversation-secret-name"),
+      "GOOD_NAME",
+    );
+
+    expect(screen.getByTestId("conversation-secret-name")).toHaveAttribute(
+      "aria-invalid",
+      "false",
+    );
+    expect(screen.getByTestId("conversation-secret-name-rule")).toHaveClass(
+      "text-muted",
+    );
+    await user.click(
+      screen.getByRole("button", { name: I18nKey.SECRETS$ADD_SECRET }),
+    );
+
+    await waitFor(() =>
+      expect(requests).toEqual([
+        {
+          secrets: {
+            GOOD_NAME: { kind: "StaticSecret", value: "private-value" },
+          },
+        },
+      ]),
+    );
+  });
+
   it("keeps the secret form retryable after a conversation-scoped failure", async () => {
     const requests: unknown[] = [];
     server.use(

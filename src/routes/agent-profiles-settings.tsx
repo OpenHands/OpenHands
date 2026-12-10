@@ -1,16 +1,17 @@
-import { Navigate } from "react-router";
+import { Navigate, useLocation } from "react-router";
 import { AgentProfilesLocalView } from "#/components/features/settings/agent-profiles";
 import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
 import { settingsLikeMainScrollClassName } from "#/utils/settings-like-page-layout-classes";
 
 export default function AgentsRoute() {
   const agentProfilesAvailable = useAgentProfileAvailability();
+  const location = useLocation();
   if (!agentProfilesAvailable) return <Navigate to="/settings" replace />;
 
   return (
     <main data-testid="agents-page" className={settingsLikeMainScrollClassName}>
       <div className="mx-auto flex w-full min-w-0 max-w-200 flex-col gap-6">
-        <AgentProfilesLocalView />
+        <AgentProfilesLocalView key={location.key} />
       </div>
     </main>
   );

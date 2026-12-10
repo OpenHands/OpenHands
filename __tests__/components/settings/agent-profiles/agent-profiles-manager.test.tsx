@@ -24,6 +24,7 @@ vi.mock("react-i18next", () => ({
         SETTINGS$PROFILE_DEFAULT: "Default",
         SETTINGS$PROFILE_MENU: "Profile menu",
         SETTINGS$PROFILE_EDIT: "Edit",
+        BUTTON$EDIT: "Edit",
         SETTINGS$PROFILE_SET_ACTIVE: "Set as active",
         SETTINGS$PROFILE_DELETE_TITLE: "Delete Profile",
         SETTINGS$AGENT_TYPE_ACP: "ACP",
@@ -185,6 +186,7 @@ describe("AgentProfilesManager", () => {
     // The list still renders, but there is no Add button and no row actions.
     await screen.findByText("my-openhands");
     expect(screen.queryByTestId("add-agent-profile")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("agent-profile-edit")).not.toBeInTheDocument();
     expect(
       screen.queryByTestId("agent-profile-menu-trigger"),
     ).not.toBeInTheDocument();
@@ -211,7 +213,7 @@ describe("AgentProfilesManager", () => {
     await screen.findByText("Failed to load profiles");
   });
 
-  it("calls onEditProfile from the row menu", async () => {
+  it("calls onEditProfile from the direct row action", async () => {
     const onEditProfile = vi.fn();
     vi.mocked(AgentProfilesService.listProfiles).mockResolvedValue({
       profiles: mockProfiles,
@@ -222,9 +224,8 @@ describe("AgentProfilesManager", () => {
 
     await screen.findByText("my-openhands");
     const user = userEvent.setup();
-    const triggers = screen.getAllByTestId("agent-profile-menu-trigger");
-    await user.click(triggers[0]);
-    await user.click(screen.getByText("Edit"));
+    const editButtons = screen.getAllByTestId("agent-profile-edit");
+    await user.click(editButtons[0]);
 
     expect(onEditProfile).toHaveBeenCalledWith(mockProfiles[0]);
   });
