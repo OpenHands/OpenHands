@@ -960,6 +960,7 @@ export function ChatInputAgentModelPicker({
               {effortProps && (
                 <ChatInputEffortFlyout
                   {...effortProps}
+                  align={conversationId ? "bottom" : "top"}
                   modelLabel={rawModelLabel}
                 />
               )}
