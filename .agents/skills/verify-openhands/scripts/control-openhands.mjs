@@ -2285,6 +2285,18 @@ async function openWorkspace(run, name, { stay, mode } = {}) {
     selector: "testid=open-workspace-button",
     timeout: 30_000,
   });
+  // PR #20435 replaced the direct dialog trigger with the 3-group
+  // WorkspaceSelectorChip menu (`open-workspace-button-menu`); click
+  // `workspace-option-browse` when that menu opens, while keeping
+  // compatibility with older checkouts that open OpenWorkspaceDialog directly.
+  const menuOpen = await browserCall(run, "count", {
+    selector: "testid=open-workspace-button-menu",
+  });
+  if (menuOpen.count > 0) {
+    await browserCall(run, "click", {
+      selector: "testid=workspace-option-browse",
+    });
+  }
   await browserCall(run, "click", { selector: "testid=workspace-dropdown" });
   await browserCall(run, "click", { selector: "testid=add-workspaces-button" });
   const walked = await browserCall(run, "pick-folder", {
@@ -2296,8 +2308,8 @@ async function openWorkspace(run, name, { stay, mode } = {}) {
     selector: "testid=workspace-launch-button",
     timeout: 30_000,
   });
-  // The mode selector (Local / Worktree) sits in the preview bar
-  // the launch click leaves behind.
+  // The mode selector (Local / Worktree / Docker) sits beside the workspace
+  // chip (or inside the legacy preview bar on older checkouts).
   let preview;
   if (mode !== undefined) {
     await browserCall(run, "click", {
@@ -2307,11 +2319,28 @@ async function openWorkspace(run, name, { stay, mode } = {}) {
     await browserCall(run, "click", {
       selector: `testid=workspace-mode-selector-option-${mode}`,
     });
-    preview = (
-      await browserCall(run, "text", {
-        selector: "testid=home-git-control-bar-preview",
-      })
-    ).text;
+    const hasLegacyPreview = await browserCall(run, "count", {
+      selector: "testid=home-git-control-bar-preview",
+    });
+    if (hasLegacyPreview.count > 0) {
+      preview = (
+        await browserCall(run, "text", {
+          selector: "testid=home-git-control-bar-preview",
+        })
+      ).text;
+    } else {
+      const wsText = (
+        await browserCall(run, "text", {
+          selector: "testid=open-workspace-button",
+        })
+      ).text;
+      const modeText = (
+        await browserCall(run, "text", {
+          selector: "testid=workspace-mode-selector",
+        })
+      ).text;
+      preview = `${wsText} ${modeText}`.trim();
+    }
   }
   return {
     workspace: want,
