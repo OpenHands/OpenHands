@@ -4,6 +4,7 @@ import {
 } from "#/stores/session-activity-store";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
+  GitLabBrokerSelection,
   PluginSpec,
   SandboxWorkspace,
 } from "#/api/conversation-service/agent-server-conversation-service.types";
@@ -65,6 +66,9 @@ export interface CreateConversationVariables {
   // message, so suppress "Run on first message" routing for this single launch.
   // Non-home callers omit it so they route as usual.
   suppressRouterAtStart?: boolean;
+  // Opt-in Enterprise GitLab relay (cloud only). Omitted unless the user
+  // explicitly opted in from the home launcher.
+  gitlabBroker?: GitLabBrokerSelection;
   entryPoint?: string; // analytics only; not forwarded to the service
 }
 
@@ -127,12 +131,18 @@ export const useCreateConversation = ({
         parentConversationId,
         agentType,
         agentProfileId,
+        gitlabBroker,
         llmProfile,
         sandboxId,
         sourceConversationId,
         sandboxWorkspace,
         suppressRouterAtStart,
       } = variables;
+
+      if (gitlabBroker && backend.kind !== "cloud") {
+        // The relay is cloud-only; refuse rather than launching direct.
+        throw new Error("The GitLab relay requires a cloud backend.");
+      }
 
       // The active AgentProfile is the default launch profile for new
       // conversations (#3727), on both local and cloud.
@@ -188,6 +198,8 @@ export const useCreateConversation = ({
           // pick was made so the payload-snapshot tests stay byte-identical
           // otherwise.
           ...(suppressRouterAtStart ? { suppressRouterAtStart } : {}),
+          // Opt-in GitLab relay (cloud only); absent unless the user chose it.
+          ...(gitlabBroker ? { gitlabBroker } : {}),
         },
       );
 
