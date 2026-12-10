@@ -134,7 +134,10 @@ function filterProfilesForAgentAccess(
   if (activeAgentProfile?.agent_kind !== "openhands") {
     return allProfiles;
   }
-  if (activeAgentProfile.available_llm_profile_refs === "all") {
+  if (
+    activeAgentProfile.available_llm_profile_refs == null ||
+    activeAgentProfile.available_llm_profile_refs === "all"
+  ) {
     return allProfiles;
   }
   const allowed = new Set<string>();

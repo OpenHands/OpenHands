@@ -241,6 +241,21 @@ describe("useChatInputLlmProfileState", () => {
     ]);
   });
 
+  it("exposes all home LLM profiles when available_llm_profile_refs is unset (server-seeded default)", () => {
+    useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
+    activeAgent("default", "default", {
+      available_llm_profile_refs: null,
+    });
+
+    const { result } = renderState();
+
+    expect(result.current.profiles.map((profile) => profile.name)).toEqual([
+      "Fast",
+      "Smart",
+    ]);
+    expect(result.current.currentProfileName).toBe("Fast");
+  });
+
   it("saves a home pick as a named agent profile's own LLM", () => {
     useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
     activeAgent("reviewer", "Smart");
