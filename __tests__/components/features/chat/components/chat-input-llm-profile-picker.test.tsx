@@ -3,9 +3,17 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderWithProviders } from "test-utils";
 
 const useChatInputLlmProfileStateMock = vi.fn();
+const useChatInputProfileStateMock = vi.fn();
+const useOptionalConversationIdMock = vi.fn();
 
 vi.mock("#/hooks/use-chat-input-llm-profile-state", () => ({
   useChatInputLlmProfileState: () => useChatInputLlmProfileStateMock(),
+}));
+vi.mock("#/hooks/use-chat-input-profile-state", () => ({
+  useChatInputProfileState: () => useChatInputProfileStateMock(),
+}));
+vi.mock("#/hooks/use-conversation-id", () => ({
+  useOptionalConversationId: () => useOptionalConversationIdMock(),
 }));
 
 import { useFreeModelsStore } from "#/stores/free-models-store";
@@ -27,6 +35,7 @@ const PROFILES = [
 ];
 
 const selectProfile = vi.fn();
+const selectAgentProfile = vi.fn();
 
 function state(overrides = {}) {
   return {
@@ -44,8 +53,25 @@ function state(overrides = {}) {
 describe("ChatInputLlmProfilePicker", () => {
   beforeEach(() => {
     selectProfile.mockReset();
+    selectAgentProfile.mockReset();
     useChatInputLlmProfileStateMock.mockReset();
     useChatInputLlmProfileStateMock.mockReturnValue(state());
+    useChatInputProfileStateMock.mockReset();
+    useChatInputProfileStateMock.mockReturnValue({
+      profiles: [
+        { id: "agent-default", name: "default", agent_kind: "openhands" },
+        { id: "agent-reviewer", name: "reviewer", agent_kind: "openhands" },
+      ],
+      currentProfileId: "agent-default",
+      currentProfileName: "default",
+      isInConversation: false,
+      isLoading: false,
+      isSwitching: false,
+      isAvailable: true,
+      selectProfile: selectAgentProfile,
+    });
+    useOptionalConversationIdMock.mockReset();
+    useOptionalConversationIdMock.mockReturnValue({ conversationId: "c1" });
     useFreeModelsStore.setState({
       freeModels: new Set(),
       defaultModel: null,
@@ -244,12 +270,62 @@ describe("ChatInputLlmProfilePicker", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("links to the LLM profiles settings page", () => {
+  it("links to the agent settings page", () => {
     const { container } = renderWithProviders(<ChatInputLlmProfilePicker />);
     fireEvent.click(screen.getByTestId("chat-input-llm-profile"));
 
+    const link = container.ownerDocument.querySelector('a[href="/agents"]');
+    expect(link).not.toBeNull();
+    expect(link).toHaveTextContent("DO_AGENTS$MANAGE");
+  });
+
+  it("shows agent and scoped LLM choices together on the home page", () => {
+    useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
+
+    const { container } = renderWithProviders(<ChatInputLlmProfilePicker />);
+    expect(screen.getByTestId("chat-input-llm-profile")).toHaveTextContent(
+      "Fast",
+    );
+    expect(screen.getByTestId("chat-input-home-agent-icon")).toHaveTextContent(
+      "D",
+    );
+
+    fireEvent.click(screen.getByTestId("chat-input-llm-profile"));
+
+    expect(
+      screen.getByTestId("chat-input-home-agent-profile-option-default"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByTestId("chat-input-home-agent-profile-option-reviewer"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByTestId("chat-input-llm-profile-option-Fast"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByTestId("chat-input-llm-profile-option-Smart"),
+    ).toBeInTheDocument();
+    expect(
+      container.ownerDocument.querySelectorAll('a[href="/agents"]'),
+    ).toHaveLength(1);
     expect(
       container.ownerDocument.querySelector('a[href="/settings/llm"]'),
-    ).not.toBeNull();
+    ).toBeNull();
+  });
+
+  it("switches agent profiles from the home combined menu", () => {
+    useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
+
+    renderWithProviders(<ChatInputLlmProfilePicker />);
+    fireEvent.click(screen.getByTestId("chat-input-llm-profile"));
+    fireEvent.click(
+      screen.getByTestId("chat-input-home-agent-profile-option-reviewer"),
+    );
+
+    expect(selectAgentProfile).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "reviewer" }),
+    );
+    expect(
+      screen.queryByTestId("chat-input-llm-profile-popover"),
+    ).not.toBeInTheDocument();
   });
 });

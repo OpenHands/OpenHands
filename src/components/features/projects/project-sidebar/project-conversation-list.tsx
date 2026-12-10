@@ -88,8 +88,9 @@ function StateIcon({ mark }: { mark: StateMark }) {
 
 /**
  * The one muted line under a title: the question it waits on, else the pull
- * request that moved it to Needs you, else why it resolved, else its state.
- * The age sits beside the title.
+ * request that moved it to Needs you, else why it resolved, else its state
+ * (Working, Idle, Resolved, or what stopped it). The age sits beside the
+ * title.
  */
 function StatusLine({
   conversation,
@@ -99,7 +100,7 @@ function StatusLine({
   statuses: Map<string, PullRequestStatus>;
 }) {
   const { t } = useTranslation("openhands");
-  if (conversation.turn === "asking" && conversation.ask) {
+  if (conversation.attention === "asking" && conversation.ask) {
     return (
       <>
         {t(I18nKey.PROJECTS$ASKS)} {conversation.ask}
@@ -238,10 +239,19 @@ function ConversationRow({
     // so they sit beside the link rather than inside it.
     <li
       className={cn(
-        "rounded-lg hover:bg-contrast/5",
+        "relative rounded-lg hover:bg-contrast/5",
         isCurrent && "bg-surface hover:bg-surface",
       )}
     >
+      {isCurrent ? (
+        // The open row's mark: the fill alone is too faint on some themes, and a
+        // border (unlike a background) keeps its colour in forced-colors mode.
+        <span
+          aria-hidden
+          data-testid="project-conversation-current-bar"
+          className="absolute top-1.5 bottom-1.5 left-0 border-l-2 border-foreground"
+        />
+      ) : null}
       <NavigationLink
         to={`/conversations/${id}`}
         data-testid="project-conversation"
@@ -267,7 +277,6 @@ function ConversationRow({
             data-testid="project-conversation-status"
             className="line-clamp-2 text-xs text-muted"
           >
-            {isCurrent ? `${t(I18nKey.PROJECTS$YOU_ARE_HERE)} · ` : null}
             <StatusLine conversation={conversation} statuses={statuses} />
           </span>
         </span>
