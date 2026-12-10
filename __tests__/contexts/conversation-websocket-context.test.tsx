@@ -992,6 +992,26 @@ describe("ConversationWebSocketProvider — conversation-scoped event store", ()
         wsCapture.mainOnMessage!({ data: durable(event) });
       });
 
+    const usageEntry = (modelName: string, perTurnToken: number) => ({
+      model_name: modelName,
+      accumulated_cost: 0.01,
+      max_budget_per_task: null,
+      accumulated_token_usage: {
+        model: modelName,
+        prompt_tokens: 100,
+        completion_tokens: 50,
+        cache_read_tokens: 0,
+        cache_write_tokens: 0,
+        reasoning_tokens: 0,
+        context_window: 500_000,
+        per_turn_token: perTurnToken,
+        response_id: `resp-${perTurnToken}`,
+      },
+      costs: [],
+      response_latencies: [],
+      token_usages: [],
+    });
+
     const makePlanningConversation = (id: string): AppConversation => ({
       id,
       created_by_user_id: null,
@@ -1080,6 +1100,26 @@ describe("ConversationWebSocketProvider — conversation-scoped event store", ()
         context_window: 128_000,
         per_turn_token: 500,
       });
+    });
+
+    it("reports the live profile entry as the context fill after a profile switch", async () => {
+      await renderMainCaptured("conv-state");
+
+      // Same payload as the REST-path regression test: `default` is frozen at
+      // its pre-switch size, the live `profile:...` entry is at 68642, and the
+      // condenser holds a larger read of the pre-compaction history. A max
+      // across entries would pin the meter to 400000.
+      deliverMain(
+        makeStateUpdate("stats", {
+          usage_to_metrics: {
+            default: usageEntry("gpt-4o", 322064),
+            condenser: usageEntry("gpt-4o-mini", 400000),
+            "profile:deepseek-abliterated": usageEntry("gpt-4o", 68642),
+          },
+        }),
+      );
+
+      expect(useMetricsStore.getState().usage?.per_turn_token).toBe(68642);
     });
 
     it("mirrors goal status into the goal store keyed by conversation", async () => {
