@@ -244,11 +244,12 @@ function ConversationRow({
       )}
     >
       {isCurrent ? (
-        // The open row's mark: the fill alone is too faint on some themes.
+        // The open row's mark: the fill alone is too faint on some themes, and a
+        // border (unlike a background) keeps its colour in forced-colors mode.
         <span
           aria-hidden
           data-testid="project-conversation-current-bar"
-          className="absolute top-1.5 bottom-1.5 left-0 w-0.5 rounded-full bg-foreground"
+          className="absolute top-1.5 bottom-1.5 left-0 border-l-2 border-foreground"
         />
       ) : null}
       <NavigationLink
