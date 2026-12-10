@@ -133,8 +133,10 @@ export function ChatInputActions({
   const [activeSubmenu, setActiveSubmenu] = React.useState<
     "agent" | "model" | null
   >(null);
-  const [overflowPortalStyle, setOverflowPortalStyle] =
-    React.useState<React.CSSProperties>();
+  const [overflowPortalPosition, setOverflowPortalPosition] = React.useState<{
+    top: number;
+    left: number;
+  }>();
   const [configurationSection, setConfigurationSection] =
     React.useState<ConversationConfigurationSection | null>(null);
 
@@ -390,12 +392,9 @@ export function ChatInputActions({
     const updatePosition = () => {
       const rect = trigger.getBoundingClientRect();
       const GAP = 8;
-      setOverflowPortalStyle({
-        position: "fixed",
+      setOverflowPortalPosition({
         top: rect.top - GAP,
         left: rect.left,
-        transform: "translateY(-100%)",
-        zIndex: 9999,
       });
     };
 
@@ -441,7 +440,7 @@ export function ChatInputActions({
           {!isAgentSwitcherDisabled && (
             <div
               className={cn(
-                "absolute left-full top-[-4px] z-60 opacity-0 invisible pointer-events-none transition-all duration-200 ml-px",
+                "absolute left-full tools-submenu-offset z-60 opacity-0 invisible pointer-events-none transition-all duration-200 ml-px",
                 "group-hover/overflow-agent:opacity-100 group-hover/overflow-agent:visible group-hover/overflow-agent:pointer-events-auto",
                 "hover:opacity-100 hover:visible hover:pointer-events-auto",
                 activeSubmenu === "agent" &&
@@ -507,7 +506,7 @@ export function ChatInputActions({
           </ContextMenuListItem>
           <div
             className={cn(
-              "absolute left-full top-[-4px] z-60 opacity-0 invisible pointer-events-none transition-all duration-200 ml-px",
+              "absolute left-full tools-submenu-offset z-60 opacity-0 invisible pointer-events-none transition-all duration-200 ml-px",
               "group-hover/overflow-model:opacity-100 group-hover/overflow-model:visible group-hover/overflow-model:pointer-events-auto",
               "hover:opacity-100 hover:visible hover:pointer-events-auto",
               activeSubmenu === "model" &&
@@ -521,7 +520,7 @@ export function ChatInputActions({
                 + Settings link. Revisit if floating children are added here. */}
             <ContextMenu
               testId="overflow-model-submenu"
-              className="min-w-55 max-w-80 max-h-[60vh] overflow-y-auto gap-0"
+              className="min-w-55 max-w-80 dialog-scroll-height overflow-y-auto gap-0"
             >
               {pickerKind === "model" ? (
                 <ChatInputModelMenuContent
@@ -635,9 +634,19 @@ export function ChatInputActions({
 
               {isOverflowOpen &&
                 typeof document !== "undefined" &&
-                overflowPortalStyle && (
+                overflowPortalPosition && (
                   <AppearancePortal>
-                    <div style={overflowPortalStyle}>{overflowMenu}</div>
+                    <div
+                      className="fixed z-9999 composer-overflow-anchor top-(--composer-menu-top) left-(--composer-menu-left)"
+                      style={
+                        {
+                          "--composer-menu-top": `${overflowPortalPosition.top}px`,
+                          "--composer-menu-left": `${overflowPortalPosition.left}px`,
+                        } as React.CSSProperties
+                      }
+                    >
+                      {overflowMenu}
+                    </div>
                   </AppearancePortal>
                 )}
             </div>
