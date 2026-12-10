@@ -14,8 +14,9 @@ import {
 import { I18nKey } from "#/i18n/declaration";
 import { useActiveBackendContext } from "#/contexts/active-backend-context";
 import { isNoBackend } from "#/api/backend-registry/active-store";
-import { useCloudMcpSettingsUrl } from "#/hooks/use-cloud-mcp-settings-url";
 import { useCanvasExtensionsSupported } from "#/hooks/query/use-canvas-extensions";
+import { useCloudMcpSettingsUrl } from "#/hooks/use-cloud-mcp-settings-url";
+import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
 
 /**
  * The Skills item points to a cloud-hosted page; so does the MCP Servers item
@@ -27,6 +28,7 @@ const CLOUD_LINKED_EXTENSION_PATH = "/skills";
  * are, on an instance that serves organization-approved Apps.
  */
 const CLOUD_HIDDEN_EXTENSION_PATHS = new Set(["/plugins", "/apps"]);
+const UNIFIED_AGENT_EXTENSION_PATHS = new Set(["/mcp", "/skills"]);
 
 interface ExtensionNavItem {
   to: string;
@@ -34,6 +36,11 @@ interface ExtensionNavItem {
   icon: React.ReactElement;
   end?: boolean;
   comingSoon?: boolean;
+}
+
+interface VisibleExtensionNavItem extends ExtensionNavItem {
+  externalUrl: string | null;
+  isCloudSkillsLink: boolean;
 }
 
 export const EXTENSIONS_NAV_ITEMS: ExtensionNavItem[] = [
@@ -80,6 +87,40 @@ export const EXTENSIONS_NAV_ITEMS: ExtensionNavItem[] = [
   },
 ];
 
+export function useVisibleExtensionNavItems(): VisibleExtensionNavItem[] {
+  const { active } = useActiveBackendContext();
+  const { backend } = active;
+  const isCloudBackend = !isNoBackend(backend) && backend.kind === "cloud";
+  const { isSupported: areAppsSupported } = useCanvasExtensionsSupported();
+  const { url: cloudMcpSettingsUrl } = useCloudMcpSettingsUrl();
+  const unifiedAgentProfilesAvailable = useAgentProfileAvailability();
+
+  return EXTENSIONS_NAV_ITEMS.filter((item) => {
+    if (
+      unifiedAgentProfilesAvailable &&
+      UNIFIED_AGENT_EXTENSION_PATHS.has(item.to)
+    ) {
+      return false;
+    }
+    return (
+      !(CLOUD_HIDDEN_EXTENSION_PATHS.has(item.to) && isCloudBackend) ||
+      (item.to === "/apps" && areAppsSupported)
+    );
+  }).map((item) => {
+    const isCloudSkillsLink =
+      !unifiedAgentProfilesAvailable &&
+      item.to === CLOUD_LINKED_EXTENSION_PATH &&
+      isCloudBackend;
+    let externalUrl: string | null = null;
+    if (isCloudSkillsLink) {
+      externalUrl = `${backend.host.replace(/\/+$/, "")}/settings/skills`;
+    } else if (!unifiedAgentProfilesAvailable && item.to === "/mcp") {
+      externalUrl = cloudMcpSettingsUrl;
+    }
+    return { ...item, externalUrl, isCloudSkillsLink };
+  });
+}
+
 export function ExtensionsNavigation() {
   const { t } = useTranslation("openhands");
 
@@ -101,26 +142,10 @@ export function ExtensionsNavigation() {
 
 function ExtensionsNavigationLinks() {
   const { t } = useTranslation("openhands");
-  const { active } = useActiveBackendContext();
-  const { backend } = active;
-  const isCloudBackend = !isNoBackend(backend) && backend.kind === "cloud";
-  const { url: cloudMcpSettingsUrl } = useCloudMcpSettingsUrl();
-  const { isSupported: areAppsSupported } = useCanvasExtensionsSupported();
+  const items = useVisibleExtensionNavItems();
   return (
     <div className="flex flex-col gap-0.5 pt-0.5">
-      {EXTENSIONS_NAV_ITEMS.filter(
-        (item) =>
-          !(CLOUD_HIDDEN_EXTENSION_PATHS.has(item.to) && isCloudBackend) ||
-          (item.to === "/apps" && areAppsSupported),
-      ).map((item) => {
-        const isCloudSkillsLink =
-          item.to === CLOUD_LINKED_EXTENSION_PATH && isCloudBackend;
-        let externalUrl: string | null = null;
-        if (isCloudSkillsLink) {
-          externalUrl = `${backend.host.replace(/\/+$/, "")}/settings/skills`;
-        } else if (item.to === "/mcp") {
-          externalUrl = cloudMcpSettingsUrl;
-        }
+      {items.map((item) => {
         const baseRow = (
           <span className="shrink-0 flex items-center justify-center">
             {item.icon}
@@ -128,7 +153,7 @@ function ExtensionsNavigationLinks() {
         );
         const label = (
           <span className="truncate">
-            {isCloudSkillsLink
+            {item.isCloudSkillsLink
               ? t(I18nKey.SIDEBAR$SKILLS_AND_PLUGINS_CLOUD_LINK)
               : item.label}
           </span>
@@ -139,12 +164,12 @@ function ExtensionsNavigationLinks() {
           </span>
         );
 
-        if (externalUrl) {
+        if (item.externalUrl) {
           return (
             <a
               key={item.to}
               data-testid={`sidebar-extensions-${item.to}`}
-              href={externalUrl}
+              href={item.externalUrl}
               target="_blank"
               rel="noopener noreferrer"
               className={cn(

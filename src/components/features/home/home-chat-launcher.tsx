@@ -9,7 +9,10 @@ import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useCreateConversation } from "#/hooks/mutation/use-create-conversation";
 import { useLocalWorkspaces } from "#/hooks/query/use-local-workspaces";
 import { useLlmProfiles } from "#/hooks/query/use-llm-profiles";
-import { useModelInterceptor } from "#/hooks/chat/use-model-interceptor";
+import {
+  isModelCommand,
+  useModelInterceptor,
+} from "#/hooks/chat/use-model-interceptor";
 import { useLlmConfigured } from "#/hooks/use-llm-configured";
 import { HOME_PROMPT_DRAFT_KEY } from "#/hooks/chat/use-draft-persistence";
 import { useChatAttachmentUpload } from "#/hooks/chat/use-chat-attachment-upload";
@@ -259,11 +262,9 @@ export function HomeChatLauncher() {
       variables = { ...variables, plugins: selectedPlugins };
     }
 
-    // A cloud member's home LLM pick (see useChatInputLlmProfileState), unless
-    // that profile has since gone.
     if (
       homeLlmProfile &&
-      llmProfiles?.profiles.some((p) => p.name === homeLlmProfile)
+      llmProfiles?.profiles.some((profile) => profile.name === homeLlmProfile)
     ) {
       variables = { ...variables, llmProfile: homeLlmProfile };
     }
@@ -442,7 +443,20 @@ export function HomeChatLauncher() {
   // user message of the new conversation. The interceptor activates the
   // profile globally (null conversationId path) so the next conversation
   // launches with it.
-  const handleSubmitWithModelGuard = useModelInterceptor(null, handleSubmit);
+  const handleModelGuardedSubmit = useModelInterceptor(null, handleSubmit);
+  // A handled `/model` command starts no conversation, so the draft cleanup
+  // after a successful launch never runs: clear the stored Home draft here,
+  // or the command comes back after a reload or a return to Home.
+  const handleSubmitWithModelGuard = (message: string) => {
+    if (isModelCommand(message)) {
+      try {
+        sessionStorage.removeItem(HOME_PROMPT_DRAFT_KEY);
+      } catch {
+        // sessionStorage not available
+      }
+    }
+    handleModelGuardedSubmit(message);
+  };
 
   return (
     <div
@@ -514,6 +528,7 @@ export function HomeChatLauncher() {
             onSubmit={handleSubmitWithModelGuard}
             onFilesPaste={handleUpload}
             disabled={isCreating || llmBlocked || !!activeLaunch}
+            showModelSelector
             placeholder={
               isAutomateMode
                 ? t(I18nKey.HOME$AUTOMATE_PROMPT_PLACEHOLDER)
