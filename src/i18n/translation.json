@@ -46007,6 +46007,24 @@
     "ca": "En pausa",
     "id": "Dijeda"
   },
+  "PROJECTS$STATE_IDLE": {
+    "en": "Idle",
+    "ja": "待機中",
+    "zh-CN": "空闲",
+    "zh-TW": "閒置",
+    "ko-KR": "대기 중",
+    "no": "Venter",
+    "it": "In attesa",
+    "pt": "Em espera",
+    "es": "En espera",
+    "ar": "في الانتظار",
+    "fr": "En attente",
+    "tr": "Boşta",
+    "de": "Wartet",
+    "uk": "Очікує",
+    "ca": "En espera",
+    "id": "Menunggu"
+  },
   "PROJECTS$REMOVE_CONFIRM": {
     "en": "Remove \"{{title}}\" from this project? The conversation itself is kept.",
     "ja": "「{{title}}」をこのプロジェクトから外しますか？会話自体は残ります。",

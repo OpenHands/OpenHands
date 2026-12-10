@@ -11,6 +11,7 @@ import {
   AUDIT,
   BOARD,
   COORDINATOR,
+  LIMITS,
   PROJECT_ID,
   RETRY,
   member,
@@ -147,10 +148,39 @@ describe("Sidebar in a project view", () => {
     // The open row is marked by its look alone; its line is its state.
     expect(
       within(coordinator).getByTestId("project-conversation-status"),
-    ).toHaveTextContent(/^PROJECTS\$GROUP_IDLE$/);
+    ).toHaveTextContent(/^PROJECTS\$STATE_IDLE$/);
     expect(await rowOf("Rate-limit login")).toHaveTextContent(
       "PROJECTS$ASKS 5 or 10 tries per minute?",
     );
+    // Only the open row carries the bar that marks it.
+    expect(
+      screen.getAllByTestId("project-conversation-current-bar"),
+    ).toHaveLength(1);
+    expect(
+      coordinator
+        .closest("li")!
+        .querySelector('[data-testid="project-conversation-current-bar"]'),
+    ).not.toBeNull();
+  });
+
+  it("drops the question once the user resolves a conversation that asked one", async () => {
+    vi.spyOn(ProjectsService, "listConversations").mockResolvedValue({
+      ...BOARD,
+      conversations: [
+        member(LIMITS, "Rate-limit login", {
+          attention: "resolved",
+          resolved: "user",
+          turn: "asking",
+          ask: "5 or 10 tries per minute?",
+        }),
+      ],
+    });
+    openConversation(LIMITS, PROJECT_ID);
+    renderSidebar();
+    const row = await rowOf("Rate-limit login");
+    expect(
+      within(row).getByTestId("project-conversation-status"),
+    ).toHaveTextContent(/^PROJECTS\$GROUP_RESOLVED$/);
   });
 
   it("moves an idle conversation with a pull request ready for the user to Needs you", async () => {

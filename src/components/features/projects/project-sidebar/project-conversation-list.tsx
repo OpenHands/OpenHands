@@ -100,7 +100,7 @@ function StatusLine({
   statuses: Map<string, PullRequestStatus>;
 }) {
   const { t } = useTranslation("openhands");
-  if (conversation.turn === "asking" && conversation.ask) {
+  if (conversation.attention === "asking" && conversation.ask) {
     return (
       <>
         {t(I18nKey.PROJECTS$ASKS)} {conversation.ask}
@@ -239,10 +239,18 @@ function ConversationRow({
     // so they sit beside the link rather than inside it.
     <li
       className={cn(
-        "rounded-lg hover:bg-contrast/5",
+        "relative rounded-lg hover:bg-contrast/5",
         isCurrent && "bg-surface hover:bg-surface",
       )}
     >
+      {isCurrent ? (
+        // The open row's mark: the fill alone is too faint on some themes.
+        <span
+          aria-hidden
+          data-testid="project-conversation-current-bar"
+          className="absolute top-1.5 bottom-1.5 left-0 w-0.5 rounded-full bg-foreground"
+        />
+      ) : null}
       <NavigationLink
         to={`/conversations/${id}`}
         data-testid="project-conversation"

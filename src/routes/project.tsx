@@ -156,7 +156,7 @@ export default function ProjectPage() {
                 )}
               >
                 {t(conversationStateLabel(coordinator))}
-                {coordinator.turn === "asking" && coordinator.ask
+                {coordinator.attention === "asking" && coordinator.ask
                   ? `: ${coordinator.ask}`
                   : null}
               </p>

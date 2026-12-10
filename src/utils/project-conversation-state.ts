@@ -15,17 +15,16 @@ const BY_STATUS: Record<string, I18nKey> = {
  * Working, Resolved or Idle, not the server's status string.
  */
 export function conversationStateLabel(
-  conversation: Pick<
-    ProjectConversation,
-    "attention" | "execution_status" | "turn"
-  >,
+  conversation: Pick<ProjectConversation, "attention" | "execution_status">,
 ): I18nKey {
   const byStatus = BY_STATUS[conversation.execution_status];
   if (byStatus) return byStatus;
-  if (conversation.turn === "asking") return I18nKey.PROJECTS$STATE_ASKED;
+  // Attention, not the turn tag: the server keeps the last turn on a
+  // resolved conversation, and resolving answers its question.
+  if (conversation.attention === "asking") return I18nKey.PROJECTS$STATE_ASKED;
   return conversation.attention === "resolved"
     ? I18nKey.PROJECTS$GROUP_RESOLVED
-    : I18nKey.PROJECTS$GROUP_IDLE;
+    : I18nKey.PROJECTS$STATE_IDLE;
 }
 
 export const needsUser = (
