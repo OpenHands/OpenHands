@@ -89,7 +89,10 @@ export function MetaProfileActionsMenu({
   const menuItemsRef = useRef<(HTMLButtonElement | null)[]>([]);
 
   const anchorElement = anchorRef?.current ?? null;
-  const [portalStyle, setPortalStyle] = useState<React.CSSProperties>();
+  const [portalPosition, setPortalPosition] = useState<{
+    top: number;
+    right: number;
+  }>();
 
   useLayoutEffect(() => {
     if (!anchorElement) return undefined;
@@ -98,12 +101,9 @@ export function MetaProfileActionsMenu({
       const rect = anchorElement.getBoundingClientRect();
       if (!rect) return;
       const gap = 8;
-      setPortalStyle({
-        position: "fixed",
-        zIndex: 9999,
+      setPortalPosition({
         top: rect.bottom + gap,
         right: window.innerWidth - rect.right,
-        width: "max-content",
       });
     };
 
@@ -176,7 +176,7 @@ export function MetaProfileActionsMenu({
     <div
       ref={menuRef}
       className={cn(
-        "absolute right-0 top-full z-10 mt-2 w-[160px] rounded-md border border-border-subtle bg-tertiary px-1 py-1 shadow-lg",
+        "absolute right-0 top-full z-10 mt-2 meta-profile-menu-width rounded-md border border-border-subtle bg-tertiary px-1 py-1 shadow-lg",
         dropdownMenuListClassName,
         isPortaled &&
           "!static !top-auto !bottom-auto !left-auto !right-auto !mt-0",
@@ -219,12 +219,22 @@ export function MetaProfileActionsMenu({
   );
 
   if (isPortaled) {
-    if (typeof document === "undefined" || !portalStyle) {
+    if (typeof document === "undefined" || !portalPosition) {
       return null;
     }
     return (
       <AppearancePortal>
-        <div style={portalStyle}>{menu}</div>
+        <div
+          className="fixed z-9999 w-max top-(--settings-menu-top) right-(--settings-menu-right)"
+          style={
+            {
+              "--settings-menu-top": `${portalPosition.top}px`,
+              "--settings-menu-right": `${portalPosition.right}px`,
+            } as React.CSSProperties
+          }
+        >
+          {menu}
+        </div>
       </AppearancePortal>
     );
   }

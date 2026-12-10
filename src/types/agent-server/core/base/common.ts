@@ -1,3 +1,8 @@
+import {
+  ConversationExecutionStatus,
+  type EventSource,
+} from "@openhands/typescript-client";
+
 export interface TaskItem {
   /**
    * A brief title for the task.
@@ -52,8 +57,8 @@ export interface CmdOutputMetadata {
 export type EventID = string;
 export type ToolCallID = string;
 
-// Source type for events
-export type SourceType = "agent" | "user" | "environment" | "hook";
+// Source type for events. The typescript-client owns the event wire contract.
+export type SourceType = EventSource;
 
 // Security risk levels
 export enum SecurityRisk {
@@ -63,16 +68,9 @@ export enum SecurityRisk {
   HIGH = "HIGH",
 }
 
-// Agent status
-export enum ExecutionStatus {
-  IDLE = "idle",
-  RUNNING = "running",
-  PAUSED = "paused",
-  WAITING_FOR_CONFIRMATION = "waiting_for_confirmation",
-  FINISHED = "finished",
-  ERROR = "error",
-  STUCK = "stuck",
-}
+// Conversation execution status, owned by the typescript-client.
+export const ExecutionStatus = ConversationExecutionStatus;
+export type ExecutionStatus = ConversationExecutionStatus;
 
 // Content types for LLM messages
 export interface TextContent {

@@ -1,0 +1,24 @@
+{
+  "name": "team-tools",
+  "owner": {
+    "name": "Demo team"
+  },
+  "metadata": {
+    "description": "Demo marketplace for the PR evidence."
+  },
+  "plugins": [
+    {
+      "name": "release-checklist",
+      "source": "./skills/release-checklist",
+      "description": "Walk through the team release checklist before tagging."
+    },
+    {
+      "name": "city-weather",
+      "source": "./plugins/city-weather",
+      "description": "Team build of city-weather with metric units by default."
+    }
+  ],
+  "catalogs": {
+    "mcp": "integrations/*.json"
+  }
+}
