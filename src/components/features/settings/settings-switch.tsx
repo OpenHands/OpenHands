@@ -14,6 +14,11 @@ interface SettingsSwitchProps {
   isDisabled?: boolean;
   /** Whether the toggle sits before or after the label. Defaults to "left". */
   togglePosition?: "left" | "right";
+  /**
+   * Lets the label shrink to its container's width so `truncate` children
+   * show an ellipsis instead of overflowing into neighboring controls.
+   */
+  truncateLabel?: boolean;
 }
 
 export function SettingsSwitch({
@@ -26,6 +31,7 @@ export function SettingsSwitch({
   isBeta,
   isDisabled,
   togglePosition = "left",
+  truncateLabel = false,
 }: React.PropsWithChildren<SettingsSwitchProps>) {
   const { t } = useTranslation("openhands");
   const [isToggled, setIsToggled] = React.useState(defaultIsToggled ?? false);
@@ -55,8 +61,12 @@ export function SettingsSwitch({
 
   const label =
     children || isBeta ? (
-      <div className="flex items-center gap-1">
-        <span className="text-sm">{children}</span>
+      <div
+        className={cn("flex items-center gap-1", truncateLabel && "min-w-0")}
+      >
+        <span className={cn("text-sm", truncateLabel && "min-w-0")}>
+          {children}
+        </span>
         {isBeta && (
           <span className="text-2xs leading-4 text-on-primary font-medium tracking-tighter bg-primary px-1 rounded-full">
             {t(I18nKey.BADGE$BETA)}
@@ -71,6 +81,7 @@ export function SettingsSwitch({
         "flex items-center gap-2 rounded-sm has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus",
         togglePosition === "right" ? "w-full justify-between" : "w-fit",
         isDisabled ? "cursor-not-allowed opacity-50" : "cursor-pointer",
+        truncateLabel && "min-w-0 max-w-full",
       )}
     >
       {input}
