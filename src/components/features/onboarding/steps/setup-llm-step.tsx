@@ -27,7 +27,10 @@ import { useSettings } from "#/hooks/query/use-settings";
 import { useAgentSettingsSchema } from "#/hooks/query/use-agent-settings-schema";
 import { useBackendsHealth } from "#/hooks/query/use-backends-health";
 import { LlmSettingsInputsSkeleton } from "#/components/features/settings/llm-settings/llm-settings-inputs-skeleton";
-import { deriveProfileNameFromModel } from "#/utils/derive-profile-name";
+import {
+  deriveProfileNameFromModel,
+  isProfileNameValid,
+} from "#/utils/derive-profile-name";
 import ProfilesService, {
   type SaveProfileRequest,
 } from "#/api/profiles-service/profiles-service.api";
@@ -58,6 +61,8 @@ interface ProfileSeed {
   baseConfig: Record<string, unknown>;
   /** The form values that show that profile. */
   initialValues: SettingsFormValues;
+  /** Names of every LLM profile that already exists on this backend. */
+  existingNames: string[];
 }
 
 /**
@@ -73,6 +78,7 @@ interface ProfileSeed {
 async function loadOnboardingProfile(): Promise<{
   profileName: string | null;
   config: Record<string, unknown>;
+  existingNames: string[];
 }> {
   const agentProfiles = await AgentProfilesService.listProfiles().catch(
     () => null,
@@ -86,11 +92,13 @@ async function loadOnboardingProfile(): Promise<{
     [llmProfiles.active_profile, defaultAgentRef].find(
       (name): name is string => !!name && existing.has(name),
     ) ?? null;
-  if (!profileName) return { profileName: null, config: {} };
+  const existingNames = [...existing];
+  if (!profileName) return { profileName: null, config: {}, existingNames };
   const detail = await ProfilesService.getProfile(profileName, "encrypted");
   return {
     profileName,
     config: (detail.config ?? {}) as Record<string, unknown>,
+    existingNames,
   };
 }
 
@@ -148,6 +156,7 @@ function useOnboardingProfileSeed(isLocalBackend: boolean): {
         profileName: profile.data.profileName,
         baseConfig: profile.data.config,
         initialValues: profileConfigToFormValues(schema, profile.data.config),
+        existingNames: profile.data.existingNames,
       },
     });
   }, [enabled, seed, backend.id, profile.data, isSchemaSettled, schema]);
@@ -162,6 +171,40 @@ function useOnboardingProfileSeed(isLocalBackend: boolean): {
     isError: enabled && !seed && profile.isError && !profile.isFetching,
     retry,
   };
+}
+
+/**
+ * A name onboarding can save the edited profile under. The model-derived name
+ * is reused when it is free or when it is the profile being edited; when it
+ * belongs to another profile, a numeric suffix is added instead of replacing
+ * that unrelated profile (the Settings profile editor never silently reuses
+ * an existing name either).
+ */
+export function resolveOnboardingProfileName(
+  derived: string,
+  {
+    editingProfileName,
+    existingNames,
+  }: { editingProfileName: string | null; existingNames: string[] },
+): string {
+  const taken = new Set(existingNames);
+  if (editingProfileName) taken.delete(editingProfileName);
+  if (!taken.has(derived)) return derived;
+  for (let suffix = 2; ; suffix += 1) {
+    // A 64-character derived name leaves no room for the suffix, so trim it
+    // to keep the candidate inside the profile name pattern.
+    const candidate = withSuffix(derived, suffix);
+    if (!taken.has(candidate) && isProfileNameValid(candidate)) {
+      return candidate;
+    }
+  }
+}
+
+function withSuffix(name: string, suffix: number): string {
+  const tail = `-${suffix}`;
+  const room = 64 - tail.length;
+  const trimmed = name.slice(0, Math.max(room, 1)).replace(/-+$/, "");
+  return `${trimmed || "profile"}${tail}`;
 }
 
 /**
@@ -297,7 +340,11 @@ export function SetupLlmStep({ onBack, onNext }: SetupLlmStepProps) {
       displayErrorToast(t(I18nKey.SETTINGS$MODEL_REQUIRED));
       return;
     }
-    const profileName = deriveProfileNameFromModel(model);
+    const derivedProfileName = deriveProfileNameFromModel(model);
+    const profileName = resolveOnboardingProfileName(derivedProfileName, {
+      editingProfileName: profileSeed.profileName,
+      existingNames: profileSeed.existingNames,
+    });
 
     setIsFinalizing(true);
     try {
