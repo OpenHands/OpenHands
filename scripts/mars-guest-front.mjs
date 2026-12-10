@@ -10,7 +10,7 @@
  * Every caller that reaches a session through Canvas comes through here: the
  * desktop renderer, the web build's /mars/sessions proxy, an agent logged in
  * by its first message, and the SDK. The front reads the key from the guest's
- * page once, keeps it in this process, and adds it to every request and
+ * page, keeps it in this process, and adds it to every request and
  * WebSocket upgrade it passes on. No page, browser storage or caller ever
  * holds it. Reaching the front still needs what reaching the guest needed
  * before guests had keys: a DigitalOcean credential to dial the tunnel, and a
@@ -22,6 +22,7 @@
 
 import { createServer, get as httpGet } from "node:http";
 
+import { readRequestBody } from "./http-body.mjs";
 import { createProxyHandlers } from "./proxy-utils.mjs";
 import { startPortForwardTunnel } from "./tunnel-client.mjs";
 
@@ -129,7 +130,7 @@ export function fetchGuestSessionKey(
 }
 
 /**
- * The guest's key, read once and shared by concurrent requests. A read that
+ * The guest's key, cached for HTTP and refreshed for socket upgrades. A read that
  * failed is not remembered, so the next request tries again; `forget()`
  * makes the next request read the page again (after the guest refused the
  * key it had).
@@ -143,23 +144,26 @@ function createKeyHolder(readKey) {
   let reading = null;
   return {
     /** @returns {Promise<string | null | undefined>} undefined = could not read */
-    get() {
-      if (known !== undefined) return Promise.resolve(known);
+    get({ refresh = false } = {}) {
+      if (!refresh && known !== undefined) return Promise.resolve(known);
       reading ??= readKey()
         .then(
           (key) => {
             known = key;
             return key;
           },
-          () => undefined,
+          () => {
+            known = undefined;
+            return undefined;
+          },
         )
         .finally(() => {
           reading = null;
         });
       return reading;
     },
-    forget() {
-      known = undefined;
+    forget(refusedKey) {
+      if (known === refusedKey) known = undefined;
     },
   };
 }
@@ -173,6 +177,45 @@ function createKeyHolder(readKey) {
  */
 function presentGuestKey(req, key) {
   if (key) req.headers[GUEST_KEY_HEADER] = key;
+  else delete req.headers[GUEST_KEY_HEADER];
+}
+
+/**
+ * The guest's static server can answer either its root or a fallback route
+ * with the same Canvas bootstrap document. Keep that document host-only.
+ * Agent Server downloads and other non-HTML responses continue to stream.
+ */
+async function forwardGuestResponse(upstream, _req, res) {
+  const headers = upstream.headers;
+  const status = upstream.statusCode ?? 502;
+  const inlineHtml =
+    /^text\/html(?:\s*;|$)/i.test(headers["content-type"] ?? "") &&
+    !/^attachment(?:\s*;|$)/i.test(headers["content-disposition"] ?? "");
+  if (!inlineHtml) {
+    res.writeHead(status, headers);
+    upstream.pipe(res);
+    return;
+  }
+  // Inspect the complete document before sending any of it. The bootstrap
+  // marker is stable across key rotations and inline-script escaping.
+  if (
+    status !== 206 &&
+    (!headers["content-encoding"] || headers["content-encoding"] === "identity")
+  ) {
+    try {
+      const body = await readRequestBody(upstream, GUEST_PAGE_LIMIT_BYTES);
+      if (!body.includes("window.__AGENT_CANVAS_SESSION_API_KEY__")) {
+        res.writeHead(status, headers);
+        res.end(body);
+        return;
+      }
+    } catch {
+      // An incomplete or oversized document cannot be classified.
+    }
+  }
+  upstream.destroy();
+  res.writeHead(404, { "cache-control": "no-store" });
+  res.end();
 }
 
 /**
@@ -221,16 +264,20 @@ export function startGuestFront({
         // A guest that restarted mints a new key; read it again for the next
         // request rather than keep sending the old one.
         res.once("finish", () => {
-          if (res.statusCode === 401) keys.forget();
+          if (res.statusCode === 401) keys.forget(key);
         });
-        proxy.proxyHttp(req, res, target);
+        proxy.proxyHttp(req, res, target, {
+          headers: { "accept-encoding": "identity" },
+          onResponse: forwardGuestResponse,
+        });
       })
       .catch(() => res.destroy());
   });
   server.on("upgrade", (req, socket, head) => {
     socket.on("error", () => {});
+    // Socket-only clients reconnect without an intervening HTTP 401.
     keys
-      .get()
+      .get({ refresh: true })
       .then((key) => {
         if (socket.destroyed) return;
         presentGuestKey(req, key);

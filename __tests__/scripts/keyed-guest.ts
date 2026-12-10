@@ -35,7 +35,8 @@ function close(server: Server): Promise<void> {
  * `key: null` is a guest without a key. `keysSeen` records the key header of
  * every request and upgrade that reached the agent-server.
  */
-export async function startKeyedGuest(key: string | null) {
+export async function startKeyedGuest(initialKey: string | null) {
+  let key = initialKey;
   const keysSeen: (string | undefined)[] = [];
   const presented = (headers: Record<string, unknown>) =>
     headers[KEY_HEADER] as string | undefined;
@@ -68,22 +69,30 @@ export async function startKeyedGuest(key: string | null) {
     join(dir, "index.html"),
     "<html><head></head><body>canvas</body></html>",
   );
-  const front: Server = await startStaticServer({
-    port: 0,
-    host: "127.0.0.1",
-    dir,
-    routes: {
-      "/api": agentUrl,
-      "/sockets": agentUrl,
-      "/server_info": agentUrl,
-      "/alive": agentUrl,
-    },
-    sessionApiKey: key,
-  });
+  const startFront = (port: number): Promise<Server> =>
+    startStaticServer({
+      port,
+      host: "127.0.0.1",
+      dir,
+      routes: {
+        "/api": agentUrl,
+        "/sockets": agentUrl,
+        "/server_info": agentUrl,
+        "/alive": agentUrl,
+      },
+      sessionApiKey: key,
+    });
 
+  let front = await startFront(0);
+  const port = (front.address() as AddressInfo).port;
   return {
-    port: (front.address() as AddressInfo).port,
+    port,
     keysSeen,
+    async rotateKey(next: string) {
+      await close(front);
+      key = next;
+      front = await startFront(port);
+    },
     async close() {
       for (const client of sockets.clients) client.terminate();
       await Promise.all([close(front), close(agentServer)]);

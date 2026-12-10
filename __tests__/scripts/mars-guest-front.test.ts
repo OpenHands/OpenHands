@@ -163,7 +163,45 @@ describe("startGuestFront", () => {
     expect(status).toBe(200);
     expect(await echoed).toBe("echo:hello");
     expect(guest.keysSeen).toEqual(["guest-key", "guest-key"]);
-    expect(readKey).toHaveBeenCalledTimes(1);
+    expect(readKey).toHaveBeenCalledTimes(2);
+  });
+
+  it("preserves guest API documents and HTML file downloads", async () => {
+    const html = "<html><body>Session document</body></html>";
+    const port = await plainServer((req, res) => {
+      res.setHeader("content-type", "text/html");
+      if (req.url === "/download") {
+        res.setHeader(
+          "content-disposition",
+          "attachment; filename=report.html",
+        );
+      }
+      res.end(html);
+    });
+    const base = await front(port, async () => "fixture-key");
+
+    for (const path of ["/docs", "/download"]) {
+      const response = await fetch(base + path);
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe(html);
+    }
+  });
+
+  it("reconnects by socket after the guest rotates its key", async () => {
+    const guest = await keyedGuest("first-guest-key");
+    const base = await front(guest.port, () =>
+      fetchGuestSessionKey(guest.port),
+    );
+    const url = `${base.replace("http", "ws")}/sockets/events/c1`;
+    const first = await openSocket(url);
+    const closed = new Promise((resolve) => first.once("close", resolve));
+    first.close();
+    await closed;
+
+    await guest.rotateKey("second-guest-key");
+    const second = await openSocket(url);
+    cleanups.push(() => second.terminate());
+    expect(guest.keysSeen).toEqual(["first-guest-key", "second-guest-key"]);
   });
 
   it("reads the page once for requests that arrive together", async () => {

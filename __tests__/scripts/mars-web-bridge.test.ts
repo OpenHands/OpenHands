@@ -304,7 +304,11 @@ async function rpc(
     body: JSON.stringify({ args }),
     ...init,
   });
-  return { status: response.status, body: await response.json() };
+  return {
+    status: response.status,
+    headers: response.headers,
+    body: await response.json(),
+  };
 }
 
 describe("rewriteAgentServerUrls", () => {
@@ -815,6 +819,7 @@ describe("createMarsWebBridge with a session key", () => {
       ws.on("open", () => resolve());
       ws.on("error", reject);
     });
+    await vi.waitFor(() => expect(upstream.seen.ws).toHaveLength(1));
     ws.close();
 
     const forwarded = upstream.seen.ws.at(-1)!.headers;
@@ -898,31 +903,43 @@ describe("createMarsWebBridge with a session key", () => {
     ws.close();
   });
 
-  it("lets the TypeScript client's own event stream in with the session key", async () => {
-    await rpc(web.origin, "openTunnel", [{ sessionId: SESSION_ID }], {
-      headers: { "X-Session-API-Key": KEY },
-    });
-    const received: string[] = [];
-    const stream = new ConversationEventStream({
-      url: buildConversationEventStreamUrl(
-        `${web.origin}/mars/sessions/${SESSION_ID}`,
-        "c1",
-      ),
-      sessionApiKey: KEY,
-      createWebSocket: (url) =>
-        new WebSocket(url) as unknown as globalThis.WebSocket,
-      onMessage: (event) => received.push(String(event.data)),
-      reconnect: { enabled: false },
-    });
+  it.each(["first message", "cookie", "header"])(
+    "carries SDK events with %s authentication",
+    async (mode) => {
+      const opened = await rpc(
+        web.origin,
+        "openTunnel",
+        [{ sessionId: SESSION_ID }],
+        {
+          headers: { "X-Session-API-Key": KEY },
+        },
+      );
+      const headers: Record<string, string> = {};
+      if (mode === "cookie")
+        headers.Cookie = opened.headers.get("set-cookie")!.split(";")[0];
+      if (mode === "header") headers["X-Session-API-Key"] = KEY;
+      const received: string[] = [];
+      const stream = new ConversationEventStream({
+        url: buildConversationEventStreamUrl(
+          `${web.origin}/mars/sessions/${SESSION_ID}`,
+          "c1",
+        ),
+        sessionApiKey: KEY,
+        createWebSocket: (url) =>
+          new WebSocket(url, { headers }) as unknown as globalThis.WebSocket,
+        onMessage: (event) => received.push(String(event.data)),
+        reconnect: { enabled: false },
+      });
 
-    stream.start();
-    await vi.waitFor(() => expect(upstream.seen.ws).toHaveLength(1));
-    stream.send("ping");
+      stream.start();
+      await vi.waitFor(() => expect(upstream.seen.ws).toHaveLength(1));
+      stream.send("ping");
 
-    await vi.waitFor(() => expect(received).toEqual(["echo:ping"]));
-    expect(upstream.seen.ws[0].url).toBe("/sockets/events/c1");
-    stream.stop();
-  });
+      await vi.waitFor(() => expect(received).toEqual(["echo:ping"]));
+      expect(upstream.seen.ws[0].url).toBe("/sockets/events/c1");
+      stream.stop();
+    },
+  );
 
   it("closes a keyed socket to an unknown, very long session id without crashing", async () => {
     const longId = `sess_${"x".repeat(200)}`;
@@ -1193,6 +1210,17 @@ describe("createMarsWebBridge with a session whose guest has its own key", () =>
 
     expect(status).toBe(200);
     expect(guest.keysSeen).toEqual([GUEST_KEY]);
+  });
+
+  it("keeps the guest bootstrap on the host while serving Agent Server data", async () => {
+    const session = `${web.origin}/mars/sessions/${SESSION_ID}`;
+    const headers = { "X-Session-API-Key": KEY };
+    for (const path of ["/", "/conversations"]) {
+      const page = await fetch(session + path, { headers });
+      expect(page.status).toBe(404);
+      expect(await page.text()).toBe("");
+    }
+    expect(await statusOf(session + "/api/settings", headers)).toBe(200);
   });
 
   it("lets an agent that logs in by its first message reach the guest", async () => {
