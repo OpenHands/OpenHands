@@ -908,4 +908,213 @@ describe("useChatInputLlmProfileState", () => {
     expect(result.current.canSwitchProfile).toBe(false);
     expect(switchAndLog).not.toHaveBeenCalled();
   });
+
+  describe("OpenAI provider-prefix reconciliation (#20053)", () => {
+    const OPENAI_PROFILES = [
+      {
+        name: "Smart",
+        model: "anthropic/claude-opus",
+        base_url: null,
+        api_key_set: true,
+      },
+      {
+        name: "ChatGPT.6.2.Sol",
+        model: "gpt-6.2-sol",
+        base_url: null,
+        api_key_set: true,
+      },
+    ];
+
+    it("keeps showing the unprefixed OpenAI profile after query refresh and reload", () => {
+      useLlmProfilesMock.mockReturnValue({
+        data: { profiles: OPENAI_PROFILES, active_profile: "Smart" },
+        isLoading: false,
+      });
+      setStoredConversationMetadata("c1", {
+        selected_repository: "owner/repo",
+        selected_branch: "feat",
+        git_provider: null,
+        active_profile: "ChatGPT.6.2.Sol",
+        stamped_at: "2026-11-10T00:00:00.000Z",
+      });
+      modelStoreState = {
+        ...freshModelStoreState(),
+        activeProfileByConversation: { c1: "ChatGPT.6.2.Sol" },
+      };
+      useActiveConversationMock.mockReturnValue({
+        data: {
+          active_profile: "ChatGPT.6.2.Sol",
+          llm_model: "openai/gpt-6.2-sol",
+        },
+        isFetching: false,
+      });
+
+      const refreshed = renderState();
+      expect(refreshed.result.current.currentProfileName).toBe(
+        "ChatGPT.6.2.Sol",
+      );
+      expect(modelStoreState.activeProfileByConversation.c1).toBe(
+        "ChatGPT.6.2.Sol",
+      );
+      expect(getStoredConversationMetadata("c1")?.stamped_at).toBe(
+        "2026-11-10T00:00:00.000Z",
+      );
+
+      // Simulate a full page reload (in-memory modelStore cleared).
+      refreshed.unmount();
+      modelStoreState = freshModelStoreState();
+      const reloaded = renderState();
+      expect(reloaded.result.current.currentProfileName).toBe(
+        "ChatGPT.6.2.Sol",
+      );
+      expect(getStoredConversationMetadata("c1")).toMatchObject({
+        active_profile: "ChatGPT.6.2.Sol",
+        stamped_at: "2026-11-10T00:00:00.000Z",
+      });
+    });
+
+    it("treats re-selecting an unprefixed OpenAI profile running as openai/<model> as a no-op", () => {
+      useLlmProfilesMock.mockReturnValue({
+        data: { profiles: OPENAI_PROFILES, active_profile: "Smart" },
+        isLoading: false,
+      });
+      useActiveConversationMock.mockReturnValue({
+        data: {
+          active_profile: "ChatGPT.6.2.Sol",
+          llm_model: "openai/gpt-6.2-sol",
+        },
+        isFetching: false,
+      });
+
+      const { result } = renderState();
+      expect(result.current.currentProfileName).toBe("ChatGPT.6.2.Sol");
+
+      result.current.selectProfile("ChatGPT.6.2.Sol");
+      expect(switchAndLog).not.toHaveBeenCalled();
+    });
+
+    it("preserves the picked or stamped profile when multiple profiles match the same OpenAI model", () => {
+      useLlmProfilesMock.mockReturnValue({
+        data: {
+          profiles: [
+            {
+              name: "OpenAI-Work",
+              model: "openai/gpt-6.2-sol",
+              base_url: null,
+              api_key_set: true,
+            },
+            {
+              name: "ChatGPT.6.2.Sol",
+              model: "gpt-6.2-sol",
+              base_url: "https://chatgpt.com/backend-api/codex",
+              api_key_set: false,
+            },
+          ],
+          active_profile: "OpenAI-Work",
+        },
+        isLoading: false,
+      });
+      useActiveConversationMock.mockReturnValue({
+        data: {
+          active_profile: "ChatGPT.6.2.Sol",
+          llm_model: "openai/gpt-6.2-sol",
+        },
+        isFetching: false,
+      });
+
+      const { result } = renderState();
+      expect(result.current.currentProfileName).toBe("ChatGPT.6.2.Sol");
+    });
+
+    it("still invalidates stale selections when the running OpenAI model differs", () => {
+      useLlmProfilesMock.mockReturnValue({
+        data: { profiles: OPENAI_PROFILES, active_profile: "Smart" },
+        isLoading: false,
+      });
+      setStoredConversationMetadata("c1", {
+        selected_repository: "owner/repo",
+        selected_branch: "feat",
+        git_provider: null,
+        active_profile: "ChatGPT.6.2.Sol",
+        stamped_at: "2026-11-10T00:00:00.000Z",
+      });
+      modelStoreState = {
+        ...freshModelStoreState(),
+        activeProfileByConversation: { c1: "ChatGPT.6.2.Sol" },
+      };
+      useActiveConversationMock.mockReturnValue({
+        data: {
+          active_profile: "ChatGPT.6.2.Sol",
+          llm_model: "openai/gpt-6.1-sol",
+        },
+        isFetching: false,
+      });
+
+      const { result } = renderState();
+      // No configured profile matches openai/gpt-6.1-sol, so the stale
+      // ChatGPT.6.2.Sol stamp & optimistic selection are cleared and the pill
+      // falls back to displaying the raw running model id.
+      expect(result.current.currentProfileName).toBe("openai/gpt-6.1-sol");
+      expect(getStoredConversationMetadata("c1")?.active_profile).toBeNull();
+      expect(modelStoreState.activeProfileByConversation.c1).toBeUndefined();
+    });
+
+    it("does not conflate profiles from distinct providers or fall back to account default", () => {
+      const DISTINCT_PROFILES = [
+        {
+          name: "OtherAccountDefault",
+          model: "anthropic/claude-sonnet-4-5",
+          base_url: null,
+          api_key_set: true,
+        },
+        {
+          name: "OpenRouter.6.2",
+          model: "openrouter/gpt-6.2-sol",
+          base_url: null,
+          api_key_set: true,
+        },
+        {
+          name: "CustomProxy.6.2",
+          model: "gpt-6.2-sol",
+          base_url: "https://openrouter.ai/api/v1",
+          api_key_set: true,
+        },
+        {
+          name: "BareClaude",
+          model: "claude-opus",
+          base_url: null,
+          api_key_set: true,
+        },
+      ];
+      useLlmProfilesMock.mockReturnValue({
+        data: {
+          profiles: DISTINCT_PROFILES,
+          active_profile: "OtherAccountDefault",
+        },
+        isLoading: false,
+      });
+
+      // Running OpenAI model must not match OpenRouter or custom-proxy profiles.
+      // Nor should it fall back to account default OtherAccountDefault.
+      useActiveConversationMock.mockReturnValue({
+        data: { active_profile: null, llm_model: "openai/gpt-6.2-sol" },
+        isFetching: false,
+      });
+      const openaiView = renderState();
+      expect(openaiView.result.current.currentProfileName).toBe(
+        "openai/gpt-6.2-sol",
+      );
+      openaiView.unmount();
+
+      // Non-OpenAI providers (e.g. anthropic) do not treat bare models as equivalent.
+      useActiveConversationMock.mockReturnValue({
+        data: { active_profile: null, llm_model: "anthropic/claude-opus" },
+        isFetching: false,
+      });
+      const anthropicView = renderState();
+      expect(anthropicView.result.current.currentProfileName).toBe(
+        "anthropic/claude-opus",
+      );
+    });
+  });
 });
