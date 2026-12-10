@@ -32,7 +32,7 @@ Server: F04, F05, F12, F27.
 - `F07.display-cost`: Display Usage and Cost opens the right panel on the Usage tab; at phone width it opens the panel page (`/conversations/<id>/panel`) on Usage.
 - `F07.stop-confirm`: Stop Conversation asks for confirmation; Confirm Close pauses the conversation and returns to `/conversations`.
 - `F07.delete-confirm`: Delete Conversation names the title in a confirmation; Cancel keeps it, Confirm Delete removes it and returns to `/conversations`.
-- `F07.branch-from-message`: Branch from here on a message forks the conversation as `<title> (branch)`; on a user message the message is left out and its text goes back into the composer.
+- `F07.branch-from-message`: Branch from here on a message forks the conversation as `<title> (branch)`; on a user message the message is left out and its text goes back into the composer. While Projects is on, it is not offered on a project conversation's messages (F06.branch-from-here).
 - `F07.right-panel-toggle`: the header panel button shows and hides the right tabs panel (closed again after a reload).
 - `F07.overview-toggle`: the header (i) button shows and hides the Overview column, which is exclusive with the right panel. At phone width it should reveal the Overview content on click. Known failure (reproduced 2026-11-13, [#16792](https://github.com/OpenHands/OpenHands/issues/16792)): at 390×844 the label changes from Show overview to Hide overview, but neither the Overview panel nor a phone dropdown renders.
 - `F07.git-actions-menu`: the header Git actions menu offers Commits, Pull, Push, Create PR and Create New Branch; each pre-fills the composer without sending, and Send becomes enabled so the user can submit or edit the prompt.
