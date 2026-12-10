@@ -138,6 +138,35 @@ export function getMcpOAuthAuthenticationConfig(
   return Object.keys(authentication).length > 1 ? authentication : undefined;
 }
 
+/** A plain JSON object: not null and not an array. */
+export function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Whether catalog JSON has the shape the MCP install code reads. Entries of a
+ * marketplace someone added are not checked anywhere else.
+ */
+export function isIntegrationCatalogEntry(
+  value: unknown,
+): value is MarketplaceEntry {
+  return (
+    isObject(value) &&
+    typeof value.id === "string" &&
+    typeof value.name === "string" &&
+    Array.isArray(value.connectionOptions) &&
+    value.connectionOptions.every(
+      (option) =>
+        isObject(option) &&
+        typeof option.provider === "string" &&
+        (option.transport === undefined ||
+          (isObject(option.transport) &&
+            typeof option.transport.kind === "string")) &&
+        (option.auth === undefined || isObject(option.auth)),
+    )
+  );
+}
+
 export function getMcpMarketplaceCatalog(
   catalog: MarketplaceEntry[],
 ): MarketplaceEntry[] {

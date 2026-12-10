@@ -4,7 +4,7 @@ import SettingsService from "#/api/settings-service/settings-service.api";
 import type { MCPServerConfig } from "#/types/mcp-server";
 import {
   allocateMcpSettingsKey,
-  parseMcpConfig,
+  getSettingsMcpConfig,
   toCanonicalMcpServer,
 } from "#/utils/mcp-config";
 import {
@@ -35,9 +35,7 @@ export function useAddMcpServer() {
         throw new Error("MCP settings are still loading. Please try again.");
       }
 
-      const currentConfig =
-        settings.mcp_config ??
-        parseMcpConfig(settings.agent_settings?.mcp_config);
+      const currentConfig = getSettingsMcpConfig(settings);
       const settingsKey = allocateMcpSettingsKey(
         currentConfig,
         server.name,
