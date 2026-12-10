@@ -120,6 +120,16 @@ export const PLUGINS_QUERY_KEYS = {
   local: ["plugins-local"] as const,
 } as const;
 
+export const MARKETPLACES_QUERY_KEYS = {
+  all: ["marketplaces"] as const,
+  /** Marketplace sources (used by `use-marketplaces`). */
+  list: (backendId: string, orgId: string | null) =>
+    ["marketplaces", "list", backendId, orgId] as const,
+  /** Every marketplace's catalog together (used by `use-marketplaces`). */
+  catalog: (backendId: string, orgId: string | null) =>
+    ["marketplaces", "catalog", backendId, orgId] as const,
+} as const;
+
 export const CANVAS_EXTENSIONS_QUERY_KEYS = {
   all: ["canvas-extensions"] as const,
   installed: (

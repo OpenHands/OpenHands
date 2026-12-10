@@ -9,7 +9,10 @@ import { transformVSCodeUrl } from "#/utils/vscode-url-helper";
 import ConversationService from "#/api/conversation-service/conversation-service.api";
 import { getDisplayConversationTags } from "#/api/agent-server-adapter";
 import { ExecutionStatus } from "#/types/agent-server/core/base/common";
-import { SandboxStatus } from "#/api/conversation-service/agent-server-conversation-service.types";
+import {
+  SandboxStatus,
+  SandboxWorkspace,
+} from "#/api/conversation-service/agent-server-conversation-service.types";
 import { RepositorySelection } from "#/api/open-hands.types";
 import { formatTimeDelta } from "#/utils/format-time-delta";
 import {
@@ -38,11 +41,12 @@ interface ConversationCardProps {
   onUnarchive?: () => void;
   onStop?: () => void;
   /**
-   * Starts a new conversation in this conversation's sandbox. The panel
-   * passes it only for Cloud rows whose sandbox can still be used, so the
-   * menu item disappears on Local backends and on missing/errored sandboxes.
+   * Starts a new conversation in this conversation's sandbox, in a workspace
+   * of its own or in this conversation's workspace. The panel passes it only
+   * for Cloud rows whose sandbox can still be used, so the menu item
+   * disappears on Local backends and on missing/errored sandboxes.
    */
-  onNewConversationInSandbox?: () => void;
+  onNewConversationInSandbox?: (sandboxWorkspace: SandboxWorkspace) => void;
   onChangeTitle?: (title: string) => void;
   /**
    * Opens the tag editor for this conversation. Local agent-server backends
@@ -91,6 +95,8 @@ interface ConversationCardProps {
   isShared?: boolean;
   /** Adds a "Share with Org users" switch to the menu; receives the new state. */
   onToggleShared?: (isShared: boolean) => void;
+  /** Who created the conversation, shown under the title. */
+  createdBy?: string;
 }
 
 export function ConversationCard({
@@ -132,6 +138,7 @@ export function ConversationCard({
   alwaysShowPinIcon = false,
   isShared = false,
   onToggleShared,
+  createdBy,
 }: ConversationCardProps) {
   const { t } = useTranslation("openhands");
   const { trackDownloadVsCodeButtonClicked } = useTracking();
@@ -184,10 +191,11 @@ export function ConversationCard({
 
   const handleNewConversationInSandbox = (
     event: React.MouseEvent<HTMLButtonElement>,
+    sandboxWorkspace: SandboxWorkspace,
   ) => {
     event.preventDefault();
     event.stopPropagation();
-    onNewConversationInSandbox?.();
+    onNewConversationInSandbox?.(sandboxWorkspace);
     onContextMenuToggle?.(false);
   };
 
@@ -458,6 +466,15 @@ export function ConversationCard({
           ) : null}
         </div>
       </div>
+
+      {createdBy && (
+        <p
+          data-testid="conversation-card-created-by"
+          className="truncate text-xs text-muted"
+        >
+          {createdBy}
+        </p>
+      )}
 
       {shouldRenderFooter && (
         <ConversationCardFooter

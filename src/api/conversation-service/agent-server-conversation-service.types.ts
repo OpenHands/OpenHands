@@ -70,6 +70,13 @@ export interface ConversationTitleGeneration {
   deadline_at: string;
 }
 
+/**
+ * Where a conversation started from an existing one keeps its files: a
+ * folder of its own in that conversation's sandbox, or that conversation's
+ * folder.
+ */
+export type SandboxWorkspace = "new" | "same";
+
 export interface AppConversationStartRequest {
   generate_title_on_submit?: boolean;
   // Re-provision an EXISTING conversation (waking a recycled sandbox) instead
@@ -96,6 +103,10 @@ export interface AppConversationStartRequest {
   parent_conversation_id?: string | null;
   agent_type?: "default" | "plan";
   sandbox_id?: string | null;
+  // Cloud only: start a top-level conversation from this existing one, in its
+  // sandbox and with its repositories. `sandbox_workspace` is sent with it.
+  source_conversation_id?: string;
+  sandbox_workspace?: SandboxWorkspace;
   plugins?: PluginSpec[] | null; // Plugins to load when starting the conversation
   client_tools?: ClientToolSpec[] | null; // Browser/client-handled tools registered with the runtime
   tags?: Record<string, string> | null; // Conversation tags to persist at start

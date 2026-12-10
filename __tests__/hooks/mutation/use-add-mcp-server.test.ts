@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import SettingsService from "#/api/settings-service/settings-service.api";
+import MarketplacesService from "#/api/marketplaces-service";
 import { SUPER_ADMIN_SETUP_STEP_EVENT } from "#/components/features/setup-guide/super-admin-setup-step-event";
 import { useAddMcpServer } from "#/hooks/mutation/use-add-mcp-server";
 import { SUPER_ADMIN_SETUP_QUERY_KEYS } from "#/hooks/query/query-keys";
@@ -204,5 +205,52 @@ describe("useAddMcpServer", () => {
       }),
     ).rejects.toThrow("MCP settings are still loading");
     expect(createSpy).not.toHaveBeenCalled();
+  });
+  it("installs a server from a marketplace through the marketplace", async () => {
+    const create = vi.spyOn(SettingsService, "createMcpServer");
+    const install = vi
+      .spyOn(MarketplacesService, "installEntry")
+      .mockResolvedValue();
+    const { result } = renderHook(
+      () => useAddMcpServer({ marketplace: "acme", name: "docs-mcp" }),
+      { wrapper: createWrapper() },
+    );
+
+    await result.current.mutateAsync({
+      id: "",
+      type: "shttp",
+      name: "docs",
+      url: "https://docs.example/mcp",
+    });
+
+    expect(create).not.toHaveBeenCalled();
+    expect(install).toHaveBeenCalledWith("acme", {
+      kind: "mcp",
+      name: "docs-mcp",
+      settings_key: "docs",
+      mcp_server: expect.objectContaining({ url: "https://docs.example/mcp" }),
+    });
+  });
+
+  it("reports the marketplace's refusal instead of saving the server", async () => {
+    const create = vi.spyOn(SettingsService, "createMcpServer");
+    vi.spyOn(MarketplacesService, "installEntry").mockRejectedValue(
+      new Error("trust marketplace 'acme' to install it"),
+    );
+    const { result } = renderHook(
+      () => useAddMcpServer({ marketplace: "acme", name: "local-mcp" }),
+      { wrapper: createWrapper() },
+    );
+
+    await expect(
+      result.current.mutateAsync({
+        id: "",
+        type: "stdio",
+        name: "local",
+        command: "npx",
+        args: ["-y", "local-mcp"],
+      }),
+    ).rejects.toThrow("trust marketplace");
+    expect(create).not.toHaveBeenCalled();
   });
 });

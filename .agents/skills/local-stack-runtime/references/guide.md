@@ -13,6 +13,7 @@ Supported deployment environment variables:
 - `VITE_ENABLE_BROWSER_TOOLS=false` — start the agent-server with the browser tool set off (`OH_ENABLE_BROWSER=false`).
 - `VITE_BASE_PATH` — serve the SPA under a subpath such as `/canvas`; pair it with `scripts/static-server.mjs --base-path` at runtime.
 - `MARS_WEB=1` — opt in to the experimental DigitalOcean web bridge. Keep it off by default until the integration is ready; session-key authentication is a separate requirement. Static children and Electron keep their bridge disabled so the web ingress is the only owner.
+- `AGENT_CANVAS_FEATURES` / `AGENT_CANVAS_FEATURES_FILE` — operator feature policy (`{"version":1,"disabled":[…]}`, IDs in `config/features.json`). `scripts/feature-policy.mjs` validates it and throws on any error; `static-server.mjs` reads it from its environment and injects `window.__AGENT_CANVAS_FEATURE_POLICY__`, so every launcher that spawns it (npm CLI, dev:static, Docker, Electron) picks it up from the environment. Under the Vite dev server, `vite.config.ts` resolves the same variables into `__AGENT_CANVAS_DEV_FEATURE_POLICY__`. Docker copies `config/features.json` to `/opt/config/` because the flat `/opt/agent-canvas/feature-policy.mjs` imports `../config/features.json`.
 
 GitHub automation includes `.github/workflows/ci.yml` for `npm ci`, `npm test`, and `npm run build`, plus `.github/dependabot.yml` with weekly npm and GitHub Actions updates gated by a seven-day cooldown.
 
@@ -98,12 +99,12 @@ you are running inside of — NOT the automation backend.
 - `scripts/dev-safe.mjs` uses `uvx` for temporary agent-server installation — no permanent `uv tool install` needed. Environment variables (highest precedence first):
   - `OH_AGENT_SERVER_LOCAL_PATH` — absolute path to a local `software-agent-sdk` checkout. Runs the local checkout via `uvx` with `--with-editable` for `openhands-sdk`/`openhands-tools`/`openhands-workspace` and `--reinstall` for `openhands-agent-server`, so SDK edits are picked up on restart. Highest precedence.
   - `OH_AGENT_SERVER_GIT_REF` — git commit SHA or branch name (takes precedence over version)
-  - `OH_AGENT_SERVER_VERSION` — specific PyPI version (e.g., "1.66.0")
+  - `OH_AGENT_SERVER_VERSION` — specific PyPI version (e.g., "1.68.0")
   - `UV_PYTHON` — Python version or range uvx may use for agent-server and automation. Defaults to `python.uvxRequest` in `config/defaults.json` (`>=3.12,<3.15`), so a machine with no supported Python downloads the newest 3.14 instead of the newest CPython, whose wheels the SDK's compiled dependencies lag behind (#18654).
   - `UV_CONSTRAINT` — your own uv constraints file. By default the launchers pass `config/python-constraints.txt` to uvx as `--constraints` for the released agent-server and automation, so every launch installs the same dependency versions instead of whatever PyPI published last (#20321). The file is used only for the default release: another version, a git ref or a local checkout resolves unpinned, as does a uv older than 0.6.5. `scripts/gen-python-constraints.mjs` writes the file from the launch commands, with third-party versions at least seven days old; `bump-pins.yml` runs it on every pin bump and once a week. After editing a pin in `config/defaults.json` by hand, run it too, or `gen-python-constraints.test.ts` fails.
   - `OH_SECRET_KEY` — secret key for settings encryption; auto-generated and persisted to `~/.openhands/agent-canvas/secret-key.txt` on first run (same file Docker uses), ensuring dev mode and Docker share the same key when both mount the same `~/.openhands` directory. Override with the env var to pin a specific key.
   - `SESSION_API_KEY` / `OH_SESSION_API_KEYS_0` / `VITE_SESSION_API_KEY` — session API key for agent-server authentication; auto-generated using `crypto.randomBytes(32)` if not set, passed to both agent-server (`OH_SESSION_API_KEYS_0`) and frontend (`VITE_SESSION_API_KEY`)
-  - Default: released PyPI version `1.66.0` for agent-server SDK libraries
+  - Default: released PyPI version `1.68.0` for agent-server SDK libraries
 
 - Security: launchers generate and persist a 64-character session API key at `~/.openhands/agent-canvas/session-api-key.txt` unless overridden. The agent-server and automation backend share that session key. `OH_SECRET_KEY` protects settings encryption and is persisted separately at `~/.openhands/agent-canvas/secret-key.txt`. `AUTOMATION_KV_SECRET` encrypts automation KV state and must not follow the session key: unless set explicitly, `dev-with-automation.mjs` and `docker/entrypoint.sh` pin it on first launch in `<state dir>/automation-kv-secret.txt` (`~/.openhands/agent-canvas/` by default), seeded with the session key earlier versions passed, and reuse it afterwards. Rotating the session key leaves it unchanged; deleting the file makes existing KV state unreadable.
 - `scripts/dev-safe.mjs` should fail fast if `uvx` cannot be spawned (for example missing PATH entries).
@@ -133,3 +134,21 @@ you are running inside of — NOT the automation backend.
   - Dockerfile ARG defaults are kept as fallbacks for local `docker build` without the CI workflow; CI always passes `--build-arg` overrides from the JSON.
   - To bump a version, edit `config/defaults.json` only — the JS scripts, Docker build, and CI workflow all derive their values from it.
 - Docker all-in-one image: `.github/workflows/docker.yml` builds and publishes `ghcr.io/openhands/agent-canvas` — a combined image that bundles the agent-server (from `ghcr.io/openhands/agent-server`), the automation server (`openhands-automation` via pip), and the agent-canvas frontend (static build). The Dockerfile lives at `docker/Dockerfile`, the entrypoint at `docker/entrypoint.sh`. The workflow structure mirrors the SDK repo's `server.yml`: a `build-and-push-image` matrix job (2 × arch: amd64 on `ubuntu-24.04`, arm64 on `ubuntu-24.04-arm`) pushes arch-suffixed tags, then `merge-manifests` creates multi-arch manifests via `docker buildx imagetools create`, then `consolidate-build-info` aggregates artifacts, and `update-pr-description` updates the PR body (using `<!-- AGENT_CANVAS_DOCKER_START -->` / `<!-- AGENT_CANVAS_DOCKER_END -->` markers). The workflow triggers on push to main, `v*` tags (releases), PRs, and `workflow_dispatch`. On release tags it also pushes semver tags (e.g. `1.2.3`, `1.2`, `1`, `latest`). Fork PRs are skipped (no GHCR auth). On PRs that link an `OpenHands/software-agent-sdk` PR in the description, the Docker workflow uses that SDK PR's published branch image (`ghcr.io/openhands/agent-server:<branch-with-slashes-as-dashes>-python`) as the agent-server base image unless a `workflow_dispatch` input explicitly overrides it. The image exposes port 8000 as a unified entry point: `/api/automation/*` → automation (:18001), `/api/*` → agent-server (:18000), `/*` → static frontend. The Dockerfile accepts the public `VITE_POSTHOG_API_KEY` build arg; CI passes staging for PR/main images and production for tagged releases. The npm release workflow passes the same production key to both the app and library builds. The entrypoint auto-generates **both** the session API key and `OH_SECRET_KEY` (persisted to `~/.openhands/agent-canvas/session-api-key.txt` and `secret-key.txt` respectively) when none is provided, so the image runs secure by default. Users can override either via env var (`OH_SECRET_KEY`, `SESSION_API_KEY` / `OH_SESSION_API_KEYS_0`). `scripts/dev-safe.mjs` uses the same `secret-key.txt` file, so dev mode and Docker share the same key when both use the same `~/.openhands` directory.
+
+
+## DigitalOcean OAuth permissions
+
+The authorization request in `scripts/mars-oauth.mjs` must cover the actions
+Canvas exposes: `agent_harness_session:read` for listing and inspecting agents
+and sessions, `:create` for creating them, `:operate` for connecting, pausing,
+and resuming, and `:manage` for stopping sessions and deleting agent configs.
+The source of this contract is DigitalOcean's
+[Harness Runtime API](https://docs.digitalocean.com/reference/api/reference/harness-runtime/).
+Testing with a full-access personal token does not verify OAuth permissions.
+When scopes are added, existing OAuth grants need a new sign-in to approve them;
+refreshing an older grant cannot expand its permissions.
+
+A failed DigitalOcean agent-list request can be the first call to discover a
+revoked refresh grant. Re-read the bridge auth state after that failure so the
+UI offers sign-in promptly. A network error must keep the connection selected
+and preserve the original list error; it is not proof that credentials expired.

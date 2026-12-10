@@ -9,6 +9,7 @@ import { useActiveBackend } from "#/contexts/active-backend-context";
 import { I18nKey } from "#/i18n/declaration";
 import { EllipsisButton } from "#/components/features/conversation-panel/ellipsis-button";
 import { BrandBadge } from "#/components/shared/badge";
+import EditIcon from "#/icons/u-edit.svg?react";
 import { cn } from "#/utils/utils";
 import {
   settingsListIconActionButtonClassName,
@@ -22,6 +23,7 @@ interface AgentProfileRowProps {
   canManage: boolean;
   onActivate: (profile: AgentProfileSummary) => void;
   onEdit: (profile: AgentProfileSummary) => void;
+  onDuplicate: (profile: AgentProfileSummary) => void;
   onDelete: (profile: AgentProfileSummary) => void;
   isActivating: boolean;
 }
@@ -32,6 +34,7 @@ export function AgentProfileRow({
   canManage,
   onActivate,
   onEdit,
+  onDuplicate,
   onDelete,
   isActivating,
 }: AgentProfileRowProps) {
@@ -81,7 +84,20 @@ export function AgentProfileRow({
         )}
       </div>
       {canManage && (
-        <div className="relative shrink-0">
+        <div className="relative flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={() => onEdit(profile)}
+            className={cn(
+              settingsListIconActionButtonClassName,
+              "gap-1.5 px-2 text-sm",
+            )}
+            data-testid="agent-profile-edit"
+            aria-label={`${t(I18nKey.BUTTON$EDIT)} ${profile.name}`}
+          >
+            <EditIcon aria-hidden width={16} height={16} />
+            <span>{t(I18nKey.BUTTON$EDIT)}</span>
+          </button>
           <EllipsisButton
             ref={triggerRef}
             onClick={() => setMenuOpen((open) => !open)}
@@ -92,7 +108,7 @@ export function AgentProfileRow({
           {menuOpen && (
             <AgentProfileActionsMenu
               anchorRef={triggerRef}
-              onEdit={() => onEdit(profile)}
+              onDuplicate={() => onDuplicate(profile)}
               onSetActive={() => onActivate(profile)}
               onDelete={() => onDelete(profile)}
               deleteDisabledReason={
