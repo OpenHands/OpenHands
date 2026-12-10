@@ -601,10 +601,19 @@ describe("useChatInputLlmProfileState", () => {
     expect(result.current.currentProfileName).toBe("Smart");
   });
 
-  it("falls back to the account active_profile when there is no conversation model", () => {
+  it("falls back to the account active_profile on the home page when no model is set", () => {
+    useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
     useActiveConversationMock.mockReturnValue({ data: { llm_model: null } });
     const { result } = renderState();
     expect(result.current.currentProfileName).toBe("Fast");
+  });
+
+  it("does not fall back to the account active_profile inside a conversation with no model", () => {
+    // An existing conversation whose running model is unknown must show the
+    // placeholder, not a global default the conversation never ran (#16851).
+    useActiveConversationMock.mockReturnValue({ data: { llm_model: null } });
+    const { result } = renderState();
+    expect(result.current.currentProfileName).toBeNull();
   });
 
   it("does not let a stale optimistic profile override conflicting confirmed data outside switch window", () => {
