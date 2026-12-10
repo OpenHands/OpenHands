@@ -3,7 +3,7 @@
   "versions": {
     "agentServer": "1.68.0",
     "agentCanvas": "1.51.0",
-    "automation": "1.39.2"
+    "automation": "1.39.3"
   },
   "compatibility": {
     "minimumAgentServer": "1.63.1"
