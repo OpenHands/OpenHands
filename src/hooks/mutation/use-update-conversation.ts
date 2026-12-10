@@ -23,6 +23,7 @@ export const useUpdateConversation = () => {
     backend.id,
     orgId,
   );
+  const pinnedPrefix = CONVERSATION_QUERY_KEYS.pinnedPrefix(backend.id, orgId);
   const detailKey = (id: string) =>
     CONVERSATION_QUERY_KEYS.detail(id, backend.id, orgId);
 
@@ -37,6 +38,7 @@ export const useUpdateConversation = () => {
     onMutate: async ({ conversationId, newTitle }) => {
       await Promise.all([
         queryClient.cancelQueries({ queryKey: listKey, exact: true }),
+        queryClient.cancelQueries({ queryKey: pinnedPrefix }),
         queryClient.cancelQueries({
           queryKey: detailKey(conversationId),
           exact: true,
@@ -44,6 +46,9 @@ export const useUpdateConversation = () => {
       ]);
       const previousList =
         queryClient.getQueryData<InfiniteData<AppConversationPage>>(listKey);
+      const previousPinnedEntries = queryClient.getQueriesData<
+        AppConversation[] | undefined
+      >({ queryKey: pinnedPrefix });
       const previousDetail = queryClient.getQueryData<AppConversation>(
         detailKey(conversationId),
       );
@@ -69,15 +74,22 @@ export const useUpdateConversation = () => {
               }
             : old,
       );
+      queryClient.setQueriesData<AppConversation[] | undefined>(
+        { queryKey: pinnedPrefix },
+        (old) => (old ? old.map(rename) : old),
+      );
       queryClient.setQueryData<AppConversation>(
         detailKey(conversationId),
         (old) => (old ? rename(old) : old),
       );
-      return { previousList, previousDetail };
+      return { previousList, previousPinnedEntries, previousDetail };
     },
     onError: (_error, variables, context) => {
       if (context?.previousList)
         queryClient.setQueryData(listKey, context.previousList);
+      context?.previousPinnedEntries.forEach(([queryKey, data]) => {
+        queryClient.setQueryData(queryKey, data);
+      });
       if (context?.previousDetail)
         queryClient.setQueryData(
           detailKey(variables.conversationId),
@@ -86,6 +98,7 @@ export const useUpdateConversation = () => {
     },
     onSettled: (_data, _error, variables) => {
       void queryClient.invalidateQueries({ queryKey: listKey, exact: true });
+      void queryClient.invalidateQueries({ queryKey: pinnedPrefix });
       void queryClient.invalidateQueries({
         queryKey: detailKey(variables.conversationId),
         exact: true,

@@ -847,4 +847,121 @@ describe("AgentServerConversationService", () => {
       expect(conversation?.tags).toBeNull();
     });
   });
+
+  describe("searchPinnedConversations", () => {
+    it("scans remaining local pages with limit 100 and returns deduplicated pinned conversations", async () => {
+      const searchMock = vi
+        .fn()
+        .mockResolvedValueOnce({
+          items: [
+            {
+              id: "unpinned-p2",
+              created_at: "2024-01-03T00:00:00.000Z",
+              updated_at: "2024-01-03T00:00:00.000Z",
+              tags: {},
+            },
+            {
+              id: "pin-p2",
+              created_at: "2024-01-02T00:00:00.000Z",
+              updated_at: "2024-01-02T00:00:00.000Z",
+              tags: { pinned: "true" },
+            },
+          ],
+          next_page_id: "page-3",
+        })
+        .mockResolvedValueOnce({
+          items: [
+            // Overlap with page-2 plus an older missing-runtime pin
+            {
+              id: "pin-p2",
+              created_at: "2024-01-02T00:00:00.000Z",
+              updated_at: "2024-01-02T00:00:00.000Z",
+              tags: { pinned: "true" },
+            },
+            {
+              id: "pin-p3-missing",
+              created_at: "2024-01-01T00:00:00.000Z",
+              updated_at: "2024-01-01T00:00:00.000Z",
+              tags: { pinned: "true" },
+              runtime_info: {
+                runtime_status: "missing",
+                can_resume: false,
+              },
+            },
+          ],
+          next_page_id: null,
+        });
+
+      mockConversationClient.mockReturnValue({
+        searchConversations: searchMock,
+      });
+
+      const pinned =
+        await AgentServerConversationService.searchPinnedConversations(
+          "page-2",
+        );
+
+      expect(searchMock).toHaveBeenCalledTimes(2);
+      expect(searchMock).toHaveBeenNthCalledWith(1, {
+        limit: 100,
+        page_id: "page-2",
+        sort_order: "UPDATED_AT_DESC",
+      });
+      expect(searchMock).toHaveBeenNthCalledWith(2, {
+        limit: 100,
+        page_id: "page-3",
+        sort_order: "UPDATED_AT_DESC",
+      });
+      expect(pinned.map((conversation) => conversation.id)).toEqual([
+        "pin-p2",
+        "pin-p3-missing",
+      ]);
+      expect(pinned[1]?.sandbox_status).toBe("MISSING");
+    });
+
+    it("stops scanning if a backend returns a cyclic next_page_id", async () => {
+      const searchMock = vi.fn().mockResolvedValue({
+        items: [
+          {
+            id: "pin-loop",
+            created_at: "2024-01-01T00:00:00.000Z",
+            updated_at: "2024-01-01T00:00:00.000Z",
+            tags: { pinned: "true" },
+          },
+        ],
+        next_page_id: "page-2",
+      });
+      mockConversationClient.mockReturnValue({
+        searchConversations: searchMock,
+      });
+
+      const pinned =
+        await AgentServerConversationService.searchPinnedConversations(
+          "page-2",
+        );
+
+      expect(searchMock).toHaveBeenCalledTimes(1);
+      expect(pinned.map((conversation) => conversation.id)).toEqual([
+        "pin-loop",
+      ]);
+    });
+
+    it("returns an empty list when the active backend scope changed", async () => {
+      const searchMock = vi.fn();
+      mockConversationClient.mockReturnValue({
+        searchConversations: searchMock,
+      });
+
+      const pinned =
+        await AgentServerConversationService.searchPinnedConversations(
+          "page-2",
+          {
+            expectedScope: { backendId: "other-backend", orgId: null },
+          },
+        );
+
+      expect(pinned).toEqual([]);
+      expect(searchMock).not.toHaveBeenCalled();
+    });
+  });
 });
