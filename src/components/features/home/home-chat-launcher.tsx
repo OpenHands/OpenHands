@@ -146,6 +146,7 @@ export function HomeChatLauncher() {
   } = useConversationStore();
   const { handleUpload } = useChatAttachmentUpload();
   const homeLlmProfile = useModelStore((s) => s.homeLlmProfile);
+  const homeReasoningSelection = useModelStore((s) => s.homeReasoningSelection);
   const { data: llmProfiles } = useLlmProfiles();
   const { error: workspacesError } = useLocalWorkspaces({ enabled: isLocal });
   const {
@@ -262,11 +263,24 @@ export function HomeChatLauncher() {
       variables = { ...variables, plugins: selectedPlugins };
     }
 
+    const launchLlmProfile =
+      homeReasoningSelection &&
+      llmProfiles?.profiles.some(
+        (profile) => profile.name === homeReasoningSelection.profileName,
+      )
+        ? homeReasoningSelection.profileName
+        : homeLlmProfile;
     if (
-      homeLlmProfile &&
-      llmProfiles?.profiles.some((profile) => profile.name === homeLlmProfile)
+      launchLlmProfile &&
+      llmProfiles?.profiles.some((profile) => profile.name === launchLlmProfile)
     ) {
-      variables = { ...variables, llmProfile: homeLlmProfile };
+      variables = { ...variables, llmProfile: launchLlmProfile };
+    }
+    if (homeReasoningSelection?.effort) {
+      variables = {
+        ...variables,
+        selectedReasoningEffort: homeReasoningSelection.effort,
+      };
     }
 
     const openAutomationSetupMode = (conversationId: string) => {
@@ -311,6 +325,7 @@ export function HomeChatLauncher() {
         if (suppressRouterAtStart) {
           clearPendingHomeModelPick(backend.id, orgId);
         }
+        useModelStore.getState().setHomeReasoningSelection(null);
         dismissCreatingToast();
         try {
           if (sessionStorage.getItem(HOME_PROMPT_DRAFT_KEY) === message)

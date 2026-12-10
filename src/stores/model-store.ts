@@ -46,6 +46,7 @@ interface ModelState {
    * activating the profile org-wide (which needs org-admin permission).
    */
   homeLlmProfile: string | null;
+  homeReasoningSelection: { profileName: string; effort: string } | null;
 }
 
 interface ModelActions {
@@ -76,6 +77,9 @@ interface ModelActions {
   /** Drops only the optimistic active-profile entry for a conversation. */
   clearActiveProfile: (conversationId: string) => void;
   setHomeLlmProfile: (profileName: string | null) => void;
+  setHomeReasoningSelection: (
+    selection: { profileName: string; effort: string } | null,
+  ) => void;
   clear: (conversationId: string) => void;
   clearAll: () => void;
 }
@@ -102,6 +106,7 @@ export const useModelStore = create<ModelStore>()(
       entriesByConversation: {},
       activeProfileByConversation: {},
       homeLlmProfile: null,
+      homeReasoningSelection: null,
       show: (conversationId, anchorEventId, profiles) =>
         set((s) =>
           appendEntry(s, conversationId, {
@@ -174,6 +179,8 @@ export const useModelStore = create<ModelStore>()(
           return { activeProfileByConversation };
         }),
       setHomeLlmProfile: (profileName) => set({ homeLlmProfile: profileName }),
+      setHomeReasoningSelection: (selection) =>
+        set({ homeReasoningSelection: selection }),
       clear: (conversationId) =>
         set((s) => {
           const entriesByConversation = { ...s.entriesByConversation };
@@ -189,6 +196,7 @@ export const useModelStore = create<ModelStore>()(
           entriesByConversation: {},
           activeProfileByConversation: {},
           homeLlmProfile: null,
+          homeReasoningSelection: null,
         }),
     }),
     { name: "ModelStore" },

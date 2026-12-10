@@ -35,6 +35,8 @@ const PROFILES = [
 ];
 
 const selectProfile = vi.fn();
+const selectEffort = vi.fn();
+const selectHomeReasoningEffort = vi.fn();
 const selectAgentProfile = vi.fn();
 
 function state(overrides = {}) {
@@ -45,7 +47,13 @@ function state(overrides = {}) {
     isLoading: false,
     isSwitching: false,
     canSwitchProfile: true,
+    effortChoices: [],
+    selectedEffort: null,
+    profileDefaultEffortLabel: null,
+    homeReasoningProfileName: null,
     selectProfile,
+    selectEffort,
+    selectHomeReasoningEffort,
     ...overrides,
   };
 }
@@ -53,6 +61,8 @@ function state(overrides = {}) {
 describe("ChatInputLlmProfilePicker", () => {
   beforeEach(() => {
     selectProfile.mockReset();
+    selectEffort.mockReset();
+    selectHomeReasoningEffort.mockReset();
     selectAgentProfile.mockReset();
     useChatInputLlmProfileStateMock.mockReset();
     useChatInputLlmProfileStateMock.mockReturnValue(state());
@@ -188,6 +198,33 @@ describe("ChatInputLlmProfilePicker", () => {
     expect(selectProfile).not.toHaveBeenCalled();
   });
 
+  it("shows and switches native reasoning effort choices", () => {
+    useChatInputLlmProfileStateMock.mockReturnValue(
+      state({
+        effortChoices: [
+          { value: "low", label: "Low" },
+          { value: "high", label: "High" },
+        ],
+        selectedEffort: "high",
+        profileDefaultEffortLabel: "Agent default: High",
+      }),
+    );
+
+    renderWithProviders(<ChatInputLlmProfilePicker />);
+    fireEvent.click(screen.getByTestId("chat-input-llm-profile"));
+
+    expect(
+      screen.getByTestId("chat-input-llm-effort-option-high"),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.getByTestId("chat-input-llm-effort-option-profile-default"),
+    ).toHaveTextContent("Agent default: High");
+
+    fireEvent.click(screen.getByTestId("chat-input-llm-effort-option-low"));
+
+    expect(selectEffort).toHaveBeenCalledWith("low");
+  });
+
   it("names the current profile without selectable options when switching is unavailable", () => {
     useChatInputLlmProfileStateMock.mockReturnValue(
       state({ canSwitchProfile: false }),
@@ -268,6 +305,39 @@ describe("ChatInputLlmProfilePicker", () => {
     expect(
       screen.queryByTestId("chat-input-llm-profile-popover"),
     ).not.toBeInTheDocument();
+  });
+
+  it("opens the home reasoning drawer on hover and stores a launch-only effort", () => {
+    useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
+    useChatInputLlmProfileStateMock.mockReturnValue(
+      state({
+        effortChoices: [
+          { value: "low", label: "Low" },
+          { value: "high", label: "High" },
+        ],
+        selectedEffort: "high",
+        homeReasoningProfileName: "Smart",
+        currentProfileName: "Smart",
+        currentProfileModel: "anthropic/claude-opus",
+      }),
+    );
+
+    renderWithProviders(<ChatInputLlmProfilePicker />);
+    fireEvent.click(screen.getByTestId("chat-input-llm-profile"));
+    fireEvent.mouseEnter(
+      screen.getByTestId("chat-input-llm-profile-option-Fast"),
+    );
+
+    expect(
+      screen.getByTestId("chat-input-home-reasoning-drawer"),
+    ).toHaveTextContent("Fast");
+
+    fireEvent.click(
+      screen.getByTestId("chat-input-home-reasoning-option-Fast-low"),
+    );
+
+    expect(selectHomeReasoningEffort).toHaveBeenCalledWith("Fast", "low");
+    expect(selectProfile).not.toHaveBeenCalled();
   });
 
   it("links to the agent settings page", () => {

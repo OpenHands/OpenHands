@@ -61,7 +61,11 @@ export function ChatInputLlmProfileMenuContent({
     currentProfileName,
     currentProfileModel,
     canSwitchProfile,
+    effortChoices,
+    selectedEffort,
+    profileDefaultEffortLabel,
     selectProfile,
+    selectEffort,
   } = useChatInputLlmProfileState();
   // A read-only surface (a cloud start-task route) still names the active
   // profile — the same shape ChatInputModelMenuContent uses when the ACP
@@ -77,6 +81,18 @@ export function ChatInputLlmProfileMenuContent({
 
   const handleSelect = (profileName: string) => {
     selectProfile(profileName);
+    onClose();
+  };
+
+  const effortOptions = [
+    ...(profileDefaultEffortLabel
+      ? [{ value: null, label: profileDefaultEffortLabel }]
+      : []),
+    ...effortChoices,
+  ];
+
+  const handleSelectEffort = (effort: string | null) => {
+    selectEffort(effort);
     onClose();
   };
 
@@ -157,6 +173,38 @@ export function ChatInputLlmProfileMenuContent({
           </div>
         </li>
       )}
+      {effortChoices.length > 0 && (
+        <li role="presentation" className="px-2 pt-2 pb-1">
+          <Typography.Text className="menu-caption-text font-medium text-text-dim uppercase tracking-wide leading-4">
+            {t(I18nKey.SCHEMA$LLM$REASONING_EFFORT$LABEL)}
+          </Typography.Text>
+          <div
+            role="group"
+            aria-label={t(I18nKey.SCHEMA$LLM$REASONING_EFFORT$LABEL)}
+            className="mt-1 flex flex-wrap gap-1"
+          >
+            {effortOptions.map((option) => (
+              <button
+                key={option.value ?? ""}
+                type="button"
+                data-testid={`chat-input-llm-effort-option-${option.value ?? "profile-default"}`}
+                aria-pressed={option.value === selectedEffort}
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  handleSelectEffort(option.value);
+                }}
+                className={cn(
+                  "rounded-pill border border-border px-2 text-xs leading-5 text-foreground hover:bg-interactive-hover transition-colors",
+                  option.value === selectedEffort && "bg-interactive-hover",
+                )}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </li>
+      )}
       {onAddProfileToConversation &&
         (showProfileList || readOnlyProfileName) && (
           <Divider inset={dividerInset} />
@@ -211,7 +259,16 @@ interface ChatInputHomeProfilesMenuContentProps {
   llmProfiles: ReturnType<typeof useChatInputLlmProfileState>["profiles"];
   currentLlmProfileName: string | null;
   currentLlmProfileModel: string | null;
+  effortChoices: ReturnType<
+    typeof useChatInputLlmProfileState
+  >["effortChoices"];
+  selectedEffort: string | null;
+  homeReasoningProfileName: string | null;
   selectLlmProfile: (profileName: string) => void;
+  selectHomeReasoningEffort: (
+    profileName: string,
+    effort: string | null,
+  ) => void;
   onClose: () => void;
 }
 
@@ -224,11 +281,22 @@ function profileInitials(name: string): string {
   return initials || name.slice(0, 2).toUpperCase();
 }
 
+const REASONING_EFFORT_DESCRIPTIONS: Record<string, string> = {
+  low: "Fastest · minimal thinking",
+  medium: "Balanced speed and depth",
+  high: "Deeper reasoning",
+  xhigh: "Extended reasoning",
+};
+
 function ChatInputHomeProfilesMenuContent({
   llmProfiles,
   currentLlmProfileName,
   currentLlmProfileModel,
+  effortChoices,
+  selectedEffort,
+  homeReasoningProfileName,
   selectLlmProfile,
+  selectHomeReasoningEffort,
   onClose,
 }: ChatInputHomeProfilesMenuContentProps) {
   const { t } = useTranslation("openhands");
@@ -241,12 +309,24 @@ function ChatInputHomeProfilesMenuContent({
     selectProfile: selectAgentProfile,
   } = useChatInputProfileState();
   const showSettingsLink = getLockedCloudHost() === null;
-
+  const [hoveredLlmProfileName, setHoveredLlmProfileName] = React.useState<
+    string | null
+  >(currentLlmProfileName);
+  const hoveredLlmProfile =
+    llmProfiles.find((profile) => profile.name === hoveredLlmProfileName) ??
+    llmProfiles.find((profile) => profile.name === currentLlmProfileName) ??
+    llmProfiles[0] ??
+    null;
   return (
     <>
       <li
         role="presentation"
-        className="grid w-[min(90vw,44rem)] grid-cols-1 overflow-hidden sm:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)]"
+        className={cn(
+          "grid w-[min(90vw,44rem)] grid-cols-1 overflow-hidden",
+          effortChoices.length > 0
+            ? "sm:w-[min(90vw,60rem)] sm:grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)_minmax(16rem,0.8fr)]"
+            : "sm:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)]",
+        )}
       >
         <div className="flex max-h-80 min-w-0 flex-col gap-1 overflow-y-auto border-b border-border-subtle p-2 sm:border-r sm:border-b-0">
           <Typography.Text className="menu-caption-text px-2 pb-1 font-medium text-text-dim uppercase tracking-wide leading-4">
@@ -310,6 +390,8 @@ function ChatInputHomeProfilesMenuContent({
                 key={profile.name}
                 type="button"
                 data-testid={`chat-input-llm-profile-option-${profile.name}`}
+                onMouseEnter={() => setHoveredLlmProfileName(profile.name)}
+                onFocus={() => setHoveredLlmProfileName(profile.name)}
                 onClick={(event) => {
                   event.preventDefault();
                   event.stopPropagation();
@@ -318,13 +400,25 @@ function ChatInputHomeProfilesMenuContent({
                 }}
                 className={cn(
                   "flex min-w-0 flex-col gap-0.5 rounded p-2 text-left text-foreground hover:bg-interactive-hover",
-                  isCurrent && "bg-interactive-hover",
+                  (isCurrent || hoveredLlmProfile?.name === profile.name) &&
+                    "bg-interactive-hover",
                 )}
               >
                 <span className="flex min-w-0 items-center gap-2">
                   <span className="min-w-0 flex-1 truncate text-sm leading-5">
                     {profile.name}
                   </span>
+                  {homeReasoningProfileName === profile.name &&
+                    selectedEffort && (
+                      <span className="rounded bg-background px-1.5 py-0.5 text-xs text-text-dim">
+                        {
+                          effortChoices.find(
+                            (choice) => choice.value === selectedEffort,
+                          )?.label
+                        }
+                        ›
+                      </span>
+                    )}
                   {isCurrent && (
                     <CheckIcon
                       width={14}
@@ -359,6 +453,68 @@ function ChatInputHomeProfilesMenuContent({
             </div>
           )}
         </div>
+        {effortChoices.length > 0 && hoveredLlmProfile && (
+          <div
+            className="flex max-h-80 min-w-0 flex-col gap-1 overflow-y-auto border-t border-border-subtle p-2 sm:border-t-0 sm:border-l"
+            data-testid="chat-input-home-reasoning-drawer"
+          >
+            <Typography.Text className="menu-caption-text px-2 pb-1 font-medium text-text-dim uppercase tracking-wide leading-4">
+              {t(I18nKey.SCHEMA$LLM$REASONING_EFFORT$LABEL)}
+            </Typography.Text>
+            <div className="px-2 pb-2 text-xs leading-4 text-muted">
+              <div className="truncate font-medium text-foreground">
+                {hoveredLlmProfile.name}
+              </div>
+              {hoveredLlmProfile.model && (
+                <div className="truncate">
+                  {formatModelPillLabel(hoveredLlmProfile.model, freeModels)}
+                </div>
+              )}
+            </div>
+            {effortChoices.map((choice) => {
+              const isSelected =
+                hoveredLlmProfile.name === homeReasoningProfileName &&
+                choice.value === selectedEffort;
+              return (
+                <button
+                  key={choice.value}
+                  type="button"
+                  data-testid={`chat-input-home-reasoning-option-${hoveredLlmProfile.name}-${choice.value}`}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    selectHomeReasoningEffort(
+                      hoveredLlmProfile.name,
+                      choice.value,
+                    );
+                  }}
+                  className={cn(
+                    "flex min-w-0 items-center gap-2 rounded p-2 text-left text-foreground hover:bg-interactive-hover",
+                    isSelected && "bg-interactive-hover",
+                  )}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium leading-5">
+                      {choice.label}
+                    </span>
+                    <span className="block truncate text-xs leading-4 text-muted">
+                      {REASONING_EFFORT_DESCRIPTIONS[choice.value] ??
+                        choice.label}
+                    </span>
+                  </span>
+                  {isSelected && (
+                    <CheckIcon
+                      width={14}
+                      height={14}
+                      className="shrink-0"
+                      aria-hidden
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </li>
       {showSettingsLink && (
         <>
@@ -393,9 +549,13 @@ export function ChatInputLlmProfilePicker({
     profiles,
     currentProfileName,
     currentProfileModel,
+    effortChoices,
+    selectedEffort,
+    homeReasoningProfileName,
     isLoading,
     isSwitching,
     selectProfile,
+    selectHomeReasoningEffort,
   } = llmProfileState;
   const agentProfileState = useChatInputProfileState();
   const isModelUnlisted = useModelCatalogWarning();
@@ -439,7 +599,12 @@ export function ChatInputLlmProfilePicker({
     return null;
   }
 
-  const label = currentProfileName ?? t(I18nKey.LLM$SELECT_MODEL_PLACEHOLDER);
+  const selectedEffortLabel = effortChoices.find(
+    (choice) => choice.value === selectedEffort,
+  )?.label;
+  const label = currentProfileName
+    ? [currentProfileName, selectedEffortLabel].filter(Boolean).join(" · ")
+    : t(I18nKey.LLM$SELECT_MODEL_PLACEHOLDER);
   const isHomePicker =
     agentProfileState.isAvailable &&
     !conversationId &&
@@ -514,7 +679,11 @@ export function ChatInputLlmProfilePicker({
               llmProfiles={profiles}
               currentLlmProfileName={currentProfileName}
               currentLlmProfileModel={currentProfileModel}
+              effortChoices={effortChoices}
+              selectedEffort={selectedEffort}
+              homeReasoningProfileName={homeReasoningProfileName}
               selectLlmProfile={selectProfile}
+              selectHomeReasoningEffort={selectHomeReasoningEffort}
               onClose={() => setIsPopoverOpen(false)}
             />
           ) : (

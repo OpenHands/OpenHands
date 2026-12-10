@@ -61,6 +61,8 @@ export interface CreateConversationVariables {
   agentProfileId?: string;
   // Cloud: run on this LLM profile (a member's home pick) without activating it.
   llmProfile?: string;
+  // Home launcher only: launch-time reasoning effort override for the selected LLM.
+  selectedReasoningEffort?: string;
   // Home launcher only: a home-page LLM profile pick was made before the first
   // message, so suppress "Run on first message" routing for this single launch.
   // Non-home callers omit it so they route as usual.
@@ -128,6 +130,7 @@ export const useCreateConversation = ({
         agentType,
         agentProfileId,
         llmProfile,
+        selectedReasoningEffort,
         sandboxId,
         sourceConversationId,
         sandboxWorkspace,
@@ -143,6 +146,7 @@ export const useCreateConversation = ({
           orgId,
           isCloud: backend.kind === "cloud",
           agentProfileId,
+          llmProfile,
         },
         {
           initialUserMsg: query,
@@ -166,6 +170,7 @@ export const useCreateConversation = ({
           parentConversationId,
           agentType,
           ...(llmProfile ? { llmProfile } : {}),
+          ...(selectedReasoningEffort ? { selectedReasoningEffort } : {}),
           ...(sandboxId ? { sandboxId } : {}),
           ...(sourceConversationId && sandboxWorkspace
             ? { sourceConversationId, sandboxWorkspace }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo } from "react";
+import { useTranslation } from "react-i18next";
 import { useIsMutating, useQuery, useQueryClient } from "@tanstack/react-query";
 import { WELL_KNOWN_DEFAULT_AGENT_PROFILE_NAME } from "#/api/agent-profiles-service/agent-profiles-service.api";
 import { mergeStoredConversationMetadata } from "#/api/conversation-metadata-store";
@@ -22,7 +23,13 @@ import type { ConversationRuntimeContext } from "#/api/conversation-file-upload.
 import { useCanManageOrgProfiles } from "#/hooks/use-can-manage-org-profiles";
 import { useSwitchLlmProfileAndLog } from "#/hooks/mutation/use-switch-llm-profile-and-log";
 import { SWITCH_LLM_PROFILE_MUTATION_KEY } from "#/hooks/mutation/use-switch-llm-profile";
+import {
+  SWITCH_REASONING_EFFORT_MUTATION_KEY,
+  useSwitchReasoningEffort,
+} from "#/hooks/mutation/use-switch-reasoning-effort";
 import { useModelStore } from "#/stores/model-store";
+import { I18nKey } from "#/i18n/declaration";
+import type { ACPEffortChoice } from "#/constants/acp-providers";
 
 // Tracks the `(backendId, orgId)` for which a home-page LLM profile pick is
 // pending before the first message. Read and cleared only by `HomeChatLauncher`
@@ -120,6 +127,47 @@ function profileForActiveLlm(
     : null;
 }
 
+const REASONING_EFFORT_LABEL_KEYS: Record<string, I18nKey> = {
+  none: I18nKey.SCHEMA$LLM$REASONING_EFFORT$CHOICE$NONE,
+  low: I18nKey.SCHEMA$LLM$REASONING_EFFORT$CHOICE$LOW,
+  medium: I18nKey.SCHEMA$LLM$REASONING_EFFORT$CHOICE$MEDIUM,
+  high: I18nKey.SCHEMA$LLM$REASONING_EFFORT$CHOICE$HIGH,
+  xhigh: I18nKey.SCHEMA$LLM$REASONING_EFFORT$CHOICE$XHIGH,
+};
+
+function labelForReasoningEffort(
+  effort: string | null | undefined,
+  choices: readonly ACPEffortChoice[],
+  t: (key: I18nKey) => string,
+): string | null {
+  if (!effort) return null;
+  const key = REASONING_EFFORT_LABEL_KEYS[effort];
+  if (key) return t(key);
+  return choices.find((choice) => choice.value === effort)?.label ?? effort;
+}
+
+function translatedReasoningEfforts(
+  choices: readonly ACPEffortChoice[],
+  t: (key: I18nKey) => string,
+): ACPEffortChoice[] {
+  return choices.map((choice) => ({
+    value: choice.value,
+    label: labelForReasoningEffort(choice.value, choices, t) ?? choice.label,
+  }));
+}
+
+function homeReasoningEfforts(t: (key: I18nKey) => string): ACPEffortChoice[] {
+  return translatedReasoningEfforts(
+    [
+      { value: "low", label: "Low" },
+      { value: "medium", label: "Medium" },
+      { value: "high", label: "High" },
+      { value: "xhigh", label: "Extra High" },
+    ],
+    t,
+  );
+}
+
 function filterProfilesForAgentAccess(
   allProfiles: ProfileInfo[],
   activeAgentProfile:
@@ -151,6 +199,9 @@ function filterProfilesForAgentAccess(
 
 export interface ChatInputLlmProfileState {
   profiles: ProfileInfo[];
+  effortChoices: ACPEffortChoice[];
+  selectedEffort: string | null;
+  profileDefaultEffortLabel: string | null;
   /** The LLM profile the running conversation is currently using. */
   currentProfileName: string | null;
   /** That profile's model id (for the tooltip / subtitle). */
@@ -169,7 +220,13 @@ export interface ChatInputLlmProfileState {
    * local `default` means activating it (see {@link useSwitchLlmProfile}). A
    * cloud member's home pick is held for the next home launch instead.
    */
+  homeReasoningProfileName: string | null;
   selectProfile: (profileName: string) => void;
+  selectEffort: (effort: string | null) => void;
+  selectHomeReasoningEffort: (
+    profileName: string,
+    effort: string | null,
+  ) => void;
 }
 
 /**
@@ -180,6 +237,7 @@ export interface ChatInputLlmProfileState {
  * resolution priority so a switch is reflected instantly.
  */
 export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
+  const { t } = useTranslation("openhands");
   const { conversationId } = useOptionalConversationId();
   const { data: conversation, isFetching: isConversationFetching } =
     useActiveConversation();
@@ -264,11 +322,15 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   const agentProfilesAvailable = useAgentProfileAvailability();
   const canManageOrgProfiles = useCanManageOrgProfiles();
   const { switchAndLog } = useSwitchLlmProfileAndLog();
+  const switchReasoningEffort = useSwitchReasoningEffort();
   // Read the switch's pending state globally by mutation key: the pill button
   // and the menu that fires the switch are separate hook instances, so a
   // per-observer `isPending` would never light up on the button (#1571).
-  const isSwitching =
+  const profileSwitchesPending =
     useIsMutating({ mutationKey: SWITCH_LLM_PROFILE_MUTATION_KEY }) > 0;
+  const effortSwitchesPending =
+    useIsMutating({ mutationKey: SWITCH_REASONING_EFFORT_MUTATION_KEY }) > 0;
+  const isSwitching = profileSwitchesPending || effortSwitchesPending;
   // Written by useSwitchLlmProfile's onSuccess -> recordModelSwitchMessage ->
   // recordSwitch on a successful switch, so the label/check update before the
   // conversation refetch lands the new llm_model.
@@ -276,7 +338,11 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     conversationId ? s.activeProfileByConversation[conversationId] : undefined,
   );
   const homeLlmProfile = useModelStore((s) => s.homeLlmProfile);
+  const homeReasoningSelection = useModelStore((s) => s.homeReasoningSelection);
   const setHomeLlmProfile = useModelStore((s) => s.setHomeLlmProfile);
+  const setHomeReasoningSelection = useModelStore(
+    (s) => s.setHomeReasoningSelection,
+  );
 
   const allProfiles = data?.profiles ?? [];
   // An instance with Agent Profiles off launches without the activated
@@ -356,12 +422,18 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     conversationModel !== null && !isConversationFetching;
   // A cloud member's home pick names the profile the home launch (and its
   // start-task route) runs, until that profile is gone.
+  const homeReasoningProfile =
+    (!conversationId || isTaskRoute) &&
+    homeReasoningSelection &&
+    profiles.some((p) => p.name === homeReasoningSelection.profileName)
+      ? homeReasoningSelection.profileName
+      : null;
   const homePick =
     (!conversationId || isTaskRoute) &&
     homeLlmProfile &&
     profiles.some((p) => p.name === homeLlmProfile)
       ? homeLlmProfile
-      : null;
+      : homeReasoningProfile;
 
   // An in-flight switch's optimistic entry wins during the pending switch window.
   // Outside that window, a stale optimistic entry that conflicts with confirmed
@@ -481,6 +553,63 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     conversationModel ??
     null;
 
+  const rawEffortChoices =
+    conversationId && conversation?.agent_kind === "openhands"
+      ? (conversation.llm_available_efforts ?? [])
+      : [];
+  const effortChoices = conversationId
+    ? translatedReasoningEfforts(rawEffortChoices, t)
+    : homeReasoningEfforts(t);
+  const selectedEffort = conversationId
+    ? effortChoices.some(
+        ({ value }) => value === conversation?.llm_current_effort,
+      )
+      ? (conversation?.llm_current_effort ?? null)
+      : null
+    : homeReasoningSelection?.profileName === currentProfileName
+      ? homeReasoningSelection.effort
+      : null;
+  // The runtime URL changes with the session key; keep session API keys out of the cache key.
+  // eslint-disable-next-line @tanstack/query/exhaustive-deps
+  const currentProfileDetailQuery = useQuery({
+    queryKey:
+      conversationId && currentProfileName
+        ? CONVERSATION_CONFIGURATION_QUERY_KEYS.llmProfileDetail(
+            backend.id,
+            backend.connectionRevision,
+            conversationId,
+            activeConversationRuntime?.conversationUrl ?? null,
+            currentProfileName,
+          )
+        : ["conversation-configuration-llm-profile-detail", backend.id, null],
+    queryFn: () =>
+      AgentServerConversationService.getConversationLlmProfile(
+        conversationId as string,
+        currentProfileName as string,
+        activeConversationRuntime,
+      ),
+    enabled: Boolean(
+      useConversationProfiles &&
+      currentProfileName &&
+      effortChoices.length > 0 &&
+      conversation?.agent_kind === "openhands",
+    ),
+    ...CONFIG_CACHE_OPTIONS,
+    meta: { disableToast: true },
+  });
+  const profileDefaultEffort =
+    typeof currentProfileDetailQuery.data?.config.reasoning_effort === "string"
+      ? currentProfileDetailQuery.data.config.reasoning_effort
+      : null;
+  const profileDefaultEffortLabel =
+    conversationId && effortChoices.length
+      ? t(I18nKey.SETTINGS$AGENT_MODEL_AGENT_DEFAULT_IS, {
+          model:
+            labelForReasoningEffort(profileDefaultEffort, effortChoices, t) ??
+            t(I18nKey.SETTINGS$AGENT_MODEL_AGENT_DEFAULT),
+        })
+      : null;
+
   // On a start-task route the pill still names the active profile; only the
   // selectable rows drop out.
   const canSwitchProfile = !isTaskRoute;
@@ -549,13 +678,56 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     ],
   );
 
+  const selectEffort = useCallback(
+    (effort: string | null) => {
+      if (!conversationId || !currentProfileName || effort === selectedEffort) {
+        return;
+      }
+      switchReasoningEffort.mutate({
+        conversationId,
+        profileName: currentProfileName,
+        effort,
+        runtime: activeConversationRuntime,
+      });
+    },
+    [
+      activeConversationRuntime,
+      conversationId,
+      currentProfileName,
+      selectedEffort,
+      switchReasoningEffort,
+    ],
+  );
+
+  const selectHomeReasoningEffort = useCallback(
+    (profileName: string, effort: string | null) => {
+      if (conversationId) return;
+      markHomeModelPick(backend.id, orgId);
+      setHomeLlmProfile(profileName);
+      setHomeReasoningSelection(effort ? { profileName, effort } : null);
+    },
+    [
+      backend.id,
+      conversationId,
+      orgId,
+      setHomeLlmProfile,
+      setHomeReasoningSelection,
+    ],
+  );
+
   return {
     profiles,
+    effortChoices,
+    selectedEffort,
+    profileDefaultEffortLabel,
+    homeReasoningProfileName: homeReasoningProfile,
     currentProfileName,
     currentProfileModel,
     isLoading,
     isSwitching,
     canSwitchProfile,
     selectProfile,
+    selectEffort,
+    selectHomeReasoningEffort,
   };
 }

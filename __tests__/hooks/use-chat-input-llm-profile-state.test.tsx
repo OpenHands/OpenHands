@@ -10,18 +10,27 @@ const useOptionalConversationIdMock = vi.fn();
 const useActiveConversationMock = vi.fn();
 const useLlmProfilesMock = vi.fn();
 const listConversationLlmProfilesMock = vi.hoisted(() => vi.fn());
+const getConversationLlmProfileMock = vi.hoisted(() => vi.fn());
 const getModelRouterMock = vi.hoisted(() => vi.fn());
+const switchReasoningEffortMock = vi.hoisted(() => vi.fn());
 vi.mock(
   "#/api/conversation-service/agent-server-conversation-service.api",
   () => ({
     default: {
       listConversationLlmProfiles: listConversationLlmProfilesMock,
+      getConversationLlmProfile: getConversationLlmProfileMock,
       getModelRouter: getModelRouterMock,
+      switchReasoningEffort: switchReasoningEffortMock,
     },
   }),
 );
 const switchAndLog = vi.fn();
 const setHomeLlmProfile = vi.fn();
+const setHomeReasoningSelection = vi.fn(
+  (selection: { profileName: string; effort: string } | null) => {
+    modelStoreState.homeReasoningSelection = selection;
+  },
+);
 const clearActiveProfile = vi.fn((id: string) => {
   delete modelStoreState.activeProfileByConversation[id];
 });
@@ -29,7 +38,12 @@ const clearActiveProfile = vi.fn((id: string) => {
 const freshModelStoreState = () => ({
   activeProfileByConversation: {} as Record<string, string>,
   homeLlmProfile: null as string | null,
+  homeReasoningSelection: null as {
+    profileName: string;
+    effort: string;
+  } | null,
   setHomeLlmProfile,
+  setHomeReasoningSelection,
   clearActiveProfile,
 });
 
@@ -135,6 +149,7 @@ describe("useChatInputLlmProfileState", () => {
   beforeEach(() => {
     switchAndLog.mockReset();
     setHomeLlmProfile.mockReset();
+    setHomeReasoningSelection.mockClear();
     modelStoreState = freshModelStoreState();
     useOptionalConversationIdMock.mockReturnValue({ conversationId: "c1" });
     useActiveConversationMock.mockReturnValue({ data: undefined });
@@ -147,6 +162,12 @@ describe("useChatInputLlmProfileState", () => {
       profiles: PROFILES,
       active_profile: "Fast",
     });
+    getConversationLlmProfileMock.mockReset();
+    getConversationLlmProfileMock.mockResolvedValue({
+      name: "Fast",
+      config: { model: "gpt-4o-mini", reasoning_effort: "high" },
+      api_key_set: true,
+    });
     getModelRouterMock.mockReset();
     getModelRouterMock.mockResolvedValue({
       enabled: true,
@@ -157,6 +178,7 @@ describe("useChatInputLlmProfileState", () => {
       selection: null,
       last_route_name: null,
     });
+    switchReasoningEffortMock.mockReset();
     useCanManageOrgProfilesMock.mockReset();
     // Local backends always own their profiles.
     useCanManageOrgProfilesMock.mockReturnValue(true);
@@ -308,6 +330,57 @@ describe("useChatInputLlmProfileState", () => {
       expect(switchAndLog).toHaveBeenCalledWith(null, "Smart");
       expect(updateAgentProfileMock).not.toHaveBeenCalled();
     });
+  });
+
+  it("exposes native reasoning effort choices for OpenHands conversations", async () => {
+    useActiveConversationMock.mockReturnValue({
+      data: {
+        id: "c1",
+        agent_kind: "openhands",
+        llm_model: "gpt-4o-mini",
+        conversation_url: null,
+        session_api_key: null,
+        llm_current_effort: "high",
+        llm_available_efforts: [{ value: "low" }, { value: "high" }],
+      },
+      isFetching: false,
+    });
+
+    const { result } = renderState();
+
+    await waitFor(() => expect(result.current.currentProfileName).toBe("Fast"));
+    expect(result.current.effortChoices.map((choice) => choice.value)).toEqual([
+      "low",
+      "high",
+    ]);
+    expect(result.current.selectedEffort).toBe("high");
+
+    result.current.selectEffort("low");
+
+    await waitFor(() =>
+      expect(switchReasoningEffortMock).toHaveBeenCalledWith(
+        "c1",
+        "Fast",
+        "low",
+        { conversationUrl: null, sessionApiKey: null },
+      ),
+    );
+  });
+
+  it("keeps home reasoning effort as a launch-only override", () => {
+    useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
+    activeAgent("default", "Fast");
+
+    const { result } = renderState();
+    result.current.selectHomeReasoningEffort("Smart", "high");
+
+    expect(setHomeLlmProfile).toHaveBeenCalledWith("Smart");
+    expect(setHomeReasoningSelection).toHaveBeenCalledWith({
+      profileName: "Smart",
+      effort: "high",
+    });
+    expect(switchAndLog).not.toHaveBeenCalled();
+    expect(updateAgentProfileMock).not.toHaveBeenCalled();
   });
 
   it("uses model-router routes as the conversation profile dropdown", async () => {

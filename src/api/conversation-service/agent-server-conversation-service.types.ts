@@ -124,6 +124,7 @@ export interface AppConversationStartRequest {
    */
   agent_launch_additions?: {
     system_message_suffix_append?: string | null;
+    selected_reasoning_effort?: string | null;
   } | null;
 }
 
@@ -217,6 +218,10 @@ export interface AppConversation {
   acp_current_effort?: string | null;
   /** Effort levels the ACP session offers for its current model. */
   acp_available_efforts?: ACPEffortChoice[] | null;
+  /** Reasoning effort the native OpenHands LLM reports for its current model. */
+  llm_current_effort?: string | null;
+  /** Effort levels the native OpenHands LLM offers for its current model. */
+  llm_available_efforts?: ACPEffortChoice[] | null;
   /**
    * Server-side key-value tags from the agent-server's
    * ``ConversationInfo.tags`` (settable at creation and via

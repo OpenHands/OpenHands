@@ -2,6 +2,7 @@ import {
   type ACPEffortOption,
   type ACPModelInfo,
   ConversationSortOrder,
+  type LLMConfig,
   type ForkConversationRequest,
   type MCPConfig,
   type ModelRouterStatus,
@@ -31,6 +32,7 @@ import {
 import { callCloudProxy } from "../cloud/proxy";
 import { activeOrgForBackend } from "../cloud/client";
 import ProfilesService, {
+  type ProfileDetailResponse,
   type ProfileListResponse,
   type ProfileMutationResponse,
   type SaveProfileRequest,
@@ -693,6 +695,8 @@ export interface CreateConversationOptions {
   agentLlmProfileOverride?: string;
   /** Cloud only: run this conversation on the named LLM profile (`llm_profile`). */
   llmProfile?: string;
+  /** Apply this reasoning effort to the resolved LLM for this launch only. */
+  selectedReasoningEffort?: string;
 }
 
 class AgentServerConversationService {
@@ -774,6 +778,7 @@ class AgentServerConversationService {
       profileHasRouter,
       acpServer,
       llmProfile,
+      selectedReasoningEffort,
     } = options;
 
     if (getActiveBackend().backend.kind === "cloud") {
@@ -791,6 +796,14 @@ class AgentServerConversationService {
         options.runRouterAtConversationStart ?? false,
         options.hasActiveMetaProfile ?? false,
       );
+      const agentLaunchAdditions = {
+        ...(routerAtStartSuffix
+          ? { system_message_suffix_append: routerAtStartSuffix }
+          : {}),
+        ...(selectedReasoningEffort
+          ? { selected_reasoning_effort: selectedReasoningEffort }
+          : {}),
+      };
       const request: AppConversationStartRequest = {
         generate_title_on_submit: true,
         initial_message: initialUserMsg
@@ -828,12 +841,8 @@ class AgentServerConversationService {
           : {}),
         agent_profile_id: agentProfileId ?? null,
         ...(llmProfile ? { llm_profile: llmProfile } : {}),
-        ...(routerAtStartSuffix
-          ? {
-              agent_launch_additions: {
-                system_message_suffix_append: routerAtStartSuffix,
-              },
-            }
+        ...(Object.keys(agentLaunchAdditions).length > 0
+          ? { agent_launch_additions: agentLaunchAdditions }
           : {}),
         trigger: "gui",
         ...(automationSetup
@@ -914,6 +923,7 @@ class AgentServerConversationService {
       agentProfileId,
       agentProfileKind,
       llmProfileOverride: agentLlmProfileOverride,
+      selectedReasoningEffort,
       profileHasRouter,
       suppressRouterAtStart: options.suppressRouterAtStart,
       acpServer,
@@ -1692,6 +1702,20 @@ class AgentServerConversationService {
     return profilesClient.listProfiles();
   }
 
+  static async getConversationLlmProfile(
+    conversationId: string,
+    profileName: string,
+    runtime?: ConversationRuntimeContext | null,
+  ): Promise<ProfileDetailResponse> {
+    const profilesClient = await getConversationProfilesClient(
+      conversationId,
+      runtime,
+    );
+    return profilesClient.getProfile(profileName, {
+      exposeSecrets: "encrypted",
+    });
+  }
+
   static async saveConversationLlmProfile(
     conversationId: string,
     profileName: string,
@@ -1739,6 +1763,32 @@ class AgentServerConversationService {
       profileName,
       profileName,
     );
+  }
+
+  /**
+   * Switches the reasoning effort of a native OpenHands conversation by
+   * re-installing the active LLM profile config with a conversation-scoped
+   * ``reasoning_effort`` override.
+   */
+  static async switchReasoningEffort(
+    conversationId: string,
+    profileName: string,
+    effort: string | null,
+    runtime?: ConversationRuntimeContext | null,
+  ): Promise<void> {
+    const profile = await this.getConversationLlmProfile(
+      conversationId,
+      profileName,
+      runtime,
+    );
+    const conversationClient = await getConversationRuntimeClient(
+      conversationId,
+      runtime,
+    );
+    await conversationClient.switchLLM(conversationId, {
+      ...profile.config,
+      reasoning_effort: effort,
+    } as unknown as LLMConfig);
   }
 
   /**

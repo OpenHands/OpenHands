@@ -1773,6 +1773,51 @@ describe("AgentServerConversationService", () => {
     });
   });
 
+  describe("switchReasoningEffort", () => {
+    beforeEach(() => {
+      window.localStorage.clear();
+      __resetActiveStoreForTests();
+    });
+
+    afterEach(() => {
+      window.localStorage.clear();
+      __resetActiveStoreForTests();
+    });
+
+    it("switches native effort with an encrypted conversation profile config", async () => {
+      mockGetProfile.mockResolvedValue({
+        name: "haiku",
+        api_key_set: true,
+        config: {
+          model: "openhands/deepseek-v4-flash",
+          api_key: "encrypted-key",
+          usage_id: "profile:haiku",
+          reasoning_effort: "high",
+        },
+      });
+      mockSwitchLLM.mockResolvedValue(undefined);
+
+      await AgentServerConversationService.switchReasoningEffort(
+        "conv-1",
+        "haiku",
+        "low",
+      );
+
+      expect(mockGetProfile).toHaveBeenCalledWith("haiku", {
+        exposeSecrets: "encrypted",
+      });
+      expect(mockSwitchLLM).toHaveBeenCalledWith(
+        "conv-1",
+        expect.objectContaining({
+          model: "openhands/deepseek-v4-flash",
+          api_key: "encrypted-key",
+          usage_id: "profile:haiku",
+          reasoning_effort: "low",
+        }),
+      );
+    });
+  });
+
   describe("switchProfile", () => {
     beforeEach(() => {
       window.localStorage.clear();
@@ -1957,6 +2002,30 @@ describe("AgentServerConversationService", () => {
         sandbox_id: "sandbox-9",
         source_conversation_id: "source-conv-1",
         sandbox_workspace: "same",
+      });
+    });
+
+    it("sends launch-only reasoning effort on the cloud start request", async () => {
+      const requests = captureRequests(["post"], {
+        id: "task-1",
+        status: "WORKING",
+        app_conversation_id: null,
+        agent_server_url: null,
+        request: {},
+        created_at: "2024-01-01",
+        updated_at: "2024-01-01",
+      });
+
+      await AgentServerConversationService.createConversation({
+        metadata: null,
+        llmProfile: "ops55",
+        selectedReasoningEffort: "high",
+      });
+
+      expect(requests).toHaveLength(1);
+      expect(requests[0].body).toMatchObject({
+        llm_profile: "ops55",
+        agent_launch_additions: { selected_reasoning_effort: "high" },
       });
     });
 

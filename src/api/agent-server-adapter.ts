@@ -471,6 +471,10 @@ export function toAppConversation(
     acp_available_efforts: isAcp
       ? toAcpEffortChoices(info.available_efforts)
       : null,
+    llm_current_effort: isAcp ? null : (info.current_effort ?? null),
+    llm_available_efforts: isAcp
+      ? null
+      : toAcpEffortChoices(info.available_efforts),
     tags: info.tags ?? null,
     launched_agent_profile: info.launched_agent_profile ?? null,
     // Chip path: omit ``providerDefault`` so that when no concrete model
@@ -1136,6 +1140,8 @@ type ProfileStartConversationPayload = StartConversationPayloadBase & {
     system_message_suffix_append?: string;
     // Runs the profile with this LLM profile instead of its own.
     selected_llm_profile_ref?: string;
+    // Applied to the resolved LLM for this launch only.
+    selected_reasoning_effort?: string;
     // Merged into the profile-resolved agent's skills by name.
     skills?: BundledSkill[];
   };
@@ -1181,6 +1187,7 @@ export interface StartConversationOptions {
   agentProfileKind?: AgentKind;
   /** LLM profile the agent profile runs with instead of its own. */
   llmProfileOverride?: string;
+  selectedReasoningEffort?: string;
   /** The profile carries a Model Router, so router-at-start can apply. */
   profileHasRouter?: boolean;
   /**
@@ -1267,6 +1274,9 @@ export function buildStartConversationRequest(
     ...(launchSuffix ? { system_message_suffix_append: launchSuffix } : {}),
     ...(options.llmProfileOverride
       ? { selected_llm_profile_ref: options.llmProfileOverride }
+      : {}),
+    ...(options.selectedReasoningEffort
+      ? { selected_reasoning_effort: options.selectedReasoningEffort }
       : {}),
     ...(launchSkills.length > 0 ? { skills: launchSkills } : {}),
   };
@@ -1721,6 +1731,7 @@ export async function buildStartConversationRequestWithEncryptedSettings(options
   agentProfileId: string;
   agentProfileKind?: AgentKind;
   llmProfileOverride?: string;
+  selectedReasoningEffort?: string;
   profileHasRouter?: boolean;
   suppressRouterAtStart?: boolean;
   acpServer?: string;

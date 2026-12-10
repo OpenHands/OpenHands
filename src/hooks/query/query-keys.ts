@@ -44,6 +44,21 @@ export const CONVERSATION_CONFIGURATION_QUERY_KEYS = {
       conversationId,
       runtimeUrl,
     ] as const,
+  llmProfileDetail: (
+    backendId: string,
+    revision: number | undefined,
+    conversationId: string,
+    runtimeUrl: string | null,
+    profileName: string,
+  ) =>
+    [
+      "conversation-configuration-llm-profile-detail",
+      backendId,
+      revision,
+      conversationId,
+      runtimeUrl,
+      profileName,
+    ] as const,
   modelRouter: (
     backendId: string,
     revision: number | undefined,
