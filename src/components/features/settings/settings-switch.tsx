@@ -68,7 +68,7 @@ export function SettingsSwitch({
   return (
     <label
       className={cn(
-        "flex items-center gap-2 rounded-sm has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus",
+        "relative flex items-center gap-2 rounded-sm has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus",
         togglePosition === "right" ? "w-full justify-between" : "w-fit",
         isDisabled ? "cursor-not-allowed opacity-50" : "cursor-pointer",
       )}
