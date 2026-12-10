@@ -66,7 +66,7 @@ export function isRecommendedAutomation(
 
 /** Every integration the entry declares, in declaration order. */
 export function getIntegrationIds(automation: RecommendedAutomation): string[] {
-  return Object.keys(automation.requires.integrations);
+  return Object.keys(automation.requires?.integrations ?? {});
 }
 
 /**
@@ -77,7 +77,7 @@ export function getIntegrationIds(automation: RecommendedAutomation): string[] {
 export function getRequiredIntegrationIds(
   automation: RecommendedAutomation,
 ): string[] {
-  return Object.entries(automation.requires.integrations)
+  return Object.entries(automation.requires?.integrations ?? {})
     .filter(([, requirement]) => requirement.required !== false)
     .map(([id]) => id);
 }
@@ -256,10 +256,8 @@ export interface InstanceIntegrations {
 export function getRequiredBuiltInIntegrations(
   automation: RecommendedAutomation,
 ): string[] {
-  const { builtInIntegrations } = automation.requires as unknown as Record<
-    string,
-    unknown
-  >;
+  const { builtInIntegrations } = (automation.requires ??
+    {}) as unknown as Record<string, unknown>;
   return Array.isArray(builtInIntegrations)
     ? builtInIntegrations.filter(
         (id): id is string => typeof id === "string" && id.length > 0,
