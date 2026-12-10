@@ -50,6 +50,7 @@
     "mermaid": "12.4.1",
     "monaco-editor": "0.58.0",
     "posthog-js": "1.456.5",
+    "qrcode-generator": "2.0.4",
     "react": "19.3.1",
     "react-aria": "3.53.1",
     "react-aria-components": "1.22.1",
