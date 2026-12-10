@@ -283,7 +283,7 @@ export function ChatInputModel() {
           position="top"
           alignment="left"
           spacing="none"
-          className="custom-scrollbar-always z-60 mb-2 min-w-50 max-w-80 max-h-[60vh] overflow-y-auto"
+          className="custom-scrollbar-always z-60 mb-2 min-w-50 max-w-80 dialog-scroll-height overflow-y-auto"
         >
           <ChatInputModelMenuContent
             model={model}

@@ -166,6 +166,9 @@ describe("ChatInputAgentModelPicker", () => {
     expect(
       screen.getByTestId("agent-model-popover-models-column"),
     ).toBeInTheDocument();
+    for (const link of screen.getAllByRole("link")) {
+      expect(link).toHaveAttribute("href", "/agents");
+    }
     const effortFlyout = screen.getByTestId("chat-input-llm-effort-section");
     expect(
       screen.getByTestId("chat-input-agent-model-popover"),

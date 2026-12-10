@@ -333,7 +333,7 @@ describe("Sidebar", () => {
 
       await user.keyboard("{Enter}");
 
-      expect(navigate).toHaveBeenCalledWith("/settings/secrets");
+      expect(navigate).toHaveBeenCalledWith("/agents");
       expect(screen.queryByTestId("command-menu")).not.toBeInTheDocument();
       expect(drawer).toContainElement(document.activeElement as HTMLElement);
     },
@@ -811,12 +811,36 @@ describe("Sidebar", () => {
 
     for (const testId of [
       "sidebar-conversations-link",
+      "sidebar-agents-link",
       "sidebar-automations-link",
       "sidebar-skills-link",
     ]) {
       const link = screen.getByTestId(testId);
       expect(link.querySelector("svg")).not.toBeNull();
     }
+  });
+
+  it("shows Agents beside Customize in desktop and mobile navigation", () => {
+    renderSidebar("/agents");
+
+    const desktop = getDesktopSidebar();
+    const agent = within(desktop).getByTestId("sidebar-agents-link");
+    const customize = within(desktop).getByTestId("sidebar-skills-link");
+    expect(agent).toHaveAttribute("href", "/agents");
+    expect(agent).toHaveTextContent("Agents");
+    expect(agent).toHaveAttribute("aria-current", "page");
+    expect(customize).not.toHaveAttribute("aria-current");
+    expect(
+      agent.compareDocumentPosition(customize) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("sidebar-mobile-menu-toggle"));
+    const mobile = screen.getByTestId("sidebar-mobile-drawer");
+    expect(within(mobile).getByTestId("sidebar-agents-link")).toHaveAttribute(
+      "href",
+      "/agents",
+    );
   });
 
   it("renders the renamed top-level nav labels", () => {
@@ -827,6 +851,9 @@ describe("Sidebar", () => {
     expect(screen.getByTestId("sidebar-conversations-link")).toHaveTextContent(
       "New Chat",
     );
+    expect(screen.getByTestId("sidebar-agents-link")).toHaveTextContent(
+      "Agents",
+    );
     expect(screen.getByTestId("sidebar-skills-link")).toHaveTextContent(
       "Customize",
     );
@@ -835,7 +862,7 @@ describe("Sidebar", () => {
     );
   });
 
-  it.each(["/customize", "/mcp", "/skills", "/plugins", "/apps"])(
+  it.each(["/customize", "/marketplace", "/plugins", "/apps"])(
     "marks the Customize row as the current page on %s",
     (path) => {
       renderSidebar(path);
@@ -846,6 +873,12 @@ describe("Sidebar", () => {
       );
     },
   );
+
+  it("reaches the Marketplace through Customize, with no rail entry of its own", () => {
+    renderSidebar("/marketplace");
+
+    expect(screen.queryByTestId("sidebar-marketplace-link")).toBeNull();
+  });
 
   it.each(["/conversations", "/automations"])(
     "does not mark the Customize row as current on %s",

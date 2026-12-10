@@ -57,7 +57,10 @@ export function ProfileActionsMenu({
   const menuItemsRef = useRef<(HTMLButtonElement | null)[]>([]);
 
   const anchorElement = anchorRef?.current ?? null;
-  const [portalStyle, setPortalStyle] = useState<React.CSSProperties>();
+  const [portalPosition, setPortalPosition] = useState<{
+    top: number;
+    right: number;
+  }>();
 
   useLayoutEffect(() => {
     if (!anchorElement) return undefined;
@@ -66,12 +69,9 @@ export function ProfileActionsMenu({
       const rect = anchorElement.getBoundingClientRect();
       if (!rect) return;
       const gap = 8;
-      setPortalStyle({
-        position: "fixed",
-        zIndex: 9999,
+      setPortalPosition({
         top: rect.bottom + gap,
         right: window.innerWidth - rect.right,
-        width: "max-content",
       });
     };
 
@@ -86,7 +86,7 @@ export function ProfileActionsMenu({
 
   // The anchored menu renders nothing until its position is measured, so wait
   // for the items to exist before focusing the first enabled one.
-  const isMenuRendered = !anchorElement || portalStyle !== undefined;
+  const isMenuRendered = !anchorElement || portalPosition !== undefined;
   useEffect(() => {
     if (isMenuRendered) getEnabledItems(menuItemsRef.current)[0]?.focus();
   }, [isMenuRendered]);
@@ -213,13 +213,23 @@ export function ProfileActionsMenu({
   );
 
   if (isPortaled) {
-    if (typeof document === "undefined" || !portalStyle) {
+    if (typeof document === "undefined" || !portalPosition) {
       return null;
     }
     return (
       <AppearancePortal>
         {/* portal position computed from DOM bounding rect at runtime */}
-        <div style={portalStyle}>{menu}</div>
+        <div
+          className="fixed z-9999 w-max top-(--settings-menu-top) right-(--settings-menu-right)"
+          style={
+            {
+              "--settings-menu-top": `${portalPosition.top}px`,
+              "--settings-menu-right": `${portalPosition.right}px`,
+            } as React.CSSProperties
+          }
+        >
+          {menu}
+        </div>
       </AppearancePortal>
     );
   }

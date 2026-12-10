@@ -1251,6 +1251,10 @@ code .token {
   left: -16px;
 }
 
+@utility composer-overflow-anchor {
+  transform: translateY(-100%);
+}
+
 @utility tools-submenu-offset {
   top: -4px;
 }
@@ -1291,7 +1295,7 @@ code .token {
 
 /* Compact (one-section-open) Agent + Model popover for narrow composers. */
 @utility agent-model-popover-compact-width {
-  width: min(22rem, calc(100vw - 2rem));
+  width: var(--compact-picker-width, min(22rem, calc(100vw - 2rem)));
 }
 
 /* Measured room above the composer pill, set inline by the picker. */

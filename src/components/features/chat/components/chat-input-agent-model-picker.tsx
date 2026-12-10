@@ -98,9 +98,11 @@ const MIN_POPOVER_HEIGHT_PX = 240;
  *  narrowed by every ancestor that clips its overflow. */
 function getClippingBounds(element: HTMLElement): {
   top: number;
+  left: number;
   right: number;
 } {
   let top = 0;
+  let left = 0;
   let right = window.innerWidth;
   for (
     let node = element.parentElement;
@@ -112,11 +114,12 @@ function getClippingBounds(element: HTMLElement): {
       const nodeRect = node.getBoundingClientRect();
       if (nodeRect.width > 0 && nodeRect.height > 0) {
         top = Math.max(top, nodeRect.top);
+        left = Math.max(left, nodeRect.left);
         right = Math.min(right, nodeRect.right);
       }
     }
   }
-  return { top, right };
+  return { top, left, right };
 }
 
 export function ChatInputAgentModelPicker({
@@ -141,6 +144,10 @@ export function ChatInputAgentModelPicker({
   const [openSection, setOpenSection] =
     React.useState<AgentModelSection>("model");
   const [isCompactLayout, setIsCompactLayout] = React.useState(false);
+  const [compactBounds, setCompactBounds] = React.useState({
+    width: 0,
+    offset: 0,
+  });
   const [popoverMaxHeight, setPopoverMaxHeight] = React.useState(480);
 
   const closePopover = React.useCallback(() => {
@@ -192,6 +199,21 @@ export function ChatInputAgentModelPicker({
       if (!trigger) return;
       const rect = trigger.getBoundingClientRect();
       const bounds = getClippingBounds(trigger);
+      const width = Math.max(
+        0,
+        bounds.right - bounds.left - 2 * VIEWPORT_GUTTER_PX,
+      );
+      const panelWidth = Math.min(
+        width,
+        parseFloat(
+          getComputedStyle(document.documentElement).fontSize || "16",
+        ) * 22,
+      );
+      const panelLeft = Math.max(
+        bounds.left + VIEWPORT_GUTTER_PX,
+        Math.min(rect.left, bounds.right - VIEWPORT_GUTTER_PX - panelWidth),
+      );
+      setCompactBounds({ width: panelWidth, offset: panelLeft - rect.left });
       setIsCompactLayout(
         bounds.right - rect.left - VIEWPORT_GUTTER_PX < wideLayoutMinWidth,
       );
@@ -270,7 +292,8 @@ export function ChatInputAgentModelPicker({
       ? modelState.showAcpPicker
       : llmProfileState.canSwitchProfile && llmProfileState.profiles.length > 0;
 
-  const showSettingsLink = getLockedCloudHost() === null;
+  const showSettingsLink =
+    agentProfilesAvailable && getLockedCloudHost() === null;
   const isCompletelyLocked =
     !canSwitchAgentProfile &&
     !canSwitchModel &&
@@ -563,7 +586,7 @@ export function ChatInputAgentModelPicker({
     <div className="mt-1.5 pt-1.5">
       <Divider />
       <NavigationLink
-        to="/settings/agents"
+        to="/agents"
         onClick={closePopover}
         className="mt-1 flex h-7 items-center gap-2 rounded-lg px-2 text-xs leading-5 text-muted transition-colors hover:bg-interactive-hover hover:text-contrast"
       >
@@ -684,11 +707,7 @@ export function ChatInputAgentModelPicker({
         </button>
       ) : (
         <NavigationLink
-          to={
-            pickerKind === "model"
-              ? modelState.destinationPath
-              : "/settings/llm"
-          }
+          to={pickerKind === "model" ? modelState.destinationPath : "/agents"}
           onClick={closePopover}
           className="mt-1 flex h-7 items-center gap-2 rounded-lg px-2 text-xs leading-5 text-muted transition-colors hover:bg-interactive-hover hover:text-contrast"
         >
@@ -785,11 +804,15 @@ export function ChatInputAgentModelPicker({
           ref={popoverRef}
           style={
             {
+              "--compact-picker-offset": isCompactLayout
+                ? `${compactBounds.offset}px`
+                : "0px",
+              "--compact-picker-width": `${compactBounds.width}px`,
               "--agent-model-popover-max-height": `${popoverMaxHeight}px`,
             } as React.CSSProperties
           }
           className={cn(
-            "absolute bottom-full left-0 z-60 mb-2",
+            "absolute bottom-full left-(--compact-picker-offset) z-60 mb-2",
             !isCompactLayout && "flex flex-row items-start gap-1.5",
           )}
         >

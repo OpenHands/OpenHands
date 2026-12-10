@@ -1135,7 +1135,7 @@ type ProfileStartConversationPayload = StartConversationPayloadBase & {
     // Appended to the profile-resolved agent's system-message suffix.
     system_message_suffix_append?: string;
     // Runs the profile with this LLM profile instead of its own.
-    llm_profile_ref?: string;
+    selected_llm_profile_ref?: string;
     // Merged into the profile-resolved agent's skills by name.
     skills?: BundledSkill[];
   };
@@ -1266,7 +1266,7 @@ export function buildStartConversationRequest(
   const launchAdditions = {
     ...(launchSuffix ? { system_message_suffix_append: launchSuffix } : {}),
     ...(options.llmProfileOverride
-      ? { llm_profile_ref: options.llmProfileOverride }
+      ? { selected_llm_profile_ref: options.llmProfileOverride }
       : {}),
     ...(launchSkills.length > 0 ? { skills: launchSkills } : {}),
   };
