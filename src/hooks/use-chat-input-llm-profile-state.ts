@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo } from "react";
 import { useIsMutating, useQuery, useQueryClient } from "@tanstack/react-query";
 import { WELL_KNOWN_DEFAULT_AGENT_PROFILE_NAME } from "#/api/agent-profiles-service/agent-profiles-service.api";
-import { mergeStoredConversationMetadata } from "#/api/conversation-metadata-store";
+import {
+  getStoredConversationMetadata,
+  mergeStoredConversationMetadata,
+} from "#/api/conversation-metadata-store";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import {
   llmProfileMirrored,
@@ -35,6 +38,58 @@ const toHomePickKey = (
   backendId: string,
   orgId: string | null | undefined,
 ): string => JSON.stringify([backendId, orgId ?? null]);
+
+/**
+ * Whether a profile's saved model id and the conversation's reported running
+ * model (`llm_model`) name the same model.
+ *
+ * A profile stores the model id exactly as configured — the bare id the user
+ * picked (`gpt-6.2-sol`) or a qualified route (`openai/gpt-4o`). The agent
+ * server reports the running model as the LiteLLM-style route it resolved,
+ * which can carry a leading provider segment the profile's saved id lacks:
+ * a profile saved with `gpt-6.2-sol` runs as `openai/gpt-6.2-sol` (#20053).
+ * Comparing by exact string equality then rejects the profile the
+ * conversation is actually running, so the picker falls back to the
+ * "Select a model" placeholder and the repair effect rewrites a valid
+ * `active_profile` stamp.
+ *
+ * The bridge is deliberately one-directional: exactly one leading segment of
+ * the reported route may be dropped, and only when the remaining route equals
+ * the profile's saved id in full. The profile's own id is never stripped:
+ * `azure/gpt-6.2-sol` does not match `openai/gpt-6.2-sol`. A route match alone
+ * does not identify the profile or credentials used by the server.
+ */
+const isSameRunningModel = (
+  profileModel: string | null | undefined,
+  runningModel: string | null | undefined,
+): boolean => {
+  if (!profileModel || !runningModel) return false;
+  if (profileModel === runningModel) return true;
+  const providerSeparatorIndex = runningModel.indexOf("/");
+  if (providerSeparatorIndex <= 0) return false;
+  return runningModel.slice(providerSeparatorIndex + 1) === profileModel;
+};
+
+/**
+ * Finds a profile by the reported running model route.
+ *
+ * Prefer the exact route over a bridged match, regardless of list order.
+ * This is a fallback when no higher-priority selection resolves the profile;
+ * it does not establish profile identity.
+ */
+const findProfileForRunningModel = (
+  profiles: ProfileInfo[],
+  runningModel: string | null | undefined,
+  fallbackProfiles: ProfileInfo[] = [],
+): ProfileInfo | undefined => {
+  if (!runningModel) return undefined;
+  return (
+    profiles.find((p) => p.model === runningModel) ??
+    fallbackProfiles.find((p) => p.model === runningModel) ??
+    profiles.find((p) => isSameRunningModel(p.model, runningModel)) ??
+    fallbackProfiles.find((p) => isSameRunningModel(p.model, runningModel))
+  );
+};
 
 export function markHomeModelPick(
   backendId: string,
@@ -101,13 +156,31 @@ function profileForActiveLlm(
   const activeProfile = activeProfileName
     ? allProfiles.find((profile) => profile.name === activeProfileName)
     : undefined;
-  if (activeProfile && (!model || activeProfile.model === model)) {
+  if (
+    activeProfile &&
+    (!model || isSameRunningModel(activeProfile.model, model))
+  ) {
     return activeProfile;
   }
   if (model) {
+    // With no valid stamp, look for an exact match before using the bridge.
+    // The list's active profile only breaks ties between bridged matches.
+    const bridgedFallback = fallbackProfileName
+      ? allProfiles.find(
+          (profile) =>
+            profile.name === fallbackProfileName &&
+            isSameRunningModel(profile.model, model),
+        )
+      : undefined;
     return (
-      allProfiles.find((profile) => profile.model === model) ?? {
-        name: activeProfileName || model,
+      allProfiles.find((profile) => profile.model === model) ??
+      bridgedFallback ??
+      allProfiles.find((profile) =>
+        isSameRunningModel(profile.model, model),
+      ) ?? {
+        // A route-only row is not evidence that a missing or conflicting
+        // named profile is running.
+        name: model,
         model,
         base_url: null,
         api_key_set: true,
@@ -181,8 +254,12 @@ export interface ChatInputLlmProfileState {
  */
 export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   const { conversationId } = useOptionalConversationId();
-  const { data: conversation, isFetching: isConversationFetching } =
-    useActiveConversation();
+  const {
+    data: conversation,
+    isFetching: isConversationFetching,
+    isError: isConversationError,
+    fetchStatus: conversationFetchStatus,
+  } = useActiveConversation();
   const { backend, orgId } = useActiveBackend();
   // A cloud `task-…` route has no real conversation id yet, so the
   // per-conversation /switch_profile would 404 and there is no runtime profile
@@ -252,6 +329,11 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     useConversationProfiles && conversationProfilesQuery.data
       ? conversationProfilesQuery.data
       : globalProfilesQuery.data;
+  // A conversation's profiles can differ from the account's cached list. Until
+  // the conversation-scoped list has loaded, that cache is only enough to show
+  // something: it must not be used to drop a stamp or an optimistic pick.
+  const conversationProfilesResolved =
+    !useConversationProfiles || Boolean(conversationProfilesQuery.data);
   const modelRouterStatus = modelRouterQuery.data ?? null;
   const isLoading = useConversationProfiles
     ? (conversationProfilesQuery.isLoading || modelRouterQuery.isLoading) &&
@@ -278,6 +360,26 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   const homeLlmProfile = useModelStore((s) => s.homeLlmProfile);
   const setHomeLlmProfile = useModelStore((s) => s.setHomeLlmProfile);
 
+  const conversationModel = conversation?.llm_model || null;
+  // A pending or failed post-switch refetch can still carry the old model.
+  const conversationModelConfirmed =
+    conversationModel !== null &&
+    !isConversationFetching &&
+    !isConversationError &&
+    conversationFetchStatus !== "paused";
+  const routerStatusSettled = modelRouterQuery.fetchStatus === "idle";
+  const conversationProfilesSettled =
+    conversationProfilesResolved &&
+    conversationProfilesQuery.fetchStatus === "idle" &&
+    !conversationProfilesQuery.isError;
+  const canValidateConversationProfile =
+    conversationProfilesSettled &&
+    conversationModelConfirmed &&
+    routerStatusSettled &&
+    !modelRouterQuery.isError &&
+    !isSwitching;
+  const stampedProfile = conversation?.active_profile ?? null;
+  const isRouterEnabled = Boolean(modelRouterStatus?.enabled);
   // A cloud conversation carries no stamped profile. The agent profile it
   // launched from names its LLM profile, which a model match cannot tell from
   // another profile on the same model. Local keeps its stamp: `default` there
@@ -309,10 +411,10 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     if (!useConversationProfiles) {
       return filterProfilesForAgentAccess(allProfiles, activeAgentProfile);
     }
-    if (modelRouterStatus?.enabled) {
+    if (isRouterEnabled) {
       const routedProfiles: ProfileInfo[] = [];
       const routedProfileNames = new Set<string>();
-      for (const route of modelRouterStatus.routes ?? []) {
+      for (const route of modelRouterStatus?.routes ?? []) {
         const profile = profileForRoute(allProfiles, route);
         if (!profile || routedProfileNames.has(profile.name)) continue;
         routedProfileNames.add(profile.name);
@@ -321,24 +423,57 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
       return routedProfiles;
     }
 
+    const optimistic = rawOptimistic
+      ? allProfiles.find((p) => p.name === rawOptimistic)
+      : undefined;
+    if (
+      optimistic &&
+      (isSameRunningModel(optimistic.model, conversationModel) ||
+        (conversationProfilesSettled && !canValidateConversationProfile))
+    ) {
+      return [optimistic];
+    }
+    if (!canValidateConversationProfile && conversationModel) {
+      // Until validation is possible, the optimistic pick can outlive a
+      // profile-list snapshot. An unverified stored stamp is provisional too.
+      const name =
+        rawOptimistic ?? (conversationProfilesSettled ? null : stampedProfile);
+      if (name) {
+        const cached = allProfiles.find((p) => p.name === name);
+        if (cached && isSameRunningModel(cached.model, conversationModel)) {
+          return [cached];
+        }
+        const row = profileFromRoute({ name, model: conversationModel });
+        if (row) return [row];
+      }
+    }
+    if (conversationProfilesSettled && !canValidateConversationProfile) {
+      const stamped = allProfiles.find((p) => p.name === stampedProfile);
+      if (stamped) return [stamped];
+    }
     const activeProfile = profileForActiveLlm(
       allProfiles,
-      conversation?.active_profile ?? launchedLlmProfile,
-      conversation?.llm_model,
+      stampedProfile ?? launchedLlmProfile,
+      conversationModel,
       data?.active_profile,
     );
     return activeProfile ? [activeProfile] : [];
   }, [
     allProfiles,
-    activeAgentProfile,
-    conversation?.active_profile,
-    conversation?.llm_model,
+    canValidateConversationProfile,
+    conversationModel,
+    conversationProfilesSettled,
     data?.active_profile,
+    isRouterEnabled,
+    activeAgentProfile,
     launchedLlmProfile,
     modelRouterStatus,
+    rawOptimistic,
+    stampedProfile,
     useConversationProfiles,
   ]);
   const routerActiveProfile = useMemo(() => {
+    if (!isRouterEnabled) return null;
     const routes = modelRouterStatus?.routes ?? [];
     const selectedRouteName =
       modelRouterStatus?.selection?.mode === "manual"
@@ -357,21 +492,11 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
       ? (profiles.find((profile) => profile.model === selectedModel)?.name ??
           null)
       : null;
-  }, [modelRouterStatus, profiles]);
+  }, [isRouterEnabled, modelRouterStatus, profiles]);
   const routerSelectionConfirmed =
-    modelRouterStatus !== null && !modelRouterQuery.isFetching;
-  const conversationModel = conversation?.llm_model ?? null;
-  // The conversation query serves stale cached `llm_model` during the
-  // background refetch a successful switch triggers (invalidateQueries in
-  // onSuccess). Until that refetch lands, `conversationModel` still reflects
-  // the pre-switch model, so treating it as authoritative would (a) drop the
-  // just-written optimistic entry on render and (b) make the repair effect
-  // rewrite the just-persisted stamp back to the pre-switch profile with a
-  // fresh stamped_at — which can then suppress seedModelSwitchesFromHistory's
-  // corrective re-stamp on reload. Only treat the model as confirmed when the
-  // fetch is not in flight.
-  const conversationModelConfirmed =
-    conversationModel !== null && !isConversationFetching;
+    modelRouterStatus !== null &&
+    routerStatusSettled &&
+    !modelRouterQuery.isError;
   // A cloud member's home pick names the profile the home launch (and its
   // start-task route) runs, until that profile is gone.
   const homePick =
@@ -385,8 +510,10 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   // Outside that window, a stale optimistic entry that conflicts with confirmed
   // conversation data does not override the confirmed resolution.
   const optimisticProfileObj = rawOptimistic
-    ? (profiles.find((p) => p.name === rawOptimistic) ??
-      allProfiles.find((p) => p.name === rawOptimistic))
+    ? (allProfiles.find((p) => p.name === rawOptimistic) ??
+      (isRouterEnabled
+        ? profiles.find((p) => p.name === rawOptimistic)
+        : undefined))
     : undefined;
   const isOptimisticConflicting =
     !isSwitching &&
@@ -395,10 +522,10 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
         routerActiveProfile &&
         rawOptimistic &&
         rawOptimistic !== routerActiveProfile) ||
-      (conversationModelConfirmed &&
+      (canValidateConversationProfile &&
         !routerActiveProfile &&
-        optimisticProfileObj &&
-        optimisticProfileObj.model !== conversationModel),
+        rawOptimistic &&
+        !isSameRunningModel(optimisticProfileObj?.model, conversationModel)),
     );
   const optimisticActiveProfile = isOptimisticConflicting
     ? undefined
@@ -415,62 +542,77 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   //   4. Before the first message, a cloud member's home pick, else the
   //      active agent profile's own LLM, which the launch runs, else the
   //      user-level active_profile.
-  const stampedProfile = conversation?.active_profile ?? null;
   const stampedProfileObj = stampedProfile
-    ? (profiles.find((p) => p.name === stampedProfile) ??
-      allProfiles.find((p) => p.name === stampedProfile))
+    ? (allProfiles.find((p) => p.name === stampedProfile) ??
+      (isRouterEnabled
+        ? profiles.find((p) => p.name === stampedProfile)
+        : undefined))
     : undefined;
   const isStampConflicting = Boolean(
+    canValidateConversationProfile &&
     stampedProfileObj &&
-    conversationModelConfirmed &&
-    stampedProfileObj.model !== conversationModel,
+    routerActiveProfile !== stampedProfile &&
+    !isSameRunningModel(stampedProfileObj.model, conversationModel),
   );
   const conversationProfile =
-    stampedProfileObj && !isStampConflicting ? stampedProfile : null;
+    (stampedProfileObj ||
+      (!conversationProfilesSettled && conversationModel)) &&
+    !isStampConflicting
+      ? stampedProfile
+      : null;
 
-  // When a confirmed fetch disagrees with browser metadata, repair or clear the
-  // stored stamp without dropping other metadata fields. Skip while the
-  // conversation query is refetching (e.g. after a switch's invalidateQueries):
-  // the cached llm_model is stale there, so running the repair would rewrite a
-  // just-persisted stamp back to the pre-switch profile and clear the fresh
-  // optimistic entry. The effect re-runs when the refetch lands.
+  // Reconcile only from settled conversation data. A stale model must not
+  // clear a fresh pick or refresh its stamp, which would also prevent older
+  // switch observations from restoring the correct stamp on reload.
   useEffect(() => {
-    if (!conversationId || !conversationModelConfirmed) return;
-    if (stampedProfile) {
-      const stamped =
-        profiles.find((p) => p.name === stampedProfile) ??
-        allProfiles.find((p) => p.name === stampedProfile);
-      if (stamped && stamped.model !== conversationModel) {
-        const repaired =
-          profiles.find((p) => p.model === conversationModel)?.name ??
-          allProfiles.find((p) => p.model === conversationModel)?.name ??
-          null;
-        mergeStoredConversationMetadata(conversationId, {
-          active_profile: repaired,
-          stamped_at: new Date().toISOString(),
-        });
-      }
+    if (!conversationId || !canValidateConversationProfile) return;
+    // History and switch callbacks can write a new stamp without changing the
+    // cached conversation's active_profile. Only repair the stamp we checked.
+    if (
+      isStampConflicting &&
+      !routerActiveProfile &&
+      getStoredConversationMetadata(conversationId)?.active_profile ===
+        stampedProfile
+    ) {
+      // The derived row can be a display-only placeholder when routing is
+      // off. Keep real rows in precedence order without stamping a placeholder.
+      const repairProfiles = isRouterEnabled
+        ? profiles
+        : profiles.filter((profile) => allProfiles.includes(profile));
+      const repaired =
+        findProfileForRunningModel(
+          repairProfiles,
+          conversationModel,
+          allProfiles,
+        )?.name ?? null;
+      mergeStoredConversationMetadata(conversationId, {
+        active_profile: repaired,
+        stamped_at: new Date().toISOString(),
+      });
     }
-    if (!isSwitching) {
-      const opt =
-        useModelStore.getState().activeProfileByConversation[conversationId];
-      if (opt) {
-        const optProfile =
-          profiles.find((p) => p.name === opt) ??
-          allProfiles.find((p) => p.name === opt);
-        if (optProfile && optProfile.model !== conversationModel) {
-          useModelStore.getState().clearActiveProfile(conversationId);
-        }
+    const opt =
+      useModelStore.getState().activeProfileByConversation[conversationId];
+    if (opt && opt !== routerActiveProfile) {
+      const optProfile =
+        allProfiles.find((p) => p.name === opt) ??
+        (isRouterEnabled ? profiles.find((p) => p.name === opt) : undefined);
+      if (
+        routerActiveProfile ||
+        !isSameRunningModel(optProfile?.model, conversationModel)
+      ) {
+        useModelStore.getState().clearActiveProfile(conversationId);
       }
     }
   }, [
     conversationId,
-    conversationModelConfirmed,
+    canValidateConversationProfile,
     conversationModel,
+    isRouterEnabled,
+    isStampConflicting,
+    routerActiveProfile,
     stampedProfile,
     profiles,
     allProfiles,
-    isSwitching,
   ]);
 
   const agentLlmProfile =
@@ -491,8 +633,20 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     optimisticActiveProfile ??
     routerActiveProfile ??
     conversationProfile ??
+    (!isRouterEnabled &&
+    !stampedProfile &&
+    launchedLlmProfile &&
+    profiles.some(
+      (profile) =>
+        profile.name === launchedLlmProfile &&
+        (!conversationModel ||
+          isSameRunningModel(profile.model, conversationModel)),
+    )
+      ? launchedLlmProfile
+      : null) ??
     (conversationModel
-      ? (profiles.find((p) => p.model === conversationModel)?.name ?? null)
+      ? (findProfileForRunningModel(profiles, conversationModel, allProfiles)
+          ?.name ?? null)
       : (homePick ?? agentLlmProfile ?? data?.active_profile ?? null));
   const currentProfileModel =
     profiles.find((p) => p.name === currentProfileName)?.model ??
@@ -510,8 +664,12 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
       const isAlreadyRunningInConversation =
         conversationId &&
         conversationModel &&
-        selectedProfile?.model === conversationModel &&
-        profileName === currentProfileName;
+        profileName === currentProfileName &&
+        (isSameRunningModel(selectedProfile?.model, conversationModel) ||
+          (!canValidateConversationProfile &&
+            !isRouterEnabled &&
+            selectedProfile) ||
+          (routerSelectionConfirmed && routerActiveProfile === profileName));
       if (
         profileName === currentProfileName &&
         (isAlreadyRunningInConversation || !conversationId)
@@ -554,10 +712,14 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
       orgId,
       canManageOrgProfiles,
       canSwitchProfile,
+      canValidateConversationProfile,
       conversationId,
       conversationModel,
       currentProfileName,
+      isRouterEnabled,
       profiles,
+      routerActiveProfile,
+      routerSelectionConfirmed,
       setHomeLlmProfile,
       switchAndLog,
       ownsHomeLlm,
