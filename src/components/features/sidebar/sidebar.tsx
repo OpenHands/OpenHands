@@ -140,6 +140,7 @@ function MobileSidebarDrawer({
         "border-r border-border md:hidden mobile-sidebar-drawer-safe-area",
         // A touch pans the drawer sideways and its lists still scroll
         // vertically: nested scrollers would otherwise take horizontal pans.
+        // A horizontal scroller added inside must set its own touch-action.
         "translate-x-(--mobile-drawer-x)",
         "touch-pan-y touch-pinch-zoom **:touch-pan-y **:touch-pinch-zoom",
       )}
@@ -507,6 +508,7 @@ export function Sidebar() {
         className={cn(
           "max-md:hidden relative flex bg-canvas-base flex-col min-h-0 sidebar-text-scale",
           // A touch swipes the rail sideways; its lists still scroll vertically.
+          // A horizontal scroller added inside must set its own touch-action.
           "touch-pan-y touch-pinch-zoom **:touch-pan-y **:touch-pinch-zoom",
           !isResizingSidebar && "transition-sidebar-width duration-200",
           "md:border-r md:border-border md:h-full",
