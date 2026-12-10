@@ -820,14 +820,14 @@ describe("Sidebar", () => {
     }
   });
 
-  it("shows Agent beside Customize in desktop and mobile navigation", () => {
+  it("shows Agents beside Customize in desktop and mobile navigation", () => {
     renderSidebar("/agents");
 
     const desktop = getDesktopSidebar();
     const agent = within(desktop).getByTestId("sidebar-agents-link");
     const customize = within(desktop).getByTestId("sidebar-skills-link");
     expect(agent).toHaveAttribute("href", "/agents");
-    expect(agent).toHaveTextContent("Agent");
+    expect(agent).toHaveTextContent("Agents");
     expect(agent).toHaveAttribute("aria-current", "page");
     expect(customize).not.toHaveAttribute("aria-current");
     expect(
@@ -850,6 +850,9 @@ describe("Sidebar", () => {
     // Act + Assert: each top-level nav link surfaces its new user-facing label.
     expect(screen.getByTestId("sidebar-conversations-link")).toHaveTextContent(
       "New Chat",
+    );
+    expect(screen.getByTestId("sidebar-agents-link")).toHaveTextContent(
+      "Agents",
     );
     expect(screen.getByTestId("sidebar-skills-link")).toHaveTextContent(
       "Customize",
