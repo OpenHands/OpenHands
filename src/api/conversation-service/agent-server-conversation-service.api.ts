@@ -14,6 +14,7 @@ import {
   VSCodeClient,
 } from "@openhands/typescript-client/clients";
 import { randomUUID } from "#/utils/random-uuid";
+import { getEditorToken } from "#/utils/vscode-url-helper";
 import { isOpenHandsProviderModel } from "#/utils/format-model-name";
 import { AgentKind, Provider } from "#/types/settings";
 import type { ConversationRuntimeContext } from "#/api/conversation-file-upload.api";
@@ -1118,11 +1119,11 @@ class AgentServerConversationService {
     conversationUrl: string | null | undefined,
     sessionApiKey?: string | null,
   ): Promise<GetVSCodeUrlResponse> {
-    // Local-only path. Cloud conversations read the VSCode URL straight
-    // from the cloud-computed `sandbox.exposed_urls` (see
-    // `useUnifiedVSCodeUrl` + `useCloudSandbox`); the runtime's own
-    // `/api/vscode/url` only knows its internal `localhost:8001`, which
-    // the user's browser can't reach.
+    // Local-only path. Cloud conversations take the VSCode URL from the
+    // cloud-computed `sandbox.exposed_urls` (see `useUnifiedVSCodeUrl` +
+    // `useCloudSandbox`); the runtime's own `/api/vscode/url` only knows its
+    // internal `localhost:8001`, which the user's browser can't reach. Cloud
+    // asks the runtime only for the editor token: `getVSCodeEditorToken`.
     const workspaceDir =
       await this.resolveConversationWorkingDir(conversationId);
     // Local mode: the typescript-client targets the local agent-server
@@ -1140,6 +1141,22 @@ class AgentServerConversationService {
     });
 
     return { vscode_url: vscodeUrl };
+  }
+
+  /**
+   * Read the editor's connection token from the agent-server. Since
+   * agent-server v1.67.0 it is random per process, not the session API key,
+   * so the Cloud-computed editor URL cannot be trusted to carry it.
+   */
+  static async getVSCodeEditorToken(
+    conversationUrl: string,
+    sessionApiKey: string,
+  ): Promise<string | null> {
+    const vscodeUrl = await new VSCodeClient(
+      getAgentServerClientOptions({ conversationUrl, sessionApiKey }),
+    ).getUrl();
+
+    return getEditorToken(vscodeUrl);
   }
 
   /**

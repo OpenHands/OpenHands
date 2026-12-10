@@ -5,7 +5,7 @@ import { useConversationId } from "#/hooks/use-conversation-id";
 import { I18nKey } from "#/i18n/declaration";
 import ConversationService from "#/api/conversation-service/conversation-service.api";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
-import { transformVSCodeUrl } from "#/utils/vscode-url-helper";
+import { transformVSCodeUrl, withEditorToken } from "#/utils/vscode-url-helper";
 import { useRuntimeIsReady } from "#/hooks/use-runtime-is-ready";
 import { useActiveConversation } from "#/hooks/query/use-active-conversation";
 import { useActiveBackend } from "#/contexts/active-backend-context";
@@ -50,6 +50,42 @@ export const useUnifiedVSCodeUrl = () => {
   // knows its internal `localhost:8001`, so calling it returned a URL
   // the user's browser couldn't reach.
   const cloudSandboxQuery = useCloudSandbox(isCloud ? sandboxId : null);
+  const cloudSandbox = cloudSandboxQuery.data;
+  const cloudExposedUrl =
+    cloudSandbox?.exposed_urls?.find((u) => u.name === VSCODE_EXPOSED_URL_NAME)
+      ?.url ?? null;
+
+  // The cloud-computed URL carries the session API key as its `tkn`, but the
+  // editor only accepts its own token, which only the runtime knows. The
+  // token is per runtime process, so refetch it on mount like the local URL.
+  const cloudEditorTokenQuery = useQuery<string | null>({
+    queryKey: [
+      "unified",
+      "vscode_token",
+      "cloud",
+      conversationId,
+      conversationUrl,
+      sessionApiKey,
+    ],
+    queryFn: () => {
+      // Without both, the client would fall back to the cloud API key and
+      // send it to the runtime.
+      if (!conversationUrl || !sessionApiKey) {
+        throw new Error("No runtime connection details");
+      }
+      return AgentServerConversationService.getVSCodeEditorToken(
+        conversationUrl,
+        sessionApiKey,
+      );
+    },
+    enabled:
+      isCloud &&
+      cloudSandbox?.status === "RUNNING" &&
+      cloudExposedUrl !== null &&
+      !!conversationUrl &&
+      !!sessionApiKey,
+    refetchOnMount: true,
+  });
 
   // Capability probe. `/api/vscode/status` answers 200 with
   // `enabled: false` when the deployment set `enable_vscode: false`, so a
@@ -131,34 +167,37 @@ export const useUnifiedVSCodeUrl = () => {
   let isUnavailable: boolean;
 
   if (isCloud) {
-    const sandbox = cloudSandboxQuery.data;
-    const exposedUrl =
-      sandbox?.exposed_urls?.find((u) => u.name === VSCODE_EXPOSED_URL_NAME)
-        ?.url ?? null;
-    data = cloudSandboxQuery.isSuccess
-      ? { url: transformVSCodeUrl(exposedUrl) }
+    const needsEditorToken = cloudExposedUrl !== null;
+    const cloudResolved =
+      cloudSandboxQuery.isSuccess &&
+      (!needsEditorToken || cloudEditorTokenQuery.isSuccess);
+    const cloudUrl = (exposedUrl: string | null, token: string | null) =>
+      transformVSCodeUrl(exposedUrl && withEditorToken(exposedUrl, token));
+
+    data = cloudResolved
+      ? { url: cloudUrl(cloudExposedUrl, cloudEditorTokenQuery.data ?? null) }
       : undefined;
-    isLoading = cloudSandboxQuery.isLoading;
-    isError = cloudSandboxQuery.isError;
-    isSuccess = cloudSandboxQuery.isSuccess;
-    status = cloudSandboxQuery.status;
-    error = cloudSandboxQuery.error;
+    isLoading = cloudSandboxQuery.isLoading || cloudEditorTokenQuery.isLoading;
+    isError = cloudSandboxQuery.isError || cloudEditorTokenQuery.isError;
+    isSuccess = cloudResolved;
+    status =
+      cloudSandboxQuery.isSuccess && needsEditorToken
+        ? cloudEditorTokenQuery.status
+        : cloudSandboxQuery.status;
+    error = cloudSandboxQuery.error ?? cloudEditorTokenQuery.error;
     refetch = async () => {
       const result = await cloudSandboxQuery.refetch();
+      if (!result.data) return { data: undefined };
       const refreshedUrl =
-        result.data?.exposed_urls?.find(
+        result.data.exposed_urls?.find(
           (u) => u.name === VSCODE_EXPOSED_URL_NAME,
         )?.url ?? null;
-      return {
-        data: result.data
-          ? { url: transformVSCodeUrl(refreshedUrl) }
-          : undefined,
-      };
+      if (refreshedUrl === null) return { data: { url: null } };
+      const token = await cloudEditorTokenQuery.refetch();
+      return { data: { url: cloudUrl(refreshedUrl, token.data ?? null) } };
     };
     isUnavailable =
-      cloudSandboxQuery.isSuccess &&
-      sandbox?.status === "RUNNING" &&
-      exposedUrl === null;
+      cloudResolved && cloudSandbox?.status === "RUNNING" && !data?.url;
   } else {
     data = localQuery.data;
     // The URL request only starts once the capability probe has cleared it,

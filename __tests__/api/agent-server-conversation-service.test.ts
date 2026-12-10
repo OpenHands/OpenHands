@@ -451,6 +451,25 @@ describe("AgentServerConversationService", () => {
       );
     });
 
+    it("reads the editor token from the runtime with the session key", async () => {
+      mockVSCodeGetUrl.mockResolvedValue(
+        "http://localhost:60001/?tkn=editor-token&folder=workspace",
+      );
+
+      await expect(
+        AgentServerConversationService.getVSCodeEditorToken(
+          "https://runtime.example.test/api/conversations/conv-1",
+          "session-key",
+        ),
+      ).resolves.toBe("editor-token");
+      expect(VSCodeClient).toHaveBeenCalledWith(
+        expect.objectContaining({
+          host: "https://runtime.example.test",
+          apiKey: "session-key",
+        }),
+      );
+    });
+
     it("renames Cloud conversations through the Cloud resource", async () => {
       setRegisteredBackends([cloudBackend]);
       setActiveSelection({ backendId: cloudBackend.id });
