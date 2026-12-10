@@ -69,6 +69,12 @@ export const LLM_PROFILES_QUERY_KEYS = {
   all: ["llm-profiles"] as const,
 } as const;
 
+export const AGENT_PROFILE_LAUNCH_OPTIONS_QUERY_KEYS = {
+  all: ["agent-profile-launch-options"] as const,
+  byBackend: (backendId: string, orgId: string | null | undefined) =>
+    ["agent-profile-launch-options", backendId, orgId] as const,
+} as const;
+
 export const META_PROFILES_QUERY_KEYS = {
   all: ["meta-profiles"] as const,
 } as const;

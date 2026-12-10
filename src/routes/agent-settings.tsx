@@ -25,7 +25,10 @@ import {
   readProfileTools,
   type ProfileToolSpec,
 } from "#/constants/profile-tools";
-import { ProfileScopeList } from "#/components/features/settings/agent-profiles/profile-scope-list";
+import {
+  ProfileScopeList,
+  type ProfileScopeItem,
+} from "#/components/features/settings/agent-profiles/profile-scope-list";
 import { AgentMcpSetup } from "#/components/features/settings/agent-profiles/agent-mcp-setup";
 import { AgentFormSection } from "#/components/features/settings/agent-profiles/agent-form-section";
 import { MetaLlmSettingsView } from "#/components/features/settings/meta-llm-profiles/meta-llm-settings-view";
@@ -396,6 +399,8 @@ export interface AgentSettingsSaveControl {
 interface AgentSettingsScreenProps {
   /** `agent_settings`-shaped profile fields the form opens on. */
   agentSettingsOverride?: Record<string, SettingsValue> | null;
+  /** Launch-visible MCP servers supplied by Cloud, including inherited org listings. */
+  availableMcpServers?: ProfileScopeItem[];
   onSaveControlChange: (control: AgentSettingsSaveControl) => void;
   /** `default` shares its MCP servers and skills with the global pages and keeps every secret. */
   isDefaultProfile?: boolean;
@@ -408,6 +413,7 @@ interface AgentSettingsScreenProps {
 
 export function AgentSettingsScreen({
   agentSettingsOverride = null,
+  availableMcpServers,
   onSaveControlChange,
   isDefaultProfile = false,
   profileNameField = null,
@@ -522,21 +528,18 @@ export function AgentSettingsScreen({
   );
   const [addingSecret, setAddingSecret] = useState(false);
   const [showAddSkillHelp, setShowAddSkillHelp] = useState(false);
-  const configuredMcpNames = React.useMemo(
-    () =>
-      flattenMcpConfig(
-        settings?.mcp_config ??
-          parseMcpConfig(settings?.agent_settings?.mcp_config),
+  const configuredMcpNames = React.useMemo(() => {
+    if (availableMcpServers) return availableMcpServers;
+    return flattenMcpConfig(
+      settings?.mcp_config ??
+        parseMcpConfig(settings?.agent_settings?.mcp_config),
+    )
+      .filter(
+        (server): server is typeof server & { name: string } =>
+          typeof server.name === "string",
       )
-        // `name` is optional on the shared type; flattenMcpConfig always sets
-        // it from the config key, so narrow rather than assert.
-        .filter(
-          (server): server is typeof server & { name: string } =>
-            typeof server.name === "string",
-        )
-        .map((server) => ({ name: server.name, description: server.type })),
-    [settings],
-  );
+      .map((server) => ({ name: server.name, description: server.type }));
+  }, [availableMcpServers, settings]);
   const mcpCatalog = React.useMemo(() => {
     const configured = configuredMcpNames;
     // A stored ref whose server is gone rides along so the user can clear it:

@@ -92,15 +92,28 @@ describe("ExtensionsNavigation", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("keeps main's Cloud MCP and Skills links when unified Agent Profiles are off", () => {
+  it("keeps Cloud MCP and Skills links on self-hosted instances when unified Agent Profiles are off", async () => {
     setRegisteredBackends([cloudBackend]);
     setActiveSelection({ backendId: cloudBackend.id });
+    server.use(
+      http.get("*/api/v1/web-client/config", () =>
+        HttpResponse.json({
+          providers_configured: [],
+          feature_flags: {
+            deployment_mode: "self_hosted",
+            enable_agent_profiles_page: false,
+          },
+        }),
+      ),
+    );
     renderExtensionsNavigation(<ExtensionsNavigation />);
     const nav = screen.getByTestId("extensions-navbar-desktop");
 
-    expect(within(nav).getByTestId("sidebar-extensions-/mcp")).toHaveAttribute(
-      "href",
-      "/mcp",
+    await waitFor(() =>
+      expect(within(nav).getByTestId("sidebar-extensions-/mcp")).toHaveAttribute(
+        "href",
+        "/mcp",
+      ),
     );
     expect(
       within(nav).getByTestId("sidebar-extensions-/skills"),

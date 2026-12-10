@@ -145,7 +145,6 @@ const saasInstanceConfig: CloudIntegrationsConfig = {
   isOauthV2LoginEnabled: false,
   isModelRouterEnabled: false,
   isFactoriesEnabled: false,
-  isUnifiedAgentProfilesEnabled: false,
 };
 const fetchCloudIntegrationsConfigMock = vi.fn(async () => saasInstanceConfig);
 vi.mock("#/api/cloud/settings-service.api", async () => ({
@@ -198,7 +197,6 @@ describe("ChatInputActions", () => {
       if (backend === "cloud") {
         fetchCloudIntegrationsConfigMock.mockResolvedValue({
           ...saasInstanceConfig,
-          isUnifiedAgentProfilesEnabled: true,
         });
         setRegisteredBackends([cloudBackend]);
         setActiveSelection({ backendId: cloudBackend.id });
@@ -612,12 +610,11 @@ describe("ChatInputActions — Agent Profiles turned off on a self-hosted instan
     ).not.toBeInTheDocument();
   });
 
-  it("hides the agent profile switch on OpenHands Cloud when unified Agent Profiles are off", async () => {
+  it("keeps the agent profile switch on OpenHands Cloud without the old rollout flag", async () => {
     fetchCloudIntegrationsConfigMock.mockResolvedValue(
       instance({
         deploymentMode: "cloud",
         isAgentProfilesEnabled: false,
-        isUnifiedAgentProfilesEnabled: false,
       }),
     );
 
@@ -631,10 +628,11 @@ describe("ChatInputActions — Agent Profiles turned off on a self-hosted instan
     await waitFor(() =>
       expect(fetchCloudIntegrationsConfigMock).toHaveBeenCalled(),
     );
-    expect(screen.queryByTestId("agent-profile-pill-stub")).toBeNull();
     openPlusMenu();
     expect(await screen.findByTestId("tools-context-menu")).toBeInTheDocument();
-    expect(screen.queryByTestId("switch-agent-profile-button")).toBeNull();
+    expect(
+      screen.getByTestId("switch-agent-profile-button"),
+    ).toBeInTheDocument();
   });
 
   it.each([
@@ -643,7 +641,6 @@ describe("ChatInputActions — Agent Profiles turned off on a self-hosted instan
       {
         deploymentMode: "cloud",
         isAgentProfilesEnabled: false,
-        isUnifiedAgentProfilesEnabled: true,
       },
     ],
     [

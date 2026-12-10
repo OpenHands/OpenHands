@@ -167,7 +167,6 @@ describe("useChatInputLlmProfileState", () => {
     fetchCloudIntegrationsConfigMock.mockResolvedValue({
       deploymentMode: "cloud",
       isAgentProfilesEnabled: false,
-      isUnifiedAgentProfilesEnabled: true,
     });
     backendKind.id = "b1";
     backendKind.kind = "local";
@@ -282,7 +281,6 @@ describe("useChatInputLlmProfileState", () => {
       fetchCloudIntegrationsConfigMock.mockResolvedValue({
         deploymentMode: "self_hosted",
         isAgentProfilesEnabled: false,
-        isUnifiedAgentProfilesEnabled: false,
       });
       // Activated before the feature was turned off.
       activeAgent("reviewer", "Smart");

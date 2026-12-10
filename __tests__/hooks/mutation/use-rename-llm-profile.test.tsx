@@ -6,6 +6,7 @@ import { useRenameLlmProfile } from "#/hooks/mutation/use-rename-llm-profile";
 import ProfilesService from "#/api/profiles-service/profiles-service.api";
 import SettingsService from "#/api/settings-service/settings-service.api";
 import {
+  AGENT_PROFILE_LAUNCH_OPTIONS_QUERY_KEYS,
   LLM_PROFILES_QUERY_KEYS,
   SETTINGS_QUERY_KEYS,
 } from "#/hooks/query/query-keys";

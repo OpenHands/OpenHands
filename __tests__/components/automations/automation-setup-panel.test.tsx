@@ -3012,7 +3012,6 @@ describe("AutomationSetupPanel", () => {
         data: {
           deploymentMode: "self_hosted",
           isAgentProfilesEnabled: false,
-          isUnifiedAgentProfilesEnabled: false,
         },
       });
 
