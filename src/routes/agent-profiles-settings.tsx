@@ -1,10 +1,10 @@
 import { Navigate, useLocation } from "react-router";
 import { AgentProfilesLocalView } from "#/components/features/settings/agent-profiles";
-import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
+import { useUnifiedAgentProfilesAvailability } from "#/hooks/use-agent-profile-availability";
 import { settingsLikeMainScrollClassName } from "#/utils/settings-like-page-layout-classes";
 
 export default function AgentsRoute() {
-  const agentProfilesAvailable = useAgentProfileAvailability();
+  const agentProfilesAvailable = useUnifiedAgentProfilesAvailability();
   const location = useLocation();
   if (!agentProfilesAvailable) return <Navigate to="/settings" replace />;
 
