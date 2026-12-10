@@ -73,7 +73,7 @@ Server: F04, F05.
 
 ## How to get to it (user POV)
 
-- Always visible in the expanded sidebar on every page (`/`, the direct URL `/conversations`, `/conversations/<id>`, settings pages): the **Conversations** section under New Chat / Customize / Automate. At phone width it is inside the drawer opened by `sidebar-mobile-menu-toggle`.
+- Always visible in the expanded sidebar on every page (`/`, the direct URL `/conversations`, `/conversations/<id>`, settings pages): the **Conversations** section under New Chat / Agents / Customize / Automate. At phone width it is inside the drawer opened by `sidebar-mobile-menu-toggle`.
 - Header: folder-plus (`conversation-panel-new-thread-picker`, aria "Create thread folder — choose workspace or repository"), **View** (`conversation-layouts-toggle`), and in grouped mode the **Conversations** label itself (`conversations-header-toggle`).
 - Row hover: pin (`conversation-pin-toggle-<id>`) and ⋮ (`ellipsis-button`, aria "More options"), which opens `context-menu`. On Cloud rows with a usable sandbox, its **New Conversation** (`new-conversation-button`) opens `new-conversation-submenu` with `new-conversation-new-workspace-button` and `new-conversation-same-workspace-button`. A row with more tags than fit shows a `+N` chip (`conversation-card-tag-overflow`). The Pinned section has its own More/Less (`conversation-panel-pinned-view-more`).
 - Parent row: `Child conversations (N)` toggle (`conversation-sub-conversations-toggle-<parent-id>`, `aria-expanded`), which shows the group `conversation-sub-conversations-<parent-id>` of `sub-conversation-row` wrappers (`data-conversation-id`).

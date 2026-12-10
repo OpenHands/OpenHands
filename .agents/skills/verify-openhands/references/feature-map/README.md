@@ -242,11 +242,11 @@ How to write and prove new entries: [../mapping.md](../mapping.md).
 | F10 | [LLM profiles](F10-llm-profiles.md) | the agent form's LLM card and Add/Edit LLM Profile modal: create, edit, rename, delete, default, advanced fields, validation | `/agents` agent form (`/settings/llm` redirects there) | fresh run; DeepSeek key | 25 |
 | F11 | [Provider connections](F11-provider-connections.md) | Add connection in the Model Router editor; profiles linked to a connection (no UI to edit, rotate or delete, #20493) | `/agents` agent form, Model Router card | fresh run; DeepSeek key | 7 |
 | F12 | [Model router](F12-model-router.md) | routers in the agent form: templates, create, edit, delete, run on first message, routing effect; Cloud router page | `/agents` agent form (local `/settings/meta-llm` redirects); Cloud `/settings/meta-llm` | LLM profiles | 26 |
-| F13 | [Agent profiles](F13-agent-profiles.md) | the Agent page: OpenHands and ACP profiles, agent form and optional cards, duplicate, name rules, active profile, LLM, MCP and secret scoping | sidebar **Agent**, `/agents` (`/settings/agents` redirects) | fresh run; LLM | 30 |
+| F13 | [Agent profiles](F13-agent-profiles.md) | the Agent page: OpenHands and ACP profiles, agent form and optional cards, duplicate, name rules, active profile, LLM, MCP and secret scoping | sidebar **Agents**, `/agents` (`/settings/agents` redirects) | fresh run; LLM | 30 |
 | F14 | [Secrets](F14-secrets.md) | the agent form's Secrets card: list, add, include, reveal, delete, agent access and requests | `/agents` agent form (`/settings/secrets` redirects) | LLM for agent access | 10 |
 | F15 | [Condenser, agent context and verification](F15-agent-behavior-settings.md) | condenser fields, agent context, confirmation mode and critic, their effect on runs | `/agents` Agent behavior card (local `/settings/condenser` redirects), `/settings/agent-context`, `/settings/verification`, `/settings/runtime` | LLM for the effects | 25 |
 | F16 | [Application settings](F16-application-settings.md) | language, theme, analytics, sound, checklist, title model, voice input, git identity | `/settings/app` | LLM for title and git checks | 24 |
-| F17 | [Customize hub and MCP servers](F17-mcp-servers.md) | Customize hub (Plugins, Apps); the agent form's MCP servers card: catalog, install, test, edit, delete, custom servers, agent use; Cloud `/mcp` page | **Customize**, `/agents` agent form (local `/mcp` redirects) | `uvx`/`npx`; LLM | 35 |
+| F17 | [Customize hub and MCP servers](F17-mcp-servers.md) | Customize hub (Plugins, Apps); the agent form's MCP servers card: catalog, install, test, edit, delete, custom servers, agent use; Cloud `/mcp` page | **Customize**, `/agents` agent form (local `/mcp` redirects) | `uvx`/`npx`; LLM | 36 |
 | F18 | [Skills catalog](F18-skills.md) | the agent form's Skills card: search, enable/disable, add skill, personal and project skills; Cloud `/skills` page with facets and Use skill | `/agents` agent form (local `/skills` redirects); Cloud `/skills` | `fixture skill`; LLM | 24 |
 | F19 | [Plugins and plugin launch](F19-plugins.md) | catalog, install, update, uninstall, enable, launch deep links, automation install links | `/plugins`, `/launch` | LLM | 31 |
 | F20 | [Canvas apps](F20-canvas-apps.md) | install from path or git, enable, update, uninstall, extension pages, smoke of the extensions app catalog | `/apps` | none | 30 |
@@ -262,8 +262,9 @@ How to write and prove new entries: [../mapping.md](../mapping.md).
 | F30 | [Experimental features and reactions](F30-experimental-features.md) | Experimental settings page, flag switches, notice; agent and user emoji reactions, picker placement | `/settings/experimental`, settings navigation, command menu; reactions under messages | LLM; local backend (Cloud hides it) | 7 |
 | F31 | [Factories](F31-factories.md) | Factories list and factory pages, create and rename, the dashboard limited to one factory, moving an automation out of a factory, the experimental switch | sidebar **Factories**, `/factories`, `/factories/<id>`, an automation's actions menu | local backend with Agent Server 1.63.1 or newer and an automation service with factories; Cloud and Enterprise flag and member view: blocked | 14 |
 | F32 | [Projects (default view)](F32-projects.md) | flag gate, projects in the sidebar, New project with a server-started coordinator, board grouped by what needs you, Resolve/Reopen, membership, files (preview, download, delete), attach to a message, badge and compact headers | rail Projects (New project), sidebar Projects section and its +, `/projects/<id>`, project badge | `projects` experimental flag; Agent Server with #6602 (73513fdee+); real LLM for coordinator branches | 19 |
+| F33 | [Marketplace](F33-marketplace.md) | the experimental Marketplace switch, one catalog of MCP servers, skills, plugins, Apps and templates: kind tabs, search, facets, details panel, install/manage/set up/replace, adding marketplaces from other repositories, trust, refresh, remove, catalog errors | **Customize** with the switch on, `/marketplace` | Settings → Experimental → Marketplace; github.com for added repositories | 15 |
 
-32 families, 931 sub-features. `control-openhands map ids` lists every ID with its file.
+33 families, 947 sub-features. `control-openhands map ids` lists every ID with its file.
 
 ### Neighbouring families
 
@@ -274,7 +275,7 @@ Several pages are shared. Each behavior has one owner; the others reference its 
 - LLM settings: profiles are F10, provider connections F11 (same page), routers F12, agent profiles F13.
 - Automations: dashboard F21, creation F22, detail and runs F23, Git Sync F24; the setup page's form, drafts and Test are F28 (F22 keeps the agent-assisted recipes, F23 owns edit mode).
 - Factories: the Factories pages, the experimental switch for them and Change factory are F31; the dashboard a factory page shows is F21's, limited to the factory.
-- Customize: MCP F17, skills F18, plugins F19, apps F20; the hub and its navigation are in F17.
+- Customize: MCP F17, skills F18, plugins F19, apps F20, Marketplace F33; the hub and its navigation are in F17. Installs started from the Marketplace end on the kind's own page, which owns what happens there.
 - Backends: adding and switching backends is F25; launcher flags that create them are F26.
 
 ## Not mapped
