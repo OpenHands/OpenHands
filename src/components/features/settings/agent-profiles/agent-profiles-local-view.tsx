@@ -685,7 +685,6 @@ export function AgentProfilesLocalView() {
                           name={`agent-profile-available-llm-${profile.name}`}
                           isToggled={isAvailable}
                           isDisabled={availableLlmProfileRefs === "all"}
-                          truncateLabel
                           onToggle={(checked) =>
                             toggleAvailableLlmProfile(profile.name, checked)
                           }
