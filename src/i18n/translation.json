@@ -12293,6 +12293,24 @@
     "ca": "Script",
     "id": "Skrip"
   },
+  "AUTOMATIONS$DETAIL$SCRIPTS": {
+    "en": "Scripts",
+    "ja": "スクリプト",
+    "zh-CN": "脚本",
+    "zh-TW": "指令碼",
+    "ko-KR": "스크립트",
+    "no": "Skript",
+    "it": "Script",
+    "pt": "Scripts",
+    "es": "Scripts",
+    "ar": "السكربتات",
+    "fr": "Scripts",
+    "tr": "Betikler",
+    "de": "Skripte",
+    "uk": "Скрипти",
+    "ca": "Scripts",
+    "id": "Skrip"
+  },
   "AUTOMATIONS$DETAIL$SCRIPT_ENTRYPOINT": {
     "en": "Entrypoint",
     "ja": "エントリーポイント",
