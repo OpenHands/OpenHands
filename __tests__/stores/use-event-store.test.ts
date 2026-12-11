@@ -308,6 +308,41 @@ describe("useEventStore", () => {
     ]);
   });
 
+  it("keeps an observation that lands before its action on an older page from duplicating the card", () => {
+    // Arrange — the newest page holds the observation; the action it answers
+    // arrives later from an older page, so projection sees them reversed.
+    const observation = {
+      ...mockObservationEvent,
+      id: "boundary-observation",
+      action_id: "boundary-action",
+      timestamp: "2026-01-02T00:00:00.000Z",
+    };
+    const action = {
+      ...mockActionEvent,
+      id: "boundary-action",
+      timestamp: "2026-01-01T00:00:00.000Z",
+    };
+    const { result } = renderHook(() => useEventStore());
+    const { addEvents } = result.current;
+
+    // Act — two separate updates, as the REST tail and the older page arrive.
+    act(() => {
+      addEvents([observation]);
+    });
+    act(() => {
+      addEvents([action], {
+        prepend: true,
+        hasMore: false,
+        nextPageId: null,
+      });
+    });
+
+    // Assert — one row: the action does not append a second card.
+    expect(result.current.uiEvents.map((event) => event.id)).toEqual([
+      "boundary-observation",
+    ]);
+  });
+
   it("should clear all events when clearEvents is called", () => {
     const { result } = renderHook(() => useEventStore());
 
