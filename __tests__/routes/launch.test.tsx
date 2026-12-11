@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Routes, Route } from "react-router";
 import LaunchRoute from "#/routes/launch";
+import { buildPluginLaunchPath } from "#/utils/plugin-launch-url";
 import AutomationService from "#/api/automation-service/automation-service.api";
 
 // Mock the hooks
@@ -87,6 +88,35 @@ describe("LaunchRoute", () => {
       expect(screen.getByTestId("plugin-launch-modal")).toBeInTheDocument();
       expect(screen.getByText("owner/repo")).toBeInTheDocument();
     });
+
+    it("round-trips Unicode parameters and source paths from generated links", () => {
+      const path = buildPluginLaunchPath([
+        {
+          source: "github:qa/répo/プラグ/city-weather",
+          parameters: { task: "整理发布说明 🚀" },
+        },
+      ]);
+      renderLaunchRoute(new URL(path, "http://localhost").search);
+
+      expect(
+        screen.getByText("qa/répo/プラグ/city-weather"),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId("plugin-0-param-task")).toHaveValue(
+        "整理发布说明 🚀",
+      );
+    });
+
+    it.each(["café", "cafÃ©"])(
+      "preserves %s in an existing Latin-1 launch link",
+      (task) => {
+        const plugins = [{ source: "github:owner/repo", parameters: { task } }];
+        const encoded = btoa(JSON.stringify(plugins));
+        const search = new URLSearchParams({ plugins: encoded });
+        renderLaunchRoute("?" + search.toString());
+
+        expect(screen.getByTestId("plugin-0-param-task")).toHaveValue(task);
+      },
+    );
 
     it("should parse multiple plugins from base64", async () => {
       const plugins = [
