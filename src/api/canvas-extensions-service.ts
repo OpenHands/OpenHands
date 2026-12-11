@@ -162,7 +162,6 @@ interface AppStorageBackend {
   set: (
     scope: CanvasExtensionStorageScope,
     key: string,
-    value: unknown,
     json: string,
   ) => Promise<void>;
   delete: (scope: CanvasExtensionStorageScope, key: string) => Promise<void>;
@@ -263,8 +262,10 @@ function cloudAppStorage(
         throw error;
       }
     },
-    set: async (scope, key, value) => {
-      await cloud("PUT", keyPath(scope, key), { body: { value } });
+    set: async (scope, key, json) => {
+      await cloud("PUT", keyPath(scope, key), {
+        body: { value: JSON.parse(json) },
+      });
     },
     delete: async (scope, key) => {
       try {
@@ -327,7 +328,7 @@ function localAppStorage(backend: Backend, name: string): AppStorageBackend {
         throw new Error(`App storage value "${key}" is not valid JSON.`);
       }
     },
-    set: (scope, key, _value, json) => write(scope, key, json),
+    set: (scope, key, json) => write(scope, key, json),
     delete: (scope, key) => write(scope, key, ""),
     list: async (scope, prefix) => {
       const dir = await appDir();
@@ -414,9 +415,7 @@ function createAppStorage(
       const scope = storageScope(options);
       checkStorageKey(key);
       const json = encodeStorageValue(value);
-      await inKeyOrder(scope, key, (target) =>
-        target.set(scope, key, value, json),
-      );
+      await inKeyOrder(scope, key, (target) => target.set(scope, key, json));
     },
     delete: async (key, options) => {
       const scope = storageScope(options);

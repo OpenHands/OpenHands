@@ -715,6 +715,22 @@ describe("App storage on a cloud backend", () => {
     );
   });
 
+  it("writes the value as it was when set was called", async () => {
+    // Arrange
+    cloudRequest.mockResolvedValue({ key: "prefs" });
+    const value = { count: 1 };
+
+    // Act
+    const write = cloudStorage().set("prefs", value);
+    value.count = 2;
+    await write;
+
+    // Assert
+    expect(cloudRequest).toHaveBeenCalledWith(
+      expect.objectContaining({ body: { value: { count: 1 } } }),
+    );
+  });
+
   it.each([
     ["a stored key", () => Promise.resolve({ key: "prefs" })],
     ["an absent key", () => Promise.reject(httpError(404))],
