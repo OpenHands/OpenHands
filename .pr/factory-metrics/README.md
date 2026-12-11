@@ -6,6 +6,7 @@ and the reference material needed to revise it.
 
 - **Open the sheet:** `index.html` (self-contained, no script). Reviewers use the htmlpreview link in the PR body.
 - **Plugin declarations:** `declarations.html` is the overview. One file for each card type sits in `declarations/` (`metrics.html`, `count.html`, and more to come). Each example shows the card, the plugin manifest that sets it up, what the plugin sends, and what the card reads.
+- **Card sizes and dashboard layout:** `card-sizes.html` (preview image: `card-sizes.png`) is a short visual reference for the front-end spike. It proposes a fixed row height and three sizes (S, T, L) on a column grid, and shows the drag-and-drop dashboard and card library. It is hand-written, standalone and not produced by `build.py`.
 - **Status:** exploratory. The open decision is the range of metrics Factories will support, which narrows the
   card types worth building. Nothing here is built.
 - **Not a spec.** The Notion pages and the merged backend are inspiration. Where they disagree, the sheet says so
@@ -17,6 +18,8 @@ and the reference material needed to revise it.
 index.html          built output: charts as static SVG, no script
 declarations.html   built overview of the plugin declaration pages
 declarations/       built card-type pages (metrics.html, count.html)
+card-sizes.html     hand-written size and layout reference for the dashboard spike (no build step)
+card-sizes.png      screenshot of card-sizes.html
 src/index.html      editable source: 14 sheets, inline <style>, build-time chart script
 src/declarations/   editable sources: template.html (shared style, page list, footer) and one fragment for each page
 src/build.py        renders the sources to ../
