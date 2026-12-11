@@ -183,7 +183,8 @@
     "tailwindcss": "4.3.5",
     "typescript": "npm:@typescript/typescript6@6.0.2",
     "vite-plugin-svgr": "5.2.0",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "yaml": "2.9.1"
   },
   "packageManager": "npm@11.12.1",
   "volta": {

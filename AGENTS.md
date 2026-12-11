@@ -94,6 +94,23 @@ Use the `e2e-testing` skill for suite selection and E2E-specific requirements.
 
 Before changing `scripts/mars-*` / `scripts/tunnel-*`, `src/api/mars/`, the Managed Agents UI (`src/components/features/backends/managed-agents/`) or the MARS hooks, read `src/api/mars/AGENTS.md`.
 
+## GitHub Actions pins
+
+Pin remote actions and reusable workflows to a full commit SHA. Put the matching
+release tag on the same line (for example, `# v7.0.1`). Dependabot checks these
+pins daily and opens grouped update PRs after the configured seven-day cooldown
+for version updates. Use the exact release tag so the comment still identifies
+the commit when a major tag moves.
+
+The Ubuntu CI job checks workflow calls and steps, including steps in tracked
+composite action manifests. Local references use repository code. The only
+floating calls follow the release and Cloud teams' workflows on `main`.
+The allowed callers and targets are listed in `.github/scripts/check-action-pins.cjs`.
+The first-party duplicate checker tracks untagged commits, so its full SHA can
+advance without a release comment. When adding a nested composite action,
+include its directory in the GitHub Actions entry in `.github/dependabot.yml`
+so Dependabot can propose updates inside it.
+
 ## Dependency release-age policy
 
 - Wait at least seven days after publication before adding or updating a

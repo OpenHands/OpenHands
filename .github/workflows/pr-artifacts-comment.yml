@@ -21,7 +21,7 @@ jobs:
       pull-requests: write
     steps:
       - name: Post or update PR artifacts comment
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             // Find the open PR whose head is the triggering run's commit. Everything
