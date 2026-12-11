@@ -724,7 +724,10 @@ export function AgentProfilesLocalView() {
                             data-testid={`agent-profile-default-llm-${profile.name}`}
                             aria-label={`${t(I18nKey.SETTINGS$PROFILE_SET_DEFAULT)} ${profile.name}`}
                           />
-                          {t(I18nKey.SETTINGS$PROFILE_DEFAULT)}
+                          {/* Phones keep the radio; the word would squeeze the name column. */}
+                          <span className="max-sm:sr-only">
+                            {t(I18nKey.SETTINGS$PROFILE_DEFAULT)}
+                          </span>
                         </label>
                       ) : null}
                       {canManageLlmProfiles ? (

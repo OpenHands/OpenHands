@@ -80,6 +80,8 @@ agent-canvas --backend-only   # agent server + automation backend + ingress only
 
 When the startup summary shows `Main UI: http://localhost:8000/`, open [http://localhost:8000](http://localhost:8000).
 
+**Windows (PowerShell):** the same commands work on Windows; see [README.windows.md](./README.windows.md#option-1-without-a-docker-sandbox-windows-powershell) for the PowerShell prerequisites and first-run notes.
+
 ### Option 2: With a Docker Sandbox
 
 Install Docker Desktop on macOS/Windows, or Docker Engine/Docker Desktop on Linux.
@@ -117,7 +119,7 @@ docker run -it --rm \
   -e AGENT_CANVAS_ALLOW_LAN_SESSION_KEY=true \
   -v openhands-state:/home/openhands/.openhands \
   -v "${PROJECTS_PATH}:/projects" \
-  ghcr.io/openhands/agent-canvas:1.51.0 # x-release-please-version
+  ghcr.io/openhands/agent-canvas:1.52.0 # x-release-please-version
 ```
 
 Open [http://localhost:8000/canvas](http://localhost:8000/canvas). Reuse

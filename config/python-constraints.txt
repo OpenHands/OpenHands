@@ -1,8 +1,8 @@
 # Exact versions of every Python package the default agent-server and
 # automation launches install. Passed to uvx as --constraints.
 # Written by scripts/gen-python-constraints.mjs; do not edit.
-# requirements: openhands-agent-server==1.67.0 openhands-sdk==1.67.0 openhands-tools==1.67.0 openhands-workspace==1.67.0 posthog>=6,<7 openhands-automation==1.39.1
-# exclude-newer: 2026-12-01T00:00:00Z
+# requirements: openhands-agent-server==1.68.0 openhands-sdk==1.68.0 openhands-tools==1.68.0 openhands-workspace==1.68.0 posthog>=6,<7 openhands-automation==1.39.3
+# exclude-newer: 2026-12-03T00:00:00Z
 agent-client-protocol==1.0.0
 aiofile==3.12.3
 aiofiles==25.1.0
@@ -18,18 +18,18 @@ anyio==4.16.0
 asn1crypto==1.5.1
 asyncpg==0.32.0
 attrs==26.1.0
-authlib==1.9.10
+authlib==1.9.11
 backoff==2.2.1
 beartype==0.23.1
 beautifulsoup4==4.15.0
 binaryornot==0.6.0
 blake3==1.0.11
-boto3==1.44.15
-botocore==1.44.15
+boto3==1.44.18
+botocore==1.44.18
 browser-use==0.11.13
 browser-use-sdk==3.12.1
 bubus==1.5.6
-cachetools==8.0.4
+cachetools==8.0.5
 caio==0.12.10
 cdp-use==1.4.5
 certifi==2026.11.20
@@ -40,8 +40,8 @@ cloud-sql-python-connector==1.24.1
 cloudpickle==3.1.3
 colorama==0.4.6 ; sys_platform == 'win32'
 croniter==7.0.0
-cryptography==50.0.2
-cyclopts==5.5.3
+cryptography==51.0.0
+cyclopts==5.6.0
 cython==3.3.2 ; platform_system != 'darwin' and sys_platform == 'darwin'
 deprecation==2.1.0
 distro==1.9.0
@@ -59,9 +59,9 @@ filelock==4.3.2
 frozenlist==1.8.0
 fsspec==2026.9.0
 func-timeout==4.3.5
-google-api-core==2.44.0
+google-api-core==2.45.0
 google-api-python-client==2.202.0
-google-auth==2.63.1
+google-auth==2.63.2
 google-auth-httplib2==0.4.4
 google-auth-oauthlib==1.5.0
 google-cloud-core==2.8.0
@@ -96,13 +96,13 @@ jinja2==3.1.6
 jiter==0.19.0
 jmespath==1.1.0
 joserfc==1.8.0
-json-repair==0.64.9
+json-repair==0.64.10
 jsonref==1.1.0
 jsonschema==4.26.0
 jsonschema-path==0.5.0
 jsonschema-specifications==2025.9.1
 libtmux==0.70.0
-litellm==1.108.21
+litellm==1.108.23
 lmnr==0.7.67
 lmnr-claude-code-proxy==0.2.0
 lupa==2.8
@@ -116,25 +116,25 @@ mcp-types==2.3.0
 mdurl==0.1.2
 multidict==7.2.1
 oauthlib==4.0.1
-ollama==0.6.3
+ollama==0.6.4
 openai==2.54.0
 openapi-pydantic==0.6.0
-openhands-agent-server==1.67.0
-openhands-automation==1.39.1
-openhands-sdk==1.67.0
-openhands-tools==1.67.0
-openhands-workspace==1.67.0
-opentelemetry-api==1.45.2
-opentelemetry-exporter-http-transport==0.66b2
-opentelemetry-exporter-otlp-common==0.66b2
-opentelemetry-exporter-otlp-proto-common==1.45.2
-opentelemetry-exporter-otlp-proto-grpc==1.45.2
-opentelemetry-exporter-otlp-proto-http==1.45.2
-opentelemetry-instrumentation==0.66b2
-opentelemetry-instrumentation-threading==0.66b2
-opentelemetry-proto==1.45.2
-opentelemetry-sdk==1.45.2
-opentelemetry-semantic-conventions==0.66b2
+openhands-agent-server==1.68.0
+openhands-automation==1.39.3
+openhands-sdk==1.68.0
+openhands-tools==1.68.0
+openhands-workspace==1.68.0
+opentelemetry-api==1.45.3
+opentelemetry-exporter-http-transport==0.66b3
+opentelemetry-exporter-otlp-common==0.66b3
+opentelemetry-exporter-otlp-proto-common==1.45.3
+opentelemetry-exporter-otlp-proto-grpc==1.45.3
+opentelemetry-exporter-otlp-proto-http==1.45.3
+opentelemetry-instrumentation==0.66b3
+opentelemetry-instrumentation-threading==0.66b3
+opentelemetry-proto==1.45.3
+opentelemetry-sdk==1.45.3
+opentelemetry-semantic-conventions==0.66b3
 opentelemetry-semantic-conventions-ai==0.4.13
 orjson==3.13.0
 packaging==26.4
@@ -326,7 +326,7 @@ pyobjc-framework-videotoolbox==13.1 ; (platform_release >= '12.0' and platform_s
 pyobjc-framework-virtualization==13.1 ; (platform_release >= '20.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '20' and platform_system == 'darwin' and sys_platform == 'darwin')
 pyobjc-framework-vision==13.1 ; (platform_release >= '17.0' and platform_system == 'darwin' and sys_platform != 'darwin') or (platform_release >= '17' and platform_system == 'darwin' and sys_platform == 'darwin')
 pyobjc-framework-webkit==13.1 ; platform_system == 'darwin'
-pyotp==2.12.2
+pyotp==2.12.3
 pyparsing==3.3.3
 pypdf==7.2.0
 pyperclip==1.11.0
@@ -340,8 +340,8 @@ pywin32==312 ; sys_platform == 'win32'
 pyyaml==6.0.4
 redis==8.2.0
 referencing==0.37.0
-regex==2026.11.30
-reportlab==5.1.2
+regex==2026.12.2
+reportlab==5.1.3
 requests==2.34.2
 requests-oauthlib==2.0.0
 rich==15.0.0
@@ -355,7 +355,7 @@ slack-sdk==3.48.0
 sniffio==1.3.1
 socksio==1.0.0
 sortedcontainers==2.4.0
-soupsieve==4.1.3
+soupsieve==4.1.4
 sqlalchemy==2.1.9
 sse-starlette==3.7.1
 starlette==1.10.0
@@ -370,7 +370,7 @@ truststore==0.10.5 ; sys_platform != 'emscripten'
 typing-extensions==4.16.0
 typing-inspection==0.4.5
 tzdata==2026.6
-uncalled-for==0.6.3
+uncalled-for==0.6.4
 uritemplate==4.2.0
 urllib3==2.8.0
 uuid7==0.1.0
