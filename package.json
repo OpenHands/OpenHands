@@ -29,7 +29,7 @@
     "@react-router/node": "8.5.3",
     "@tailwindcss/vite": "4.3.5",
     "@tanstack/react-query": "5.108.4",
-    "@tanstack/react-virtual": "3.14.31",
+    "@tanstack/react-virtual": "3.14.32",
     "@types/shell-quote": "1.7.5",
     "@uidotdev/usehooks": "2.4.1",
     "@xterm/addon-fit": "0.11.0",
