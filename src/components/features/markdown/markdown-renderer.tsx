@@ -2,6 +2,9 @@ import React from "react";
 import Markdown, { Components, defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkBreaks from "remark-breaks";
+import remarkMath from "remark-math";
+import rehypeKatex from "rehype-katex";
+import "katex/dist/katex.min.css";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import type { Schema } from "hast-util-sanitize";
@@ -139,19 +142,33 @@ interface MarkdownRendererProps {
   streaming?: boolean;
 }
 
+// `remark-math` turns `$…$` and `$$…$$` into math nodes; `rehype-katex` renders
+// them. Math is parsed into nodes rather than left as text, so the sanitizer
+// below never sees the delimiters and cannot strip them. Invalid LaTeX stays
+// visible as KaTeX's error output instead of throwing.
 const remarkPlugins: PluggableList = [
   remarkGithubAlerts,
   remarkGfm,
   remarkBreaks,
+  remarkMath,
 ];
 
-// `rehype-raw` parses raw HTML embedded in the markdown into the rehype
-// tree. `rehype-sanitize` then strips anything dangerous (scripts,
-// event handlers, `javascript:` URLs, etc.). The order matters: sanitize
-// must run *after* raw so it sees the parsed HTML nodes.
-const htmlRehypePlugins: PluggableList = [
-  rehypeRaw,
+// Raw HTML is parsed and sanitized on its own, before KaTeX turns a math node
+// into markup. `rehype-raw` parses raw HTML embedded in the markdown into the
+// rehype tree; `rehype-sanitize` then strips anything dangerous (scripts, event
+// handlers, `javascript:` URLs, etc.), so it must run after raw. Keeping KaTeX
+// after both means the sanitizer only ever sees what the author wrote, never
+// KaTeX's inline `top`/`height` positioning, which it would strip (KaTeX wraps
+// brackets in spans for its copy-to-clipboard text, so superscripts and
+// fractions would render as loose characters).
+const rawHtmlRehypePlugins: PluggableList = [
+  [rehypeRaw, { passThrough: [] }],
   [rehypeSanitize, MARKDOWN_SANITIZE_SCHEMA],
+];
+
+// Runs after the sanitizer (or alone when inline HTML is off).
+const katexRehypePlugins: PluggableList = [
+  [rehypeKatex, { throwOnError: false }],
 ];
 
 const urlTransform = (url: string) =>
@@ -293,7 +310,16 @@ function MarkdownRendererComponent({
     content ?? children ?? "",
     streaming,
   );
-  const rehypePlugins = allowHtml ? htmlRehypePlugins : undefined;
+  // Inline HTML is sanitized before KaTeX runs, so KaTeX is last. Memoized
+  // because a fresh array identity would defeat `MarkdownBlock`'s memo and
+  // re-render the blocks streaming has frozen.
+  const rehypePlugins = React.useMemo<PluggableList>(
+    () =>
+      allowHtml
+        ? [...rawHtmlRehypePlugins, ...katexRehypePlugins]
+        : katexRehypePlugins,
+    [allowHtml],
+  );
 
   // Blocks render as siblings in one wrapper, joined by the newline the
   // parser puts between top-level blocks, so the DOM (and `first:` / `last:`

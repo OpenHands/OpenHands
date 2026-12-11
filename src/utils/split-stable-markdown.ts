@@ -13,8 +13,11 @@ import { fromMarkdown } from "mdast-util-from-markdown";
  *
  * Raw HTML (a `<details>` spanning blank lines) and link definitions (which
  * resolve references elsewhere) cannot be read block by block, so the boundary
- * stops before them and the rest stays in the tail. The finished message is
- * rendered in one piece, so this only affects the reply while it streams.
+ * stops before them and the rest stays in the tail. So does a `$$…$$` block,
+ * and the block directly above it: this parser does not know `remark-math`, so
+ * its blank lines read as paragraph breaks and the block above it would freeze
+ * before the closing `$$` proves the formula is complete. The finished message
+ * is rendered in one piece, so this only affects the reply while it streams.
  */
 export function advanceStableMarkdownBoundary(
   text: string,
@@ -24,9 +27,19 @@ export function advanceStableMarkdownBoundary(
   const blocks = fromMarkdown(tail).children;
   let boundary = from;
 
+  const startsAMathBlock = (block: (typeof blocks)[number]) =>
+    block.type === "paragraph" &&
+    block.position?.start.offset !== undefined &&
+    /^\$\$/.test(tail.slice(block.position.start.offset));
+
   for (let i = 0; i < blocks.length - 2; i += 1) {
     const block = blocks[i];
-    if (block.type === "html" || block.type === "definition") {
+    if (
+      block.type === "html" ||
+      block.type === "definition" ||
+      startsAMathBlock(block) ||
+      startsAMathBlock(blocks[i + 1])
+    ) {
       break;
     }
     const end = block.position?.end.offset;

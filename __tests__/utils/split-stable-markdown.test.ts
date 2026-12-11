@@ -55,4 +55,19 @@ describe("advanceStableMarkdownBoundary", () => {
     const text = "See [docs].\n\n[docs]: https://example.com\n\nMore [docs]";
     expect(tailAfter(text)).toBe("[docs]: https://example.com\n\nMore [docs]");
   });
+
+  it("keeps a `$$` block and the finished block above it together", () => {
+    // remark-math only makes the delimiters math; without it the blank lines
+    // inside `$$…$$` are paragraph breaks, so "Before." would freeze while the
+    // formula is still streaming, and `$$` would re-render from plain text.
+    const text = "Before.\n\n$$\n\\int_0^1 x \\, dx\n$$\n\nAfter";
+
+    expect(tailAfter(text)).toBe(text);
+  });
+
+  it("keeps an unclosed `$$` block together while it streams", () => {
+    const text = "Before.\n\n$$\n\\int_0^1 x";
+
+    expect(tailAfter(text)).toBe("Before.\n\n$$\n\\int_0^1 x");
+  });
 });
