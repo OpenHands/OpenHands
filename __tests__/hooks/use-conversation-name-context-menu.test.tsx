@@ -574,8 +574,36 @@ describe("useConversationNameContextMenu", () => {
     props.conversationId = undefined;
     rerender();
     expect(result.current.shouldShowDownloadConversation).toBe(false);
+    expect(result.current.shouldShowAgentTools).toBe(false);
     expect(result.current.shouldShowSkills).toBe(false);
     expect(result.current.shouldShowPlugins).toBe(false);
+  });
+
+  it("hides Agent Tools when no conversationId is provided even if the event store has a system message", () => {
+    useEventStore.setState({
+      events: [{ id: "sys-1" } as never],
+      eventIds: new Set(["sys-1"]),
+      uiEvents: [],
+    });
+    harness.systemMessage = {
+      content: "previous system prompt",
+      tools: null,
+      openhands_version: null,
+      agent_class: null,
+    };
+
+    const props: { conversationId?: string; showOptions: boolean } = {
+      showOptions: true,
+    };
+    const { result, rerender } = renderHook(() =>
+      useConversationNameContextMenu(props),
+    );
+
+    expect(result.current.shouldShowAgentTools).toBe(false);
+
+    props.conversationId = "conv-active";
+    rerender();
+    expect(result.current.shouldShowAgentTools).toBe(true);
   });
 
   it("shows an error toast and no success toast when copy fails", async () => {
