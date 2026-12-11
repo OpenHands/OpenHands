@@ -149,6 +149,64 @@ const INVALID_CONVERSATION_RESPONSE_MESSAGE =
   "update the agent server if needed.";
 const CONVERSATION_SANDBOX_STARTING_MESSAGE =
   "Conversation sandbox is still starting. Wait for it to finish, then try again.";
+
+type ClientAheadReasoningEffortBody = {
+  effort?: string | null;
+};
+
+type ClientAheadHttpClient = {
+  post: <T>(
+    url: string,
+    body: ClientAheadReasoningEffortBody,
+  ) => Promise<{ data: T }>;
+};
+
+type ClientAheadConversationClient = {
+  switchReasoningEffort?: (id: string, effort: string | null) => Promise<void>;
+  client?: ClientAheadHttpClient;
+};
+
+type ReasoningEffortSwitchResult = "switched" | "fallback";
+
+async function switchReasoningEffortWithClientAheadApi(
+  conversationClient: ConversationClient,
+  conversationId: string,
+  effort: string | null,
+): Promise<ReasoningEffortSwitchResult> {
+  const clientAhead =
+    conversationClient as unknown as ClientAheadConversationClient;
+  const nativeSwitch = clientAhead.switchReasoningEffort;
+  if (typeof nativeSwitch === "function") {
+    try {
+      await nativeSwitch.call(conversationClient, conversationId, effort);
+      return "switched";
+    } catch (error) {
+      if (
+        isSdkHttpStatusError(error, 404) ||
+        isSdkHttpStatusError(error, 405)
+      ) {
+        return "fallback";
+      }
+      throw error;
+    }
+  }
+
+  if (!clientAhead.client) return "fallback";
+
+  try {
+    await clientAhead.client.post(
+      `/api/conversations/${conversationId}/switch_reasoning_effort`,
+      { effort },
+    );
+    return "switched";
+  } catch (error) {
+    if (isSdkHttpStatusError(error, 404) || isSdkHttpStatusError(error, 405)) {
+      return "fallback";
+    }
+    throw error;
+  }
+}
+
 function invalidConversationResponse(): Error {
   return new Error(INVALID_CONVERSATION_RESPONSE_MESSAGE);
 }
@@ -1975,11 +2033,12 @@ class AgentServerConversationService {
    * mutating the saved LLM profile.
    *
    * Prefers the native `POST /api/conversations/{id}/switch_reasoning_effort`
-   * endpoint (software-agent-sdk#7446) when exposed by the installed
-   * `@openhands/typescript-client`, falling back to a conversation-scoped
-   * `switchLLM` call with the profile's encrypted config on older clients or
-   * servers that lack the endpoint (404/405). Validation errors (400/422) from
-   * the native endpoint always surface directly.
+   * endpoint (software-agent-sdk#7446). Until the released
+   * `@openhands/typescript-client` exposes it, this uses a copied client-ahead
+   * wrapper around the SDK client's HttpClient, then falls back to a
+   * conversation-scoped `switchLLM` call with the profile's encrypted config on
+   * older servers that lack the endpoint (404/405). Validation errors (400/422)
+   * from the native endpoint always surface directly.
    */
   static async switchReasoningEffort(
     conversationId: string,
@@ -1994,27 +2053,12 @@ class AgentServerConversationService {
       conversationId,
       runtime,
     );
-    const nativeSwitch = (
-      conversationClient as ConversationClient & {
-        switchReasoningEffort?: (
-          id: string,
-          nextEffort: string | null,
-        ) => Promise<void>;
-      }
-    ).switchReasoningEffort;
-    if (typeof nativeSwitch === "function") {
-      try {
-        await nativeSwitch.call(conversationClient, conversationId, effort);
-        return;
-      } catch (error) {
-        if (
-          !isSdkHttpStatusError(error, 404) &&
-          !isSdkHttpStatusError(error, 405)
-        ) {
-          throw error;
-        }
-      }
-    }
+    const switchResult = await switchReasoningEffortWithClientAheadApi(
+      conversationClient,
+      conversationId,
+      effort,
+    );
+    if (switchResult === "switched") return;
 
     if (!profileName) {
       throw new Error(
