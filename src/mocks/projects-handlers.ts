@@ -4,7 +4,7 @@ import type {
   Project,
   ProjectArtifact,
   ProjectConversation,
-  ProjectMemoryFile,
+  ProjectMemoryFileContent,
 } from "#/api/projects-service/projects-service.api";
 
 /**
@@ -47,7 +47,7 @@ interface MockProject {
   coordinator: ProjectConversation | null;
   conversations: ProjectConversation[];
   artifacts: Array<ProjectArtifact & { text: string }>;
-  memory: Array<ProjectMemoryFile & { content: string }>;
+  memory: ProjectMemoryFileContent[];
 }
 
 const seed = (): MockProject[] => [
@@ -179,9 +179,10 @@ const MOCK_PULL_REQUEST_STATES: Record<
 
 let projects: MockProject[] = seed();
 // On in mock mode, so the pages show; off under test like a real server's
-// default, so suites that do not ask for Projects never see it.
+// default, so suites that do not ask for them never see them.
 const defaultFeatures = (): Record<string, boolean> => ({
   projects: import.meta.env.MODE !== "test",
+  marketplace: import.meta.env.MODE !== "test",
   conversation_reactions: false,
 });
 
@@ -191,6 +192,10 @@ const FEATURE_TEXT: Record<string, { label: string; description: string }> = {
   conversation_reactions: {
     label: "Conversation reactions",
     description: "The agent and you can react to messages with an emoji.",
+  },
+  marketplace: {
+    label: "Marketplace",
+    description: "Shows the Marketplace under Customize.",
   },
   projects: {
     label: "Projects",

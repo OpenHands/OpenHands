@@ -14,6 +14,7 @@ import { ThemeInput } from "#/components/features/settings/app-settings/theme-in
 import { GettingStartedChecklistSwitch } from "#/components/features/settings/app-settings/getting-started-checklist-switch";
 import { RecommendedAutomationsSwitch } from "#/components/features/settings/app-settings/recommended-automations-switch";
 import { VoiceInputSettings } from "#/components/features/settings/app-settings/voice-input-settings";
+import { RunningVersionsSection } from "#/components/features/settings/app-settings/running-versions-section";
 import {
   displayErrorToast,
   displaySuccessToast,
@@ -268,10 +269,10 @@ function AppSettingsForm() {
                 );
               }}
             />
-            {/* Locked-to-Cloud blocks the Canvas LLM page (OHE-3457). */}
+            {/* Locked-to-Cloud manages profiles through the Cloud settings shell. */}
             {getLockedCloudHost() === null && (
               <NavigationLink
-                to="/settings/llm"
+                to="/agents"
                 className="mt-3 inline-block text-sm text-link hover:underline"
               >
                 {t(I18nKey.SETTINGS$MANAGE_LLM_PROFILES)}
@@ -324,6 +325,7 @@ function AppSettingsForm() {
           </div>
         </fieldset>
       )}
+      <RunningVersionsSection />
     </form>
   );
 }

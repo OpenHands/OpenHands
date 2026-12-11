@@ -58,14 +58,6 @@ vi.mock("#/hooks/query/use-tool-catalog", () => ({
   }),
 }));
 
-vi.mock("#/hooks/query/use-meta-profiles", () => ({
-  useMetaProfiles: () => ({
-    data: {
-      meta_profiles: [{ name: "QA_router", revision: 1 } as never],
-    },
-  }),
-}));
-
 vi.mock("#/hooks/query/use-skill-catalog", () => ({
   useSkillCatalog: () => ({ data: [] }),
 }));
@@ -90,6 +82,13 @@ vi.mock("#/hooks/use-migrate-default-agent-profile", () => ({
   ensureDefaultAgentProfileMigrated: () => Promise.resolve(true),
 }));
 
+// The unified Agents UI is rollout-gated; this suite is about its editor, so
+// render it regardless of the rollout context.
+vi.mock("#/hooks/use-agent-profile-availability", () => ({
+  useAgentProfileAvailability: () => true,
+  useUnifiedAgentProfilesAvailability: () => true,
+}));
+
 vi.mock("react-router", async () => {
   const actual =
     await vi.importActual<typeof import("react-router")>("react-router");
@@ -110,39 +109,28 @@ async function openNewProfileEditor() {
   fireEvent.click(await screen.findByTestId("add-agent-profile"));
 
   // The editor's selects render once the agent settings form has its data.
-  await screen.findByTestId("agent-settings-router-select");
-  await screen.findByTestId("agent-settings-tools-mode");
+  await screen.findByTestId("agent-profile-name-input");
 }
 
 describe("AgentProfilesLocalView profile selects", () => {
   it("offers no Clear selection button on selects that have an Off or fixed value", async () => {
     await openNewProfileEditor();
 
-    expect(
-      screen.getByTestId("agent-profile-llm-selector"),
-    ).toBeInTheDocument();
+    expect(screen.getByTestId("agent-profile-llm-choices")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: I18nKey.COMMON$CLEAR_SELECTION }),
     ).not.toBeInTheDocument();
     // Guard against the assertion above passing only because the editor
     // failed to render: the selects under test are still on screen.
-    expect(screen.getByTestId("agent-settings-router-select")).toBeVisible();
-    expect(screen.getByTestId("agent-settings-tools-mode")).toBeVisible();
-    expect(
-      screen.getByRole("combobox", { name: I18nKey.SETTINGS$NAV_META_LLM }),
-    ).toBeInTheDocument();
+    expect(screen.getByTestId("agent-profile-name-input")).toBeVisible();
   });
 
-  it("saves the router and LLM profile the user selected", async () => {
+  it("saves the LLM profile the user selected", async () => {
     await openNewProfileEditor();
 
-    fireEvent.click(screen.getByTestId("agent-settings-router-select"));
-    fireEvent.click(await screen.findByRole("option", { name: "QA_router" }));
-    fireEvent.click(screen.getByTestId("agent-profile-llm-selector"));
-    fireEvent.click(
-      await screen.findByRole("option", { name: "quality (gpt-test)" }),
-    );
-    fireEvent.change(screen.getByTestId("agent-profile-name-input"), {
+    // The LLM chooser is the editor's own list, not a dropdown.
+    fireEvent.click(screen.getByTestId("agent-profile-available-llm-quality"));
+    fireEvent.change(await screen.findByTestId("agent-profile-name-input"), {
       target: { value: "QA_oh" },
     });
 
@@ -156,8 +144,6 @@ describe("AgentProfilesLocalView profile selects", () => {
       profile: expect.objectContaining({
         agent_kind: "openhands",
         llm_profile_ref: "quality",
-        enable_classify_and_switch_llm_tool: true,
-        meta_profile_ref: "QA_router",
       }),
     });
   });

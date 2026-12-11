@@ -6,14 +6,17 @@ import { OSS_NAV_ITEMS } from "#/constants/settings-nav";
 function createLocalCommandMenuItems({
   includeDesktopSidebarToggle = true,
   toggleSidebar = vi.fn(),
+  agentProfilesAvailable = true,
 }: {
   includeDesktopSidebarToggle?: boolean;
   toggleSidebar?: () => void;
+  agentProfilesAvailable?: boolean;
 } = {}) {
   return createCommandMenuItems({
     toggleSidebar,
     backendKind: "local",
     includeDesktopSidebarToggle,
+    agentProfilesAvailable,
   });
 }
 
@@ -60,13 +63,10 @@ describe("the command menu settings group", () => {
     expect(settingsItemIds(items)).toEqual([
       "settings",
       "agent-settings",
-      "llm-settings",
-      "meta-llm-settings",
       "agent-context-settings",
       "verification-settings",
       "runtime-settings",
       "app-settings",
-      "secrets-settings",
       "experimental-settings",
     ]);
   });
@@ -79,7 +79,7 @@ describe("the command menu settings group", () => {
     expect(routes).toEqual(
       expect.arrayContaining(
         OSS_NAV_ITEMS.map((navItem) => navItem.to).filter(
-          (to) => to !== "/settings/condenser",
+          (to) => to !== "/settings/condenser" && to !== "/settings/meta-llm",
         ),
       ),
     );
@@ -97,7 +97,6 @@ describe("the command menu settings group", () => {
     expect(items.map((item) => item.id)).toEqual([
       "new-chat",
       "customize",
-      "mcp",
       "settings",
       "app-settings",
       "toggle-sidebar",
@@ -113,6 +112,7 @@ describe("the command menu sidebar action", () => {
     // Act
     const items = createLocalCommandMenuItems({
       includeDesktopSidebarToggle: false,
+      agentProfilesAvailable: true,
       toggleSidebar,
     });
 

@@ -131,6 +131,52 @@ describe("ProjectPage", () => {
     expect(ProjectsService.getProject).not.toHaveBeenCalled();
   });
 
+  it("shows a failed project request and retries it", async () => {
+    setProjectsFeature(true);
+    const getProject = vi.mocked(ProjectsService.getProject);
+    const project = await getProject(PROJECT_ID);
+    getProject.mockRejectedValue(new Error("Server unavailable"));
+    renderPage();
+
+    expect(
+      await screen.findByRole("alert", {}, { timeout: 5000 }),
+    ).toHaveTextContent(I18nKey.PROJECTS$LOAD_FAILED);
+    expect(screen.queryByTestId("project-name")).not.toBeInTheDocument();
+    getProject.mockResolvedValue(project);
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.BUTTON$RETRY }),
+    );
+    expect(await screen.findByTestId("project-name")).toHaveTextContent(
+      "Insider 0.2",
+    );
+  });
+
+  it("shows a failed board request instead of claiming there is no work", async () => {
+    setProjectsFeature(true);
+    const list = vi.mocked(ProjectsService.listConversations);
+    const board = await list(PROJECT_ID);
+    list.mockRejectedValue(new Error("Server unavailable"));
+    renderPage();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      I18nKey.PROJECTS$BOARD_LOAD_FAILED,
+    );
+    expect(
+      screen.queryByText(I18nKey.PROJECTS$BOARD_EMPTY),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("project-name")).toHaveTextContent("Insider 0.2");
+    list.mockResolvedValue(board);
+    await userEvent.click(
+      screen.getByRole("button", { name: I18nKey.BUTTON$RETRY }),
+    );
+    expect(
+      within(await screen.findByTestId("project-group-needs_you")).getByText(
+        "Changelog",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("shows the coordinator, the board grouped by what needs you, and files", async () => {
     setProjectsFeature(true);
     renderPage();
@@ -216,6 +262,37 @@ describe("ProjectPage", () => {
     expect(notes).toHaveLength(1);
     expect(notes[0]).toHaveTextContent(I18nKey.PROJECTS$AUTO_RESOLVED);
   });
+  it("drops the question once a card is resolved, on the board and the coordinator", async () => {
+    setProjectsFeature(true);
+    // The server keeps the last turn's tags when the user resolves.
+    const answered = {
+      turn: "asking" as const,
+      ask: "Which branch?",
+    };
+    vi.spyOn(ProjectsService, "listConversations").mockResolvedValue({
+      project_id: PROJECT_ID,
+      coordinator: member(COORDINATOR_ID, "Coordinator", "resolved", answered),
+      conversations: [
+        member(
+          "01000000000040008000000000000001",
+          "Asks",
+          "resolved",
+          answered,
+        ),
+      ],
+    });
+    renderPage();
+
+    const resolved = await screen.findByTestId("project-group-resolved");
+    expect(
+      within(resolved).getByTestId("project-card-state"),
+    ).toHaveTextContent(I18nKey.PROJECTS$GROUP_RESOLVED);
+    expect(resolved).not.toHaveTextContent("Which branch?");
+    const coordinatorState = screen.getByTestId("project-coordinator-state");
+    expect(coordinatorState).toHaveTextContent(I18nKey.PROJECTS$GROUP_RESOLVED);
+    expect(coordinatorState).not.toHaveTextContent("Which branch?");
+  });
+
   it("says what each card under Needs you wants, in words", async () => {
     setProjectsFeature(true);
     vi.spyOn(ProjectsService, "listConversations").mockResolvedValue({
