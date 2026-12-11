@@ -1903,7 +1903,37 @@ describe("AgentServerConversationService", () => {
       expect(mockSwitchLLM).not.toHaveBeenCalled();
     });
 
-    it("falls back to conversation-scoped switchLLM with encrypted profile config when native endpoint is absent", async () => {
+    it("uses the copied client-ahead endpoint when the released client method is absent", async () => {
+      const mockClientAheadPost = vi
+        .fn()
+        .mockResolvedValue({ data: { success: true } });
+      mockConversationClient.mockReturnValueOnce({
+        client: { post: mockClientAheadPost },
+        switchLLM: mockSwitchLLM,
+      });
+
+      await AgentServerConversationService.switchReasoningEffort(
+        "conv-1",
+        null,
+        { profileName: "haiku" },
+      );
+
+      expect(mockClientAheadPost).toHaveBeenCalledWith(
+        "/api/conversations/conv-1/switch_reasoning_effort",
+        { effort: null },
+      );
+      expect(mockGetProfile).not.toHaveBeenCalled();
+      expect(mockSwitchLLM).not.toHaveBeenCalled();
+    });
+
+    it("falls back to switchLLM when the copied client-ahead endpoint returns 404", async () => {
+      const mockClientAheadPost = vi
+        .fn()
+        .mockRejectedValue(new HttpError(404, "Not Found"));
+      mockConversationClient.mockReturnValueOnce({
+        client: { post: mockClientAheadPost },
+        switchLLM: mockSwitchLLM,
+      });
       mockGetProfile.mockResolvedValue({
         name: "haiku",
         api_key_set: true,
@@ -1922,6 +1952,10 @@ describe("AgentServerConversationService", () => {
         { profileName: "haiku" },
       );
 
+      expect(mockClientAheadPost).toHaveBeenCalledWith(
+        "/api/conversations/conv-1/switch_reasoning_effort",
+        { effort: null },
+      );
       expect(mockGetProfile).toHaveBeenCalledWith("haiku", {
         exposeSecrets: "encrypted",
       });
