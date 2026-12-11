@@ -94,7 +94,7 @@ export function EditEventSourceModal({
               <code>{source.source}</code>
             </dd>
             <dt className="text-muted">
-              {t(I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_URL)}
+              {t(I18nKey.AUTOMATIONS$EVENTS$WEBHOOK_URL)}
             </dt>
             <dd className="break-all">
               <code>{source.webhook_url}</code>

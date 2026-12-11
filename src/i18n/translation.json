@@ -43073,6 +43073,24 @@
     "uk": "Copy webhook URL",
     "id": "Salin URL webhook"
   },
+  "AUTOMATIONS$EVENTS$WEBHOOK_URL": {
+    "en": "Webhook URL",
+    "ja": "Webhook URL",
+    "zh-CN": "Webhook URL",
+    "zh-TW": "Webhook URL",
+    "ko-KR": "Webhook URL",
+    "no": "Webhook URL",
+    "ar": "Webhook URL",
+    "de": "Webhook-URL",
+    "fr": "URL du webhook",
+    "it": "Webhook URL",
+    "pt": "Webhook URL",
+    "es": "URL del webhook",
+    "ca": "Webhook URL",
+    "tr": "Webhook URL",
+    "uk": "Webhook URL",
+    "id": "URL webhook"
+  },
   "AUTOMATIONS$EVENTS$COPIED": {
     "en": "Copied to clipboard",
     "ja": "Copied to clipboard",
