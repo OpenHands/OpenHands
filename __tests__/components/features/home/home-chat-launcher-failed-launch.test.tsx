@@ -38,6 +38,7 @@ vi.mock("#/context/navigation-context", () => ({
 }));
 
 vi.mock("#/contexts/active-backend-context", () => ({
+  useActiveBackendContext: () => ({ backends: [] }),
   useActiveBackend: () => ({
     backend: {
       id: "local-id",
