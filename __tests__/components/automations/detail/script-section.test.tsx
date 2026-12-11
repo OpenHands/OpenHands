@@ -120,11 +120,37 @@ describe("ScriptBody", () => {
     // Act
     await user.click(mainToggle);
 
-    // Assert
+    // Assert: the file's source opens in the highlighted code viewer.
     expect(mainFile).toHaveTextContent("print('hi')");
+    expect(
+      mainFile.querySelector('[data-testid="file-content-viewer-highlighted"]'),
+    ).not.toBeNull();
     expect(mainToggle).toHaveAttribute("aria-expanded", "true");
     expect(configFile).not.toHaveTextContent("{}");
     expect(configToggle).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("collapses an opened file from the keyboard", async () => {
+    // Arrange
+    vi.spyOn(AutomationService, "fetchTarballBytes").mockResolvedValue(
+      new Uint8Array(
+        await packTarGzip([{ name: "main.py", content: "print('hi')\n" }]),
+      ),
+    );
+    const user = userEvent.setup();
+    renderSection();
+    const [mainFile] = await screen.findAllByTestId("automation-script-file");
+    const mainToggle = screen.getByRole("button", { name: /main\.py/ });
+    await user.click(mainToggle);
+    expect(mainFile).toHaveTextContent("print('hi')");
+
+    // Act
+    mainToggle.focus();
+    await user.keyboard("{Enter}");
+
+    // Assert
+    expect(mainFile).not.toHaveTextContent("print('hi')");
+    expect(mainToggle).toHaveAttribute("aria-expanded", "false");
   });
 
   it("shows a loading message until the bundle arrives", () => {

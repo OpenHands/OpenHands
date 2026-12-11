@@ -50,6 +50,7 @@ describe("ActionSection", () => {
   it("shows the prompt with the model, repositories and plugins it runs with", () => {
     render(<ActionSection automation={automation} />);
 
+    expect(screen.getByText("AUTOMATIONS$SECTION$ACTION")).toBeInTheDocument();
     expect(screen.getByText("AUTOMATIONS$DETAIL$PROMPT")).toBeInTheDocument();
     expect(screen.getByTestId("automation-prompt-content")).toHaveTextContent(
       "Review PRs",
@@ -69,7 +70,7 @@ describe("ActionSection", () => {
       />,
     );
 
-    expect(screen.getByText("AUTOMATIONS$DETAIL$SCRIPT")).toBeInTheDocument();
+    expect(screen.getByText("AUTOMATIONS$DETAIL$SCRIPTS")).toBeInTheDocument();
     expect(
       screen.getByTestId("automation-script-entrypoint"),
     ).toHaveTextContent("python main.py");
