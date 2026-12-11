@@ -371,6 +371,26 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
           null)
       : null;
   }, [modelRouterStatus, profiles]);
+  // Until auto routing picks a route, the router runs its first route (the
+  // launch route, `default`), while the conversation reports `router` as its
+  // model, which names no profile. Without this the pill falls back to its
+  // "Select a model" placeholder (#16263).
+  const routerUnroutedProfile = useMemo(() => {
+    if (
+      !modelRouterStatus?.enabled ||
+      modelRouterStatus.selection?.mode !== "auto" ||
+      modelRouterStatus.last_route_name
+    ) {
+      return null;
+    }
+    const firstRoute = modelRouterStatus.routes?.[0];
+    if (!firstRoute) return null;
+    return (
+      profiles.find((profile) => profile.name === firstRoute.name)?.name ??
+      profiles.find((profile) => profile.model === firstRoute.model)?.name ??
+      null
+    );
+  }, [modelRouterStatus, profiles]);
   const routerSelectionConfirmed =
     modelRouterStatus !== null && !modelRouterQuery.isFetching;
   const conversationModel = conversation?.llm_model ?? null;
@@ -516,7 +536,8 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
         (profiles.some((p) => p.model === conversationModel)
           ? conversationModel
           : null))
-      : (homePick ?? agentLlmProfile ?? data?.active_profile ?? null));
+      : (homePick ?? agentLlmProfile ?? data?.active_profile ?? null)) ??
+    routerUnroutedProfile;
   const currentProfileModel =
     profiles.find((p) => p.name === currentProfileName)?.model ??
     conversationModel ??
