@@ -236,7 +236,9 @@ export function useConversationNameContextMenu({
     ),
     shouldShowDownloadConversation: Boolean(conversationId && showOptions),
     shouldShowDisplayCost: showOptions,
-    shouldShowAgentTools: Boolean(showOptions && systemMessage),
+    shouldShowAgentTools: Boolean(
+      showOptions && conversationId && systemMessage,
+    ),
     shouldShowSkills: Boolean(showOptions && conversationId),
     shouldShowPlugins: Boolean(
       showOptions &&
