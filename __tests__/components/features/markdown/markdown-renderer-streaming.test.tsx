@@ -91,6 +91,43 @@ describe("MarkdownRenderer while streaming", () => {
     }
   });
 
+  it("renders every prefix of a reply with block math as the finished message would", () => {
+    const mathReply = [
+      "Let us integrate.",
+      "",
+      "$$",
+      "\\int_0^1 x \\, dx = \\frac{1}{2}",
+      "$$",
+      "",
+      "That is the value.",
+    ].join("\n");
+
+    const streamed = render(
+      <MarkdownRenderer includeStandard includeHeadings streaming>
+        {""}
+      </MarkdownRenderer>,
+    );
+
+    for (let end = 1; end <= mathReply.length; end += 1) {
+      const prefix = mathReply.slice(0, end);
+      streamed.rerender(
+        <MarkdownRenderer includeStandard includeHeadings streaming>
+          {prefix}
+        </MarkdownRenderer>,
+      );
+      const whole = render(
+        <MarkdownRenderer includeStandard includeHeadings>
+          {prefix}
+        </MarkdownRenderer>,
+      );
+      expect(
+        rendersSame(streamed.container, whole.container),
+        `prefix of ${end}:\n${streamed.container.innerHTML}\n---\n${whole.container.innerHTML}`,
+      ).toBe(true);
+      whole.unmount();
+    }
+  });
+
   it("does not re-render blocks that are already finished", () => {
     let paragraphRenders = 0;
     function CountingParagraph({ children }: { children?: React.ReactNode }) {

@@ -15,6 +15,20 @@ describe("transformAgentServerUISelector", () => {
     ).toBe(`${AGENT_SERVER_UI_SCOPE_SELECTOR} .button-base`);
   });
 
+  it("keeps @font-face rules global, where a font family is declared", () => {
+    // A scoped `@font-face` is an invalid at-rule block that browsers drop,
+    // which leaves KaTeX glyphs on the app's fallback font.
+    const rule = "@font-face";
+
+    expect(
+      transformAgentServerUISelector(
+        AGENT_SERVER_UI_SCOPE_SELECTOR,
+        rule,
+        `${AGENT_SERVER_UI_SCOPE_SELECTOR} ${rule}`,
+      ),
+    ).toBe(rule);
+  });
+
   it("replaces :host selectors with the scoped root", () => {
     expect(
       transformAgentServerUISelector(

@@ -130,12 +130,21 @@ export type AgentServerUIStyleOverrides = Partial<
 
 const GLOBAL_SCOPE_SELECTORS = new Set([":root", "body", "html"]);
 
+// A `@font-face` declares a family, not a scope. Prefixing it yields
+// `[data-agent-server-ui] @font-face{…}`, which browsers drop as invalid, so a
+// stylesheet that ships its own webfonts (KaTeX) renders on fallback fonts.
+const GLOBAL_AT_RULES = new Set(["@font-face"]);
+
 export function transformAgentServerUISelector(
   prefix: string,
   selector: string,
   prefixedSelector: string,
 ): string {
   if (selector.includes(prefix)) {
+    return selector;
+  }
+
+  if (GLOBAL_AT_RULES.has(selector.trim())) {
     return selector;
   }
 

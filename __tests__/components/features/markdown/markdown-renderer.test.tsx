@@ -49,6 +49,67 @@ describe("MarkdownRenderer math", () => {
       render(<MarkdownRenderer>{md}</MarkdownRenderer>),
     ).not.toThrow();
   });
+
+  it.each([false, true])(
+    "keeps KaTeX's layout styles on inline math (allowHtml=%s)",
+    (allowHtml) => {
+      // Inline math is laid out with inline `top`/`height` styles on KaTeX's
+      // spans, which the sanitizer refuses. KaTeX therefore runs after the
+      // sanitizer; a schema `style` rule would bring back authored
+      // `url(…)` / `position: fixed`, which the security tests below forbid.
+      const md = "Inline $x^2 + \\frac{1}{3}$ math.";
+
+      // Act
+      const { container } = render(
+        <MarkdownRenderer allowHtml={allowHtml}>{md}</MarkdownRenderer>,
+      );
+
+      // Assert
+      expect(
+        container.querySelectorAll('.katex [style*="top"]').length,
+      ).toBeGreaterThan(0);
+      expect(container.textContent).not.toContain("$x^");
+    },
+  );
+
+  it.each([false, true])(
+    "keeps a multi-line block math a centered display block (allowHtml=%s)",
+    (allowHtml) => {
+      // A fenced `$$` block needs its delimiters on their own lines. Its
+      // wrapper class carries `display: block; text-align: center`.
+      const md = ["$$", "x^2 + \\frac{1}{3}", "$$"].join("\n");
+
+      // Act
+      const { container } = render(
+        <MarkdownRenderer allowHtml={allowHtml}>{md}</MarkdownRenderer>,
+      );
+
+      // Assert
+      expect(container.querySelectorAll(".katex-display")).toHaveLength(1);
+      expect(container.textContent).not.toContain("$$");
+    },
+  );
+
+  it("still sanitizes authored inline HTML around math", () => {
+    // Arrange - KaTeX running last must not mean authored HTML escapes it.
+    const md = [
+      "Math $x^2$ next to HTML.",
+      "",
+      '<span style="position: fixed; top: 0">overlay</span>',
+      "",
+      "<script>window.__pwned = 1</script>",
+    ].join("\n");
+
+    // Act
+    const { container } = render(
+      <MarkdownRenderer allowHtml>{md}</MarkdownRenderer>,
+    );
+
+    // Assert
+    expect(container.querySelector("script")).toBeNull();
+    expect(container.querySelector("p > span[style]")).toBeNull();
+    expect(container.querySelectorAll(".katex")).toHaveLength(1);
+  });
 });
 
 describe("MarkdownRenderer", () => {
