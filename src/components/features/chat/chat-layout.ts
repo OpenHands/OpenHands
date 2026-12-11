@@ -1,7 +1,10 @@
 // The centered column a chat thread reads in, shared by the live chat and the
-// read-only view of a shared conversation.
-export const CHAT_THREAD_CLASS_NAME =
-  "w-full min-w-0 max-w-200 h-full flex flex-col min-h-0";
+// read-only view of a shared conversation. The live view adds one `max-w-*`
+// preset for its saved column width, so the base is separate from the default
+// cap.
+export const CHAT_THREAD_BASE_CLASS_NAME =
+  "w-full min-w-0 h-full flex flex-col min-h-0";
+export const CHAT_THREAD_CLASS_NAME = `${CHAT_THREAD_BASE_CLASS_NAME} max-w-200`;
 
 export const CHAT_BODY_CLASS_NAME =
   "relative flex h-full min-h-0 flex-col justify-between px-4";
