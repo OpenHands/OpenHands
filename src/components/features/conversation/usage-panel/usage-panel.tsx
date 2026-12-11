@@ -8,8 +8,10 @@ import { CostSection } from "../metrics-modal/cost-section";
 import { UsageSection } from "../metrics-modal/usage-section";
 import { CompactContextButton } from "./compact-context-button";
 import { ContextMeter } from "./context-meter";
+import { ModelBreakdown } from "./model-breakdown";
 import { ProviderBalanceCard } from "./provider-balance-card";
 import { getContextWindowUsagePercentage } from "#/utils/format-token-count";
+import { isUnpricedUsage } from "#/utils/conversation-metrics";
 
 /**
  * "Usage" right-panel tab: context-fill meter with a manual "Compact
@@ -28,6 +30,7 @@ export function UsagePanel() {
   const isAcp = conversation?.agent_kind === "acp";
 
   const { usage } = metrics;
+  const breakdown = metrics.usage_breakdown ?? [];
   const hasMetrics = metrics.cost !== null || usage !== null;
 
   if (!hasMetrics) {
@@ -44,7 +47,7 @@ export function UsagePanel() {
       className="h-full overflow-y-auto custom-scrollbar-always flex flex-col gap-3 p-3"
     >
       {usage !== null && (
-        <div className="rounded-md border border-[var(--oh-border)] bg-surface-raised p-3">
+        <div className="rounded-md border border-border bg-surface-raised p-3">
           <div className="grid gap-3">
             <ContextMeter
               perTurnToken={usage.per_turn_token}
@@ -61,7 +64,7 @@ export function UsagePanel() {
         </div>
       )}
 
-      <div className="rounded-md border border-[var(--oh-border)] bg-surface-raised p-3">
+      <div className="rounded-md border border-border bg-surface-raised p-3">
         <div className="grid gap-3">
           <div className="flex justify-between items-center pb-2">
             <span className="text-lg font-semibold">
@@ -69,15 +72,28 @@ export function UsagePanel() {
             </span>
           </div>
           {isAcp && (
-            <span className="text-xs text-[var(--oh-muted)]">
+            <span className="text-xs text-muted">
               {t(I18nKey.CONVERSATION$PLAN_USAGE_NOTE)}
             </span>
           )}
           {usage !== null && <UsageSection usage={usage} />}
           <CostSection
             cost={metrics.cost}
-            maxBudgetPerTask={metrics.max_budget_per_task}
+            maxBudget={metrics.maxBudget}
+            usageTokens={
+              usage !== null
+                ? usage.prompt_tokens + usage.completion_tokens
+                : null
+            }
+            hasUnpricedModel={breakdown.some((entry) =>
+              isUnpricedUsage(
+                entry.accumulatedCost,
+                entry.usage.prompt_tokens + entry.usage.completion_tokens,
+              ),
+            )}
+            showEstimateNote={!isAcp}
           />
+          <ModelBreakdown entries={breakdown} />
         </div>
       </div>
 

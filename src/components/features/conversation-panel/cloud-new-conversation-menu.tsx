@@ -1,12 +1,13 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 
+import GitService from "#/api/git-service/git-service.api";
 import { useCreateConversation } from "#/hooks/mutation/use-create-conversation";
 import { useNavigation } from "#/context/navigation-context";
 import { useIsCreatingConversation } from "#/hooks/use-is-creating-conversation";
 import { useGitRepositories } from "#/hooks/query/use-git-repositories";
 import { useSearchRepositories } from "#/hooks/query/use-search-repositories";
-import { useUserProviders } from "#/hooks/use-user-providers";
+import { useGitProviderOptions } from "#/hooks/use-git-provider-options";
 import { useDebounce } from "#/hooks/use-debounce";
 import { useHomeStore } from "#/stores/home-store";
 import { I18nKey } from "#/i18n/declaration";
@@ -18,7 +19,11 @@ import {
   dropdownMenuRowIconWrapperClassName,
 } from "#/utils/dropdown-classes";
 import { GitRepository } from "#/types/git";
-import { Provider } from "#/types/settings";
+import {
+  gitProviderOptionKey,
+  gitProviderOptionsMatch,
+  type GitProviderOption,
+} from "#/utils/git-provider-option";
 import RepoIcon from "#/icons/repo.svg?react";
 import SearchIcon from "#/icons/search.svg?react";
 import { GitProviderIcon } from "#/components/shared/git-provider-icon";
@@ -88,8 +93,12 @@ export function CloudNewConversationMenu({
   const { t } = useTranslation("openhands");
   const { navigate } = useNavigation();
 
-  const { providers } = useUserProviders();
-  const { lastSelectedProvider, setLastSelectedProvider } = useHomeStore();
+  const { options } = useGitProviderOptions();
+  const {
+    lastSelectedProvider,
+    lastSelectedGitProviderId,
+    setLastSelectedProvider,
+  } = useHomeStore();
 
   const [open, setOpen] = React.useState(false);
   const popoverRef = React.useRef<HTMLDivElement>(null);
@@ -98,24 +107,27 @@ export function CloudNewConversationMenu({
     open,
     enabled: useFixedPlacement,
   });
-  const [selectedProvider, setSelectedProvider] =
-    React.useState<Provider | null>(lastSelectedProvider ?? null);
+  const [pickedOption, setPickedOption] =
+    React.useState<GitProviderOption | null>(null);
   const [query, setQuery] = React.useState("");
   const debouncedQuery = useDebounce(query, 300);
 
-  React.useEffect(() => {
-    if (providers.length === 0) {
-      if (selectedProvider !== null) setSelectedProvider(null);
-      return;
-    }
-    if (selectedProvider && providers.includes(selectedProvider)) return;
-    const fallback =
-      lastSelectedProvider && providers.includes(lastSelectedProvider)
-        ? lastSelectedProvider
-        : providers[0];
-    setSelectedProvider(fallback);
-  }, [providers, selectedProvider, lastSelectedProvider]);
+  const selectedOption = React.useMemo(
+    () =>
+      options.find((option) => gitProviderOptionsMatch(option, pickedOption)) ??
+      options.find(
+        (option) =>
+          option.provider === lastSelectedProvider &&
+          option.gitProviderId === (lastSelectedGitProviderId ?? null),
+      ) ??
+      options[0] ??
+      null,
+    [options, pickedOption, lastSelectedProvider, lastSelectedGitProviderId],
+  );
+  const selectedProvider = selectedOption?.provider ?? null;
+  const selectedGitProviderId = selectedOption?.gitProviderId ?? null;
 
+  const repositoryQueriesEnabled = open && !!selectedProvider;
   const {
     data: repoPages,
     isLoading,
@@ -123,10 +135,20 @@ export function CloudNewConversationMenu({
     hasNextPage,
     isFetchingNextPage,
     fetchNextPage,
-  } = useGitRepositories({ provider: selectedProvider });
+  } = useGitRepositories({
+    provider: selectedProvider,
+    gitProviderId: selectedGitProviderId,
+    enabled: repositoryQueriesEnabled,
+  });
 
   const { data: searchResults, isLoading: isSearchLoading } =
-    useSearchRepositories(debouncedQuery, selectedProvider);
+    useSearchRepositories(
+      debouncedQuery,
+      selectedProvider,
+      !repositoryQueriesEnabled,
+      undefined,
+      selectedGitProviderId,
+    );
 
   const allRepositories = React.useMemo(
     () => repoPages?.pages.flatMap((page) => page.items) ?? [],
@@ -137,7 +159,8 @@ export function CloudNewConversationMenu({
 
   const { mutate: createConversation, isPending } = useCreateConversation();
   const isCreatingElsewhere = useIsCreatingConversation();
-  const isCreating = isPending || isCreatingElsewhere;
+  const [isResolvingBranch, setIsResolvingBranch] = React.useState(false);
+  const isCreating = isPending || isCreatingElsewhere || isResolvingBranch;
 
   React.useEffect(() => {
     if (!open) return undefined;
@@ -162,14 +185,30 @@ export function CloudNewConversationMenu({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open]);
 
-  const launchRepository = (repo: GitRepository) => {
+  const launchRepository = async (repo: GitRepository) => {
     if (isCreating) return;
+    let branch = repo.main_branch;
+    if (!branch) {
+      // Repository lists leave the default branch empty for some providers
+      // (e.g. Bitbucket Data Center). If it stays unknown, launch without a
+      // branch so the backend clones the remote's default.
+      setIsResolvingBranch(true);
+      branch = await GitService.getRepositoryDefaultBranch(
+        repo.full_name,
+        repo.git_provider,
+        selectedGitProviderId,
+      ).catch(() => null);
+      setIsResolvingBranch(false);
+    }
     createConversation(
       {
         repository: {
           name: repo.full_name,
           gitProvider: repo.git_provider,
-          branch: repo.main_branch ?? "main",
+          branch: branch ?? undefined,
+          ...(selectedGitProviderId !== null
+            ? { gitProviderId: selectedGitProviderId }
+            : {}),
         },
         entryPoint: "sidebar_cloud_menu",
       },
@@ -182,9 +221,9 @@ export function CloudNewConversationMenu({
     );
   };
 
-  const handleProviderChange = (provider: Provider) => {
-    setSelectedProvider(provider);
-    setLastSelectedProvider(provider);
+  const handleProviderChange = (option: GitProviderOption) => {
+    setPickedOption(option);
+    setLastSelectedProvider(option.provider, option.gitProviderId);
     setQuery("");
   };
 
@@ -250,29 +289,33 @@ export function CloudNewConversationMenu({
           )}
           style={fixedStyle}
         >
-          {providers.length > 1 && (
+          {options.length > 1 && (
             <div
               className="flex items-center gap-1 px-1 py-1"
               data-testid="cloud-provider-tabs"
             >
-              {providers.map((provider) => {
-                const isActive = provider === selectedProvider;
+              {options.map((option) => {
+                const isActive = gitProviderOptionsMatch(
+                  option,
+                  selectedOption,
+                );
+                const optionKey = gitProviderOptionKey(option);
                 return (
                   <button
-                    key={provider}
+                    key={optionKey}
                     type="button"
-                    data-testid={`cloud-provider-tab-${provider}`}
-                    onClick={() => handleProviderChange(provider)}
+                    data-testid={`cloud-provider-tab-${optionKey}`}
+                    onClick={() => handleProviderChange(option)}
                     className={cn(
                       "flex items-center gap-1 rounded border px-2 py-1 text-xs",
                       dropdownInstantColorClassName,
                       isActive
-                        ? "border-[var(--oh-border-subtle)] bg-[var(--oh-interactive-hover)] text-white"
-                        : "border-transparent text-[var(--oh-text-secondary)] hover:text-white",
+                        ? "border-border-subtle bg-interactive-hover text-contrast"
+                        : "border-transparent text-text-secondary hover:text-contrast",
                     )}
                   >
-                    <GitProviderIcon gitProvider={provider} />
-                    <span className="capitalize">{provider}</span>
+                    <GitProviderIcon gitProvider={option.provider} />
+                    <span>{option.label}</span>
                   </button>
                 );
               })}
@@ -285,7 +328,7 @@ export function CloudNewConversationMenu({
                 width={16}
                 height={16}
                 aria-hidden
-                className="pointer-events-none absolute left-0 top-1/2 -translate-y-1/2 text-[var(--oh-muted)]"
+                className="pointer-events-none absolute left-0 top-1/2 -translate-y-1/2 text-muted"
               />
               <input
                 type="text"
@@ -295,8 +338,8 @@ export function CloudNewConversationMenu({
                 placeholder={t(I18nKey.COMMON$SEARCH_REPOSITORIES)}
                 disabled={!selectedProvider}
                 className={cn(
-                  "w-full border-0 bg-transparent py-1.5 pl-6 pr-0 text-sm text-white",
-                  "outline-none placeholder:text-[var(--oh-muted)]",
+                  "w-full border-0 bg-transparent py-1.5 pl-6 pr-0 text-sm text-contrast",
+                  "outline-none placeholder:text-muted",
                   "focus:outline-none focus:ring-0",
                   "disabled:cursor-not-allowed disabled:opacity-60",
                 )}
@@ -308,13 +351,13 @@ export function CloudNewConversationMenu({
 
           <ul
             className={cn(
-              "max-h-[40vh] overflow-y-auto custom-scrollbar-always sm:max-h-[280px]",
+              "new-conversation-menu-height overflow-y-auto custom-scrollbar-always sm:max-h-70",
               dropdownMenuListClassName,
             )}
           >
             {isListLoading && repositories.length === 0 && (
               <li
-                className="px-2 py-2 text-sm text-[var(--oh-muted)] italic"
+                className="px-2 py-2 text-sm text-muted italic"
                 data-testid="cloud-repo-loading"
               >
                 {t(I18nKey.HOME$LOADING_REPOSITORIES)}
@@ -322,7 +365,7 @@ export function CloudNewConversationMenu({
             )}
             {isError && (
               <li
-                className="px-2 py-2 text-sm text-[#F87171]"
+                className="px-2 py-2 text-sm text-danger dark:text-[#F87171]"
                 data-testid="cloud-repo-error"
               >
                 {t(I18nKey.HOME$FAILED_TO_LOAD_REPOSITORIES)}
@@ -333,7 +376,7 @@ export function CloudNewConversationMenu({
               repositories.length === 0 &&
               !!selectedProvider && (
                 <li
-                  className="px-2 py-2 text-sm text-[var(--oh-muted)] italic"
+                  className="px-2 py-2 text-sm text-muted italic"
                   data-testid="cloud-repo-empty"
                 >
                   {t(I18nKey.GITHUB$NO_RESULTS)}
@@ -357,7 +400,7 @@ export function CloudNewConversationMenu({
                   onClick={() => fetchNextPage()}
                   className={itemClass}
                 >
-                  <span className="text-[var(--oh-text-secondary)]">
+                  <span className="text-text-secondary">
                     {isFetchingNextPage
                       ? t(I18nKey.HOME$LOADING_MORE_REPOSITORIES)
                       : t(I18nKey.CONVERSATION$LOAD_MORE)}

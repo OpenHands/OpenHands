@@ -1,4 +1,4 @@
-import type { LucideIcon } from "lucide-react";
+import type { ComponentType } from "react";
 import { NavigationLink } from "#/components/shared/navigation-link";
 import {
   SIDEBAR_ROW_INTERACTIVE_CLASS,
@@ -7,10 +7,17 @@ import {
 import { settingsLikeMainScrollClassName } from "#/utils/settings-like-page-layout-classes";
 import { cn } from "#/utils/utils";
 
+/** A Lucide icon or an SVG component imported with `?react`. */
+type SubPageNavIcon = ComponentType<{
+  width?: number;
+  height?: number;
+  "aria-hidden"?: boolean;
+}>;
+
 export interface SubPageNavItem {
   to: string;
   label: string;
-  Icon: LucideIcon;
+  Icon: SubPageNavIcon;
   testId: string;
 }
 
@@ -40,7 +47,7 @@ function SubPageNavLink({ item }: { item: SubPageNavItem }) {
       }
     >
       <span className="shrink-0 flex items-center justify-center">
-        <item.Icon size={16} aria-hidden />
+        <item.Icon width={16} height={16} aria-hidden />
       </span>
       <span className="truncate">{item.label}</span>
     </NavigationLink>
@@ -60,12 +67,14 @@ export function ManifestSubpageLayout({
   children,
 }: ManifestSubpageLayoutProps) {
   return (
-    <div className="flex h-full gap-4 md:gap-6 md:pl-8 lg:gap-10 lg:pl-10">
+    <div className="flex h-full gap-4 lg:gap-10 lg:pl-10">
       <aside
         data-testid={`${navTestIdBase}-desktop`}
-        className="hidden md:flex md:w-[260px] md:shrink-0 md:flex-col md:gap-2 md:sticky md:top-8 md:self-start"
+        className="hidden lg:flex lg:w-65 lg:shrink-0 lg:flex-col lg:gap-2 lg:sticky lg:top-8 lg:self-start"
       >
-        <span className="px-2 text-sm font-normal text-white">{heading}</span>
+        <span className="px-2 text-sm font-normal text-contrast">
+          {heading}
+        </span>
         <div className="flex flex-col gap-0.5 pt-0.5">
           {items.map((item) => (
             <SubPageNavLink key={item.to} item={item} />
@@ -73,10 +82,10 @@ export function ManifestSubpageLayout({
         </div>
       </aside>
       <main className={cn(settingsLikeMainScrollClassName, "h-full")}>
-        <div className="mx-auto flex w-full min-w-0 max-w-[800px] flex-col gap-6">
+        <div className="mx-auto flex w-full min-w-0 max-w-200 flex-col gap-6">
           <nav
             data-testid={`${navTestIdBase}-mobile`}
-            className="md:hidden flex gap-1 overflow-x-auto border-b border-[var(--oh-border)] pb-2"
+            className="lg:hidden flex gap-1 overflow-x-auto border-b border-border pb-2"
           >
             {items.map((item) => (
               <SubPageNavLink key={item.to} item={item} />

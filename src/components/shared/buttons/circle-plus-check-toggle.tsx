@@ -37,7 +37,7 @@ export function CirclePlusBadge({
         aria-hidden="true"
         data-testid={testId}
         className={cn(
-          "inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-raised text-white transition-colors hover:bg-[var(--oh-interactive-hover)]",
+          "inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-raised text-contrast transition-colors hover:bg-interactive-hover",
           className,
         )}
       >
@@ -93,10 +93,10 @@ export function CirclePlusCheckToggle({
           "inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full p-0 transition-colors",
           isSelected &&
             (showRemoveIcon
-              ? "border-0 bg-[rgba(248,113,113,0.14)] text-[#ef4444] hover:bg-[rgba(248,113,113,0.24)]"
-              : "border border-white bg-transparent text-white [&_path]:fill-current"),
+              ? "border-0 bg-danger-soft text-danger-soft-foreground hover:bg-danger hover:text-danger-foreground dark:bg-feedback-error/14 dark:text-feedback-error dark:hover:bg-feedback-error/24 dark:hover:text-feedback-error"
+              : "border border-contrast bg-transparent text-contrast [&_path]:fill-current"),
           !isSelected &&
-            "border-0 bg-surface-raised text-white hover:bg-[var(--oh-interactive-hover)]",
+            "border-0 bg-surface-raised text-contrast hover:bg-interactive-hover",
           isDisabled && "cursor-not-allowed opacity-50",
           className,
         )}
@@ -107,7 +107,7 @@ export function CirclePlusCheckToggle({
               aria-hidden
               width={14}
               height={14}
-              className="stroke-[2.5]"
+              className="catalog-remove-icon-stroke"
             />
           ) : (
             <CheckmarkIcon aria-hidden width={14} height={14} />

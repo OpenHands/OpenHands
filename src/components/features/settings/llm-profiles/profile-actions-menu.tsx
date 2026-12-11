@@ -5,7 +5,6 @@ import {
   useCallback,
   useState,
 } from "react";
-import ReactDOM from "react-dom";
 import { useTranslation } from "react-i18next";
 import { TextCursor, Copy } from "lucide-react";
 import { cn } from "#/utils/utils";
@@ -15,6 +14,7 @@ import EditIcon from "#/icons/u-edit.svg?react";
 import CheckCircleIcon from "#/icons/u-check-circle.svg?react";
 import DeleteIcon from "#/icons/u-delete.svg?react";
 import { MenuItem } from "./profile-actions-menu-item";
+import { AppearancePortal } from "#/components/shared/appearance-portal";
 
 interface ProfileActionsMenuProps {
   onEdit: () => void;
@@ -34,6 +34,13 @@ interface ProfileActionsMenuProps {
   anchorRef?: React.RefObject<HTMLElement | null>;
 }
 
+// A natively disabled button ignores focus(), so keyboard navigation has to
+// skip it rather than stop on it.
+const getEnabledItems = (items: (HTMLButtonElement | null)[]) =>
+  items.filter((item): item is HTMLButtonElement =>
+    Boolean(item && !item.disabled),
+  );
+
 export function ProfileActionsMenu({
   onEdit,
   onRename,
@@ -50,7 +57,10 @@ export function ProfileActionsMenu({
   const menuItemsRef = useRef<(HTMLButtonElement | null)[]>([]);
 
   const anchorElement = anchorRef?.current ?? null;
-  const [portalStyle, setPortalStyle] = useState<React.CSSProperties>();
+  const [portalPosition, setPortalPosition] = useState<{
+    top: number;
+    right: number;
+  }>();
 
   useLayoutEffect(() => {
     if (!anchorElement) return undefined;
@@ -59,12 +69,9 @@ export function ProfileActionsMenu({
       const rect = anchorElement.getBoundingClientRect();
       if (!rect) return;
       const gap = 8;
-      setPortalStyle({
-        position: "fixed",
-        zIndex: 9999,
+      setPortalPosition({
         top: rect.bottom + gap,
         right: window.innerWidth - rect.right,
-        width: "max-content",
       });
     };
 
@@ -77,10 +84,12 @@ export function ProfileActionsMenu({
     };
   }, [anchorElement]);
 
-  // Focus first item when menu opens
+  // The anchored menu renders nothing until its position is measured, so wait
+  // for the items to exist before focusing the first enabled one.
+  const isMenuRendered = !anchorElement || portalPosition !== undefined;
   useEffect(() => {
-    menuItemsRef.current[0]?.focus();
-  }, []);
+    if (isMenuRendered) getEnabledItems(menuItemsRef.current)[0]?.focus();
+  }, [isMenuRendered]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -92,6 +101,9 @@ export function ProfileActionsMenu({
 
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        if (menuRef.current?.contains(document.activeElement)) {
+          anchorElement?.focus();
+        }
         onClose();
       }
     };
@@ -113,21 +125,24 @@ export function ProfileActionsMenu({
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent, currentIndex: number) => {
       if (e.key === "Tab") {
+        // The anchored menu is portaled to the end of <body>; move focus back
+        // to its trigger so Tab continues from the row, not the page end.
+        anchorElement?.focus();
         onClose();
         return;
       }
-      const itemCount = menuItemsRef.current.filter(Boolean).length;
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
-        const nextIndex = (currentIndex + 1) % itemCount;
-        menuItemsRef.current[nextIndex]?.focus();
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        const prevIndex = (currentIndex - 1 + itemCount) % itemCount;
-        menuItemsRef.current[prevIndex]?.focus();
-      }
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      e.preventDefault();
+      const enabledItems = getEnabledItems(menuItemsRef.current);
+      const position = enabledItems.findIndex(
+        (item) => item === menuItemsRef.current[currentIndex],
+      );
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      const target =
+        (position + step + enabledItems.length) % enabledItems.length;
+      enabledItems[target]?.focus();
     },
-    [onClose],
+    [anchorElement, onClose],
   );
 
   const setActiveDisabled = isActive || isActivating;
@@ -137,7 +152,7 @@ export function ProfileActionsMenu({
     <div
       ref={menuRef}
       className={cn(
-        "absolute right-0 top-full z-10 mt-2 w-[160px] rounded-md border border-[var(--oh-border-subtle)] bg-tertiary px-1 py-1 shadow-lg",
+        "absolute right-0 top-full z-10 mt-2 w-40 rounded-md border border-border-subtle bg-tertiary px-1 py-1 shadow-lg",
         dropdownMenuListClassName,
         isPortaled &&
           "!static !top-auto !bottom-auto !left-auto !right-auto !mt-0",
@@ -198,13 +213,24 @@ export function ProfileActionsMenu({
   );
 
   if (isPortaled) {
-    if (typeof document === "undefined" || !portalStyle) {
+    if (typeof document === "undefined" || !portalPosition) {
       return null;
     }
-    return ReactDOM.createPortal(
-      // portal position computed from DOM bounding rect at runtime
-      <div style={portalStyle}>{menu}</div>,
-      document.body,
+    return (
+      <AppearancePortal>
+        {/* portal position computed from DOM bounding rect at runtime */}
+        <div
+          className="fixed z-9999 w-max top-(--settings-menu-top) right-(--settings-menu-right)"
+          style={
+            {
+              "--settings-menu-top": `${portalPosition.top}px`,
+              "--settings-menu-right": `${portalPosition.right}px`,
+            } as React.CSSProperties
+          }
+        >
+          {menu}
+        </div>
+      </AppearancePortal>
     );
   }
 

@@ -1,4 +1,3 @@
-import React from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "#/utils/utils";
 import { formControlMultilineFieldClassName } from "#/utils/form-control-classes";
@@ -40,7 +39,9 @@ export function AcpSecretField({
       {field.multiline ? (
         <label className="flex flex-col gap-2.5">
           <span className="flex items-center gap-2">
-            <span className="text-sm font-mono text-white">{field.name}</span>
+            <span className="text-sm font-mono text-contrast">
+              {field.name}
+            </span>
             {showOptionalTag && <OptionalTag />}
           </span>
           <textarea
@@ -73,7 +74,7 @@ export function AcpSecretField({
           placeholder={placeholder}
         />
       )}
-      <span className="text-xs text-[var(--oh-muted)]">
+      <span className="text-xs text-muted">
         {t(field.hint_key, field.hint_values)}
       </span>
     </div>

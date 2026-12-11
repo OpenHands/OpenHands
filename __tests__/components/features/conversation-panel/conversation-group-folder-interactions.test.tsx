@@ -181,14 +181,14 @@ describe("conversation group folder interactions", () => {
       "thread-folder-content-ws--workspace-alpha",
     );
     expect(section).toHaveTextContent("Workspace Alpha");
-    expect(row).toHaveClass("flex", "text-[var(--oh-muted)]");
+    expect(row).toHaveClass("flex", "text-muted");
     expect(heading).toHaveClass("cursor-grab", "focus-visible:ring-1");
     expect(folder).toHaveClass("h-4", "block", "group-hover/folder:hidden");
     expect(folderOpen).toHaveClass("h-4", "hidden", "group-hover/folder:block");
     expect(add).toHaveClass(
       "h-6",
       "text-inherit",
-      "hover:bg-white/10",
+      "hover:bg-contrast/10",
       "focus-visible:outline-none",
       "disabled:cursor-not-allowed",
     );
@@ -401,7 +401,10 @@ describe("conversation group folder interactions", () => {
     expect(dragImage.style.borderRadius).toBe("0.5rem");
     expect(dragImage.style.padding).toBe("0.25rem");
     expect(dragImage.style.backgroundColor).toBe("var(--oh-surface-raised)");
-    expect(dragImage.style.boxShadow).toBe("0 8px 24px rgba(0, 0, 0, 0.35)");
+    // jsdom 31 normalizes the shadow to `rgba(...) 0px 8px 24px`; compare the
+    // individual components rather than the serialized shorthand.
+    expect(dragImage.style.boxShadow).toMatch(/rgba\(0, 0, 0, 0\.35\)/);
+    expect(dragImage.style.boxShadow).toMatch(/0px 8px 24px/);
     expect(callbacks.onDragStart).toHaveBeenCalledOnce();
 
     act(() => vi.runAllTimers());

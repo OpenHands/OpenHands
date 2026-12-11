@@ -1,10 +1,12 @@
-import React from "react";
 import { useTranslation } from "react-i18next";
-import { vscDarkPlus } from "react-syntax-highlighter/dist/esm/styles/prism";
 import { SyntaxHighlighter } from "../../../markdown/syntax-highlighter";
 import { CopyableContentWrapper } from "#/components/shared/buttons/copyable-content-wrapper";
 import { MAX_CONTENT_LENGTH } from "#/components/conversation-events/chat/event-content-helpers/shared";
+import { useColorTheme } from "#/hooks/use-color-theme";
 import { I18nKey } from "#/i18n/declaration";
+import { getSyntaxHighlighterTheme } from "#/themes/syntax-highlighter-themes";
+import { useEventExpansionKey } from "#/components/features/chat/row-expansion-context";
+import { usePersistentExpansion } from "#/stores/message-expansion-store";
 
 interface CodeBlockProps {
   code: string;
@@ -18,6 +20,12 @@ interface CodeBlockProps {
   expandable?: boolean;
   /** Wrap long lines instead of horizontal-only scrolling. Defaults to false. */
   wrapLongLines?: boolean;
+  /**
+   * Expansion-control key within the current event card. Distinct blocks in one
+   * card must pass distinct keys, or their expand controls toggle together.
+   * Only relevant when `expandable` is set.
+   */
+  expansionKey?: string;
 }
 
 /**
@@ -33,9 +41,12 @@ export function CodeBlock({
   placeholder,
   expandable = false,
   wrapLongLines = false,
+  expansionKey = "code-block",
 }: CodeBlockProps) {
   const { t } = useTranslation("openhands");
-  const [isExpanded, setIsExpanded] = React.useState(false);
+  const colorTheme = useColorTheme();
+  const key = useEventExpansionKey(expansionKey);
+  const [isExpanded, toggleExpanded] = usePersistentExpansion(key, false);
   const isTruncated = code.length > MAX_CONTENT_LENGTH;
   const display =
     isTruncated && !(expandable && isExpanded)
@@ -50,14 +61,25 @@ export function CodeBlock({
   const block = (
     <SyntaxHighlighter
       className="rounded-lg text-xs"
-      style={vscDarkPlus}
+      style={getSyntaxHighlighterTheme(colorTheme)}
       language={language}
       PreTag="div"
       wrapLongLines={wrapLongLines}
-      customStyle={wrapLongLines ? { whiteSpace: "pre-wrap" } : undefined}
-      codeTagProps={
-        wrapLongLines ? { style: { whiteSpace: "pre-wrap" } } : undefined
-      }
+      customStyle={{
+        margin: 0,
+        padding: "0.5rem 0.75rem",
+        // The theme sets 13px inline; match the 12px step text instead.
+        fontSize: "0.75rem",
+        lineHeight: "1.125rem",
+        ...(wrapLongLines ? { whiteSpace: "pre-wrap" } : {}),
+      }}
+      codeTagProps={{
+        style: {
+          fontSize: "inherit",
+          lineHeight: "inherit",
+          ...(wrapLongLines ? { whiteSpace: "pre-wrap" } : {}),
+        },
+      }}
     >
       {text}
     </SyntaxHighlighter>
@@ -73,8 +95,8 @@ export function CodeBlock({
       {expandable && isTruncated && (
         <button
           type="button"
-          onClick={() => setIsExpanded((prev) => !prev)}
-          className="self-start text-xs text-muted transition-colors hover:text-white hover:underline"
+          onClick={() => toggleExpanded()}
+          className="self-start text-xs text-muted transition-colors hover:text-contrast hover:underline"
         >
           {toggleLabel}
         </button>

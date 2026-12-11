@@ -31,6 +31,7 @@ interface CustomServerEditorProps {
   server: MCPServerConfig;
   existingServers: MCPServerConfig[];
   onClose: () => void;
+  onDeleted?: (serverId: string) => void;
 }
 
 /**
@@ -42,6 +43,7 @@ export function CustomServerEditor({
   server,
   existingServers,
   onClose,
+  onDeleted,
 }: CustomServerEditorProps) {
   const { t } = useTranslation("openhands");
   const { mutate: addMcpServer, isPending: isAdding } = useAddMcpServer();
@@ -53,6 +55,7 @@ export function CustomServerEditor({
     mutate: testServer,
     isPending: isTesting,
     data: testResult,
+    variables: testedServer,
     reset: resetTest,
   } = useTestMcpServer();
   const [showDeleteConfirm, setShowDeleteConfirm] = React.useState(false);
@@ -60,12 +63,15 @@ export function CustomServerEditor({
     React.useState<ExtendedMCPTestResponse | null>(null);
   const [isOauthTesting, setIsOauthTesting] = React.useState(false);
 
-  // The MCP connectivity-test endpoint only exists on the local agent-server.
-  // For cloud backends `McpService.testServer` short-circuits with a synthetic
-  // success so the save still completes; we hide the manual "Test connection"
-  // button here so cloud users aren't shown a misleading "0 tools" result.
+  // stdio servers cannot be probed from a cloud backend (they spawn inside the
+  // sandbox): `McpService.testServer` short-circuits them with a synthetic
+  // success so the save still completes. Hide the manual "Test connection"
+  // button and the resulting message for them so cloud users aren't shown a
+  // misleading "0 tools" result. Remote servers are probed via the app server.
   const { backend } = useActiveBackend();
   const isCloudBackend = backend.kind === "cloud";
+  const isSyntheticTestResult =
+    isCloudBackend && !oauthTestResult && testedServer?.type === "stdio";
 
   const isEditing = !!server.id;
   const isPending = isAdding || isUpdating || isDeleting;
@@ -81,20 +87,29 @@ export function CustomServerEditor({
         text: t(I18nKey.MCP$TEST_SUCCESS, { count: result.tools.length }),
       };
     }
+    // OAuth results come only from remote servers; `testedServer` may be
+    // left over from an earlier non-OAuth test.
+    const resultServerType = oauthTestResult ? undefined : testedServer?.type;
     return {
       ok: false,
-      text: makeMcpTestErrorMessage(t, result.error_kind, result.error),
+      text: makeMcpTestErrorMessage(
+        t,
+        result.error_kind,
+        result.error,
+        resultServerType,
+      ),
     };
-  }, [oauthTestResult, testResult, t]);
+  }, [oauthTestResult, testResult, testedServer, t]);
 
   // A save always follows a fresh successful probe of the exact config being
-  // saved, so publish that result to the card's health entry. On cloud
-  // backends the probe is synthetic — never present it as a health verdict.
+  // saved, so publish that result to the card's health entry. For stdio
+  // servers on cloud backends the probe is synthetic — never present it as a
+  // health verdict.
   const seedSavedServerHealth = (
     serverToSave: MCPServerConfig,
     result: ExtendedMCPTestResponse,
   ) => {
-    if (isCloudBackend) return;
+    if (isCloudBackend && serverToSave.type === "stdio") return;
     // When editing, the server's own entry must be overwritten, so only the
     // OTHER servers guard against a same-key collision.
     const otherServers = isEditing
@@ -180,13 +195,12 @@ export function CustomServerEditor({
           });
         }
       },
-      onError: handleError,
     });
   };
 
   const handleTestClick = (payload: MCPServerConfig) => {
     setOauthTestResult(null);
-    if (payload.auth?.strategy === "oauth2" && !isCloudBackend) {
+    if (payload.auth?.strategy === "oauth2") {
       setIsOauthTesting(true);
       void McpService.authorizeOAuth(payload)
         .then(setOauthTestResult)
@@ -201,6 +215,7 @@ export function CustomServerEditor({
     deleteMcpServer(server, {
       onSuccess: () => {
         displaySuccessToast(t(I18nKey.MCP$REMOVE_SUCCESS));
+        onDeleted?.(server.id);
         setShowDeleteConfirm(false);
         onClose();
       },
@@ -227,7 +242,7 @@ export function CustomServerEditor({
       >
         <div
           data-testid="mcp-custom-editor"
-          className="relative bg-base-secondary p-6 rounded-xl border border-[var(--oh-border)] w-[520px] max-w-[90vw] max-h-[90vh] overflow-y-auto custom-scrollbar"
+          className="relative bg-base-secondary p-6 rounded-xl border border-border w-130 dialog-viewport-width mcp-editor-viewport-height overflow-y-auto custom-scrollbar"
         >
           <ModalCloseButton
             onClose={onClose}
@@ -247,18 +262,21 @@ export function CustomServerEditor({
             onCancel={onClose}
             onDelete={isEditing ? () => setShowDeleteConfirm(true) : undefined}
             isActionDisabled={isPending}
-            onTest={isCloudBackend ? undefined : handleTestClick}
+            onTest={handleTestClick}
             isTestPending={isTesting || isOauthTesting}
-            testMessage={isCloudBackend ? null : testMessage}
+            testMessage={isSyntheticTestResult ? null : testMessage}
+            isStdioTestUnavailable={isCloudBackend}
           />
         </div>
       </ModalBackdrop>
 
       {showDeleteConfirm ? (
         <ConfirmationModal
-          text={t(I18nKey.SETTINGS$MCP_CONFIRM_DELETE)}
+          text={`${t(I18nKey.SETTINGS$MCP_CONFIRM_DELETE)} ${t(I18nKey.SETTINGS$SHARED_RESOURCE_DELETE_WARNING)}`}
           onCancel={() => setShowDeleteConfirm(false)}
           onConfirm={handleConfirmDelete}
+          confirmText={t(I18nKey.BUTTON$DELETE)}
+          isDestructive
           isConfirming={isDeleting}
         />
       ) : null}

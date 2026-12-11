@@ -1,4 +1,3 @@
-import React from "react";
 import { useTranslation } from "react-i18next";
 import { I18nKey } from "#/i18n/declaration";
 
@@ -16,7 +15,7 @@ export function BudgetUsageText({
 
   return (
     <div className="flex justify-end">
-      <span className="text-xs text-[var(--oh-muted)]">
+      <span className="text-xs text-muted">
         {t(I18nKey.CONVERSATION$BUDGET_USAGE_FORMAT, {
           currentCost: `$${currentCost.toFixed(4)}`,
           maxBudget: `$${maxBudget.toFixed(4)}`,

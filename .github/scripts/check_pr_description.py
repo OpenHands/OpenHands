@@ -3,20 +3,19 @@
 Required template fields: Why, Summary, and How to Test.
 
 Additional checks:
+- Draft PRs may leave the human note empty until they are ready for review.
 - If the "A human has tested these changes" checkbox is present, it must be
   checked.
 - If frontend code was touched, the description must include a screenshot or
   video.
-- If the PR is marked as a Bug fix, the description must include a screenshot
-  or video showing reproduction evidence — regardless of whether frontend
-  code was touched.
+- Bug-fix and feature PRs require running-Canvas screenshots or video even
+  outside frontend paths. Reviewers verify before/after behavior and authenticity.
 - The body must reference at least one issue (e.g. `Fixes #123`) and at least
   one referenced issue must carry the `ready-for-dev` label. The API lookup is
   only performed in CI (when GITHUB_EVENT_PATH and GITHUB_TOKEN are available).
 - The PR's Type checkbox must match the linked issue's labels: a "Bug fix" PR
   should link an issue with the `bug` label; a "Feature" PR should link one
-  with the `enhancement` label. This prevents a contributor from bypassing
-  bug-specific requirements by mislabeling the PR type.
+  with the `enhancement` label.
 
 Local usage example:
     python .github/scripts/check_pr_description.py --body-file /tmp/pr-body.md \
@@ -41,9 +40,12 @@ MIN_HUMAN_NOTE_CHARS = 20
 REQUIRED_TEMPLATE_FIELDS: tuple[str, ...] = ("Why", "Summary", "How to Test")
 
 HTML_COMMENT_RE = re.compile(r"<!--[\s\S]*?-->")
-HEADING_RE = re.compile(r"(?m)^##\s+(.+?)\s*$")
-HUMAN_HEADING_RE = re.compile(r"(?im)^\s*HUMAN:\s*$")
-AGENT_HEADING_RE = re.compile(r"(?im)^\s*AGENT:\s*$")
+HEADING_RE = re.compile(r"(?m)^##[ \t]+(.+?)[ \t]*$")
+# `\r?$` rather than `\s*$` for the same reason as HEADING_RE above: these run
+# against masked text too, and there is no capture group here to absorb the `\r`
+# of a CRLF body, so it has to be matched explicitly.
+HUMAN_HEADING_RE = re.compile(r"(?im)^[ \t]*HUMAN:[ \t]*\r?$")
+AGENT_HEADING_RE = re.compile(r"(?im)^[ \t]*AGENT:[ \t]*\r?$")
 
 # A file counts as frontend code if its path is under one of these prefixes or
 # has one of these extensions. This mirrors the paths the E2E workflows treat as
@@ -217,36 +219,17 @@ def validate_human_tested_checkbox(body: str) -> list[str]:
 
 
 def validate_frontend_screenshot(body: str, files: list[str]) -> list[str]:
-    """Require a screenshot/video in the body when frontend code was touched."""
-    if not touches_frontend(files):
+    """Require media for frontend edits and declared functional changes."""
+    frontend = touches_frontend(files)
+    if not frontend and extract_pr_type(body) not in (BUG_LABEL, ENHANCEMENT_LABEL):
         return []
     if has_screenshot_or_video(body):
         return []
+    change = "touches frontend code" if frontend else "declares a functional change"
     return [
-        "This PR touches frontend code but the description has no screenshot or "
-        "video. Add one under `## Video/Screenshots` (drag a file into the editor "
-        "or paste a video link)."
-    ]
-
-
-def validate_bug_fix_evidence(body: str) -> list[str]:
-    """Require reproduction evidence when the PR is marked as a Bug fix.
-
-    A bug-fix PR must include a screenshot or video showing the bug reproduced
-    and then fixed. This applies regardless of whether frontend code was touched
-    — a terminal screenshot showing the error before and the fix after is just
-    as valid as a UI screenshot.
-    """
-    pr_type = extract_pr_type(body)
-    if pr_type != BUG_LABEL:
-        return []
-    if has_screenshot_or_video(body):
-        return []
-    return [
-        "This PR is marked as a Bug fix but the description has no screenshot or "
-        "video. Add reproduction evidence under `## Video/Screenshots` showing the "
-        "bug before the fix and the result after (drag a file into the editor or "
-        "paste a video link)."
+        f"This PR {change} but the description has no screenshot or video. "
+        "Add evidence from a running Canvas under `## Video/Screenshots`; "
+        "for bug fixes, demonstrate failure before and success after the change."
     ]
 
 
@@ -386,14 +369,15 @@ def validate_linked_issue_ready(
     return errors
 
 
-def validate_pr_body(body: str, files: list[str] | None = None) -> list[str]:
+def validate_pr_body(
+    body: str, files: list[str] | None = None, *, draft: bool = False
+) -> list[str]:
     errors: list[str] = []
 
     if first_visible_line(body) != "HUMAN:":
         errors.append("The first visible line of the PR description must be `HUMAN:`.")
 
-    human_note = extract_human_note(body)
-    if len(human_note) < MIN_HUMAN_NOTE_CHARS:
+    if not draft and len(extract_human_note(body)) < MIN_HUMAN_NOTE_CHARS:
         errors.append("Add a short human-written note between `HUMAN:` and `AGENT:`.")
 
     if AGENT_HEADING_RE.search(without_fenced_code_blocks(body)) is None:
@@ -408,18 +392,17 @@ def validate_pr_body(body: str, files: list[str] | None = None) -> list[str]:
 
     errors.extend(validate_human_tested_checkbox(body))
     errors.extend(validate_frontend_screenshot(body, files or []))
-    errors.extend(validate_bug_fix_evidence(body))
 
     return errors
 
 
-def body_from_event(event_path: Path) -> str:
+def body_and_draft_from_event(event_path: Path) -> tuple[str, bool]:
     payload = json.loads(event_path.read_text())
     pull_request = payload.get("pull_request")
     if not isinstance(pull_request, dict):
         raise ValueError("GitHub event payload does not contain a pull_request object")
     body = pull_request.get("body")
-    return body if isinstance(body, str) else ""
+    return body if isinstance(body, str) else "", pull_request.get("draft") is True
 
 
 def pr_number_from_event(event_path: Path) -> int | None:
@@ -496,11 +479,12 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
+    draft = False
     if args.body_file is not None:
         body = args.body_file.read_text()
         files: list[str] = []
     elif args.event_path is not None:
-        body = body_from_event(args.event_path)
+        body, draft = body_and_draft_from_event(args.event_path)
     else:
         raise SystemExit("Pass --body-file or set GITHUB_EVENT_PATH.")
 
@@ -515,7 +499,7 @@ def main() -> int:
     else:
         files = []
 
-    errors = validate_pr_body(body, files)
+    errors = validate_pr_body(body, files, draft=draft)
 
     repo = None
     token = os.environ.get("GITHUB_TOKEN")

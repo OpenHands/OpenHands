@@ -1,12 +1,20 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from "vitest";
 import { cleanup } from "@testing-library/react";
 import { server } from "#/mocks/node";
+import { __resetAutomationFormSessionsForTests } from "#/api/automation-form-session";
 import "@testing-library/jest-dom/vitest";
 
 // Some modules read env at import time before Vitest's per-test hooks run.
 // The beforeEach below restores the same default after tests call
 // `vi.unstubAllEnvs()`.
 vi.stubEnv("VITE_SESSION_API_KEY", "test-session-key");
+// Servers started by tests host the DigitalOcean bridge, which reads saved
+// sign-ins from the Canvas state directory: never the developer's own.
+const MARS_STATE_DIR = mkdtempSync(join(tmpdir(), "mars-state-"));
+vi.stubEnv("MARS_STATE_DIR", MARS_STATE_DIR);
 
 if (typeof HTMLCanvasElement !== "undefined") {
   HTMLCanvasElement.prototype.getContext = vi.fn();
@@ -14,6 +22,9 @@ if (typeof HTMLCanvasElement !== "undefined") {
 
 if (typeof HTMLElement !== "undefined") {
   HTMLElement.prototype.scrollTo = vi.fn();
+  // jsdom doesn't implement scrollIntoView; components that auto-scroll on
+  // expand (e.g. the launch plugin section) call it, so stub it globally.
+  HTMLElement.prototype.scrollIntoView = vi.fn();
 }
 
 const windowStub =
@@ -67,7 +78,7 @@ if (typeof requestAnimationFrame === "undefined") {
 // properties on `globalThis` and removes them during per-file teardown with
 // `keys.forEach((key) => delete global[key])`. If an in-flight intercepted
 // XHR (e.g. PostHog analytics, or any request that escaped to the real
-// network under `onUnhandledRequest: "bypass"` and is still waiting on a
+// network under `onUnhandledFrame: "bypass"` and is still waiting on a
 // socket) settles after teardown, its callback evaluates `ProgressEvent`
 // against a torn-down global and throws
 // `ReferenceError: ProgressEvent is not defined` (or the
@@ -136,6 +147,24 @@ installXhrGlobalsFallback({
   XMLHttpRequestUpload: MockXMLHttpRequestUpload,
 });
 
+// MSW resolves an intercepted request asynchronously, and `resetHandlers()` does
+// not cancel one that is already in flight. Track what the server still owes a
+// response to, so the `afterAll` drain can wait for exactly that instead of
+// counting a fixed number of event-loop turns. Keyed by request id rather than a
+// counter so a duplicate listener registration cannot skew the total.
+const inFlightRequestIds = new Set<string>();
+server.events.on("request:start", ({ requestId }) => {
+  inFlightRequestIds.add(requestId);
+});
+server.events.on("request:end", ({ requestId }) => {
+  inFlightRequestIds.delete(requestId);
+});
+
+// Bounds only a request that never settles; the drain exits as soon as the set
+// empties, which for most test files is immediately.
+const DRAIN_TIMEOUT_MS = 2_000;
+const DRAIN_POLL_MS = 5;
+
 // Mock ResizeObserver for test environment
 class MockResizeObserver {
   observe = vi.fn();
@@ -157,14 +186,6 @@ vi.mock("react-i18next", async (importOriginal) => ({
   }),
 }));
 
-vi.mock("#/hooks/use-is-on-tos-page", () => ({
-  useIsOnTosPage: () => false,
-}));
-
-vi.mock("#/hooks/use-is-on-intermediate-page", () => ({
-  useIsOnIntermediatePage: () => false,
-}));
-
 // Mock useRevalidator from react-router to allow direct store manipulation in tests
 vi.mock("react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react-router")>()),
@@ -178,12 +199,13 @@ vi.mock("zustand");
 
 // Mock requests during tests
 beforeAll(() => {
-  server.listen({ onUnhandledRequest: "bypass" });
+  server.listen({ onUnhandledFrame: "bypass" });
   vi.stubGlobal("ResizeObserver", MockResizeObserver);
 });
 
 beforeEach(() => {
   vi.stubEnv("VITE_SESSION_API_KEY", "test-session-key");
+  vi.stubEnv("MARS_STATE_DIR", MARS_STATE_DIR);
 });
 
 afterEach(async () => {
@@ -191,6 +213,8 @@ afterEach(async () => {
   window.sessionStorage?.removeItem("openhands-active-backend");
   // Cleanup the document body after each test
   cleanup();
+  // Setup forms outlive their panels for the life of the page.
+  __resetAutomationFormSessionsForTests();
   // Drain any queued microtasks before jsdom is torn down between test files.
   // Without this, async state updates queued during render (for example by
   // HeroUI v2 components wrapped in framer-motion's LazyMotion) can resolve
@@ -202,21 +226,24 @@ afterEach(async () => {
   await Promise.resolve();
 });
 afterAll(async () => {
-  // Drain pending MSW `respondWith` callbacks (and any other queued
-  // macrotasks) before jsdom is torn down, so most late callbacks settle
-  // against a live jsdom rather than a torn-down one. This is a best-effort
-  // tidy-up, not the guarantee: a callback can always outlast the drain
-  // window (a bypassed request stuck on a real socket, for instance), which
-  // is what the prototype-chain XHR-globals fallback above is for. We
-  // restore real timers first so a test that left fake timers active can't
+  // Drain pending MSW `respondWith` callbacks before jsdom is torn down, so a
+  // late callback settles against a live jsdom rather than a torn-down one.
+  // This is still a best-effort tidy-up, not the guarantee: a request can
+  // outlast `DRAIN_TIMEOUT_MS` (one stuck on a real socket, for instance),
+  // which is what the prototype-chain XHR-globals fallback above is for.
+  // We restore real timers first so a test that left fake timers active can't
   // stall the drain.
   vi.useRealTimers();
   // Reset handlers first so no new intercepted requests start processing
   // during the drain window.
   server.resetHandlers();
-  for (let i = 0; i < 30; i += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+  const drainDeadline = Date.now() + DRAIN_TIMEOUT_MS;
+  while (inFlightRequestIds.size > 0 && Date.now() < drainDeadline) {
+    await new Promise((resolve) => setTimeout(resolve, DRAIN_POLL_MS));
   }
+  // `request:end` fires before the interceptor's own continuation runs, so give
+  // that continuation one more turn while jsdom's XHR globals still exist.
+  await new Promise((resolve) => setTimeout(resolve, 0));
   server.close();
   vi.unstubAllGlobals();
 });

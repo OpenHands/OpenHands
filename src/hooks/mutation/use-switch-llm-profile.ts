@@ -1,8 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
+import type { ConversationRuntimeContext } from "#/api/conversation-file-upload.api";
 import SettingsService from "#/api/settings-service/settings-service.api";
 import {
+  CONVERSATION_CONFIGURATION_QUERY_KEYS,
   LLM_PROFILES_QUERY_KEYS,
   SETTINGS_QUERY_KEYS,
 } from "#/hooks/query/query-keys";
@@ -12,18 +14,23 @@ import {
   stampActiveLlmProfile,
 } from "#/hooks/chat/record-model-switch-message";
 import { displayErrorToast } from "#/utils/custom-toast-handlers";
-import { retrieveAxiosErrorMessage } from "#/utils/retrieve-axios-error-message";
+import { getApiOrConnectionErrorMessage } from "#/utils/api-error-message";
 import { I18nKey } from "#/i18n/declaration";
 import { invalidateConversationQueries } from "./conversation-mutation-utils";
+import {
+  llmProfileMirrored,
+  updateDefaultAgentProfile,
+} from "./sync-agent-profiles";
 
 interface SwitchLlmProfileVars {
   /**
-   * When set, the conversation's running LLM is swapped via /switch_profile and
-   * the user's global default profile is untouched. When null (home page),
-   * the profile is activated globally instead.
+   * When set, the conversation's running LLM is swapped in place and the user's
+   * global default profile is untouched. When null (home page), the profile is
+   * activated globally instead.
    */
   conversationId: string | null;
   profileName: string;
+  runtime?: ConversationRuntimeContext | null;
 }
 
 /**
@@ -53,8 +60,21 @@ export const useSwitchLlmProfile = () => {
 
   return useMutation({
     mutationKey: SWITCH_LLM_PROFILE_MUTATION_KEY,
-    mutationFn: ({ conversationId, profileName }: SwitchLlmProfileVars) =>
-      AgentServerConversationService.switchProfile(conversationId, profileName),
+    mutationFn: ({
+      conversationId,
+      profileName,
+      runtime,
+    }: SwitchLlmProfileVars) =>
+      runtime
+        ? AgentServerConversationService.switchProfile(
+            conversationId,
+            profileName,
+            runtime,
+          )
+        : AgentServerConversationService.switchProfile(
+            conversationId,
+            profileName,
+          ),
     meta: { disableToast: true },
     // Anchor the inline message where the user issued the switch; captured
     // synchronously here because the menu unmounts before the switch resolves.
@@ -63,7 +83,9 @@ export const useSwitchLlmProfile = () => {
     }),
     onError: (error, { profileName }) => {
       const fallback = t(I18nKey.MODEL$SWITCH_FAILED, { name: profileName });
-      displayErrorToast(retrieveAxiosErrorMessage(error) || fallback);
+      // Server errors show their `detail`; a network failure or timeout keeps
+      // the shared "Disconnected (...)" wording.
+      displayErrorToast(getApiOrConnectionErrorMessage(error, fallback));
     },
     onSuccess: (_data, { conversationId, profileName }, context) => {
       queryClient.invalidateQueries({
@@ -71,6 +93,9 @@ export const useSwitchLlmProfile = () => {
       });
       if (conversationId) {
         invalidateConversationQueries(queryClient, conversationId);
+        queryClient.invalidateQueries({
+          queryKey: CONVERSATION_CONFIGURATION_QUERY_KEYS.modelRouterAll,
+        });
         recordModelSwitchMessage(
           conversationId,
           profileName,
@@ -89,6 +114,7 @@ export const useSwitchLlmProfile = () => {
         queryClient.invalidateQueries({
           queryKey: SETTINGS_QUERY_KEYS.personal(),
         });
+        updateDefaultAgentProfile(queryClient, llmProfileMirrored(profileName));
       }
     },
   });

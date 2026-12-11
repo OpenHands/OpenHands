@@ -7,12 +7,22 @@ export * from "../components/terminal";
 export {
   AgentServerUIProviders,
   AgentServerUIRoot,
+  CloudOrganizationBoundary,
   DEFAULT_AGENT_SERVER_ANALYTICS,
   type AgentServerUIAnalyticsConfig,
   type AgentServerUIPostHogAnalyticsConfig,
   type AgentServerUIProvidersProps,
   type AgentServerUIRootProps,
 } from "../components/providers";
+export {
+  FEATURE_IDS,
+  type FeatureId,
+  type FeaturePolicy,
+} from "../feature-policy/feature-policy";
+export {
+  FeaturePolicyProvider,
+  useFeaturePolicy,
+} from "../feature-policy/feature-policy-context";
 export {
   createAgentServerQueryClient,
   getDefaultQueryClient,
@@ -43,6 +53,8 @@ export {
   CANVAS_EXTENSION_HOST_API_VERSION,
   CANVAS_EXTENSION_MANIFEST_SCHEMA_VERSION,
   type CanvasExtensionAgentServerRequest,
+  type CanvasExtensionAppBackendViewHost,
+  type CanvasExtensionAppBackendViewMountOptions,
   type CanvasExtensionContributions,
   type CanvasExtensionDispose,
   type CanvasExtensionHost,

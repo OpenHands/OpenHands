@@ -1,4 +1,5 @@
 import React from "react";
+import { Navigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { ModelSelector } from "#/components/shared/modals/settings/model-selector";
 import { useAgentSettingsSchema } from "#/hooks/query/use-agent-settings-schema";
@@ -13,7 +14,6 @@ import {
   SdkSectionPage,
   SdkSectionSaveControl,
 } from "#/components/features/settings/sdk-settings/sdk-section-page";
-import { LlmSettingsLocalView } from "#/components/features/settings/llm-profiles";
 import { I18nKey } from "#/i18n/declaration";
 import { Settings, SettingsSchema, SettingsScope } from "#/types/settings";
 import { extractModelAndProvider } from "#/utils/extract-model-and-provider";
@@ -40,9 +40,7 @@ import {
   isOpenHandsProviderModel,
 } from "#/utils/format-model-name";
 import { FreeOpenHandsModelsNote } from "#/components/shared/free-models-note";
-
-/** Form-values key for the shared provider connection a profile links to. */
-export const LLM_PROVIDER_CONNECTION_KEY = "llm.provider_connection_id";
+import { LLM_PROVIDER_CONNECTION_KEY } from "#/constants/llm-provider-connection";
 
 /** Dropdown sentinel for "no provider connection" (an inline key is used). */
 const NO_PROVIDER_CONNECTION = "__none__";
@@ -51,6 +49,7 @@ const LLM_EXCLUDED_KEYS = new Set([
   "llm.model",
   "llm.api_key",
   "llm.base_url",
+  "llm.stream",
   LLM_PROVIDER_CONNECTION_KEY,
   LLM_AUTH_TYPE_KEY,
   LLM_SUBSCRIPTION_VENDOR_KEY,
@@ -170,8 +169,7 @@ export function LlmSettingsScreen({
     settings?.agent_settings_schema,
   );
   const persistedLlmSettings = settings?.agent_settings?.llm as
-    | Record<string, unknown>
-    | undefined;
+    Record<string, unknown> | undefined;
   const initialAuthType = resolveLlmAuthType(
     initialValueOverrides?.[LLM_AUTH_TYPE_KEY] ??
       persistedLlmSettings?.auth_type,
@@ -589,7 +587,7 @@ export function LlmSettingsScreen({
           !subscriptionModels?.includes(model) &&
           !fallbackSubscriptionModel
         ) {
-          throw new Error("Subscription models are not loaded yet.");
+          throw new Error(t(I18nKey.SETTINGS$SUBSCRIPTION_MODELS_NOT_LOADED));
         }
         llm.model = subscriptionModels?.includes(model)
           ? model
@@ -619,7 +617,7 @@ export function LlmSettingsScreen({
       agentSettings.llm = llm;
       return { agent_settings_diff: agentSettings };
     },
-    [schema, subscriptionModels, isCloud],
+    [schema, subscriptionModels, isCloud, t],
   );
 
   return (
@@ -649,20 +647,6 @@ export function LlmSettingsScreen({
   );
 }
 
-/**
- * Default export for the route renders the LLM-profile management view for both
- * backend types. Both manage the LLM through named profiles — local via the
- * agent-server (`/api/profiles`), cloud via the app-server
- * (`/api/v1/settings/profiles`) — and the view is backend-agnostic because it
- * goes through ProfilesService, which routes per active backend.
- *
- * The LlmSettingsScreen component is also exported for embedded use cases
- * (e.g., onboarding, the profile create/edit form).
- *
- * Note: This is a route file, only the router should import the default export.
- * Other consumers should use the named export `LlmSettingsScreen` for embedded
- * use cases.
- */
 export default function LlmSettingsRoute() {
-  return <LlmSettingsLocalView />;
+  return <Navigate to="/agents" replace />;
 }

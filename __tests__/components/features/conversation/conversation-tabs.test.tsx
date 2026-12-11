@@ -1,9 +1,10 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 import { ConversationTabs } from "#/components/features/conversation/conversation-tabs/conversation-tabs";
+import { CONVERSATION_TAB_PANEL_ID } from "#/components/features/conversation/conversation-tabs/conversation-tab-ids";
 import { useConversationStore } from "#/stores/conversation-store";
 import { AgentState } from "#/types/agent-state";
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
@@ -30,6 +31,11 @@ vi.mock("#/hooks/use-task-list", () => ({
     hasTaskList: mockHasTaskList,
     taskList: [],
   }),
+}));
+
+let mockProjectId: string | undefined;
+vi.mock("#/hooks/query/use-conversation-project", () => ({
+  useConversationProjectId: () => mockProjectId,
 }));
 
 const mockRefetchGitChanges = vi.fn();
@@ -108,7 +114,7 @@ function seedActiveBackend(backend: Backend): void {
   __resetActiveStoreForTests();
 }
 
-const setActiveTabState = (tab: "files" | "planner") => {
+const setActiveTabState = (tab: "files" | "planner" | "usage") => {
   seedConversationState(REAL_CONVERSATION_ID, {
     selectedTab: tab,
     rightPanelShown: true,
@@ -129,6 +135,7 @@ describe("ConversationTabs localStorage behavior", () => {
     mockHandleBuildPlanClick.mockReset();
     mockConversationId = TASK_CONVERSATION_ID;
     mockHasTaskList = false;
+    mockProjectId = undefined;
     mockIsFetchingGitChanges = false;
     mockCurAgentState = AgentState.AWAITING_USER_INPUT;
     useConversationStore.setState({
@@ -136,6 +143,35 @@ describe("ConversationTabs localStorage behavior", () => {
       isRightPanelShown: false,
       hasRightPanelToggled: false,
       planContent: null,
+    });
+  });
+
+  describe("Project tab", () => {
+    it("is absent outside projects", () => {
+      mockConversationId = REAL_CONVERSATION_ID;
+      render(<ConversationTabs />, {
+        wrapper: createWrapper(REAL_CONVERSATION_ID),
+      });
+      expect(screen.queryByTestId("conversation-tab-project")).toBeNull();
+    });
+
+    it("leads the strip in a project conversation and opens the panel on it", async () => {
+      mockConversationId = REAL_CONVERSATION_ID;
+      mockProjectId = "aa000000000040008000000000000001";
+      const user = userEvent.setup();
+      render(<ConversationTabs />, {
+        wrapper: createWrapper(REAL_CONVERSATION_ID),
+      });
+
+      const tabs = screen
+        .getAllByRole("tab")
+        .map((tab) => tab.getAttribute("data-testid"));
+      expect(tabs[0]).toBe("conversation-tab-project");
+      expect(tabs[1]).toBe("conversation-tab-files");
+
+      await user.click(screen.getByTestId("conversation-tab-project"));
+      expect(useConversationStore.getState().selectedTab).toBe("project");
+      expect(useConversationStore.getState().isRightPanelShown).toBe(true);
     });
   });
 
@@ -458,6 +494,24 @@ describe("ConversationTabs localStorage behavior", () => {
       ).toBeDisabled();
     });
 
+    it("leaves the build bar out of the compact tab row, which sits in the fixed-height phone top bar", () => {
+      setActiveTabState("planner");
+      useConversationStore.setState({
+        planContent: "# Plan content",
+      });
+
+      render(<ConversationTabs variant="compact" />, {
+        wrapper: createWrapper(REAL_CONVERSATION_ID),
+      });
+
+      expect(
+        screen.getByTestId("conversation-tab-planner"),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByTestId("planner-tab-build-button"),
+      ).not.toBeInTheDocument();
+    });
+
     it("calls the build handler when the build button is clicked", async () => {
       const user = userEvent.setup();
       setActiveTabState("planner");
@@ -669,6 +723,174 @@ describe("ConversationTabs localStorage behavior", () => {
         useConversationStore.getState();
       expect(selectedTab).toBe("tasklist");
       expect(hasRightPanelToggled).toBe(true);
+    });
+  });
+  describe("accessible tab semantics", () => {
+    beforeEach(() => {
+      mockConversationId = REAL_CONVERSATION_ID;
+    });
+
+    it("exposes the tab strip as a tablist and marks the open tab selected", () => {
+      setActiveTabState("files");
+
+      render(<ConversationTabs />, {
+        wrapper: createWrapper(REAL_CONVERSATION_ID),
+      });
+
+      const tablist = screen.getByRole("tablist");
+      expect(within(tablist).getAllByRole("tab").length).toBeGreaterThan(1);
+
+      const filesTab = screen.getByTestId("conversation-tab-files");
+      expect(filesTab).toHaveAttribute("aria-selected", "true");
+      expect(filesTab).toHaveAttribute(
+        "aria-controls",
+        CONVERSATION_TAB_PANEL_ID,
+      );
+      expect(screen.getByTestId("conversation-tab-browser")).toHaveAttribute(
+        "aria-selected",
+        "false",
+      );
+    });
+
+    it("keeps the selected tab marked, and on the tab stop, while the drawer is closed", () => {
+      // The strip stays in the accessibility tree when the drawer collapses,
+      // so the tab the drawer will reopen on must still read as selected.
+      seedConversationState(REAL_CONVERSATION_ID, { selectedTab: "terminal" });
+      useConversationStore.setState({
+        selectedTab: "terminal",
+        isRightPanelShown: false,
+        hasRightPanelToggled: false,
+      });
+
+      render(<ConversationTabs />, {
+        wrapper: createWrapper(REAL_CONVERSATION_ID),
+      });
+
+      const terminalTab = screen.getByTestId("conversation-tab-terminal");
+      expect(terminalTab).toHaveAttribute("aria-selected", "true");
+      expect(terminalTab).toHaveAttribute("tabindex", "0");
+      expect(screen.getByTestId("conversation-tab-files")).toHaveAttribute(
+        "tabindex",
+        "-1",
+      );
+    });
+
+    it("names every tab, including the ones rendering icon-only", () => {
+      setActiveTabState("files");
+
+      render(<ConversationTabs />, {
+        wrapper: createWrapper(REAL_CONVERSATION_ID),
+      });
+
+      // Inactive tabs hide their label, so without an explicit name they
+      // would be announced as an unlabelled button.
+      expect(
+        screen.getByRole("tab", { name: "COMMON$BROWSER" }),
+      ).toBeInTheDocument();
+    });
+
+    it("gives the open tab the strip's only tab stop", () => {
+      setActiveTabState("files");
+
+      render(<ConversationTabs />, {
+        wrapper: createWrapper(REAL_CONVERSATION_ID),
+      });
+
+      expect(screen.getByTestId("conversation-tab-files")).toHaveAttribute(
+        "tabindex",
+        "0",
+      );
+      expect(screen.getByTestId("conversation-tab-commits")).toHaveAttribute(
+        "tabindex",
+        "-1",
+      );
+    });
+
+    it("moves focus with the arrow keys without changing the open tab", async () => {
+      setActiveTabState("files");
+      const user = userEvent.setup();
+
+      render(<ConversationTabs />, {
+        wrapper: createWrapper(REAL_CONVERSATION_ID),
+      });
+
+      screen.getByTestId("conversation-tab-files").focus();
+      await user.keyboard("{ArrowRight}");
+
+      expect(screen.getByTestId("conversation-tab-commits")).toHaveFocus();
+      expect(useConversationStore.getState().selectedTab).toBe("files");
+
+      // Wraps around the start of the strip.
+      await user.keyboard("{ArrowLeft}{ArrowLeft}");
+      expect(screen.getByTestId("conversation-tab-usage")).toHaveFocus();
+    });
+
+    it("keeps a later selected tab visible when the strip overflows", async () => {
+      setActiveTabState("usage");
+      const originalRect = HTMLElement.prototype.getBoundingClientRect;
+      vi.spyOn(
+        HTMLElement.prototype,
+        "getBoundingClientRect",
+      ).mockImplementation(function getTabRect(this: HTMLElement) {
+        const element = this;
+        if (element.dataset.tabMeasure === "true") {
+          return { width: 40 } as DOMRect;
+        }
+        if (element.className.includes("w-full min-w-0 flex-nowrap")) {
+          return { width: 245 } as DOMRect;
+        }
+        if (element.querySelector('[data-testid="ellipsis-button"]')) {
+          return { width: 40 } as DOMRect;
+        }
+        if (element.querySelector('[data-testid="drawer-vscode-link"]')) {
+          return { width: 0 } as DOMRect;
+        }
+        return originalRect.call(element);
+      });
+
+      render(<ConversationTabs />, {
+        wrapper: createWrapper(REAL_CONVERSATION_ID),
+      });
+
+      await waitFor(() =>
+        expect(screen.getByTestId("conversation-tab-usage")).toHaveAttribute(
+          "aria-selected",
+          "true",
+        ),
+      );
+
+      const tablist = screen.getByRole("tablist");
+      expect(
+        within(tablist).getByRole("tab", { name: "COMMON$USAGE" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByTestId("conversation-tab-browser")).toBeNull();
+    });
+
+    it("activates the focused tab with Enter", async () => {
+      setActiveTabState("files");
+      const user = userEvent.setup();
+
+      render(<ConversationTabs />, {
+        wrapper: createWrapper(REAL_CONVERSATION_ID),
+      });
+
+      screen.getByTestId("conversation-tab-files").focus();
+      await user.keyboard("{ArrowRight}{Enter}");
+
+      expect(useConversationStore.getState().selectedTab).toBe("commits");
+    });
+
+    it("names the overflow trigger for what it customizes", () => {
+      setActiveTabState("files");
+
+      render(<ConversationTabs />, {
+        wrapper: createWrapper(REAL_CONVERSATION_ID),
+      });
+
+      expect(screen.getByTestId("ellipsis-button")).toHaveAttribute(
+        "aria-label",
+        "CONVERSATION$CUSTOMIZE_TABS",
+      );
     });
   });
 });

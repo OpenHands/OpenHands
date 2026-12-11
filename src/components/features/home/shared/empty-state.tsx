@@ -1,5 +1,3 @@
-import React from "react";
-
 interface EmptyStateProps {
   inputValue: string;
   searchMessage?: string;
@@ -15,7 +13,7 @@ export function EmptyState({
 }: EmptyStateProps) {
   return (
     <li
-      className="px-3 py-2 text-[var(--oh-text-secondary)] text-sm rounded-lg mx-0.5 my-0.5"
+      className="px-3 py-2 text-text-secondary text-sm rounded-lg mx-0.5 my-0.5"
       data-testid={testId}
     >
       {inputValue ? searchMessage : emptyMessage}

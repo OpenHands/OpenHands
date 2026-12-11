@@ -46,6 +46,17 @@ export function EnumFilterDropdown<T extends string>({
   const containerRef = useClickOutsideElement<HTMLDivElement>(() =>
     setOpen(false),
   );
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
+
+  // Escape closes only this menu: stopping the event keeps a surrounding
+  // dialog or popover open, and focus returns to the trigger.
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!open || event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopPropagation();
+    setOpen(false);
+    triggerRef.current?.focus();
+  };
 
   const getOptionLabel = (option: T): string =>
     labelByValue?.[option] ??
@@ -65,8 +76,10 @@ export function EnumFilterDropdown<T extends string>({
         className,
       )}
       data-testid={testId}
+      onKeyDown={handleKeyDown}
     >
       <button
+        ref={triggerRef}
         type="button"
         data-testid="dropdown-trigger"
         aria-haspopup="menu"
@@ -79,7 +92,7 @@ export function EnumFilterDropdown<T extends string>({
           emphasizeNonDefault &&
             defaultOption &&
             value !== defaultOption &&
-            "border-white/60 bg-white/10",
+            "border-contrast/60 bg-contrast/10",
           triggerClassName,
         )}
       >
@@ -100,7 +113,7 @@ export function EnumFilterDropdown<T extends string>({
           aria-label={resolvedAriaLabel}
           className={cn(
             "absolute right-0 top-full z-50 mt-1 min-w-full w-max",
-            "max-h-60 overflow-auto rounded-[6px] bg-tertiary p-1 context-menu-box-shadow",
+            "max-h-60 overflow-auto rounded-md bg-tertiary p-1 context-menu-box-shadow",
             dropdownMenuListClassName,
           )}
         >
@@ -119,7 +132,7 @@ export function EnumFilterDropdown<T extends string>({
                 }}
                 className={cn(
                   dropdownMenuRowClassName,
-                  selected && "bg-[var(--oh-interactive-selected)]",
+                  selected && "bg-interactive-selected",
                 )}
               >
                 <span className="min-w-0 flex-1 truncate">

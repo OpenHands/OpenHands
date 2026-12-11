@@ -1,3 +1,7 @@
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { compile } from "@tailwindcss/node";
+import { parse } from "postcss";
 import type { ReactNode, SVGProps } from "react";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -241,13 +245,12 @@ describe("ChangeAgentButton mode selection", () => {
     expect(button).toHaveClass(
       "flex",
       "items-center",
-      "rounded-[100px]",
       "border",
       "border-transparent",
-      "text-[var(--oh-muted)]",
+      "text-muted",
       "cursor-pointer",
-      "hover:text-white",
-      "hover:bg-white/10",
+      "hover:text-contrast",
+      "hover:bg-contrast/10",
     );
     expect(screen.getByTestId("code-agent-icon")).toBeInTheDocument();
     expect(screen.queryByTestId("plan-agent-icon")).not.toBeInTheDocument();
@@ -264,6 +267,31 @@ describe("ChangeAgentButton mode selection", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("sizes the mode label at 11px and inherits its mode color", async () => {
+    renderButton();
+    const label = screen.getByText("COMMON$CODE");
+    const classes = [...label.classList];
+    const compiler = await compile(
+      await readFile(resolve("src/tailwind.css"), "utf8"),
+      { base: resolve("src"), onDependency() {} },
+    );
+    const selectors = new Set(
+      classes.map((name) => `.${name.replace(/([^\w-])/g, "\\$1")}`),
+    );
+    const fontSizes: string[] = [];
+    const colors: string[] = [];
+    parse(compiler.build(classes)).walkRules((rule) => {
+      if (!rule.selectors.some((selector) => selectors.has(selector))) return;
+      rule.walkDecls((declaration) => {
+        if (declaration.prop === "font-size") fontSizes.push(declaration.value);
+        if (declaration.prop === "color") colors.push(declaration.value);
+      });
+    });
+
+    expect(fontSizes).toEqual(["11px"]);
+    expect(colors).toEqual(["inherit"]);
+  });
+
   it("selects plan and code modes from the menu", async () => {
     const user = userEvent.setup();
     renderButton();
@@ -274,11 +302,8 @@ describe("ChangeAgentButton mode selection", () => {
     expect(getModeButton()).toHaveTextContent("COMMON$PLAN");
     expect(getModeButton()).toHaveClass(
       "border",
-      "border-[#597FF4]",
-      "bg-[#4A67BD]",
       "cursor-pointer",
       "text-white",
-      "hover:bg-[#597FF4]",
     );
     expect(getModeButton()).not.toHaveClass("border-transparent");
     expect(screen.getByTestId("plan-agent-icon")).toBeInTheDocument();
@@ -371,15 +396,15 @@ describe("ChangeAgentButton availability", () => {
     const button = getModeButton();
     expect(button).toBeDisabled();
     expect(button).toHaveClass("opacity-50", "cursor-not-allowed");
-    [
-      "cursor-pointer",
-      "hover:text-white",
-      "hover:bg-white/10",
-      "text-white",
-      "hover:bg-[#597FF4]",
-    ].forEach((interactiveClass) => {
-      expect(button).not.toHaveClass(interactiveClass);
-    });
+    ["cursor-pointer", "hover:text-contrast", "hover:bg-contrast/10"].forEach(
+      (interactiveClass) => {
+        expect(button).not.toHaveClass(interactiveClass);
+      },
+    );
+    if (overrides.conversationMode === "plan") {
+      expect(button).toHaveClass("text-white");
+      expect(screen.getByText("COMMON$PLAN")).toHaveClass("text-inherit");
+    }
 
     await user.click(button);
     fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
@@ -398,8 +423,6 @@ describe("ChangeAgentButton availability", () => {
 
     expect(getModeButton()).toHaveClass(
       "border",
-      "border-[#597FF4]",
-      "bg-[#4A67BD]",
       "opacity-50",
       "cursor-not-allowed",
     );

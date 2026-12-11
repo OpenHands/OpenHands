@@ -1,15 +1,14 @@
-import { Tooltip } from "@heroui/react";
+import { Tooltip } from "#/components/shared/tooltip";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { I18nKey } from "#/i18n/declaration";
 import type { Automation } from "#/types/automation";
 import { getAutomationRunDisplay } from "#/utils/automation-run-display";
 import { KebabMenu } from "./kebab-menu";
-import {
-  useAutomationPermissions,
-  useIsAutomationOwner,
-} from "#/hooks/use-automation-permissions";
+import { useAutomationAccess } from "#/hooks/use-automation-access";
 import { useNavigation } from "#/context/navigation-context";
+import { withFactoryContext } from "#/constants/factories";
+import { useFactoryContext } from "#/hooks/use-factory-context";
 import PlayIcon from "#/icons/play.svg?react";
 import { SkillCardPillRow } from "#/components/features/skills/skill-card-pill-row";
 import { StyledTooltip } from "#/components/shared/buttons/styled-tooltip";
@@ -28,6 +27,7 @@ import { toLatestRunState } from "./to-latest-run-state";
 import { RunPhase, shouldShowRunPhase } from "./detail/run-phase";
 import { resolveAutomationImpactStatement } from "#/utils/automation-catalog";
 import { RunStatusBadge } from "./detail/run-status-badge";
+import { ActiveStatusBadge } from "./detail/active-status-badge";
 import { AutomationRunActivitySparkline } from "#/components/features/home/featured-automations/automation-run-activity-sparkline";
 import type { RunSummaryState } from "#/manifests/automation-insights";
 import type { InterfaceListInsights } from "#/manifests/types";
@@ -36,6 +36,8 @@ import {
   shortenAutomationRunSummary,
   shouldShowAutomationRunSummaryHovercard,
 } from "#/components/features/home/featured-automations/automation-run-health";
+import { isDraftAutomation } from "#/utils/automation-state";
+import { describeSchedule } from "#/utils/automation-trigger-description";
 
 /** Run insights shown when the manifest declares the dashboard surface. */
 export interface AutomationInsightsProps {
@@ -51,6 +53,8 @@ interface AutomationCardProps {
   onDelete: (id: string) => void;
   onExport: (automation: Automation) => void;
   onEdit?: (id: string) => void;
+  /** When provided, the menu offers Change factory. */
+  onChangeFactory?: (id: string) => void;
   insights?: AutomationInsightsProps;
 }
 
@@ -62,38 +66,44 @@ export function AutomationCard({
   onDelete,
   onExport,
   onEdit,
+  onChangeFactory,
   insights,
 }: AutomationCardProps) {
   const { navigate } = useNavigation();
+  const factoryContext = useFactoryContext();
   const { t, i18n } = useTranslation("openhands");
-  const { canManage: hasManagePermission } = useAutomationPermissions();
-  const isOwner = useIsAutomationOwner(automation);
-  // Write actions on a specific automation: manage OR creator (escape hatch).
-  const canManage = hasManagePermission || isOwner;
-  // Non-creators may turn an automation off but not back on.
-  const canToggle = automation.enabled ? canManage : isOwner;
+  const { canManage, canEdit, canToggle } = useAutomationAccess(automation);
+  const isDraft = isDraftAutomation(automation);
 
   const scheduleLabel =
-    automation.trigger.schedule_human || automation.trigger.type;
+    describeSchedule(automation.trigger, t, i18n.language) ??
+    automation.trigger.type;
+  // A factory's own page lists only its automations, so naming it there is noise.
+  const showFactory = automation.factory_id !== factoryContext;
   const pills = useMemo(
-    () => buildAutomationMetadataPills(automation, scheduleLabel),
-    [automation, scheduleLabel],
+    () =>
+      buildAutomationMetadataPills(automation, scheduleLabel, { showFactory }),
+    [automation, scheduleLabel, showFactory],
   );
 
   const handleView = () => {
-    navigate?.(`/automations/${automation.id}`);
+    navigate?.(
+      withFactoryContext(`/automations/${automation.id}`, factoryContext),
+    );
   };
 
   const menuItems = buildAutomationMenuItems({
     automation,
     t,
     canManage,
+    canEdit,
     canToggle,
     onRunNow,
     isRunPending,
     onView: handleView,
     onExport,
     onEdit,
+    onChangeFactory,
     onToggle,
     onDelete,
   });
@@ -114,6 +124,7 @@ export function AutomationCard({
     shouldShowAutomationRunSummaryHovercard(summary, shortSummary);
   const showPhase = shouldShowRunPhase(latestRun?.status);
   const disableAnimation = import.meta.env.MODE === "test";
+  const showDraftBadge = isDraft;
 
   return (
     <div
@@ -132,9 +143,14 @@ export function AutomationCard({
     >
       <header className="flex flex-col gap-1.5">
         <div className="flex h-8 items-center justify-between gap-3">
-          <h3 className="min-w-0 flex-1 truncate text-sm font-semibold leading-none text-[var(--oh-foreground)]">
-            {automation.name}
-          </h3>
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <h3 className="min-w-0 truncate text-sm font-semibold leading-none text-foreground">
+              {automation.name}
+            </h3>
+            {showDraftBadge ? (
+              <ActiveStatusBadge automation={automation} compact />
+            ) : null}
+          </div>
           <div className="flex shrink-0 items-center gap-0.5">
             {canManage ? (
               <StyledTooltip
@@ -164,7 +180,7 @@ export function AutomationCard({
           </div>
         </div>
         {automation.prompt ? (
-          <p className="line-clamp-2 text-xs leading-relaxed text-[var(--oh-text-secondary)]">
+          <p className="line-clamp-2 text-xs leading-relaxed text-text-secondary">
             {automation.prompt}
           </p>
         ) : null}
@@ -206,13 +222,13 @@ export function AutomationCard({
             ) : null}
 
             {!isLoading && isError ? (
-              <p className="truncate text-[var(--oh-text-secondary)]">
+              <p className="truncate text-text-secondary">
                 {t(I18nKey.FEATURED_AUTOMATIONS$STATUS_UNAVAILABLE)}
               </p>
             ) : null}
 
             {!isLoading && !isError && !latestRun ? (
-              <p className="truncate text-[var(--oh-text-secondary)]">
+              <p className="truncate text-text-secondary">
                 {t(I18nKey.AUTOMATIONS$DETAIL$NO_RUNS)}
               </p>
             ) : null}
@@ -226,12 +242,7 @@ export function AutomationCard({
                 />
 
                 {showPhase ? (
-                  <RunPhase
-                    status={latestRun.status}
-                    code={latestRun.phase_code}
-                    label={latestRun.phase_label}
-                    updatedAt={latestRun.phase_updated_at}
-                  />
+                  <RunPhase currentPhase={latestRun.current_phase} />
                 ) : null}
 
                 {shortSummary ? (
@@ -245,14 +256,14 @@ export function AutomationCard({
                       placement="top"
                       closeDelay={100}
                       disableAnimation={disableAnimation}
-                      className="rounded-xl border border-[var(--oh-border)] bg-base-secondary p-0 text-white shadow-xl"
+                      className="rounded-xl border border-border bg-base-secondary p-0 text-contrast shadow-xl"
                     >
-                      <span className="min-w-0 flex-1 cursor-default truncate text-[var(--oh-text-secondary)]">
+                      <span className="min-w-0 flex-1 cursor-default truncate text-text-secondary">
                         {shortSummary}
                       </span>
                     </Tooltip>
                   ) : (
-                    <p className="min-w-0 flex-1 truncate text-[var(--oh-text-secondary)]">
+                    <p className="min-w-0 flex-1 truncate text-text-secondary">
                       {shortSummary}
                     </p>
                   )
@@ -264,7 +275,7 @@ export function AutomationCard({
           {timestamp ? (
             <span
               data-testid={`automation-last-run-${automation.id}`}
-              className="shrink-0 text-[var(--oh-text-secondary)]"
+              className="shrink-0 text-text-secondary"
             >
               {formatRelativeTime(timestamp, i18n.language, t)}
             </span>
@@ -275,7 +286,7 @@ export function AutomationCard({
       {impactStatement ? (
         <p
           data-testid={`automation-impact-${automation.id}`}
-          className="mt-3 truncate text-xs text-[var(--oh-text-secondary)]"
+          className="mt-3 truncate text-xs text-text-secondary"
         >
           {impactStatement}
         </p>

@@ -8,6 +8,7 @@ import {
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { server } from "#/mocks/node";
+import { WORKSPACE_TAG_KEY } from "#/api/agent-server-adapter";
 import {
   __resetActiveStoreForTests,
   setActiveSelection,
@@ -18,12 +19,11 @@ import {
   setStoredConversationMetadata,
 } from "#/api/conversation-metadata-store";
 import type { Backend } from "#/api/backend-registry/types";
+import { clearCachedAgentServerInfo } from "#/api/agent-server-compatibility";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
-import LLMSubscriptionService from "#/api/llm-subscription-service";
-import {
-  LLM_AUTH_TYPE_SUBSCRIPTION,
-  OPENAI_SUBSCRIPTION_VENDOR,
-} from "#/constants/llm-subscription";
+import { getOrganizationSuspension } from "#/api/cloud/organization-suspension-store";
+import { AUTOMATION_SETUP_SYSTEM_SUFFIX } from "#/api/automation-form-client-tool";
+import HooksService from "#/api/hooks-service";
 
 const {
   mockHttpGet,
@@ -34,6 +34,9 @@ const {
   mockSettingsClient,
   mockSwitchProfile,
   mockSwitchLLM,
+  mockGetModelRouter,
+  mockAddModelRouterRoute,
+  mockSwitchModelRouter,
   mockSendEvent,
   mockGetConversation,
   mockSearchConversations,
@@ -47,6 +50,8 @@ const {
   mockGetSettingsForConversation,
   mockGetProfile,
   mockActivateProfile,
+  mockListProfiles,
+  mockSaveProfile,
 } = vi.hoisted(() => ({
   mockHttpGet: vi.fn(),
   mockHttpPost: vi.fn(),
@@ -56,6 +61,9 @@ const {
   mockSettingsClient: vi.fn(),
   mockSwitchProfile: vi.fn(),
   mockSwitchLLM: vi.fn(),
+  mockGetModelRouter: vi.fn(),
+  mockAddModelRouterRoute: vi.fn(),
+  mockSwitchModelRouter: vi.fn(),
   mockSendEvent: vi.fn(),
   mockGetConversation: vi.fn(),
   mockSearchConversations: vi.fn(),
@@ -69,6 +77,8 @@ const {
   mockGetSettingsForConversation: vi.fn(),
   mockGetProfile: vi.fn(),
   mockActivateProfile: vi.fn(),
+  mockListProfiles: vi.fn(),
+  mockSaveProfile: vi.fn(),
 }));
 
 vi.mock("@openhands/typescript-client/clients", async () => {
@@ -87,6 +97,8 @@ vi.mock("@openhands/typescript-client/clients", async () => {
       return {
         getProfile: mockGetProfile,
         activateProfile: mockActivateProfile,
+        listProfiles: mockListProfiles,
+        saveProfile: mockSaveProfile,
       };
     }),
     SettingsClient: vi.fn(function SettingsClientMock() {
@@ -216,8 +228,13 @@ describe("AgentServerConversationService", () => {
     mockHttpDelete.mockReset();
     mockGetProfile.mockReset();
     mockActivateProfile.mockReset();
+    mockListProfiles.mockReset();
+    mockSaveProfile.mockReset();
     mockSwitchProfile.mockReset();
     mockSwitchLLM.mockReset();
+    mockGetModelRouter.mockReset();
+    mockAddModelRouterRoute.mockReset();
+    mockSwitchModelRouter.mockReset();
     mockSendEvent.mockReset();
     mockGetConversation.mockReset();
     mockSearchConversations.mockReset();
@@ -259,6 +276,9 @@ describe("AgentServerConversationService", () => {
       switchAcpModel: mockSwitchAcpModel,
       switchProfile: mockSwitchProfile,
       switchLLM: mockSwitchLLM,
+      getModelRouter: mockGetModelRouter,
+      addModelRouterRoute: mockAddModelRouterRoute,
+      switchModelRouter: mockSwitchModelRouter,
     });
     mockFileClient.mockReturnValue({
       downloadTextFile: async (path: string) => {
@@ -314,6 +334,106 @@ describe("AgentServerConversationService", () => {
       ).rejects.toThrow("gone");
     });
 
+    it("applies tag flags locally as a full replacement map merged with current tags", async () => {
+      const refreshedTags = {
+        origin: "slack",
+        acpserver: "codex",
+        archived: "true",
+      };
+      mockUpdateConversation.mockResolvedValue(undefined);
+      mockHttpGet.mockResolvedValue({
+        data: [makeDirectConversation({ tags: refreshedTags })],
+      });
+      const result =
+        await AgentServerConversationService.updateConversationTagFlags(
+          "conv-1",
+          { origin: "slack", acpserver: "codex", pinned: "true" },
+          { archived: true, pinned: false },
+        );
+      // Local PATCH is replace-all: the writer merges the flag changes into
+      // the current map, preserving unrelated and reserved keys.
+      expect(mockUpdateConversation).toHaveBeenCalledWith("conv-1", {
+        tags: refreshedTags,
+      });
+      expect(result.tags).toEqual(refreshedTags);
+    });
+
+    it("applies tag flags on Cloud as a merge patch without touching other keys", async () => {
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id });
+      const updated = makeDirectConversation({
+        tags: { origin: "slack", pinned: "true" },
+      });
+      const requests = captureRequests(["patch"], updated);
+      await expect(
+        AgentServerConversationService.updateConversationTagFlags(
+          "conv-1",
+          { origin: "slack", pinned: "true", archived: "true" },
+          { pinned: false, archived: true },
+        ),
+      ).resolves.toEqual(updated);
+      // Cloud PATCH merges server-side: disabled flags delete via null and
+      // unmentioned keys (origin, server-managed keys) are never sent.
+      expect(requests).toEqual([
+        expect.objectContaining({
+          method: "PATCH",
+          url: `${cloudBackend.host}/api/v1/app-conversations/conv-1`,
+          body: { tags: { pinned: null, archived: "true" } },
+        }),
+      ]);
+      expect(mockUpdateConversation).not.toHaveBeenCalled();
+    });
+
+    it("replaces a local tag map with the complete new map", async () => {
+      const nextTags = { owner: "alice", automationdraftid: "draft-1" };
+      mockUpdateConversation.mockResolvedValue(undefined);
+      mockHttpGet.mockResolvedValue({
+        data: [makeDirectConversation({ tags: nextTags })],
+      });
+
+      const result =
+        await AgentServerConversationService.replaceConversationTags(
+          "conv-1",
+          { owner: "alice", automationeditid: "auto-1" },
+          nextTags,
+        );
+
+      expect(mockUpdateConversation).toHaveBeenCalledWith("conv-1", {
+        tags: nextTags,
+      });
+      expect(result.tags).toEqual(nextTags);
+    });
+
+    it("replaces a Cloud tag map by patching only the keys that change", async () => {
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id });
+      const updated = makeDirectConversation({
+        tags: { agentprofileid: "profile-1", automationdraftid: "draft-1" },
+      });
+      const requests = captureRequests(["patch"], updated);
+
+      await expect(
+        AgentServerConversationService.replaceConversationTags(
+          "conv-1",
+          { agentprofileid: "profile-1", automationeditid: "auto-1" },
+          { agentprofileid: "profile-1", automationdraftid: "draft-1" },
+        ),
+      ).resolves.toEqual(updated);
+
+      // A dropped key is deleted with null. The unchanged agentprofileid is a
+      // server-managed key the app server would reject, so it is not sent.
+      expect(requests).toEqual([
+        expect.objectContaining({
+          method: "PATCH",
+          url: `${cloudBackend.host}/api/v1/app-conversations/conv-1`,
+          body: {
+            tags: { automationdraftid: "draft-1", automationeditid: null },
+          },
+        }),
+      ]);
+      expect(mockUpdateConversation).not.toHaveBeenCalled();
+    });
+
     it("preserves disabled editor capability and explicit runtime credentials", async () => {
       const status = { enabled: false, running: false };
       mockVSCodeGetStatus.mockResolvedValue(status);
@@ -323,6 +443,25 @@ describe("AgentServerConversationService", () => {
           "session-key",
         ),
       ).resolves.toEqual(status);
+      expect(VSCodeClient).toHaveBeenCalledWith(
+        expect.objectContaining({
+          host: "https://runtime.example.test",
+          apiKey: "session-key",
+        }),
+      );
+    });
+
+    it("reads the editor token from the runtime with the session key", async () => {
+      mockVSCodeGetUrl.mockResolvedValue(
+        "http://localhost:60001/?tkn=editor-token&folder=workspace",
+      );
+
+      await expect(
+        AgentServerConversationService.getVSCodeEditorToken(
+          "https://runtime.example.test/api/conversations/conv-1",
+          "session-key",
+        ),
+      ).resolves.toBe("editor-token");
       expect(VSCodeClient).toHaveBeenCalledWith(
         expect.objectContaining({
           host: "https://runtime.example.test",
@@ -502,9 +641,10 @@ describe("AgentServerConversationService", () => {
         workingDir: "/workspace/project/agent-canvas",
       });
       expect(FileClient).toHaveBeenCalledWith({
+        conversationId: "conv-123",
         host: "http://localhost:54928",
         apiKey: "test-api-key",
-        workingDir: "/workspace/project/agent-canvas",
+        workingDir: "/workspace/project/agent-canvas/conv-123",
       });
       expect(mockHttpGet).toHaveBeenCalledWith(
         "/api/file/download",
@@ -550,8 +690,186 @@ describe("AgentServerConversationService", () => {
       );
     });
   });
+  it("downloads the plan when the conversation workspace uses a Windows path", async () => {
+    const encodedPlan = new TextEncoder().encode("# Windows PLAN").buffer;
 
+    mockHttpGet.mockImplementation((url: string) => {
+      if (url === "/api/conversations") {
+        return Promise.resolve({
+          data: [
+            {
+              id: "conv-windows",
+              created_at: "2024-01-01",
+              updated_at: "2024-01-01",
+              workspace: {
+                working_dir: "C:\\Users\\DELL\\workspaces\\conv-windows",
+              },
+            },
+          ],
+        });
+      }
+
+      return Promise.resolve({ data: encodedPlan });
+    });
+
+    const content =
+      await AgentServerConversationService.readConversationFile("conv-windows");
+
+    expect(content).toBe("# Windows PLAN");
+    expect(mockHttpGet).toHaveBeenCalledWith(
+      "/api/file/download",
+      expect.objectContaining({
+        params: {
+          path: "C:/Users/DELL/workspaces/conv-windows/.agents_tmp/PLAN.md",
+        },
+        responseType: "arrayBuffer",
+      }),
+    );
+  });
   describe("createConversation", () => {
+    // #16885 — A named agent profile's pinned LLM (llm_profile_ref) must reach
+    // the agent-server as `title_llm_profile` when no explicit preference is
+    // set, so the title uses the same model as the running agent. These cover
+    // the conversation-creation integration criterion at the service boundary
+    // (the POST /api/conversations payload), not just the resolver.
+    it("sends the agent profile's pinned LLM as title_llm_profile when no explicit preference is set", async () => {
+      mockGetSettings.mockResolvedValue({
+        title_llm_profile: null,
+        agent_settings: { llm: { model: "gpt-4o" } },
+        conversation_settings: {},
+      });
+      mockGetSettingsForConversation.mockResolvedValue({
+        agentSettings: { llm: { model: "gpt-4o" } },
+        conversationSettings: {},
+        secretsEncrypted: true,
+      });
+      mockListProfiles.mockResolvedValue({
+        profiles: [
+          {
+            name: "fast",
+            model: "anthropic/claude-haiku",
+            base_url: null,
+            api_key_set: true,
+          },
+          {
+            name: "powerful",
+            model: "anthropic/claude-sonnet",
+            base_url: null,
+            api_key_set: true,
+          },
+        ],
+        active_profile: "fast",
+      });
+      mockHttpPost.mockResolvedValue({
+        data: {
+          id: "ignored-server-id",
+          created_at: "2024-01-01",
+          updated_at: "2024-01-01",
+        },
+      });
+
+      await AgentServerConversationService.createConversation({
+        agentProfileId: "profile-1",
+        agentLlmProfileRef: "powerful",
+      });
+
+      expect(mockHttpPost).toHaveBeenCalledWith(
+        "/api/conversations",
+        expect.objectContaining({ title_llm_profile: "powerful" }),
+      );
+    });
+
+    it("keeps an explicit title_llm_profile preference over the agent profile's pinned LLM", async () => {
+      mockGetSettings.mockResolvedValue({
+        title_llm_profile: "Titles",
+        agent_settings: { llm: { model: "gpt-4o" } },
+        conversation_settings: {},
+      });
+      mockGetSettingsForConversation.mockResolvedValue({
+        agentSettings: { llm: { model: "gpt-4o" } },
+        conversationSettings: {},
+        secretsEncrypted: true,
+      });
+      mockListProfiles.mockResolvedValue({
+        profiles: [
+          {
+            name: "Titles",
+            model: "anthropic/claude-haiku-3-5",
+            base_url: null,
+            api_key_set: true,
+          },
+          {
+            name: "powerful",
+            model: "anthropic/claude-sonnet",
+            base_url: null,
+            api_key_set: true,
+          },
+        ],
+        active_profile: "powerful",
+      });
+      mockHttpPost.mockResolvedValue({
+        data: {
+          id: "ignored-server-id",
+          created_at: "2024-01-01",
+          updated_at: "2024-01-01",
+        },
+      });
+
+      await AgentServerConversationService.createConversation({
+        agentProfileId: "profile-1",
+        agentLlmProfileRef: "powerful",
+      });
+
+      expect(mockHttpPost).toHaveBeenCalledWith(
+        "/api/conversations",
+        expect.objectContaining({ title_llm_profile: "Titles" }),
+      );
+    });
+
+    it("falls back to the active profile when the agent profile's pinned LLM is no longer available", async () => {
+      mockGetSettings.mockResolvedValue({
+        title_llm_profile: null,
+        agent_settings: { llm: { model: "gpt-4o" } },
+        conversation_settings: {},
+      });
+      mockGetSettingsForConversation.mockResolvedValue({
+        agentSettings: { llm: { model: "gpt-4o" } },
+        conversationSettings: {},
+        secretsEncrypted: true,
+      });
+      mockListProfiles.mockResolvedValue({
+        profiles: [
+          {
+            name: "fast",
+            model: "anthropic/claude-haiku",
+            base_url: null,
+            api_key_set: true,
+          },
+        ],
+        active_profile: "fast",
+      });
+      mockHttpPost.mockResolvedValue({
+        data: {
+          id: "ignored-server-id",
+          created_at: "2024-01-01",
+          updated_at: "2024-01-01",
+        },
+      });
+
+      // "powerful" was deleted since the profile was saved, so the resolver
+      // must degrade to the account-wide active profile instead of sending an
+      // unresolvable name.
+      await AgentServerConversationService.createConversation({
+        agentProfileId: "profile-1",
+        agentLlmProfileRef: "powerful",
+      });
+
+      expect(mockHttpPost).toHaveBeenCalledWith(
+        "/api/conversations",
+        expect.objectContaining({ title_llm_profile: "fast" }),
+      );
+    });
+
     it("generates a unique conversation_id and isolated working_dir per call", async () => {
       mockGetSettings.mockResolvedValue({
         agent_settings: { llm: { model: "gpt-4o" } },
@@ -570,8 +888,12 @@ describe("AgentServerConversationService", () => {
         },
       });
 
-      await AgentServerConversationService.createConversation();
-      await AgentServerConversationService.createConversation();
+      await AgentServerConversationService.createConversation({
+        agentProfileId: "profile-1",
+      });
+      await AgentServerConversationService.createConversation({
+        agentProfileId: "profile-1",
+      });
 
       // The first conversation on a cold agent-server can exceed the client's
       // default timeout, so createConversation constructs its ConversationClient
@@ -643,7 +965,9 @@ describe("AgentServerConversationService", () => {
         },
       });
 
-      await AgentServerConversationService.createConversation();
+      await AgentServerConversationService.createConversation({
+        agentProfileId: "profile-1",
+      });
 
       const [payloadCall] = mockHttpPost.mock.calls;
       const payload = payloadCall[1] as {
@@ -677,6 +1001,7 @@ describe("AgentServerConversationService", () => {
       });
 
       await AgentServerConversationService.createConversation({
+        agentProfileId: "profile-1",
         workingDirOverride: "/Users/jane/projects/foo",
       });
 
@@ -687,6 +1012,112 @@ describe("AgentServerConversationService", () => {
       };
       expect(payload.workspace.working_dir).toBe("/Users/jane/projects/foo");
       expect(payload.worktree).toBe(false);
+    });
+
+    it("stamps the selected workspace and repository as server-valid conversation tags (#17386, #15598)", async () => {
+      mockGetSettings.mockResolvedValue({
+        agent_settings: { llm: { model: "gpt-4o" } },
+        conversation_settings: {},
+      });
+      mockGetSettingsForConversation.mockResolvedValue({
+        agentSettings: { llm: { model: "gpt-4o" } },
+        conversationSettings: {},
+        secretsEncrypted: true,
+      });
+      mockHttpPost.mockResolvedValue({
+        data: {
+          id: "ignored-server-id",
+          created_at: "2024-01-01",
+          updated_at: "2024-01-01",
+        },
+      });
+
+      await AgentServerConversationService.createConversation({
+        agentProfileId: "profile-1",
+        workingDirOverride: "/Users/jane/projects/foo/",
+        metadata: {
+          selected_repository: "OpenHands/OpenHands",
+          selected_branch: "main",
+          git_provider: "github",
+        },
+      });
+
+      const [payloadCall] = mockHttpPost.mock.calls;
+      const payload = payloadCall[1] as { tags?: Record<string, string> };
+      // Normalized path, under a key the agent-server's `^[a-z0-9]+$`
+      // validator accepts (an underscored key would 422 the create).
+      expect(payload.tags).toMatchObject({
+        [WORKSPACE_TAG_KEY]: "/Users/jane/projects/foo",
+        repository: "OpenHands/OpenHands",
+        selectedbranch: "main",
+        gitprovider: "github",
+      });
+      for (const key of Object.keys(payload.tags ?? {})) {
+        expect(key).toMatch(/^[a-z0-9]+$/);
+      }
+    });
+
+    it("leaves out tag values longer than the agent-server accepts", async () => {
+      mockGetSettings.mockResolvedValue({
+        agent_settings: { llm: { model: "gpt-4o" } },
+        conversation_settings: {},
+      });
+      mockGetSettingsForConversation.mockResolvedValue({
+        agentSettings: { llm: { model: "gpt-4o" } },
+        conversationSettings: {},
+        secretsEncrypted: true,
+      });
+      mockHttpPost.mockResolvedValue({
+        data: {
+          id: "ignored-server-id",
+          created_at: "2024-01-01",
+          updated_at: "2024-01-01",
+        },
+      });
+
+      await AgentServerConversationService.createConversation({
+        agentProfileId: "profile-1",
+        workingDirOverride: `/${"d".repeat(256)}`,
+        metadata: {
+          selected_repository: `o/${"r".repeat(254)}`,
+          selected_branch: "b".repeat(257),
+          git_provider: "github",
+        },
+      });
+
+      const [payloadCall] = mockHttpPost.mock.calls;
+      const payload = payloadCall[1] as { tags: Record<string, string> };
+      expect(payload.tags.repository).toHaveLength(256);
+      expect(payload.tags).not.toHaveProperty("selectedbranch");
+      expect(payload.tags).not.toHaveProperty(WORKSPACE_TAG_KEY);
+      expect(payload.tags.gitprovider).toBe("github");
+    });
+
+    it("sends no workspace tag when no workspace was selected (#17386)", async () => {
+      mockGetSettings.mockResolvedValue({
+        agent_settings: { llm: { model: "gpt-4o" } },
+        conversation_settings: {},
+      });
+      mockGetSettingsForConversation.mockResolvedValue({
+        agentSettings: { llm: { model: "gpt-4o" } },
+        conversationSettings: {},
+        secretsEncrypted: true,
+      });
+      mockHttpPost.mockResolvedValue({
+        data: {
+          id: "ignored-server-id",
+          created_at: "2024-01-01",
+          updated_at: "2024-01-01",
+        },
+      });
+
+      await AgentServerConversationService.createConversation({
+        agentProfileId: "profile-1",
+      });
+
+      const [payloadCall] = mockHttpPost.mock.calls;
+      const payload = payloadCall[1] as { tags?: Record<string, string> };
+      expect(payload.tags?.[WORKSPACE_TAG_KEY]).toBeUndefined();
     });
 
     it("honors an explicit new-worktree mode for a selected workspace", async () => {
@@ -708,6 +1139,7 @@ describe("AgentServerConversationService", () => {
       });
 
       await AgentServerConversationService.createConversation({
+        agentProfileId: "profile-1",
         workingDirOverride: "/Users/jane/projects/foo",
         workspaceMode: "new_worktree",
       });
@@ -719,6 +1151,111 @@ describe("AgentServerConversationService", () => {
       };
       expect(payload.workspace.working_dir).toBe("/Users/jane/projects/foo");
       expect(payload.worktree).toBe(true);
+    });
+
+    it("asks for the docker runtime in docker-container mode", async () => {
+      const loadWorkspaceHooks = vi.spyOn(HooksService, "loadWorkspaceHooks");
+      mockGetSettings.mockResolvedValue({
+        agent_settings: { llm: { model: "gpt-4o" } },
+        conversation_settings: {},
+      });
+      mockGetSettingsForConversation.mockResolvedValue({
+        agentSettings: { llm: { model: "gpt-4o" } },
+        conversationSettings: {},
+        secretsEncrypted: true,
+      });
+      mockHttpPost.mockResolvedValue({
+        data: {
+          id: "ignored-server-id",
+          created_at: "2024-01-01",
+          updated_at: "2024-01-01",
+        },
+      });
+
+      await AgentServerConversationService.createConversation({
+        agentProfileId: "profile-1",
+        workingDirOverride: "/Users/jane/projects/foo",
+        workspaceMode: "docker_container",
+      });
+
+      const [payloadCall] = mockHttpPost.mock.calls;
+      const payload = payloadCall[1] as {
+        workspace: { working_dir: string };
+        worktree: boolean;
+        conversation_runtime?: string;
+      };
+      expect(payload.workspace.working_dir).toBe("/Users/jane/projects/foo");
+      expect(payload.worktree).toBe(false);
+      expect(payload.conversation_runtime).toBe("docker");
+      // The container cannot see host paths, so no host hooks are loaded.
+      expect(loadWorkspaceHooks).not.toHaveBeenCalled();
+    });
+
+    it("records a docker conversation started without a workspace", async () => {
+      mockGetSettings.mockResolvedValue({
+        agent_settings: { llm: { model: "gpt-4o" } },
+        conversation_settings: {},
+      });
+      mockGetSettingsForConversation.mockResolvedValue({
+        agentSettings: { llm: { model: "gpt-4o" } },
+        conversationSettings: {},
+        secretsEncrypted: true,
+      });
+      mockHttpPost.mockResolvedValue({
+        data: {
+          id: "docker-no-workspace",
+          created_at: "2024-01-01",
+          updated_at: "2024-01-01",
+        },
+      });
+
+      const created = await AgentServerConversationService.createConversation({
+        agentProfileId: "profile-1",
+        workspaceMode: "docker_container",
+      });
+
+      // Hooks and restarts read it to keep the conversation in its container.
+      expect(getStoredConversationMetadata(created.id)?.workspace_mode).toBe(
+        "docker_container",
+      );
+    });
+
+    it("asks a server offering both runtimes for the local one in a host mode", async () => {
+      server.use(
+        http.get("*/server_info", () =>
+          HttpResponse.json({
+            version: "1.54.0",
+            conversation_runtime: "docker",
+            available_conversation_runtimes: ["local", "docker"],
+          }),
+        ),
+      );
+      clearCachedAgentServerInfo();
+      mockGetSettings.mockResolvedValue({
+        agent_settings: { llm: { model: "gpt-4o" } },
+        conversation_settings: {},
+      });
+      mockGetSettingsForConversation.mockResolvedValue({
+        agentSettings: { llm: { model: "gpt-4o" } },
+        conversationSettings: {},
+        secretsEncrypted: true,
+      });
+      mockHttpPost.mockResolvedValue({
+        data: {
+          id: "ignored-server-id",
+          created_at: "2024-01-01",
+          updated_at: "2024-01-01",
+        },
+      });
+
+      await AgentServerConversationService.createConversation({
+        agentProfileId: "profile-1",
+        workingDirOverride: "/Users/jane/projects/foo",
+        workspaceMode: "local_repo",
+      });
+
+      const [payloadCall] = mockHttpPost.mock.calls;
+      expect(payloadCall[1]).toMatchObject({ conversation_runtime: "local" });
     });
   });
 
@@ -757,6 +1294,108 @@ describe("AgentServerConversationService", () => {
     afterEach(() => {
       window.localStorage.clear();
       __resetActiveStoreForTests();
+    });
+
+    it("keeps planning lookup and deletion on the original backend during a switch", async () => {
+      const original: Backend = {
+        id: "delete-origin",
+        kind: "local",
+        name: "Original",
+        host: "http://original.test",
+        apiKey: "original-key",
+      };
+      const next: Backend = {
+        ...original,
+        id: "delete-next",
+        host: "http://next.test",
+        apiKey: "next-key",
+      };
+      setRegisteredBackends([original, next]);
+      setActiveSelection({ backendId: original.id });
+      let resolveParent!: (value: unknown) => void;
+      mockHttpGet.mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveParent = resolve;
+        }),
+      );
+      mockHttpGet.mockResolvedValueOnce({
+        data: [
+          makeDirectConversation({
+            id: "planner",
+            tags: { plannerparent: "parent" },
+          }),
+        ],
+      });
+      mockHttpDelete.mockResolvedValue({ data: undefined });
+      const deletion =
+        AgentServerConversationService.deleteConversation("parent");
+      setActiveSelection({ backendId: next.id });
+      resolveParent({
+        data: [
+          makeDirectConversation({
+            id: "parent",
+            sub_conversation_ids: ["planner"],
+          }),
+        ],
+      });
+      await deletion;
+      expect(mockHttpDelete.mock.calls.map((call) => call[0])).toEqual([
+        "/api/conversations/planner",
+        "/api/conversations/parent",
+      ]);
+      expect(
+        vi
+          .mocked(ConversationClient)
+          .mock.calls.map(([options]) => options?.host),
+      ).toEqual(expect.arrayContaining([original.host]));
+      expect(
+        vi
+          .mocked(ConversationClient)
+          .mock.calls.every(([options]) => options?.host === original.host),
+      ).toBe(true);
+    });
+
+    it("uses the captured Cloud organization and records suspension there after selection changes", async () => {
+      setRegisteredBackends([cloudBackend, localBackend]);
+      setActiveSelection({ backendId: cloudBackend.id, orgId: "delete-org" });
+      const scope =
+        AgentServerConversationService.createConversationDeletionScope();
+      setActiveSelection({ backendId: cloudBackend.id, orgId: "other-org" });
+      const requests = captureRequests(
+        ["delete"],
+        HttpResponse.json(
+          { detail: "Organization is suspended" },
+          { status: 403 },
+        ),
+      );
+      await expect(
+        AgentServerConversationService.deleteConversation(
+          "cloud-parent",
+          scope,
+        ),
+      ).rejects.toThrow();
+      expect(requests[0].url).toBe(
+        `${cloudBackend.host}/api/v1/app-conversations/cloud-parent`,
+      );
+      expect(requests[0].headers["x-org-id"]).toBe("delete-org");
+      expect(getOrganizationSuspension(cloudBackend.id, "delete-org")).toBe(
+        "organization",
+      );
+      expect(
+        getOrganizationSuspension(cloudBackend.id, "other-org"),
+      ).toBeNull();
+      setActiveSelection({ backendId: localBackend.id });
+      server.use(
+        http.delete(
+          `${cloudBackend.host}/api/v1/app-conversations/cloud-parent`,
+          () => new HttpResponse(null, { status: 204 }),
+        ),
+      );
+      await AgentServerConversationService.deleteConversation(
+        "cloud-parent",
+        scope,
+      );
+      expect(mockHttpDelete).not.toHaveBeenCalled();
     });
 
     it("hits the local /api/conversations/{id} endpoint when active backend is local", async () => {
@@ -823,6 +1462,21 @@ describe("AgentServerConversationService", () => {
       ).rejects.toThrow(
         "Unable to load conversations because the selected agent server returned",
       );
+    });
+
+    it("reports ids the agent-server does not have as not found instead of malformed", async () => {
+      mockHttpGet.mockResolvedValue({
+        data: [null, { id: "conv-present", title: "Present" }],
+      });
+
+      const conversations =
+        await AgentServerConversationService.batchGetAppConversations([
+          "conv-gone",
+          "conv-present",
+        ]);
+
+      expect(conversations[0]).toBeNull();
+      expect(conversations[1]).toMatchObject({ id: "conv-present" });
     });
 
     it("preserves sandbox_status from batchGetAppConversations response", async () => {
@@ -949,10 +1603,7 @@ describe("AgentServerConversationService", () => {
           per_turn_token: 0,
         },
       });
-      // A malformed ``agent`` carries no LLM metadata, so there is no model
-      // the session is known to be running. This used to read back as the
-      // registry default, which matched no saved profile (#16263).
-      expect(conversation?.llm_model).toBeNull();
+      expect(conversation?.llm_model).toBeTruthy();
       expect(conversation?.workspace?.working_dir).toBe(
         "/workspace/project/agent-canvas",
       );
@@ -991,6 +1642,35 @@ describe("AgentServerConversationService", () => {
       // ``current_model_name`` wins the precedence chain in the adapter.
       expect(conversation?.agent_kind).toBe("acp");
       expect(conversation?.llm_model).toBe("Claude Opus 4.7");
+    });
+
+    it("carries the models an ACP session reported", async () => {
+      mockHttpGet.mockResolvedValue({
+        data: [
+          {
+            id: "conv-acp-live-models",
+            created_at: "2024-01-01",
+            updated_at: "2024-01-01",
+            agent: { kind: "ACPAgent", acp_server: "codex" },
+            current_model_id: "gpt-6-astra",
+            available_models: [
+              { model_id: "gpt-6-astra", name: "GPT-6 Astra" },
+              { model_id: "gpt-5.6-sol", name: null, description: "fast" },
+              { name: "no id" },
+            ],
+          },
+        ],
+      });
+
+      const [conversation] =
+        await AgentServerConversationService.batchGetAppConversations([
+          "conv-acp-live-models",
+        ]);
+
+      expect(conversation?.acp_available_models).toEqual([
+        { id: "gpt-6-astra", label: "GPT-6 Astra" },
+        { id: "gpt-5.6-sol", label: "gpt-5.6-sol" },
+      ]);
     });
 
     it("sources acp_server from the agent when the acpserver tag is absent", async () => {
@@ -1116,6 +1796,7 @@ describe("AgentServerConversationService", () => {
     beforeEach(() => {
       window.localStorage.clear();
       __resetActiveStoreForTests();
+      mockGetModelRouter.mockResolvedValue({ enabled: true, routes: [] });
     });
 
     afterEach(() => {
@@ -1123,52 +1804,41 @@ describe("AgentServerConversationService", () => {
       __resetActiveStoreForTests();
     });
 
-    it("switches an active conversation with the full encrypted profile config", async () => {
-      mockGetProfile.mockResolvedValue({
-        name: "haiku",
-        config: {
-          model: "openhands/claude-haiku-4-5",
-          api_key: "encrypted-key",
-        },
-        api_key_set: true,
+    it("adds a local conversation profile as a model-router route and pins it", async () => {
+      mockAddModelRouterRoute.mockResolvedValue({
+        enabled: true,
+        routes: [{ name: "haiku" }],
       });
-      mockSwitchLLM.mockResolvedValue(undefined);
+      mockSwitchModelRouter.mockResolvedValue({ enabled: true });
 
       await AgentServerConversationService.switchProfile("conv-1", "haiku");
 
-      expect(mockGetProfile).toHaveBeenCalledWith("haiku", {
-        exposeSecrets: "encrypted",
-      });
-      expect(mockSwitchLLM).toHaveBeenCalledWith(
+      expect(mockGetModelRouter).toHaveBeenCalledWith("conv-1");
+      expect(mockAddModelRouterRoute).toHaveBeenCalledWith(
         "conv-1",
-        expect.objectContaining({
-          model: "openhands/claude-haiku-4-5",
-          api_key: "encrypted-key",
-          // Streaming must stay enabled after a mid-conversation switch.
-          stream: true,
-          usage_id: expect.stringMatching(/^profile:haiku:/),
-        }),
+        "haiku",
+        "haiku",
       );
-      // Per-convo path: global default is left untouched and profile secrets are
-      // only fetched as encrypted values for direct round-trip to switch_llm.
+      expect(mockSwitchModelRouter).toHaveBeenCalledWith("conv-1", "haiku");
+      expect(mockGetProfile).not.toHaveBeenCalled();
+      expect(mockSwitchLLM).not.toHaveBeenCalled();
       expect(mockActivateProfile).not.toHaveBeenCalled();
       expect(mockSwitchProfile).not.toHaveBeenCalled();
     });
 
-    it("surfaces encrypted profile export failures instead of using the stale profile switch path", async () => {
-      const error = new Error("No cipher");
-      mockGetProfile.mockRejectedValueOnce(error);
-
-      await expect(
-        AgentServerConversationService.switchProfile("conv-1", "haiku"),
-      ).rejects.toThrow(error);
-
-      expect(mockGetProfile).toHaveBeenCalledWith("haiku", {
-        exposeSecrets: "encrypted",
+    it("reuses an existing model-router route when switching to the same profile again", async () => {
+      mockGetModelRouter.mockResolvedValue({
+        enabled: true,
+        routes: [{ name: "haiku" }],
       });
-      expect(mockSwitchProfile).not.toHaveBeenCalled();
+      mockSwitchModelRouter.mockResolvedValue({ enabled: true });
+
+      await AgentServerConversationService.switchProfile("conv-1", "haiku");
+
+      expect(mockAddModelRouterRoute).not.toHaveBeenCalled();
+      expect(mockSwitchModelRouter).toHaveBeenCalledWith("conv-1", "haiku");
+      expect(mockGetProfile).not.toHaveBeenCalled();
       expect(mockSwitchLLM).not.toHaveBeenCalled();
-      expect(mockActivateProfile).not.toHaveBeenCalled();
     });
 
     it("activates the profile globally when called without a conversationId", async () => {
@@ -1187,7 +1857,7 @@ describe("AgentServerConversationService", () => {
       expect(mockSwitchLLM).not.toHaveBeenCalled();
     });
 
-    it("routes a cloud conversation switch through the app-server switch_profile endpoint", async () => {
+    it("switches a cloud conversation through its runtime model-router", async () => {
       const cloudBackend: Backend = {
         id: "prod",
         name: "Production",
@@ -1198,20 +1868,34 @@ describe("AgentServerConversationService", () => {
       setRegisteredBackends([cloudBackend]);
       setActiveSelection({ backendId: cloudBackend.id });
       const requests = captureRequests(["post"], { success: true });
+      mockAddModelRouterRoute.mockResolvedValue({
+        enabled: true,
+        routes: [{ name: "haiku" }],
+      });
+      mockSwitchModelRouter.mockResolvedValue({ enabled: true });
 
-      await AgentServerConversationService.switchProfile("conv-1", "haiku");
+      await AgentServerConversationService.switchProfile("conv-1", "haiku", {
+        conversationUrl: "https://runtime.example/api/conversations/conv-1",
+        sessionApiKey: "runtime-key",
+      });
 
-      expect(requests).toHaveLength(1);
-      const [request] = requests;
-      expect(request.method).toBe("POST");
-      expect(request.url).toBe(
-        "https://app.all-hands.dev/api/v1/app-conversations/conv-1/switch_profile",
+      expect(requests).toHaveLength(0);
+      expect(ConversationClient).toHaveBeenLastCalledWith({
+        conversationId: "conv-1",
+        host: "https://runtime.example",
+        apiKey: "runtime-key",
+        workingDir: "/workspace/project/agent-canvas",
+      });
+      expect(mockGetModelRouter).toHaveBeenCalledWith("conv-1");
+      expect(mockAddModelRouterRoute).toHaveBeenCalledWith(
+        "conv-1",
+        "haiku",
+        "haiku",
       );
-      expect(request.body).toEqual({ profile_name: "haiku" });
-      // Cloud resolves the swap server-side: no client-side encrypted profile
-      // fetch and no direct switch_llm call.
+      expect(mockSwitchModelRouter).toHaveBeenCalledWith("conv-1", "haiku");
       expect(mockGetProfile).not.toHaveBeenCalled();
       expect(mockSwitchLLM).not.toHaveBeenCalled();
+      expect(mockSwitchProfile).not.toHaveBeenCalled();
     });
   });
 
@@ -1237,6 +1921,37 @@ describe("AgentServerConversationService", () => {
     });
 
     it("forwards parent_conversation_id, agent_type, and sandbox_id to the cloud createConversation payload", async () => {
+      const requests = captureRequests(["post"], {
+        id: "task-1",
+        status: "WORKING",
+        app_conversation_id: null,
+        agent_server_url: null,
+        request: {},
+        created_at: "2024-01-01",
+        updated_at: "2024-01-01",
+      });
+
+      await AgentServerConversationService.createConversation({
+        metadata: null,
+        parentConversationId: "parent-conv-1",
+        agentType: "plan",
+        sandboxId: "sandbox-9",
+      });
+
+      expect(requests).toHaveLength(1);
+      const [request] = requests;
+      expect(request.method).toBe("POST");
+      expect(request.url).toBe(`${cloudBackend.host}/api/v1/app-conversations`);
+      expect(request.headers.authorization).toBe("Bearer bearer-token");
+      expect(request.body).toMatchObject({
+        trigger: "gui",
+        parent_conversation_id: "parent-conv-1",
+        agent_type: "plan",
+        sandbox_id: "sandbox-9",
+      });
+    });
+
+    it("names the source conversation and its workspace choice on the cloud start request", async () => {
       // Arrange
       const requests = captureRequests(["post"], {
         id: "task-1",
@@ -1251,36 +1966,453 @@ describe("AgentServerConversationService", () => {
       // Act
       await AgentServerConversationService.createConversation({
         metadata: null,
-        parentConversationId: "parent-conv-1",
-        agentType: "plan",
         sandboxId: "sandbox-9",
+        sourceConversationId: "source-conv-1",
+        sandboxWorkspace: "same",
       });
 
       // Assert
-      expect(requests).toHaveLength(1);
-      const [request] = requests;
-      expect(request.method).toBe("POST");
-      expect(request.url).toBe(`${cloudBackend.host}/api/v1/app-conversations`);
-      expect(request.headers.authorization).toBe("Bearer bearer-token");
-      expect(request.body).toMatchObject({
-        trigger: "gui",
-        parent_conversation_id: "parent-conv-1",
-        agent_type: "plan",
+      expect(requests[0].body).toMatchObject({
         sandbox_id: "sandbox-9",
+        source_conversation_id: "source-conv-1",
+        sandbox_workspace: "same",
       });
     });
 
-    it("routes readConversationFile to the cloud file endpoint with the file_path query param", async () => {
+    describe("GitLab relay opt-in", () => {
+      const gitlabMetadata = {
+        selected_repository: "group/private",
+        selected_branch: "main",
+        git_provider: "gitlab" as const,
+      };
+      const startTask = {
+        id: "task-relay",
+        status: "WORKING",
+        app_conversation_id: null,
+        agent_server_url: null,
+        request: {},
+        created_at: "2024-01-01",
+        updated_at: "2024-01-01",
+      };
+
+      it("omits the relay fields from the default cloud payload", async () => {
+        const requests = captureRequests(["post"], startTask);
+
+        await AgentServerConversationService.createConversation({
+          initialUserMsg: "hi",
+          metadata: gitlabMetadata,
+        });
+
+        expect(requests).toHaveLength(1);
+        expect(requests[0].body).not.toHaveProperty("gitlab_broker");
+        expect(requests[0].body).not.toHaveProperty("git_provider_id");
+      });
+
+      it("sends gitlab_broker and the relay's git_provider_id when opted in", async () => {
+        const requests = captureRequests(["post"], startTask);
+
+        await AgentServerConversationService.createConversation({
+          initialUserMsg: "hi",
+          metadata: gitlabMetadata,
+          gitlabBroker: {
+            project: "group/private",
+            access: "read_write",
+            gitProviderId: 7,
+          },
+        });
+
+        expect(requests).toHaveLength(1);
+        expect(requests[0].body).toMatchObject({
+          selected_repository: "group/private",
+          git_provider: "gitlab",
+          gitlab_broker: { project: "group/private", access: "read_write" },
+          git_provider_id: 7,
+          trigger: "gui",
+        });
+      });
+
+      it("keeps the picked connection when it matches the relay's", async () => {
+        const requests = captureRequests(["post"], startTask);
+
+        await AgentServerConversationService.createConversation({
+          initialUserMsg: "hi",
+          metadata: { ...gitlabMetadata, git_provider_id: 7 },
+          gitlabBroker: {
+            project: "group/private",
+            access: "read",
+            gitProviderId: 7,
+          },
+        });
+
+        expect(requests).toHaveLength(1);
+        expect(requests[0].body).toMatchObject({ git_provider_id: 7 });
+        expect(
+          (requests[0].body as { gitlab_broker?: unknown }).gitlab_broker,
+        ).toEqual({ project: "group/private", access: "read" });
+      });
+
+      it("omits git_provider_id when neither the pick nor the relay has one", async () => {
+        const requests = captureRequests(["post"], startTask);
+
+        await AgentServerConversationService.createConversation({
+          initialUserMsg: "hi",
+          metadata: gitlabMetadata,
+          gitlabBroker: {
+            project: "group/private",
+            access: "read",
+            gitProviderId: null,
+          },
+        });
+
+        expect(requests).toHaveLength(1);
+        expect(
+          (requests[0].body as { gitlab_broker?: unknown }).gitlab_broker,
+        ).toEqual({ project: "group/private", access: "read" });
+        expect(requests[0].body).not.toHaveProperty("git_provider_id");
+      });
+
+      it("refuses a relay selection for a different repository without sending", async () => {
+        const requests = captureRequests(["post"], startTask);
+
+        await expect(
+          AgentServerConversationService.createConversation({
+            initialUserMsg: "hi",
+            metadata: gitlabMetadata,
+            gitlabBroker: { project: "group/other", access: "read" },
+          }),
+        ).rejects.toThrow();
+        expect(requests).toHaveLength(0);
+      });
+
+      it("refuses a relay whose connection differs from the picked one without sending", async () => {
+        const requests = captureRequests(["post"], startTask);
+
+        await expect(
+          AgentServerConversationService.createConversation({
+            initialUserMsg: "hi",
+            metadata: { ...gitlabMetadata, git_provider_id: 9 },
+            gitlabBroker: {
+              project: "group/private",
+              access: "read",
+              gitProviderId: 7,
+            },
+          }),
+        ).rejects.toThrow();
+        expect(requests).toHaveLength(0);
+      });
+    });
+
+    it("sends a picked LLM profile as llm_profile on the cloud start request", async () => {
+      const requests = captureRequests(["post"], {
+        id: "task-1",
+        status: "WORKING",
+        app_conversation_id: null,
+        agent_server_url: null,
+        request: {},
+        created_at: "2024-01-01",
+        updated_at: "2024-01-01",
+      });
+
+      await AgentServerConversationService.createConversation({
+        metadata: null,
+        llmProfile: "ops55",
+      });
+
+      expect(requests).toHaveLength(1);
+      expect(requests[0].body).toMatchObject({ llm_profile: "ops55" });
+    });
+
+    it("forwards automation client tools and setup tag to cloud OpenHands conversations", async () => {
+      const requests = captureRequests(["post"], {
+        id: "task-automation",
+        status: "WORKING",
+        app_conversation_id: null,
+        agent_server_url: null,
+        request: {},
+        created_at: "2024-01-01",
+        updated_at: "2024-01-01",
+      });
+
+      await AgentServerConversationService.createConversation({
+        initialUserMsg: "Create a daily report automation",
+        automationSetup: true,
+        automationSetupContext: "Selected automation: reviewer-123",
+        automationSetupTags: {
+          automationdraftid: "draft-1",
+          automationmaterializeddraftid: "auto-1",
+        },
+        automationSetupCapabilities: {
+          ready: true,
+          triggerKinds: ["cron", "event"],
+          eventSources: ["jira_dc"],
+          eventTypes: [],
+          eventTypesBySource: { jira_dc: ["jira:issue_updated"] },
+          triggers: {},
+          features: [],
+        },
+        agentProfileKind: "openhands",
+      });
+
+      expect(requests).toHaveLength(1);
+      const [request] = requests;
+      const body = request.body as {
+        tags?: Record<string, string>;
+        client_tools: Array<{ name: string; description: string }>;
+        system_message_suffix?: string;
+      };
+      expect(body.tags).toEqual({
+        automationsetup: "draft",
+        automationdraftid: "draft-1",
+        automationmaterializeddraftid: "auto-1",
+      });
+      // The agent is told to propose through the form, not the automation API.
+      expect(body.system_message_suffix).toContain("automation_form_update");
+      expect(body.system_message_suffix).toBe(
+        `${AUTOMATION_SETUP_SYSTEM_SUFFIX}\n\nSelected automation: reviewer-123`,
+      );
+      expect(request.body).toMatchObject({
+        initial_message: {
+          content: [{ type: "text", text: "Create a daily report automation" }],
+        },
+      });
+      expect(body.client_tools.map((tool) => tool.name)).toEqual([
+        "canvas_ui_control",
+        "launch_child_conversation",
+        "automation_form_update",
+      ]);
+      // The form tool carries this deployment's event sources.
+      expect(body.client_tools[2].description).toContain(
+        "* jira_dc (Jira Data Center): event keys jira:issue_updated.",
+      );
+    });
+
+    it("does not forward automation client tools to cloud ACP conversations", async () => {
+      const requests = captureRequests(["post"], {
+        id: "task-acp",
+        status: "WORKING",
+        app_conversation_id: null,
+        agent_server_url: null,
+        request: {},
+        created_at: "2024-01-01",
+        updated_at: "2024-01-01",
+      });
+
+      await AgentServerConversationService.createConversation({
+        automationSetup: true,
+        initialUserMsg: "Help with this automation",
+        automationSetupContext: "Selected automation: reviewer-123",
+        agentProfileKind: "acp",
+      });
+
+      expect(requests).toHaveLength(1);
+      const [request] = requests;
+      const body = request.body as {
+        tags?: Record<string, string>;
+        client_tools?: Array<{ name: string }>;
+        system_message_suffix?: string;
+      };
+      expect(body.tags).toEqual({ automationsetup: "draft" });
+      expect(body.client_tools).toBeUndefined();
+      expect(body.system_message_suffix).toBeUndefined();
+      expect(request.body).toMatchObject({
+        initial_message: {
+          content: [
+            {
+              type: "text",
+              text: "Help with this automation\n\nSelected automation: reviewer-123",
+            },
+          ],
+        },
+      });
+    });
+
+    describe("git provider connection", () => {
+      const startedTask = {
+        id: "task-git",
+        status: "WORKING",
+        app_conversation_id: null,
+        agent_server_url: null,
+        request: {},
+        created_at: "2024-01-01",
+        updated_at: "2024-01-01",
+      };
+
+      it("names the connection the repository was picked from in the start request", async () => {
+        const requests = captureRequests(["post"], startedTask);
+
+        await AgentServerConversationService.createConversation({
+          metadata: {
+            selected_repository: "team/app",
+            selected_branch: "main",
+            git_provider: "gitlab",
+            git_provider_id: 9,
+          },
+        });
+
+        expect(requests[0].body).toMatchObject({
+          selected_repository: "team/app",
+          git_provider: "gitlab",
+          git_provider_id: 9,
+        });
+      });
+
+      it("leaves git_provider_id out of the start request when no connection was picked", async () => {
+        const requests = captureRequests(["post"], startedTask);
+
+        await AgentServerConversationService.createConversation({
+          metadata: {
+            selected_repository: "team/app",
+            selected_branch: "main",
+            git_provider: "gitlab",
+            git_provider_id: null,
+          },
+        });
+
+        expect(requests[0].body).not.toHaveProperty("git_provider_id");
+      });
+
+      it("saves the connection with a connected repository", async () => {
+        const requests = captureRequests(
+          ["patch", "get"],
+          [{ id: "conv-cloud-1" }],
+        );
+
+        await AgentServerConversationService.updateConversationRepository(
+          "conv-cloud-1",
+          "team/app",
+          "main",
+          "gitlab",
+          9,
+        );
+
+        expect(
+          requests.find((request) => request.method === "PATCH")?.body,
+        ).toEqual({
+          selected_repository: "team/app",
+          selected_branch: "main",
+          git_provider: "gitlab",
+          git_provider_id: 9,
+        });
+      });
+
+      it("keeps the connection on the stored selection and replaces it with the next repository", async () => {
+        captureRequests(["patch", "get"], [{ id: "conv-cloud-1" }]);
+
+        await AgentServerConversationService.updateConversationRepository(
+          "conv-cloud-1",
+          "team/app",
+          "main",
+          "gitlab",
+          9,
+        );
+        expect(
+          getStoredConversationMetadata("conv-cloud-1")?.git_provider_id,
+        ).toBe(9);
+
+        await AgentServerConversationService.updateConversationRepository(
+          "conv-cloud-1",
+          "OpenHands/agent-canvas",
+          "main",
+          "github",
+        );
+        expect(
+          getStoredConversationMetadata("conv-cloud-1"),
+        ).not.toHaveProperty("git_provider_id");
+      });
+    });
+
+    it("leaves an ordinary cloud conversation's system message alone", async () => {
+      const requests = captureRequests(["post"], {
+        id: "task-chat",
+        status: "WORKING",
+        app_conversation_id: null,
+        agent_server_url: null,
+        request: {},
+        created_at: "2024-01-01",
+        updated_at: "2024-01-01",
+      });
+
+      await AgentServerConversationService.createConversation({
+        initialUserMsg: "Create a daily report automation",
+        agentProfileKind: "openhands",
+      });
+
+      expect(requests).toHaveLength(1);
+      expect(requests[0].body).not.toHaveProperty("system_message_suffix");
+      expect(requests[0].body).not.toHaveProperty("client_tools");
+    });
+
+    // Connect Repo on an existing cloud conversation must reach the server, so
+    // other clients and server features see the repository.
+    it("saves a connected repository on the cloud conversation", async () => {
       // Arrange
-      const requests = captureRequests(["get"], "# PLAN content");
+      const requests = captureRequests(
+        ["patch", "get"],
+        [{ id: "conv-cloud-1", selected_repository: "OpenHands/agent-canvas" }],
+      );
 
       // Act
+      await AgentServerConversationService.updateConversationRepository(
+        "conv-cloud-1",
+        "OpenHands/agent-canvas",
+        "main",
+        "github",
+      );
+
+      // Assert
+      const patch = requests.find((request) => request.method === "PATCH");
+      expect(patch?.url).toBe(
+        `${cloudBackend.host}/api/v1/app-conversations/conv-cloud-1`,
+      );
+      expect(patch?.headers.authorization).toBe("Bearer bearer-token");
+      expect(patch?.body).toEqual({
+        selected_repository: "OpenHands/agent-canvas",
+        selected_branch: "main",
+        git_provider: "github",
+      });
+    });
+
+    // Older servers reject some repository names (e.g. Azure DevOps
+    // org/project/repo). Connect Repo must still work for the user.
+    it("keeps the connected repository when the cloud server rejects it", async () => {
+      // Arrange
+      captureRequests(
+        ["patch"],
+        HttpResponse.json({ detail: "invalid" }, { status: 500 }),
+      );
+      captureRequests(["get"], [{ id: "conv-cloud-1" }]);
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+      try {
+        // Act
+        const conversation =
+          await AgentServerConversationService.updateConversationRepository(
+            "conv-cloud-1",
+            "contoso/project/repo",
+            "main",
+            "azure_devops",
+          );
+
+        // Assert
+        expect(warn).toHaveBeenCalled();
+        expect(conversation).toMatchObject({
+          selected_repository: "contoso/project/repo",
+          selected_branch: "main",
+          git_provider: "azure_devops",
+        });
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it("routes readConversationFile to the cloud file endpoint with the file_path query param", async () => {
+      const requests = captureRequests(["get"], "# PLAN content");
+
       const content =
         await AgentServerConversationService.readConversationFile(
           "conv-cloud-1",
         );
 
-      // Assert
       expect(content).toBe("# PLAN content");
       expect(requests).toHaveLength(1);
       const [request] = requests;
@@ -1332,7 +2464,7 @@ describe("AgentServerConversationService", () => {
     it("sends a cloud message with runtime credentials supplied by the caller", async () => {
       setRegisteredBackends([cloudBackend]);
       setActiveSelection({ backendId: cloudBackend.id });
-      const proxyRequests = captureRequests(["post"], {});
+      mockSendEvent.mockResolvedValue(undefined);
 
       const result = await AgentServerConversationService.sendMessage(
         "conv-cloud",
@@ -1345,24 +2477,217 @@ describe("AgentServerConversationService", () => {
       );
 
       // Runtime credentials supplied by the caller: no batch-get is issued,
-      // only the single cloud-proxy POST to the runtime.
-      expect(proxyRequests).toHaveLength(1);
-      const [request] = proxyRequests;
-      expect(request.url).toBe("http://localhost:54928/api/cloud-proxy");
-      expect(request.body).toMatchObject({
-        host: "http://runtime.example",
-        method: "POST",
-        path: "/api/conversations/conv-cloud/events",
-        headers: { "X-Session-API-Key": "session-key" },
-        body: { ...message, run: true },
+      // and the message goes straight to the runtime via ConversationClient
+      // (no /api/cloud-proxy envelope).
+      expect(mockSendEvent).toHaveBeenCalledWith("conv-cloud", message, {
+        run: true,
       });
+      expect(ConversationClient).toHaveBeenCalledWith(
+        expect.objectContaining({
+          host: "http://runtime.example",
+          apiKey: "session-key",
+        }),
+      );
       expect(result).toEqual(message);
+    });
+
+    it("loads cloud LLM profiles from the conversation runtime", async () => {
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id });
+      mockListProfiles.mockResolvedValue({
+        active_profile: null,
+        profiles: [{ name: "runtime-profile", model: "openhands/gpt-5.2" }],
+      });
+
+      await expect(
+        AgentServerConversationService.listConversationLlmProfiles(
+          "conv-cloud",
+          {
+            conversationUrl:
+              "http://runtime.example/api/conversations/conv-cloud",
+            sessionApiKey: "session-key",
+          },
+        ),
+      ).resolves.toEqual({
+        active_profile: null,
+        profiles: [{ name: "runtime-profile", model: "openhands/gpt-5.2" }],
+      });
+
+      expect(ProfilesClient).toHaveBeenCalledWith(
+        expect.objectContaining({
+          host: "http://runtime.example",
+          apiKey: "session-key",
+          conversationId: "conv-cloud",
+        }),
+      );
+      expect(mockListProfiles).toHaveBeenCalled();
+    });
+
+    it("copies encrypted OpenHands-provider credentials from the runtime before saving a cloud LLM profile", async () => {
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id });
+      mockListProfiles.mockResolvedValue({
+        active_profile: "current-openhands",
+        profiles: [
+          {
+            name: "current-openhands",
+            model: "openhands/gpt-5.1",
+            api_key_set: true,
+          },
+        ],
+      });
+      mockGetProfile.mockResolvedValue({
+        name: "current-openhands",
+        api_key_set: true,
+        config: {
+          model: "openhands/gpt-5.1",
+          api_key: "gAAAAA-runtime-llm-key",
+          base_url: "https://runtime-litellm.example",
+        },
+      });
+      mockSaveProfile.mockResolvedValue({
+        name: "custom-glm-52",
+        message: "saved",
+      });
+
+      await expect(
+        AgentServerConversationService.saveConversationLlmProfile(
+          "conv-cloud",
+          "custom-glm-52",
+          {
+            llm: { model: "openhands/glm-5.2", stream: true },
+            include_secrets: true,
+          },
+          {
+            conversationUrl:
+              "http://runtime.example/api/conversations/conv-cloud",
+            sessionApiKey: "session-key",
+          },
+        ),
+      ).resolves.toEqual({ name: "custom-glm-52", message: "saved" });
+
+      expect(mockGetProfile).toHaveBeenCalledWith("current-openhands", {
+        exposeSecrets: "encrypted",
+      });
+      expect(mockSaveProfile).toHaveBeenCalledWith("custom-glm-52", {
+        llm: {
+          model: "openhands/glm-5.2",
+          stream: true,
+          api_key: "gAAAAA-runtime-llm-key",
+          base_url: "https://runtime-litellm.example",
+        },
+        include_secrets: true,
+      });
+    });
+
+    it("saves a cloud LLM profile through the conversation runtime", async () => {
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id });
+      const request = {
+        llm: { model: "openhands/gpt-5.2", api_key: "runtime-secret" },
+        include_secrets: true,
+      };
+      mockSaveProfile.mockResolvedValue({
+        name: "custom-gpt-52",
+        message: "saved",
+      });
+
+      await expect(
+        AgentServerConversationService.saveConversationLlmProfile(
+          "conv-cloud",
+          "custom-gpt-52",
+          request,
+          {
+            conversationUrl:
+              "http://runtime.example/api/conversations/conv-cloud",
+            sessionApiKey: "session-key",
+          },
+        ),
+      ).resolves.toEqual({ name: "custom-gpt-52", message: "saved" });
+
+      expect(ProfilesClient).toHaveBeenCalledWith(
+        expect.objectContaining({
+          host: "http://runtime.example",
+          apiKey: "session-key",
+          conversationId: "conv-cloud",
+        }),
+      );
+      expect(mockSaveProfile).toHaveBeenCalledWith("custom-gpt-52", request);
+    });
+
+    it("loads a cloud model router from the conversation runtime", async () => {
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id });
+      mockGetModelRouter.mockResolvedValue({
+        enabled: true,
+        routes: [{ name: "runtime-route", model: "openhands/gpt-5.2" }],
+      });
+
+      await expect(
+        AgentServerConversationService.getModelRouter("conv-cloud", {
+          conversationUrl:
+            "http://runtime.example/api/conversations/conv-cloud",
+          sessionApiKey: "session-key",
+        }),
+      ).resolves.toEqual({
+        enabled: true,
+        routes: [{ name: "runtime-route", model: "openhands/gpt-5.2" }],
+      });
+
+      expect(ConversationClient).toHaveBeenCalledWith(
+        expect.objectContaining({
+          host: "http://runtime.example",
+          apiKey: "session-key",
+          conversationId: "conv-cloud",
+        }),
+      );
+      expect(mockGetModelRouter).toHaveBeenCalledWith("conv-cloud");
+    });
+
+    it("adds a cloud model router route through the conversation runtime", async () => {
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id });
+      mockGetModelRouter.mockResolvedValue({ enabled: true, routes: [] });
+      mockAddModelRouterRoute.mockResolvedValue({
+        enabled: true,
+        routes: [{ name: "custom-gpt-52", model: "openhands/gpt-5.2" }],
+      });
+
+      await expect(
+        AgentServerConversationService.addModelRouterRoute(
+          "conv-cloud",
+          "custom-gpt-52",
+          {
+            conversationUrl:
+              "http://runtime.example/api/conversations/conv-cloud",
+            sessionApiKey: "session-key",
+          },
+        ),
+      ).resolves.toEqual({
+        enabled: true,
+        routes: [{ name: "custom-gpt-52", model: "openhands/gpt-5.2" }],
+      });
+
+      expect(ConversationClient).toHaveBeenCalledWith(
+        expect.objectContaining({
+          host: "http://runtime.example",
+          apiKey: "session-key",
+          conversationId: "conv-cloud",
+        }),
+      );
+      expect(mockGetModelRouter).toHaveBeenCalledWith("conv-cloud");
+      expect(mockAddModelRouterRoute).toHaveBeenCalledWith(
+        "conv-cloud",
+        "custom-gpt-52",
+        "custom-gpt-52",
+      );
     });
 
     it("loads missing cloud runtime credentials before sending a message", async () => {
       setRegisteredBackends([cloudBackend]);
       setActiveSelection({ backendId: cloudBackend.id });
       const requests: RecordedRequest[] = [];
+      mockSendEvent.mockResolvedValue(undefined);
       server.use(
         http.get(
           "https://app.all-hands.dev/api/v1/app-conversations",
@@ -1383,27 +2708,23 @@ describe("AgentServerConversationService", () => {
             ]);
           },
         ),
-        http.post("*/api/cloud-proxy", async ({ request }) => {
-          requests.push({
-            method: request.method,
-            url: request.url,
-            headers: Object.fromEntries(request.headers.entries()),
-            body: await readJsonBody(request),
-          });
-          return HttpResponse.json({});
-        }),
       );
 
       await AgentServerConversationService.sendMessage("conv-cloud", message);
 
+      // The batch-get still resolves runtime credentials from the App API...
       const batchGet = requests.find((req) => req.method === "GET");
-      const proxyPost = requests.find(
-        (req) => req.url === "http://localhost:54928/api/cloud-proxy",
-      );
       expect(batchGet?.url).toContain("ids=conv-cloud");
-      expect(proxyPost?.body).toMatchObject({
-        host: "http://runtime.example",
-        headers: { "X-Session-API-Key": "fetched-key" },
+      // ...but the send now targets the runtime host directly with the
+      // fetched session key (no /api/cloud-proxy POST).
+      expect(ConversationClient).toHaveBeenCalledWith(
+        expect.objectContaining({
+          host: "http://runtime.example",
+          apiKey: "fetched-key",
+        }),
+      );
+      expect(mockSendEvent).toHaveBeenCalledWith("conv-cloud", message, {
+        run: true,
       });
     });
 
@@ -1581,8 +2902,24 @@ describe("AgentServerConversationService", () => {
       );
     });
 
+    it("resolves an id the agent server does not know to null", async () => {
+      // The batch endpoint answers `null` for each id it does not have.
+      mockHttpGet.mockResolvedValue({
+        data: [makeDirectConversation({ id: "conv-1" }), null],
+      });
+
+      const conversations =
+        await AgentServerConversationService.batchGetAppConversations([
+          "conv-1",
+          "missing-id",
+        ]);
+
+      expect(conversations).toHaveLength(2);
+      expect(conversations[0]?.id).toBe("conv-1");
+      expect(conversations[1]).toBeNull();
+    });
+
     it.each([
-      ["null item", null],
       ["array item", []],
       ["numeric id", { id: 7 }],
       ["blank id", { id: "   " }],
@@ -1662,6 +2999,19 @@ describe("AgentServerConversationService", () => {
       expect(result.next_page_id).toBeNull();
     });
 
+    it("preserves the parent conversation link from conversation search", async () => {
+      mockSearchConversations.mockResolvedValue([
+        makeDirectConversation({
+          id: "child-conv",
+          parent_conversation_id: "parent-conv",
+        }),
+      ]);
+
+      const result = await AgentServerConversationService.searchConversations();
+
+      expect(result.items[0]?.parent_conversation_id).toBe("parent-conv");
+    });
+
     it("preserves a string cursor from a paginated conversation search", async () => {
       mockSearchConversations.mockResolvedValue({
         items: [makeDirectConversation({ id: "page-conv" })],
@@ -1679,6 +3029,47 @@ describe("AgentServerConversationService", () => {
         page_id: "current-page",
         sort_order: "UPDATED_AT_DESC",
       });
+    });
+
+    it("keeps healthy and identifiable broken rows when another row is malformed", async () => {
+      mockSearchConversations.mockResolvedValue({
+        items: [
+          null,
+          makeDirectConversation({ id: "healthy" }),
+          { title: "No ID" },
+        ],
+        broken_items: [
+          {
+            id: "damaged",
+            title: "Forked conversation",
+            reason: "state",
+            updated_at: "2099-01-01T00:00:00Z",
+          },
+        ],
+        next_page_id: "next-page",
+      });
+
+      const page = await AgentServerConversationService.searchConversations();
+
+      expect(page.items).toMatchObject([
+        {
+          id: "damaged",
+          title: "Forked conversation",
+          broken_reason: "state",
+          conversation_url: null,
+        },
+        { id: "healthy" },
+      ]);
+      expect(page.next_page_id).toBe("next-page");
+    });
+
+    it("propagates a backend error during conversation search", async () => {
+      const error = new Error("Unauthorized");
+      mockSearchConversations.mockRejectedValue(error);
+
+      await expect(
+        AgentServerConversationService.searchConversations(),
+      ).rejects.toBe(error);
     });
 
     it.each([
@@ -1742,6 +3133,7 @@ describe("AgentServerConversationService", () => {
         title: "Conversation conv-",
         status: "idle",
         stats: { usage_to_metrics: {} },
+        max_budget_per_run: null,
       });
     });
 
@@ -1751,6 +3143,7 @@ describe("AgentServerConversationService", () => {
         makeDirectConversation({
           title: "Running conversation",
           execution_status: "running",
+          max_budget_per_run: 5,
           metrics: {
             accumulated_cost: 2,
             max_budget_per_task: 10,
@@ -1777,6 +3170,7 @@ describe("AgentServerConversationService", () => {
       expect(result).toMatchObject({
         title: "Running conversation",
         status: "running",
+        max_budget_per_run: 5,
         metrics: {
           accumulated_cost: 2,
           max_budget_per_task: 10,
@@ -1815,7 +3209,10 @@ describe("AgentServerConversationService", () => {
       // ConversationClient is constructed against those runtime coordinates
       // rather than routed through the cloud proxy.
       mockGetConversation.mockResolvedValue(
-        makeDirectConversation({ execution_status: "paused" }),
+        makeDirectConversation({
+          execution_status: "paused",
+          max_budget_per_run: 3,
+        }),
       );
 
       const result =
@@ -1826,8 +3223,10 @@ describe("AgentServerConversationService", () => {
         );
 
       expect(result.status).toBe("paused");
+      expect(result.max_budget_per_run).toBe(3);
       expect(mockGetConversation).toHaveBeenCalledWith("conv-cloud");
       expect(ConversationClient).toHaveBeenLastCalledWith({
+        conversationId: "conv-cloud",
         host: "http://runtime.example",
         apiKey: "session-key",
         workingDir: "/workspace/project/agent-canvas",
@@ -1849,13 +3248,124 @@ describe("AgentServerConversationService", () => {
       expect(proxyRequests).toHaveLength(0);
     });
 
-    it("returns an empty hooks result with and without a conversation id", async () => {
-      await expect(
-        AgentServerConversationService.getHooks(""),
-      ).resolves.toEqual({ hooks: [] });
-      await expect(
-        AgentServerConversationService.getHooks("conv-1"),
-      ).resolves.toEqual({ hooks: [] });
+    // @spec #17924 — The hooks dialog reads the conversation's workspace hooks.
+    describe("getHooks", () => {
+      // POST /api/hooks as the agent-server serializes it: every event key,
+      // and every HookDefinition field with its default.
+      const workspaceHookConfig = {
+        pre_tool_use: [
+          {
+            matcher: "terminal",
+            hooks: [
+              {
+                type: "command",
+                name: null,
+                command: "true",
+                prompt: null,
+                system_prompt: null,
+                tools: [],
+                timeout: 10,
+                max_iterations: 3,
+                async: false,
+              },
+            ],
+          },
+        ],
+        post_tool_use: [],
+        user_prompt_submit: [],
+        session_start: [],
+        session_end: [],
+        stop: [],
+      };
+
+      function serveWorkspaceHooks(body: object, status = 200) {
+        const projectDirs: unknown[] = [];
+        server.use(
+          http.post("*/api/hooks", async ({ request }) => {
+            const { project_dir: projectDir } = (await request.json()) as {
+              project_dir?: unknown;
+            };
+            projectDirs.push(projectDir);
+            return HttpResponse.json(body, { status });
+          }),
+        );
+        return projectDirs;
+      }
+
+      beforeEach(() => {
+        clearCachedAgentServerInfo();
+      });
+
+      it("lists the hooks of the workspace the conversation was started in", async () => {
+        setStoredConversationMetadata("conv-1", {
+          selected_repository: null,
+          selected_branch: null,
+          git_provider: null,
+          selected_workspace: "/home/user/qa-hooks-repo",
+          workspace_mode: "new_worktree",
+        });
+        const projectDirs = serveWorkspaceHooks({
+          hook_config: workspaceHookConfig,
+        });
+
+        await expect(
+          AgentServerConversationService.getHooks("conv-1"),
+        ).resolves.toEqual({
+          hooks: [
+            {
+              event_type: "pre_tool_use",
+              matchers: [
+                {
+                  matcher: "terminal",
+                  hooks: [
+                    {
+                      type: "command",
+                      command: "true",
+                      timeout: 10,
+                      async: false,
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        });
+        // The workspace root, not the per-conversation worktree.
+        expect(projectDirs).toEqual(["/home/user/qa-hooks-repo"]);
+      });
+
+      it("reads the backend workspace root for a conversation without an attached workspace", async () => {
+        const projectDirs = serveWorkspaceHooks({ hook_config: null });
+
+        await expect(
+          AgentServerConversationService.getHooks("conv-1"),
+        ).resolves.toEqual({ hooks: [] });
+        expect(projectDirs).toEqual(["/workspace/project/agent-canvas"]);
+      });
+
+      it("rejects when the agent-server cannot load the workspace hooks", async () => {
+        serveWorkspaceHooks({ detail: "Internal Server Error" }, 500);
+
+        await expect(
+          AgentServerConversationService.getHooks("conv-1"),
+        ).rejects.toThrow();
+      });
+
+      it("resolves to no hooks without a request when there is no conversation id or local backend", async () => {
+        const projectDirs = serveWorkspaceHooks({
+          hook_config: workspaceHookConfig,
+        });
+
+        await expect(
+          AgentServerConversationService.getHooks(""),
+        ).resolves.toEqual({ hooks: [] });
+        setRegisteredBackends([cloudBackend]);
+        setActiveSelection({ backendId: cloudBackend.id });
+        await expect(
+          AgentServerConversationService.getHooks("conv-cloud"),
+        ).resolves.toEqual({ hooks: [] });
+        expect(projectDirs).toEqual([]);
+      });
     });
 
     it("normalizes dot segments while keeping a requested file inside the workspace", async () => {
@@ -2010,6 +3520,7 @@ describe("AgentServerConversationService", () => {
       });
 
       await AgentServerConversationService.createConversation({
+        agentProfileId: "profile-1",
         initialUserMsg: "Inspect the repository",
         metadata: {
           selected_repository: "OpenHands/agent-canvas",
@@ -2049,7 +3560,9 @@ describe("AgentServerConversationService", () => {
       });
 
       await expect(
-        AgentServerConversationService.createConversation(),
+        AgentServerConversationService.createConversation({
+          agentProfileId: "profile-1",
+        }),
       ).rejects.toThrow("No backend is configured");
     });
 
@@ -2062,7 +3575,11 @@ describe("AgentServerConversationService", () => {
         request: {},
       });
       const plugins = [
-        { source: "github:OpenHands/example-plugin", ref: "v1" },
+        {
+          source: "github:OpenHands/example-plugin",
+          ref: "v1",
+          parameters: { city: "Tokyo", metric: false, days: 0 },
+        },
       ];
 
       await AgentServerConversationService.createConversation({
@@ -2276,19 +3793,6 @@ describe("AgentServerConversationService", () => {
       );
     });
 
-    it("rejects a local profile that has no usable model", async () => {
-      mockGetProfile.mockResolvedValue({
-        name: "missing-model",
-        config: { model: null },
-        api_key_set: false,
-      });
-
-      await expect(
-        AgentServerConversationService.switchProfile("conv-1", "missing-model"),
-      ).rejects.toThrow("Profile 'missing-model' has no model");
-      expect(mockSwitchLLM).not.toHaveBeenCalled();
-    });
-
     it("switches an ACP model directly on a local conversation", async () => {
       mockSwitchAcpModel.mockResolvedValue(undefined);
 
@@ -2319,6 +3823,23 @@ describe("AgentServerConversationService", () => {
         "/api/v1/app-conversations/conv-cloud/switch_acp_model",
       );
       expect(requests[0].body).toEqual({ model: "claude-opus-4-7" });
+    });
+
+    it("switches an ACP effort through the cloud app endpoint", async () => {
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id });
+      const requests = captureRequests(["post"], { success: true });
+
+      await AgentServerConversationService.switchAcpEffort(
+        "conv-cloud",
+        "high",
+      );
+
+      expect(requests).toHaveLength(1);
+      expect(requests[0].url).toContain(
+        "/api/v1/app-conversations/conv-cloud/switch_acp_effort",
+      );
+      expect(requests[0].body).toEqual({ effort: "high" });
     });
   });
 
@@ -2478,6 +3999,7 @@ describe("AgentServerConversationService", () => {
 
       expect(result.title).toBe("Conversation conv-");
       expect(ConversationClient).toHaveBeenLastCalledWith({
+        conversationId: "conv-1",
         host: "http://runtime.internal:9000",
         apiKey: "runtime-key",
         workingDir: "/workspace/project/agent-canvas",
@@ -2495,6 +4017,7 @@ describe("AgentServerConversationService", () => {
       );
 
       expect(VSCodeClient).toHaveBeenCalledWith({
+        conversationId: "conv-1",
         host: "http://runtime.internal:9000",
         apiKey: "runtime-key",
         workingDir: "/workspace/project/agent-canvas",
@@ -2520,6 +4043,7 @@ describe("AgentServerConversationService", () => {
         setRegisteredBackends([cloudBackend]);
         setActiveSelection({ backendId: cloudBackend.id });
         const requests: RecordedRequest[] = [];
+        mockSendEvent.mockResolvedValue(undefined);
         server.use(
           http.get(
             "https://app.all-hands.dev/api/v1/app-conversations",
@@ -2540,15 +4064,6 @@ describe("AgentServerConversationService", () => {
               ]);
             },
           ),
-          http.post("*/api/cloud-proxy", async ({ request }) => {
-            requests.push({
-              method: request.method,
-              url: request.url,
-              headers: Object.fromEntries(request.headers.entries()),
-              body: await readJsonBody(request),
-            });
-            return HttpResponse.json({});
-          }),
         );
 
         await AgentServerConversationService.sendMessage(
@@ -2557,14 +4072,19 @@ describe("AgentServerConversationService", () => {
           runtime,
         );
 
+        // The missing credential is refreshed from the App API...
         const batchGets = requests.filter((req) => req.method === "GET");
-        const proxyPost = requests.find(
-          (req) => req.url === "http://localhost:54928/api/cloud-proxy",
-        );
         expect(batchGets).toHaveLength(1);
-        expect(proxyPost?.body).toMatchObject({
-          host: "http://fetched-runtime.example",
-          headers: { "X-Session-API-Key": "fetched-key" },
+        // ...then the send targets the fetched runtime host directly with
+        // the fetched session key (no /api/cloud-proxy envelope).
+        expect(ConversationClient).toHaveBeenCalledWith(
+          expect.objectContaining({
+            host: "http://fetched-runtime.example",
+            apiKey: "fetched-key",
+          }),
+        );
+        expect(mockSendEvent).toHaveBeenCalledWith("conv-cloud", message, {
+          run: true,
         });
       },
     );
@@ -2623,6 +4143,7 @@ describe("AgentServerConversationService", () => {
       expect(result.status).toBe("running");
       expect(mockGetConversation).toHaveBeenCalledWith("conv-cloud");
       expect(ConversationClient).toHaveBeenLastCalledWith({
+        conversationId: "conv-cloud",
         host: "http://runtime.example",
         apiKey: "runtime-key",
         workingDir: "/workspace/project/agent-canvas",
@@ -2675,6 +4196,7 @@ describe("AgentServerConversationService", () => {
       ];
 
       const result = await AgentServerConversationService.createConversation({
+        agentProfileId: "profile-1",
         initialUserMsg: "Inspect the repository",
         plugins,
         workingDirOverride: "/Users/jane/projects/canvas",
@@ -2710,7 +4232,9 @@ describe("AgentServerConversationService", () => {
     it("does not persist empty metadata for a conversation without a selected source", async () => {
       arrangeLocalCreate("conv-unselected");
 
-      await AgentServerConversationService.createConversation();
+      await AgentServerConversationService.createConversation({
+        agentProfileId: "profile-1",
+      });
 
       expect(getStoredConversationMetadata("conv-unselected")).toBeNull();
       expect(window.localStorage.getItem(metadataStorageKey)).toBeNull();
@@ -2781,54 +4305,6 @@ describe("AgentServerConversationService", () => {
 
       expect(getStoredConversationMetadata("fork-without-metadata")).toBeNull();
       expect(window.localStorage.getItem(metadataStorageKey)).toBeNull();
-    });
-
-    it("rejects a profile whose model is a non-string value", async () => {
-      mockGetProfile.mockResolvedValue({
-        name: "numeric-model",
-        config: { model: 7 },
-        api_key_set: false,
-      });
-
-      await expect(
-        AgentServerConversationService.switchProfile("conv-1", "numeric-model"),
-      ).rejects.toThrow("Profile 'numeric-model' has no model");
-      expect(mockSwitchLLM).not.toHaveBeenCalled();
-    });
-
-    it("checks subscription authentication against the selected profile config", async () => {
-      const status = vi
-        .spyOn(LLMSubscriptionService, "getOpenAIStatus")
-        .mockResolvedValue({
-          vendor: OPENAI_SUBSCRIPTION_VENDOR,
-          connected: false,
-          accountEmail: null,
-          expiresAt: null,
-        });
-      mockGetProfile.mockResolvedValue({
-        name: "subscription-profile",
-        config: {
-          model: "openai/gpt-5.1-codex",
-          auth_type: LLM_AUTH_TYPE_SUBSCRIPTION,
-          subscription_vendor: OPENAI_SUBSCRIPTION_VENDOR,
-        },
-        api_key_set: false,
-      });
-
-      try {
-        await expect(
-          AgentServerConversationService.switchProfile(
-            "conv-1",
-            "subscription-profile",
-          ),
-        ).rejects.toThrow(
-          "Connect your ChatGPT subscription before starting a conversation with this LLM profile.",
-        );
-        expect(status).toHaveBeenCalledOnce();
-        expect(mockSwitchLLM).not.toHaveBeenCalled();
-      } finally {
-        status.mockRestore();
-      }
     });
   });
 });

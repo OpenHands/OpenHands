@@ -1,13 +1,26 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { LayoutGroup } from "framer-motion";
-import { Gauge, Globe, ListTodo, SquareChevronRight } from "lucide-react";
+import {
+  FolderKanban,
+  Gauge,
+  Globe,
+  ListTodo,
+  SquareChevronRight,
+} from "lucide-react";
 import { LuFileDiff } from "react-icons/lu";
 import DocumentIcon from "#/icons/document.svg?react";
 import DoubleCheckIcon from "#/icons/double-check.svg?react";
 import { EllipsisButton } from "#/components/features/conversation-panel/ellipsis-button";
 import { cn } from "#/utils/utils";
 import { useConversationLocalStorageState } from "#/utils/conversation-local-storage";
+import { CONVERSATION_TAB_LABEL_KEYS } from "./conversation-tab-ids";
 import { ConversationTabNav } from "./conversation-tab-nav";
 import { DrawerVSCodeLink } from "./drawer-vscode-link";
 import { ChatActionTooltip } from "../../chat/chat-action-tooltip";
@@ -17,6 +30,7 @@ import { ConversationTabsContextMenu } from "./conversation-tabs-context-menu";
 import { useConversationId } from "#/hooks/use-conversation-id";
 import { useSelectConversationTab } from "#/hooks/use-select-conversation-tab";
 import { useTaskList } from "#/hooks/use-task-list";
+import { useConversationProjectId } from "#/hooks/query/use-conversation-project";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useHandleBuildPlanClick } from "#/hooks/use-handle-build-plan-click";
 import { useAgentState, usePlanningAgentState } from "#/hooks/use-agent-state";
@@ -41,6 +55,7 @@ export function ConversationTabs({
     useConversationLocalStorageState(conversationId);
 
   const { hasTaskList } = useTaskList();
+  const projectId = useConversationProjectId();
   const { backend } = useActiveBackend();
 
   const { handleBuildPlanClick } = useHandleBuildPlanClick();
@@ -81,44 +96,45 @@ export function ConversationTabs({
 
   const { t, i18n } = useTranslation("openhands");
 
-  // `files` is intentionally the leftmost tab — it's the primary entry
-  // point for inspecting agent output (workspace files + git diff).
+  // `files` is intentionally the leftmost of the conversation's own tabs —
+  // it's the primary entry point for inspecting agent output (workspace
+  // files + git diff). Only a project conversation's Project tab precedes it.
   const tabs = [
     {
       tabValue: "files",
       isActive: isTabActive("files"),
       icon: DocumentIcon,
       onClick: () => selectTab("files"),
-      tooltipContent: t(I18nKey.COMMON$FILES),
-      tooltipAriaLabel: t(I18nKey.COMMON$FILES),
-      label: t(I18nKey.COMMON$FILES),
+      tooltipContent: t(CONVERSATION_TAB_LABEL_KEYS.files),
+      tooltipAriaLabel: t(CONVERSATION_TAB_LABEL_KEYS.files),
+      label: t(CONVERSATION_TAB_LABEL_KEYS.files),
     },
     {
       tabValue: "commits",
       isActive: isTabActive("commits"),
       icon: LuFileDiff,
       onClick: () => selectTab("commits"),
-      tooltipContent: t(I18nKey.DIFF_VIEWER$COMMITS),
-      tooltipAriaLabel: t(I18nKey.DIFF_VIEWER$COMMITS),
-      label: t(I18nKey.DIFF_VIEWER$COMMITS),
+      tooltipContent: t(CONVERSATION_TAB_LABEL_KEYS.commits),
+      tooltipAriaLabel: t(CONVERSATION_TAB_LABEL_KEYS.commits),
+      label: t(CONVERSATION_TAB_LABEL_KEYS.commits),
     },
     {
       tabValue: "planner",
       isActive: isTabActive("planner"),
       icon: ListTodo,
       onClick: () => selectTab("planner"),
-      tooltipContent: t(I18nKey.COMMON$PLANNER),
-      tooltipAriaLabel: t(I18nKey.COMMON$PLANNER),
-      label: t(I18nKey.COMMON$PLANNER),
+      tooltipContent: t(CONVERSATION_TAB_LABEL_KEYS.planner),
+      tooltipAriaLabel: t(CONVERSATION_TAB_LABEL_KEYS.planner),
+      label: t(CONVERSATION_TAB_LABEL_KEYS.planner),
     },
     {
       tabValue: "terminal",
       isActive: isTabActive("terminal"),
       icon: SquareChevronRight,
       onClick: () => selectTab("terminal"),
-      tooltipContent: t(I18nKey.COMMON$TERMINAL),
-      tooltipAriaLabel: t(I18nKey.COMMON$TERMINAL),
-      label: t(I18nKey.COMMON$TERMINAL),
+      tooltipContent: t(CONVERSATION_TAB_LABEL_KEYS.terminal),
+      tooltipAriaLabel: t(CONVERSATION_TAB_LABEL_KEYS.terminal),
+      label: t(CONVERSATION_TAB_LABEL_KEYS.terminal),
       className: "pl-2",
     },
     {
@@ -126,31 +142,45 @@ export function ConversationTabs({
       isActive: isTabActive("browser"),
       icon: Globe,
       onClick: () => selectTab("browser"),
-      tooltipContent: t(I18nKey.COMMON$BROWSER),
-      tooltipAriaLabel: t(I18nKey.COMMON$BROWSER),
-      label: t(I18nKey.COMMON$BROWSER),
+      tooltipContent: t(CONVERSATION_TAB_LABEL_KEYS.browser),
+      tooltipAriaLabel: t(CONVERSATION_TAB_LABEL_KEYS.browser),
+      label: t(CONVERSATION_TAB_LABEL_KEYS.browser),
     },
     {
       tabValue: "usage",
       isActive: isTabActive("usage"),
       icon: Gauge,
       onClick: () => selectTab("usage"),
-      tooltipContent: t(I18nKey.COMMON$USAGE),
-      tooltipAriaLabel: t(I18nKey.COMMON$USAGE),
-      label: t(I18nKey.COMMON$USAGE),
+      tooltipContent: t(CONVERSATION_TAB_LABEL_KEYS.usage),
+      tooltipAriaLabel: t(CONVERSATION_TAB_LABEL_KEYS.usage),
+      label: t(CONVERSATION_TAB_LABEL_KEYS.usage),
     },
   ];
 
+  if (projectId) {
+    // In a project conversation the project leads: it is what the user
+    // glances at between messages, and it must not fall into the overflow.
+    tabs.unshift({
+      tabValue: "project",
+      isActive: isTabActive("project"),
+      icon: FolderKanban,
+      onClick: () => selectTab("project"),
+      tooltipContent: t(CONVERSATION_TAB_LABEL_KEYS.project),
+      tooltipAriaLabel: t(CONVERSATION_TAB_LABEL_KEYS.project),
+      label: t(CONVERSATION_TAB_LABEL_KEYS.project),
+    });
+  }
+
   if (hasTaskList) {
     // Insert after the file-related tabs.
-    tabs.splice(2, 0, {
+    tabs.splice(tabs.findIndex((tab) => tab.tabValue === "commits") + 1, 0, {
       tabValue: "tasklist",
       isActive: isTabActive("tasklist"),
       icon: DoubleCheckIcon,
       onClick: () => selectTab("tasklist"),
-      tooltipContent: t(I18nKey.COMMON$TASK_LIST),
-      tooltipAriaLabel: t(I18nKey.COMMON$TASK_LIST),
-      label: t(I18nKey.COMMON$TASK_LIST),
+      tooltipContent: t(CONVERSATION_TAB_LABEL_KEYS.tasklist),
+      tooltipAriaLabel: t(CONVERSATION_TAB_LABEL_KEYS.tasklist),
+      label: t(CONVERSATION_TAB_LABEL_KEYS.tasklist),
     });
   }
 
@@ -251,6 +281,64 @@ export function ConversationTabs({
   ]);
 
   const safeInlineTabCount = Math.min(inlineTabCount, visibleTabs.length);
+  const initialInlineTabs = visibleTabs.slice(0, safeInlineTabCount);
+  const selectedVisibleTab = visibleTabs.find(
+    (tab) => tab.tabValue === selectedTab,
+  );
+  const inlineTabs =
+    safeInlineTabCount > 0 &&
+    selectedVisibleTab &&
+    !initialInlineTabs.some((tab) => tab.tabValue === selectedTab)
+      ? [
+          ...initialInlineTabs.slice(0, safeInlineTabCount - 1),
+          selectedVisibleTab,
+        ]
+      : initialInlineTabs;
+
+  // Roving tabindex: the strip is a single tab stop. It sits on the selected
+  // tab — drawer open or not, since the strip stays in the accessibility tree
+  // while the drawer is collapsed — until the user arrows elsewhere.
+  const selectedTabIndex = inlineTabs.findIndex(
+    (tab) => tab.tabValue === selectedTab,
+  );
+  const [rovingTabIndex, setRovingTabIndex] = useState(0);
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  useEffect(() => {
+    if (selectedTabIndex >= 0) setRovingTabIndex(selectedTabIndex);
+  }, [selectedTabIndex]);
+
+  const tabStopIndex = Math.min(
+    rovingTabIndex,
+    Math.max(inlineTabs.length - 1, 0),
+  );
+
+  // Arrow keys move focus only; Enter/Space still activate, which keeps the
+  // drawer from thrashing through tabs as the user scans the strip.
+  const handleTabKeyDown = (
+    event: KeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) => {
+    const lastIndex = inlineTabs.length - 1;
+    if (lastIndex < 0) return;
+
+    let nextIndex: number;
+    if (event.key === "ArrowRight") {
+      nextIndex = index === lastIndex ? 0 : index + 1;
+    } else if (event.key === "ArrowLeft") {
+      nextIndex = index === 0 ? lastIndex : index - 1;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = lastIndex;
+    } else {
+      return;
+    }
+
+    event.preventDefault();
+    setRovingTabIndex(nextIndex);
+    tabRefs.current[nextIndex]?.focus();
+  };
 
   return (
     <>
@@ -305,47 +393,57 @@ export function ConversationTabs({
           <div className="flex min-w-0 flex-1 items-center justify-start overflow-hidden">
             <div className="flex w-fit max-w-full min-w-0 items-center gap-1.5">
               <LayoutGroup id="conversation-drawer-tabs">
-                <div className="flex w-fit max-w-full min-w-0 flex-nowrap items-center gap-1.5 overflow-x-hidden">
-                  {visibleTabs
-                    .slice(0, safeInlineTabCount)
-                    .map(
-                      (
-                        {
-                          tabValue,
-                          icon,
-                          onClick,
-                          isActive,
-                          tooltipContent,
-                          tooltipAriaLabel,
-                          label,
-                          className: tabClassName,
-                        },
-                        index,
-                      ) => (
-                        <ChatActionTooltip
-                          key={`${tabValue}-${index}`}
-                          tooltip={tooltipContent}
-                          ariaLabel={tooltipAriaLabel}
-                        >
-                          <ConversationTabNav
-                            tabValue={tabValue}
-                            icon={icon}
-                            onClick={onClick}
-                            isActive={isActive}
-                            label={label}
-                            className={cn(tabClassName, "shrink-0")}
-                            suppressLayoutAnimation={isPanelResizing}
-                          />
-                        </ChatActionTooltip>
-                      ),
-                    )}
+                <div
+                  // A narrow drawer can push every tab into the overflow menu,
+                  // and a tablist owning no tabs is not a tablist.
+                  role={inlineTabs.length > 0 ? "tablist" : undefined}
+                  aria-label={t(I18nKey.CONVERSATION$TABS_LABEL)}
+                  className="flex w-fit max-w-full min-w-0 flex-nowrap items-center gap-1.5 overflow-x-hidden"
+                >
+                  {inlineTabs.map(
+                    (
+                      {
+                        tabValue,
+                        icon,
+                        onClick,
+                        isActive,
+                        tooltipContent,
+                        tooltipAriaLabel,
+                        label,
+                        className: tabClassName,
+                      },
+                      index,
+                    ) => (
+                      <ChatActionTooltip
+                        key={`${tabValue}-${index}`}
+                        tooltip={tooltipContent}
+                        ariaLabel={tooltipAriaLabel}
+                      >
+                        <ConversationTabNav
+                          tabValue={tabValue}
+                          icon={icon}
+                          onClick={onClick}
+                          isActive={isActive}
+                          isSelected={selectedTab === tabValue}
+                          label={label}
+                          className={cn(tabClassName, "shrink-0")}
+                          suppressLayoutAnimation={isPanelResizing}
+                          tabIndex={index === tabStopIndex ? 0 : -1}
+                          onKeyDown={(event) => handleTabKeyDown(event, index)}
+                          buttonRef={(node) => {
+                            tabRefs.current[index] = node;
+                          }}
+                        />
+                      </ChatActionTooltip>
+                    ),
+                  )}
                 </div>
               </LayoutGroup>
               <div ref={menuRef} className="relative shrink-0">
                 <EllipsisButton
                   ref={anchorRef}
                   onClick={() => setIsMenuOpen(!isMenuOpen)}
-                  ariaLabel={t(I18nKey.COMMON$MORE_OPTIONS)}
+                  ariaLabel={t(I18nKey.CONVERSATION$CUSTOMIZE_TABS)}
                   iconClassName={
                     variant === "compact"
                       ? mobileTopBarIconClassName
@@ -368,10 +466,10 @@ export function ConversationTabs({
           </div>
         </div>
       </div>
-      {isTabActive("planner") && (
+      {isTabActive("planner") && variant !== "compact" && (
         <div
           className={cn(
-            "flex h-10 min-h-10 shrink-0 items-center border-t border-[var(--oh-border)] pl-[10px] pr-1",
+            "flex h-10 min-h-10 shrink-0 items-center border-t border-border pl-2.5 pr-1",
           )}
         >
           <button
@@ -379,14 +477,14 @@ export function ConversationTabs({
             onClick={handleBuildPlanClick}
             disabled={isBuildDisabled}
             className={cn(
-              "flex h-5 min-w-17 items-center justify-center rounded bg-white px-2 transition-opacity",
+              "flex h-5 min-w-17 items-center justify-center rounded bg-contrast px-2 transition-opacity",
               isBuildDisabled
                 ? "cursor-not-allowed opacity-50"
                 : "cursor-pointer hover:opacity-90",
             )}
             data-testid="planner-tab-build-button"
           >
-            <Typography.Text className="text-[11px] font-normal leading-5 text-black">
+            <Typography.Text className="text-2xs font-normal leading-5 text-contrast-foreground">
               {/* eslint-disable-next-line i18next/no-literal-string */}
               {t(I18nKey.COMMON$BUILD)} ⌘↩
             </Typography.Text>

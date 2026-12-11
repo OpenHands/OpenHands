@@ -35,6 +35,13 @@ import { pathToFileURL } from "node:url";
 import sirv from "sirv";
 
 import {
+  applySessionKeyPolicy,
+  DEFAULT_BIND_HOST,
+  isForeignLoopbackRequest,
+} from "./bind-host.mjs";
+import { resolveFeaturePolicy } from "./feature-policy.mjs";
+import { mountMarsWebBridge } from "./mars-web-bridge.mjs";
+import {
   createProxyHandlers,
   createRouter,
   isServerInfoRequest,
@@ -86,19 +93,22 @@ function isEnvFlagEnabled(value) {
 export function parseArgs(argv = process.argv.slice(2), env = process.env) {
   const config = {
     port: 3001,
-    host: "::",
+    host: DEFAULT_BIND_HOST,
     dir: "build",
     routes: {},
     rejectPrefixes: [],
     noReferrerPrefixes: [],
     sessionApiKey: null,
     authRequired: false,
+    allowLanSessionKey: false,
     runtimeServicesInfo: null,
     lockToCloud: null,
     basePath: "/",
     vscodeBasePath: null,
     // Also settable via the --disable-telemetry flag below.
     disableTelemetry: isEnvFlagEnabled(env.AGENT_CANVAS_DISABLE_TELEMETRY),
+    // Resolved after the argument loop so a bad policy cannot break --help.
+    featurePolicy: null,
   };
 
   for (let i = 0; i < argv.length; i++) {
@@ -160,6 +170,9 @@ export function parseArgs(argv = process.argv.slice(2), env = process.env) {
       case "--disable-telemetry":
         config.disableTelemetry = true;
         break;
+      case "--allow-lan-session-key":
+        config.allowLanSessionKey = true;
+        break;
       case "--reject-prefix": {
         const prefix = argv[++i];
         if (!prefix || !prefix.startsWith("/")) {
@@ -187,6 +200,19 @@ export function parseArgs(argv = process.argv.slice(2), env = process.env) {
       default:
         throw new Error(`Unknown flag: ${flag}`);
     }
+  }
+
+  // Throws on an invalid policy so startup fails instead of serving full
+  // Canvas. After the loop above so `--help` still works when the environment
+  // holds a bad policy — that is when the operator most needs the usage text.
+  config.featurePolicy = resolveFeaturePolicy(env);
+
+  // Fallback: allow the session API key to be supplied via the
+  // SESSION_API_KEY environment variable instead of the command line, so
+  // launchers never have to expose it in `ps`/`/proc/<pid>/cmdline` on
+  // shared hosts. Only used in local mode (never with --auth-required).
+  if (!config.sessionApiKey && !config.authRequired && env.SESSION_API_KEY) {
+    config.sessionApiKey = env.SESSION_API_KEY;
   }
 
   // Guard: --session-api-key and --auth-required are semantically
@@ -236,16 +262,24 @@ USAGE:
 
 OPTIONS:
   -p, --port  <port>           Port to bind (default: 3001)
-  -H, --host  <host>           Hostname to bind (default: :: dual-stack)
+  -H, --host  <host>           Hostname to bind (default: 127.0.0.1 loopback).
+                               Use 0.0.0.0 or :: to expose on the LAN; the
+                               session key is then not injected unless you also
+                               pass --allow-lan-session-key.
   -d, --dir   <dir>            Directory to serve (default: build)
   -r, --route <prefix=url>     Proxy <prefix> (and subpaths) to <url>;
                                may be repeated. WebSockets supported.
   --session-api-key <key>      Inject session API key into index.html so the
                                pre-built frontend authenticates to agent-server
                                without needing VITE_SESSION_API_KEY baked in.
+                               Alternatively set SESSION_API_KEY env var (not
+                               shown in process listings), which is preferred on
+                               shared hosts.
   --auth-required              Inject authRequired flag into index.html so the
                                pre-built frontend shows the API key entry screen
                                (public mode) without VITE_AUTH_REQUIRED baked in.
+  --allow-lan-session-key      Permit --session-api-key when --host is not
+                               loopback (Docker/container entrypoints only).
   --runtime-services-info <json>
                                Inject a JSON description of the local runtime
                                services into index.html so the pre-built
@@ -279,6 +313,14 @@ OPTIONS:
                                may be repeated. Useful in --frontend-only
                                mode to cleanly reject API paths.
   -h, --help                   Show this help
+
+ENVIRONMENT:
+  AGENT_CANVAS_FEATURES        Inline JSON feature policy, e.g.
+                               {"version":1,"disabled":["backends.add"]}.
+                               IDs are listed in config/features.json.
+  AGENT_CANVAS_FEATURES_FILE   Path to a JSON file with the same policy.
+                               Setting both, or an invalid policy, is a
+                               startup error.
 
 ROUTING:
   • Routes are matched by longest prefix first (most-specific wins).
@@ -344,15 +386,10 @@ ROUTING:
  *   event) at runtime without VITE_DO_NOT_TRACK baked in. Read by
  *   `isDoNotTrackEnabled()` in `#/services/telemetry`. Enabled by
  *   AGENT_CANVAS_DISABLE_TELEMETRY=1 or the --disable-telemetry flag.
- */
-
-/**
- * Serialize a value into a safe JavaScript literal for inclusion in an inline <script> tag.
- * Escapes characters that could terminate or manipulate the surrounding HTML context:
- * - '<' -> \u003c (prevents </script> breakout)
- * - '>' -> \u003e (prevents premature tag closing in some contexts)
- * - '\u2028' -> \u2028 (prevents syntax errors in JS parsers)
- * - '\u2029' -> \u2029 (prevents syntax errors in JS parsers)
+ *
+ * - `featurePolicy`: the operator's resolved feature policy (see
+ *   `feature-policy.mjs`), exposed as `window.__AGENT_CANVAS_FEATURE_POLICY__`.
+ *   Read by `readInjectedFeaturePolicy()` in `#/feature-policy/feature-policy`.
  */
 export function serializeForInlineScript(value) {
   return JSON.stringify(value)
@@ -370,6 +407,7 @@ function makeConfigInjectionScript(
   basePath,
   vscodeBasePath,
   disableTelemetry,
+  featurePolicy,
 ) {
   const parts = [];
 
@@ -400,7 +438,7 @@ function makeConfigInjectionScript(
   if (runtimeServicesInfo) {
     // Stored as the raw JSON string so the browser-side parser
     // (parseRuntimeServicesInfo) can JSON.parse it exactly like the
-    // VITE_RUNTIME_SERVICES_INFO env var. serializeForInlineScript produces a safe JS
+    // VITE_RUNTIME_SERVICES_INFO env var. JSON.stringify produces a safe JS
     // string literal for the inline <script>.
     parts.push(
       `window.__AGENT_CANVAS_RUNTIME_SERVICES_INFO__=${serializeForInlineScript(runtimeServicesInfo)};`,
@@ -429,6 +467,12 @@ function makeConfigInjectionScript(
     parts.push(`window.__AGENT_CANVAS_DO_NOT_TRACK__=true;`);
   }
 
+  if (featurePolicy) {
+    parts.push(
+      `window.__AGENT_CANVAS_FEATURE_POLICY__=${serializeForInlineScript(featurePolicy)};`,
+    );
+  }
+
   if (parts.length === 0) return "";
 
   return `<script>(function(){${parts.join("")}}());</script>`;
@@ -450,6 +494,7 @@ async function serveInjectedIndexHtml(
     basePath,
     vscodeBasePath,
     disableTelemetry,
+    featurePolicy,
   } = {},
 ) {
   let content;
@@ -467,6 +512,7 @@ async function serveInjectedIndexHtml(
     basePath,
     vscodeBasePath,
     disableTelemetry,
+    featurePolicy,
   );
   // Inject right before </head> so the key is available before any app code runs.
   // replace() targets the first (and only) </head> in well-formed HTML.
@@ -517,6 +563,7 @@ function needsRuntimeInjection(injectionOpts) {
     injectionOpts.lockToCloud ||
     injectionOpts.vscodeBasePath ||
     injectionOpts.disableTelemetry ||
+    injectionOpts.featurePolicy ||
     (injectionOpts.basePath && injectionOpts.basePath !== "/"),
   );
 }
@@ -654,17 +701,25 @@ async function handleStatic(
 // ─────────────────────────────────────────────────────────────────────────────
 
 export function startStaticServer(config) {
+  const host = config.host || DEFAULT_BIND_HOST;
   const route = createRouter(config.routes);
   const proxy = createProxyHandlers({ label: `static:${config.port}` });
   const dirAbs = resolve(config.dir);
-  const injectionOpts = {
+  const policy = applySessionKeyPolicy({
+    host,
     sessionApiKey: config.sessionApiKey || null,
     authRequired: config.authRequired || false,
+    allowLanSessionKey: config.allowLanSessionKey || false,
+  });
+  const injectionOpts = {
+    sessionApiKey: policy.sessionApiKey,
+    authRequired: policy.authRequired,
     runtimeServicesInfo: config.runtimeServicesInfo || null,
     lockToCloud: config.lockToCloud || null,
     basePath: normalizeBasePath(config.basePath),
     vscodeBasePath: config.vscodeBasePath || null,
     disableTelemetry: config.disableTelemetry || false,
+    featurePolicy: config.featurePolicy || null,
   };
   const basePath = injectionOpts.basePath;
   const rejectPrefixes = config.rejectPrefixes ?? [];
@@ -672,9 +727,26 @@ export function startStaticServer(config) {
   const staticMiddleware = createStaticMiddleware(dirAbs);
 
   const uninstallDiagnostics = proxy.installDiagnostics();
+  // DigitalOcean Managed Agents for the browser: with MARS_WEB=1, host the MARS
+  // bridge and proxies to sessions' tunnel listeners, behind the session key
+  // (see mars-web-bridge.mjs). Deliberately `config.sessionApiKey`, not
+  // `policy.sessionApiKey`: the policy decides whether the key may be baked
+  // into the HTML on a LAN bind (Docker binds `::` and strips it), while the
+  // bridge only ever checks a key the client sends — the one the user types
+  // on the API key screen. A LAN bind with no key at all refuses to mount.
+  const marsWeb = mountMarsWebBridge({
+    host,
+    sessionApiKey: config.sessionApiKey || null,
+  });
 
   const server = createServer((req, res) => {
+    if (isForeignLoopbackRequest(req, host)) {
+      res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Forbidden");
+      return;
+    }
     const url = req.url ?? "/";
+    if (marsWeb?.handleHttp(req, res)) return;
     const backend = route(url);
     if (backend) {
       // The editor is advertised as `<origin><prefix>/?tkn=<token>`, and that
@@ -713,6 +785,11 @@ export function startStaticServer(config) {
   });
 
   server.on("upgrade", (req, socket, head) => {
+    if (isForeignLoopbackRequest(req, host, { upgrade: true })) {
+      socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+      return;
+    }
+    if (marsWeb?.handleUpgrade(req, socket, head)) return;
     const backend = route(req.url ?? "/");
     if (backend) {
       proxy.proxyWebSocket(req, socket, head, backend);
@@ -721,13 +798,16 @@ export function startStaticServer(config) {
     socket.destroy();
   });
   server.on("close", uninstallDiagnostics);
+  server.on("close", () => {
+    void marsWeb?.dispose().catch(() => {});
+  });
 
   return new Promise((resolveListen) => {
-    server.listen(config.port, config.host, () => {
+    server.listen(config.port, host, () => {
       const displayPath = basePath === "/" ? "/" : `${basePath}/`;
       console.log("");
       console.log(
-        `Static-server + proxy listening on http://${config.host}:${config.port}${displayPath}`,
+        `Static-server + proxy listening on http://${host}:${config.port}${displayPath}`,
       );
       console.log(`  Static dir: ${dirAbs}`);
       console.log(`  Base path: ${basePath}`);
@@ -744,6 +824,11 @@ export function startStaticServer(config) {
       }
       if (config.lockToCloud) {
         console.log(`  Backend setup locked to Cloud: ${config.lockToCloud}`);
+      }
+      if (config.featurePolicy?.disabled.length) {
+        console.log(
+          `  Features disabled: ${config.featurePolicy.disabled.join(", ")}`,
+        );
       }
       console.log("  * (default) -> static files + SPA fallback");
       console.log("");

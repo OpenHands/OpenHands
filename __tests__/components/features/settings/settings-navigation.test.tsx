@@ -1,3 +1,6 @@
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { compile } from "@tailwindcss/node";
 import type { ReactNode } from "react";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -11,7 +14,7 @@ import { OSS_NAV_ITEMS } from "#/constants/settings-nav";
 import { SettingsNavRenderedItem } from "#/hooks/use-settings-nav-items";
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
 
-const llmItem = OSS_NAV_ITEMS.find((item) => item.to === "/settings/llm")!;
+const appItem = OSS_NAV_ITEMS.find((item) => item.to === "/settings/app")!;
 const condenserItem = OSS_NAV_ITEMS.find(
   (item) => item.to === "/settings/condenser",
 )!;
@@ -19,14 +22,14 @@ const verificationItem = OSS_NAV_ITEMS.find(
   (item) => item.to === "/settings/verification",
 )!;
 const acpAccessibleItems: SettingsNavRenderedItem[] = [
-  { type: "item", item: llmItem },
+  { type: "item", item: appItem },
   { type: "item", item: condenserItem },
   { type: "item", item: verificationItem },
 ];
 
 const baseItems: SettingsNavRenderedItem[] = [
   { type: "header", text: "SETTINGS$TITLE" as never },
-  { type: "item", item: llmItem },
+  { type: "item", item: appItem },
   { type: "divider" },
   { type: "item", item: condenserItem },
 ];
@@ -57,10 +60,47 @@ describe("SettingsNavigation", () => {
 
     expect(screen.getByTestId("settings-navbar")).toBeInTheDocument();
     expect(screen.getAllByText("SETTINGS$TITLE").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("SETTINGS$NAV_LLM").length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText("SETTINGS$NAV_APPLICATION").length,
+    ).toBeGreaterThan(0);
     expect(
       screen.getAllByText("SETTINGS$NAV_CONDENSER").length,
     ).toBeGreaterThan(0);
+  });
+
+  it("builds a half-transparent backdrop for the exported mobile drawer", async () => {
+    renderSettingsNavigation(
+      <SettingsNavigation
+        isMobileMenuOpen
+        onCloseMobileMenu={vi.fn()}
+        navigationItems={baseItems}
+      />,
+    );
+    const backdrop = screen.getByTestId("settings-navbar")
+      .previousElementSibling as HTMLElement;
+    const candidates = [...backdrop.classList];
+    const selectors = new Set(
+      candidates.map(
+        (candidate) =>
+          `.${candidate.replace(/[^\w-]/g, (character) => `\\${character}`)}`,
+      ),
+    );
+    const compiler = await compile(
+      await readFile(resolve("src/tailwind.css"), "utf8"),
+      { base: resolve("src"), onDependency: () => {} },
+    );
+    const stylesheet = compiler.build(candidates);
+    const backgrounds = [...stylesheet.matchAll(/(\.[^\s{]+)\s*\{([^}]+)\}/g)]
+      .filter(([, selector]) => selectors.has(selector))
+      .flatMap(([, , declarations]) =>
+        [...declarations.matchAll(/background-color:\s*([^;]+);/g)].map(
+          ([, value]) => value,
+        ),
+      );
+    expect(backgrounds).not.toEqual([]);
+    for (const background of backgrounds) {
+      expect(background).toMatch(/50%|0\.5\b/);
+    }
   });
 
   it("closes the mobile drawer when the close button is clicked", async () => {
@@ -91,7 +131,9 @@ describe("SettingsNavigation", () => {
     );
 
     const mobileNav = screen.getByTestId("settings-navbar");
-    await userEvent.click(within(mobileNav).getByText("SETTINGS$NAV_LLM"));
+    await userEvent.click(
+      within(mobileNav).getByText("SETTINGS$NAV_APPLICATION"),
+    );
 
     expect(onCloseMobileMenu).toHaveBeenCalledTimes(1);
   });
@@ -105,7 +147,7 @@ describe("SettingsNavigation", () => {
       />,
     );
     const desktopNav = screen.getByTestId("settings-navbar-desktop");
-    for (const item of [llmItem, condenserItem, verificationItem]) {
+    for (const item of [appItem, condenserItem, verificationItem]) {
       const link = within(desktopNav).getByTestId(
         `sidebar-settings-${item.to}`,
       );
@@ -134,7 +176,7 @@ describe("SettingsDesktopSidebar", () => {
 
     expect(links).toHaveLength(2);
     expect(
-      within(desktopNav).getByTestId("sidebar-settings-/settings/llm"),
+      within(desktopNav).getByTestId("sidebar-settings-/settings/app"),
     ).toBeInTheDocument();
     expect(
       within(desktopNav).getByTestId("sidebar-settings-/settings/condenser"),
@@ -149,7 +191,7 @@ describe("SettingsMobileHub", () => {
     );
 
     const mobileNav = screen.getByTestId("settings-mobile-hub");
-    for (const item of [llmItem, condenserItem, verificationItem]) {
+    for (const item of [appItem, condenserItem, verificationItem]) {
       const link = within(mobileNav).getByRole("link", {
         name: item.text,
       });

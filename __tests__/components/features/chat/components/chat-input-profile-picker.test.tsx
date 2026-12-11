@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderWithProviders } from "test-utils";
 import { setStoredConversationMetadata } from "#/api/conversation-metadata-store";
 
@@ -7,6 +7,16 @@ const useAgentProfilesMock = vi.fn();
 const useActiveConversationMock = vi.fn();
 const activateProfileMutate = vi.fn();
 const createConversationMutate = vi.fn();
+
+const projects = vi.hoisted(() => ({ enabled: false }));
+vi.mock("#/hooks/query/use-experimental-features", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("#/hooks/query/use-experimental-features")
+  >()),
+  useExperimentalFeatures: () => ({
+    data: [{ key: "projects", enabled: projects.enabled }],
+  }),
+}));
 
 vi.mock("#/hooks/query/use-agent-profiles", () => ({
   useAgentProfiles: () => useAgentProfilesMock(),
@@ -29,7 +39,10 @@ vi.mock("#/hooks/mutation/use-activate-agent-profile", () => ({
   ACTIVATE_AGENT_PROFILE_MUTATION_KEY: ["activate-agent-profile"],
 }));
 
-import { ChatInputProfileMenuContent } from "#/components/features/chat/components/chat-input-profile-picker";
+import {
+  ChatInputAgentProfilePicker,
+  ChatInputProfileMenuContent,
+} from "#/components/features/chat/components/chat-input-profile-picker";
 
 const PROFILES = [
   { id: "id-default", name: "Default", agent_kind: "openhands" },
@@ -93,7 +106,7 @@ describe("ChatInputProfileMenuContent", () => {
     const { container } = renderMenu();
 
     expect(
-      container.ownerDocument.querySelector('a[href="/settings/agents"]'),
+      container.ownerDocument.querySelector('a[href="/agents"]'),
     ).not.toBeNull();
   });
 
@@ -210,6 +223,179 @@ describe("ChatInputProfileMenuContent", () => {
           },
         ],
       }),
+    );
+  });
+});
+
+describe("ChatInputAgentProfilePicker", () => {
+  beforeEach(() => {
+    useAgentProfilesMock.mockReset();
+    useActiveConversationMock.mockReset();
+    useActiveConversationMock.mockReturnValue({ data: undefined });
+    activateProfileMutate.mockReset();
+  });
+
+  it("names the active profile and switches it from its menu", async () => {
+    useAgentProfilesMock.mockReturnValue({
+      data: { profiles: PROFILES, active_agent_profile_id: "id-default" },
+      isLoading: false,
+    });
+    renderWithProviders(<ChatInputAgentProfilePicker />, {
+      navigation: { conversationId: null },
+    });
+
+    const pill = screen.getByTestId("chat-input-agent-profile");
+    expect(pill).toHaveTextContent("Default");
+    fireEvent.click(pill);
+    fireEvent.click(
+      await screen.findByTestId("chat-input-agent-profile-option-Codex"),
+    );
+
+    expect(activateProfileMutate).toHaveBeenCalledWith("id-codex");
+  });
+
+  it.each(["pill", "option"])(
+    "closes on Escape with focus on the %s and returns focus to the pill",
+    async (focusTarget) => {
+      useAgentProfilesMock.mockReturnValue({
+        data: { profiles: PROFILES, active_agent_profile_id: "id-default" },
+        isLoading: false,
+      });
+      renderWithProviders(<ChatInputAgentProfilePicker />, {
+        navigation: { conversationId: null },
+      });
+
+      const pill = screen.getByTestId("chat-input-agent-profile");
+      pill.focus();
+      fireEvent.click(pill);
+      const option = await screen.findByTestId(
+        "chat-input-agent-profile-option-Codex",
+      );
+      const focused = focusTarget === "option" ? option : pill;
+      focused.focus();
+      fireEvent.keyDown(focused, { key: "Escape" });
+
+      expect(
+        screen.queryByTestId("chat-input-agent-profile-popover"),
+      ).not.toBeInTheDocument();
+      expect(pill).toHaveAttribute("aria-expanded", "false");
+      expect(pill).toHaveFocus();
+      expect(activateProfileMutate).not.toHaveBeenCalled();
+    },
+  );
+
+  it("shows a placeholder pill without an active profile", async () => {
+    useAgentProfilesMock.mockReturnValue({
+      data: { profiles: PROFILES, active_agent_profile_id: null },
+      isLoading: false,
+    });
+    renderWithProviders(<ChatInputAgentProfilePicker />, {
+      navigation: { conversationId: null },
+    });
+
+    const pill = screen.getByTestId("chat-input-agent-profile");
+    expect(pill).toHaveTextContent("CHAT$AGENT_PROFILE_PLACEHOLDER");
+    fireEvent.click(pill);
+    fireEvent.click(
+      await screen.findByTestId("chat-input-agent-profile-option-Codex"),
+    );
+
+    expect(activateProfileMutate).toHaveBeenCalledWith("id-codex");
+  });
+
+  it("stays hidden when the backend has no profiles", () => {
+    useAgentProfilesMock.mockReturnValue({
+      data: { profiles: [], active_agent_profile_id: null },
+      isLoading: false,
+    });
+    renderWithProviders(<ChatInputAgentProfilePicker />, {
+      navigation: { conversationId: null },
+    });
+
+    expect(
+      screen.queryByTestId("chat-input-agent-profile"),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe("a project's agent profiles in the picker", () => {
+  const WITH_PROJECT_PROFILES = [
+    ...PROFILES,
+    {
+      id: "id-coordinator",
+      name: "project-coordinator",
+      agent_kind: "openhands",
+    },
+    { id: "id-worker", name: "project-worker", agent_kind: "openhands" },
+  ];
+
+  beforeEach(() => {
+    localStorage.clear();
+    useAgentProfilesMock.mockReturnValue({
+      data: {
+        profiles: WITH_PROJECT_PROFILES,
+        active_agent_profile_id: "id-default",
+      },
+      isLoading: false,
+    });
+    useActiveConversationMock.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+    });
+  });
+
+  afterEach(() => {
+    projects.enabled = false;
+  });
+
+  const renderMenu = (navigation: object = { conversationId: null }) =>
+    renderWithProviders(
+      <ul>
+        <ChatInputProfileMenuContent onClose={vi.fn()} />
+      </ul>,
+      { navigation },
+    );
+
+  it("are offered while Projects is off", () => {
+    renderMenu();
+    expect(
+      screen.getByTestId("chat-input-agent-profile-option-project-coordinator"),
+    ).toBeInTheDocument();
+  });
+
+  it("are not offered for a normal conversation while Projects is on", () => {
+    projects.enabled = true;
+    renderMenu();
+    expect(
+      screen.getByTestId("chat-input-agent-profile-option-Codex"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId(
+        "chat-input-agent-profile-option-project-coordinator",
+      ),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("chat-input-agent-profile-option-project-worker"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("still name the profile a project conversation runs", () => {
+    projects.enabled = true;
+    useActiveConversationMock.mockReturnValue({
+      data: {
+        id: "conv-coordinator",
+        launched_agent_profile: {
+          agent_profile_id: "id-coordinator",
+          revision: 0,
+        },
+      },
+      isLoading: false,
+    });
+    renderWithProviders(<ChatInputAgentProfilePicker />, {
+      navigation: { conversationId: "conv-coordinator" },
+    });
+    expect(screen.getByTestId("chat-input-agent-profile")).toHaveTextContent(
+      "project-coordinator",
     );
   });
 });

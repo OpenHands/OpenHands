@@ -4,7 +4,7 @@ import { NavigationLink } from "#/components/shared/navigation-link";
 import type { SetupPrerequisitesResult } from "#/hooks/query/use-manifest-prerequisites";
 
 /** Where the user goes to connect an integration. */
-const INTEGRATIONS_PATH = "/mcp";
+const INTEGRATIONS_PATH = "/agents";
 
 export interface SetupPrerequisitesStepProps {
   prerequisites: SetupPrerequisitesResult;
@@ -28,9 +28,7 @@ export function SetupPrerequisitesStep({
         ({ id, requirement, entry }) => (
           <div key={id} className="flex flex-col gap-1">
             <span className="text-sm">{entry?.name ?? id}</span>
-            <span className="text-xs text-[var(--oh-muted)]">
-              {requirement.message}
-            </span>
+            <span className="text-xs text-muted">{requirement.message}</span>
           </div>
         ),
       )}

@@ -1,5 +1,3 @@
-import React from "react";
-
 interface ErrorMessageProps {
   isError: boolean;
   message?: string;
@@ -14,7 +12,7 @@ export function ErrorMessage({
   if (!isError) return null;
 
   return (
-    <div className="text-red-500 text-sm mt-1" data-testid={testId}>
+    <div className="text-feedback-error text-sm mt-1" data-testid={testId}>
       {message}
     </div>
   );
