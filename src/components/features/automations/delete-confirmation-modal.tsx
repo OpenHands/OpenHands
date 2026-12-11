@@ -77,7 +77,7 @@ export function DeleteConfirmationModal({
         </button>
 
         <h2 className={modalTitleLgMediumClassName}>{title}</h2>
-        <p className="mt-2 text-sm text-muted">
+        <p className="mt-2 break-words text-sm text-muted">
           {message ??
             t(I18nKey.AUTOMATIONS$DELETE_CONFIRM_MESSAGE, {
               name: automationName,
