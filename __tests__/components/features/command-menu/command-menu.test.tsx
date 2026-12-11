@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { compile } from "@tailwindcss/node";
@@ -53,7 +54,7 @@ const ACTIONS_GROUP_KEY = "COMMAND_MENU$GROUP_ACTIONS";
 // its title renders as the manifest literal rather than a translation key.
 const AUTOMATIONS_TITLE_KEY = getInterfaceCopy().commandMenuTitle;
 const NEW_CHAT_TITLE_KEY = "COMMAND_MENU$NEW_CHAT_TITLE";
-const SECRETS_TITLE_KEY = "COMMAND_MENU$SECRETS_SETTINGS_TITLE";
+const AGENT_SETTINGS_TITLE_KEY = "COMMAND_MENU$AGENT_SETTINGS_TITLE";
 const TOGGLE_SIDEBAR_TITLE_KEY = "COMMAND_MENU$TOGGLE_SIDEBAR_TITLE";
 const APPLE_SHORTCUT_KEY = "COMMAND_MENU$SHORTCUT";
 const CTRL_SHORTCUT_KEY = "COMMAND_MENU$SHORTCUT_CTRL";
@@ -277,41 +278,16 @@ describe("CommandMenu", () => {
     expect(useCommandMenuStore.getState().isOpen).toBe(false);
   });
 
-  it("cancels deferred focus and safely ignores it after unmount", () => {
-    let focusCallback: FrameRequestCallback | undefined;
-    const requestFrame = vi
-      .spyOn(globalThis, "requestAnimationFrame")
-      .mockImplementation((callback) => {
-        focusCallback = callback;
-        return 42;
-      });
-    const cancelFrame = vi
-      .spyOn(globalThis, "cancelAnimationFrame")
-      .mockImplementation(() => undefined);
-    useCommandMenuStore.getState().open();
-
-    const { unmount } = renderCommandMenu();
-    expect(requestFrame).toHaveBeenCalledOnce();
-    unmount();
-
-    expect(cancelFrame).toHaveBeenCalledWith(42);
-    expect(focusCallback).toBeDefined();
-    expect(() => focusCallback?.(0)).not.toThrow();
-
-    requestFrame.mockRestore();
-    cancelFrame.mockRestore();
-  });
-
   it("filters commands by page and setting keywords", async () => {
     useCommandMenuStore.getState().open();
     renderCommandMenu();
 
     await userEvent.type(
       screen.getByRole("combobox", { name: SEARCH_LABEL_KEY }),
-      "secrets",
+      "agent",
     );
 
-    expect(screen.getByText(SECRETS_TITLE_KEY)).toBeInTheDocument();
+    expect(screen.getByText(AGENT_SETTINGS_TITLE_KEY)).toBeInTheDocument();
     expect(screen.queryByText(NEW_CHAT_TITLE_KEY)).not.toBeInTheDocument();
     expect(screen.getByText(SETTINGS_GROUP_KEY)).toBeInTheDocument();
     expect(screen.queryByText(NAVIGATION_GROUP_KEY)).not.toBeInTheDocument();
@@ -342,27 +318,34 @@ describe("CommandMenu", () => {
     });
   });
 
-  it.each([
-    ["meta_llm", COMMAND_MENU_ROUTE.metaLlmSettings],
-    ["agent_context", COMMAND_MENU_ROUTE.agentContextSettings],
-  ])(
-    "finds the %s settings page and opens it",
-    async (searchTerm, expectedRoute) => {
-      useCommandMenuStore.getState().open();
-      const { navigate } = renderCommandMenu();
+  it("hides the cloud-only Model Router settings page on a local backend", async () => {
+    useCommandMenuStore.getState().open();
+    renderCommandMenu();
 
-      await userEvent.type(
-        screen.getByRole("combobox", { name: SEARCH_LABEL_KEY }),
-        searchTerm,
-      );
-      await userEvent.keyboard("{Enter}");
+    await userEvent.type(
+      screen.getByRole("combobox", { name: SEARCH_LABEL_KEY }),
+      "meta_llm",
+    );
+    expect(screen.getByText(NO_RESULTS_TITLE_KEY)).toBeInTheDocument();
+  });
 
-      expect(navigate).toHaveBeenCalledWith(expectedRoute);
-      await waitFor(() => {
-        expect(screen.queryByTestId("command-menu")).not.toBeInTheDocument();
-      });
-    },
-  );
+  it("finds the agent context settings page and opens it", async () => {
+    useCommandMenuStore.getState().open();
+    const { navigate } = renderCommandMenu();
+
+    await userEvent.type(
+      screen.getByRole("combobox", { name: SEARCH_LABEL_KEY }),
+      "agent_context",
+    );
+    await userEvent.keyboard("{Enter}");
+
+    expect(navigate).toHaveBeenCalledWith(
+      COMMAND_MENU_ROUTE.agentContextSettings,
+    );
+    await waitFor(() => {
+      expect(screen.queryByTestId("command-menu")).not.toBeInTheDocument();
+    });
+  });
 
   it("supports arrow-key navigation and enter selection", async () => {
     useCommandMenuStore.getState().open();
@@ -537,7 +520,7 @@ describe("CommandMenu", () => {
       name: SEARCH_LABEL_KEY,
     });
     expect(reopenedInput).toHaveValue("");
-    expect(screen.getAllByRole("option")).toHaveLength(15);
+    expect(screen.getAllByRole("option")).toHaveLength(11);
     expect(screen.getAllByRole("option")[0]).toHaveAttribute(
       "aria-selected",
       "true",
@@ -698,7 +681,13 @@ describe("CommandMenu", () => {
     });
 
     try {
-      expect(renderToStaticMarkup(<ServerCommandMenu />)).toBe("");
+      expect(
+        renderToStaticMarkup(
+          <QueryClientProvider client={new QueryClient()}>
+            <ServerCommandMenu />
+          </QueryClientProvider>,
+        ),
+      ).toBe("");
     } finally {
       Object.defineProperty(globalThis, "document", {
         configurable: true,

@@ -3,18 +3,16 @@ import {
   Bot,
   Brain,
   Container,
+  FolderKanban,
   Home,
   Keyboard,
-  KeyRound,
   ListTodo,
   FlaskConical,
   PanelsTopLeft,
   Route,
-  Search,
   Settings,
   ShieldCheck,
   Sparkles,
-  Wrench,
   Zap,
 } from "lucide-react";
 import { I18nKey } from "#/i18n/declaration";
@@ -27,6 +25,10 @@ import { getLockedCloudHost } from "#/api/agent-server-config";
 import type { BackendKind } from "#/api/backend-registry/types";
 import { LOCKED_CLOUD_SETTINGS_NAV_PATH } from "#/constants/settings-nav";
 import { isApplePlatform } from "#/utils/utils";
+import {
+  turnIntoProjectLabel,
+  type TurnIntoProjectCommand,
+} from "#/hooks/mutation/use-turn-into-project";
 
 const ICON_SIZE = 18;
 
@@ -34,17 +36,14 @@ export const COMMAND_MENU_ROUTE = {
   conversations: "/conversations",
   customize: "/customize",
   automations: automationListPath(),
-  mcp: "/mcp",
   settings: "/settings",
-  agentSettings: "/settings/agents",
-  llmSettings: "/settings/llm",
+  agentSettings: "/agents",
   metaLlmSettings: "/settings/meta-llm",
   condenserSettings: "/settings/condenser",
   agentContextSettings: "/settings/agent-context",
   verificationSettings: "/settings/verification",
   runtimeSettings: "/settings/runtime",
   appSettings: "/settings/app",
-  secretsSettings: "/settings/secrets",
   experimentalSettings: "/settings/experimental",
 } as const;
 
@@ -53,19 +52,17 @@ export type CommandMenuItemId =
   | "new-chat"
   | "customize"
   | "automations"
-  | "mcp"
   | "settings"
   | "agent-settings"
-  | "llm-settings"
   | "meta-llm-settings"
   | "condenser-settings"
   | "agent-context-settings"
   | "verification-settings"
   | "runtime-settings"
   | "app-settings"
-  | "secrets-settings"
   | "experimental-settings"
-  | "toggle-sidebar";
+  | "toggle-sidebar"
+  | "turn-into-project";
 
 export interface CommandMenuItemDefinition {
   id: CommandMenuItemId;
@@ -122,10 +119,15 @@ export const createCommandMenuItems = ({
   toggleSidebar,
   backendKind,
   includeDesktopSidebarToggle,
+  turnIntoProject,
+  agentProfilesAvailable,
 }: {
   toggleSidebar: () => void;
   backendKind: BackendKind;
   includeDesktopSidebarToggle: boolean;
+  agentProfilesAvailable: boolean;
+  /** The open conversation's Turn into project command, while Projects is on. */
+  turnIntoProject?: TurnIntoProjectCommand;
 }): CommandMenuItemDefinition[] => {
   const desktopSidebarToggleItem: CommandMenuItemDefinition = {
     id: "toggle-sidebar",
@@ -172,15 +174,6 @@ export const createCommandMenuItems = ({
         ]
       : []),
     {
-      id: "mcp",
-      group: "navigation",
-      titleKey: I18nKey.COMMAND_MENU$MCP_TITLE,
-      descriptionKey: I18nKey.COMMAND_MENU$MCP_DESCRIPTION,
-      keywordsKey: I18nKey.COMMAND_MENU$MCP_KEYWORDS,
-      icon: <Wrench size={ICON_SIZE} />,
-      to: COMMAND_MENU_ROUTE.mcp,
-    },
-    {
       id: "settings",
       group: "settings",
       titleKey: I18nKey.COMMAND_MENU$SETTINGS_TITLE,
@@ -197,15 +190,6 @@ export const createCommandMenuItems = ({
       keywordsKey: I18nKey.COMMAND_MENU$AGENT_SETTINGS_KEYWORDS,
       icon: <Bot size={ICON_SIZE} />,
       to: COMMAND_MENU_ROUTE.agentSettings,
-    },
-    {
-      id: "llm-settings",
-      group: "settings",
-      titleKey: I18nKey.COMMAND_MENU$LLM_SETTINGS_TITLE,
-      descriptionKey: I18nKey.COMMAND_MENU$LLM_SETTINGS_DESCRIPTION,
-      keywordsKey: I18nKey.COMMAND_MENU$LLM_SETTINGS_KEYWORDS,
-      icon: <Search size={ICON_SIZE} />,
-      to: COMMAND_MENU_ROUTE.llmSettings,
     },
     {
       id: "meta-llm-settings",
@@ -262,15 +246,6 @@ export const createCommandMenuItems = ({
       to: COMMAND_MENU_ROUTE.appSettings,
     },
     {
-      id: "secrets-settings",
-      group: "settings",
-      titleKey: I18nKey.COMMAND_MENU$SECRETS_SETTINGS_TITLE,
-      descriptionKey: I18nKey.COMMAND_MENU$SECRETS_SETTINGS_DESCRIPTION,
-      keywordsKey: I18nKey.COMMAND_MENU$SECRETS_SETTINGS_KEYWORDS,
-      icon: <KeyRound size={ICON_SIZE} />,
-      to: COMMAND_MENU_ROUTE.secretsSettings,
-    },
-    {
       id: "experimental-settings",
       group: "settings",
       titleKey: I18nKey.SETTINGS$NAV_EXPERIMENTAL,
@@ -280,6 +255,22 @@ export const createCommandMenuItems = ({
       to: COMMAND_MENU_ROUTE.experimentalSettings,
     },
     ...(includeDesktopSidebarToggle ? [desktopSidebarToggleItem] : []),
+    ...(turnIntoProject
+      ? [
+          {
+            id: "turn-into-project",
+            group: "actions",
+            titleKey: turnIntoProjectLabel(turnIntoProject.action),
+            descriptionKey:
+              turnIntoProject.action === "open"
+                ? I18nKey.COMMAND_MENU$OPEN_ITS_PROJECT_DESCRIPTION
+                : I18nKey.COMMAND_MENU$TURN_INTO_PROJECT_DESCRIPTION,
+            keywordsKey: I18nKey.COMMAND_MENU$TURN_INTO_PROJECT_KEYWORDS,
+            icon: <FolderKanban size={ICON_SIZE} />,
+            perform: turnIntoProject.run,
+          } satisfies CommandMenuItemDefinition,
+        ]
+      : []),
   ];
 
   // Locked-to-Cloud (SaaS / self-hosted OHE) lists only the Application page;
@@ -290,7 +281,11 @@ export const createCommandMenuItems = ({
 
   return items.filter(
     (item) =>
-      (isCloud || item.to !== COMMAND_MENU_ROUTE.condenserSettings) &&
+      (isCloud ||
+        (item.to !== COMMAND_MENU_ROUTE.condenserSettings &&
+          item.to !== COMMAND_MENU_ROUTE.metaLlmSettings)) &&
+      (agentProfilesAvailable ||
+        item.to !== COMMAND_MENU_ROUTE.agentSettings) &&
       // Experimental features live on a local agent server.
       (!isCloud || item.to !== COMMAND_MENU_ROUTE.experimentalSettings) &&
       (!isLockedToCloud ||
