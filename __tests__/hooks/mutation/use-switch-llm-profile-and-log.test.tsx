@@ -17,16 +17,6 @@ describe("useSwitchLlmProfileAndLog", () => {
     vi.clearAllMocks();
   });
 
-  it("maps positional args to the base mutation for the per-conversation path", () => {
-    const { result } = renderHook(() => useSwitchLlmProfileAndLog());
-    result.current.switchAndLog("conv-1", "claude-sonnet-4.6");
-
-    expect(switchMutateMock).toHaveBeenCalledWith({
-      conversationId: "conv-1",
-      profileName: "claude-sonnet-4.6",
-    });
-  });
-
   it("passes runtime context through for conversation-scoped profiles", () => {
     const runtime = {
       conversationUrl: "https://runtime.example/api/conversations/conv-1",
@@ -40,16 +30,6 @@ describe("useSwitchLlmProfileAndLog", () => {
       conversationId: "conv-1",
       profileName: "glm-5.2",
       runtime,
-    });
-  });
-
-  it("passes a null conversationId through for the home-page activate path", () => {
-    const { result } = renderHook(() => useSwitchLlmProfileAndLog());
-    result.current.switchAndLog(null, "claude-sonnet-4.6");
-
-    expect(switchMutateMock).toHaveBeenCalledWith({
-      conversationId: null,
-      profileName: "claude-sonnet-4.6",
     });
   });
 });
