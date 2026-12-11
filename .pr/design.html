@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PR Design Doc — EventMessage Isolation &amp; Zustand Selector Hygiene (#20324)</title>
+    <style>
+      :root {
+        --bg: #0d1117;
+        --panel: #161b22;
+        --panel-2: #1c222b;
+        --border: #30363d;
+        --text: #e6edf3;
+        --muted: #8b949e;
+        --accent: #58a6ff;
+        --good: #3fb950;
+        --bad: #f85149;
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          --bg: #ffffff;
+          --panel: #f6f8fa;
+          --panel-2: #eef2f6;
+          --border: #d0d7de;
+          --text: #1f2328;
+          --muted: #59636e;
+          --accent: #0969da;
+          --good: #1a7f37;
+          --bad: #cf222e;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.55;
+      }
+      .wrap { max-width: 1020px; margin: 0 auto; padding: 28px 20px 64px; }
+      h1 { font-size: 1.65rem; margin: 0 0 8px; }
+      h2 { font-size: 1.15rem; margin: 28px 0 12px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+      .muted { color: var(--muted); }
+      .meta { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+      .pill {
+        font-size: 0.78rem;
+        padding: 3px 10px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: var(--panel);
+        color: var(--muted);
+      }
+      .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+      .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+      .card.bad { border-left: 3px solid var(--bad); }
+      .card.good { border-left: 3px solid var(--good); }
+      .tag { display: inline-block; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px; }
+      .tag.bad { color: var(--bad); }
+      .tag.good { color: var(--good); }
+      code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85em; background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }
+      table { width: 100%; border-collapse: collapse; font-size: 0.9rem; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+      th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+      th { background: var(--panel-2); font-weight: 600; }
+      tr:last-child td { border-bottom: 0; }
+      svg { width: 100%; height: auto; display: block; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>Isolate <code>EventMessage</code> Subscriptions &amp; Scope Hot-Path Zustand Selectors</h1>
+      <div class="meta">
+        <span class="pill">Part of #20324</span>
+        <span class="pill">PR 5 of 7</span>
+        <span class="pill">Branch: perf/20324-selector-hygiene-and-event-message</span>
+      </div>
+      <p class="muted">
+        Stops cascading re-renders across the conversation tree whenever unrelated store slices change
+        (agent state transitions, plan updates, attachments, tab switches, or error banners) by confining
+        plan-preview subscriptions to <code>PlanningObservationPreview</code>, replacing whole-store Zustand
+        reads with atomic/shallow selectors, and memoizing <code>scrollProviderValue</code> and
+        <code>hasAgentServerUserEvent</code>.
+      </p>
+
+      <h2>1. Before vs. After Re-Render Fan-Out</h2>
+      <div class="grid-2">
+        <div class="card bad">
+          <div class="tag bad">Before</div>
+          <ul>
+            <li><strong>Every <code>EventMessage</code> row:</strong> Subscribed to <code>useAgentState()</code> and <code>useConversationStore((s) =&gt; s.planContent)</code> even though only <code>PlanningObservationPreview</code> reads them. Every <code>RUNNING ↔ AWAITING_USER_INPUT</code> transition re-rendered every mounted message row, bypassing <code>React.memo</code>.</li>
+            <li><strong>Whole-store subscriptions:</strong> <code>AppContent</code>, <code>ConversationWebSocketProvider</code>, <code>ConversationMain</code>, <code>ConversationTabs</code>, <code>ConversationTabContent</code>, <code>ChatInterface</code>, <code>InteractiveChatBox</code>, <code>CustomChatInput</code>, <code>ChatInputActions</code>, <code>useSelectConversationTab</code>, <code>ServerStatus</code>, and <code>AgentStatus</code> called <code>useConversationStore()</code> / <code>useErrorMessageStore()</code> / <code>useConversationStateStore()</code> with no selector — re-rendering on any unrelated mutation in those stores.</li>
+            <li><strong>Context &amp; event scan:</strong> <code>ChatInterface</code> allocated a fresh <code>scrollProviderValue</code> object on every render, and <code>useFilteredEvents</code> re-scanned <code>allConversationEvents</code> for user events on every render.</li>
+          </ul>
+        </div>
+        <div class="card good">
+          <div class="tag good">After</div>
+          <ul>
+            <li><strong>Plan-preview isolation:</strong> Moved <code>useAgentState()</code> and <code>planContent</code> directly into <code>PlanningObservationPreview</code>. Normal message/action/observation rows no longer subscribe to either.</li>
+            <li><strong>Atomic &amp; shallow selectors:</strong> Single-field/action reads use atomic selectors (<code>(s) =&gt; s.field</code>); multi-field reads use Zustand's <code>useShallow</code>. Action-only consumers (such as <code>AppContent</code> and <code>ConversationWebSocketProvider</code>) stop re-rendering on state updates altogether.</li>
+            <li><strong>Stable references:</strong> <code>scrollProviderValue</code> is wrapped in <code>React.useMemo</code> (backing callbacks in <code>useScrollToBottom</code> are already memoized), and <code>hasAgentServerUserEvent(allConversationEvents)</code> is memoized on <code>[allConversationEvents]</code>.</li>
+          </ul>
+        </div>
+      </div>
+
+      <h2>2. Subscription Isolation in <code>EventMessage</code></h2>
+      <div class="card">
+        <svg viewBox="0 0 900 205" role="img" aria-label="EventMessage subscription boundary diagram">
+          <rect x="20" y="20" width="380" height="165" rx="8" fill="#1c222b" stroke="#3fb950" stroke-width="1.5" />
+          <text x="210" y="46" text-anchor="middle" fill="#e6edf3" font-size="13" font-weight="600">React.memo(EventMessageComponent)</text>
+          <text x="210" y="72" text-anchor="middle" fill="#8b949e" font-size="11">User / Assistant / Action / Observation / Error rows</text>
+          <text x="210" y="96" text-anchor="middle" fill="#3fb950" font-size="11">✓ No useAgentState() subscription</text>
+          <text x="210" y="118" text-anchor="middle" fill="#3fb950" font-size="11">✓ No planContent subscription</text>
+          <text x="210" y="146" text-anchor="middle" fill="#8b949e" font-size="11">Skips re-render when curAgentState or planContent changes</text>
+
+          <rect x="490" y="34" width="390" height="136" rx="8" fill="#1c222b" stroke="#58a6ff" stroke-width="1.5" />
+          <text x="685" y="60" text-anchor="middle" fill="#58a6ff" font-size="13" font-weight="600">PlanningObservationPreview (rare plan row only)</text>
+          <text x="685" y="88" text-anchor="middle" fill="#e6edf3" font-size="11">useConversationStore((s) =&gt; s.planContent)</text>
+          <text x="685" y="110" text-anchor="middle" fill="#e6edf3" font-size="11">useAgentState() → isMainAgentRunning</text>
+          <text x="685" y="132" text-anchor="middle" fill="#e6edf3" font-size="11">usePlanningAgentState() → isStreaming / isBuildDisabled</text>
+
+          <line x1="400" y1="102" x2="488" y2="102" stroke="#58a6ff" stroke-width="1.5" stroke-dasharray="4 3" />
+        </svg>
+      </div>
+
+      <h2>3. Scope of Selector &amp; Memoization Changes</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Area</th>
+            <th>Files</th>
+            <th>Optimization</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Message rows</td>
+            <td><code>event-message.tsx</code></td>
+            <td>Moved <code>planContent</code> &amp; <code>useAgentState()</code> into <code>PlanningObservationPreview</code>.</td>
+          </tr>
+          <tr>
+            <td>Route &amp; WebSocket shell</td>
+            <td><code>routes/conversation.tsx</code>, <code>conversation-websocket-context.tsx</code></td>
+            <td>Action-only atomic selectors for <code>resetConversationState</code>, <code>setPlanContent</code>, <code>setExecutionStatus</code>, and error-store setters.</td>
+          </tr>
+          <tr>
+            <td>Workspace &amp; tab chrome</td>
+            <td><code>conversation-main.tsx</code>, <code>conversation-tab-content.tsx</code>, <code>conversation-tabs.tsx</code>, <code>conversation-tabs-context-menu.tsx</code>, <code>use-select-conversation-tab.ts</code></td>
+            <td>Atomic selectors / <code>useShallow</code> scoped to tab &amp; panel fields.</td>
+          </tr>
+          <tr>
+            <td>Chat &amp; composer</td>
+            <td><code>chat-interface.tsx</code>, <code>interactive-chat-box.tsx</code>, <code>custom-chat-input.tsx</code>, <code>chat-input-actions.tsx</code>, <code>use-filtered-events.ts</code></td>
+            <td><code>useShallow</code> / atomic selectors, memoized <code>scrollProviderValue</code>, memoized <code>hasAgentServerUserEvent</code>.</td>
+          </tr>
+          <tr>
+            <td>Status controls</td>
+            <td><code>server-status.tsx</code>, <code>agent-status.tsx</code></td>
+            <td>Atomic selectors for <code>errorMessage</code>, <code>setShouldShownAgentLoading</code>, and <code>subConversationTaskId</code>.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2>4. Verification</h2>
+      <div class="card">
+        <ul>
+          <li>Ran 9 affected Vitest suites (209 tests: 208 passed, 1 pre-existing todo) including new isolation test in <code>event-message-plan-preview.test.tsx</code> confirming non-plan rows do not call <code>useAgentState</code> or subscribe to <code>planContent</code>.</li>
+          <li>Updated <code>useConversationStore</code> mocks in <code>conversation-main.test.tsx</code> and <code>agent-status.test.tsx</code> to support selector arguments.</li>
+          <li><code>npx tsc --noEmit</code> and ESLint across all 15 modified <code>src/</code> files pass with 0 errors.</li>
+        </ul>
+      </div>
+    </div>
+  </body>
+</html>

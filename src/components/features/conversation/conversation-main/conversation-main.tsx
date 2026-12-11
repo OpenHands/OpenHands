@@ -105,8 +105,15 @@ export function ConversationMain({ children }: { children?: ReactNode } = {}) {
     enabled: isSidebarRailHidden && mobileNav !== null,
     onSwipe: () => mobileNav?.open(),
   });
-  const { isRightPanelShown, setHasRightPanelToggled, setIsRightPanelShown } =
-    useConversationStore();
+  const isRightPanelShown = useConversationStore(
+    (state) => state.isRightPanelShown,
+  );
+  const setHasRightPanelToggled = useConversationStore(
+    (state) => state.setHasRightPanelToggled,
+  );
+  const setIsRightPanelShown = useConversationStore(
+    (state) => state.setIsRightPanelShown,
+  );
   const [openedTabConversationId, setOpenedTabConversationId] = useState<
     string | null
   >(null);

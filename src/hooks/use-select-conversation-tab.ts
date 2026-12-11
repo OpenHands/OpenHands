@@ -1,3 +1,4 @@
+import { useShallow } from "zustand/react/shallow";
 import { useConversationLocalStorageState } from "#/utils/conversation-local-storage";
 import {
   useConversationStore,
@@ -24,7 +25,17 @@ export function useSelectConversationTab() {
     setIsRightPanelShown,
     setSelectedTab,
     setCommitsAutoExpandSection,
-  } = useConversationStore();
+  } = useConversationStore(
+    useShallow((state) => ({
+      selectedTab: state.selectedTab,
+      isRightPanelShown: state.isRightPanelShown,
+      setHasRightPanelToggled: state.setHasRightPanelToggled,
+      setIsOverviewPanelShown: state.setIsOverviewPanelShown,
+      setIsRightPanelShown: state.setIsRightPanelShown,
+      setSelectedTab: state.setSelectedTab,
+      setCommitsAutoExpandSection: state.setCommitsAutoExpandSection,
+    })),
+  );
 
   const { setSelectedTab: setPersistedSelectedTab, setRightPanelShown } =
     useConversationLocalStorageState(conversationId ?? "");
