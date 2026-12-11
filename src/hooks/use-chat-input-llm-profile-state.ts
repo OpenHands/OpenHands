@@ -578,7 +578,25 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   // clear a fresh pick or refresh its stamp, which would also prevent older
   // switch observations from restoring the correct stamp on reload.
   useEffect(() => {
-    if (!conversationId || !canValidateConversationProfile) return;
+    if (!conversationId) return;
+    // A confirmed router selection identifies the active profile even when
+    // the conversation has not reported a model yet.
+    if (
+      !isSwitching &&
+      !isConversationFetching &&
+      !isConversationError &&
+      conversationFetchStatus !== "paused" &&
+      conversationProfilesSettled &&
+      routerSelectionConfirmed &&
+      routerActiveProfile
+    ) {
+      const opt =
+        useModelStore.getState().activeProfileByConversation[conversationId];
+      if (opt && opt !== routerActiveProfile) {
+        useModelStore.getState().clearActiveProfile(conversationId);
+      }
+    }
+    if (!canValidateConversationProfile) return;
     // History and switch callbacks can write a new stamp without changing the
     // cached conversation's active_profile. Only repair the stamp we checked.
     if (
@@ -622,8 +640,14 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     conversationId,
     canValidateConversationProfile,
     conversationModel,
+    conversationProfilesSettled,
+    conversationFetchStatus,
+    isConversationFetching,
+    isConversationError,
     isRouterEnabled,
     isStampConflicting,
+    isSwitching,
+    routerSelectionConfirmed,
     routerActiveProfile,
     stampedProfile,
     profiles,
@@ -685,14 +709,16 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     (profileName: string) => {
       if (!canSwitchProfile) return;
       const selectedProfile = profiles.find((p) => p.name === profileName);
+      // A confirmed router selection names the running profile even before the
+      // conversation reports a model.
       const isAlreadyRunningInConversation =
         conversationId &&
-        conversationModel &&
         profileName === currentProfileName &&
-        (isSameRunningModel(selectedProfile?.model, conversationModel) ||
-          (!canValidateConversationProfile &&
-            !isRouterEnabled &&
-            selectedProfile) ||
+        ((conversationModel &&
+          (isSameRunningModel(selectedProfile?.model, conversationModel) ||
+            (!canValidateConversationProfile &&
+              !isRouterEnabled &&
+              selectedProfile))) ||
           (routerSelectionConfirmed && routerActiveProfile === profileName));
       if (
         profileName === currentProfileName &&

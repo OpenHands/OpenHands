@@ -1700,6 +1700,66 @@ describe("useChatInputLlmProfileState", () => {
       },
     );
 
+    it.each([true, false])(
+      "reconciles a confirmed router selection without a reported model (same pick: %s)",
+      async (samePick) => {
+        const other = { ...BARE_PROFILE, name: "Other" };
+        mockProfileLists([BARE_PROFILE, other], BARE_PROFILE.name);
+        modelStoreState.activeProfileByConversation.c1 = BARE_PROFILE.name;
+        useActiveConversationMock.mockReturnValue({
+          data: { llm_model: null },
+          isFetching: false,
+        });
+        getModelRouterMock.mockResolvedValue({
+          enabled: true,
+          routes: [BARE_PROFILE, other],
+          selection: {
+            mode: "manual",
+            manual_route_name: samePick ? BARE_PROFILE.name : other.name,
+          },
+          last_route_name: null,
+        });
+
+        const { queryClient, result } = renderState();
+        await waitFor(() => {
+          expect(queryClient.isFetching()).toBe(0);
+          expect(result.current.currentProfileName).toBe(
+            samePick ? BARE_PROFILE.name : other.name,
+          );
+          expect(modelStoreState.activeProfileByConversation.c1).toBe(
+            samePick ? BARE_PROFILE.name : undefined,
+          );
+        });
+      },
+    );
+
+    it.each([true, false])(
+      "re-selecting under a confirmed router selection without a reported model (current row: %s)",
+      async (currentRow) => {
+        const other = { ...BARE_PROFILE, name: "Other" };
+        mockProfileLists([BARE_PROFILE, other], BARE_PROFILE.name);
+        useActiveConversationMock.mockReturnValue({
+          data: { llm_model: null },
+          isFetching: false,
+        });
+        getModelRouterMock.mockResolvedValue({
+          enabled: true,
+          routes: [BARE_PROFILE, other],
+          selection: { mode: "manual", manual_route_name: BARE_PROFILE.name },
+          last_route_name: null,
+        });
+
+        const { queryClient, result } = renderState();
+        await waitFor(() => {
+          expect(queryClient.isFetching()).toBe(0);
+          expect(result.current.currentProfileName).toBe(BARE_PROFILE.name);
+        });
+        result.current.selectProfile(currentRow ? BARE_PROFILE.name : other.name);
+
+        expect(switchAndLog).toHaveBeenCalledTimes(currentRow ? 0 : 1);
+      },
+    );
+
     it("does not repair a stamp from a lagging model while a router route is selected", async () => {
       const stamp = {
         selected_repository: null,
