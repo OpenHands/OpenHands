@@ -34,7 +34,7 @@ The first launch downloads the agent-server and automation backends through `uvx
 > no Linux `chmod` commands are needed for this PowerShell quickstart.
 
 ```powershell
-docker pull ghcr.io/openhands/agent-canvas:1.52.0 # x-release-please-version
+docker pull ghcr.io/openhands/agent-canvas:1.53.0 # x-release-please-version
 
 $env:PROJECTS_PATH = Join-Path $HOME "projects"  # directory containing your project folders
 New-Item -ItemType Directory -Force -Path $env:PROJECTS_PATH, (Join-Path $env:USERPROFILE ".openhands") | Out-Null
@@ -44,7 +44,7 @@ docker run -it --rm `
   -e AGENT_CANVAS_ALLOW_LAN_SESSION_KEY=true `
   -v "$($env:USERPROFILE)\.openhands:/home/openhands/.openhands" `
   -v "$($env:PROJECTS_PATH):/projects" `
-  ghcr.io/openhands/agent-canvas:1.52.0 # x-release-please-version
+  ghcr.io/openhands/agent-canvas:1.53.0 # x-release-please-version
 ```
 
 When the container logs report `All services started`, OpenHands is ready. Open [http://localhost:8000/canvas](http://localhost:8000/canvas) in your browser.
