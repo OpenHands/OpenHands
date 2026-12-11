@@ -11,6 +11,7 @@ import type { LucideIcon } from "lucide-react";
 import { MANIFEST_ICON_BY_SLUG } from "#/components/features/manifest/manifest-icons";
 import { interpolateValues } from "#/manifests/manifest-template";
 import type { Automation } from "#/types/automation";
+import { isObject } from "#/utils/mcp-marketplace-utils";
 
 /**
  * Reading a published automation catalog entry.
@@ -44,6 +45,22 @@ export function getAutomationIcon(
   return (
     (MANIFEST_ICON_BY_SLUG as Record<string, LucideIcon | undefined>)[slug] ??
     null
+  );
+}
+
+/**
+ * Whether a value has the template shape the helpers below read. Catalog
+ * entries from an added marketplace carry their template as plain JSON.
+ */
+export function isRecommendedAutomation(
+  value: unknown,
+): value is RecommendedAutomation {
+  if (!isObject(value) || typeof value.id !== "string") return false;
+  const { requires, setup } = value;
+  return (
+    isObject(requires) &&
+    isObject(requires.integrations) &&
+    (setup === undefined || (isObject(setup) && isObject(setup.form)))
   );
 }
 

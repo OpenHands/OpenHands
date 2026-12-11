@@ -18,6 +18,7 @@ import type {
 import { AutomationRunStatus } from "#/types/automation";
 import { MOCK_AUTOMATIONS_RESPONSE } from "./automations.mock";
 import { MOCK_AUTOMATION_RUNS } from "./automation-runs.mock";
+import { randomUUID } from "#/utils/random-uuid";
 
 // The built-in Data Center sources (OpenHands/automation 1.27.0) are newer
 // than the fixture too; these are the event keys the service's catalog lists
@@ -71,6 +72,68 @@ const CAPABILITIES: DeploymentCapabilities = {
     ...capabilitiesFixture.responses.supported.body.eventSources,
     ...Object.keys(DATA_CENTER_EVENT_TYPES),
   ].sort(),
+  eventOptionsBySource: {
+    github: [
+      {
+        key: "issue_comment.created",
+        label: "Issue or pull request comment added",
+        group: "Comments",
+        kind: "event",
+      },
+      {
+        key: "issues.opened",
+        label: "Issue opened",
+        group: "Issues",
+        kind: "event",
+      },
+      {
+        key: "pull_request.opened",
+        label: "Pull request opened",
+        group: "Pull requests",
+        kind: "event",
+      },
+      {
+        key: "pull_request.synchronize",
+        label: "Pull request commits updated",
+        group: "Pull requests",
+        kind: "event",
+      },
+      {
+        key: "pull_request.*",
+        label: "Pull requests — all actions",
+        group: "Pull requests",
+        kind: "pattern",
+      },
+    ],
+    bitbucket_data_center: [
+      {
+        key: "pr:opened",
+        label: "Pull request opened",
+        group: "Pull requests",
+        kind: "event",
+      },
+      {
+        key: "pr:comment:added",
+        label: "Pull request comment added",
+        group: "Comments",
+        kind: "event",
+      },
+    ],
+    jira_dc: [
+      {
+        key: "comment_created",
+        label: "Issue comment added",
+        group: "Comments",
+        kind: "event",
+      },
+      {
+        key: "jira:issue_created",
+        label: "Issue created",
+        group: "Issues",
+        kind: "event",
+      },
+    ],
+  },
   eventTypesBySource: {
     github: capabilitiesFixture.responses.supported.body.eventTypes,
     ...DATA_CENTER_EVENT_TYPES,
@@ -80,7 +143,7 @@ const CAPABILITIES: DeploymentCapabilities = {
 interface DraftTrigger {
   type?: string;
   schedule?: string;
-  on?: string;
+  on?: string | string[];
   source?: string;
 }
 
@@ -95,27 +158,49 @@ function cronIntervalSeconds(schedule: string): number | null {
   return (match[1] ? Number(match[1]) : 1) * 60;
 }
 
-// Event deliveries registered for the mock organization, per source. Distinct
-// from CAPABILITIES.eventTypes on purpose: a deployment can support an event
-// type that no webhook is registered to deliver, and preflight is what catches
-// that gap — the fixtures' event-type-not-delivered scenario depends on one
-// supported GitHub type staying unregistered here.
-const REGISTERED_EVENT_TYPES_BY_SOURCE: Record<string, string[]> = {
-  github: CAPABILITIES.eventTypes.filter(
-    (type) => type !== "pull_request_review_comment.created",
-  ),
+// Preflight checks the service's parseable types, not the UI suggestions.
+// GitHub's catalog in Automation 1.37.0 contains base types without actions.
+const PARSEABLE_EVENT_TYPES_BY_SOURCE: Readonly<
+  Record<string, readonly string[]>
+> = {
+  github: [
+    "check_run",
+    "check_suite",
+    "issue_comment",
+    "issues",
+    "pull_request_review",
+    "pull_request",
+    "push",
+    "release",
+    "status",
+    "workflow_run",
+  ],
   ...DATA_CENTER_EVENT_TYPES,
 };
 
-// A trailing `*` subscribes to a family of event keys, as in `pr:*`.
 function eventPatternMatches(pattern: string, eventType: string): boolean {
-  return pattern.endsWith("*")
-    ? eventType.startsWith(pattern.slice(0, -1))
-    : pattern === eventType;
+  const tokens = pattern.match(/\*+|\?|\[!?\]?[^\]]*\]|[\s\S]/g) ?? [];
+  const expression = tokens
+    .map((token) => {
+      if (token.startsWith("*")) return ".*";
+      if (token === "?") return ".";
+      if (token.length > 1 && token.startsWith("[")) {
+        const negated = token.startsWith("[!");
+        const members = token.slice(negated ? 2 : 1, -1);
+        return `[${negated ? "^" : ""}${members.replace(/[\\[\]^]/g, "\\$&")}]`;
+      }
+      return token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    })
+    .join("");
+  try {
+    return new RegExp(`^${expression}$`).test(eventType);
+  } catch {
+    return false;
+  }
 }
 
 // The deployment checks the contract fixtures record: a cron schedule below
-// triggers.cron.minIntervalSeconds, and an event type no webhook delivers.
+// triggers.cron.minIntervalSeconds, and event keys the service cannot parse.
 // Errors address the draft by dotted path, exactly as the fixtures do.
 function validateDraftTrigger(
   trigger: DraftTrigger | undefined,
@@ -136,28 +221,29 @@ function validateDraftTrigger(
     }
   }
 
-  // "*" subscribes to every event the source delivers, so it never names an
-  // unregistered type. A source without a catalog accepts any key.
-  const registered =
-    REGISTERED_EVENT_TYPES_BY_SOURCE[trigger.source ?? "github"];
-  if (
-    trigger.type === "event" &&
-    trigger.on &&
-    trigger.on !== "*" &&
-    registered &&
-    !registered.some((type) => eventPatternMatches(trigger.on ?? "", type))
-  ) {
-    const source = trigger.source === "github" ? "GitHub" : trigger.source;
-    return [
-      {
-        field: "trigger.on",
-        code: "event_type_not_delivered",
-        message: `No ${source} webhook delivering ${trigger.on} is registered for this organization.`,
-      },
-    ];
-  }
+  const source = trigger.source ?? "github";
+  const parseable = Object.hasOwn(PARSEABLE_EVENT_TYPES_BY_SOURCE, source)
+    ? PARSEABLE_EVENT_TYPES_BY_SOURCE[source]
+    : undefined;
+  if (trigger.type !== "event" || !trigger.on || !parseable) return [];
 
-  return [];
+  const keys = Array.isArray(trigger.on) ? trigger.on : [trigger.on];
+  const sourceLabel =
+    source === "github"
+      ? "GitHub"
+      : source === "jira_dc"
+        ? "Jira Data Center"
+        : "Bitbucket Data Center";
+  return keys
+    .filter((key) => {
+      const pattern = source === "github" ? key.split(".", 1)[0] : key;
+      return !parseable.some((type) => eventPatternMatches(pattern, type));
+    })
+    .map((key) => ({
+      field: "trigger.on",
+      code: "event_type_not_delivered",
+      message: `This deployment cannot parse '${key}' events from ${sourceLabel}.`,
+    }));
 }
 
 // Mutable copy for CRUD operations within the mock session
@@ -312,7 +398,7 @@ export const AUTOMATION_HANDLERS = [
     const url = new URL(request.url);
     const name = url.searchParams.get("name") || "automation";
     return HttpResponse.json({
-      tarball_path: `oh-internal://uploads/${encodeURIComponent(name)}-${crypto.randomUUID()}.tar.gz`,
+      tarball_path: `oh-internal://uploads/${encodeURIComponent(name)}-${randomUUID()}.tar.gz`,
     });
   }),
 
@@ -331,7 +417,7 @@ export const AUTOMATION_HANDLERS = [
     };
     const now = new Date().toISOString();
     const automation: Automation = {
-      id: crypto.randomUUID(),
+      id: randomUUID(),
       name: body.name,
       prompt: null,
       model: body.model ?? null,
@@ -366,7 +452,7 @@ export const AUTOMATION_HANDLERS = [
     const now = new Date().toISOString();
     const errors = validateMockDraft(endpoint, draftBody);
     const draft: MockDraft = {
-      id: crypto.randomUUID(),
+      id: randomUUID(),
       endpoint,
       name: typeof body.name === "string" && body.name ? body.name : null,
       draft_body: draftBody,
@@ -473,9 +559,9 @@ export const AUTOMATION_HANDLERS = [
     draft.dispatchable = true;
     draft.updated_at = new Date().toISOString();
     const run: AutomationRun = {
-      id: crypto.randomUUID(),
+      id: randomUUID(),
       status: AutomationRunStatus.PENDING,
-      conversation_id: crypto.randomUUID(),
+      conversation_id: randomUUID(),
       bash_command_id: null,
       error_detail: null,
       started_at: new Date().toISOString(),
@@ -502,7 +588,7 @@ export const AUTOMATION_HANDLERS = [
     // Like the service: repositories live only in preset metadata, which the
     // client lifts onto `repositories` when it reads the automation.
     const automation: Automation = {
-      id: crypto.randomUUID(),
+      id: randomUUID(),
       name: body.name,
       prompt: body.prompt,
       model: body.model ?? null,
@@ -631,7 +717,7 @@ export const AUTOMATION_HANDLERS = [
     }
 
     const run: AutomationRun = {
-      id: crypto.randomUUID(),
+      id: randomUUID(),
       status: AutomationRunStatus.PENDING,
       conversation_id: null,
       bash_command_id: null,

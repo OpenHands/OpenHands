@@ -22,13 +22,47 @@ const useActiveConversationMock = vi.fn<
   () => {
     data:
       | {
+          id?: string;
           conversation_id: string;
           agent_kind?: "openhands" | "acp";
           llm_model: string | null;
+          conversation_url?: string | null;
+          session_api_key?: string | null;
+          sandbox_status?: string | null;
         }
       | undefined;
   }
 >(() => ({ data: undefined }));
+
+const useConversationConfigurationCapabilityMock = vi.fn(() => ({
+  data: false,
+}));
+const useConversationLlmCapabilitiesMock = vi.fn(() => ({ canRoute: false }));
+const useConversationMcpCapabilitiesMock = vi.fn(() => ({
+  canInstall: false,
+}));
+vi.mock("#/hooks/query/use-conversation-configuration-capability", () => ({
+  useConversationConfigurationCapability: () =>
+    useConversationConfigurationCapabilityMock(),
+  useConversationLlmCapabilities: () => useConversationLlmCapabilitiesMock(),
+  useConversationMcpCapabilities: () => useConversationMcpCapabilitiesMock(),
+}));
+
+vi.mock("#/components/features/chat/conversation-configuration-modal", () => ({
+  ConversationConfigurationModal: ({
+    section,
+    onClose,
+  }: {
+    section: string;
+    onClose: () => void;
+  }) => (
+    <div data-testid="conversation-configuration-modal" data-section={section}>
+      <button type="button" onClick={onClose}>
+        close
+      </button>
+    </div>
+  ),
+}));
 
 vi.mock("#/components/features/controls/agent-status", () => ({
   AgentStatus: ({ compact }: { compact?: boolean }) => (
@@ -55,8 +89,22 @@ vi.mock(
 vi.mock(
   "#/components/features/chat/components/chat-input-llm-profile-picker",
   () => ({
-    ChatInputLlmProfilePicker: () => (
-      <div data-testid="llm-profile-picker-stub" />
+    ChatInputLlmProfilePicker: ({
+      onAddProfileToConversation,
+    }: {
+      onAddProfileToConversation?: () => void;
+    }) => (
+      <div data-testid="llm-profile-picker-stub">
+        {onAddProfileToConversation && (
+          <button
+            type="button"
+            data-testid="llm-profile-add-stub"
+            onClick={onAddProfileToConversation}
+          >
+            add
+          </button>
+        )}
+      </div>
     ),
     ChatInputLlmProfileMenuContent: () => (
       <div data-testid="llm-profile-menu-stub" />
@@ -94,6 +142,10 @@ const saasInstanceConfig: CloudIntegrationsConfig = {
   isOrgMcpServersEnabled: false,
   isAgentProfilesEnabled: false,
   isServiceAccountsEnabled: false,
+  isOauthV2LoginEnabled: false,
+  isModelRouterEnabled: false,
+  isFactoriesEnabled: false,
+  isUnifiedAgentProfilesEnabled: false,
 };
 const fetchCloudIntegrationsConfigMock = vi.fn(async () => saasInstanceConfig);
 vi.mock("#/api/cloud/settings-service.api", async () => ({
@@ -128,57 +180,61 @@ describe("ChatInputActions", () => {
     __resetActiveStoreForTests();
     useActiveConversationMock.mockReset();
     useActiveConversationMock.mockReturnValue({ data: undefined });
+    useConversationConfigurationCapabilityMock.mockReset();
+    useConversationConfigurationCapabilityMock.mockReturnValue({ data: false });
+    useConversationLlmCapabilitiesMock.mockReset();
+    useConversationLlmCapabilitiesMock.mockReturnValue({ canRoute: false });
+    useConversationMcpCapabilitiesMock.mockReset();
+    useConversationMcpCapabilitiesMock.mockReturnValue({ canInstall: false });
   });
 
-  it("renders the LLM-profile picker on the home page (local)", () => {
-    useActiveConversationMock.mockReturnValue({ data: undefined });
+  it.each(["local", "cloud"])(
+    "shows only the agent profile selector on the %s home page",
+    async (backend) => {
+      listAgentProfilesMock.mockResolvedValue({
+        profiles: [{ id: "p1", name: "default", agent_kind: "openhands" }],
+        active_agent_profile_id: "p1",
+      });
+      if (backend === "cloud") {
+        fetchCloudIntegrationsConfigMock.mockResolvedValue({
+          ...saasInstanceConfig,
+          isUnifiedAgentProfilesEnabled: true,
+        });
+        setRegisteredBackends([cloudBackend]);
+        setActiveSelection({ backendId: cloudBackend.id });
+      }
+      renderWithProviders(
+        <ActiveBackendProvider>
+          <ChatInputActions disabled={false} showModelSelector={false} />
+        </ActiveBackendProvider>,
+        { navigation: { conversationId: null } },
+      );
 
-    renderWithProviders(<ChatInputActions disabled={false} />, {
-      navigation: { conversationId: null },
+      expect(
+        await screen.findByTestId("agent-profile-pill-stub"),
+      ).toBeVisible();
+      expect(screen.queryByTestId("llm-profile-picker-stub")).toBeNull();
+      expect(screen.queryByTestId("chat-input-llm-model")).toBeNull();
+    },
+  );
+
+  it("offers both selectors inside a blank local OpenHands conversation", async () => {
+    listAgentProfilesMock.mockResolvedValue({
+      profiles: [{ id: "p1", name: "default", agent_kind: "openhands" }],
+      active_agent_profile_id: "p1",
     });
-
-    // The pill is always an LLM selector (OSS-5735) — agent-profile switching
-    // lives in the "+" tools menu instead.
-    expect(screen.getByTestId("llm-profile-picker-stub")).toBeInTheDocument();
-    expect(
-      screen.queryByTestId("chat-input-llm-model"),
-    ).not.toBeInTheDocument();
-  });
-
-  it("renders the LLM-profile picker on the home page (cloud)", () => {
-    // Cloud used to fall back to a read-only model chip before a conversation
-    // started, surfacing the raw model path instead of the profile name (#1932
-    // review). The pill names the profile on every backend now.
-    setRegisteredBackends([cloudBackend]);
-    setActiveSelection({ backendId: cloudBackend.id });
-    useActiveConversationMock.mockReturnValue({ data: undefined });
-
-    renderWithProviders(<ChatInputActions disabled={false} />, {
-      navigation: { conversationId: null },
-    });
-
-    expect(screen.getByTestId("llm-profile-picker-stub")).toBeInTheDocument();
-    expect(
-      screen.queryByTestId("chat-input-llm-model"),
-    ).not.toBeInTheDocument();
-  });
-
-  it("renders the LLM-profile picker inside a blank local OpenHands conversation", () => {
     useActiveConversationMock.mockReturnValue({
       data: { conversation_id: "test-conversation-id", llm_model: null },
     });
 
     renderWithProviders(
       <ChatInputActions disabled={false} hasStartedConversation={false} />,
-      {
-        navigation: { conversationId: "test-conversation-id" },
-      },
+      { navigation: { conversationId: "test-conversation-id" } },
     );
 
-    expect(screen.getByTestId("llm-profile-picker-stub")).toBeInTheDocument();
-    expect(
-      screen.queryByTestId("chat-input-llm-model"),
-    ).not.toBeInTheDocument();
+    expect(await screen.findByTestId("agent-profile-pill-stub")).toBeVisible();
+    expect(screen.getByTestId("llm-profile-picker-stub")).toBeVisible();
+    expect(screen.queryByTestId("chat-input-llm-model")).toBeNull();
   });
 
   it("renders the LLM-profile switcher inside a started local OpenHands conversation", () => {
@@ -268,9 +324,9 @@ describe("ChatInputActions", () => {
   });
 
   it("renders the LLM-profile switcher inside a cloud OpenHands conversation", () => {
-    // /switch_profile is a real endpoint on both backends (cloud proxies
-    // POST /api/v1/app-conversations/{id}/switch_profile) — cloud OpenHands
-    // conversations get the same live-switch picker as local (#1571 review).
+    // Cloud proxies POST /api/v1/app-conversations/{id}/switch_profile, so
+    // cloud OpenHands conversations get the same live-switch picker as local
+    // (#1571 review).
     setRegisteredBackends([cloudBackend]);
     setActiveSelection({ backendId: cloudBackend.id });
     useActiveConversationMock.mockReturnValue({
@@ -287,6 +343,33 @@ describe("ChatInputActions", () => {
     expect(
       screen.queryByTestId("chat-input-llm-model"),
     ).not.toBeInTheDocument();
+  });
+
+  it("opens the conversation configuration modal from the LLM profile picker", async () => {
+    useConversationConfigurationCapabilityMock.mockReturnValue({ data: true });
+    useConversationLlmCapabilitiesMock.mockReturnValue({ canRoute: true });
+    useActiveConversationMock.mockReturnValue({
+      data: {
+        id: "test-conversation-id",
+        conversation_id: "test-conversation-id",
+        agent_kind: "openhands",
+        llm_model: "gpt-4o",
+        conversation_url: "https://runtime.example.com",
+        session_api_key: "session-key",
+        sandbox_status: "RUNNING",
+      },
+    });
+
+    renderWithProviders(
+      <ChatInputActions disabled={false} hasStartedConversation />,
+      { navigation: { conversationId: "test-conversation-id" } },
+    );
+
+    fireEvent.click(screen.getByTestId("llm-profile-add-stub"));
+
+    expect(
+      await screen.findByTestId("conversation-configuration-modal"),
+    ).toHaveAttribute("data-section", "models");
   });
 
   it("gives the icon-only send button an accessible name", () => {
@@ -506,10 +589,7 @@ describe("ChatInputActions — Agent Profiles turned off on a self-hosted instan
       { navigation: { conversationId: null } },
     );
 
-    // Open until the instance config arrives, as on OpenHands Cloud.
-    expect(
-      await screen.findByTestId("agent-profile-pill-stub"),
-    ).toBeInTheDocument();
+    expect(screen.queryByTestId("agent-profile-pill-stub")).toBeNull();
 
     await act(async () => {
       reportInstance(
@@ -532,10 +612,39 @@ describe("ChatInputActions — Agent Profiles turned off on a self-hosted instan
     ).not.toBeInTheDocument();
   });
 
+  it("hides the agent profile switch on OpenHands Cloud when unified Agent Profiles are off", async () => {
+    fetchCloudIntegrationsConfigMock.mockResolvedValue(
+      instance({
+        deploymentMode: "cloud",
+        isAgentProfilesEnabled: false,
+        isUnifiedAgentProfilesEnabled: false,
+      }),
+    );
+
+    renderWithProviders(
+      <ActiveBackendProvider>
+        <ChatInputActions disabled={false} />
+      </ActiveBackendProvider>,
+      { navigation: { conversationId: null } },
+    );
+
+    await waitFor(() =>
+      expect(fetchCloudIntegrationsConfigMock).toHaveBeenCalled(),
+    );
+    expect(screen.queryByTestId("agent-profile-pill-stub")).toBeNull();
+    openPlusMenu();
+    expect(await screen.findByTestId("tools-context-menu")).toBeInTheDocument();
+    expect(screen.queryByTestId("switch-agent-profile-button")).toBeNull();
+  });
+
   it.each([
     [
-      "OpenHands Cloud, which reports the flag off",
-      { deploymentMode: "cloud", isAgentProfilesEnabled: false },
+      "OpenHands Cloud with unified Agent Profiles on",
+      {
+        deploymentMode: "cloud",
+        isAgentProfilesEnabled: false,
+        isUnifiedAgentProfilesEnabled: true,
+      },
     ],
     [
       "a self-hosted instance with Agent Profiles on",
@@ -636,17 +745,49 @@ describe("ChatInputActions — More input actions overflow menu (#17925)", () =>
     });
   };
 
-  it("stays open after the opening click reaches document listeners", () => {
-    renderWithProviders(<ChatInputActions disabled={false} />);
+  it("keeps the LLM profile available in a narrow unstarted conversation", () => {
+    setRegisteredBackends([cloudBackend]);
+    setActiveSelection({ backendId: cloudBackend.id });
+    renderWithProviders(
+      <ActiveBackendProvider>
+        <ChatInputActions disabled={false} hasStartedConversation={false} />
+      </ActiveBackendProvider>,
+      { navigation: { conversationId: "conv-blank" } },
+    );
 
     clickTrigger();
 
     expect(getTrigger()).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByTestId("chat-input-overflow-menu")).toBeInTheDocument();
-    expect(screen.getByTestId("overflow-model-button")).toBeInTheDocument();
+    expect(screen.getByTestId("overflow-agent-button")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("overflow-model-button"));
+    expect(
+      within(screen.getByTestId("overflow-model-submenu")).getByTestId(
+        "llm-profile-menu-stub",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("omits the LLM profile from the narrow home overflow menu", () => {
+    setRegisteredBackends([cloudBackend]);
+    setActiveSelection({ backendId: cloudBackend.id });
+    renderWithProviders(
+      <ActiveBackendProvider>
+        <ChatInputActions disabled={false} showModelSelector={false} />
+      </ActiveBackendProvider>,
+      { navigation: { conversationId: null } },
+    );
+
+    clickTrigger();
+
+    expect(screen.getByTestId("overflow-agent-button")).toBeInTheDocument();
+    expect(screen.queryByTestId("overflow-model-button")).toBeNull();
+    expect(screen.queryByTestId("llm-profile-picker-stub")).toBeNull();
   });
 
   it("closes on a second trigger click and on a click outside", () => {
+    setRegisteredBackends([cloudBackend]);
+    setActiveSelection({ backendId: cloudBackend.id });
     renderWithProviders(<ChatInputActions disabled={false} />);
 
     clickTrigger();
@@ -667,7 +808,12 @@ describe("ChatInputActions — More input actions overflow menu (#17925)", () =>
   });
 
   it("closes on Escape and returns focus to the trigger", () => {
-    renderWithProviders(<ChatInputActions disabled={false} />);
+    renderWithProviders(
+      <ChatInputActions disabled={false} hasStartedConversation />,
+      {
+        navigation: { conversationId: "conv-started" },
+      },
+    );
 
     clickTrigger();
     fireEvent.click(screen.getByTestId("overflow-model-button"));
@@ -696,8 +842,13 @@ describe("ChatInputActions — More input actions overflow menu (#17925)", () =>
     );
   });
 
-  it("opens the Model submenu with the profile list", () => {
-    renderWithProviders(<ChatInputActions disabled={false} />);
+  it("opens the Model submenu with the profile list once a conversation starts", () => {
+    renderWithProviders(
+      <ChatInputActions disabled={false} hasStartedConversation />,
+      {
+        navigation: { conversationId: "conv-started" },
+      },
+    );
 
     clickTrigger();
     fireEvent.click(screen.getByTestId("overflow-model-button"));

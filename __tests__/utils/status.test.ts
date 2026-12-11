@@ -24,6 +24,11 @@ describe("getStatusCode", () => {
     expect(result).toBe(I18nKey.CHAT_INTERFACE$STOPPED);
   });
 
+  it("returns DELETING instead of throwing when the conversation is being deleted", () => {
+    const result = getStatusCode("OPEN", ExecutionStatus.DELETING);
+    expect(result).toBe(I18nKey.CHAT_INTERFACE$DELETING);
+  });
+
   it("returns starting i18n key when task is running setup", () => {
     const result = getStatusCode("OPEN", null, "STARTING_CONVERSATION");
     expect(result).toBe(I18nKey.CONVERSATION$STARTING_CONVERSATION);

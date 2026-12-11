@@ -3,7 +3,10 @@ import type { ClientToolSpec } from "../canvas-ui-client-tool";
 import { Provider } from "#/types/settings";
 import { SuggestedTask } from "#/utils/types";
 import { ExecutionStatus } from "#/types/agent-server/core";
-import type { ACPModelOption } from "#/constants/acp-providers";
+import type {
+  ACPEffortChoice,
+  ACPModelOption,
+} from "#/constants/acp-providers";
 
 /**
  * Lifecycle state of a cloud sandbox. Mirrors OpenHands' V1SandboxStatus.
@@ -37,6 +40,7 @@ export interface MetricsSnapshot {
   accumulated_cost: number | null;
   max_budget_per_task: number | null;
   accumulated_token_usage: TokenUsage | null;
+  usage_breakdown?: UsageBreakdownEntry[] | null;
 }
 
 // V1 API Types for requests
@@ -66,6 +70,13 @@ export interface ConversationTitleGeneration {
   deadline_at: string;
 }
 
+/**
+ * Where a conversation started from an existing one keeps its files: a
+ * folder of its own in that conversation's sandbox, or that conversation's
+ * folder.
+ */
+export type SandboxWorkspace = "new" | "same";
+
 export interface AppConversationStartRequest {
   generate_title_on_submit?: boolean;
   // Re-provision an EXISTING conversation (waking a recycled sandbox) instead
@@ -83,6 +94,8 @@ export interface AppConversationStartRequest {
   selected_repository?: string | null;
   selected_branch?: string | null;
   git_provider?: Provider | null;
+  /** Cloud only: the connected git provider to clone with; omit for the type's default. */
+  git_provider_id?: number;
   suggested_task?: SuggestedTask | null;
   title?: string | null;
   trigger?: ConversationTrigger | null;
@@ -90,6 +103,10 @@ export interface AppConversationStartRequest {
   parent_conversation_id?: string | null;
   agent_type?: "default" | "plan";
   sandbox_id?: string | null;
+  // Cloud only: start a top-level conversation from this existing one, in its
+  // sandbox and with its repositories. `sandbox_workspace` is sent with it.
+  source_conversation_id?: string;
+  sandbox_workspace?: SandboxWorkspace;
   plugins?: PluginSpec[] | null; // Plugins to load when starting the conversation
   client_tools?: ClientToolSpec[] | null; // Browser/client-handled tools registered with the runtime
   tags?: Record<string, string> | null; // Conversation tags to persist at start
@@ -108,6 +125,37 @@ export interface AppConversationStartRequest {
   agent_launch_additions?: {
     system_message_suffix_append?: string | null;
   } | null;
+  // Opt-in Enterprise GitLab relay (broker) launch mode. Only sent when the
+  // user explicitly opted in from the home launcher; omitted otherwise so
+  // older servers receive the unchanged payload. The connection rides
+  // the existing `git_provider_id` field above.
+  gitlab_broker?: GitLabBrokerRequest | null;
+}
+
+/** Access level requested for a GitLab relay (broker) launch. */
+export type GitLabBrokerAccess = "read" | "read_write";
+
+/** Wire shape of `AppConversationStartRequest.gitlab_broker`. */
+export interface GitLabBrokerRequest {
+  project: string;
+  access: GitLabBrokerAccess;
+}
+
+/** Response of `GET /api/v1/gitlab-relay/availability` (Enterprise). */
+export interface GitLabRelayAvailability {
+  available: boolean;
+  git_provider_id?: number | null;
+}
+
+/**
+ * Client-side GitLab relay selection carried from the home launcher to the
+ * cloud start request. `gitProviderId` is the value the availability probe
+ * returned (forwarded only when non-null).
+ */
+export interface GitLabBrokerSelection {
+  project: string;
+  access: GitLabBrokerAccess;
+  gitProviderId?: number | null;
 }
 
 export type AppConversationStartTaskStatus =
@@ -128,6 +176,12 @@ export interface AppConversationStartTask {
   status: AppConversationStartTaskStatus;
   detail: string | null;
   app_conversation_id: string | null;
+  /**
+   * Whether the sandbox this task started came from a warm pool rather than
+   * being newly created. Null or absent when the task reused a sandbox or the
+   * backend does not report it.
+   */
+  sandbox_from_warm_pool?: boolean | null;
   agent_server_url: string | null;
   request: AppConversationStartRequest;
   created_at: string;
@@ -152,11 +206,13 @@ export interface LaunchedAgentProfile {
 
 export interface AppConversation {
   title_generation?: ConversationTitleGeneration | null;
+  broken_reason?: "metadata" | "state";
   id: string;
   created_by_user_id: string | null;
   selected_repository: string | null;
   selected_branch: string | null;
   git_provider: Provider | null;
+  git_provider_id?: number | null;
   title: string | null;
   trigger: ConversationTrigger | null;
   pr_number: number[];
@@ -188,6 +244,10 @@ export interface AppConversation {
    * Empty before the session starts and on servers that don't report models.
    */
   acp_available_models?: ACPModelOption[] | null;
+  /** Reasoning effort the ACP session reports for its current model. */
+  acp_current_effort?: string | null;
+  /** Effort levels the ACP session offers for its current model. */
+  acp_available_efforts?: ACPEffortChoice[] | null;
   /**
    * Server-side key-value tags from the agent-server's
    * ``ConversationInfo.tags`` (settable at creation and via
@@ -241,6 +301,13 @@ export interface AppConversation {
   active_profile?: string | null;
   public?: boolean;
   sub_conversation_ids: string[];
+  /**
+   * Server-owned link to the conversation this one was launched from
+   * (agent-server >= 1.37.1, SDK #4188). ``null``/absent for top-level
+   * conversations and on backends that omit the field (Cloud excludes child
+   * conversations from the list server-side).
+   */
+  parent_conversation_id?: string | null;
 }
 
 export interface AppConversationPage {
@@ -292,6 +359,19 @@ export interface RuntimeConversationStats {
   usage_to_metrics: Record<string, RuntimeMetrics>;
 }
 
+/** Cost and tokens of one model, summed over the usage ids that used it. */
+export interface UsageBreakdownEntry {
+  modelName: string;
+  accumulatedCost: number;
+  usage: Pick<
+    TokenUsage,
+    | "prompt_tokens"
+    | "completion_tokens"
+    | "cache_read_tokens"
+    | "cache_write_tokens"
+  >;
+}
+
 export interface RuntimeMetrics {
   model_name: string;
   accumulated_cost: number;
@@ -325,4 +405,8 @@ export interface RuntimeConversationInfo {
   stats: RuntimeConversationStats;
   /** Models an ACP session reported; empty otherwise. */
   available_models: ACPModelOption[];
+  /** Reasoning effort an ACP session reports for its current model. */
+  current_effort?: string | null;
+  /** Effort levels an ACP session offers for its current model. */
+  available_efforts?: ACPEffortChoice[];
 }

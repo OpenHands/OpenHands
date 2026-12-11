@@ -50,13 +50,25 @@ vi.mock("#/hooks/use-can-manage-org-profiles", () => ({
 
 const useAcpModelDiscoveryMock = vi.fn();
 vi.mock("#/hooks/query/use-acp-model-discovery", () => ({
-  useAcpModelDiscovery: (...args: unknown[]) =>
-    useAcpModelDiscoveryMock(...args),
+  useAcpModelDiscovery: (...args: unknown[]) => ({
+    effortsFor: () => [],
+    defaultEffort: null,
+    ...useAcpModelDiscoveryMock(...args),
+  }),
 }));
 
 const useAcpSessionModelsMock = vi.fn();
 vi.mock("#/hooks/query/use-acp-session-models", () => ({
   useAcpSessionModels: (...args: unknown[]) => useAcpSessionModelsMock(...args),
+  useAcpSessionEffort: (
+    conversation: {
+      acp_available_efforts?: unknown[] | null;
+      acp_current_effort?: string | null;
+    } | null,
+  ) => ({
+    efforts: conversation?.acp_available_efforts ?? [],
+    currentEffort: conversation?.acp_current_effort ?? null,
+  }),
 }));
 
 const NO_LIVE_MODELS = { models: [], defaultModelId: null };
@@ -75,8 +87,8 @@ const acpContext = (
   isActiveAcpConversation: false,
   isHomeAcp: false,
   isAcpContext: false,
-  destinationPath: "/settings/llm",
-  destinationLabel: "LLM Profiles",
+  destinationPath: "/agents",
+  destinationLabel: "Agent",
   ...overrides,
 });
 
@@ -272,7 +284,7 @@ describe("useChatInputModelState", () => {
     expect(result.current.showAcpPicker).toBe(false);
     // switchConversationId is ACP-only — null for native conversations.
     expect(result.current.switchConversationId).toBeNull();
-    expect(result.current.destinationPath).toBe("/settings/llm");
+    expect(result.current.destinationPath).toBe("/agents");
   });
 
   it("non-ACP: falls back to settings.llm_model when the conversation has none", () => {
@@ -298,7 +310,7 @@ describe("useChatInputModelState", () => {
       acpContext({
         isActiveAcpConversation: true,
         isAcpContext: true,
-        destinationPath: "/settings/agents",
+        destinationPath: "/agents",
         destinationLabel: "Agent",
       }),
     );
@@ -312,7 +324,7 @@ describe("useChatInputModelState", () => {
     expect(result.current.showAcpPicker).toBe(false);
     // Live switch targets the navigation conversation id.
     expect(result.current.switchConversationId).toBe("c1");
-    expect(result.current.destinationPath).toBe("/settings/agents");
+    expect(result.current.destinationPath).toBe("/agents");
   });
 
   it("home ACP: resolves the configured acp_model and exposes the picker, but no live-switch target", () => {
@@ -331,7 +343,7 @@ describe("useChatInputModelState", () => {
       acpContext({
         isHomeAcp: true,
         isAcpContext: true,
-        destinationPath: "/settings/agents",
+        destinationPath: "/agents",
         destinationLabel: "Agent",
       }),
     );

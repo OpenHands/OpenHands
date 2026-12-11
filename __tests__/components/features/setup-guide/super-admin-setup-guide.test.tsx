@@ -20,7 +20,10 @@ import { I18nKey } from "#/i18n/declaration";
 import { server } from "#/mocks/node";
 
 const locked = vi.hoisted(() => ({ cloudHost: null as string | null }));
-const tour = vi.hoisted(() => ({ active: false }));
+const tour = vi.hoisted(() => ({
+  active: false,
+  listeners: new Set<() => void>(),
+}));
 
 // Canvas served from the cloud host opens enterprise pages in its own tab.
 vi.mock("#/api/agent-server-config", async (importOriginal) => ({
@@ -42,8 +45,21 @@ vi.mock(
 vi.mock("#/components/features/setup-guide/tour/tour-engine", () => ({
   startGuidedTour: vi.fn(),
   isGuidedTourActive: () => tour.active,
-  subscribeGuidedTourActive: () => () => {},
+  subscribeGuidedTourActive: (listener: () => void) => {
+    tour.listeners.add(listener);
+    return () => {
+      tour.listeners.delete(listener);
+    };
+  },
 }));
+
+/** A tour opens or closes while the guide is on the page. */
+function setTourActive(active: boolean) {
+  act(() => {
+    tour.active = active;
+    tour.listeners.forEach((listener) => listener());
+  });
+}
 
 const CLOUD_HOST = "https://ohe.example.com";
 const GUIDE_ORG_ID = "org-1";
@@ -217,7 +233,7 @@ describe("SuperAdminSetupGuide", () => {
     ).toHaveAttribute("href", "/mcp");
     expect(
       screen.getByTestId("super-admin-setup-guide-step-add-integration"),
-    ).toHaveAttribute("href", "/mcp");
+    ).toHaveAttribute("href", "/agents");
     expect(
       screen.getByTestId("super-admin-setup-guide-step-invite-users"),
     ).toHaveAttribute(
@@ -263,7 +279,7 @@ describe("SuperAdminSetupGuide", () => {
     ).toHaveAttribute("href", "/mcp");
   });
 
-  it("opens the Canvas MCP page from Start for the integration step", async () => {
+  it("opens the Agents page from Start for the integration step", async () => {
     activateBackend(cloudBackend);
     serveSetupGuide({
       setupState: () =>
@@ -276,7 +292,7 @@ describe("SuperAdminSetupGuide", () => {
 
     expect(
       await screen.findByTestId("super-admin-setup-guide-start"),
-    ).toHaveAttribute("href", "/mcp");
+    ).toHaveAttribute("href", "/agents");
   });
 
   it("opens an enterprise step from Start on the guide's organization, with its tour", async () => {
@@ -301,7 +317,7 @@ describe("SuperAdminSetupGuide", () => {
   });
 
   describe("when the guide's next step is done", () => {
-    it("opens the Canvas MCP page with its tour after an automation is created", async () => {
+    it("opens the Agents page with its tour after an automation is created", async () => {
       activateBackend(cloudBackend);
       let state = guideState({ org_llm: true, git_provider: true });
       serveSetupGuide({ setupState: () => HttpResponse.json(state) });
@@ -337,7 +353,7 @@ describe("SuperAdminSetupGuide", () => {
         automation: true,
       });
       serveSetupGuide({ setupState: () => HttpResponse.json(state) });
-      renderGuide("/mcp");
+      renderGuide("/agents");
       expect(await screen.findByText("3/5")).toBeInTheDocument();
 
       state = guideState({
@@ -362,7 +378,7 @@ describe("SuperAdminSetupGuide", () => {
         automation: true,
       });
       serveSetupGuide({ setupState: () => HttpResponse.json(state) });
-      renderGuide("/mcp");
+      renderGuide("/agents");
       expect(await screen.findByText("3/5")).toBeInTheDocument();
       await user.click(
         screen.getByRole("button", { name: I18nKey.BUTTON$CLOSE }),
@@ -498,7 +514,7 @@ describe("SuperAdminSetupGuide", () => {
     window.history.replaceState(
       null,
       "",
-      "/mcp?org=org-1&setup_tour=add-integration",
+      "/agents?org=org-1&setup_tour=add-integration",
     );
     activateBackend(cloudBackend);
     serveSetupGuide({
@@ -506,7 +522,7 @@ describe("SuperAdminSetupGuide", () => {
         HttpResponse.json(guideState({ org_llm: true, automation: true })),
     });
 
-    renderGuide("/mcp");
+    renderGuide("/agents");
 
     await waitFor(() =>
       expect(startSetupGuideTour).toHaveBeenCalledWith(
@@ -613,6 +629,28 @@ describe("SuperAdminSetupGuide", () => {
       screen.getByTestId("super-admin-setup-guide-toggle"),
     ).toHaveAttribute("aria-expanded", "false");
     expect(dismissals).toEqual([]);
+  });
+
+  it("does not ask about closing again after a tour opened over the question", async () => {
+    // Arrange: the admin has closed the panel and not answered yet.
+    const user = userEvent.setup();
+    activateBackend(cloudBackend);
+    serveSetupGuide();
+    renderGuide();
+    await screen.findByTestId("super-admin-setup-guide-panel");
+    await user.click(
+      screen.getByRole("button", { name: I18nKey.BUTTON$CLOSE }),
+    );
+
+    // Act
+    setTourActive(true);
+    setTourActive(false);
+
+    // Assert
+    expect(
+      screen.getByTestId("super-admin-setup-guide-toggle"),
+    ).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByTestId("confirmation-modal")).not.toBeInTheDocument();
   });
 
   it("does not ask for the setup state for a user who is not a Super Admin", async () => {
