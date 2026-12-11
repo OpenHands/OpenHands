@@ -129,4 +129,24 @@ describe("color themes", () => {
       ).toBe(getColorThemeCss(DEFAULT_COLOR_THEME));
     },
   );
+
+  it("syncs the desktop shell appearance when switching themes and during bootstrap", () => {
+    const setAppearance = vi.fn();
+    window.desktopShell = { platform: "win32", setAppearance };
+
+    try {
+      setColorTheme("light-plus");
+      expect(setAppearance).toHaveBeenLastCalledWith("light");
+
+      setColorTheme("openhands-neutral");
+      expect(setAppearance).toHaveBeenLastCalledWith("dark");
+
+      localStorage.setItem("openhands-color-theme", "solarized-light");
+      document.getElementById("oh-color-theme-override")?.remove();
+      window.eval(COLOR_THEME_BOOTSTRAP_SCRIPT);
+      expect(setAppearance).toHaveBeenLastCalledWith("light");
+    } finally {
+      delete window.desktopShell;
+    }
+  });
 });
