@@ -336,7 +336,8 @@ export async function fetchCloudIntegrationsConfig(): Promise<CloudIntegrationsC
     isUnifiedAgentProfilesEnabled:
       config.feature_flags?.enable_unified_agent_profiles === true,
     isCanvasAppsEnabled: config.feature_flags?.enable_canvas_apps === true,
-    isSandboxSelectorEnabled: config.feature_flags?.enable_sandbox_selector === true,
+    isSandboxSelectorEnabled:
+      config.feature_flags?.enable_sandbox_selector === true,
   };
 }
 

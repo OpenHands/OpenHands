@@ -135,6 +135,8 @@ export function HomeChatLauncher() {
     backend.connectionRevision,
     selectedOrgId,
   ]);
+  // sandboxScope contains the org and credential revision without storing the API key.
+  // eslint-disable-next-line @tanstack/query/exhaustive-deps
   const sandboxSpecs = useQuery({
     queryKey: ["cloud-sandbox-specs", sandboxScope],
     enabled:

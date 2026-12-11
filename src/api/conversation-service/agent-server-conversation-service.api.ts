@@ -844,7 +844,9 @@ class AgentServerConversationService {
         options.runRouterAtConversationStart ?? false,
         options.hasActiveMetaProfile ?? false,
       );
-      const request: AppConversationStartRequest & { sandbox_spec_id?: string } = {
+      const request: AppConversationStartRequest & {
+        sandbox_spec_id?: string;
+      } = {
         generate_title_on_submit: true,
         initial_message: initialUserMsg
           ? {
