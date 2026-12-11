@@ -86,7 +86,7 @@ import {
 } from "#/utils/skill-enablement";
 import { useMetaProfiles } from "#/hooks/query/use-meta-profiles";
 import { flattenMcpConfig } from "#/utils/mcp-installed-servers";
-import { parseMcpConfig } from "#/utils/mcp-config";
+import { getSettingsMcpConfig } from "#/utils/mcp-config";
 import {
   agentProfileSupportsSecretRefs,
   agentProfileSupportsInstructions,
@@ -524,10 +524,7 @@ export function AgentSettingsScreen({
   const [showAddSkillHelp, setShowAddSkillHelp] = useState(false);
   const configuredMcpNames = React.useMemo(
     () =>
-      flattenMcpConfig(
-        settings?.mcp_config ??
-          parseMcpConfig(settings?.agent_settings?.mcp_config),
-      )
+      flattenMcpConfig(getSettingsMcpConfig(settings))
         // `name` is optional on the shared type; flattenMcpConfig always sets
         // it from the config key, so narrow rather than assert.
         .filter(
@@ -1190,6 +1187,33 @@ export function AgentSettingsScreen({
 
   const isSaving = acpCredentialForm.isSaving;
 
+  const handleAgentTypeChange = (newType: AgentType) => {
+    if (newType === agentType) return;
+    setAgentType(newType);
+    if (newType === "acp" && !commandText) {
+      const preferred = acpProviders[0];
+      if (preferred) {
+        setCommandText(formatCommand(preferred.default_command));
+        setAcpModel(getAcpPreferredDefaultModel(preferred.key) ?? "");
+        setIsCustomAcpModel(false);
+        if (secretsMode === "custom") addProviderSecrets(preferred.key);
+      }
+    } else if (
+      newType === "acp" &&
+      agentType !== "acp" &&
+      secretsMode === "custom"
+    ) {
+      addProviderSecrets(selectedPreset);
+    } else if (newType === "openhands") {
+      setIsCustomAcpModel(false);
+    }
+  };
+
+  const agentTypeOptions: { key: AgentType; label: string }[] = [
+    { key: "openhands", label: t(I18nKey.SETTINGS$AGENT_TYPE_OPENHANDS) },
+    { key: "acp", label: t(I18nKey.SETTINGS$AGENT_TYPE_ACP) },
+  ];
+
   return (
     <div data-testid="agent-settings-screen" className="flex flex-col gap-4">
       <div
@@ -1199,41 +1223,37 @@ export function AgentSettingsScreen({
         {profileNameField}
         {isAcp ? null : llmPicker}
 
-        <SettingsDropdownInput
-          testId="agent-type-selector"
-          name="agent-type"
-          label={t(I18nKey.SETTINGS$NAV_AGENT)}
-          items={[
-            {
-              key: "openhands",
-              label: t(I18nKey.SETTINGS$AGENT_TYPE_OPENHANDS),
-            },
-            { key: "acp", label: t(I18nKey.SETTINGS$AGENT_TYPE_ACP) },
-          ]}
-          selectedKey={agentType}
-          onSelectionChange={(key) => {
-            if (!key) return;
-            const newType = key as AgentType;
-            setAgentType(newType);
-            if (newType === "acp" && !commandText) {
-              const preferred = acpProviders[0];
-              if (preferred) {
-                setCommandText(formatCommand(preferred.default_command));
-                setAcpModel(getAcpPreferredDefaultModel(preferred.key) ?? "");
-                setIsCustomAcpModel(false);
-                if (secretsMode === "custom") addProviderSecrets(preferred.key);
-              }
-            } else if (
-              newType === "acp" &&
-              agentType !== "acp" &&
-              secretsMode === "custom"
-            ) {
-              addProviderSecrets(selectedPreset);
-            } else if (newType === "openhands") {
-              setIsCustomAcpModel(false);
-            }
-          }}
-        />
+        <div className="flex flex-col gap-2.5">
+          <span className="text-sm">{t(I18nKey.SETTINGS$NAV_AGENT)}</span>
+          <div
+            role="radiogroup"
+            aria-label={t(I18nKey.SETTINGS$NAV_AGENT)}
+            data-testid="agent-type-selector"
+            className="grid gap-2 sm:grid-cols-2"
+          >
+            {agentTypeOptions.map((option) => {
+              const isSelected = option.key === agentType;
+              return (
+                <button
+                  key={option.key}
+                  type="button"
+                  role="radio"
+                  aria-checked={isSelected}
+                  data-testid={`agent-type-selector-option-${option.key}`}
+                  onClick={() => handleAgentTypeChange(option.key)}
+                  className={cn(
+                    "rounded-lg border px-3 py-2.5 text-left text-sm transition-colors cursor-pointer",
+                    isSelected
+                      ? "border-contrast bg-interactive-hover text-contrast"
+                      : "border-border bg-surface text-muted hover:border-contrast/40 hover:text-contrast",
+                  )}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
         {isAcp && (
           <>
@@ -1686,10 +1706,7 @@ export function AgentSettingsScreen({
             )}
           </Typography.Text>
           <AgentMcpSetup
-            servers={flattenMcpConfig(
-              settings?.mcp_config ??
-                parseMcpConfig(settings?.agent_settings?.mcp_config),
-            )}
+            servers={flattenMcpConfig(getSettingsMcpConfig(settings))}
             onServerDeleted={(serverId) =>
               setSelectedMcpServers((selected) =>
                 selected.filter((name) => name !== serverId),

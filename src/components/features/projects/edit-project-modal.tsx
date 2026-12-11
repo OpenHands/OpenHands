@@ -25,6 +25,8 @@ interface EditProjectModalProps {
   project: Project;
   onClose: () => void;
   onDeleted: () => void;
+  /** Open straight on the delete confirmation; cancelling it closes. */
+  confirmingDelete?: boolean;
 }
 
 /** Rename a project, change its goal, or delete it. */
@@ -32,13 +34,15 @@ export function EditProjectModal({
   project,
   onClose,
   onDeleted,
+  confirmingDelete = false,
 }: EditProjectModalProps) {
   const { t } = useTranslation("openhands");
   const queryClient = useQueryClient();
   const { backend } = useActiveBackend();
   const [name, setName] = React.useState(project.name);
   const [goal, setGoal] = React.useState(project.description);
-  const [isConfirmingDelete, setIsConfirmingDelete] = React.useState(false);
+  const [isConfirmingDelete, setIsConfirmingDelete] =
+    React.useState(confirmingDelete);
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: projectsQueryRoot(backend) });
 
@@ -64,7 +68,8 @@ export function EditProjectModal({
       onDeleted();
     },
     onError: (error) => {
-      setIsConfirmingDelete(false);
+      if (confirmingDelete) onClose();
+      else setIsConfirmingDelete(false);
       displayApiErrorToast(error, t(I18nKey.PROJECTS$UPDATE_FAILED));
     },
   });
@@ -78,7 +83,9 @@ export function EditProjectModal({
         text={t(I18nKey.PROJECTS$DELETE_CONFIRM, { name: project.name })}
         confirmText={t(I18nKey.BUTTON$DELETE)}
         isConfirming={remove.isPending}
-        onCancel={() => setIsConfirmingDelete(false)}
+        onCancel={() =>
+          confirmingDelete ? onClose() : setIsConfirmingDelete(false)
+        }
         onConfirm={() => remove.mutate()}
       />
     );

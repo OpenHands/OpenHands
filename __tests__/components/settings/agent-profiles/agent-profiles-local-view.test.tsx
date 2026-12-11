@@ -1,15 +1,22 @@
 import { DEFAULT_ENABLED_SKILL_NAMES } from "@openhands/extensions/skills";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import userEvent from "@testing-library/user-event";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
+import { MemoryRouter, useLocation, useNavigate } from "react-router";
 import type { AgentSettingsSaveControl } from "#/routes/agent-settings";
 import { AgentProfilesLocalView } from "#/components/features/settings/agent-profiles/agent-profiles-local-view";
 import AgentProfilesSettingsRoute from "#/routes/agent-profiles-settings";
 import AgentProfilesService from "#/api/agent-profiles-service/agent-profiles-service.api";
 import { displayErrorToast } from "#/utils/custom-toast-handlers";
 import { ensureDefaultAgentProfileMigrated } from "#/hooks/use-migrate-default-agent-profile";
+import { NavigationLink } from "#/components/shared/navigation-link";
+import {
+  NavigationProvider,
+  type NavigationContextValue,
+  useCurrentPathGetter,
+} from "#/context/navigation-context";
 
 // The embedded Agent settings form is stubbed to emit a caller-provided
 // control, so the tests exercise the view's mapping to AgentProfileSaveInput.
@@ -148,6 +155,25 @@ vi.mock("#/contexts/settings-section-header-context", () => ({
   useSettingsSectionHeader: () => ({ setHideSectionHeader: vi.fn() }),
 }));
 
+function TestNavigationProvider({ children }: { children: React.ReactNode }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const getCurrentPath = useCurrentPathGetter(location.pathname);
+  const value = useMemo<NavigationContextValue>(
+    () => ({
+      currentPath: location.pathname,
+      currentSearch: location.search,
+      conversationId: null,
+      isNavigating: false,
+      navigate,
+      getCurrentPath,
+    }),
+    [location.pathname, location.search, navigate, getCurrentPath],
+  );
+
+  return <NavigationProvider value={value}>{children}</NavigationProvider>;
+}
+
 vi.mock("#/utils/custom-toast-handlers");
 
 const profileSupportsSkillsMock = vi.hoisted(() => vi.fn(() => true));
@@ -204,6 +230,7 @@ async function openCreateAndName(name: string) {
 describe("AgentProfilesLocalView save mapping", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(AgentProfilesService.getProfile).mockReset();
     vi.mocked(ensureDefaultAgentProfileMigrated).mockResolvedValue(true);
     emitControl = null;
     agentProfilesData = { profiles: [], active_agent_profile_id: null };
@@ -219,17 +246,57 @@ describe("AgentProfilesLocalView save mapping", () => {
   });
 
   it("renders the Agents route as a standalone page without settings navigation", () => {
-    render(<AgentProfilesSettingsRoute />, {
-      wrapper: ({ children }) => (
-        <QueryClientProvider client={new QueryClient()}>
-          {children}
-        </QueryClientProvider>
-      ),
-    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={["/agents"]}>
+          <AgentProfilesSettingsRoute />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
 
     expect(screen.getAllByRole("main")).toHaveLength(1);
     expect(screen.getByTestId("add-agent-profile")).toBeInTheDocument();
     expect(screen.queryByTestId("settings-navbar-desktop")).toBeNull();
+  });
+
+  it("returns from the editor to the list when Agents is selected again", async () => {
+    vi.mocked(AgentProfilesService.getProfile).mockResolvedValue({
+      name: "my-agent",
+      profile: {
+        id: "p-1",
+        name: "my-agent",
+        revision: 1,
+        agent_kind: "openhands",
+        llm_profile_ref: "default",
+        mcp_server_refs: null,
+      },
+    } as never);
+
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={["/agents"]}>
+          <TestNavigationProvider>
+            <NavigationLink to="/agents" data-testid="agents-sidebar-link">
+              Agent
+            </NavigationLink>
+            <AgentProfilesSettingsRoute />
+          </TestNavigationProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("edit-agent-profile"));
+    expect(
+      await screen.findByTestId("agent-profile-editor-title"),
+    ).toHaveTextContent("SETTINGS$EDIT_AGENT_PROFILE");
+
+    await user.click(screen.getByTestId("agents-sidebar-link"));
+
+    await waitFor(() =>
+      expect(screen.queryByTestId("agent-profile-editor-title")).toBeNull(),
+    );
+    expect(screen.getByTestId("add-agent-profile")).toBeInTheDocument();
   });
 
   it("keeps the list focused on agent profiles rather than separate resource libraries", () => {
@@ -1201,6 +1268,156 @@ describe("AgentProfilesLocalView save mapping", () => {
     expect(
       screen.getByTestId("agent-profile-available-llm-fast"),
     ).toBeChecked();
+  });
+
+  it("hides the explicit default chooser when only one LLM is available", async () => {
+    llmProfilesData = {
+      profiles: [
+        { name: "default", model: "gpt-5" },
+        { name: "fast", model: "gpt-5-mini" },
+      ],
+      active_profile: "default",
+    };
+
+    renderView();
+    await openCreateAndName("single-default-agent");
+
+    expect(
+      screen.getByTestId("agent-profile-available-llm-default"),
+    ).toBeChecked();
+    expect(
+      screen.queryByTestId("agent-profile-default-llm-default"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("lets long LLM names and models shrink beside the default and row actions", async () => {
+    const longName = "deepseek-flash-with-a-very-long-profile-name";
+    const longModel = "deepseek/deepseek-flash-with-a-very-long-model-id";
+    llmProfilesData = {
+      profiles: [
+        { name: longName, model: longModel },
+        { name: "fast", model: "gpt-5-mini" },
+      ],
+      active_profile: longName,
+    };
+
+    renderView();
+    const user = await openCreateAndName("long-llm-agent");
+    await user.click(screen.getByTestId("agent-profile-available-llm-fast"));
+    const defaultRadio = screen.getByTestId(
+      `agent-profile-default-llm-${longName}`,
+    );
+    // Phones keep the radio but hide its visible word to free the name column.
+    expect(
+      within(defaultRadio.closest("label")!).getByText(
+        "SETTINGS$PROFILE_DEFAULT",
+      ),
+    ).toHaveClass("max-sm:sr-only");
+
+    // jsdom has no layout: assert the flex chain that lets `truncate` work.
+    // Every box between the shrinking row column and the truncated text must
+    // be allowed below its content width, or the text spills over the
+    // Default radio and the edit/delete actions on narrow screens.
+    const switchLabel = screen
+      .getByTestId(`agent-profile-available-llm-${longName}`)
+      .closest("label")!;
+    const rowColumn = switchLabel.parentElement!;
+    expect(rowColumn).toHaveClass("min-w-0", "flex-1");
+    expect(switchLabel).toHaveClass("min-w-0", "max-w-full");
+    for (const text of [longName, longModel]) {
+      const truncated = within(switchLabel).getByTitle(text);
+      expect(truncated).toHaveClass("truncate");
+      for (
+        let box = truncated.parentElement!;
+        box !== switchLabel;
+        box = box.parentElement!
+      ) {
+        expect(box).toHaveClass("min-w-0");
+      }
+    }
+  });
+
+  it("saves an explicit default from the available LLM profiles", async () => {
+    llmProfilesData = {
+      profiles: [
+        { name: "default", model: "gpt-5" },
+        { name: "fast", model: "gpt-5-mini" },
+      ],
+      active_profile: "default",
+    };
+    emitControl = {
+      agentType: "openhands",
+      isValid: true,
+      isDirty: true,
+      buildAgentProfileFields: () => ({
+        agent_kind: "openhands",
+        mcp_server_refs: null,
+      }),
+      credentials: { isDirty: false, save: vi.fn(), reset: vi.fn() },
+    };
+
+    renderView();
+    const user = await openCreateAndName("multi-default-agent");
+    await user.click(screen.getByTestId("agent-profile-available-llm-fast"));
+
+    const defaultChoice = screen.getByTestId(
+      "agent-profile-default-llm-default",
+    );
+    const fastChoice = screen.getByTestId("agent-profile-default-llm-fast");
+    expect(defaultChoice).toBeChecked();
+    expect(fastChoice).not.toBeChecked();
+
+    await user.click(fastChoice);
+    await user.click(screen.getByTestId("save-agent-profile-btn"));
+
+    await waitFor(() => expect(saveMutate).toHaveBeenCalledTimes(1));
+    expect(saveMutate.mock.calls[0][0].profile).toMatchObject({
+      llm_profile_ref: "fast",
+      available_llm_profile_refs: ["default", "fast"],
+    });
+  });
+
+  it("reopens with the saved default LLM checked", async () => {
+    llmProfilesData = {
+      profiles: [
+        { name: "default", model: "gpt-5" },
+        { name: "fast", model: "gpt-5-mini" },
+      ],
+      active_profile: "default",
+    };
+    vi.mocked(AgentProfilesService.getProfile).mockResolvedValue({
+      name: "my-agent",
+      profile: {
+        schema_version: 1,
+        id: "p-1",
+        name: "my-agent",
+        revision: 1,
+        agent_kind: "openhands",
+        llm_profile_ref: "fast",
+        available_llm_profile_refs: ["default", "fast"],
+      },
+    } as never);
+    emitControl = {
+      agentType: "openhands",
+      isValid: true,
+      isDirty: false,
+      buildAgentProfileFields: () => ({
+        agent_kind: "openhands",
+        mcp_server_refs: null,
+      }),
+      credentials: { isDirty: false, save: vi.fn(), reset: vi.fn() },
+    };
+
+    renderView();
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("edit-agent-profile"));
+    await screen.findByTestId("mock-agent-settings");
+
+    expect(screen.getByTestId("agent-profile-default-llm-fast")).toBeChecked();
+    expect(
+      screen.getByTestId("agent-profile-default-llm-default"),
+    ).not.toBeChecked();
+    expect(screen.getByTestId("save-agent-profile-btn")).toBeDisabled();
   });
 
   it("toggles LLM availability and manages saved profiles from one row", async () => {

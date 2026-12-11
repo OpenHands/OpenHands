@@ -189,4 +189,41 @@ describe("conversation configuration capability hooks", () => {
     expect(result.current.mcp).toBe(false);
     expect(callCloudProxy).not.toHaveBeenCalled();
   });
+
+  it("reports no capability to a disabled caller after a conversation cached the backend's answer", async () => {
+    // Arrange: a local backend keys its capabilities by host, so a caller
+    // inside a conversation and one on Home share a cache entry (#20509).
+    __resetActiveStoreForTests();
+    setRegisteredBackends([localBackend]);
+    setActiveSelection({ backendId: localBackend.id, orgId: null });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const { result, rerender } = renderHook(
+      ({ enabled }: { enabled: boolean }) => ({
+        configuration: useConversationConfigurationCapability(enabled, {}).data,
+        mcp: useConversationMcpCapabilities(enabled, {}).canInstall,
+        llm: useConversationLlmCapabilities(enabled, {}).canRoute,
+      }),
+      {
+        initialProps: { enabled: true },
+        wrapper: ({ children }: { children: React.ReactNode }) => (
+          <QueryClientProvider client={queryClient}>
+            <ActiveBackendProvider>{children}</ActiveBackendProvider>
+          </QueryClientProvider>
+        ),
+      },
+    );
+    await waitFor(() => expect(result.current.llm).toBe(true));
+
+    // Act: the conversation closes and the same composer renders on Home.
+    rerender({ enabled: false });
+
+    // Assert
+    expect(result.current).toEqual({
+      configuration: false,
+      mcp: false,
+      llm: false,
+    });
+  });
 });

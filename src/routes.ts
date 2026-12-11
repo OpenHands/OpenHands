@@ -17,12 +17,12 @@ export default [
     route("launch", "routes/launch.tsx"),
     route("agents", "routes/agent-profiles-settings.tsx"),
     route("customize", "routes/extensions-hub.tsx"),
+    route("marketplace", "routes/marketplace.tsx"),
     route("skills", "routes/skills-settings.tsx"),
     route("plugins", "routes/skills-plugins.tsx"),
     route("apps", "routes/canvas-extensions.tsx"),
     route("extensions/:extensionName/*", "routes/canvas-extension-page.tsx"),
     route("mcp", "routes/mcp.tsx"),
-    route("projects", "routes/projects.tsx"),
     route("projects/:projectId", "routes/project.tsx"),
     route("settings", "routes/settings.tsx", [
       index("routes/settings-index.tsx"),

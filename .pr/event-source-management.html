@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Custom event source management · Agent Canvas</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; color: #192428; background: #fbfaf6; font: 16px/1.55 system-ui, sans-serif; }
+  main { max-width: 880px; margin: auto; padding: 3rem 1.25rem; }
+  header { border-top: 4px solid #1b6b64; padding-top: 1rem; }
+  h1 { font: 700 clamp(2rem, 5vw, 3.8rem)/1.1 Georgia, serif; margin: .35rem 0; }
+  h2 { margin-top: 2rem; }
+  a { color: #155e56; }
+  .eyebrow { color: #155e56; text-transform: uppercase; letter-spacing: .13em; font-size: .78rem; font-weight: bold; }
+  .callout { padding: 1rem; background: #e8f2ef; border-left: 3px solid #1b6b64; }
+  figure { margin: 1.3rem 0; }
+  svg { display: block; width: 100%; height: auto; background: white; border: 1px solid #d6dbd5; }
+  figcaption, small { color: #4e5a56; }
+  code { overflow-wrap: anywhere; background: #efede6; padding: .08em .25em; }
+  dt { margin-top: .7rem; font-weight: 650; }
+  dd { margin: 0; }
+</style>
+<main>
+<header>
+  <p class="eyebrow">Agent Canvas / Automate → Events</p>
+  <h1>Manage a webhook without replacing it</h1>
+  <p>Edit source settings without changing the delivery URL. Delete an obsolete source without editing or deleting any automation that uses it.</p>
+</header>
+<p class="callout"><strong>Authorization stays on the server.</strong> Canvas checks the existing active-org <code>canManage</code> permission and pins the request to that same backend and organization. Standalone OSS uses the existing local grant; self-hosted Enterprise connects as Cloud.</p>
+<figure>
+  <svg viewBox="0 0 760 205" role="img" aria-labelledby="flow-title" font-family="system-ui, sans-serif" font-size="17">
+    <title id="flow-title">Before: list, copy and add only. After: the chosen source can also be edited or deleted, then the scoped list refreshes.</title>
+    <text x="24" y="40" fill="#4e5a56" font-weight="bold">BEFORE</text>
+    <rect x="135" y="15" width="600" height="47" rx="6" fill="#f2f2ee" />
+    <a href="https://github.com/OpenHands/OpenHands/blob/2c5f235a021bfcbe5c30bcc5e72cd082c87f9fb8/src/routes/automation-events.tsx#L331"><text x="153" y="45" fill="#155e56">EventsContent · list sources, copy URL, add a source</text></a>
+    <text x="24" y="112" fill="#98491d" font-weight="bold">AFTER</text>
+    <rect x="135" y="85" width="600" height="96" rx="6" fill="#fff4e8" stroke="#98491d" stroke-dasharray="5 3" />
+    <a href="https://github.com/DevinVinson/OpenHands/blob/4fb13d5f849871bf351598288f3465958f8208fc/src/routes/automation-events.tsx#L82-L150"><text x="153" y="113" fill="#155e56">canWrite → Edit or Delete → mutateSource</text></a>
+    <a href="https://github.com/DevinVinson/OpenHands/blob/4fb13d5f849871bf351598288f3465958f8208fc/src/api/automation-service/automation-service.api.ts#L1275-L1317"><text x="153" y="141" fill="#155e56">PATCH changed fields or DELETE the selected webhook</text></a>
+    <text x="153" y="165" fill="#4e5a56" font-size="15">Success or stale 404 → refresh only the original list</text>
+  </svg>
+  <figcaption>The existing list and copy flow remains available to view-only members.</figcaption>
+</figure>
+<h2>What crosses the wire</h2>
+<p>Canvas already used GET and POST on the manifest’s webhook collection. This adds PATCH and DELETE on that same collection plus the encoded webhook ID. The routes already exist in Automation Service 1.39.0; there is no new Agent Server requirement.</p>
+<dl>
+  <dt>PATCH · send only what changed</dt>
+  <dd><a href="https://github.com/DevinVinson/OpenHands/blob/4fb13d5f849871bf351598288f3465958f8208fc/src/components/features/automations/edit-event-source-modal.tsx#L50-L60">The edit form</a> compares against the values shown when it opened. For example, disabling sends <code>{"enabled": false}</code>. Source ID, URL and signing secret are not in the patch.</dd>
+  <dt>DELETE · remove only the webhook</dt>
+  <dd><a href="https://github.com/DevinVinson/OpenHands/blob/4fb13d5f849871bf351598288f3465958f8208fc/src/api/automation-service/automation-service.api.ts#L1299-L1317">The delete request</a> has no body. Canvas does not send requests to change dependent automations.</dd>
+  <dt>Scope · pin before asynchronous work</dt>
+  <dd>Local requests use the selected host and session key; Cloud requests use the selected organization. A scope switch closes the dialog, and an in-flight completion refreshes only its originating query. Retryable failures preserve the dialog and input.</dd>
+</dl>
+<h2>Review evidence</h2>
+<p>Live OSS Canvas with Automation Service 1.39.1 verified rename, disable, cancel, confirm, and absence after reload. <a href="https://github.com/DevinVinson/OpenHands/blob/4fb13d5f849871bf351598288f3465958f8208fc/__tests__/routes/automation-events.test.tsx">Route tests</a> cover role visibility, scope switches, validation, retry and stale responses; <a href="https://github.com/DevinVinson/OpenHands/blob/4fb13d5f849871bf351598288f3465958f8208fc/__tests__/api/automation-service.test.ts#L970">transport tests</a> cover local and Cloud request routing. Packaged Enterprise delivery after deletion was not tested live.</p>
+</main>
+</html>

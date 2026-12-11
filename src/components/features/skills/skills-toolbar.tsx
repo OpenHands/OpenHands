@@ -8,6 +8,7 @@ interface SkillsToolbarProps {
   onSearchChange: (value: string) => void;
   activeFilterCount: number;
   onOpenFilters: () => void;
+  placeholderKey?: I18nKey;
 }
 
 export function SkillsToolbar({
@@ -15,6 +16,7 @@ export function SkillsToolbar({
   onSearchChange,
   activeFilterCount,
   onOpenFilters,
+  placeholderKey = I18nKey.SETTINGS$SKILLS_SEARCH_PLACEHOLDER,
 }: SkillsToolbarProps) {
   const { t } = useTranslation("openhands");
 
@@ -37,8 +39,8 @@ export function SkillsToolbar({
           type="search"
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
-          placeholder={t(I18nKey.SETTINGS$SKILLS_SEARCH_PLACEHOLDER)}
-          aria-label={t(I18nKey.SETTINGS$SKILLS_SEARCH_PLACEHOLDER)}
+          placeholder={t(placeholderKey)}
+          aria-label={t(placeholderKey)}
           className={cn(
             "flex-1 min-w-0 bg-transparent border-0 outline-none",
             "px-3 py-2 text-sm placeholder:text-tertiary-alt",
