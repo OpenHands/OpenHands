@@ -236,7 +236,7 @@ function buildRecommendedAutomationPills(
  * integration logos otherwise. Both render into the same slot at the same
  * size, so a card is laid out the same either way.
  */
-function AutomationCardIcon({
+export function AutomationCardIcon({
   automation,
   size,
   testId,

@@ -1232,6 +1232,10 @@ code .token {
   left: -16px;
 }
 
+@utility composer-overflow-anchor {
+  transform: translateY(-100%);
+}
+
 @utility tools-submenu-offset {
   top: -4px;
 }

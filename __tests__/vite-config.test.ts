@@ -245,6 +245,14 @@ describe("vite library build", () => {
       return matches[0];
     };
     // These aliases resolve the exact public Canvas variables, including host overrides.
+    expect(declarations(recipe("top-(--settings-menu-top)"))).toEqual({
+      top: "var(--settings-menu-top)",
+    });
+    expect(declarations(recipe("right-(--settings-menu-right)"))).toEqual({
+      right: "var(--settings-menu-right)",
+    });
+    expect(declarations(recipe("z-9999"))).toEqual({ "z-index": "9999" });
+    expect(declarations(recipe("w-max"))).toEqual({ width: "max-content" });
     expect(declarations(recipe("bg-canvas-background"))).toEqual({
       "background-color": "var(--oh-background)",
     });
@@ -258,6 +266,15 @@ describe("vite library build", () => {
       "#4a67bd",
     );
 
+    expect(declarations(recipe("composer-overflow-anchor"))).toEqual({
+      transform: "translateY(-100%)",
+    });
+    expect(declarations(recipe("top-(--composer-menu-top)"))).toEqual({
+      top: "var(--composer-menu-top)",
+    });
+    expect(declarations(recipe("left-(--composer-menu-left)"))).toEqual({
+      left: "var(--composer-menu-left)",
+    });
     expect(declarations(recipe("text-on-accent"))).toEqual({
       color: "var(--oh-accent-foreground)",
     });
@@ -709,6 +726,18 @@ describe("vite library build", () => {
     });
 
     // Preserve exact menu units and text metrics in the shipped scoped CSS.
+    for (const [name, property] of [
+      ["top-(--automation-menu-top)", "top"],
+      ["bottom-(--automation-menu-bottom)", "bottom"],
+      ["right-(--automation-menu-right)", "right"],
+      ["top-(--home-menu-top)", "top"],
+      ["bottom-(--home-menu-bottom)", "bottom"],
+      ["right-(--home-menu-right)", "right"],
+    ]) {
+      const variable = name.slice(name.indexOf("(") + 1, -1);
+      expect(declarations(recipe(name))[property]).toBe(`var(${variable})`);
+    }
+    expect(declarations(recipe("z-100000"))).toEqual({ "z-index": "100000" });
     expect(declarations(recipe("conversation-preview-width"))).toMatchObject({
       "max-width": "min(280px,90vw)",
     });

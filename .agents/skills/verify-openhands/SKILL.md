@@ -125,7 +125,7 @@ control-openhands stop                         # stops only this run; evidence s
   screenshot path; read the screenshot before retrying. A click returns the URL
   from *before* any client-side navigation: use `click ... --expect-url '<regex>'`
   (or `browser wait-url`) after every navigating click, because many routes
-  redirect (`/settings` → `/settings/agents`, `/customize` → `/mcp`).
+  redirect (`/settings` → `/settings/app`, `/customize` → `/apps`).
 - **Paper theme by default.** The run's browser starts in the Paper theme
   (`openhands-color-theme=paper`, seeded once per browser profile), so
   screenshots and reports share one look. A check that names a theme still

@@ -23,7 +23,7 @@ function openMenuWithTriggerAt(top: number, bottom: number) {
     toJSON: () => ({}),
   } as DOMRect);
   fireEvent.click(trigger);
-  return document.querySelector<HTMLElement>('div[style*="position: fixed"]');
+  return screen.getByText("Run now").closest("ul")?.parentElement;
 }
 
 describe("KebabMenu", () => {
@@ -47,8 +47,10 @@ describe("KebabMenu", () => {
 
     const portal = openMenuWithTriggerAt(68, 100);
 
-    expect(portal?.style.top).toBe("104px");
-    expect(portal?.style.bottom).toBe("");
+    expect(portal?.style.getPropertyValue("--automation-menu-top")).toBe(
+      "104px",
+    );
+    expect(portal?.style.getPropertyValue("--automation-menu-bottom")).toBe("");
   });
 
   it("flips above the trigger when the menu would clip at the viewport bottom", () => {
@@ -57,7 +59,9 @@ describe("KebabMenu", () => {
     // window.innerHeight is 768 in jsdom; 700 + 4 + (6 * 36) overflows it.
     const portal = openMenuWithTriggerAt(668, 700);
 
-    expect(portal?.style.bottom).toBe("104px");
-    expect(portal?.style.top).toBe("");
+    expect(portal?.style.getPropertyValue("--automation-menu-bottom")).toBe(
+      "104px",
+    );
+    expect(portal?.style.getPropertyValue("--automation-menu-top")).toBe("");
   });
 });

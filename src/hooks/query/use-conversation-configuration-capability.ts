@@ -28,11 +28,24 @@ function hasCapability(
   return capabilities?.includes(capability) === true;
 }
 
+/**
+ * A disabled query still returns whatever another caller cached under the same
+ * key. A local backend keys its capabilities by host, not by conversation, so
+ * a caller with no conversation (the Home composer) would otherwise inherit
+ * the answer cached while a conversation was open (#20509).
+ */
+function capabilitiesWhenEnabled(
+  enabled: boolean,
+  capabilities: string[] | undefined,
+): string[] | undefined {
+  return enabled ? capabilities : undefined;
+}
+
 function useCloudConfigurationCapabilities(enabled: boolean) {
   const { backend } = useActiveBackend();
   // The connection revision changes with host/credentials; keep API keys out of the cache key.
   // eslint-disable-next-line @tanstack/query/exhaustive-deps
-  return useQuery({
+  const { data } = useQuery({
     queryKey: CONVERSATION_CONFIGURATION_QUERY_KEYS.cloudCapability(
       backend.id,
       backend.connectionRevision,
@@ -50,6 +63,7 @@ function useCloudConfigurationCapabilities(enabled: boolean) {
     retry: false,
     meta: { disableToast: true },
   });
+  return { data: capabilitiesWhenEnabled(enabled, data) };
 }
 
 function useRuntimeConfigurationCapabilities(
@@ -67,7 +81,7 @@ function useRuntimeConfigurationCapabilities(
 
   // The connection revision/runtime URL change with credentials; keep API keys out of the cache key.
   // eslint-disable-next-line @tanstack/query/exhaustive-deps
-  return useQuery({
+  const { data } = useQuery({
     queryKey: CONVERSATION_CONFIGURATION_QUERY_KEYS.runtimeCapability(
       backend.id,
       backend.connectionRevision,
@@ -90,6 +104,7 @@ function useRuntimeConfigurationCapabilities(
     retry: false,
     meta: { disableToast: true },
   });
+  return { data: capabilitiesWhenEnabled(enabled, data) };
 }
 
 export function useConversationConfigurationCapability(

@@ -1,7 +1,13 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import AutomationService from "#/api/automation-service/automation-service.api";
+import AutomationService, {
+  type CustomWebhook,
+  type CustomWebhookUpdateRequest,
+} from "#/api/automation-service/automation-service.api";
+import { getActiveBackend } from "#/api/backend-registry/active-store";
+import { DeleteConfirmationModal } from "#/components/features/automations/delete-confirmation-modal";
+import { EditEventSourceModal } from "#/components/features/automations/edit-event-source-modal";
 import { useAutomationSubPageNav } from "#/components/features/automations/dashboard/use-automation-sub-page-nav";
 import { ManifestSubpageLayout } from "#/components/features/manifest/manifest-subpage-layout";
 import { BrandButton } from "#/components/features/settings/brand-button";
@@ -45,6 +51,14 @@ function EventsContent({
   const [generatedSecret, setGeneratedSecret] = useState<string | null>(null);
   const [copyMessage, setCopyMessage] = useState<string | null>(null);
   const [suppliedSecretNotice, setSuppliedSecretNotice] = useState(false);
+  const [action, setAction] = useState<{
+    kind: "edit" | "delete";
+    source: CustomWebhook;
+  } | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [isMutating, setMutating] = useState(false);
+  const mutationLock = useRef(false);
   const queryKey = AUTOMATION_WEBHOOK_QUERY_KEYS.forScope(...scope);
   const list = useInfiniteQuery({
     queryKey,
@@ -65,10 +79,79 @@ function EventsContent({
     meta: { disableToast: true },
   });
   const sources = list.data?.pages.flatMap((page) => page.webhooks) ?? [];
-  const canCreate =
+  const canWrite =
+    !permissionsLoading &&
+    canView &&
     canManage &&
     !!list.data &&
     ![403, 404].includes(getErrorStatus(list.error) ?? 0);
+
+  function openAction(kind: "edit" | "delete", source: CustomWebhook) {
+    if (!canWrite || mutationLock.current) return;
+    setActionError(null);
+    setActionNotice(null);
+    setAction({ kind, source });
+  }
+
+  function cancelAction() {
+    if (!mutationLock.current) setAction(null);
+  }
+
+  async function mutateSource(patch?: CustomWebhookUpdateRequest) {
+    if (!canWrite || !action || mutationLock.current) return;
+    const active = getActiveBackend();
+    if (
+      active.backend.id !== scope[0] ||
+      active.orgId !== scope[1] ||
+      (active.backend.connectionRevision ?? 0) !== scope[2]
+    )
+      return;
+
+    const editing = action.kind === "edit";
+    if (editing && (!patch || Object.keys(patch).length === 0)) {
+      setAction(null);
+      return;
+    }
+    mutationLock.current = true;
+    setMutating(true);
+    setActionError(null);
+    try {
+      if (editing && patch) {
+        await AutomationService.updateCustomWebhook(
+          action.source.id,
+          patch,
+          active,
+        );
+      } else {
+        await AutomationService.deleteCustomWebhook(action.source.id, active);
+      }
+      await queryClient.invalidateQueries({ queryKey, exact: true });
+      setAction(null);
+    } catch (error) {
+      const status = getErrorStatus(error);
+      if (status === 404) {
+        await queryClient.invalidateQueries({ queryKey, exact: true });
+        setAction(null);
+        setActionNotice(t(I18nKey.AUTOMATIONS$EVENTS$SOURCE_GONE));
+      } else {
+        const fallback = t(
+          editing
+            ? I18nKey.AUTOMATIONS$EVENTS$EDIT_ERROR
+            : I18nKey.AUTOMATIONS$EVENTS$DELETE_ERROR,
+        );
+        setActionError(
+          status === 403
+            ? t(I18nKey.AUTOMATIONS$EVENTS$MANAGE_REQUIRED)
+            : editing && [400, 422].includes(status ?? 0)
+              ? getApiErrorMessage(error, fallback)
+              : fallback,
+        );
+      }
+    } finally {
+      mutationLock.current = false;
+      setMutating(false);
+    }
+  }
 
   async function copy(value: string) {
     if (await copyToClipboard(value)) {
@@ -126,7 +209,7 @@ function EventsContent({
           <h1 className="text-xl font-semibold text-content">{title}</h1>
           <p className="mt-1 text-sm text-muted">{description}</p>
         </div>
-        {canCreate && (
+        {canWrite && (
           <BrandButton
             type="button"
             variant="secondary"
@@ -181,6 +264,31 @@ function EventsContent({
           {copyMessage && <p role="status">{copyMessage}</p>}
         </section>
       )}
+      {actionNotice && <p role="status">{actionNotice}</p>}
+      {canWrite && action?.kind === "edit" && (
+        <EditEventSourceModal
+          source={action.source}
+          error={actionError}
+          isSaving={isMutating}
+          onCancel={cancelAction}
+          onSave={(patch) => void mutateSource(patch)}
+        />
+      )}
+      {canWrite && action?.kind === "delete" && (
+        <DeleteConfirmationModal
+          isOpen
+          automationName={action.source.name}
+          title={t(I18nKey.AUTOMATIONS$EVENTS$DELETE_CONFIRM_TITLE)}
+          message={t(I18nKey.AUTOMATIONS$EVENTS$DELETE_CONFIRM_MESSAGE, {
+            name: action.source.name,
+          })}
+          confirmLabel={t(I18nKey.BUTTON$DELETE)}
+          isConfirming={isMutating}
+          error={actionError}
+          onCancel={cancelAction}
+          onConfirm={() => void mutateSource()}
+        />
+      )}
       {permissionsLoading || (canView && list.isPending) ? (
         <p role="status">{t(I18nKey.AUTOMATIONS$EVENTS$LOADING)}</p>
       ) : !canView || getErrorStatus(list.error) === 403 ? (
@@ -214,7 +322,7 @@ function EventsContent({
               </BrandButton>
             </div>
           )}
-          {canCreate && isFormOpen && (
+          {canWrite && isFormOpen && (
             <form
               onSubmit={create}
               autoComplete="off"
@@ -325,13 +433,33 @@ function EventsContent({
                   <code className="block break-all py-2 text-sm">
                     {source.webhook_url}
                   </code>
-                  <BrandButton
-                    type="button"
-                    variant="secondary"
-                    onClick={() => copy(source.webhook_url)}
-                  >
-                    {t(I18nKey.AUTOMATIONS$EVENTS$COPY_URL)}
-                  </BrandButton>
+                  <div className="flex flex-wrap gap-2">
+                    <BrandButton
+                      type="button"
+                      variant="secondary"
+                      onClick={() => copy(source.webhook_url)}
+                    >
+                      {t(I18nKey.AUTOMATIONS$EVENTS$COPY_URL)}
+                    </BrandButton>
+                    {canWrite && (
+                      <>
+                        <BrandButton
+                          type="button"
+                          variant="secondary"
+                          onClick={() => openAction("edit", source)}
+                        >
+                          {t(I18nKey.BUTTON$EDIT)}
+                        </BrandButton>
+                        <BrandButton
+                          type="button"
+                          variant="secondary"
+                          onClick={() => openAction("delete", source)}
+                        >
+                          {t(I18nKey.BUTTON$DELETE)}
+                        </BrandButton>
+                      </>
+                    )}
+                  </div>
                 </li>
               ))}
             </ul>

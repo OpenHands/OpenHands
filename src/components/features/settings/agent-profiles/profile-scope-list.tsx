@@ -51,7 +51,9 @@ export function ProfileScopeList({
               isDisabled={isDisabled || !onToggle}
               onToggle={(checked) => onToggle?.(name, checked)}
             >
-              <span className="font-mono">{name}</span>
+              <span className="block truncate font-mono" title={name}>
+                {name}
+              </span>
             </SettingsSwitch>
             {onDelete && deletableNames?.includes(name) && (
               <button

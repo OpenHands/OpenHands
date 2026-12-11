@@ -12,6 +12,7 @@ import {
 } from "#/hooks/mutation/sync-agent-profiles";
 import { useAgentProfiles } from "#/hooks/query/use-agent-profiles";
 import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
+import { useIsJudgeLlmProfile } from "#/hooks/use-project-profiles";
 import type { ProfileInfo } from "@openhands/typescript-client";
 import { useOptionalConversationId } from "#/hooks/use-conversation-id";
 import { useActiveConversation } from "#/hooks/query/use-active-conversation";
@@ -149,6 +150,8 @@ function profileForRoute(
 
 function profileForActiveLlm(
   allProfiles: ProfileInfo[],
+  /** The profiles a conversation may be named after by its model alone. */
+  namedByModel: ProfileInfo[],
   activeProfileName: string | null | undefined,
   model: string | null | undefined,
   fallbackProfileName: string | null | undefined,
@@ -166,16 +169,16 @@ function profileForActiveLlm(
     // With no valid stamp, look for an exact match before using the bridge.
     // The list's active profile only breaks ties between bridged matches.
     const bridgedFallback = fallbackProfileName
-      ? allProfiles.find(
+      ? namedByModel.find(
           (profile) =>
             profile.name === fallbackProfileName &&
             isSameRunningModel(profile.model, model),
         )
       : undefined;
     return (
-      allProfiles.find((profile) => profile.model === model) ??
+      namedByModel.find((profile) => profile.model === model) ??
       bridgedFallback ??
-      allProfiles.find((profile) =>
+      namedByModel.find((profile) =>
         isSameRunningModel(profile.model, model),
       ) ?? {
         // A route-only row is not evidence that a missing or conflicting
@@ -398,6 +401,14 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
       : null;
 
   const allProfiles = data?.profiles ?? [];
+  // Projects' judge runs a copy of a conversation's LLM, so a conversation
+  // with no saved profile name would otherwise be named after the judge.
+  const isJudgeLlmProfile = useIsJudgeLlmProfile();
+  const namedByModel = useMemo(
+    () =>
+      (data?.profiles ?? []).filter((profile) => !isJudgeLlmProfile(profile)),
+    [data?.profiles, isJudgeLlmProfile],
+  );
   // An instance with Agent Profiles off launches without the activated
   // profile, so that profile neither names nor takes the home pick.
   const activeAgentProfile = agentProfilesAvailable
@@ -453,6 +464,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     }
     const activeProfile = profileForActiveLlm(
       allProfiles,
+      namedByModel,
       stampedProfile ?? launchedLlmProfile,
       conversationModel,
       data?.active_profile,
@@ -463,6 +475,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     canValidateConversationProfile,
     conversationModel,
     conversationProfilesSettled,
+    namedByModel,
     data?.active_profile,
     isRouterEnabled,
     activeAgentProfile,
@@ -578,7 +591,10 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
       // off. Keep real rows in precedence order without stamping a placeholder.
       const repairProfiles = isRouterEnabled
         ? profiles
-        : profiles.filter((profile) => allProfiles.includes(profile));
+        : profiles.filter(
+            (profile) =>
+              allProfiles.includes(profile) && !isJudgeLlmProfile(profile),
+          );
       const repaired =
         findProfileForRunningModel(
           repairProfiles,
@@ -613,6 +629,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     stampedProfile,
     profiles,
     allProfiles,
+    isJudgeLlmProfile,
   ]);
 
   const agentLlmProfile =
@@ -645,8 +662,15 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
       ? launchedLlmProfile
       : null) ??
     (conversationModel
-      ? (findProfileForRunningModel(profiles, conversationModel, allProfiles)
-          ?.name ?? null)
+      ? (findProfileForRunningModel(
+          profiles.filter((profile) => !isJudgeLlmProfile(profile)),
+          conversationModel,
+          namedByModel,
+        )?.name ??
+        // If the judge is the only match, the model is all we know.
+        (profiles.some((p) => p.model === conversationModel)
+          ? conversationModel
+          : null))
       : (homePick ?? agentLlmProfile ?? data?.active_profile ?? null));
   const currentProfileModel =
     profiles.find((p) => p.name === currentProfileName)?.model ??
