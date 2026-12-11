@@ -911,6 +911,14 @@ code .token {
   left: -20px;
 }
 
+/* Tooltip prose wraps at word boundaries. HeroUI v3's `.tooltip` sets
+   `word-break: break-all`, which splits words under its x-small max width;
+   this utility overrides it from the content's own class list. */
+@utility tooltip-word-break {
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
 @utility message-word-break {
   word-break: break-word;
 }
