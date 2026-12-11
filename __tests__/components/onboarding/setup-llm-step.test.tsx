@@ -36,7 +36,6 @@ const formState = vi.hoisted(() => ({
   dirtyLlm: {} as Record<string, unknown>,
   view: "all" as "basic" | "advanced" | "all",
   screenProps: undefined as ScreenProps | undefined,
-  subscriptionModels: undefined as string[] | undefined,
 }));
 
 const llmField = (
@@ -138,10 +137,6 @@ vi.mock("#/hooks/query/use-agent-settings-schema", () => ({
   useAgentSettingsSchema: () => ({ data: LLM_SCHEMA.current, error: null }),
 }));
 
-vi.mock("#/hooks/query/use-llm-subscription-models", () => ({
-  useOpenAISubscriptionModels: () => ({ data: formState.subscriptionModels }),
-}));
-
 vi.mock("#/hooks/query/use-free-models", () => ({
   useDefaultModel: () => null,
   useDefaultModelReady: () => true,
@@ -224,7 +219,6 @@ describe("SetupLlmStep", () => {
     formState.dirtyLlm = {};
     formState.view = "all";
     formState.screenProps = undefined;
-    formState.subscriptionModels = undefined;
     listProfiles.mockResolvedValue({ profiles: [], active_profile: null });
     listAgentProfiles.mockResolvedValue({
       profiles: [],
@@ -544,24 +538,23 @@ describe("SetupLlmStep", () => {
     });
   });
 
-  it("saves a subscription profile without an inline key or Base URL", async () => {
+  it("saves a custom subscription model without catalog data or inline credentials", async () => {
     givenActiveProfile("gpt-5.6-luna", {
       model: "gpt-5.6-luna",
       auth_type: "subscription",
       subscription_vendor: "openai",
       temperature: 0.2,
     });
-    formState.dirtyLlm = { model: "gpt-5.6-luna" };
-    formState.subscriptionModels = ["gpt-5.6-luna", "gpt-5.6-sol"];
+    formState.dirtyLlm = { model: "custom-sub-model" };
     const onNext = vi.fn();
     renderWithProviders(<SetupLlmStep onBack={vi.fn()} onNext={onNext} />);
 
     await clickNext();
 
     await waitFor(() => expect(onNext).toHaveBeenCalledTimes(1));
-    expect(saveProfile).toHaveBeenCalledWith("gpt-5.6-luna", {
+    expect(saveProfile).toHaveBeenCalledWith("custom-sub-model", {
       llm: {
-        model: "gpt-5.6-luna",
+        model: "custom-sub-model",
         auth_type: "subscription",
         subscription_vendor: "openai",
         provider_connection_id: null,
@@ -570,46 +563,7 @@ describe("SetupLlmStep", () => {
       },
       include_secrets: true,
     });
-    expect(activateProfile).toHaveBeenCalledWith("gpt-5.6-luna");
-  });
-
-  it("saves the subscription model the picker shows when the form still holds another", async () => {
-    // Switching to subscription before its models load leaves the form's
-    // value at the default model while the picker shows the first model.
-    formState.dirtyLlm = { auth_type: "subscription" };
-    formState.subscriptionModels = ["gpt-5.6-luna", "gpt-5.6-sol-codex"];
-    const onNext = vi.fn();
-    renderWithProviders(<SetupLlmStep onBack={vi.fn()} onNext={onNext} />);
-
-    await clickNext();
-
-    await waitFor(() => expect(onNext).toHaveBeenCalledTimes(1));
-    expect(saveProfile).toHaveBeenCalledWith("gpt-5.6-luna", {
-      llm: {
-        model: "gpt-5.6-luna",
-        auth_type: "subscription",
-        subscription_vendor: "openai",
-        provider_connection_id: null,
-        stream: true,
-      },
-      include_secrets: true,
-    });
-  });
-
-  it("waits for the subscription models before saving a subscription profile", async () => {
-    formState.dirtyLlm = { auth_type: "subscription" };
-    const onNext = vi.fn();
-    renderWithProviders(<SetupLlmStep onBack={vi.fn()} onNext={onNext} />);
-
-    await clickNext();
-
-    await waitFor(() =>
-      expect(displayErrorToast).toHaveBeenCalledWith(
-        I18nKey.SETTINGS$SUBSCRIPTION_MODELS_NOT_LOADED,
-      ),
-    );
-    expect(saveProfile).not.toHaveBeenCalled();
-    expect(onNext).not.toHaveBeenCalled();
+    expect(activateProfile).toHaveBeenCalledWith("custom-sub-model");
   });
 
   it("keeps Cloud onboarding on its settings save path", async () => {
