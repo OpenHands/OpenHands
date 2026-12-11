@@ -100,3 +100,48 @@ test("does not call the callback when the clicked inside element unmounts during
   expect(screen.queryByTestId("self-closing-option")).not.toBeInTheDocument();
   expect(callback).not.toHaveBeenCalled();
 });
+
+test("does not attach a document click listener or invoke callback while disabled", async () => {
+  const user = userEvent.setup();
+  const callback = vi.fn();
+  const addSpy = vi.spyOn(document, "addEventListener");
+  const removeSpy = vi.spyOn(document, "removeEventListener");
+
+  function Harness({ enabled }: { enabled: boolean }) {
+    const ref = useClickOutsideElement<HTMLDivElement>(
+      callback,
+      undefined,
+      enabled,
+    );
+    return (
+      <div>
+        <div data-testid="inside" ref={ref} />
+        <div data-testid="outside" />
+      </div>
+    );
+  }
+
+  const { rerender } = render(<Harness enabled={false} />);
+  expect(
+    addSpy.mock.calls.filter(([eventName]) => eventName === "click"),
+  ).toHaveLength(0);
+
+  await user.click(screen.getByTestId("outside"));
+  expect(callback).not.toHaveBeenCalled();
+
+  rerender(<Harness enabled />);
+  expect(
+    addSpy.mock.calls.filter(([eventName]) => eventName === "click"),
+  ).toHaveLength(1);
+
+  await user.click(screen.getByTestId("outside"));
+  expect(callback).toHaveBeenCalledTimes(1);
+
+  rerender(<Harness enabled={false} />);
+  expect(
+    removeSpy.mock.calls.filter(([eventName]) => eventName === "click"),
+  ).toHaveLength(1);
+
+  addSpy.mockRestore();
+  removeSpy.mockRestore();
+});

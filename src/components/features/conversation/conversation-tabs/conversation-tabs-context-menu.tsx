@@ -55,6 +55,7 @@ export function ConversationTabsContextMenu({
   const ref = useClickOutsideElement<HTMLUListElement>(
     onClose,
     ignoreOutsideClickRef,
+    isOpen,
   );
   useCloseOnEscape(isOpen, onClose, anchorRef);
   const [portalStyle, setPortalStyle] = useState<React.CSSProperties>();
