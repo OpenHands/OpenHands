@@ -15,7 +15,7 @@ import { ApiKeyModalBase } from "#/components/features/settings/api-key-modal-ba
 import { BrandButton } from "#/components/features/settings/brand-button";
 import { SettingsSwitch } from "#/components/features/settings/settings-switch";
 import { useCanManageOrgProfiles } from "#/hooks/use-can-manage-org-profiles";
-import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
+import { useUnifiedAgentProfilesAvailability } from "#/hooks/use-agent-profile-availability";
 import type { ProfileInfo } from "#/api/profiles-service/profiles-service.api";
 import {
   AgentSettingsScreen,
@@ -211,7 +211,7 @@ export function AgentProfilesLocalView() {
   const queryClient = useQueryClient();
   const { backend } = useActiveBackend();
   const canManageLlmProfiles = useCanManageOrgProfiles();
-  const showToggleLlmSelector = useAgentProfileAvailability();
+  const showToggleLlmSelector = useUnifiedAgentProfilesAvailability();
   // Edits must build on, and land after, the one-time `default` migration.
   const waitForMigration = useCallback(
     () =>

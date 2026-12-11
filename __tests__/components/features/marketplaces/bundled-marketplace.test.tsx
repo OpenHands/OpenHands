@@ -57,7 +57,7 @@ vi.mock("#/hooks/query/use-native-git-integrations", async (importOriginal) => {
   };
 });
 vi.mock("#/hooks/use-agent-profile-availability", () => ({
-  useAgentProfileAvailability: () => managed.unifiedAgentProfiles,
+  useUnifiedAgentProfilesAvailability: () => managed.unifiedAgentProfiles,
 }));
 vi.mock("#/hooks/use-cloud-mcp-settings-url", () => ({
   useCloudMcpSettingsUrl: () => ({

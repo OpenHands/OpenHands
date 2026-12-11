@@ -26,7 +26,7 @@ import {
 } from "@openhands/extensions/integrations";
 import { MCPServerConfig } from "#/types/mcp-server";
 import { flattenMcpConfig } from "#/utils/mcp-installed-servers";
-import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
+import { useUnifiedAgentProfilesAvailability } from "#/hooks/use-agent-profile-availability";
 import {
   InstalledServersSection,
   McpToolbar,
@@ -216,7 +216,7 @@ export function MCPPage() {
 }
 
 export default function MCPRoute() {
-  const unifiedAgentProfilesAvailable = useAgentProfileAvailability();
+  const unifiedAgentProfilesAvailable = useUnifiedAgentProfilesAvailability();
   return unifiedAgentProfilesAvailable ? (
     <Navigate to="/agents" replace />
   ) : (
