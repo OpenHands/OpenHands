@@ -63,6 +63,7 @@ describe("the command menu settings group", () => {
     expect(settingsItemIds(items)).toEqual([
       "settings",
       "agent-settings",
+      "provider-connections-settings",
       "agent-context-settings",
       "verification-settings",
       "runtime-settings",
@@ -82,6 +83,23 @@ describe("the command menu settings group", () => {
           (to) => to !== "/settings/condenser" && to !== "/settings/meta-llm",
         ),
       ),
+    );
+  });
+
+  it("offers provider connections from the page where Settings → Agent lists them", () => {
+    // Act
+    const items = createLocalCommandMenuItems();
+    const providerConnections = items.find(
+      (item) => item.id === "provider-connections-settings",
+    );
+    // The translated keyword list is exercised end to end by the CommandMenu
+    // search test; here only the route and copy wiring matter.
+    const keywords = providerConnections?.keywordsKey;
+
+    // Assert
+    expect(providerConnections?.to).toBe("/agents");
+    expect(keywords).toBe(
+      "COMMAND_MENU$PROVIDER_CONNECTIONS_SETTINGS_KEYWORDS",
     );
   });
 
