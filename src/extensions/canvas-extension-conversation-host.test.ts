@@ -300,6 +300,17 @@ describe("createCanvasExtensionConversationHost", () => {
       },
     );
 
+    it("deletes by the id the backend returned, not the App's spelling", async () => {
+      const { host, deleteConversation } = activateWithDelete(
+        localBackend,
+        localConversation,
+      );
+
+      await host.conversation.delete!("CONV-1");
+
+      expect(deleteConversation).toHaveBeenCalledExactlyOnceWith("conv-1");
+    });
+
     it("resolves without deleting a conversation that no longer exists", async () => {
       const { host, deleteConversation } = activateWithDelete(
         localBackend,

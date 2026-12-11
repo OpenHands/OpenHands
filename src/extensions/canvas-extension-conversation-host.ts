@@ -275,7 +275,7 @@ export function createCanvasExtensionConversationHost({
         const [found] =
           await AgentServerConversationService.batchGetAppConversations([id]);
         assertUsable();
-        if (found) await deleteConversation(id);
+        if (found) await deleteConversation(found.id);
       },
       exists: async (conversationIds) => {
         if (
