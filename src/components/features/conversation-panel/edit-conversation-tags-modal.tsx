@@ -15,6 +15,7 @@ import {
   RESERVED_CONVERSATION_TAG_KEYS,
   SERVER_OWNED_PROJECT_TAG_KEYS,
 } from "#/api/agent-server-adapter";
+import { getApiErrorMessage } from "#/utils/api-error-message";
 
 /** Backend rule for tag keys (see `ConversationInfo.tags` in the SDK). */
 export const CONVERSATION_TAG_KEY_PATTERN = /^[a-z0-9]+$/;
@@ -61,8 +62,12 @@ export function mergeConversationTagEdits(
 interface EditConversationTagsModalProps {
   /** The conversation's complete server-side tag map (including internals). */
   tags: Record<string, string> | null | undefined;
-  /** Called with the merged complete map (user edits + preserved internals). */
-  onConfirm: (mergedTags: Record<string, string>) => void;
+  /**
+   * Called with the merged complete map (user edits + preserved internals).
+   * When it returns a promise, the modal waits for it; a rejection keeps the
+   * draft in place and shows the error so the user can repair and retry.
+   */
+  onConfirm: (mergedTags: Record<string, string>) => void | Promise<unknown>;
   onCancel: () => void;
 }
 
@@ -78,6 +83,8 @@ export function EditConversationTagsModal({
   const [newKey, setNewKey] = React.useState("");
   const [newValue, setNewValue] = React.useState("");
   const [errorKey, setErrorKey] = React.useState<I18nKey | null>(null);
+  const [saveError, setSaveError] = React.useState<string | null>(null);
+  const [isSaving, setIsSaving] = React.useState(false);
   const keyInputRef = React.useRef<HTMLInputElement>(null);
 
   /**
@@ -133,7 +140,8 @@ export function EditConversationTagsModal({
     setRows((prev) => prev.filter((row) => row.key !== key));
   };
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
+    if (isSaving) return;
     // Add is an affordance for entering several tags, not a toll on entering
     // one: a tag typed into the inputs and never Added is still a tag the user
     // asked for, so Save commits it. If it doesn't validate, surface the error
@@ -149,12 +157,26 @@ export function EditConversationTagsModal({
       committedRows = [...rows, result.row];
     }
 
-    onConfirm(
-      mergeConversationTagEdits(
-        tags,
-        committedRows.map((row) => [row.key, row.value] as const),
-      ),
-    );
+    // Stage the committed pending tag as a row, so a failed save keeps it
+    // where the user can still see, fix or remove it.
+    setRows(committedRows);
+    setNewKey("");
+    setNewValue("");
+    setErrorKey(null);
+    setSaveError(null);
+    setIsSaving(true);
+    try {
+      await onConfirm(
+        mergeConversationTagEdits(
+          tags,
+          committedRows.map((row) => [row.key, row.value] as const),
+        ),
+      );
+    } catch (error) {
+      setSaveError(getApiErrorMessage(error, t(I18nKey.ERROR$GENERIC)));
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -234,13 +256,13 @@ export function EditConversationTagsModal({
             </BrandButton>
           </div>
 
-          {errorKey ? (
+          {errorKey || saveError ? (
             <p
               role="alert"
               data-testid="edit-tags-error"
               className="text-xs text-feedback-error"
             >
-              {t(errorKey)}
+              {errorKey ? t(errorKey) : saveError}
             </p>
           ) : null}
         </div>
@@ -261,6 +283,7 @@ export function EditConversationTagsModal({
             type="button"
             variant="primary"
             onClick={handleConfirm}
+            isDisabled={isSaving}
             testId="confirm-button"
           >
             {t(I18nKey.BUTTON$SAVE)}

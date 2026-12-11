@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { I18nKey } from "#/i18n/declaration";
 import { useNavigation } from "#/context/navigation-context";
 import { useActiveBackend } from "#/contexts/active-backend-context";
+import type { ResolvedActiveBackend } from "#/api/backend-registry/types";
 import { useAutomationPermissions } from "#/hooks/use-automation-permissions";
 import { useSharedConversationDiscovery } from "#/hooks/query/use-shared-conversation-discovery";
 import { useBackendScopedPath } from "#/hooks/use-backend-scoped-path";
@@ -146,7 +147,13 @@ export function ConversationPanel({
     React.useState(false);
   const [confirmArchiveModalVisible, setConfirmArchiveModalVisible] =
     React.useState(false);
-  const [editTagsModalVisible, setEditTagsModalVisible] = React.useState(false);
+  // The tag editor's target, read when it opens: the tags it starts from and
+  // the backend and organization its save must go to.
+  const [editTagsTarget, setEditTagsTarget] = React.useState<{
+    conversationId: string;
+    tags: Record<string, string> | null | undefined;
+    scope: ResolvedActiveBackend;
+  } | null>(null);
   const [confirmStopModalVisible, setConfirmStopModalVisible] =
     React.useState(false);
   const [
@@ -1049,7 +1056,7 @@ export function ConversationPanel({
     useDeleteConversation();
   const { mutate: pauseConversation } = useUnifiedPauseConversation();
   const { mutate: updateConversation } = useUpdateConversation();
-  const { mutate: updateConversationTags } = useUpdateConversationTags();
+  const { mutateAsync: updateConversationTags } = useUpdateConversationTags();
 
   // The next page of conversations is loaded only via the explicit "Load
   // more" link rendered at the end of the list — there is no scroll-driven
@@ -1139,31 +1146,47 @@ export function ConversationPanel({
     [],
   );
 
-  // Editing tags is a local agent-server affordance: Cloud conversations
-  // don't carry server-side tags (`tags` stays null), so the card leaves
-  // `onEditTags` undefined on Cloud and the menu item never appears there.
   const turnIntoProjectCommand = useTurnIntoProjectCommands();
 
-  const handleEditTags = React.useCallback((conversationId: string) => {
-    setEditTagsModalVisible(true);
-    setSelectedConversationId(conversationId);
-  }, []);
+  // Read through a ref so opening the editor snapshots the row's tags without
+  // re-creating every row's handler on each list update.
+  const allLoadedConversationsRef = React.useRef(allLoadedConversations);
+  React.useLayoutEffect(() => {
+    allLoadedConversationsRef.current = allLoadedConversations;
+  }, [allLoadedConversations]);
 
-  const handleConfirmEditTags = React.useCallback(
-    (mergedTags: Record<string, string>) => {
-      if (!selectedConversationId) {
-        return;
-      }
-      updateConversationTags(
-        { conversationId: selectedConversationId, tags: mergedTags },
-        {
-          onSuccess: () => {
-            displaySuccessToast(t(I18nKey.CONVERSATION$TAGS_UPDATED));
-          },
-        },
-      );
+  // Tags are edited on both backends: the local agent-server stores them on
+  // the conversation, Cloud in the app conversation's metadata.
+  const handleEditTags = React.useCallback(
+    (conversationId: string) => {
+      setEditTagsTarget({
+        conversationId,
+        tags: allLoadedConversationsRef.current.find(
+          (conversation) => conversation.id === conversationId,
+        )?.tags,
+        scope: { backend: activeBackend, orgId },
+      });
     },
-    [selectedConversationId, t, updateConversationTags],
+    [activeBackend, orgId],
+  );
+
+  // Resolves once saved, closing the editor; a rejection reaches the editor,
+  // which keeps the draft and shows the error. Only the editor that saved is
+  // closed: the user may have closed it and opened another meanwhile.
+  const handleConfirmEditTags = React.useCallback(
+    async (mergedTags: Record<string, string>) => {
+      const target = editTagsTarget;
+      if (!target) return;
+      await updateConversationTags({
+        conversationId: target.conversationId,
+        currentTags: target.tags,
+        tags: mergedTags,
+        scope: target.scope,
+      });
+      setEditTagsTarget((current) => (current === target ? null : current));
+      displaySuccessToast(t(I18nKey.CONVERSATION$TAGS_UPDATED));
+    },
+    [editTagsTarget, t, updateConversationTags],
   );
 
   // Unarchiving needs no confirmation: it restores a row the user can archive
@@ -1458,7 +1481,7 @@ export function ConversationPanel({
           contextMenuId={contextMenuId}
           isInMobileDrawer={isInMobileDrawer}
           inPinnedSection={!!options?.inPinnedSection}
-          allowEditTags={activeBackend.kind === "local"}
+          allowEditTags
           showHoverMetadata={showHoverMetadata}
           showRepoBranchMetadata={showRepoBranchMetadata}
           showLlmProfiles={showLlmProfiles}
@@ -1965,21 +1988,14 @@ export function ConversationPanel({
         />
       )}
 
-      {editTagsModalVisible && (
+      {editTagsTarget && (
         <EditConversationTagsModal
-          // Read the complete map (including reserved/internal keys) so the
-          // modal can merge user edits without dropping them; look it up in
-          // the unfiltered loaded set so archived rows still resolve.
-          tags={
-            allLoadedConversations.find(
-              (conversation) => conversation.id === selectedConversationId,
-            )?.tags
-          }
-          onConfirm={(mergedTags) => {
-            handleConfirmEditTags(mergedTags);
-            setEditTagsModalVisible(false);
-          }}
-          onCancel={() => setEditTagsModalVisible(false)}
+          // The complete map (including reserved/internal keys) read from the
+          // unfiltered loaded set when the editor opened, so archived rows
+          // resolve and the modal merges user edits without dropping them.
+          tags={editTagsTarget.tags}
+          onConfirm={handleConfirmEditTags}
+          onCancel={() => setEditTagsTarget(null)}
         />
       )}
 

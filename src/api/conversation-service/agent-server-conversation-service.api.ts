@@ -16,6 +16,7 @@ import {
 import { randomUUID } from "#/utils/random-uuid";
 import { getEditorToken } from "#/utils/vscode-url-helper";
 import { isOpenHandsProviderModel } from "#/utils/format-model-name";
+import { assertActiveEnvironment } from "#/utils/assert-active-environment";
 import { AgentKind, Provider } from "#/types/settings";
 import type { ConversationRuntimeContext } from "#/api/conversation-file-upload.api";
 import { getAgentServerWorkingDir } from "../agent-server-config";
@@ -24,7 +25,7 @@ import {
   resolveNewConversationWorkspace,
 } from "../conversation-workspace";
 import HooksService from "../hooks-service";
-import type { Backend } from "../backend-registry/types";
+import type { Backend, ResolvedActiveBackend } from "../backend-registry/types";
 import {
   getActiveBackend,
   getEffectiveLocalBackend,
@@ -43,6 +44,7 @@ import {
   downloadCloudConversation,
   getCloudAppConversationStartTask,
   readCloudConversationFile,
+  saveCloudConversationUserTags,
   searchCloudConversations,
   updateCloudConversationPublicFlag,
   updateCloudConversationRepository,
@@ -58,6 +60,8 @@ import {
   GIT_PROVIDER_TAG_KEY,
   REPOSITORY_TAG_KEY,
   SELECTED_BRANCH_TAG_KEY,
+  applyConversationTagPatch,
+  buildConversationTagEditPatch,
   buildRouterAtStartSystemSuffix,
   buildStartConversationRequestWithEncryptedSettings,
   buildStartPlanningConversationRequestWithEncryptedSettings,
@@ -1557,6 +1561,49 @@ class AgentServerConversationService {
       conversationId,
     ]);
     return requireAppConversation(conversation, conversationId);
+  }
+
+  /**
+   * Saves a tag-editor result to the backend and organization in `scope`.
+   * `nextTags` is the complete map the editor confirmed (user edits plus the
+   * keys it preserves) and `currentTags` the map it was opened with; only the
+   * editable keys the user changed between them are written, so reserved,
+   * provenance and server-owned keys, and tags written since the editor
+   * opened, stay as the server has them. The Cloud app-server receives those
+   * changes as a merge patch. The local agent-server's PATCH replaces the whole
+   * map, so the changes are applied to the conversation's freshest tags just
+   * before it is replaced. Every local read and write uses one client bound to
+   * `scope` while it is still active, so a backend switch while it runs cannot
+   * redirect any of them.
+   */
+  static async saveConversationTagEdits(
+    conversationId: string,
+    currentTags: Record<string, string> | null | undefined,
+    nextTags: Record<string, string>,
+    scope: ResolvedActiveBackend,
+  ): Promise<AppConversation> {
+    const patch = buildConversationTagEditPatch(currentTags, nextTags);
+    if (scope.backend.kind === "cloud") {
+      return saveCloudConversationUserTags(conversationId, patch, scope);
+    }
+
+    assertActiveEnvironment(scope);
+    const client = new ConversationClient(getAgentServerClientOptions());
+    const [fresh] = await this.batchGetAppConversations(
+      [conversationId],
+      client,
+    );
+    const current = requireAppConversation(fresh, conversationId);
+    if (Object.keys(patch).length === 0) return current;
+
+    await client.updateConversation(conversationId, {
+      tags: applyConversationTagPatch(current.tags, patch),
+    });
+    const [saved] = await this.batchGetAppConversations(
+      [conversationId],
+      client,
+    );
+    return requireAppConversation(saved, conversationId);
   }
 
   /**

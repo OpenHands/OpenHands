@@ -312,4 +312,42 @@ describe("EditConversationTagsModal", () => {
 
     expect(onConfirm).toHaveBeenCalledWith({ origin: "slack" });
   });
+
+  it("keeps the draft and the server's error when a save is rejected, then saves the repaired draft", async () => {
+    const user = userEvent.setup();
+    const onConfirm = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("Tag key owner is not allowed"))
+      .mockResolvedValueOnce(undefined);
+    renderWithProviders(
+      <EditConversationTagsModal
+        tags={{ origin: "slack", acpserver: "claude-code" }}
+        onConfirm={onConfirm}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    await user.type(screen.getByTestId("new-tag-key-input"), "owner");
+    await user.type(screen.getByTestId("new-tag-value-input"), "alice");
+    await user.click(screen.getByTestId("confirm-button"));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Tag key owner is not allowed",
+    );
+    // The rejected tag stays in the draft where the user can fix it.
+    expect(screen.getByTestId("edit-tag-row-owner")).toBeInTheDocument();
+    expect(screen.getByTestId("edit-tag-row-origin")).toBeInTheDocument();
+
+    await user.click(screen.getByTestId("remove-tag-owner"));
+    await user.type(screen.getByTestId("new-tag-key-input"), "team");
+    await user.type(screen.getByTestId("new-tag-value-input"), "web");
+    await user.click(screen.getByTestId("confirm-button"));
+
+    expect(onConfirm).toHaveBeenLastCalledWith({
+      acpserver: "claude-code",
+      origin: "slack",
+      team: "web",
+    });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
 });

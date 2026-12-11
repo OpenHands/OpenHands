@@ -34487,6 +34487,24 @@
     "uk": "Значення тегів мають містити не більше 256 символів",
     "id": "Nilai tag harus 256 karakter atau kurang"
   },
+  "CONVERSATION$TAGS_NOT_SAVED": {
+    "en": "The tag changes were not saved. Try again.",
+    "ja": "タグの変更を保存できませんでした。再試行してください。",
+    "zh-CN": "标签更改未保存。请重试。",
+    "zh-TW": "標籤變更未儲存。請重試。",
+    "ko-KR": "태그 변경 사항을 저장하지 못했습니다. 다시 시도하세요.",
+    "no": "Endringene i etikettene ble ikke lagret. Prøv igjen.",
+    "ar": "لم يتم حفظ تغييرات الوسوم. حاول مجددًا.",
+    "de": "Die Tag-Änderungen wurden nicht gespeichert. Bitte erneut versuchen.",
+    "fr": "Les modifications des étiquettes n’ont pas été enregistrées. Réessayez.",
+    "it": "Le modifiche ai tag non sono state salvate. Riprova.",
+    "pt": "As alterações das etiquetas não foram salvas. Tente novamente.",
+    "es": "Los cambios de las etiquetas no se guardaron. Inténtalo de nuevo.",
+    "ca": "Els canvis de les etiquetes no s’han desat. Torna-ho a provar.",
+    "tr": "Etiket değişiklikleri kaydedilemedi. Tekrar deneyin.",
+    "uk": "Зміни тегів не вдалося зберегти. Спробуйте ще раз.",
+    "id": "Perubahan tag tidak dapat disimpan. Coba lagi."
+  },
   "CONVERSATION$TAGS_UPDATED": {
     "en": "Tags updated",
     "ja": "タグを更新しました",
