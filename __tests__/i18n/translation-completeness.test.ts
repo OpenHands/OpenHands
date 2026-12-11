@@ -32,6 +32,22 @@ describe('checkTranslations', () => {
     expect(missingTranslations).toEqual({ 'SOME$KEY': ['ja'] });
   });
 
+  it('exempts a plural form a language does not use', () => {
+    // A plural family's suffixed keys only carry the categories that language
+    // uses (Arabic has _two, French does not), so they are not expected to
+    // cover every supported locale the way a base key is.
+    const { missingTranslations } = checkTranslations(
+      {
+        'SOME$COUNT': { en: '{{count}} item', fr: '{{count}} élément', ja: '{{count}}個' },
+        'SOME$COUNT_one': { en: '{{count}} item', fr: '{{count}} élément', ja: '{{count}}個' },
+        'SOME$COUNT_two': { ar: '{{count}} عنصران' },
+      },
+      languages,
+    );
+
+    expect(missingTranslations).toEqual({});
+  });
+
   it('reports languages not in the supported list', () => {
     const { extraLanguages } = checkTranslations(
       { 'SOME$KEY': { en: 'Hello', fr: 'Bonjour', ja: 'こんにちは', xx: 'Hello' } },

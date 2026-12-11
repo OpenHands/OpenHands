@@ -33,6 +33,7 @@ import {
   getTemplateIntegrationIds,
   getTemplateLogoIds,
   getTemplateTriggerKinds,
+  getRequiredIntegrationIds,
   splitBySuggestion,
   type TemplateTriggerKind,
 } from "#/utils/automation-catalog";
@@ -98,6 +99,13 @@ export interface AutomationIntegration {
   /** False when this backend has no MCP install flow for the entry. */
   mcpInstallable: boolean;
 }
+
+/**
+ * The count pill's key. Resolved as a plain string so i18next can pick the
+ * `_one`/`_other` plural forms; the generated enum only carries the base key.
+ */
+export const MISSING_CONNECT_I18N_KEY =
+  "RECOMMENDED_AUTOMATIONS$MISSING_CONNECT";
 
 /**
  * Every integration the automation declares, including the ones it is willing
@@ -220,7 +228,7 @@ function buildRecommendedAutomationPills(
       id: "missing-connect",
       node: (
         <span className={extensionModuleCardPillClassName}>
-          {translate(I18nKey.RECOMMENDED_AUTOMATIONS$MISSING_CONNECT, {
+          {translate(MISSING_CONNECT_I18N_KEY, {
             count: missingCount,
           })}
         </span>
@@ -315,11 +323,14 @@ function AutomationCardGrid({
     <div className={cn("mt-3", extensionModuleCardGridClassName)}>
       {automations.map((automation) => {
         const integrations = getIntegrationEntries(automation);
-        // "N MCPs to connect" only counts entries the install flow can
-        // actually connect (as MCP or natively); an external-setup
-        // integration is surfaced on its own pill instead.
+        // "N integrations to connect" counts what stands between the user and
+        // a launch: only required integrations the install flow can actually
+        // connect (as MCP or natively). An optional integration can be
+        // connected later, and an external-setup one gets its own pill.
+        const requiredIds = new Set(getRequiredIntegrationIds(automation));
         const missingCount = integrations.filter(
           ({ id, entry, mcpInstallable }) => {
+            if (!requiredIds.has(id)) return false;
             if (!entry || findInstalledEntryMatch(entry, installedServers)) {
               return false;
             }

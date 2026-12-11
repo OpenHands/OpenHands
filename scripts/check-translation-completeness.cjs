@@ -84,6 +84,23 @@ const IDENTICAL_VALUE_ALLOWLIST = new Set([
   'SCHEMA$DEFAULT_RUNTIME$CHOICE$DOCKER',
 ]);
 
+// Plural suffixes i18next appends to a base key. A key only needs the
+// categories its language uses (uk has one/few/many, ar zero/one/two/few/many),
+// so a suffixed key is exempt from the full-language-coverage requirement —
+// the base key's family is what covers every locale.
+const PLURAL_SUFFIXES = new Set([
+  'zero',
+  'one',
+  'two',
+  'few',
+  'many',
+  'other',
+]);
+
+function isPluralFormKey(key) {
+  return key.includes('$') && PLURAL_SUFFIXES.has(key.split('_').pop());
+}
+
 // Extract the language codes from the AvailableLanguages array in the i18n index file
 function getSupportedLanguageCodes() {
   const i18nIndexPath = path.join(__dirname, '../src/i18n/index.ts');
@@ -120,7 +137,7 @@ function checkTranslations(translationJson, supportedLanguageCodes) {
       (langCode) => !availableLanguages.includes(langCode)
     );
 
-    if (missing.length > 0) {
+    if (missing.length > 0 && !isPluralFormKey(key)) {
       missingTranslations[key] = missing;
     }
 
