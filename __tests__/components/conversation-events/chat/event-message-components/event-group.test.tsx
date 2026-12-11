@@ -622,9 +622,16 @@ it.each([
     live: "EVENT_GROUP$STARTING_NEW_SANDBOX",
     detail: "EVENT_GROUP$NEW_SANDBOX_STARTUP",
   },
+  {
+    sandbox: "a new sandbox because none could be reused",
+    sandboxFromWarmPool: true,
+    sandboxReuseFallback: true,
+    live: "EVENT_GROUP$NO_SANDBOX_TO_REUSE",
+    detail: "EVENT_GROUP$NO_SANDBOX_TO_REUSE_STARTUP",
+  },
 ])(
   "says the session is waiting for $sandbox",
-  ({ sandboxFromWarmPool, live, detail }) => {
+  ({ sandboxFromWarmPool, sandboxReuseFallback, live, detail }) => {
     // Arrange
     const session: SessionActivity = {
       id: "startup",
@@ -634,6 +641,7 @@ it.each([
       open: true,
       steps: ["WAITING_FOR_SANDBOX"],
       sandboxFromWarmPool,
+      sandboxReuseFallback,
     };
 
     // Act
