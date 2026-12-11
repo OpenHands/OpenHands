@@ -643,6 +643,26 @@ describe("useChatInputLlmProfileState", () => {
       expect(result.current.currentProfileName).toBe("gpt-6-luna");
     });
 
+    it("names a bridged model match ahead of the judge's exact one", () => {
+      projects.enabled = true;
+      useLlmProfilesMock.mockReturnValue({
+        data: {
+          profiles: [
+            ...PROFILES,
+            { ...PROFILES[0], name: "Bridged", model: "gpt-6-luna" },
+            { ...JUDGE, model: "openai/gpt-6-luna" },
+          ],
+          active_profile: "Fast",
+        },
+        isLoading: false,
+      });
+      useActiveConversationMock.mockReturnValue({
+        data: { llm_model: "openai/gpt-6-luna" },
+      });
+      const { result } = renderState();
+      expect(result.current.currentProfileName).toBe("Bridged");
+    });
+
     it("keeps the judge's row checked when the conversation chose it", () => {
       projects.enabled = true;
       useLlmProfilesMock.mockReturnValue({
