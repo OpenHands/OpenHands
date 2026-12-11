@@ -304,3 +304,59 @@ describe("useUrlSearch", () => {
     expect(mockSearchGitRepositories).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("useUrlSearch — superseded searches", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("does not list a result that resolves after the input was cleared", async () => {
+    // Arrange — the request stays pending until the test settles it.
+    let resolveSearch!: () => void;
+    const pending = new Promise<Awaited<ReturnType<typeof mockSearchGitRepositories>>>(
+      (resolve) => {
+        resolveSearch = () =>
+          resolve({
+            items: [
+              {
+                id: "1",
+                full_name: "owner/repo",
+                git_provider: "github",
+                is_public: true,
+              },
+            ],
+            next_page_id: null,
+          });
+      },
+    );
+    mockSearchGitRepositories.mockReturnValue(pending);
+
+    type TestProps = { inputValue: string };
+    const { result, rerender } = renderHook(
+      ({ inputValue }: TestProps) => useUrlSearch(inputValue, "github"),
+      { initialProps: { inputValue: "https://github.com/owner/repo" } },
+    );
+
+    await waitFor(() => {
+      expect(result.current.isUrlSearchLoading).toBe(true);
+    });
+
+    // Act — the user clears the field while the request is in flight.
+    rerender({ inputValue: "" });
+
+    // Assert — the spinner stops on the cleared branch itself, and the late
+    // result is dropped instead of being listed under an empty input.
+    await waitFor(() => {
+      expect(result.current.isUrlSearchLoading).toBe(false);
+    });
+
+    await act(async () => {
+      resolveSearch();
+      await new Promise((resolve) => {
+        setTimeout(resolve, 10);
+      });
+    });
+
+    expect(result.current.urlSearchResults).toEqual([]);
+  });
+});
