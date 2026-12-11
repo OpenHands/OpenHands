@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { useSelectConversationTab } from "#/hooks/use-select-conversation-tab";
 import { useConversationStore } from "#/stores/conversation-store";
+import { setConversationState } from "#/utils/conversation-local-storage";
 
 const TEST_CONVERSATION_ID = "test-conversation-id";
 
@@ -95,9 +96,7 @@ describe("useSelectConversationTab", () => {
 
       // Verify localStorage was updated
       const storedState = JSON.parse(
-        localStorage.getItem(
-          `conversation-state-${TEST_CONVERSATION_ID}`,
-        )!,
+        localStorage.getItem(`conversation-state-${TEST_CONVERSATION_ID}`)!,
       );
       expect(storedState.selectedTab).toBe("terminal");
     });
@@ -239,9 +238,7 @@ describe("useSelectConversationTab", () => {
 
       // Verify localStorage was updated
       const storedState = JSON.parse(
-        localStorage.getItem(
-          `conversation-state-${TEST_CONVERSATION_ID}`,
-        )!,
+        localStorage.getItem(`conversation-state-${TEST_CONVERSATION_ID}`)!,
       );
       expect(storedState.selectedTab).toBe("browser");
     });
@@ -266,9 +263,7 @@ describe("useSelectConversationTab", () => {
 
       // Verify localStorage was updated
       const storedState = JSON.parse(
-        localStorage.getItem(
-          `conversation-state-${TEST_CONVERSATION_ID}`,
-        )!,
+        localStorage.getItem(`conversation-state-${TEST_CONVERSATION_ID}`)!,
       );
       expect(storedState.selectedTab).toBe(null);
     });
@@ -301,6 +296,23 @@ describe("useSelectConversationTab", () => {
 
       // Assert: Should return current panel state
       expect(result.current.isRightPanelShown).toBe(true);
+    });
+
+    it("does not re-render when conversation localStorage draftMessage updates", () => {
+      let renderCount = 0;
+      renderHook(() => {
+        renderCount += 1;
+        return useSelectConversationTab();
+      });
+
+      const initialRenders = renderCount;
+      act(() => {
+        setConversationState(TEST_CONVERSATION_ID, {
+          draftMessage: "draft update",
+        });
+      });
+
+      expect(renderCount).toBe(initialRenders);
     });
   });
 });

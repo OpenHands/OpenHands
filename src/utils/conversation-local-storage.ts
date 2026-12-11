@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   ConversationTab,
   ConversationMode,
@@ -19,8 +19,11 @@ export const LOCAL_STORAGE_KEYS = {
 
 const CONVERSATION_STATE_UPDATED_EVENT = "conversation-state-updated";
 
+export type ConversationStateKey = keyof ConversationState;
+
 type ConversationStateUpdatedDetail = {
   conversationId: string;
+  changedKeys?: readonly ConversationStateKey[];
 };
 
 /**
@@ -283,6 +286,39 @@ export function markConversationDraftEdited(conversationId: string): string {
   return revision;
 }
 
+const ALL_CONVERSATION_STATE_KEYS = Object.keys(
+  DEFAULT_CONVERSATION_STATE,
+) as ConversationStateKey[];
+
+function areFieldValuesEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return (
+      a.length === b.length &&
+      a.every((item, index) => Object.is(item, b[index]))
+    );
+  }
+  return false;
+}
+
+function getChangedConversationStateKeys(
+  previous: ConversationState,
+  next: ConversationState,
+): ConversationStateKey[] {
+  return ALL_CONVERSATION_STATE_KEYS.filter(
+    (key) => !areFieldValuesEqual(previous[key], next[key]),
+  );
+}
+
+function areWatchedConversationStateKeysEqual(
+  previous: ConversationState,
+  next: ConversationState,
+  watchedKeys?: readonly ConversationStateKey[],
+): boolean {
+  const keys = watchedKeys ?? ALL_CONVERSATION_STATE_KEYS;
+  return keys.every((key) => areFieldValuesEqual(previous[key], next[key]));
+}
+
 /**
  * Set the conversation state in localStorage, merging with existing state.
  */
@@ -303,17 +339,21 @@ export function setConversationState(
     )
       return;
     const key = `${LOCAL_STORAGE_KEYS.CONVERSATION_STATE}-${conversationId}`;
+    const existingRaw = localStorage.getItem(key);
     const currentState = getConversationState(conversationId);
     const newState = { ...currentState, ...updates };
     if ("draftMessage" in updates && draftRevision === undefined) {
       markConversationDraftEdited(conversationId);
     }
-    localStorage.setItem(key, JSON.stringify(newState));
-    if (typeof window !== "undefined") {
+    const changedKeys = getChangedConversationStateKeys(currentState, newState);
+    if (existingRaw === null || changedKeys.length > 0) {
+      localStorage.setItem(key, JSON.stringify(newState));
+    }
+    if (changedKeys.length > 0 && typeof window !== "undefined") {
       window.dispatchEvent(
         new CustomEvent<ConversationStateUpdatedDetail>(
           CONVERSATION_STATE_UPDATED_EVENT,
-          { detail: { conversationId } },
+          { detail: { conversationId, changedKeys } },
         ),
       );
     }
@@ -397,7 +437,10 @@ export function clearConversationLocalStorage(conversationId: string) {
  * The right-drawer open state is deliberately not represented here —
  * see the note on `ConversationState` for the rationale.
  */
-export function useConversationLocalStorageState(conversationId: string): {
+export function useConversationLocalStorageState(
+  conversationId: string,
+  watchedKeys?: readonly ConversationStateKey[],
+): {
   state: ConversationState;
   setSelectedTab: (tab: ConversationTab | null) => void;
   setUnpinnedTabs: (tabs: string[]) => void;
@@ -417,6 +460,8 @@ export function useConversationLocalStorageState(conversationId: string): {
   const [state, setState] = useState<ConversationState>(() =>
     getConversationState(conversationId),
   );
+  const watchedKeysRef = useRef(watchedKeys);
+  watchedKeysRef.current = watchedKeys;
 
   useEffect(() => {
     if (typeof window === "undefined") {
@@ -426,7 +471,12 @@ export function useConversationLocalStorageState(conversationId: string): {
     const key = `${LOCAL_STORAGE_KEYS.CONVERSATION_STATE}-${conversationId}`;
 
     const syncState = () => {
-      setState(getConversationState(conversationId));
+      const next = getConversationState(conversationId);
+      setState((prev) =>
+        areWatchedConversationStateKeysEqual(prev, next, watchedKeysRef.current)
+          ? prev
+          : next,
+      );
     };
 
     const handleStorage = (event: StorageEvent) => {
@@ -437,9 +487,19 @@ export function useConversationLocalStorageState(conversationId: string): {
 
     const handleConversationStateUpdated = (event: Event) => {
       const customEvent = event as CustomEvent<ConversationStateUpdatedDetail>;
-      if (customEvent.detail?.conversationId === conversationId) {
-        syncState();
+      if (customEvent.detail?.conversationId !== conversationId) {
+        return;
       }
+      const { changedKeys } = customEvent.detail;
+      const watched = watchedKeysRef.current;
+      if (
+        watched &&
+        changedKeys &&
+        !changedKeys.some((changedKey) => watched.includes(changedKey))
+      ) {
+        return;
+      }
+      syncState();
     };
 
     // Ensure this hook reflects latest state for the current conversation ID.
@@ -460,43 +520,56 @@ export function useConversationLocalStorageState(conversationId: string): {
     };
   }, [conversationId]);
 
-  const updateState = (
-    updates: Partial<ConversationState>,
-    draftRevision?: string,
-  ) => {
-    if (shouldSkipPersistence(conversationId)) {
-      // No durable storage for this id (empty / task placeholder), but the
-      // hook is still useful as ephemeral in-memory state — update the
-      // local React mirror directly so toggles in the UI behave normally
-      // until a real conversation id arrives.
-      setState((prev) => ({ ...prev, ...updates }));
-      return;
-    }
-    setConversationState(conversationId, updates, draftRevision);
-  };
+  const updateState = useCallback(
+    (updates: Partial<ConversationState>, draftRevision?: string) => {
+      if (shouldSkipPersistence(conversationId)) {
+        // No durable storage for this id (empty / task placeholder), but the
+        // hook is still useful as ephemeral in-memory state — update the
+        // local React mirror directly so toggles in the UI behave normally
+        // until a real conversation id arrives.
+        setState((prev) => ({ ...prev, ...updates }));
+        return;
+      }
+      setConversationState(conversationId, updates, draftRevision);
+    },
+    [conversationId],
+  );
+
+  const setters = useMemo(
+    () => ({
+      setSelectedTab: (tab: ConversationTab | null) =>
+        updateState({ selectedTab: tab }),
+      setUnpinnedTabs: (tabs: string[]) => updateState({ unpinnedTabs: tabs }),
+      setUnpinnedOverviewSections: (sections: string[]) =>
+        updateState({ unpinnedOverviewSections: sections }),
+      setUnpinnedOverviewGitParts: (parts: string[]) =>
+        updateState({ unpinnedOverviewGitParts: parts }),
+      setConversationMode: (mode: ConversationMode) =>
+        updateState({ conversationMode: mode }),
+      setDraftMessage: (message: string | null, draftRevision?: string) =>
+        updateState({ draftMessage: message }, draftRevision),
+      setRightPanelShown: (shown: boolean) =>
+        updateState({ rightPanelShown: shown }),
+      setFilesTabDiffView: (diffView: boolean | null) =>
+        updateState({ filesTabDiffView: diffView }),
+      setFilesTabContentViewMode: (mode: ViewMode) =>
+        updateState({ filesTabContentViewMode: mode }),
+      setFilesTabTreeVisible: (visible: boolean) =>
+        updateState({ filesTabTreeVisible: visible }),
+      setFilesTabOpenState: (
+        openPaths: string[],
+        selectedPath: string | null,
+      ) =>
+        updateState({
+          filesTabOpenPaths: openPaths,
+          filesTabSelectedPath: selectedPath,
+        }),
+    }),
+    [updateState],
+  );
 
   return {
     state,
-    setSelectedTab: (tab) => updateState({ selectedTab: tab }),
-    setUnpinnedTabs: (tabs) => updateState({ unpinnedTabs: tabs }),
-    setUnpinnedOverviewSections: (sections) =>
-      updateState({ unpinnedOverviewSections: sections }),
-    setUnpinnedOverviewGitParts: (parts) =>
-      updateState({ unpinnedOverviewGitParts: parts }),
-    setConversationMode: (mode) => updateState({ conversationMode: mode }),
-    setDraftMessage: (message, draftRevision) =>
-      updateState({ draftMessage: message }, draftRevision),
-    setRightPanelShown: (shown) => updateState({ rightPanelShown: shown }),
-    setFilesTabDiffView: (diffView) =>
-      updateState({ filesTabDiffView: diffView }),
-    setFilesTabContentViewMode: (mode) =>
-      updateState({ filesTabContentViewMode: mode }),
-    setFilesTabTreeVisible: (visible) =>
-      updateState({ filesTabTreeVisible: visible }),
-    setFilesTabOpenState: (openPaths, selectedPath) =>
-      updateState({
-        filesTabOpenPaths: openPaths,
-        filesTabSelectedPath: selectedPath,
-      }),
+    ...setters,
   };
 }

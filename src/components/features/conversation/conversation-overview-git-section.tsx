@@ -32,10 +32,17 @@ const ZERO_COUNT_LABEL = "-";
  * Repo / branch / commits / PR rows for the overview git block.
  * Changes is rendered by the parent panel ahead of this section.
  */
+const OVERVIEW_GIT_SECTION_LOCAL_STORAGE_KEYS = [
+  "unpinnedOverviewGitParts",
+] as const;
+
 export function ConversationOverviewGitSection() {
   const { t } = useTranslation("openhands");
   const { conversationId } = useConversationId();
-  const { state } = useConversationLocalStorageState(conversationId);
+  const { state } = useConversationLocalStorageState(
+    conversationId,
+    OVERVIEW_GIT_SECTION_LOCAL_STORAGE_KEYS,
+  );
   const { navigateToCommits } = useSelectConversationTab();
   const overviewDrawer = useConversationOverviewDrawerOptional();
   const { data: settings } = useSettings();

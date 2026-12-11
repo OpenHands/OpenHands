@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR Design Doc: Scope Conversation localStorage Subscriptions to Watched Keys</title>
+<style>
+  :root{
+    --fg:#1a1a1a; --muted:#5a5a5a; --subtle:#8a8a82;
+    --bg:#fdfdfb; --card:#ffffff; --elevated:#f7f6f1;
+    --accent:#2b4eaa; --accent-soft:#e6ecfa;
+    --rule:#e2e2dc; --rule-strong:#bdbcb4;
+    --code-bg:#f3f1ec; --warn:#b25b0e; --ok:#2f7a3a; --crit:#a02020;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box} html,body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--sans)}
+  body{line-height:1.6;font-size:15.5px}
+  .wrap{display:grid;grid-template-columns:240px minmax(0,1fr);gap:44px;max-width:1160px;margin:0 auto;padding:32px 28px 88px}
+  nav.toc{position:sticky;top:24px;align-self:start;font-size:13px}
+  nav.toc h2{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
+  nav.toc ol{list-style:none;padding:0;margin:0;counter-reset:toc}
+  nav.toc li{counter-increment:toc;margin:6px 0}
+  nav.toc li::before{content:counter(toc) ". ";color:var(--muted)}
+  nav.toc a{color:var(--fg);text-decoration:none} nav.toc a:hover{color:var(--accent)}
+  header.title{border-bottom:1px solid var(--rule);padding-bottom:20px;margin-bottom:26px}
+  header.title .eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);font-weight:700}
+  header.title h1{font-size:30px;margin:6px 0 6px;letter-spacing:-.01em}
+  header.title .sub{color:var(--muted);max-width:760px;margin:0}
+  h2{font-size:21px;margin:40px 0 10px} h2 .num{color:var(--muted);font-weight:500;margin-right:8px}
+  h3{font-size:15.5px;margin:20px 0 8px}
+  code{font-family:var(--mono);font-size:.87em;background:var(--code-bg);padding:1px 5px;border-radius:3px}
+  pre{font-family:var(--mono);font-size:12.5px;background:var(--code-bg);padding:12px 14px;border-radius:6px;overflow-x:auto;border:1px solid var(--rule)}
+  pre code{background:transparent;padding:0}
+  .kw{color:#7048a8}.str{color:var(--ok)}.com{color:var(--subtle);font-style:italic}
+  table{border-collapse:collapse;width:100%;font-size:14px;margin:12px 0}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+  th{font-weight:600;background:var(--code-bg)}
+  .callout{border-left:3px solid var(--accent);background:var(--accent-soft);padding:10px 14px;margin:14px 0;border-radius:0 4px 4px 0;font-size:14.5px}
+  .callout.warn{border-color:var(--warn);background:#fbf1e6}
+  .callout.note{border-color:var(--muted);background:#f3f1ec}
+  .fig{margin:18px 0 22px}
+  .fig svg{display:block;max-width:100%;height:auto;background:#fff;border:1px solid var(--rule);border-radius:6px}
+  .fig figcaption{font-size:13px;color:var(--muted);margin-top:6px;text-align:center}
+  a.src{font-family:var(--mono);font-size:12px;color:var(--accent);text-decoration:none;border-bottom:1px dotted var(--accent)}
+  .ba{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+  @media(max-width:760px){.wrap{grid-template-columns:1fr}.ba{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="toc">
+    <h2>Contents</h2>
+    <ol>
+      <li><a href="#sec1">Draft saves no longer re-render unrelated panes</a></li>
+      <li><a href="#sec2">API before &rarr; after (additive, zero storage migration)</a></li>
+      <li><a href="#sec3">Key logic changes</a></li>
+      <li><a href="#sec4">Mechanical caller updates &amp; verification</a></li>
+    </ol>
+  </nav>
+  <main>
+    <header class="title">
+      <div class="eyebrow">PR 1 of 7 &middot; Issue #20324</div>
+      <h1>Scope Conversation localStorage Subscriptions to Watched Keys</h1>
+      <p class="sub">
+        Pausing typing in the chat composer saves <code>draftMessage</code> every 500ms, which previously broadcast a coarse window event that re-parsed localStorage and re-rendered every pane subscribed to <code>useConversationLocalStorageState</code>&mdash;including <code>FilesTab</code> and its syntax-highlighted file viewer (~1.8s freeze in the trace). This PR scopes notifications and React state updates to changed/watched keys and removes the unused subscription from <code>useSelectConversationTab</code>.
+      </p>
+    </header>
+
+    <div class="callout">
+      <strong>&#9733; Key takeaway:</strong> Storage format in <code>localStorage</code> is 100% unchanged; <code>setConversationState</code> now tags update events with <code>changedKeys</code>, <code>useConversationLocalStorageState</code> accepts an optional <code>watchedKeys</code> filter with field-level equality bailouts, and <code>useSelectConversationTab</code> writes directly without subscribing.
+      Sources: <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/de941b0295b3ce6fa9ecb889e717f3a3a48f6ec5/src/utils/conversation-local-storage.ts#L315-L370">conversation-local-storage.ts:315-370</a>,
+      <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/de941b0295b3ce6fa9ecb889e717f3a3a48f6ec5/src/hooks/use-select-conversation-tab.ts#L17-L44">use-select-conversation-tab.ts:17-44</a>.
+    </div>
+
+    <section id="sec1">
+      <h2><span class="num">1</span>Draft saves no longer re-render unrelated panes</h2>
+      <p>
+        Every 500ms after typing stops, <code>useDraftPersistence</code> persists <code>draftMessage</code> via <code>setConversationState</code>. Previously, that dispatched an untyped <code>conversation-state-updated</code> event to 8+ mounted hook instances, each calling <code>JSON.parse</code> and <code>setState(newObject)</code> unconditionally.
+      </p>
+
+      <figure class="fig">
+        <svg viewBox="0 0 920 330" role="img" aria-labelledby="f1-t f1-d">
+          <title id="f1-t">Draft persistence notification fan-out before and after</title>
+          <desc id="f1-d">Before: draftMessage save broadcasts to all 8+ subscribers including FilesTab and ConversationTabs. After: changedKeys=['draftMessage'] skips non-matching subscribers and useSelectConversationTab no longer subscribes.</desc>
+          <defs>
+            <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 Z" fill="var(--subtle)"/>
+            </marker>
+            <marker id="arr-chg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 Z" fill="var(--warn)"/>
+            </marker>
+            <marker id="arr-new" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 Z" fill="var(--accent)"/>
+            </marker>
+            <linearGradient id="subj" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="var(--accent)" stop-opacity=".10"/>
+              <stop offset="1" stop-color="var(--accent)" stop-opacity=".02"/>
+            </linearGradient>
+            <style>
+              .panel{fill:var(--elevated);stroke:var(--rule);stroke-width:1}
+              .panel-after{fill:url(#subj);stroke:var(--accent);stroke-width:1.4}
+              .hd{font:700 12px var(--sans);fill:var(--muted);letter-spacing:.08em;text-transform:uppercase}
+              .hd-a{font:700 12px var(--sans);fill:var(--accent);letter-spacing:.08em;text-transform:uppercase}
+              .existing{fill:var(--code-bg);stroke:var(--subtle);stroke-width:1.3;stroke-dasharray:5 3}
+              .new{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.8}
+              .skip{fill:#fff;stroke:var(--ok);stroke-width:1.5}
+              .t{font:700 12.5px var(--sans);fill:var(--fg)}
+              .tm{font:700 12.5px var(--sans);fill:var(--muted)}
+              .ta{font:700 12.5px var(--sans);fill:var(--accent)}
+              .d{font:11px var(--mono);fill:var(--subtle)}
+              .dg{font:600 11px var(--mono);fill:var(--ok)}
+              .edge{stroke:var(--subtle);stroke-width:1.5;stroke-dasharray:5 3;fill:none}
+              .edge-chg{stroke:var(--warn);stroke-width:1.8;stroke-dasharray:5 3;fill:none}
+              .edge-new{stroke:var(--accent);stroke-width:1.8;fill:none}
+            </style>
+          </defs>
+
+          <!-- BEFORE -->
+          <g>
+            <rect class="panel" x="14" y="14" width="435" height="302" rx="8"/>
+            <text class="hd" x="30" y="36">Before (9e276ba430)</text>
+
+            <rect class="existing" x="30" y="52" width="180" height="58" rx="6"/>
+            <text class="tm" x="120" y="75" text-anchor="middle">setConversationState</text>
+            <text class="d" x="120" y="93" text-anchor="middle">draftMessage &middot; 500ms</text>
+
+            <rect class="existing" x="30" y="138" width="180" height="54" rx="6"/>
+            <text class="tm" x="120" y="160" text-anchor="middle">window CustomEvent</text>
+            <text class="d" x="120" y="177" text-anchor="middle">{ conversationId }</text>
+            <path class="edge" d="M120,110 L120,138" marker-end="url(#arr)"/>
+
+            <rect class="existing" x="255" y="52" width="178" height="50" rx="6"/>
+            <text class="tm" x="344" y="73" text-anchor="middle">FilesTab &rarr; SyntaxHL</text>
+            <text class="d" x="344" y="90" text-anchor="middle">re-renders (~1.5s)</text>
+
+            <rect class="existing" x="255" y="116" width="178" height="50" rx="6"/>
+            <text class="tm" x="344" y="137" text-anchor="middle">ConversationTabs</text>
+            <text class="d" x="344" y="154" text-anchor="middle">re-renders (27ms)</text>
+
+            <rect class="existing" x="255" y="180" width="178" height="50" rx="6"/>
+            <text class="tm" x="344" y="201" text-anchor="middle">useSelectConversationTab</text>
+            <text class="d" x="344" y="218" text-anchor="middle">ConvName + Meter</text>
+
+            <rect class="existing" x="255" y="244" width="178" height="50" rx="6"/>
+            <text class="tm" x="344" y="265" text-anchor="middle">useDraftPersistence</text>
+            <text class="d" x="344" y="282" text-anchor="middle">reads draftMessage</text>
+
+            <path class="edge-chg" d="M210,158 L255,77" marker-end="url(#arr-chg)"/>
+            <path class="edge-chg" d="M210,162 L255,141" marker-end="url(#arr-chg)"/>
+            <path class="edge-chg" d="M210,168 L255,205" marker-end="url(#arr-chg)"/>
+            <path class="edge" d="M210,174 L255,269" marker-end="url(#arr)"/>
+          </g>
+
+          <!-- AFTER -->
+          <g>
+            <rect class="panel-after" x="470" y="14" width="436" height="302" rx="8"/>
+            <text class="hd-a" x="486" y="36">After (de941b0295)</text>
+
+            <rect class="new" x="486" y="52" width="182" height="58" rx="6"/>
+            <text class="ta" x="577" y="75" text-anchor="middle">setConversationState</text>
+            <text class="d" x="577" y="93" text-anchor="middle">diffs changedKeys</text>
+
+            <rect class="new" x="486" y="138" width="182" height="54" rx="6"/>
+            <text class="ta" x="577" y="160" text-anchor="middle">window CustomEvent</text>
+            <text class="d" x="577" y="177" text-anchor="middle">changedKeys:[draft]</text>
+            <path class="edge-new" d="M577,110 L577,138" marker-end="url(#arr-new)"/>
+
+            <rect class="skip" x="712" y="52" width="178" height="50" rx="6"/>
+            <text class="t" x="801" y="73" text-anchor="middle">FilesTab &rarr; SyntaxHL</text>
+            <text class="dg" x="801" y="90" text-anchor="middle">0 renders (unmatched)</text>
+
+            <rect class="skip" x="712" y="116" width="178" height="50" rx="6"/>
+            <text class="t" x="801" y="137" text-anchor="middle">ConversationTabs</text>
+            <text class="dg" x="801" y="154" text-anchor="middle">0 renders (unmatched)</text>
+
+            <rect class="skip" x="712" y="180" width="178" height="50" rx="6"/>
+            <text class="t" x="801" y="201" text-anchor="middle">useSelectConversationTab</text>
+            <text class="dg" x="801" y="218" text-anchor="middle">not subscribed</text>
+
+            <rect class="new" x="712" y="244" width="178" height="50" rx="6"/>
+            <text class="ta" x="801" y="265" text-anchor="middle">useDraftPersistence</text>
+            <text class="d" x="801" y="282" text-anchor="middle">watched:[draftMessage]</text>
+
+            <path class="edge-new" d="M668,172 L712,269" marker-end="url(#arr-new)"/>
+          </g>
+        </svg>
+        <figcaption>Fig 1 &middot; Draft saves now notify only subscribers watching <code>draftMessage</code>; unrelated panes skip <code>JSON.parse</code> and React re-renders completely.</figcaption>
+      </figure>
+    </section>
+
+    <section id="sec2">
+      <h2><span class="num">2</span>API before &rarr; after (additive, zero storage migration)</h2>
+      <div class="ba">
+        <div>
+          <h3>Before</h3>
+<pre><code><span class="kw">export function</span> useConversationLocalStorageState(
+  conversationId: string,
+)</code></pre>
+        </div>
+        <div>
+          <h3>After (backward-compatible)</h3>
+<pre><code><span class="kw">export type</span> ConversationStateKey = <span class="kw">keyof</span> ConversationState;
+
+<span class="kw">export function</span> useConversationLocalStorageState(
+  conversationId: string,
+  watchedKeys?: <span class="kw">readonly</span> ConversationStateKey[],
+)</code></pre>
+        </div>
+      </div>
+      <div class="callout note">
+        <strong>&#9432; Compatibility:</strong> Callers omitting <code>watchedKeys</code> still observe all fields and gain shallow field equality bailouts on unchanged updates. The <code>localStorage</code> key and JSON schema are untouched.
+      </div>
+    </section>
+
+    <section id="sec3">
+      <h2><span class="num">3</span>Key logic changes</h2>
+      <table>
+        <thead>
+          <tr><th>File</th><th>Before</th><th>After</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><a class="src" href="https://github.com/DevinVinson/OpenHands/blob/de941b0295b3ce6fa9ecb889e717f3a3a48f6ec5/src/utils/conversation-local-storage.ts#L289-L560">src/utils/conversation-local-storage.ts</a></td>
+            <td><code>setConversationState</code> always wrote and broadcast <code>{ conversationId }</code>; every hook called <code>setState(getConversationState(id))</code> and recreated setter closures on every render.</td>
+            <td>Computes <code>changedKeys</code> (shallow + array element equality), skips dispatching when empty, filters in <code>handleConversationStateUpdated</code> before reading storage, bails out in <code>setState</code> when watched keys match, and memoizes setters via <code>useMemo</code>/<code>useCallback</code>.</td>
+          </tr>
+          <tr>
+            <td><a class="src" href="https://github.com/DevinVinson/OpenHands/blob/de941b0295b3ce6fa9ecb889e717f3a3a48f6ec5/src/hooks/use-select-conversation-tab.ts#L17-L44">src/hooks/use-select-conversation-tab.ts</a></td>
+            <td>Subscribed to <code>useConversationLocalStorageState(conversationId ?? "")</code> despite never reading <code>state</code>.</td>
+            <td>Calls <code>setConversationState(conversationId, ...)</code> directly on write; zero event listeners or re-renders from localStorage updates.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="sec4">
+      <h2><span class="num">4</span>Mechanical caller updates &amp; verification</h2>
+      <table>
+        <thead>
+          <tr><th>Caller</th><th>Watched Keys Passed</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><a class="src" href="https://github.com/DevinVinson/OpenHands/blob/de941b0295b3ce6fa9ecb889e717f3a3a48f6ec5/src/routes/files-tab.tsx#L49-L72">src/routes/files-tab.tsx</a></td><td><code>["filesTabContentViewMode", "filesTabTreeVisible"]</code></td></tr>
+          <tr><td><a class="src" href="https://github.com/DevinVinson/OpenHands/blob/de941b0295b3ce6fa9ecb889e717f3a3a48f6ec5/src/components/features/conversation/conversation-tabs/conversation-tabs.tsx#L41-L62">conversation-tabs.tsx</a></td><td><code>["selectedTab", "unpinnedTabs"]</code></td></tr>
+          <tr><td><a class="src" href="https://github.com/DevinVinson/OpenHands/blob/de941b0295b3ce6fa9ecb889e717f3a3a48f6ec5/src/components/features/conversation/conversation-tabs/conversation-tabs-context-menu.tsx#L49-L116">conversation-tabs-context-menu.tsx</a></td><td><code>["unpinnedTabs"]</code></td></tr>
+          <tr><td><a class="src" href="https://github.com/DevinVinson/OpenHands/blob/de941b0295b3ce6fa9ecb889e717f3a3a48f6ec5/src/components/features/conversation/conversation-overview-panel.tsx#L76-L89">conversation-overview-panel.tsx</a></td><td><code>["unpinnedOverviewSections", "unpinnedOverviewGitParts"]</code></td></tr>
+          <tr><td><a class="src" href="https://github.com/DevinVinson/OpenHands/blob/de941b0295b3ce6fa9ecb889e717f3a3a48f6ec5/src/components/features/conversation/conversation-overview-git-section.tsx#L36-L47">conversation-overview-git-section.tsx</a></td><td><code>["unpinnedOverviewGitParts"]</code></td></tr>
+          <tr><td><a class="src" href="https://github.com/DevinVinson/OpenHands/blob/de941b0295b3ce6fa9ecb889e717f3a3a48f6ec5/src/components/features/conversation/conversation-overview-context-menu.tsx#L149-L171">conversation-overview-context-menu.tsx</a></td><td><code>["unpinnedOverviewSections", "unpinnedOverviewGitParts"]</code></td></tr>
+          <tr><td><a class="src" href="https://github.com/DevinVinson/OpenHands/blob/de941b0295b3ce6fa9ecb889e717f3a3a48f6ec5/src/hooks/chat/use-draft-persistence.ts#L33-L60">use-draft-persistence.ts</a></td><td><code>["draftMessage"]</code></td></tr>
+        </tbody>
+      </table>
+      <p>
+        <strong>Verification:</strong> 147/147 tests pass across <code>conversation-local-storage.test.ts</code>, <code>use-draft-persistence.test.tsx</code>, <code>use-select-conversation-tab.test.ts</code>, <code>files-tab.test.tsx</code>, and <code>conversation-overview-panel.test.tsx</code>; <code>tsc --noEmit</code>, <code>eslint</code>, and <code>npm run build:lib</code> pass cleanly.
+      </p>
+    </section>
+  </main>
+</div>
+</body>
+</html>
