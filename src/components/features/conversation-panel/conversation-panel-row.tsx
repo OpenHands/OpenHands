@@ -1,6 +1,9 @@
 import React from "react";
 import { Tooltip } from "#/components/shared/tooltip";
-import type { AppConversation } from "#/api/conversation-service/agent-server-conversation-service.types";
+import type {
+  AppConversation,
+  SandboxWorkspace,
+} from "#/api/conversation-service/agent-server-conversation-service.types";
 import type { Provider } from "#/types/settings";
 import { NavigationLink } from "#/components/shared/navigation-link";
 import { cn } from "#/utils/utils";
@@ -38,7 +41,11 @@ interface ConversationPanelRowProps {
   handleArchiveProject: (id: string, title: string) => void;
   handleUnarchiveProject: (id: string) => void;
   handleStopConversation: (id: string) => void;
-  handleNewConversationInSandbox: (sandboxId: string) => void;
+  handleNewConversationInSandbox: (
+    sandboxId: string,
+    sourceConversationId: string,
+    sandboxWorkspace: SandboxWorkspace,
+  ) => void;
   handleEditTags: (id: string) => void;
   turnIntoProjectCommand: (
     conversation: AppConversation,
@@ -165,7 +172,12 @@ export const ConversationPanelRow = React.memo(function ConversationPanelRow({
           onNewConversationInSandbox={
             sandboxId &&
             !isRuntimeUnavailableSandboxStatus(conversation.sandbox_status)
-              ? () => handleNewConversationInSandbox(sandboxId)
+              ? (sandboxWorkspace) =>
+                  handleNewConversationInSandbox(
+                    sandboxId,
+                    conversation.id,
+                    sandboxWorkspace,
+                  )
               : undefined
           }
           onEditTags={

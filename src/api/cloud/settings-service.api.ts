@@ -274,6 +274,16 @@ export interface CloudIntegrationsConfig {
   /** Whether the instance turns Factories on (`feature_flags.enable_factories`). */
   isFactoriesEnabled: boolean;
   /**
+   * Whether the instance shows the Marketplace under Customize
+   * (`feature_flags.enable_marketplace`).
+   */
+  isMarketplaceEnabled?: boolean;
+  /**
+   * Whether Cloud should expose the unified Agent Profiles UI
+   * (`feature_flags.enable_unified_agent_profiles`).
+   */
+  isUnifiedAgentProfilesEnabled?: boolean;
+  /**
    * Whether the instance serves organization-approved Apps
    * (`feature_flags.enable_canvas_apps`).
    */
@@ -296,6 +306,8 @@ export async function fetchCloudIntegrationsConfig(): Promise<CloudIntegrationsC
       enable_oauth_v2_login?: boolean;
       enable_model_router?: boolean;
       enable_factories?: boolean;
+      enable_marketplace?: boolean;
+      enable_unified_agent_profiles?: boolean;
       enable_canvas_apps?: boolean;
     };
   }>({
@@ -319,6 +331,9 @@ export async function fetchCloudIntegrationsConfig(): Promise<CloudIntegrationsC
     isOauthV2LoginEnabled: config.feature_flags?.enable_oauth_v2_login === true,
     isModelRouterEnabled: config.feature_flags?.enable_model_router === true,
     isFactoriesEnabled: config.feature_flags?.enable_factories === true,
+    isMarketplaceEnabled: config.feature_flags?.enable_marketplace === true,
+    isUnifiedAgentProfilesEnabled:
+      config.feature_flags?.enable_unified_agent_profiles === true,
     isCanvasAppsEnabled: config.feature_flags?.enable_canvas_apps === true,
   };
 }

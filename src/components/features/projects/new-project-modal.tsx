@@ -3,7 +3,10 @@ import { randomUUID } from "#/utils/random-uuid";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ModalBackdrop } from "#/components/shared/modals/modal-backdrop";
-import { ModalBody } from "#/components/shared/modals/modal-body";
+import {
+  MODAL_MAX_WIDTH_VIEWPORT,
+  ModalBody,
+} from "#/components/shared/modals/modal-body";
 import { BrandButton } from "#/components/features/settings/brand-button";
 import { I18nKey } from "#/i18n/declaration";
 import ProjectsService, {
@@ -155,7 +158,7 @@ export function NewProjectModal({ onClose, onCreated }: NewProjectModalProps) {
       <ModalBody
         width="md"
         testID="new-project-modal"
-        className="items-stretch"
+        className={cn("items-stretch", MODAL_MAX_WIDTH_VIEWPORT)}
       >
         <form
           className="flex flex-col gap-4"
