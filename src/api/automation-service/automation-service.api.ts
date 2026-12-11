@@ -1201,8 +1201,8 @@ class AutomationService {
   static async downloadTarball(id: string, name: string): Promise<void> {
     const bytes = await AutomationService.fetchTarballBytes(id);
     downloadBlob(
-      new Blob([bytes], { type: "application/x-tar" }),
-      `${name}.tar`,
+      new Blob([bytes], { type: "application/gzip" }),
+      `${name}.tar.gz`,
     );
   }
 
