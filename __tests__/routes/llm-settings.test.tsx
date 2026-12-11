@@ -294,7 +294,7 @@ describe("LlmSettingsScreen", () => {
     expect(screen.queryByTestId("base-url-input")).not.toBeInTheDocument();
   });
 
-  it("exposes canonical subscription metadata through the save control", async () => {
+  it("shows and saves a provider-prefixed subscription model from the backend", async () => {
     vi.spyOn(LLMSubscriptionService, "getOpenAIStatus").mockResolvedValue({
       vendor: "openai",
       connected: true,
@@ -302,15 +302,16 @@ describe("LlmSettingsScreen", () => {
       expiresAt: null,
     });
     vi.spyOn(LLMSubscriptionService, "getOpenAIModels").mockResolvedValue([
-      "gpt-5.6-luna",
+      "gpt-5.5",
+      "gpt-6.2-astra",
     ]);
     vi.spyOn(SettingsService, "getSettings").mockResolvedValue(
       buildSettings({
-        llm_model: "gpt-5.6-luna",
+        llm_model: "openai/gpt-6.2-astra",
         agent_settings: {
           ...MOCK_DEFAULT_USER_SETTINGS.agent_settings,
           llm: {
-            model: "gpt-5.6-luna",
+            model: "openai/gpt-6.2-astra",
             auth_type: "subscription",
             subscription_vendor: "openai",
           },
@@ -327,13 +328,17 @@ describe("LlmSettingsScreen", () => {
       },
     });
 
-    await screen.findByTestId("llm-subscription-settings");
+    await waitFor(() =>
+      expect(screen.getByTestId("llm-subscription-model-input")).toHaveValue(
+        "gpt-6.2-astra",
+      ),
+    );
     await waitFor(() => expect(saveControlRef.current).not.toBeNull());
     expect(saveControlRef.current?.getSavePayload()).toEqual({
       agent_settings_diff: {
         llm: {
           auth_type: "subscription",
-          model: "gpt-5.6-luna",
+          model: "gpt-6.2-astra",
           subscription_vendor: "openai",
           temperature: null,
         },

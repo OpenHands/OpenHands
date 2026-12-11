@@ -5,6 +5,7 @@ import {
   LLM_AUTH_TYPE_SUBSCRIPTION,
   LLM_SUBSCRIPTION_VENDOR_KEY,
   OPENAI_SUBSCRIPTION_VENDOR,
+  normalizeOpenAISubscriptionModel,
   resolveLlmAuthType,
 } from "#/constants/llm-subscription";
 import type { SettingsSchema } from "#/types/settings";
@@ -129,10 +130,13 @@ export function buildProfileLlmConfig({
     : "";
 
   if (authType === LLM_AUTH_TYPE_SUBSCRIPTION) {
-    const model = typeof llmConfig.model === "string" ? llmConfig.model : "";
-    if (subscriptionModels?.length && !subscriptionModels.includes(model)) {
-      [llmConfig.model] = subscriptionModels;
-    }
+    const model = normalizeOpenAISubscriptionModel(
+      typeof llmConfig.model === "string" ? llmConfig.model : "",
+    );
+    llmConfig.model =
+      subscriptionModels?.length && !subscriptionModels.includes(model)
+        ? subscriptionModels[0]
+        : model;
     llmConfig.auth_type = LLM_AUTH_TYPE_SUBSCRIPTION;
     llmConfig.subscription_vendor = OPENAI_SUBSCRIPTION_VENDOR;
     llmConfig.provider_connection_id = null;
