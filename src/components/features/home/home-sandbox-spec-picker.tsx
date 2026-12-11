@@ -16,27 +16,20 @@ interface SandboxOption {
 
 export function HomeSandboxSpecPicker({
   specs,
-  orgDefaultId,
   value,
   onChange,
   disabled,
 }: {
   specs: CloudSandboxSpec[];
-  orgDefaultId?: string | null;
   value: string | null;
   onChange: (id: string | null) => void;
   disabled: boolean;
 }) {
   const { t } = useTranslation("openhands");
   const label = t(I18nKey.HOME$SANDBOX_SPEC);
-  const orgDefault = specs.find((spec) => spec.id === orgDefaultId);
   const defaultOption: SandboxOption = {
     id: null,
-    label: orgDefault
-      ? t(I18nKey.HOME$SANDBOX_ORG_DEFAULT, {
-          name: orgDefault.name || orgDefault.id,
-        })
-      : t(I18nKey.HOME$SANDBOX_USE_DEFAULT),
+    label: t(I18nKey.HOME$SANDBOX_USE_DEFAULT),
   };
   const items: SandboxOption[] = [
     defaultOption,
@@ -53,7 +46,8 @@ export function HomeSandboxSpecPicker({
     items,
     selectedItem: selected,
     itemToString: (option) => option?.label ?? "",
-    onSelectedItemChange: ({ selectedItem }) => onChange(selectedItem?.id ?? null),
+    onSelectedItemChange: ({ selectedItem }) =>
+      onChange(selectedItem?.id ?? null),
   });
 
   return (

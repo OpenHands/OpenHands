@@ -130,7 +130,6 @@ export function HomeChatLauncher() {
   const sandboxSelector = useCloudIntegrationsConfig();
   const organizationList = useAllCloudOrganizations()[backend.id];
   const selectedOrgId = orgId ?? organizationList?.currentOrgId ?? null;
-  const currentOrg = organizationList?.orgs.find((org) => org.id === selectedOrgId);
   const sandboxScope = JSON.stringify([
     backend.id,
     backend.connectionRevision,
@@ -138,7 +137,8 @@ export function HomeChatLauncher() {
   ]);
   const sandboxSpecs = useQuery({
     queryKey: ["cloud-sandbox-specs", sandboxScope],
-    enabled: !isLocal && sandboxSelector.data?.isSandboxSelectorEnabled === true,
+    enabled:
+      !isLocal && sandboxSelector.data?.isSandboxSelectorEnabled === true,
     queryFn: () => listCloudSandboxSpecs(backend, selectedOrgId),
     retry: false,
     meta: { disableToast: true },
@@ -147,11 +147,16 @@ export function HomeChatLauncher() {
     scope: string;
     id: string;
   } | null>(null);
-  const availableSpecs = sandboxSpecs.isError ? [] : (sandboxSpecs.data ?? []);
-  const specIsAllowed = availableSpecs.some((spec) => spec.id === sandboxChoice?.id);
+  // A background error preserves the last successful list for this scope.
+  // The server still checks the selected spec when the member starts a chat.
+  const availableSpecs = sandboxSpecs.data ?? [];
+  const specIsAllowed = availableSpecs.some(
+    (spec) => spec.id === sandboxChoice?.id,
+  );
   if (
     sandboxChoice &&
-    (sandboxChoice.scope !== sandboxScope || (sandboxSpecs.isSuccess && !specIsAllowed))
+    (sandboxChoice.scope !== sandboxScope ||
+      (sandboxSpecs.isSuccess && !specIsAllowed))
   ) {
     setSandboxChoice(null);
   }
@@ -821,9 +826,10 @@ export function HomeChatLauncher() {
             availableSpecs.length > 0 && (
               <HomeSandboxSpecPicker
                 specs={availableSpecs}
-                orgDefaultId={currentOrg?.default_sandbox_spec_name}
                 value={explicitSandboxSpecId}
-                onChange={(id) => setSandboxChoice(id ? { id, scope: sandboxScope } : null)}
+                onChange={(id) =>
+                  setSandboxChoice(id ? { id, scope: sandboxScope } : null)
+                }
                 disabled={isCreating}
               />
             )}

@@ -7,7 +7,6 @@ export interface CloudOrganization {
   id: string;
   name: string;
   is_personal?: boolean;
-  default_sandbox_spec_name?: string | null;
   /**
    * Whether the org should be offered in the UI. The cloud sets this per org
    * from its `HIDE_PERSONAL_WORKSPACES` policy. Optional on purpose: an

@@ -1,5 +1,5 @@
 import { useConversationLaunchStore } from "#/stores/conversation-launch-store";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
@@ -20,6 +20,7 @@ import AgentServerConversationService from "#/api/conversation-service/agent-ser
 import AutomationService from "#/api/automation-service/automation-service.api";
 import * as CloudGitProvidersService from "#/api/cloud/git-providers-service.api";
 import * as CloudSettingsService from "#/api/cloud/settings-service.api";
+import { listCloudSandboxSpecs } from "#/api/cloud/sandbox-service.api";
 import WorkspacesService from "#/api/workspaces-service/workspaces-service.api";
 import SettingsService from "#/api/settings-service/settings-service.api";
 import { MOCK_DEFAULT_USER_SETTINGS } from "#/mocks/handlers";
@@ -182,16 +183,16 @@ vi.mock("#/hooks/query/use-cloud-organizations", () => ({
   useAllCloudOrganizations: () => ({
     [cloudBackend.backend.id]: {
       currentOrgId: "sandbox-org",
-      orgs: [{ id: "sandbox-org", default_sandbox_spec_name: "standard" }],
+      orgs: [{ id: "sandbox-org" }],
     },
   }),
 }));
 
 vi.mock("#/api/cloud/sandbox-service.api", () => ({
-  listCloudSandboxSpecs: async () => [
+  listCloudSandboxSpecs: vi.fn(async () => [
     { id: "standard", name: "Standard" },
     { id: "build-tools", name: "Build Tools" },
-  ],
+  ]),
 }));
 
 vi.mock("#/hooks/use-llm-configured", () => ({
@@ -1040,9 +1041,12 @@ describe("HomeChatLauncher", () => {
     ).toBeInTheDocument();
   });
 
-  it("offers only allowed sandbox specs and forwards an explicit New Chat choice", async () => {
+  it("keeps the explicit sandbox choice when a background catalog request fails", async () => {
     mockUseActiveBackend.mockReturnValue(cloudBackend);
-    vi.spyOn(CloudSettingsService, "fetchCloudIntegrationsConfig").mockResolvedValue({
+    vi.spyOn(
+      CloudSettingsService,
+      "fetchCloudIntegrationsConfig",
+    ).mockResolvedValue({
       providersConfigured: [],
       isJiraEnabled: false,
       isJiraDcEnabled: false,
@@ -1063,10 +1067,33 @@ describe("HomeChatLauncher", () => {
     renderLauncher();
     const user = userEvent.setup();
 
-    await user.click(await screen.findByTestId("home-sandbox-spec-picker"));
-    expect(screen.getByRole("option", { name: "Standard" })).toBeInTheDocument();
+    const picker = await screen.findByTestId("home-sandbox-spec-picker");
+    expect(picker).not.toHaveTextContent("Standard");
+    await user.click(picker);
+    expect(
+      screen.getByRole("option", { name: "Standard" }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: "Data Science" })).toBeNull();
     await user.click(screen.getByRole("option", { name: "Build Tools" }));
+
+    vi.mocked(listCloudSandboxSpecs).mockRejectedValueOnce(
+      new Error("Catalog unavailable"),
+    );
+    await act(async () => {
+      await lastQueryClient.invalidateQueries({
+        queryKey: ["cloud-sandbox-specs"],
+      });
+    });
+
+    expect(
+      lastQueryClient
+        .getQueryCache()
+        .find({ queryKey: ["cloud-sandbox-specs"], exact: false })?.state
+        .status,
+    ).toBe("error");
+    expect(screen.getByTestId("home-sandbox-spec-picker")).toHaveTextContent(
+      "Build Tools",
+    );
     await user.click(screen.getByTestId("stub-chat-submit"));
 
     await waitFor(() =>
