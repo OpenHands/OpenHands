@@ -11,6 +11,7 @@ import { SettingsInput } from "#/components/features/settings/settings-input";
 import { I18nKey } from "#/i18n/declaration";
 import { LanguageInput } from "#/components/features/settings/app-settings/language-input";
 import { ThemeInput } from "#/components/features/settings/app-settings/theme-input";
+import { ChatColumnWidthInput } from "#/components/features/settings/app-settings/chat-column-width-input";
 import { GettingStartedChecklistSwitch } from "#/components/features/settings/app-settings/getting-started-checklist-switch";
 import { RecommendedAutomationsSwitch } from "#/components/features/settings/app-settings/recommended-automations-switch";
 import { VoiceInputSettings } from "#/components/features/settings/app-settings/voice-input-settings";
@@ -213,6 +214,8 @@ function AppSettingsForm() {
           />
 
           <ThemeInput />
+
+          <ChatColumnWidthInput />
 
           <SettingsSwitch
             testId="enable-analytics-switch"
