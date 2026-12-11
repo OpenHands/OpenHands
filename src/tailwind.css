@@ -1143,6 +1143,15 @@ code .token {
   transition-duration: var(--tw-duration, var(--default-transition-duration));
 }
 
+@utility transition-panel-drawer {
+  transition-property: width, opacity, transform;
+  transition-timing-function: var(
+    --tw-ease,
+    var(--default-transition-timing-function)
+  );
+  transition-duration: var(--tw-duration, var(--default-transition-duration));
+}
+
 @utility transition-sidebar-width {
   transition-property: width, min-width;
   transition-timing-function: var(

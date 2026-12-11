@@ -892,5 +892,28 @@ describe("ConversationTabs localStorage behavior", () => {
         "CONVERSATION$CUSTOMIZE_TABS",
       );
     });
+
+    it("renders offscreen measurement clones without tooltip wrappers", () => {
+      setActiveTabState("files");
+
+      const { container } = render(<ConversationTabs />, {
+        wrapper: createWrapper(REAL_CONVERSATION_ID),
+      });
+
+      const measureButtons = container.querySelectorAll(
+        '[data-tab-measure="true"]',
+      );
+      expect(measureButtons.length).toBeGreaterThan(0);
+      measureButtons.forEach((button) => {
+        expect(button.closest("[data-aria-label]")).toBeNull();
+      });
+
+      // Visible inline tabs keep their tooltip wrappers.
+      expect(
+        screen
+          .getByTestId("conversation-tab-files")
+          .closest("[data-aria-label]"),
+      ).not.toBeNull();
+    });
   });
 });
