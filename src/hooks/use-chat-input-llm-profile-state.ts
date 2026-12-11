@@ -589,17 +589,16 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     ) {
       // The derived row can be a display-only placeholder when routing is
       // off. Keep real rows in precedence order without stamping a placeholder.
-      const repairProfiles = isRouterEnabled
-        ? profiles
-        : profiles.filter(
-            (profile) =>
-              allProfiles.includes(profile) && !isJudgeLlmProfile(profile),
-          );
+      const repairProfiles = profiles.filter(
+        (profile) =>
+          (isRouterEnabled || allProfiles.includes(profile)) &&
+          !isJudgeLlmProfile(profile),
+      );
       const repaired =
         findProfileForRunningModel(
           repairProfiles,
           conversationModel,
-          allProfiles,
+          namedByModel,
         )?.name ?? null;
       mergeStoredConversationMetadata(conversationId, {
         active_profile: repaired,
@@ -629,6 +628,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     stampedProfile,
     profiles,
     allProfiles,
+    namedByModel,
     isJudgeLlmProfile,
   ]);
 

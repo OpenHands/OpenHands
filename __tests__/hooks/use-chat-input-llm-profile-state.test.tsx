@@ -663,6 +663,110 @@ describe("useChatInputLlmProfileState", () => {
       expect(result.current.currentProfileName).toBe("Bridged");
     });
 
+    it.each([false, true])(
+      "does not repair a stale stamp to the judge by model alone (router: %s)",
+      async (routerEnabled) => {
+        projects.enabled = true;
+        const ordinary = {
+          ...PROFILES[0],
+          name: "ordinary",
+          model: "gpt-6-luna",
+        };
+        const judge = { ...JUDGE, model: "openai/gpt-6-luna" };
+        const profiles = [PROFILES[1], judge, ordinary];
+        listConversationLlmProfilesMock.mockResolvedValue({
+          profiles,
+          active_profile: "Smart",
+        });
+        getModelRouterMock.mockResolvedValue({
+          enabled: routerEnabled,
+          routes: profiles,
+          selection: null,
+          last_route_name: null,
+        });
+        setStoredConversationMetadata("c1", {
+          selected_repository: null,
+          selected_branch: null,
+          git_provider: null,
+          active_profile: "Smart",
+        });
+        useActiveConversationMock.mockReturnValue({
+          data: { active_profile: "Smart", llm_model: judge.model },
+          isFetching: false,
+        });
+        renderState();
+        await waitFor(() =>
+          expect(getStoredConversationMetadata("c1")?.active_profile).toBe(
+            "ordinary",
+          ),
+        );
+      },
+    );
+
+    it.each([false, true])(
+      "clears a stale stamp if only the judge matches (router: %s)",
+      async (routerEnabled) => {
+        projects.enabled = true;
+        const profiles = [PROFILES[1], JUDGE];
+        listConversationLlmProfilesMock.mockResolvedValue({
+          profiles,
+          active_profile: "Smart",
+        });
+        getModelRouterMock.mockResolvedValue({
+          enabled: routerEnabled,
+          routes: profiles,
+          selection: null,
+          last_route_name: null,
+        });
+        setStoredConversationMetadata("c1", {
+          selected_repository: null,
+          selected_branch: null,
+          git_provider: null,
+          active_profile: "Smart",
+        });
+        useActiveConversationMock.mockReturnValue({
+          data: { active_profile: "Smart", llm_model: JUDGE.model },
+          isFetching: false,
+        });
+        renderState();
+        await waitFor(() =>
+          expect(
+            getStoredConversationMetadata("c1")?.active_profile,
+          ).toBeNull(),
+        );
+      },
+    );
+
+    it("may repair to the same profile when Projects is off", async () => {
+      const profiles = [PROFILES[1], JUDGE];
+      listConversationLlmProfilesMock.mockResolvedValue({
+        profiles,
+        active_profile: "Smart",
+      });
+      getModelRouterMock.mockResolvedValue({
+        enabled: false,
+        routes: [],
+        selection: null,
+        last_route_name: null,
+      });
+      setStoredConversationMetadata("c1", {
+        selected_repository: null,
+        selected_branch: null,
+        git_provider: null,
+        active_profile: "Smart",
+      });
+      useActiveConversationMock.mockReturnValue({
+        data: { active_profile: "Smart", llm_model: JUDGE.model },
+        isFetching: false,
+      });
+      renderState();
+      await waitFor(() =>
+        expect(getStoredConversationMetadata("c1")?.active_profile).toBe(
+          JUDGE.name,
+        ),
+      );
+    });
+
     it("keeps the judge's row checked when the conversation chose it", () => {
       projects.enabled = true;
       useLlmProfilesMock.mockReturnValue({
