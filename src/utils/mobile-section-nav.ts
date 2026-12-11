@@ -2,6 +2,9 @@ import { I18nKey } from "#/i18n/declaration";
 
 const SETTINGS_PREFIX = "/settings";
 const CUSTOMIZE_HUB = "/customize";
+// Customize redirects here when the Marketplace is on, so it is a root: a back
+// link to Customize would land on it again.
+const MARKETPLACE_PATH = "/marketplace";
 const EXTENSIONS_DETAIL_PATHS = ["/plugins"] as const;
 // Exact match only: /extensions/:name/* routes are extension pages, which are
 // rail-level destinations rather than Customize details.
@@ -31,7 +34,7 @@ export function getMobileTopBarState(pathname: string): MobileTopBarState {
     };
   }
 
-  if (pathname === CUSTOMIZE_HUB) {
+  if (pathname === CUSTOMIZE_HUB || pathname === MARKETPLACE_PATH) {
     return { mode: "menu" };
   }
 

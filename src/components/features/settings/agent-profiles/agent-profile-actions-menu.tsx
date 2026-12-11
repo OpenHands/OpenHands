@@ -10,7 +10,6 @@ import { Copy } from "lucide-react";
 import { cn } from "#/utils/utils";
 import { dropdownMenuListClassName } from "#/utils/dropdown-classes";
 import { I18nKey } from "#/i18n/declaration";
-import EditIcon from "#/icons/u-edit.svg?react";
 import CheckCircleIcon from "#/icons/u-check-circle.svg?react";
 import DeleteIcon from "#/icons/u-delete.svg?react";
 import { MenuItem } from "#/components/features/settings/llm-profiles/profile-actions-menu-item";
@@ -24,12 +23,13 @@ const getEnabledItems = (items: (HTMLButtonElement | null)[]) =>
   );
 
 interface AgentProfileActionsMenuProps {
-  onEdit: () => void;
   onDuplicate: () => void;
   onSetActive: () => void;
   onDelete: () => void;
   /** Disables Delete and explains why. */
   deleteDisabledReason?: string;
+  /** Disables Set active and explains why. */
+  setActiveDisabledReason?: string;
   isActive: boolean;
   isActivating: boolean;
   onClose: () => void;
@@ -42,11 +42,11 @@ interface AgentProfileActionsMenuProps {
 }
 
 export function AgentProfileActionsMenu({
-  onEdit,
   onDuplicate,
   onSetActive,
   onDelete,
   deleteDisabledReason,
+  setActiveDisabledReason,
   isActive,
   isActivating,
   onClose,
@@ -57,7 +57,10 @@ export function AgentProfileActionsMenu({
   const menuItemsRef = useRef<(HTMLButtonElement | null)[]>([]);
 
   const anchorElement = anchorRef?.current ?? null;
-  const [portalStyle, setPortalStyle] = useState<React.CSSProperties>();
+  const [portalPosition, setPortalPosition] = useState<{
+    top: number;
+    right: number;
+  }>();
 
   useLayoutEffect(() => {
     if (!anchorElement) return undefined;
@@ -66,12 +69,9 @@ export function AgentProfileActionsMenu({
       const rect = anchorElement.getBoundingClientRect();
       if (!rect) return;
       const gap = 8;
-      setPortalStyle({
-        position: "fixed",
-        zIndex: 9999,
+      setPortalPosition({
         top: rect.bottom + gap,
         right: window.innerWidth - rect.right,
-        width: "max-content",
       });
     };
 
@@ -86,7 +86,7 @@ export function AgentProfileActionsMenu({
 
   // The anchored menu renders nothing until its position is measured, so wait
   // for the items to exist before focusing the first enabled one.
-  const isMenuRendered = !anchorElement || portalStyle !== undefined;
+  const isMenuRendered = !anchorElement || portalPosition !== undefined;
   useEffect(() => {
     if (isMenuRendered) getEnabledItems(menuItemsRef.current)[0]?.focus();
   }, [isMenuRendered]);
@@ -142,15 +142,17 @@ export function AgentProfileActionsMenu({
     [anchorElement, onClose],
   );
 
-  const setActiveDisabled = isActive || isActivating;
+  const setActiveDisabled =
+    isActive || isActivating || Boolean(setActiveDisabledReason);
   const isPortaled = Boolean(anchorElement);
 
   const menu = (
     <div
       ref={menuRef}
       className={cn(
-        "absolute right-0 top-full z-10 mt-2 w-40 rounded-md border border-border-subtle bg-tertiary px-1 py-1 shadow-lg",
+        "absolute right-0 top-full z-10 mt-2 rounded-md border border-border-subtle bg-tertiary px-1 py-1 shadow-lg",
         dropdownMenuListClassName,
+        setActiveDisabledReason ? "w-60" : "w-40",
         isPortaled &&
           "!static !top-auto !bottom-auto !left-auto !right-auto !mt-0",
       )}
@@ -160,15 +162,6 @@ export function AgentProfileActionsMenu({
     >
       <MenuItem
         index={0}
-        icon={<EditIcon width={16} height={16} />}
-        label={t(I18nKey.SETTINGS$PROFILE_EDIT)}
-        onClick={() => handleAction(onEdit)}
-        onKeyDown={handleKeyDown}
-        menuItemsRef={menuItemsRef}
-        testId="agent-profile-edit"
-      />
-      <MenuItem
-        index={1}
         icon={<Copy aria-hidden className="size-4" strokeWidth={2} />}
         label={t(I18nKey.BUTTON$DUPLICATE)}
         onClick={() => handleAction(onDuplicate)}
@@ -177,17 +170,28 @@ export function AgentProfileActionsMenu({
         testId="agent-profile-duplicate"
       />
       <MenuItem
-        index={2}
+        index={1}
         icon={<CheckCircleIcon width={16} height={16} />}
         label={t(I18nKey.SETTINGS$PROFILE_SET_ACTIVE)}
         onClick={() => handleAction(onSetActive)}
         onKeyDown={handleKeyDown}
         menuItemsRef={menuItemsRef}
         disabled={setActiveDisabled}
+        title={setActiveDisabledReason}
         testId="agent-profile-set-active"
       />
+      {setActiveDisabledReason && (
+        // A disabled item takes no focus, so its tooltip is out of reach
+        // from the keyboard; the reason is shown as text instead.
+        <p
+          className="px-3 pb-1.5 text-xs text-muted"
+          data-testid="agent-profile-set-active-reason"
+        >
+          {setActiveDisabledReason}
+        </p>
+      )}
       <MenuItem
-        index={3}
+        index={2}
         icon={<DeleteIcon width={16} height={16} />}
         label={t(I18nKey.BUTTON$DELETE)}
         onClick={() => handleAction(onDelete)}
@@ -201,12 +205,22 @@ export function AgentProfileActionsMenu({
   );
 
   if (isPortaled) {
-    if (typeof document === "undefined" || !portalStyle) {
+    if (typeof document === "undefined" || !portalPosition) {
       return null;
     }
     return (
       <AppearancePortal>
-        <div style={portalStyle}>{menu}</div>
+        <div
+          className="fixed z-9999 w-max top-(--settings-menu-top) right-(--settings-menu-right)"
+          style={
+            {
+              "--settings-menu-top": `${portalPosition.top}px`,
+              "--settings-menu-right": `${portalPosition.right}px`,
+            } as React.CSSProperties
+          }
+        >
+          {menu}
+        </div>
       </AppearancePortal>
     );
   }
