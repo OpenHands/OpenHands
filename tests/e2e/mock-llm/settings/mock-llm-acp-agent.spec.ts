@@ -19,6 +19,7 @@
 import { test, expect } from "@playwright/test";
 import {
   ACP_REPLY_TOKEN,
+  ACP_THOUGHT_TOKEN,
   MOCK_ACP_COMMAND_PYTHON,
   MOCK_ACP_COMMAND_SCRIPT,
   seedLocalStorage,
@@ -301,6 +302,25 @@ test.describe("mock-LLM ACP agent conversation", () => {
       }
     });
 
+    // ── Verify: the agent's thinking is attached to the reply ──
+
+    // The mock agent publishes an `agent_thought_chunk` before its reply.
+    // The agent-server carries that thinking on the turn's FinishAction, so
+    // the disclosure renders collapsed next to the reply and expanding it
+    // shows the thought text.
+    await test.step("verify the agent's thinking renders above the reply", async () => {
+      const thinkingToggle = page
+        .getByTestId("collapsible-thinking-toggle")
+        .last();
+      await expect(thinkingToggle).toBeVisible({ timeout: 10_000 });
+      await expect(thinkingToggle).toHaveAttribute("aria-expanded", "false");
+
+      await thinkingToggle.click();
+      await expect(
+        page.getByTestId("collapsible-thinking-content").last(),
+      ).toContainText(ACP_THOUGHT_TOKEN);
+    });
+
     // ── Verify: user message is visible in the chat UI ──
 
     await test.step("verify user message is visible in chat UI", async () => {
@@ -357,6 +377,20 @@ test.describe("mock-LLM ACP agent conversation", () => {
     // Verify the ACP agent's reply token is still visible after resume
     await test.step("verify ACP agent reply is still visible after resume", async () => {
       await waitForNonUserMessageText(page, ACP_REPLY_TOKEN, 15_000);
+    });
+
+    // The thinking is read back from the FinishAction's reasoning, so it must
+    // survive the reload, not just the live stream.
+    await test.step("verify the agent's thinking is still visible after reload", async () => {
+      const thinkingToggle = page
+        .getByTestId("collapsible-thinking-toggle")
+        .last();
+      await expect(thinkingToggle).toBeVisible({ timeout: 10_000 });
+
+      await thinkingToggle.click();
+      await expect(
+        page.getByTestId("collapsible-thinking-content").last(),
+      ).toContainText(ACP_THOUGHT_TOKEN);
     });
 
     // Verify the user's original message is still visible
