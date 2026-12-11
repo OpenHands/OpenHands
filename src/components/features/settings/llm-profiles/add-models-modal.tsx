@@ -488,21 +488,32 @@ export function AddModelsModal({
                     data-testid={`add-models-row-${row.model}`}
                     className="flex items-center gap-2"
                   >
-                    <input
-                      data-testid={`add-models-check-${row.model}`}
-                      type="checkbox"
-                      checked={row.selected}
-                      onChange={(e) =>
-                        setRow(row.model, { selected: e.target.checked })
-                      }
-                      disabled={disabled}
-                    />
-                    <span
-                      className="min-w-0 flex-1 truncate text-sm text-contrast"
-                      title={row.model}
-                    >
-                      {shortName}
-                    </span>
+                    {/* The label names the checkbox after the visible model
+                        (the same pattern as the "Select all" row) and makes
+                        the name part of the click target. The Saved/Failed
+                        marks and spinner stay outside it, so they never leak
+                        into the accessible name. The short name is only a
+                        display form: two providers can list the same model,
+                        so the full id is exposed as a second name for callers
+                        that need to address each checkbox. */}
+                    <label className="flex flex-1 items-center gap-2">
+                      <input
+                        aria-label={row.model}
+                        data-testid={`add-models-check-${row.model}`}
+                        type="checkbox"
+                        checked={row.selected}
+                        onChange={(e) =>
+                          setRow(row.model, { selected: e.target.checked })
+                        }
+                        disabled={disabled}
+                      />
+                      <span
+                        className="min-w-0 flex-1 truncate text-sm text-contrast"
+                        title={row.model}
+                      >
+                        {shortName}
+                      </span>
+                    </label>
                     {row.status === "saving" && <LoadingSpinner size="small" />}
                     {row.status === "saved" && (
                       <span className="text-xs text-feedback-success">
