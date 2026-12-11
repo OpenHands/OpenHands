@@ -183,4 +183,33 @@ describe("useLocalGitInfo", () => {
       branch: "main",
     });
   });
+
+  it("backs off polling to 60s when no git repo is detected and disables background polling", async () => {
+    useActiveBackendMock.mockReturnValue(makeBackend("local"));
+    runCommandMock.mockResolvedValueOnce({
+      exit_code: 0,
+      stdout: "\n",
+      stderr: "",
+    });
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+
+    const { result } = renderHook(() => useLocalGitInfo(), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    const query = client
+      .getQueryCache()
+      .findAll({ queryKey: ["local-git-info"] })[0];
+    expect(query).toBeDefined();
+    const options = query!.observers[0].options;
+    expect(options.refetchIntervalInBackground).toBe(false);
+    expect(typeof options.refetchInterval).toBe("function");
+    const intervalFn = options.refetchInterval as (q: typeof query) => number;
+    expect(intervalFn(query!)).toBe(60_000);
+  });
 });
