@@ -433,6 +433,9 @@ export function AgentProfilesLocalView() {
             label: p.model ? `${p.name} (${p.model})` : p.name,
           }))}
           selectedKey={llmProfileRef}
+          // A profile always references an LLM profile; clearing would only
+          // blank the input while the stored ref stayed (#20027).
+          isClearable={false}
           onSelectionChange={(key) => key && setLlmProfileRef(String(key))}
         />
         {isEditingDefault ? (
