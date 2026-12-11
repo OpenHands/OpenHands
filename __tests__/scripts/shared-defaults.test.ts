@@ -119,6 +119,15 @@ describe("shared-defaults validation and launcher error handling", () => {
     expect(() => validateSharedDefaults(V1_48_0_VALID_DEFAULTS)).not.toThrow();
   });
 
+  it("accepts an empty PostHog API key (telemetry disabled)", () => {
+    expect(() =>
+      validateSharedDefaults({
+        ...V1_48_0_VALID_DEFAULTS,
+        telemetry: { ...V1_48_0_VALID_DEFAULTS.telemetry, posthogApiKey: "" },
+      }),
+    ).not.toThrow();
+  });
+
   it("rejects the v1.49.0 stale config format with a clear error listing missing sections", () => {
     let thrown: (Error & { code?: string; missingEntries?: string[] }) | null =
       null;

@@ -54,7 +54,8 @@ const REQUIRED_SECTIONS = {
     oauthClientId: "string",
   },
   telemetry: {
-    posthogApiKey: "nonEmptyString",
+    // Empty means telemetry off; npm-publish bakes it from a repo variable.
+    posthogApiKey: "string",
     posthogHost: "nonEmptyString",
   },
 };
