@@ -1,6 +1,11 @@
 import { useConversationLaunchStore } from "#/stores/conversation-launch-store";
 import { useConversationWorkspace } from "#/hooks/query/use-conversation-workspace";
 import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { listCloudSandboxSpecs } from "#/api/cloud/sandbox-service.api";
+import { useCloudIntegrationsConfig } from "#/hooks/query/use-cloud-integrations-config";
+import { useAllCloudOrganizations } from "#/hooks/query/use-cloud-organizations";
+import { HomeSandboxSpecPicker } from "./home-sandbox-spec-picker";
 import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 import { ConversationStartupProgress } from "#/components/features/chat/conversation-startup-progress";
@@ -122,6 +127,38 @@ export function HomeChatLauncher() {
       ? launch
       : null;
   const isLocal = backend.kind === "local";
+  const sandboxSelector = useCloudIntegrationsConfig();
+  const organizationList = useAllCloudOrganizations()[backend.id];
+  const selectedOrgId = orgId ?? organizationList?.currentOrgId ?? null;
+  const currentOrg = organizationList?.orgs.find((org) => org.id === selectedOrgId);
+  const sandboxScope = JSON.stringify([
+    backend.id,
+    backend.connectionRevision,
+    selectedOrgId,
+  ]);
+  const sandboxSpecs = useQuery({
+    queryKey: ["cloud-sandbox-specs", sandboxScope],
+    enabled: !isLocal && sandboxSelector.data?.isSandboxSelectorEnabled === true,
+    queryFn: () => listCloudSandboxSpecs(backend, selectedOrgId),
+    retry: false,
+    meta: { disableToast: true },
+  });
+  const [sandboxChoice, setSandboxChoice] = useState<{
+    scope: string;
+    id: string;
+  } | null>(null);
+  const availableSpecs = sandboxSpecs.isError ? [] : (sandboxSpecs.data ?? []);
+  const specIsAllowed = availableSpecs.some((spec) => spec.id === sandboxChoice?.id);
+  if (
+    sandboxChoice &&
+    (sandboxChoice.scope !== sandboxScope || (sandboxSpecs.isSuccess && !specIsAllowed))
+  ) {
+    setSandboxChoice(null);
+  }
+  const explicitSandboxSpecId =
+    sandboxChoice?.scope === sandboxScope && specIsAllowed
+      ? sandboxChoice.id
+      : null;
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [pendingWorkspace, setPendingWorkspace] =
@@ -400,6 +437,11 @@ export function HomeChatLauncher() {
       query: hasAttachments ? undefined : trimmed || undefined,
       automationSetup: isAutomateMode,
       entryPoint: "home_chat_launcher",
+      ...(!isAutomateMode &&
+      sandboxSelector.data?.isSandboxSelectorEnabled === true &&
+      explicitSandboxSpecId
+        ? { sandboxSpecId: explicitSandboxSpecId }
+        : {}),
       ...(suppressRouterAtStart ? { suppressRouterAtStart: true } : {}),
     };
     // An isolated backend owns its workspace, so a host selection left over
@@ -773,6 +815,18 @@ export function HomeChatLauncher() {
             isAutomateMode && "pointer-events-none opacity-40",
           )}
         >
+          {!isLocal &&
+            !isAutomateMode &&
+            sandboxSelector.data?.isSandboxSelectorEnabled === true &&
+            availableSpecs.length > 0 && (
+              <HomeSandboxSpecPicker
+                specs={availableSpecs}
+                orgDefaultId={currentOrg?.default_sandbox_spec_name}
+                value={explicitSandboxSpecId}
+                onChange={(id) => setSandboxChoice(id ? { id, scope: sandboxScope } : null)}
+                disabled={isCreating}
+              />
+            )}
           {hasSelection ? (
             <HomeGitControlBarPreview
               workspace={pendingWorkspace}

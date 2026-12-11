@@ -287,6 +287,7 @@ export interface CloudIntegrationsConfig {
    * (`feature_flags.enable_canvas_apps`).
    */
   isCanvasAppsEnabled?: boolean;
+  isSandboxSelectorEnabled?: boolean;
 }
 
 export async function fetchCloudIntegrationsConfig(): Promise<CloudIntegrationsConfig> {
@@ -308,6 +309,7 @@ export async function fetchCloudIntegrationsConfig(): Promise<CloudIntegrationsC
       enable_marketplace?: boolean;
       enable_unified_agent_profiles?: boolean;
       enable_canvas_apps?: boolean;
+      enable_sandbox_selector?: boolean;
     };
   }>({
     backend,
@@ -334,6 +336,7 @@ export async function fetchCloudIntegrationsConfig(): Promise<CloudIntegrationsC
     isUnifiedAgentProfilesEnabled:
       config.feature_flags?.enable_unified_agent_profiles === true,
     isCanvasAppsEnabled: config.feature_flags?.enable_canvas_apps === true,
+    isSandboxSelectorEnabled: config.feature_flags?.enable_sandbox_selector === true,
   };
 }
 

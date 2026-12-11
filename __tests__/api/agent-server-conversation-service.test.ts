@@ -1951,6 +1951,26 @@ describe("AgentServerConversationService", () => {
       });
     });
 
+    it("sends a sandbox spec only when the cloud launcher picked one", async () => {
+      const requests = captureRequests(["post"], {
+        id: "task-1",
+        status: "WORKING",
+        app_conversation_id: null,
+        agent_server_url: null,
+        request: {},
+        created_at: "2024-01-01",
+        updated_at: "2024-01-01",
+      });
+
+      await AgentServerConversationService.createConversation({
+        sandboxSpecId: "build-tools",
+      });
+      await AgentServerConversationService.createConversation({});
+
+      expect(requests[0].body).toMatchObject({ sandbox_spec_id: "build-tools" });
+      expect(requests[1].body).not.toHaveProperty("sandbox_spec_id");
+    });
+
     it("names the source conversation and its workspace choice on the cloud start request", async () => {
       // Arrange
       const requests = captureRequests(["post"], {

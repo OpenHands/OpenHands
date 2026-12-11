@@ -15,3 +15,8 @@ export interface V1SandboxInfo {
   exposed_urls: V1ExposedUrl[] | null;
   created_at: string;
 }
+
+export interface CloudSandboxSpec {
+  id: string;
+  name?: string | null;
+}

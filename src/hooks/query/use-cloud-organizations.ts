@@ -7,6 +7,7 @@ import {
   getCurrentCloudApiKey,
 } from "#/api/cloud/organization-service.api";
 import type { Backend } from "#/api/backend-registry/types";
+import type { CloudOrganization } from "#/api/cloud/types";
 
 function isAuthorizationError(error: unknown): boolean {
   const status =
@@ -92,7 +93,7 @@ export function useAllCloudOrganizations() {
       isAuthorizationError: boolean;
       hasData: boolean;
       refetch: () => unknown;
-      orgs: { id: string; name: string; is_personal?: boolean }[];
+      orgs: CloudOrganization[];
       currentOrgId: string | null;
     }
   > = {};

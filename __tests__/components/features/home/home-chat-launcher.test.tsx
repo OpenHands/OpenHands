@@ -178,6 +178,22 @@ vi.mock("#/contexts/active-backend-context", () => ({
   useActiveBackend: () => mockUseActiveBackend(),
 }));
 
+vi.mock("#/hooks/query/use-cloud-organizations", () => ({
+  useAllCloudOrganizations: () => ({
+    [cloudBackend.backend.id]: {
+      currentOrgId: "sandbox-org",
+      orgs: [{ id: "sandbox-org", default_sandbox_spec_name: "standard" }],
+    },
+  }),
+}));
+
+vi.mock("#/api/cloud/sandbox-service.api", () => ({
+  listCloudSandboxSpecs: async () => [
+    { id: "standard", name: "Standard" },
+    { id: "build-tools", name: "Build Tools" },
+  ],
+}));
+
 vi.mock("#/hooks/use-llm-configured", () => ({
   useLlmConfigured: () => mockUseLlmConfigured(),
 }));
@@ -1022,6 +1038,42 @@ describe("HomeChatLauncher", () => {
     expect(
       await screen.findByText("HOME$WORKSPACES_UNSUPPORTED_AGENT_SERVER"),
     ).toBeInTheDocument();
+  });
+
+  it("offers only allowed sandbox specs and forwards an explicit New Chat choice", async () => {
+    mockUseActiveBackend.mockReturnValue(cloudBackend);
+    vi.spyOn(CloudSettingsService, "fetchCloudIntegrationsConfig").mockResolvedValue({
+      providersConfigured: [],
+      isJiraEnabled: false,
+      isJiraDcEnabled: false,
+      isLinearEnabled: false,
+      isSlackEnabled: false,
+      deploymentMode: "self_hosted",
+      isOrgMcpServersEnabled: false,
+      isAgentProfilesEnabled: false,
+      isServiceAccountsEnabled: false,
+      isOauthV2LoginEnabled: false,
+      isModelRouterEnabled: false,
+      isFactoriesEnabled: false,
+      isSandboxSelectorEnabled: true,
+    });
+    const createSpy = vi
+      .spyOn(AgentServerConversationService, "createConversation")
+      .mockResolvedValue(makeConversationResponse());
+    renderLauncher();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByTestId("home-sandbox-spec-picker"));
+    expect(screen.getByRole("option", { name: "Standard" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Data Science" })).toBeNull();
+    await user.click(screen.getByRole("option", { name: "Build Tools" }));
+    await user.click(screen.getByTestId("stub-chat-submit"));
+
+    await waitFor(() =>
+      expect(createSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ sandboxSpecId: "build-tools" }),
+      ),
+    );
   });
 
   it("allows Automate mode on cloud backends", async () => {

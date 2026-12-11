@@ -51,6 +51,7 @@ export interface CreateConversationVariables {
   // one (the sidebar's "New Conversation"). Local backends have no
   // sandboxes, and the local launch path ignores it.
   sandboxId?: string;
+  sandboxSpecId?: string;
   // Cloud only: the conversation the new one starts from, and whether it
   // gets a workspace of its own in that conversation's sandbox or shares its
   // workspace. Sent together.
@@ -134,6 +135,7 @@ export const useCreateConversation = ({
         gitlabBroker,
         llmProfile,
         sandboxId,
+        sandboxSpecId,
         sourceConversationId,
         sandboxWorkspace,
         suppressRouterAtStart,
@@ -177,6 +179,7 @@ export const useCreateConversation = ({
           agentType,
           ...(llmProfile ? { llmProfile } : {}),
           ...(sandboxId ? { sandboxId } : {}),
+          ...(sandboxSpecId ? { sandboxSpecId } : {}),
           ...(sourceConversationId && sandboxWorkspace
             ? { sourceConversationId, sandboxWorkspace }
             : {}),

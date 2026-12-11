@@ -1,7 +1,7 @@
 import { getActiveBackend } from "../backend-registry/active-store";
 import type { Backend } from "../backend-registry/types";
 import { callCloudProxy } from "./proxy";
-import type { V1SandboxInfo } from "./sandbox-service.types";
+import type { CloudSandboxSpec, V1SandboxInfo } from "./sandbox-service.types";
 
 function getActiveCloudBackend(): Backend {
   const active = getActiveBackend().backend;
@@ -36,4 +36,27 @@ export async function batchGetCloudSandboxes(
     path: `/api/v1/sandboxes?${params.toString()}`,
   });
   return data ?? [];
+}
+
+/** List only the sandbox specs the selected organization may use. */
+export async function listCloudSandboxSpecs(
+  backend: Backend,
+  orgId: string | null,
+): Promise<CloudSandboxSpec[]> {
+  const specs: CloudSandboxSpec[] = [];
+  let pageId: string | null = null;
+  do {
+    const params = new URLSearchParams({ limit: "100" });
+    if (pageId) params.set("page_id", pageId);
+    const page: { items: CloudSandboxSpec[]; next_page_id: string | null } =
+      await callCloudProxy({
+        backend,
+        orgId,
+        method: "GET",
+        path: `/api/v1/sandbox-specs/search?${params}`,
+      });
+    specs.push(...page.items);
+    pageId = page.next_page_id;
+  } while (pageId);
+  return specs;
 }

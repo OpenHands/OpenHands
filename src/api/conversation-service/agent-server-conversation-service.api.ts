@@ -692,6 +692,7 @@ export interface CreateConversationOptions {
   parentConversationId?: string;
   agentType?: "default" | "plan";
   sandboxId?: string;
+  sandboxSpecId?: string;
   /**
    * Cloud only: start a top-level conversation from this existing one, in its
    * sandbox and with its repositories. Needs `sandboxWorkspace`.
@@ -815,6 +816,7 @@ class AgentServerConversationService {
       parentConversationId,
       agentType,
       sandboxId,
+      sandboxSpecId,
       sourceConversationId,
       sandboxWorkspace,
       agentProfileId,
@@ -842,7 +844,7 @@ class AgentServerConversationService {
         options.runRouterAtConversationStart ?? false,
         options.hasActiveMetaProfile ?? false,
       );
-      const request: AppConversationStartRequest = {
+      const request: AppConversationStartRequest & { sandbox_spec_id?: string } = {
         generate_title_on_submit: true,
         initial_message: initialUserMsg
           ? {
@@ -871,6 +873,7 @@ class AgentServerConversationService {
         parent_conversation_id: parentConversationId ?? null,
         agent_type: agentType,
         sandbox_id: sandboxId ?? null,
+        ...(sandboxSpecId ? { sandbox_spec_id: sandboxSpecId } : {}),
         ...(sourceConversationId && sandboxWorkspace
           ? {
               source_conversation_id: sourceConversationId,

@@ -1,4 +1,7 @@
 {
+  "HOME$SANDBOX_SPEC": { "en": "Sandbox Spec" },
+  "HOME$SANDBOX_USE_DEFAULT": { "en": "Use default" },
+  "HOME$SANDBOX_ORG_DEFAULT": { "en": "Use default · {{name}}" },
   "ASK_USER$SEND": {
     "en": "Send answer",
     "ja": "回答を送信",
