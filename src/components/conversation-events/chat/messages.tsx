@@ -154,8 +154,23 @@ const ESTIMATED_ROW_HEIGHT = 120;
  */
 const ROW_GAP_PX = 8;
 
-const getLastEventId = (events: OpenHandsEvent[]) => events.at(-1)?.id;
-const getLastEvent = (events: OpenHandsEvent[]) => events.at(-1);
+/**
+ * Whether two event lists render the same rows.
+ *
+ * Element references are the signal, not ids or lengths: a streaming slot that
+ * sits mid-list (a user message landed below it) is replaced in place with a
+ * fresh event object on every delta batch, so the length and the last element
+ * never change. The scan stops at the first difference, so the append-only
+ * case — a new tail event whose prefix is shared — stays linear.
+ */
+const hasSameEvents = (prev: OpenHandsEvent[], next: OpenHandsEvent[]) => {
+  if (prev === next) return true;
+  if (prev.length !== next.length) return false;
+  for (let index = 0; index < prev.length; index += 1) {
+    if (prev[index] !== next[index]) return false;
+  }
+  return true;
+};
 
 /**
  * Supplies one row's disclosure state without rebuilding the context value on
@@ -1299,14 +1314,9 @@ export const Messages: React.FC<MessagesProps> = React.memo(
     prevProps.pendingMessages === nextProps.pendingMessages &&
     prevProps.pendingSessionId === nextProps.pendingSessionId &&
     prevProps.hasOlderEvents === nextProps.hasOlderEvents &&
-    prevProps.messages.length === nextProps.messages.length &&
-    prevProps.allEvents.length === nextProps.allEvents.length &&
     prevProps.scrollParent === nextProps.scrollParent &&
-    getLastEventId(prevProps.messages) === getLastEventId(nextProps.messages) &&
-    getLastEventId(prevProps.allEvents) ===
-      getLastEventId(nextProps.allEvents) &&
-    getLastEvent(prevProps.messages) === getLastEvent(nextProps.messages) &&
-    getLastEvent(prevProps.allEvents) === getLastEvent(nextProps.allEvents),
+    hasSameEvents(prevProps.messages, nextProps.messages) &&
+    hasSameEvents(prevProps.allEvents, nextProps.allEvents),
 );
 
 Messages.displayName = "Messages";
