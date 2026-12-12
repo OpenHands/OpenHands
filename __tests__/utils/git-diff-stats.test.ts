@@ -61,6 +61,51 @@ describe("git-diff-stats", () => {
     });
   });
 
+  it("treats a deleted binary file as having no line stats", () => {
+    // Arrange: the server decodes a binary blob into text with replacement,
+    // which keeps its NUL bytes.
+    const stats = countGitChangeDiffStats({
+      original: "\uFFFDPNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR",
+      modified: "",
+    });
+
+    // Assert: git counts no lines for a binary file.
+    expect(stats).toEqual({ additions: 0, deletions: 0 });
+  });
+
+  it("counts a deleted text file that is not valid UTF-8", () => {
+    // Arrange: a two-line Latin-1 file containing "caf\u00E9" reaches us with the
+    // \u00E9 byte decoded as U+FFFD.
+    const stats = countGitChangeDiffStats({
+      original: "caf\uFFFD\nau lait",
+      modified: "",
+    });
+
+    // Assert: git counts both lines as deleted.
+    expect(stats).toEqual({ additions: 0, deletions: 2 });
+  });
+
+  it("counts a literal U+FFFD in a valid UTF-8 text file", () => {
+    const stats = countGitChangeDiffStats({
+      original: "const marker = 'a';",
+      modified: "const marker = '\uFFFD';",
+    });
+
+    expect(stats).toEqual({ additions: 1, deletions: 1 });
+  });
+
+  it("only looks for a NUL byte in the first 8000 characters, like git", () => {
+    // Arrange: a long text file with a NUL byte after git's sniff window.
+    const original = `${"x".repeat(8000)}\nend`;
+    const modified = `${"x".repeat(8000)}\nend\u0000`;
+
+    // Assert: git still diffs it as text.
+    expect(countGitChangeDiffStats({ original, modified })).toEqual({
+      additions: 1,
+      deletions: 1,
+    });
+  });
+
   it("counts a key added to a JSON object as only the inserted lines", () => {
     // Arrange: every inserted line also occurs further down the file.
     const original = ["{", '  "a": {', '    "v": 1', "  },", "}"].join("\n");
