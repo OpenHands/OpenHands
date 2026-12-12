@@ -73,6 +73,7 @@ interface AgentStatusScenario {
   disabled?: boolean;
   executionStatus?: ExecutionStatus | null;
   isPausing?: boolean;
+  isResuming?: boolean;
   subConversationTaskId?: string | null;
   subConversationTaskStatus?: AppConversationStartTaskStatus;
   taskStatus?: AppConversationStartTaskStatus;
@@ -90,6 +91,7 @@ function renderAgentStatus({
   disabled,
   executionStatus = ExecutionStatus.WAITING_FOR_CONFIRMATION,
   isPausing,
+  isResuming,
   subConversationTaskId = "sub-task-1",
   subConversationTaskStatus,
   taskStatus,
@@ -137,6 +139,7 @@ function renderAgentStatus({
           handleResumeAgent={handleResumeAgent}
           handleStop={handleStop}
           isPausing={isPausing}
+          isResuming={isResuming}
           compact={compact}
         />
       </ChatProgressContext.Provider>
@@ -391,13 +394,6 @@ describe("AgentStatus", () => {
 
   it.each([
     {
-      label: "agent failure",
-      scenario: {
-        agentState: AgentState.ERROR,
-        executionStatus: ExecutionStatus.ERROR,
-      },
-    },
-    {
       label: "rate limiting",
       scenario: { agentState: AgentState.RATE_LIMITED },
     },
@@ -421,6 +417,54 @@ describe("AgentStatus", () => {
     ).not.toBeInTheDocument();
     expect(screen.queryByTestId("stop-button")).not.toBeInTheDocument();
     expect(screen.queryByTestId("play-button")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("retry-button")).not.toBeInTheDocument();
+  });
+
+  it("retries a mid-turn execution error without re-sending the message", () => {
+    const { handleResumeAgent } = renderAgentStatus({
+      agentState: AgentState.ERROR,
+      executionStatus: ExecutionStatus.ERROR,
+    });
+
+    const retryButton = screen.getByTestId("retry-button");
+    expect(retryButton).toHaveAccessibleName(
+      I18nKey.CHAT_INTERFACE$MESSAGE_RETRY,
+    );
+    expect(retryButton).toBeEnabled();
+    expect(retryButton.parentElement).toHaveClass("cursor-pointer");
+    expect(
+      screen.getByText(I18nKey.AGENT_STATUS$ERROR_OCCURRED),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("circle-error-icon")).not.toBeInTheDocument();
+
+    fireEvent.click(retryButton);
+
+    expect(handleResumeAgent).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not offer a retry for a stuck run", () => {
+    renderAgentStatus({
+      agentState: AgentState.ERROR,
+      executionStatus: ExecutionStatus.STUCK,
+    });
+
+    expect(screen.getByTestId("circle-error-icon")).toBeInTheDocument();
+    expect(screen.queryByTestId("retry-button")).not.toBeInTheDocument();
+  });
+
+  it("disables the mid-turn retry while a resume is in flight", () => {
+    const { handleResumeAgent } = renderAgentStatus({
+      agentState: AgentState.ERROR,
+      executionStatus: ExecutionStatus.ERROR,
+      isResuming: true,
+    });
+
+    const retryButton = screen.getByTestId("retry-button");
+    expect(retryButton).toBeDisabled();
+
+    fireEvent.click(retryButton);
+
+    expect(handleResumeAgent).not.toHaveBeenCalled();
   });
 
   it("shows a non-interactive waiting indicator for user confirmation", () => {

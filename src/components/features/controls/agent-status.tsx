@@ -13,7 +13,9 @@ import { ChatStopButton } from "../chat/chat-stop-button";
 import { AgentState } from "#/types/agent-state";
 import ClockIcon from "#/icons/u-clock-three.svg?react";
 import { ChatResumeAgentButton } from "../chat/chat-play-button";
+import { ChatRetryAgentButton } from "../chat/chat-retry-button";
 import { cn, isTaskPolling } from "#/utils/utils";
+import { ExecutionStatus } from "#/types/agent-server/core/base/common";
 import { AgentLoading } from "./agent-loading";
 import { useConversationStore } from "#/stores/conversation-store";
 import CircleErrorIcon from "#/icons/circle-error.svg?react";
@@ -33,6 +35,8 @@ export interface AgentStatusProps {
   handleResumeAgent: () => void;
   disabled?: boolean;
   isPausing?: boolean;
+  /** Disable resume/retry while a resume request is in flight. */
+  isResuming?: boolean;
   /** Keep only the status control; the label stays for screen readers. */
   compact?: boolean;
 }
@@ -43,6 +47,7 @@ export function AgentStatus({
   handleResumeAgent,
   disabled = false,
   isPausing = false,
+  isResuming = false,
   compact = false,
 }: AgentStatusProps) {
   const { t } = useTranslation("openhands");
@@ -112,8 +117,22 @@ export function AgentStatus({
     !shouldShownAgentError &&
     (curAgentState === AgentState.STOPPED ||
       curAgentState === AgentState.PAUSED);
+  // A mid-turn ConversationErrorEvent consumes the queued user message without
+  // answering it. Resume re-steps the existing event stream via POST /run, so
+  // the retry affordance reuses it instead of asking the user to re-send.
+  // STUCK also maps to AgentState.ERROR, so gate on executionStatus rather than
+  // agentState; closed sockets and failed start tasks have their own recovery
+  // paths and must not offer a retry here.
+  const isMidTurnExecutionError =
+    !isLaunching &&
+    executionStatus === ExecutionStatus.ERROR &&
+    webSocketStatus !== "CLOSED" &&
+    taskStatus !== "ERROR" &&
+    subConversationTaskStatus !== "ERROR";
+  const shouldShownAgentRetry = !isLoading && isMidTurnExecutionError;
   const isInteractive =
-    !isLoading && (shouldShownAgentStop || shouldShownAgentResume);
+    !isLoading &&
+    (shouldShownAgentStop || shouldShownAgentResume || shouldShownAgentRetry);
   const compactStatus =
     compact || (progressInChat && (isLoading || shouldShownAgentStop));
   const isDoneStatus =
@@ -199,10 +218,16 @@ export function AgentStatus({
         {!isLoading && shouldShownAgentResume && (
           <ChatResumeAgentButton
             onAgentResumed={handleResumeAgent}
-            disabled={disabled}
+            disabled={disabled || isResuming}
           />
         )}
-        {!isLoading && shouldShownAgentError && (
+        {!isLoading && shouldShownAgentRetry && (
+          <ChatRetryAgentButton
+            onRetry={handleResumeAgent}
+            disabled={disabled || isResuming}
+          />
+        )}
+        {!isLoading && shouldShownAgentError && !shouldShownAgentRetry && (
           <CircleErrorIcon
             className="w-4 h-4 text-current"
             data-testid="circle-error-icon"

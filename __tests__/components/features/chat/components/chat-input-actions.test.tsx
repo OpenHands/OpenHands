@@ -17,6 +17,8 @@ import {
 import type { Backend } from "#/api/backend-registry/types";
 import type { CloudIntegrationsConfig } from "#/api/cloud/settings-service.api";
 import { I18nKey } from "#/i18n/declaration";
+import { useErrorMessageStore } from "#/stores/error-message-store";
+import { resumeConversation } from "#/hooks/mutation/conversation-mutation-utils";
 
 const useActiveConversationMock = vi.fn<
   () => {
@@ -65,8 +67,20 @@ vi.mock("#/components/features/chat/conversation-configuration-modal", () => ({
 }));
 
 vi.mock("#/components/features/controls/agent-status", () => ({
-  AgentStatus: ({ compact }: { compact?: boolean }) => (
-    <div data-testid="agent-status-stub" data-compact={String(!!compact)} />
+  AgentStatus: ({
+    compact,
+    handleResumeAgent,
+  }: {
+    compact?: boolean;
+    handleResumeAgent: () => void;
+  }) => (
+    <div data-testid="agent-status-stub" data-compact={String(!!compact)}>
+      <button
+        type="button"
+        data-testid="agent-status-resume-stub"
+        onClick={handleResumeAgent}
+      />
+    </div>
   ),
 }));
 
@@ -173,6 +187,11 @@ const cloudBackend: Backend = {
   apiKey: "bearer-token",
   kind: "cloud",
 };
+
+afterEach(() => {
+  useErrorMessageStore.getState().removeErrorMessage();
+  vi.mocked(resumeConversation).mockClear();
+});
 
 describe("ChatInputActions", () => {
   afterEach(() => {
@@ -858,5 +877,27 @@ describe("ChatInputActions — More input actions overflow menu (#17925)", () =>
     expect(
       within(submenu).getByTestId("llm-profile-menu-stub"),
     ).toBeInTheDocument();
+  });
+
+  it("clears the conversation error banner when the status control resumes the run", async () => {
+    useActiveConversationMock.mockReturnValue({
+      data: { conversation_id: "conv-1", llm_model: "gpt-4o" },
+    });
+    useErrorMessageStore.setState({
+      errorMessage: "LLM hard timeout",
+      errorType: "conversation",
+    });
+
+    renderWithProviders(
+      <ChatInputActions disabled={false} hasStartedConversation />,
+      { navigation: { conversationId: "conv-1" } },
+    );
+
+    fireEvent.click(screen.getByTestId("agent-status-resume-stub"));
+
+    await waitFor(() => {
+      expect(vi.mocked(resumeConversation)).toHaveBeenCalledWith("conv-1");
+    });
+    expect(useErrorMessageStore.getState().errorMessage).toBeNull();
   });
 });
