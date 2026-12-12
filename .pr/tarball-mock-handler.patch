@@ -1,0 +1,23 @@
+diff --git a/src/mocks/automation-handlers.ts b/src/mocks/automation-handlers.ts
+index c1ac777..454e339 100644
+--- a/src/mocks/automation-handlers.ts
++++ b/src/mocks/automation-handlers.ts
+@@ -653,6 +653,18 @@ export const AUTOMATION_HANDLERS = [
+     return HttpResponse.json(response);
+   }),
+ 
++  // LOCAL EVIDENCE ONLY: serve gzip bytes like the real service does.
++  http.get("*/api/automation/v1/:id/tarball", async () => {
++    const gz = await new Response(
++      new Blob([new Uint8Array(1024)])
++        .stream()
++        .pipeThrough(new CompressionStream("gzip")),
++    ).arrayBuffer();
++    return new HttpResponse(gz, {
++      headers: { "Content-Type": "application/gzip" },
++    });
++  }),
++
+   // GET /api/automation/v1/:id — Get automation detail
+   http.get("*/api/automation/v1/:id", async ({ params }) => {
+     await delay(200);

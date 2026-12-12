@@ -1,0 +1,25 @@
+import { chromium } from "/private/tmp/claude-501/s/876307076870/scratchpad/oh/node_modules/playwright/index.mjs";
+import fs from "node:fs";
+const [, , label, url] = process.argv;
+const b = await chromium.launch();
+const p = await b.newPage({ acceptDownloads: true, viewport: { width: 1280, height: 800 } });
+await p.addInitScript(() => {
+  localStorage.setItem("analytics-consent", "false");
+  localStorage.setItem("openhands-telemetry-consent", "denied");
+  localStorage.setItem("openhands-telemetry-first-use", "true");
+  localStorage.setItem("openhands-onboarded", "1");
+  localStorage.setItem("openhands-backends", JSON.stringify([{ id: "default-local", name: "Local", host: location.origin, apiKey: "", kind: "local" }]));
+  localStorage.setItem("openhands-active-backend", JSON.stringify({ backendId: "default-local", orgId: null }));
+});
+await p.goto(url, { waitUntil: "networkidle" });
+const tc = p.getByTestId("confirm-telemetry-preferences");
+if (await tc.isVisible().catch(() => false)) await tc.click();
+await p.waitForTimeout(1500);
+await p.screenshot({path:"dbg.png"}); await p.getByLabel("Automation actions").first().click();
+await p.getByRole("menuitem", { name: "Tarball" }).or(p.getByText("Tarball", { exact: true })).first().hover();
+await p.screenshot({ path: `${label}-menu.png` });
+const [d] = await Promise.all([p.waitForEvent("download"), p.getByText("Tarball", { exact: true }).first().click()]);
+const f = `${label}-${d.suggestedFilename()}`; await d.saveAs(f);
+const head = fs.readFileSync(f).subarray(0, 2).toString("hex");
+console.log(`${label}: suggestedFilename=${d.suggestedFilename()} firstBytes=${head}`);
+await b.close();
