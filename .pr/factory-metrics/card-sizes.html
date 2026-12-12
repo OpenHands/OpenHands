@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Factory dashboard cards: size and layout reference</title>
+<style>
+  :root{
+    --r:160px;        /* one row unit */
+    --g:16px;         /* gap */
+    --col:276px;      /* one column at a 1152px grid (4 cols) */
+    --bg:#f4f5f7; --ink:#1b1f27; --mute:#5c6573; --line:#d6dae1;
+    --d0:#0e1116; --d1:#161b22; --d2:#1f2630; --dl:#2e3744; --dt:#aab4c2; --dp:#7aa2ff;
+    --s:#3b82f6; --t:#10b981; --l:#f59e0b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+  main{max-width:1300px;margin:0 auto;padding:32px 24px 64px}
+  h1{font-size:26px;margin:0 0 4px}
+  h2{font-size:18px;margin:44px 0 6px;padding-top:20px;border-top:1px solid var(--line)}
+  h2 span{color:var(--mute);font-weight:400}
+  p{margin:6px 0 12px;max-width:820px}
+  .mute{color:var(--mute)}
+  code{background:#e8eaef;padding:1px 5px;border-radius:4px;font-size:12.5px}
+  table{border-collapse:collapse;margin:10px 0 4px;background:#fff;border:1px solid var(--line)}
+  th,td{padding:6px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:13px}
+  th{background:#eceef2;font-weight:600}
+  td:first-child{white-space:nowrap}
+  td.n{text-align:right;font-variant-numeric:tabular-nums}
+  .tag{display:inline-block;font:600 11px/1 ui-monospace,monospace;padding:3px 6px;border-radius:4px;color:#fff}
+  .tag.S{background:var(--s)} .tag.T{background:var(--t)} .tag.L{background:var(--l)}
+  .callout{background:#fff8e6;border:1px solid #f0d58a;border-radius:8px;padding:10px 14px;max-width:820px;margin:12px 0}
+  .callout.ok{background:#ecfaf3;border-color:#9bdcbc}
+
+  /* artboards */
+  .board{background:var(--d0);border-radius:12px;padding:24px;overflow:auto}
+  .board.light{background:#fff;border:1px solid var(--line)}
+  .row{display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap}
+  .fig{color:var(--mute);font-size:12px;margin-top:8px}
+  .board .fig{color:var(--dt)}
+
+  /* wireframe card */
+  .card{position:relative;background:var(--d1);border:1px solid var(--dl);border-radius:12px;padding:16px;color:var(--dt);overflow:hidden}
+  .card .id{font:11px/1 ui-monospace,monospace;color:var(--dt)}
+  .card .ttl{height:10px;width:55%;background:var(--dl);border-radius:3px;margin:10px 0 8px}
+  .card .big{height:28px;width:38%;background:#e7ecf3;border-radius:4px;opacity:.9}
+  .card .ln{height:8px;background:var(--dl);border-radius:3px;margin-top:10px}
+  .card .viz{margin-top:12px;border-radius:6px;background:repeating-linear-gradient(135deg,#1c2430 0 8px,#222c3a 8px 16px);border:1px dashed var(--dl)}
+  .card .dim{position:absolute;right:8px;bottom:6px;font:11px ui-monospace,monospace;color:var(--dp)}
+  .card .tag{position:absolute;right:10px;top:10px}
+  .card .nm{position:absolute;left:16px;bottom:8px;font-size:12px;color:#d7dee9}
+  .over{outline:2px solid #ef4444;outline-offset:-2px}
+  .slot{border:2px dashed var(--dp);border-radius:12px;display:grid;place-items:center;color:var(--dp);font-size:12px;background:rgba(122,162,255,.06)}
+
+  /* the grid */
+  .grid{display:grid;grid-template-columns:repeat(4,var(--col));grid-auto-rows:var(--r);gap:var(--g)}
+  .grid.c2{grid-template-columns:repeat(2,var(--col))}
+  .grid.c1{grid-template-columns:repeat(1,var(--col))}
+  .S{grid-column:span 1;grid-row:span 1}
+  .T{grid-column:span 1;grid-row:span 2}
+  .L{grid-column:span 2;grid-row:span 2}
+  .c1 .L{grid-column:span 1}
+  .bar{display:flex;align-items:center;gap:20px;border-bottom:1px solid var(--dl);margin:-24px -24px 20px;padding:0 24px;height:48px;color:var(--dt);font-size:13px}
+  .bar b{color:#fff;border-bottom:2px solid var(--dp);height:48px;line-height:48px}
+  .bar .btn{margin-left:auto;background:var(--dp);color:#0e1116;border-radius:6px;padding:4px 12px;font-weight:600}
+  .drawer{width:300px;background:var(--d1);border:1px solid var(--dl);border-radius:12px;padding:16px;color:var(--dt);align-self:flex-start}
+  .drawer h4{margin:0 0 10px;color:#fff;font-size:14px}
+  .item{display:flex;align-items:center;gap:12px;padding:10px;border:1px solid var(--dl);border-radius:8px;margin-bottom:8px;background:var(--d2)}
+  .glyph{display:grid;grid-template-columns:repeat(2,10px);grid-auto-rows:10px;gap:2px;width:22px}
+  .glyph i{background:var(--dp);border-radius:2px}
+  .item small{display:block;color:#7f8a99}
+  .item .add{margin-left:auto;font-size:18px;color:var(--dp)}
+</style>
+</head>
+<body>
+<main>
+
+<h1>Factory dashboard cards: size and layout reference</h1>
+<p class="mute">For the front-end spike on the Overview dashboard tab (PRD-214). Source: design sheet <code>.pr/factory-metrics/index.html</code>, sheets 04 and 05, OpenHands/OpenHands PR #20068 at <code>9a963b8</code>. Sizes below marked <b>proposed</b> are a recommendation, not decided. Everything is drawn 1:1 in CSS pixels.</p>
+
+<div class="callout ok"><b>Short answer.</b> Card <b>width is fluid</b>: the grid has 4 columns on wide screens, 2 on medium, 1 on narrow. A card is <b>1 or 2 columns wide</b>. Card <b>height is fixed</b>: one row is 160 px, and a card is <b>1 or 2 rows</b> tall. That gives three sizes, <span class="tag S">S</span> <span class="tag T">T</span> <span class="tag L">L</span>. Cards never size to their content, so a row never has ragged heights.</div>
+
+<!-- ======================================================= -->
+<h2>1. The problem in the current sheet <span>(what the designer should not copy)</span></h2>
+<p>The sheet says "one size M" but also says "height is set by content". Measured from the rendered sheet, the nine card types are one column wide with heights from 104 to 292 px, and two types need extra width. In a drag-and-drop grid this gives ragged rows and unpredictable drop targets.</p>
+<div class="board">
+  <div class="row" style="align-items:flex-end">
+    <div><div class="card" style="width:180px;height:104px"><span class="id">MC-01</span><div class="nm">Count</div><span class="dim">104</span></div></div>
+    <div><div class="card" style="width:180px;height:140px"><span class="id">MC-02 · MC-05</span><div class="nm">Trend · Progress</div><span class="dim">140</span></div></div>
+    <div><div class="card" style="width:180px;height:158px"><span class="id">MC-04</span><div class="nm">Percent</div><span class="dim">158</span></div></div>
+    <div><div class="card" style="width:180px;height:186px"><span class="id">MC-03</span><div class="nm">Sparkline</div><span class="dim">186</span></div></div>
+    <div><div class="card" style="width:180px;height:268px"><span class="id">MC-06</span><div class="nm">Breakdown</div><span class="dim">268</span></div></div>
+    <div><div class="card" style="width:180px;height:292px"><span class="id">MC-08</span><div class="nm">Duration split</div><span class="dim">292</span></div></div>
+    <div><div class="card" style="width:280px;height:226px"><span class="id">MC-07 (later)</span><div class="nm">Variant comparison</div><span class="dim">wide · 226</span></div></div>
+    <div><div class="card" style="width:280px;height:262px"><span class="id">MC-09 (later)</span><div class="nm">Series chart</div><span class="dim">wide · 262</span></div></div>
+  </div>
+  <div class="fig">Heights as drawn in the sheet. Widths are not to scale between 1-column and wide cards.</div>
+</div>
+
+<!-- ======================================================= -->
+<h2>2. Proposed size set <span>(three sizes, drawn at 1152 px grid width)</span></h2>
+<p>Row unit <code>160</code>, gap <code>16</code>, so a card that spans <i>n</i> rows is <code>160·n + 16·(n−1)</code> px high: <b>160</b> for one row and <b>336</b> for two. Card padding, radius, type scale and tokens do not change from the design sheet (padding 16, radius 12).</p>
+<div class="board">
+  <div class="row">
+    <div>
+      <div class="card" style="width:276px;height:160px"><span class="tag S">S</span><span class="id">1 col × 1 row</span><div class="ttl"></div><div class="big"></div><div class="ln" style="width:70%"></div><span class="dim">276 × 160</span></div>
+      <div class="fig">S · small · 1 × 1</div>
+    </div>
+    <div>
+      <div class="card" style="width:276px;height:336px"><span class="tag T">T</span><span class="id">1 col × 2 rows</span><div class="ttl"></div><div class="big"></div><div class="viz" style="height:190px"></div><span class="dim">276 × 336</span></div>
+      <div class="fig">T · tall · 1 × 2</div>
+    </div>
+    <div>
+      <div class="card" style="width:568px;height:336px"><span class="tag L">L</span><span class="id">2 cols × 2 rows</span><div class="ttl"></div><div class="big"></div><div class="viz" style="height:190px"></div><span class="dim">568 × 336</span></div>
+      <div class="fig">L · large · 2 × 2</div>
+    </div>
+  </div>
+</div>
+<table>
+  <tr><th>Size</th><th>Span (cols × rows)</th><th>Height</th><th>Width at 4 cols (1152 px grid)</th><th>Width at 2 cols</th><th>Width at 1 col</th></tr>
+  <tr><td><span class="tag S">S</span></td><td>1 × 1</td><td class="n">160</td><td class="n">276 (fluid, min 220)</td><td>fluid</td><td>full</td></tr>
+  <tr><td><span class="tag T">T</span></td><td>1 × 2</td><td class="n">336</td><td class="n">276</td><td>fluid</td><td>full</td></tr>
+  <tr><td><span class="tag L">L</span></td><td>2 × 2</td><td class="n">336</td><td class="n">568</td><td>full row</td><td>full (becomes 1 × 2)</td></tr>
+</table>
+<p class="mute">Breakpoints and gap are from the design sheet (sheet 04): 1 column below 640 px, 2 columns from 640 to 1279 px, 4 columns from 1280 px, gap 16. Column width is fluid, so 276 is only the value at a 1152 px grid.</p>
+
+<h3 style="margin:20px 0 6px;font-size:15px">Options considered</h3>
+<table>
+  <tr><th></th><th>Option</th><th>For</th><th>Against</th></tr>
+  <tr><td><b>A</b></td><td>One fixed size for every card</td><td>Simplest. Any card swaps with any card.</td><td>Count card (104 px of content) and breakdown card (268 px) cannot share it. Tall content gets cut or the size is wasteful.</td></tr>
+  <tr><td><b>B ✔</b></td><td><b>A few fixed sizes on a row/column grid (proposed)</b></td><td>No ragged rows. Easy drag-and-drop snapping. Each card type has a fixed size. Same model as Grafana and Datadog dashboards.</td><td>Needs a size per card type. Sparkline needs a small trim (see section 3).</td></tr>
+  <tr><td><b>C</b></td><td>Free resize by the user</td><td>Most flexible.</td><td>Every card type must work at any size. Much more QA. Not needed for the first release.</td></tr>
+</table>
+
+<!-- ======================================================= -->
+<h2>3. Which card type uses which size <span>(proposed)</span></h2>
+<table>
+  <tr><th>ID</th><th>Card type</th><th>Size</th><th>Content height today</th><th>Fit</th></tr>
+  <tr><td>MC-01</td><td>Count</td><td><span class="tag S">S</span></td><td class="n">104</td><td>fits in 160 (extra space)</td></tr>
+  <tr><td>MC-02</td><td>Number with trend</td><td><span class="tag S">S</span></td><td class="n">140</td><td>fits</td></tr>
+  <tr><td>MC-03</td><td>Sparkline</td><td><span class="tag S">S</span></td><td class="n">186</td><td><b>26 px over.</b> Move the "target" line into the hint row, or shrink the sparkline from 32 to 20 px. Designer decision.</td></tr>
+  <tr><td>MC-04</td><td>Percent</td><td><span class="tag S">S</span></td><td class="n">158</td><td>fits (2 px spare)</td></tr>
+  <tr><td>MC-05</td><td>Progress to target</td><td><span class="tag S">S</span></td><td class="n">140</td><td>fits</td></tr>
+  <tr><td>MC-06</td><td>Breakdown (5 rows)</td><td><span class="tag T">T</span></td><td class="n">268</td><td>fits in 336</td></tr>
+  <tr><td>MC-08</td><td>Duration split</td><td><span class="tag T">T</span></td><td class="n">292</td><td>fits in 336</td></tr>
+  <tr><td>MC-07</td><td>Variant comparison <span class="mute">(later)</span></td><td><span class="tag L">L</span></td><td class="n">226 (wide)</td><td>fits</td></tr>
+  <tr><td>MC-09</td><td>Series chart <span class="mute">(later)</span></td><td><span class="tag L">L</span></td><td class="n">262 (wide)</td><td>fits</td></tr>
+</table>
+<p class="mute">For the spike, S, T and L can be built first with the five S card types and MC-06. MC-07 and MC-09 are marked "later" in the design sheet.</p>
+
+<!-- ======================================================= -->
+<h2>4. Dashboard layout at 1280 px and wider <span>(4 columns)</span></h2>
+<p>An Overview tab sits above Automations and Worklogs. Cards snap to the grid. Every card edge lands on a 160 px row line, so any card can drop into any gap that is big enough. The dashed box is a drop target during a drag.</p>
+<div class="board">
+  <div class="bar"><b>Overview</b><span>Automations</span><span>Worklogs</span><span class="btn">+ Add card</span></div>
+  <div class="grid">
+    <div class="card S"><span class="tag S">S</span><span class="id">MC-02</span><div class="ttl"></div><div class="big"></div><div class="ln" style="width:70%"></div></div>
+    <div class="card S"><span class="tag S">S</span><span class="id">MC-02</span><div class="ttl"></div><div class="big"></div><div class="ln" style="width:70%"></div></div>
+    <div class="card S"><span class="tag S">S</span><span class="id">MC-04</span><div class="ttl"></div><div class="big"></div><div class="ln" style="width:70%"></div></div>
+    <div class="card S"><span class="tag S">S</span><span class="id">MC-01</span><div class="ttl"></div><div class="big"></div></div>
+
+    <div class="card T"><span class="tag T">T</span><span class="id">MC-08</span><div class="ttl"></div><div class="big"></div><div class="viz" style="height:190px"></div></div>
+    <div class="card L"><span class="tag L">L</span><span class="id">MC-09</span><div class="ttl"></div><div class="big"></div><div class="viz" style="height:190px"></div></div>
+    <div class="card S"><span class="tag S">S</span><span class="id">MC-03</span><div class="ttl"></div><div class="big"></div><div class="viz" style="height:30px"></div></div>
+    <div class="card S"><span class="tag S">S</span><span class="id">MC-04</span><div class="ttl"></div><div class="big"></div><div class="ln" style="width:70%"></div></div>
+
+    <div class="card S" style="grid-column:1;"><span class="tag S">S</span><span class="id">MC-05</span><div class="ttl"></div><div class="big"></div></div>
+    <div class="slot" style="grid-column:2;grid-row:span 1">drop here (S)</div>
+    <div class="card T" style="grid-column:3;grid-row:4 / span 2"><span class="tag T">T</span><span class="id">MC-06</span><div class="ttl"></div><div class="big"></div><div class="viz" style="height:190px"></div></div>
+    <div class="card T" style="grid-column:4;grid-row:4 / span 2"><span class="tag T">T</span><span class="id">MC-06</span><div class="ttl"></div><div class="big"></div><div class="viz" style="height:190px"></div></div>
+    <div class="card S" style="grid-column:1;"><span class="tag S">S</span><span class="id">MC-01</span><div class="ttl"></div><div class="big"></div></div>
+    <div class="card S" style="grid-column:2;"><span class="tag S">S</span><span class="id">MC-02</span><div class="ttl"></div><div class="big"></div></div>
+  </div>
+  <div class="fig">Grid 4 × 160 px rows, gap 16, 1152 px wide. Card order in the saved layout is row-major (top to bottom, left to right) with an explicit column and row for each card.</div>
+</div>
+
+<!-- ======================================================= -->
+<h2>5. Narrower screens <span>(same cards, same sizes)</span></h2>
+<p>Row height stays 160. Only the column count changes. An <span class="tag L">L</span> card spans the full row at 2 columns, and falls back to <span class="tag T">T</span> width at 1 column. A saved dashboard stores an order, and the grid re-flows it. It does not store pixel positions.</p>
+<div class="board">
+  <div class="row" style="align-items:flex-start;gap:48px">
+    <div>
+      <div class="grid c2">
+        <div class="card S"><span class="tag S">S</span><span class="id">MC-02</span><div class="ttl"></div><div class="big"></div></div>
+        <div class="card S"><span class="tag S">S</span><span class="id">MC-04</span><div class="ttl"></div><div class="big"></div></div>
+        <div class="card L" style="grid-column:span 2"><span class="tag L">L</span><span class="id">MC-09</span><div class="ttl"></div><div class="big"></div><div class="viz" style="height:190px"></div></div>
+        <div class="card T"><span class="tag T">T</span><span class="id">MC-08</span><div class="ttl"></div><div class="big"></div><div class="viz" style="height:190px"></div></div>
+        <div class="card S"><span class="tag S">S</span><span class="id">MC-01</span><div class="ttl"></div><div class="big"></div></div>
+        <div class="card S"><span class="tag S">S</span><span class="id">MC-03</span><div class="ttl"></div><div class="big"></div></div>
+      </div>
+      <div class="fig">640 – 1279 px · 2 columns</div>
+    </div>
+    <div>
+      <div class="grid c1">
+        <div class="card S"><span class="tag S">S</span><span class="id">MC-02</span><div class="ttl"></div><div class="big"></div></div>
+        <div class="card S"><span class="tag S">S</span><span class="id">MC-04</span><div class="ttl"></div><div class="big"></div></div>
+        <div class="card L"><span class="tag L">L</span><span class="id">MC-09</span><div class="ttl"></div><div class="big"></div><div class="viz" style="height:190px"></div></div>
+        <div class="card T"><span class="tag T">T</span><span class="id">MC-08</span><div class="ttl"></div><div class="big"></div><div class="viz" style="height:190px"></div></div>
+      </div>
+      <div class="fig">&lt; 640 px · 1 column</div>
+    </div>
+  </div>
+</div>
+
+<!-- ======================================================= -->
+<h2>6. Card library drawer <span>(add and remove)</span></h2>
+<p>The library lists every card that is not on the dashboard. Removing a card from the dashboard puts it back in the list. Each entry shows its size as a small glyph, so the user can see how much room it needs. When a card is added it goes to the first gap where its size fits, or the end of the grid.</p>
+<div class="board">
+  <div class="row" style="align-items:flex-start">
+    <div class="drawer">
+      <h4>Card library</h4>
+      <div class="item"><div class="glyph"><i></i></div><div>Median time to PR<small>S · number with trend</small></div><span class="add">+</span></div>
+      <div class="item"><div class="glyph"><i></i></div><div>Autonomy rate<small>S · percent</small></div><span class="add">+</span></div>
+      <div class="item"><div class="glyph"><i style="grid-row:span 2"></i></div><div>Run failures by cause<small>T · breakdown</small></div><span class="add">+</span></div>
+      <div class="item"><div class="glyph"><i style="grid-row:span 2;grid-column:span 2"></i></div><div>Throughput by week<small>L · series chart</small></div><span class="add">+</span></div>
+    </div>
+    <div style="max-width:560px;color:var(--dt)">
+      <p style="color:var(--dt)"><b style="color:#fff">Glyph key</b> (one square is one grid cell)</p>
+      <div style="display:flex;gap:28px;align-items:flex-start">
+        <div><div class="glyph"><i></i></div><div class="fig">S</div></div>
+        <div><div class="glyph"><i style="grid-row:span 2"></i></div><div class="fig">T</div></div>
+        <div><div class="glyph"><i style="grid-row:span 2;grid-column:span 2"></i></div><div class="fig">L</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ======================================================= -->
+<h2>7. Open points for the designer</h2>
+<ul>
+  <li><b>Sparkline</b> (MC-03) is 26 px taller than an S card. Choose how to trim it, or give it its own 2-row size.</li>
+  <li><b>Count</b> (MC-01) has spare height in S. Keep it S for a uniform grid, or allow a half-height size. A half-height row would need a row unit of 72 (72 · 2 + 16 = 160).</li>
+  <li><b>Resize by the user</b> is out of scope here. Each card type has one fixed size. If that changes, the row and column grid in section 2 still works.</li>
+  <li><b>Card cap.</b> The design sheet caps the Leaders overview at 8 cards, and operator cards are not counted. A user-built dashboard may not need the cap. Open question for the dashboard ticket.</li>
+  <li><b>Not in scope</b>: the Goal card strip above the grid (existing KPI tiles, not metric cards), the metrics themselves, and storage. Those are separate tickets.</li>
+</ul>
+
+</main>
+</body>
+</html>
