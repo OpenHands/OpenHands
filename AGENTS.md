@@ -134,3 +134,7 @@ When reproducing release E2E locally, unset `OH_AGENT_SERVER_LOCAL_PATH` and
 versions rather than developer checkouts. Confirm the package versions in the
 runtime log. On a running Canvas host, use isolated backend/automation/ingress
 ports and a dedicated state directory; never stop the host stack to free ports.
+
+## PR policy workflow trust
+
+See the [PR policy rollout notes](.github/pr-policy-workflows.md). A `pull_request` workflow is PR-editable even when it reads validators from the base SHA. GitHub ruleset workflows omit `edited` and `ready_for_review`; preserve those events in the trusted rollout plan. Review validator hashes alongside validator source changes.

@@ -20,11 +20,10 @@ const file = (filename, extra = {}) => ({ filename, status: "modified", ...extra
 async function check(files, options = {}) {
   const errors = [];
   let reads = 0;
-  const pr = {
-    head: { sha: "head" }, base: { sha: "base" },
-    changed_files: options.count ?? files.length,
-  };
-  const get = async () => ({ data: ++reads === 2 && options.after ? options.after : pr });
+  const base = { sha: "b".repeat(40), ref: options.baseRef ?? "main", repo: { full_name: "org/repo" } };
+  const head = { sha: "a".repeat(40), ref: "feature", repo: { full_name: options.headRepo ?? "org/repo" } };
+  const pr = { number: 42, state: "open", head, base, changed_files: options.count ?? files.length };
+  const get = async () => ({ data: { ...pr, ...(++reads === 2 ? options.after : options.before) } });
   const listFiles = Symbol("listFiles");
   const github = {
     rest: { pulls: { get, listFiles } },
@@ -36,7 +35,10 @@ async function check(files, options = {}) {
       return files;
     },
   };
-  await run(github, { repo: { owner: "org", repo: "repo" }, issue: { number: 42 } }, {
+  await run(github, {
+    repo: { owner: "org", repo: "repo" },
+    payload: options.payload ?? { number: 42, pull_request: pr },
+  }, {
     info: () => {}, setFailed: (message) => errors.push(message),
   });
   return errors;
@@ -81,21 +83,29 @@ test("incomplete file listing fails closed", async () => {
 test("API failures fail closed", async () => {
   assert.match((await check([], { apiError: true }))[0], /unavailable/);
 });
-test("PR changes during pagination fail closed", async () => {
-  assert.match((await check([file(verify)], { after: {
-    head: { sha: "new-head" }, base: { sha: "base" }, changed_files: 1,
-  } }))[0], /changed/i);
+test("fork PR against a stacked base uses the base repo's PR metadata", async () => {
+  assert.deepEqual(await check([file(verify)], { headRepo: "fork/repo", baseRef: "stack" }), []);
 });
-
+test("missing event metadata fails closed", async () => {
+  assert.match((await check([], { payload: {} }))[0], /invalid pr number/i);
+});
+test("a complete-looking list with duplicate filenames fails closed", async () => {
+  assert.match((await check([file(verify), file(verify)]))[0], /complete/i);
+});
+for (const when of ["before", "after"]) {
+  test(`stale head ${when} pagination fails closed`, async () => {
+    assert.match((await check([], { [when]: {
+      head: { sha: "c".repeat(40), ref: "feature", repo: { full_name: "org/repo" } },
+    } }))[0], /changed/i);
+  });
+}
 test("base changes during pagination fail closed", async () => {
   assert.match((await check([file(verify)], { after: {
-    head: { sha: "head" }, base: { sha: "new-base" }, changed_files: 1,
+    base: { sha: "d".repeat(40), ref: "main", repo: { full_name: "org/repo" } },
   } }))[0], /changed/i);
 });
 test("file count changes during pagination fail closed", async () => {
-  assert.match((await check([file(verify)], { after: {
-    head: { sha: "head" }, base: { sha: "base" }, changed_files: 2,
-  } }))[0], /changed/i);
+  assert.match((await check([file(verify)], { after: { changed_files: 2 } }))[0], /changed/i);
 });
 
 test("a mixed PR's failure says how to split it and lists both sides", async () => {
