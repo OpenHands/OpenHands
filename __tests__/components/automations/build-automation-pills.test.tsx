@@ -122,6 +122,7 @@ describe("automation-setup-draft-service", () => {
   });
 
   const baseForm: AutomationSetupFormValues = {
+    factoryId: "",
     name: "",
     runAsUserId: "",
     prompt: "",
