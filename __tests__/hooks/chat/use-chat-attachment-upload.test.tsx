@@ -187,3 +187,61 @@ describe("chat attachment upload", () => {
     );
   });
 });
+
+describe("chat attachment upload after the composer unmounts", () => {
+  it("drops a late file read instead of attaching it to another composer", async () => {
+    // Arrange — a read that settles only after the composer is gone.
+    setupMocks();
+    const textFile = createFile("race.txt", "text/plain");
+    let finishRead!: (value: { successful: File[]; failed: never[] }) => void;
+    processFilesMock.mockReturnValue(
+      new Promise((resolve) => {
+        finishRead = resolve;
+      }),
+    );
+    const { result, unmount } = renderHook(() => useChatAttachmentUpload());
+    act(() => {
+      void result.current.handleUpload([textFile]);
+    });
+
+    // Act — the composer unmounts (its store was cleared), then the read ends.
+    unmount();
+    await act(async () => finishRead({ successful: [textFile], failed: [] }));
+
+    // Assert — nothing is added and no marker is touched.
+    expect(store.addFiles).not.toHaveBeenCalled();
+    expect(store.removeFileLoading).not.toHaveBeenCalled();
+  });
+
+  it("does not toast a late failure from an unmounted composer", async () => {
+    // Arrange
+    setupMocks();
+    const textFile = createFile("late.txt", "text/plain");
+    let finishRead!: (value: {
+      successful: never[];
+      failed: { file: File; error: Error }[];
+    }) => void;
+    processFilesMock.mockReturnValue(
+      new Promise((resolve) => {
+        finishRead = resolve;
+      }),
+    );
+    const { result, unmount } = renderHook(() => useChatAttachmentUpload());
+    act(() => {
+      void result.current.handleUpload([textFile]);
+    });
+
+    // Act
+    unmount();
+    await act(async () =>
+      finishRead({
+        successful: [],
+        failed: [{ file: textFile, error: new Error("late") }],
+      }),
+    );
+
+    // Assert
+    expect(store.removeFileLoading).not.toHaveBeenCalled();
+    expect(displayErrorToastMock).not.toHaveBeenCalled();
+  });
+});
