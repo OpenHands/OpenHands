@@ -1,3 +1,5 @@
+// Must load before anything that imports React; see the module comment.
+import "./vitest.react-render-logging";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
