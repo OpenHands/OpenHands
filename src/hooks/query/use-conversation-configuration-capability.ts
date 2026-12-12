@@ -44,7 +44,7 @@ function capabilitiesWhenEnabled(
 function useCloudConfigurationCapabilities(enabled: boolean) {
   const { backend } = useActiveBackend();
   // The connection revision changes with host/credentials; keep API keys out of the cache key.
-  // eslint-disable-next-line @tanstack/query/exhaustive-deps
+  // eslint-disable-next-line query/exhaustive-deps
   const { data } = useQuery({
     queryKey: CONVERSATION_CONFIGURATION_QUERY_KEYS.cloudCapability(
       backend.id,
@@ -80,7 +80,7 @@ function useRuntimeConfigurationCapabilities(
   const shouldQuery = enabled && !!runtimeUrl && isRuntimeReachable;
 
   // The connection revision/runtime URL change with credentials; keep API keys out of the cache key.
-  // eslint-disable-next-line @tanstack/query/exhaustive-deps
+  // eslint-disable-next-line query/exhaustive-deps
   const { data } = useQuery({
     queryKey: CONVERSATION_CONFIGURATION_QUERY_KEYS.runtimeCapability(
       backend.id,

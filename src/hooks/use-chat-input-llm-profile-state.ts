@@ -207,7 +207,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
       conversationId,
     ]);
   // The runtime URL changes with the session key; keep session API keys out of the cache key.
-  // eslint-disable-next-line @tanstack/query/exhaustive-deps
+  // eslint-disable-next-line query/exhaustive-deps
   const conversationProfilesQuery = useQuery({
     queryKey: conversationId
       ? CONVERSATION_CONFIGURATION_QUERY_KEYS.llmProfiles(
@@ -227,7 +227,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     meta: { disableToast: true },
   });
   // The model-router status names the active manual route; keep session API keys out of the cache key.
-  // eslint-disable-next-line @tanstack/query/exhaustive-deps
+  // eslint-disable-next-line query/exhaustive-deps
   const modelRouterQuery = useQuery({
     queryKey: conversationId
       ? CONVERSATION_CONFIGURATION_QUERY_KEYS.modelRouter(

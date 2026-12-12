@@ -6,6 +6,11 @@ import { statusToneBadgeClassName } from "#/utils/status-tone-classes";
 import { cn } from "#/utils/utils";
 import type { AppConversation } from "#/api/conversation-service/agent-server-conversation-service.types";
 
+const updatedAtFormat: Intl.DateTimeFormatOptions = {
+  dateStyle: "medium",
+  timeStyle: "short",
+};
+
 interface BrokenConversationRowProps {
   conversation: AppConversation;
   onDelete: () => void;
@@ -49,10 +54,10 @@ export function BrokenConversationRow({
         </p>
         <code className="break-all select-text">{id}</code>
         <time dateTime={updatedAt}>
-          {parseDateAsUTC(updatedAt).toLocaleString(i18n.language, {
-            dateStyle: "medium",
-            timeStyle: "short",
-          })}
+          {parseDateAsUTC(updatedAt).toLocaleString(
+            i18n.language,
+            updatedAtFormat,
+          )}
         </time>
         <button
           type="button"
