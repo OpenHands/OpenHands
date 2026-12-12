@@ -90,6 +90,16 @@ implementation must accept an opaque object. Other lint policies keep their scop
 cap. Keep scrolling and sticky headers on their current elements. The shared
 settings list helper rejects new arbitrary values.
 
+## Tag and skill overflow placement
+
+`ConversationTagChips` and `SkillCardPillRow` use fixed-position utilities
+bound to `--overflow-popover-top` / `--overflow-popover-left`. Their existing
+measurement and viewport-clamping calculations supply pixel values; classes
+own positioning and appearance. Keep resize/scroll updates, Escape/outside
+click dismissal, and isolation from card activation with each popover.
+Both owner files reject inline appearance properties; dynamic measurements
+remain CSS custom properties.
+
 ## Skill Loading
 
 Public skills are loaded from the `@openhands/extensions` npm package at build time through `SKILLS_CATALOG` from `@openhands/extensions/skills`. `SkillsService` maps catalog entries to `SkillInfo` and merges them with user and project skills fetched from the Agent Server using `load_public: false`.
