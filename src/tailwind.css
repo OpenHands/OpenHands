@@ -55,6 +55,7 @@
   --radius-composer: 15px;
   --radius-file-action: 7px;
   --radius-facet-control: 3px;
+  --radius-sparkline-bar: 1px;
 
   /* Markdown code padding follows the code's own font size, not the root. */
   --spacing-code-inline-x: 0.4em;
@@ -131,6 +132,9 @@
   --color-git-control: rgba(71, 74, 84, 0.5);
   --color-border-subtle: var(--oh-border-subtle);
   --color-divider: var(--oh-divider);
+  --color-acp-settings-muted: #717888;
+  --color-acp-settings-divider: #3d4046;
+  --color-on-warning: var(--oh-warning-foreground);
   /* The ring and popover bar share a readable track across palettes. */
   --color-context-window-track: color-mix(
     in srgb,
@@ -163,6 +167,8 @@
   --color-canvas-update: #3b82f6;
   --color-canvas-update-surface: #1e3a5f;
   --color-canvas-version-copy: var(--oh-text);
+  --color-planning-accent: #597ff4;
+  --color-planning-accent-surface: #4a67bd;
 
   /* Status badge / banner pairs (see status-tone-classes.ts) */
   --color-success-soft: var(--oh-success-soft);
@@ -829,6 +835,35 @@ code .token {
 }
 
 /* Shine text effect for streaming content */
+/* Important at the call site preserves the former inline animation's precedence
+   over caller styles; unrelated caller layout styles remain untouched. */
+@utility text-shimmer {
+  background-image: repeating-linear-gradient(
+    90deg,
+    var(--oh-muted) 0%,
+    var(--oh-muted) var(--text-shimmer-start),
+    var(--oh-foreground) var(--text-shimmer-center),
+    var(--oh-muted) var(--text-shimmer-end),
+    var(--oh-muted) var(--text-shimmer-period)
+  );
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: oh-text-shimmer var(--text-shimmer-duration) linear infinite;
+}
+
+@keyframes oh-text-shimmer {
+  from {
+    background-position: 16% center;
+  }
+  to {
+    background-position: 0% center;
+  }
+}
+
 @keyframes shine {
   0% {
     background-position: 200% 0%;
@@ -968,6 +1003,14 @@ code .token {
 }
 
 /* Keep extension add/detail dialogs within their existing viewport limits. */
+@utility backend-manager-height {
+  max-height: 70vh;
+}
+
+@utility managed-agents-dialog-height {
+  height: 80vh;
+}
+
 @utility extension-dialog-viewport {
   max-width: 90vw;
   max-height: 85vh;
@@ -1189,7 +1232,32 @@ code .token {
   max-height: min(70vh, 39rem);
 }
 
+@utility meta-profile-menu-width {
+  width: 160px;
+}
+
 @utility workspace-manager-dialog {
+  max-height: 70vh;
+}
+
+/* Home profile chooser retains its viewport cap, breakpoint and rem metrics. */
+@utility home-profile-picker-width {
+  width: min(90vw, 44rem);
+}
+
+@utility home-profile-picker-columns {
+  grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.25fr);
+}
+
+@utility home-agent-initials-text {
+  font-size: 0.65rem;
+}
+
+@utility home-profile-picker-viewport {
+  max-width: calc(100vw - 2rem);
+}
+
+@utility agent-inline-llm-editor-height {
   max-height: 70vh;
 }
 
@@ -1199,6 +1267,13 @@ code .token {
 
 @utility context-menu-icon-stroke {
   stroke-width: 1.75;
+}
+
+@utility mcp-logo-mask {
+  mask-image: var(--mcp-logo-mask);
+  mask-size: contain;
+  mask-repeat: no-repeat;
+  mask-position: center;
 }
 
 @utility mcp-logo-image-inset {
@@ -1214,12 +1289,24 @@ code .token {
   left: -16px;
 }
 
+@utility composer-overflow-anchor {
+  transform: translateY(-100%);
+}
+
 @utility tools-submenu-offset {
   top: -4px;
 }
 
 @utility tools-git-submenu-offset {
   top: -6px;
+}
+
+@utility settings-combobox-list-height {
+  max-height: 18rem;
+}
+
+@utility llm-profile-menu-height {
+  max-height: var(--llm-profile-menu-max-height, 60vh);
 }
 
 @utility profile-menu-height {
@@ -1292,6 +1379,10 @@ code .token {
   bottom: -4px;
 }
 
+@utility conversation-status-dot-inset {
+  margin-left: 3.5px;
+}
+
 @utility file-strip-scrollbar-hidden {
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -1312,6 +1403,10 @@ code .token {
 
 @utility dialog-viewport-width {
   max-width: 90vw;
+}
+
+@utility mcp-editor-viewport-height {
+  max-height: 90vh;
 }
 
 @utility onboarding-viewport-height {
@@ -1336,6 +1431,18 @@ code .token {
 
 @utility automation-import-width {
   width: min(36rem, calc(100vw - 2rem));
+}
+
+@utility btw-messages-height {
+  max-height: 40vh;
+}
+
+@utility overview-mobile-content-height {
+  max-height: min(50vh, 420px);
+}
+
+@utility project-sidebar-height {
+  max-height: 40vh;
 }
 
 @utility dialog-scroll-height {
@@ -1365,8 +1472,28 @@ code .token {
   --oh-scroll-fade-from: var(--oh-color-tertiary);
 }
 
+/* Conversation name menu offsets keep the original relative metrics. */
+@utility conversation-share-toggle-on {
+  --tw-translate-x: calc(1rem - 1px);
+  translate: var(--tw-translate-x) var(--tw-translate-y);
+}
+
+@utility conversation-name-mobile-offset {
+  --tw-translate-x: 34%;
+  translate: var(--tw-translate-x) var(--tw-translate-y);
+}
+
+@utility conversation-tabs-measure-offset {
+  left: -10000px;
+}
+
 @utility conversation-preview-width {
   max-width: min(280px, 90vw);
+}
+
+/* While resizing tools, preserve reveal animation without interpolating width. */
+@utility transition-panel-reveal {
+  transition-property: opacity, transform;
 }
 
 @utility conversation-overview-value-width {

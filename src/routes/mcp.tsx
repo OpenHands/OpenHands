@@ -1,4 +1,5 @@
 import React from "react";
+import { Navigate } from "react-router";
 import { AxiosError } from "axios";
 import {
   ExtensionsNavigation,
@@ -10,7 +11,7 @@ import { BrandButton } from "#/components/features/settings/brand-button";
 import { useSettings } from "#/hooks/query/use-settings";
 import { useUpdateMcpServer } from "#/hooks/mutation/use-update-mcp-server";
 import { useCloudMcpSettingsUrl } from "#/hooks/use-cloud-mcp-settings-url";
-import { parseMcpConfig } from "#/utils/mcp-config";
+import { getSettingsMcpConfig } from "#/utils/mcp-config";
 import { displayErrorToast } from "#/utils/custom-toast-handlers";
 import { retrieveAxiosErrorMessage } from "#/utils/retrieve-axios-error-message";
 import { settingsLikeMainScrollClassName } from "#/utils/settings-like-page-layout-classes";
@@ -25,6 +26,7 @@ import {
 } from "@openhands/extensions/integrations";
 import { MCPServerConfig } from "#/types/mcp-server";
 import { flattenMcpConfig } from "#/utils/mcp-installed-servers";
+import { useUnifiedAgentProfilesAvailability } from "#/hooks/use-agent-profile-availability";
 import {
   InstalledServersSection,
   McpToolbar,
@@ -41,7 +43,7 @@ import {
 // both OpenHands and ACP agents. The same editor and MCP settings storage
 // drive both kinds.
 
-export default function MCPPage() {
+export function MCPPage() {
   const { t } = useTranslation("openhands");
   const { data: settings, isLoading } = useSettings();
   const { mutate: updateMcpServer } = useUpdateMcpServer();
@@ -58,9 +60,7 @@ export default function MCPPage() {
   const [sectionFilter, setSectionFilter] =
     React.useState<McpSectionFilter>("all");
 
-  const mcpConfig =
-    settings?.mcp_config ??
-    parseMcpConfig(settings?.agent_settings?.mcp_config);
+  const mcpConfig = getSettingsMcpConfig(settings);
   const allServers = flattenMcpConfig(mcpConfig);
   const mcpMarketplace = getMcpMarketplaceCatalog(MCP_MARKETPLACE);
 
@@ -212,5 +212,14 @@ export default function MCPPage() {
         )}
       </main>
     </div>
+  );
+}
+
+export default function MCPRoute() {
+  const unifiedAgentProfilesAvailable = useUnifiedAgentProfilesAvailability();
+  return unifiedAgentProfilesAvailable ? (
+    <Navigate to="/agents" replace />
+  ) : (
+    <MCPPage />
   );
 }

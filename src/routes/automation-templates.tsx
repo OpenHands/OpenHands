@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router";
 import { useAutomationSubPageNav } from "#/components/features/automations/dashboard/use-automation-sub-page-nav";
 import { RecommendedAutomationsLauncher } from "#/components/features/automations/recommended-automations-launcher";
 import { SearchInput } from "#/components/features/automations/search-input";
@@ -22,7 +23,11 @@ export const clientLoader = () => {
 };
 
 export default function AutomationTemplates() {
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchParams] = useSearchParams();
+  // The Marketplace opens a template here by name.
+  const [searchQuery, setSearchQuery] = useState(
+    () => searchParams.get("q") ?? "",
+  );
   const [filters, setFilters] = useState<TemplateFilters>(
     EMPTY_TEMPLATE_FILTERS,
   );

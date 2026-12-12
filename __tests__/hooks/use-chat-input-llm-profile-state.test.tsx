@@ -106,6 +106,16 @@ vi.mock("#/api/cloud/settings-service.api", async (importOriginal) => ({
   fetchCloudIntegrationsConfig: fetchCloudIntegrationsConfigMock,
 }));
 
+const projects = vi.hoisted(() => ({ enabled: false }));
+vi.mock("#/hooks/query/use-experimental-features", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("#/hooks/query/use-experimental-features")
+  >()),
+  useExperimentalFeatures: () => ({
+    data: [{ key: "projects", enabled: projects.enabled }],
+  }),
+}));
+
 // eslint-disable-next-line import/first
 import {
   clearPendingHomeModelPick,
@@ -167,6 +177,7 @@ describe("useChatInputLlmProfileState", () => {
     fetchCloudIntegrationsConfigMock.mockResolvedValue({
       deploymentMode: "cloud",
       isAgentProfilesEnabled: false,
+      isUnifiedAgentProfilesEnabled: true,
     });
     backendKind.id = "b1";
     backendKind.kind = "local";
@@ -174,9 +185,14 @@ describe("useChatInputLlmProfileState", () => {
     clearPendingHomeModelPick();
     useIsMutatingMock.mockReturnValue(0);
     window.localStorage.clear();
+    projects.enabled = false;
   });
 
-  const activeAgent = (name: string, llmProfileRef: string) =>
+  const activeAgent = (
+    name: string,
+    llmProfileRef: string,
+    overrides: Record<string, unknown> = {},
+  ) =>
     useAgentProfilesMock.mockReturnValue({
       data: {
         profiles: [
@@ -185,6 +201,7 @@ describe("useChatInputLlmProfileState", () => {
             name,
             agent_kind: "openhands",
             llm_profile_ref: llmProfileRef,
+            ...overrides,
           },
         ],
         active_agent_profile_id: `id-${name}`,
@@ -198,6 +215,34 @@ describe("useChatInputLlmProfileState", () => {
     const { result } = renderState();
 
     expect(result.current.currentProfileName).toBe("Smart");
+  });
+
+  it("scopes home LLM choices to the active agent profile access list", () => {
+    useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
+    activeAgent("reviewer", "Smart", {
+      available_llm_profile_refs: ["Smart"],
+    });
+
+    const { result } = renderState();
+
+    expect(result.current.profiles.map((profile) => profile.name)).toEqual([
+      "Smart",
+    ]);
+    expect(result.current.currentProfileName).toBe("Smart");
+  });
+
+  it("allows every home LLM profile when the active agent profile says all", () => {
+    useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
+    activeAgent("reviewer", "Smart", {
+      available_llm_profile_refs: "all",
+    });
+
+    const { result } = renderState();
+
+    expect(result.current.profiles.map((profile) => profile.name)).toEqual([
+      "Fast",
+      "Smart",
+    ]);
   });
 
   it("saves a home pick as a named agent profile's own LLM", () => {
@@ -226,13 +271,15 @@ describe("useChatInputLlmProfileState", () => {
     expect(switchAndLog).toHaveBeenCalledWith(null, "Smart");
   });
 
-  it("treats a cloud profile named default like any other profile", () => {
+  it("treats a cloud profile named default like any other profile", async () => {
     backendKind.kind = "cloud";
     useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
     activeAgent("default", "Smart");
 
     const { result } = renderState();
-    expect(result.current.currentProfileName).toBe("Smart");
+    await waitFor(() =>
+      expect(result.current.currentProfileName).toBe("Smart"),
+    );
     result.current.selectProfile("Fast");
 
     expect(switchAndLog).not.toHaveBeenCalled();
@@ -246,6 +293,7 @@ describe("useChatInputLlmProfileState", () => {
       fetchCloudIntegrationsConfigMock.mockResolvedValue({
         deploymentMode: "self_hosted",
         isAgentProfilesEnabled: false,
+        isUnifiedAgentProfilesEnabled: false,
       });
       // Activated before the feature was turned off.
       activeAgent("reviewer", "Smart");
@@ -562,6 +610,113 @@ describe("useChatInputLlmProfileState", () => {
     });
     const { result } = renderState();
     expect(result.current.currentProfileName).toBe("Smart");
+  });
+
+  describe("with the judge's LLM profile saved", () => {
+    const JUDGE = {
+      name: "resolution_judge",
+      model: "gpt-6-luna",
+      base_url: null,
+      api_key_set: true,
+    };
+    beforeEach(() => {
+      useLlmProfilesMock.mockReturnValue({
+        data: { profiles: [...PROFILES, JUDGE], active_profile: "Fast" },
+        isLoading: false,
+      });
+      useActiveConversationMock.mockReturnValue({
+        data: { llm_model: "gpt-6-luna" },
+      });
+    });
+
+    it("names a conversation after the judge's profile while Projects is off", () => {
+      const { result } = renderState();
+      expect(result.current.currentProfileName).toBe("resolution_judge");
+    });
+
+    it("names it by its model, not the judge's profile, while Projects is on", () => {
+      projects.enabled = true;
+      const { result } = renderState();
+      expect(result.current.currentProfileName).toBe("gpt-6-luna");
+    });
+
+    it("keeps the judge's row checked when the conversation chose it", () => {
+      projects.enabled = true;
+      useLlmProfilesMock.mockReturnValue({
+        data: {
+          profiles: [{ ...JUDGE, name: "luna" }, JUDGE],
+          active_profile: "luna",
+        },
+        isLoading: false,
+      });
+      useActiveConversationMock.mockReturnValue({
+        data: { active_profile: "resolution_judge", llm_model: "gpt-6-luna" },
+      });
+      const { result } = renderState();
+      expect(result.current.currentProfileName).toBe("resolution_judge");
+      expect(result.current.profiles.map((p) => p.name)).toEqual([
+        "resolution_judge",
+      ]);
+    });
+
+    it("names a routed conversation by a route other than the judge's", async () => {
+      projects.enabled = true;
+      const luna = { ...JUDGE, name: "luna" };
+      listConversationLlmProfilesMock.mockResolvedValue({
+        profiles: [JUDGE, luna],
+        active_profile: null,
+      });
+      getModelRouterMock.mockResolvedValue({
+        enabled: true,
+        routes: [
+          { name: "resolution_judge", model: "gpt-6-luna" },
+          { name: "luna", model: "gpt-6-luna" },
+        ],
+        selection: null,
+        last_route_name: null,
+      });
+      const { result } = renderState();
+      await waitFor(() =>
+        expect(result.current.profiles.map((p) => p.name)).toEqual([
+          "resolution_judge",
+          "luna",
+        ]),
+      );
+      expect(result.current.currentProfileName).toBe("luna");
+    });
+
+    it("shows the running model when only the unselected judge route matches", async () => {
+      projects.enabled = true;
+      const routes = [PROFILES[0], JUDGE];
+      listConversationLlmProfilesMock.mockResolvedValue({
+        profiles: routes,
+        active_profile: null,
+      });
+      getModelRouterMock.mockResolvedValue({
+        enabled: true,
+        routes,
+        selection: { mode: "auto" },
+        last_route_name: null,
+      });
+
+      const { result } = renderState();
+      await waitFor(() =>
+        expect(result.current.profiles.map((profile) => profile.name)).toEqual([
+          "Fast",
+          JUDGE.name,
+        ]),
+      );
+      expect(result.current.currentProfileName).toBe(JUDGE.model);
+    });
+
+    it("still offers the judge's profile, a normal LLM profile, on the home menu", () => {
+      projects.enabled = true;
+      useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
+      const { result } = renderState();
+      expect(result.current.profiles.map((p) => p.name)).toContain(
+        "resolution_judge",
+      );
+    });
   });
 
   it("falls back to the account active_profile when there is no conversation model", () => {

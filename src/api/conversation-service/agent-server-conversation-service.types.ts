@@ -70,6 +70,13 @@ export interface ConversationTitleGeneration {
   deadline_at: string;
 }
 
+/**
+ * Where a conversation started from an existing one keeps its files: a
+ * folder of its own in that conversation's sandbox, or that conversation's
+ * folder.
+ */
+export type SandboxWorkspace = "new" | "same";
+
 export interface AppConversationStartRequest {
   generate_title_on_submit?: boolean;
   // Re-provision an EXISTING conversation (waking a recycled sandbox) instead
@@ -96,6 +103,10 @@ export interface AppConversationStartRequest {
   parent_conversation_id?: string | null;
   agent_type?: "default" | "plan";
   sandbox_id?: string | null;
+  // Cloud only: start a top-level conversation from this existing one, in its
+  // sandbox and with its repositories. `sandbox_workspace` is sent with it.
+  source_conversation_id?: string;
+  sandbox_workspace?: SandboxWorkspace;
   plugins?: PluginSpec[] | null; // Plugins to load when starting the conversation
   client_tools?: ClientToolSpec[] | null; // Browser/client-handled tools registered with the runtime
   tags?: Record<string, string> | null; // Conversation tags to persist at start
@@ -114,6 +125,37 @@ export interface AppConversationStartRequest {
   agent_launch_additions?: {
     system_message_suffix_append?: string | null;
   } | null;
+  // Opt-in Enterprise GitLab relay (broker) launch mode. Only sent when the
+  // user explicitly opted in from the home launcher; omitted otherwise so
+  // older servers receive the unchanged payload. The connection rides
+  // the existing `git_provider_id` field above.
+  gitlab_broker?: GitLabBrokerRequest | null;
+}
+
+/** Access level requested for a GitLab relay (broker) launch. */
+export type GitLabBrokerAccess = "read" | "read_write";
+
+/** Wire shape of `AppConversationStartRequest.gitlab_broker`. */
+export interface GitLabBrokerRequest {
+  project: string;
+  access: GitLabBrokerAccess;
+}
+
+/** Response of `GET /api/v1/gitlab-relay/availability` (Enterprise). */
+export interface GitLabRelayAvailability {
+  available: boolean;
+  git_provider_id?: number | null;
+}
+
+/**
+ * Client-side GitLab relay selection carried from the home launcher to the
+ * cloud start request. `gitProviderId` is the value the availability probe
+ * returned (forwarded only when non-null).
+ */
+export interface GitLabBrokerSelection {
+  project: string;
+  access: GitLabBrokerAccess;
+  gitProviderId?: number | null;
 }
 
 export type AppConversationStartTaskStatus =

@@ -951,21 +951,28 @@ async function getFeedbackSurveyQuestion(
   return validatedQuestion;
 }
 
+/**
+ * Whether this build can send private feedback: it needs a survey ID, and a
+ * deployment that hard-disables telemetry turns it off. Declining analytics
+ * consent does not.
+ */
+export function isPrivateFeedbackAvailable(): boolean {
+  return (
+    !!import.meta.env.VITE_POSTHOG_SURVEY_ID &&
+    !isTelemetryHardDisabled() &&
+    import.meta.env.VITE_DO_NOT_TRACK !== "1" &&
+    !(typeof process !== "undefined" && process.env?.DO_NOT_TRACK === "1")
+  );
+}
+
 /** Submit feedback without linking it to an analytics identity. */
 export async function submitPrivateFeedback(
   message: string,
   email?: string,
 ): Promise<void> {
-  if (
-    isTelemetryHardDisabled() ||
-    import.meta.env.VITE_DO_NOT_TRACK === "1" ||
-    (typeof process !== "undefined" && process.env?.DO_NOT_TRACK === "1")
-  ) {
-    throw new Error("Feedback unavailable");
-  }
+  if (!isPrivateFeedbackAvailable()) throw new Error("Feedback unavailable");
   const contactEmail = email?.trim();
-  const surveyId = import.meta.env.VITE_POSTHOG_SURVEY_ID as string | undefined;
-  if (!surveyId) throw new Error("Feedback survey not configured");
+  const surveyId = import.meta.env.VITE_POSTHOG_SURVEY_ID as string;
   const apiKey = telemetryConfig.apiKey || DEFAULT_POSTHOG_API_KEY;
   const apiHost = telemetryConfig.apiHost || DEFAULT_POSTHOG_HOST;
   const host = apiHost.replace(/\/+$/, "");

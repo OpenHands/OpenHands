@@ -282,10 +282,9 @@ export function Sidebar() {
 
   const isExtensionsActive =
     currentPath === "/customize" ||
-    currentPath.startsWith("/skills") ||
     currentPath === "/plugins" ||
     currentPath === "/apps" ||
-    currentPath === "/mcp";
+    currentPath === "/marketplace";
 
   const railBodyProps = {
     collapseToggleLabel,
