@@ -18,7 +18,10 @@ import { buildAutomationMetadataPills } from "./build-automation-pills";
 import { buildAutomationMenuItems } from "./build-automation-menu-items";
 import { automationIconActionButtonClassName } from "./automation-action-button-classes";
 import { AutomationRunStats } from "./automation-run-insights";
-import { automationCardStatusStripClassName } from "./automation-view-mode";
+import {
+  automationCardStatusStripClassName,
+  automationCardStatusSummaryClassName,
+} from "./automation-view-mode";
 import {
   extensionModuleCardInteractiveClassName,
   extensionModuleCardSurfaceClassName,
@@ -258,12 +261,17 @@ export function AutomationCard({
                       disableAnimation={disableAnimation}
                       className="rounded-xl border border-border bg-base-secondary p-0 text-contrast shadow-xl"
                     >
-                      <span className="min-w-0 flex-1 cursor-default truncate text-text-secondary">
+                      <span
+                        className={cn(
+                          automationCardStatusSummaryClassName,
+                          "cursor-default",
+                        )}
+                      >
                         {shortSummary}
                       </span>
                     </Tooltip>
                   ) : (
-                    <p className="min-w-0 flex-1 truncate text-text-secondary">
+                    <p className={automationCardStatusSummaryClassName}>
                       {shortSummary}
                     </p>
                   )
