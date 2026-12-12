@@ -87,6 +87,10 @@ describe("Canvas inline-style error adoption", () => {
     "src/components/features/settings/llm-profiles/provider-connection-actions-menu.tsx",
     "src/components/features/settings/meta-llm-profiles/meta-profile-actions-menu.tsx",
     "src/components/shared/modals/settings/model-selector.tsx",
+    "src/components/features/markdown/code.tsx",
+    "src/components/features/files-tab/highlighted-source-view.tsx",
+    "src/components/features/chat/tool-visualizers/primitives/code-block.tsx",
+    "src/components/features/markdown/themed-syntax-highlighter.tsx",
     "src/components/features/chat/components/chat-input-llm-profile-picker.tsx",
     "src/components/features/chat/components/chat-input-actions.tsx",
     "src/components/features/chat/components/chat-input-model.tsx",
@@ -108,4 +112,29 @@ describe("Canvas inline-style error adoption", () => {
       );
     },
   );
+});
+
+describe("Syntax renderer palette boundary", () => {
+  it("permits the palette identifier only in the theme adapter, while still rejecting literal inline properties", async () => {
+    const source =
+      "const syntaxTheme = getTheme(); export function Probe() { return <><SyntaxHighlighter style={syntaxTheme} /><div style={{ width: 19 }} /></>; }";
+    const [adapter] = await eslint.lintText(source, {
+      filePath:
+        "src/components/features/markdown/themed-syntax-highlighter.tsx",
+    });
+    const findings = adapter.messages.filter(
+      ({ ruleId }) => ruleId === "shadcn/no-inline-styles",
+    );
+    expect(
+      findings.map(({ messageId, severity }) => ({ messageId, severity })),
+    ).toEqual([{ messageId: "inlineStyle", severity: 2 }]);
+    const [consumer] = await eslint.lintText(source, {
+      filePath: "src/components/features/markdown/code.tsx",
+    });
+    expect(
+      consumer.messages
+        .filter(({ ruleId }) => ruleId === "shadcn/no-inline-styles")
+        .map(({ messageId }) => messageId),
+    ).toEqual(["dynamicStyle", "inlineStyle"]);
+  });
 });
