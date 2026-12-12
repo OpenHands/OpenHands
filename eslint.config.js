@@ -633,6 +633,8 @@ export default [
       "src/components/features/mcp-logo-badge.tsx",
       "src/ui/toggle-switch.tsx",
       "src/ui/combobox-caret.tsx",
+      "src/components/features/conversation-panel/conversation-card/conversation-tag-chips.tsx",
+      "src/components/features/skills/skill-card-pill-row.tsx",
       "src/components/features/backends/backend-status-dot.tsx",
       "src/components/features/automations/add-automation-menu.tsx",
       "src/components/features/automations/automation-view-toggle.tsx",

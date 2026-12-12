@@ -235,9 +235,8 @@ describe("SkillCardPillRow", () => {
 
     const popover = screen.getByTestId("skill-triggers-test-overflow-popover");
     expect(popover).toHaveStyle({
-      position: "fixed",
-      top: "122px",
-      left: "200px",
+      "--overflow-popover-top": "122px",
+      "--overflow-popover-left": "200px",
     });
   });
 });

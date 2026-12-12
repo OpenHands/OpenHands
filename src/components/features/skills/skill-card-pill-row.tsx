@@ -250,15 +250,16 @@ export function SkillCardPillRow({ pills, testId }: SkillCardPillRowProps) {
             role="dialog"
             data-testid={`${testId}-overflow-popover`}
             className={cn(
-              "z-9999 flex w-max skill-pill-popover-width flex-col gap-1.5",
+              "z-9999 flex w-max skill-pill-popover-width flex-col gap-1.5 fixed top-(--overflow-popover-top) left-(--overflow-popover-left)",
               "rounded-md border border-border-subtle",
               "bg-surface p-2 shadow-lg",
             )}
-            style={{
-              position: "fixed",
-              top: popoverBox.top,
-              left: popoverBox.left,
-            }}
+            style={
+              {
+                "--overflow-popover-top": `${popoverBox.top}px`,
+                "--overflow-popover-left": `${popoverBox.left}px`,
+              } as React.CSSProperties
+            }
             onMouseDown={stopCardActivation}
             onClick={(event) => {
               event.preventDefault();
