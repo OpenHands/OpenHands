@@ -646,6 +646,16 @@ describe("vite library build", () => {
         expect(Boolean(declaration.important)).toBe(name.startsWith("!"));
       });
     }
+    expect(declarations(recipe("w-(--conversation-chat-width)"))).toEqual({
+      width: "var(--conversation-chat-width)",
+    });
+    expect(declarations(recipe("w-(--conversation-tools-width)"))).toEqual({
+      width: "var(--conversation-tools-width)",
+    });
+    expect(declarations(recipe("transition-panel-reveal"))).toEqual({
+      "transition-property": "opacity,transform",
+    });
+
     expect(declarations(recipe("animate-chat-status-pulse"))).toEqual({
       animation: "1.2s ease-in-out infinite pulse",
     });

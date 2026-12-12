@@ -80,6 +80,7 @@ describe("Canvas inline-style error adoption", () => {
     "src/components/features/chat/components/context-window-meter.tsx",
     "src/components/features/chat/components/context-window-ring.tsx",
     "src/components/features/conversation/usage-panel/context-meter.tsx",
+    "src/components/features/conversation/conversation-main/conversation-main.tsx",
     "src/components/features/settings/settings-dropdown-input.tsx",
     "src/components/features/settings/agent-profiles/agent-profile-actions-menu.tsx",
     "src/components/features/settings/llm-profiles/profile-actions-menu.tsx",

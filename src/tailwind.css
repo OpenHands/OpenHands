@@ -1454,6 +1454,11 @@ code .token {
   max-width: min(280px, 90vw);
 }
 
+/* While resizing tools, preserve reveal animation without interpolating width. */
+@utility transition-panel-reveal {
+  transition-property: opacity, transform;
+}
+
 @utility conversation-overview-value-width {
   max-width: 45%;
 }
