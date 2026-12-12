@@ -27,6 +27,11 @@ import {
   initializeAutomationFormSession,
 } from "#/api/automation-form-session";
 import { consumeAutomationSetupHandoff } from "#/api/automation-setup-handoff-store";
+import { getActiveBackend } from "#/api/backend-registry/active-store";
+import {
+  sessionActivityKey,
+  useSessionActivityStore,
+} from "#/stores/session-activity-store";
 
 vi.mock(
   "#/api/conversation-service/agent-server-conversation-service.api",
@@ -319,6 +324,32 @@ describe("useTaskPolling", () => {
       true,
     );
     expect(queryClient.getQueryState(startTasksKey)?.isInvalidated).toBe(true);
+  });
+
+  it("records on the startup session whether the task's sandbox is warm", async () => {
+    // Arrange
+    useSessionActivityStore.setState({ entries: {} });
+    vi.mocked(AgentServerConversationService.getStartTask).mockResolvedValue({
+      ...readyTask,
+      status: "WAITING_FOR_SANDBOX",
+      app_conversation_id: null,
+      sandbox_from_warm_pool: true,
+    });
+    const { backend, orgId } = getActiveBackend();
+    const key = sessionActivityKey(backend.id, orgId, "task-123");
+
+    // Act
+    renderHook(() => useTaskPollingController(), { wrapper: createWrapper() });
+
+    // Assert
+    await waitFor(() =>
+      expect(
+        useSessionActivityStore.getState().entries[key]?.at(-1),
+      ).toMatchObject({
+        currentStatus: "WAITING_FOR_SANDBOX",
+        sandboxFromWarmPool: true,
+      }),
+    );
   });
 
   it("handles a ready task once when multiple components consume polling state", async () => {

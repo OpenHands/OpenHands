@@ -244,3 +244,26 @@ describe("ConversationNameContextMenu portal rendering", () => {
     expect(html).toBe("");
   });
 });
+
+describe("ConversationNameContextMenu Turn into project", () => {
+  it("offers the conversation's project command and runs it", async () => {
+    const run = vi.fn();
+    renderWithProviders(
+      <ConversationNameContextMenu
+        onClose={vi.fn()}
+        turnIntoProject={{ action: "open", run }}
+      />,
+    );
+
+    await userEvent.click(screen.getByTestId("turn-into-project-button"));
+
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it("has no project item without a command", () => {
+    renderWithProviders(
+      <ConversationNameContextMenu onClose={vi.fn()} onRename={vi.fn()} />,
+    );
+    expect(screen.queryByTestId("turn-into-project-button")).toBeNull();
+  });
+});

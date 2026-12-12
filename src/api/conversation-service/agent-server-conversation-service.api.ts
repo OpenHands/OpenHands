@@ -3,7 +3,8 @@ import {
   type ACPModelInfo,
   ConversationSortOrder,
   type ForkConversationRequest,
-  type LLMConfig,
+  type MCPConfig,
+  type ModelRouterStatus,
   type VSCodeStatusResponse,
 } from "@openhands/typescript-client";
 import {
@@ -13,6 +14,8 @@ import {
   VSCodeClient,
 } from "@openhands/typescript-client/clients";
 import { randomUUID } from "#/utils/random-uuid";
+import { getEditorToken } from "#/utils/vscode-url-helper";
+import { isOpenHandsProviderModel } from "#/utils/format-model-name";
 import { AgentKind, Provider } from "#/types/settings";
 import type { ConversationRuntimeContext } from "#/api/conversation-file-upload.api";
 import { getAgentServerWorkingDir } from "../agent-server-config";
@@ -28,7 +31,11 @@ import {
 } from "../backend-registry/active-store";
 import { callCloudProxy } from "../cloud/proxy";
 import { activeOrgForBackend } from "../cloud/client";
-import ProfilesService from "../profiles-service/profiles-service.api";
+import ProfilesService, {
+  type ProfileListResponse,
+  type ProfileMutationResponse,
+  type SaveProfileRequest,
+} from "../profiles-service/profiles-service.api";
 import {
   batchGetCloudConversations,
   createCloudAppConversation,
@@ -51,7 +58,6 @@ import {
   GIT_PROVIDER_TAG_KEY,
   REPOSITORY_TAG_KEY,
   SELECTED_BRANCH_TAG_KEY,
-  assertSubscriptionAuthReady,
   buildRouterAtStartSystemSuffix,
   buildStartConversationRequestWithEncryptedSettings,
   buildStartPlanningConversationRequestWithEncryptedSettings,
@@ -102,9 +108,11 @@ import type {
   AppConversationPage,
   AppConversationStartRequest,
   AppConversationStartTask,
+  GitLabBrokerSelection,
   MetricsSnapshot,
   RuntimeConversationInfo,
   RuntimeConversationStats,
+  SandboxWorkspace,
   SendMessageRequest,
   SendMessageResponse,
 } from "./agent-server-conversation-service.types";
@@ -135,8 +143,121 @@ const INVALID_CONVERSATION_RESPONSE_MESSAGE =
   "Unable to load conversations because the selected agent server returned " +
   "data this UI does not understand. Check the backend URL/session key and " +
   "update the agent server if needed.";
+const CONVERSATION_SANDBOX_STARTING_MESSAGE =
+  "Conversation sandbox is still starting. Wait for it to finish, then try again.";
 function invalidConversationResponse(): Error {
   return new Error(INVALID_CONVERSATION_RESPONSE_MESSAGE);
+}
+
+async function resolveCloudConversationRuntime(
+  conversationId: string,
+  runtime?: ConversationRuntimeContext | null,
+): Promise<
+  ConversationRuntimeContext & {
+    conversationUrl: string;
+    sessionApiKey: string;
+  }
+> {
+  let conversationUrl = runtime?.conversationUrl?.trim() ?? null;
+  let sessionApiKey = runtime?.sessionApiKey?.trim() ?? null;
+
+  if (!conversationUrl || !sessionApiKey) {
+    const [conversation] = await batchGetCloudConversations([conversationId]);
+    conversationUrl = conversation?.conversation_url?.trim() ?? null;
+    sessionApiKey = conversation?.session_api_key?.trim() ?? null;
+  }
+
+  if (!conversationUrl || !sessionApiKey) {
+    throw new Error(CONVERSATION_SANDBOX_STARTING_MESSAGE);
+  }
+
+  return { conversationUrl, sessionApiKey };
+}
+
+async function getConversationRuntimeClient(
+  conversationId: string,
+  runtime?: ConversationRuntimeContext | null,
+): Promise<ConversationClient> {
+  if (getActiveBackend().backend.kind !== "cloud") {
+    return new ConversationClient(getAgentServerClientOptions());
+  }
+
+  const cloudRuntime = await resolveCloudConversationRuntime(
+    conversationId,
+    runtime,
+  );
+  return new ConversationClient(
+    getAgentServerClientOptions({ conversationId, ...cloudRuntime }),
+  );
+}
+
+async function getConversationProfilesClient(
+  conversationId: string,
+  runtime?: ConversationRuntimeContext | null,
+): Promise<ProfilesClient> {
+  if (getActiveBackend().backend.kind !== "cloud") {
+    return new ProfilesClient(getAgentServerClientOptions());
+  }
+
+  const cloudRuntime = await resolveCloudConversationRuntime(
+    conversationId,
+    runtime,
+  );
+  return new ProfilesClient(
+    getAgentServerClientOptions({ conversationId, ...cloudRuntime }),
+  );
+}
+
+function nonBlankString(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+async function addRuntimeOpenHandsCredentialIfNeeded(
+  profilesClient: ProfilesClient,
+  profileName: string,
+  request: SaveProfileRequest,
+): Promise<SaveProfileRequest> {
+  if (getActiveBackend().backend.kind !== "cloud") return request;
+  const llm = isRecord(request.llm) ? request.llm : null;
+  const model = nonBlankString(llm?.model);
+  if (!llm || !isOpenHandsProviderModel(model)) return request;
+  if (nonBlankString(llm.api_key)) return request;
+
+  let profileNames: string[] = [];
+  try {
+    const profiles = await profilesClient.listProfiles();
+    profileNames = [
+      profiles.active_profile,
+      ...profiles.profiles
+        .filter((profile) => profile.name !== profileName)
+        .map((profile) => profile.name),
+    ].filter((name): name is string => Boolean(name));
+  } catch {
+    return request;
+  }
+
+  for (const sourceName of [...new Set(profileNames)]) {
+    try {
+      const source = await profilesClient.getProfile(sourceName, {
+        exposeSecrets: "encrypted",
+      });
+      const config = isRecord(source.config) ? source.config : {};
+      if (!isOpenHandsProviderModel(nonBlankString(config.model))) continue;
+      const apiKey = nonBlankString(config.api_key);
+      if (!apiKey) continue;
+
+      const nextLlm = { ...llm, api_key: apiKey };
+      const baseUrl = nonBlankString(config.base_url);
+      if (baseUrl && !nonBlankString(nextLlm.base_url)) {
+        nextLlm.base_url = baseUrl;
+      }
+      return { ...request, llm: nextLlm as SaveProfileRequest["llm"] };
+    } catch {
+      // Try the next profile; a dangling active_profile should not block save.
+    }
+  }
+
+  return request;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -510,6 +631,49 @@ function requireAppConversation(
   return conversation;
 }
 
+const GITLAB_BROKER_ACCESS_LEVELS = new Set(["read", "read_write"]);
+
+/**
+ * Build the opt-in GitLab relay fields for a cloud start request. Only
+ * called when the user explicitly opted in; the selection must match the
+ * repository being launched. The server re-validates everything (it is the
+ * authorization boundary) — this only refuses obviously inconsistent input
+ * instead of sending it.
+ *
+ * The connection rides the existing `git_provider_id` field: the picked
+ * connection (metadata) wins, the relay's only fills it when none was
+ * picked, and a disagreement is refused so one request names one connection.
+ */
+function buildGitLabBrokerStartFields(
+  selection: GitLabBrokerSelection,
+  metadata: ConversationMetadata | null | undefined,
+): Pick<AppConversationStartRequest, "gitlab_broker" | "git_provider_id"> {
+  const pickedProviderId = metadata?.git_provider_id;
+  const relayProviderId =
+    typeof selection.gitProviderId === "number"
+      ? selection.gitProviderId
+      : null;
+  if (
+    !selection.project ||
+    metadata?.git_provider !== "gitlab" ||
+    metadata.selected_repository !== selection.project ||
+    !GITLAB_BROKER_ACCESS_LEVELS.has(selection.access) ||
+    (typeof pickedProviderId === "number" &&
+      relayProviderId !== null &&
+      pickedProviderId !== relayProviderId)
+  ) {
+    throw new Error(
+      "GitLab relay selection does not match the selected repository.",
+    );
+  }
+  return {
+    gitlab_broker: { project: selection.project, access: selection.access },
+    ...(typeof pickedProviderId !== "number" && relayProviderId !== null
+      ? { git_provider_id: relayProviderId }
+      : {}),
+  };
+}
+
 /**
  * Options for {@link AgentServerConversationService.createConversation}.
  */
@@ -528,6 +692,13 @@ export interface CreateConversationOptions {
   parentConversationId?: string;
   agentType?: "default" | "plan";
   sandboxId?: string;
+  /**
+   * Cloud only: start a top-level conversation from this existing one, in its
+   * sandbox and with its repositories. Needs `sandboxWorkspace`.
+   */
+  sourceConversationId?: string;
+  /** Cloud only: where a conversation started from another keeps its files. */
+  sandboxWorkspace?: SandboxWorkspace;
   // The saved AgentProfile the server builds the agent from (#3727). Required
   // on local; cloud without one launches the org's default (OpenHands #15060).
   agentProfileId?: string;
@@ -567,6 +738,11 @@ export interface CreateConversationOptions {
   agentLlmProfileOverride?: string;
   /** Cloud only: run this conversation on the named LLM profile (`llm_profile`). */
   llmProfile?: string;
+  /**
+   * Cloud only: opt-in Enterprise GitLab relay. Omitted unless the user
+   * opted in; a local launch with it is refused, never run direct.
+   */
+  gitlabBroker?: GitLabBrokerSelection;
 }
 
 class AgentServerConversationService {
@@ -609,9 +785,7 @@ class AgentServerConversationService {
       }
 
       if (!conversationUrl || !sessionApiKey) {
-        throw new Error(
-          "Conversation sandbox is still starting. Wait for it to finish, then try again.",
-        );
+        throw new Error(CONVERSATION_SANDBOX_STARTING_MESSAGE);
       }
     }
 
@@ -641,6 +815,8 @@ class AgentServerConversationService {
       parentConversationId,
       agentType,
       sandboxId,
+      sourceConversationId,
+      sandboxWorkspace,
       agentProfileId,
       agentProfileKind,
       agentLlmProfileRef,
@@ -648,6 +824,7 @@ class AgentServerConversationService {
       profileHasRouter,
       acpServer,
       llmProfile,
+      gitlabBroker,
     } = options;
 
     if (getActiveBackend().backend.kind === "cloud") {
@@ -694,7 +871,16 @@ class AgentServerConversationService {
         parent_conversation_id: parentConversationId ?? null,
         agent_type: agentType,
         sandbox_id: sandboxId ?? null,
+        ...(sourceConversationId && sandboxWorkspace
+          ? {
+              source_conversation_id: sourceConversationId,
+              sandbox_workspace: sandboxWorkspace,
+            }
+          : {}),
         agent_profile_id: agentProfileId ?? null,
+        ...(gitlabBroker
+          ? buildGitLabBrokerStartFields(gitlabBroker, metadata)
+          : {}),
         ...(llmProfile ? { llm_profile: llmProfile } : {}),
         ...(routerAtStartSuffix
           ? {
@@ -726,6 +912,12 @@ class AgentServerConversationService {
           : {}),
       };
       return createCloudAppConversation(request);
+    }
+
+    if (gitlabBroker) {
+      // Never silently drop the relay choice and launch a direct local
+      // conversation instead.
+      throw new Error("The GitLab relay requires a cloud backend.");
     }
 
     if (!agentProfileId) {
@@ -986,11 +1178,11 @@ class AgentServerConversationService {
     conversationUrl: string | null | undefined,
     sessionApiKey?: string | null,
   ): Promise<GetVSCodeUrlResponse> {
-    // Local-only path. Cloud conversations read the VSCode URL straight
-    // from the cloud-computed `sandbox.exposed_urls` (see
-    // `useUnifiedVSCodeUrl` + `useCloudSandbox`); the runtime's own
-    // `/api/vscode/url` only knows its internal `localhost:8001`, which
-    // the user's browser can't reach.
+    // Local-only path. Cloud conversations take the VSCode URL from the
+    // cloud-computed `sandbox.exposed_urls` (see `useUnifiedVSCodeUrl` +
+    // `useCloudSandbox`); the runtime's own `/api/vscode/url` only knows its
+    // internal `localhost:8001`, which the user's browser can't reach. Cloud
+    // asks the runtime only for the editor token: `getVSCodeEditorToken`.
     const workspaceDir =
       await this.resolveConversationWorkingDir(conversationId);
     // Local mode: the typescript-client targets the local agent-server
@@ -1008,6 +1200,22 @@ class AgentServerConversationService {
     });
 
     return { vscode_url: vscodeUrl };
+  }
+
+  /**
+   * Read the editor's connection token from the agent-server. Since
+   * agent-server v1.67.0 it is random per process, not the session API key,
+   * so the Cloud-computed editor URL cannot be trusted to carry it.
+   */
+  static async getVSCodeEditorToken(
+    conversationUrl: string,
+    sessionApiKey: string,
+  ): Promise<string | null> {
+    const vscodeUrl = await new VSCodeClient(
+      getAgentServerClientOptions({ conversationUrl, sessionApiKey }),
+    ).getUrl();
+
+    return getEditorToken(vscodeUrl);
   }
 
   /**
@@ -1460,25 +1668,21 @@ class AgentServerConversationService {
   }
 
   /**
-   * Switches the LLM profile for the running conversation when one is open
-   * (POST /switch_profile — per-conversation swap, doesn't change the user's
-   * default profile). When called without a conversationId (home page),
-   * falls back to POST /activate so the next conversation created picks up
-   * the chosen profile.
+   * Switches the LLM profile for the running conversation when one is open.
+   * Local conversations reuse an existing Model Router route for the saved
+   * profile, or add one when missing, then pin the router to that route. This
+   * keeps secrets and provider fixups on the
+   * agent-server side and avoids direct client round-trips through /switch_llm.
    *
-   * The per-conversation endpoint accepts only the profile name, so the UI does
-   * not need to fetch or forward profile secrets. That keeps switching working
-   * even when the agent server has no OH_SECRET_KEY for encrypted secret export.
-   *
-   * Cloud backends route to the app-server's per-conversation
-   * `/switch_profile`, which owns the profiles and resolves the swap
-   * server-side (base_url/api_key fixups, usage_id derivation, then the
-   * agent-server's switch_llm) — so the client only forwards the profile name,
-   * mirroring {@link switchAcpModel}.
+   * Without a conversationId (home page), this still activates the profile
+   * globally so the next conversation starts with it. Cloud conversation
+   * switches go through the conversation runtime so scoped profiles added after
+   * launch are visible to the router.
    */
   static async switchProfile(
     conversationId: string | null,
     profileName: string,
+    runtime?: ConversationRuntimeContext | null,
   ): Promise<void> {
     const { backend } = getActiveBackend();
 
@@ -1490,12 +1694,12 @@ class AgentServerConversationService {
         await ProfilesService.activateProfile(profileName);
         return;
       }
-      await callCloudProxy({
-        backend,
-        method: "POST",
-        path: `/api/v1/app-conversations/${conversationId}/switch_profile`,
-        body: { profile_name: profileName },
-      });
+      await this.addModelRouterRoute(conversationId, profileName, runtime);
+      const conversationClient = await getConversationRuntimeClient(
+        conversationId,
+        runtime,
+      );
+      await conversationClient.switchModelRouter(conversationId, profileName);
       return;
     }
 
@@ -1506,32 +1710,119 @@ class AgentServerConversationService {
       return;
     }
 
-    const clientOptions = getAgentServerClientOptions();
-    const conversationClient = new ConversationClient(clientOptions);
-    const profile = await new ProfilesClient(clientOptions).getProfile(
-      profileName,
-      { exposeSecrets: "encrypted" },
+    await this.addModelRouterRoute(conversationId, profileName);
+    const conversationClient = new ConversationClient(
+      getAgentServerClientOptions(),
     );
-    const model =
-      typeof profile.config.model === "string" ? profile.config.model : "";
-    if (!model) throw new Error(`Profile '${profileName}' has no model.`);
-    await assertSubscriptionAuthReady({ llm: profile.config });
-    await conversationClient.switchLLM(conversationId, {
-      ...profile.config,
-      model,
-      // Keep streaming on after a switch (parity with conversation start);
-      // the profile config would otherwise default it to stream=False.
-      stream: true,
-      // Avoid stale first-write-wins entries in the backend LLM registry.
-      usage_id: `profile:${profileName}:${randomUUID()}`,
-    } as LLMConfig);
+    await conversationClient.switchModelRouter(conversationId, profileName);
+  }
+
+  static async getConversationMcpConfig(
+    conversationId: string,
+  ): Promise<MCPConfig> {
+    if (getActiveBackend().backend.kind === "cloud") return {};
+    const info = await new ConversationClient(
+      getAgentServerClientOptions(),
+    ).getConversation<
+      DirectConversationInfo & {
+        agent?: { mcp_config?: MCPConfig | null } | null;
+      }
+    >(conversationId);
+    return info.agent?.mcp_config ?? {};
+  }
+
+  static async getConversationSecretRefs(
+    conversationId: string,
+    runtime?: ConversationRuntimeContext | null,
+  ): Promise<{ names: string[]; includesAllSavedSecrets: boolean }> {
+    const conversationClient = await getConversationRuntimeClient(
+      conversationId,
+      runtime,
+    );
+    const info =
+      await conversationClient.getConversation<DirectConversationInfo>(
+        conversationId,
+      );
+    const secretSources = info.secret_registry?.secret_sources;
+    if (secretSources) {
+      return {
+        names: Object.keys(secretSources),
+        includesAllSavedSecrets: false,
+      };
+    }
+    const launchRefs = info.launched_agent_profile?.secret_refs;
+    return {
+      names: Array.isArray(launchRefs) ? launchRefs : [],
+      includesAllSavedSecrets: launchRefs === null,
+    };
+  }
+
+  static async listConversationLlmProfiles(
+    conversationId: string,
+    runtime?: ConversationRuntimeContext | null,
+  ): Promise<ProfileListResponse> {
+    const profilesClient = await getConversationProfilesClient(
+      conversationId,
+      runtime,
+    );
+    return profilesClient.listProfiles();
+  }
+
+  static async saveConversationLlmProfile(
+    conversationId: string,
+    profileName: string,
+    request: SaveProfileRequest,
+    runtime?: ConversationRuntimeContext | null,
+  ): Promise<ProfileMutationResponse> {
+    const profilesClient = await getConversationProfilesClient(
+      conversationId,
+      runtime,
+    );
+    const requestToSave = await addRuntimeOpenHandsCredentialIfNeeded(
+      profilesClient,
+      profileName,
+      request,
+    );
+    return profilesClient.saveProfile(profileName, requestToSave);
+  }
+
+  static async getModelRouter(
+    conversationId: string,
+    runtime?: ConversationRuntimeContext | null,
+  ): Promise<ModelRouterStatus | null> {
+    const conversationClient = await getConversationRuntimeClient(
+      conversationId,
+      runtime,
+    );
+    return conversationClient.getModelRouter(conversationId);
+  }
+
+  static async addModelRouterRoute(
+    conversationId: string,
+    profileName: string,
+    runtime?: ConversationRuntimeContext | null,
+  ): Promise<ModelRouterStatus | null> {
+    const conversationClient = await getConversationRuntimeClient(
+      conversationId,
+      runtime,
+    );
+    const router = await conversationClient.getModelRouter(conversationId);
+    if (router.routes?.some((route) => route.name === profileName)) {
+      return router;
+    }
+    return conversationClient.addModelRouterRoute(
+      conversationId,
+      profileName,
+      profileName,
+    );
   }
 
   /**
-   * Switches the model of a running ACP conversation in place (POST
-   * /switch_acp_model — the ACP analog of {@link switchProfile}'s /switch_profile).
-   * The agent-server calls the ACP wrapper's ``session/set_model`` on the live
-   * session, preserving context. Mirrors {@link switchProfile}'s
+   * Switches the model of a running ACP conversation in place via POST
+   * /switch_acp_model — the ACP analog of {@link switchProfile}'s
+   * conversation-scoped model swap. The agent-server calls the ACP wrapper's
+   * ``session/set_model`` on the live session, preserving context. Mirrors
+   * {@link switchProfile}'s
    * local-backend-only guard and per-conversation ConversationClient call.
    *
    * Works on a created-but-not-yet-run conversation too: the agent-server

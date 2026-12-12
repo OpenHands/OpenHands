@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { I18nKey } from "#/i18n/declaration";
 import { useAgentProfiles } from "#/hooks/query/use-agent-profiles";
+import { useIsProjectAgentProfile } from "#/hooks/use-project-profiles";
 import { SettingsDropdownInput } from "#/components/features/settings/settings-dropdown-input";
 
 interface Props {
@@ -12,10 +13,14 @@ interface Props {
 export function AutomationAgentProfileSelector({ value, onChange }: Props) {
   const { t } = useTranslation("openhands");
   const { data, isLoading, isError } = useAgentProfiles();
-  const profiles = data?.profiles ?? [];
+  const isProjectAgentProfile = useIsProjectAgentProfile();
   const selected = value
-    ? profiles.find((profile) => profile.id === value)
+    ? data?.profiles.find((profile) => profile.id === value)
     : undefined;
+  // A project's profiles stay out of the list; one already chosen still shows.
+  const profiles = (data?.profiles ?? []).filter(
+    (profile) => profile === selected || !isProjectAgentProfile(profile),
+  );
   const defaultLabel = t(I18nKey.SETTINGS$PROFILE_DEFAULT);
   const label =
     selected?.name ??

@@ -55,6 +55,7 @@ import { ConversationPanelNewThreadPicker } from "./conversation-panel-new-threa
 import { ConversationGroupFolderList } from "./conversation-group-folder-list";
 import { ConversationPanelPinnedSection } from "./conversation-panel-pinned-section";
 import { SharedConversationList } from "./shared-conversation-list";
+import { SharedConversationLayoutsMenu } from "./shared-conversation-layouts-menu";
 import { SegmentedToggle } from "#/components/features/files-tab/segmented-toggle";
 import { ConversationSubConversationGroup } from "./conversation-sub-conversation-group";
 import {
@@ -63,10 +64,12 @@ import {
   applyTagConversationFilter,
   collectAutomationNameFacets,
   collectTagFacets,
+  formatTagFacetLabel,
   DEFAULT_OLDER_CONVERSATION_CUTOFF,
   filterOutPinnedConversations,
   getGroupDiscoveryConversationIds,
   groupConversations,
+  groupConversationsByTag,
   isOlderConversationCutoff,
   MAX_PAGES_PER_LOAD_MORE_CLICK,
   nestSubConversations,
@@ -88,7 +91,11 @@ import {
 import { uniqueById } from "#/utils/unique-by-id";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import { isEffectivelyArchivedConversation } from "#/utils/conversation-archive-status";
-import type { SandboxStatus } from "#/api/conversation-service/agent-server-conversation-service.types";
+import type {
+  SandboxStatus,
+  SandboxWorkspace,
+} from "#/api/conversation-service/agent-server-conversation-service.types";
+import { useTurnIntoProjectCommands } from "#/hooks/mutation/use-turn-into-project";
 
 interface ConversationPanelProps {
   onClose?: () => void;
@@ -189,6 +196,9 @@ export function ConversationPanel({
   const isInMobileDrawer = useBreakpoint(SIDEBAR_RAIL_COLLAPSE_MAX_WIDTH);
   const organizeMode = useConversationPanelPreferencesStore(
     (state) => state.organizeMode,
+  );
+  const groupBy = useConversationPanelPreferencesStore(
+    (state) => state.groupBy,
   );
   const conversationSort = useConversationPanelPreferencesStore(
     (state) => state.conversationSort,
@@ -743,6 +753,8 @@ export function ConversationPanel({
     () => ({
       emptyWorkspace: t(I18nKey.CONVERSATION_PANEL$NO_WORKSPACE),
       emptyRepository: t(I18nKey.CONVERSATION_PANEL$NO_REPOSITORY),
+      emptyTag: t(I18nKey.CONVERSATION_PANEL$NO_TAG),
+      formatTag: (facet: string) => formatTagFacetLabel(facet, t),
     }),
     [t],
   );
@@ -770,6 +782,13 @@ export function ConversationPanel({
     // Keep every loaded conversation in the group model. Folder discovery only
     // freezes the collapsed preview — expanding a folder must reach later-page
     // rows for that same workspace/repo.
+    if (groupBy === "tag") {
+      return groupConversationsByTag(
+        groupedSourceConversations,
+        conversationSort,
+        groupLabels,
+      );
+    }
     return groupConversations(
       groupedSourceConversations,
       activeBackend.kind,
@@ -780,6 +799,7 @@ export function ConversationPanel({
   }, [
     activeBackend.kind,
     conversationSort,
+    groupBy,
     groupLabels,
     groupedSourceConversations,
     allWorkspacesForGrouping,
@@ -793,12 +813,13 @@ export function ConversationPanel({
       groupedSourceConversations,
       conversationPageById,
       activeBackend.kind,
-      { forceIncludeConversationId: activeRootConversationId },
+      { forceIncludeConversationId: activeRootConversationId, groupBy },
     );
   }, [
     activeBackend.kind,
     activeRootConversationId,
     conversationPageById,
+    groupBy,
     groupedSourceConversations,
   ]);
 
@@ -1072,15 +1093,22 @@ export function ConversationPanel({
     [createConversation, isCreatingConversationFlow, navigate],
   );
 
-  // Mirrors the `/new` command: the new conversation reuses the row's sandbox
-  // and nothing else. No parent id, so it shows up in this list; no
-  // repository, so the backend doesn't touch the shared working tree's branch.
+  // Starts a conversation from the row's conversation, in its sandbox: in a
+  // workspace of its own or in the same workspace. No parent id, so it shows
+  // up in this list; no repository, because the backend takes the
+  // repositories from the source conversation.
   const handleNewConversationInSandbox = React.useCallback(
-    (sandboxId: string) => {
+    (
+      sandboxId: string,
+      sourceConversationId: string,
+      sandboxWorkspace: SandboxWorkspace,
+    ) => {
       if (isCreatingConversationRef.current) return;
       createConversation(
         {
           sandboxId,
+          sourceConversationId,
+          sandboxWorkspace,
           entryPoint: "sidebar_new_conversation_in_sandbox",
         },
         {
@@ -1114,6 +1142,8 @@ export function ConversationPanel({
   // Editing tags is a local agent-server affordance: Cloud conversations
   // don't carry server-side tags (`tags` stays null), so the card leaves
   // `onEditTags` undefined on Cloud and the menu item never appears there.
+  const turnIntoProjectCommand = useTurnIntoProjectCommands();
+
   const handleEditTags = React.useCallback((conversationId: string) => {
     setEditTagsModalVisible(true);
     setSelectedConversationId(conversationId);
@@ -1336,7 +1366,7 @@ export function ConversationPanel({
   const renderConversationCard = React.useCallback(
     (
       conversation: (typeof conversations)[number],
-      options?: { inPinnedSection?: boolean },
+      options?: { inPinnedSection?: boolean; folderId?: string },
     ) => {
       if (conversation.broken_reason) {
         return (
@@ -1356,6 +1386,10 @@ export function ConversationPanel({
         conversation.id,
         conversation.title,
       );
+      // A conversation can be listed in several folders at once (By tag).
+      const contextMenuId = options?.folderId
+        ? `${options.folderId}:${conversation.id}`
+        : conversation.id;
       const isPinned = pinnedIds.includes(conversation.id);
       // Presentation: a row looks archived when the user archived it or its
       // runtime is missing and non-resumable. This single predicate drives list
@@ -1368,7 +1402,7 @@ export function ConversationPanel({
       // runtime cannot be restored from this menu, so such a row offers neither
       // "Archive" nor "Unarchive", even when a stored archive flag is set.
       const explicitlyArchived = archivedIdSet.has(conversation.id);
-      // "New Conversation in Sandbox" needs a sandbox the backend can start a
+      // "New Conversation" needs a sandbox the backend can start a
       // conversation in: Cloud rows only (the local adapter carries no sandbox
       // id), and not one whose runtime is MISSING or ERROR, which the start
       // task rejects. A PAUSED sandbox is resumed by the backend.
@@ -1420,7 +1454,8 @@ export function ConversationPanel({
           isPinned={isPinned}
           isArchived={isArchived}
           explicitlyArchived={explicitlyArchived}
-          contextMenuOpen={openContextMenuId === conversation.id}
+          contextMenuOpen={openContextMenuId === contextMenuId}
+          contextMenuId={contextMenuId}
           isInMobileDrawer={isInMobileDrawer}
           inPinnedSection={!!options?.inPinnedSection}
           allowEditTags={activeBackend.kind === "local"}
@@ -1443,6 +1478,7 @@ export function ConversationPanel({
           handleStopConversation={handleStopConversation}
           handleNewConversationInSandbox={handleNewConversationInSandbox}
           handleEditTags={handleEditTags}
+          turnIntoProjectCommand={turnIntoProjectCommand}
           handleConversationTitleChange={handleConversationTitleChange}
           handleTogglePin={handleTogglePin}
           setOpenContextMenuId={setOpenContextMenuId}
@@ -1465,6 +1501,7 @@ export function ConversationPanel({
       handleDeleteProject,
       handleEditTags,
       handleNewConversationInSandbox,
+      turnIntoProjectCommand,
       handleStopConversation,
       handleTogglePin,
       handleUnarchiveProject,
@@ -1543,7 +1580,7 @@ export function ConversationPanel({
           className={cn(
             // Pull flush to the sidebar edges: `-ml-2.5` matches aside `pl-2.5`;
             // width extends by that inset on the right now that aside is `pr-0`.
-            "-ml-2.5 w-[calc(100%+0.625rem)] max-w-none box-border border-b",
+            "-ml-2.5 sidebar-section-bleed-width max-w-none box-border border-b",
             isListScrolled ? "border-border" : "border-transparent",
           )}
         >
@@ -1574,8 +1611,16 @@ export function ConversationPanel({
               <ConversationPanelNewThreadPicker
                 backendKind={activeBackend.kind}
               />
-              {/* Its filters and "Delete all" act on the private list only. */}
-              {!showSharedList && (
+              {/* The View settings apply to whichever list shows. The shared
+                  list's menu offers that list's facets and no "Delete all". */}
+              {showSharedList ? (
+                <SharedConversationLayoutsMenu
+                  menuOpen={filterMenuOpen}
+                  setMenuOpen={setFilterMenuOpen}
+                  menuRef={filterMenuRef}
+                  backendKind={activeBackend.kind}
+                />
+              ) : (
                 <ConversationLayoutsMenu
                   menuOpen={filterMenuOpen}
                   setMenuOpen={setFilterMenuOpen}
@@ -1617,7 +1662,7 @@ export function ConversationPanel({
 
       {/* Sits above the list, not inside the scroll container: a filter that
           scrolls out of view is a filter the user can't see. */}
-      {!compact && !showSharedList && (
+      {!compact && (
         <ConversationActiveTagFilters
           selectedFacets={selectedTagFacets}
           onToggleFacet={toggleTagFacet}
@@ -1815,7 +1860,7 @@ export function ConversationPanel({
             isCreatingConversationFlow={isCreatingConversationFlow}
             activeConversationId={activeRootConversationId}
             onLaunchFromGroup={launchFromGroup}
-            renderConversationCard={(conversation) => (
+            renderConversationCard={(conversation, folderId) => (
               <ConversationSubConversationGroup
                 key={conversation.id}
                 conversation={conversation}
@@ -1824,14 +1869,16 @@ export function ConversationPanel({
                 }
                 expandedIds={expandedSubConversationParentIds}
                 onToggle={toggleSubConversationParentExpanded}
-                renderParent={(parent) => renderConversationCard(parent)}
+                renderParent={(parent) =>
+                  renderConversationCard(parent, { folderId })
+                }
                 renderChild={(child) => (
                   <div
                     key={child.id}
                     data-testid="sub-conversation-row"
                     data-conversation-id={child.id}
                   >
-                    {renderConversationCard(child)}
+                    {renderConversationCard(child, { folderId })}
                   </div>
                 )}
               />

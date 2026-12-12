@@ -67,7 +67,7 @@ export function PlanPreview({
   }
 
   return (
-    <div className="bg-surface border border-[#597FF4] rounded-xl w-full mt-2">
+    <div className="bg-surface border border-planning-accent rounded-xl w-full mt-2">
       {/* Header */}
       <div className="border-b border-border flex h-10.25 items-center px-2 gap-1">
         <LessonPlanIcon width={18} height={18} color="var(--oh-muted)" />
@@ -105,7 +105,7 @@ export function PlanPreview({
               <button
                 type="button"
                 onClick={handleViewClick}
-                className="text-[#4a67bd] cursor-pointer hover:underline text-left"
+                className="text-planning-accent-surface cursor-pointer hover:underline text-left"
                 data-testid="plan-preview-read-more-button"
               >
                 {t(I18nKey.COMMON$READ_MORE)}
