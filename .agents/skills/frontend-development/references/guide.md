@@ -119,6 +119,24 @@ important modifier intact; `transition-transform` includes more properties than
 the existing transform-only contract. Register custom transition and animation
 names in `cn` so later caller utilities retain Tailwind's conflict precedence.
 
+## Conversation menu anchors and preview
+
+Local New conversation, Git actions, conversation name, Overview options,
+tabs options and Overview peek bind measured pixel coordinates through
+`--new-conversation-menu-*`, `--git-actions-*`, `--name-menu-*`,
+`--overview-menu-*`, `--tabs-menu-*` and `--overview-peek-*` respectively.
+Classes own fixed positioning, stacking and coordinate/width bindings.
+Preserve the existing anchor offsets, viewport clamping, upward flip,
+resize/scroll listeners, focus/dismissal and non-portaled fallback. Flipped
+menus clear the unused top/bottom variable. Overview peek keeps its shared
+panel-width constant.
+
+`conversation-share-toggle-on` retains `calc(1rem - 1px)` translation;
+`conversation-name-mobile-offset` retains 34% translation on the inline mobile
+fallback only. All six owners reject both inline appearance properties and arbitrary class
+values. Menu actions and their
+agent prompts stay unchanged.
+
 ## Measured automation menu anchors
 
 Dashboard add/view menus and kebabs retain fixed placement at z-index 9999; the Home menu retains z-index 100000. Keep existing gaps, measured-height bottom flipping, viewport gutter, resize/scroll updates and focus handling with their owners. CSS custom properties carry only measured pixel coordinates; omit the unused top/bottom variable when flipping so its CSS inset computes to auto. These four menu owners reject inline style properties.
