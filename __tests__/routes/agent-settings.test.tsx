@@ -775,12 +775,28 @@ describe("AgentSettingsScreen", () => {
     });
   });
 
-  it("does not ask a custom command for its models", async () => {
+  it("asks a custom command for its models", async () => {
     renderAgentSettingsScreen({
       agentSettingsOverride: {
         ...CLAUDE_PROFILE,
         acp_server: "custom",
         acp_command: ["my-acp-wrapper"],
+      },
+    });
+
+    await screen.findByTestId("agent-command-input");
+    expect(acpModelDiscoveryMock).toHaveBeenLastCalledWith("custom", {
+      secretRefs: null,
+      command: ["my-acp-wrapper"],
+    });
+  });
+
+  it("does not ask an empty custom command for its models", async () => {
+    renderAgentSettingsScreen({
+      agentSettingsOverride: {
+        ...CLAUDE_PROFILE,
+        acp_server: "custom",
+        acp_command: [],
       },
     });
 
