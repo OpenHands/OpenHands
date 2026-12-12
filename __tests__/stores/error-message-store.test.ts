@@ -55,7 +55,11 @@ describe("error message store", () => {
     getState().setErrorMessage("boom");
     expect(getState().errorCode).toBeNull();
 
-    getState().setErrorMessage("auth failed", "conversation", "ACPAuthRequired");
+    getState().setErrorMessage(
+      "auth failed",
+      "conversation",
+      "ACPAuthRequired",
+    );
     expect(getState().errorCode).toBe("ACPAuthRequired");
   });
 
@@ -79,7 +83,11 @@ describe("error message store", () => {
   });
 
   it("removeErrorMessage clears the error code too", () => {
-    getState().setErrorMessage("auth failed", "conversation", "ACPAuthRequired");
+    getState().setErrorMessage(
+      "auth failed",
+      "conversation",
+      "ACPAuthRequired",
+    );
     getState().removeErrorMessage();
     expect(getState().errorCode).toBeNull();
   });
@@ -88,5 +96,67 @@ describe("error message store", () => {
     getState().setErrorMessage("offline", "connection", "SomeCode");
     getState().clearConnectionError();
     expect(getState().errorCode).toBeNull();
+  });
+
+  it.each(["RequestError", null] as const)(
+    "preserves ACPAuthRequired when a matching generic (%s) follow-up arrives",
+    (followUpCode) => {
+      const classification = {
+        kind: "auth" as const,
+        retryable: false,
+        user_action: "settings" as const,
+      };
+      getState().setErrorMessage(
+        "[-32000] Authentication required",
+        "conversation",
+        "ACPAuthRequired",
+        classification,
+      );
+
+      getState().setErrorMessage(
+        "Authentication required",
+        "conversation",
+        followUpCode,
+      );
+
+      expect(getState().errorCode).toBe("ACPAuthRequired");
+      expect(getState().errorMessage).toBe("Authentication required");
+      expect(getState().errorType).toBe("conversation");
+      expect(getState().errorClassification).toEqual(classification);
+    },
+  );
+
+  it("replaces ACPAuthRequired when a RequestError carries a different message", () => {
+    getState().setErrorMessage(
+      "[-32000] Authentication required",
+      "conversation",
+      "ACPAuthRequired",
+    );
+
+    getState().setErrorMessage(
+      "Rate limit exceeded",
+      "conversation",
+      "RequestError",
+    );
+
+    expect(getState().errorCode).toBe("RequestError");
+    expect(getState().errorMessage).toBe("Rate limit exceeded");
+  });
+
+  it("replaces ACPAuthRequired when a follow-up has a different specific error code", () => {
+    getState().setErrorMessage(
+      "[-32000] Authentication required",
+      "conversation",
+      "ACPAuthRequired",
+    );
+
+    getState().setErrorMessage(
+      "Authentication required",
+      "conversation",
+      "ACPSpawnError",
+    );
+
+    expect(getState().errorCode).toBe("ACPSpawnError");
+    expect(getState().errorMessage).toBe("Authentication required");
   });
 });
