@@ -155,3 +155,10 @@ Earlier-stack retest notes on #883 stack:
 
 - OSS-16009 Factory.MD behavior was retested through lifecycle v1/v2/v3-clear: load, refresh, and clear all behaved as expected.
 - OSS-16006 scope clarification applied to the QA UI: spec-managed factory generic rename/delete controls are labeled as diagnostic probes, not normal edit controls. No-op member patch requests are no longer treated as a blocker; changed member patch protection remains covered by prior #881 evidence.
+
+Additional #883 member protection smoke:
+
+- Member automation `8df9b531-9c47-4071-bda0-666fd98ebf4c` from a v1 spec-managed factory returned `409` for generic detach (`PATCH factory_id: null`).
+- The same member returned `409` for a changed generic plugin patch.
+- The member remained readable afterward (`200`).
+- Evidence: `pr883-protection-smoke-results.json`.
