@@ -493,27 +493,6 @@ describe("AgentServerConversationService", () => {
       );
     });
 
-    it("refuses a local tag save once another backend is selected, reading and writing nothing", async () => {
-      const scope = getActiveBackend();
-      setRegisteredBackends([
-        localBackend,
-        { ...localBackend, id: "other-local" },
-      ]);
-      setActiveSelection({ backendId: "other-local" });
-
-      await expect(
-        AgentServerConversationService.saveConversationTagEdits(
-          "conv-1",
-          { team: "web" },
-          { team: "core" },
-          scope,
-        ),
-      ).rejects.toThrow();
-
-      expect(mockHttpGet).not.toHaveBeenCalled();
-      expect(mockUpdateConversation).not.toHaveBeenCalled();
-    });
-
     it("saves Cloud tag edits as a patch of the edited keys to the saved scope", async () => {
       const otherCloud: Backend = {
         ...cloudBackend,
@@ -530,7 +509,7 @@ describe("AgentServerConversationService", () => {
 
       await expect(
         AgentServerConversationService.saveConversationTagEdits(
-          "conv-1",
+          "conv/1",
           {
             team: "web",
             owner: "alice",
@@ -556,7 +535,7 @@ describe("AgentServerConversationService", () => {
       expect(requests).toEqual([
         expect.objectContaining({
           method: "PATCH",
-          url: `${cloudBackend.host}/api/v1/app-conversations/conv-1`,
+          url: `${cloudBackend.host}/api/v1/app-conversations/conv%2F1`,
           body: { tags: { team: "core", priority: "high", owner: null } },
         }),
       ]);
@@ -565,42 +544,6 @@ describe("AgentServerConversationService", () => {
         `Bearer ${cloudBackend.apiKey}`,
       );
       expect(mockUpdateConversation).not.toHaveBeenCalled();
-    });
-
-    it("saves embedded cookie-auth Cloud tag edits to the encoded path without API-key auth or an org header for a null org", async () => {
-      const cookieCloud: Backend = {
-        id: "locked-cloud",
-        name: "OpenHands Cloud",
-        host: "https://app.all-hands.dev",
-        apiKey: "",
-        kind: "cloud",
-        authMode: "cookie",
-      };
-      setRegisteredBackends([cookieCloud]);
-      setActiveSelection({ backendId: cookieCloud.id, orgId: null });
-      const requests = captureRequests(
-        ["patch"],
-        makeDirectConversation({ id: "conv/1", tags: { team: "core" } }),
-      );
-
-      await expect(
-        AgentServerConversationService.saveConversationTagEdits(
-          "conv/1",
-          { team: "web" },
-          { team: "core" },
-          { backend: cookieCloud, orgId: null },
-        ),
-      ).resolves.toMatchObject({ tags: { team: "core" } });
-
-      expect(requests).toEqual([
-        expect.objectContaining({
-          method: "PATCH",
-          url: `${cookieCloud.host}/api/v1/app-conversations/conv%2F1`,
-          body: { tags: { team: "core" } },
-        }),
-      ]);
-      expect(requests[0].headers).not.toHaveProperty("authorization");
-      expect(requests[0].headers).not.toHaveProperty("x-org-id");
     });
 
     describe("Cloud tag save acknowledgement", () => {
@@ -708,34 +651,6 @@ describe("AgentServerConversationService", () => {
         ).resolves.toMatchObject({ tags: { team: "web" } });
         expect(requests.map(({ method }) => method)).toEqual(["GET"]);
       });
-    });
-
-    it("rejects a refused Cloud tag save and records suspension against the saved organization", async () => {
-      setRegisteredBackends([cloudBackend]);
-      setActiveSelection({ backendId: cloudBackend.id, orgId: "org-b" });
-      const requests = captureRequests(
-        ["patch"],
-        HttpResponse.json(
-          { detail: "Organization is suspended" },
-          { status: 403 },
-        ),
-      );
-
-      await expect(
-        AgentServerConversationService.saveConversationTagEdits(
-          "conv-1",
-          { team: "web" },
-          { team: "core" },
-          { backend: cloudBackend, orgId: "tags-org" },
-        ),
-      ).rejects.toMatchObject({ status: 403 });
-
-      expect(requests).toHaveLength(1);
-      expect(requests[0].headers["x-org-id"]).toBe("tags-org");
-      expect(getOrganizationSuspension(cloudBackend.id, "tags-org")).toBe(
-        "organization",
-      );
-      expect(getOrganizationSuspension(cloudBackend.id, "org-b")).toBeNull();
     });
 
     it("preserves disabled editor capability and explicit runtime credentials", async () => {

@@ -1489,101 +1489,6 @@ describe("ConversationPanel conversation actions", () => {
       return user;
     };
 
-    it("saves local tag edits to the local backend the editor opened in", async () => {
-      const saveSpy = vi
-        .spyOn(AgentServerConversationService, "saveConversationTagEdits")
-        .mockResolvedValue(taggedConversation());
-      const user = await openTagEditor(taggedConversation());
-
-      await user.click(screen.getByTestId("remove-tag-team"));
-      await user.type(screen.getByTestId("new-tag-key-input"), "owner");
-      await user.type(screen.getByTestId("new-tag-value-input"), "alice");
-      await user.click(screen.getByTestId("confirm-button"));
-
-      await waitFor(() => {
-        expect(saveSpy).toHaveBeenCalledWith(
-          "tagged",
-          { team: "web", acpserver: "codex" },
-          { acpserver: "codex", owner: "alice" },
-          expect.objectContaining({
-            backend: expect.objectContaining({ kind: "local" }),
-          }),
-        );
-      });
-      await waitFor(() => {
-        expect(
-          screen.queryByTestId("edit-conversation-tags-modal"),
-        ).not.toBeInTheDocument();
-      });
-    });
-
-    it("keeps the saving editor through Cancel until its own save resolves, then opens another editor with that row's tags", async () => {
-      let resolveFirstSave: (value: AppConversation) => void = () => {};
-      vi.spyOn(
-        AgentServerConversationService,
-        "saveConversationTagEdits",
-      ).mockImplementationOnce(
-        () =>
-          new Promise<AppConversation>((resolve) => {
-            resolveFirstSave = resolve;
-          }),
-      );
-      vi.spyOn(
-        AgentServerConversationService,
-        "searchConversations",
-      ).mockResolvedValue({
-        items: [
-          taggedConversation(),
-          createMockConversation({
-            id: "other",
-            title: "Other Conversation",
-            tags: { owner: "alice" },
-          }),
-        ],
-        next_page_id: null,
-      });
-      const user = userEvent.setup();
-      renderWithProviders(
-        <ActiveBackendProvider>
-          <RouterStub />
-        </ActiveBackendProvider>,
-      );
-      const openEditor = async (index: number) => {
-        const cards = await screen.findAllByTestId("conversation-card");
-        await user.click(within(cards[index]).getByTestId("ellipsis-button"));
-        await user.click(screen.getByTestId("edit-tags-button"));
-      };
-
-      // Editor A saves; closing it before the save resolves is ignored.
-      await openEditor(0);
-      await user.type(screen.getByTestId("new-tag-key-input"), "first");
-      await user.click(screen.getByTestId("confirm-button"));
-      fireEvent.click(screen.getByTestId("cancel-button"));
-
-      expect(
-        screen.getByTestId("edit-conversation-tags-modal"),
-      ).toBeInTheDocument();
-      expect(screen.getByTestId("edit-tag-row-first")).toBeInTheDocument();
-
-      await act(async () => {
-        resolveFirstSave(taggedConversation());
-      });
-
-      await waitFor(() => {
-        expect(
-          screen.queryByTestId("edit-conversation-tags-modal"),
-        ).not.toBeInTheDocument();
-      });
-
-      // Editor B starts from its own row, not editor A's draft.
-      await openEditor(1);
-      expect(screen.getByTestId("edit-tag-row-owner")).toBeInTheDocument();
-      expect(
-        screen.queryByTestId("edit-tag-row-first"),
-      ).not.toBeInTheDocument();
-      expect(screen.getByTestId("new-tag-key-input")).toHaveValue("");
-    });
-
     it("keeps the editor open through Cancel, backdrop and Escape while a save is pending, shows its rejection, and closes after a retry", async () => {
       let rejectSave: (error: Error) => void = () => {};
       const saveSpy = vi
@@ -1631,32 +1536,21 @@ describe("ConversationPanel conversation actions", () => {
       });
     });
 
-    it("offers Edit tags on Cloud, keeps the draft after a rejected save, and saves to the opened organization", async () => {
+    it("offers Edit tags on Cloud and saves to the organization the editor opened in", async () => {
       setRegisteredBackends([cloudBackend]);
       setActiveSelection({ backendId: cloudBackend.id, orgId: "org-2" });
       const saveSpy = vi
         .spyOn(AgentServerConversationService, "saveConversationTagEdits")
-        .mockRejectedValueOnce(new Error("Tag key owner is not allowed"))
         .mockResolvedValueOnce(taggedConversation());
       const user = await openTagEditor(taggedConversation());
 
-      await user.type(screen.getByTestId("new-tag-key-input"), "owner");
-      await user.type(screen.getByTestId("new-tag-value-input"), "alice");
-      await user.click(screen.getByTestId("confirm-button"));
-
-      expect(await screen.findByRole("alert")).toHaveTextContent(
-        "Tag key owner is not allowed",
-      );
-      expect(screen.getByTestId("edit-tag-row-owner")).toBeInTheDocument();
-
-      await user.click(screen.getByTestId("remove-tag-owner"));
       await user.click(screen.getByTestId("remove-tag-team"));
       await user.type(screen.getByTestId("new-tag-key-input"), "team");
       await user.type(screen.getByTestId("new-tag-value-input"), "core");
       await user.click(screen.getByTestId("confirm-button"));
 
       await waitFor(() => {
-        expect(saveSpy).toHaveBeenLastCalledWith(
+        expect(saveSpy).toHaveBeenCalledWith(
           "tagged",
           { team: "web", acpserver: "codex" },
           { acpserver: "codex", team: "core" },

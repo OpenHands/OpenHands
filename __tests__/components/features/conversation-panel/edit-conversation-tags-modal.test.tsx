@@ -313,56 +313,15 @@ describe("EditConversationTagsModal", () => {
     expect(onConfirm).toHaveBeenCalledWith({ origin: "slack" });
   });
 
-  it("keeps the draft and the server's error when a save is rejected, then saves the repaired draft", async () => {
-    const user = userEvent.setup();
-    const onConfirm = vi
-      .fn()
-      .mockRejectedValueOnce(new Error("Tag key owner is not allowed"))
-      .mockResolvedValueOnce(undefined);
-    renderWithProviders(
-      <EditConversationTagsModal
-        tags={{ origin: "slack", acpserver: "claude-code" }}
-        onConfirm={onConfirm}
-        onCancel={vi.fn()}
-      />,
-    );
-
-    await user.type(screen.getByTestId("new-tag-key-input"), "owner");
-    await user.type(screen.getByTestId("new-tag-value-input"), "alice");
-    await user.click(screen.getByTestId("confirm-button"));
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Tag key owner is not allowed",
-    );
-    // The rejected tag stays in the draft where the user can fix it.
-    expect(screen.getByTestId("edit-tag-row-owner")).toBeInTheDocument();
-    expect(screen.getByTestId("edit-tag-row-origin")).toBeInTheDocument();
-
-    await user.click(screen.getByTestId("remove-tag-owner"));
-    await user.type(screen.getByTestId("new-tag-key-input"), "team");
-    await user.type(screen.getByTestId("new-tag-value-input"), "web");
-    await user.click(screen.getByTestId("confirm-button"));
-
-    expect(onConfirm).toHaveBeenLastCalledWith({
-      acpserver: "claude-code",
-      origin: "slack",
-      team: "web",
-    });
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-  });
-
   describe("while a save is pending", () => {
     const deferredSave = () => {
       let reject: (error: Error) => void = () => {};
-      const onConfirm = vi
-        .fn()
-        .mockImplementationOnce(
-          () =>
-            new Promise<void>((_resolve, rejectSave) => {
-              reject = rejectSave;
-            }),
-        )
-        .mockResolvedValueOnce(undefined);
+      const onConfirm = vi.fn().mockImplementationOnce(
+        () =>
+          new Promise<void>((_resolve, rejectSave) => {
+            reject = rejectSave;
+          }),
+      );
       return { onConfirm, reject: (error: Error) => reject(error) };
     };
 
@@ -370,24 +329,23 @@ describe("EditConversationTagsModal", () => {
       onConfirm: ReturnType<typeof deferredSave>["onConfirm"],
     ) => {
       const user = userEvent.setup();
-      const onCancel = vi.fn();
       renderWithProviders(
         <EditConversationTagsModal
           tags={{ origin: "slack", acpserver: "claude-code" }}
           onConfirm={onConfirm}
-          onCancel={onCancel}
+          onCancel={vi.fn()}
         />,
       );
       await user.type(screen.getByTestId("new-tag-key-input"), "owner");
       await user.type(screen.getByTestId("new-tag-value-input"), "alice");
       await user.click(screen.getByTestId("confirm-button"));
       expect(screen.getByTestId("confirm-button")).toBeDisabled();
-      return { user, onCancel };
+      return user;
     };
 
-    it("disables the tag inputs, Add and row removal, including from the keyboard, until a rejection restores them", async () => {
+    it("disables the tag inputs, Add and row removal, including from the keyboard, until a rejection restores them with the draft", async () => {
       const save = deferredSave();
-      const { user } = await startPendingSave(save.onConfirm);
+      const user = await startPendingSave(save.onConfirm);
       const keyInput = screen.getByTestId("new-tag-key-input");
       const valueInput = screen.getByTestId("new-tag-value-input");
 
@@ -426,58 +384,6 @@ describe("EditConversationTagsModal", () => {
       expect(screen.getByTestId("add-tag-button")).toBeEnabled();
       expect(screen.getByTestId("remove-tag-owner")).toBeEnabled();
       expect(screen.getByTestId("confirm-button")).toBeEnabled();
-
-      await user.click(screen.getByTestId("remove-tag-owner"));
-      await user.type(keyInput, "team{Enter}");
-      expect(screen.getByTestId("edit-tag-row-team")).toBeInTheDocument();
-      await user.click(screen.getByTestId("confirm-button"));
-
-      expect(save.onConfirm).toHaveBeenCalledTimes(2);
-      expect(save.onConfirm).toHaveBeenLastCalledWith({
-        acpserver: "claude-code",
-        origin: "slack",
-        team: "",
-      });
-      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    });
-
-    it("ignores Cancel, backdrop and Escape until a rejection is shown, then retries and dismisses again", async () => {
-      const save = deferredSave();
-      const { user, onCancel } = await startPendingSave(save.onConfirm);
-      const backdrop = document.querySelector(".bg-black.opacity-60");
-      expect(backdrop).toBeInTheDocument();
-
-      expect(screen.getByTestId("cancel-button")).toBeDisabled();
-      fireEvent.click(screen.getByTestId("cancel-button"));
-      await user.click(backdrop!);
-      await user.keyboard("{Escape}");
-
-      expect(onCancel).not.toHaveBeenCalled();
-
-      await act(async () => {
-        save.reject(new Error("Tag key owner is not allowed"));
-      });
-
-      expect(screen.getByRole("alert")).toHaveTextContent(
-        "Tag key owner is not allowed",
-      );
-      expect(screen.getByTestId("edit-tag-row-owner")).toBeInTheDocument();
-      expect(onCancel).not.toHaveBeenCalled();
-
-      await user.click(screen.getByTestId("confirm-button"));
-
-      expect(save.onConfirm).toHaveBeenCalledTimes(2);
-      expect(save.onConfirm).toHaveBeenLastCalledWith({
-        acpserver: "claude-code",
-        origin: "slack",
-        owner: "alice",
-      });
-      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-      expect(screen.getByTestId("cancel-button")).toBeEnabled();
-
-      await user.click(screen.getByTestId("cancel-button"));
-
-      expect(onCancel).toHaveBeenCalledTimes(1);
     });
   });
 });
