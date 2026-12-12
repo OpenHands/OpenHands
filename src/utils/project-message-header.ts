@@ -1,52 +1,71 @@
 /**
- * Messages one conversation sends another in a project open with a bracketed
- * header line written by the Agent Server, such as
- * `[Update from [Title](conversation:<hex>), a conversation in your project, …]`.
- * The header is for the agent; the user sees a compact line instead.
+ * A message one conversation sends another opens with a header line the
+ * Agent Server writes for the agent. The server marks such a message with
+ * `sender: "conversation:<hex>"` and `sender_kind`; the header is then the
+ * message's first text block. The user sees a compact line instead.
  */
 export type ProjectHeaderKind =
-  "sent_by" | "update_from" | "reply_in" | "user_in" | "paused";
+  | "agent_message"
+  | "update"
+  | "reply_to_user"
+  | "user_message"
+  | "user_reaction"
+  | "paused";
 
-const KINDS: Record<string, ProjectHeaderKind> = {
-  "Sent by": "sent_by",
-  "Update from": "update_from",
-  "Reply in": "reply_in",
-  "Message from the user in": "user_in",
-  "Paused by the user:": "paused",
-};
+const KINDS: ReadonlySet<string> = new Set<ProjectHeaderKind>([
+  "agent_message",
+  "update",
+  "reply_to_user",
+  "user_message",
+  "user_reaction",
+  "paused",
+]);
 
-const HEADER =
-  /^\[(Sent by|Update from|Reply in|Message from the user in|Paused by the user:) (?:\[([^\]\n]*)\]\(conversation:([0-9a-f-]{32,36})\)|([^,\n]*))[^\n]*\]\s*\n?/i;
+const CONVERSATION_SENDER = /^conversation:([0-9a-f]{32})$/i;
 
 export interface ProjectMessageHeader {
   kind: ProjectHeaderKind;
-  /** The other conversation's title, as the header names it. */
-  title: string;
-  /** Its id in plain hex, when the header carries a mention. */
-  conversationId: string | null;
-  /** The message without the header line. */
+  /** The sending conversation's id, in plain hex. */
+  conversationId: string;
+  /** The message without the header block. */
   body: string;
 }
 
+interface SenderFields {
+  sender?: unknown;
+  sender_kind?: unknown;
+  llm_message?: { content?: unknown };
+}
+
+function firstText(content: unknown): string | null {
+  if (!Array.isArray(content)) return null;
+  const first = content.find(
+    (block): block is { type: "text"; text: string } =>
+      block?.type === "text" && typeof block.text === "string",
+  );
+  return first ? first.text : null;
+}
+
 /**
- * The header of a message another conversation sent (`sender` is
- * `conversation:<hex>`), or null for anything else, including the user's
- * own messages that merely start with a bracket.
+ * The header of a message another conversation sent, or null for anything
+ * else. `text` is the message as shown: its text blocks joined by newlines.
  */
-export function parseProjectMessageHeader(
+export function projectMessageHeader(
+  event: SenderFields,
   text: string,
-  sender: unknown,
 ): ProjectMessageHeader | null {
-  if (typeof sender !== "string" || !sender.startsWith("conversation:")) {
-    return null;
-  }
-  const match = HEADER.exec(text);
+  const { sender, sender_kind: kind } = event;
+  if (typeof kind !== "string" || !KINDS.has(kind)) return null;
+  const match = typeof sender === "string" && CONVERSATION_SENDER.exec(sender);
   if (!match) return null;
-  const id = match[3] ? match[3].replace(/-/g, "").toLowerCase() : null;
+  const header = firstText(event.llm_message?.content);
+  const body =
+    header !== null && text.startsWith(header)
+      ? text.slice(header.length).replace(/^\n/, "")
+      : text;
   return {
-    kind: KINDS[match[1]] ?? "sent_by",
-    title: (match[2] ?? match[4] ?? "").trim(),
-    conversationId: id?.length === 32 ? id : null,
-    body: text.slice(match[0].length),
+    kind: kind as ProjectHeaderKind,
+    conversationId: match[1].toLowerCase(),
+    body,
   };
 }
