@@ -21,3 +21,30 @@ export const CONVERSATION_TAB_LABEL_KEYS: Record<ConversationTab, I18nKey> = {
   usage: I18nKey.COMMON$USAGE,
   project: I18nKey.PROJECTS$PROJECT_TAB,
 };
+
+/**
+ * Tabs a project conversation leaves out of its strip and its tabs menu: the
+ * user follows the project, not each conversation's workspace. A link in the
+ * chat can still open one (a file, a diff, the plan); it then shows while
+ * open, like an unpinned tab.
+ */
+export const PROJECT_HIDDEN_TABS: ReadonlySet<ConversationTab> = new Set([
+  "files",
+  "commits",
+  "planner",
+  "terminal",
+]);
+
+export function isTabHiddenInProject(
+  tab: string | null,
+  projectId: string | undefined,
+): boolean {
+  return Boolean(projectId) && PROJECT_HIDDEN_TABS.has(tab as ConversationTab);
+}
+
+/** The tab the drawer opens on when none is chosen. */
+export function defaultConversationTab(
+  projectId: string | undefined,
+): ConversationTab {
+  return projectId ? "project" : "files";
+}

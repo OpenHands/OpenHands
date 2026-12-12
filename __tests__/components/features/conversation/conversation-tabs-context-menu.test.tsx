@@ -202,6 +202,27 @@ describe("ConversationTabsContextMenu", () => {
     expect(screen.getByText("PROJECTS$PROJECT_TAB")).toBeInTheDocument();
   });
 
+  it("leaves out the tabs a project conversation hides", () => {
+    mockProjectId = "aa000000000040008000000000000001";
+    render(<ConversationTabsContextMenu isOpen={true} onClose={vi.fn()} />);
+
+    for (const hidden of [
+      "COMMON$FILES",
+      "DIFF_VIEWER$COMMITS",
+      "COMMON$PLANNER",
+      "COMMON$TERMINAL",
+    ]) {
+      expect(screen.queryByText(hidden)).not.toBeInTheDocument();
+    }
+    for (const kept of [
+      "PROJECTS$PROJECT_TAB",
+      "COMMON$BROWSER",
+      "COMMON$USAGE",
+    ]) {
+      expect(screen.getByText(kept)).toBeInTheDocument();
+    }
+  });
+
   it("should show the Planner entry when the active backend is cloud", () => {
     seedActiveBackend({
       id: "cloud-test",
