@@ -388,13 +388,15 @@ export function ConversationWebSocketProvider({
 
       // usage_to_metrics is keyed by arbitrary LLM usage ids ("default",
       // "condenser", "profile:<name>:<uuid>", …) — combine across all of
-      // them, mirroring getCombinedMetrics on the REST path.
-      const combined = Object.values(usageToMetrics).reduce<{
+      // them, mirroring combineUsageMetrics on the REST path.
+      const combined = Object.entries(usageToMetrics).reduce<{
         cost: number;
         maxBudgetPerTask: number | null;
         usage: MetricsState["usage"];
+        agentPerTurnToken: number | null;
+        maxPerTurnToken: number;
       }>(
-        (acc, metrics) => {
+        (acc, [usageId, metrics]) => {
           acc.cost += metrics.accumulated_cost;
           if (
             acc.maxBudgetPerTask === null &&
@@ -404,6 +406,18 @@ export function ConversationWebSocketProvider({
           }
           const tokenUsage = metrics.accumulated_token_usage;
           if (tokenUsage) {
+            // Context fill is the agent's own last request, not the largest
+            // of every usage id: the condenser's entry keeps its read of the
+            // pre-compaction history, so a max would hold the meter at the old
+            // size after compaction. Keep the max only while the agent has no
+            // entry yet (a brand-new conversation).
+            if (usageId === "default") {
+              acc.agentPerTurnToken = tokenUsage.per_turn_token;
+            }
+            acc.maxPerTurnToken = Math.max(
+              acc.maxPerTurnToken,
+              tokenUsage.per_turn_token,
+            );
             acc.usage = {
               prompt_tokens:
                 (acc.usage?.prompt_tokens ?? 0) + tokenUsage.prompt_tokens,
@@ -420,22 +434,33 @@ export function ConversationWebSocketProvider({
                 acc.usage?.context_window ?? 0,
                 tokenUsage.context_window,
               ),
-              per_turn_token: Math.max(
-                acc.usage?.per_turn_token ?? 0,
-                tokenUsage.per_turn_token,
-              ),
+              per_turn_token: 0,
             };
           }
           return acc;
         },
-        { cost: 0, maxBudgetPerTask: null, usage: null },
+        {
+          cost: 0,
+          maxBudgetPerTask: null,
+          usage: null,
+          agentPerTurnToken: null,
+          maxPerTurnToken: 0,
+        },
       );
+
+      const usage = combined.usage
+        ? {
+            ...combined.usage,
+            per_turn_token:
+              combined.agentPerTurnToken ?? combined.maxPerTurnToken,
+          }
+        : null;
 
       useMetricsStore.getState().setMetrics(
         {
           cost: combined.cost,
           max_budget_per_task: combined.maxBudgetPerTask,
-          usage: combined.usage,
+          usage,
           usage_breakdown: buildUsageBreakdown(usageToMetrics),
         },
         sourceConversationId,

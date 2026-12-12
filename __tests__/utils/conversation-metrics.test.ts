@@ -125,4 +125,38 @@ describe("formatUsageCost", () => {
   ])("formats cost %s with %s tokens as %s", (cost, tokens, expected) => {
     expect(formatUsageCost(cost, tokens)).toBe(expected);
   });
+
+  it("reports the agent's own context fill after a compaction, not the condenser's", () => {
+    // Arrange — the condenser's entry still holds its last read of the full
+    // pre-compaction history (8000), while the agent's next turn used 2000.
+    const result = snapshotFrom({
+      default: metrics("gpt-4o", 1, usage({ per_turn_token: 2000 })),
+      condenser: metrics("gpt-4o-mini", 0.2, usage({ per_turn_token: 8000 })),
+    });
+
+    // Assert
+    expect(result.accumulated_token_usage?.per_turn_token).toBe(2000);
+  });
+
+  it("keeps the agent's context fill when the agent entry has no usage yet", () => {
+    // Arrange — a brand-new conversation with only the condenser so far.
+    const result = snapshotFrom({
+      condenser: metrics("gpt-4o-mini", 0.2, usage({ per_turn_token: 8000 })),
+    });
+
+    // Assert
+    expect(result.accumulated_token_usage?.per_turn_token).toBe(8000);
+  });
+
+  it("keeps the agent's own entry when the condenser is a dormant all-zero read", () => {
+    // Arrange — #13939's condenser entry exists but has never measured a
+    // prompt; its zero must not pull the agent's live fill down to 0.
+    const result = snapshotFrom({
+      default: metrics("gpt-4o", 1, usage({ per_turn_token: 2000 })),
+      condenser: metrics("gpt-4o-mini", 0, usage({ per_turn_token: 0 })),
+    });
+
+    // Assert
+    expect(result.accumulated_token_usage?.per_turn_token).toBe(2000);
+  });
 });

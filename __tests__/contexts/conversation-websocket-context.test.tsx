@@ -992,6 +992,30 @@ describe("ConversationWebSocketProvider — conversation-scoped event store", ()
         wsCapture.mainOnMessage!({ data: durable(event) });
       });
 
+    const makeUsageEntry = (
+      modelName: string,
+      cost: number,
+      perTurnToken: number,
+    ) => ({
+      model_name: modelName,
+      accumulated_cost: cost,
+      max_budget_per_task: null,
+      accumulated_token_usage: {
+        model: modelName,
+        prompt_tokens: 100,
+        completion_tokens: 50,
+        cache_read_tokens: 0,
+        cache_write_tokens: 0,
+        reasoning_tokens: 0,
+        context_window: 200_000,
+        per_turn_token: perTurnToken,
+        response_id: `resp-${modelName}`,
+      },
+      costs: [],
+      response_latencies: [],
+      token_usages: [],
+    });
+
     const makePlanningConversation = (id: string): AppConversation => ({
       id,
       created_by_user_id: null,
@@ -1080,6 +1104,85 @@ describe("ConversationWebSocketProvider — conversation-scoped event store", ()
         context_window: 128_000,
         per_turn_token: 500,
       });
+    });
+
+    it("reports the agent's own context fill in a stats update after compaction", async () => {
+      // Arrange — a completed compaction leaves the condenser's entry at its
+      // read of the full pre-compaction history (8000) while the agent's next
+      // turn used 2000. The live meter must follow the agent, not the max.
+      await renderMainCaptured("conv-state");
+
+      // Act
+      deliverMain(
+        makeStateUpdate("stats", {
+          usage_to_metrics: {
+            default: makeUsageEntry("gpt-4o", 1, 2000),
+            condenser: makeUsageEntry("gpt-4o-mini", 0.2, 8000),
+          },
+        }),
+      );
+
+      // Assert
+      expect(useMetricsStore.getState().usage?.per_turn_token).toBe(2000);
+    });
+
+    it("reports a compaction as compacted from the live stats path", async () => {
+      // Arrange — the real sequence behind #17263: the agent's fill is
+      // measured before the request, then compaction emits its Condensation
+      // event and a stats update carrying the condenser's larger per-turn
+      // read next to the agent's smaller one.
+      const { renderHook } = await import("@testing-library/react");
+      const { useAwaitContextCompaction } = await import(
+        "#/hooks/use-await-context-compaction"
+      );
+      await renderMainCaptured("conv-state");
+      useMetricsStore
+        .getState()
+        .setMetrics(
+          {
+            cost: 1,
+            max_budget_per_task: null,
+            usage: {
+              prompt_tokens: 100,
+              completion_tokens: 50,
+              cache_read_tokens: 0,
+              cache_write_tokens: 0,
+              context_window: 200_000,
+              per_turn_token: 8000,
+            },
+            usage_breakdown: null,
+          },
+          "conv-state",
+        );
+
+      const onComplete = vi.fn();
+      renderHook(() =>
+        useAwaitContextCompaction({ beforeToken: 8000, onComplete }),
+      );
+
+      // Act
+      deliverMain({
+        id: "evt-condensation-1",
+        timestamp: new Date().toISOString(),
+        source: "environment",
+        kind: "Condensation",
+        forgotten_event_ids: [],
+        summary: "Earlier turns",
+        summary_offset: 0,
+      });
+      deliverMain(
+        makeStateUpdate("stats", {
+          usage_to_metrics: {
+            default: makeUsageEntry("gpt-4o", 1, 2000),
+            condenser: makeUsageEntry("gpt-4o-mini", 0.2, 8000),
+          },
+        }),
+      );
+
+      // Assert
+      expect(onComplete).toHaveBeenCalledWith(
+        expect.objectContaining({ afterToken: 2000, outcome: "compacted" }),
+      );
     });
 
     it("mirrors goal status into the goal store keyed by conversation", async () => {
@@ -1200,6 +1303,60 @@ describe("ConversationWebSocketProvider — conversation-scoped event store", ()
         ExecutionStatus.PAUSED,
       );
       expect(executionStatusByConversation["conv-main"]).toBeUndefined();
+    });
+
+    it("keys a planning stats update to the planning conversation", async () => {
+      // The planning socket reuses the same combine rule; its metrics must
+      // land on the planning conversation id, never the main one.
+      const planningConversation = makePlanningConversation("planning-stats");
+
+      render(
+        <QueryClientProvider client={queryClient}>
+          <ConversationWebSocketProvider
+            conversationId="conv-main"
+            conversationUrl="http://localhost/api"
+            subConversationIds={[planningConversation.id]}
+            subConversations={[planningConversation]}
+          >
+            <div />
+          </ConversationWebSocketProvider>
+        </QueryClientProvider>,
+      );
+      await waitFor(() => expect(wsCapture.planningOnMessage).not.toBeNull());
+
+      act(() => {
+        wsCapture.planningOnMessage!({
+          data: durable(
+            makeStateUpdate("stats", {
+              usage_to_metrics: {
+                default: {
+                  model_name: "gpt-4o",
+                  accumulated_cost: 1,
+                  max_budget_per_task: null,
+                  accumulated_token_usage: {
+                    model: "gpt-4o",
+                    prompt_tokens: 100,
+                    completion_tokens: 50,
+                    cache_read_tokens: 0,
+                    cache_write_tokens: 0,
+                    reasoning_tokens: 0,
+                    context_window: 200_000,
+                    per_turn_token: 2000,
+                    response_id: "resp-plan-1",
+                  },
+                  costs: [],
+                  response_latencies: [],
+                  token_usages: [],
+                },
+              },
+            }),
+          ),
+        });
+      });
+
+      const metrics = useMetricsStore.getState();
+      expect(metrics.sourceConversationId).toBe("planning-stats");
+      expect(metrics.usage?.per_turn_token).toBe(2000);
     });
   });
 
