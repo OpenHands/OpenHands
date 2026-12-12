@@ -162,3 +162,52 @@ Additional #883 member protection smoke:
 - The same member returned `409` for a changed generic plugin patch.
 - The member remained readable afterward (`200`).
 - Evidence: `pr883-protection-smoke-results.json`.
+
+## OSS-16010 integrated outcome streams/factory stack QA (#879 on #883)
+
+Backend under test: `OpenHands/automation` PR #879 at `60128a8d4dffa7643ac80e580e83c6e32d610638`.
+
+Stack context resolved from GitHub:
+
+- #879 head branch: `oss-16010-outcome-stream-name`
+- #879 base branch: `oss-16007-factory-spec-update-delete`
+- #879 state: open draft
+- #883 head observed during this pass: `fffea6de570e209fc94e7addd17648b42283c4f1`
+
+Isolated backend: local stack on `http://127.0.0.1:12001`, state directory `/tmp/prd228-pr879-integrated-state`. No production data or settings were touched.
+
+Fixture source: local isolated git URL `file:///tmp/prd228-outcome-stack-fixtures`, `repo_path: factories/outcome-stack`.
+
+Fixture refs:
+
+- `prd228-outcome-v1` -> `504cd12df4787b21e232ff90198ac4d5439b8a60` (`review` stream `code-review`)
+- `prd228-outcome-v2-security` -> `c3ff4f70b82e62e6d1dc311944c61f4bdb74af7a` (`review` stream `security-review`)
+- `prd228-outcome-v3-clear` -> `c1c6cee8f1c59d4f68f2c14f22cefb04c509943d` (`review` stream removed)
+
+API scenario factory: `34b34e10-532a-486d-b4da-402ec6a11554`. UI scenario factory: `0eb0dba1-642d-4984-a641-4b94d37c22ff`.
+
+Results:
+
+1. Factory spec preflight v1 returned `200` and install returned `201`.
+2. Installed managed member stored `outcome_stream_name: code-review`.
+3. Added factory outcome key `reviews_posted` through the outcome-key subresource (`200`).
+4. Submitted a v1 outcome (`2`) through the managed member (`201`). Unfiltered values total was 1; `code-review` filtered values total was 1; `security-review` filtered values total was 0. Unfiltered and `code-review` sum were both 2.
+5. Applied managed plugin/factory upgrade to v2 (`preview 200`, `apply 200`). Managed member stream changed to `security-review`.
+6. Submitted a v2 outcome (`3`). Unfiltered aggregate became 5 with count 2. `code-review` stayed 2/count 1 and `security-review` became 3/count 1, proving old facts stayed on the original stream while future facts used the changed stream.
+7. Applied managed plugin/factory upgrade to v3-clear (`preview 200`, `apply 200`). Managed member stream became `null`.
+8. Submitted a v3 outcome (`5`). Unfiltered aggregate became 10/count 3. `code-review` stayed 2/count 1 and `security-review` stayed 3/count 1, proving old facts kept their original stream while future facts no longer used stream metadata.
+9. Linked lifecycle smoke on the same #879 stack: managed factory delete returned `200`; the deleted factory then returned `404`; an unrelated plugin-spec automation remained readable (`200`).
+
+Evidence:
+
+- Full API evidence: `pr879-integrated-outcome-api-results.json`
+- Actual QA UI browser run metadata: `pr879-integrated-ui-results.json`
+- Browser screenshots:
+  - `pr879-integrated-ui-01-install-managed-stream.png`
+  - `pr879-integrated-ui-02-code-review-values-aggregate.png`
+  - `pr879-integrated-ui-03-security-review-after-upgrade.png`
+  - `pr879-integrated-ui-04-unfiltered-after-stream-clear.png`
+
+Housekeeping:
+
+- The draft interface PR title was updated to `test: add PRD-228 factory spec QA interface` to satisfy the repository title prefix convention.
