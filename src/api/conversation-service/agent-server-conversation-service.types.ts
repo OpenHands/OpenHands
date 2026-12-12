@@ -363,6 +363,11 @@ export interface RuntimeConversationStats {
 export interface UsageBreakdownEntry {
   modelName: string;
   accumulatedCost: number;
+  /**
+   * Some usage id summed into this entry spent tokens with no reported cost,
+   * even when another one sharing the model was priced.
+   */
+  hasUnpricedUsage: boolean;
   usage: Pick<
     TokenUsage,
     | "prompt_tokens"
