@@ -92,7 +92,7 @@ function mockInbox(inboxOn = true) {
     ReturnType<typeof experimentalFeaturesService.listExperimentalFeatures>
   >);
   vi.spyOn(InboxService, "getInbox").mockImplementation(
-    async ({ group, pageId } = {}): Promise<InboxPage> => {
+    async (_backend, { group, pageId } = {}): Promise<InboxPage> => {
       if (!group)
         return { counts: COUNTS, group: null, items: [], next_page_id: null };
       const all = GROUPS[group];
@@ -180,6 +180,7 @@ describe("Sidebar inbox", () => {
     ).toHaveAttribute("aria-expanded", "false");
     expect(within(resolved).queryByTestId("inbox-conversation")).toBeNull();
     expect(InboxService.getInbox).not.toHaveBeenCalledWith(
+      expect.anything(),
       expect.objectContaining({ group: "resolved" }),
     );
 
@@ -216,6 +217,7 @@ describe("Sidebar inbox", () => {
     const first = (await within(idle).findAllByTestId("inbox-conversation"))[0];
     await userEvent.click(within(first).getByTestId("inbox-resolve"));
     expect(InboxService.resolveConversation).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "local" }),
       IDLE[0].conversation_id,
     );
 
@@ -229,6 +231,7 @@ describe("Sidebar inbox", () => {
     );
     await userEvent.click(await within(resolved).findByTestId("inbox-reopen"));
     expect(InboxService.reopenConversation).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "local" }),
       RESOLVED.conversation_id,
     );
   });
@@ -281,10 +284,10 @@ describe("Sidebar inbox", () => {
     const getInbox = vi.mocked(InboxService.getInbox);
     const answer = getInbox.getMockImplementation()!;
     let failIdle = true;
-    getInbox.mockImplementation(async (query = {}) => {
+    getInbox.mockImplementation(async (backend, query = {}) => {
       if (query.group === "idle" && failIdle)
         throw new HttpError(503, "Service Unavailable");
-      return answer(query);
+      return answer(backend, query);
     });
     renderSidebar();
     const idle = await group("idle");

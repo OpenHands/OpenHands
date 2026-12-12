@@ -11,6 +11,7 @@ import {
   InboxService,
   type InboxGroup,
 } from "#/api/inbox-service/inbox-service.api";
+import type { Backend } from "#/api/backend-registry/types";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import {
   experimentalFeaturesQueryKey,
@@ -59,7 +60,7 @@ export function useInboxCounts() {
     queryKey: [...inboxQueryRoot(backend), "counts"],
     queryFn: async () => {
       try {
-        return (await InboxService.getInbox()).counts;
+        return (await InboxService.getInbox(backend)).counts;
       } catch (error) {
         if (error instanceof HttpError && error.status === 404) {
           await queryClient.invalidateQueries({
@@ -83,7 +84,7 @@ export function useInboxGroup(group: InboxGroup, open: boolean) {
   return useInfiniteQuery({
     queryKey: [...inboxQueryRoot(backend), "group", group],
     queryFn: ({ pageParam }) =>
-      InboxService.getInbox({
+      InboxService.getInbox(backend, {
         group,
         pageId: pageParam,
         limit: INBOX_PAGE_SIZE,
@@ -97,22 +98,27 @@ export function useInboxGroup(group: InboxGroup, open: boolean) {
   });
 }
 
-/** Resolve or reopen a conversation for the user, then refresh the inbox. */
+/**
+ * Resolve or reopen a conversation for the user, then refresh the inbox. The
+ * request goes to the backend shown when the user acted, and that backend's
+ * inbox is the one refreshed, even if the user switched backends meanwhile.
+ */
 export function useSetInboxResolved() {
-  const { backend } = useActiveBackend();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
+      backend: target,
       conversationId,
       resolved,
     }: {
+      backend: Backend;
       conversationId: string;
       resolved: boolean;
     }) =>
       resolved
-        ? InboxService.resolveConversation(conversationId)
-        : InboxService.reopenConversation(conversationId),
-    onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: inboxQueryRoot(backend) }),
+        ? InboxService.resolveConversation(target, conversationId)
+        : InboxService.reopenConversation(target, conversationId),
+    onSettled: (_data, _error, { backend: target }) =>
+      queryClient.invalidateQueries({ queryKey: inboxQueryRoot(target) }),
   });
 }

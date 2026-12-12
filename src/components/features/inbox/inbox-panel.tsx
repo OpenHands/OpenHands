@@ -72,6 +72,7 @@ function InboxRow({
 }) {
   const { t } = useTranslation("openhands");
   const backendScopedPath = useBackendScopedPath();
+  const { backend } = useActiveBackend();
   const setResolved = useSetInboxResolved();
   const id = idKey(conversation.conversation_id);
   const resolved = conversation.attention === "resolved";
@@ -144,7 +145,11 @@ function InboxRow({
           )}
           disabled={setResolved.isPending}
           onClick={() =>
-            setResolved.mutate({ conversationId: id, resolved: !resolved })
+            setResolved.mutate({
+              backend,
+              conversationId: id,
+              resolved: !resolved,
+            })
           }
           className={cn(
             "absolute top-1 right-1 inline-flex size-6 items-center justify-center rounded-md",
