@@ -403,6 +403,8 @@ interface AgentSettingsScreenProps {
   profileNameField?: React.ReactNode;
   /** Shown under the agent type for an OpenHands agent. */
   llmPicker?: React.ReactNode;
+  /** Whether saving a new global secret also selects it for this profile. */
+  selectAddedSecretOnSave?: boolean;
   onRouterEditingChange?: (editing: boolean) => void;
 }
 
@@ -412,6 +414,7 @@ export function AgentSettingsScreen({
   isDefaultProfile = false,
   profileNameField = null,
   llmPicker = null,
+  selectAddedSecretOnSave = true,
   onRouterEditingChange,
 }: AgentSettingsScreenProps) {
   const { t } = useTranslation("openhands");
@@ -1589,7 +1592,7 @@ export function AgentSettingsScreen({
                 setDeletedSecrets((deleted) =>
                   deleted.filter((entry) => entry !== name),
                 );
-                if (secretsMode === "custom") {
+                if (selectAddedSecretOnSave && secretsMode === "custom") {
                   setSelectedSecrets((selected) => [
                     ...new Set([...selected, name]),
                   ]);
