@@ -321,6 +321,37 @@ describe("PendingUserMessages", () => {
     });
   });
 
+  it("retries with the files-uploaded prompt, not the bubble text", async () => {
+    // Arrange — an attachment send stores the bubble text and the prompt the
+    // server received separately; the prompt carries the uploaded file paths.
+    mockSend.mockResolvedValueOnce({ queued: false });
+    const prompt = "Please review\n\nFiles uploaded: notes.txt";
+    const id = useOptimisticUserMessageStore.getState().enqueuePendingMessage({
+      conversationId: ACTIVE_CONVO,
+      text: "Please review",
+      content: prompt,
+      fileUrls: ["notes.txt"],
+    });
+    useOptimisticUserMessageStore
+      .getState()
+      .markPendingMessageError(id, "Connection reset");
+    renderWithProviders(<PendingUserMessages />);
+
+    // Act
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("chat-message-retry"));
+
+    // Assert
+    expect(mockSend).toHaveBeenCalledWith(
+      expect.objectContaining({
+        args: expect.objectContaining({
+          content: prompt,
+          file_urls: ["notes.txt"],
+        }),
+      }),
+    );
+  });
+
   it("flips back to 'error' if the retry attempt also fails", async () => {
     mockSend.mockRejectedValueOnce(new Error("still broken"));
     const id = useOptimisticUserMessageStore.getState().enqueuePendingMessage({
