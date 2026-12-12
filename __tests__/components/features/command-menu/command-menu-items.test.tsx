@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createCommandMenuItems } from "#/components/features/command-menu/command-menu-items";
 import { OSS_NAV_ITEMS } from "#/constants/settings-nav";
+import { I18nKey } from "#/i18n/declaration";
 
 function createLocalCommandMenuItems({
   includeDesktopSidebarToggle = true,
@@ -136,5 +137,30 @@ describe("the command menu sidebar action", () => {
     // Assert
     expect(toggleItem).toBeDefined();
     expect(toggleSidebar).toHaveBeenCalledOnce();
+  });
+});
+
+/**
+ * With agent profiles, Skills and MCP servers moved onto the Agent page, so
+ * Customize no longer offers them; without, Customize still lists them.
+ */
+describe("the command menu Customize entry", () => {
+  const customizeDescription = (agentProfilesAvailable: boolean) =>
+    createLocalCommandMenuItems({ agentProfilesAvailable }).find(
+      (item) => item.id === "customize",
+    )?.descriptionKey;
+
+  it("describes only plugins and apps when agent profiles hold skills", () => {
+    // Act / Assert
+    expect(customizeDescription(true)).toBe(
+      I18nKey.COMMAND_MENU$CUSTOMIZE_PLUGINS_APPS_DESCRIPTION,
+    );
+  });
+
+  it("keeps skills in the description when Customize still lists them", () => {
+    // Act / Assert
+    expect(customizeDescription(false)).toBe(
+      I18nKey.COMMAND_MENU$CUSTOMIZE_DESCRIPTION,
+    );
   });
 });

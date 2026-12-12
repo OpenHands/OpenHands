@@ -153,7 +153,10 @@ export const createCommandMenuItems = ({
       id: "customize",
       group: "navigation",
       titleKey: I18nKey.COMMAND_MENU$CUSTOMIZE_TITLE,
-      descriptionKey: I18nKey.COMMAND_MENU$CUSTOMIZE_DESCRIPTION,
+      // With agent profiles, Skills and MCP servers live on the Agent page.
+      descriptionKey: agentProfilesAvailable
+        ? I18nKey.COMMAND_MENU$CUSTOMIZE_PLUGINS_APPS_DESCRIPTION
+        : I18nKey.COMMAND_MENU$CUSTOMIZE_DESCRIPTION,
       keywordsKey: I18nKey.COMMAND_MENU$CUSTOMIZE_KEYWORDS,
       icon: <Sparkles size={ICON_SIZE} />,
       to: COMMAND_MENU_ROUTE.customize,

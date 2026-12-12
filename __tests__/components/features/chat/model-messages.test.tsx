@@ -31,7 +31,7 @@ describe("ModelMessages", () => {
       MODEL$AVAILABLE_PROFILES: "Available profiles ({{count}})",
       MODEL$NO_SAVED_PROFILES: "No saved profiles",
       MODEL$NO_PROFILES_HINT:
-        "Use the LLM settings page to create a profile, then run /model <name> to switch.",
+        "Add an LLM profile while editing an agent on the Agent page, then run /model <name> to switch.",
       MODEL$USER_SWITCHED: "You switched models to <cmd>{{name}}</cmd>",
       MODEL$AGENT_SWITCHED: "Agent switched models to <cmd>{{name}}</cmd>",
       MODEL$ROUTER_SWITCHED:
@@ -96,7 +96,7 @@ describe("ModelMessages", () => {
     expect(screen.getByText("No saved profiles")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Use the LLM settings page to create a profile, then run /model <name> to switch.",
+        "Add an LLM profile while editing an agent on the Agent page, then run /model <name> to switch.",
       ),
     ).toBeInTheDocument();
   });
