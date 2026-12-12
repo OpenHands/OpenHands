@@ -1,0 +1,232 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  SidebarProjectsNavItem,
+  SidebarProjectsSection,
+} from "#/components/features/sidebar/sidebar-projects";
+import { NavigationProvider } from "#/context/navigation-context";
+import ProjectsService, {
+  type Project,
+  type ProjectConversation,
+} from "#/api/projects-service/projects-service.api";
+import { experimentalFeaturesService } from "#/api/experimental-features-service/experimental-features-service.api";
+import { useProjectsNavStore } from "#/stores/projects-nav-store";
+import { I18nKey } from "#/i18n/declaration";
+
+const OLD = "2026-11-09T10:00:00Z";
+const NEW = "2026-11-09T12:00:00Z";
+
+const project = (
+  id: string,
+  name: string,
+  coordinator: string | null = null,
+): Project => ({
+  id,
+  name,
+  description: "",
+  coordinator_conversation_id: coordinator,
+  worker_agent_profile_id: null,
+  created_at: OLD,
+  updated_at: OLD,
+});
+
+let nextId = 0;
+const member = (
+  attention: ProjectConversation["attention"],
+  updatedAt = OLD,
+): ProjectConversation => ({
+  conversation_id: `c${(nextId += 1)}`,
+  title: attention,
+  execution_status: "finished",
+  attention,
+  resolved: null,
+  turn: null,
+  ask: null,
+  pull_requests: [],
+  automation_id: null,
+  parent_conversation_id: null,
+  created_at: OLD,
+  updated_at: updatedAt,
+});
+
+const navigate = vi.fn();
+
+function renderSidebar(collapsed = false) {
+  return render(
+    <QueryClientProvider
+      client={
+        new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      }
+    >
+      <MemoryRouter initialEntries={["/conversations"]}>
+        <NavigationProvider
+          value={{
+            currentPath: "/conversations",
+            conversationId: null,
+            isNavigating: false,
+            navigate,
+          }}
+        >
+          <SidebarProjectsNavItem collapsed={collapsed} />
+          {collapsed ? null : <SidebarProjectsSection />}
+        </NavigationProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+const QUIET = "aa000000000040008000000000000001";
+const BUSY = "bb000000000040008000000000000001";
+const RECENT = "cc000000000040008000000000000001";
+const COORDINATOR = "dd000000000040008000000000000001";
+
+describe("Projects in the sidebar", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    navigate.mockReset();
+    useProjectsNavStore.setState({
+      isCreating: false,
+      sectionCollapsed: false,
+    });
+    vi.spyOn(
+      experimentalFeaturesService,
+      "listExperimentalFeatures",
+    ).mockResolvedValue([
+      { key: "projects", label: "Projects", description: "", enabled: true },
+    ] as Awaited<
+      ReturnType<typeof experimentalFeaturesService.listExperimentalFeatures>
+    >);
+  });
+
+  it("with no projects, Projects opens New project", async () => {
+    vi.spyOn(ProjectsService, "listProjects").mockResolvedValue([]);
+    renderSidebar();
+
+    await userEvent.click(await screen.findByTestId("sidebar-projects-button"));
+
+    expect(useProjectsNavStore.getState().isCreating).toBe(true);
+    expect(screen.queryByTestId("sidebar-projects")).toBeNull();
+  });
+
+  it("lists projects needing the user first, then the most recently active", async () => {
+    vi.spyOn(ProjectsService, "listProjects").mockResolvedValue([
+      project(QUIET, "Quiet"),
+      project(BUSY, "Busy", COORDINATOR),
+      project(RECENT, "Recent"),
+    ]);
+    vi.spyOn(ProjectsService, "listConversations").mockImplementation(
+      async (projectId) => {
+        if (projectId === BUSY) {
+          return {
+            project_id: projectId,
+            coordinator: member("needs_you"),
+            conversations: [member("asking"), member("resolved")],
+          };
+        }
+        return {
+          project_id: projectId,
+          coordinator: member("idle"),
+          conversations: [member("working", projectId === RECENT ? NEW : OLD)],
+        };
+      },
+    );
+    renderSidebar();
+
+    const busy = await screen.findByTestId("sidebar-project-needs-you");
+    expect(busy).toHaveTextContent("2");
+    const rows = screen.getAllByTestId("sidebar-project");
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringContaining("Busy"),
+      expect.stringContaining("Recent"),
+      expect.stringContaining("Quiet"),
+    ]);
+    expect(screen.queryByTestId("sidebar-projects-button")).toBeNull();
+    // A project opens on its coordinator; without one, on its board.
+    expect(within(rows[0]).getByTestId("sidebar-project-link")).toHaveAttribute(
+      "href",
+      `/conversations/${COORDINATOR}`,
+    );
+    expect(within(rows[2]).getByTestId("sidebar-project-link")).toHaveAttribute(
+      "href",
+      `/projects/${QUIET}`,
+    );
+    expect(
+      within(rows[1]).getByTestId("sidebar-project-working"),
+    ).toBeInTheDocument();
+  });
+
+  it("shows five projects until Show all", async () => {
+    vi.spyOn(ProjectsService, "listProjects").mockResolvedValue(
+      Array.from({ length: 7 }, (_, i) =>
+        project(`a${i}000000000040008000000000000001`, `P${i}`),
+      ),
+    );
+    vi.spyOn(ProjectsService, "listConversations").mockImplementation(
+      async (projectId) => ({
+        project_id: projectId,
+        coordinator: null,
+        conversations: [],
+      }),
+    );
+    renderSidebar();
+
+    expect(await screen.findAllByTestId("sidebar-project")).toHaveLength(5);
+    await userEvent.click(screen.getByTestId("sidebar-projects-show-all"));
+    expect(screen.getAllByTestId("sidebar-project")).toHaveLength(7);
+
+    await userEvent.click(screen.getByTestId("sidebar-projects-toggle"));
+    expect(screen.queryByTestId("sidebar-project")).toBeNull();
+  });
+
+  it("a right click offers Board, Rename and Delete", async () => {
+    vi.spyOn(ProjectsService, "listProjects").mockResolvedValue([
+      project(QUIET, "Quiet"),
+    ]);
+    vi.spyOn(ProjectsService, "listConversations").mockResolvedValue({
+      project_id: QUIET,
+      coordinator: null,
+      conversations: [],
+    });
+    const remove = vi
+      .spyOn(ProjectsService, "deleteProject")
+      .mockResolvedValue(undefined);
+    renderSidebar();
+
+    const row = await screen.findByTestId("sidebar-project");
+    fireEvent.contextMenu(row);
+    await userEvent.click(screen.getByTestId("sidebar-project-board"));
+    expect(navigate).toHaveBeenCalledWith(`/projects/${QUIET}`);
+
+    fireEvent.contextMenu(row);
+    await userEvent.click(screen.getByTestId("sidebar-project-rename"));
+    expect(await screen.findByTestId("edit-project-modal")).toBeInTheDocument();
+    await userEvent.click(screen.getByText(I18nKey.BUTTON$CANCEL));
+
+    fireEvent.contextMenu(row);
+    await userEvent.click(screen.getByTestId("sidebar-project-delete"));
+    expect(screen.queryByTestId("edit-project-modal")).toBeNull();
+    await userEvent.click(screen.getByText(I18nKey.BUTTON$DELETE));
+    expect(remove).toHaveBeenCalledWith(QUIET);
+  });
+
+  it("in the collapsed rail, the Projects icon shows them in a popover", async () => {
+    vi.spyOn(ProjectsService, "listProjects").mockResolvedValue([
+      project(QUIET, "Quiet"),
+    ]);
+    vi.spyOn(ProjectsService, "listConversations").mockResolvedValue({
+      project_id: QUIET,
+      coordinator: null,
+      conversations: [],
+    });
+    renderSidebar(true);
+
+    await userEvent.click(await screen.findByTestId("sidebar-projects-button"));
+
+    const popover = screen.getByTestId("sidebar-projects-popover");
+    expect(within(popover).getByText("Quiet")).toBeInTheDocument();
+    expect(useProjectsNavStore.getState().isCreating).toBe(false);
+  });
+});

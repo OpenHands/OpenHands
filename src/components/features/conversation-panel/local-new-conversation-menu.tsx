@@ -152,12 +152,11 @@ export function LocalNewConversationMenu({
 
   const fixedStyle: React.CSSProperties | undefined =
     useFixedPlacement && fixedBox
-      ? {
-          position: "fixed",
-          top: fixedBox.top,
-          left: fixedBox.left,
-          width: fixedBox.width,
-        }
+      ? ({
+          "--new-conversation-menu-top": `${fixedBox.top}px`,
+          "--new-conversation-menu-left": `${fixedBox.left}px`,
+          "--new-conversation-menu-width": `${fixedBox.width}px`,
+        } as React.CSSProperties)
       : undefined;
 
   const addWorkspacesButton = (
@@ -205,6 +204,8 @@ export function LocalNewConversationMenu({
           data-testid={popoverTestId}
           className={cn(
             NEW_CONVERSATION_DROPDOWN_SURFACE,
+            useFixedPlacement &&
+              "fixed top-(--new-conversation-menu-top) left-(--new-conversation-menu-left) w-(--new-conversation-menu-width)",
             !useFixedPlacement &&
               cn("absolute top-full mt-0", popoverClassName),
           )}

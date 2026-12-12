@@ -17,6 +17,10 @@ values: `task-list-section.tsx`, `markdown-file-preview.tsx`,
 migration. Keep legitimate measured/portal geometry with its owner; do not
 expand this file list or add exemptions without auditing the remaining values.
 
+## MCP catalog paint and masks
+
+McpLogoBadge passes catalog-provided background, optional ink and white-mark mask URLs through local CSS custom properties. mcp-logo-mask retains contain/no-repeat/center. Keep bundled Slack SVGs, brand images, theme-aware white-mark masking, the tertiary fallback and image-error handling unchanged. Catalog background/ink still take precedence over normal caller color utilities; caller layout and important utilities keep their normal behavior. This owner rejects inline style properties; catalog data remains runtime-owned, not a palette approximation.
+
 ## MCP logo image inset
 
 `mcp-logo-image-inset` preserves the remote image's `22%` padding at every badge
@@ -80,6 +84,19 @@ value's owner before moving it to classes or CSS variables.
 public `style` / `styleOverrides` API forwards caller-owned styles, so the
 implementation must accept an opaque object. Other lint policies keep their scope.
 
+## Home profile chooser and inline LLM editor
+
+The Home chooser keeps its exact metrics through `home-profile-picker-width`
+(`min(90vw, 44rem)`), `home-profile-picker-viewport`
+(`calc(100vw - 2rem)` max-width), and `home-agent-initials-text` (`0.65rem`).
+`sm:home-profile-picker-columns` retains the two `minmax(0, ...)` tracks at
+0.75fr / 1.25fr from `40rem` (640px at the default root font size); narrower
+views retain the existing single column. `agent-inline-llm-editor-height`
+keeps the editor's `70vh` max-height and existing vertical scrolling.
+`chat-input-llm-profile-picker.tsx` and `agent-profiles-local-view.tsx` reject
+new arbitrary values. Preserve the original viewport/rem units and profile
+selection behavior when changing these owners.
+
 ## Settings list height
 
 `settings-list-height` retains the scrollable list's `min(70vh, 39rem)`
@@ -92,7 +109,6 @@ Public skills are loaded from the `@openhands/extensions` npm package at build t
 
 Bundled catalog skills use the persisted `enabled_skills` allow-list defaulted from `DEFAULT_ENABLED_SKILL_NAMES`. User and project skills remain enabled unless listed in `disabled_skills`. Keep this logic centralized in `src/utils/skill-enablement.ts`. The Agent Server no longer clones the extensions repository or uses `EXTENSIONS_REF` for public skills.
 
-
 ## Model picker scrolling
 
 The shared settings dropdown and provider/model selectors apply the same
@@ -104,6 +120,26 @@ measurement. All three owners reject inline style properties while allowing
 numeric custom properties. Keep wheel propagation, search, selection, resize
 listeners and portal ownership unchanged.
 
+## Composer menu anchors and bounds
+
+Composer overflow retains fixed placement at z-index 9999, its measured top/left coordinates, 8px gap and transform: translateY(-100%) through composer-overflow-anchor. Keep fit calculations, portal ownership, focus and submenu actions unchanged. The model lists reuse dialog-scroll-height (60vh); submenus reuse tools-submenu-offset (-4px). Both composer menu owners reject arbitrary classes and inline style properties while allowing measured CSS custom properties.
+
+## Resizable conversation panel styles
+
+`ConversationMain` passes its existing desktop resize percentages through
+`--conversation-chat-width` and `--conversation-tools-width`. Keep transition
+states in classes: the container uses all/none; Chat uses width/none; Tools
+uses all or `transition-panel-reveal` (`opacity, transform`) while dragging.
+The width variables and desktop width classes are absent on mobile.
+
+Preserve Tools close/reopen, the automation setup's hidden-agent zero/full
+width branches, and drag/secondary-drawer transition suppression. This owner
+rejects inline appearance properties; measured widths remain runtime data.
+
+## Text shimmer motion
+
+`text-shimmer!` owns the repeating clipped gradient and one shared `oh-text-shimmer` keyframe in the scoped stylesheet. The 200%-wide background travels 16% for each 8% period; per-instance CSS properties retain duration and spread. Its important appearance declarations preserve the previous generated inline values taking precedence over caller styles; unrelated caller layout styles and semantic attributes still pass through. Reduced motion keeps the existing static muted branch. This owner rejects inline appearance properties.
+
 ## Shared motion recipes
 
 `src/utils/form-control-classes.ts` uses named shell and transform recipes.
@@ -111,6 +147,28 @@ Keep each transition's property list, timing fallback, duration fallback and
 important modifier intact; `transition-transform` includes more properties than
 the existing transform-only contract. Register custom transition and animation
 names in `cn` so later caller utilities retain Tailwind's conflict precedence.
+
+## Conversation menu anchors and preview
+
+Local New conversation, Git actions, conversation name, Overview options,
+tabs options and Overview peek bind measured pixel coordinates through
+`--new-conversation-menu-*`, `--git-actions-*`, `--name-menu-*`,
+`--overview-menu-*`, `--tabs-menu-*` and `--overview-peek-*` respectively.
+Classes own fixed positioning, stacking and coordinate/width bindings.
+Preserve the existing anchor offsets, viewport clamping, upward flip,
+resize/scroll listeners, focus/dismissal and non-portaled fallback. Flipped
+menus clear the unused top/bottom variable. Overview peek keeps its shared
+panel-width constant.
+
+`conversation-share-toggle-on` retains `calc(1rem - 1px)` translation;
+`conversation-name-mobile-offset` retains 34% translation on the inline mobile
+fallback only. All six owners reject both inline appearance properties and arbitrary class
+values. Menu actions and their
+agent prompts stay unchanged.
+
+## Measured automation menu anchors
+
+Dashboard add/view menus and kebabs retain fixed placement at z-index 9999; the Home menu retains z-index 100000. Keep existing gaps, measured-height bottom flipping, viewport gutter, resize/scroll updates and focus handling with their owners. CSS custom properties carry only measured pixel coordinates; omit the unused top/bottom variable when flipping so its CSS inset computes to auto. These four menu owners reject inline style properties.
 
 ## Automation activity bar geometry
 
@@ -123,6 +181,10 @@ bar heights unchanged. The sparkline owner rejects new arbitrary classes.
 ## Exact rem layout aliases
 
 Automation popover widths, run-phase limits and conversation hover-action reserves use the existing spacing scale (`min-w-40`, `min-w-64`, `max-w-112`, `max-w-48`, `min-w-15`) instead of equivalent arbitrary rem literals. Preserve each responsive hover/focus variant. Geometry is equivalent on the default spacing scale; explicit host scale overrides follow normal named-token behavior. Do not apply this substitution to fixed pixel geometry: a rem alias would change behavior when the embedding root font size differs.
+
+## Measured settings menu anchors
+
+Agent, LLM, provider-connection and model-router menus retain their 8px gap, fixed positioning, z-index 9999 and max-content portal width. Keep top/right measurements and resize/scroll listeners with each owner; only numeric pixel coordinates cross into CSS custom properties. Unanchored rendering and keyboard/focus behavior remain unchanged. These four menu owners reject inline style properties.
 
 ## Settings control recipes
 
@@ -169,6 +231,36 @@ The commit and Uncommitted rows reserve the same `7ch` monospace column through
 `w-commit-sha`. The Monaco wrapper applies its measured pixel height through
 `h-(--editor-height)`. Keep these three components free of arbitrary values.
 
+## Operator feature policy
+
+An operator can turn Canvas features off at startup (`AGENT_CANVAS_FEATURES` /
+`AGENT_CANVAS_FEATURES_FILE`; see `docs/SELF_HOSTING.md`). Gate a feature
+through one API:
+
+```ts
+const featurePolicy = useFeaturePolicy();
+if (!featurePolicy.isEnabled("backends.add")) …
+```
+
+- Write the feature ID as a string literal at the call site, including
+  `feature: "<id>"` fields on nav or menu items. IDs are typed by `FeatureId`
+  (a Rule 3 union below), so `grep -rn '"backends.add"' src` lists every gate.
+- Gate the control where the UI decides whether to render it. Cover keyboard
+  access through the same control and preserve the actions needed for setup
+  and recovery.
+- Embedded Canvas inherits the enclosing `FeaturePolicyProvider` when the host
+  omits `featurePolicy` on `AgentServerUIProviders`. An explicit prop replaces
+  that scope. Standalone Canvas reads the startup policy.
+- Rules grow one at a time. A new ID, or an existing ID covering one more
+  element, is its own PR or commit: add a test for each element, and update the
+  ID's description in `config/features.json` so it lists exactly what the ID
+  hides.
+- Adding an ID: add it to `config/features.json` (the launcher validates against
+  it) and to `FEATURE_IDS` in `src/feature-policy/feature-policy.ts`; a contract
+  test keeps the two equal.
+- Say "feature policy", not "feature flag": Cloud's server-sent
+  `WebClientFeatureFlags` is a different thing.
+
 ## Planning surface colors
 
 Planning borders and the mode switch share `planning-accent` (#597ff4).
@@ -183,6 +275,10 @@ The project page's coordinator button uses `text-on-accent`, whose theme alias
 resolves to the existing `--oh-accent-foreground` value. Keep its primary
 background, hover opacity, route and visibility condition unchanged. The
 project route rejects new arbitrary classes; no color palette is changed.
+
+## Project sidebar menu placement
+
+Project menus and the collapsed Projects popover keep measured pixel coordinates in local `--project-menu-*` properties. Fixed placement and z-index 100000 belong to their classes. Preserve the existing 8px viewport gutter, 140px upward-flip estimate, ellipsis/right-click anchors, Escape/outside dismissal and project actions. Unused left/right coordinates stay absent so the corresponding inset remains auto. `project-sidebar-height` keeps the expanded list at 40vh. This owner rejects inline appearance and arbitrary values.
 
 ## Workspace files
 
@@ -224,6 +320,10 @@ static-class exceptions do not imply that opaque values are checked by no-restyl
 ## Markdown code spacing
 
 Inline code and workspace-path chips share `px-code-inline-x` / `py-code-inline-y`; plain code blocks use `p-code-block`. Their theme spacing entries retain em units so padding follows the element font. Register these spacing names in `cn()` so general and directional caller overrides keep normal precedence. The scoped library CSS and class-composition tests cover this contract.
+
+## Syntax renderer palette boundary
+
+`ThemedSyntaxHighlighter` owns selecting the registered Canvas Prism palette and passing it to react-syntax-highlighter. That library's `style` prop is a selector-to-declarations theme, not a DOM style object. Only the adapter permits its audited `syntaxTheme` identifier; literal inline properties and raw colors still fail there. Markdown, tool-result code and highlighted workspace source reject inline appearance and share the adapter. Keep their library-owned `customStyle`, code-tag and line-number settings, copy/expansion behavior and grammar registration unchanged.
 
 ## Message wrapping recipes
 
@@ -312,7 +412,6 @@ if (backend.kind === "clould") { … }
 
 When adding code that needs a new string, decide up front which rule it falls under: if a user reads it → Rule 1; if the program reads it → Rule 2; if it tags a union → Rule 3. Do not commit code that fails any of these rules just because the linter happens not to catch it.
 
-
 - Vite dev mode can black-screen on first load with `504 Outdated Optimize Dep` if core client-entry deps are not prebundled; keep `react`, `react/jsx-runtime`, `react-dom/client`, and `react-router/dom` in `optimizeDeps.include`.
 - Vercel deployment note: React Router builds for this repo must keep `build/client` intact on actual Vercel builds and include `presets: [vercelPreset()]` from `@vercel/react-router/vite`; flattening `build/client` during a Vercel build produces deployments with empty outputs (`routes: null`, no static files) and a production 404.
 
@@ -388,8 +487,6 @@ When adding code that needs a new string, decide up front which rule it falls un
   - The terminal tab (`components/features/terminal/terminal.tsx`) is `React.lazy`'d in `conversation-tab-content.tsx` alongside the other tabs, so xterm + addon-fit + xterm.css don't enter the conversation route's eager graph (they ship as a separate `terminal-*.js` chunk now).
   - `components/conversation-events/chat/` and `components/features/command-menu/` deliberately have no barrel `index.ts`. Import deep paths (`./messages`, `./event-message-components/<name>`, `./event-content-helpers/should-render-event`, `command-menu/command-menu`) so Vite dev doesn't fan out a barrel.
 
-
-
 - ESLint config (flat, ESLint 9): the project uses `eslint.config.js` (not `.eslintrc`) and runs on `eslint@9.x`, not 10. The constraint pinning us below 10 is `eslint-plugin-react@7.37.x`, which still calls `context.getFilename()` at rule-load time — that API was removed in ESLint 10 and `@eslint/compat`'s `fixupPluginRules` does NOT shim it. Don't try to bump eslint past 9 until eslint-plugin-react ships a v10-compatible release. Import rules come from `eslint-plugin-import-x` (the maintained fork of `eslint-plugin-import`) but are registered under both `import-x/` and `import/` prefixes via `plugins: { import: importXPlugin, ... }` so existing `// eslint-disable-next-line import/...` directives keep working. `linterOptions.reportUnusedDisableDirectives` is set to `"warn"` (not "off") so stale airbnb-era disable comments still surface in lint output without failing CI. The TS-overrides block has an `ignores: ["src/hooks/query/query-keys.ts"]` so the `no-restricted-syntax` rule banning raw `["settings", ...]` query keys doesn't fire on the file that defines the helpers themselves. No `.npmrc` / `legacy-peer-deps` flag is needed — all our plugins declare ESLint 9 peer compatibility.
 
 ## Letter-spacing recipes
@@ -427,6 +524,10 @@ BrandButton/BrandBadge text retain these public roles, including host overrides.
 Do not substitute similarly colored Canvas or HeroUI roles. Caller color and
 font-size precedence stays covered by `cn` composition tests, and the scoped
 library CSS contract verifies the exact variable declarations.
+
+## Conversation-card and tab measurement placement
+
+Conversation-card actions own the numeric top/right position, including the 320px flip estimate, 8px viewport gutter and scroll/resize updates. The portaled card menu applies those values through local CSS properties while its classes own fixed placement and z-index 100000. Keep the unportaled fallback and action behavior. The menu rejects inline appearance. `conversation-tabs-measure-offset` retains -10000px on the aria-hidden measurement row; it must stay laid out for overflow measurement. The tab owner rejects arbitrary values.
 
 ## Conversation summary widths
 

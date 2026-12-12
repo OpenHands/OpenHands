@@ -19,6 +19,7 @@ interface ChatInputContainerProps {
   hasStartedConversation?: boolean;
   isNewConversationPending?: boolean;
   showButton: boolean;
+  showModelSelector: boolean;
   buttonClassName: string;
   chatInputRef: React.RefObject<HTMLDivElement | null>;
   placeholder?: string;
@@ -50,6 +51,7 @@ export function ChatInputContainer({
   hasStartedConversation,
   isNewConversationPending = false,
   showButton,
+  showModelSelector,
   buttonClassName,
   chatInputRef,
   placeholder,
@@ -128,6 +130,7 @@ export function ChatInputContainer({
         hasStartedConversation={hasStartedConversation}
         onAddFileClick={() => handleFileIconClick(disabled)}
         showButton={showButton}
+        showModelSelector={showModelSelector}
         buttonClassName={buttonClassName}
         handleSubmit={handleSubmit}
         onDictationTranscript={(text) =>

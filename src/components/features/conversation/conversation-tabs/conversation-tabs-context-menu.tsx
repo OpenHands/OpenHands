@@ -57,7 +57,11 @@ export function ConversationTabsContextMenu({
     ignoreOutsideClickRef,
   );
   useCloseOnEscape(isOpen, onClose, anchorRef);
-  const [portalStyle, setPortalStyle] = useState<React.CSSProperties>();
+  const [portalStyle, setPortalStyle] = useState<{
+    top?: number;
+    bottom?: number;
+    left: number;
+  }>();
 
   useLayoutEffect(() => {
     if (!isOpen || !anchorRef?.current) {
@@ -79,8 +83,6 @@ export function ConversationTabsContextMenu({
         window.innerHeight;
 
       setPortalStyle({
-        position: "fixed",
-        zIndex: 9999,
         // Flip above the trigger rather than clipping at the viewport bottom.
         ...(overflowsBelow
           ? { bottom: window.innerHeight - rect.top + MENU_GAP_PX }
@@ -288,7 +290,24 @@ export function ConversationTabsContextMenu({
   if (isPortaled && portalStyle && typeof document !== "undefined") {
     return (
       <AppearancePortal>
-        <div style={portalStyle}>{menu}</div>
+        <div
+          className="fixed z-9999 top-(--tabs-menu-top) bottom-(--tabs-menu-bottom) left-(--tabs-menu-left)"
+          style={
+            {
+              "--tabs-menu-top":
+                portalStyle.top === undefined
+                  ? undefined
+                  : `${portalStyle.top}px`,
+              "--tabs-menu-bottom":
+                portalStyle.bottom === undefined
+                  ? undefined
+                  : `${portalStyle.bottom}px`,
+              "--tabs-menu-left": `${portalStyle.left}px`,
+            } as React.CSSProperties
+          }
+        >
+          {menu}
+        </div>
       </AppearancePortal>
     );
   }

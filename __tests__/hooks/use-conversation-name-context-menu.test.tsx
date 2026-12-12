@@ -574,6 +574,7 @@ describe("useConversationNameContextMenu", () => {
     props.conversationId = undefined;
     rerender();
     expect(result.current.shouldShowDownloadConversation).toBe(false);
+    expect(result.current.shouldShowAgentTools).toBe(false);
     expect(result.current.shouldShowSkills).toBe(false);
     expect(result.current.shouldShowPlugins).toBe(false);
   });

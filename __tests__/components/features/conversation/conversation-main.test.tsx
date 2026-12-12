@@ -537,10 +537,10 @@ describe("ConversationMain - Layout Transition Stability", () => {
     renderConversationMain();
 
     expect(screen.getByTestId("conversation-chat-panel")).toHaveStyle({
-      width: "50%",
+      "--conversation-chat-width": "50%",
     });
     expect(screen.getByTestId("conversation-right-panel")).toHaveStyle({
-      width: "50%",
+      "--conversation-tools-width": "50%",
     });
     expect(
       screen.queryByTestId("automation-setup-docked-composer"),
@@ -549,10 +549,10 @@ describe("ConversationMain - Layout Transition Stability", () => {
     await user.click(screen.getByTestId("automation-setup-agent-toggle"));
 
     expect(screen.getByTestId("conversation-chat-panel")).toHaveStyle({
-      width: "0%",
+      "--conversation-chat-width": "0%",
     });
     expect(screen.getByTestId("conversation-right-panel")).toHaveStyle({
-      width: "100%",
+      "--conversation-tools-width": "100%",
     });
     expect(
       screen.getByTestId("automation-setup-docked-composer"),
@@ -570,7 +570,7 @@ describe("ConversationMain - Layout Transition Stability", () => {
       renderConversationMain();
       await user.click(screen.getByTestId("automation-setup-agent-toggle"));
       expect(screen.getByTestId("conversation-chat-panel")).toHaveStyle({
-        width: "0%",
+        "--conversation-chat-width": "0%",
       });
 
       if (trigger === "docked composer submit") {
@@ -582,7 +582,7 @@ describe("ConversationMain - Layout Transition Stability", () => {
       }
 
       expect(screen.getByTestId("conversation-chat-panel")).toHaveStyle({
-        width: "50%",
+        "--conversation-chat-width": "50%",
       });
       expect(
         screen.queryByTestId("automation-setup-docked-composer"),
