@@ -10,11 +10,14 @@ import {
   within,
   waitFor,
 } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Sidebar } from "#/components/features/sidebar/sidebar";
 import { SidebarMobileNavProvider } from "#/components/features/sidebar/sidebar-mobile-nav-context";
 import { SidebarMobileMenuBar } from "#/components/features/sidebar/sidebar-mobile-menu-bar";
+import { CommandMenu } from "#/components/features/command-menu/command-menu";
+import { useCommandMenuStore } from "#/stores/command-menu-store";
 import { useCloseOnEscape } from "#/hooks/use-close-on-escape";
 import { useSidebarStore } from "#/stores/sidebar-store";
 import {
@@ -273,6 +276,7 @@ function renderSidebar(currentPath: string, currentSearch = "") {
         <SidebarMobileNavProvider>
           <Sidebar />
           <SidebarMobileMenuBar />
+          <CommandMenu />
         </SidebarMobileNavProvider>
       </NavigationProvider>
     </QueryClientProvider>,
@@ -294,8 +298,46 @@ describe("Sidebar", () => {
   afterEach(() => {
     window.localStorage.clear();
     useSidebarStore.setState({ collapsed: false });
+    useCommandMenuStore.setState({ isOpen: false });
     sidebarConversationListMockState.renderNestedEscapeMenu = false;
   });
+
+  it.each([
+    [
+      "its Search commands row",
+      () =>
+        fireEvent.click(
+          within(screen.getByTestId("sidebar-mobile-drawer")).getByTestId(
+            "command-menu-trigger",
+          ),
+        ),
+    ],
+    ["Ctrl+K", () => fireEvent.keyDown(window, { key: "k", ctrlKey: true })],
+  ])(
+    "keeps focus in the command menu opened over the mobile drawer from %s",
+    async (_opener, openCommandMenu) => {
+      const user = userEvent.setup();
+      const { navigate } = renderSidebar("/conversations");
+      fireEvent.click(screen.getByTestId("sidebar-mobile-menu-toggle"));
+      const drawer = screen.getByTestId("sidebar-mobile-drawer");
+
+      openCommandMenu();
+      const search = within(screen.getByTestId("command-menu")).getByRole(
+        "combobox",
+      );
+      // Types into whatever has focus, so the drawer must not have taken it.
+      await user.keyboard("secrets");
+
+      expect(search).toHaveFocus();
+      expect(search).toHaveValue("secrets");
+
+      await user.keyboard("{Enter}");
+
+      expect(navigate).toHaveBeenCalledWith("/agents");
+      expect(screen.queryByTestId("command-menu")).not.toBeInTheDocument();
+      expect(drawer).toContainElement(document.activeElement as HTMLElement);
+    },
+  );
 
   it("opens and closes the mobile navigation drawer from the menu button", async () => {
     renderSidebar("/conversations");
@@ -769,12 +811,36 @@ describe("Sidebar", () => {
 
     for (const testId of [
       "sidebar-conversations-link",
+      "sidebar-agents-link",
       "sidebar-automations-link",
       "sidebar-skills-link",
     ]) {
       const link = screen.getByTestId(testId);
       expect(link.querySelector("svg")).not.toBeNull();
     }
+  });
+
+  it("shows Agents beside Customize in desktop and mobile navigation", () => {
+    renderSidebar("/agents");
+
+    const desktop = getDesktopSidebar();
+    const agent = within(desktop).getByTestId("sidebar-agents-link");
+    const customize = within(desktop).getByTestId("sidebar-skills-link");
+    expect(agent).toHaveAttribute("href", "/agents");
+    expect(agent).toHaveTextContent("Agents");
+    expect(agent).toHaveAttribute("aria-current", "page");
+    expect(customize).not.toHaveAttribute("aria-current");
+    expect(
+      agent.compareDocumentPosition(customize) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("sidebar-mobile-menu-toggle"));
+    const mobile = screen.getByTestId("sidebar-mobile-drawer");
+    expect(within(mobile).getByTestId("sidebar-agents-link")).toHaveAttribute(
+      "href",
+      "/agents",
+    );
   });
 
   it("renders the renamed top-level nav labels", () => {
@@ -785,6 +851,9 @@ describe("Sidebar", () => {
     expect(screen.getByTestId("sidebar-conversations-link")).toHaveTextContent(
       "New Chat",
     );
+    expect(screen.getByTestId("sidebar-agents-link")).toHaveTextContent(
+      "Agents",
+    );
     expect(screen.getByTestId("sidebar-skills-link")).toHaveTextContent(
       "Customize",
     );
@@ -793,7 +862,7 @@ describe("Sidebar", () => {
     );
   });
 
-  it.each(["/customize", "/mcp", "/skills", "/plugins", "/apps"])(
+  it.each(["/customize", "/marketplace", "/plugins", "/apps"])(
     "marks the Customize row as the current page on %s",
     (path) => {
       renderSidebar(path);
@@ -804,6 +873,12 @@ describe("Sidebar", () => {
       );
     },
   );
+
+  it("reaches the Marketplace through Customize, with no rail entry of its own", () => {
+    renderSidebar("/marketplace");
+
+    expect(screen.queryByTestId("sidebar-marketplace-link")).toBeNull();
+  });
 
   it.each(["/conversations", "/automations"])(
     "does not mark the Customize row as current on %s",

@@ -9,9 +9,9 @@
  * Mirrors the local unit test in `use-search-providers.test.tsx`: page 1
  * returns 100 entries + `next_page_id: "page-2"`, page 2 returns the remainder
  * including `xai` and `openrouter` + `next_page_id: null`. The picker is the
- * canvas settings/llm "Add LLM Profile" Basic tab — i.e. the Basic view of
- * the embedded `LlmSettingsScreen` opened from `/settings/llm` →
- * `LlmProfilesManager` → "Add LLM Profile".
+ * "Add LLM Profile" Basic tab — i.e. the Basic view of the embedded
+ * `LlmSettingsScreen` opened from `/agents` → "Add agent profile" →
+ * "Add LLM Profile".
  *
  * The unit test exercises `useSearchProviders`'s pagination loop; this spec
  * is the UI-level proof that the same loop lands a cloud-side `xai` entry in
@@ -141,6 +141,18 @@ test.describe("cloud LLM provider-picker pagination", () => {
         status: 200,
         contentType: "application/json",
         body: JSON.stringify({ items: [], profiles: [], organizations: [] }),
+      });
+    });
+
+    // The Agents page, where LLM profiles are managed, is only offered on a
+    // cloud backend whose instance turns unified agent profiles on.
+    await page.route("**/api/v1/web-client/config", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          feature_flags: { enable_unified_agent_profiles: true },
+        }),
       });
     });
 
@@ -303,36 +315,54 @@ test.describe("cloud LLM provider-picker pagination", () => {
 
     // ── Drive the UI ────────────────────────────────────────────────────
 
-    await page.goto("/settings/llm", { waitUntil: "domcontentloaded" });
+    await page.goto("/settings/app", { waitUntil: "domcontentloaded" });
 
     // The "Help improve OpenHands" telemetry consent modal can paint later
     // than DOM-content-loaded and a fixed backdrop intercepts pointer events.
     // Pre-dismiss it so the picker click below isn't blocked.
     await dismissAnalyticsModal(page);
 
-    // The picker lives inside the "Add LLM Profile" editor; the list view
-    // has to be open first so the button can render.
-    const addBtn = page.getByTestId("add-llm-profile");
+    // Reach the Agents page through its sidebar link, which appears once the
+    // instance's feature flags have loaded. Loading /agents directly on a
+    // cloud backend redirects to Settings before they arrive.
+    const agentsLink = page.getByTestId("sidebar-agents-link");
+    await expect(agentsLink, "Agents sidebar link visible").toBeVisible({
+      timeout: 15_000,
+    });
+    await agentsLink.dispatchEvent("click");
+
+    // The picker lives inside the "Add LLM Profile" dialog of an agent
+    // profile's editor; a new agent profile opens that editor.
+    const addAgentBtn = page.getByTestId("add-agent-profile");
+    await expect(addAgentBtn, "Add agent profile button visible").toBeVisible({
+      timeout: 15_000,
+    });
+    await addAgentBtn.dispatchEvent("click");
+    const addBtn = page.getByTestId("agent-profile-add-llm");
     await expect(addBtn, "Add LLM Profile button visible").toBeVisible({
       timeout: 15_000,
     });
     await addBtn.dispatchEvent("click");
 
+    // Look the form up inside the dialog: the agent editor behind it has
+    // view toggles with the same test ids.
+    const llmEditor = page.getByTestId("agent-inline-llm-editor");
+
     // The embedded editor opens on the Advanced tab by default
     // (`forceShowAdvancedView` in `<LlmSettingsScreen>`). The provider
     // autocomplete only renders in the Basic tab, so switch first.
-    const basicToggle = page.getByTestId("sdk-section-basic-toggle");
+    const basicToggle = llmEditor.getByTestId("sdk-section-basic-toggle");
     await expect(basicToggle, "Basic view toggle rendered").toBeVisible({
       timeout: 10_000,
     });
     await basicToggle.dispatchEvent("click");
 
     await expect(
-      page.getByTestId("llm-settings-form-basic"),
+      llmEditor.getByTestId("llm-settings-form-basic"),
       "Basic tab form rendered",
     ).toBeVisible({ timeout: 15_000 });
 
-    const providerInput = page.getByTestId("llm-provider-input");
+    const providerInput = llmEditor.getByTestId("llm-provider-input");
     await expect(providerInput, "Provider autocomplete rendered").toBeVisible({
       timeout: 15_000,
     });
@@ -466,26 +496,30 @@ test.describe("cloud LLM provider-picker pagination", () => {
       });
     });
 
-    await page.goto("/settings/llm", { waitUntil: "domcontentloaded" });
+    await page.goto("/agents", { waitUntil: "domcontentloaded" });
 
     // The "Help improve OpenHands" telemetry consent modal can paint later
     // than DOM-content-loaded and a fixed backdrop intercepts pointer events.
     // Pre-dismiss it so the picker click below isn't blocked.
     await dismissAnalyticsModal(page);
 
-    const addBtn = page.getByTestId("add-llm-profile");
+    const addAgentBtn = page.getByTestId("add-agent-profile");
+    await expect(addAgentBtn).toBeVisible({ timeout: 15_000 });
+    await addAgentBtn.dispatchEvent("click");
+    const addBtn = page.getByTestId("agent-profile-add-llm");
     await expect(addBtn).toBeVisible({ timeout: 15_000 });
     await addBtn.dispatchEvent("click");
 
-    const basicToggle = page.getByTestId("sdk-section-basic-toggle");
+    const llmEditor = page.getByTestId("agent-inline-llm-editor");
+    const basicToggle = llmEditor.getByTestId("sdk-section-basic-toggle");
     await expect(basicToggle).toBeVisible({ timeout: 10_000 });
     await basicToggle.dispatchEvent("click");
 
-    await expect(page.getByTestId("llm-settings-form-basic")).toBeVisible({
+    await expect(llmEditor.getByTestId("llm-settings-form-basic")).toBeVisible({
       timeout: 15_000,
     });
 
-    const providerInput = page.getByTestId("llm-provider-input");
+    const providerInput = llmEditor.getByTestId("llm-provider-input");
     await expect(providerInput).toBeVisible({ timeout: 15_000 });
     await providerInput.click();
     await providerInput.fill("");

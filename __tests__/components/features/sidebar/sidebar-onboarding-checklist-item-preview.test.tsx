@@ -57,7 +57,7 @@ describe("SidebarOnboardingChecklistItemPreview", () => {
       screen.getByTestId(
         "sidebar-onboarding-checklist-preview-action-configure-subscription-agent",
       ),
-    ).toHaveAttribute("href", "/settings/agents");
+    ).toHaveAttribute("href", "/agents");
     expect(
       screen.getByText(
         I18nKey.SIDEBAR$ONBOARDING_CHECKLIST_CONFIGURE_SUBSCRIPTION_AGENT,
@@ -81,7 +81,7 @@ describe("SidebarOnboardingChecklistItemPreview", () => {
       screen.getByTestId(
         "sidebar-onboarding-checklist-preview-action-configure-llm",
       ),
-    ).toHaveAttribute("href", "/settings/llm");
+    ).toHaveAttribute("href", "/agents");
     expect(
       screen.getByText(
         I18nKey.SIDEBAR$ONBOARDING_CHECKLIST_ACTION_CONFIGURE_LLM,

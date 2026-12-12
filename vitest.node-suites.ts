@@ -2,7 +2,6 @@ export const NODE_TEST_SUITES = [
   ".agents/skills/verify-openhands/scripts/fixtures/digitalocean-standin.test.mjs",
   "__tests__/utils/system-message-adapter.test.ts",
   "__tests__/utils/skill-install-events.test.ts",
-  "__tests__/utils/custom-toast-handlers.test.ts",
   "__tests__/utils/flush-pending-task-attachments.test.ts",
   "__tests__/utils/streaming-delta-batcher.test.ts",
   "__tests__/utils/cache-utils.test.ts",

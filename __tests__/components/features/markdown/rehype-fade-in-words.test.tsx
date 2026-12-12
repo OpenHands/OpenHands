@@ -1,3 +1,6 @@
+import remarkGfm from "remark-gfm";
+import remarkParse from "remark-parse";
+import { unified } from "unified";
 import React from "react";
 import { render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -198,4 +201,29 @@ describe("table", () => {
       expect(container.querySelectorAll("td")).toHaveLength(6);
     });
   });
+});
+
+describe("table parsing performance", () => {
+  it("parses a long table in time proportional to its rows", () => {
+    // Arrange: the GFM parse MarkdownRenderer runs, on a table eight times
+    // longer than another. A long table (a listing, a CSV turned into
+    // Markdown) is one block, so a streamed reply re-parses it every frame.
+    const parser = unified().use(remarkParse).use(remarkGfm);
+    const tableWithRows = (rows: number) =>
+      `| name | value |\n|---|---|\n${"| `x` | y |\n".repeat(rows)}`;
+    const parseTime = (rows: number) => {
+      const markdown = tableWithRows(rows);
+      const start = performance.now();
+      parser.parse(markdown);
+      return performance.now() - start;
+    };
+    parseTime(250); // warm up
+
+    // Act
+    const short = parseTime(1000);
+    const long = parseTime(8000);
+
+    // Assert: linear parsing takes about 8x as long; quadratic takes 64x.
+    expect(long / short).toBeLessThan(20);
+  }, 120_000);
 });
