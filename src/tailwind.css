@@ -1219,6 +1219,13 @@ code .token {
   stroke-width: 1.75;
 }
 
+@utility mcp-logo-mask {
+  mask-image: var(--mcp-logo-mask);
+  mask-size: contain;
+  mask-repeat: no-repeat;
+  mask-position: center;
+}
+
 @utility mcp-logo-image-inset {
   padding: 22%;
 }

@@ -63,6 +63,7 @@ describe("Canvas inline-style warning policy", () => {
 describe("Canvas inline-style error adoption", () => {
   it.each([
     "src/ui/divider.tsx",
+    "src/components/features/mcp-logo-badge.tsx",
     "src/ui/toggle-switch.tsx",
     "src/ui/combobox-caret.tsx",
     "src/components/features/backends/backend-status-dot.tsx",
