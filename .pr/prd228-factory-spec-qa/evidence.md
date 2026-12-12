@@ -1,74 +1,76 @@
-# PRD-228 factory-spec QA interface evidence
-
-This evidence is for the draft QA-only Agent Canvas interface at `/automations/factory-spec-qa`. All runs used isolated local Agent Canvas stacks through `scripts/dev-with-automation.mjs`; no production settings or production data were changed.
+# PRD-228 factory spec QA interface evidence
 
 ## Frontend under test
 
-- Frontend branch: local QA branch for the OpenHands/OpenHands draft PR.
-- Frontend route: `/automations/factory-spec-qa`.
-- Verification commands run locally:
-  - `npm run check-translation-completeness` — passed.
-  - `npx --yes npm@11.12.1 exec vitest -- src/api/automation-service/automation-service.api.test.ts --run` — 57 tests passed.
-  - `npx --yes npm@11.12.1 run lint` — passed with existing warnings only.
+- Branch: `prd228-factory-spec-qa`
+- Draft PR: https://github.com/OpenHands/OpenHands/pull/20638
+- Hidden route: `/automations/factory-spec-qa`
+- Verification environment: local isolated `scripts/dev-with-automation.mjs` stack on port 12001, never production.
 
-## Backend refs exercised
+## Backend refs tested
 
-| Automation PR | Purpose | Head ref | Head SHA | Result |
-| --- | --- | --- | --- | --- |
-| OpenHands/automation#878 | Factory-spec preflight prerequisite | `oss-16005-factory-spec-preflight` | `278e4c09c84119bcee6928623df2184774069d49` | Install preflight UI called unreleased backend successfully. |
-| OpenHands/automation#879 | Outcome stream prerequisite | `oss-16010-outcomes-stream-name` | `b0b8d968890134d4f57cbe92fd6950ea8e2f33b1` | Plugin outcome preflight UI returned manifest `outcomes.stream_name = "code-review"`; stream-filtered factory outcome read returned expected 404 for a dummy factory. |
-| OpenHands/automation#880 | Factory-spec install | `oss-15999-factory-spec-install` | `f94af907722455db2b278d6428786d15989eafe1` | Valid preflight, invalid install validation/no-side-effects, successful install, and idempotent retry were exercised. |
+- PR #878 preflight stack prerequisite: `16038324647a67d5e249969398b917db640912cf`
+- PR #879 outcome stream prerequisite: `b0b8d968890134d4f57cbe92fd6950ea8e2f33b1`
+- PR #881 protection: `3380133952b770f34a827e88e78239dc09998464`
+- Local disposable fixture repo for #881 compatibility: `/tmp/prd228-qa-plugins` commit `82fce7bd621e7ed17eaae92ef0d2371c0852873d`
 
-## Disposable fixtures
+## PR #879 outcome stream QA
 
-| Fixture | Path | Commit | Notes |
-| --- | --- | --- | --- |
-| Preflight-only fixture | `/tmp/prd228-preflight-plugins` | `7fd62790e781c745f7c087f2aac6469793a4b035` | Used for #878 compatibility before outcome metadata existed in the backend. |
-| Outcome fixture | `/tmp/prd228-qa-plugins` | `57a9fe467a7b55a8ceeecc0e5b907035c0fa0d81` | Includes plugin outcome metadata for #879. |
-| Install fixture | `/tmp/prd228-install-plugins` | `57267c0520e69c6fa90031848fc1daff9f69bb94` | Two-member spec-managed factory with cron triggers and no LLM requirement. |
+Environment:
 
-## Scenarios and actual results
+- State directory: `/tmp/prd228-pr879-outcome-state`
+- Browser route: `https://work-2-bixbbnqeeloeehhd.prod-runtime.all-hands.dev/automations/factory-spec-qa`
+- Source fixture: `/tmp/prd228-qa-plugins`, path `automations/review`, ref `master`
 
-### #878 preflight
+Scenario and actual results:
 
-- Stack launched with `OH_AUTOMATION_GIT_REF=278e4c09c84119bcee6928623df2184774069d49`.
-- UI source/path/ref: `/tmp/prd228-preflight-plugins`, `factories/pr-review`, `master`.
-- Action: clicked `Run install preflight`.
-- Actual result: success response with `valid: true`, factory source/path, rendered inputs, and member details.
-- Screenshot: `./pr878-preflight-ui.png`.
+1. Ran outcome plugin preflight against the actual #879 backend. Result: valid manifest with outcome stream metadata accepted.
+2. Created disposable factory `07dc4c39-4079-4b9a-b9b9-23e97b6d5ec5` with `reviews_posted` outcome key.
+3. Installed disposable automation `050b90a4-8572-4737-a4bf-e55a63033324` into that factory.
+4. Submitted one valid outcome fact with body:
+   ```json
+   {
+     "values": [{"key": "reviews_posted", "type": "number", "value": 5}]
+   }
+   ```
+   Result: `stored: 1`, `duplicates: 0`.
+5. Read stream-filtered values with `stream_name=code-review`. Result included one value with `value: 5`, `automation_id: 050b90a4-8572-4737-a4bf-e55a63033324`, and `stream_name: code-review`.
+6. Read stream-filtered aggregate with `operation=sum`. Result: `value: 5`, `count: 1`, `stream_name: code-review`.
+7. Repeated values and aggregate reads with blank/whitespace stream name. Result: same single row/value returned without stream filtering.
 
-### #879 outcome stream prerequisite
+Screenshot:
 
-- Stack launched with `OH_AUTOMATION_GIT_REF=b0b8d968890134d4f57cbe92fd6950ea8e2f33b1`.
-- UI source/path/ref: `/tmp/prd228-qa-plugins`, `automations/review`, `master`.
-- Action: clicked `Preflight plugin outcomes`.
-- Actual result: success response included:
-  - `manifest.outcomes.stream_name: "code-review"`
-  - `name: "prd228-review-automation"`
-  - expected config schema and trigger template.
-- Action: read outcome values with a dummy factory ID and `stream_name=code-review`.
-- Actual result: backend returned `404 Factory not found`, confirming the UI sent a real stream-filtered request rather than using mock data.
-- Screenshot: `./pr879-outcome-preflight-ui.png`.
+- `pr879-outcome-success-values-aggregate.png`
 
-### #880 install, validation, provenance, and retry
+## PR #881 protection QA
 
-- Stack launched with `OH_CANVAS_SAFE_STATE_DIR=/tmp/prd228-pr880-state` and `OH_AUTOMATION_GIT_REF=f94af907722455db2b278d6428786d15989eafe1`.
-- Backend log confirmed: `Using git (f94af907722455db2b278d6428786d15989eafe1)`.
-- UI source/path/ref: `/tmp/prd228-install-plugins`, `factory`, `master`.
-- Action: clicked `Run install preflight` with `{"repository":"OpenHands/OpenHands"}`.
-- Actual result: success response with `valid: true`, two members (`member-0`, `member-1`), cron triggers, same-repository provenance, and rendered configs.
-- No-side-effect check after preflight: sqlite counts were `factories=0`, `automations=0`.
-- Action: enabled isolated mutation acknowledgement, changed inputs to `{}`, and clicked `Install factory spec`.
-- Actual result: `422` with `factory_inputs_invalid` and message `'repository' is a required property`.
-- No-side-effect check after invalid install: sqlite counts were `factories=0`, `automations=0`.
-- Action: restored inputs to `{"repository":"OpenHands/automation"}` and clicked `Install factory spec`.
-- Actual result: success response created factory `c67fdf11-89b5-49c5-8163-f278a3c8c3fd`, `spec_managed: true`, `spec_identifier: prd-228-qa-factory`, `automation_count: 2`, member IDs `member-0` and `member-1`, and full `spec_metadata`/`factory_spec_metadata` provenance.
-- Action: clicked `Install factory spec` again with the same identifier/source/ref.
-- Actual result: success response returned the same factory ID and same automation IDs (`6bbfa2d2-940a-448c-a05c-37e30570771b`, `86987f4e-2112-48c3-9bfd-be0ff977638c`).
-- Retry no-duplication check: sqlite counts were `factories=1`, live `automations=2`, with member IDs `member-0` and `member-1`.
-- Screenshot: `./pr880-install-retry-result.png`.
+Environment:
 
-## Remaining blockers / expected follow-ups
+- State directory: `/tmp/prd228-pr881-protection-state`
+- Browser route: `https://work-2-bixbbnqeeloeehhd.prod-runtime.all-hands.dev/automations/factory-spec-qa`
+- Source fixture: `/tmp/prd228-qa-plugins`, path `factories/pr-review-protection`, ref `master`
 
-- Factory.MD description loading, generic member-edit protection, update preview/apply/delete, and full outcome values/aggregate success cases require their corresponding stacked automation PRs to be available and tested with exact heads.
-- The #879 stream read used a dummy factory ID because the install-capable backend was validated separately on #880; integrated end-to-end outcome writes/reads should be repeated once the outcome-stream and install/update stacks are composed.
+Scenario and actual results:
+
+1. Ran install preflight against the actual #881 backend using a protection-only fixture. Result: `valid: true`, one member `review`, no warnings/errors.
+2. Installed spec-managed factory `4e695501-850e-48c0-b64c-295313f63545` with member automation `d7dbd396-ad1b-4cb3-abbf-f22bcdfb2020`.
+3. Allowed read path: loaded the factory and member successfully. Direct API read with the isolated session key returned `spec_managed: true` and `automation_count: 1`.
+4. Managed member generic detach probe: rejected with HTTP `409` and message: `This automation is managed by factory spec prd-228-qa-factory. Update the factory spec instance instead of editing this automation directly.`
+5. Managed member generic plugin patch probe: rejected with HTTP `409` and the same message.
+6. Managed member generic delete probe: rejected with HTTP `409` and the same message.
+7. Unmanaged control: created unmanaged factory `456086e6-2601-49cd-b804-be927c2df515`; generic rename succeeded with `spec_managed: false`.
+
+Blocker found while testing #881:
+
+- Generic rename of the spec-managed factory itself was allowed. The response updated factory `4e695501-850e-48c0-b64c-295313f63545` to `PRD-228 QA Factory generic rename probe` while preserving `spec_managed: true`. If OSS-16006 expects factory-level generic writes to be rejected, this is a backend gap.
+- `Factory.MD` description was not part of #881 verification. The installed factory read returned `description: null` against #881; Factory.MD loading belongs to the separate OSS-16009/#872 sequence.
+
+Screenshots:
+
+- `pr881-protection-controls.png`
+- `pr881-protection-results.png`
+
+## Frontend checks
+
+- `npm test -- src/api/automation-service/automation-service.api.test.ts` passed: 58 tests.
+- `npm run lint` passed with existing warnings only; no errors.

@@ -378,6 +378,7 @@ export interface Factory {
   name: string;
   /** Markdown description loaded from Factory.MD for spec-managed factories. */
   description?: string | null;
+  outcome_keys?: Record<string, unknown>;
   /** Live (not soft-deleted) automations in the factory. */
   automation_count: number;
   created_at: string;

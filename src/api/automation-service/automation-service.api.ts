@@ -1171,6 +1171,29 @@ class AutomationService {
     await localAutomationAxios.delete(path);
   }
 
+  static async submitAutomationOutcome(
+    automationId: string,
+    body: Record<string, unknown>,
+  ): Promise<unknown> {
+    const active = getActiveBackend().backend;
+    const path = `${AUTOMATION_BASE_PATH}/v1/outcomes?automation_id=${encodeURIComponent(
+      automationId,
+    )}`;
+
+    if (active.kind === "cloud") {
+      return callCloudProxy<unknown>({
+        backend: active,
+        method: "POST",
+        path,
+        body,
+        headers: await buildAutomationRequestHeaders(),
+      });
+    }
+
+    const { data } = await localAutomationAxios.post<unknown>(path, body);
+    return data;
+  }
+
   static async getFactoryOutcomeValues(
     factoryId: string,
     params: { key?: string; streamName?: string } = {},
@@ -1516,21 +1539,28 @@ class AutomationService {
   }
 
   /** Create a factory. Needs `manage_automations`. */
-  static async createFactory(name: string): Promise<Factory> {
+  static async createFactory(
+    name: string,
+    outcomeKeys?: Record<string, unknown>,
+  ): Promise<Factory> {
     const active = getActiveBackend().backend;
     const path = `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("list")}/factories`;
+    const body = {
+      name,
+      ...(outcomeKeys ? { outcome_keys: outcomeKeys } : {}),
+    };
 
     if (active.kind === "cloud") {
       return callCloudProxy<Factory>({
         backend: active,
         method: "POST",
         path,
-        body: { name },
+        body,
         headers: await buildAutomationRequestHeaders(),
       });
     }
 
-    const { data } = await localAutomationAxios.post<Factory>(path, { name });
+    const { data } = await localAutomationAxios.post<Factory>(path, body);
     return data;
   }
 

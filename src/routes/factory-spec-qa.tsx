@@ -18,6 +18,8 @@ import type { Automation, Factory } from "#/types/automation";
 import { getApiErrorMessage } from "#/utils/api-error-message";
 
 const DEFAULT_INPUTS = '{\n  "repository": "OpenHands/OpenHands"\n}';
+const DEFAULT_OUTCOME_BODY =
+  `\n{\n  "values": [\n    {"key": "reviews_posted", "type": "number", "value": 2},\n    {"key": "reviews_posted", "type": "number", "value": 3}\n  ]\n}`.trim();
 const DEFAULT_SOURCE = "github:OpenHands/extensions";
 const DEFAULT_REPO_PATH = "factories/pr-review";
 const DEFAULT_REF = "main";
@@ -173,6 +175,7 @@ export default function FactorySpecQa() {
   const [outcomeKey, setOutcomeKey] = useState("reviews_posted");
   const [streamName, setStreamName] = useState("code-review");
   const [operation, setOperation] = useState("sum");
+  const [outcomeBodyJson, setOutcomeBodyJson] = useState(DEFAULT_OUTCOME_BODY);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [results, setResults] = useState<ResultState[]>([]);
 
@@ -219,6 +222,8 @@ export default function FactorySpecQa() {
   };
   const inputs = () =>
     parseJsonObject(inputsJson, t(I18nKey.FACTORY_SPEC_QA$INVALID_JSON));
+  const outcomeBody = () =>
+    parseJsonObject(outcomeBodyJson, t(I18nKey.FACTORY_SPEC_QA$INVALID_JSON));
   const updateRequest = () => ({
     ...(updateMode === "repull"
       ? { mode: "repull" as const }
@@ -300,6 +305,50 @@ export default function FactorySpecQa() {
     const nextFactoryId = readFactoryId(data);
     if (nextFactoryId) setFactoryId(nextFactoryId);
     await queryClient.invalidateQueries({ queryKey: FACTORIES_QUERY_KEY });
+  };
+
+  const createOutcomeFactory = async () => {
+    const data = await runMutation(
+      t(I18nKey.FACTORY_SPEC_QA$CREATE_OUTCOME_FACTORY),
+      () =>
+        AutomationService.createFactory(`${factoryName.trim()} outcomes`, {
+          [outcomeKey.trim()]: { type: "number" },
+        }),
+    );
+    const nextFactoryId = readFactoryId(data);
+    if (nextFactoryId) setFactoryId(nextFactoryId);
+    await queryClient.invalidateQueries({ queryKey: FACTORIES_QUERY_KEY });
+  };
+
+  const installOutcomeAutomation = async () => {
+    const data = await runMutation(
+      t(I18nKey.FACTORY_SPEC_QA$INSTALL_OUTCOME_AUTOMATION),
+      () =>
+        AutomationService.createPluginSpecAutomation({
+          name: `${factoryName.trim()} outcome probe`,
+          plugin: plugin(),
+          config: inputs(),
+          factory_id: factoryId.trim(),
+          trigger: { type: "cron", schedule: "0 9 * * *", timezone: "UTC" },
+        }),
+    );
+    if (
+      isRecord(data) &&
+      isRecord(data.automation) &&
+      typeof data.automation.id === "string"
+    ) {
+      setAutomationId(data.automation.id);
+    }
+    if (factoryId.trim()) await refreshFactory();
+  };
+
+  const submitOutcome = async () => {
+    await runMutation(t(I18nKey.FACTORY_SPEC_QA$SUBMIT_OUTCOME), () =>
+      AutomationService.submitAutomationOutcome(
+        automationId.trim(),
+        outcomeBody(),
+      ),
+    );
   };
 
   const runMemberMutation = async (
@@ -484,15 +533,53 @@ export default function FactorySpecQa() {
                   onChange={setFactoryId}
                 />
               </Field>
-              <BrandButton
-                type="button"
-                variant="secondary"
-                testId="factory-spec-load-factory"
-                isDisabled={busyAction !== null || !factoryId.trim()}
-                onClick={() => void refreshFactory()}
-              >
-                {t(I18nKey.FACTORY_SPEC_QA$LOAD_FACTORY)}
-              </BrandButton>
+              <div className="flex flex-wrap gap-2">
+                <BrandButton
+                  type="button"
+                  variant="secondary"
+                  testId="factory-spec-load-factory"
+                  isDisabled={busyAction !== null || !factoryId.trim()}
+                  onClick={() => void refreshFactory()}
+                >
+                  {t(I18nKey.FACTORY_SPEC_QA$LOAD_FACTORY)}
+                </BrandButton>
+                <BrandButton
+                  type="button"
+                  variant="secondary"
+                  testId="factory-spec-generic-rename-factory"
+                  isDisabled={
+                    !canUseMutations || !factoryId.trim() || busyAction !== null
+                  }
+                  onClick={() =>
+                    void runMutation(
+                      t(I18nKey.FACTORY_SPEC_QA$GENERIC_RENAME_FACTORY),
+                      () =>
+                        AutomationService.renameFactory(
+                          factoryId.trim(),
+                          `${factoryName.trim()} generic rename probe`,
+                        ),
+                    )
+                  }
+                >
+                  {t(I18nKey.FACTORY_SPEC_QA$GENERIC_RENAME_FACTORY)}
+                </BrandButton>
+                <BrandButton
+                  type="button"
+                  variant="danger"
+                  testId="factory-spec-generic-delete-factory"
+                  isDisabled={
+                    !canUseMutations || !factoryId.trim() || busyAction !== null
+                  }
+                  onClick={() =>
+                    void runMutation(
+                      t(I18nKey.FACTORY_SPEC_QA$GENERIC_DELETE_FACTORY),
+                      () => AutomationService.deleteFactory(factoryId.trim()),
+                    )
+                  }
+                >
+                  {t(I18nKey.FACTORY_SPEC_QA$GENERIC_DELETE_FACTORY)}
+                </BrandButton>
+              </div>
               <div className="rounded-xl border border-border bg-base-secondary p-4">
                 <h3 className="mb-2 text-sm font-semibold text-content">
                   {t(I18nKey.FACTORY_SPEC_QA$FACTORY_DESCRIPTION)}
@@ -771,7 +858,53 @@ export default function FactorySpecQa() {
                   onChange={setOperation}
                 />
               </Field>
+              <Field label={t(I18nKey.FACTORY_SPEC_QA$OUTCOME_BODY_JSON)}>
+                <textarea
+                  data-testid="factory-spec-outcome-body"
+                  value={outcomeBodyJson}
+                  onChange={(event) => setOutcomeBodyJson(event.target.value)}
+                  rows={6}
+                  className="rounded-lg border border-border bg-background px-3 py-2 font-mono text-sm text-content outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                />
+              </Field>
               <div className="flex flex-wrap gap-2">
+                <BrandButton
+                  type="button"
+                  variant="secondary"
+                  testId="factory-spec-create-outcome-factory"
+                  isDisabled={
+                    !canUseMutations ||
+                    !outcomeKey.trim() ||
+                    busyAction !== null
+                  }
+                  onClick={() => void createOutcomeFactory()}
+                >
+                  {t(I18nKey.FACTORY_SPEC_QA$CREATE_OUTCOME_FACTORY)}
+                </BrandButton>
+                <BrandButton
+                  type="button"
+                  variant="secondary"
+                  testId="factory-spec-install-outcome-automation"
+                  isDisabled={
+                    !canUseMutations || !factoryId.trim() || busyAction !== null
+                  }
+                  onClick={() => void installOutcomeAutomation()}
+                >
+                  {t(I18nKey.FACTORY_SPEC_QA$INSTALL_OUTCOME_AUTOMATION)}
+                </BrandButton>
+                <BrandButton
+                  type="button"
+                  variant="secondary"
+                  testId="factory-spec-submit-outcome"
+                  isDisabled={
+                    !canUseMutations ||
+                    !automationId.trim() ||
+                    busyAction !== null
+                  }
+                  onClick={() => void submitOutcome()}
+                >
+                  {t(I18nKey.FACTORY_SPEC_QA$SUBMIT_OUTCOME)}
+                </BrandButton>
                 <BrandButton
                   type="button"
                   variant="secondary"

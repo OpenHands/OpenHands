@@ -996,6 +996,24 @@ describe("AutomationService factory-spec QA endpoints", () => {
     );
   });
 
+  it("submits automation outcomes with user auth", async () => {
+    const body = {
+      values: [{ key: "reviews_posted", type: "number", value: 2 }],
+    };
+    localAxios.post.mockResolvedValueOnce({
+      data: { stored: 1, duplicates: 0 },
+    });
+
+    await expect(
+      AutomationService.submitAutomationOutcome("automation 1", body),
+    ).resolves.toEqual({ stored: 1, duplicates: 0 });
+
+    expect(localAxios.post).toHaveBeenCalledWith(
+      "/api/automation/v1/outcomes?automation_id=automation%201",
+      body,
+    );
+  });
+
   it("reads factory outcome stream values and aggregates", async () => {
     localAxios.get.mockResolvedValueOnce({ data: { values: [] } });
     localAxios.get.mockResolvedValueOnce({ data: { value: 2 } });
