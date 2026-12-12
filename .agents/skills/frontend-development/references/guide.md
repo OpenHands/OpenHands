@@ -84,6 +84,19 @@ value's owner before moving it to classes or CSS variables.
 public `style` / `styleOverrides` API forwards caller-owned styles, so the
 implementation must accept an opaque object. Other lint policies keep their scope.
 
+## Home profile chooser and inline LLM editor
+
+The Home chooser keeps its exact metrics through `home-profile-picker-width`
+(`min(90vw, 44rem)`), `home-profile-picker-viewport`
+(`calc(100vw - 2rem)` max-width), and `home-agent-initials-text` (`0.65rem`).
+`sm:home-profile-picker-columns` retains the two `minmax(0, ...)` tracks at
+0.75fr / 1.25fr from `40rem` (640px at the default root font size); narrower
+views retain the existing single column. `agent-inline-llm-editor-height`
+keeps the editor's `70vh` max-height and existing vertical scrolling.
+`chat-input-llm-profile-picker.tsx` and `agent-profiles-local-view.tsx` reject
+new arbitrary values. Preserve the original viewport/rem units and profile
+selection behavior when changing these owners.
+
 ## Settings list height
 
 `settings-list-height` retains the scrollable list's `min(70vh, 39rem)`

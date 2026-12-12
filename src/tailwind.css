@@ -1211,6 +1211,27 @@ code .token {
   max-height: 70vh;
 }
 
+/* Home profile chooser retains its viewport cap, breakpoint and rem metrics. */
+@utility home-profile-picker-width {
+  width: min(90vw, 44rem);
+}
+
+@utility home-profile-picker-columns {
+  grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.25fr);
+}
+
+@utility home-agent-initials-text {
+  font-size: 0.65rem;
+}
+
+@utility home-profile-picker-viewport {
+  max-width: calc(100vw - 2rem);
+}
+
+@utility agent-inline-llm-editor-height {
+  max-height: 70vh;
+}
+
 @utility home-dropdown-sticky-list {
   max-height: calc(15rem - 3rem);
 }

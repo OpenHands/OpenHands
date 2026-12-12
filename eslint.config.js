@@ -584,6 +584,8 @@ export default [
       "src/components/features/home/featured-automations/pinned-automation-card.tsx",
       "src/components/features/home/featured-automations/automation-run-activity-sparkline.tsx",
       "src/components/features/home/home-chat-launcher.tsx",
+      "src/components/features/chat/components/chat-input-llm-profile-picker.tsx",
+      "src/components/features/settings/agent-profiles/agent-profiles-local-view.tsx",
       "src/components/features/markdown/headings.tsx",
       "src/components/features/mcp-page/mcp-logo-stack-badge.tsx",
       "src/components/features/mcp-logo-badge.tsx",

@@ -387,6 +387,33 @@ describe("vite library build", () => {
     expect(
       declarations(recipe("settings-combobox-list-height"))["max-height"],
     ).toBe("18rem");
+    expect(declarations(recipe("home-profile-picker-width"))).toEqual({
+      width: "min(90vw,44rem)",
+    });
+    expect(declarations(recipe("home-agent-initials-text"))).toEqual({
+      "font-size": ".65rem",
+    });
+    expect(declarations(recipe("home-profile-picker-viewport"))).toEqual({
+      "max-width": "calc(100vw - 2rem)",
+    });
+    expect(declarations(recipe("agent-inline-llm-editor-height"))).toEqual({
+      "max-height": "70vh",
+    });
+    const homeProfileColumns = recipe("sm:home-profile-picker-columns");
+    expect(declarations(homeProfileColumns)).toEqual({
+      "grid-template-columns": "minmax(0,.75fr) minmax(0,1.25fr)",
+    });
+    let profileBreakpoint: AnyNode | undefined = homeProfileColumns.parent;
+    while (
+      profileBreakpoint &&
+      !(
+        profileBreakpoint.type === "atrule" &&
+        (profileBreakpoint as AtRule).name === "media"
+      )
+    )
+      profileBreakpoint = profileBreakpoint.parent;
+    expect((profileBreakpoint as AtRule).params).toBe("(width>=40rem)");
+
     expect(declarations(recipe("llm-profile-menu-height"))["max-height"]).toBe(
       "var(--llm-profile-menu-max-height,60vh)",
     );
