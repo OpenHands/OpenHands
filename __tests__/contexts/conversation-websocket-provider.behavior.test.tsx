@@ -3320,3 +3320,57 @@ describe("Conversation websocket — cloud runtime without a URL (OHE-3314)", ()
     );
   });
 });
+
+describe("useDraftPersistence — restoring a saved draft (#18202)", () => {
+  afterEach(() => {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+  });
+
+  it("replays an input event so a restored draft enables the Send control", () => {
+    // Arrange — a saved draft for the conversation, and an empty composer.
+    setConversationState("conv-restore", { draftMessage: "QA branch check" });
+    const input = document.createElement("div");
+    Object.defineProperty(input, "innerText", {
+      configurable: true,
+      get() {
+        return this.textContent ?? "";
+      },
+    });
+    // Like the composer's `onInput` -> `syncCanSubmit`, Send follows the
+    // text the event sees.
+    let sendEnabled = false;
+    input.addEventListener("input", () => {
+      sendEnabled = (input.innerText ?? "").trim().length > 0;
+    });
+    const inputRef = { current: input };
+
+    // Act
+    const { unmount } = renderHook(() =>
+      useDraftPersistence("conv-restore", inputRef),
+    );
+
+    // Assert — the restored text leaves Send enabled without the user having
+    // typed a character.
+    expect(input.textContent).toBe("QA branch check");
+    expect(sendEnabled).toBe(true);
+    unmount();
+  });
+
+  it("does not replay an input event when there is no draft to restore", () => {
+    // Arrange — an empty composer with no saved draft.
+    const input = document.createElement("div");
+    const onInput = vi.fn();
+    input.addEventListener("input", onInput);
+    const inputRef = { current: input };
+
+    // Act
+    const { unmount } = renderHook(() =>
+      useDraftPersistence("conv-empty", inputRef),
+    );
+
+    // Assert
+    expect(onInput).not.toHaveBeenCalled();
+    unmount();
+  });
+});
