@@ -469,6 +469,27 @@ const getSkillEnablement = (response: SettingsApiResponse): SkillEnablement => {
   return {
     disabledSkills: Array.isArray(disabled) ? disabled : [],
     enabledSkills: Array.isArray(enabled) ? enabled : undefined,
+/**
+ * Read the app-level git identity (name/email) off a raw API response —
+ * mirroring {@link getSkillEnablement}, used by
+ * `SettingsService.getSettingsForConversation` to pass git identity through
+ * to the planner conversation without re-fetching full redacted settings.
+ */
+const getGitIdentity = (
+  response: SettingsApiResponse,
+): {
+  gitUserName?: string | null;
+  gitUserEmail?: string | null;
+} => {
+  const prefs = response.misc_settings?.app_preferences;
+  const name = prefs?.git_user_name;
+  const email = prefs?.git_user_email;
+  return {
+    gitUserName: typeof name === "string" ? name : null,
+    gitUserEmail: typeof email === "string" ? email : null,
+  };
+};
+
   };
 };
 
@@ -650,6 +671,10 @@ class SettingsService {
    */
   static async getSettingsForConversation(): Promise<{
     agentSettings: Record<string, SettingsValue>;
+    /** App-level git identity for planner conversation session_start hook. */
+    gitUserName?: string | null;
+    /** App-level git identity for planner conversation session_start hook. */
+    gitUserEmail?: string | null;
     conversationSettings: Record<string, SettingsValue>;
     secretsEncrypted: boolean;
     skillEnablement: SkillEnablement;
@@ -665,6 +690,7 @@ class SettingsService {
     if (cached) {
       return {
         agentSettings: cached.agent_settings,
+        ...getGitIdentity(cached),
         conversationSettings: cached.conversation_settings,
         secretsEncrypted: true,
         skillEnablement: getSkillEnablement(cached),
@@ -680,6 +706,7 @@ class SettingsService {
     cacheSettings(backend.id, connectionRevision, "encrypted", response);
     return {
       agentSettings: response.agent_settings,
+      ...getGitIdentity(response),
       conversationSettings: response.conversation_settings,
       secretsEncrypted: true,
       skillEnablement: getSkillEnablement(response),

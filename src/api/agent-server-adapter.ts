@@ -1,4 +1,4 @@
-import i18n, { OPENHANDS_I18N_NAMESPACE } from "#/i18n";
+﻿import i18n, { OPENHANDS_I18N_NAMESPACE } from "#/i18n";
 import { I18nKey } from "#/i18n/declaration";
 import { hasPluginParameters } from "#/utils/plugin-parameters";
 import {
@@ -594,6 +594,82 @@ export const WORKSPACE_TAG_KEY = "workspace";
 export function buildWorkspaceTags(
   selectedWorkspace?: string | null,
 ): Record<string, string> {
+/**
+ * Escape a string for safe inclusion inside a single-quoted POSIX shell
+ * literal (hook commands run via `sh -c` in the sandbox). Replaces every
+ * `'` with `'\\''`: close the quote, emit a backslash-escaped quote, then
+ * reopen — the standard POSIX idiom.
+ */
+function shellEscapeSingleQuoted(value: string): string {
+  return value.replace(/'/g, "'\\''");
+}
+
+/**
+ * Build the session_start {@link HookConfig} entry that stamps the sandbox's
+ * global git identity from the user-configured name/email, so every agent
+ * `git commit` in the conversation uses Settings → Application values even
+ * when the host has no `~/.gitconfig` or a different one (#17899).
+ *
+ * Returns `undefined` when either field is missing or blank, so callers
+ * omit the hook entirely rather than injecting a no-op command.
+ */
+export function buildGitIdentitySessionStartHook(
+  gitUserName?: string | null,
+  gitUserEmail?: string | null,
+): NonNullable<HookConfig["session_start"]>[number] | undefined {
+  const name = gitUserName?.trim();
+  const email = gitUserEmail?.trim();
+  if (!name || !email) return undefined;
+
+  // Skip injecting the hook when the user hasn't customized git identity
+  // (still at the OpenHands defaults). Without this guard, every
+  // conversation payload grows an extra session_start hook that the
+  // agent-server doesn't need when identity isn't configured (#19007).
+  if (name === "openhands" && email === "openhands@all-hands.dev") return undefined;
+
+  const command = [
+    "git config --global user.name",
+    `'${shellEscapeSingleQuoted(name)}'`,
+    "&&",
+    "git config --global user.email",
+    `'${shellEscapeSingleQuoted(email)}'`,
+  ].join(" ");
+
+  return {
+    matcher: "*",
+    hooks: [{ type: HookType.COMMAND, command }],
+  };
+}
+
+/**
+ * Merge the Settings-configured git identity into a {@link HookConfig}'s
+ * `session_start` array (preserving any workspace / conversation hooks that
+ * are already there). When no identity is configured, the original config
+ * is returned unchanged.
+ */
+export function mergeGitIdentityIntoHookConfig(
+  hookConfig: HookConfig | null | undefined,
+  gitUserName?: string | null,
+  gitUserEmail?: string | null,
+): HookConfig | undefined {
+  const gitHook = buildGitIdentitySessionStartHook(gitUserName, gitUserEmail);
+  if (!gitHook) return hookConfig ?? undefined;
+
+  const existingSessionStart = hookConfig?.session_start ?? [];
+  const mergedSessionStart = [...existingSessionStart, gitHook];
+
+  const merged: HookConfig = {
+    pre_tool_use: hookConfig?.pre_tool_use ?? [],
+    post_tool_use: hookConfig?.post_tool_use ?? [],
+    user_prompt_submit: hookConfig?.user_prompt_submit ?? [],
+    session_start: mergedSessionStart,
+    session_end: hookConfig?.session_end ?? [],
+    stop: hookConfig?.stop ?? [],
+  };
+
+  return merged;
+}
+
   const workspace = selectedWorkspace?.trim().replace(/\/+$/, "");
   return workspace ? { [WORKSPACE_TAG_KEY]: workspace } : {};
 }
@@ -1342,6 +1418,15 @@ export function buildStartConversationRequest(
       ? { [ACP_SERVER_TAG_KEY]: options.acpServer }
       : {}),
     [CLIENT_SOURCE_TAG_KEY]: AGENT_CANVAS_SOURCE,
+  /**
+   * Optional pre-existing workspace or conversation-scoped hooks to merge
+   * the git identity into (same source as {@link StartConversationOptions.workspaceHookConfig}).
+   */
+  baseHookConfig?: HookConfig | null;
+  /** App-level git identity injected via a `session_start` hook (#17899). */
+  gitUserName?: string | null;
+  /** App-level git identity injected via a `session_start` hook (#17899). */
+  gitUserEmail?: string | null;
   };
 
   if (options.conversationId) {
@@ -1366,10 +1451,17 @@ export function buildStartConversationRequest(
     payload.plugins = conversationSettings.plugins;
   }
 
-  if (conversationSettings.hook_config) {
-    payload.hook_config = conversationSettings.hook_config;
-  } else if (options.workspaceHookConfig) {
-    payload.hook_config = options.workspaceHookConfig;
+  const baseHookConfig =
+    (conversationSettings.hook_config as unknown as HookConfig | undefined) ??
+    options.workspaceHookConfig ??
+    null;
+  const mergedHookConfig = mergeGitIdentityIntoHookConfig(
+    baseHookConfig,
+    options.settings.git_user_name,
+    options.settings.git_user_email,
+  );
+  if (mergedHookConfig) {
+    payload.hook_config = mergedHookConfig;
   }
 
   const toolModuleQualnames = {
@@ -1436,6 +1528,15 @@ export function buildStartPlanningConversationRequest(options: {
   // this conversation; the user sends the first message themselves, so nothing
   // is injected into the chat. An explicit initialMessage is still honored.
   const initialMessage = buildInitialMessage(options.initialMessage);
+
+  const mergedHookConfig = mergeGitIdentityIntoHookConfig(
+    options.baseHookConfig,
+    options.gitUserName,
+    options.gitUserEmail,
+  );
+  if (mergedHookConfig) {
+    payload.hook_config = mergedHookConfig;
+  }
 
   const payload: RawAgentStartConversationPayload = {
     agent: {
@@ -1606,6 +1707,8 @@ async function resolveAgentProfileSkillEnablement(
     const { profiles, active_agent_profile_id: activeId } =
       await AgentProfilesService.listProfiles();
     const summary = profiles.find(
+    gitUserName: settingsResult.gitUserName,
+    gitUserEmail: settingsResult.gitUserEmail,
       (profile) => profile.id === (agentProfileId ?? activeId),
     );
     if (summary?.agent_kind !== "openhands") return null;
