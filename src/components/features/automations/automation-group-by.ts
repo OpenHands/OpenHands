@@ -13,14 +13,28 @@ export function readStoredAutomationGroupBy(): AutomationGroupBy {
     return "status";
   }
 
-  const stored = window.localStorage.getItem(AUTOMATIONS_GROUP_BY_STORAGE_KEY);
-  return (
-    AUTOMATION_GROUP_BY_VALUES.find((value) => value === stored) ?? "status"
-  );
+  try {
+    const stored = window.localStorage.getItem(
+      AUTOMATIONS_GROUP_BY_STORAGE_KEY,
+    );
+    return (
+      AUTOMATION_GROUP_BY_VALUES.find((value) => value === stored) ?? "status"
+    );
+  } catch {
+    return "status";
+  }
 }
 
 export function writeStoredAutomationGroupBy(groupBy: AutomationGroupBy): void {
-  window.localStorage.setItem(AUTOMATIONS_GROUP_BY_STORAGE_KEY, groupBy);
+  if (typeof window === "undefined") {
+    return;
+  }
+
+  try {
+    window.localStorage.setItem(AUTOMATIONS_GROUP_BY_STORAGE_KEY, groupBy);
+  } catch {
+    // Ignore storage quota or security errors in restricted environments.
+  }
 }
 
 export interface AutomationTagGroups {
