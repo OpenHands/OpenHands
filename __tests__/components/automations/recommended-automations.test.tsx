@@ -496,7 +496,9 @@ describe("recommended automations", () => {
     )?.logoUrl;
     // Theme-backed logos use a tintable mask with the same provider artwork.
     expect(
-      within(badge).getByTestId("mcp-logo-tinted-mark").style.maskImage,
+      within(badge)
+        .getByTestId("mcp-logo-tinted-mark")
+        .style.getPropertyValue("--mcp-logo-mask"),
     ).toBe(`url("${githubLogoUrl}")`);
   });
 
