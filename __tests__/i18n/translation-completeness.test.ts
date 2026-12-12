@@ -114,6 +114,26 @@ describe('translation.json', () => {
     });
   });
 
+  it('names the enabling setting in the isolated-workspace notice', () => {
+    // Regression for #20623: the notice has to say the limitation comes from
+    // this backend's configuration and name the setting that restores host
+    // folders, rather than reading like a backend that cannot attach them at
+    // all. Asserting the setting name is the contract; the rest of the copy is
+    // free to change.
+    const translations = translationJson['HOME$ISOLATED_WORKSPACE_NOTICE'];
+
+    expect(
+      translations,
+      'missing key HOME$ISOLATED_WORKSPACE_NOTICE',
+    ).toBeDefined();
+
+    Object.entries(translations).forEach(([lang, value]) => {
+      expect(value, `${lang} does not name the enabling setting`).toContain(
+        'OH_CONVERSATION_RUNTIME_SELECTABLE',
+      );
+    });
+  });
+
   it('stores line breaks as newlines, not a literal backslash-n', () => {
     const escapedNewlines = Object.entries(translationJson).flatMap(
       ([key, translations]) =>
