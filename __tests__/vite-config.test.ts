@@ -860,6 +860,14 @@ describe("vite library build", () => {
       expect(declarations(recipe(name))[property]).toBe(`var(${variable})`);
     }
     expect(declarations(recipe("z-100000"))).toEqual({ "z-index": "100000" });
+    expect(declarations(recipe("conversation-tabs-measure-offset"))).toEqual({
+      left: "-10000px",
+    });
+    for (const edge of ["top", "right"]) {
+      expect(
+        declarations(recipe(`${edge}-(--conversation-card-menu-${edge})`)),
+      ).toEqual({ [edge]: `var(--conversation-card-menu-${edge})` });
+    }
     expect(declarations(recipe("conversation-preview-width"))).toMatchObject({
       "max-width": "min(280px,90vw)",
     });

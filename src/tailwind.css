@@ -1483,6 +1483,10 @@ code .token {
   translate: var(--tw-translate-x) var(--tw-translate-y);
 }
 
+@utility conversation-tabs-measure-offset {
+  left: -10000px;
+}
+
 @utility conversation-preview-width {
   max-width: min(280px, 90vw);
 }
