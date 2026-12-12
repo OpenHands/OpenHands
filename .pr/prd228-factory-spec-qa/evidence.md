@@ -9,10 +9,11 @@
 
 ## Backend refs tested
 
-- PR #878 preflight stack prerequisite: `16038324647a67d5e249969398b917db640912cf`
+- PR #878 preflight stack prerequisite current head: `94d2521f283e6573a666ccbc1038a660b589cbdb` (earlier QA also used `16038324647a67d5e249969398b917db640912cf`)
 - PR #879 outcome stream prerequisite: `b0b8d968890134d4f57cbe92fd6950ea8e2f33b1`
 - PR #881 protection current head: `e9dd509726d0e41930ac77e2c1029140706e3f43` (also spot-checked earlier head `3380133952b770f34a827e88e78239dc09998464` before the PR advanced)
-- Local disposable fixture repo for #881 compatibility: `/tmp/prd228-qa-plugins` commit `82fce7bd621e7ed17eaae92ef0d2371c0852873d`
+- PR #882 Factory.MD description current head: `c06c4b803425df2c19c949e15b50ec5585130444`
+- Local disposable fixture repo: `/tmp/prd228-qa-plugins` commit `8b9400bd2157e3b3631061d56ca1c9838e6ef4a6` (includes the earlier #881 fixture commit `82fce7bd621e7ed17eaae92ef0d2371c0852873d`)
 
 ## PR #879 outcome stream QA
 
@@ -41,6 +42,42 @@ Scenario and actual results:
 Screenshot:
 
 - `pr879-outcome-success-values-aggregate.png`
+
+## PR #882 Factory.MD description QA
+
+Environment:
+
+- State directory: `/tmp/prd228-pr882-factorymd-state`
+- Browser route: `https://work-2-bixbbnqeeloeehhd.prod-runtime.all-hands.dev/automations/factory-spec-qa`
+- Backend ref: `c06c4b803425df2c19c949e15b50ec5585130444`
+- Fixture ref: `/tmp/prd228-qa-plugins` commit `8b9400bd2157e3b3631061d56ca1c9838e6ef4a6`
+
+Scenario and actual results:
+
+1. Installed spec-managed factory from resolved fixture `factories/pr-review-protection`, which contains `Factory.MD`.
+   - Factory ID: `99e6a8fe-6a25-4d78-a74b-5a4ffa6bc20e`
+   - Preflight: HTTP `200`, `valid: true`
+   - Install: HTTP `201`
+   - Read: HTTP `200`, `spec_managed: true`, `automation_count: 1`
+   - Description read from API: `# PRD-228 Protection QA Factory\n\nFactory.MD loaded for spec-managed protection testing.\n`
+   - UI rendered the Markdown heading and paragraph in the Factory.MD description card.
+2. Installed spec-managed factory from resolved fixture `factories/pr-review-no-description`, which does not contain `Factory.MD`.
+   - Factory ID: `2cc8a328-f9ed-4bd5-a6aa-e99f34e58bed`
+   - Preflight: HTTP `200`, `valid: true`
+   - Install: HTTP `201`
+   - Read: HTTP `200`, `spec_managed: true`, `automation_count: 1`
+   - Description read from API: `null`
+   - UI showed the empty-state text: `No stored factory description is loaded yet.`
+
+Deferred by request:
+
+- Refresh/clear behavior on update was not exercised here; that belongs to the later lifecycle/update milestone.
+
+Evidence files:
+
+- `pr882-factorymd-api-results.json`
+- `pr882-with-factorymd-description.png`
+- `pr882-without-factorymd-empty-description.png`
 
 ## PR #881 protection QA
 
