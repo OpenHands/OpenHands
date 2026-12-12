@@ -27,7 +27,11 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateSync, gunzipSync } from "node:zlib";
 import { buildIdentity } from "./lib/build-id.mjs";
-import { groupAlive, privatePurgeAllowed } from "./lib/process-groups.mjs";
+import {
+  groupAlive,
+  privatePurgeAllowed,
+  signalGroup,
+} from "./lib/process-groups.mjs";
 import {
   editorOffset,
   launcherEnvFor,
@@ -884,7 +888,10 @@ async function cmdLaunch({ flags }) {
   // Swap the pointer atomically: concurrent `launch --new` calls each write a
   // private temporary link and rename it over `current`, so none of them
   // races another's unlink/symlink pair (EEXIST).
-  const pointerTmp = join(verifyHome, `.current-${process.pid}-${randomBytes(4).toString("hex")}`);
+  const pointerTmp = join(
+    verifyHome,
+    `.current-${process.pid}-${randomBytes(4).toString("hex")}`,
+  );
   symlinkSync(dir, pointerTmp);
   renameSync(pointerTmp, join(verifyHome, "current"));
 
@@ -1094,10 +1101,10 @@ async function stopLockedCloud(run) {
     );
   }
   let forced = false;
-  process.kill(-pgid, "SIGTERM");
+  signalGroup(pgid, "SIGTERM");
   for (let i = 0; i < 20 && groupAlive(pgid); i += 1) await delay(500);
   if (groupAlive(pgid)) {
-    process.kill(-pgid, "SIGKILL");
+    signalGroup(pgid, "SIGKILL");
     forced = true;
     await delay(1000);
   }
@@ -1122,7 +1129,7 @@ async function stopLauncher(run) {
         { code: 3 },
       );
     }
-    process.kill(-pgid, "SIGTERM");
+    signalGroup(pgid, "SIGTERM");
     for (let i = 0; i < 60 && groupAlive(pgid); i += 1) await delay(500);
     if (groupAlive(pgid)) {
       process.kill(-pgid, "SIGKILL");
@@ -1134,7 +1141,7 @@ async function stopLauncher(run) {
   // (for example after a forced kill) is signalled by its own group.
   for (const group of serviceGroups) {
     if (!groupAlive(group)) continue;
-    process.kill(-group, "SIGTERM");
+    signalGroup(group, "SIGTERM");
     for (let i = 0; i < 20 && groupAlive(group); i += 1) await delay(500);
     if (groupAlive(group)) {
       process.kill(-group, "SIGKILL");
@@ -1156,15 +1163,21 @@ async function stopLauncher(run) {
 function assertRebuildAllowed(run) {
   const canonical = (path) => realpathSync(path);
   if (!run.repo || canonical(run.repo) !== canonical(repoRoot))
-    throw new CliError("Rebuild must run from the checkout recorded by this run", {
-      code: 3,
-      hint: "Use the run's own verify-openhands script; do not rebuild another checkout's artifacts.",
-    });
+    throw new CliError(
+      "Rebuild must run from the checkout recorded by this run",
+      {
+        code: 3,
+        hint: "Use the run's own verify-openhands script; do not rebuild another checkout's artifacts.",
+      },
+    );
   if (nodeMajor() < 24 || !existsSync(join(repoRoot, "node_modules")))
-    throw new CliError("Rebuild needs Node >=24 and this checkout's node_modules", {
-      code: 3,
-      hint: "Prepare the build dependencies before restarting; the run is unchanged.",
-    });
+    throw new CliError(
+      "Rebuild needs Node >=24 and this checkout's node_modules",
+      {
+        code: 3,
+        hint: "Prepare the build dependencies before restarting; the run is unchanged.",
+      },
+    );
   const conflicts = [];
   const seen = new Set();
   for (const home of new Set([verifyHome, dirname(run.dir)])) {
@@ -1187,18 +1200,26 @@ function assertRebuildAllowed(run) {
       }
       if (key === canonical(run.dir) || seen.has(key)) continue;
       seen.add(key);
-      const servesBuild = groupAlive(other.launcherPgid) || groupAlive(other.lockedCloud?.pgid);
+      const servesBuild =
+        groupAlive(other.launcherPgid) || groupAlive(other.lockedCloud?.pgid);
       if (!servesBuild) continue;
-      if (!other.repo || !existsSync(other.repo) || canonical(other.repo) === canonical(repoRoot))
+      if (
+        !other.repo ||
+        !existsSync(other.repo) ||
+        canonical(other.repo) === canonical(repoRoot)
+      )
         conflicts.push(dir);
     }
   }
   if (conflicts.length)
-    throw new CliError("Other live verification runs may serve this checkout's build; rebuild refused", {
-      code: 3,
-      hint: "Keep their build intact. Use a separate checkout or coordinate stopping only runs you own.",
-      extra: { conflicts },
-    });
+    throw new CliError(
+      "Other live verification runs may serve this checkout's build; rebuild refused",
+      {
+        code: 3,
+        hint: "Keep their build intact. Use a separate checkout or coordinate stopping only runs you own.",
+        extra: { conflicts },
+      },
+    );
 }
 
 function recordRebuild(run, entry) {
@@ -1206,7 +1227,10 @@ function recordRebuild(run, entry) {
   saveRun(run);
   const directory = join(run.dir, "evidence");
   mkdirSync(directory, { recursive: true });
-  appendFileSync(join(directory, "build-history.jsonl"), `${JSON.stringify(entry)}\n`);
+  appendFileSync(
+    join(directory, "build-history.jsonl"),
+    `${JSON.stringify(entry)}\n`,
+  );
 }
 
 function rebuildFrontend(run) {
@@ -1216,32 +1240,62 @@ function rebuildFrontend(run) {
   const attemptId = `${Date.now()}-${randomBytes(4).toString("hex")}`;
   const marker = join(repoRoot, "build", "verify-revision.txt");
   run.frontendRebuild = { status: "building", attemptId, startedAt };
-  recordRebuild(run, { event: "started", attemptId, at: startedAt, previous, requested });
+  recordRebuild(run, {
+    event: "started",
+    attemptId,
+    at: startedAt,
+    previous,
+    requested,
+  });
   // A failed build can leave a partial directory. It must never keep a stamp
   // claiming the old artifact, or be served by a subsequent plain restart.
   rmSync(marker, { force: true });
   try {
-    process.stderr.write(`rebuilding ${requested.revision} (build inputs ${requested.buildId}; npm run build:app)...\n`);
+    process.stderr.write(
+      `rebuilding ${requested.revision} (build inputs ${requested.buildId}; npm run build:app)...\n`,
+    );
     const result = spawnSync("npm", ["run", "build:app"], {
       cwd: repoRoot,
       stdio: ["ignore", 2, 2],
       env: { ...process.env, VITE_DO_NOT_TRACK: "1" },
     });
     if (result.status !== 0)
-      throw new Error(`npm run build:app failed (exit ${result.status ?? "none"}${result.signal ? `, signal ${result.signal}` : ""})`);
+      throw new Error(
+        `npm run build:app failed (exit ${result.status ?? "none"}${result.signal ? `, signal ${result.signal}` : ""})`,
+      );
     if (!existsSync(join(repoRoot, "build", "index.html")))
-      throw new Error("Build exited successfully but build/index.html is missing");
+      throw new Error(
+        "Build exited successfully but build/index.html is missing",
+      );
     const current = { revision: checkoutRevision(), buildId: buildId() };
     if (current.buildId !== requested.buildId)
-      throw new Error("Frontend build inputs changed during the build; output was not stamped");
+      throw new Error(
+        "Frontend build inputs changed during the build; output was not stamped",
+      );
     writeFileSync(marker, `${current.buildId}\n`);
     run.revision = current.revision;
     run.buildId = current.buildId;
     run.builtThisRun = true;
     const finishedAt = new Date().toISOString();
-    run.frontendRebuild = { status: "complete", attemptId, startedAt, finishedAt };
-    recordRebuild(run, { event: "succeeded", attemptId, at: finishedAt, previous, requested, current });
-    return { previous, current, history: join(run.dir, "evidence", "build-history.jsonl") };
+    run.frontendRebuild = {
+      status: "complete",
+      attemptId,
+      startedAt,
+      finishedAt,
+    };
+    recordRebuild(run, {
+      event: "succeeded",
+      attemptId,
+      at: finishedAt,
+      previous,
+      requested,
+      current,
+    });
+    return {
+      previous,
+      current,
+      history: join(run.dir, "evidence", "build-history.jsonl"),
+    };
   } catch (error) {
     rmSync(marker, { force: true });
     // Preserve the last proven identity, even when recording success itself
@@ -1249,24 +1303,47 @@ function rebuildFrontend(run) {
     Object.assign(run, previous);
     const failedAt = new Date().toISOString();
     run.frontendRebuild = { status: "failed", attemptId, startedAt, failedAt };
-    recordRebuild(run, { event: "failed", attemptId, at: failedAt, previous, requested, reason: error.message });
-    throw new CliError(`Rebuild failed; this run remains stopped: ${error.message}`, {
-      code: 3,
-      hint: "State, keys and evidence are retained. Fix the build and use restart --rebuild; plain restart is refused until a rebuild succeeds.",
-      extra: { run: run.dir, previous, buildHistory: join(run.dir, "evidence", "build-history.jsonl") },
+    recordRebuild(run, {
+      event: "failed",
+      attemptId,
+      at: failedAt,
+      previous,
+      requested,
+      reason: error.message,
     });
+    throw new CliError(
+      `Rebuild failed; this run remains stopped: ${error.message}`,
+      {
+        code: 3,
+        hint: "State, keys and evidence are retained. Fix the build and use restart --rebuild; plain restart is refused until a rebuild succeeds.",
+        extra: {
+          run: run.dir,
+          previous,
+          buildHistory: join(run.dir, "evidence", "build-history.jsonl"),
+        },
+      },
+    );
   }
 }
 
 async function cmdRestart({ flags }) {
   if (flags.rebuild !== undefined && flags.rebuild !== true)
-    usage("restart --rebuild takes no value", "control-openhands restart --rebuild --run <owned-run>");
+    usage(
+      "restart --rebuild takes no value",
+      "control-openhands restart --rebuild --run <owned-run>",
+    );
   const run = loadRun(flags);
-  if (!flags.rebuild && ["building", "failed"].includes(run.frontendRebuild?.status))
-    throw new CliError("The previous frontend rebuild did not complete; plain restart refused", {
-      code: 3,
-      hint: "State and evidence are retained. Fix the build and use restart --rebuild.",
-    });
+  if (
+    !flags.rebuild &&
+    ["building", "failed"].includes(run.frontendRebuild?.status)
+  )
+    throw new CliError(
+      "The previous frontend rebuild did not complete; plain restart refused",
+      {
+        code: 3,
+        hint: "State and evidence are retained. Fix the build and use restart --rebuild.",
+      },
+    );
   if (flags.rebuild) assertRebuildAllowed(run);
   if (
     !run.launcherArgs ||
@@ -1296,11 +1373,16 @@ async function cmdRestart({ flags }) {
         hint: "The run is still up. Free that port and restart again, or launch --new for a free block.",
       },
     );
-  const restoreLockedCloud = Boolean(flags.rebuild && groupAlive(run.lockedCloud?.pgid));
+  const restoreLockedCloud = Boolean(
+    flags.rebuild && groupAlive(run.lockedCloud?.pgid),
+  );
   if (flags.rebuild) {
     const locked = await stopLockedCloud(run);
     if (!locked.stopped)
-      throw new CliError("Owned locked-Cloud server did not stop; rebuild refused", { code: 3 });
+      throw new CliError(
+        "Owned locked-Cloud server did not stop; rebuild refused",
+        { code: 3 },
+      );
   }
   const stopped = await stopLauncher(run);
   let rebuilt;
@@ -1310,7 +1392,8 @@ async function cmdRestart({ flags }) {
       if (await portOpen(port)) open.push(`${name}:${port}`);
     if (!stopped.stopped || open.length)
       throw new CliError("Owned services did not fully stop; rebuild refused", {
-        code: 3, extra: { open },
+        code: 3,
+        extra: { open },
       });
     // Recheck known peers after stopping, before mutating the shared directory.
     assertRebuildAllowed(run);
@@ -1328,7 +1411,8 @@ async function cmdRestart({ flags }) {
   run.restartedAt = new Date().toISOString();
   saveRun(run);
   await waitForStack(run, intFlag(flags.timeout, 600));
-  if (restoreLockedCloud) await startLockedCloud(run, intFlag(flags.timeout, 600));
+  if (restoreLockedCloud)
+    await startLockedCloud(run, intFlag(flags.timeout, 600));
   out({
     ok: true,
     run: run.dir,
@@ -2970,7 +3054,7 @@ function tarEntries(buf, limit = 30) {
     return undefined;
   const names = [];
   let count = 0;
-  for (let off = 0; off + 512 <= data.length; ) {
+  for (let off = 0; off + 512 <= data.length;) {
     const name = data.toString("utf8", off, off + 100).replace(/\0.*$/s, "");
     if (!name) break;
     const prefix = data
@@ -3127,10 +3211,13 @@ async function cmdBrowser({ positional, flags }) {
         ...(flags.voice ? { voice: true } : {}),
       });
       if (flags.voice && !result.voice)
-        throw new CliError("This browser daemon predates Voice media observation", {
-          code: 3,
-          hint: "End the current call, then browser stop and browser start for this owned run before repeating --voice.",
-        });
+        throw new CliError(
+          "This browser daemon predates Voice media observation",
+          {
+            code: 3,
+            hint: "End the current call, then browser stop and browser start for this owned run before repeating --voice.",
+          },
+        );
       break;
     }
     case "toasts":
@@ -3711,7 +3798,9 @@ async function cmdEvidence({ positional, flags }) {
         ok: true,
         run: run.runId,
         revision: run.revision,
-        ...(run.buildHistory?.length ? { buildId: run.buildId, buildHistory: run.buildHistory } : {}),
+        ...(run.buildHistory?.length
+          ? { buildId: run.buildId, buildHistory: run.buildHistory }
+          : {}),
         checks: latest.size,
         counts,
         families: Object.fromEntries(
