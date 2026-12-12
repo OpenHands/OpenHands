@@ -1,0 +1,907 @@
+$ control-openhands doctor
+{
+  "ok": true,
+  "run": "/private/tmp/odie-20356-verify/issue-20356-live",
+  "baseUrl": "http://127.0.0.1:29860",
+  "failed": [],
+  "warnings": [
+    "LLM configured: model=gpt-5.6 without an API key: `control-openhands llm preset deepseek`"
+  ],
+  "passed": [
+    "launcher process group alive: /opt/homebrew/Cellar/node@24/24.22.1/bin/node /private/tmp/odie-20356-controls/bin/agent-canvas.mjs --port 29860",
+    "launcher is this run's agent-canvas: /opt/homebrew/Cellar/node@24/24.22.1/bin/node /private/tmp/odie-20356-controls/bin/agent-canvas.mjs --port 29860",
+    "port ingress:29860 listening: open",
+    "port agentServer:29861 listening: open",
+    "port automation:29862 listening: open",
+    "port frontend:29863 listening: open",
+    "served build matches this checkout's build inputs: served=522deefc91db5276 run=522deefc91db5276 revision=4788dd6fe6d5",
+    "checkout build inputs unchanged since launch: launch=522deefc91db5276 now=522deefc91db5276",
+    "unauthenticated API rejected: status=401",
+    "authenticated settings readable: status=200",
+    "agent-server reachable: version=1.66.0",
+    "agent-server matches pin: server=1.66.0 pin=1.66.0",
+    "agent-server meets the UI minimum: server=1.66.0 minimum=1.63.1",
+    "automation healthy: status=200",
+    "UI loads without page errors: markers=home-chat-launcher pageErrors=0 testidsInDom=92 (hidden included)"
+  ]
+}
+
+$ control-openhands browser goto /settings/app
+{
+  "ok": true,
+  "url": "http://127.0.0.1:29860/settings/app",
+  "status": 200
+}
+
+$ control-openhands browser controls
+{
+  "ok": true,
+  "dialog": null,
+  "focus": {
+    "tag": "body"
+  },
+  "controls": [
+    {
+      "role": "link",
+      "name": "OpenHands Logo",
+      "selector": "aria-ref=e10"
+    },
+    {
+      "role": "button",
+      "name": "Collapse sidebar",
+      "selector": "aria-ref=e19",
+      "pressed": false
+    },
+    {
+      "role": "button",
+      "name": "Search commands",
+      "selector": "aria-ref=e23"
+    },
+    {
+      "role": "link",
+      "name": "New Chat",
+      "selector": "aria-ref=e31"
+    },
+    {
+      "role": "link",
+      "name": "Customize",
+      "selector": "aria-ref=e36"
+    },
+    {
+      "role": "link",
+      "name": "Automate",
+      "selector": "aria-ref=e50"
+    },
+    {
+      "role": "button",
+      "name": "Create thread folder — choose workspace or repository",
+      "selector": "aria-ref=e74",
+      "expanded": false
+    },
+    {
+      "role": "button",
+      "name": "View",
+      "selector": "aria-ref=e78",
+      "expanded": false
+    },
+    {
+      "role": "button",
+      "name": "Minimize checklist",
+      "selector": "aria-ref=e87",
+      "expanded": true
+    },
+    {
+      "role": "link",
+      "name": "Add LLM API key",
+      "selector": "aria-ref=e90"
+    },
+    {
+      "role": "link",
+      "name": "Configure a subscription agent",
+      "selector": "aria-ref=e94"
+    },
+    {
+      "role": "link",
+      "name": "Start your first chat",
+      "selector": "aria-ref=e98"
+    },
+    {
+      "role": "link",
+      "name": "Schedule a task",
+      "selector": "aria-ref=e102"
+    },
+    {
+      "role": "link",
+      "name": "Customize your agent",
+      "selector": "aria-ref=e106"
+    },
+    {
+      "role": "link",
+      "name": "Connect an MCP integration",
+      "selector": "aria-ref=e110"
+    },
+    {
+      "role": "link",
+      "name": "Join the OpenHands Slack",
+      "selector": "aria-ref=e114"
+    },
+    {
+      "role": "combobox",
+      "name": "Local",
+      "selector": "aria-ref=e124",
+      "expanded": false
+    },
+    {
+      "role": "button",
+      "name": "",
+      "selector": "aria-ref=e125",
+      "expanded": false
+    },
+    {
+      "role": "link",
+      "name": "Settings",
+      "selector": "aria-ref=e128"
+    },
+    {
+      "role": "link",
+      "name": "Agent",
+      "selector": "aria-ref=e141"
+    },
+    {
+      "role": "link",
+      "name": "LLM",
+      "selector": "aria-ref=e146"
+    },
+    {
+      "role": "link",
+      "name": "Model Router",
+      "selector": "aria-ref=e151"
+    },
+    {
+      "role": "link",
+      "name": "Agent Context",
+      "selector": "aria-ref=e158"
+    },
+    {
+      "role": "link",
+      "name": "Verification",
+      "selector": "aria-ref=e169"
+    },
+    {
+      "role": "link",
+      "name": "Runtime",
+      "selector": "aria-ref=e174"
+    },
+    {
+      "role": "link",
+      "name": "Application",
+      "selector": "aria-ref=e181"
+    },
+    {
+      "role": "link",
+      "name": "Secrets",
+      "selector": "aria-ref=e186"
+    },
+    {
+      "role": "link",
+      "name": "Experimental",
+      "selector": "aria-ref=e191"
+    },
+    {
+      "role": "button",
+      "name": "Agent Canvas Up to date Version 1.49.0",
+      "selector": "aria-ref=e198"
+    },
+    {
+      "role": "combobox",
+      "name": "Language",
+      "selector": "aria-ref=e224",
+      "expanded": false
+    },
+    {
+      "role": "button",
+      "name": "Show suggestions",
+      "selector": "aria-ref=e225",
+      "expanded": false,
+      "sameRoleAndName": 3
+    },
+    {
+      "role": "combobox",
+      "name": "Color Theme",
+      "selector": "aria-ref=e233",
+      "expanded": false
+    },
+    {
+      "role": "button",
+      "name": "Show suggestions",
+      "selector": "aria-ref=e234",
+      "expanded": false,
+      "sameRoleAndName": 3
+    },
+    {
+      "role": "generic",
+      "name": "",
+      "selector": "aria-ref=e237",
+      "sameRoleAndName": 4
+    },
+    {
+      "role": "checkbox",
+      "name": "Send anonymous usage data",
+      "selector": "aria-ref=e238",
+      "checked": false
+    },
+    {
+      "role": "generic",
+      "name": "",
+      "selector": "aria-ref=e243",
+      "sameRoleAndName": 4
+    },
+    {
+      "role": "checkbox",
+      "name": "Sound Notifications",
+      "selector": "aria-ref=e244",
+      "checked": false
+    },
+    {
+      "role": "generic",
+      "name": "",
+      "selector": "aria-ref=e249",
+      "sameRoleAndName": 4
+    },
+    {
+      "role": "checkbox",
+      "name": "Show Getting Started checklist",
+      "selector": "aria-ref=e250",
+      "checked": true
+    },
+    {
+      "role": "generic",
+      "name": "",
+      "selector": "aria-ref=e255",
+      "sameRoleAndName": 4
+    },
+    {
+      "role": "checkbox",
+      "name": "Show Recommended automations",
+      "selector": "aria-ref=e256",
+      "checked": true
+    },
+    {
+      "role": "combobox",
+      "name": "Title generation model",
+      "selector": "aria-ref=e269",
+      "expanded": false
+    },
+    {
+      "role": "button",
+      "name": "Clear selection",
+      "selector": "aria-ref=e270"
+    },
+    {
+      "role": "button",
+      "name": "Show suggestions",
+      "selector": "aria-ref=e271",
+      "expanded": false,
+      "sameRoleAndName": 3
+    },
+    {
+      "role": "link",
+      "name": "Manage LLM profiles",
+      "selector": "aria-ref=e274"
+    },
+    {
+      "role": "textbox",
+      "name": "Base URL Optional",
+      "selector": "aria-ref=e284"
+    },
+    {
+      "role": "textbox",
+      "name": "API Key Optional",
+      "selector": "aria-ref=e289"
+    },
+    {
+      "role": "textbox",
+      "name": "Model Optional",
+      "selector": "aria-ref=e294"
+    },
+    {
+      "role": "textbox",
+      "name": "Git Username",
+      "selector": "aria-ref=e302"
+    },
+    {
+      "role": "textbox",
+      "name": "Git Email",
+      "selector": "aria-ref=e306"
+    },
+    {
+      "role": "button",
+      "name": "Save Changes",
+      "selector": "aria-ref=e308",
+      "disabled": true
+    }
+  ]
+}
+
+$ control-openhands browser screenshot --feature issue-20356 --name desktop-settings-final
+{
+  "ok": true,
+  "path": "/private/tmp/odie-20356-verify/issue-20356-live/evidence/issue-20356/desktop-settings-final.png",
+  "url": "http://127.0.0.1:29860/settings/app",
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  }
+}
+
+$ control-openhands browser click 'aria-ref=e186' --expect-url '/settings/secrets$'
+{
+  "ok": true,
+  "url": "http://127.0.0.1:29860/settings/secrets"
+}
+
+$ control-openhands browser press Meta+k
+{
+  "ok": true,
+  "url": "http://127.0.0.1:29860/settings/secrets"
+}
+
+$ control-openhands browser eval '({tag:document.activeElement.tagName, id:document.activeElement.id, active:document.activeElement.getAttribute("aria-activedescendant"), dialog:document.activeElement.closest("[role=dialog]")?.getAttribute("aria-label"), url:location.pathname})'
+{
+  "ok": true,
+  "value": {
+    "tag": "INPUT",
+    "id": "command-menu-search",
+    "active": "command-menu-option-automations",
+    "dialog": "Command menu",
+    "url": "/settings/secrets"
+  }
+}
+
+$ control-openhands browser controls
+{
+  "ok": true,
+  "dialog": {
+    "role": "dialog",
+    "name": "Command menu",
+    "selector": "aria-ref=e338"
+  },
+  "focus": {
+    "tag": "input",
+    "role": "combobox",
+    "name": "Search commands",
+    "selector": "aria-ref=e309",
+    "expanded": true
+  },
+  "controls": [
+    {
+      "role": "button",
+      "name": "Close command menu",
+      "selector": "aria-ref=e339"
+    },
+    {
+      "role": "combobox",
+      "name": "Search commands",
+      "selector": "aria-ref=e309",
+      "expanded": true
+    },
+    {
+      "role": "listbox",
+      "name": "",
+      "selector": "aria-ref=e346"
+    },
+    {
+      "role": "option",
+      "name": "New chat Start a fresh OpenHands conversation. Go",
+      "selector": "aria-ref=e350",
+      "selected": false
+    },
+    {
+      "role": "option",
+      "name": "Customize Browse skills, plugins, and integrations. Go",
+      "selector": "aria-ref=e359",
+      "selected": false
+    },
+    {
+      "role": "option",
+      "name": "Automations Review scheduled and webhook automations. Go",
+      "selector": "aria-ref=e368",
+      "selected": true
+    },
+    {
+      "role": "option",
+      "name": "MCP servers Manage Model Context Protocol integrations. Go",
+      "selector": "aria-ref=e376",
+      "selected": false
+    },
+    {
+      "role": "option",
+      "name": "Settings Open the settings overview. Go",
+      "selector": "aria-ref=e387",
+      "selected": false
+    },
+    {
+      "role": "option",
+      "name": "Agent settings Configure agent type and delegation. Go",
+      "selector": "aria-ref=e396",
+      "selected": false
+    },
+    {
+      "role": "option",
+      "name": "LLM profiles Manage models, providers, and API keys. Go",
+      "selector": "aria-ref=e405",
+      "selected": false
+    },
+    {
+      "role": "option",
+      "name": "Model Router Meta-profiles that route each task to the right LLM profile. Go",
+      "selector": "aria-ref=e414",
+      "selected": false
+    },
+    {
+      "role": "option",
+      "name": "Agent Context Let the agent keep notes and recall them in new conversations. Go",
+      "selector": "aria-ref=e424",
+      "selected": false
+    },
+    {
+      "role": "option",
+      "name": "Verification settings Adjust risk and confirmation controls. Go",
+      "selector": "aria-ref=e438",
+      "selected": false
+    },
+    {
+      "role": "option",
+      "name": "Runtime Where new conversations run, where their worktrees branch from, and their container limits. Go",
+      "selector": "aria-ref=e447",
+      "selected": false
+    },
+    {
+      "role": "option",
+      "name": "Application settings Change app language, theme, and preferences. Go",
+      "selector": "aria-ref=e457",
+      "selected": false
+    },
+    {
+      "role": "option",
+      "name": "Secrets settings Create and edit saved runtime secrets. Go",
+      "selector": "aria-ref=e465",
+      "selected": false
+    },
+    {
+      "role": "option",
+      "name": "Experimental Experimental features you can turn on or off. Changes apply to conversations you start afterwards. Go",
+      "selector": "aria-ref=e474",
+      "selected": false
+    },
+    {
+      "role": "option",
+      "name": "Toggle sidebar Collapse or expand the navigation rail. Run",
+      "selector": "aria-ref=e485",
+      "selected": false
+    }
+  ]
+}
+
+$ control-openhands browser eval '({tag:document.activeElement.tagName, id:document.activeElement.id, active:document.activeElement.getAttribute("aria-activedescendant"), dialog:document.activeElement.closest("[role=dialog]")?.getAttribute("aria-label"), url:location.pathname})'
+{
+  "ok": true,
+  "value": {
+    "tag": "INPUT",
+    "id": "command-menu-search",
+    "active": "command-menu-option-automations",
+    "dialog": "Command menu",
+    "url": "/settings/secrets"
+  }
+}
+
+$ control-openhands browser attr 'aria-ref=e309' data-testid
+{
+  "ok": true,
+  "data-testid": null
+}
+
+$ control-openhands browser fill 'aria-ref=e309' Application
+{
+  "ok": true,
+  "length": 11
+}
+
+$ control-openhands browser controls
+{
+  "ok": true,
+  "dialog": {
+    "role": "dialog",
+    "name": "Command menu",
+    "selector": "aria-ref=e338"
+  },
+  "focus": {
+    "tag": "input",
+    "role": "combobox",
+    "name": "Search commands",
+    "selector": "aria-ref=e309",
+    "expanded": true
+  },
+  "controls": [
+    {
+      "role": "button",
+      "name": "Close command menu",
+      "selector": "aria-ref=e339"
+    },
+    {
+      "role": "combobox",
+      "name": "Search commands",
+      "selector": "aria-ref=e309",
+      "expanded": true
+    },
+    {
+      "role": "button",
+      "name": "Clear search",
+      "selector": "aria-ref=e494"
+    },
+    {
+      "role": "listbox",
+      "name": "",
+      "selector": "aria-ref=e346"
+    },
+    {
+      "role": "option",
+      "name": "Application settings Change app language, theme, and preferences. Go",
+      "selector": "aria-ref=e457",
+      "selected": true
+    }
+  ]
+}
+
+$ control-openhands browser screenshot --feature issue-20356 --name desktop-command-menu-final
+{
+  "ok": true,
+  "path": "/private/tmp/odie-20356-verify/issue-20356-live/evidence/issue-20356/desktop-command-menu-final.png",
+  "url": "http://127.0.0.1:29860/settings/secrets",
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  }
+}
+
+$ control-openhands browser press Enter --selector 'aria-ref=e309'
+{
+  "ok": true,
+  "url": "http://127.0.0.1:29860/settings/app"
+}
+
+$ control-openhands browser wait-url '/settings/app$'
+{
+  "ok": true,
+  "url": "http://127.0.0.1:29860/settings/app"
+}
+
+$ control-openhands browser viewport phone
+{
+  "ok": true,
+  "viewport": {
+    "width": 390,
+    "height": 844
+  }
+}
+
+$ control-openhands browser controls
+{
+  "ok": true,
+  "dialog": null,
+  "focus": {
+    "tag": "body"
+  },
+  "controls": [
+    {
+      "role": "button",
+      "name": "Open navigation menu",
+      "selector": "aria-ref=e499",
+      "expanded": false
+    },
+    {
+      "role": "button",
+      "name": "Settings",
+      "selector": "aria-ref=e502"
+    },
+    {
+      "role": "combobox",
+      "name": "Language",
+      "selector": "aria-ref=e515",
+      "expanded": false
+    },
+    {
+      "role": "button",
+      "name": "Show suggestions",
+      "selector": "aria-ref=e516",
+      "expanded": false,
+      "sameRoleAndName": 3
+    },
+    {
+      "role": "combobox",
+      "name": "Color Theme",
+      "selector": "aria-ref=e524",
+      "expanded": false
+    },
+    {
+      "role": "button",
+      "name": "Show suggestions",
+      "selector": "aria-ref=e525",
+      "expanded": false,
+      "sameRoleAndName": 3
+    },
+    {
+      "role": "generic",
+      "name": "",
+      "selector": "aria-ref=e528",
+      "sameRoleAndName": 4
+    },
+    {
+      "role": "checkbox",
+      "name": "Send anonymous usage data",
+      "selector": "aria-ref=e529",
+      "checked": false
+    },
+    {
+      "role": "generic",
+      "name": "",
+      "selector": "aria-ref=e534",
+      "sameRoleAndName": 4
+    },
+    {
+      "role": "checkbox",
+      "name": "Sound Notifications",
+      "selector": "aria-ref=e535",
+      "checked": false
+    },
+    {
+      "role": "generic",
+      "name": "",
+      "selector": "aria-ref=e540",
+      "sameRoleAndName": 4
+    },
+    {
+      "role": "checkbox",
+      "name": "Show Getting Started checklist",
+      "selector": "aria-ref=e541",
+      "checked": true
+    },
+    {
+      "role": "generic",
+      "name": "",
+      "selector": "aria-ref=e546",
+      "sameRoleAndName": 4
+    },
+    {
+      "role": "checkbox",
+      "name": "Show Recommended automations",
+      "selector": "aria-ref=e547",
+      "checked": true
+    },
+    {
+      "role": "combobox",
+      "name": "Title generation model",
+      "selector": "aria-ref=e560",
+      "expanded": false
+    },
+    {
+      "role": "button",
+      "name": "Clear selection",
+      "selector": "aria-ref=e561"
+    },
+    {
+      "role": "button",
+      "name": "Show suggestions",
+      "selector": "aria-ref=e562",
+      "expanded": false,
+      "sameRoleAndName": 3
+    },
+    {
+      "role": "link",
+      "name": "Manage LLM profiles",
+      "selector": "aria-ref=e565"
+    },
+    {
+      "role": "textbox",
+      "name": "Base URL Optional",
+      "selector": "aria-ref=e575"
+    },
+    {
+      "role": "textbox",
+      "name": "API Key Optional",
+      "selector": "aria-ref=e580"
+    },
+    {
+      "role": "textbox",
+      "name": "Model Optional",
+      "selector": "aria-ref=e585"
+    },
+    {
+      "role": "textbox",
+      "name": "Git Username",
+      "selector": "aria-ref=e593"
+    },
+    {
+      "role": "textbox",
+      "name": "Git Email",
+      "selector": "aria-ref=e597"
+    },
+    {
+      "role": "button",
+      "name": "Save Changes",
+      "selector": "aria-ref=e599",
+      "disabled": true
+    }
+  ]
+}
+
+$ control-openhands browser click 'aria-ref=e499'
+{
+  "ok": true,
+  "url": "http://127.0.0.1:29860/settings/app"
+}
+
+$ control-openhands browser press Meta+k
+{
+  "ok": true,
+  "url": "http://127.0.0.1:29860/settings/app"
+}
+
+$ control-openhands browser eval '({tag:document.activeElement.tagName, id:document.activeElement.id, active:document.activeElement.getAttribute("aria-activedescendant"), dialog:document.activeElement.closest("[role=dialog]")?.getAttribute("aria-label"), url:location.pathname})'
+{
+  "ok": true,
+  "value": {
+    "tag": "A",
+    "id": "",
+    "active": null,
+    "dialog": "Sidebar navigation",
+    "url": "/settings/app"
+  }
+}
+
+$ control-openhands browser controls
+{
+  "ok": true,
+  "dialog": {
+    "role": "dialog",
+    "name": "Command menu",
+    "selector": "aria-ref=e754"
+  },
+  "focus": {
+    "tag": "a",
+    "role": "link",
+    "name": "OpenHands Logo",
+    "selector": "aria-ref=e600"
+  },
+  "controls": [
+    {
+      "role": "button",
+      "name": "Close command menu",
+      "selector": "aria-ref=e755"
+    },
+    {
+      "role": "combobox",
+      "name": "Search commands",
+      "selector": "aria-ref=e761",
+      "expanded": true
+    },
+    {
+      "role": "listbox",
+      "name": "",
+      "selector": "aria-ref=e762"
+    },
+    {
+      "role": "option",
+      "name": "New chat Start a fresh OpenHands conversation.",
+      "selector": "aria-ref=e766",
+      "selected": true
+    },
+    {
+      "role": "option",
+      "name": "Customize Browse skills, plugins, and integrations.",
+      "selector": "aria-ref=e774",
+      "selected": false
+    },
+    {
+      "role": "option",
+      "name": "Automations Review scheduled and webhook automations.",
+      "selector": "aria-ref=e782",
+      "selected": false
+    },
+    {
+      "role": "option",
+      "name": "MCP servers Manage Model Context Protocol integrations.",
+      "selector": "aria-ref=e789",
+      "selected": false
+    },
+    {
+      "role": "option",
+      "name": "Settings Open the settings overview.",
+      "selector": "aria-ref=e799",
+      "selected": false
+    },
+    {
+      "role": "option",
+      "name": "Agent settings Configure agent type and delegation.",
+      "selector": "aria-ref=e807",
+      "selected": false
+    },
+    {
+      "role": "option",
+      "name": "LLM profiles Manage models, providers, and API keys.",
+      "selector": "aria-ref=e815",
+      "selected": false
+    },
+    {
+      "role": "option",
+      "name": "Model Router Meta-profiles that route each task to the right LLM profile.",
+      "selector": "aria-ref=e823",
+      "selected": false
+    },
+    {
+      "role": "option",
+      "name": "Agent Context Let the agent keep notes and recall them in new conversations.",
+      "selector": "aria-ref=e832",
+      "selected": false
+    },
+    {
+      "role": "option",
+      "name": "Verification settings Adjust risk and confirmation controls.",
+      "selector": "aria-ref=e845",
+      "selected": false
+    },
+    {
+      "role": "option",
+      "name": "Runtime Where new conversations run, where their worktrees branch from, and their container limits.",
+      "selector": "aria-ref=e853",
+      "selected": false
+    },
+    {
+      "role": "option",
+      "name": "Application settings Change app language, theme, and preferences.",
+      "selector": "aria-ref=e862",
+      "selected": false
+    },
+    {
+      "role": "option",
+      "name": "Secrets settings Create and edit saved runtime secrets.",
+      "selector": "aria-ref=e869",
+      "selected": false
+    },
+    {
+      "role": "option",
+      "name": "Experimental Experimental features you can turn on or off. Changes apply to conversations you start afterwards.",
+      "selector": "aria-ref=e877",
+      "selected": false
+    }
+  ]
+}
+
+$ control-openhands browser eval '({tag:document.activeElement.tagName, id:document.activeElement.id, active:document.activeElement.getAttribute("aria-activedescendant"), dialog:document.activeElement.closest("[role=dialog]")?.getAttribute("aria-label"), url:location.pathname})'
+{
+  "ok": true,
+  "value": {
+    "tag": "A",
+    "id": "",
+    "active": null,
+    "dialog": "Sidebar navigation",
+    "url": "/settings/app"
+  }
+}
+
+$ control-openhands browser screenshot --feature issue-20356 --name phone-stacked-dialogs-final
+{
+  "ok": true,
+  "path": "/private/tmp/odie-20356-verify/issue-20356-live/evidence/issue-20356/phone-stacked-dialogs-final.png",
+  "url": "http://127.0.0.1:29860/settings/app",
+  "viewport": {
+    "width": 390,
+    "height": 844
+  }
+}
+
+$ control-openhands browser click 'aria-ref=e869' --expect-url '/settings/secrets$'
+{
+  "ok": true,
+  "url": "http://127.0.0.1:29860/settings/secrets"
+}

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Discovering controls on a live Canvas screen</title>
+  <style>
+    :root { color-scheme: light; --paper: #faf8f3; --ink: #202b2b; --muted: #4c5a58; --rule: #cdcfc3; --accent: #99411d; }
+    * { box-sizing: border-box }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.53 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif }
+    main { max-width: 970px; margin: auto; padding: 48px clamp(18px, 4vw, 58px) 48px }
+    h1, h2 { font-family: Georgia, serif; font-weight: 500; line-height: 1.12 }
+    h1 { margin: .25em 0; font-size: clamp(35px, 6vw, 58px); letter-spacing: -.045em; max-width: 18em }
+    h2 { margin: 0 0 .45em; font-size: 30px }
+    h3 { margin: .15em 0 .3em; font-size: 16px }
+    p { margin: .35em 0 .6em }
+    a { color: #854317; text-decoration-thickness: 1px; text-underline-offset: .15em }
+    a:focus-visible, summary:focus-visible { outline: 2px solid #2247af; outline-offset: 3px }
+    header, section { border-bottom: 1px solid var(--rule); padding: 23px 0 }
+    header { padding-top: 0 }
+    .lede { max-width: 64ch; font-size: 19px }
+    .source, .issue { font-size: 14px; color: var(--muted) }
+    .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin: 16px 0 6px }
+    .flow { background: #f0f0e9; padding: 13px 15px 10px; border-left: 3px solid #88928a }
+    .after { border-color: var(--accent); background: #f7ede3 }
+    svg { width: 100%; max-height: 110px; display: block }
+    svg text { fill: var(--ink); font: 13px -apple-system, BlinkMacSystemFont, sans-serif }
+    svg .symbol, code, pre { font-family: ui-monospace, Menlo, Consolas, monospace }
+    code { font-size: .9em; overflow-wrap: anywhere }
+    pre { overflow-x: auto; margin: 10px 0; padding: 10px 12px; background: #edece5; font-size: 13px }
+    td, th { text-align: left; vertical-align: top; border-top: 1px solid var(--rule); padding: .62em .7em .62em 0 }
+    th { width: 26%; font-size: 15px }
+    table { width: 100%; border-collapse: collapse }
+    details { margin-top: 16px }
+    summary { cursor: pointer; font-weight: 600 }
+    @media (max-width: 640px) { main { padding-top: 24px } .pair { grid-template-columns: 1fr; gap: 8px } h2 { font-size: 26px } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <a class="issue" href="https://github.com/OpenHands/OpenHands/issues/20356">OpenHands · Issue #20356</a>
+    <h1>Discovering controls on a live Canvas screen</h1>
+    <p class="lede"><code>control-openhands browser controls</code> reports the foreground dialog, the element receiving keyboard input and the controls an agent can operate. A selector in the result can go straight into an existing <code>click</code>, <code>fill</code> or <code>press</code> command.</p>
+    <p class="source"><a href="https://github.com/enyst/OpenHands/blob/adf5aeae5786b067beb33a9d3a72e3b901cd7384/.agents/skills/verify-openhands/scripts/lib/browser-controls.mjs#L97">discoverControls implementation</a> · <a href="https://github.com/enyst/OpenHands/blob/adf5aeae5786b067beb33a9d3a72e3b901cd7384/.agents/skills/verify-openhands/SKILL.md#L123">CLI usage</a></p>
+  </header>
+
+  <section aria-labelledby="flow">
+    <h2 id="flow">From the current screen to the next action</h2>
+    <div class="pair">
+      <div class="flow">
+        <h3>Before</h3>
+        <svg viewBox="0 0 320 88" role="img" aria-label="The agent combined snapshot, test IDs and a focus query to identify the next action.">
+          <g stroke="#69766e" fill="none"><path d="M92 16h31v28h22 M92 44h53 M92 72h31V44"/><path d="m140 40 6 4-6 4"/></g>
+          <text x="0" y="20" class="symbol">snapshot</text><text x="0" y="48" class="symbol">testids</text><text x="0" y="76" class="symbol">focus query</text>
+          <text x="154" y="40">Agent matches the element</text><text x="154" y="59">and builds a selector</text>
+        </svg>
+        <a class="source" href="https://github.com/OpenHands/OpenHands/blob/4788dd6fe6d58d6964a4f1c065f65113ef96f59b/.agents/skills/verify-openhands/scripts/browser-daemon.mjs#L957">Existing snapshot and testids commands</a>
+      </div>
+      <div class="flow after">
+        <h3>With this change</h3>
+        <svg viewBox="0 0 320 88" role="img" aria-label="The controls command returns dialog, focus, and controls. A control's selector feeds the next browser action.">
+          <g stroke="#99411d" fill="none" stroke-width="2"><path d="M71 44h31 M212 44h24"/><path d="m95 40 6 4-6 4m127-8 6 4-6 4"/></g>
+          <text x="0" y="49" class="symbol">controls</text><text x="111" y="23">dialog</text><text x="111" y="49">focus</text><text x="111" y="76">control rows</text>
+          <text x="245" y="39" class="symbol">click</text><text x="245" y="59" class="symbol">fill / press</text>
+        </svg>
+        <a class="source" href="https://github.com/enyst/OpenHands/blob/adf5aeae5786b067beb33a9d3a72e3b901cd7384/.agents/skills/verify-openhands/scripts/browser-daemon.mjs#L990">Browser daemon handler</a> · <a class="source" href="https://github.com/enyst/OpenHands/blob/adf5aeae5786b067beb33a9d3a72e3b901cd7384/.agents/skills/verify-openhands/scripts/control-openhands.mjs#L3053">CLI dispatch</a>
+      </div>
+    </div>
+    <p>The new verb takes no arguments. Each row has a role, an accessible name, a selector when Playwright supplies a reference, and applicable states. Matching roles and names share a <code>sameRoleAndName</code> count. Re-run discovery after a screen change or another ARIA snapshot to obtain current selectors.</p>
+    <p class="source"><a href="https://github.com/enyst/OpenHands/blob/adf5aeae5786b067beb33a9d3a72e3b901cd7384/.agents/skills/verify-openhands/scripts/lib/browser-controls.mjs#L134">Row construction</a> · <a href="https://github.com/enyst/OpenHands/blob/adf5aeae5786b067beb33a9d3a72e3b901cd7384/.agents/skills/verify-openhands/scripts/lib/browser-controls.mjs#L189">Duplicate names</a></p>
+  </section>
+
+  <section aria-labelledby="live">
+    <h2 id="live">What the agent operated</h2>
+    <table aria-label="Live Canvas observations">
+      <tbody>
+        <tr><th scope="row">Desktop Settings</th><td>Application Settings exposed 51 controls and reported focus on the document body. Clicking the discovered Secrets link opened <code>/settings/secrets</code>. <a href="settings.png">Settings capture</a></td></tr>
+        <tr><th scope="row">Command menu</th><td>Search commands had keyboard focus and no test ID. Filling its returned selector with <code>Application</code> selected Application settings. Pressing Enter opened <code>/settings/app</code>. <a href="command-menu.png">Filtered menu capture</a></td></tr>
+        <tr><th scope="row">Phone with drawer open</th><td>The command menu covered the navigation drawer. Discovery returned the menu’s 17 controls and identified the drawer’s OpenHands Logo link as the keyboard receiver. Clicking the discovered Secrets option opened Secrets settings. <a href="mobile-dialogs.png">Stacked dialogs capture</a></td></tr>
+      </tbody>
+    </table>
+    <p class="source"><a href="live-transcript.txt">Commands and observations from the live run</a></p>
+  </section>
+
+  <section aria-labelledby="internals">
+    <h2 id="internals">Why dialog and focus are separate fields</h2>
+    <p>The phone check demonstrates how a foreground dialog can cover an element that still receives keystrokes. <code>currentDialog</code> hit-tests the visible center of each overlapping dialog, while <code>keyboardFocus</code> reads the focused element across frames. Both observations leave the pointer and keyboard in place. <a href="https://github.com/enyst/OpenHands/blob/adf5aeae5786b067beb33a9d3a72e3b901cd7384/.agents/skills/verify-openhands/scripts/lib/browser-controls.mjs#L18">Dialog selection</a> · <a href="https://github.com/enyst/OpenHands/blob/adf5aeae5786b067beb33a9d3a72e3b901cd7384/.agents/skills/verify-openhands/scripts/lib/browser-controls.mjs#L54">Focus lookup</a></p>
+    <p>Playwright can abbreviate a name composed from child elements. The driver recovers that name with a scoped snapshot and refreshes the page’s reference table before returning. It emits control metadata, masks password values found in accessible names and preserves explicit off states. <a href="https://github.com/enyst/OpenHands/blob/adf5aeae5786b067beb33a9d3a72e3b901cd7384/.agents/skills/verify-openhands/scripts/lib/browser-controls.mjs#L161">Name recovery and masking</a> · <a href="https://github.com/enyst/OpenHands/blob/adf5aeae5786b067beb33a9d3a72e3b901cd7384/.agents/skills/verify-openhands/scripts/lib/browser-controls.mjs#L83">False states</a></p>
+    <details>
+      <summary>Regression coverage</summary>
+      <p>The CLI test operates two buttons named Run, checks an untargeted keypress on the focused combobox, and checks a password echoed in a label. A second fixture covers a dialog over a focused drawer. <a href="https://github.com/enyst/OpenHands/blob/adf5aeae5786b067beb33a9d3a72e3b901cd7384/.agents/skills/verify-openhands/scripts/browser-controls.test.mjs#L63">CLI regression tests</a></p>
+    </details>
+  </section>
+</main>
+</body>
+</html>
