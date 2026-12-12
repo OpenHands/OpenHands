@@ -17,7 +17,7 @@ import { isNoBackend } from "#/api/backend-registry/active-store";
 import { useMarketplaceEnabled } from "#/hooks/query/use-marketplace-enabled";
 import { useCanvasExtensionsSupported } from "#/hooks/query/use-canvas-extensions";
 import { useCloudMcpSettingsUrl } from "#/hooks/use-cloud-mcp-settings-url";
-import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
+import { useUnifiedAgentProfilesAvailability } from "#/hooks/use-agent-profile-availability";
 
 /**
  * The Skills item points to a cloud-hosted page; so does the MCP Servers item
@@ -133,7 +133,7 @@ export function useVisibleExtensionNavItems(): VisibleExtensionNavItem[] {
   const isCloudBackend = !isNoBackend(backend) && backend.kind === "cloud";
   const { isSupported: areAppsSupported } = useCanvasExtensionsSupported();
   const { url: cloudMcpSettingsUrl } = useCloudMcpSettingsUrl();
-  const unifiedAgentProfilesAvailable = useAgentProfileAvailability();
+  const unifiedAgentProfilesAvailable = useUnifiedAgentProfilesAvailability();
   const { isEnabled: isMarketplaceEnabled } = useMarketplaceEnabled();
 
   return EXTENSIONS_NAV_ITEMS.filter((item) => {

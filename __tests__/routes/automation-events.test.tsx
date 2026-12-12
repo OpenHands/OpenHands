@@ -14,6 +14,10 @@ import {
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
 import type { Backend } from "#/api/backend-registry/types";
 import AutomationEvents, { clientLoader } from "#/routes/automation-events";
+import translations from "#/i18n/translation.json";
+
+const englishText = (key: string) =>
+  (translations as Record<string, Record<string, string> | undefined>)[key]?.en;
 
 // The pinned extensions release predates Events; exercise the real host admission
 // against a candidate with the same four Events fields as the next release.
@@ -462,6 +466,16 @@ describe("automation Events page", () => {
     ).toBeInTheDocument();
     expect(dialog.getByText(webhook.source)).toBeInTheDocument();
     expect(dialog.getByText(webhook.webhook_url)).toBeInTheDocument();
+    // The test i18next mock renders keys, so resolve each term label through
+    // the English translations: a label whose text needs interpolation values
+    // the dialog does not pass would show a raw `{{...}}` placeholder.
+    const terms = screen.getByRole("dialog").querySelectorAll("dt");
+    expect(terms.length).toBeGreaterThan(0);
+    terms.forEach((term) => {
+      const english = englishText(term.textContent ?? "");
+      expect(english).toBeTruthy();
+      expect(english).not.toMatch(/\{\{/);
+    });
     expect(dialog.getByRole("checkbox")).toBeChecked();
     await userEvent.click(
       dialog.getByRole("button", { name: I18nKey.BUTTON$CANCEL }),

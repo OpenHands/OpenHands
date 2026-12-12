@@ -25,7 +25,7 @@ export function useRunningVersions() {
 
   const backendQuery = useQuery(
     // The query key intentionally omits credentials; this fetch uses its render's backend snapshot.
-    // eslint-disable-next-line @tanstack/query/exhaustive-deps
+    // eslint-disable-next-line query/exhaustive-deps
     {
       queryKey: RUNNING_VERSIONS_QUERY_KEYS.forBackend(...backendIdentity),
       queryFn: () => RunningVersionsService.getBackendVersions(active),
@@ -40,7 +40,7 @@ export function useRunningVersions() {
 
   const automationQuery = useQuery(
     // The query key intentionally omits credentials; this fetch uses its render's backend snapshot.
-    // eslint-disable-next-line @tanstack/query/exhaustive-deps
+    // eslint-disable-next-line query/exhaustive-deps
     {
       queryKey: RUNNING_VERSIONS_QUERY_KEYS.forAutomation(...backendIdentity),
       queryFn: () => AutomationService.getVersionInfo(active),

@@ -365,6 +365,22 @@ const MOCK_CONVERSATION_SETTINGS_SCHEMA: NonNullable<
           secret: false,
           required: true,
         },
+        {
+          key: "max_budget_per_run",
+          label: "Default budget per conversation (USD)",
+          section: "general",
+          description:
+            "Default maximum LLM cost, in USD, for new conversations. Leave empty for no limit.",
+
+          section_label: "General",
+          value_type: "number",
+          default: null,
+          choices: [],
+          depends_on: [],
+          prominence: "major",
+          secret: false,
+          required: false,
+        },
       ],
     },
     {
@@ -735,7 +751,7 @@ const MOCK_VERIFIED_MODELS_BY_PROVIDER = MOCK_MODELS.reduce<
 
 // Matches the pinned `@openhands/typescript-client`, so mock mode models a
 // server that actually ships this schema.
-const MOCK_AGENT_SERVER_VERSION = "1.63.1";
+const MOCK_AGENT_SERVER_VERSION = "1.64.0";
 
 // --- Handlers for options/config/settings ---
 // Uses wildcard "*" prefix to match both relative paths and absolute URLs

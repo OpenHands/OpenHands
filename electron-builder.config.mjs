@@ -66,6 +66,7 @@ import { cp, rm } from "node:fs/promises";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadSharedDefaults } from "./scripts/shared-defaults.mjs";
 
 // Arch the desktop runtimes are bundled for — "universal" (macOS) or a
 // single arch. The per-arch layouts live in scripts/download-arch-utils.mjs;
@@ -124,6 +125,21 @@ function packagedResourcesDir(context) {
 async function afterPack(context) {
   await stripBundledNodeModules(context);
   await restoreBundledNodeNpm(context);
+  validatePackagedSharedDefaults(context);
+}
+
+/**
+ * Verify the packaged app's `config/defaults.json` satisfies the runtime
+ * contract required by the bundled launchers before installer packaging.
+ */
+function validatePackagedSharedDefaults(context) {
+  const defaultsPath = join(
+    packagedResourcesDir(context),
+    "app",
+    "config",
+    "defaults.json",
+  );
+  loadSharedDefaults(defaultsPath);
 }
 
 /**
