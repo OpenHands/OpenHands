@@ -341,39 +341,7 @@ describe("LlmSettingsScreen", () => {
     });
   });
 
-  it("disables subscription model controls while models are loading", async () => {
-    vi.spyOn(LLMSubscriptionService, "getOpenAIStatus").mockResolvedValue({
-      vendor: "openai",
-      connected: true,
-      accountEmail: "graham@example.com",
-      expiresAt: null,
-    });
-    vi.spyOn(LLMSubscriptionService, "getOpenAIModels").mockReturnValue(
-      new Promise(() => {}),
-    );
-    vi.spyOn(SettingsService, "getSettings").mockResolvedValue(
-      buildSettings({
-        llm_model: "gpt-5.2-codex",
-        agent_settings: {
-          ...MOCK_DEFAULT_USER_SETTINGS.agent_settings,
-          llm: {
-            model: "gpt-5.2-codex",
-            auth_type: "subscription",
-            subscription_vendor: "openai",
-          },
-        },
-      }),
-    );
-
-    renderLlmSettingsScreen();
-
-    await screen.findByTestId("llm-subscription-settings");
-
-    expect(screen.getByTestId("llm-auth-type-input")).toBeDisabled();
-    expect(screen.getByTestId("llm-subscription-model-input")).toBeDisabled();
-  });
-
-  it("throws translated error when saving subscription profile before models load", async () => {
+  it("edits and saves an unlisted subscription ID before suggestions load", async () => {
     vi.spyOn(LLMSubscriptionService, "getOpenAIStatus").mockResolvedValue({
       vendor: "openai",
       connected: true,
@@ -408,8 +376,17 @@ describe("LlmSettingsScreen", () => {
 
     await screen.findByTestId("llm-subscription-settings");
     await waitFor(() => expect(saveControlRef.current).not.toBeNull());
+    const input = screen.getByTestId("llm-subscription-model-input");
+    expect(input).toHaveValue("gpt-5.6-luna");
+    fireEvent.change(input, { target: { value: "gpt-custom" } });
+    fireEvent.blur(input);
+    expect(input).toHaveValue("gpt-custom");
+    expect(saveControlRef.current?.getSavePayload()).toMatchObject({
+      agent_settings_diff: { llm: { model: "gpt-custom" } },
+    });
+    fireEvent.change(input, { target: { value: "" } });
     expect(() => saveControlRef.current?.getSavePayload()).toThrow(
-      I18nKey.SETTINGS$SUBSCRIPTION_MODELS_NOT_LOADED,
+      I18nKey.SETTINGS$MODEL_REQUIRED,
     );
   });
 
