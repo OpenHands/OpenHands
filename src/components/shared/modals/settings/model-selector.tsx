@@ -187,7 +187,7 @@ export function ModelSelector({
         wrapperClassName,
       )}
     >
-      <fieldset className="flex flex-col gap-2.5 w-full">
+      <fieldset className="flex min-w-0 flex-col gap-2.5 w-full">
         <label className={cn("text-sm", labelClassName)}>
           {t(I18nKey.LLM$PROVIDER)}
         </label>
@@ -278,7 +278,7 @@ export function ModelSelector({
         </div>
       )}
 
-      <fieldset className="flex flex-col gap-2.5 w-full">
+      <fieldset className="flex min-w-0 flex-col gap-2.5 w-full">
         <label className={cn("text-sm", labelClassName)}>
           {t(I18nKey.LLM$MODEL)}
         </label>
