@@ -148,4 +148,29 @@ describe("setupDraftFromAutomation", () => {
         .canUpdateRepositories,
     ).toBe(false);
   });
+
+  it.each([
+    { stored: 2.5, text: "2.5" },
+    { stored: 1e-7, text: "0.0000001" },
+    { stored: 1e21, text: "1000000000000000000000" },
+    { stored: null, text: "" },
+  ])(
+    "fills the run budget with $stored and keeps the saved value",
+    ({ stored, text }) => {
+      // Act
+      const draft = setupDraftFromAutomation(
+        automation({ max_budget_per_run: stored }),
+      );
+
+      // Assert
+      expect(draft.form?.runBudgetUsd).toBe(text);
+      expect(draft.existingMaxBudgetPerRun).toBe(stored);
+    },
+  );
+
+  it("records no saved run budget when the service does not report one", () => {
+    expect(setupDraftFromAutomation(automation())).not.toHaveProperty(
+      "existingMaxBudgetPerRun",
+    );
+  });
 });

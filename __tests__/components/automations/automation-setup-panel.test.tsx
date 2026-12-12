@@ -5322,4 +5322,392 @@ describe("AutomationSetupPanel", () => {
       expect.objectContaining({ setup_script_path: expect.anything() }),
     );
   });
+
+  describe("run budget", () => {
+    const enterpriseBackend: Backend = {
+      id: "cloud-1",
+      name: "Enterprise",
+      host: "https://app.example.test",
+      apiKey: "bearer-token",
+      kind: "cloud",
+    };
+    const resumingTrigger = {
+      type: "event",
+      source: "github",
+      on: "issue_comment.created",
+      destination: "continue_conversation",
+    };
+
+    /** Renders the panel on a cloud deployment that may enforce budgets. */
+    function renderOnCloud(
+      draft: AutomationSetupDraft = {
+        prompt: "Review every pull request",
+        kind: "prompt",
+      },
+      features: string[] = ["maxBudgetPerRun"],
+    ) {
+      setRegisteredBackends([enterpriseBackend]);
+      setActiveSelection({ backendId: enterpriseBackend.id, orgId: "org-1" });
+      server.use(
+        http.get(`${enterpriseBackend.host}/api/organizations/org-1/me`, () =>
+          HttpResponse.json({
+            org_id: "org-1",
+            user_id: "user-1",
+            role: "member",
+            permissions: ["view_automations"],
+          }),
+        ),
+      );
+      vi.mocked(useDeploymentCapabilities).mockReturnValue({
+        data: { features },
+        isLoading: false,
+      } as never);
+      initializeAutomationFormSession("conv-1", draft);
+      const navigation: NavigationContextValue = {
+        currentPath: "/conversations/conv-1",
+        conversationId: "conv-1",
+        isNavigating: false,
+        navigate: mockNavigate,
+      };
+
+      return render(
+        <QueryClientProvider
+          client={
+            new QueryClient({ defaultOptions: { queries: { retry: false } } })
+          }
+        >
+          <ActiveBackendProvider>
+            <NavigationProvider value={navigation}>
+              <AutomationSetupPanel
+                draft={draft}
+                conversationId="conv-1"
+                conversationTags={null}
+              />
+            </NavigationProvider>
+          </ActiveBackendProvider>
+        </QueryClientProvider>,
+      );
+    }
+
+    const createBody = () =>
+      vi.mocked(AutomationService.createAutomationDraft).mock.calls[0][0];
+    const patchBody = () =>
+      vi.mocked(AutomationService.updateAutomation).mock.calls[0][1];
+
+    afterEach(() => {
+      clearAutomationFormSession("conv-1");
+      window.localStorage.clear();
+      __resetActiveStoreForTests();
+    });
+
+    it.each([
+      { typed: "2.50", body: { max_budget_per_run: 2.5 } },
+      { typed: "", body: {} },
+    ])(
+      "creates a prompt automation with budget $typed",
+      async ({ typed, body }) => {
+        // Arrange
+        vi.mocked(AutomationService.createAutomationDraft).mockResolvedValue({
+          id: "automation-1",
+        });
+        const user = userEvent.setup();
+        renderOnCloud();
+        const input = await screen.findByTestId("automation-setup-run-budget");
+
+        // Act
+        if (typed) await user.type(input, typed);
+        await user.click(screen.getByTestId("automation-setup-create"));
+
+        // Assert
+        await waitFor(() =>
+          expect(AutomationService.createAutomationDraft).toHaveBeenCalled(),
+        );
+        expect(createBody()).toMatchObject(body);
+        if (!typed) {
+          expect(createBody()).not.toHaveProperty("max_budget_per_run");
+        }
+      },
+    );
+
+    it("names the budget input by its label and describes it by its help", async () => {
+      // Arrange
+      renderOnCloud();
+
+      // Act
+      const input = await screen.findByRole("textbox", {
+        name: I18nKey.AUTOMATION_SETUP$RUN_BUDGET_USD,
+      });
+
+      // Assert
+      expect(input).toHaveAttribute(
+        "data-testid",
+        "automation-setup-run-budget",
+      );
+      expect(input).toHaveAccessibleDescription(
+        I18nKey.AUTOMATION_SETUP$RUN_BUDGET_HELP,
+      );
+    });
+
+    it("saves a server draft with the typed budget", async () => {
+      // Arrange
+      vi.mocked(AutomationService.supportsAutomationDrafts).mockReturnValue(
+        true,
+      );
+      vi.mocked(AutomationService.createServerDraft).mockResolvedValue({
+        id: "draft-1",
+        endpoint: "/v1/preset/prompt",
+        name: "Review every pull request",
+        draft: { prompt: "Review every pull request", max_budget_per_run: 3 },
+        validationErrors: null,
+        dispatchable: true,
+        sourceAutomationId: null,
+        materializedAutomationId: null,
+        lastTestRunId: null,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      });
+      const user = userEvent.setup();
+      renderOnCloud();
+
+      // Act
+      await user.type(
+        await screen.findByTestId("automation-setup-run-budget"),
+        "3",
+      );
+      await user.click(screen.getByTestId("automation-setup-save-draft"));
+
+      // Assert
+      await waitFor(() =>
+        expect(AutomationService.createServerDraft).toHaveBeenCalledWith(
+          expect.objectContaining({
+            draft: expect.objectContaining({ max_budget_per_run: 3 }),
+          }),
+        ),
+      );
+    });
+
+    it("refuses an invalid budget before anything is sent", async () => {
+      // Arrange
+      vi.mocked(AutomationService.supportsAutomationDrafts).mockReturnValue(
+        true,
+      );
+      const user = userEvent.setup();
+      renderOnCloud();
+
+      // Act
+      await user.type(
+        await screen.findByTestId("automation-setup-run-budget"),
+        "0",
+      );
+      await user.click(screen.getByTestId("automation-setup-save-draft"));
+      await user.click(screen.getByTestId("automation-setup-create"));
+
+      // Assert
+      expect(
+        screen.getAllByText(I18nKey.AUTOMATION_SETUP$RUN_BUDGET_INVALID),
+      ).not.toHaveLength(0);
+      expect(AutomationService.createServerDraft).not.toHaveBeenCalled();
+      expect(AutomationService.createAutomationDraft).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      {
+        name: "a deployment without the feature",
+        backend: "cloud",
+        features: [],
+      },
+      {
+        name: "a local backend",
+        backend: "local",
+        features: ["maxBudgetPerRun"],
+      },
+    ])("offers and sends no budget on $name", async ({ backend, features }) => {
+      // Arrange
+      vi.mocked(AutomationService.createAutomationDraft).mockResolvedValue({
+        id: "automation-1",
+      });
+      const user = userEvent.setup();
+      if (backend === "cloud") {
+        renderOnCloud(undefined, features);
+      } else {
+        vi.mocked(useDeploymentCapabilities).mockReturnValue({
+          data: { features },
+          isLoading: false,
+        } as never);
+        renderPanel();
+      }
+
+      // Act
+      await user.click(screen.getByTestId("automation-setup-create"));
+
+      // Assert
+      await waitFor(() =>
+        expect(AutomationService.createAutomationDraft).toHaveBeenCalled(),
+      );
+      expect(
+        screen.queryByTestId("automation-setup-run-budget"),
+      ).not.toBeInTheDocument();
+      expect(createBody()).not.toHaveProperty("max_budget_per_run");
+    });
+
+    it.each([
+      { typed: "7.5", sent: 7.5 },
+      { typed: "", sent: null },
+    ])(
+      "saves an edited budget of $typed as $sent",
+      async ({ typed, sent }) => {
+        // Arrange
+        vi.mocked(AutomationService.updateAutomation).mockResolvedValue(
+          savedReviewer({ max_budget_per_run: sent }),
+        );
+        const user = userEvent.setup();
+        renderOnCloud(
+          setupDraftFromAutomation(savedReviewer({ max_budget_per_run: 5 })),
+        );
+        const input = await screen.findByTestId("automation-setup-run-budget");
+        expect(input).toHaveValue("5");
+
+        // Act
+        await user.clear(input);
+        if (typed) await user.type(input, typed);
+        await user.click(screen.getByTestId("automation-setup-save"));
+
+        // Assert
+        await waitFor(() =>
+          expect(AutomationService.updateAutomation).toHaveBeenCalledWith(
+            "auto-1",
+            expect.objectContaining({ max_budget_per_run: sent }),
+          ),
+        );
+        expect(
+          getAutomationFormSession("conv-1")?.existingMaxBudgetPerRun,
+        ).toBe(sent);
+      },
+    );
+
+    it.each([1e-7, 1e21])(
+      "saves a stored budget of %d unchanged with another edit",
+      async (stored) => {
+        // Arrange
+        vi.mocked(AutomationService.updateAutomation).mockResolvedValue(
+          savedReviewer({ max_budget_per_run: stored }),
+        );
+        const user = userEvent.setup();
+        renderOnCloud(
+          setupDraftFromAutomation(
+            savedReviewer({ max_budget_per_run: stored }),
+          ),
+        );
+
+        // Act
+        await user.type(
+          await screen.findByTestId("automation-setup-name"),
+          " v2",
+        );
+        await user.click(screen.getByTestId("automation-setup-save"));
+
+        // Assert
+        await waitFor(() =>
+          expect(AutomationService.updateAutomation).toHaveBeenCalledWith(
+            "auto-1",
+            expect.objectContaining({
+              name: "Reviewer v2",
+              max_budget_per_run: stored,
+            }),
+          ),
+        );
+        expect(
+          screen.queryByText(I18nKey.AUTOMATION_SETUP$RUN_BUDGET_INVALID),
+        ).not.toBeInTheDocument();
+      },
+    );
+
+    it.each([
+      {
+        name: "the service did not report a budget",
+        automation: () => savedReviewer(),
+      },
+      {
+        name: "it runs plugins",
+        automation: () =>
+          savedReviewer({
+            plugins: ["github:OpenHands/extensions/plugins/pr-review"],
+            max_budget_per_run: null,
+          }),
+      },
+      {
+        name: "it resumes a conversation without a saved budget",
+        automation: () =>
+          savedReviewer({ trigger: resumingTrigger, max_budget_per_run: null }),
+      },
+    ])(
+      "leaves the budget out of an edit when $name",
+      async ({ automation }) => {
+        // Arrange
+        vi.mocked(AutomationService.updateAutomation).mockResolvedValue(
+          automation(),
+        );
+        const user = userEvent.setup();
+        renderOnCloud(setupDraftFromAutomation(automation()));
+
+        // Act
+        await user.click(await screen.findByTestId("automation-setup-save"));
+
+        // Assert
+        await waitFor(() =>
+          expect(AutomationService.updateAutomation).toHaveBeenCalled(),
+        );
+        expect(
+          screen.queryByTestId("automation-setup-run-budget"),
+        ).not.toBeInTheDocument();
+        expect(patchBody()).not.toHaveProperty("max_budget_per_run");
+      },
+    );
+
+    it("keeps a saved budget on a resuming trigger until it is cleared", async () => {
+      // Arrange
+      vi.mocked(AutomationService.updateAutomation).mockResolvedValue(
+        savedReviewer({ trigger: resumingTrigger, max_budget_per_run: null }),
+      );
+      const user = userEvent.setup();
+      renderOnCloud(
+        setupDraftFromAutomation(
+          savedReviewer({ trigger: resumingTrigger, max_budget_per_run: 5 }),
+        ),
+      );
+      const input = await screen.findByTestId("automation-setup-run-budget");
+
+      // Act: a save is refused while the budget stays.
+      await user.click(screen.getByTestId("automation-setup-save"));
+
+      // Assert
+      expect(input).toHaveValue("5");
+      expect(
+        screen.getAllByText(I18nKey.AUTOMATION_SETUP$RUN_BUDGET_CONFLICT),
+      ).not.toHaveLength(0);
+      expect(AutomationService.updateAutomation).not.toHaveBeenCalled();
+
+      // Act: clearing it lets the same save keep the trigger.
+      await user.click(screen.getByTestId("automation-setup-run-budget-clear"));
+      await user.click(screen.getByTestId("automation-setup-save"));
+
+      // Assert
+      await waitFor(() =>
+        expect(AutomationService.updateAutomation).toHaveBeenCalledWith(
+          "auto-1",
+          expect.objectContaining({
+            max_budget_per_run: null,
+            trigger: expect.objectContaining({
+              destination: "continue_conversation",
+            }),
+          }),
+        ),
+      );
+      await waitFor(() =>
+        expect(
+          screen.queryByTestId("automation-setup-run-budget"),
+        ).not.toBeInTheDocument(),
+      );
+    });
+  });
 });

@@ -43,6 +43,8 @@ export interface AutomationSetupFormValues {
   agentProfileId: string;
   showTimeout: boolean;
   timeoutSeconds: string;
+  /** Run budget in USD as typed; empty means none. */
+  runBudgetUsd: string;
 }
 
 export type AutomationSetupField = keyof AutomationSetupFormValues;
@@ -91,6 +93,11 @@ export interface AutomationSetupDraft {
    * automation runs as a person and the service reports its visibility.
    */
   existingVisibility?: AutomationVisibility;
+  /**
+   * The edited automation's saved run budget: `null` for none. Absent when the
+   * service did not report one, so the form neither shows nor sends it.
+   */
+  existingMaxBudgetPerRun?: number | null;
   /**
    * The form's event key is the GitHub default the setup form generated,
    * not one a person or the agent chose or a saved event trigger stored.
