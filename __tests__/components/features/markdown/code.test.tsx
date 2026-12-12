@@ -1,9 +1,17 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { compile } from "@tailwindcss/node";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import {
+  act,
+  render,
+  screen,
+  waitFor,
+  fireEvent,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { setColorTheme, DEFAULT_COLOR_THEME } from "#/themes/color-themes";
+import { ThemedSyntaxHighlighter } from "#/components/features/markdown/themed-syntax-highlighter";
 import { code as Code } from "#/components/features/markdown/code";
 import React from "react";
 import {
@@ -1171,5 +1179,33 @@ describe("plan-components", () => {
       const h1 = container.querySelector("h1");
       expect(h1?.className).not.toContain("undefined");
     });
+  });
+});
+
+describe("Canvas syntax palette ownership", () => {
+  it("updates rendered code when the real theme store changes, preserving renderer props", () => {
+    setColorTheme("paper");
+    const { container } = render(
+      <ThemedSyntaxHighlighter
+        language="javascript"
+        PreTag="div"
+        showLineNumbers
+      >
+        {'const value = "hello";'}
+      </ThemedSyntaxHighlighter>,
+    );
+    try {
+      const block = container.firstElementChild as HTMLElement;
+      expect(block.tagName).toBe("DIV");
+      expect(block).toHaveTextContent('const value = "hello";');
+      expect(getComputedStyle(block).color).toBe("rgb(36, 28, 23)");
+      act(() => setColorTheme("openhands-deepsea"));
+      expect(getComputedStyle(block).color).toBe("rgb(212, 212, 212)");
+      act(() => setColorTheme("light-plus"));
+      expect(getComputedStyle(block).color).toBe("rgb(57, 58, 52)");
+      expect(container.querySelector(".linenumber")).not.toBeNull();
+    } finally {
+      act(() => setColorTheme(DEFAULT_COLOR_THEME));
+    }
   });
 });
