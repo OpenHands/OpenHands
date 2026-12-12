@@ -22,6 +22,12 @@ const severities = async (source: string, filePath: string) => {
 
 describe("Canvas arbitrary-value guard adoption", () => {
   it.each([
+    "src/components/features/conversation/conversation-name-context-menu.tsx",
+    "src/components/features/conversation-panel/local-new-conversation-menu.tsx",
+    "src/components/features/conversation/conversation-git-actions-menu.tsx",
+    "src/components/features/conversation/conversation-overview-context-menu.tsx",
+    "src/components/features/conversation/conversation-tabs/conversation-tabs-context-menu.tsx",
+    "src/components/features/conversation/conversation-overview-toggle.tsx",
     "src/components/shared/modals/modal-backdrop.tsx",
     "src/components/features/backends/environment-switch-overlay.tsx",
     "src/components/features/backends/manage-backends-modal.tsx",

@@ -1418,6 +1418,17 @@ code .token {
   --oh-scroll-fade-from: var(--oh-color-tertiary);
 }
 
+/* Conversation name menu offsets keep the original relative metrics. */
+@utility conversation-share-toggle-on {
+  --tw-translate-x: calc(1rem - 1px);
+  translate: var(--tw-translate-x) var(--tw-translate-y);
+}
+
+@utility conversation-name-mobile-offset {
+  --tw-translate-x: 34%;
+  translate: var(--tw-translate-x) var(--tw-translate-y);
+}
+
 @utility conversation-preview-width {
   max-width: min(280px, 90vw);
 }
