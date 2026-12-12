@@ -134,7 +134,7 @@ import {
 } from "#/hooks/mutation/conversation-mutation-utils";
 import { displayErrorToast } from "#/utils/custom-toast-handlers";
 import { getApiErrorMessage } from "#/utils/api-error-message";
-import { useNavigation } from "#/context/navigation-context";
+import { useNavigation } from "#/contexts/navigation-context";
 import { factoryPath, withFactoryContext } from "#/constants/factories";
 import { useFactoryContext } from "#/hooks/use-factory-context";
 import { formatRelativeTime } from "#/utils/format-relative-time";

@@ -7,7 +7,7 @@ import {
   SidebarProjectsNavItem,
   SidebarProjectsSection,
 } from "#/components/features/sidebar/sidebar-projects";
-import { NavigationProvider } from "#/context/navigation-context";
+import { NavigationProvider } from "#/contexts/navigation-context";
 import ProjectsService, {
   type Project,
   type ProjectConversation,

@@ -25,7 +25,7 @@ import { getStoredConversationMetadata } from "#/api/conversation-metadata-store
 import SettingsService from "#/api/settings-service/settings-service.api";
 import { conversationMention } from "#/components/features/markdown/conversation-mention";
 import { useActiveBackend } from "#/contexts/active-backend-context";
-import { useNavigation } from "#/context/navigation-context";
+import { useNavigation } from "#/contexts/navigation-context";
 import {
   projectsQueryRoot,
   useProjects,

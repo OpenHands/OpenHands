@@ -24,7 +24,7 @@ import {
   setRegisteredBackends,
 } from "#/api/backend-registry/active-store";
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
-import { NavigationProvider } from "#/context/navigation-context";
+import { NavigationProvider } from "#/contexts/navigation-context";
 import { I18nKey } from "#/i18n/declaration";
 import { openFactoryAction } from "./open-factory-action";
 import { AutomationsDashboard } from "#/components/features/automations/dashboard/automations-dashboard";

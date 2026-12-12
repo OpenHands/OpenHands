@@ -2,7 +2,7 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import { I18nKey } from "#/i18n/declaration";
 import type { AppConversation } from "#/api/conversation-service/agent-server-conversation-service.types";
-import { useNavigation } from "#/context/navigation-context";
+import { useNavigation } from "#/contexts/navigation-context";
 import { useBackendScopedPath } from "#/hooks/use-backend-scoped-path";
 import { useAutomationPermissions } from "#/hooks/use-automation-permissions";
 import { useSharedConversations } from "#/hooks/query/use-shared-conversations";

@@ -16,7 +16,7 @@ import {
   useProjectConversations,
   useProjectsEnabled,
 } from "#/hooks/query/use-projects";
-import { useNavigation } from "#/context/navigation-context";
+import { useNavigation } from "#/contexts/navigation-context";
 import {
   conversationStateLabel,
   needsUser,
