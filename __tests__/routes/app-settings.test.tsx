@@ -14,10 +14,7 @@ import {
   displayErrorToast,
   displaySuccessToast,
 } from "#/utils/custom-toast-handlers";
-import {
-  TRANSCRIPTION_API_KEY_STORAGE_KEY,
-  TRANSCRIPTION_ENDPOINT_STORAGE_KEY,
-} from "#/utils/transcription-endpoint-storage";
+import { TRANSCRIPTION_ENDPOINT_STORAGE_KEY } from "#/utils/transcription-endpoint-storage";
 
 vi.mock("#/utils/custom-toast-handlers", () => ({
   displayErrorToast: vi.fn(),
@@ -263,13 +260,13 @@ describe("AppSettingsScreen", () => {
       ),
     ).toEqual({
       baseUrl: "http://127.0.0.1:9/v1",
+      apiKey: "fake-whisper-key",
       model: "fake-whisper-model",
     });
-    expect(
-      window.sessionStorage.getItem(TRANSCRIPTION_API_KEY_STORAGE_KEY),
-    ).toBe("fake-whisper-key");
 
     unmount();
+    // A new tab starts with empty sessionStorage; the key must still load.
+    window.sessionStorage.clear();
     renderAppSettingsScreen();
 
     expect(
