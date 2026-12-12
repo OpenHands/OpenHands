@@ -151,6 +151,46 @@ describe("ChatInputLlmProfilePicker", () => {
     rect.mockRestore();
   });
 
+  it.each([
+    // [viewport width, pill left, menu width, expected left]
+    [390, 68, 358, "-52px"],
+    [320, 68, 288, "-52px"],
+    [320, 120, 288, "-104px"],
+    [1440, 538, 714, "0px"],
+  ])(
+    "keeps the home menu inside a %ipx viewport (pill at x %i, menu %ipx wide)",
+    (viewportWidth, pillLeft, menuWidth, expectedLeft) => {
+      // Arrange
+      useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
+      const originalWidth = window.innerWidth;
+      window.innerWidth = viewportWidth;
+      const width = vi
+        .spyOn(HTMLElement.prototype, "offsetWidth", "get")
+        .mockReturnValue(menuWidth);
+      renderWithProviders(<ChatInputLlmProfilePicker />);
+      const trigger = screen.getByTestId("chat-input-llm-profile");
+      const rect = vi
+        .spyOn(trigger, "getBoundingClientRect")
+        .mockReturnValue({ top: 600, left: pillLeft } as DOMRect);
+
+      try {
+        // Act
+        fireEvent.click(trigger);
+
+        // Assert: the menu's right edge stays within the 1rem gutter.
+        expect(
+          screen
+            .getByTestId("chat-input-llm-profile-popover")
+            .style.getPropertyValue("--llm-profile-menu-offset-x"),
+        ).toBe(expectedLeft);
+      } finally {
+        rect.mockRestore();
+        width.mockRestore();
+        window.innerWidth = originalWidth;
+      }
+    },
+  );
+
   it("live-switches to the picked profile", () => {
     renderWithProviders(<ChatInputLlmProfilePicker />);
     fireEvent.click(screen.getByTestId("chat-input-llm-profile"));
