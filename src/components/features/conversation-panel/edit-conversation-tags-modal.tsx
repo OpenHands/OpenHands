@@ -116,6 +116,7 @@ export function EditConversationTagsModal({
   };
 
   const handleAdd = () => {
+    if (isSaving) return;
     const result = buildPendingRow();
     if ("errorKey" in result) {
       setErrorKey(result.errorKey);
@@ -137,7 +138,15 @@ export function EditConversationTagsModal({
   };
 
   const handleRemove = (key: string) => {
+    if (isSaving) return;
     setRows((prev) => prev.filter((row) => row.key !== key));
+  };
+
+  // Every dismiss path (Cancel, backdrop, Escape) waits for a pending save, so
+  // a rejection is never hidden by unmounting the editor.
+  const handleDismiss = () => {
+    if (isSaving) return;
+    onCancel();
   };
 
   const handleConfirm = async () => {
@@ -180,7 +189,7 @@ export function EditConversationTagsModal({
   };
 
   return (
-    <ModalBackdrop onClose={onCancel}>
+    <ModalBackdrop onClose={handleDismiss}>
       <ModalBody
         className="items-start border border-border"
         testID="edit-conversation-tags-modal"
@@ -215,7 +224,8 @@ export function EditConversationTagsModal({
                     aria-label={t(I18nKey.CONVERSATION$REMOVE_TAG)}
                     data-testid={`remove-tag-${row.key}`}
                     onClick={() => handleRemove(row.key)}
-                    className="shrink-0 text-muted hover:text-contrast"
+                    disabled={isSaving}
+                    className="shrink-0 text-muted hover:text-contrast disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <X className="h-3.5 w-3.5" aria-hidden />
                   </button>
@@ -232,9 +242,10 @@ export function EditConversationTagsModal({
               aria-label={t(I18nKey.CONVERSATION$TAG_KEY_PLACEHOLDER)}
               data-testid="new-tag-key-input"
               ref={keyInputRef}
+              disabled={isSaving}
               onChange={(event) => setNewKey(event.target.value)}
               onKeyDown={handleInputKeyDown}
-              className="w-28 shrink-0 rounded-md border border-border bg-base-secondary px-2 py-1 text-xs text-contrast placeholder:text-muted"
+              className="w-28 shrink-0 rounded-md border border-border bg-base-secondary px-2 py-1 text-xs text-contrast placeholder:text-muted disabled:cursor-not-allowed disabled:opacity-50"
             />
             <input
               type="text"
@@ -242,14 +253,16 @@ export function EditConversationTagsModal({
               placeholder={t(I18nKey.CONVERSATION$TAG_VALUE_PLACEHOLDER)}
               aria-label={t(I18nKey.CONVERSATION$TAG_VALUE_PLACEHOLDER)}
               data-testid="new-tag-value-input"
+              disabled={isSaving}
               onChange={(event) => setNewValue(event.target.value)}
               onKeyDown={handleInputKeyDown}
-              className="min-w-0 flex-1 rounded-md border border-border bg-base-secondary px-2 py-1 text-xs text-contrast placeholder:text-muted"
+              className="min-w-0 flex-1 rounded-md border border-border bg-base-secondary px-2 py-1 text-xs text-contrast placeholder:text-muted disabled:cursor-not-allowed disabled:opacity-50"
             />
             <BrandButton
               type="button"
               variant="secondary"
               onClick={handleAdd}
+              isDisabled={isSaving}
               testId="add-tag-button"
             >
               {t(I18nKey.BUTTON$ADD)}
@@ -274,7 +287,8 @@ export function EditConversationTagsModal({
           <BrandButton
             type="button"
             variant="secondary"
-            onClick={onCancel}
+            onClick={handleDismiss}
+            isDisabled={isSaving}
             testId="cancel-button"
           >
             {t(I18nKey.BUTTON$CANCEL)}
@@ -284,6 +298,7 @@ export function EditConversationTagsModal({
             variant="primary"
             onClick={handleConfirm}
             isDisabled={isSaving}
+            aria-busy={isSaving}
             testId="confirm-button"
           >
             {t(I18nKey.BUTTON$SAVE)}

@@ -1517,7 +1517,7 @@ describe("ConversationPanel conversation actions", () => {
       });
     });
 
-    it("does not close another editor when an earlier, closed editor's save resolves", async () => {
+    it("keeps the saving editor through Cancel until its own save resolves, then opens another editor with that row's tags", async () => {
       let resolveFirstSave: (value: AppConversation) => void = () => {};
       vi.spyOn(
         AgentServerConversationService,
@@ -1554,25 +1554,81 @@ describe("ConversationPanel conversation actions", () => {
         await user.click(screen.getByTestId("edit-tags-button"));
       };
 
-      // Editor A saves, and the user closes it before the save resolves.
+      // Editor A saves; closing it before the save resolves is ignored.
       await openEditor(0);
       await user.type(screen.getByTestId("new-tag-key-input"), "first");
       await user.click(screen.getByTestId("confirm-button"));
-      await user.click(screen.getByTestId("cancel-button"));
-      // Editor B opens with a draft of its own.
-      await openEditor(1);
-      expect(screen.getByTestId("edit-tag-row-owner")).toBeInTheDocument();
-      await user.type(screen.getByTestId("new-tag-key-input"), "draft");
+      fireEvent.click(screen.getByTestId("cancel-button"));
+
+      expect(
+        screen.getByTestId("edit-conversation-tags-modal"),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId("edit-tag-row-first")).toBeInTheDocument();
 
       await act(async () => {
         resolveFirstSave(taggedConversation());
       });
 
+      await waitFor(() => {
+        expect(
+          screen.queryByTestId("edit-conversation-tags-modal"),
+        ).not.toBeInTheDocument();
+      });
+
+      // Editor B starts from its own row, not editor A's draft.
+      await openEditor(1);
+      expect(screen.getByTestId("edit-tag-row-owner")).toBeInTheDocument();
+      expect(
+        screen.queryByTestId("edit-tag-row-first"),
+      ).not.toBeInTheDocument();
+      expect(screen.getByTestId("new-tag-key-input")).toHaveValue("");
+    });
+
+    it("keeps the editor open through Cancel, backdrop and Escape while a save is pending, shows its rejection, and closes after a retry", async () => {
+      let rejectSave: (error: Error) => void = () => {};
+      const saveSpy = vi
+        .spyOn(AgentServerConversationService, "saveConversationTagEdits")
+        .mockImplementationOnce(
+          () =>
+            new Promise<AppConversation>((_resolve, reject) => {
+              rejectSave = reject;
+            }),
+        )
+        .mockResolvedValueOnce(taggedConversation());
+      const user = await openTagEditor(taggedConversation());
+
+      await user.type(screen.getByTestId("new-tag-key-input"), "owner");
+      await user.click(screen.getByTestId("confirm-button"));
+      await waitFor(() => expect(saveSpy).toHaveBeenCalledTimes(1));
+      expect(screen.getByTestId("new-tag-key-input")).toBeDisabled();
+      expect(screen.getByTestId("remove-tag-team")).toBeDisabled();
+
+      fireEvent.click(screen.getByTestId("cancel-button"));
+      await user.click(document.querySelector(".bg-black.opacity-60")!);
+      await user.keyboard("{Escape}");
+
       expect(
         screen.getByTestId("edit-conversation-tags-modal"),
       ).toBeInTheDocument();
+
+      await act(async () => {
+        rejectSave(new Error("Tag key owner is not allowed"));
+      });
+
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Tag key owner is not allowed",
+      );
       expect(screen.getByTestId("edit-tag-row-owner")).toBeInTheDocument();
-      expect(screen.getByTestId("new-tag-key-input")).toHaveValue("draft");
+      expect(screen.getByTestId("new-tag-key-input")).toBeEnabled();
+
+      await user.click(screen.getByTestId("confirm-button"));
+
+      await waitFor(() => expect(saveSpy).toHaveBeenCalledTimes(2));
+      await waitFor(() => {
+        expect(
+          screen.queryByTestId("edit-conversation-tags-modal"),
+        ).not.toBeInTheDocument();
+      });
     });
 
     it("offers Edit tags on Cloud, keeps the draft after a rejected save, and saves to the opened organization", async () => {
