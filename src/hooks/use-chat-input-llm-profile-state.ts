@@ -25,6 +25,41 @@ import { useSwitchLlmProfileAndLog } from "#/hooks/mutation/use-switch-llm-profi
 import { SWITCH_LLM_PROFILE_MUTATION_KEY } from "#/hooks/mutation/use-switch-llm-profile";
 import { useModelStore } from "#/stores/model-store";
 
+/**
+ * Parse a model string like "openai/gpt-6.2-sol" or "gpt-6.2-sol" into
+ * `{ provider, modelName }`. Provider is the segment before the first "/"
+ * when present; otherwise it is null. Model name is everything after the
+ * first "/" (or the whole string when no slash).
+ */
+function parseModelId(id: string): { provider: string | null; modelName: string } {
+  const slashIndex = id.indexOf("/");
+  if (slashIndex === -1) {
+    return { provider: null, modelName: id };
+  }
+  return {
+    provider: id.substring(0, slashIndex),
+    modelName: id.substring(slashIndex + 1),
+  };
+}
+
+/**
+ * Compare two model id strings for equivalence, tolerating a provider-prefix
+ * mismatch in one direction. Treats `gpt-6.2-sol` and `openai/gpt-6.2-sol`
+ * as equivalent, but distinguishes `openai/gpt-4` from `anthropic/gpt-4`.
+ */
+function modelsEquivalent(a: string | null, b: string | null): boolean {
+  if (a === null || b === null) return a === b;
+  if (a === b) return true;
+  const pa = parseModelId(a);
+  const pb = parseModelId(b);
+  if (pa.modelName !== pb.modelName) return false;
+  return (
+    pa.provider === null ||
+    pb.provider === null ||
+    pa.provider === pb.provider
+  );
+}
+
 // Tracks the `(backendId, orgId)` for which a home-page LLM profile pick is
 // pending before the first message. Read and cleared only by `HomeChatLauncher`
 // (so non-home `useCreateConversation` callers neither consume nor are affected
