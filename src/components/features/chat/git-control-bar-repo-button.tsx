@@ -1,12 +1,19 @@
-import { FolderOpen } from "lucide-react";
+import { Folder } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { constructRepositoryUrl, cn } from "#/utils/utils";
 import { Provider } from "#/types/settings";
 import { I18nKey } from "#/i18n/declaration";
 import { GitProviderIcon } from "#/components/shared/git-provider-icon";
 import { GitExternalLinkIcon } from "./git-external-link-icon";
+import { GitChipLockIcon } from "./git-chip-lock-icon";
 import RepoForkedIcon from "#/icons/repo-forked.svg?react";
 import { useSettings } from "#/hooks/query/use-settings";
+import {
+  composerChipDisabledClassName,
+  composerChipLockedClassName,
+  composerChipLockedLinkClassName,
+  composerChipUnselectedClassName,
+} from "#/utils/form-control-classes";
 
 interface GitControlBarRepoButtonProps {
   selectedRepository: string | null | undefined;
@@ -44,6 +51,9 @@ export function GitControlBarRepoButton({
     : undefined;
 
   const showConnectRepoCta = !selectedRepository && !workspaceName;
+  // A known workspace or repo that can't be changed here reads as the
+  // Focus-Forward "locked" chip; the Connect Repo CTA stays an outlined action.
+  const isLocked = !showConnectRepoCta && !!disabled;
   const buttonText =
     selectedRepository || workspaceName || t(I18nKey.COMMON$CONNECT_REPO);
 
@@ -54,22 +64,23 @@ export function GitControlBarRepoButton({
         target="_blank"
         rel="noopener noreferrer"
         className={cn(
-          "group flex flex-row items-center justify-between gap-2 pl-2.5 pr-2.5 py-1 rounded-pill flex-1 truncate relative",
-          "border border-border bg-transparent hover:border-border-subtle cursor-pointer",
+          composerChipLockedLinkClassName,
+          "group relative flex-1 truncate",
         )}
       >
-        <div className="w-3 h-3 flex items-center justify-center flex-shrink-0">
+        <div className="flex size-3.5 items-center justify-center shrink-0">
           <GitProviderIcon
             gitProvider={gitProvider as Provider}
-            className="w-3 h-3 inline-flex"
+            className="size-3.5 inline-flex"
           />
         </div>
         <div
-          className="font-normal text-contrast text-sm leading-5 truncate flex-1 min-w-0"
+          className="text-contrast truncate flex-1 min-w-0"
           title={buttonText}
         >
           {buttonText}
         </div>
+        <GitChipLockIcon hideOnHover />
         <GitExternalLinkIcon />
       </a>
     );
@@ -81,31 +92,30 @@ export function GitControlBarRepoButton({
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        "group flex flex-row items-center justify-between gap-2 pl-2.5 pr-2.5 py-1 rounded-pill truncate relative",
-        "border border-border-input bg-transparent dark:border-git-control",
-        disabled
-          ? "cursor-not-allowed opacity-50"
-          : "cursor-pointer hover:border-muted dark:hover:border-border-subtle",
+        "group relative truncate",
+        isLocked && composerChipLockedClassName,
+        !isLocked &&
+          (disabled
+            ? composerChipDisabledClassName
+            : composerChipUnselectedClassName),
       )}
     >
-      <div className="w-3 h-3 flex items-center justify-center flex-shrink-0 text-contrast">
+      <div className="flex size-3.5 items-center justify-center shrink-0 text-contrast">
         {showConnectRepoCta ? (
-          <FolderOpen
-            className="w-3 h-3"
-            strokeWidth={2}
+          <RepoForkedIcon
+            width={14}
+            height={14}
             aria-hidden
             data-testid="git-control-bar-connect-repo-icon"
           />
         ) : (
-          <RepoForkedIcon width={12} height={12} />
+          <Folder className="size-3.5" strokeWidth={1.85} aria-hidden />
         )}
       </div>
-      <div
-        className="font-normal text-contrast text-sm leading-5 truncate flex-1 min-w-0"
-        title={buttonText}
-      >
+      <div className="text-contrast truncate flex-1 min-w-0" title={buttonText}>
         {buttonText}
       </div>
+      {isLocked ? <GitChipLockIcon /> : null}
     </button>
   );
 }

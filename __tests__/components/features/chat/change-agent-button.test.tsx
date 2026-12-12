@@ -243,14 +243,17 @@ describe("ChangeAgentButton mode selection", () => {
     expect(button).toBeEnabled();
     expect(button).toHaveTextContent("COMMON$CODE");
     expect(button).toHaveClass(
-      "flex",
+      "inline-flex",
+      "h-7",
       "items-center",
       "border",
       "border-transparent",
-      "text-muted",
+      "bg-transparent",
+      "text-foreground",
       "cursor-pointer",
-      "hover:text-contrast",
+      "hover:border-border-subtle",
       "hover:bg-contrast/10",
+      "hover:text-contrast",
     );
     expect(screen.getByTestId("code-agent-icon")).toBeInTheDocument();
     expect(screen.queryByTestId("plan-agent-icon")).not.toBeInTheDocument();
@@ -267,7 +270,7 @@ describe("ChangeAgentButton mode selection", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("sizes the mode label at 11px and inherits its mode color", async () => {
+  it("sizes the mode label at 12px (text-xs) and inherits its mode color", async () => {
     renderButton();
     const label = screen.getByText("COMMON$CODE");
     const classes = [...label.classList];
@@ -288,7 +291,7 @@ describe("ChangeAgentButton mode selection", () => {
       });
     });
 
-    expect(fontSizes).toEqual(["11px"]);
+    expect(fontSizes).toEqual(["var(--text-xs)"]);
     expect(colors).toEqual(["inherit"]);
   });
 
@@ -302,10 +305,13 @@ describe("ChangeAgentButton mode selection", () => {
     expect(getModeButton()).toHaveTextContent("COMMON$PLAN");
     expect(getModeButton()).toHaveClass(
       "border",
+      "border-transparent",
+      "bg-transparent",
       "cursor-pointer",
-      "text-white",
+      "text-planning-accent",
+      "hover:border-planning-accent/45",
+      "hover:bg-planning-accent/15",
     );
-    expect(getModeButton()).not.toHaveClass("border-transparent");
     expect(screen.getByTestId("plan-agent-icon")).toBeInTheDocument();
     expect(screen.queryByTestId("code-agent-icon")).not.toBeInTheDocument();
     expect(
@@ -396,13 +402,12 @@ describe("ChangeAgentButton availability", () => {
     const button = getModeButton();
     expect(button).toBeDisabled();
     expect(button).toHaveClass("opacity-50", "cursor-not-allowed");
-    ["cursor-pointer", "hover:text-contrast", "hover:bg-contrast/10"].forEach(
-      (interactiveClass) => {
-        expect(button).not.toHaveClass(interactiveClass);
-      },
-    );
     if (overrides.conversationMode === "plan") {
-      expect(button).toHaveClass("text-white");
+      expect(button).toHaveClass("text-planning-accent", "bg-transparent");
+      expect(button).not.toHaveClass(
+        "cursor-pointer",
+        "hover:bg-planning-accent/15",
+      );
       expect(screen.getByText("COMMON$PLAN")).toHaveClass("text-inherit");
     }
 
@@ -423,10 +428,16 @@ describe("ChangeAgentButton availability", () => {
 
     expect(getModeButton()).toHaveClass(
       "border",
+      "border-transparent",
+      "bg-transparent",
+      "text-planning-accent",
       "opacity-50",
       "cursor-not-allowed",
     );
-    expect(getModeButton()).not.toHaveClass("border-transparent");
+    expect(getModeButton()).not.toHaveClass(
+      "cursor-pointer",
+      "hover:bg-planning-accent/15",
+    );
   });
 
   it.each([

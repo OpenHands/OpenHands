@@ -54,7 +54,7 @@ export function ChatDictationButton({
       type="button"
       className={cn(
         chatInputIconButtonClassName,
-        "shrink-0 size-8",
+        "shrink-0 size-7",
         isRecording && "text-danger",
         isDisabled && "cursor-not-allowed text-text-subtle",
       )}

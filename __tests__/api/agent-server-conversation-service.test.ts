@@ -1,3 +1,4 @@
+import { HttpError } from "@openhands/typescript-client";
 import {
   ConversationClient,
   FileClient,
@@ -1257,6 +1258,66 @@ describe("AgentServerConversationService", () => {
       const [payloadCall] = mockHttpPost.mock.calls;
       expect(payloadCall[1]).toMatchObject({ conversation_runtime: "local" });
     });
+
+    it("retries local launch without selected_reasoning_effort on older-server 422 and applies effort via switchLLM", async () => {
+      mockHttpPost
+        .mockRejectedValueOnce(
+          new HttpError(422, "Unprocessable Entity", {
+            detail: [
+              {
+                type: "extra_forbidden",
+                loc: [
+                  "body",
+                  "agent_launch_additions",
+                  "selected_reasoning_effort",
+                ],
+                msg: "Extra inputs are not permitted",
+              },
+            ],
+          }),
+        )
+        .mockResolvedValueOnce({
+          data: {
+            id: "conv-fallback",
+            created_at: "2024-01-01",
+            updated_at: "2024-01-01",
+          },
+        });
+      mockGetProfile.mockResolvedValue({
+        name: "sonnet-5",
+        api_key_set: true,
+        config: {
+          model: "anthropic/claude-sonnet-5",
+          api_key: "encrypted-key",
+          reasoning_effort: "high",
+        },
+      });
+      mockSwitchLLM.mockResolvedValue(undefined);
+
+      const task = await AgentServerConversationService.createConversation({
+        agentProfileId: "profile-1",
+        agentProfileKind: "openhands",
+        agentLlmProfileRef: "sonnet-5",
+        selectedReasoningEffort: "medium",
+      });
+
+      expect(task.id).toBe("conv-fallback");
+      expect(mockHttpPost).toHaveBeenCalledTimes(2);
+      expect(mockHttpPost.mock.calls[0][1]).toMatchObject({
+        agent_launch_additions: { selected_reasoning_effort: "medium" },
+      });
+      expect(mockHttpPost.mock.calls[1][1]).not.toHaveProperty(
+        "agent_launch_additions",
+      );
+      expect(mockSwitchLLM).toHaveBeenCalledWith(
+        "conv-fallback",
+        expect.objectContaining({
+          model: "anthropic/claude-sonnet-5",
+          api_key: "encrypted-key",
+          reasoning_effort: "medium",
+        }),
+      );
+    });
   });
 
   describe("downloadConversation local branch", () => {
@@ -1792,6 +1853,126 @@ describe("AgentServerConversationService", () => {
     });
   });
 
+  describe("switchReasoningEffort", () => {
+    beforeEach(() => {
+      window.localStorage.clear();
+      __resetActiveStoreForTests();
+    });
+
+    afterEach(() => {
+      window.localStorage.clear();
+      __resetActiveStoreForTests();
+    });
+
+    it("prefers the native SDK switchReasoningEffort endpoint when available", async () => {
+      const mockNativeSwitch = vi.fn().mockResolvedValue(undefined);
+      mockConversationClient.mockReturnValueOnce({
+        switchReasoningEffort: mockNativeSwitch,
+        switchLLM: mockSwitchLLM,
+      });
+
+      await AgentServerConversationService.switchReasoningEffort(
+        "conv-1",
+        "low",
+        { profileName: "haiku" },
+      );
+
+      expect(mockNativeSwitch).toHaveBeenCalledWith("conv-1", "low");
+      expect(mockGetProfile).not.toHaveBeenCalled();
+      expect(mockSwitchLLM).not.toHaveBeenCalled();
+    });
+
+    it("surfaces 400 validation errors from native switchReasoningEffort without falling back", async () => {
+      const mockNativeSwitch = vi.fn().mockRejectedValue(
+        new HttpError(400, "Bad Request", {
+          detail:
+            "The current model does not support configurable reasoning effort.",
+        }),
+      );
+      mockConversationClient.mockReturnValueOnce({
+        switchReasoningEffort: mockNativeSwitch,
+        switchLLM: mockSwitchLLM,
+      });
+
+      await expect(
+        AgentServerConversationService.switchReasoningEffort("conv-1", "low", {
+          profileName: "haiku",
+        }),
+      ).rejects.toMatchObject({ status: 400 });
+      expect(mockGetProfile).not.toHaveBeenCalled();
+      expect(mockSwitchLLM).not.toHaveBeenCalled();
+    });
+
+    it("falls back to conversation-scoped switchLLM with encrypted profile config when native endpoint is absent", async () => {
+      mockGetProfile.mockResolvedValue({
+        name: "haiku",
+        api_key_set: true,
+        config: {
+          model: "openhands/deepseek-v4-flash",
+          api_key: "encrypted-key",
+          usage_id: "profile:haiku",
+          reasoning_effort: "high",
+        },
+      });
+      mockSwitchLLM.mockResolvedValue(undefined);
+
+      await AgentServerConversationService.switchReasoningEffort(
+        "conv-1",
+        null,
+        { profileName: "haiku" },
+      );
+
+      expect(mockGetProfile).toHaveBeenCalledWith("haiku", {
+        exposeSecrets: "encrypted",
+      });
+      expect(mockSwitchLLM).toHaveBeenCalledWith(
+        "conv-1",
+        expect.objectContaining({
+          model: "openhands/deepseek-v4-flash",
+          api_key: "encrypted-key",
+          usage_id: "profile:haiku",
+          reasoning_effort: null,
+        }),
+      );
+    });
+
+    it("falls back to switchLLM when native switchReasoningEffort returns 404 on an older server", async () => {
+      const mockNativeSwitch = vi
+        .fn()
+        .mockRejectedValue(new HttpError(404, "Not Found"));
+      mockConversationClient.mockReturnValueOnce({
+        switchReasoningEffort: mockNativeSwitch,
+        switchLLM: mockSwitchLLM,
+      });
+      mockGetProfile.mockResolvedValue({
+        name: "haiku",
+        api_key_set: true,
+        config: {
+          model: "openhands/deepseek-v4-flash",
+          api_key: "encrypted-key",
+          reasoning_effort: "high",
+        },
+      });
+      mockSwitchLLM.mockResolvedValue(undefined);
+
+      await AgentServerConversationService.switchReasoningEffort(
+        "conv-1",
+        "medium",
+        { profileName: "haiku" },
+      );
+
+      expect(mockNativeSwitch).toHaveBeenCalledWith("conv-1", "medium");
+      expect(mockSwitchLLM).toHaveBeenCalledWith(
+        "conv-1",
+        expect.objectContaining({
+          model: "openhands/deepseek-v4-flash",
+          api_key: "encrypted-key",
+          reasoning_effort: "medium",
+        }),
+      );
+    });
+  });
+
   describe("switchProfile", () => {
     beforeEach(() => {
       window.localStorage.clear();
@@ -1977,6 +2158,90 @@ describe("AgentServerConversationService", () => {
         source_conversation_id: "source-conv-1",
         sandbox_workspace: "same",
       });
+    });
+
+    it("sends launch-only selected_reasoning_effort on cloud OpenHands launches and omits it for ACP", async () => {
+      const requests = captureRequests(["post"], {
+        id: "task-1",
+        status: "WORKING",
+        app_conversation_id: null,
+        agent_server_url: null,
+        request: {},
+        created_at: "2024-01-01",
+        updated_at: "2024-01-01",
+      });
+
+      await AgentServerConversationService.createConversation({
+        metadata: null,
+        agentProfileId: "profile-oh",
+        agentProfileKind: "openhands",
+        llmProfile: "ops55",
+        selectedReasoningEffort: "high",
+      });
+      await AgentServerConversationService.createConversation({
+        metadata: null,
+        agentProfileId: "profile-acp",
+        agentProfileKind: "acp",
+        selectedReasoningEffort: "high",
+      });
+
+      expect(requests).toHaveLength(2);
+      expect(requests[0].body).toMatchObject({
+        llm_profile: "ops55",
+        agent_launch_additions: { selected_reasoning_effort: "high" },
+      });
+      expect(requests[1].body).not.toHaveProperty("agent_launch_additions");
+    });
+
+    it("retries cloud launch without selected_reasoning_effort when an older server rejects it with 422 extra_forbidden", async () => {
+      const seenBodies: Record<string, unknown>[] = [];
+      server.use(
+        http.post("*/api/v1/app-conversations", async ({ request }) => {
+          const body = (await request.json()) as Record<string, unknown>;
+          seenBodies.push(body);
+          if (seenBodies.length === 1) {
+            return HttpResponse.json(
+              {
+                detail: [
+                  {
+                    type: "extra_forbidden",
+                    loc: [
+                      "body",
+                      "agent_launch_additions",
+                      "selected_reasoning_effort",
+                    ],
+                    msg: "Extra inputs are not permitted",
+                  },
+                ],
+              },
+              { status: 422 },
+            );
+          }
+          return HttpResponse.json({
+            id: "task-retry",
+            status: "WORKING",
+            app_conversation_id: null,
+            agent_server_url: null,
+            request: {},
+            created_at: "2024-01-01",
+            updated_at: "2024-01-01",
+          });
+        }),
+      );
+
+      const task = await AgentServerConversationService.createConversation({
+        metadata: null,
+        agentProfileId: "profile-oh",
+        agentProfileKind: "openhands",
+        selectedReasoningEffort: "medium",
+      });
+
+      expect(task.id).toBe("task-retry");
+      expect(seenBodies).toHaveLength(2);
+      expect(seenBodies[0]).toMatchObject({
+        agent_launch_additions: { selected_reasoning_effort: "medium" },
+      });
+      expect(seenBodies[1]).not.toHaveProperty("agent_launch_additions");
     });
 
     describe("GitLab relay opt-in", () => {

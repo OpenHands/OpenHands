@@ -6,6 +6,97 @@ export const DEFAULT_WORKSPACE_MODE: WorkspaceMode = "local_repo";
 
 const HOST_WORKSPACE_MODES: WorkspaceMode[] = ["local_repo", "new_worktree"];
 
+export const ALL_LOCAL_WORKSPACE_MODES: WorkspaceMode[] = [
+  "local_repo",
+  "new_worktree",
+  "docker_container",
+];
+
+/** Display form factor for the Environment chip alongside the Workspace chip. */
+export type EnvironmentChipDisplay = "chip" | "icon-only";
+
+export const DEFAULT_ENVIRONMENT_CHIP_DISPLAY: EnvironmentChipDisplay = "chip";
+
+export const ENVIRONMENT_CHIP_DISPLAY_STORAGE_KEY =
+  "openhands-environment-chip-display";
+
+export function readStoredEnvironmentChipDisplay(): EnvironmentChipDisplay {
+  if (typeof window === "undefined") return DEFAULT_ENVIRONMENT_CHIP_DISPLAY;
+
+  try {
+    const stored = window.localStorage.getItem(
+      ENVIRONMENT_CHIP_DISPLAY_STORAGE_KEY,
+    );
+    return stored === "icon-only" ? "icon-only" : "chip";
+  } catch {
+    return DEFAULT_ENVIRONMENT_CHIP_DISPLAY;
+  }
+}
+
+export function writeStoredEnvironmentChipDisplay(
+  mode: EnvironmentChipDisplay,
+): void {
+  if (typeof window === "undefined") return;
+
+  try {
+    window.localStorage.setItem(ENVIRONMENT_CHIP_DISPLAY_STORAGE_KEY, mode);
+  } catch {
+    // Ignore storage failures; the selector still works for this render.
+  }
+}
+
+export interface WorkspaceModeChoice {
+  mode: WorkspaceMode;
+  disabled: boolean;
+  descriptionKey: I18nKey;
+  disabledReasonKey?: I18nKey;
+}
+
+/**
+ * Returns all environment strategies with contextual availability and helper
+ * text so users always see what environments exist and why an option is
+ * unavailable (e.g., Worktree requires a Git workspace, Docker requires daemon).
+ */
+export function getWorkspaceModeChoices({
+  dockerSelectable,
+  hasWorkspace,
+  workspaceHasGit = true,
+}: {
+  dockerSelectable: boolean;
+  hasWorkspace: boolean;
+  workspaceHasGit?: boolean;
+}): WorkspaceModeChoice[] {
+  const worktreeDisabledReason = !hasWorkspace
+    ? I18nKey.CHAT$ENVIRONMENT_WORKTREE_REQUIRES_WORKSPACE
+    : workspaceHasGit === false
+      ? I18nKey.CHAT$ENVIRONMENT_WORKTREE_NOT_GIT
+      : undefined;
+
+  return [
+    {
+      mode: "local_repo",
+      disabled: false,
+      descriptionKey: hasWorkspace
+        ? I18nKey.CHAT$ENVIRONMENT_LOCAL_DESCRIPTION
+        : I18nKey.CHAT$ENVIRONMENT_LOCAL_SCRATCH_DESCRIPTION,
+    },
+    {
+      mode: "new_worktree",
+      disabled: Boolean(worktreeDisabledReason),
+      descriptionKey: I18nKey.CHAT$ENVIRONMENT_WORKTREE_DESCRIPTION,
+      disabledReasonKey: worktreeDisabledReason,
+    },
+    {
+      mode: "docker_container",
+      disabled: !dockerSelectable,
+      descriptionKey: I18nKey.CHAT$ENVIRONMENT_DOCKER_DESCRIPTION,
+      disabledReasonKey: dockerSelectable
+        ? undefined
+        : I18nKey.CHAT$ENVIRONMENT_DOCKER_UNAVAILABLE,
+    },
+  ];
+}
+
 /**
  * The modes the launcher offers; Docker only when the server can run it.
  * Without a workspace there is no repo to work in or branch, so the only

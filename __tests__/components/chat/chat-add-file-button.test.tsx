@@ -127,6 +127,33 @@ describe("ChatAddFileButton", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("lists caller-provided actions alongside the existing footer items", async () => {
+    const user = userEvent.setup();
+    const onOpenPlugins = vi.fn();
+    render(
+      <ChatAddFileButton
+        handleFileIconClick={vi.fn()}
+        extraActions={[
+          {
+            testId: "open-plugin-picker-menu-item",
+            icon: null,
+            label: "Plugins",
+            onClick: onOpenPlugins,
+          },
+        ]}
+      />,
+    );
+
+    await user.click(screen.getByTestId("chat-plus-button"));
+    expect(
+      screen.getByTestId("add-files-and-images-button"),
+    ).toBeInTheDocument();
+    await user.click(screen.getByTestId("open-plugin-picker-menu-item"));
+
+    expect(onOpenPlugins).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("tools-context-menu")).not.toBeInTheDocument();
+  });
+
   it("uses the translated aria-label for the plus menu trigger", () => {
     render(<ChatAddFileButton handleFileIconClick={vi.fn()} />);
 
@@ -207,6 +234,33 @@ describe("ChatAddFileButton", () => {
     await user.click(button);
     expect(screen.queryByTestId("tools-context-menu")).not.toBeInTheDocument();
     expect(handleFileIconClick).not.toHaveBeenCalled();
+  });
+
+  it("keeps caller-provided actions reachable while disabled, without file actions", async () => {
+    const user = userEvent.setup();
+    const onOpenPlugins = vi.fn();
+    render(
+      <ChatAddFileButton
+        handleFileIconClick={vi.fn()}
+        disabled
+        extraActions={[
+          {
+            testId: "open-plugin-picker-menu-item",
+            icon: null,
+            label: "Plugins",
+            onClick: onOpenPlugins,
+          },
+        ]}
+      />,
+    );
+
+    await user.click(screen.getByTestId("chat-plus-button"));
+    expect(
+      screen.queryByTestId("add-files-and-images-button"),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByTestId("open-plugin-picker-menu-item"));
+
+    expect(onOpenPlugins).toHaveBeenCalledTimes(1);
   });
 
   it.each([

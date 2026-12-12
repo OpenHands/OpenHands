@@ -16,6 +16,10 @@ import { useActiveConversation } from "#/hooks/query/use-active-conversation";
 import { useCloseOnEscape } from "#/hooks/use-close-on-escape";
 import { useConversationNameContextMenu } from "#/hooks/use-conversation-name-context-menu";
 import { ToolsContextMenu } from "#/components/features/controls/tools-context-menu";
+import { ToolsContextMenuIconText } from "#/components/features/controls/tools-context-menu-icon-text";
+import { ContextMenuListItem } from "#/components/features/context-menu/context-menu-list-item";
+import { ContextMenu } from "#/ui/context-menu";
+import { useClickOutsideElement } from "#/hooks/use-click-outside-element";
 import { SystemMessageModal } from "#/components/features/conversation-panel/system-message-modal";
 import { SkillsModal } from "#/components/features/conversation-panel/skills-modal";
 import { PluginsModal } from "#/components/features/conversation-panel/plugins-modal";
@@ -36,6 +40,50 @@ const ConversationConfigurationModal = React.lazy(() =>
   })),
 );
 
+export type ChatPlusMenuAction = NonNullable<
+  React.ComponentProps<typeof ToolsContextMenu>["footerActions"]
+>[number];
+
+/**
+ * The + menu while the composer is disabled: only the caller's actions, since
+ * file, macro and conversation items would act on a composer that can't send.
+ */
+function ExtraActionsMenu({
+  actions,
+  onClose,
+  triggerRef,
+}: {
+  actions: ChatPlusMenuAction[];
+  onClose: () => void;
+  triggerRef: React.RefObject<HTMLButtonElement | null>;
+}) {
+  const ref = useClickOutsideElement<HTMLUListElement>(onClose, triggerRef);
+  return (
+    <ContextMenu
+      ref={ref}
+      testId="tools-context-menu"
+      position="top"
+      alignment="left"
+      className="tools-menu-offset mb-2 bottom-full overflow-visible min-w-50"
+    >
+      {actions.map((action) => (
+        <ContextMenuListItem
+          key={action.testId}
+          testId={action.testId}
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            action.onClick();
+            onClose();
+          }}
+        >
+          <ToolsContextMenuIconText icon={action.icon} text={action.label} />
+        </ContextMenuListItem>
+      ))}
+    </ContextMenu>
+  );
+}
+
 export interface ChatAddFileButtonProps {
   handleFileIconClick: () => void;
   disabled?: boolean;
@@ -46,12 +94,18 @@ export interface ChatAddFileButtonProps {
    * starts, the agent profile is locked).
    */
   showAgentProfileSwitch?: boolean;
+  /**
+   * Caller-owned actions appended to the menu's footer (e.g. Home's Plugins).
+   * They stay reachable while `disabled`; the caller gates them itself.
+   */
+  extraActions?: ChatPlusMenuAction[];
 }
 
 export function ChatAddFileButton({
   handleFileIconClick,
   disabled = false,
   showAgentProfileSwitch = false,
+  extraActions = [],
 }: ChatAddFileButtonProps) {
   const { t } = useTranslation("openhands");
   const { conversationId } = useOptionalConversationId();
@@ -119,10 +173,14 @@ export function ChatAddFileButton({
     onContextMenuToggle: setMenuOpen,
   });
 
+  // A disabled composer still opens the menu for caller-owned actions.
+  const onlyExtraActions = disabled && extraActions.length > 0;
+  const triggerDisabled = disabled && !onlyExtraActions;
+
   const handleClick = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
     event.stopPropagation();
-    if (disabled) return;
+    if (triggerDisabled) return;
     setMenuOpen((open) => !open);
   };
 
@@ -133,23 +191,31 @@ export function ChatAddFileButton({
         type="button"
         className={cn(
           chatInputIconButtonClassName,
-          "relative shrink-0 size-6",
-          disabled ? "cursor-not-allowed text-text-subtle" : undefined,
-          menuOpen && !disabled && "text-contrast bg-contrast/10",
+          "relative shrink-0 size-7",
+          triggerDisabled ? "cursor-not-allowed text-text-subtle" : undefined,
+          menuOpen && !triggerDisabled && "text-contrast bg-contrast/10",
         )}
         aria-label={t(I18nKey.CHAT_INTERFACE$PLUS_MENU)}
         aria-expanded={menuOpen}
         aria-haspopup="menu"
         data-testid="chat-plus-button"
         onClick={handleClick}
-        disabled={disabled}
+        disabled={triggerDisabled}
       >
         <span className="flex h-full w-full items-center justify-center">
-          <Plus className="h-3.25 w-3.25 shrink-0" strokeWidth={2} />
+          <Plus className="size-4 shrink-0" strokeWidth={2} />
         </span>
       </button>
 
-      {menuOpen && (
+      {menuOpen && onlyExtraActions && (
+        <ExtraActionsMenu
+          actions={extraActions}
+          onClose={() => setMenuOpen(false)}
+          triggerRef={triggerRef}
+        />
+      )}
+
+      {menuOpen && !onlyExtraActions && (
         <ToolsContextMenu
           onClose={() => setMenuOpen(false)}
           showAgentProfileSwitch={showAgentProfileSwitch}
@@ -219,6 +285,7 @@ export function ChatAddFileButton({
                   },
                 ]
               : []),
+            ...extraActions,
           ]}
         />
       )}

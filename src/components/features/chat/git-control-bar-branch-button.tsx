@@ -4,18 +4,30 @@ import { constructBranchUrl, cn } from "#/utils/utils";
 import { Provider } from "#/types/settings";
 import { I18nKey } from "#/i18n/declaration";
 import { GitExternalLinkIcon } from "./git-external-link-icon";
+import { GitChipLockIcon } from "./git-chip-lock-icon";
 import { useSettings } from "#/hooks/query/use-settings";
+import {
+  composerChipLockedClassName,
+  composerChipLockedLinkClassName,
+  composerChipSelectedClassName,
+} from "#/utils/form-control-classes";
 
 interface GitControlBarBranchButtonProps {
   selectedBranch: string | null | undefined;
   selectedRepository: string | null | undefined;
   gitProvider: Provider | null | undefined;
+  /**
+   * Render the Focus-Forward "locked" chip (with a trailing lock) used once a
+   * conversation has started. Pre-conversation surfaces use "selected".
+   */
+  locked?: boolean;
 }
 
 export function GitControlBarBranchButton({
   selectedBranch,
   selectedRepository,
   gitProvider,
+  locked = false,
 }: GitControlBarBranchButtonProps) {
   const { t } = useTranslation("openhands");
   const { data: settings } = useSettings();
@@ -46,21 +58,24 @@ export function GitControlBarBranchButton({
       target="_blank"
       rel="noopener noreferrer"
       className={cn(
-        "group flex flex-row items-center justify-between gap-2 pl-2.5 pr-2.5 py-1 rounded-pill w-fit flex-shrink-0 max-w-50 truncate relative",
-        hasLinkableBranch
-          ? "border border-border-input bg-transparent hover:border-muted dark:hover:border-border-subtle cursor-pointer"
-          : "border border-border bg-transparent dark:border-git-control cursor-not-allowed min-w-27",
+        locked
+          ? hasLinkableBranch
+            ? composerChipLockedLinkClassName
+            : composerChipLockedClassName
+          : cn(
+              composerChipSelectedClassName,
+              !hasLinkableBranch && "cursor-default",
+            ),
+        "group relative w-fit max-w-50 shrink-0 truncate",
       )}
     >
-      <div className="w-3 h-3 flex items-center justify-center flex-shrink-0 text-contrast">
-        <BranchIcon width={12} height={12} />
+      <div className="flex size-3.5 items-center justify-center shrink-0 text-contrast">
+        <BranchIcon width={14} height={14} />
       </div>
-      <div
-        className="font-normal text-contrast text-sm leading-5 truncate"
-        title={buttonText}
-      >
+      <div className="text-contrast truncate" title={buttonText}>
         {buttonText}
       </div>
+      {locked ? <GitChipLockIcon hideOnHover={hasLinkableBranch} /> : null}
       {hasLinkableBranch && <GitExternalLinkIcon />}
     </a>
   );

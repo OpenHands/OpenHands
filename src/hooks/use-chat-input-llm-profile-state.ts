@@ -137,7 +137,10 @@ function filterProfilesForAgentAccess(
   if (activeAgentProfile?.agent_kind !== "openhands") {
     return allProfiles;
   }
-  if (activeAgentProfile.available_llm_profile_refs === "all") {
+  if (
+    activeAgentProfile.available_llm_profile_refs == null ||
+    activeAgentProfile.available_llm_profile_refs === "all"
+  ) {
     return allProfiles;
   }
   const allowed = new Set<string>();
@@ -280,6 +283,9 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   );
   const homeLlmProfile = useModelStore((s) => s.homeLlmProfile);
   const setHomeLlmProfile = useModelStore((s) => s.setHomeLlmProfile);
+  const setHomeReasoningSelection = useModelStore(
+    (s) => s.setHomeReasoningSelection,
+  );
 
   // A cloud conversation carries no stamped profile. The agent profile it
   // launched from names its LLM profile, which a model match cannot tell from
@@ -542,6 +548,9 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
         return;
       }
       if (!conversationId) {
+        // Switching LLM profile on Home clears any launch-only reasoning effort
+        // override chosen for the previous profile so it cannot carry over.
+        setHomeReasoningSelection(null);
         // A home-page LLM profile pick is an explicit model choice made before
         // the first message: mark it for this (backend, org) so the next home
         // launch from `HomeChatLauncher` passes `suppressRouterAtStart: true`
@@ -582,6 +591,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
       currentProfileName,
       profiles,
       setHomeLlmProfile,
+      setHomeReasoningSelection,
       switchAndLog,
       ownsHomeLlm,
       activeAgentProfile,

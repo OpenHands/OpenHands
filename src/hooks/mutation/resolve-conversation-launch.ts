@@ -274,6 +274,9 @@ export async function launchConversation(
   assertActiveEnvironment(requestedEnvironment);
   const task = await AgentServerConversationService.createConversation({
     ...options,
+    ...(launch.agentProfileKind === "acp"
+      ? { selectedReasoningEffort: undefined }
+      : {}),
     ...setupCapabilities,
     ...launchProfileOptions(launch),
   });

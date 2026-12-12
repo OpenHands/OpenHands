@@ -3,6 +3,7 @@ import {
   type ACPModelInfo,
   ConversationSortOrder,
   type ForkConversationRequest,
+  type LLMConfig,
   type MCPConfig,
   type ModelRouterStatus,
   type VSCodeStatusResponse,
@@ -32,6 +33,7 @@ import {
 import { callCloudProxy } from "../cloud/proxy";
 import { activeOrgForBackend } from "../cloud/client";
 import ProfilesService, {
+  type ProfileDetailResponse,
   type ProfileListResponse,
   type ProfileMutationResponse,
   type SaveProfileRequest,
@@ -74,6 +76,8 @@ import {
   getAgentServerClientOptions,
   NoBackendAvailableError,
 } from "../agent-server-client-options";
+import { isSdkHttpStatusError } from "../agent-server-compatibility";
+import { getApiErrorBody } from "#/utils/api-error-message";
 import SettingsService from "../settings-service/settings-service.api";
 import { getTelemetryDistinctId } from "../../services/telemetry";
 import {
@@ -738,11 +742,87 @@ export interface CreateConversationOptions {
   agentLlmProfileOverride?: string;
   /** Cloud only: run this conversation on the named LLM profile (`llm_profile`). */
   llmProfile?: string;
+  /** Launch-only reasoning effort override for OpenHands agent profiles. */
+  selectedReasoningEffort?: string;
   /**
    * Cloud only: opt-in Enterprise GitLab relay. Omitted unless the user
    * opted in; a local launch with it is refused, never run direct.
    */
   gitlabBroker?: GitLabBrokerSelection;
+}
+
+function getHttpErrorStatus(error: unknown): number | null {
+  if (isSdkHttpStatusError(error, 422)) return 422;
+  if (
+    error &&
+    typeof error === "object" &&
+    "response" in error &&
+    typeof (error as { response?: { status?: unknown } }).response?.status ===
+      "number"
+  ) {
+    return (error as { response: { status: number } }).response.status;
+  }
+  return null;
+}
+
+/**
+ * Detects an older Agent Server / Cloud backend rejecting the newer
+ * `agent_launch_additions.selected_reasoning_effort` field as an unknown extra
+ * input (`extra="forbid"` on Pydantic's `AgentLaunchAdditions`), so creation
+ * can retry cleanly without that field instead of failing the launch.
+ */
+function isUnsupportedSelectedReasoningEffortError(error: unknown): boolean {
+  if (getHttpErrorStatus(error) !== 422) return false;
+  const body = getApiErrorBody(error);
+  if (body && typeof body === "object" && "detail" in body) {
+    const { detail } = body as { detail?: unknown };
+    if (Array.isArray(detail)) {
+      return detail.some((entry) => {
+        if (!entry || typeof entry !== "object") return false;
+        const { loc, type, msg } = entry as {
+          loc?: unknown;
+          type?: unknown;
+          msg?: unknown;
+        };
+        const referencesField =
+          Array.isArray(loc) &&
+          loc.some((segment) => segment === "selected_reasoning_effort");
+        const isExtraForbidden =
+          type === "extra_forbidden" ||
+          (typeof msg === "string" && /extra/i.test(msg));
+        return referencesField && isExtraForbidden;
+      });
+    }
+    if (typeof detail === "string") {
+      return (
+        detail.includes("selected_reasoning_effort") && /extra/i.test(detail)
+      );
+    }
+  }
+  return (
+    error instanceof Error &&
+    error.message.includes("selected_reasoning_effort") &&
+    /extra/i.test(error.message)
+  );
+}
+
+function stripSelectedReasoningEffortFromAdditions<
+  T extends { agent_launch_additions?: unknown } | Record<string, unknown>,
+>(payload: T): T {
+  const additions = (payload as { agent_launch_additions?: unknown })
+    .agent_launch_additions;
+  if (!isRecord(additions) || !("selected_reasoning_effort" in additions)) {
+    return payload;
+  }
+  const restAdditions = { ...additions };
+  delete restAdditions.selected_reasoning_effort;
+  const nextPayload = { ...payload } as Record<string, unknown>;
+  if (Object.keys(restAdditions).length > 0) {
+    nextPayload.agent_launch_additions = restAdditions;
+  } else {
+    delete nextPayload.agent_launch_additions;
+  }
+  return nextPayload as T;
 }
 
 class AgentServerConversationService {
@@ -824,8 +904,11 @@ class AgentServerConversationService {
       profileHasRouter,
       acpServer,
       llmProfile,
+      selectedReasoningEffort,
       gitlabBroker,
     } = options;
+    const effectiveSelectedReasoningEffort =
+      agentProfileKind === "acp" ? undefined : selectedReasoningEffort;
 
     if (getActiveBackend().backend.kind === "cloud") {
       // Cloud path mirrors OpenHands' frontend: build a flat
@@ -842,6 +925,14 @@ class AgentServerConversationService {
         options.runRouterAtConversationStart ?? false,
         options.hasActiveMetaProfile ?? false,
       );
+      const agentLaunchAdditions = {
+        ...(routerAtStartSuffix
+          ? { system_message_suffix_append: routerAtStartSuffix }
+          : {}),
+        ...(effectiveSelectedReasoningEffort
+          ? { selected_reasoning_effort: effectiveSelectedReasoningEffort }
+          : {}),
+      };
       const request: AppConversationStartRequest = {
         generate_title_on_submit: true,
         initial_message: initialUserMsg
@@ -882,12 +973,8 @@ class AgentServerConversationService {
           ? buildGitLabBrokerStartFields(gitlabBroker, metadata)
           : {}),
         ...(llmProfile ? { llm_profile: llmProfile } : {}),
-        ...(routerAtStartSuffix
-          ? {
-              agent_launch_additions: {
-                system_message_suffix_append: routerAtStartSuffix,
-              },
-            }
+        ...(Object.keys(agentLaunchAdditions).length > 0
+          ? { agent_launch_additions: agentLaunchAdditions }
           : {}),
         trigger: "gui",
         ...(automationSetup
@@ -911,7 +998,19 @@ class AgentServerConversationService {
             }
           : {}),
       };
-      return createCloudAppConversation(request);
+      try {
+        return await createCloudAppConversation(request);
+      } catch (error) {
+        if (
+          effectiveSelectedReasoningEffort &&
+          isUnsupportedSelectedReasoningEffortError(error)
+        ) {
+          return createCloudAppConversation(
+            stripSelectedReasoningEffortFromAdditions(request),
+          );
+        }
+        throw error;
+      }
     }
 
     if (gitlabBroker) {
@@ -974,6 +1073,7 @@ class AgentServerConversationService {
       agentProfileId,
       agentProfileKind,
       llmProfileOverride: agentLlmProfileOverride,
+      selectedReasoningEffort: effectiveSelectedReasoningEffort,
       profileHasRouter,
       suppressRouterAtStart: options.suppressRouterAtStart,
       acpServer,
@@ -1008,15 +1108,54 @@ class AgentServerConversationService {
     }
 
     const telemetryDistinctId = await getTelemetryDistinctId();
-    const data = await new ConversationClient(
+    const conversationClient = new ConversationClient(
       getAgentServerClientOptions({ timeout: CREATE_CONVERSATION_TIMEOUT_MS }),
-    ).createConversation<DirectConversationInfo>({
+    );
+    const startPayload = {
       ...payload,
       ...(conversationRuntime
         ? { conversation_runtime: conversationRuntime }
         : {}),
       ...(telemetryDistinctId ? { user_id: telemetryDistinctId } : {}),
-    });
+    };
+    let data: DirectConversationInfo;
+    let shouldApplyReasoningEffortPostCreate = false;
+    try {
+      data =
+        await conversationClient.createConversation<DirectConversationInfo>(
+          startPayload,
+        );
+    } catch (error) {
+      if (
+        effectiveSelectedReasoningEffort &&
+        isUnsupportedSelectedReasoningEffortError(error)
+      ) {
+        data =
+          await conversationClient.createConversation<DirectConversationInfo>(
+            stripSelectedReasoningEffortFromAdditions(startPayload),
+          );
+        shouldApplyReasoningEffortPostCreate = true;
+      } else {
+        throw error;
+      }
+    }
+    if (
+      shouldApplyReasoningEffortPostCreate &&
+      effectiveSelectedReasoningEffort
+    ) {
+      const launchProfileName = agentLlmProfileOverride ?? agentLlmProfileRef;
+      if (launchProfileName) {
+        try {
+          await this.switchReasoningEffort(
+            data.id,
+            effectiveSelectedReasoningEffort,
+            { profileName: launchProfileName },
+          );
+        } catch {
+          // Best-effort fallback on servers that predate selected_reasoning_effort.
+        }
+      }
+    }
     const localBackend = getEffectiveLocalBackend();
     if (!localBackend) throw new NoBackendAvailableError();
 
@@ -1768,6 +1907,20 @@ class AgentServerConversationService {
     return profilesClient.listProfiles();
   }
 
+  static async getConversationLlmProfile(
+    conversationId: string,
+    profileName: string,
+    runtime?: ConversationRuntimeContext | null,
+  ): Promise<ProfileDetailResponse> {
+    const profilesClient = await getConversationProfilesClient(
+      conversationId,
+      runtime,
+    );
+    return profilesClient.getProfile(profileName, {
+      exposeSecrets: "encrypted",
+    });
+  }
+
   static async saveConversationLlmProfile(
     conversationId: string,
     profileName: string,
@@ -1815,6 +1968,68 @@ class AgentServerConversationService {
       profileName,
       profileName,
     );
+  }
+
+  /**
+   * Switches the reasoning effort of a native OpenHands conversation without
+   * mutating the saved LLM profile.
+   *
+   * Prefers the native `POST /api/conversations/{id}/switch_reasoning_effort`
+   * endpoint (software-agent-sdk#7446) when exposed by the installed
+   * `@openhands/typescript-client`, falling back to a conversation-scoped
+   * `switchLLM` call with the profile's encrypted config on older clients or
+   * servers that lack the endpoint (404/405). Validation errors (400/422) from
+   * the native endpoint always surface directly.
+   */
+  static async switchReasoningEffort(
+    conversationId: string,
+    effort: string | null,
+    options: {
+      profileName?: string | null;
+      runtime?: ConversationRuntimeContext | null;
+    } = {},
+  ): Promise<void> {
+    const { profileName, runtime } = options;
+    const conversationClient = await getConversationRuntimeClient(
+      conversationId,
+      runtime,
+    );
+    const nativeSwitch = (
+      conversationClient as ConversationClient & {
+        switchReasoningEffort?: (
+          id: string,
+          nextEffort: string | null,
+        ) => Promise<void>;
+      }
+    ).switchReasoningEffort;
+    if (typeof nativeSwitch === "function") {
+      try {
+        await nativeSwitch.call(conversationClient, conversationId, effort);
+        return;
+      } catch (error) {
+        if (
+          !isSdkHttpStatusError(error, 404) &&
+          !isSdkHttpStatusError(error, 405)
+        ) {
+          throw error;
+        }
+      }
+    }
+
+    if (!profileName) {
+      throw new Error(
+        "Switching reasoning effort requires an active LLM profile on this server version.",
+      );
+    }
+    const profile = await this.getConversationLlmProfile(
+      conversationId,
+      profileName,
+      runtime,
+    );
+    await conversationClient.switchLLM(conversationId, {
+      ...profile.config,
+      reasoning_effort: effort,
+    } as unknown as LLMConfig);
   }
 
   /**
