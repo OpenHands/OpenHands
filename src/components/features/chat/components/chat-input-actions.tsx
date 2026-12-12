@@ -54,6 +54,13 @@ import {
 } from "#/utils/form-control-classes";
 import { AppearancePortal } from "#/components/shared/appearance-portal";
 
+// Widest the overflow menu (`min-w-50`) and a submenu (`max-w-80`) get when
+// they sit side by side.
+const OVERFLOW_SIDE_BY_SIDE_WIDTH = 200 + 320;
+// Width of the single panel used when they don't fit side by side.
+const OVERFLOW_STACKED_WIDTH = 240;
+const OVERFLOW_VIEWPORT_MARGIN = 8;
+
 const ConversationConfigurationModal = React.lazy(() =>
   import("../conversation-configuration-modal").then((module) => ({
     default: module.ConversationConfigurationModal,
@@ -101,11 +108,16 @@ export function ChatInputActions({
   const isPreStart = !conversationId || hasStartedConversation === false;
   const agentProfilesForStart = useAgentProfiles({ enabled: isPreStart });
   const agentProfilesAvailable = useAgentProfileAvailability();
-  const showAgentProfileSwitch =
+  const canPickAgentProfile =
     isPreStart &&
     agentProfilesAvailable &&
-    !(conversationId?.startsWith("task-") ?? false) &&
+    !(conversationId?.startsWith("task-") ?? false);
+  const showAgentProfileSwitch =
+    canPickAgentProfile &&
     (agentProfilesForStart.data?.profiles?.length ?? 0) > 0;
+  // The composer pill stays visible on New Chat even with no profiles, so the
+  // agent setup is always discoverable (it then shows an empty state).
+  const showAgentProfilePill = canPickAgentProfile;
   // Code/Plan mode switching is a cloud OpenHands feature — it doesn't apply
   // to ACP conversations (which have no "plan" mode), so hide it when ACP.
   const showChangeAgentButton = isCloud && !modelState.isAcpContext;
@@ -136,7 +148,12 @@ export function ChatInputActions({
   const [overflowPortalPosition, setOverflowPortalPosition] = React.useState<{
     top: number;
     left: number;
+    // Set when a submenu has no room beside the menu: it then opens inside it.
+    stacked: boolean;
+    width: number;
+    maxHeight: number;
   }>();
+  const isOverflowStacked = overflowPortalPosition?.stacked ?? false;
   const [configurationSection, setConfigurationSection] =
     React.useState<ConversationConfigurationSection | null>(null);
 
@@ -236,7 +253,7 @@ export function ChatInputActions({
     syncWidths();
 
     return () => observer.disconnect();
-  }, [showChangeAgentButton, showAgentProfileSwitch, showModelSelector]);
+  }, [showChangeAgentButton, showAgentProfilePill, showModelSelector]);
 
   const handlePauseAgent = () => {
     if (!conversationId) return;
@@ -258,11 +275,17 @@ export function ChatInputActions({
   const fitOptionalItems = React.useCallback(
     (availableWidth: number) => {
       let remaining = availableWidth;
+      // The agent-profile pill is never collapsed into the overflow menu: it
+      // is reserved first (it truncates itself when the row is very narrow),
+      // so the Code and Model controls only get what is left.
       const next = {
         showCodeInline: false,
         showModelInline: false,
-        showAgentProfileInline: false,
+        showAgentProfileInline: showAgentProfilePill,
       };
+      if (showAgentProfilePill) {
+        remaining -= agentProfileWidth + INLINE_GAP;
+      }
 
       if (showChangeAgentButton && remaining >= codeWidth) {
         next.showCodeInline = true;
@@ -274,10 +297,6 @@ export function ChatInputActions({
         remaining -= modelWidth + INLINE_GAP;
       }
 
-      if (showAgentProfileSwitch && remaining >= agentProfileWidth) {
-        next.showAgentProfileInline = true;
-      }
-
       return next;
     },
     [
@@ -285,7 +304,7 @@ export function ChatInputActions({
       codeWidth,
       showModelSelector,
       modelWidth,
-      showAgentProfileSwitch,
+      showAgentProfilePill,
       agentProfileWidth,
     ],
   );
@@ -306,9 +325,7 @@ export function ChatInputActions({
     ? false
     : fitWithOverflow.showCodeInline;
   const showModelInline = fitWithOverflow.showModelInline;
-  const showAgentProfileInline =
-    fitWithOverflow.showAgentProfileInline &&
-    !(showModelSelector && !conversationId);
+  const showAgentProfileInline = fitWithOverflow.showAgentProfileInline;
   const showAddFileInline = true;
   // Below this width the status label is visually hidden, but the status
   // control itself (Stop, Resume, progress) always stays in the row.
@@ -392,9 +409,23 @@ export function ChatInputActions({
     const updatePosition = () => {
       const rect = trigger.getBoundingClientRect();
       const GAP = 8;
+      const rightEdge = window.innerWidth - OVERFLOW_VIEWPORT_MARGIN;
+      const stacked = rect.left + OVERFLOW_SIDE_BY_SIDE_WIDTH > rightEdge;
+      const width = Math.min(
+        OVERFLOW_STACKED_WIDTH,
+        rightEdge - OVERFLOW_VIEWPORT_MARGIN,
+      );
       setOverflowPortalPosition({
         top: rect.top - GAP,
-        left: rect.left,
+        left: stacked
+          ? Math.max(
+              OVERFLOW_VIEWPORT_MARGIN,
+              Math.min(rect.left, rightEdge - width),
+            )
+          : rect.left,
+        stacked,
+        width,
+        maxHeight: rect.top - GAP - OVERFLOW_VIEWPORT_MARGIN,
       });
     };
 
@@ -407,6 +438,9 @@ export function ChatInputActions({
       window.removeEventListener("scroll", updatePosition, true);
     };
   }, [isOverflowOpen]);
+
+  const stackedSubmenuClassName =
+    "!static !mt-0 w-full min-w-0 max-w-full border-0 shadow-none";
 
   const overflowMenu = (
     <ContextMenu
@@ -440,16 +474,23 @@ export function ChatInputActions({
           {!isAgentSwitcherDisabled && (
             <div
               className={cn(
-                "absolute left-full tools-submenu-offset z-60 opacity-0 invisible pointer-events-none transition-all duration-200 ml-px",
-                "group-hover/overflow-agent:opacity-100 group-hover/overflow-agent:visible group-hover/overflow-agent:pointer-events-auto",
-                "hover:opacity-100 hover:visible hover:pointer-events-auto",
-                activeSubmenu === "agent" &&
-                  "opacity-100 visible pointer-events-auto",
+                isOverflowStacked
+                  ? activeSubmenu !== "agent" && "hidden"
+                  : [
+                      "absolute left-full tools-submenu-offset z-60 opacity-0 invisible pointer-events-none transition-all duration-200 ml-px",
+                      "group-hover/overflow-agent:opacity-100 group-hover/overflow-agent:visible group-hover/overflow-agent:pointer-events-auto",
+                      "hover:opacity-100 hover:visible hover:pointer-events-auto",
+                      activeSubmenu === "agent" &&
+                        "opacity-100 visible pointer-events-auto",
+                    ],
               )}
             >
               <ContextMenu
                 testId="overflow-agent-submenu"
-                className="overflow-visible min-w-48.75"
+                className={cn(
+                  "overflow-visible min-w-48.75",
+                  isOverflowStacked && stackedSubmenuClassName,
+                )}
               >
                 <ContextMenuListItem
                   testId="overflow-agent-code"
@@ -506,11 +547,15 @@ export function ChatInputActions({
           </ContextMenuListItem>
           <div
             className={cn(
-              "absolute left-full tools-submenu-offset z-60 opacity-0 invisible pointer-events-none transition-all duration-200 ml-px",
-              "group-hover/overflow-model:opacity-100 group-hover/overflow-model:visible group-hover/overflow-model:pointer-events-auto",
-              "hover:opacity-100 hover:visible hover:pointer-events-auto",
-              activeSubmenu === "model" &&
-                "opacity-100 visible pointer-events-auto",
+              isOverflowStacked
+                ? activeSubmenu !== "model" && "hidden"
+                : [
+                    "absolute left-full tools-submenu-offset z-60 opacity-0 invisible pointer-events-none transition-all duration-200 ml-px",
+                    "group-hover/overflow-model:opacity-100 group-hover/overflow-model:visible group-hover/overflow-model:pointer-events-auto",
+                    "hover:opacity-100 hover:visible hover:pointer-events-auto",
+                    activeSubmenu === "model" &&
+                      "opacity-100 visible pointer-events-auto",
+                  ],
             )}
           >
             {/* overflow-y-auto (not overflow-visible) so a long ACP model list
@@ -520,7 +565,10 @@ export function ChatInputActions({
                 + Settings link. Revisit if floating children are added here. */}
             <ContextMenu
               testId="overflow-model-submenu"
-              className="min-w-55 max-w-80 dialog-scroll-height overflow-y-auto gap-0"
+              className={cn(
+                "min-w-55 max-w-80 dialog-scroll-height overflow-y-auto gap-0",
+                isOverflowStacked && stackedSubmenuClassName,
+              )}
             >
               {pickerKind === "model" ? (
                 <ChatInputModelMenuContent
@@ -586,10 +634,10 @@ export function ChatInputActions({
               <ChangeAgentButton />
             </div>
           )}
-          {showAgentProfileSwitch && (
+          {showAgentProfilePill && (
             <div
               ref={agentProfileRef}
-              className={cn(!showAgentProfileInline && "hidden")}
+              className={cn("min-w-0", !showAgentProfileInline && "hidden")}
             >
               <ChatInputAgentProfilePicker />
             </div>
@@ -637,11 +685,17 @@ export function ChatInputActions({
                 overflowPortalPosition && (
                   <AppearancePortal>
                     <div
-                      className="fixed z-9999 composer-overflow-anchor top-(--composer-menu-top) left-(--composer-menu-left)"
+                      className={cn(
+                        "fixed z-9999 composer-overflow-anchor top-(--composer-menu-top) left-(--composer-menu-left)",
+                        isOverflowStacked &&
+                          "w-(--composer-menu-width) max-h-(--composer-menu-max-height) overflow-y-auto",
+                      )}
                       style={
                         {
                           "--composer-menu-top": `${overflowPortalPosition.top}px`,
                           "--composer-menu-left": `${overflowPortalPosition.left}px`,
+                          "--composer-menu-width": `${overflowPortalPosition.width}px`,
+                          "--composer-menu-max-height": `${overflowPortalPosition.maxHeight}px`,
                         } as React.CSSProperties
                       }
                     >
