@@ -437,6 +437,48 @@ describe("useChatInputLlmProfileState", () => {
     expect(result.current.currentProfileName).toBe("default");
   });
 
+  it("names the router's first route before auto routing has picked one", async () => {
+    // Adding a second LLM profile mid-conversation puts it on the router, so
+    // the conversation reports the router's own model name.
+    useActiveConversationMock.mockReturnValue({
+      data: { id: "c1", llm_model: "router" },
+      isFetching: false,
+    });
+    listConversationLlmProfilesMock.mockResolvedValue({
+      profiles: [
+        {
+          name: "deepseek-flash",
+          model: "deepseek/deepseek-flash",
+          base_url: null,
+          api_key_set: true,
+        },
+        {
+          name: "deepseek-pro",
+          model: "deepseek/deepseek-v4-pro",
+          base_url: null,
+          api_key_set: true,
+        },
+      ],
+      active_profile: "deepseek-flash",
+    });
+    getModelRouterMock.mockResolvedValue({
+      enabled: true,
+      routes: [
+        { name: "default", model: "deepseek/deepseek-flash" },
+        { name: "deepseek-pro", model: "deepseek/deepseek-v4-pro" },
+      ],
+      selection: { mode: "auto" },
+      last_route_name: null,
+    });
+
+    const { result } = renderState();
+
+    await waitFor(() =>
+      expect(result.current.currentProfileName).toBe("default"),
+    );
+    expect(result.current.currentProfileModel).toBe("deepseek/deepseek-flash");
+  });
+
   it("keeps the launched LLM visible before any router routes exist", async () => {
     useActiveConversationMock.mockReturnValue({
       data: { active_profile: "Fast", llm_model: "gpt-4o-mini" },
