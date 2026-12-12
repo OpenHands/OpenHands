@@ -6255,7 +6255,7 @@
     "it": "Instrada il primo messaggio di ogni nuova conversazione attraverso il router dei modelli del suo profilo agente prima che l'agente proceda.",
     "pt": "Encaminha a primeira mensagem de cada nova conversa pelo roteador de modelos do seu perfil de agente antes que o agente prossiga.",
     "es": "Enruta el primer mensaje de cada nueva conversación a través del enrutador de modelos de su perfil de agente antes de que el agente continúe.",
-    "ar": "وجّه أول رسالة من كل محادثة جديدة عبر موجّه النماذج الخاص بملف تعريف الوكيل قبل أن يكمل الوكيل.",
+    "ar": "وجّه أول رسالة من كل محادثة جديدة عبر موجّه النماذج الخاص بملف تعريف الوكيل قبل أن يكمل الوكيل. يختار كل ملف تعريف وكيل موجّهه من الإعدادات ← الوكيل.",
     "fr": "Achemine le premier message de chaque nouvelle conversation via le routeur de modèles de son profil d'agent avant que l'agent ne continue.",
     "tr": "Aracı devam etmeden önce her yeni konuşmanın ilk mesajını ajan profilinin model yönlendiricisi üzerinden yönlendirir.",
     "de": "Leitet die erste Nachricht jeder neuen Konversation über den Modell-Router ihres Agentenprofils, bevor der Agent fortfährt.",
@@ -30312,7 +30312,7 @@
     "id": "Terjadi kesalahan saat mengambil pengaturan. Silakan muat ulang halaman."
   },
   "COMMAND_MENU$ARIA_LABEL": {
-    "ar": "Command menu",
+    "ar": "قائمة الأوامر",
     "ca": "Command menu",
     "de": "Command menu",
     "en": "Command menu",
@@ -30348,7 +30348,7 @@
     "id": "Cari perintah"
   },
   "COMMAND_MENU$CLOSE_LABEL": {
-    "ar": "Close command menu",
+    "ar": "إغلاق قائمة الأوامر",
     "ca": "Close command menu",
     "de": "Close command menu",
     "en": "Close command menu",
@@ -30366,7 +30366,7 @@
     "id": "Tutup menu perintah"
   },
   "COMMAND_MENU$CLEAR_SEARCH_LABEL": {
-    "ar": "Clear search",
+    "ar": "مسح البحث",
     "ca": "Clear search",
     "de": "Clear search",
     "en": "Clear search",
@@ -30384,7 +30384,7 @@
     "id": "Hapus pencarian"
   },
   "COMMAND_MENU$PLACEHOLDER": {
-    "ar": "Search actions, pages, and settings...",
+    "ar": "ابحث عن إجراءات وصفحات وإعدادات...",
     "ca": "Search actions, pages, and settings...",
     "de": "Search actions, pages, and settings...",
     "en": "Search actions, pages, and settings...",
@@ -30402,7 +30402,7 @@
     "id": "Cari tindakan, halaman, dan pengaturan..."
   },
   "COMMAND_MENU$SEARCH_LABEL": {
-    "ar": "Search commands",
+    "ar": "البحث في الأوامر",
     "ca": "Search commands",
     "de": "Search commands",
     "en": "Search commands",
@@ -30456,7 +30456,7 @@
     "id": "Ctrl+K"
   },
   "COMMAND_MENU$GROUP_NAVIGATION": {
-    "ar": "Navigation",
+    "ar": "التنقل",
     "ca": "Navigation",
     "de": "Navigation",
     "en": "Navigation",
@@ -30474,7 +30474,7 @@
     "id": "Navigasi"
   },
   "COMMAND_MENU$GROUP_SETTINGS": {
-    "ar": "Settings",
+    "ar": "الإعدادات",
     "ca": "Settings",
     "de": "Settings",
     "en": "Settings",
@@ -30492,7 +30492,7 @@
     "id": "Pengaturan"
   },
   "COMMAND_MENU$GROUP_ACTIONS": {
-    "ar": "Actions",
+    "ar": "الإجراءات",
     "ca": "Actions",
     "de": "Actions",
     "en": "Actions",
@@ -30510,7 +30510,7 @@
     "id": "Tindakan"
   },
   "COMMAND_MENU$NO_RESULTS_TITLE": {
-    "ar": "No commands found",
+    "ar": "لم يتم العثور على أوامر",
     "ca": "No commands found",
     "de": "No commands found",
     "en": "No commands found",
@@ -30528,7 +30528,7 @@
     "id": "Tidak ada perintah yang ditemukan"
   },
   "COMMAND_MENU$NO_RESULTS_DESCRIPTION": {
-    "ar": "Try a page, action, or setting name.",
+    "ar": "جرّب اسم صفحة أو إجراء أو إعداد.",
     "ca": "Try a page, action, or setting name.",
     "de": "Try a page, action, or setting name.",
     "en": "Try a page, action, or setting name.",
@@ -30564,7 +30564,7 @@
     "id": "↑↓ pilih · Enter jalankan · Esc tutup"
   },
   "COMMAND_MENU$GO_HINT": {
-    "ar": "Go",
+    "ar": "انتقال",
     "ca": "Go",
     "de": "Go",
     "en": "Go",
@@ -30582,7 +30582,7 @@
     "id": "Buka"
   },
   "COMMAND_MENU$RUN_HINT": {
-    "ar": "Run",
+    "ar": "تشغيل",
     "ca": "Run",
     "de": "Run",
     "en": "Run",
@@ -30600,7 +30600,7 @@
     "id": "Jalankan"
   },
   "COMMAND_MENU$NEW_CHAT_TITLE": {
-    "ar": "New chat",
+    "ar": "محادثة جديدة",
     "ca": "New chat",
     "de": "New chat",
     "en": "New chat",
@@ -30618,7 +30618,7 @@
     "id": "Chat baru"
   },
   "COMMAND_MENU$NEW_CHAT_DESCRIPTION": {
-    "ar": "Start a fresh OpenHands conversation.",
+    "ar": "امنح نفسك محادثة OpenHands جديدة.",
     "ca": "Start a fresh OpenHands conversation.",
     "de": "Start a fresh OpenHands conversation.",
     "en": "Start a fresh OpenHands conversation.",
@@ -30636,7 +30636,7 @@
     "id": "Mulai percakapan OpenHands yang baru."
   },
   "COMMAND_MENU$NEW_CHAT_KEYWORDS": {
-    "ar": "home conversation task prompt launch",
+    "ar": "home conversation task prompt launch الرئيسية محادثة مهمة موجه بدء",
     "ca": "home conversation task prompt launch",
     "de": "home conversation task prompt launch",
     "en": "home conversation task prompt launch",
@@ -30654,7 +30654,7 @@
     "id": "beranda percakapan tugas prompt peluncuran"
   },
   "COMMAND_MENU$CUSTOMIZE_TITLE": {
-    "ar": "Customize",
+    "ar": "التخصيص",
     "ca": "Customize",
     "de": "Customize",
     "en": "Customize",
@@ -30672,7 +30672,7 @@
     "id": "Sesuaikan"
   },
   "COMMAND_MENU$CUSTOMIZE_DESCRIPTION": {
-    "ar": "Browse skills, plugins, and integrations.",
+    "ar": "تصفح المهارات والإضافات والتكاملات.",
     "ca": "Browse skills, plugins, and integrations.",
     "de": "Browse skills, plugins, and integrations.",
     "en": "Browse skills, plugins, and integrations.",
@@ -30690,7 +30690,7 @@
     "id": "Jelajahi skill, plugin, dan integrasi."
   },
   "COMMAND_MENU$CUSTOMIZE_KEYWORDS": {
-    "ar": "skills extensions plugins customize marketplace",
+    "ar": "skills extensions plugins customize marketplace مهارات ملحقات إضافات تخصيص سوق",
     "ca": "skills extensions plugins customize marketplace",
     "de": "skills extensions plugins customize marketplace",
     "en": "skills extensions plugins customize marketplace",
@@ -30708,7 +30708,7 @@
     "id": "skill ekstensi plugin sesuaikan marketplace"
   },
   "COMMAND_MENU$MCP_TITLE": {
-    "ar": "MCP servers",
+    "ar": "خوادم MCP",
     "ca": "MCP servers",
     "de": "MCP servers",
     "en": "MCP servers",
@@ -30726,7 +30726,7 @@
     "id": "Server MCP"
   },
   "COMMAND_MENU$MCP_DESCRIPTION": {
-    "ar": "Manage Model Context Protocol integrations.",
+    "ar": "إدارة تكاملات بروتوكول سياق النموذج (MCP).",
     "ca": "Manage Model Context Protocol integrations.",
     "de": "Manage Model Context Protocol integrations.",
     "en": "Manage Model Context Protocol integrations.",
@@ -30744,7 +30744,7 @@
     "id": "Kelola integrasi Model Context Protocol."
   },
   "COMMAND_MENU$MCP_KEYWORDS": {
-    "ar": "mcp tools integrations servers context protocol",
+    "ar": "mcp tools integrations servers context protocol أدوات تكاملات خوادم سياق بروتوكول",
     "ca": "mcp tools integrations servers context protocol",
     "de": "mcp tools integrations servers context protocol",
     "en": "mcp tools integrations servers context protocol",
@@ -30762,7 +30762,7 @@
     "id": "mcp alat integrasi server konteks protokol"
   },
   "COMMAND_MENU$SETTINGS_TITLE": {
-    "ar": "Settings",
+    "ar": "الإعدادات",
     "ca": "Settings",
     "de": "Settings",
     "en": "Settings",
@@ -30780,7 +30780,7 @@
     "id": "Pengaturan"
   },
   "COMMAND_MENU$SETTINGS_DESCRIPTION": {
-    "ar": "Open the settings overview.",
+    "ar": "فتح نظرة عامة على الإعدادات.",
     "ca": "Open the settings overview.",
     "de": "Open the settings overview.",
     "en": "Open the settings overview.",
@@ -30798,7 +30798,7 @@
     "id": "Buka ringkasan pengaturan."
   },
   "COMMAND_MENU$SETTINGS_KEYWORDS": {
-    "ar": "preferences configuration options",
+    "ar": "preferences configuration options تفضيلات تكوين خيارات",
     "ca": "preferences configuration options",
     "de": "preferences configuration options",
     "en": "preferences configuration options",
@@ -30816,7 +30816,7 @@
     "id": "preferensi konfigurasi opsi"
   },
   "COMMAND_MENU$AGENT_SETTINGS_TITLE": {
-    "ar": "Agent settings",
+    "ar": "إعدادات الوكيل",
     "ca": "Agent settings",
     "de": "Agent settings",
     "en": "Agent settings",
@@ -30834,7 +30834,7 @@
     "id": "Pengaturan agen"
   },
   "COMMAND_MENU$AGENT_SETTINGS_DESCRIPTION": {
-    "ar": "Configure agent type and delegation.",
+    "ar": "تكوين نوع الوكيل والتفويض.",
     "ca": "Configure agent type and delegation.",
     "de": "Configure agent type and delegation.",
     "en": "Configure agent type and delegation.",
@@ -30852,7 +30852,7 @@
     "id": "Konfigurasikan tipe agen dan delegasi."
   },
   "COMMAND_MENU$AGENT_SETTINGS_KEYWORDS": {
-    "ar": "agent openhands acp sub agents delegation llm secrets mcp skills",
+    "ar": "agent openhands acp sub agents delegation وكيل وكلاء فرعي تفويض",
     "ca": "agent openhands acp sub agents delegation llm secrets mcp skills",
     "de": "agent openhands acp sub agents delegation llm secrets mcp skills",
     "en": "agent openhands acp sub agents delegation llm secrets mcp skills",
@@ -30870,7 +30870,7 @@
     "id": "agen openhands acp sub agen delegasi llm secrets mcp skills"
   },
   "COMMAND_MENU$LLM_SETTINGS_TITLE": {
-    "ar": "LLM profiles",
+    "ar": "ملفات تعريف LLM",
     "ca": "LLM profiles",
     "de": "LLM profiles",
     "en": "LLM profiles",
@@ -30888,7 +30888,7 @@
     "id": "Profil LLM"
   },
   "COMMAND_MENU$LLM_SETTINGS_DESCRIPTION": {
-    "ar": "Manage models, providers, and API keys.",
+    "ar": "إدارة النماذج والمزودين ومفاتيح API.",
     "ca": "Manage models, providers, and API keys.",
     "de": "Manage models, providers, and API keys.",
     "en": "Manage models, providers, and API keys.",
@@ -30906,7 +30906,7 @@
     "id": "Kelola model, penyedia, dan kunci API."
   },
   "COMMAND_MENU$LLM_SETTINGS_KEYWORDS": {
-    "ar": "llm model provider api key profile inference",
+    "ar": "llm model provider api key profile inference نموذج مزود مفتاح api ملف تعريف استدلال",
     "ca": "llm model provider api key profile inference",
     "de": "llm model provider api key profile inference",
     "en": "llm model provider api key profile inference",
@@ -30942,7 +30942,7 @@
     "id": "model router meta llm perutean profil"
   },
   "COMMAND_MENU$CONDENSER_SETTINGS_TITLE": {
-    "ar": "Condenser settings",
+    "ar": "إعدادات المكثف",
     "ca": "Condenser settings",
     "de": "Condenser settings",
     "en": "Condenser settings",
@@ -30960,7 +30960,7 @@
     "id": "Pengaturan condenser"
   },
   "COMMAND_MENU$CONDENSER_SETTINGS_DESCRIPTION": {
-    "ar": "Tune context condensation behavior.",
+    "ar": "ضبط سلوك تكثيف السياق.",
     "ca": "Tune context condensation behavior.",
     "de": "Tune context condensation behavior.",
     "en": "Tune context condensation behavior.",
@@ -30978,7 +30978,7 @@
     "id": "Sesuaikan perilaku kondensasi konteks."
   },
   "COMMAND_MENU$CONDENSER_SETTINGS_KEYWORDS": {
-    "ar": "condenser context memory summary",
+    "ar": "condenser context memory summary مكثف سياق ذاكرة ملخص",
     "ca": "condenser context memory summary",
     "de": "condenser context memory summary",
     "en": "condenser context memory summary",
@@ -31014,7 +31014,7 @@
     "id": "konteks agen memori catatan ingatan"
   },
   "COMMAND_MENU$VERIFICATION_SETTINGS_TITLE": {
-    "ar": "Verification settings",
+    "ar": "إعدادات التحقق",
     "ca": "Verification settings",
     "de": "Verification settings",
     "en": "Verification settings",
@@ -31032,7 +31032,7 @@
     "id": "Pengaturan verifikasi"
   },
   "COMMAND_MENU$VERIFICATION_SETTINGS_DESCRIPTION": {
-    "ar": "Adjust risk and confirmation controls.",
+    "ar": "ضبط عناصر التحكم في المخاطر والتأكيد.",
     "ca": "Adjust risk and confirmation controls.",
     "de": "Adjust risk and confirmation controls.",
     "en": "Adjust risk and confirmation controls.",
@@ -31050,7 +31050,7 @@
     "id": "Sesuaikan kontrol risiko dan konfirmasi."
   },
   "COMMAND_MENU$VERIFICATION_SETTINGS_KEYWORDS": {
-    "ar": "verification security risk confirmation guardrails",
+    "ar": "verification security risk confirmation guardrails تحقق أمان مخاطر تأكيد ضوابط",
     "ca": "verification security risk confirmation guardrails",
     "de": "verification security risk confirmation guardrails",
     "en": "verification security risk confirmation guardrails",
@@ -31068,7 +31068,7 @@
     "id": "verifikasi keamanan risiko konfirmasi guardrail"
   },
   "COMMAND_MENU$APP_SETTINGS_TITLE": {
-    "ar": "Application settings",
+    "ar": "إعدادات التطبيق",
     "ca": "Application settings",
     "de": "Application settings",
     "en": "Application settings",
@@ -31086,7 +31086,7 @@
     "id": "Pengaturan aplikasi"
   },
   "COMMAND_MENU$APP_SETTINGS_DESCRIPTION": {
-    "ar": "Change app language, theme, and preferences.",
+    "ar": "تغيير لغة التطبيق والمظهر والتفضيلات.",
     "ca": "Change app language, theme, and preferences.",
     "de": "Change app language, theme, and preferences.",
     "en": "Change app language, theme, and preferences.",
@@ -31104,7 +31104,7 @@
     "id": "Ubah bahasa aplikasi, tema, dan preferensi."
   },
   "COMMAND_MENU$APP_SETTINGS_KEYWORDS": {
-    "ar": "app application language theme analytics preferences",
+    "ar": "app application language theme analytics preferences تطبيق لغة مظهر تحليلات تفضيلات",
     "ca": "app application language theme analytics preferences",
     "de": "app application language theme analytics preferences",
     "en": "app application language theme analytics preferences",
@@ -31122,7 +31122,7 @@
     "id": "aplikasi aplikasi bahasa tema analitik preferensi"
   },
   "COMMAND_MENU$SECRETS_SETTINGS_TITLE": {
-    "ar": "Secrets settings",
+    "ar": "إعدادات الأسرار",
     "ca": "Secrets settings",
     "de": "Secrets settings",
     "en": "Secrets settings",
@@ -31140,7 +31140,7 @@
     "id": "Pengaturan rahasia"
   },
   "COMMAND_MENU$SECRETS_SETTINGS_DESCRIPTION": {
-    "ar": "Create and edit saved runtime secrets.",
+    "ar": "إنشاء أسرار بيئة التشغيل المحفوظة وتحريرها.",
     "ca": "Create and edit saved runtime secrets.",
     "de": "Create and edit saved runtime secrets.",
     "en": "Create and edit saved runtime secrets.",
@@ -31158,7 +31158,7 @@
     "id": "Buat dan edit rahasia runtime yang tersimpan."
   },
   "COMMAND_MENU$SECRETS_SETTINGS_KEYWORDS": {
-    "ar": "secrets environment variables credentials tokens",
+    "ar": "secrets environment variables credentials tokens أسرار متغيرات بيئة بيانات اعتماد رموز",
     "ca": "secrets environment variables credentials tokens",
     "de": "secrets environment variables credentials tokens",
     "en": "secrets environment variables credentials tokens",
@@ -31176,7 +31176,7 @@
     "id": "rahasia variabel lingkungan kredensial token"
   },
   "COMMAND_MENU$TOGGLE_SIDEBAR_TITLE": {
-    "ar": "Toggle sidebar",
+    "ar": "تبديل الشريط الجانبي",
     "ca": "Toggle sidebar",
     "de": "Toggle sidebar",
     "en": "Toggle sidebar",
@@ -31194,7 +31194,7 @@
     "id": "Alihkan bilah sisi"
   },
   "COMMAND_MENU$TOGGLE_SIDEBAR_DESCRIPTION": {
-    "ar": "Collapse or expand the navigation rail.",
+    "ar": "طي شريط التنقل أو توسيعه.",
     "ca": "Collapse or expand the navigation rail.",
     "de": "Collapse or expand the navigation rail.",
     "en": "Collapse or expand the navigation rail.",
@@ -31212,7 +31212,7 @@
     "id": "Ciutkan atau bentangkan rel navigasi."
   },
   "COMMAND_MENU$TOGGLE_SIDEBAR_KEYWORDS": {
-    "ar": "sidebar collapse expand navigation rail",
+    "ar": "sidebar collapse expand navigation rail شريط جانبي طي توسيع تنقل",
     "ca": "sidebar collapse expand navigation rail",
     "de": "sidebar collapse expand navigation rail",
     "en": "sidebar collapse expand navigation rail",
@@ -31941,7 +31941,7 @@
     "it": "Automazioni in esecuzione e terminate di recente",
     "pt": "Automações em execução e concluídas recentemente",
     "es": "Automatizaciones en ejecución y finalizadas recientemente",
-    "ar": "Running and recently finished automations",
+    "ar": "الأتمتة قيد التشغيل والمكتملة مؤخرًا",
     "fr": "Automatisations en cours et récemment terminées",
     "tr": "Çalışan ve yakın zamanda tamamlanan otomasyonlar",
     "de": "Laufende und kürzlich beendete Automatisierungen",
@@ -32283,7 +32283,7 @@
     "it": "Fissa come pagina iniziale",
     "pt": "Fixar como página inicial",
     "es": "Fijar como página de inicio",
-    "ar": "Pin as home page",
+    "ar": "تثبيت كصفحة رئيسية",
     "fr": "Épingler comme page d'accueil",
     "tr": "Ana sayfa olarak sabitle",
     "ja": "ホームページとしてピン留め",
@@ -32301,7 +32301,7 @@
     "it": "Rimuovi come pagina iniziale",
     "pt": "Desafixar como página inicial",
     "es": "Quitar como página de inicio",
-    "ar": "Unpin as home page",
+    "ar": "إلغاء التثبيت كصفحة رئيسية",
     "fr": "Désépingler comme page d'accueil",
     "tr": "Ana sayfa sabitlemesini kaldır",
     "ja": "ホームページのピン留め解除",
@@ -33777,7 +33777,7 @@
     "it": "Fissa nella dashboard",
     "pt": "Fixar no painel",
     "es": "Fijar en el panel",
-    "ar": "Pin to dashboard",
+    "ar": "تثبيت في لوحة المعلومات",
     "fr": "Épingler au tableau de bord",
     "tr": "Kontrol paneline sabitle",
     "de": "Am Dashboard anheften",
@@ -33795,7 +33795,7 @@
     "it": "Rimuovi dalla dashboard",
     "pt": "Desafixar do painel",
     "es": "Quitar del panel",
-    "ar": "Unpin from dashboard",
+    "ar": "إلغاء التثبيت من لوحة المعلومات",
     "fr": "Désépingler du tableau de bord",
     "tr": "Kontrol panelinden kaldır",
     "de": "Vom Dashboard lösen",
@@ -33813,7 +33813,7 @@
     "it": "Azioni per {{name}}",
     "pt": "Ações para {{name}}",
     "es": "Acciones para {{name}}",
-    "ar": "Actions for {{name}}",
+    "ar": "إجراءات لـ {{name}}",
     "fr": "Actions pour {{name}}",
     "tr": "{{name}} için eylemler",
     "de": "Aktionen für {{name}}",
@@ -33831,7 +33831,7 @@
     "it": "Automazioni fissate",
     "pt": "Automações fixadas",
     "es": "Automatizaciones fijadas",
-    "ar": "Pinned automations",
+    "ar": "الأتمتة المثبتة",
     "fr": "Automatisations épinglées",
     "tr": "Sabitlenmiş otomasyonlar",
     "de": "Angeheftete Automatisierungen",
@@ -33849,7 +33849,7 @@
     "it": "Dashboard delle automazioni fissate",
     "pt": "Painel de automações fixadas",
     "es": "Panel de automatizaciones fijadas",
-    "ar": "Pinned automation dashboard",
+    "ar": "لوحة معلومات الأتمتة المثبتة",
     "fr": "Tableau de bord des automatisations épinglées",
     "tr": "Sabitlenmiş otomasyon kontrol paneli",
     "de": "Dashboard angehefteter Automatisierungen",
@@ -33867,7 +33867,7 @@
     "it": "Annulla esecuzione",
     "pt": "Cancelar execução",
     "es": "Cancelar ejecución",
-    "ar": "Cancel run",
+    "ar": "إلغاء التشغيل",
     "fr": "Annuler l'exécution",
     "tr": "Çalıştırmayı iptal et",
     "de": "Ausführung abbrechen",
@@ -33921,7 +33921,7 @@
     "it": "Turn off automation",
     "pt": "Turn off automation",
     "es": "Desactivar automatización",
-    "ar": "Turn off automation",
+    "ar": "إيقاف الأتمتة",
     "fr": "Désactiver l'automatisation",
     "tr": "Otomasyonu kapat",
     "de": "Automatisierung ausschalten",
@@ -39150,7 +39150,7 @@
     "id": "Berlaku untuk setiap sesi agen ini. Jika ukuran tidak tersedia, pilih default DigitalOcean secara eksplisit."
   },
   "DO_AGENTS$SANDBOX_SIZE_OPTION": {
-    "ar": "{{vcpus}} vCPU · {{memory}} GB",
+    "ar": "{{vcpus}} vCPU · {{memory}} غيغابايت",
     "ca": "{{vcpus}} vCPU · {{memory}} GB",
     "de": "{{vcpus}} vCPU · {{memory}} GB",
     "en": "{{vcpus}} vCPU · {{memory}} GB",
@@ -39924,7 +39924,7 @@
     "id": "Izinkan agen mengganti profil LLM"
   },
   "AUTOMATION_SETUP$TITLE": {
-    "ar": "Automation setup",
+    "ar": "إعداد الأتمتة",
     "ca": "Automation setup",
     "de": "Automatisierung einrichten",
     "en": "Automation setup",
@@ -39942,7 +39942,7 @@
     "id": "Penyiapan otomatisasi"
   },
   "AUTOMATION_SETUP$SAVE_DRAFT": {
-    "ar": "Save draft",
+    "ar": "حفظ المسودة",
     "ca": "Save draft",
     "de": "Entwurf speichern",
     "en": "Save draft",
@@ -39960,7 +39960,7 @@
     "id": "Simpan draf"
   },
   "AUTOMATION_SETUP$TEST": {
-    "ar": "Test",
+    "ar": "اختبار",
     "ca": "Test",
     "de": "Testen",
     "en": "Test",
@@ -39978,7 +39978,7 @@
     "id": "Uji"
   },
   "AUTOMATION_SETUP$TYPE_PLUGIN": {
-    "ar": "Plugin",
+    "ar": "إضافة",
     "ca": "Plugin",
     "de": "Plugin",
     "en": "Plugin",
@@ -39996,7 +39996,7 @@
     "id": "Plugin"
   },
   "AUTOMATION_SETUP$TYPE_CUSTOM": {
-    "ar": "Custom",
+    "ar": "مخصص",
     "ca": "Custom",
     "de": "Benutzerdefiniert",
     "en": "Custom",
@@ -40014,7 +40014,7 @@
     "id": "Khusus"
   },
   "AUTOMATION_SETUP$NAME_PLACEHOLDER": {
-    "ar": "Standup digest",
+    "ar": "ملخص الاجتماع اليومي",
     "ca": "Standup digest",
     "de": "Standup-Zusammenfassung",
     "en": "Standup digest",
@@ -40050,7 +40050,7 @@
     "id": "Pengaturan LLM saat ini"
   },
   "AUTOMATION_SETUP$PLUGIN_SOURCE": {
-    "ar": "Plugin source",
+    "ar": "مصدر الإضافة",
     "ca": "Plugin source",
     "de": "Plugin-Quelle",
     "en": "Plugin source",
@@ -40086,7 +40086,7 @@
     "id": "github:owner/plugin"
   },
   "AUTOMATION_SETUP$PLUGIN_REF": {
-    "ar": "Plugin ref",
+    "ar": "مرجع الإضافة",
     "ca": "Plugin ref",
     "de": "Plugin-Ref",
     "en": "Plugin ref",
@@ -40122,7 +40122,7 @@
     "id": "main"
   },
   "AUTOMATION_SETUP$SCHEDULE": {
-    "ar": "Schedule",
+    "ar": "الجدول",
     "ca": "Schedule",
     "de": "Zeitplan",
     "en": "Schedule",
@@ -40140,7 +40140,7 @@
     "id": "Jadwal"
   },
   "AUTOMATION_SETUP$SCHEDULE_DESCRIPTION": {
-    "ar": "Run on an interval or at a set time",
+    "ar": "التشغيل على فاصل زمني أو في وقت محدد",
     "ca": "Run on an interval or at a set time",
     "de": "In einem Intervall oder zu einer festen Zeit ausführen",
     "en": "Run on an interval or at a set time",
@@ -40176,7 +40176,7 @@
     "id": "Berjalan saat integrasi atau webhook mengirim peristiwa"
   },
   "AUTOMATION_SETUP$FREQUENCY": {
-    "ar": "Frequency",
+    "ar": "التكرار",
     "ca": "Frequency",
     "de": "Häufigkeit",
     "en": "Frequency",
@@ -40194,7 +40194,7 @@
     "id": "Frekuensi"
   },
   "AUTOMATION_SETUP$FREQUENCY_ONCE": {
-    "ar": "Once",
+    "ar": "مرة واحدة",
     "ca": "Once",
     "de": "Einmal",
     "en": "Once",
@@ -40212,7 +40212,7 @@
     "id": "Sekali"
   },
   "AUTOMATION_SETUP$FREQUENCY_HOURLY": {
-    "ar": "Hourly",
+    "ar": "كل ساعة",
     "ca": "Hourly",
     "de": "Stündlich",
     "en": "Hourly",
@@ -40230,7 +40230,7 @@
     "id": "Setiap jam"
   },
   "AUTOMATION_SETUP$FREQUENCY_WEEKDAYS": {
-    "ar": "Weekdays (Mon–Fri)",
+    "ar": "أيام الأسبوع (الاثنين–الجمعة)",
     "ca": "Weekdays (Mon–Fri)",
     "de": "Wochentage (Mo–Fr)",
     "en": "Weekdays (Mon–Fri)",
@@ -40248,7 +40248,7 @@
     "id": "Hari kerja (Sen–Jum)"
   },
   "AUTOMATION_SETUP$FREQUENCY_WEEKLY": {
-    "ar": "Weekly",
+    "ar": "أسبوعيًا",
     "ca": "Weekly",
     "de": "Wöchentlich",
     "en": "Weekly",
@@ -40266,7 +40266,7 @@
     "id": "Mingguan"
   },
   "AUTOMATION_SETUP$AT": {
-    "ar": "At",
+    "ar": "في",
     "ca": "At",
     "de": "Um",
     "en": "At",
@@ -40284,7 +40284,7 @@
     "id": "Pada"
   },
   "AUTOMATION_SETUP$EVENT_SOURCE": {
-    "ar": "Event source",
+    "ar": "مصدر الحدث",
     "ca": "Event source",
     "de": "Ereignisquelle",
     "en": "Event source",
@@ -40329,7 +40329,7 @@
     "it": "Eventi",
     "pt": "Eventos",
     "es": "Eventos",
-    "ar": "الأحداث",
+    "ar": "مفتاح الحدث",
     "fr": "Événements",
     "tr": "Olaylar",
     "de": "Ereignisse",
@@ -40410,7 +40410,7 @@
     "id": "Tambah Filter"
   },
   "AUTOMATION_SETUP$EVENT_FILTER": {
-    "ar": "Event filter",
+    "ar": "عامل تصفية الحدث",
     "ca": "Event filter",
     "de": "Ereignisfilter",
     "en": "Event filter",
@@ -40428,7 +40428,7 @@
     "id": "Filter peristiwa"
   },
   "AUTOMATION_SETUP$ADD_TIMEOUT": {
-    "ar": "Add Timeout",
+    "ar": "إضافة مهلة",
     "ca": "Add Timeout",
     "de": "Timeout hinzufügen",
     "en": "Add Timeout",
@@ -40446,7 +40446,7 @@
     "id": "Tambah Batas Waktu"
   },
   "AUTOMATION_SETUP$TIMEOUT_SECONDS": {
-    "ar": "Timeout seconds",
+    "ar": "المهلة بالثواني",
     "ca": "Timeout seconds",
     "de": "Timeout in Sekunden",
     "en": "Timeout seconds",
@@ -40464,7 +40464,7 @@
     "id": "Batas waktu dalam detik"
   },
   "AUTOMATION_SETUP$PROMPT_REQUIRED": {
-    "ar": "Add a prompt before continuing.",
+    "ar": "أضف موجهًا قبل المتابعة.",
     "ca": "Add a prompt before continuing.",
     "de": "Fügen Sie vor dem Fortfahren einen Prompt hinzu.",
     "en": "Add a prompt before continuing.",
@@ -40482,7 +40482,7 @@
     "id": "Tambahkan prompt sebelum melanjutkan."
   },
   "AUTOMATION_SETUP$PLUGIN_REQUIRED": {
-    "ar": "Add a plugin source before continuing.",
+    "ar": "أضف مصدر إضافة قبل المتابعة.",
     "ca": "Add a plugin source before continuing.",
     "de": "Fügen Sie vor dem Fortfahren eine Plugin-Quelle hinzu.",
     "en": "Add a plugin source before continuing.",
@@ -40500,7 +40500,7 @@
     "id": "Tambahkan sumber plugin sebelum melanjutkan."
   },
   "AUTOMATION_SETUP$CODE_REQUIRED": {
-    "ar": "Add Python code before continuing.",
+    "ar": "أضف كود Python قبل المتابعة.",
     "ca": "Add Python code before continuing.",
     "de": "Fügen Sie vor dem Fortfahren Python-Code hinzu.",
     "en": "Add Python code before continuing.",
@@ -40518,7 +40518,7 @@
     "id": "Tambahkan kode Python sebelum melanjutkan."
   },
   "AUTOMATION_SETUP$DRAFT_SAVED": {
-    "ar": "Draft saved in this conversation.",
+    "ar": "تم حفظ المسودة في هذه المحادثة.",
     "ca": "Draft saved in this conversation.",
     "de": "Entwurf in dieser Unterhaltung gespeichert.",
     "en": "Draft saved in this conversation.",
@@ -40536,7 +40536,7 @@
     "id": "Draf disimpan di percakapan ini."
   },
   "AUTOMATION_SETUP$CREATED": {
-    "ar": "Automation created.",
+    "ar": "تم إنشاء الأتمتة.",
     "ca": "Automation created.",
     "de": "Automatisierung erstellt.",
     "en": "Automation created.",
@@ -40878,7 +40878,7 @@
     "id": "Otomatisasi belum dapat mengkloning repositori {{provider}}."
   },
   "AUTOMATION_SETUP$CUSTOM_PYTHON": {
-    "ar": "Custom Python",
+    "ar": "Python مخصص",
     "ca": "Custom Python",
     "de": "Benutzerdefiniertes Python",
     "en": "Custom Python",
@@ -40896,7 +40896,7 @@
     "id": "Python khusus"
   },
   "AUTOMATION_SETUP$EXISTING_BUNDLE": {
-    "ar": "Existing code bundle",
+    "ar": "حزمة كود موجودة",
     "ca": "Existing code bundle",
     "de": "Vorhandenes Code-Bundle",
     "en": "Existing code bundle",
@@ -40914,7 +40914,7 @@
     "id": "Bundel kode yang ada"
   },
   "AUTOMATION_SETUP$EXISTING_BUNDLE_HELP": {
-    "ar": "This automation uses an existing bundle. To edit the code, ask the agent to download the tarball, make changes, and update the automation bundle.",
+    "ar": "تستخدم هذه الأتمتة حزمة موجودة. لتحرير الكود، اطلب من الوكيل تنزيل ملف tarball وإجراء التغييرات وتحديث حزمة الأتمتة.",
     "ca": "This automation uses an existing bundle. To edit the code, ask the agent to download the tarball, make changes, and update the automation bundle.",
     "de": "Diese Automation verwendet ein vorhandenes Bundle. Um den Code zu bearbeiten, bitten Sie den Agenten, den Tarball herunterzuladen, Änderungen vorzunehmen und das Automation-Bundle zu aktualisieren.",
     "en": "This automation uses an existing bundle. To edit the code, ask the agent to download the tarball, make changes, and update the automation bundle.",
@@ -41496,7 +41496,7 @@
     "zh-TW": "現有自動化測試會使用後端的預設合成事件酬載。若要測試自訂酬載，請先透過草稿建立或編輯。即將支援使用自訂酬載測試現有自動化。",
     "ko-KR": "Existing automation tests use the backend’s default synthetic event payload. To test a custom payload, create or edit through a draft first. Support for testing existing automations with custom payloads is coming soon.",
     "no": "Existing automation tests use the backend’s default synthetic event payload. To test a custom payload, create or edit through a draft first. Support for testing existing automations with custom payloads is coming soon.",
-    "ar": "Existing automation tests use the backend’s default synthetic event payload. To test a custom payload, create or edit through a draft first. Support for testing existing automations with custom payloads is coming soon.",
+    "ar": "تستخدم اختبارات الأتمتة الموجودة حمولة الحدث الاصطناعية الافتراضية للخادم الخلفي. لاختبار حمولة مخصصة، أنشئ مسودة أو عدّلها أولاً. دعم اختبار الأتمتة الموجودة بحمولات مخصصة قادم قريبًا.",
     "de": "Tests bestehender Automationen verwenden die standardmäßige synthetische Ereignisnutzlast des Backends. Um eine benutzerdefinierte Nutzlast zu testen, erstellen oder bearbeiten Sie zuerst über einen Entwurf. Unterstützung für Tests bestehender Automationen mit benutzerdefinierten Nutzlasten folgt in Kürze.",
     "fr": "Les tests des automatisations existantes utilisent la charge utile d’événement synthétique par défaut du backend. Pour tester une charge utile personnalisée, créez ou modifiez d’abord via un brouillon. La prise en charge du test des automatisations existantes avec des charges utiles personnalisées arrive bientôt.",
     "it": "Existing automation tests use the backend’s default synthetic event payload. To test a custom payload, create or edit through a draft first. Support for testing existing automations with custom payloads is coming soon.",
@@ -41514,7 +41514,7 @@
     "zh-TW": "Register this as a custom webhook source",
     "ko-KR": "Register this as a custom webhook source",
     "no": "Register this as a custom webhook source",
-    "ar": "Register this as a custom webhook source",
+    "ar": "تسجيل هذا كمصدر webhook مخصص",
     "de": "Register this as a custom webhook source",
     "fr": "Register this as a custom webhook source",
     "it": "Register this as a custom webhook source",
@@ -41532,7 +41532,7 @@
     "zh-TW": "Use this when the event source is not already listed. OpenHands will create a webhook URL for the source before saving or testing the automation.",
     "ko-KR": "Use this when the event source is not already listed. OpenHands will create a webhook URL for the source before saving or testing the automation.",
     "no": "Use this when the event source is not already listed. OpenHands will create a webhook URL for the source before saving or testing the automation.",
-    "ar": "Use this when the event source is not already listed. OpenHands will create a webhook URL for the source before saving or testing the automation.",
+    "ar": "استخدم هذا عندما لا يكون مصدر الحدث مدرجًا بالفعل. سينشئ OpenHands عنوان URL لـ webhook للمصدر قبل حفظ الأتمتة أو اختبارها.",
     "de": "Use this when the event source is not already listed. OpenHands will create a webhook URL for the source before saving or testing the automation.",
     "fr": "Use this when the event source is not already listed. OpenHands will create a webhook URL for the source before saving or testing the automation.",
     "it": "Use this when the event source is not already listed. OpenHands will create a webhook URL for the source before saving or testing the automation.",
@@ -41550,7 +41550,7 @@
     "zh-TW": "Webhook name",
     "ko-KR": "Webhook name",
     "no": "Webhook name",
-    "ar": "Webhook name",
+    "ar": "اسم Webhook",
     "de": "Webhook name",
     "fr": "Webhook name",
     "it": "Webhook name",
@@ -41568,7 +41568,7 @@
     "zh-TW": "Incident webhook",
     "ko-KR": "Incident webhook",
     "no": "Incident webhook",
-    "ar": "Incident webhook",
+    "ar": "webhook الحوادث",
     "de": "Incident webhook",
     "fr": "Incident webhook",
     "it": "Incident webhook",
@@ -41586,7 +41586,7 @@
     "zh-TW": "Event key expression",
     "ko-KR": "Event key expression",
     "no": "Event key expression",
-    "ar": "Event key expression",
+    "ar": "تعبير مفتاح الحدث",
     "de": "Event key expression",
     "fr": "Event key expression",
     "it": "Event key expression",
@@ -41604,7 +41604,7 @@
     "zh-TW": "Signature header",
     "ko-KR": "Signature header",
     "no": "Signature header",
-    "ar": "Signature header",
+    "ar": "رأس التوقيع",
     "de": "Signature header",
     "fr": "Signature header",
     "it": "Signature header",
@@ -41622,7 +41622,7 @@
     "zh-TW": "Signature scheme",
     "ko-KR": "Signature scheme",
     "no": "Signature scheme",
-    "ar": "Signature scheme",
+    "ar": "مخطط التوقيع",
     "de": "Signature scheme",
     "fr": "Signature scheme",
     "it": "Signature scheme",
@@ -41640,7 +41640,7 @@
     "zh-TW": "HMAC SHA-256 hex",
     "ko-KR": "HMAC SHA-256 hex",
     "no": "HMAC SHA-256 hex",
-    "ar": "HMAC SHA-256 hex",
+    "ar": "HMAC SHA-256 بصيغة hex",
     "de": "HMAC SHA-256 hex",
     "fr": "HMAC SHA-256 hex",
     "it": "HMAC SHA-256 hex",
@@ -41694,7 +41694,7 @@
     "zh-TW": "Signing secret",
     "ko-KR": "Signing secret",
     "no": "Signing secret",
-    "ar": "Signing secret",
+    "ar": "سر التوقيع",
     "de": "Signing secret",
     "fr": "Signing secret",
     "it": "Signing secret",
@@ -41712,7 +41712,7 @@
     "zh-TW": "Leave blank to generate one",
     "ko-KR": "Leave blank to generate one",
     "no": "Leave blank to generate one",
-    "ar": "Leave blank to generate one",
+    "ar": "اتركه فارغًا لإنشاء واحد",
     "de": "Leave blank to generate one",
     "fr": "Leave blank to generate one",
     "it": "Leave blank to generate one",
@@ -41730,7 +41730,7 @@
     "zh-TW": "If the external service already gave you a signing secret, paste it here. Otherwise OpenHands generates one and shows it once after registration.",
     "ko-KR": "If the external service already gave you a signing secret, paste it here. Otherwise OpenHands generates one and shows it once after registration.",
     "no": "If the external service already gave you a signing secret, paste it here. Otherwise OpenHands generates one and shows it once after registration.",
-    "ar": "If the external service already gave you a signing secret, paste it here. Otherwise OpenHands generates one and shows it once after registration.",
+    "ar": "إذا كانت الخدمة الخارجية قد زوّدتك بسر توقيع بالفعل، فألصقه هنا. وإلا فسينشئ OpenHands واحدًا ويعرضه مرة واحدة بعد التسجيل.",
     "de": "If the external service already gave you a signing secret, paste it here. Otherwise OpenHands generates one and shows it once after registration.",
     "fr": "If the external service already gave you a signing secret, paste it here. Otherwise OpenHands generates one and shows it once after registration.",
     "it": "If the external service already gave you a signing secret, paste it here. Otherwise OpenHands generates one and shows it once after registration.",
@@ -41748,7 +41748,7 @@
     "zh-TW": "Custom webhook source registered.",
     "ko-KR": "Custom webhook source registered.",
     "no": "Custom webhook source registered.",
-    "ar": "Custom webhook source registered.",
+    "ar": "تم تسجيل مصدر webhook المخصص.",
     "de": "Custom webhook source registered.",
     "fr": "Custom webhook source registered.",
     "it": "Custom webhook source registered.",
@@ -41766,7 +41766,7 @@
     "zh-TW": "Webhook URL: {{url}}",
     "ko-KR": "Webhook URL: {{url}}",
     "no": "Webhook URL: {{url}}",
-    "ar": "Webhook URL: {{url}}",
+    "ar": "عنوان URL لـ Webhook: {{url}}",
     "de": "Webhook URL: {{url}}",
     "fr": "Webhook URL: {{url}}",
     "it": "Webhook URL: {{url}}",
@@ -41784,7 +41784,7 @@
     "zh-TW": "Generated signing secret: {{secret}}",
     "ko-KR": "Generated signing secret: {{secret}}",
     "no": "Generated signing secret: {{secret}}",
-    "ar": "Generated signing secret: {{secret}}",
+    "ar": "سر التوقيع المُنشأ: {{secret}}",
     "de": "Generated signing secret: {{secret}}",
     "fr": "Generated signing secret: {{secret}}",
     "it": "Generated signing secret: {{secret}}",
@@ -41802,7 +41802,7 @@
     "zh-TW": "Enter an event source before registering a custom webhook.",
     "ko-KR": "Enter an event source before registering a custom webhook.",
     "no": "Enter an event source before registering a custom webhook.",
-    "ar": "Enter an event source before registering a custom webhook.",
+    "ar": "أدخل مصدر حدث قبل تسجيل webhook مخصص.",
     "de": "Enter an event source before registering a custom webhook.",
     "fr": "Enter an event source before registering a custom webhook.",
     "it": "Enter an event source before registering a custom webhook.",
@@ -41820,7 +41820,7 @@
     "zh-TW": "{{source}} webhook",
     "ko-KR": "{{source}} webhook",
     "no": "{{source}} webhook",
-    "ar": "{{source}} webhook",
+    "ar": "webhook {{source}}",
     "de": "{{source}} webhook",
     "fr": "{{source}} webhook",
     "it": "{{source}} webhook",
@@ -41838,7 +41838,7 @@
     "zh-TW": "Webhook source {{source}} already exists, so this automation will use the existing source.",
     "ko-KR": "Webhook source {{source}} already exists, so this automation will use the existing source.",
     "no": "Webhook source {{source}} already exists, so this automation will use the existing source.",
-    "ar": "Webhook source {{source}} already exists, so this automation will use the existing source.",
+    "ar": "مصدر webhook {{source}} موجود بالفعل، لذا ستستخدم هذه الأتمتة المصدر الموجود.",
     "de": "Webhook source {{source}} already exists, so this automation will use the existing source.",
     "fr": "Webhook source {{source}} already exists, so this automation will use the existing source.",
     "it": "Webhook source {{source}} already exists, so this automation will use the existing source.",
@@ -42453,7 +42453,7 @@
     "it": "Nessun router (usa l'LLM dell'agente)",
     "pt": "Sem roteador (usar o LLM do agente)",
     "es": "Sin enrutador (usar el LLM del agente)",
-    "ar": "بلا موجّه (استخدام نموذج LLM الخاص بالوكيل)",
+    "ar": "إيقاف",
     "fr": "Aucun routeur (utiliser le LLM de l’agent)",
     "tr": "Yönlendirici yok (ajanın LLM’sini kullan)",
     "de": "Kein Router (LLM des Agenten verwenden)",
@@ -42471,7 +42471,7 @@
     "it": "Con un router selezionato, questo agente può indirizzare ogni attività a uno dei tuoi profili LLM.",
     "pt": "Com um roteador selecionado, este agente pode encaminhar cada tarefa para um dos seus perfis de LLM.",
     "es": "Con un enrutador seleccionado, este agente puede dirigir cada tarea a uno de tus perfiles de LLM.",
-    "ar": "عند اختيار موجّه، يمكن لهذا الوكيل توجيه كل مهمة إلى أحد ملفات LLM الخاصة بك.",
+    "ar": "عند اختيار موجّه، يمكن لهذا الوكيل توجيه كل مهمة إلى أحد ملفات LLM الخاصة بك. تُدار الموجّهات في صفحة موجّه النماذج.",
     "fr": "Avec un routeur sélectionné, cet agent peut diriger chaque tâche vers l'un de vos profils LLM.",
     "tr": "Bir yönlendirici seçildiğinde bu ajan her görevi LLM profillerinizden birine yönlendirebilir.",
     "de": "Mit einem ausgewählten Router kann dieser Agent jede Aufgabe an eines Ihrer LLM-Profile weiterleiten.",
@@ -42954,7 +42954,7 @@
     "zh-TW": "Add event source",
     "ko-KR": "Add event source",
     "no": "Add event source",
-    "ar": "Add event source",
+    "ar": "إضافة مصدر حدث",
     "de": "Eventquelle hinzufügen",
     "fr": "Ajouter une source d’événements",
     "it": "Add event source",
@@ -42972,7 +42972,7 @@
     "zh-TW": "Loading event sources…",
     "ko-KR": "Loading event sources…",
     "no": "Loading event sources…",
-    "ar": "Loading event sources…",
+    "ar": "جارٍ تحميل مصادر الأحداث…",
     "de": "Eventquellen werden geladen…",
     "fr": "Chargement des sources d’événements…",
     "it": "Loading event sources…",
@@ -42990,7 +42990,7 @@
     "zh-TW": "Custom webhooks are not supported by this automation backend.",
     "ko-KR": "Custom webhooks are not supported by this automation backend.",
     "no": "Custom webhooks are not supported by this automation backend.",
-    "ar": "Custom webhooks are not supported by this automation backend.",
+    "ar": "لا يدعم خادم الأتمتة الخلفي هذا خطافات الويب المخصصة.",
     "de": "Dieses Automatisierungs-Backend unterstützt keine benutzerdefinierten Webhooks.",
     "fr": "Ce serveur d’automatisation ne prend pas en charge les webhooks personnalisés.",
     "it": "Custom webhooks are not supported by this automation backend.",
@@ -43008,7 +43008,7 @@
     "zh-TW": "No custom webhook event sources yet.",
     "ko-KR": "No custom webhook event sources yet.",
     "no": "No custom webhook event sources yet.",
-    "ar": "No custom webhook event sources yet.",
+    "ar": "لا توجد مصادر أحداث webhook مخصصة بعد.",
     "de": "Noch keine benutzerdefinierten Webhook-Eventquellen.",
     "fr": "Aucune source d’événements webhook personnalisée.",
     "it": "No custom webhook event sources yet.",
@@ -43026,7 +43026,7 @@
     "zh-TW": "External services can deliver events only if this deployment’s webhook URL is publicly reachable. Local or private deployments may need a public endpoint; alternatively, use scheduled polling.",
     "ko-KR": "External services can deliver events only if this deployment’s webhook URL is publicly reachable. Local or private deployments may need a public endpoint; alternatively, use scheduled polling.",
     "no": "External services can deliver events only if this deployment’s webhook URL is publicly reachable. Local or private deployments may need a public endpoint; alternatively, use scheduled polling.",
-    "ar": "External services can deliver events only if this deployment’s webhook URL is publicly reachable. Local or private deployments may need a public endpoint; alternatively, use scheduled polling.",
+    "ar": "يمكن للخدمات الخارجية تسليم الأحداث فقط إذا كان عنوان URL لـ webhook في هذا النشر متاحًا للوصول العام. قد تحتاج عمليات النشر المحلية أو الخاصة إلى نقطة نهاية عامة؛ بدلاً من ذلك، استخدم الاستقصاء المجدول.",
     "de": "Externe Dienste können Ereignisse nur senden, wenn die Webhook-URL dieser Bereitstellung öffentlich erreichbar ist. Lokale oder private Bereitstellungen benötigen möglicherweise einen öffentlichen Endpunkt; alternativ können Sie geplante Abfragen verwenden.",
     "fr": "Les services externes ne peuvent envoyer des événements que si l’URL webhook de ce déploiement est accessible publiquement. Un déploiement local ou privé peut nécessiter un point d’accès public ; vous pouvez aussi utiliser une interrogation planifiée.",
     "it": "External services can deliver events only if this deployment’s webhook URL is publicly reachable. Local or private deployments may need a public endpoint; alternatively, use scheduled polling.",
@@ -43044,7 +43044,7 @@
     "zh-TW": "Could not load event sources.",
     "ko-KR": "Could not load event sources.",
     "no": "Could not load event sources.",
-    "ar": "Could not load event sources.",
+    "ar": "تعذر تحميل مصادر الأحداث.",
     "de": "Eventquellen konnten nicht geladen werden.",
     "fr": "Impossible de charger les sources d’événements.",
     "it": "Could not load event sources.",
@@ -43062,7 +43062,7 @@
     "zh-TW": "Copy webhook URL",
     "ko-KR": "Copy webhook URL",
     "no": "Copy webhook URL",
-    "ar": "Copy webhook URL",
+    "ar": "نسخ عنوان URL لـ webhook",
     "de": "Webhook-URL kopieren",
     "fr": "Copier l’URL du webhook",
     "it": "Copy webhook URL",
@@ -43098,7 +43098,7 @@
     "zh-TW": "Copied to clipboard",
     "ko-KR": "Copied to clipboard",
     "no": "Copied to clipboard",
-    "ar": "Copied to clipboard",
+    "ar": "تم النسخ إلى الحافظة",
     "de": "In die Zwischenablage kopiert",
     "fr": "Copié dans le presse-papiers",
     "it": "Copied to clipboard",
@@ -43116,7 +43116,7 @@
     "zh-TW": "Could not copy to clipboard.",
     "ko-KR": "Could not copy to clipboard.",
     "no": "Could not copy to clipboard.",
-    "ar": "Could not copy to clipboard.",
+    "ar": "تعذر النسخ إلى الحافظة.",
     "de": "Kopieren in die Zwischenablage fehlgeschlagen.",
     "fr": "Impossible de copier dans le presse-papiers.",
     "it": "Could not copy to clipboard.",
@@ -43134,7 +43134,7 @@
     "zh-TW": "Load more event sources",
     "ko-KR": "Load more event sources",
     "no": "Load more event sources",
-    "ar": "Load more event sources",
+    "ar": "تحميل المزيد من مصادر الأحداث",
     "de": "Weitere Eventquellen laden",
     "fr": "Charger plus de sources d’événements",
     "it": "Load more event sources",
@@ -43152,7 +43152,7 @@
     "zh-TW": "Your generated signing secret",
     "ko-KR": "Your generated signing secret",
     "no": "Your generated signing secret",
-    "ar": "Your generated signing secret",
+    "ar": "سر التوقيع الذي تم إنشاؤه لك",
     "de": "Ihr generiertes Signaturgeheimnis",
     "fr": "Votre secret de signature généré",
     "it": "Your generated signing secret",
@@ -43170,7 +43170,7 @@
     "zh-TW": "Copy this secret now. It will only be shown once and cannot be retrieved later.",
     "ko-KR": "Copy this secret now. It will only be shown once and cannot be retrieved later.",
     "no": "Copy this secret now. It will only be shown once and cannot be retrieved later.",
-    "ar": "Copy this secret now. It will only be shown once and cannot be retrieved later.",
+    "ar": "انسخ هذا السر الآن. سيُعرض مرة واحدة فقط ولا يمكن استرجاعه لاحقًا.",
     "de": "Kopieren Sie dieses Geheimnis jetzt. Es wird nur einmal angezeigt und kann später nicht abgerufen werden.",
     "fr": "Copiez ce secret maintenant. Il ne sera affiché qu’une seule fois et ne pourra plus être récupéré.",
     "it": "Copy this secret now. It will only be shown once and cannot be retrieved later.",
@@ -43188,7 +43188,7 @@
     "zh-TW": "Done",
     "ko-KR": "Done",
     "no": "Done",
-    "ar": "Done",
+    "ar": "تم",
     "de": "Fertig",
     "fr": "Terminé",
     "it": "Done",
@@ -43206,7 +43206,7 @@
     "zh-TW": "Event source created. Your supplied secret was not displayed or stored in this page.",
     "ko-KR": "Event source created. Your supplied secret was not displayed or stored in this page.",
     "no": "Event source created. Your supplied secret was not displayed or stored in this page.",
-    "ar": "Event source created. Your supplied secret was not displayed or stored in this page.",
+    "ar": "تم إنشاء مصدر الحدث. لم يُعرض السر الذي قدمته أو يُخزّن في هذه الصفحة.",
     "de": "Eventquelle erstellt. Ihr angegebenes Geheimnis wurde auf dieser Seite nicht angezeigt oder gespeichert.",
     "fr": "Source d’événements créée. Votre secret fourni n’a pas été affiché ni conservé sur cette page.",
     "it": "Event source created. Your supplied secret was not displayed or stored in this page.",
@@ -43224,7 +43224,7 @@
     "zh-TW": "Webhook source ID",
     "ko-KR": "Webhook source ID",
     "no": "Webhook source ID",
-    "ar": "Webhook source ID",
+    "ar": "معرّف مصدر Webhook",
     "de": "Webhook-Quell-ID",
     "fr": "ID de source du webhook",
     "it": "Webhook source ID",
@@ -43260,7 +43260,7 @@
     "zh-TW": "Choose a unique ID for this event source. It appears at the end of the webhook URL and is used to select this source in automation event triggers. Use lowercase letters, numbers, and hyphens (up to 50 characters). You can't change it later.",
     "ko-KR": "Choose a unique ID for this event source. It appears at the end of the webhook URL and is used to select this source in automation event triggers. Use lowercase letters, numbers, and hyphens (up to 50 characters). You can't change it later.",
     "no": "Choose a unique ID for this event source. It appears at the end of the webhook URL and is used to select this source in automation event triggers. Use lowercase letters, numbers, and hyphens (up to 50 characters). You can't change it later.",
-    "ar": "Choose a unique ID for this event source. It appears at the end of the webhook URL and is used to select this source in automation event triggers. Use lowercase letters, numbers, and hyphens (up to 50 characters). You can't change it later.",
+    "ar": "اختر معرّفًا فريدًا لمصدر الحدث هذا. يظهر في نهاية عنوان URL لـ webhook ويُستخدم لاختيار هذا المصدر في مشغلات أحداث الأتمتة. استخدم أحرفًا صغيرة وأرقامًا وشرطات (حتى 50 حرفًا). لا يمكنك تغييره لاحقًا.",
     "de": "Wähle eine eindeutige ID für diese Ereignisquelle. Sie steht am Ende der Webhook-URL und wird zum Auswählen dieser Quelle in Ereignisauslösern für Automatisierungen verwendet. Nur Kleinbuchstaben, Ziffern und Bindestriche (maximal 50 Zeichen). Die ID kann später nicht geändert werden.",
     "fr": "Choisissez un ID unique pour cette source d’événements. Il apparaît à la fin de l’URL du webhook et permet de sélectionner cette source dans les déclencheurs d’événements des automatisations. Utilisez des lettres minuscules, des chiffres et des traits d’union (50 caractères maximum). Vous ne pourrez plus le modifier.",
     "it": "Choose a unique ID for this event source. It appears at the end of the webhook URL and is used to select this source in automation event triggers. Use lowercase letters, numbers, and hyphens (up to 50 characters). You can't change it later.",
@@ -43278,7 +43278,7 @@
     "zh-TW": "That source identifier is already registered.",
     "ko-KR": "That source identifier is already registered.",
     "no": "That source identifier is already registered.",
-    "ar": "That source identifier is already registered.",
+    "ar": "معرّف المصدر هذا مسجّل بالفعل.",
     "de": "Diese Quellkennung ist bereits registriert.",
     "fr": "Cet identifiant de source est déjà enregistré.",
     "it": "That source identifier is already registered.",
@@ -43296,7 +43296,7 @@
     "zh-TW": "Could not create the event source. Check the fields and try again.",
     "ko-KR": "Could not create the event source. Check the fields and try again.",
     "no": "Could not create the event source. Check the fields and try again.",
-    "ar": "Could not create the event source. Check the fields and try again.",
+    "ar": "تعذر إنشاء مصدر الحدث. تحقق من الحقول وحاول مرة أخرى.",
     "de": "Eventquelle konnte nicht erstellt werden. Prüfen Sie die Felder und versuchen Sie es erneut.",
     "fr": "Impossible de créer la source d’événements. Vérifiez les champs et réessayez.",
     "it": "Could not create the event source. Check the fields and try again.",
@@ -45261,7 +45261,7 @@
     "it": "Predefinito del progetto (project-worker)",
     "pt": "Padrão do projeto (project-worker)",
     "es": "Predeterminado del proyecto (project-worker)",
-    "ar": "افتراضي المشروع (project-worker)",
+    "ar": "ملف الوكيل النشط لديك",
     "fr": "Par défaut du projet (project-worker)",
     "tr": "Proje varsayılanı (project-worker)",
     "de": "Projektstandard (project-worker)",
@@ -45477,7 +45477,7 @@
     "it": "Agente coordinatore",
     "pt": "Agente coordenador",
     "es": "Agente coordinador",
-    "ar": "الوكيل المنسق",
+    "ar": "المنسق",
     "fr": "Agent coordinateur",
     "tr": "Koordinatör ajan",
     "de": "Koordinator-Agent",
