@@ -63,26 +63,25 @@ shadow utilities; register them in cn's shadow group so caller shadow geometry
 and shadow colors remain independent. Keep drag state and ordering with the
 existing pinned-card owner; do not replace fixed pixels or public color hooks.
 
-## Inline-style rollout
+## Inline-style default and remaining backlog
 
-`shadcn/no-inline-styles` warns globally, including UI primitive implementations.
-Four clean appearance owners reject inline styles at error severity: divider,
-toggle-switch, combobox-caret and backend-status-dot. The exact paths live in
-`eslint.config.js`, with executable probes in
-`__tests__/scripts/inline-styles-lint.test.ts`; other owners retain warnings.
-The composer ring and popover track share the context-window track color
-alias. Both progress bars pass the runtime percentage through the local
-`--context-fill-width` property. These three owners reject inline styling.
+`shadcn/no-inline-styles` rejects inline appearance throughout `src`, including
+new files, routes and primitive implementations. Numeric CSS custom properties
+and semantic token references pass; hardcoded variable colors, opaque styles
+and style elements fail. Keep measured values in owner-local custom properties;
+classes or scoped CSS own the declarations that consume them.
 
-Numeric CSS custom properties and semantic token references still pass in both
-scopes. Hardcoded variable colors and style elements remain findings.
-Do not add a blanket property allowance or blindly replace measured dimensions,
-portal coordinates, or renderer-library styles with static classes. Review the
-value's owner before moving it to classes or CSS variables.
+Only six exact owners retain warnings: virtualized messages, budget-progress-bar,
+cloud-new-conversation-menu, conversation-tag-chips, super-admin-setup-guide and
+skill-card-pill-row. The authoritative paths are in `eslint.config.js`; new
+siblings are errors. Remove an override after its measured styles are migrated.
+`__tests__/scripts/inline-styles-lint.test.ts` exercises these boundaries.
 
-`src/components/providers/agent-server-ui-root.tsx` is the exact exception: its
-public `style` / `styleOverrides` API forwards caller-owned styles, so the
-implementation must accept an opaque object. Other lint policies keep their scope.
+The public embedding root retains its caller-owned `style` / `styleOverrides`
+API exception. The separate syntax-theme adapter permits only its audited
+`syntaxTheme` palette identifier and still rejects literal inline appearance.
+Do not broaden either exception or replace renderer-owned objects with static
+classes. These lint boundaries do not change runtime rendering or backend APIs.
 
 ## Home profile chooser and inline LLM editor
 

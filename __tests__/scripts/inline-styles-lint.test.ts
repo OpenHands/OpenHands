@@ -24,12 +24,12 @@ const cases = [
 ];
 const probe = `export function Probe({ width, forwardedStyle }) { return <>\n${cases.map(({ jsx }) => jsx).join("\n")}\n</>; }`;
 
-describe("Canvas inline-style warning policy", () => {
+describe("Canvas inline-style default policy", () => {
   it.each([
     "src/routes/inline-style-probe.tsx",
     "src/ui/inline-style-probe.tsx",
   ])(
-    "warns about inline styling in unadopted owner %s while accepting dynamic variables and semantic tokens",
+    "rejects inline styling in a new owner %s while accepting dynamic variables and semantic tokens",
     async (filePath) => {
       const [result] = await eslint.lintText(probe, {
         filePath,
@@ -43,7 +43,7 @@ describe("Canvas inline-style warning policy", () => {
           cases.flatMap(({ warning }, index) => (warning ? [index] : [])),
         ),
       );
-      expect(findings.every(({ severity }) => severity === 1)).toBe(true);
+      expect(findings.every(({ severity }) => severity === 2)).toBe(true);
     },
   );
 
@@ -138,5 +138,44 @@ describe("Syntax renderer palette boundary", () => {
         .filter(({ ruleId }) => ruleId === "shadcn/no-inline-styles")
         .map(({ messageId }) => messageId),
     ).toEqual(["dynamicStyle", "inlineStyle"]);
+  });
+});
+
+describe("Inline-style default and legacy boundary", () => {
+  it.each([
+    "src/components/conversation-events/chat/messages.tsx",
+    "src/components/features/conversation-panel/budget-progress-bar.tsx",
+    "src/components/features/conversation-panel/cloud-new-conversation-menu.tsx",
+    "src/components/features/conversation-panel/conversation-card/conversation-tag-chips.tsx",
+    "src/components/features/setup-guide/super-admin-setup-guide.tsx",
+    "src/components/features/skills/skill-card-pill-row.tsx",
+  ])("retains warnings only in legacy owner %s", async (filePath) => {
+    const source =
+      "export function Probe() { return <div style={{ width: 123 }} />; }";
+    const [legacy] = await eslint.lintText(source, { filePath });
+    expect(
+      legacy.messages
+        .filter(({ ruleId }) => ruleId === "shadcn/no-inline-styles")
+        .map(({ severity }) => severity),
+    ).toEqual([1]);
+    const siblingPath = filePath.replace(/[^/]+$/, "new-owner.tsx");
+    const [sibling] = await eslint.lintText(source, { filePath: siblingPath });
+    expect(
+      sibling.messages
+        .filter(({ ruleId }) => ruleId === "shadcn/no-inline-styles")
+        .map(({ severity }) => severity),
+    ).toEqual([2]);
+  });
+
+  it("rejects inline appearance in an existing clean owner outside the former adoption list", async () => {
+    const [result] = await eslint.lintText(
+      "export function Probe() { return <div style={{ width: 123 }} />; }",
+      { filePath: "src/components/shared/navigation-link.tsx" },
+    );
+    expect(
+      result.messages
+        .filter(({ ruleId }) => ruleId === "shadcn/no-inline-styles")
+        .map(({ severity }) => severity),
+    ).toEqual([2]);
   });
 });

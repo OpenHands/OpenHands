@@ -484,10 +484,9 @@ export default [
           allow: legacyColorClasses,
         },
       ],
-      // Warning-only while measured layout, portal placement, accessibility
-      // helpers and renderer interfaces are reviewed by their owners. The rule
-      // permits CSS variables itself; no broad property/color exception is needed.
-      "shadcn/no-inline-styles": "warn",
+      // Inline appearance fails by default. Exact measured-owner debt stays
+      // warning-only below; CSS variables need no broad property/color exemption.
+      "shadcn/no-inline-styles": "error",
       "shadcn/require-static-classes": [
         "error",
         { componentImports: ["^#/ui(/|$)"] },
@@ -626,45 +625,17 @@ export default [
     },
   },
   {
-    // Appearance owners already use class recipes and semantic variables.
-    // Keep the rest warning-only until each owner's dynamic styles are audited.
+    // Exact audited backlog; runtime geometry still needs its owning migration.
+    // The embedding API and syntax palette retain their separate boundaries below.
     files: [
-      "src/ui/divider.tsx",
-      "src/components/features/mcp-logo-badge.tsx",
-      "src/ui/toggle-switch.tsx",
-      "src/ui/combobox-caret.tsx",
-      "src/components/features/backends/backend-status-dot.tsx",
-      "src/components/features/automations/add-automation-menu.tsx",
-      "src/components/features/automations/automation-view-toggle.tsx",
-      "src/components/features/automations/kebab-menu.tsx",
-      "src/components/features/sidebar/sidebar-projects.tsx",
-      "src/components/features/conversation-panel/local-new-conversation-menu.tsx",
-      "src/components/features/conversation/conversation-git-actions-menu.tsx",
-      "src/components/features/conversation-panel/conversation-card/conversation-card-context-menu.tsx",
-      "src/components/features/conversation/conversation-name-context-menu.tsx",
-      "src/components/features/conversation/conversation-overview-context-menu.tsx",
-      "src/components/features/conversation/conversation-tabs/conversation-tabs-context-menu.tsx",
-      "src/components/features/conversation/conversation-overview-toggle.tsx",
-      "src/components/features/home/featured-automations/home-automation-menu.tsx",
-      "src/components/features/chat/components/context-window-meter.tsx",
-      "src/components/features/chat/components/context-window-ring.tsx",
-      "src/components/features/conversation/usage-panel/context-meter.tsx",
-      "src/components/features/conversation/conversation-main/conversation-main.tsx",
-      "src/components/features/settings/settings-dropdown-input.tsx",
-      "src/components/features/settings/agent-profiles/agent-profile-actions-menu.tsx",
-      "src/components/features/settings/llm-profiles/profile-actions-menu.tsx",
-      "src/components/features/settings/llm-profiles/provider-connection-actions-menu.tsx",
-      "src/components/features/settings/meta-llm-profiles/meta-profile-actions-menu.tsx",
-      "src/components/shared/modals/settings/model-selector.tsx",
-      "src/components/features/markdown/code.tsx",
-      "src/components/features/files-tab/highlighted-source-view.tsx",
-      "src/components/features/chat/tool-visualizers/primitives/code-block.tsx",
-      "src/components/features/chat/components/chat-input-llm-profile-picker.tsx",
-      "src/components/features/chat/components/chat-input-actions.tsx",
-      "src/components/features/chat/components/chat-input-model.tsx",
-      "src/components/shared/text-shimmer.tsx",
+      "src/components/conversation-events/chat/messages.tsx",
+      "src/components/features/conversation-panel/budget-progress-bar.tsx",
+      "src/components/features/conversation-panel/cloud-new-conversation-menu.tsx",
+      "src/components/features/conversation-panel/conversation-card/conversation-tag-chips.tsx",
+      "src/components/features/setup-guide/super-admin-setup-guide.tsx",
+      "src/components/features/skills/skill-card-pill-row.tsx",
     ],
-    rules: { "shadcn/no-inline-styles": "error" },
+    rules: { "shadcn/no-inline-styles": "warn" },
   },
   {
     // Prism's style prop is a selector palette, not CSSProperties. Keep the
