@@ -23,6 +23,19 @@ import config from "../../electron-builder.config.mjs";
 const afterPack = config.afterPack as (ctx: unknown) => Promise<void>;
 
 const PRODUCT_FILENAME = "OpenHands Agent Canvas";
+const REPO_DEFAULTS_JSON = readFileSync(
+  join(import.meta.dirname, "../../config/defaults.json"),
+  "utf8",
+);
+
+function seedSharedDefaults(
+  appDir: string,
+  contents: string = REPO_DEFAULTS_JSON,
+) {
+  const configDir = join(appDir, "config");
+  mkdirSync(configDir, { recursive: true });
+  writeFileSync(join(configDir, "defaults.json"), contents);
+}
 
 function makeContext(platform: string, appOutDir: string) {
   return {
@@ -90,6 +103,7 @@ describe("electron-builder afterPack hook", () => {
   it("strips the auto-bundled node_modules and restores a resolvable runtime closure (macOS layout)", async () => {
     tmp = mkdtempSync(join(tmpdir(), "eb-afterpack-"));
     const appDir = appDirFor("darwin", tmp);
+    seedSharedDefaults(appDir);
     // Simulate electron-builder's accidental copy of the hoisted dev tree.
     const junkPkg = join(appDir, "node_modules", "react");
     mkdirSync(junkPkg, { recursive: true });
@@ -108,7 +122,7 @@ describe("electron-builder afterPack hook", () => {
     // ERR_MODULE_NOT_FOUND in ingress/static-server.
     tmp = mkdtempSync(join(tmpdir(), "eb-afterpack-"));
     const appDir = appDirFor("darwin", tmp);
-    mkdirSync(appDir, { recursive: true });
+    seedSharedDefaults(appDir);
 
     await afterPack(makeContext("darwin", tmp));
 
@@ -119,6 +133,7 @@ describe("electron-builder afterPack hook", () => {
   it("operates on the flat resources/app layout for non-mac platforms", async () => {
     tmp = mkdtempSync(join(tmpdir(), "eb-afterpack-"));
     const appDir = appDirFor("linux", tmp);
+    seedSharedDefaults(appDir);
     const junkPkg = join(appDir, "node_modules", "react");
     mkdirSync(junkPkg, { recursive: true });
     writeFileSync(join(junkPkg, "package.json"), '{"name":"react"}');
@@ -143,7 +158,7 @@ describe("electron-builder afterPack hook", () => {
   it("verifies npm in every per-arch node dir of a universal bundle", async () => {
     tmp = mkdtempSync(join(tmpdir(), "eb-afterpack-"));
     const resourcesDir = resourcesDirFor("darwin", tmp);
-    mkdirSync(join(resourcesDir, "app"), { recursive: true });
+    seedSharedDefaults(join(resourcesDir, "app"));
     writeFakeNpmCli(resourcesDir, "node-arm64");
     writeFakeNpmCli(resourcesDir, "node-x64");
 
@@ -155,7 +170,7 @@ describe("electron-builder afterPack hook", () => {
   it("fails the build when one per-arch node dir of a universal bundle is missing npm", async () => {
     tmp = mkdtempSync(join(tmpdir(), "eb-afterpack-"));
     const resourcesDir = resourcesDirFor("darwin", tmp);
-    mkdirSync(join(resourcesDir, "app"), { recursive: true });
+    seedSharedDefaults(join(resourcesDir, "app"));
     writeFakeNpmCli(resourcesDir, "node-arm64");
     // x64 slice gutted: the dir exists but its npm-cli.js does not — the
     // hook must verify BOTH slices, not just the first one it finds.
@@ -169,12 +184,49 @@ describe("electron-builder afterPack hook", () => {
   it("still verifies the legacy flat node dir (single-arch back-compat)", async () => {
     tmp = mkdtempSync(join(tmpdir(), "eb-afterpack-"));
     const resourcesDir = resourcesDirFor("darwin", tmp);
-    mkdirSync(join(resourcesDir, "app"), { recursive: true });
+    seedSharedDefaults(join(resourcesDir, "app"));
     writeFakeNpmCli(resourcesDir, "node");
 
     await expect(
       afterPack(makeContext("darwin", tmp)),
     ).resolves.toBeUndefined();
+  });
+
+  it("fails packaging when packaged config/defaults.json is the stale v1.49.0 format", async () => {
+    tmp = mkdtempSync(join(tmpdir(), "eb-afterpack-"));
+    const appDir = appDirFor("darwin", tmp);
+    seedSharedDefaults(
+      appDir,
+      JSON.stringify({
+        versions: {
+          agentServer: "1.66.0",
+          agentCanvas: "1.49.0",
+          automation: "1.39.0",
+        },
+        compatibility: { minimumAgentServer: "1.63.1" },
+        ports: {
+          frontend: 5173,
+          backend: 8000,
+          agentServer: 18000,
+          agentServerRegistry: 18002,
+        },
+        paths: { agentServerWorkspace: "/workspace" },
+      }),
+    );
+
+    await expect(afterPack(makeContext("darwin", tmp))).rejects.toThrow(
+      /config\/defaults\.json is stale or outdated.*packages.*telemetry/s,
+    );
+  });
+
+  it("fails packaging when packaged config/defaults.json is missing", async () => {
+    tmp = mkdtempSync(join(tmpdir(), "eb-afterpack-"));
+    const appDir = appDirFor("darwin", tmp);
+    mkdirSync(appDir, { recursive: true });
+
+    await expect(afterPack(makeContext("darwin", tmp))).rejects.toThrow(
+      /config\/defaults\.json could not be read/,
+    );
   });
 });
 

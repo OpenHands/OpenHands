@@ -4,6 +4,7 @@ import type { AgentProfileSummary } from "#/api/agent-profiles-service/agent-pro
 import { getStoredConversationMetadata } from "#/api/conversation-metadata-store";
 import { useNavigation } from "#/context/navigation-context";
 import { useAgentProfiles } from "#/hooks/query/use-agent-profiles";
+import { useIsProjectAgentProfile } from "#/hooks/use-project-profiles";
 import { useActiveConversation } from "#/hooks/query/use-active-conversation";
 import {
   CREATE_CONVERSATION_MUTATION_KEY,
@@ -14,6 +15,7 @@ import {
   useActivateAgentProfile,
   ACTIVATE_AGENT_PROFILE_MUTATION_KEY,
 } from "#/hooks/mutation/use-activate-agent-profile";
+import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
 
 export interface ChatInputProfileState {
   profiles: AgentProfileSummary[];
@@ -22,15 +24,17 @@ export interface ChatInputProfileState {
   isInConversation: boolean;
   isLoading: boolean;
   isSwitching: boolean;
+  isAvailable: boolean;
   selectProfile: (profile: AgentProfileSummary) => void;
 }
 
 export function useChatInputProfileState(): ChatInputProfileState {
   const { conversationId, navigate } = useNavigation();
+  const isAvailable = useAgentProfileAvailability();
   const { data: conversation, isLoading: isLoadingConversation } =
     useActiveConversation();
   const { data: agentProfiles, isLoading: isLoadingProfiles } =
-    useAgentProfiles();
+    useAgentProfiles({ enabled: isAvailable });
   const createConversation = useCreateConversation();
   const activateProfile = useActivateAgentProfile();
   const activatingProfiles = useIsMutating({
@@ -43,7 +47,13 @@ export function useChatInputProfileState(): ChatInputProfileState {
   const isSwitching =
     isTaskRoute || activatingProfiles > 0 || creatingConversations > 0;
 
-  const profiles = agentProfiles?.profiles ?? [];
+  const isProjectAgentProfile = useIsProjectAgentProfile();
+  const allProfiles = agentProfiles?.profiles ?? [];
+  // A project's coordinator and worker profiles are not for normal
+  // conversations, but a conversation that runs one still names it.
+  const profiles = allProfiles.filter(
+    (profile) => !isProjectAgentProfile(profile),
+  );
   const isInConversation = Boolean(conversationId);
   const currentProfileId = isInConversation
     ? (conversation?.launched_agent_profile?.agent_profile_id ??
@@ -51,7 +61,7 @@ export function useChatInputProfileState(): ChatInputProfileState {
       null)
     : (agentProfiles?.active_agent_profile_id ?? null);
   const currentProfileName =
-    profiles.find((p) => p.id != null && p.id === currentProfileId)?.name ??
+    allProfiles.find((p) => p.id != null && p.id === currentProfileId)?.name ??
     null;
 
   const selectProfile = useCallback(
@@ -115,10 +125,11 @@ export function useChatInputProfileState(): ChatInputProfileState {
     currentProfileName,
     isInConversation,
     isLoading:
-      isLoadingProfiles ||
+      (isAvailable && isLoadingProfiles) ||
       isTaskRoute ||
       (isInConversation && isLoadingConversation),
     isSwitching,
+    isAvailable,
     selectProfile,
   };
 }

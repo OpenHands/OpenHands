@@ -15,11 +15,17 @@ import type {
   MarketplaceField,
 } from "@openhands/extensions/integrations";
 import { McpLogoBadge } from "#/components/features/mcp-logo-badge";
-import { MCPServerConfig } from "#/types/mcp-server";
+import type {
+  ExtendedMCPTestResponse,
+  MCPServerConfig,
+} from "#/types/mcp-server";
 import type { MCPAuthCredential } from "#/types/mcp-auth";
 import { seedMcpServerHealth } from "#/api/mcp-health/probe-mcp-server-health";
 import { useActiveBackend } from "#/contexts/active-backend-context";
-import { useAddMcpServer } from "#/hooks/mutation/use-add-mcp-server";
+import {
+  type McpMarketplaceTarget,
+  useAddMcpServer,
+} from "#/hooks/mutation/use-add-mcp-server";
 import {
   isNativeGitCandidate,
   useNativeGitIntegrations,
@@ -77,11 +83,18 @@ interface InstallServerModalProps {
   existingServers: MCPServerConfig[];
   onClose: () => void;
   onSuccess?: (entry: MarketplaceEntry) => void;
+  /** Install into the active conversation rather than saving to shared Settings. */
+  onInstall?: (server: MCPServerConfig) => Promise<void>;
   /**
    * When true, an entry that has an MCP option opens on its MCP form without
    * offering the instance's native integration. Defaults to false.
    */
   mcpOnly?: boolean;
+  /**
+   * The marketplace entry this server comes from: the server is saved through
+   * the marketplace's install, behind its trust check.
+   */
+  marketplaceTarget?: McpMarketplaceTarget;
 }
 
 interface FieldState {
@@ -174,10 +187,13 @@ export function InstallServerModal({
   existingServers,
   onClose,
   onSuccess,
+  onInstall,
   mcpOnly = false,
+  marketplaceTarget,
 }: InstallServerModalProps) {
   const { t } = useTranslation("openhands");
-  const { mutate: addMcpServer, isPending: isAdding } = useAddMcpServer();
+  const { mutate: addMcpServer, isPending: isAdding } =
+    useAddMcpServer(marketplaceTarget);
   const { mutate: testMcpServer, isPending: isTesting } = useTestMcpServer();
   const saveFieldsAsSecrets = useSaveFieldsAsSecrets();
   const { backend } = useActiveBackend();
@@ -185,10 +201,12 @@ export function InstallServerModal({
 
   // The first installable option is the entry's preferred one; entries with
   // several let the user pick another before filling in its fields.
-  const options = React.useMemo(
-    () => getInstallableMcpConnectionOptions(entry),
-    [entry],
-  );
+  const options = React.useMemo(() => {
+    const available = getInstallableMcpConnectionOptions(entry);
+    return onInstall
+      ? available.filter((choice) => choice.transport.kind !== "sse")
+      : available;
+  }, [entry, onInstall]);
   const [selectedOptionIndex, setSelectedOptionIndex] = React.useState(0);
   const option = options[selectedOptionIndex];
 
@@ -214,7 +232,7 @@ export function InstallServerModal({
   // MCP server alone skips the native option whenever the entry has an MCP one.
   const { getNativeIntegration, isLoading: isNativeIntegrationsLoading } =
     useNativeGitIntegrations();
-  const skipNative = mcpOnly && !!option;
+  const skipNative = (mcpOnly || !!onInstall) && !!option;
   const native = skipNative ? null : getNativeIntegration(entry.id);
   // Until the instance's providers are known, a git entry cannot say whether
   // it leads with the native option; showing the MCP form meanwhile would swap
@@ -296,6 +314,49 @@ export function InstallServerModal({
     return Promise.resolve();
   };
 
+  const completeInstall = (
+    serverToSave: MCPServerConfig,
+    result: ExtendedMCPTestResponse,
+  ) => {
+    if (onInstall) {
+      setIsFinalizingInstall(true);
+      void onInstall(serverToSave)
+        .then(() => {
+          onSuccess?.(entry);
+          onClose();
+        })
+        .catch((err: unknown) => {
+          const message = retrieveAxiosErrorMessage(err as AxiosError);
+          setGlobalError(
+            message || t(I18nKey.CHAT$CONVERSATION_CONFIGURATION_FAILED),
+          );
+        })
+        .finally(() => setIsFinalizingInstall(false));
+      return;
+    }
+    addMcpServer(serverToSave, {
+      onSuccess: () => {
+        if (!isSyntheticTest) {
+          seedMcpServerHealth(serverToSave, result, existingServers);
+        }
+        displaySuccessToast(t(I18nKey.MCP$INSTALL_SUCCESS));
+        setIsFinalizingInstall(true);
+        void (async () => {
+          try {
+            await saveSelectedSecrets();
+          } finally {
+            onSuccess?.(entry);
+            onClose();
+          }
+        })();
+      },
+      onError: (err: unknown) => {
+        const message = retrieveAxiosErrorMessage(err as AxiosError);
+        setGlobalError(message || t(I18nKey.ERROR$GENERIC));
+      },
+    });
+  };
+
   const submitServer = (payload: MCPServerConfig) => {
     if (payload.auth?.strategy === "oauth2") {
       setIsAuthorizingOAuth(true);
@@ -318,27 +379,7 @@ export function InstallServerModal({
                 auth: { ...payload.auth!, state: result.oauth_state },
               }
             : payload;
-          addMcpServer(serverToSave, {
-            onSuccess: () => {
-              if (!isSyntheticTest) {
-                seedMcpServerHealth(serverToSave, result, existingServers);
-              }
-              displaySuccessToast(t(I18nKey.MCP$INSTALL_SUCCESS));
-              setIsFinalizingInstall(true);
-              void (async () => {
-                try {
-                  await saveSelectedSecrets();
-                } finally {
-                  onSuccess?.(entry);
-                  onClose();
-                }
-              })();
-            },
-            onError: (err: unknown) => {
-              const message = retrieveAxiosErrorMessage(err as AxiosError);
-              setGlobalError(message || t(I18nKey.ERROR$GENERIC));
-            },
-          });
+          completeInstall(serverToSave, result);
         })
         .catch((err: unknown) => {
           const message = retrieveAxiosErrorMessage(err as AxiosError);
@@ -368,27 +409,7 @@ export function InstallServerModal({
                 auth: { ...payload.auth, state: result.oauth_state },
               }
             : payload;
-        addMcpServer(serverToSave, {
-          onSuccess: () => {
-            if (!isSyntheticTest) {
-              seedMcpServerHealth(serverToSave, result, existingServers);
-            }
-            displaySuccessToast(t(I18nKey.MCP$INSTALL_SUCCESS));
-            setIsFinalizingInstall(true);
-            void (async () => {
-              try {
-                await saveSelectedSecrets();
-              } finally {
-                onSuccess?.(entry);
-                onClose();
-              }
-            })();
-          },
-          onError: (err: unknown) => {
-            const message = retrieveAxiosErrorMessage(err as AxiosError);
-            setGlobalError(message || t(I18nKey.ERROR$GENERIC));
-          },
-        });
+        completeInstall(serverToSave, result);
       },
       onError: (err: unknown) => {
         const message = retrieveAxiosErrorMessage(err as AxiosError);
@@ -600,7 +621,7 @@ export function InstallServerModal({
                   {state.errors[field.key]}
                 </p>
               )}
-              {field.key in state.savedAsSecret && (
+              {!onInstall && field.key in state.savedAsSecret && (
                 <SaveAsSecretToggle
                   fieldKey={field.key}
                   checked={state.savedAsSecret[field.key] ?? false}
@@ -651,7 +672,7 @@ export function InstallServerModal({
                   {state.errors.api_key}
                 </p>
               )}
-              {credentialSecretName && (
+              {!onInstall && credentialSecretName && (
                 <SaveAsSecretToggle
                   fieldKey={credentialSecretName}
                   checked={state.savedAsSecret.api_key ?? false}
@@ -702,7 +723,7 @@ export function InstallServerModal({
                 {state.errors[field.key]}
               </p>
             )}
-            {field.key in state.savedAsSecret && (
+            {!onInstall && field.key in state.savedAsSecret && (
               <SaveAsSecretToggle
                 fieldKey={field.key}
                 checked={state.savedAsSecret[field.key]}

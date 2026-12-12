@@ -764,6 +764,11 @@ export const SETTINGS_HANDLERS = [
       uptime: 0,
       idle_time: 0,
       version: MOCK_AGENT_SERVER_VERSION,
+      capabilities: [
+        "conversation_configuration_additions_v1",
+        "conversation_mcp_install_v1",
+        "conversation_model_router_routes_v1",
+      ],
       usable_tools: [
         "terminal",
         "file_editor",
@@ -936,6 +941,17 @@ export const SETTINGS_HANDLERS = [
     return HttpResponse.json(
       buildProfileDetail(profile, request.headers.get("X-Expose-Secrets")),
     );
+  }),
+
+  http.post("*/api/profiles/:name/validate", async ({ request }) => {
+    const body = (await request.json()) as SaveProfileRequest | null;
+    if (!body?.llm?.model) {
+      return HttpResponse.json({
+        valid: false,
+        error: { type: "invalid_model", message: "Profile requires llm.model" },
+      });
+    }
+    return HttpResponse.json({ valid: true });
   }),
 
   http.post("*/api/profiles/:name", async ({ params, request }) => {
