@@ -8,6 +8,7 @@ import { ChatInputModel, ChatInputModelMenuContent } from "./chat-input-model";
 import {
   ChatInputLlmProfilePicker,
   ChatInputLlmProfileMenuContent,
+  ChatInputHomeProfilesMenuContent,
 } from "./chat-input-llm-profile-picker";
 import { resolvePickerKind } from "./resolve-picker-kind";
 import { ChatAddFileButton } from "../chat-add-file-button";
@@ -333,6 +334,8 @@ export function ChatInputActions({
     showModelSelector &&
     !showModelInline &&
     (getLockedCloudHost() === null || hasModelMenuRows);
+  const showHomeCombinedProfilesMenu =
+    pickerKind !== "model" && agentProfilesAvailable && !conversationId;
 
   const hasOverflowItems =
     !showAddFileInline ||
@@ -513,14 +516,16 @@ export function ChatInputActions({
                 "opacity-100 visible pointer-events-auto",
             )}
           >
-            {/* overflow-y-auto (not overflow-visible) so a long ACP model list
-                scrolls within the menu instead of overflowing the viewport.
-                Safe because this menu has no floating children (tooltips /
-                nested popovers) that would be clipped — only a flat model list
-                + Settings link. Revisit if floating children are added here. */}
+            {/* Non-home model/profile lists scroll within the menu. The home
+                combined picker owns its two-column width and clips to it. */}
             <ContextMenu
               testId="overflow-model-submenu"
-              className="min-w-55 max-w-80 dialog-scroll-height overflow-y-auto gap-0"
+              className={cn(
+                "gap-0",
+                showHomeCombinedProfilesMenu
+                  ? "overflow-hidden"
+                  : "min-w-55 max-w-80 dialog-scroll-height overflow-y-auto",
+              )}
             >
               {pickerKind === "model" ? (
                 <ChatInputModelMenuContent
@@ -529,6 +534,14 @@ export function ChatInputActions({
                   dividerInset="menu"
                   settingsLinkClassName={overflowSettingsLinkClassName}
                   settingsIconClassName={overflowSettingsIconClassName}
+                />
+              ) : showHomeCombinedProfilesMenu ? (
+                <ChatInputHomeProfilesMenuContent
+                  llmProfiles={llmProfileState.profiles}
+                  currentLlmProfileName={llmProfileState.currentProfileName}
+                  currentLlmProfileModel={llmProfileState.currentProfileModel}
+                  selectLlmProfile={llmProfileState.selectProfile}
+                  onClose={closeOverflowMenus}
                 />
               ) : (
                 <ChatInputLlmProfileMenuContent

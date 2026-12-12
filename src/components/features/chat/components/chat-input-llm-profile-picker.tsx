@@ -224,7 +224,7 @@ function profileInitials(name: string): string {
   return initials || name.slice(0, 2).toUpperCase();
 }
 
-function ChatInputHomeProfilesMenuContent({
+export function ChatInputHomeProfilesMenuContent({
   llmProfiles,
   currentLlmProfileName,
   currentLlmProfileModel,
