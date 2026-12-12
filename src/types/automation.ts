@@ -65,6 +65,7 @@ export interface AutomationPluginSpec {
 
 export type AutomationUpdate = Partial<Automation> & {
   config?: Record<string, unknown>;
+  plugin?: AutomationPluginSpec["plugin"];
 };
 
 export interface Automation {
@@ -375,6 +376,8 @@ export interface AutomationRunExportRow {
 export interface Factory {
   id: string;
   name: string;
+  /** Markdown description loaded from Factory.MD for spec-managed factories. */
+  description?: string | null;
   /** Live (not soft-deleted) automations in the factory. */
   automation_count: number;
   created_at: string;
