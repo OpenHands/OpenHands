@@ -358,8 +358,8 @@ export default function CanvasExtensionsScreen() {
                     names: missingSecrets.join(", "),
                   })}{" "}
                   —{" "}
-                  <a href={buildAgentCanvasPath("/settings/secrets")}>
-                    {t(I18nKey.COMMAND_MENU$SECRETS_SETTINGS_TITLE)}
+                  <a href={buildAgentCanvasPath("/agents")}>
+                    {t(I18nKey.DO_AGENTS$MANAGE)}
                   </a>
                 </p>
               )}
