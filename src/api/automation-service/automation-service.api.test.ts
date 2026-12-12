@@ -910,6 +910,153 @@ describe("AutomationService.pluginSpecPreflight", () => {
   });
 });
 
+describe("AutomationService factory-spec QA endpoints", () => {
+  const plugin = {
+    source: "github:OpenHands/extensions",
+    repo_path: "factories/pr-review",
+    ref: "main",
+  };
+  const inputs = { repository: "OpenHands/OpenHands" };
+
+  beforeEach(() => {
+    setRegisteredBackends([localBackend]);
+    setActiveSelection({ backendId: localBackend.id });
+  });
+
+  afterEach(() => {
+    setActiveSelection(null);
+    setRegisteredBackends([]);
+    vi.clearAllMocks();
+  });
+
+  it("posts factory spec install preflight to the local backend", async () => {
+    localAxios.post.mockResolvedValueOnce({ data: { valid: true } });
+
+    await expect(
+      AutomationService.factorySpecPreflight({ plugin, inputs }),
+    ).resolves.toEqual({ valid: true });
+
+    expect(localAxios.post).toHaveBeenCalledWith(
+      "/api/automation/v1/factory-spec/preflight",
+      { plugin, inputs },
+    );
+  });
+
+  it("creates a factory spec instance on the local backend", async () => {
+    localAxios.post.mockResolvedValueOnce({ data: { id: "factory-1" } });
+
+    await AutomationService.createFactorySpec({
+      name: "QA Factory",
+      identifier: "qa-factory",
+      plugin,
+      inputs,
+    });
+
+    expect(localAxios.post).toHaveBeenCalledWith(
+      "/api/automation/v1/factory-spec",
+      {
+        name: "QA Factory",
+        identifier: "qa-factory",
+        plugin,
+        inputs,
+      },
+    );
+  });
+
+  it("preflights and applies factory spec updates", async () => {
+    localAxios.post.mockResolvedValue({ data: { valid: true } });
+
+    await AutomationService.factorySpecUpdatePreflight("factory 1", {
+      mode: "repull",
+    });
+    await AutomationService.updateFactorySpec("factory 1", {
+      plugin,
+      confirm_destructive: true,
+    });
+
+    expect(localAxios.post).toHaveBeenNthCalledWith(
+      1,
+      "/api/automation/v1/factory-spec/factory%201/update/preflight",
+      { mode: "repull" },
+    );
+    expect(localAxios.post).toHaveBeenNthCalledWith(
+      2,
+      "/api/automation/v1/factory-spec/factory%201/update",
+      { plugin, confirm_destructive: true },
+    );
+  });
+
+  it("deletes a spec-managed factory instance", async () => {
+    localAxios.delete.mockResolvedValueOnce({});
+
+    await AutomationService.deleteFactorySpec("factory 1");
+
+    expect(localAxios.delete).toHaveBeenCalledWith(
+      "/api/automation/v1/factory-spec/factory%201",
+    );
+  });
+
+  it("submits automation outcomes with user auth", async () => {
+    const body = {
+      values: [{ key: "reviews_posted", type: "number", value: 2 }],
+    };
+    localAxios.post.mockResolvedValueOnce({
+      data: { stored: 1, duplicates: 0 },
+    });
+
+    await expect(
+      AutomationService.submitAutomationOutcome("automation 1", body),
+    ).resolves.toEqual({ stored: 1, duplicates: 0 });
+
+    expect(localAxios.post).toHaveBeenCalledWith(
+      "/api/automation/v1/outcomes?automation_id=automation%201",
+      body,
+    );
+  });
+
+  it("reads factory outcome stream values and aggregates", async () => {
+    localAxios.get.mockResolvedValueOnce({ data: { values: [] } });
+    localAxios.get.mockResolvedValueOnce({ data: { value: 2 } });
+
+    await AutomationService.getFactoryOutcomeValues("factory 1", {
+      key: "reviews_posted",
+      streamName: "code-review",
+    });
+    await AutomationService.getFactoryOutcomeAggregate("factory 1", {
+      key: "reviews_posted",
+      operation: "sum",
+      streamName: "code-review",
+    });
+
+    expect(localAxios.get).toHaveBeenNthCalledWith(
+      1,
+      "/api/automation/v1/factories/factory%201/outcomes/values?key=reviews_posted&stream_name=code-review",
+    );
+    expect(localAxios.get).toHaveBeenNthCalledWith(
+      2,
+      "/api/automation/v1/factories/factory%201/outcomes/aggregate?key=reviews_posted&operation=sum&stream_name=code-review",
+    );
+  });
+
+  it("routes cloud factory-spec calls through the cloud proxy", async () => {
+    setRegisteredBackends([cloudBackend]);
+    setActiveSelection({ backendId: cloudBackend.id });
+    callCloudProxy.mockResolvedValueOnce({ valid: true });
+
+    await AutomationService.factorySpecPreflight({ plugin, inputs });
+
+    expect(callCloudProxy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        backend: cloudBackend,
+        method: "POST",
+        path: "/api/automation/v1/factory-spec/preflight",
+        body: { plugin, inputs },
+      }),
+    );
+    expect(localAxios.post).not.toHaveBeenCalled();
+  });
+});
+
 describe("AutomationService factories", () => {
   const factory = {
     id: "factory-1",

@@ -74,6 +74,7 @@ import { randomUUID } from "#/utils/random-uuid";
 
 const AUTOMATION_BASE_PATH = "/api/automation";
 const AUTOMATION_KV_PATH = `${AUTOMATION_BASE_PATH}/v1/kv`;
+const FACTORY_SPEC_PATH = `${AUTOMATION_BASE_PATH}/v1/factory-spec`;
 
 type AutomationDraftCreateTarget = SetupEntry | "prompt" | "plugin" | "custom";
 
@@ -147,13 +148,15 @@ export interface AutomationHealthResponse {
  * installs: the service returns an existing automation (HTTP 200) when one
  * already carries the same template id.
  */
+export interface AutomationPluginSource {
+  source: string;
+  ref?: string | null;
+  repo_path?: string | null;
+}
+
 export interface CreatePluginSpecAutomationRequest {
   name: string;
-  plugin: {
-    source: string;
-    ref?: string | null;
-    repo_path?: string | null;
-  };
+  plugin: AutomationPluginSource;
   config?: Record<string, unknown>;
   trigger?: unknown;
   timeout?: number;
@@ -1030,11 +1033,9 @@ class AutomationService {
    * must treat any failure as "preflight unavailable" and degrade gracefully.
    * Backend: GET /api/automation/v1/plugin-spec/preflight
    */
-  static async pluginSpecPreflight(plugin: {
-    source: string;
-    ref?: string | null;
-    repo_path?: string | null;
-  }): Promise<PluginSpecPreflightResponse> {
+  static async pluginSpecPreflight(
+    plugin: AutomationPluginSource,
+  ): Promise<PluginSpecPreflightResponse> {
     const active = getActiveBackend().backend;
     const query = new URLSearchParams({ source: plugin.source });
     if (plugin.ref) query.set("ref", plugin.ref);
@@ -1052,6 +1053,197 @@ class AutomationService {
 
     const { data } =
       await localAutomationAxios.get<PluginSpecPreflightResponse>(path);
+    return data;
+  }
+
+  static async factorySpecPreflight(body: {
+    plugin: AutomationPluginSource;
+    inputs?: Record<string, unknown>;
+  }): Promise<unknown> {
+    const active = getActiveBackend().backend;
+    const path = `${FACTORY_SPEC_PATH}/preflight`;
+
+    if (active.kind === "cloud") {
+      return callCloudProxy<unknown>({
+        backend: active,
+        method: "POST",
+        path,
+        body,
+        headers: await buildAutomationRequestHeaders(),
+      });
+    }
+
+    const { data } = await localAutomationAxios.post<unknown>(path, body);
+    return data;
+  }
+
+  static async createFactorySpec(body: {
+    name: string;
+    identifier: string;
+    plugin: AutomationPluginSource;
+    inputs?: Record<string, unknown>;
+  }): Promise<unknown> {
+    const active = getActiveBackend().backend;
+
+    if (active.kind === "cloud") {
+      return callCloudProxy<unknown>({
+        backend: active,
+        method: "POST",
+        path: FACTORY_SPEC_PATH,
+        body,
+        headers: await buildAutomationRequestHeaders(),
+      });
+    }
+
+    const { data } = await localAutomationAxios.post<unknown>(
+      FACTORY_SPEC_PATH,
+      body,
+    );
+    return data;
+  }
+
+  static async factorySpecUpdatePreflight(
+    factoryId: string,
+    body: {
+      mode?: "repull";
+      plugin?: AutomationPluginSource;
+      confirm_destructive?: boolean;
+    },
+  ): Promise<unknown> {
+    const active = getActiveBackend().backend;
+    const path = `${FACTORY_SPEC_PATH}/${encodeURIComponent(
+      factoryId,
+    )}/update/preflight`;
+
+    if (active.kind === "cloud") {
+      return callCloudProxy<unknown>({
+        backend: active,
+        method: "POST",
+        path,
+        body,
+        headers: await buildAutomationRequestHeaders(),
+      });
+    }
+
+    const { data } = await localAutomationAxios.post<unknown>(path, body);
+    return data;
+  }
+
+  static async updateFactorySpec(
+    factoryId: string,
+    body: {
+      mode?: "repull";
+      plugin?: AutomationPluginSource;
+      confirm_destructive?: boolean;
+    },
+  ): Promise<unknown> {
+    const active = getActiveBackend().backend;
+    const path = `${FACTORY_SPEC_PATH}/${encodeURIComponent(factoryId)}/update`;
+
+    if (active.kind === "cloud") {
+      return callCloudProxy<unknown>({
+        backend: active,
+        method: "POST",
+        path,
+        body,
+        headers: await buildAutomationRequestHeaders(),
+      });
+    }
+
+    const { data } = await localAutomationAxios.post<unknown>(path, body);
+    return data;
+  }
+
+  static async deleteFactorySpec(factoryId: string): Promise<void> {
+    const active = getActiveBackend().backend;
+    const path = `${FACTORY_SPEC_PATH}/${encodeURIComponent(factoryId)}`;
+
+    if (active.kind === "cloud") {
+      await callCloudProxy<unknown>({
+        backend: active,
+        method: "DELETE",
+        path,
+        headers: await buildAutomationRequestHeaders(),
+      });
+      return;
+    }
+
+    await localAutomationAxios.delete(path);
+  }
+
+  static async submitAutomationOutcome(
+    automationId: string,
+    body: Record<string, unknown>,
+  ): Promise<unknown> {
+    const active = getActiveBackend().backend;
+    const path = `${AUTOMATION_BASE_PATH}/v1/outcomes?automation_id=${encodeURIComponent(
+      automationId,
+    )}`;
+
+    if (active.kind === "cloud") {
+      return callCloudProxy<unknown>({
+        backend: active,
+        method: "POST",
+        path,
+        body,
+        headers: await buildAutomationRequestHeaders(),
+      });
+    }
+
+    const { data } = await localAutomationAxios.post<unknown>(path, body);
+    return data;
+  }
+
+  static async getFactoryOutcomeValues(
+    factoryId: string,
+    params: { key?: string; streamName?: string } = {},
+  ): Promise<unknown> {
+    const active = getActiveBackend().backend;
+    const query = new URLSearchParams();
+    if (params.key) query.set("key", params.key);
+    if (params.streamName) query.set("stream_name", params.streamName);
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    const path = `${AUTOMATION_BASE_PATH}/v1/factories/${encodeURIComponent(
+      factoryId,
+    )}/outcomes/values${suffix}`;
+
+    if (active.kind === "cloud") {
+      return callCloudProxy<unknown>({
+        backend: active,
+        method: "GET",
+        path,
+        headers: await buildAutomationRequestHeaders(),
+      });
+    }
+
+    const { data } = await localAutomationAxios.get<unknown>(path);
+    return data;
+  }
+
+  static async getFactoryOutcomeAggregate(
+    factoryId: string,
+    params: { key: string; operation: string; streamName?: string },
+  ): Promise<unknown> {
+    const active = getActiveBackend().backend;
+    const query = new URLSearchParams({
+      key: params.key,
+      operation: params.operation,
+    });
+    if (params.streamName) query.set("stream_name", params.streamName);
+    const path = `${AUTOMATION_BASE_PATH}/v1/factories/${encodeURIComponent(
+      factoryId,
+    )}/outcomes/aggregate?${query.toString()}`;
+
+    if (active.kind === "cloud") {
+      return callCloudProxy<unknown>({
+        backend: active,
+        method: "GET",
+        path,
+        headers: await buildAutomationRequestHeaders(),
+      });
+    }
+
+    const { data } = await localAutomationAxios.get<unknown>(path);
     return data;
   }
 
@@ -1347,21 +1539,28 @@ class AutomationService {
   }
 
   /** Create a factory. Needs `manage_automations`. */
-  static async createFactory(name: string): Promise<Factory> {
+  static async createFactory(
+    name: string,
+    outcomeKeys?: Record<string, unknown>,
+  ): Promise<Factory> {
     const active = getActiveBackend().backend;
     const path = `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("list")}/factories`;
+    const body = {
+      name,
+      ...(outcomeKeys ? { outcome_keys: outcomeKeys } : {}),
+    };
 
     if (active.kind === "cloud") {
       return callCloudProxy<Factory>({
         backend: active,
         method: "POST",
         path,
-        body: { name },
+        body,
         headers: await buildAutomationRequestHeaders(),
       });
     }
 
-    const { data } = await localAutomationAxios.post<Factory>(path, { name });
+    const { data } = await localAutomationAxios.post<Factory>(path, body);
     return data;
   }
 
