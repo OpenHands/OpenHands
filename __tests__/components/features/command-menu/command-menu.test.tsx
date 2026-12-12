@@ -294,6 +294,24 @@ describe("CommandMenu", () => {
     expect(screen.queryByText(ACTIONS_GROUP_KEY)).not.toBeInTheDocument();
   });
 
+  it("finds the page where provider connections are managed", async () => {
+    useCommandMenuStore.getState().open();
+    const { navigate } = renderCommandMenu();
+
+    await userEvent.type(
+      screen.getByRole("combobox", { name: SEARCH_LABEL_KEY }),
+      "connection",
+    );
+    const option = screen.getByRole("option", {
+      name: /COMMAND_MENU\$PROVIDER_CONNECTIONS_SETTINGS_TITLE/,
+    });
+    expect(screen.queryByText(NEW_CHAT_TITLE_KEY)).not.toBeInTheDocument();
+
+    await userEvent.click(option);
+
+    expect(navigate).toHaveBeenCalledWith(COMMAND_MENU_ROUTE.agentSettings);
+  });
+
   it("keeps translated search fields separated", async () => {
     useCommandMenuStore.getState().open();
     renderCommandMenu();
@@ -520,7 +538,7 @@ describe("CommandMenu", () => {
       name: SEARCH_LABEL_KEY,
     });
     expect(reopenedInput).toHaveValue("");
-    expect(screen.getAllByRole("option")).toHaveLength(11);
+    expect(screen.getAllByRole("option")).toHaveLength(12);
     expect(screen.getAllByRole("option")[0]).toHaveAttribute(
       "aria-selected",
       "true",

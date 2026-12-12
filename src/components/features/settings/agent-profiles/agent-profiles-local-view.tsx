@@ -6,6 +6,7 @@ import { ensureDefaultAgentProfileMigrated } from "#/hooks/use-migrate-default-a
 import { useTranslation } from "react-i18next";
 import { AgentProfilesManager } from "./agent-profiles-manager";
 import { ProfileChoiceList } from "./profile-choice-list";
+import { ProviderConnectionsSection } from "./provider-connections-section";
 import { mergeAgentProfileSaveInput } from "./merge-agent-profile-save-input";
 import { newProfileSeed } from "./new-profile-seed";
 import { ProfileNameInput } from "#/components/features/settings/llm-profiles/profile-name-input";
@@ -546,6 +547,7 @@ export function AgentProfilesLocalView() {
           onAddProfile={handleAddProfile}
           onEditProfile={handleEditProfile}
         />
+        <ProviderConnectionsSection />
       </div>
     );
   }

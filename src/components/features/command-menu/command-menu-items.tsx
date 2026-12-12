@@ -6,6 +6,7 @@ import {
   FolderKanban,
   Home,
   Keyboard,
+  KeyRound,
   ListTodo,
   FlaskConical,
   PanelsTopLeft,
@@ -54,6 +55,7 @@ export type CommandMenuItemId =
   | "automations"
   | "settings"
   | "agent-settings"
+  | "provider-connections-settings"
   | "meta-llm-settings"
   | "condenser-settings"
   | "agent-context-settings"
@@ -189,6 +191,18 @@ export const createCommandMenuItems = ({
       descriptionKey: I18nKey.COMMAND_MENU$AGENT_SETTINGS_DESCRIPTION,
       keywordsKey: I18nKey.COMMAND_MENU$AGENT_SETTINGS_KEYWORDS,
       icon: <Bot size={ICON_SIZE} />,
+      to: COMMAND_MENU_ROUTE.agentSettings,
+    },
+    // Provider connections are listed and edited on the Agent page, below
+    // the agent profile list, so this entry lands where they are managed.
+    {
+      id: "provider-connections-settings",
+      group: "settings",
+      titleKey: I18nKey.COMMAND_MENU$PROVIDER_CONNECTIONS_SETTINGS_TITLE,
+      descriptionKey:
+        I18nKey.COMMAND_MENU$PROVIDER_CONNECTIONS_SETTINGS_DESCRIPTION,
+      keywordsKey: I18nKey.COMMAND_MENU$PROVIDER_CONNECTIONS_SETTINGS_KEYWORDS,
+      icon: <KeyRound size={ICON_SIZE} />,
       to: COMMAND_MENU_ROUTE.agentSettings,
     },
     {
