@@ -250,6 +250,11 @@ export function CanvasExtensionsRuntimeProvider({
             return unregister;
           },
           navigate: (path) => navigate(path),
+          storage: CanvasExtensionsService.createAppStorage(
+            extension.name,
+            backend,
+            orgId,
+          ),
           agentServer: {
             request: (request) =>
               CanvasExtensionsService.requestAgentServer(request, backend),

@@ -8,34 +8,9 @@ import { useCloudIntegrationsConfig } from "./use-cloud-integrations-config";
 /** How often an open tab re-reads the organization's approved Apps. */
 const CLOUD_REFETCH_INTERVAL_MS = 60_000;
 
-/**
- * Whether the active backend serves Apps. A local Agent Server owns its own
- * Apps. A cloud backend serves the Apps approved for the selected organization,
- * and only when the instance turns them on (`enable_canvas_apps`).
- * `isLoading` is true until a cloud instance has answered.
- */
-export function useCanvasExtensionsSupported() {
-  const { backend, orgId } = useActiveBackend();
-  const isCloud = !isNoBackend(backend) && backend.kind === "cloud";
-  const cloudConfig = useCloudIntegrationsConfig();
-
-  if (!isCloud) {
-    return { isSupported: !isNoBackend(backend), isLoading: false };
-  }
-  return {
-    isSupported: !!orgId && cloudConfig.data?.isCanvasAppsEnabled === true,
-    isLoading: cloudConfig.isLoading,
-  };
-}
-
-interface UseCanvasExtensionsOptions {
-  enabled?: boolean;
-}
-
-export function useCanvasExtensions(options: UseCanvasExtensionsOptions = {}) {
+function useInstalledCanvasExtensionsQuery(enabled: boolean) {
   const active = useActiveBackend();
   const connectionRevision = active.backend.connectionRevision ?? 0;
-  const { isSupported } = useCanvasExtensionsSupported();
 
   return useQuery({
     queryKey: CANVAS_EXTENSIONS_QUERY_KEYS.installed(
@@ -43,12 +18,14 @@ export function useCanvasExtensions(options: UseCanvasExtensionsOptions = {}) {
       active.orgId,
       connectionRevision,
     ),
+    // A refusal is null data, not an error, so a refetch doesn't reset to loading.
     queryFn: () => CanvasExtensionsService.listInstalled(),
-    enabled: (options.enabled ?? true) && isSupported,
+    enabled,
     retry: false,
     staleTime: 0,
     refetchOnWindowFocus: true,
-    // An App removed for the organization has to leave a tab that stays open.
+    // An App removed for the organization has to leave a tab that stays open,
+    // and Apps turned on for it appear without a reload.
     refetchInterval:
       active.backend.kind === "cloud" ? CLOUD_REFETCH_INTERVAL_MS : false,
     meta: {
@@ -58,4 +35,55 @@ export function useCanvasExtensions(options: UseCanvasExtensionsOptions = {}) {
       disableToast: true,
     },
   });
+}
+
+/** Whether the active backend may be asked for its Apps. */
+function useCanvasAppsSwitch() {
+  const { backend, orgId } = useActiveBackend();
+  const cloudConfig = useCloudIntegrationsConfig();
+
+  if (isNoBackend(backend) || backend.kind !== "cloud") {
+    return {
+      isCloud: false,
+      isOn: !isNoBackend(backend),
+      isLoading: false,
+    };
+  }
+  return {
+    isCloud: true,
+    isOn: !!orgId && cloudConfig.data?.isCanvasAppsEnabled === true,
+    isLoading: cloudConfig.isLoading,
+  };
+}
+
+/**
+ * Cloud instances can turn Apps on per organization and refuse the list for
+ * the rest, so cloud support waits for the list (`isLoading` until it answers).
+ */
+export function useCanvasExtensionsSupported() {
+  const appsSwitch = useCanvasAppsSwitch();
+  const installed = useInstalledCanvasExtensionsQuery(
+    appsSwitch.isCloud && appsSwitch.isOn,
+  );
+
+  if (!appsSwitch.isCloud) {
+    return { isSupported: appsSwitch.isOn, isLoading: false };
+  }
+  return {
+    isSupported:
+      appsSwitch.isOn && !installed.isPending && installed.data !== null,
+    isLoading: appsSwitch.isLoading || (appsSwitch.isOn && installed.isPending),
+  };
+}
+
+interface UseCanvasExtensionsOptions {
+  enabled?: boolean;
+}
+
+/** `data` is null when the cloud instance has Apps off for the organization. */
+export function useCanvasExtensions(options: UseCanvasExtensionsOptions = {}) {
+  const appsSwitch = useCanvasAppsSwitch();
+  return useInstalledCanvasExtensionsQuery(
+    (options.enabled ?? true) && appsSwitch.isOn,
+  );
 }
