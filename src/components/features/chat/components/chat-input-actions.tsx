@@ -12,6 +12,7 @@ import {
 import { resolvePickerKind } from "./resolve-picker-kind";
 import { ChatAddFileButton } from "../chat-add-file-button";
 import { ChatSendButton } from "../chat-send-button";
+import { EpicPoemButton } from "../epic-poem-button";
 import { ChatDictationButton } from "../chat-dictation-button";
 import { ContextWindowMeter } from "./context-window-meter";
 import CarretRightFillIcon from "#/icons/carret-right-fill.svg?react";
@@ -72,6 +73,8 @@ interface ChatInputActionsProps {
   onDictationTranscript?: (text: string) => void;
   /** Tracks the text field's editability, not submit availability. */
   isDictationDisabled?: boolean;
+  /** Called when the epic-poem button is clicked, with the fetched poem name. */
+  onEpicPoemName?: (name: string) => void;
 }
 
 export function ChatInputActions({
@@ -85,6 +88,7 @@ export function ChatInputActions({
   handleSubmit = () => {},
   onDictationTranscript,
   isDictationDisabled = false,
+  onEpicPoemName,
 }: ChatInputActionsProps) {
   const { t } = useTranslation("openhands");
   const isComposerDockedMinimal = useComposerDockedMinimal();
@@ -671,6 +675,12 @@ export function ChatInputActions({
           <ChatDictationButton
             onTranscript={onDictationTranscript}
             disabled={isDictationDisabled}
+          />
+        )}
+        {onEpicPoemName && (
+          <EpicPoemButton
+            disabled={disabled}
+            onPoemName={onEpicPoemName}
           />
         )}
         {showButton && (
