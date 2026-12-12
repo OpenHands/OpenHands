@@ -384,6 +384,15 @@ describe("vite library build", () => {
     });
     expect(css).not.toMatch(/(^|[{},])\.extension-dialog-viewport\{/);
 
+    expect(declarations(recipe("project-sidebar-height"))).toEqual({
+      "max-height": "40vh",
+    });
+    for (const edge of ["top", "left", "right"]) {
+      expect(declarations(recipe(`${edge}-(--project-menu-${edge})`))).toEqual({
+        [edge]: `var(--project-menu-${edge})`,
+      });
+    }
+    expect(declarations(recipe("z-100000"))).toEqual({ "z-index": "100000" });
     expect(
       declarations(recipe("settings-combobox-list-height"))["max-height"],
     ).toBe("18rem");

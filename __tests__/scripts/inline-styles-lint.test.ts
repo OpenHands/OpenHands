@@ -70,6 +70,7 @@ describe("Canvas inline-style error adoption", () => {
     "src/components/features/automations/add-automation-menu.tsx",
     "src/components/features/automations/automation-view-toggle.tsx",
     "src/components/features/automations/kebab-menu.tsx",
+    "src/components/features/sidebar/sidebar-projects.tsx",
     "src/components/features/conversation-panel/local-new-conversation-menu.tsx",
     "src/components/features/conversation/conversation-git-actions-menu.tsx",
     "src/components/features/conversation/conversation-name-context-menu.tsx",

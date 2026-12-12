@@ -1412,6 +1412,10 @@ code .token {
   max-height: min(50vh, 420px);
 }
 
+@utility project-sidebar-height {
+  max-height: 40vh;
+}
+
 @utility dialog-scroll-height {
   max-height: 60vh;
 }
