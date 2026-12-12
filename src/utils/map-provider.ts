@@ -22,6 +22,7 @@ export const MAP_PROVIDER = {
   ai21: "AI21",
   replicate: "Replicate",
   voyage: "Voyage AI",
+  vercel_ai_gateway: "Vercel AI Gateway",
   openrouter: "OpenRouter",
   openhands: "OpenHands",
   lemonade: "Lemonade",
