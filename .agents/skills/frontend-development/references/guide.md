@@ -111,6 +111,18 @@ listeners and portal ownership unchanged.
 
 Composer overflow retains fixed placement at z-index 9999, its measured top/left coordinates, 8px gap and transform: translateY(-100%) through composer-overflow-anchor. Keep fit calculations, portal ownership, focus and submenu actions unchanged. The model lists reuse dialog-scroll-height (60vh); submenus reuse tools-submenu-offset (-4px). Both composer menu owners reject arbitrary classes and inline style properties while allowing measured CSS custom properties.
 
+## Resizable conversation panel styles
+
+`ConversationMain` passes its existing desktop resize percentages through
+`--conversation-chat-width` and `--conversation-tools-width`. Keep transition
+states in classes: the container uses all/none; Chat uses width/none; Tools
+uses all or `transition-panel-reveal` (`opacity, transform`) while dragging.
+The width variables and desktop width classes are absent on mobile.
+
+Preserve Tools close/reopen, the automation setup's hidden-agent zero/full
+width branches, and drag/secondary-drawer transition suppression. This owner
+rejects inline appearance properties; measured widths remain runtime data.
+
 ## Shared motion recipes
 
 `src/utils/form-control-classes.ts` uses named shell and transform recipes.
