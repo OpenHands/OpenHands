@@ -1,145 +1,169 @@
-import { renderHook, waitFor } from "@testing-library/react";
+import { renderHook } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { useUpdateConversationTags } from "#/hooks/mutation/use-update-conversation-tags";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import type { AppConversation } from "#/api/conversation-service/agent-server-conversation-service.types";
+import {
+  __resetActiveStoreForTests,
+  getActiveBackend,
+  setActiveSelection,
+  setRegisteredBackends,
+} from "#/api/backend-registry/active-store";
+import type { Backend } from "#/api/backend-registry/types";
+import { CONVERSATION_QUERY_KEYS } from "#/hooks/query/query-keys";
+import { I18nKey } from "#/i18n/declaration";
 
-// Mock the AgentServerConversationService
 vi.mock(
   "#/api/conversation-service/agent-server-conversation-service.api",
   () => ({
     default: {
-      updateConversationTags: vi.fn(),
+      saveConversationTagEdits: vi.fn(),
     },
   }),
 );
 
-const createWrapper = (queryClient?: QueryClient) => {
-  const client =
-    queryClient ??
-    new QueryClient({
-      defaultOptions: {
-        queries: {
-          retry: false,
-        },
-        mutations: {
-          retry: false,
-        },
-      },
-    });
-
-  const Wrapper = ({ children }: { children: React.ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  );
-
-  return { Wrapper, client };
+const cloudBackend: Backend = {
+  id: "production",
+  name: "Production",
+  host: "https://app.all-hands.dev",
+  apiKey: "bearer-token",
+  kind: "cloud",
 };
+
+const conversationId = "conv-1";
+const currentTags = { team: "web", acpserver: "codex" };
+const savedTags = { team: "core", acpserver: "codex" };
+
+const detailKey = (orgId: string) =>
+  CONVERSATION_QUERY_KEYS.detail(conversationId, cloudBackend.id, orgId);
+const listKey = (orgId: string) =>
+  CONVERSATION_QUERY_KEYS.paginated(20, cloudBackend.id, orgId);
+
+function seedCaches(client: QueryClient) {
+  for (const orgId of ["org-a", "org-b"]) {
+    client.setQueryData(detailKey(orgId), {
+      id: conversationId,
+      tags: currentTags,
+    });
+    client.setQueryData(listKey(orgId), {
+      pages: [
+        {
+          items: [
+            { id: conversationId, tags: currentTags },
+            { id: "conv-2", tags: { team: "other" } },
+          ],
+          next_page_id: null,
+        },
+      ],
+      pageParams: [null],
+    });
+  }
+}
+
+function renderUpdateHook() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  seedCaches(client);
+  const { result } = renderHook(() => useUpdateConversationTags(), {
+    wrapper: ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  });
+  return { client, result };
+}
+
+const listTags = (client: QueryClient, orgId: string) =>
+  client
+    .getQueryData<{ pages: { items: AppConversation[] }[] }>(listKey(orgId))
+    ?.pages[0].items.map((item) => item.tags);
 
 describe("useUpdateConversationTags", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.clear();
+    __resetActiveStoreForTests();
+    setRegisteredBackends([cloudBackend]);
+    setActiveSelection({ backendId: cloudBackend.id, orgId: "org-a" });
   });
 
-  it("calls updateConversationTags with the conversation id and merged tags", async () => {
+  it("saves to the scope the editor opened in and updates only that scope's caches", async () => {
     vi.mocked(
-      AgentServerConversationService.updateConversationTags,
-    ).mockResolvedValue({
-      id: "test-conversation-id",
-      tags: { origin: "slack" },
-    } as unknown as AppConversation);
-
-    const { Wrapper } = createWrapper();
-    const { result } = renderHook(() => useUpdateConversationTags(), {
-      wrapper: Wrapper,
-    });
-
-    result.current.mutate({
-      conversationId: "test-conversation-id",
-      tags: { origin: "slack" },
-    });
-
-    await waitFor(() => {
-      expect(result.current.isSuccess).toBe(true);
-    });
-
-    expect(
-      AgentServerConversationService.updateConversationTags,
-    ).toHaveBeenCalledWith("test-conversation-id", { origin: "slack" });
-  });
-
-  it("optimistically updates the prefix-keyed conversation cache and rolls back on error", async () => {
-    const conversationId = "test-conversation-id";
-    // Mirror the key shape from `useUserConversation`:
-    //   ["user", "conversation", cid, backendId, orgId]
-    const cacheKey = [
-      "user",
-      "conversation",
-      conversationId,
-      "default-local",
-      null,
-    ] as const;
-    const baseConversation = {
-      id: conversationId,
-      tags: { origin: "slack", acpserver: "claude-code" },
-    } as unknown as AppConversation;
-
-    vi.mocked(
-      AgentServerConversationService.updateConversationTags,
-    ).mockRejectedValue(new Error("nope"));
-
-    const { Wrapper, client } = createWrapper();
-    client.setQueryData(cacheKey, baseConversation);
-
-    const { result } = renderHook(() => useUpdateConversationTags(), {
-      wrapper: Wrapper,
-    });
-
-    result.current.mutate({
-      conversationId,
-      tags: { origin: "irc", acpserver: "claude-code" },
-    });
-
-    await waitFor(() => {
-      expect(result.current.isError).toBe(true);
-    });
-
-    const cached = client.getQueryData<AppConversation>(cacheKey);
-    expect(cached?.tags).toEqual({
-      origin: "slack",
-      acpserver: "claude-code",
-    });
-  });
-
-  it("invalidates user-conversation and user-conversations on settle", async () => {
-    const conversationId = "test-conversation-id";
-
-    vi.mocked(
-      AgentServerConversationService.updateConversationTags,
+      AgentServerConversationService.saveConversationTagEdits,
     ).mockResolvedValue({
       id: conversationId,
-      tags: { origin: "slack" },
+      tags: savedTags,
     } as unknown as AppConversation);
-
-    const { Wrapper, client } = createWrapper();
-    const invalidateSpy = vi.spyOn(client, "invalidateQueries");
-
-    const { result } = renderHook(() => useUpdateConversationTags(), {
-      wrapper: Wrapper,
-    });
+    const scope = getActiveBackend();
+    const { client, result } = renderUpdateHook();
 
     await result.current.mutateAsync({
       conversationId,
-      tags: { origin: "slack" },
+      currentTags,
+      tags: savedTags,
+      scope,
     });
 
-    await waitFor(() => {
-      expect(invalidateSpy).toHaveBeenCalledWith({
-        queryKey: ["user", "conversation", conversationId],
-      });
-      expect(invalidateSpy).toHaveBeenCalledWith({
-        queryKey: ["user", "conversations"],
-      });
+    expect(
+      AgentServerConversationService.saveConversationTagEdits,
+    ).toHaveBeenCalledWith(conversationId, currentTags, savedTags, scope);
+    expect(
+      client.getQueryData<AppConversation>(detailKey("org-a"))?.tags,
+    ).toEqual(savedTags);
+    expect(listTags(client, "org-a")).toEqual([savedTags, { team: "other" }]);
+    expect(client.getQueryState(listKey("org-a"))?.isInvalidated).toBe(true);
+    // The other organization's caches hold another scope's data.
+    expect(
+      client.getQueryData<AppConversation>(detailKey("org-b"))?.tags,
+    ).toEqual(currentTags);
+    expect(listTags(client, "org-b")).toEqual([currentTags, { team: "other" }]);
+    expect(client.getQueryState(listKey("org-b"))?.isInvalidated).toBe(false);
+  });
+
+  it("refuses a save after the organization switched, writing nothing", async () => {
+    const scope = getActiveBackend();
+    setActiveSelection({ backendId: cloudBackend.id, orgId: "org-b" });
+    const { client, result } = renderUpdateHook();
+
+    await expect(
+      result.current.mutateAsync({
+        conversationId,
+        currentTags,
+        tags: savedTags,
+        scope,
+      }),
+    ).rejects.toThrow(I18nKey.CONVERSATION$START_ENVIRONMENT_CHANGED);
+
+    expect(
+      AgentServerConversationService.saveConversationTagEdits,
+    ).not.toHaveBeenCalled();
+    expect(listTags(client, "org-a")?.[0]).toEqual(currentTags);
+    expect(listTags(client, "org-b")?.[0]).toEqual(currentTags);
+  });
+
+  it("leaves the cached tags unchanged when the server rejects the save", async () => {
+    vi.mocked(
+      AgentServerConversationService.saveConversationTagEdits,
+    ).mockRejectedValue(new Error("Tag key is managed by the server"));
+    const { client, result } = renderUpdateHook();
+
+    await expect(
+      result.current.mutateAsync({
+        conversationId,
+        currentTags,
+        tags: savedTags,
+        scope: getActiveBackend(),
+      }),
+    ).rejects.toThrow("Tag key is managed by the server");
+    // The editor shows the error inline; the global error toast stays off.
+    expect(client.getMutationCache().getAll()[0]?.options.meta).toEqual({
+      disableToast: true,
     });
+
+    expect(
+      client.getQueryData<AppConversation>(detailKey("org-a"))?.tags,
+    ).toEqual(currentTags);
+    expect(listTags(client, "org-a")?.[0]).toEqual(currentTags);
   });
 });

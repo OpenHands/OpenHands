@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "test-utils";
 import { EditConversationTagsModal } from "#/components/features/conversation-panel/edit-conversation-tags-modal";
@@ -311,5 +311,79 @@ describe("EditConversationTagsModal", () => {
     await user.click(screen.getByTestId("confirm-button"));
 
     expect(onConfirm).toHaveBeenCalledWith({ origin: "slack" });
+  });
+
+  describe("while a save is pending", () => {
+    const deferredSave = () => {
+      let reject: (error: Error) => void = () => {};
+      const onConfirm = vi.fn().mockImplementationOnce(
+        () =>
+          new Promise<void>((_resolve, rejectSave) => {
+            reject = rejectSave;
+          }),
+      );
+      return { onConfirm, reject: (error: Error) => reject(error) };
+    };
+
+    const startPendingSave = async (
+      onConfirm: ReturnType<typeof deferredSave>["onConfirm"],
+    ) => {
+      const user = userEvent.setup();
+      renderWithProviders(
+        <EditConversationTagsModal
+          tags={{ origin: "slack", acpserver: "claude-code" }}
+          onConfirm={onConfirm}
+          onCancel={vi.fn()}
+        />,
+      );
+      await user.type(screen.getByTestId("new-tag-key-input"), "owner");
+      await user.type(screen.getByTestId("new-tag-value-input"), "alice");
+      await user.click(screen.getByTestId("confirm-button"));
+      expect(screen.getByTestId("confirm-button")).toBeDisabled();
+      return user;
+    };
+
+    it("disables the tag inputs, Add and row removal, including from the keyboard, until a rejection restores them with the draft", async () => {
+      const save = deferredSave();
+      const user = await startPendingSave(save.onConfirm);
+      const keyInput = screen.getByTestId("new-tag-key-input");
+      const valueInput = screen.getByTestId("new-tag-value-input");
+
+      expect(keyInput).toBeDisabled();
+      expect(valueInput).toBeDisabled();
+      expect(screen.getByTestId("add-tag-button")).toBeDisabled();
+      expect(screen.getByTestId("remove-tag-owner")).toBeDisabled();
+      expect(screen.getByTestId("remove-tag-origin")).toBeDisabled();
+
+      await user.type(keyInput, "team");
+      // Enter reaches the input's handler even while it is disabled; without
+      // the guard, Add would run and report the empty key as invalid.
+      fireEvent.keyDown(keyInput, { key: "Enter" });
+      fireEvent.keyDown(valueInput, { key: "Enter" });
+      fireEvent.click(screen.getByTestId("add-tag-button"));
+      fireEvent.click(screen.getByTestId("remove-tag-owner"));
+      fireEvent.click(screen.getByTestId("confirm-button"));
+
+      expect(keyInput).toHaveValue("");
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("edit-tag-row-team")).not.toBeInTheDocument();
+      expect(screen.getByTestId("edit-tag-row-owner")).toBeInTheDocument();
+      expect(save.onConfirm).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        save.reject(new Error("Tag key owner is not allowed"));
+      });
+
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Tag key owner is not allowed",
+      );
+      expect(screen.getByTestId("edit-tag-row-owner")).toBeInTheDocument();
+      expect(screen.getByTestId("edit-tag-row-origin")).toBeInTheDocument();
+      expect(keyInput).toBeEnabled();
+      expect(valueInput).toBeEnabled();
+      expect(screen.getByTestId("add-tag-button")).toBeEnabled();
+      expect(screen.getByTestId("remove-tag-owner")).toBeEnabled();
+      expect(screen.getByTestId("confirm-button")).toBeEnabled();
+    });
   });
 });

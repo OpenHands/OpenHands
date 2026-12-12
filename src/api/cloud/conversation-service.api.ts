@@ -1,3 +1,5 @@
+import i18n from "#/i18n";
+import { I18nKey } from "#/i18n/declaration";
 import {
   getActiveBackend,
   getRegisteredBackends,
@@ -12,6 +14,7 @@ import type {
 } from "../conversation-service/agent-server-conversation-service.types";
 import { AGENT_CANVAS_CLIENT_HEADERS } from "../client-source";
 import type { Provider } from "#/types/settings";
+import { isConversationTagPatchApplied } from "../agent-server-adapter";
 import { callCloudProxy } from "./proxy";
 
 /**
@@ -121,15 +124,16 @@ export async function searchCloudConversations(
  */
 export async function batchGetCloudConversations(
   ids: string[],
+  scope?: { backend: Backend; orgId: string | null },
 ): Promise<(AppConversation | null)[]> {
   if (ids.length === 0) return [];
-  const backend = getActiveCloudBackend();
   const params = new URLSearchParams();
   for (const id of ids) params.append("ids", id);
   const data = await callCloudProxy<(AppConversation | null)[]>({
-    backend,
+    backend: scope?.backend ?? getActiveCloudBackend(),
     method: "GET",
     path: `/api/v1/app-conversations?${params.toString()}`,
+    ...(scope ? { orgId: scope.orgId } : {}),
   });
   return (data ?? []).map(overlayStoredRepoSelection);
 }
@@ -236,15 +240,61 @@ export async function updateCloudConversationPublicFlag(
 export async function updateCloudConversationTags(
   conversationId: string,
   patch: Record<string, string | null>,
+  scope?: { backend: Backend; orgId: string | null },
 ): Promise<AppConversation> {
-  const backend = getActiveCloudBackend();
   const data = await callCloudProxy<AppConversation>({
-    backend,
+    backend: scope?.backend ?? getActiveCloudBackend(),
     method: "PATCH",
-    path: `/api/v1/app-conversations/${conversationId}`,
+    path: `/api/v1/app-conversations/${encodeURIComponent(conversationId)}`,
     body: { tags: patch },
+    ...(scope ? { orgId: scope.orgId } : {}),
   });
   return overlayStoredRepoSelection(data) as AppConversation;
+}
+
+/**
+ * Saves the tag editor's merge patch (see {@link updateCloudConversationTags})
+ * to the backend and organization in `scope`, so a switch after the user saved
+ * cannot redirect the write.
+ *
+ * Resolves only with a conversation whose tags show the patch: an answer
+ * without a tag map is checked against a read in the same scope, and one that
+ * does not hold the requested values and deletions rejects. An empty patch
+ * sends no write and resolves with that read.
+ */
+export async function saveCloudConversationUserTags(
+  conversationId: string,
+  patch: Record<string, string | null>,
+  scope: { backend: Backend; orgId: string | null },
+): Promise<AppConversation> {
+  if (scope.backend.kind !== "cloud") {
+    throw new Error("Cloud conversations call requires a cloud backend.");
+  }
+  const readSaved = async () => {
+    const [saved] = await batchGetCloudConversations([conversationId], scope);
+    return saved ?? null;
+  };
+  const notSaved = () => new Error(i18n.t(I18nKey.CONVERSATION$TAGS_NOT_SAVED));
+
+  if (Object.keys(patch).length === 0) {
+    const current = await readSaved();
+    if (!current) throw notSaved();
+    return current;
+  }
+
+  let saved: AppConversation | null = await updateCloudConversationTags(
+    conversationId,
+    patch,
+    scope,
+  );
+  if (saved?.tags === undefined) saved = await readSaved();
+  if (
+    saved?.tags === undefined ||
+    !isConversationTagPatchApplied(saved.tags, patch)
+  ) {
+    throw notSaved();
+  }
+  return saved;
 }
 
 /**

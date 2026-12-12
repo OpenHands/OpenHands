@@ -730,6 +730,67 @@ export function getEditableConversationTags(
 }
 
 /**
+ * The Cloud merge patch for a tag-editor save: `nextTags` is the complete map
+ * the editor confirmed and `currentTags` the map it was opened with. Only keys
+ * the editor controls are sent: a changed or added key with its value, and an
+ * editable key the user removed as `null`. Reserved, provenance and
+ * server-owned keys are never sent, and keys missing from `currentTags`
+ * (written by someone else since it was read) are left as the server has them.
+ */
+export function buildConversationTagEditPatch(
+  currentTags: Record<string, string> | null | undefined,
+  nextTags: Record<string, string>,
+): Record<string, string | null> {
+  const patch: Record<string, string | null> = {};
+  for (const [key, value] of Object.entries(nextTags)) {
+    if (currentTags?.[key] !== value) patch[key] = value;
+  }
+  for (const [key] of getEditableConversationTags(currentTags)) {
+    if (!(key in nextTags)) patch[key] = null;
+  }
+  return patch;
+}
+
+/**
+ * Applies a tag-editor patch (see {@link buildConversationTagEditPatch}) to
+ * the freshest stored map, for a backend whose PATCH replaces the whole map.
+ * Keys the patch does not name keep their current value, so tags written since
+ * the editor opened survive. The Projects tags the server owns are left out,
+ * as the editor's merged map leaves them out: the server keeps them.
+ */
+export function applyConversationTagPatch(
+  currentTags: Record<string, string> | null | undefined,
+  patch: Record<string, string | null>,
+): Record<string, string> {
+  const next: Record<string, string> = {};
+  for (const [key, value] of Object.entries(currentTags ?? {})) {
+    if (!SERVER_OWNED_PROJECT_TAG_KEYS.has(key.trim().toLowerCase())) {
+      next[key] = value;
+    }
+  }
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null) delete next[key];
+    else next[key] = value;
+  }
+  return next;
+}
+
+/**
+ * Whether `tags` holds every value `patch` sets and none of the keys it
+ * deletes. A `null` map holds no tags.
+ */
+export function isConversationTagPatchApplied(
+  tags: Record<string, string> | null,
+  patch: Record<string, string | null>,
+): boolean {
+  return Object.entries(patch).every(([key, value]) =>
+    value === null
+      ? !Object.prototype.hasOwnProperty.call(tags ?? {}, key)
+      : tags?.[key] === value,
+  );
+}
+
+/**
  * High-signal tag keys shown first in the chip row (before A–Z). Automation
  * setup mode should be easy to spot and filter; automations often stamp
  * ``origin``; remaining free-form tags sort alphabetically.
