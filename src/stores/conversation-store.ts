@@ -46,6 +46,8 @@ interface ConversationState {
   pastedImageNames: string[];
   loadingFiles: string[]; // File names currently being processed
   loadingImages: string[]; // Image names currently being processed
+  /** Upload progress (0-100) per file name while attachments are being uploaded. */
+  fileUploadProgress: Record<string, number>;
   messageToSend: IMessageToSend | null;
   /** One-shot restore request consumed by the chat input when empty. */
   messageRestoreIfEmpty: IMessageToSend | null;
@@ -75,11 +77,17 @@ interface ConversationActions {
   markImagesAsPasted: (fileNames: string[]) => void;
   removeImage: (index: number) => void;
   removeFile: (index: number) => void;
+  /** Remove only the given attachment entries (e.g. the ones a submission consumed). */
+  removeImages: (images: File[]) => void;
+  removeFiles: (files: File[]) => void;
   clearImages: () => void;
   clearFiles: () => void;
   clearAllFiles: () => void;
   addFileLoading: (fileName: string) => void;
   removeFileLoading: (fileName: string) => void;
+  setFileUploadProgress: (fileName: string, percent: number) => void;
+  clearFileUploadProgress: (fileName: string) => void;
+  clearAllFileUploadProgress: () => void;
   addImageLoading: (imageName: string) => void;
   removeImageLoading: (imageName: string) => void;
   clearAllLoading: () => void;
@@ -146,6 +154,7 @@ export const useConversationStore = create<ConversationStore>()(
       pastedImageNames: [],
       loadingFiles: [],
       loadingImages: [],
+      fileUploadProgress: {},
       messageToSend: null,
       messageRestoreIfEmpty: null,
       shouldShownAgentLoading: false,
@@ -262,6 +271,48 @@ export const useConversationStore = create<ConversationStore>()(
           "removeFile",
         ),
 
+      removeImages: (images) =>
+        set(
+          (state) => {
+            if (images.length === 0) {
+              return state;
+            }
+            const removedNames = new Set(images.map((image) => image.name));
+            const progress = { ...state.fileUploadProgress };
+            removedNames.forEach((name) => delete progress[name]);
+            return {
+              images: state.images.filter((image) => !images.includes(image)),
+              imagesMarkedUploadAsFile: state.imagesMarkedUploadAsFile.filter(
+                (name) => !removedNames.has(name),
+              ),
+              pastedImageNames: state.pastedImageNames.filter(
+                (name) => !removedNames.has(name),
+              ),
+              fileUploadProgress: progress,
+            };
+          },
+          false,
+          "removeImages",
+        ),
+
+      removeFiles: (files) =>
+        set(
+          (state) => {
+            if (files.length === 0) {
+              return state;
+            }
+            const removedNames = new Set(files.map((file) => file.name));
+            const progress = { ...state.fileUploadProgress };
+            removedNames.forEach((name) => delete progress[name]);
+            return {
+              files: state.files.filter((file) => !files.includes(file)),
+              fileUploadProgress: progress,
+            };
+          },
+          false,
+          "removeFiles",
+        ),
+
       clearImages: () => set({ images: [] }, false, "clearImages"),
 
       clearFiles: () => set({ files: [] }, false, "clearFiles"),
@@ -275,6 +326,7 @@ export const useConversationStore = create<ConversationStore>()(
             pastedImageNames: [],
             loadingFiles: [],
             loadingImages: [],
+            fileUploadProgress: {},
           },
           false,
           "clearAllFiles",
@@ -302,6 +354,34 @@ export const useConversationStore = create<ConversationStore>()(
           false,
           "removeFileLoading",
         ),
+
+      setFileUploadProgress: (fileName, percent) =>
+        set(
+          (state) => ({
+            fileUploadProgress: {
+              ...state.fileUploadProgress,
+              [fileName]: Math.max(0, Math.min(100, percent)),
+            },
+          }),
+          false,
+          "setFileUploadProgress",
+        ),
+
+      clearFileUploadProgress: (fileName) =>
+        set(
+          (state) => {
+            if (!(fileName in state.fileUploadProgress)) {
+              return state;
+            }
+            const { [fileName]: _removed, ...rest } = state.fileUploadProgress;
+            return { fileUploadProgress: rest };
+          },
+          false,
+          "clearFileUploadProgress",
+        ),
+
+      clearAllFileUploadProgress: () =>
+        set({ fileUploadProgress: {} }, false, "clearAllFileUploadProgress"),
 
       addImageLoading: (imageName) =>
         set(

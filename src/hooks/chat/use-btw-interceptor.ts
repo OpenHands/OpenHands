@@ -15,7 +15,7 @@ const BTW_PREFIX = `${BTW_COMMAND} `;
  */
 export const useBtwInterceptor = (
   conversationId: string | null | undefined,
-  onSubmit: (message: string) => void,
+  onSubmit: (message: string) => void | Promise<unknown>,
 ) => {
   const { t } = useTranslation();
   const addPending = useBtwStore((s) => s.addPending);
@@ -27,8 +27,7 @@ export const useBtwInterceptor = (
       const trimmed = message.trim();
       const isBtw = trimmed === BTW_COMMAND || trimmed.startsWith(BTW_PREFIX);
       if (!conversationId || !isBtw) {
-        onSubmit(message);
-        return;
+        return onSubmit(message);
       }
       const question = trimmed.slice(BTW_COMMAND.length).trim();
       if (!question) {

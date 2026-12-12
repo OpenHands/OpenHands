@@ -299,30 +299,67 @@ describe("chat input keyboard events", () => {
       label: "mobile Enter",
       userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
       shiftKey: false,
-      disabled: false,
     },
     {
       label: "Shift+Enter",
       userAgent: "Mozilla/5.0 (X11; Linux x86_64)",
       shiftKey: true,
-      disabled: false,
     },
-    {
-      label: "disabled Enter",
-      userAgent: "Mozilla/5.0 (X11; Linux x86_64)",
-      shiftKey: false,
-      disabled: true,
-    },
-  ])("leaves $label unchanged", ({ userAgent, shiftKey, disabled }) => {
+  ])("leaves $label unchanged", ({ userAgent, shiftKey }) => {
     vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(userAgent);
     const { result } = renderInputEvents();
     const event = createKeyboardEvent({ shiftKey });
     const submit = vi.fn();
 
-    act(() => result.current.handleKeyDown(event, disabled, submit));
+    act(() => result.current.handleKeyDown(event, false, submit));
 
     expect(event.preventDefault).not.toHaveBeenCalled();
     expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("preserves the browser default when only submission is blocked", () => {
+    vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(
+      "Mozilla/5.0 (X11; Linux x86_64)",
+    );
+    const { result } = renderInputEvents();
+    const event = createKeyboardEvent({ shiftKey: false });
+    const submit = vi.fn();
+
+    act(() => result.current.handleKeyDown(event, true, submit));
+
+    // The editor is still editable (e.g. awaiting confirmation), so Enter must
+    // keep its default newline behaviour.
+    expect(event.preventDefault).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("swallows Enter while the editor is locked for an upload", () => {
+    vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(
+      "Mozilla/5.0 (X11; Linux x86_64)",
+    );
+    const { result } = renderInputEvents();
+    const event = createKeyboardEvent({ shiftKey: false });
+    const submit = vi.fn();
+
+    act(() => result.current.handleKeyDown(event, true, submit, true));
+
+    // Read-only editor: no newline, no submission.
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("submits on desktop Enter when the editor is enabled", () => {
+    vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(
+      "Mozilla/5.0 (X11; Linux x86_64)",
+    );
+    const { result } = renderInputEvents();
+    const event = createKeyboardEvent({ shiftKey: false });
+    const submit = vi.fn();
+
+    act(() => result.current.handleKeyDown(event, false, submit));
+
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(submit).toHaveBeenCalledOnce();
   });
 });
 

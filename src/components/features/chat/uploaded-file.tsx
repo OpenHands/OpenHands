@@ -9,15 +9,21 @@ interface UploadedFileProps {
   file: File;
   onRemove: () => void;
   isLoading?: boolean;
+  /** Upload progress percentage (0-100) while the file is being uploaded. */
+  uploadProgress?: number;
 }
 
 export function UploadedFile({
   file,
   onRemove,
   isLoading = false,
+  uploadProgress,
 }: UploadedFileProps) {
   const { t } = useTranslation("openhands");
   const fileExtension = getFileExtension(file.name);
+  const isUploading =
+    uploadProgress !== undefined && uploadProgress >= 0 && uploadProgress < 100;
+  const progressPercent = isUploading ? Math.round(uploadProgress) : null;
 
   return (
     <div className="group flex gap-2 rounded-lg bg-interactive-hover max-w-40 px-3 py-1 relative">
@@ -51,6 +57,24 @@ export function UploadedFile({
             className="animate-spin w-5 h-5"
             color="var(--oh-contrast)"
           />
+        </div>
+      )}
+      {isUploading && progressPercent !== null && (
+        <div
+          className="absolute inset-x-3 bottom-0.5 flex flex-col gap-0.5"
+          data-testid={`upload-progress-${file.name}`}
+        >
+          <div className="h-0.5 w-full overflow-hidden rounded-full bg-interactive-active">
+            <div
+              className="h-full w-(--upload-progress) rounded-full bg-primary transition-all duration-200 ease-out"
+              style={
+                {
+                  "--upload-progress": `${progressPercent}%`,
+                } as React.CSSProperties
+              }
+            />
+          </div>
+          <span className="text-4xs leading-3 text-muted">{`${progressPercent}%`}</span>
         </div>
       )}
     </div>

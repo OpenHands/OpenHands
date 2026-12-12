@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   clearTextContent,
   clearFileInput,
@@ -12,11 +12,19 @@ export const useChatSubmission = (
   chatInputRef: React.RefObject<HTMLDivElement | null>,
   fileInputRef: React.RefObject<HTMLInputElement | null>,
   smartResize: () => void,
-  onSubmit: (message: string) => void,
+  onSubmit: (message: string) => void | Promise<void>,
   resetManualResize?: () => void,
 ) => {
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  // Re-entry guard: while an attachment upload is pending the editor stays
+  // visible (dimmed), so a repeated Enter must not start a second submission.
+  const submittingRef = useRef(false);
+
   // Send button click handler
   const handleSubmit = useCallback(() => {
+    if (submittingRef.current) {
+      return;
+    }
     const message = chatInputRef.current?.innerText || "";
     const trimmedMessage = message.trim();
     const { images, files } = useConversationStore.getState();
@@ -26,17 +34,34 @@ export const useChatSubmission = (
       return;
     }
 
-    onSubmit(message);
+    // Without attachments the submit is immediate: clear right away (existing
+    // behaviour). With attachments the prompt stays visible but dimmed while
+    // the upload runs, then clears once the message has been handed off.
+    if (!hasAttachments) {
+      onSubmit(message);
+      clearTextContent(chatInputRef.current);
+      clearFileInput(fileInputRef.current);
+      smartResize();
+      resetManualResize?.();
+      return;
+    }
 
-    // Clear the input
-    clearTextContent(chatInputRef.current);
-    clearFileInput(fileInputRef.current);
+    submittingRef.current = true;
+    setIsSubmitting(true);
+    const finish = () => {
+      submittingRef.current = false;
+      setIsSubmitting(false);
+      // Clear the input
+      clearTextContent(chatInputRef.current);
+      clearFileInput(fileInputRef.current);
 
-    // Reset height and show suggestions again
-    smartResize();
+      // Reset height and show suggestions again
+      smartResize();
 
-    // Reset manual resize state for next message
-    resetManualResize?.();
+      // Reset manual resize state for next message
+      resetManualResize?.();
+    };
+    Promise.resolve(onSubmit(message)).then(finish, finish);
   }, [chatInputRef, fileInputRef, smartResize, onSubmit, resetManualResize]);
 
   // Handle stop button click
@@ -49,5 +74,6 @@ export const useChatSubmission = (
   return {
     handleSubmit,
     handleStop,
+    isSubmitting,
   };
 };

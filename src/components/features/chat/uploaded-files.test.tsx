@@ -13,10 +13,12 @@ vi.mock("./uploaded-file", () => ({
     file,
     onRemove,
     isLoading,
+    uploadProgress,
   }: {
     file: File;
     onRemove: () => void;
     isLoading: boolean;
+    uploadProgress?: number;
   }) => (
     <button
       type="button"
@@ -24,6 +26,7 @@ vi.mock("./uploaded-file", () => ({
       data-name={file.name}
       data-loading={String(isLoading)}
       data-size={String(file.size)}
+      data-progress={uploadProgress === undefined ? "" : String(uploadProgress)}
       onClick={onRemove}
     >
       {file.name}
@@ -39,6 +42,7 @@ vi.mock("./uploaded-image", () => ({
     showUploadAsFileToggle,
     uploadAsFileActive,
     onToggleUploadAsFile,
+    uploadProgress,
   }: {
     image: File;
     onRemove: () => void;
@@ -46,6 +50,7 @@ vi.mock("./uploaded-image", () => ({
     showUploadAsFileToggle: boolean;
     uploadAsFileActive: boolean;
     onToggleUploadAsFile: () => void;
+    uploadProgress?: number;
   }) => (
     <section
       data-testid="uploaded-image"
@@ -54,6 +59,7 @@ vi.mock("./uploaded-image", () => ({
       data-size={String(image.size)}
       data-show-toggle={String(showUploadAsFileToggle)}
       data-upload-as-file={String(uploadAsFileActive)}
+      data-progress={uploadProgress === undefined ? "" : String(uploadProgress)}
     >
       {/* eslint-disable-next-line i18next/no-literal-string */}
       <button type="button" onClick={onRemove}>
@@ -78,6 +84,7 @@ function setStore(
     loadingFiles: string[];
     loadingImages: string[];
     imagesMarkedUploadAsFile: string[];
+    fileUploadProgress: Record<string, number>;
   }> = {},
 ) {
   mockUseConversationStore.mockReturnValue({
@@ -86,6 +93,7 @@ function setStore(
     loadingFiles: [],
     loadingImages: [],
     imagesMarkedUploadAsFile: [],
+    fileUploadProgress: {},
     removeFile,
     removeImage,
     toggleImageUploadAsFile,
@@ -132,6 +140,38 @@ describe("UploadedFiles", () => {
     render(<UploadedFiles />);
 
     expect(screen.getByTestId(testId)).toBeInTheDocument();
+  });
+
+  it("passes upload progress to the file card", () => {
+    setStore({
+      files: [new File([], "uploading.txt"), new File([], "idle.txt")],
+      fileUploadProgress: { "uploading.txt": 42 },
+    });
+
+    render(<UploadedFiles />);
+
+    const cards = screen.getAllByTestId("uploaded-file");
+    expect(cards[0]).toHaveAttribute("data-progress", "42");
+    expect(cards[1]).toHaveAttribute("data-progress", "");
+  });
+
+  it("shows upload progress only for images marked upload-as-file", () => {
+    setStore({
+      images: [
+        new File([], "diagram.png"),
+        new File([], "embedded.png"),
+        new File([], "idle.png"),
+      ],
+      imagesMarkedUploadAsFile: ["diagram.png"],
+      fileUploadProgress: { "diagram.png": 42, "embedded.png": 66 },
+    });
+
+    render(<UploadedFiles />);
+
+    const cards = screen.getAllByTestId("uploaded-image");
+    expect(cards[0]).toHaveAttribute("data-progress", "42");
+    expect(cards[1]).toHaveAttribute("data-progress", "");
+    expect(cards[2]).toHaveAttribute("data-progress", "");
   });
 
   it("renders regular and loading files with their exact loading state", () => {
