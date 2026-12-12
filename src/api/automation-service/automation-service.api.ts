@@ -100,6 +100,13 @@ export interface CustomWebhook {
   updated_at: string;
 }
 
+export type CustomWebhookUpdateRequest = Partial<
+  Pick<
+    CustomWebhook,
+    "name" | "event_key_expr" | "signature_header" | "enabled"
+  >
+>;
+
 export interface CustomWebhookListResponse {
   webhooks: CustomWebhook[];
   total: number;
@@ -1263,6 +1270,51 @@ class AutomationService {
     const { data } =
       await localAutomationAxios.post<CustomWebhookCreateResponse>(path, body);
     return data;
+  }
+
+  static async updateCustomWebhook(
+    id: string,
+    body: CustomWebhookUpdateRequest,
+    active: ResolvedActiveBackend = getActiveBackend(),
+  ): Promise<CustomWebhook> {
+    const path = `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("webhooks") || "/v1/webhooks"}/${encodeURIComponent(id)}`;
+    if (active.backend.kind === "cloud") {
+      return callCloudProxy<CustomWebhook>({
+        backend: active.backend,
+        orgId: active.orgId,
+        method: "PATCH",
+        path,
+        body,
+        headers: await buildAutomationRequestHeaders(),
+      });
+    }
+    const { data } = await localAutomationAxios.patch<CustomWebhook>(
+      path,
+      body,
+      await buildPinnedLocalConfig(active.backend),
+    );
+    return data;
+  }
+
+  static async deleteCustomWebhook(
+    id: string,
+    active: ResolvedActiveBackend = getActiveBackend(),
+  ): Promise<void> {
+    const path = `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("webhooks") || "/v1/webhooks"}/${encodeURIComponent(id)}`;
+    if (active.backend.kind === "cloud") {
+      await callCloudProxy<void>({
+        backend: active.backend,
+        orgId: active.orgId,
+        method: "DELETE",
+        path,
+        headers: await buildAutomationRequestHeaders(),
+      });
+      return;
+    }
+    await localAutomationAxios.delete(
+      path,
+      await buildPinnedLocalConfig(active.backend),
+    );
   }
 
   /**

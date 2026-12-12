@@ -55,6 +55,7 @@ import { ConversationPanelNewThreadPicker } from "./conversation-panel-new-threa
 import { ConversationGroupFolderList } from "./conversation-group-folder-list";
 import { ConversationPanelPinnedSection } from "./conversation-panel-pinned-section";
 import { SharedConversationList } from "./shared-conversation-list";
+import { SharedConversationLayoutsMenu } from "./shared-conversation-layouts-menu";
 import { SegmentedToggle } from "#/components/features/files-tab/segmented-toggle";
 import { ConversationSubConversationGroup } from "./conversation-sub-conversation-group";
 import {
@@ -90,7 +91,11 @@ import {
 import { uniqueById } from "#/utils/unique-by-id";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import { isEffectivelyArchivedConversation } from "#/utils/conversation-archive-status";
-import type { SandboxStatus } from "#/api/conversation-service/agent-server-conversation-service.types";
+import type {
+  SandboxStatus,
+  SandboxWorkspace,
+} from "#/api/conversation-service/agent-server-conversation-service.types";
+import { useTurnIntoProjectCommands } from "#/hooks/mutation/use-turn-into-project";
 
 interface ConversationPanelProps {
   onClose?: () => void;
@@ -1088,15 +1093,22 @@ export function ConversationPanel({
     [createConversation, isCreatingConversationFlow, navigate],
   );
 
-  // Mirrors the `/new` command: the new conversation reuses the row's sandbox
-  // and nothing else. No parent id, so it shows up in this list; no
-  // repository, so the backend doesn't touch the shared working tree's branch.
+  // Starts a conversation from the row's conversation, in its sandbox: in a
+  // workspace of its own or in the same workspace. No parent id, so it shows
+  // up in this list; no repository, because the backend takes the
+  // repositories from the source conversation.
   const handleNewConversationInSandbox = React.useCallback(
-    (sandboxId: string) => {
+    (
+      sandboxId: string,
+      sourceConversationId: string,
+      sandboxWorkspace: SandboxWorkspace,
+    ) => {
       if (isCreatingConversationRef.current) return;
       createConversation(
         {
           sandboxId,
+          sourceConversationId,
+          sandboxWorkspace,
           entryPoint: "sidebar_new_conversation_in_sandbox",
         },
         {
@@ -1130,6 +1142,8 @@ export function ConversationPanel({
   // Editing tags is a local agent-server affordance: Cloud conversations
   // don't carry server-side tags (`tags` stays null), so the card leaves
   // `onEditTags` undefined on Cloud and the menu item never appears there.
+  const turnIntoProjectCommand = useTurnIntoProjectCommands();
+
   const handleEditTags = React.useCallback((conversationId: string) => {
     setEditTagsModalVisible(true);
     setSelectedConversationId(conversationId);
@@ -1388,7 +1402,7 @@ export function ConversationPanel({
       // runtime cannot be restored from this menu, so such a row offers neither
       // "Archive" nor "Unarchive", even when a stored archive flag is set.
       const explicitlyArchived = archivedIdSet.has(conversation.id);
-      // "New Conversation in Sandbox" needs a sandbox the backend can start a
+      // "New Conversation" needs a sandbox the backend can start a
       // conversation in: Cloud rows only (the local adapter carries no sandbox
       // id), and not one whose runtime is MISSING or ERROR, which the start
       // task rejects. A PAUSED sandbox is resumed by the backend.
@@ -1464,6 +1478,7 @@ export function ConversationPanel({
           handleStopConversation={handleStopConversation}
           handleNewConversationInSandbox={handleNewConversationInSandbox}
           handleEditTags={handleEditTags}
+          turnIntoProjectCommand={turnIntoProjectCommand}
           handleConversationTitleChange={handleConversationTitleChange}
           handleTogglePin={handleTogglePin}
           setOpenContextMenuId={setOpenContextMenuId}
@@ -1486,6 +1501,7 @@ export function ConversationPanel({
       handleDeleteProject,
       handleEditTags,
       handleNewConversationInSandbox,
+      turnIntoProjectCommand,
       handleStopConversation,
       handleTogglePin,
       handleUnarchiveProject,
@@ -1595,8 +1611,16 @@ export function ConversationPanel({
               <ConversationPanelNewThreadPicker
                 backendKind={activeBackend.kind}
               />
-              {/* Its filters and "Delete all" act on the private list only. */}
-              {!showSharedList && (
+              {/* The View settings apply to whichever list shows. The shared
+                  list's menu offers that list's facets and no "Delete all". */}
+              {showSharedList ? (
+                <SharedConversationLayoutsMenu
+                  menuOpen={filterMenuOpen}
+                  setMenuOpen={setFilterMenuOpen}
+                  menuRef={filterMenuRef}
+                  backendKind={activeBackend.kind}
+                />
+              ) : (
                 <ConversationLayoutsMenu
                   menuOpen={filterMenuOpen}
                   setMenuOpen={setFilterMenuOpen}
@@ -1638,7 +1662,7 @@ export function ConversationPanel({
 
       {/* Sits above the list, not inside the scroll container: a filter that
           scrolls out of view is a filter the user can't see. */}
-      {!compact && !showSharedList && (
+      {!compact && (
         <ConversationActiveTagFilters
           selectedFacets={selectedTagFacets}
           onToggleFacet={toggleTagFacet}

@@ -25,6 +25,9 @@ import {
 import type { DeploymentCapabilities } from "#/manifests/types";
 import { ensureAgentHostTools } from "#/hooks/mutation/ensure-agent-host-tools";
 import { ensureDefaultAgentProfileMigrated } from "#/hooks/use-migrate-default-agent-profile";
+import { isExperimentalFeatureOn } from "#/hooks/query/use-experimental-features";
+import { PROJECTS_FEATURE_KEY } from "#/hooks/query/use-projects";
+import { isProjectAgentProfileName } from "#/hooks/use-project-profiles";
 import i18n from "#/i18n";
 import { I18nKey } from "#/i18n/declaration";
 
@@ -84,6 +87,24 @@ export async function resolveConversationLaunch(
   const profile = agentProfiles.profiles?.find(
     (p) => p.id === requestedAgentProfileId,
   );
+  // Projects starts its coordinator and workers itself; a chat started here
+  // from one of their profiles would run without the role or project tools.
+  if (
+    !isCloud &&
+    profile &&
+    isProjectAgentProfileName(profile.name) &&
+    (await isExperimentalFeatureOn(
+      queryClient,
+      getActiveBackend().backend,
+      PROJECTS_FEATURE_KEY,
+    ))
+  ) {
+    throw new Error(
+      i18n.t(I18nKey.CONVERSATION$PROJECT_AGENT_PROFILE_RESERVED, {
+        name: profile.name,
+      }),
+    );
+  }
   if (isCloud) {
     if (await cloudFallsBackToDefault(options, profile)) return {};
     return {

@@ -52,6 +52,7 @@ import {
   getMcpMarketplaceCatalog,
 } from "#/utils/mcp-marketplace-utils";
 import { retrieveAxiosErrorMessage } from "#/utils/retrieve-axios-error-message";
+import { cn } from "#/utils/utils";
 import {
   deriveProfileNameFromModel,
   isProfileNameValid,
@@ -84,6 +85,10 @@ import type { CustomSecretWithoutValue } from "#/api/secrets-service.types";
 import type { ConversationRuntimeContext } from "#/api/conversation-file-upload.api";
 import { CONVERSATION_CONFIGURATION_QUERY_KEYS } from "#/hooks/query/query-keys";
 import { getStoredConversationMetadata } from "#/api/conversation-metadata-store";
+import {
+  isSecretNameValid,
+  SECRET_NAME_PATTERN_SOURCE,
+} from "#/utils/secret-name-validation";
 
 export type ConversationConfigurationSection = "secrets" | "mcp" | "models";
 
@@ -181,9 +186,19 @@ function SavedSecretsSection({
   const { data: secrets, isLoading, isError, refetch } = useSearchSecrets();
   const [selected, setSelected] = React.useState(() => new Set<string>());
 
+  const displayedSecrets = React.useMemo(() => {
+    const byName = new Map(
+      (secrets ?? []).map((secret) => [secret.name, secret]),
+    );
+    for (const name of attached) {
+      if (!byName.has(name)) byName.set(name, { name });
+    }
+    return [...byName.values()];
+  }, [attached, secrets]);
+
   const isAttached = (name: string) =>
     allSavedSecretsAttached || attached.has(name);
-  const pendingSecrets = (secrets ?? []).filter(
+  const pendingSecrets = displayedSecrets.filter(
     (secret) => selected.has(secret.name) && !isAttached(secret.name),
   );
 
@@ -214,12 +229,12 @@ function SavedSecretsSection({
         >
           {t(I18nKey.MCP$HEALTH_RETRY)}
         </BrandButton>
-      ) : !secrets?.length ? (
+      ) : displayedSecrets.length === 0 ? (
         <p className="text-sm text-muted">{t(I18nKey.SECRETS$EMPTY)}</p>
       ) : (
         <>
           <ul className="max-h-44 space-y-2 overflow-y-auto">
-            {secrets.map((secret) => {
+            {displayedSecrets.map((secret) => {
               const secretAttached = isAttached(secret.name);
               return (
                 <li
@@ -601,6 +616,7 @@ export function ConversationConfigurationModal({
     let cancelled = false;
     void AgentServerConversationService.getConversationSecretRefs(
       conversationId,
+      activeConversationRuntime,
     )
       .then(({ names, includesAllSavedSecrets }) => {
         if (!cancelled) {
@@ -612,7 +628,7 @@ export function ConversationConfigurationModal({
     return () => {
       cancelled = true;
     };
-  }, [conversationId, section]);
+  }, [activeConversationRuntime, conversationId, section]);
 
   React.useEffect(() => {
     if (section !== "models") return;
@@ -635,6 +651,9 @@ export function ConversationConfigurationModal({
   }, [activeConversationRuntime, conversationId, section]);
 
   const valueId = React.useId();
+  const secretNameRuleId = React.useId();
+  const secretNameRule = t(I18nKey.SETTINGS$SECRET_NAME_PATTERN_TITLE);
+  const isNewSecretNameInvalid = name !== "" && !isSecretNameValid(name);
 
   const closeNewSecretForm = () => {
     setEditingNewSecret(false);
@@ -790,7 +809,9 @@ export function ConversationConfigurationModal({
   const handleSecretSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmedName = name.trim();
-    if (!trimmedName || !value.trim() || pending) return;
+    if (!trimmedName || !isSecretNameValid(name) || !value.trim() || pending) {
+      return;
+    }
     void applySecret(trimmedName, value);
   };
 
@@ -1026,9 +1047,24 @@ export function ConversationConfigurationModal({
                   value={name}
                   onChange={setName}
                   required
-                  pattern="[a-zA-Z][a-zA-Z0-9_]{0,63}"
-                  title={t(I18nKey.SETTINGS$SECRET_NAME_PATTERN_TITLE)}
+                  pattern={SECRET_NAME_PATTERN_SOURCE}
+                  title={secretNameRule}
+                  ariaDescribedBy={secretNameRuleId}
+                  ariaInvalid={isNewSecretNameInvalid}
+                  inputClassName={
+                    isNewSecretNameInvalid ? "border-danger" : undefined
+                  }
                 />
+                <p
+                  id={secretNameRuleId}
+                  data-testid="conversation-secret-name-rule"
+                  className={cn(
+                    "text-xs -mt-1",
+                    isNewSecretNameInvalid ? "text-danger" : "text-muted",
+                  )}
+                >
+                  {secretNameRule}
+                </p>
                 <div className="w-full space-y-2">
                   <label htmlFor={valueId} className="text-sm">
                     {t(I18nKey.FORM$VALUE)}
@@ -1067,7 +1103,7 @@ export function ConversationConfigurationModal({
                   <BrandButton
                     type="submit"
                     variant="primary"
-                    isDisabled={pending}
+                    isDisabled={pending || isNewSecretNameInvalid}
                     aria-busy={pending}
                   >
                     {t(I18nKey.SECRETS$ADD_SECRET)}
