@@ -6,6 +6,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi } from "vitest";
 import { Dropdown } from "#/ui/dropdown/dropdown";
+import { I18nKey } from "#/i18n/declaration";
 
 const mockPlaceholder = "Select an option";
 const mockBackendPlaceholder = "Choose a backend";
@@ -272,6 +273,21 @@ describe("Dropdown", () => {
       await user.click(screen.getByRole("option", { name: "Option 1" }));
 
       expect(screen.getByTestId("dropdown-clear")).toBeInTheDocument();
+    });
+
+    it("names the clear button with the translated clear-selection label", async () => {
+      // Screen readers must hear the label in the active language, so the
+      // button reads the shared COMMON$CLEAR_SELECTION key instead of a
+      // hardcoded English string.
+      const user = userEvent.setup();
+      render(<Dropdown options={mockOptions} clearable />);
+
+      await user.click(screen.getByTestId("dropdown-trigger"));
+      await user.click(screen.getByRole("option", { name: "Option 1" }));
+
+      expect(
+        screen.getByRole("button", { name: I18nKey.COMMON$CLEAR_SELECTION }),
+      ).toBe(screen.getByTestId("dropdown-clear"));
     });
 
     it("should clear selection and search input when clear button is clicked", async () => {
