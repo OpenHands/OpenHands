@@ -8,6 +8,8 @@ const ALLOWED_AD_HOC_HTTP_FILES = new Set([
   "api/automation-service/automation-service.api.ts",
   "api/cloud/proxy.ts",
   "api/main-app-auth.ts",
+  // Until a released typescript-client carries InboxClient.
+  "api/inbox-service/inbox-service.api.ts",
 ]);
 
 function collectSourceFiles(dir: string): string[] {

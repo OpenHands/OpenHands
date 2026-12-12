@@ -3,6 +3,8 @@ import { ConversationPanel } from "#/components/features/conversation-panel/conv
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { ProjectSidebar } from "#/components/features/projects/project-sidebar/project-sidebar";
 import { useProjectView } from "#/hooks/query/use-conversation-project";
+import { useInboxEnabled } from "#/hooks/query/use-inbox";
+import { InboxPanel } from "#/components/features/inbox/inbox-panel";
 import { useOptionalConversationId } from "#/hooks/use-conversation-id";
 import { MarsSessionPanel } from "./mars-session-panel";
 
@@ -21,7 +23,8 @@ interface SidebarConversationListProps {
  * scrolls independently from the rest of the nav.
  *
  * In a project view (a project's page, or a conversation in a project) the
- * project's own conversations replace the list.
+ * project's own conversations replace the list. Elsewhere, with the inbox
+ * on, the list groups every conversation by what it needs from the user.
  *
  * In the collapsed sidebar variant the list reduces each row to a status
  * indicator + hover-preview.
@@ -35,6 +38,7 @@ export function SidebarConversationList({
   const { backend } = useActiveBackend();
   const projectView = useProjectView();
   const { conversationId } = useOptionalConversationId();
+  const inboxEnabled = useInboxEnabled();
 
   if (collapsed) {
     return null;
@@ -66,6 +70,8 @@ export function SidebarConversationList({
       <div className="flex min-h-0 w-full flex-1 flex-col">
         {showMarsSessions ? (
           <MarsSessionPanel backend={backend} />
+        ) : inboxEnabled ? (
+          <InboxPanel />
         ) : (
           <ConversationPanel />
         )}
