@@ -15,6 +15,11 @@ interface GitControlBarRepoButtonProps {
   emptyStateLabel?: string;
   onClick?: () => void;
   disabled?: boolean;
+  /**
+   * Instance the repository lives on (e.g. a self-hosted GitLab host). When
+   * omitted, the host of the provider's cloud connection is used.
+   */
+  providerHost?: string | null;
 }
 
 export function GitControlBarRepoButton({
@@ -24,6 +29,7 @@ export function GitControlBarRepoButton({
   emptyStateLabel: _emptyStateLabel,
   onClick,
   disabled,
+  providerHost: providerHostProp,
 }: GitControlBarRepoButtonProps) {
   const { t } = useTranslation("openhands");
   const { data: settings } = useSettings();
@@ -34,10 +40,13 @@ export function GitControlBarRepoButton({
   // show the repo name but keep the button non-link styling.
   const hasLinkableRepo = !!selectedRepository && !!gitProvider;
 
-  // Get the host for the current provider from settings
-  const providerHost = gitProvider
-    ? settings?.provider_tokens_set[gitProvider]
-    : null;
+  // The caller's resolved host wins; otherwise use the provider's connection.
+  const providerHost =
+    providerHostProp !== undefined
+      ? providerHostProp
+      : gitProvider
+        ? settings?.provider_tokens_set[gitProvider]
+        : null;
 
   const repositoryUrl = hasLinkableRepo
     ? constructRepositoryUrl(gitProvider, selectedRepository, providerHost)

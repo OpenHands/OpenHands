@@ -353,7 +353,7 @@ export function ConversationTabs({
         <div
           ref={measureRowRef}
           aria-hidden
-          className="pointer-events-none absolute top-0 left-[-10000px] flex flex-nowrap items-center gap-1.5"
+          className="pointer-events-none absolute top-0 conversation-tabs-measure-offset flex flex-nowrap items-center gap-1.5"
         >
           {visibleTabs.map(
             (

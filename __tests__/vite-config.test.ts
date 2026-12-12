@@ -262,6 +262,18 @@ describe("vite library build", () => {
     expect(
       declarations(recipe("bg-planning-accent-surface"))["background-color"],
     ).toBe("#4a67bd");
+    expect(declarations(recipe("mcp-logo-mask"))).toMatchObject({
+      "mask-image": "var(--mcp-logo-mask)",
+      "mask-size": "contain",
+      "mask-repeat": "no-repeat",
+      "mask-position": "50%",
+    });
+    expect(declarations(recipe("bg-(--mcp-badge-background)"))).toEqual({
+      "background-color": "var(--mcp-badge-background)",
+    });
+    expect(declarations(recipe("text-(--mcp-badge-foreground)"))).toEqual({
+      color: "var(--mcp-badge-foreground)",
+    });
     expect(declarations(recipe("text-planning-accent-surface")).color).toBe(
       "#4a67bd",
     );
@@ -336,6 +348,26 @@ describe("vite library build", () => {
     }
     // Message wrapping must retain the legacy word-break behavior; the standard
     // overflow utility controls the independent min-content wrapping contract.
+    const shimmer = recipe("text-shimmer!");
+    expect(declarations(shimmer)).toMatchObject({
+      "background-size": "200% 100%",
+      "background-repeat": "no-repeat",
+      "background-clip": "text",
+      color: "#0000",
+      animation: "oh-text-shimmer var(--text-shimmer-duration) linear infinite",
+    });
+    expect(declarations(shimmer)["background-image"]).toContain(
+      "repeating-linear-gradient",
+    );
+    shimmer.walkDecls((declaration) =>
+      expect(declaration.important).toBe(true),
+    );
+    const shimmerFrames: AtRule[] = [];
+    stylesheet.walkAtRules("keyframes", (frame) => {
+      if (frame.params === "oh-text-shimmer") shimmerFrames.push(frame);
+    });
+    expect(shimmerFrames).toHaveLength(1);
+    expect(shimmerFrames[0].toString()).toContain("16%");
     expect(declarations(recipe("message-word-break"))).toEqual({
       "word-break": "break-word",
     });
@@ -372,9 +404,45 @@ describe("vite library build", () => {
     });
     expect(css).not.toMatch(/(^|[{},])\.extension-dialog-viewport\{/);
 
+    expect(declarations(recipe("project-sidebar-height"))).toEqual({
+      "max-height": "40vh",
+    });
+    for (const edge of ["top", "left", "right"]) {
+      expect(declarations(recipe(`${edge}-(--project-menu-${edge})`))).toEqual({
+        [edge]: `var(--project-menu-${edge})`,
+      });
+    }
+    expect(declarations(recipe("z-100000"))).toEqual({ "z-index": "100000" });
     expect(
       declarations(recipe("settings-combobox-list-height"))["max-height"],
     ).toBe("18rem");
+    expect(declarations(recipe("home-profile-picker-width"))).toEqual({
+      width: "min(90vw,44rem)",
+    });
+    expect(declarations(recipe("home-agent-initials-text"))).toEqual({
+      "font-size": ".65rem",
+    });
+    expect(declarations(recipe("home-profile-picker-viewport"))).toEqual({
+      "max-width": "calc(100vw - 2rem)",
+    });
+    expect(declarations(recipe("agent-inline-llm-editor-height"))).toEqual({
+      "max-height": "70vh",
+    });
+    const homeProfileColumns = recipe("sm:home-profile-picker-columns");
+    expect(declarations(homeProfileColumns)).toEqual({
+      "grid-template-columns": "minmax(0,.75fr) minmax(0,1.25fr)",
+    });
+    let profileBreakpoint: AnyNode | undefined = homeProfileColumns.parent;
+    while (
+      profileBreakpoint &&
+      !(
+        profileBreakpoint.type === "atrule" &&
+        (profileBreakpoint as AtRule).name === "media"
+      )
+    )
+      profileBreakpoint = profileBreakpoint.parent;
+    expect((profileBreakpoint as AtRule).params).toBe("(width>=40rem)");
+
     expect(declarations(recipe("llm-profile-menu-height"))["max-height"]).toBe(
       "var(--llm-profile-menu-max-height,60vh)",
     );
@@ -607,6 +675,16 @@ describe("vite library build", () => {
         expect(Boolean(declaration.important)).toBe(name.startsWith("!"));
       });
     }
+    expect(declarations(recipe("w-(--conversation-chat-width)"))).toEqual({
+      width: "var(--conversation-chat-width)",
+    });
+    expect(declarations(recipe("w-(--conversation-tools-width)"))).toEqual({
+      width: "var(--conversation-tools-width)",
+    });
+    expect(declarations(recipe("transition-panel-reveal"))).toEqual({
+      "transition-property": "opacity,transform",
+    });
+
     expect(declarations(recipe("animate-chat-status-pulse"))).toEqual({
       animation: "1.2s ease-in-out infinite pulse",
     });
@@ -718,6 +796,50 @@ describe("vite library build", () => {
 
     // Floating surfaces retain their stacking and compiled SVG stroke width.
     expect(declarations(recipe("z-200"))).toMatchObject({ "z-index": "200" });
+    for (const [name, property, variable] of [
+      [
+        "top-(--new-conversation-menu-top)",
+        "top",
+        "--new-conversation-menu-top",
+      ],
+      [
+        "left-(--new-conversation-menu-left)",
+        "left",
+        "--new-conversation-menu-left",
+      ],
+      [
+        "w-(--new-conversation-menu-width)",
+        "width",
+        "--new-conversation-menu-width",
+      ],
+      ["top-(--git-actions-top)", "top", "--git-actions-top"],
+      ["right-(--git-actions-right)", "right", "--git-actions-right"],
+      ["top-(--overview-menu-top)", "top", "--overview-menu-top"],
+      ["right-(--overview-menu-right)", "right", "--overview-menu-right"],
+      ["top-(--tabs-menu-top)", "top", "--tabs-menu-top"],
+      ["bottom-(--tabs-menu-bottom)", "bottom", "--tabs-menu-bottom"],
+      ["left-(--tabs-menu-left)", "left", "--tabs-menu-left"],
+      ["top-(--name-menu-top)", "top", "--name-menu-top"],
+      ["bottom-(--name-menu-bottom)", "bottom", "--name-menu-bottom"],
+      ["left-(--name-menu-left)", "left", "--name-menu-left"],
+      ["top-(--overview-peek-top)", "top", "--overview-peek-top"],
+      ["left-(--overview-peek-left)", "left", "--overview-peek-left"],
+      ["w-(--overview-peek-width)", "width", "--overview-peek-width"],
+    ])
+      expect(declarations(recipe(name))).toEqual({
+        [property]: `var(${variable})`,
+      });
+    expect(declarations(recipe("conversation-share-toggle-on"))).toMatchObject({
+      "--tw-translate-x": "calc(1rem - 1px)",
+      translate: "var(--tw-translate-x) var(--tw-translate-y)",
+    });
+    expect(
+      declarations(recipe("conversation-name-mobile-offset")),
+    ).toMatchObject({
+      "--tw-translate-x": "34%",
+      translate: "var(--tw-translate-x) var(--tw-translate-y)",
+    });
+
     expect(declarations(recipe("context-menu-icon-stroke"))).toMatchObject({
       "stroke-width": "1.75px",
     });
@@ -738,6 +860,14 @@ describe("vite library build", () => {
       expect(declarations(recipe(name))[property]).toBe(`var(${variable})`);
     }
     expect(declarations(recipe("z-100000"))).toEqual({ "z-index": "100000" });
+    expect(declarations(recipe("conversation-tabs-measure-offset"))).toEqual({
+      left: "-10000px",
+    });
+    for (const edge of ["top", "right"]) {
+      expect(
+        declarations(recipe(`${edge}-(--conversation-card-menu-${edge})`)),
+      ).toEqual({ [edge]: `var(--conversation-card-menu-${edge})` });
+    }
     expect(declarations(recipe("conversation-preview-width"))).toMatchObject({
       "max-width": "min(280px,90vw)",
     });
