@@ -38,6 +38,31 @@ describe("SettingsLayout", () => {
     expect(screen.getByTestId("settings-navbar-desktop")).toBeInTheDocument();
     expect(screen.getByTestId("page-body")).toBeInTheDocument();
   });
+
+  it("stretches main to the row so a tall page scrolls inside main and the nav stays pinned", () => {
+    render(
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
+        <ActiveBackendProvider>
+          <MemoryRouter>
+            <SettingsLayout navigationItems={navigationItems}>
+              <div data-testid="page-body">page body</div>
+            </SettingsLayout>
+          </MemoryRouter>
+        </ActiveBackendProvider>
+      </QueryClientProvider>,
+    );
+
+    const row = screen.getByTestId("settings-layout-row");
+    // items-start would size main to its content, so main never scrolls and
+    // the page scrolls the sticky nav out of view (#18256 gave the row a
+    // definite height).
+    expect(row.className).not.toMatch(/items-start/);
+    expect(row.querySelector("main")).toHaveClass("overflow-y-auto", "min-h-0");
+  });
 });
 
 describe("Settings compact section navigation", () => {
