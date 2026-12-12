@@ -247,6 +247,21 @@ export const CONVERSATION_QUERY_KEYS = {
   ],
   paginated: (limit: number, backendId: string, orgId: string | null) =>
     ["user", "conversations", "paginated", limit, backendId, orgId] as const,
+  pinnedPrefix: (backendId: string, orgId: string | null) =>
+    ["user", "conversations", "pinned", backendId, orgId] as const,
+  pinned: (
+    backendId: string,
+    orgId: string | null,
+    firstNextPageId: string | null,
+  ) =>
+    [
+      "user",
+      "conversations",
+      "pinned",
+      backendId,
+      orgId,
+      firstNextPageId,
+    ] as const,
   shared: (backendId: string, orgId: string | null) =>
     ["user", "conversations", "shared", backendId, orgId] as const,
   startTask: (id: string | null) => ["start-task", id] as const,

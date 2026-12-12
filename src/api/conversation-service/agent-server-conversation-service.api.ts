@@ -51,8 +51,11 @@ import {
 } from "../cloud/conversation-service.api";
 import {
   conversationTagFlagPatch,
+  hasConversationTagFlag,
+  PINNED_CONVERSATION_TAG_KEY,
   withConversationTagFlags,
 } from "#/utils/conversation-tag-flags";
+import { uniqueById } from "#/utils/unique-by-id";
 import {
   DirectConversationInfo,
   GIT_PROVIDER_TAG_KEY,
@@ -139,6 +142,8 @@ const CREATE_CONVERSATION_TIMEOUT_MS = 5 * 60 * 1000;
 // The agent-server rejects the whole create request when any tag value is
 // longer than this (SDK `TAG_VALUE_MAX_LENGTH`).
 const TAG_VALUE_MAX_LENGTH = 256;
+const PINNED_SCAN_PAGE_SIZE = 100;
+const MAX_PINNED_SCAN_PAGES = 50;
 const INVALID_CONVERSATION_RESPONSE_MESSAGE =
   "Unable to load conversations because the selected agent server returned " +
   "data this UI does not understand. Check the backend URL/session key and " +
@@ -1437,7 +1442,7 @@ class AgentServerConversationService {
     ).condenseConversation(conversationId);
   }
 
-  static async searchConversations(
+  private static async fetchConversationSearchPage(
     limit: number = 20,
     pageId?: string,
   ): Promise<AppConversationPage> {
@@ -1454,6 +1459,72 @@ class AgentServerConversationService {
     });
 
     return readConversationSearchPage(data);
+  }
+
+  static async searchConversations(
+    limit: number = 20,
+    pageId?: string,
+  ): Promise<AppConversationPage> {
+    return this.fetchConversationSearchPage(limit, pageId);
+  }
+
+  /**
+   * Discovers server-pinned conversations across remaining search pages
+   * (`UPDATED_AT_DESC`) when page 1 does not hold every conversation. Stops on
+   * cursor exhaustion, cycle, abort, backend/org change, or the page cap.
+   */
+  static async searchPinnedConversations(
+    startPageId?: string,
+    options?: {
+      signal?: AbortSignal;
+      expectedScope?: { backendId: string; orgId: string | null };
+    },
+  ): Promise<AppConversation[]> {
+    const pinned: AppConversation[] = [];
+    const visitedPages = new Set<string>();
+    let pageId = startPageId;
+    let pagesScanned = 0;
+
+    while (pagesScanned < MAX_PINNED_SCAN_PAGES) {
+      if (options?.signal?.aborted) {
+        return uniqueById(pinned);
+      }
+      if (options?.expectedScope) {
+        const current = getActiveBackend();
+        if (
+          current.backend.id !== options.expectedScope.backendId ||
+          current.orgId !== options.expectedScope.orgId
+        ) {
+          return [];
+        }
+      }
+      if (pageId) {
+        if (visitedPages.has(pageId)) {
+          break;
+        }
+        visitedPages.add(pageId);
+      }
+
+      const page = await this.fetchConversationSearchPage(
+        PINNED_SCAN_PAGE_SIZE,
+        pageId,
+      );
+      pagesScanned += 1;
+      for (const conversation of page.items) {
+        if (
+          hasConversationTagFlag(conversation.tags, PINNED_CONVERSATION_TAG_KEY)
+        ) {
+          pinned.push(conversation);
+        }
+      }
+
+      if (!page.next_page_id) {
+        break;
+      }
+      pageId = page.next_page_id;
+    }
+
+    return uniqueById(pinned);
   }
 
   static createConversationDeletionScope(): ConversationDeletionScope {
