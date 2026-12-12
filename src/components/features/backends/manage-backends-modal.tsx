@@ -161,12 +161,10 @@ export function ManageBackendsModal({
 
   // A modal stacked on top (removal confirmation, Add or Edit form) owns Escape
   // and outside clicks; closing this modal under it would unmount it, losing a
-  // form draft or swallowing a refused destroy mid-stop.
+  // form draft or swallowing a refused destroy mid-stop. The recovery gate is
+  // itself the topmost screen and must stay dismissible.
   const isClosable =
-    !recoveryMode &&
-    pendingRemoval === null &&
-    editingBackend === null &&
-    !showAddForm;
+    pendingRemoval === null && editingBackend === null && !showAddForm;
 
   return (
     <>
@@ -175,6 +173,11 @@ export function ManageBackendsModal({
         closeOnEscape={isClosable}
         closeOnBackdropClick={isClosable}
         aria-label={modalTitle}
+        aria-describedby={
+          recoveryMode && view !== "managed-agents"
+            ? "manage-backends-recovery"
+            : undefined
+        }
       >
         <div
           data-testid="manage-backends-modal"
@@ -187,12 +190,10 @@ export function ManageBackendsModal({
               : "backend-manager-height",
           )}
         >
-          {recoveryMode ? null : (
-            <ModalCloseButton
-              onClose={onClose}
-              testId="close-manage-backends-modal"
-            />
-          )}
+          <ModalCloseButton
+            onClose={onClose}
+            testId="close-manage-backends-modal"
+          />
           {view === "managed-agents" ? (
             <ManagedAgentsView
               onBack={() => setView("backends")}
@@ -200,9 +201,18 @@ export function ManageBackendsModal({
             />
           ) : (
             <>
-              <div className={cn("p-5", !recoveryMode && "pr-12")}>
+              <div className="p-5 pr-12">
                 <h2 className={modalTitleLgClassName}>{modalTitle}</h2>
               </div>
+
+              {recoveryMode ? (
+                <p
+                  id="manage-backends-recovery"
+                  className="px-5 pb-4 text-sm text-text-secondary"
+                >
+                  {t(I18nKey.BACKEND$RECOVERY_GATE_DESCRIPTION)}
+                </p>
+              ) : null}
 
               <div className="flex min-h-0 flex-1 flex-col px-5">
                 <div

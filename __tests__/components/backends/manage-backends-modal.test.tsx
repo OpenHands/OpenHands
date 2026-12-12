@@ -77,6 +77,15 @@ vi.mock("#/hooks/query/use-settings", () => ({
   }),
 }));
 
+// The real managed-agents view pulls in the Mars query and bridge stack; the
+// aria-describedby coupling test only needs the view branch to be selectable.
+vi.mock(
+  "#/components/features/backends/managed-agents/managed-agents-view",
+  () => ({
+    ManagedAgentsView: () => <div data-testid="managed-agents-view-stub" />,
+  }),
+);
+
 function renderWithProviders(
   ui: React.ReactElement,
   navigation?: NavigationContextValue,
@@ -320,6 +329,20 @@ describe("ManageBackendsModal", () => {
     await user.click(await screen.findByTestId("close-manage-backends-modal"));
 
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the header close button inside the modal box", async () => {
+    renderWithProviders(<ManageBackendsModal onClose={vi.fn()} />);
+
+    // Wait for the modal itself, not just the button: the button resolves on
+    // its own even when it has been rendered in the wrong place.
+    const dialog = await screen.findByRole("dialog");
+    const close = screen.getByTestId("close-manage-backends-modal");
+
+    // The close button is absolutely positioned. The backdrop is a
+    // full-viewport flex container wrapping the modal, so a button that is not
+    // a descendant of the modal box would be placed in the viewport corner.
+    expect(dialog).toContainElement(close);
   });
 
   it("opens the add-backend form when '+ Add backend' is clicked", async () => {
@@ -987,6 +1010,58 @@ describe("ManageBackendsModal", () => {
     expect(
       screen.queryByTestId(/^manage-backends-login-.*-login-button$/),
     ).not.toBeInTheDocument();
+  });
+
+  it("offers a close button and Escape in recovery mode", async () => {
+    vi.stubEnv("VITE_LOCK_TO_CLOUD", "");
+    delete (window as unknown as Record<string, unknown>)
+      .__AGENT_CANVAS_LOCK_TO_CLOUD__;
+
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+
+    renderWithProviders(
+      <TestSeed onMount={(ctx) => ctx.addBackend(cloudBackend)}>
+        <ManageBackendsModal onClose={onClose} recoveryMode />
+      </TestSeed>,
+    );
+
+    const close = await screen.findByTestId("close-manage-backends-modal");
+    const dialog = screen.getByRole("dialog");
+
+    await user.click(close);
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(2);
+
+    expect(dialog).toHaveAccessibleDescription(
+      "BACKEND$RECOVERY_GATE_DESCRIPTION",
+    );
+  });
+
+  it("does not reference the recovery description from the managed-agents branch", async () => {
+    vi.stubEnv("VITE_LOCK_TO_CLOUD", "");
+    delete (window as unknown as Record<string, unknown>)
+      .__AGENT_CANVAS_LOCK_TO_CLOUD__;
+    (window as unknown as { marsBridge: unknown }).marsBridge = {};
+
+    renderWithProviders(
+      <ManageBackendsModal
+        onClose={vi.fn()}
+        recoveryMode
+        initialView="managed-agents"
+      />,
+    );
+
+    await screen.findByTestId("managed-agents-view-stub");
+    const dialog = screen.getByRole("dialog");
+
+    // The description paragraph is mounted only in the backends branch, so the
+    // dialog must not carry an aria-describedby pointing at a missing id.
+    expect(dialog).not.toHaveAttribute("aria-describedby");
+
+    delete (window as unknown as { marsBridge?: unknown }).marsBridge;
   });
 });
 
