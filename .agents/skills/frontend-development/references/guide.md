@@ -1,21 +1,22 @@
-## Arbitrary-value guard adoption
+## Arbitrary-value default and remaining backlog
 
-`shadcn/no-arbitrary-values` warns globally. Thirty-five migrated owners reject new
-arbitrary classes: command-menu, backend-version, settings-nav-header,
-backend-synced-settings-badge, modal-backdrop, environment-switch-overlay,
-context-window-meter and conversation-panel-wrapper. Completed message/motion
-owners also reject new arbitrary values: custom-toast-handlers,
-form-control-classes, chat-status-indicator, context-window-ring,
-user-message-body and conversation-main. Their exact paths are in `eslint.config.js`,
-with executable probes in `__tests__/scripts/arbitrary-values-lint.test.ts`.
-Completed Markdown code/path chips, horizontal fade consumers, file-drop artwork, automation view/filter/run-phase bounds, conversation-card reserves and the hover-reveal helper also reject new arbitrary values.
-The cleaned letter-spacing and inset-shadow owners also reject new arbitrary
-values: `task-list-section.tsx`, `markdown-file-preview.tsx`,
-`skills-modal-section.tsx`, `headings.tsx`, `openai-subscription-auth-card.tsx`,
-`device-verify.tsx`, `modal-classes.ts`, `pinned-automation-card.tsx`,
-`mcp-logo-stack-badge.tsx` and `skill-icon-badge.tsx`. Other components, routes and primitive implementations retain warnings during
-migration. Keep legitimate measured/portal geometry with its owner; do not
-expand this file list or add exemptions without auditing the remaining values.
+`shadcn/no-arbitrary-values` rejects arbitrary classes throughout `src`, including
+new files, routes, helpers and primitive implementations. Named scale values,
+semantic tokens and the existing legitimate recipes remain valid.
+
+Only six exact files retain warning severity while their remaining styles are
+audited: corrective-nudge-message, run-logs-modal, cloud-new-conversation-menu,
+exit-conversation-modal, mars-session-panel and risk-alert. The authoritative
+paths are in `eslint.config.js`; sibling or newly created owners are not exempt.
+Remove a warning override after migrating that owner's remaining values. Keep
+measured geometry and theme colors with their owners rather than adding broad
+property allowances or moving literals merely to silence a warning. Executable
+probes cover the error default, every warning boundary and existing recipes in
+`__tests__/scripts/arbitrary-values-lint.test.ts`.
+
+## MCP catalog paint and masks
+
+McpLogoBadge passes catalog-provided background, optional ink and white-mark mask URLs through local CSS custom properties. mcp-logo-mask retains contain/no-repeat/center. Keep bundled Slack SVGs, brand images, theme-aware white-mark masking, the tertiary fallback and image-error handling unchanged. Catalog background/ink still take precedence over normal caller color utilities; caller layout and important utilities keep their normal behavior. This owner rejects inline style properties; catalog data remains runtime-owned, not a palette approximation.
 
 ## MCP logo image inset
 
@@ -80,6 +81,19 @@ value's owner before moving it to classes or CSS variables.
 public `style` / `styleOverrides` API forwards caller-owned styles, so the
 implementation must accept an opaque object. Other lint policies keep their scope.
 
+## Home profile chooser and inline LLM editor
+
+The Home chooser keeps its exact metrics through `home-profile-picker-width`
+(`min(90vw, 44rem)`), `home-profile-picker-viewport`
+(`calc(100vw - 2rem)` max-width), and `home-agent-initials-text` (`0.65rem`).
+`sm:home-profile-picker-columns` retains the two `minmax(0, ...)` tracks at
+0.75fr / 1.25fr from `40rem` (640px at the default root font size); narrower
+views retain the existing single column. `agent-inline-llm-editor-height`
+keeps the editor's `70vh` max-height and existing vertical scrolling.
+`chat-input-llm-profile-picker.tsx` and `agent-profiles-local-view.tsx` reject
+new arbitrary values. Preserve the original viewport/rem units and profile
+selection behavior when changing these owners.
+
 ## Settings list height
 
 `settings-list-height` retains the scrollable list's `min(70vh, 39rem)`
@@ -107,6 +121,22 @@ listeners and portal ownership unchanged.
 
 Composer overflow retains fixed placement at z-index 9999, its measured top/left coordinates, 8px gap and transform: translateY(-100%) through composer-overflow-anchor. Keep fit calculations, portal ownership, focus and submenu actions unchanged. The model lists reuse dialog-scroll-height (60vh); submenus reuse tools-submenu-offset (-4px). Both composer menu owners reject arbitrary classes and inline style properties while allowing measured CSS custom properties.
 
+## Resizable conversation panel styles
+
+`ConversationMain` passes its existing desktop resize percentages through
+`--conversation-chat-width` and `--conversation-tools-width`. Keep transition
+states in classes: the container uses all/none; Chat uses width/none; Tools
+uses all or `transition-panel-reveal` (`opacity, transform`) while dragging.
+The width variables and desktop width classes are absent on mobile.
+
+Preserve Tools close/reopen, the automation setup's hidden-agent zero/full
+width branches, and drag/secondary-drawer transition suppression. This owner
+rejects inline appearance properties; measured widths remain runtime data.
+
+## Text shimmer motion
+
+`text-shimmer!` owns the repeating clipped gradient and one shared `oh-text-shimmer` keyframe in the scoped stylesheet. The 200%-wide background travels 16% for each 8% period; per-instance CSS properties retain duration and spread. Its important appearance declarations preserve the previous generated inline values taking precedence over caller styles; unrelated caller layout styles and semantic attributes still pass through. Reduced motion keeps the existing static muted branch. This owner rejects inline appearance properties.
+
 ## Shared motion recipes
 
 `src/utils/form-control-classes.ts` uses named shell and transform recipes.
@@ -114,6 +144,24 @@ Keep each transition's property list, timing fallback, duration fallback and
 important modifier intact; `transition-transform` includes more properties than
 the existing transform-only contract. Register custom transition and animation
 names in `cn` so later caller utilities retain Tailwind's conflict precedence.
+
+## Conversation menu anchors and preview
+
+Local New conversation, Git actions, conversation name, Overview options,
+tabs options and Overview peek bind measured pixel coordinates through
+`--new-conversation-menu-*`, `--git-actions-*`, `--name-menu-*`,
+`--overview-menu-*`, `--tabs-menu-*` and `--overview-peek-*` respectively.
+Classes own fixed positioning, stacking and coordinate/width bindings.
+Preserve the existing anchor offsets, viewport clamping, upward flip,
+resize/scroll listeners, focus/dismissal and non-portaled fallback. Flipped
+menus clear the unused top/bottom variable. Overview peek keeps its shared
+panel-width constant.
+
+`conversation-share-toggle-on` retains `calc(1rem - 1px)` translation;
+`conversation-name-mobile-offset` retains 34% translation on the inline mobile
+fallback only. All six owners reject both inline appearance properties and arbitrary class
+values. Menu actions and their
+agent prompts stay unchanged.
 
 ## Measured automation menu anchors
 
@@ -225,6 +273,10 @@ resolves to the existing `--oh-accent-foreground` value. Keep its primary
 background, hover opacity, route and visibility condition unchanged. The
 project route rejects new arbitrary classes; no color palette is changed.
 
+## Project sidebar menu placement
+
+Project menus and the collapsed Projects popover keep measured pixel coordinates in local `--project-menu-*` properties. Fixed placement and z-index 100000 belong to their classes. Preserve the existing 8px viewport gutter, 140px upward-flip estimate, ellipsis/right-click anchors, Escape/outside dismissal and project actions. Unused left/right coordinates stay absent so the corresponding inset remains auto. `project-sidebar-height` keeps the expanded list at 40vh. This owner rejects inline appearance and arbitrary values.
+
 ## Workspace files
 
 The open-file strip hides the scrollbar through `file-strip-scrollbar-hidden`
@@ -265,6 +317,10 @@ static-class exceptions do not imply that opaque values are checked by no-restyl
 ## Markdown code spacing
 
 Inline code and workspace-path chips share `px-code-inline-x` / `py-code-inline-y`; plain code blocks use `p-code-block`. Their theme spacing entries retain em units so padding follows the element font. Register these spacing names in `cn()` so general and directional caller overrides keep normal precedence. The scoped library CSS and class-composition tests cover this contract.
+
+## Syntax renderer palette boundary
+
+`ThemedSyntaxHighlighter` owns selecting the registered Canvas Prism palette and passing it to react-syntax-highlighter. That library's `style` prop is a selector-to-declarations theme, not a DOM style object. Only the adapter permits its audited `syntaxTheme` identifier; literal inline properties and raw colors still fail there. Markdown, tool-result code and highlighted workspace source reject inline appearance and share the adapter. Keep their library-owned `customStyle`, code-tag and line-number settings, copy/expansion behavior and grammar registration unchanged.
 
 ## Message wrapping recipes
 
@@ -428,7 +484,7 @@ When adding code that needs a new string, decide up front which rule it falls un
   - The terminal tab (`components/features/terminal/terminal.tsx`) is `React.lazy`'d in `conversation-tab-content.tsx` alongside the other tabs, so xterm + addon-fit + xterm.css don't enter the conversation route's eager graph (they ship as a separate `terminal-*.js` chunk now).
   - `components/conversation-events/chat/` and `components/features/command-menu/` deliberately have no barrel `index.ts`. Import deep paths (`./messages`, `./event-message-components/<name>`, `./event-content-helpers/should-render-event`, `command-menu/command-menu`) so Vite dev doesn't fan out a barrel.
 
-- ESLint config (flat, ESLint 9): the project uses `eslint.config.js` (not `.eslintrc`) and runs on `eslint@9.x`, not 10. The constraint pinning us below 10 is `eslint-plugin-react@7.37.x`, which still calls `context.getFilename()` at rule-load time — that API was removed in ESLint 10 and `@eslint/compat`'s `fixupPluginRules` does NOT shim it. Don't try to bump eslint past 9 until eslint-plugin-react ships a v10-compatible release. Import rules come from `eslint-plugin-import-x` (the maintained fork of `eslint-plugin-import`) but are registered under both `import-x/` and `import/` prefixes via `plugins: { import: importXPlugin, ... }` so existing `// eslint-disable-next-line import/...` directives keep working. `linterOptions.reportUnusedDisableDirectives` is set to `"warn"` (not "off") so stale airbnb-era disable comments still surface in lint output without failing CI. The TS-overrides block has an `ignores: ["src/hooks/query/query-keys.ts"]` so the `no-restricted-syntax` rule banning raw `["settings", ...]` query keys doesn't fire on the file that defines the helpers themselves. No `.npmrc` / `legacy-peer-deps` flag is needed — all our plugins declare ESLint 9 peer compatibility.
+- ESLint config (flat, ESLint 9): the project uses `eslint.config.js` (not `.eslintrc`) and runs on `eslint@9.x`, not 10. The constraint pinning us below 10 is `eslint-plugin-react@7.37.x`, which still calls `context.getFilename()` at rule-load time — that API was removed in ESLint 10 and `@eslint/compat`'s `fixupPluginRules` does NOT shim it. Don't try to bump eslint past 9 until eslint-plugin-react ships a v10-compatible release. Import rules come from `eslint-plugin-import-x` (the maintained fork of `eslint-plugin-import`) but are registered under both `import-x/` and `import/` prefixes via `plugins: { import: importXPlugin, ... }` so existing `// eslint-disable-next-line import/...` directives keep working. `linterOptions.reportUnusedDisableDirectives` is `"error"` for `src/**/*.{ts,tsx}` and remains `"warn"` for tooling outside source. Remove obsolete suppressions; still-needed narrow directives remain valid. The TS-overrides block has an `ignores: ["src/hooks/query/query-keys.ts"]` so the `no-restricted-syntax` rule banning raw `["settings", ...]` query keys doesn't fire on the file that defines the helpers themselves. No `.npmrc` / `legacy-peer-deps` flag is needed — all our plugins declare ESLint 9 peer compatibility.
 
 ## Letter-spacing recipes
 
@@ -466,6 +522,10 @@ Do not substitute similarly colored Canvas or HeroUI roles. Caller color and
 font-size precedence stays covered by `cn` composition tests, and the scoped
 library CSS contract verifies the exact variable declarations.
 
+## Conversation-card and tab measurement placement
+
+Conversation-card actions own the numeric top/right position, including the 320px flip estimate, 8px viewport gutter and scroll/resize updates. The portaled card menu applies those values through local CSS properties while its classes own fixed placement and z-index 100000. Keep the unportaled fallback and action behavior. The menu rejects inline appearance. `conversation-tabs-measure-offset` retains -10000px on the aria-hidden measurement row; it must stay laid out for overflow measurement. The tab owner rejects arbitrary values.
+
 ## Conversation summary widths
 
 `conversation-preview-width` preserves the hover card's min(280px, 90vw) cap
@@ -490,3 +550,12 @@ short heights. Both slides reject new arbitrary values.
 The idle launcher uses `home-launcher-top-space` for its existing
 `max(4rem, 28vh)` top padding. The active launch path owns its compact padding.
 The Home launcher rejects new arbitrary values.
+
+## Source lint-suppression maintenance
+
+Unused ESLint disable directives fail lint in `src/**/*.{ts,tsx}`. Keep a narrow
+suppression only while it actually suppresses a finding; removing a stale
+comment must not change the control or its caller-owned props. Tooling outside
+`src` retains warning severity during its separate cleanup. The shipped-config
+probes in `__tests__/scripts/static-classes-lint.test.ts` exercise stale source
+directives, a still-active narrow suppression and the tooling boundary.

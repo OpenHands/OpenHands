@@ -22,6 +22,13 @@ const severities = async (source: string, filePath: string) => {
 
 describe("Canvas arbitrary-value guard adoption", () => {
   it.each([
+    "src/components/features/conversation/conversation-name-context-menu.tsx",
+    "src/components/features/conversation-panel/local-new-conversation-menu.tsx",
+    "src/components/features/conversation/conversation-git-actions-menu.tsx",
+    "src/components/features/conversation/conversation-overview-context-menu.tsx",
+    "src/components/features/conversation/conversation-tabs/conversation-tabs-context-menu.tsx",
+    "src/components/features/conversation/conversation-overview-toggle.tsx",
+    "src/components/features/conversation/conversation-tabs/conversation-tabs.tsx",
     "src/components/shared/modals/modal-backdrop.tsx",
     "src/components/features/backends/environment-switch-overlay.tsx",
     "src/components/features/backends/manage-backends-modal.tsx",
@@ -31,6 +38,7 @@ describe("Canvas arbitrary-value guard adoption", () => {
     "src/components/features/sidebar/sidebar-rail-body.tsx",
     "src/components/features/conversation-panel/conversation-panel.tsx",
     "src/components/features/projects/project-sidebar/project-sidebar.tsx",
+    "src/components/features/sidebar/sidebar-projects.tsx",
     "src/components/features/conversation/conversation-name-with-status.tsx",
     "src/components/features/command-menu/command-menu.tsx",
     "src/components/features/backends/backend-version.tsx",
@@ -92,6 +100,8 @@ describe("Canvas arbitrary-value guard adoption", () => {
     "src/components/features/home/featured-automations/pinned-automation-card.tsx",
     "src/components/features/home/featured-automations/automation-run-activity-sparkline.tsx",
     "src/components/features/home/home-chat-launcher.tsx",
+    "src/components/features/chat/components/chat-input-llm-profile-picker.tsx",
+    "src/components/features/settings/agent-profiles/agent-profiles-local-view.tsx",
     "src/components/features/markdown/headings.tsx",
     "src/components/features/mcp-page/mcp-logo-stack-badge.tsx",
     "src/components/features/mcp-logo-badge.tsx",
@@ -110,9 +120,9 @@ describe("Canvas arbitrary-value guard adoption", () => {
   });
 
   it.each(["src/routes/geometry-probe.tsx", "src/ui/geometry-probe.tsx"])(
-    "retains warnings in unadopted owner %s",
+    "rejects arbitrary values in a new route or primitive %s",
     async (filePath) => {
-      expect(await severities(arbitrary, filePath)).toEqual([1]);
+      expect(await severities(arbitrary, filePath)).toEqual([2]);
     },
   );
 
@@ -123,5 +133,27 @@ describe("Canvas arbitrary-value guard adoption", () => {
         "src/components/features/command-menu/command-menu.tsx",
       ),
     ).toEqual([]);
+  });
+});
+
+// The only warning-only paths are current owners with audited remaining debt.
+describe("Arbitrary-value default and legacy boundary", () => {
+  it.each([
+    "src/components/conversation-events/chat/event-message-components/corrective-nudge-message.tsx",
+    "src/components/features/automations/detail/run-logs-modal.tsx",
+    "src/components/features/conversation-panel/cloud-new-conversation-menu.tsx",
+    "src/components/features/conversation-panel/exit-conversation-modal.tsx",
+    "src/components/features/sidebar/mars-session-panel.tsx",
+    "src/components/shared/risk-alert.tsx",
+  ])("retains warnings only in legacy owner %s", async (filePath) => {
+    expect(await severities(arbitrary, filePath)).toEqual([1]);
+    const siblingPath = filePath.replace(/[^/]+$/, "new-owner.tsx");
+    expect(await severities(arbitrary, siblingPath)).toEqual([2]);
+  });
+
+  it("rejects an arbitrary value in an existing clean owner outside the former adoption list", async () => {
+    expect(
+      await severities(arbitrary, "src/components/shared/navigation-link.tsx"),
+    ).toEqual([2]);
   });
 });
