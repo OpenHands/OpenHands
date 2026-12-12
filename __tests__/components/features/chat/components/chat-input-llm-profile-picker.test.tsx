@@ -45,6 +45,7 @@ function state(overrides = {}) {
     isLoading: false,
     isSwitching: false,
     canSwitchProfile: true,
+    isSingleChatPick: false,
     selectProfile,
     ...overrides,
   };
@@ -328,4 +329,32 @@ describe("ChatInputLlmProfilePicker", () => {
       screen.queryByTestId("chat-input-llm-profile-popover"),
     ).not.toBeInTheDocument();
   });
+
+  it.each([
+    { label: "combined Home menu", conversationId: null },
+    { label: "single-column menu", conversationId: "c1" },
+  ])(
+    "shows the single-chat hint in the $label when isSingleChatPick is true and omits it otherwise",
+    ({ conversationId }) => {
+      useOptionalConversationIdMock.mockReturnValue({ conversationId });
+      useChatInputLlmProfileStateMock.mockReturnValue(
+        state({ isSingleChatPick: true }),
+      );
+      const { unmount } = renderWithProviders(<ChatInputLlmProfilePicker />);
+      fireEvent.click(screen.getByTestId("chat-input-llm-profile"));
+      expect(
+        screen.getByText("CHAT$LLM_PROFILE_THIS_CHAT_ONLY_HINT"),
+      ).toBeVisible();
+      unmount();
+
+      useChatInputLlmProfileStateMock.mockReturnValue(
+        state({ isSingleChatPick: false }),
+      );
+      renderWithProviders(<ChatInputLlmProfilePicker />);
+      fireEvent.click(screen.getByTestId("chat-input-llm-profile"));
+      expect(
+        screen.queryByText("CHAT$LLM_PROFILE_THIS_CHAT_ONLY_HINT"),
+      ).not.toBeInTheDocument();
+    },
+  );
 });

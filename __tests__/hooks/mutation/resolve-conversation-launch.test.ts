@@ -75,6 +75,15 @@ const CLAUDE = {
   llm_profile_ref: null,
   mcp_server_refs: null,
 };
+const NO_LLM = {
+  id: "profile-3",
+  name: "no-llm",
+  agent_kind: "openhands",
+  revision: 1,
+  llm_profile_ref: null,
+  mcp_server_refs: null,
+};
+const AGENT_PROFILES = [REVIEWER, CLAUDE, DEFAULT, NO_LLM];
 
 function arrange({
   activeId = null as string | null,
@@ -82,7 +91,7 @@ function arrange({
   detail = {} as Record<string, unknown>,
 } = {}) {
   listAgentProfiles.mockResolvedValue({
-    profiles: [REVIEWER, CLAUDE, DEFAULT],
+    profiles: AGENT_PROFILES,
     active_agent_profile_id: activeId,
   });
   listLlmProfiles.mockResolvedValue({
@@ -93,7 +102,7 @@ function arrange({
   getAgentProfile.mockImplementation(async (name: string) => ({
     name,
     profile: {
-      ...[REVIEWER, CLAUDE, DEFAULT].find((p) => p.name === name),
+      ...AGENT_PROFILES.find((p) => p.name === name),
       ...detail,
     },
   }));
@@ -170,6 +179,29 @@ describe("resolveConversationLaunch", () => {
       launch({ agentProfileId: "profile-1", llmProfile: "fast" }),
     ).resolves.toMatchObject({
       agentProfileId: "profile-1",
+      llmProfileOverride: "fast",
+      llmProfile: "fast",
+    });
+  });
+
+  it("runs the requested LLM on a profile that names no LLM of its own", async () => {
+    arrange();
+
+    await expect(
+      launch({ agentProfileId: "profile-3", llmProfile: "fast" }),
+    ).resolves.toMatchObject({
+      agentProfileId: "profile-3",
+      llmProfileOverride: "fast",
+      llmProfile: "fast",
+    });
+  });
+
+  it("runs the requested LLM on default instead of the active LLM profile", async () => {
+    arrange({ activeLlm: "slow" });
+
+    await expect(
+      launch({ agentProfileId: "profile-default", llmProfile: "fast" }),
+    ).resolves.toMatchObject({
       llmProfileOverride: "fast",
       llmProfile: "fast",
     });
@@ -345,6 +377,21 @@ describe("resolveConversationLaunch", () => {
     });
     expect(getAgentProfile).not.toHaveBeenCalled();
   });
+
+  it("launches the profile on Cloud with the requested LLM even when its own is gone", async () => {
+    arrange({ activeId: "profile-1" });
+    listLlmProfiles.mockResolvedValue({
+      profiles: [{ name: "fast" }],
+      active_profile: "fast",
+    });
+
+    await expect(
+      launch({ isCloud: true, llmProfile: "fast" }),
+    ).resolves.toMatchObject({
+      agentProfileId: "profile-1",
+      llmProfile: "fast",
+    });
+  });
 });
 
 describe("launchConversation", () => {
@@ -409,6 +456,34 @@ describe("launchConversation", () => {
       ),
     ).rejects.toThrow(SUBSCRIPTION_LOGIN_REQUIRED_ERROR);
     expect(getLlmProfile).toHaveBeenCalledWith("slow");
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("checks the explicitly requested LLM for subscription readiness", async () => {
+    arrange({ activeId: "profile-1", activeLlm: "slow" });
+    getLlmProfile.mockResolvedValue({
+      name: "fast",
+      config: { model: "openai/gpt-5", auth_type: "subscription" },
+    });
+    getOpenAIStatus.mockResolvedValue({ connected: false });
+    const create = vi.spyOn(
+      AgentServerConversationService,
+      "createConversation",
+    );
+
+    await expect(
+      launchConversation(
+        {
+          queryClient: new QueryClient(),
+          backendId: "local-1",
+          orgId: null,
+          isCloud: false,
+          llmProfile: "fast",
+        },
+        {},
+      ),
+    ).rejects.toThrow(SUBSCRIPTION_LOGIN_REQUIRED_ERROR);
+    expect(getLlmProfile).toHaveBeenCalledWith("fast");
     expect(create).not.toHaveBeenCalled();
   });
 

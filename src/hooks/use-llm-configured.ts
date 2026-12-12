@@ -5,6 +5,7 @@ import { useLlmProfiles } from "#/hooks/query/use-llm-profiles";
 import { WELL_KNOWN_DEFAULT_AGENT_PROFILE_NAME } from "#/api/agent-profiles-service/agent-profiles-service.api";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useActiveAgentProfile } from "#/hooks/use-active-agent-profile";
+import { homePickScopeKey, useModelStore } from "#/stores/model-store";
 import { isSettingsPageHidden } from "#/utils/settings-utils";
 import ProfilesService from "#/api/profiles-service/profiles-service.api";
 import {
@@ -55,6 +56,7 @@ export function useLlmConfigured(): LlmConfiguredResult {
   } = useLlmProfiles();
   const { backend, orgId } = useActiveBackend();
   const isLocal = backend.kind === "local";
+  const homeLlmPick = useModelStore((s) => s.homeLlmPick);
 
   // The active AgentProfile is the current agent — an ACP profile owns its LLM
   // via the subprocess and never needs an API key.
@@ -79,12 +81,21 @@ export function useLlmConfigured(): LlmConfiguredResult {
       : undefined,
   );
   const selectedProfile = findLlmProfile(profilesData?.active_profile);
+  // A pending home pick runs the next launch instead of the saved model, so
+  // its readiness is what decides whether that launch can start.
+  const pendingHomeProfile = findLlmProfile(
+    homeLlmPick?.scopeKey === homePickScopeKey(backend.id, orgId)
+      ? homeLlmPick.profileName
+      : undefined,
+  );
   const runsActiveLlmProfile =
     isLocal &&
     activeAgentProfile?.name === WELL_KNOWN_DEFAULT_AGENT_PROFILE_NAME;
-  const activeProfile = runsActiveLlmProfile
-    ? (selectedProfile ?? referencedProfile)
-    : (referencedProfile ?? selectedProfile);
+  const activeProfile =
+    pendingHomeProfile ??
+    (runsActiveLlmProfile
+      ? (selectedProfile ?? referencedProfile)
+      : (referencedProfile ?? selectedProfile));
   const hasActiveProfileApiKey = activeProfile?.api_key_set === true;
   const shouldLoadActiveProfileDetail =
     isLocal && !!activeProfile && !hasActiveProfileApiKey;
