@@ -134,15 +134,22 @@ export function CustomChatInput({
     syncCanSubmit();
   }, [handleSubmit, syncCanSubmit]);
 
-  const { handleInput, handlePaste, handleKeyDown, handleBlur, handleFocus } =
-    useChatInputEvents(
-      chatInputRef as React.RefObject<HTMLDivElement | null>,
-      smartResize,
-      increaseHeightForEmptyContent,
-      checkIsContentEmpty,
-      onFocus,
-      onBlur,
-    );
+  const {
+    handleInput,
+    handlePaste,
+    handleKeyDown,
+    handleBlur,
+    handleFocus,
+    handleCompositionStart,
+    handleCompositionEnd,
+  } = useChatInputEvents(
+    chatInputRef as React.RefObject<HTMLDivElement | null>,
+    smartResize,
+    increaseHeightForEmptyContent,
+    checkIsContentEmpty,
+    onFocus,
+    onBlur,
+  );
 
   const {
     isMenuOpen: isSlashMenuOpen,
@@ -230,6 +237,8 @@ export function CustomChatInput({
             closeMentionMenu();
             syncCanSubmit();
           }}
+          onCompositionStart={handleCompositionStart}
+          onCompositionEnd={handleCompositionEnd}
           isSlashMenuOpen={isSlashMenuOpen}
           slashItems={slashItems}
           slashSelectedIndex={slashSelectedIndex}
