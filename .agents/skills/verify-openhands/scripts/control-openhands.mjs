@@ -5,7 +5,7 @@
 // Run `control-openhands --help` or `control-openhands <command> --help`.
 
 import { spawn, spawnSync, execFileSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   appendFileSync,
   existsSync,
@@ -571,6 +571,20 @@ function checkNewRunId(runId) {
   }
 }
 
+// The Agent Server derives its Fernet key as standard base64 of
+// sha256(OH_SECRET_KEY). Fernet accepts only URL-safe base64 since
+// cryptography 51, so a key whose digest encodes to '+' or '/' fails every
+// secret write with HTTP 500 (OpenHands/software-agent-sdk#7243). Draw keys
+// until the derived encoding has neither character; both encodings decode to
+// the same bytes, so the key stays valid once the SDK derives URL-safe keys.
+function sdkCompatibleSecretKey() {
+  for (;;) {
+    const key = randomBytes(32).toString("hex");
+    const derived = createHash("sha256").update(key).digest("base64");
+    if (!/[+/]/.test(derived)) return key;
+  }
+}
+
 async function cmdLaunch({ flags }) {
   // A named run must be new: reusing its directory would overwrite the keys
   // and run.json of a run that may still be live. `restart` reuses a run.
@@ -724,7 +738,7 @@ async function cmdLaunch({ flags }) {
   writeFileSync(join(priv, "session-key"), randomBytes(32).toString("hex"), {
     mode: 0o600,
   });
-  writeFileSync(join(priv, "encryption-key"), randomBytes(32).toString("hex"), {
+  writeFileSync(join(priv, "encryption-key"), sdkCompatibleSecretKey(), {
     mode: 0o600,
   });
 
@@ -747,6 +761,9 @@ async function cmdLaunch({ flags }) {
     DO_NOT_TRACK: "1",
     VITE_DO_NOT_TRACK: "1",
     OPENHANDS_SUPPRESS_BANNER: "1",
+    // The loopback ingress answers 403 to a Host that is neither loopback nor
+    // listed here (OpenHands/OpenHands#20061), so the run's lanUrl needs it.
+    OH_ALLOWED_HOSTS: LAN_HOST,
   });
   if (flags["sdk-path"])
     env.OH_AGENT_SERVER_LOCAL_PATH = resolve(flags["sdk-path"]);
@@ -978,6 +995,8 @@ function spawnLauncher(run) {
   env.LOCAL_BACKEND_API_KEY = readFileSync(join(priv, "session-key"), "utf8");
   env.OH_SECRET_KEY = readFileSync(join(priv, "encryption-key"), "utf8");
   if (saved.TMUX_TMPDIR) env.TMUX_TMPDIR = tmuxDirFor(run.dir);
+  // A run launched before lanUrl needed it gets it on its next restart.
+  env.OH_ALLOWED_HOSTS ??= LAN_HOST;
   const logFd = openSync(join(priv, "stack.log"), "a", 0o600);
   const child = spawn(process.execPath, run.launcherArgs, {
     cwd: repoRoot,
@@ -3143,6 +3162,21 @@ async function cmdBrowser({ positional, flags }) {
         position: flags.position,
       });
       break;
+    case "swipe":
+      need(
+        1,
+        "control-openhands browser swipe 'testid=conversation-chat-panel' --from 48,422 --to 260,430",
+      );
+      if (!flags.from || !flags.to || flags.from === true || flags.to === true)
+        usage("browser swipe needs --from X,Y and --to X,Y");
+      result = await browserCall(run, "swipe", {
+        selector: sel,
+        from: flags.from,
+        to: flags.to,
+        steps: flags.steps,
+        holdMs: flags["hold-ms"],
+      });
+      break;
     case "upload-via":
       need(
         2,
@@ -4328,6 +4362,7 @@ const BROWSER_VERBS = new Set([
   "reset",
   "clipboard",
   "drag",
+  "swipe",
   "upload-via",
   "drop-files",
   "paste",
@@ -5163,7 +5198,9 @@ resolves to 127.0.0.1 itself. A page opened there is plain HTTP outside a
 secure context, as it is for a user who reaches the app over a LAN or VPN
 address: \`browser goto "$OH_VERIFY_LAN_URL/"\` (no --allow-external), then
 \`browser eval isSecureContext\` reads false. It needs no network interface
-and the services stay bound to loopback.
+and the services stay bound to loopback: launch lists the name in the
+launcher's OH_ALLOWED_HOSTS, without which the loopback ingress and static
+server answer 403 Forbidden to it.
 Idempotent: an alive current run is reused unless --new is given.
 --print-run prints only the run directory, for
   export OH_VERIFY_RUN=$(control-openhands launch --new --print-run)
@@ -5331,6 +5368,9 @@ Verbs
   drop-files <sel> <file...> [--stage enter|over]   files dragged in from the desktop
   paste <sel> [--text T] [--file F]...   a paste event carrying text and/or files
   drag <sel> <target-sel> [--position before|after] | drag <sel> --by DX,DY [--steps N]
+  swipe <sel> --from X,Y --to X,Y [--steps 8] [--hold-ms 150]
+        one-finger touch swipe (Chromium touch input); offsets from <sel>'s top-left corner.
+        Returns the box, the touch points and the URL before and after.
   choose <combobox-sel> <option label>   open an autocomplete, filter, click the option
   clipboard [--write TEXT]               read (or arrange) the clipboard; Copy buttons write it
   wait <sel> [--state visible|hidden|attached|detached] | wait-url <regex> | wait-text <text>

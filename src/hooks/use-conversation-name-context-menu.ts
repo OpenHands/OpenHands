@@ -236,7 +236,11 @@ export function useConversationNameContextMenu({
     ),
     shouldShowDownloadConversation: Boolean(conversationId && showOptions),
     shouldShowDisplayCost: showOptions,
-    shouldShowAgentTools: Boolean(showOptions && systemMessage),
+    // The event store still holds the last conversation's events after the
+    // user leaves it, so only offer its system message inside a conversation.
+    shouldShowAgentTools: Boolean(
+      showOptions && conversationId && systemMessage,
+    ),
     shouldShowSkills: Boolean(showOptions && conversationId),
     shouldShowPlugins: Boolean(
       showOptions &&

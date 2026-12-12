@@ -245,11 +245,29 @@ function LocalFirstRunOnboardingSequence({
   onClose: () => void;
 }) {
   const settings = useSettings();
+  const backendHealth = useBackendsHealth([backend], {
+    // A settings response proves the server answered, so a persisted
+    // `disabled` verdict left behind by a long outage is stale: re-probe
+    // once and let a success clear it, like the Manage Backends modal does.
+    probeDisabledOnce: settings.isSuccess,
+  })[backend.id];
   const [hasAnsweredTelemetry, setHasAnsweredTelemetry] = React.useState(false);
 
   React.useEffect(() => {
     setHasAnsweredTelemetry(false);
   }, [backend.id]);
+
+  // An unreachable backend outranks every settings-derived signal. During an
+  // outage SettingsService.getSettings() resolves DEFAULT_SETTINGS instead of
+  // rejecting, so `settings.isSuccess` (and a null stored consent) does not
+  // prove the server answered — gating on it alone parked this screen on the
+  // consent branch's spinner forever while the backend step was the
+  // actionable UI (issue #20032).
+  const backendUnreachable = backendHealth?.isConnected === false;
+
+  if (backendUnreachable) {
+    return <FirstRunOnboardingScreen onClose={onClose} />;
+  }
 
   const needsTelemetryChoice =
     settings.isSuccess &&
@@ -267,6 +285,8 @@ function LocalFirstRunOnboardingSequence({
     );
   }
 
+  // No verdict yet: the first probe and the settings query are still in
+  // flight, so neither the backend step nor consent can be decided.
   if (settings.isLoading) {
     return <AgentServerBootstrapLoading />;
   }
