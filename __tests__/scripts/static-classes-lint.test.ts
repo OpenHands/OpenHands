@@ -59,3 +59,52 @@ describe("Canvas static class policy", () => {
     ).toEqual([{ line: 10, severity: 2 }]);
   });
 });
+
+describe("Unused source suppression guard", () => {
+  const stale =
+    '// eslint-disable-next-line shadcn/no-unknown-classes\nexport function Probe() { return <div className="flex" />; }';
+  it.each(["src/routes/directive-probe.tsx", "src/ui/directive-probe.tsx"])(
+    "rejects a stale suppression in source %s",
+    async (filePath) => {
+      const [result] = await eslint.lintText(stale, { filePath });
+      expect(result.fatalErrorCount).toBe(0);
+      expect(
+        result.messages
+          .filter(({ message }) =>
+            message.startsWith("Unused eslint-disable directive"),
+          )
+          .map(({ severity }) => severity),
+      ).toEqual([2]);
+    },
+  );
+
+  it("keeps an active narrow suppression valid", async () => {
+    const [result] = await eslint.lintText(
+      stale.replace('className="flex"', 'className="flex-cols"'),
+      { filePath: "src/routes/directive-probe.tsx" },
+    );
+    expect(result.fatalErrorCount).toBe(0);
+    expect(
+      result.messages.filter(
+        ({ message, ruleId }) =>
+          ruleId === "shadcn/no-unknown-classes" ||
+          message.startsWith("Unused eslint-disable directive"),
+      ),
+    ).toEqual([]);
+  });
+
+  it("preserves warning severity for tooling outside src", async () => {
+    const [result] = await eslint.lintText(
+      "// eslint-disable-next-line no-debugger\nexport const probe = 1;",
+      { filePath: "scripts/directive-probe.ts" },
+    );
+    expect(result.fatalErrorCount).toBe(0);
+    expect(
+      result.messages
+        .filter(({ message }) =>
+          message.startsWith("Unused eslint-disable directive"),
+        )
+        .map(({ severity }) => severity),
+    ).toEqual([1]);
+  });
+});
