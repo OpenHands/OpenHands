@@ -113,7 +113,7 @@ const renderAnchoredMenu = (rect: {
   );
 
   render(<AnchoredMenu {...rect} />);
-  return document.querySelector<HTMLElement>('div[style*="position: fixed"]');
+  return document.querySelector<HTMLElement>('div[style*="--tabs-menu-left"]');
 };
 
 /** The ⋮ trigger toggles and anchors the menu, as in ConversationTabs. */
@@ -347,9 +347,9 @@ describe("ConversationTabsContextMenu", () => {
     it("anchors below and to the left of the trigger when the menu fits", () => {
       const portal = renderAnchoredMenu({ top: 20, bottom: 44, left: 300 });
 
-      expect(portal?.style.top).toBe("52px");
-      expect(portal?.style.left).toBe("300px");
-      expect(portal?.style.bottom).toBe("");
+      expect(portal?.style.getPropertyValue("--tabs-menu-top")).toBe("52px");
+      expect(portal?.style.getPropertyValue("--tabs-menu-left")).toBe("300px");
+      expect(portal?.style.getPropertyValue("--tabs-menu-bottom")).toBe("");
     });
 
     it("keeps the menu inside the viewport when the trigger hugs the right edge", () => {
@@ -358,15 +358,15 @@ describe("ConversationTabsContextMenu", () => {
       const portal = renderAnchoredMenu({ top: 20, bottom: 44, left: 1000 });
 
       // 1024 (jsdom viewport) - 220 (menu) - 8 (margin)
-      expect(portal?.style.left).toBe("796px");
+      expect(portal?.style.getPropertyValue("--tabs-menu-left")).toBe("796px");
     });
 
     it("flips above the trigger when the menu would clip at the viewport bottom", () => {
       const portal = renderAnchoredMenu({ top: 700, bottom: 724, left: 300 });
 
       // 768 (jsdom viewport) - 700 (trigger top) + 8 (gap)
-      expect(portal?.style.bottom).toBe("76px");
-      expect(portal?.style.top).toBe("");
+      expect(portal?.style.getPropertyValue("--tabs-menu-bottom")).toBe("76px");
+      expect(portal?.style.getPropertyValue("--tabs-menu-top")).toBe("");
     });
   });
 });

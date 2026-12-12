@@ -84,6 +84,19 @@ value's owner before moving it to classes or CSS variables.
 public `style` / `styleOverrides` API forwards caller-owned styles, so the
 implementation must accept an opaque object. Other lint policies keep their scope.
 
+## Home profile chooser and inline LLM editor
+
+The Home chooser keeps its exact metrics through `home-profile-picker-width`
+(`min(90vw, 44rem)`), `home-profile-picker-viewport`
+(`calc(100vw - 2rem)` max-width), and `home-agent-initials-text` (`0.65rem`).
+`sm:home-profile-picker-columns` retains the two `minmax(0, ...)` tracks at
+0.75fr / 1.25fr from `40rem` (640px at the default root font size); narrower
+views retain the existing single column. `agent-inline-llm-editor-height`
+keeps the editor's `70vh` max-height and existing vertical scrolling.
+`chat-input-llm-profile-picker.tsx` and `agent-profiles-local-view.tsx` reject
+new arbitrary values. Preserve the original viewport/rem units and profile
+selection behavior when changing these owners.
+
 ## Settings list height
 
 `settings-list-height` retains the scrollable list's `min(70vh, 39rem)`
@@ -121,6 +134,22 @@ listeners and portal ownership unchanged.
 
 Composer overflow retains fixed placement at z-index 9999, its measured top/left coordinates, 8px gap and transform: translateY(-100%) through composer-overflow-anchor. Keep fit calculations, portal ownership, focus and submenu actions unchanged. The model lists reuse dialog-scroll-height (60vh); submenus reuse tools-submenu-offset (-4px). Both composer menu owners reject arbitrary classes and inline style properties while allowing measured CSS custom properties.
 
+## Resizable conversation panel styles
+
+`ConversationMain` passes its existing desktop resize percentages through
+`--conversation-chat-width` and `--conversation-tools-width`. Keep transition
+states in classes: the container uses all/none; Chat uses width/none; Tools
+uses all or `transition-panel-reveal` (`opacity, transform`) while dragging.
+The width variables and desktop width classes are absent on mobile.
+
+Preserve Tools close/reopen, the automation setup's hidden-agent zero/full
+width branches, and drag/secondary-drawer transition suppression. This owner
+rejects inline appearance properties; measured widths remain runtime data.
+
+## Text shimmer motion
+
+`text-shimmer!` owns the repeating clipped gradient and one shared `oh-text-shimmer` keyframe in the scoped stylesheet. The 200%-wide background travels 16% for each 8% period; per-instance CSS properties retain duration and spread. Its important appearance declarations preserve the previous generated inline values taking precedence over caller styles; unrelated caller layout styles and semantic attributes still pass through. Reduced motion keeps the existing static muted branch. This owner rejects inline appearance properties.
+
 ## Shared motion recipes
 
 `src/utils/form-control-classes.ts` uses named shell and transform recipes.
@@ -128,6 +157,24 @@ Keep each transition's property list, timing fallback, duration fallback and
 important modifier intact; `transition-transform` includes more properties than
 the existing transform-only contract. Register custom transition and animation
 names in `cn` so later caller utilities retain Tailwind's conflict precedence.
+
+## Conversation menu anchors and preview
+
+Local New conversation, Git actions, conversation name, Overview options,
+tabs options and Overview peek bind measured pixel coordinates through
+`--new-conversation-menu-*`, `--git-actions-*`, `--name-menu-*`,
+`--overview-menu-*`, `--tabs-menu-*` and `--overview-peek-*` respectively.
+Classes own fixed positioning, stacking and coordinate/width bindings.
+Preserve the existing anchor offsets, viewport clamping, upward flip,
+resize/scroll listeners, focus/dismissal and non-portaled fallback. Flipped
+menus clear the unused top/bottom variable. Overview peek keeps its shared
+panel-width constant.
+
+`conversation-share-toggle-on` retains `calc(1rem - 1px)` translation;
+`conversation-name-mobile-offset` retains 34% translation on the inline mobile
+fallback only. All six owners reject both inline appearance properties and arbitrary class
+values. Menu actions and their
+agent prompts stay unchanged.
 
 ## Measured automation menu anchors
 
@@ -239,6 +286,10 @@ resolves to the existing `--oh-accent-foreground` value. Keep its primary
 background, hover opacity, route and visibility condition unchanged. The
 project route rejects new arbitrary classes; no color palette is changed.
 
+## Project sidebar menu placement
+
+Project menus and the collapsed Projects popover keep measured pixel coordinates in local `--project-menu-*` properties. Fixed placement and z-index 100000 belong to their classes. Preserve the existing 8px viewport gutter, 140px upward-flip estimate, ellipsis/right-click anchors, Escape/outside dismissal and project actions. Unused left/right coordinates stay absent so the corresponding inset remains auto. `project-sidebar-height` keeps the expanded list at 40vh. This owner rejects inline appearance and arbitrary values.
+
 ## Workspace files
 
 The open-file strip hides the scrollbar through `file-strip-scrollbar-hidden`
@@ -279,6 +330,10 @@ static-class exceptions do not imply that opaque values are checked by no-restyl
 ## Markdown code spacing
 
 Inline code and workspace-path chips share `px-code-inline-x` / `py-code-inline-y`; plain code blocks use `p-code-block`. Their theme spacing entries retain em units so padding follows the element font. Register these spacing names in `cn()` so general and directional caller overrides keep normal precedence. The scoped library CSS and class-composition tests cover this contract.
+
+## Syntax renderer palette boundary
+
+`ThemedSyntaxHighlighter` owns selecting the registered Canvas Prism palette and passing it to react-syntax-highlighter. That library's `style` prop is a selector-to-declarations theme, not a DOM style object. Only the adapter permits its audited `syntaxTheme` identifier; literal inline properties and raw colors still fail there. Markdown, tool-result code and highlighted workspace source reject inline appearance and share the adapter. Keep their library-owned `customStyle`, code-tag and line-number settings, copy/expansion behavior and grammar registration unchanged.
 
 ## Message wrapping recipes
 
@@ -479,6 +534,10 @@ BrandButton/BrandBadge text retain these public roles, including host overrides.
 Do not substitute similarly colored Canvas or HeroUI roles. Caller color and
 font-size precedence stays covered by `cn` composition tests, and the scoped
 library CSS contract verifies the exact variable declarations.
+
+## Conversation-card and tab measurement placement
+
+Conversation-card actions own the numeric top/right position, including the 320px flip estimate, 8px viewport gutter and scroll/resize updates. The portaled card menu applies those values through local CSS properties while its classes own fixed placement and z-index 100000. Keep the unportaled fallback and action behavior. The menu rejects inline appearance. `conversation-tabs-measure-offset` retains -10000px on the aria-hidden measurement row; it must stay laid out for overflow measurement. The tab owner rejects arbitrary values.
 
 ## Conversation summary widths
 
