@@ -12,6 +12,7 @@ import {
 } from "#/api/backend-registry/active-store";
 import type { Backend } from "#/api/backend-registry/types";
 import { CONVERSATION_QUERY_KEYS } from "#/hooks/query/query-keys";
+import { I18nKey } from "#/i18n/declaration";
 
 vi.mock(
   "#/api/conversation-service/agent-server-conversation-service.api",
@@ -132,7 +133,7 @@ describe("useUpdateConversationTags", () => {
         tags: savedTags,
         scope,
       }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(I18nKey.CONVERSATION$START_ENVIRONMENT_CHANGED);
 
     expect(
       AgentServerConversationService.saveConversationTagEdits,
