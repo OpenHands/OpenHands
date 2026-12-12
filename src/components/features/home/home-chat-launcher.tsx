@@ -46,6 +46,7 @@ import {
   writeStoredLocalWorkspaceMode,
 } from "#/utils/workspace-mode";
 import { useSettings } from "#/hooks/query/use-settings";
+import { useCurrentUploadLimits } from "#/hooks/query/use-current-upload-limits";
 import { WorkspaceModeSelector } from "#/components/features/chat/workspace-mode-selector";
 import type {
   GitLabBrokerAccess,
@@ -132,6 +133,7 @@ export function HomeChatLauncher() {
     clearSelection: clearRepositorySelection,
   } = useRememberedRepositorySelection(backend.id, !isLocal);
   const { data: settings } = useSettings();
+  const uploadLimits = useCurrentUploadLimits();
   const [lastUsedWorkspaceMode] = useState(readStoredLocalWorkspaceMode);
   const [pickedWorkspaceMode, setPickedWorkspaceMode] =
     useState<WorkspaceMode | null>(null);
@@ -527,6 +529,7 @@ export function HomeChatLauncher() {
               images: attachmentSnapshot.images,
               files: attachmentSnapshot.files,
               imagesMarkedUploadAsFile: [...imagesMarkedUploadAsFile],
+              provider: uploadLimits.provider,
             });
             if (ownsLaunch()) clearAllFiles();
             await enqueueHomeTaskPendingMessage({
@@ -555,6 +558,7 @@ export function HomeChatLauncher() {
                 files: attachmentSnapshot.files,
                 imagesMarkedUploadAsFile,
                 t,
+                provider: uploadLimits.provider,
               });
               if (ownsLaunch()) clearAllFiles();
             } catch (error) {

@@ -62,7 +62,8 @@ import {
 } from "#/components/conversation-events/chat/messages";
 import { PendingUserMessages } from "./pending-user-messages";
 import { useUnifiedUploadFiles } from "#/hooks/mutation/use-unified-upload-files";
-import { validateFiles } from "#/utils/file-validation";
+import { validateEmbeddedImages, validateFiles } from "#/utils/file-validation";
+import { useCurrentUploadLimits } from "#/hooks/query/use-current-upload-limits";
 import { useConversationStore } from "#/stores/conversation-store";
 import ConfirmationModeEnabled from "./confirmation-mode-enabled";
 import { useTaskPolling } from "#/hooks/query/use-task-polling";
@@ -114,6 +115,8 @@ export function ChatInterface({
   composerPlaceholder?: string;
 } = {}) {
   useAutoRefreshFilesOnEdit();
+
+  const uploadLimits = useCurrentUploadLimits();
 
   const { trackInitialQuerySubmitted, trackUserMessageSent } = useTracking();
   const { setMessageToSend, conversationMode, planContent } =
@@ -569,12 +572,23 @@ export function ChatInterface({
       });
     }
 
-    // Validate file sizes before any processing
-    const allFiles = [...images, ...files];
-    const validation = validateFiles(allFiles);
+    // Validate file sizes before any processing.
+    //
+    // The composer images are embedded as base64 below, and the agent server
+    // forwards the resulting event to the browser as a WebSocket frame it drops
+    // above 4 MiB. The embedded ones are therefore held to the transport
+    // bound — individually *and* in total — not just to the provider's limit;
+    // the files uploaded to the workspace travel over HTTP and are bounded by
+    // the provider alone.
+    const embedValidation = validateEmbeddedImages(images, uploadLimits);
+    if (!embedValidation.isValid) {
+      displayErrorToast(`Error: ${embedValidation.errorMessage}`);
+      return; // Stop processing if validation fails
+    }
 
-    if (!validation.isValid) {
-      displayErrorToast(`Error: ${validation.errorMessage}`);
+    const uploadValidation = validateFiles(files, [], uploadLimits);
+    if (!uploadValidation.isValid) {
+      displayErrorToast(`Error: ${uploadValidation.errorMessage}`);
       return; // Stop processing if validation fails
     }
 
