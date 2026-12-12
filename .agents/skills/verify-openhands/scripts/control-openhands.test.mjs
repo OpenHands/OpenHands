@@ -2086,6 +2086,192 @@ test.skipIf(process.platform === "win32")(
   },
 );
 
+// Stop signals whole process groups. A group answers EPERM when one member is
+// outside the caller's sandbox (macOS browser helpers), and a group that passed
+// its liveness check can exit before the signal (ESRCH). Neither may abort the
+// stop; a group that ignores SIGTERM still gets the SIGKILL escalation.
+const stopService = `
+import { createServer } from "node:net";
+import { writeFileSync } from "node:fs";
+const [pidFile, port, mode] = process.argv.slice(2);
+if (mode === "ignore-term") process.on("SIGTERM", () => {});
+createServer((socket) => socket.end()).listen(Number(port), "127.0.0.1", () =>
+  writeFileSync(pidFile, String(process.pid)),
+);
+setInterval(() => {}, 1000);
+`;
+
+// A launcher in its own process group with one service in a second group.
+async function startStopRun({ ignoreTerm = false } = {}) {
+  const root = mkdtempSync(join(tmpdir(), "cov-stop-groups-"));
+  const runDir = join(root, "run");
+  mkdirSync(runDir);
+  const launcherFile = join(root, "agent-canvas.mjs");
+  const serviceFile = join(root, "static-server.mjs");
+  const pidFile = join(root, "service.pid");
+  writeFileSync(serviceFile, stopService);
+  writeFileSync(
+    launcherFile,
+    `
+import { spawn } from "node:child_process";
+const [port] = process.argv.slice(2);
+const child = spawn(
+  process.execPath,
+  [${JSON.stringify(serviceFile)}, ${JSON.stringify(pidFile)}, port, ...process.argv.slice(3)],
+  { detached: true, stdio: "ignore" },
+);
+child.unref();
+process.on("SIGTERM", () => process.exit(0));
+setInterval(() => {}, 1000);
+`,
+  );
+  const reservation = createServer();
+  await new Promise((resolve) => reservation.listen(0, "127.0.0.1", resolve));
+  const port = reservation.address().port;
+  await new Promise((resolve) => reservation.close(resolve));
+  const launcher = spawn(
+    process.execPath,
+    [launcherFile, String(port), ...(ignoreTerm ? ["ignore-term"] : [])],
+    { detached: true, stdio: "ignore" },
+  );
+  writeFileSync(
+    join(runDir, "run.json"),
+    JSON.stringify({
+      launcherPid: launcher.pid,
+      launcherPgid: launcher.pid,
+      ports: { ingress: port },
+    }),
+  );
+  const alive = (pid) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  for (let i = 0; i < 100 && !existsSync(pidFile); i += 1) await delay(20);
+  const servicePid = Number(readFileSync(pidFile, "utf8"));
+  assert.ok(servicePid, "fixture service did not start");
+  const cleanup = async () => {
+    for (const pid of [servicePid, launcher.pid]) {
+      try {
+        process.kill(-pid, "SIGKILL");
+      } catch {
+        /* already gone */
+      }
+    }
+    await delay(50);
+    rmSync(root, { recursive: true, force: true });
+  };
+  return { runDir, port, servicePid, launcherPid: launcher.pid, alive, cleanup };
+}
+
+const preloadSignal = (source) => [
+  "--import",
+  `data:text/javascript,${encodeURIComponent(source)}`,
+];
+
+test.skipIf(process.platform === "win32")(
+  "stop survives an EPERM group signal and still stops every signalled member",
+  async () => {
+    const f = await startStopRun();
+    try {
+      // The launcher group delivers the signal to its signalable members, then
+      // reports EPERM, as macOS does for a sandboxed group member.
+      const preload = `
+        const kill = process.kill.bind(process);
+        const group = Number(process.env.COV_SIGNAL_GROUP);
+        process.kill = (pid, signal) => {
+          if (pid === -group && signal !== 0) {
+            kill(pid, signal);
+            throw Object.assign(new Error("kill EPERM"), { code: "EPERM" });
+          }
+          return kill(pid, signal);
+        };
+      `;
+      const result = run(
+        ["stop", "--run", f.runDir],
+        { COV_SIGNAL_GROUP: String(f.launcherPid) },
+        preloadSignal(preload),
+      );
+      assert.equal(result.status, 0, result.stdout + result.stderr);
+      assert.equal(result.json.ok, true);
+      assert.equal(result.json.launcherStopped, true);
+      assert.deepEqual(result.json.ports, { ingress: "closed" });
+      assert.equal(result.json.forced, undefined);
+      assert.equal(f.alive(f.servicePid), false);
+    } finally {
+      await f.cleanup();
+    }
+  },
+);
+
+test.skipIf(process.platform === "win32")(
+  "stop survives a group that exits between its liveness check and its signal",
+  async () => {
+    const f = await startStopRun();
+    const vanished = 4194303;
+    try {
+      // The recorded launcher group answers the first liveness check, then
+      // ESRCH: it exited before the signal. The service group must still stop.
+      writeFileSync(
+        join(f.runDir, "run.json"),
+        JSON.stringify({
+          launcherPid: f.launcherPid,
+          launcherPgid: vanished,
+          ports: { ingress: f.port },
+        }),
+      );
+      const preload = `
+        const kill = process.kill.bind(process);
+        const group = Number(process.env.COV_VANISHED_GROUP);
+        let checks = 0;
+        process.kill = (pid, signal) => {
+          if (pid === -group) {
+            if (signal === 0 && checks++ === 0) return;
+            throw Object.assign(new Error("kill ESRCH"), { code: "ESRCH" });
+          }
+          return kill(pid, signal);
+        };
+      `;
+      const result = run(
+        ["stop", "--run", f.runDir],
+        { COV_VANISHED_GROUP: String(vanished) },
+        preloadSignal(preload),
+      );
+      assert.equal(result.status, 0, result.stdout + result.stderr);
+      assert.equal(result.json.ok, true);
+      assert.equal(result.json.launcherStopped, true);
+      assert.deepEqual(result.json.ports, { ingress: "closed" });
+      assert.equal(f.alive(f.servicePid), false);
+      // Only the recorded group is signalled; this fixture's real launcher is
+      // parented there for discovery but lives in another group.
+      assert.equal(f.alive(f.launcherPid), true);
+    } finally {
+      await f.cleanup();
+    }
+  },
+);
+
+test.skipIf(process.platform === "win32")(
+  "stop still escalates a service group that ignores SIGTERM to SIGKILL",
+  async () => {
+    const f = await startStopRun({ ignoreTerm: true });
+    try {
+      const result = run(["stop", "--run", f.runDir]);
+      assert.equal(result.status, 0, result.stdout + result.stderr);
+      assert.equal(result.json.forced, true);
+      assert.equal(result.json.launcherStopped, true);
+      assert.deepEqual(result.json.ports, { ingress: "closed" });
+      assert.equal(f.alive(f.servicePid), false);
+    } finally {
+      await f.cleanup();
+    }
+  },
+  30_000,
+);
+
 test("browser network-state restores connectivity and rejects invalid modes before dispatch", async () => {
   // Arrange a browser service. The CLI must route state changes without
   // confusing the observation-only network log with network availability.
