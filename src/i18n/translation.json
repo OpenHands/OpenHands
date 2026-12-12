@@ -28745,6 +28745,24 @@
     "ca": "Aquesta aplicació està desactivada, no hi és o no proporciona aquesta pàgina.",
     "id": "Aplikasi ini dinonaktifkan, hilang, atau tidak menyediakan halaman ini."
   },
+  "SETTINGS$APPS_PANEL_FAILED": {
+    "en": "This app panel failed to load.",
+    "ja": "このアプリパネルを読み込めませんでした。",
+    "zh-CN": "此应用面板加载失败。",
+    "zh-TW": "此應用程式面板載入失敗。",
+    "ko-KR": "이 앱 패널을 불러오지 못했습니다.",
+    "no": "Dette apppanelet kunne ikke lastes inn.",
+    "ar": "تعذّر تحميل لوحة التطبيق هذه.",
+    "de": "Dieses App-Panel konnte nicht geladen werden.",
+    "fr": "Ce panneau d’application n’a pas pu se charger.",
+    "it": "Impossibile caricare questo pannello dell’app.",
+    "pt": "Não foi possível carregar este painel do aplicativo.",
+    "es": "No se pudo cargar este panel de la aplicación.",
+    "tr": "Bu uygulama paneli yüklenemedi.",
+    "uk": "Не вдалося завантажити цю панель застосунку.",
+    "ca": "No s’ha pogut carregar aquest tauler de l’aplicació.",
+    "id": "Panel aplikasi ini gagal dimuat."
+  },
   "SETTINGS$SKILLS_PAGE_DESCRIPTION": {
     "en": "Discover skills to add to your workspace. Search above the cards or filter by state, recommendation, and category, then open a card to see its details and use the skill. Enable or disable default skills. Disabled skills will not be loaded into agent context.",
     "ja": "ワークスペースに追加するスキルを見つけましょう。カードの上の検索欄で検索するか、状態、おすすめ、カテゴリで絞り込み、カードを開いて詳細を確認し、スキルを使用できます。デフォルトスキルの有効化・無効化が可能です。無効化されたスキルはエージェントコンテキストに読み込まれません。",

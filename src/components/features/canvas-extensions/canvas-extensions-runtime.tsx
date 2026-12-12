@@ -2,13 +2,19 @@ import React from "react";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import CanvasExtensionsService from "#/api/canvas-extensions-service";
+import { useNavigation } from "#/context/navigation-context";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { mountCanvasExtensionAppView } from "#/extensions/canvas-extension-app-view";
+import { createCanvasExtensionConversationHost } from "#/extensions/canvas-extension-conversation-host";
 import { loadCanvasExtensionModule } from "#/extensions/canvas-extension-module-loader";
+import { useCreateConversation } from "#/hooks/mutation/use-create-conversation";
+import { useDeleteConversation } from "#/hooks/mutation/use-delete-conversation";
 import { useCanvasExtensions } from "#/hooks/query/use-canvas-extensions";
 import { I18nKey } from "#/i18n/declaration";
+import type { AppConversationTab } from "#/stores/conversation-store";
 import {
   CANVAS_EXTENSION_HOST_API_VERSION,
+  type CanvasExtensionConversationPanelMount,
   type CanvasExtensionDispose,
   type CanvasExtensionHost,
   type CanvasExtensionModule,
@@ -24,14 +30,23 @@ export interface RegisteredCanvasExtensionPage {
   href: string;
 }
 
+export interface RegisteredCanvasExtensionConversationPanel {
+  extension: InstalledCanvasExtensionInfo;
+  tab: AppConversationTab;
+  title: string;
+  mount: CanvasExtensionConversationPanelMount;
+}
+
 interface CanvasExtensionsRuntimeValue {
   pages: RegisteredCanvasExtensionPage[];
+  conversationPanels: RegisteredCanvasExtensionConversationPanel[];
   activating: boolean;
   errors: ReadonlyMap<string, string>;
 }
 
 const EMPTY_RUNTIME: CanvasExtensionsRuntimeValue = {
   pages: [],
+  conversationPanels: [],
   activating: false,
   errors: new Map(),
 };
@@ -73,6 +88,13 @@ export function buildCanvasExtensionPageHref(
     .split("/")
     .map(encodeURIComponent)
     .join("/")}`;
+}
+
+function buildCanvasExtensionConversationTab(
+  extensionName: string,
+  panelId: string,
+): AppConversationTab {
+  return `app:${extensionName}:${panelId}`;
 }
 
 function getDeclaredPage(
@@ -121,6 +143,9 @@ export function CanvasExtensionsRuntimeProvider({
   const { t, i18n } = useTranslation("openhands");
   const query = useCanvasExtensions();
   const [pages, setPages] = React.useState<RegisteredCanvasExtensionPage[]>([]);
+  const [conversationPanels, setConversationPanels] = React.useState<
+    RegisteredCanvasExtensionConversationPanel[]
+  >([]);
   const [errors, setErrors] = React.useState<ReadonlyMap<string, string>>(
     new Map(),
   );
@@ -176,6 +201,20 @@ export function CanvasExtensionsRuntimeProvider({
   );
   const appViewLabelsRef = React.useRef(appViewLabels);
   appViewLabelsRef.current = appViewLabels;
+  // The App reports a failed `host.conversation.start` itself, so no toast.
+  const { mutateAsync: createConversation } = useCreateConversation({
+    disableToast: true,
+  });
+  const createConversationRef = React.useRef(createConversation);
+  createConversationRef.current = createConversation;
+  // The list's own mutation keeps the list, session activity and local storage
+  // in step; like the list, a delete then leaves the deleted conversation's page.
+  const { mutateAsync: deleteConversation } = useDeleteConversation();
+  const deleteConversationRef = React.useRef(deleteConversation);
+  deleteConversationRef.current = deleteConversation;
+  const { conversationId: currentConversationId } = useNavigation();
+  const currentConversationIdRef = React.useRef(currentConversationId);
+  currentConversationIdRef.current = currentConversationId;
 
   React.useEffect(() => {
     let cancelled = false;
@@ -183,6 +222,7 @@ export function CanvasExtensionsRuntimeProvider({
     const { backend, orgId } = activeRef.current;
     const extensionsToActivate = enabledExtensionsRef.current;
     setPages([]);
+    setConversationPanels([]);
     setErrors(new Map());
     setActivating(extensionsToActivate.length > 0);
 
@@ -190,6 +230,10 @@ export function CanvasExtensionsRuntimeProvider({
       extension: InstalledCanvasExtensionInfo,
     ) => {
       const registeredPages = new Map<string, RegisteredCanvasExtensionPage>();
+      const registeredPanels = new Map<
+        string,
+        RegisteredCanvasExtensionConversationPanel
+      >();
       const registrationDisposers: CanvasExtensionDispose[] = [];
       try {
         const source = await CanvasExtensionsService.fetchBundle(
@@ -215,6 +259,19 @@ export function CanvasExtensionsRuntimeProvider({
           appBackendViewClient?.dispose();
         };
         disposers.push(disposeAppBackendViews);
+        const conversationHost = createCanvasExtensionConversationHost({
+          extensionName: extension.name,
+          environment: { backend, orgId },
+          createConversation: (variables) =>
+            createConversationRef.current(variables),
+          deleteConversation: async (conversationId) => {
+            await deleteConversationRef.current({ conversationId });
+            if (conversationId === currentConversationIdRef.current) {
+              navigate("/conversations");
+            }
+          },
+        });
+        disposers.push(conversationHost.dispose);
 
         const host: CanvasExtensionHost = {
           apiVersion: CANVAS_EXTENSION_HOST_API_VERSION,
@@ -249,6 +306,39 @@ export function CanvasExtensionsRuntimeProvider({
             registrationDisposers.push(unregister);
             return unregister;
           },
+          registerConversationPanel: ({ id, title, mount }) => {
+            if (
+              typeof id !== "string" ||
+              !isValidSegment(id) ||
+              typeof title !== "string" ||
+              !title.trim() ||
+              typeof mount !== "function"
+            ) {
+              throw new Error(
+                `Extension ${extension.name} registered a conversation panel without a kebab-case id, a title and a mount function.`,
+              );
+            }
+            if (!isValidSegment(extension.name)) {
+              throw new Error(
+                `Extension ${extension.name} has an invalid name for a conversation panel.`,
+              );
+            }
+            if (registeredPanels.has(id)) {
+              throw new Error(
+                `Extension ${extension.name} registered conversation panel "${id}" more than once.`,
+              );
+            }
+            registeredPanels.set(id, {
+              extension,
+              tab: buildCanvasExtensionConversationTab(extension.name, id),
+              title: title.trim(),
+              mount,
+            });
+            const unregister = () => registeredPanels.delete(id);
+            registrationDisposers.push(unregister);
+            return unregister;
+          },
+          conversation: conversationHost.conversation,
           navigate: (path) => navigate(path),
           storage: CanvasExtensionsService.createAppStorage(
             extension.name,
@@ -290,11 +380,13 @@ export function CanvasExtensionsRuntimeProvider({
           disposeActivation = await extensionModule.activate(host);
         } catch (error) {
           disposeAppBackendViews();
+          conversationHost.dispose();
           throw error;
         }
         if (cancelled) {
           if (typeof disposeActivation === "function") disposeActivation();
           disposeAppBackendViews();
+          conversationHost.dispose();
           return;
         }
         if (typeof disposeActivation === "function") {
@@ -304,6 +396,10 @@ export function CanvasExtensionsRuntimeProvider({
         setPages((current) => [
           ...current.filter((page) => page.extension.name !== extension.name),
           ...registeredPages.values(),
+        ]);
+        setConversationPanels((current) => [
+          ...current.filter((panel) => panel.extension.name !== extension.name),
+          ...registeredPanels.values(),
         ]);
       } catch (error) {
         registrationDisposers.forEach((dispose) => dispose());
@@ -329,6 +425,7 @@ export function CanvasExtensionsRuntimeProvider({
     return () => {
       cancelled = true;
       setPages([]);
+      setConversationPanels([]);
       for (const dispose of disposers.reverse()) {
         try {
           dispose();
@@ -340,8 +437,8 @@ export function CanvasExtensionsRuntimeProvider({
   }, [activationSignature, moduleLoader, navigate]);
 
   const value = React.useMemo(
-    () => ({ pages, activating, errors }),
-    [pages, activating, errors],
+    () => ({ pages, conversationPanels, activating, errors }),
+    [pages, conversationPanels, activating, errors],
   );
 
   return (
