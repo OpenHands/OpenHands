@@ -136,6 +136,10 @@ Preserve Tools close/reopen, the automation setup's hidden-agent zero/full
 width branches, and drag/secondary-drawer transition suppression. This owner
 rejects inline appearance properties; measured widths remain runtime data.
 
+## Text shimmer motion
+
+`text-shimmer!` owns the repeating clipped gradient and one shared `oh-text-shimmer` keyframe in the scoped stylesheet. The 200%-wide background travels 16% for each 8% period; per-instance CSS properties retain duration and spread. Its important appearance declarations preserve the previous generated inline values taking precedence over caller styles; unrelated caller layout styles and semantic attributes still pass through. Reduced motion keeps the existing static muted branch. This owner rejects inline appearance properties.
+
 ## Shared motion recipes
 
 `src/utils/form-control-classes.ts` uses named shell and transform recipes.

@@ -835,6 +835,35 @@ code .token {
 }
 
 /* Shine text effect for streaming content */
+/* Important at the call site preserves the former inline animation's precedence
+   over caller styles; unrelated caller layout styles remain untouched. */
+@utility text-shimmer {
+  background-image: repeating-linear-gradient(
+    90deg,
+    var(--oh-muted) 0%,
+    var(--oh-muted) var(--text-shimmer-start),
+    var(--oh-foreground) var(--text-shimmer-center),
+    var(--oh-muted) var(--text-shimmer-end),
+    var(--oh-muted) var(--text-shimmer-period)
+  );
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: oh-text-shimmer var(--text-shimmer-duration) linear infinite;
+}
+
+@keyframes oh-text-shimmer {
+  from {
+    background-position: 16% center;
+  }
+  to {
+    background-position: 0% center;
+  }
+}
+
 @keyframes shine {
   0% {
     background-position: 200% 0%;

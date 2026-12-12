@@ -90,6 +90,7 @@ describe("Canvas inline-style error adoption", () => {
     "src/components/features/chat/components/chat-input-llm-profile-picker.tsx",
     "src/components/features/chat/components/chat-input-actions.tsx",
     "src/components/features/chat/components/chat-input-model.tsx",
+    "src/components/shared/text-shimmer.tsx",
   ])(
     "rejects inline styling in migrated appearance owner %s while retaining variables",
     async (filePath) => {

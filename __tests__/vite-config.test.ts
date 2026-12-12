@@ -348,6 +348,26 @@ describe("vite library build", () => {
     }
     // Message wrapping must retain the legacy word-break behavior; the standard
     // overflow utility controls the independent min-content wrapping contract.
+    const shimmer = recipe("text-shimmer!");
+    expect(declarations(shimmer)).toMatchObject({
+      "background-size": "200% 100%",
+      "background-repeat": "no-repeat",
+      "background-clip": "text",
+      color: "#0000",
+      animation: "oh-text-shimmer var(--text-shimmer-duration) linear infinite",
+    });
+    expect(declarations(shimmer)["background-image"]).toContain(
+      "repeating-linear-gradient",
+    );
+    shimmer.walkDecls((declaration) =>
+      expect(declaration.important).toBe(true),
+    );
+    const shimmerFrames: AtRule[] = [];
+    stylesheet.walkAtRules("keyframes", (frame) => {
+      if (frame.params === "oh-text-shimmer") shimmerFrames.push(frame);
+    });
+    expect(shimmerFrames).toHaveLength(1);
+    expect(shimmerFrames[0].toString()).toContain("16%");
     expect(declarations(recipe("message-word-break"))).toEqual({
       "word-break": "break-word",
     });
