@@ -20,11 +20,10 @@ name: Verify skill isolation
 # on the base branch; update the skill in a follow-up PR after the fix lands.
 
 on:
-    pull_request_target:
+    pull_request:
         types: [opened, synchronize, reopened, edited, ready_for_review]
 
 permissions:
-    contents: read
     pull-requests: read
 
 jobs:
@@ -33,34 +32,58 @@ jobs:
         runs-on: ubuntu-latest
         timeout-minutes: 5
         steps:
-            # Use only trusted base-branch code and GitHub metadata. Never check out
-            # the PR or execute its code in this pull_request_target workflow.
+            # Metadata only. The rule below must come from an independently
+            # trusted workflow for enforcement; see .github/pr-policy-workflows.md.
             # .github/scripts/tests/verify-skill-isolation.cjs runs this exact
             # script body, so keep `script: |` the last key in this file.
-            - uses: actions/github-script@v9
+            - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
               with:
                   script: |
                       try {
-                        // Read the PR metadata before and after listing its files, so a push
-                        // during pagination cannot slip a stale or partial list past the check.
-                        const params = { ...context.repo, pull_number: context.issue.number };
+                        const { pull_request: eventPR, number } = context.payload;
+                        const repository = `${context.repo.owner}/${context.repo.repo}`;
+                        const revision = (ref) => {
+                          if (!/^[0-9a-f]{40}$/.test(ref?.sha) || !ref.ref || !ref.repo?.full_name) {
+                            throw new Error("Incomplete PR revision metadata.");
+                          }
+                          return [ref.sha, ref.ref, ref.repo.full_name];
+                        };
+                        const snapshot = (pr) => JSON.stringify([pr.number, revision(pr.head), revision(pr.base)]);
+                        if (!Number.isSafeInteger(number) || number < 1 || eventPR?.number !== number ||
+                            eventPR.base?.repo?.full_name !== repository) {
+                          throw new Error("Invalid PR number or base repository.");
+                        }
+                        const expected = snapshot(eventPR);
+                        const verifyCurrent = (pr) => {
+                          if (pr.state !== "open" || snapshot(pr) !== expected) {
+                            throw new Error("PR changed since this event; use a fresh run.");
+                          }
+                        };
+                        const params = { ...context.repo, pull_number: number };
                         const { data: before } = await github.rest.pulls.get(params);
+                        verifyCurrent(before);
+                        const count = before.changed_files;
+                        // GitHub caps this endpoint at 3,000 files. Never accept a partial diff.
+                        if (!Number.isSafeInteger(count) || count < 0 || count > 3000) {
+                          throw new Error("Could not read the complete PR file list; split the PR.");
+                        }
                         const files = await github.paginate(github.rest.pulls.listFiles, {
                           ...params, per_page: 100,
                         });
                         const { data: after } = await github.rest.pulls.get(params);
-                        if (before.head.sha !== after.head.sha || before.base.sha !== after.base.sha ||
-                            before.changed_files !== after.changed_files) {
-                          throw new Error("PR changed while checking its files; rerun this check.");
+                        verifyCurrent(after);
+                        if (count !== after.changed_files) {
+                          throw new Error("PR file count changed during validation; use a fresh run.");
                         }
-                        // GitHub caps this endpoint at 3,000 files. Never accept a partial diff.
-                        if (files.length !== after.changed_files) {
-                          throw new Error("Could not read the complete PR file list; split the PR.");
+                        if (files.length !== count || new Set(files.map((file) => file.filename)).size !== count) {
+                          throw new Error("Could not read the complete PR file list.");
                         }
                         // A rename touches both its old and new path, so check both.
                         const paths = [];
                         for (const file of files) {
-                          if (!file.filename || (file.status === "renamed" && !file.previous_filename)) {
+                          if (typeof file.filename !== "string" || !file.filename || !file.status ||
+                              (file.status === "renamed" && !file.previous_filename) ||
+                              (file.previous_filename !== undefined && typeof file.previous_filename !== "string")) {
                             throw new Error("Incomplete file or rename metadata; rerun this check.");
                           }
                           paths.push(file.filename);

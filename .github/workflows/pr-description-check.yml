@@ -1,11 +1,10 @@
 ---
 name: PR Description Check
 
-# Use pull_request_target so fork PR descriptions can be checked, but only run
-# trusted validation code from the base branch checkout below.
-
+# Read-only feedback. The PR can edit this workflow on pull_request; see the
+# deployment notes in .github/pr-policy-workflows.md for trusted enforcement.
 on:
-    pull_request_target:
+    pull_request:
         types: [opened, edited, reopened, ready_for_review, synchronize]
 
 permissions:
@@ -16,30 +15,113 @@ permissions:
 jobs:
     validate-pr-description:
         name: Validate PR description
-        # Run on drafts too so contributors can iterate on the description
-        # before requesting review; only the human note waits until ready.
-        # Bots (dependabot, release-please) write their
-        # own bodies and can't follow the HUMAN/AGENT template, so exempt them
-        # rather than failing every such PR.
-        if: github.event.pull_request.user.type != 'Bot'
         runs-on: ubuntu-24.04
+        timeout-minutes: 5
         steps:
-            - name: Checkout trusted workflow scripts
-              uses: actions/checkout@v7
-              with:
-                  ref: ${{ github.event.pull_request.base.sha }}
-
-            - name: Fetch changed file paths
-              id: pr_files
-              env:
-                  GH_TOKEN: ${{ github.token }}
-              run: |
-                  set -euo pipefail
-                  gh api "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files" \
-                      --paginate --jq '.[].filename' > pr-files.txt
-                  echo "count=$(wc -l < pr-files.txt)" >> "$GITHUB_OUTPUT"
-
-            - name: Validate HUMAN note, PR template, frontend evidence, and linked-issue readiness
+            - name: Validate PR metadata with the reviewed base validator
               env:
                   GITHUB_TOKEN: ${{ github.token }}
-              run: python .github/scripts/check_pr_description.py --files-file pr-files.txt
+              run: |
+                  python3 -I - <<'PY'
+                  import base64
+                  import hashlib
+                  import json
+                  import os
+                  import re
+                  import sys
+                  import tempfile
+                  import urllib.request
+                  from pathlib import Path
+
+                  # Review changes to this manifest alongside validator changes.
+                  # A stacked target branch is not necessarily a trusted code source.
+                  validator_hashes = {
+                      'check_pr_description.py': '2a626a1e939e3a0d3f427a56fd92250804c0f42a6286494be5c2692ee547617f',
+                      'markdown_sections.py': 'a0744c68c18dd110d1129f43263ae936e8bcc85bec8f7797cd7b6c08a7621ab3',
+                  }
+
+                  def get(path):
+                      req = urllib.request.Request(
+                          f'https://api.github.com/repos/{repo}/{path}',
+                          headers={'Authorization': f'Bearer {token}', 'Accept': 'application/vnd.github+json'},
+                      )
+                      with urllib.request.urlopen(req, timeout=30) as response:
+                          return json.load(response)
+
+                  def revision(ref):
+                      sha = ref['sha']
+                      if not re.fullmatch(r'[a-f0-9]{40}', sha):
+                          raise ValueError('Missing or invalid PR revision')
+                      return sha, ref['ref'], ref['repo']['full_name']
+
+                  def snapshot(pr):
+                      body, draft, user = pr['body'], pr['draft'], pr['user']
+                      if (body is not None and not isinstance(body, str)) or type(draft) is not bool:
+                          raise ValueError('Incomplete description metadata')
+                      if type(user['id']) is not int or not user['type']:
+                          raise ValueError('Incomplete author metadata')
+                      return pr['number'], revision(pr['base']), revision(pr['head']), body, draft, user['id'], user['type']
+
+                  def verify_current(pr):
+                      if snapshot(pr) != expected or pr['state'] != 'open':
+                          raise ValueError('PR metadata no longer matches this event; use a fresh run')
+
+                  repo = os.environ['GITHUB_REPOSITORY']
+                  token = os.environ['GITHUB_TOKEN']
+                  event = json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text())
+                  pr = event['pull_request']
+                  expected = snapshot(pr)
+                  number, (base_sha, _, base_repo), *_ = expected
+                  if type(number) is not int or number < 1 or base_repo != repo or event['number'] != number:
+                      raise ValueError('Invalid PR number or base repository')
+
+                  before = get(f'pulls/{number}')
+                  verify_current(before)
+                  if pr['user']['type'] == 'Bot':
+                      print('PR description policy exempts bot authors.')
+                      sys.exit(0)
+
+                  count = before['changed_files']
+                  if type(count) is not int or not 0 <= count <= 3000:
+                      raise ValueError('Could not read the complete PR file list; split the PR')
+                  paths = []
+                  filenames = set()
+                  for start in range(0, count, 100):
+                      page = get(f'pulls/{number}/files?per_page=100&page={start // 100 + 1}')
+                      if not isinstance(page, list) or len(page) != min(100, count - start):
+                          raise ValueError('Could not read the complete PR file list')
+                      for file in page:
+                          name = file['filename']
+                          if not isinstance(name, str) or not name or name in filenames:
+                              raise ValueError('Incomplete or duplicate PR file metadata')
+                          filenames.add(name)
+                          paths.append(name)
+
+                  # No checkout or imports from a PR-controlled tree. Retrieve only
+                  # the reviewed Python files from the exact event base commit.
+                  with tempfile.TemporaryDirectory() as directory:
+                      for name, digest in validator_hashes.items():
+                          blob = get(f'contents/.github/scripts/{name}?ref={base_sha}')
+                          if blob['type'] != 'file' or blob['encoding'] != 'base64':
+                              raise ValueError('Unexpected base validator content')
+                          source = base64.b64decode(''.join(blob['content'].split()), validate=True)
+                          if hashlib.sha256(source).hexdigest() != digest:
+                              raise ValueError('Base validator differs from the reviewed version')
+                          (Path(directory) / name).write_bytes(source)
+                      sys.path.insert(0, directory)
+                      from check_pr_description import validate_linked_issue_ready, validate_pr_body
+
+                      body = pr['body'] or ''
+                      errors = validate_pr_body(body, paths, draft=pr['draft'])
+                      errors.extend(validate_linked_issue_ready(body, repo, token))
+
+                  after = get(f'pulls/{number}')
+                  verify_current(after)
+                  if after['changed_files'] != count:
+                      raise ValueError('PR file count changed while validating; use a fresh run')
+                  for error in errors:
+                      print(f'::error::{error}')
+                  if errors:
+                      sys.exit(1)
+                  print('PR description validation passed.')
+                  PY
