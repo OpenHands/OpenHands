@@ -652,11 +652,25 @@ export default [
       "src/components/features/settings/llm-profiles/provider-connection-actions-menu.tsx",
       "src/components/features/settings/meta-llm-profiles/meta-profile-actions-menu.tsx",
       "src/components/shared/modals/settings/model-selector.tsx",
+      "src/components/features/markdown/code.tsx",
+      "src/components/features/files-tab/highlighted-source-view.tsx",
+      "src/components/features/chat/tool-visualizers/primitives/code-block.tsx",
       "src/components/features/chat/components/chat-input-llm-profile-picker.tsx",
       "src/components/features/chat/components/chat-input-actions.tsx",
       "src/components/features/chat/components/chat-input-model.tsx",
     ],
     rules: { "shadcn/no-inline-styles": "error" },
+  },
+  {
+    // Prism's style prop is a selector palette, not CSSProperties. Keep the
+    // exemption on the one audited theme adapter; literal styles still fail.
+    files: ["src/components/features/markdown/themed-syntax-highlighter.tsx"],
+    rules: {
+      "shadcn/no-inline-styles": [
+        "error",
+        { allowDynamicIdentifiers: ["syntaxTheme"] },
+      ],
+    },
   },
   {
     // Public embedding API: this owner must forward arbitrary caller styles.

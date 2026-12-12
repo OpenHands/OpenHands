@@ -1,11 +1,9 @@
 import React from "react";
 import { ExtraProps } from "react-markdown";
 import { CopyableContentWrapper } from "#/components/shared/buttons/copyable-content-wrapper";
-import { useColorTheme } from "#/hooks/use-color-theme";
-import { getSyntaxHighlighterTheme } from "#/themes/syntax-highlighter-themes";
 import { cn } from "#/utils/utils";
 import { MermaidDiagram } from "./mermaid-diagram";
-import { SyntaxHighlighter } from "./syntax-highlighter";
+import { ThemedSyntaxHighlighter } from "./themed-syntax-highlighter";
 
 // See https://github.com/remarkjs/react-markdown?tab=readme-ov-file#use-custom-components-syntax-highlight
 
@@ -23,7 +21,6 @@ function Code({
 }: React.ClassAttributes<HTMLElement> &
   React.HTMLAttributes<HTMLElement> &
   ExtraProps) {
-  const colorTheme = useColorTheme();
   const match = /language-(\w+)/.exec(className || ""); // get the language
   const codeString = String(children).replace(/\n$/, "");
 
@@ -54,14 +51,13 @@ function Code({
 
   const highlighted = (
     <CopyableContentWrapper text={codeString}>
-      <SyntaxHighlighter
+      <ThemedSyntaxHighlighter
         className="rounded-lg"
-        style={getSyntaxHighlighterTheme(colorTheme)}
         language={match?.[1]}
         PreTag="div"
       >
         {codeString}
-      </SyntaxHighlighter>
+      </ThemedSyntaxHighlighter>
     </CopyableContentWrapper>
   );
 
