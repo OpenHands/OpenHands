@@ -29,6 +29,7 @@ import {
   useConversationMcpCapabilities,
 } from "#/hooks/query/use-conversation-configuration-capability";
 import type { ConversationConfigurationSection } from "./conversation-configuration-modal";
+import { matchingConversationId } from "#/utils/conversation-id";
 
 const ConversationConfigurationModal = React.lazy(() =>
   import("./conversation-configuration-modal").then((module) => ({
@@ -57,11 +58,12 @@ export function ChatAddFileButton({
   const { conversationId } = useOptionalConversationId();
   const { data: conversation } = useActiveConversation();
   const isArchived = useIsArchivedConversation();
-  const canAdd =
-    !!conversationId &&
-    conversation?.id === conversationId &&
-    !disabled &&
-    !isArchived;
+  // The route may name the conversation without dashes (project links).
+  const configurableConversationId = matchingConversationId(
+    conversationId,
+    conversation,
+  );
+  const canAdd = !!configurableConversationId && !disabled && !isArchived;
   const conversationRuntime = React.useMemo(
     () => ({
       conversationUrl: conversation?.conversation_url,
@@ -223,18 +225,16 @@ export function ChatAddFileButton({
         />
       )}
 
-      {configurationSection &&
-        canConfigure &&
-        conversationId === conversation?.id && (
-          <React.Suspense fallback={null}>
-            <ConversationConfigurationModal
-              key={`${conversationId}:${configurationSection}`}
-              conversationId={conversationId}
-              section={configurationSection}
-              onClose={() => setConfigurationSection(null)}
-            />
-          </React.Suspense>
-        )}
+      {configurationSection && canConfigure && configurableConversationId && (
+        <React.Suspense fallback={null}>
+          <ConversationConfigurationModal
+            key={`${configurableConversationId}:${configurationSection}`}
+            conversationId={configurableConversationId}
+            section={configurationSection}
+            onClose={() => setConfigurationSection(null)}
+          />
+        </React.Suspense>
+      )}
 
       <SystemMessageModal
         isOpen={systemModalVisible}

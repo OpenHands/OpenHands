@@ -26,9 +26,16 @@ vi.mock("#/hooks/query/use-projects", () => ({
 
 // This isolated menu test has no QueryClient; capability fetching is covered by integration tests.
 vi.mock("#/hooks/query/use-conversation-configuration-capability", () => ({
-  useConversationConfigurationCapability: () => ({ data: state.canConfigure }),
-  useConversationMcpCapabilities: () => ({ canInstall: state.canInstall }),
-  useConversationLlmCapabilities: () => ({ canRoute: state.canRoute }),
+  // Like the real hooks, report a capability only while enabled.
+  useConversationConfigurationCapability: (enabled: boolean) => ({
+    data: enabled && state.canConfigure,
+  }),
+  useConversationMcpCapabilities: (enabled: boolean) => ({
+    canInstall: enabled && state.canInstall,
+  }),
+  useConversationLlmCapabilities: (enabled: boolean) => ({
+    canRoute: enabled && state.canRoute,
+  }),
 }));
 
 vi.mock("#/components/features/projects/project-file-picker", () => ({
@@ -104,6 +111,42 @@ describe("ChatAddFileButton", () => {
     expect(
       screen.getByTestId("conversation-add-llm-button"),
     ).toBeInTheDocument();
+  });
+
+  it("offers additions when the route names the conversation without dashes", async () => {
+    state.conversationId = "11111111111141118111111111111111";
+    state.conversation = { id: "11111111-1111-4111-8111-111111111111" };
+    state.canConfigure = true;
+    state.canInstall = true;
+    state.canRoute = true;
+    const user = userEvent.setup();
+    render(<ChatAddFileButton handleFileIconClick={vi.fn()} />);
+
+    await user.click(screen.getByTestId("chat-plus-button"));
+    expect(
+      screen.getByTestId("conversation-add-secret-button"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByTestId("conversation-add-mcp-button"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByTestId("conversation-add-llm-button"),
+    ).toBeInTheDocument();
+  });
+
+  it("offers no additions while the loaded conversation is another one", async () => {
+    state.conversationId = "22222222222242228222222222222222";
+    state.conversation = { id: "11111111-1111-4111-8111-111111111111" };
+    state.canConfigure = true;
+    state.canInstall = true;
+    state.canRoute = true;
+    const user = userEvent.setup();
+    render(<ChatAddFileButton handleFileIconClick={vi.fn()} />);
+
+    await user.click(screen.getByTestId("chat-plus-button"));
+    expect(
+      screen.queryByTestId("conversation-add-secret-button"),
+    ).not.toBeInTheDocument();
   });
 
   it("does not offer MCP or model additions for ACP conversations", async () => {
