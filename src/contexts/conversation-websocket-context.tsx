@@ -420,10 +420,8 @@ export function ConversationWebSocketProvider({
                 acc.usage?.context_window ?? 0,
                 tokenUsage.context_window,
               ),
-              per_turn_token: Math.max(
-                acc.usage?.per_turn_token ?? 0,
-                tokenUsage.per_turn_token,
-              ),
+              per_turn_token:
+                acc.usage?.per_turn_token ?? tokenUsage.per_turn_token,
             };
           }
           return acc;
