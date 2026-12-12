@@ -730,6 +730,50 @@ describe("vite library build", () => {
 
     // Floating surfaces retain their stacking and compiled SVG stroke width.
     expect(declarations(recipe("z-200"))).toMatchObject({ "z-index": "200" });
+    for (const [name, property, variable] of [
+      [
+        "top-(--new-conversation-menu-top)",
+        "top",
+        "--new-conversation-menu-top",
+      ],
+      [
+        "left-(--new-conversation-menu-left)",
+        "left",
+        "--new-conversation-menu-left",
+      ],
+      [
+        "w-(--new-conversation-menu-width)",
+        "width",
+        "--new-conversation-menu-width",
+      ],
+      ["top-(--git-actions-top)", "top", "--git-actions-top"],
+      ["right-(--git-actions-right)", "right", "--git-actions-right"],
+      ["top-(--overview-menu-top)", "top", "--overview-menu-top"],
+      ["right-(--overview-menu-right)", "right", "--overview-menu-right"],
+      ["top-(--tabs-menu-top)", "top", "--tabs-menu-top"],
+      ["bottom-(--tabs-menu-bottom)", "bottom", "--tabs-menu-bottom"],
+      ["left-(--tabs-menu-left)", "left", "--tabs-menu-left"],
+      ["top-(--name-menu-top)", "top", "--name-menu-top"],
+      ["bottom-(--name-menu-bottom)", "bottom", "--name-menu-bottom"],
+      ["left-(--name-menu-left)", "left", "--name-menu-left"],
+      ["top-(--overview-peek-top)", "top", "--overview-peek-top"],
+      ["left-(--overview-peek-left)", "left", "--overview-peek-left"],
+      ["w-(--overview-peek-width)", "width", "--overview-peek-width"],
+    ])
+      expect(declarations(recipe(name))).toEqual({
+        [property]: `var(${variable})`,
+      });
+    expect(declarations(recipe("conversation-share-toggle-on"))).toMatchObject({
+      "--tw-translate-x": "calc(1rem - 1px)",
+      translate: "var(--tw-translate-x) var(--tw-translate-y)",
+    });
+    expect(
+      declarations(recipe("conversation-name-mobile-offset")),
+    ).toMatchObject({
+      "--tw-translate-x": "34%",
+      translate: "var(--tw-translate-x) var(--tw-translate-y)",
+    });
+
     expect(declarations(recipe("context-menu-icon-stroke"))).toMatchObject({
       "stroke-width": "1.75px",
     });
