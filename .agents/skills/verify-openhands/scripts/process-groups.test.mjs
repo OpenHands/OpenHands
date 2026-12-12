@@ -308,6 +308,17 @@ test("a group signal reports the races a caller cannot avoid and rethrows the re
   );
 });
 
+test("a group signal refuses an invalid group id before delivering anything", () => {
+  const calls = [];
+  const kill = (...args) => calls.push(args);
+  // Zero and one coerce into the caller's own group and a user-wide broadcast;
+  // a negative id becomes an arbitrary single pid. None is a process group.
+  for (const pgid of [0, 1, -5, null, undefined, NaN]) {
+    assert.equal(signalGroup(pgid, "SIGKILL", { kill }), false, String(pgid));
+  }
+  assert.deepEqual(calls, []);
+});
+
 test("private purge and claim release require a stopped group and every port closed", () => {
   const ports = { ingress: "closed", backend: "closed" };
   assert.equal(privatePurgeAllowed(true, ports), true);

@@ -84,6 +84,10 @@ export function groupAlive(
  * that verdict to groupAlive(). Any other failure is real and propagates.
  */
 export function signalGroup(pgid, signal, { kill = process.kill } = {}) {
+  // Unary minus turns 0/null/false into the caller's own group, 1/true into a
+  // user-wide kill(-1), and a negative id into an arbitrary pid. None of those
+  // is a process group this caller owns.
+  if (!Number.isSafeInteger(pgid) || pgid <= 1) return false;
   try {
     kill(-pgid, signal);
     return true;

@@ -131,6 +131,44 @@ function run(args, env = {}, execArgv = []) {
   return { ...result, json };
 }
 
+// A live stop must run without blocking the worker's event loop. The launcher
+// under test is that worker's own child, so a synchronous spawn leaves it a
+// zombie while stop waits for its group to disappear; only Linux's /proc scan
+// treats a zombie group as dead. Spawning asynchronously lets the worker reap
+// the launcher on every platform.
+function runAsync(args, env = {}, execArgv = []) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [...execArgv, cli, ...args], {
+      env: {
+        ...process.env,
+        OH_VERIFY_HOME: mkdtempSync(join(tmpdir(), "cov-")),
+        OH_VERIFY_RUN: "",
+        ...env,
+      },
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk;
+    });
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk;
+    });
+    child.on("error", reject);
+    child.on("close", (status) => {
+      let json;
+      try {
+        json = JSON.parse(stdout);
+      } catch {
+        json = undefined;
+      }
+      resolve({ status, stdout, stderr, json });
+    });
+  });
+}
+
 test("scoped testid chain builds nested locators", () => {
   const loc = buildLocator(
     recorder(),
@@ -2190,7 +2228,7 @@ test.skipIf(process.platform === "win32")(
           return kill(pid, signal);
         };
       `;
-      const result = run(
+      const result = await runAsync(
         ["stop", "--run", f.runDir],
         { COV_SIGNAL_GROUP: String(f.launcherPid) },
         preloadSignal(preload),
@@ -2205,6 +2243,7 @@ test.skipIf(process.platform === "win32")(
       await f.cleanup();
     }
   },
+  30_000,
 );
 
 test.skipIf(process.platform === "win32")(
@@ -2252,6 +2291,7 @@ test.skipIf(process.platform === "win32")(
       await f.cleanup();
     }
   },
+  30_000,
 );
 
 test.skipIf(process.platform === "win32")(
