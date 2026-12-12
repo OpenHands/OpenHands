@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { HttpError } from "@openhands/typescript-client";
 import { SidebarConversationList } from "#/components/features/sidebar/sidebar-conversation-list";
 import { NavigationProvider } from "#/context/navigation-context";
 import { experimentalFeaturesService } from "#/api/experimental-features-service/experimental-features-service.api";
@@ -167,6 +168,11 @@ describe("Sidebar inbox", () => {
     expect(
       within(needsYou).getAllByTestId("inbox-conversation-status")[1],
     ).toHaveTextContent("PROJECTS$STATE_WAITING_APPROVAL");
+    // A question is the user's to settle; an approval is not, until answered.
+    const [question, approval] =
+      within(needsYou).getAllByTestId("inbox-conversation");
+    expect(within(question).getByTestId("inbox-resolve")).toBeInTheDocument();
+    expect(within(approval).queryByTestId("inbox-resolve")).toBeNull();
 
     const resolved = await group("resolved");
     expect(
@@ -248,6 +254,53 @@ describe("Sidebar inbox", () => {
     expect(
       within(await group("idle")).getByTestId("inbox-group-idle-toggle"),
     ).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("goes back to the ordinary list when the inbox was turned off elsewhere", async () => {
+    // Another tab turned the inbox off: this tab still has it on, and the
+    // server now answers 404 and lists the switch off.
+    const features = vi.mocked(
+      experimentalFeaturesService.listExperimentalFeatures,
+    );
+    const on = await features({} as never);
+    features.mockReset();
+    features
+      .mockResolvedValueOnce(on)
+      .mockResolvedValue(on.map((f) => ({ ...f, enabled: false })));
+    vi.mocked(InboxService.getInbox).mockRejectedValue(
+      new HttpError(404, "Not Found"),
+    );
+
+    renderSidebar();
+
+    expect(await screen.findByTestId("conversation-panel")).toBeInTheDocument();
+    expect(screen.queryByTestId("inbox-panel")).toBeNull();
+  });
+
+  it("says when a group fails to load, and retries", async () => {
+    const getInbox = vi.mocked(InboxService.getInbox);
+    const answer = getInbox.getMockImplementation()!;
+    let failIdle = true;
+    getInbox.mockImplementation(async (query = {}) => {
+      if (query.group === "idle" && failIdle)
+        throw new HttpError(503, "Service Unavailable");
+      return answer(query);
+    });
+    renderSidebar();
+    const idle = await group("idle");
+    expect(
+      await within(idle).findByTestId("inbox-group-idle-error"),
+    ).toHaveTextContent("INBOX$LOAD_FAILED");
+
+    failIdle = false;
+    await userEvent.click(within(idle).getByTestId("inbox-group-idle-retry"));
+
+    await waitFor(() =>
+      expect(within(idle).getAllByTestId("inbox-conversation")).toHaveLength(
+        20,
+      ),
+    );
+    expect(within(idle).queryByTestId("inbox-group-idle-error")).toBeNull();
   });
 
   it("marks the open conversation", async () => {

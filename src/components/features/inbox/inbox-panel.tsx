@@ -75,8 +75,13 @@ function InboxRow({
   const setResolved = useSetInboxResolved();
   const id = idKey(conversation.conversation_id);
   const resolved = conversation.attention === "resolved";
-  // A running conversation is not the user's to resolve; it settles first.
-  const canResolve = resolved || conversation.attention !== "working";
+  // Only a conversation that waits on nothing but the user's attention can
+  // be resolved: a running one settles first, and one waiting for an
+  // approval, paused or stopped stays under Needs you whatever its tags say.
+  const canResolve =
+    resolved ||
+    conversation.attention === "idle" ||
+    conversation.attention === "asking";
   const ActionIcon = resolved ? RotateCcw : Check;
   const actionLabel = t(
     resolved ? I18nKey.INBOX$REOPEN_ARIA : I18nKey.INBOX$RESOLVE_ARIA,
@@ -204,8 +209,14 @@ function InboxGroupSection({
 }) {
   const { t } = useTranslation("openhands");
   const [open, setOpen] = useGroupOpen(group);
-  const { data, hasNextPage, fetchNextPage, isFetchingNextPage } =
-    useInboxGroup(group, open && !!count);
+  const {
+    data,
+    hasNextPage,
+    fetchNextPage,
+    isFetchingNextPage,
+    isError,
+    refetch,
+  } = useInboxGroup(group, open && !!count);
   // A conversation that moved between pages while paging shows once.
   const items = React.useMemo(() => {
     const seen = new Set<string>();
@@ -255,6 +266,22 @@ function InboxGroupSection({
             />
           ))}
         </ul>
+      ) : null}
+      {open && count && isError && !items.length ? (
+        <p
+          data-testid={`inbox-group-${group}-error`}
+          className="flex items-center gap-2 px-2 py-1 text-xs text-danger"
+        >
+          {t(I18nKey.INBOX$LOAD_FAILED)}
+          <button
+            type="button"
+            data-testid={`inbox-group-${group}-retry`}
+            onClick={() => refetch()}
+            className="text-muted underline hover:text-contrast"
+          >
+            {t(I18nKey.BUTTON$RETRY)}
+          </button>
+        </p>
       ) : null}
       {open && hasNextPage ? (
         <button

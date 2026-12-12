@@ -5,12 +5,17 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 
+import { HttpError } from "@openhands/typescript-client";
+
 import {
   InboxService,
   type InboxGroup,
 } from "#/api/inbox-service/inbox-service.api";
 import { useActiveBackend } from "#/contexts/active-backend-context";
-import { useIsExperimentalFeatureEnabled } from "./use-experimental-features";
+import {
+  experimentalFeaturesQueryKey,
+  useIsExperimentalFeatureEnabled,
+} from "./use-experimental-features";
 
 /** The experimental feature that turns the inbox on, per backend. */
 export const INBOX_FEATURE_KEY = "inbox";
@@ -41,13 +46,29 @@ export function useInboxEnabled(): boolean {
   return backend.kind === "local" && enabled;
 }
 
-/** How many conversations each group holds. */
+/**
+ * How many conversations each group holds. A 404 means the inbox was turned
+ * off elsewhere (another tab, another client): the switches are fetched
+ * again, so the sidebar goes back to the ordinary list.
+ */
 export function useInboxCounts() {
   const { backend } = useActiveBackend();
   const enabled = useInboxEnabled();
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: [...inboxQueryRoot(backend), "counts"],
-    queryFn: async () => (await InboxService.getInbox()).counts,
+    queryFn: async () => {
+      try {
+        return (await InboxService.getInbox()).counts;
+      } catch (error) {
+        if (error instanceof HttpError && error.status === 404) {
+          await queryClient.invalidateQueries({
+            queryKey: experimentalFeaturesQueryKey(backend),
+          });
+        }
+        throw error;
+      }
+    },
     enabled,
     refetchInterval: INBOX_REFRESH_MS,
     refetchIntervalInBackground: false,

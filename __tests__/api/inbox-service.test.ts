@@ -1,9 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { AgentServerClient } from "@openhands/typescript-client/clients";
 
-import {
-  InboxRequestError,
-  InboxService,
-} from "#/api/inbox-service/inbox-service.api";
+import { InboxService } from "#/api/inbox-service/inbox-service.api";
 
 vi.mock("#/api/agent-server-client-options", () => ({
   getAgentServerClientOptions: () => ({
@@ -12,23 +10,13 @@ vi.mock("#/api/agent-server-client-options", () => ({
   }),
 }));
 
-const fetchMock = vi.fn();
-
-function answer(status: number, body?: unknown) {
-  fetchMock.mockResolvedValueOnce(
-    new Response(body === undefined ? null : JSON.stringify(body), { status }),
-  );
-}
-
 describe("InboxService", () => {
   afterEach(() => {
-    fetchMock.mockReset();
-    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
-  it("asks for one group's page with the session key, filling missing counts", async () => {
-    vi.stubGlobal("fetch", fetchMock);
-    answer(200, {
+  it("asks for one group's page, filling missing counts", async () => {
+    const get = vi.spyOn(AgentServerClient.prototype, "get").mockResolvedValue({
       counts: { needs_you: 2 },
       group: "needs_you",
       items: [],
@@ -41,10 +29,9 @@ describe("InboxService", () => {
       limit: 20,
     });
 
-    expect(fetchMock).toHaveBeenCalledWith(
-      "http://agent.test/api/inbox?group=needs_you&page_id=p1&limit=20",
-      { method: "GET", headers: { "X-Session-API-Key": "session-key" } },
-    );
+    expect(get).toHaveBeenCalledWith("/api/inbox", {
+      params: { group: "needs_you", page_id: "p1", limit: 20 },
+    });
     expect(page.counts).toEqual({
       needs_you: 2,
       working: 0,
@@ -54,31 +41,19 @@ describe("InboxService", () => {
     expect(page.next_page_id).toBe("abc");
   });
 
-  it("resolves and reopens by the conversation's hex id, and reports a refusal", async () => {
-    vi.stubGlobal("fetch", fetchMock);
-    answer(204);
-    answer(204);
-    answer(404, { detail: "The inbox is off" });
+  it("resolves and reopens by the conversation's hex id", async () => {
+    const post = vi
+      .spyOn(AgentServerClient.prototype, "post")
+      .mockResolvedValue(undefined);
 
     await InboxService.resolveConversation(
       "0a1b2c3d-0000-4000-8000-000000000001",
     );
     await InboxService.reopenConversation("0a1b2c3d000040008000000000000001");
 
-    expect(
-      fetchMock.mock.calls.map(([url, init]) => [init.method, url]),
-    ).toEqual([
-      [
-        "POST",
-        "http://agent.test/api/inbox/0a1b2c3d000040008000000000000001/resolve",
-      ],
-      [
-        "POST",
-        "http://agent.test/api/inbox/0a1b2c3d000040008000000000000001/reopen",
-      ],
+    expect(post.mock.calls.map(([path]) => path)).toEqual([
+      "/api/inbox/0a1b2c3d000040008000000000000001/resolve",
+      "/api/inbox/0a1b2c3d000040008000000000000001/reopen",
     ]);
-    await expect(InboxService.getInbox()).rejects.toEqual(
-      new InboxRequestError(404),
-    );
   });
 });
