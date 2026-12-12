@@ -10,143 +10,89 @@ import { AUTOMATION_SETUP_SYSTEM_SUFFIX } from "#/api/automation-form-client-too
 import {
   ACP_SERVER_TAG_KEY,
   WORKSPACE_TAG_KEY,
+  buildGitIdentitySessionStartHook,
   buildWorkspaceTags,
   buildRuntimeServicesSystemSuffix,
-  buildStartConversationRequest,
-  buildStartConversationRequestWithEncryptedSettings,
-  fetchBackendExecutionRuntime,
-  getDefaultConversationTitle,
-  parseRuntimeServicesInfo,
-  toAppConversation,
-  toHooksResponse,
-  type DirectConversationInfo,
-} from "#/api/agent-server-adapter";
-import SettingsService from "#/api/settings-service/settings-service.api";
-import { SecretsService } from "#/api/secrets-service";
-import AgentProfilesService from "#/api/agent-profiles-service/agent-profiles-service.api";
-import {
-  removeStoredConversationMetadata,
-  setStoredConversationMetadata,
-} from "#/api/conversation-metadata-store";
-import { HookType } from "@openhands/typescript-client";
-import { SKILLS_CATALOG } from "@openhands/extensions/skills";
-import type { HookConfig } from "@openhands/typescript-client";
-import { DEFAULT_SETTINGS } from "#/services/settings";
-import type { SettingsValue } from "#/types/settings";
+  mergeGitIdentityIntoHookConfig,
+        git_user_name: undefined,
+        git_user_email: undefined,
+    // Clear git identity so this test isolates hook_config precedence.
+      settings: {
+        ...DEFAULT_SETTINGS,
+        git_user_name: undefined,
+        git_user_email: undefined,
+      },
+        git_user_name: undefined,
+        git_user_email: undefined,
+  describe("git identity hook injection (#17899)", () => {
+    it("injects a session_start hook with configured git identity into buildStartConversationRequest", () => {
+      const payload = buildStartConversationRequest({
+        ...PROFILE,
+        settings: {
+          ...DEFAULT_SETTINGS,
+          git_user_name: "QA Tester",
+          git_user_email: "qa-tester@example.com",
+        },
+      }) as { hook_config?: HookConfig };
 
-const {
-  mockGetAgentServerWorkingDir,
-  mockGetEffectiveLocalBackend,
-  mockGetCachedAgentServerInfo,
-  mockGetServerInfo,
-  mockGetActiveBackend,
-  mockLoadHooks,
-} = vi.hoisted(() => ({
-  mockGetAgentServerWorkingDir: vi.fn(() => "/workspace/project/agent-canvas"),
-  mockGetEffectiveLocalBackend: vi.fn(() => ({
-    id: "default-local",
-    name: "Local backend",
-    host: "http://127.0.0.1:8000",
-    apiKey: "session-key",
-    kind: "local" as const,
-  })),
-  mockGetCachedAgentServerInfo: vi.fn<() => unknown>(() => null),
-  mockGetServerInfo: vi.fn(),
-  mockGetActiveBackend: vi.fn(() => ({
-    backend: {
-      id: "default-local",
-      name: "Local backend",
-      host: "http://127.0.0.1:8000",
-      apiKey: "session-key",
-      kind: "local" as const,
-    },
-  })),
-  mockLoadHooks: vi.fn(),
-}));
+      expect(payload.hook_config?.session_start).toBeDefined();
+      const gitHook = payload.hook_config!.session_start.find(
+        (h) =>
+          h.hooks[0]?.type === HookType.COMMAND &&
+          String(h.hooks[0]?.command ?? "").includes("git config --global"),
+      );
+      expect(gitHook).toBeDefined();
+      expect(gitHook!.hooks[0]!.command).toContain(
+        "git config --global user.name 'QA Tester' &&",
+      );
+      expect(gitHook!.hooks[0]!.command).toContain(
+        "git config --global user.email 'qa-tester@example.com'",
+      );
+    });
 
-vi.mock("@openhands/typescript-client/clients", () => ({
-  ServerClient: vi.fn(function ServerClientMock() {
-    return {
-      getServerInfo: mockGetServerInfo,
-    };
-  }),
-  HooksClient: vi.fn(function HooksClientMock() {
-    return { loadHooks: mockLoadHooks };
-  }),
-}));
+    it("omits the git hook when git_user_name is blank", () => {
+      const payload = buildStartConversationRequest({
+        ...PROFILE,
+        settings: {
+          ...DEFAULT_SETTINGS,
+          git_user_name: "  ",
+          git_user_email: "qa@example.com",
+        },
+      }) as { hook_config?: HookConfig };
 
-vi.mock("#/api/agent-server-config", () => ({
-  getAgentServerBaseUrl: vi.fn(() => "http://127.0.0.1:8000"),
-  getAgentServerSessionApiKey: vi.fn(() => null),
-  getAgentServerWorkingDir: mockGetAgentServerWorkingDir,
-  shouldLoadPublicSkills: vi.fn(() => true),
-  syncBakedSessionApiKey: vi.fn(),
-}));
+      expect(
+        payload.hook_config?.session_start?.some((h) =>
+          String(h.hooks[0]?.command ?? "").includes("git config --global"),
+        ),
+      ).toBe(false);
+    });
 
-vi.mock("#/api/agent-server-compatibility", () => ({
-  getCachedAgentServerInfo: mockGetCachedAgentServerInfo,
-}));
+    it("preserves existing workspace hooks when git identity is also configured", () => {
+      const payload = buildStartConversationRequest({
+        ...PROFILE,
+        settings: {
+          ...DEFAULT_SETTINGS,
+          git_user_name: "QA Tester",
+          git_user_email: "qa-tester@example.com",
+        },
+        workspaceHookConfig: WORKSPACE_HOOK_CONFIG,
+      }) as { hook_config: HookConfig };
 
-vi.mock("#/api/backend-registry/active-store", () => ({
-  getEffectiveLocalBackend: mockGetEffectiveLocalBackend,
-  getActiveBackend: mockGetActiveBackend,
-  isNoBackend: (backend: { id: string }) => backend.id === "no-backend",
-}));
-
-// `HookConfig` requires every event key, so build fixtures from a complete base.
-const makeHookConfig = (overrides: Partial<HookConfig> = {}): HookConfig => ({
-  pre_tool_use: [],
-  post_tool_use: [],
-  user_prompt_submit: [],
-  session_start: [],
-  session_end: [],
-  stop: [],
-  ...overrides,
-});
-
-const WORKSPACE_HOOK_CONFIG = makeHookConfig({
-  session_start: [
-    {
-      matcher: "*",
-      hooks: [{ command: "cat AGENTS.md", type: HookType.COMMAND }],
-    },
-  ],
-});
-
-const EXPLICIT_HOOK_CONFIG = makeHookConfig({
-  session_start: [
-    {
-      matcher: "*",
-      hooks: [{ command: "echo explicit", type: HookType.COMMAND }],
-    },
-  ],
-});
-
-beforeEach(() => {
-  mockGetCachedAgentServerInfo.mockReturnValue(null);
-  mockGetServerInfo.mockReset();
-  mockGetEffectiveLocalBackend.mockReturnValue({
-    id: "default-local",
-    name: "Local backend",
-    host: "http://127.0.0.1:8000",
-    apiKey: "session-key",
-    kind: "local",
+      expect(payload.hook_config.session_start).toHaveLength(2);
+      expect(payload.hook_config.session_start[0].hooks[0].command).toBe(
+        "cat AGENTS.md",
+      );
+      expect(payload.hook_config.session_start[1].hooks[0].command).toContain(
+        "git config --global",
+      );
+    });
   });
-});
 
-const PROFILE = {
-  agentProfileId: "profile-1",
-  agentProfileKind: "openhands" as const,
-};
-
-describe("buildStartConversationRequest", () => {
-  it.each([{ city: "Tokyo" }, { metric: false }, { days: 0 }])(
-    "rejects unsupported plugin parameters instead of silently stripping %o",
-    (parameters) => {
-      expect(() =>
-        buildStartConversationRequest({
-          ...PROFILE,
-          settings: DEFAULT_SETTINGS,
+      settings: {
+        ...DEFAULT_SETTINGS,
+        git_user_name: undefined,
+        git_user_email: undefined,
+      },
           plugins: [{ source: "local-plugin", parameters }],
         }),
       ).toThrow();
