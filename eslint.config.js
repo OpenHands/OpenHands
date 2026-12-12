@@ -146,11 +146,8 @@ export default [
   // Project-wide settings + React/TS/etc. rules for source files.
   {
     files: ["**/*.{ts,tsx,js,jsx,mjs,cjs}"],
-    // Surface (but don't fail on) `// eslint-disable-next-line ...` directives
-    // that target rules this config no longer enables. The codebase has ~50
-    // such directives left over from the airbnb era; "warn" lets us clean
-    // them up incrementally instead of either failing CI on day one or
-    // letting new stale directives accumulate silently.
+    // Tooling outside src keeps warning-only suppression cleanup. Source has
+    // completed that migration and rejects unused directives in the override below.
     linterOptions: {
       reportUnusedDisableDirectives: "warn",
     },
@@ -418,6 +415,11 @@ export default [
       "react-hooks/exhaustive-deps": "off",
       "react/react-in-jsx-scope": "off",
     },
+  },
+
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    linterOptions: { reportUnusedDisableDirectives: "error" },
   },
 
   // @shadcn/lint — design-system linter for Tailwind v4.
