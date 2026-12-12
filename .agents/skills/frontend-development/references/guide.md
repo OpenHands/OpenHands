@@ -1,21 +1,18 @@
-## Arbitrary-value guard adoption
+## Arbitrary-value default and remaining backlog
 
-`shadcn/no-arbitrary-values` warns globally. Thirty-five migrated owners reject new
-arbitrary classes: command-menu, backend-version, settings-nav-header,
-backend-synced-settings-badge, modal-backdrop, environment-switch-overlay,
-context-window-meter and conversation-panel-wrapper. Completed message/motion
-owners also reject new arbitrary values: custom-toast-handlers,
-form-control-classes, chat-status-indicator, context-window-ring,
-user-message-body and conversation-main. Their exact paths are in `eslint.config.js`,
-with executable probes in `__tests__/scripts/arbitrary-values-lint.test.ts`.
-Completed Markdown code/path chips, horizontal fade consumers, file-drop artwork, automation view/filter/run-phase bounds, conversation-card reserves and the hover-reveal helper also reject new arbitrary values.
-The cleaned letter-spacing and inset-shadow owners also reject new arbitrary
-values: `task-list-section.tsx`, `markdown-file-preview.tsx`,
-`skills-modal-section.tsx`, `headings.tsx`, `openai-subscription-auth-card.tsx`,
-`device-verify.tsx`, `modal-classes.ts`, `pinned-automation-card.tsx`,
-`mcp-logo-stack-badge.tsx` and `skill-icon-badge.tsx`. Other components, routes and primitive implementations retain warnings during
-migration. Keep legitimate measured/portal geometry with its owner; do not
-expand this file list or add exemptions without auditing the remaining values.
+`shadcn/no-arbitrary-values` rejects arbitrary classes throughout `src`, including
+new files, routes, helpers and primitive implementations. Named scale values,
+semantic tokens and the existing legitimate recipes remain valid.
+
+Only six exact files retain warning severity while their remaining styles are
+audited: corrective-nudge-message, run-logs-modal, cloud-new-conversation-menu,
+exit-conversation-modal, mars-session-panel and risk-alert. The authoritative
+paths are in `eslint.config.js`; sibling or newly created owners are not exempt.
+Remove a warning override after migrating that owner's remaining values. Keep
+measured geometry and theme colors with their owners rather than adding broad
+property allowances or moving literals merely to silence a warning. Executable
+probes cover the error default, every warning boundary and existing recipes in
+`__tests__/scripts/arbitrary-values-lint.test.ts`.
 
 ## MCP catalog paint and masks
 

@@ -83,7 +83,7 @@ export function Probe({ tone }: { tone: keyof typeof toneClasses }) {
       result.messages
         .filter(({ ruleId }) => ruleId === "shadcn/no-arbitrary-values")
         .map(({ severity }) => severity),
-    ).toEqual([1]);
+    ).toEqual([2]);
   });
 
   it("accepts SVG classes that disable paint", async () => {
