@@ -112,3 +112,46 @@ Evidence files:
 
 - `npm test -- src/api/automation-service/automation-service.api.test.ts` passed: 58 tests.
 - `npm run lint` passed with existing warnings only; no errors.
+
+## OSS-16007 lifecycle update/delete QA (#883)
+
+Backend under test: `OpenHands/automation` PR #883 at `47d5da0f7a5cf173c46c752539b5cf5c8eae99d2`.
+
+Fixture source: local isolated git URL `file:///tmp/prd228-qa-plugins`, `repo_path: factories/lifecycle`.
+
+Fixture refs:
+
+- `prd228-lifecycle-v1` -> `a06499b6eae40e825fd0c37db20a6bff98925fb7`
+- `prd228-lifecycle-v2` -> `44aca3d99cfa1a9b948741b1e1dbd4ebab8039fd`
+- `prd228-lifecycle-v3-clear` -> `de6e83cd1217f22e2abb800c14df7394851730ad`
+
+API scenario factory: `eb589a2b-1590-41bf-a104-8b295547a75e`. Unrelated automation preserved after delete: `0c120a73-0bdd-426c-912e-cce988a610bb`.
+
+Results:
+
+1. Installed v1 successfully (`201`). Factory description loaded from `Factory.MD`; member count was 1.
+2. Previewed v2 update successfully (`200`) without writes. The persisted factory still had the v1 description and 1 member after preview.
+3. v2 preview showed before/after member ref and resolved SHA changes for `review`, plus a non-destructive `triage` member add.
+4. Applied v2 successfully (`200`). Factory description refreshed to the v2 `Factory.MD`; member count became 2.
+5. Previewed v3-clear successfully (`200`). Preview showed `review` ref/resolved SHA update and destructive `triage` member removal.
+6. Applied v3-clear without confirmation returned `409`; persisted factory stayed at v2 description and 2 members.
+7. Applied v3-clear with confirmation successfully (`200`). Factory description cleared to `null`; member count became 1.
+8. Deleted the spec-managed factory successfully (`200`). Reading the deleted factory returned `404`, while the unrelated automation still returned `200`.
+
+Evidence:
+
+- Full API evidence: `pr883-lifecycle-api-results.json`
+- Browser API preservation check: `pr883-browser-delete-results.json`
+- Browser screenshots:
+  - `pr883-browser-01-v1-installed.png`
+  - `pr883-browser-02-v2-preview-no-write.png`
+  - `pr883-browser-03-v2-applied-description-refresh.png`
+  - `pr883-browser-04-v3-destructive-preview.png`
+  - `pr883-browser-05-v3-rejected-without-confirm.png`
+  - `pr883-browser-06-v3-applied-description-cleared.png`
+  - `pr883-browser-07-managed-delete.png`
+
+Earlier-stack retest notes on #883 stack:
+
+- OSS-16009 Factory.MD behavior was retested through lifecycle v1/v2/v3-clear: load, refresh, and clear all behaved as expected.
+- OSS-16006 scope clarification applied to the QA UI: spec-managed factory generic rename/delete controls are labeled as diagnostic probes, not normal edit controls. No-op member patch requests are no longer treated as a blocker; changed member patch protection remains covered by prior #881 evidence.

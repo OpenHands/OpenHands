@@ -51516,7 +51516,7 @@
     "id": "Isi hasil JSON"
   },
   "FACTORY_SPEC_QA$GENERIC_RENAME_FACTORY": {
-    "en": "Try generic factory rename",
+    "en": "Diagnostic generic factory rename probe",
     "ja": "汎用ファクトリー名変更を試す",
     "zh-CN": "尝试通用工厂重命名",
     "zh-TW": "嘗試通用工廠重新命名",
@@ -51534,7 +51534,7 @@
     "id": "Coba ganti nama pabrik generik"
   },
   "FACTORY_SPEC_QA$GENERIC_DELETE_FACTORY": {
-    "en": "Try generic factory delete",
+    "en": "Diagnostic generic factory delete probe",
     "ja": "汎用ファクトリー削除を試す",
     "zh-CN": "尝试通用工厂删除",
     "zh-TW": "嘗試通用工廠刪除",

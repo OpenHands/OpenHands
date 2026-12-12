@@ -1,0 +1,76 @@
+{
+  "factory_id": "32f7e6c6-eae9-4230-829b-0115de6ba55b",
+  "unrelated_id": "9120bb68-90da-4f4b-b3e2-42a3fc05a18f",
+  "after_delete": {
+    "factory": {
+      "status": 404,
+      "ok": false,
+      "body": {
+        "detail": "Factory not found"
+      }
+    },
+    "members": {
+      "status": 200,
+      "ok": true,
+      "body": {
+        "automations": [],
+        "total": 0
+      }
+    },
+    "unrelated": {
+      "status": 200,
+      "ok": true,
+      "body": {
+        "agent_profile_id": null,
+        "id": "9120bb68-90da-4f4b-b3e2-42a3fc05a18f",
+        "user_id": "c1a96d89-eae7-53bd-86ad-07f26266402b",
+        "run_as_kind": "user",
+        "created_by_user_id": "c1a96d89-eae7-53bd-86ad-07f26266402b",
+        "visibility": "organization",
+        "org_id": "46d09c5c-7d7d-585f-8c37-a6b45a3de738",
+        "model": null,
+        "name": "PRD-228 unrelated browser preservation mxk29jsv",
+        "description": null,
+        "prompt": null,
+        "preset_metadata": {
+          "preset_type": "plugin_spec"
+        },
+        "plugin_spec": {
+          "plugin": {
+            "source": "file:///tmp/prd228-qa-plugins",
+            "ref": "master",
+            "repo_path": "automations/review-basic"
+          },
+          "config": {
+            "repository": "OpenHands/OpenHands",
+            "label": "unrelated-mxk29jsv"
+          }
+        },
+        "factory_spec_member_id": null,
+        "factory_spec_metadata": null,
+        "trigger": {
+          "type": "cron",
+          "schedule": "0 11 * * *",
+          "timezone": "UTC"
+        },
+        "observability_associations": null,
+        "outcome_parsers": null,
+        "tags": [],
+        "factory_id": null,
+        "tarball_path": "plugin-spec://runtime",
+        "setup_script_path": null,
+        "entrypoint": "cd \"$AUTOMATION_PLUGIN_ROOT\" && python3 scripts/main.py",
+        "timeout": 600,
+        "keep_alive": null,
+        "enabled": true,
+        "state": "ACTIVE",
+        "disabled_reason": null,
+        "disabled_detail": null,
+        "disabled_at": null,
+        "last_triggered_at": null,
+        "created_at": "2026-12-12T06:55:55.579422Z",
+        "updated_at": "2026-12-12T06:56:50.275504Z"
+      }
+    }
+  }
+}
