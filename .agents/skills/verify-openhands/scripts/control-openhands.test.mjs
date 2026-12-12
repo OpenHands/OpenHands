@@ -2299,7 +2299,7 @@ test.skipIf(process.platform === "win32")(
   async () => {
     const f = await startStopRun({ ignoreTerm: true });
     try {
-      const result = run(["stop", "--run", f.runDir]);
+      const result = await runAsync(["stop", "--run", f.runDir]);
       assert.equal(result.status, 0, result.stdout + result.stderr);
       assert.equal(result.json.forced, true);
       assert.equal(result.json.launcherStopped, true);
