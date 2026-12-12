@@ -1,6 +1,7 @@
 import { useRef, type ReactNode, type CSSProperties } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ChatInterface } from "../../chat/chat-interface";
+import { CHAT_THREAD_CLASS_NAME } from "../../chat/chat-layout";
 import { ConversationOverviewPanel } from "../conversation-overview-panel";
 import { useConversationStore } from "#/stores/conversation-store";
 import { useBreakpoint } from "#/hooks/use-breakpoint";
@@ -20,9 +21,6 @@ interface ChatInterfaceWrapperProps {
   minimalComposer?: boolean;
   composerPlaceholder?: string;
 }
-
-const THREAD_CLASSNAME =
-  "w-full min-w-0 max-w-200 h-full flex flex-col min-h-0";
 
 export function ChatInterfaceWrapper({
   isRightPanelShown: _isRightPanelShown,
@@ -54,7 +52,7 @@ export function ChatInterfaceWrapper({
       className="flex h-full min-h-0 w-full overflow-hidden"
     >
       <div className="flex min-h-0 min-w-0 flex-1 justify-center overflow-hidden">
-        <div className={THREAD_CLASSNAME}>
+        <div className={CHAT_THREAD_CLASS_NAME}>
           {pendingContent ?? (
             <ChatInterface
               showGitControlBar={showGitControlBar}

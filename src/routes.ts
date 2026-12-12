@@ -49,11 +49,11 @@ export default [
     route("factories", "routes/factories-list.tsx"),
     route("factories/:factoryId", "routes/factory-detail.tsx"),
     route("factories/:factoryId/worklogs", "routes/factory-worklogs.tsx"),
+    route(
+      "shared/conversations/:conversationId",
+      "routes/shared-conversation.tsx",
+    ),
     // Unknown URLs (including /settings/<x>) render inside the app shell.
     route("*", "routes/not-found.tsx"),
   ]),
-  route(
-    "shared/conversations/:conversationId",
-    "routes/shared-conversation.tsx",
-  ),
 ] satisfies RouteConfig;
