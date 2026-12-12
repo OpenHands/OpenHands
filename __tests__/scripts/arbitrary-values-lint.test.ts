@@ -28,6 +28,7 @@ describe("Canvas arbitrary-value guard adoption", () => {
     "src/components/features/conversation/conversation-overview-context-menu.tsx",
     "src/components/features/conversation/conversation-tabs/conversation-tabs-context-menu.tsx",
     "src/components/features/conversation/conversation-overview-toggle.tsx",
+    "src/components/features/conversation/conversation-tabs/conversation-tabs.tsx",
     "src/components/shared/modals/modal-backdrop.tsx",
     "src/components/features/backends/environment-switch-overlay.tsx",
     "src/components/features/backends/manage-backends-modal.tsx",

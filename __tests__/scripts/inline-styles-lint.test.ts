@@ -72,6 +72,7 @@ describe("Canvas inline-style error adoption", () => {
     "src/components/features/automations/kebab-menu.tsx",
     "src/components/features/conversation-panel/local-new-conversation-menu.tsx",
     "src/components/features/conversation/conversation-git-actions-menu.tsx",
+    "src/components/features/conversation-panel/conversation-card/conversation-card-context-menu.tsx",
     "src/components/features/conversation/conversation-name-context-menu.tsx",
     "src/components/features/conversation/conversation-overview-context-menu.tsx",
     "src/components/features/conversation/conversation-tabs/conversation-tabs-context-menu.tsx",
