@@ -29,6 +29,23 @@ afterEach(() => {
 });
 
 describe("ProjectsService", () => {
+  it("reads summary counts in one authenticated request", async () => {
+    const summary = {
+      project_id: "p1",
+      needs_you: 2,
+      working: 1,
+      last_active_at: "2026-12-09T00:00:00Z",
+    };
+    server.use(
+      http.get(`${HOST}/api/projects/summaries`, ({ request }) => {
+        expect(request.headers.get("X-Session-API-Key")).toBe("session-key");
+        return HttpResponse.json({ summaries: [summary] });
+      }),
+    );
+
+    await expect(ProjectsService.listSummaries()).resolves.toEqual([summary]);
+  });
+
   it.each([
     [true, "resolve"],
     [false, "reopen"],

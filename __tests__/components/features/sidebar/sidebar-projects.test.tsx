@@ -1,6 +1,19 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  focusManager,
+  notifyManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
+import { HttpError } from "@openhands/typescript-client";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -54,13 +67,14 @@ const member = (
 
 const navigate = vi.fn();
 
-function renderSidebar(collapsed = false) {
+function renderSidebar(
+  collapsed = false,
+  client = new QueryClient({
+    defaultOptions: { queries: { retry: false, retryDelay: 0 } },
+  }),
+) {
   return render(
-    <QueryClientProvider
-      client={
-        new QueryClient({ defaultOptions: { queries: { retry: false } } })
-      }
-    >
+    <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={["/conversations"]}>
         <NavigationProvider
           value={{
@@ -87,6 +101,7 @@ describe("Projects in the sidebar", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     navigate.mockReset();
+    vi.spyOn(ProjectsService, "listSummaries").mockResolvedValue([]);
     useProjectsNavStore.setState({
       isCreating: false,
       sectionCollapsed: false,
@@ -111,51 +126,169 @@ describe("Projects in the sidebar", () => {
     expect(screen.queryByTestId("sidebar-projects")).toBeNull();
   });
 
-  it("lists projects needing the user first, then the most recently active", async () => {
+  it("uses one summaries request to render the sidebar counts and ordering", async () => {
     vi.spyOn(ProjectsService, "listProjects").mockResolvedValue([
       project(QUIET, "Quiet"),
       project(BUSY, "Busy", COORDINATOR),
       project(RECENT, "Recent"),
+      project("ee000000000040008000000000000001", "No summary"),
     ]);
-    vi.spyOn(ProjectsService, "listConversations").mockImplementation(
-      async (projectId) => {
-        if (projectId === BUSY) {
-          return {
-            project_id: projectId,
-            coordinator: member("needs_you"),
-            conversations: [member("asking"), member("resolved")],
-          };
-        }
-        return {
-          project_id: projectId,
-          coordinator: member("idle"),
-          conversations: [member("working", projectId === RECENT ? NEW : OLD)],
-        };
-      },
-    );
+    const summaries = vi.mocked(ProjectsService.listSummaries);
+    summaries.mockResolvedValue([
+      { project_id: QUIET, needs_you: 0, working: 0, last_active_at: OLD },
+      { project_id: BUSY, needs_you: 2, working: 0, last_active_at: OLD },
+      { project_id: RECENT, needs_you: 0, working: 2, last_active_at: NEW },
+    ]);
+    const fetchBoard = vi.spyOn(ProjectsService, "listConversations");
     renderSidebar();
 
-    const busy = await screen.findByTestId("sidebar-project-needs-you");
-    expect(busy).toHaveTextContent("2");
+    expect(
+      await screen.findByTestId("sidebar-project-needs-you"),
+    ).toHaveTextContent("2");
     const rows = screen.getAllByTestId("sidebar-project");
     expect(rows.map((row) => row.textContent)).toEqual([
       expect.stringContaining("Busy"),
       expect.stringContaining("Recent"),
       expect.stringContaining("Quiet"),
+      expect.stringContaining("No summary"),
     ]);
-    expect(screen.queryByTestId("sidebar-projects-button")).toBeNull();
-    // A project opens on its coordinator; without one, on its board.
-    expect(within(rows[0]).getByTestId("sidebar-project-link")).toHaveAttribute(
-      "href",
-      `/conversations/${COORDINATOR}`,
-    );
-    expect(within(rows[2]).getByTestId("sidebar-project-link")).toHaveAttribute(
-      "href",
-      `/projects/${QUIET}`,
-    );
     expect(
       within(rows[1]).getByTestId("sidebar-project-working"),
     ).toBeInTheDocument();
+    expect(summaries).toHaveBeenCalledOnce();
+    expect(fetchBoard).not.toHaveBeenCalled();
+  });
+
+  it.each([404, 422])(
+    "falls back to board requests when the summary endpoint returns %s",
+    async (status) => {
+      vi.mocked(ProjectsService.listSummaries).mockRejectedValue(
+        new HttpError(status, "Summary endpoint unavailable"),
+      );
+      vi.spyOn(ProjectsService, "listProjects").mockResolvedValue([
+        project(QUIET, "Quiet"),
+        project(BUSY, "Busy", COORDINATOR),
+        project(RECENT, "Recent"),
+      ]);
+      vi.spyOn(ProjectsService, "listConversations").mockImplementation(
+        async (projectId) => {
+          if (projectId === BUSY) {
+            return {
+              project_id: projectId,
+              coordinator: member("needs_you"),
+              conversations: [member("asking"), member("resolved")],
+            };
+          }
+          return {
+            project_id: projectId,
+            coordinator: member("idle"),
+            conversations: [
+              member("working", projectId === RECENT ? NEW : OLD),
+            ],
+          };
+        },
+      );
+      renderSidebar();
+
+      const busy = await screen.findByTestId("sidebar-project-needs-you");
+      expect(busy).toHaveTextContent("2");
+      const rows = screen.getAllByTestId("sidebar-project");
+      expect(rows.map((row) => row.textContent)).toEqual([
+        expect.stringContaining("Busy"),
+        expect.stringContaining("Recent"),
+        expect.stringContaining("Quiet"),
+      ]);
+      expect(screen.queryByTestId("sidebar-projects-button")).toBeNull();
+      // A project opens on its coordinator; without one, on its board.
+      expect(
+        within(rows[0]).getByTestId("sidebar-project-link"),
+      ).toHaveAttribute("href", `/conversations/${COORDINATOR}`);
+      expect(
+        within(rows[2]).getByTestId("sidebar-project-link"),
+      ).toHaveAttribute("href", `/projects/${QUIET}`);
+      expect(
+        within(rows[1]).getByTestId("sidebar-project-working"),
+      ).toBeInTheDocument();
+    },
+  );
+
+  it.each([404, 422])(
+    "keeps fallback badges and order during a focus refetch after %s",
+    async (status) => {
+      vi.spyOn(ProjectsService, "listProjects").mockResolvedValue([
+        project(QUIET, "Quiet"),
+        project(BUSY, "Busy"),
+      ]);
+      const unsupported = new HttpError(status, "Summary endpoint unavailable");
+      let rejectRecheck!: () => void;
+      const recheck = new Promise<never>((_, reject) => {
+        rejectRecheck = () => reject(unsupported);
+      });
+      const summaries = vi.mocked(ProjectsService.listSummaries);
+      summaries.mockRejectedValueOnce(unsupported).mockReturnValueOnce(recheck);
+      vi.spyOn(ProjectsService, "listConversations").mockImplementation(
+        async (projectId) => ({
+          project_id: projectId,
+          coordinator: null,
+          conversations: [member(projectId === BUSY ? "needs_you" : "working")],
+        }),
+      );
+      const client = new QueryClient({
+        defaultOptions: { queries: { refetchOnWindowFocus: "always" } },
+      });
+      const sidebar = renderSidebar(false, client);
+
+      try {
+        expect(
+          await screen.findByTestId("sidebar-project-needs-you"),
+        ).toHaveTextContent("1");
+        await screen.findByTestId("sidebar-project-working");
+
+        await act(async () => {
+          focusManager.setFocused(false);
+          focusManager.setFocused(true);
+        });
+        await waitFor(() => expect(summaries).toHaveBeenCalledTimes(2));
+        // Flush the observer notification while the second response is pending.
+        await act(
+          () => new Promise<void>((done) => notifyManager.schedule(done)),
+        );
+        const assertBadgesAndOrder = () => {
+          const rows = screen.getAllByTestId("sidebar-project");
+          expect(rows[0]).toHaveTextContent("Busy");
+          expect(
+            within(rows[0]).getByTestId("sidebar-project-needs-you"),
+          ).toHaveTextContent("1");
+          expect(
+            within(rows[1]).getByTestId("sidebar-project-working"),
+          ).toBeInTheDocument();
+        };
+        assertBadgesAndOrder();
+
+        await act(async () => {
+          rejectRecheck();
+          await recheck.catch(() => undefined);
+        });
+        assertBadgesAndOrder();
+      } finally {
+        sidebar.unmount();
+        focusManager.setFocused(undefined);
+      }
+    },
+  );
+
+  it("keeps projects visible without loading each board when summaries fail", async () => {
+    vi.spyOn(ProjectsService, "listProjects").mockResolvedValue([
+      project(QUIET, "Quiet"),
+    ]);
+    const summaries = vi.mocked(ProjectsService.listSummaries);
+    summaries.mockRejectedValue(new HttpError(503, "Service Unavailable"));
+    const fetchBoard = vi.spyOn(ProjectsService, "listConversations");
+    renderSidebar();
+
+    await waitFor(() => expect(summaries).toHaveBeenCalledTimes(3));
+    expect(screen.getByTestId("sidebar-project")).toHaveTextContent("Quiet");
+    expect(fetchBoard).not.toHaveBeenCalled();
   });
 
   it("shows five projects until Show all", async () => {

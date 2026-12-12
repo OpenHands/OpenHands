@@ -2,6 +2,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { HttpError } from "@openhands/typescript-client";
 
 import ProjectsService, {
+  projectIdKey,
   type Project,
   type ProjectConversation,
 } from "#/api/projects-service/projects-service.api";
@@ -24,6 +25,11 @@ export const projectsQueryRoot = (backend: {
 
 const isNotFound = (error: unknown) =>
   error instanceof HttpError && error.status === 404;
+
+// An older Agent Server can match /summaries against /{project_id}
+// and reject the non-UUID path segment with 422 instead of returning 404.
+const summariesUnsupported = (error: unknown) =>
+  error instanceof HttpError && (error.status === 404 || error.status === 422);
 
 /**
  * Whether the active backend has Projects turned on (Settings › Experimental).
@@ -94,7 +100,9 @@ type ProjectConversations = Awaited<
   ReturnType<typeof ProjectsService.listConversations>
 >;
 
-const summarize = (
+const timestamp = (iso: string) => Date.parse(iso) || 0;
+
+const summarizeBoard = (
   project: Project,
   board: ProjectConversations | undefined,
 ): ProjectNavItem => {
@@ -103,10 +111,9 @@ const summarize = (
         (c): c is ProjectConversation => c !== null,
       )
     : [];
-  const time = (iso: string) => Date.parse(iso) || 0;
   const lastActive = Math.max(
-    time(project.updated_at),
-    ...conversations.map((c) => time(c.updated_at)),
+    timestamp(project.updated_at),
+    ...conversations.map((c) => timestamp(c.updated_at)),
   );
   return {
     project,
@@ -118,8 +125,8 @@ const summarize = (
 
 /**
  * The active backend's projects for the sidebar: those that need the user
- * first, then the most recently active. Each project's board is polled
- * slowly, and shares its cache with the project's own page.
+ * first, then the most recently active. Older servers fall back to the
+ * per-project queries shared with the board pages.
  */
 export function useProjectNavItems(): {
   items: ProjectNavItem[];
@@ -128,8 +135,28 @@ export function useProjectNavItems(): {
   const { backend } = useActiveBackend();
   const enabled = useProjectsEnabled();
   const { data: projects, isSuccess } = useProjects();
+  const summaries = useQuery({
+    queryKey: [...projectsQueryRoot(backend), "summaries"],
+    queryFn: async () => {
+      try {
+        return await ProjectsService.listSummaries();
+      } catch (error) {
+        // Cache an unsupported endpoint as data so a refetch keeps the
+        // legacy boards subscribed while checking the endpoint again.
+        if (summariesUnsupported(error)) return null;
+        throw error;
+      }
+    },
+    enabled: enabled && !!projects?.length,
+    staleTime: 10_000,
+    refetchInterval: (query) => (query.state.data === null ? false : 20_000),
+    refetchIntervalInBackground: false,
+    meta: { disableToast: true },
+    retry: 2,
+  });
+  const useLegacyBoards = summaries.data === null;
   const boards = useQueries({
-    queries: (projects ?? []).map((project) => ({
+    queries: (useLegacyBoards ? (projects ?? []) : []).map((project) => ({
       queryKey: [...projectsQueryRoot(backend), "conversations", project.id],
       queryFn: () => ProjectsService.listConversations(project.id),
       enabled,
@@ -139,8 +166,26 @@ export function useProjectNavItems(): {
       meta: { disableToast: true },
     })),
   });
+  const summariesById = new Map(
+    summaries.data?.map((summary) => [
+      projectIdKey(summary.project_id),
+      summary,
+    ]),
+  );
   const items = (projects ?? [])
-    .map((project, index) => summarize(project, boards[index]?.data))
+    .map((project, index): ProjectNavItem => {
+      if (useLegacyBoards) return summarizeBoard(project, boards[index]?.data);
+      const summary = summariesById.get(projectIdKey(project.id));
+      return {
+        project,
+        needsYou: summary?.needs_you ?? 0,
+        working: (summary?.working ?? 0) > 0,
+        lastActive: Math.max(
+          timestamp(project.updated_at),
+          summary ? timestamp(summary.last_active_at) : 0,
+        ),
+      };
+    })
     .sort(
       (a, b) =>
         Number(b.needsYou > 0) - Number(a.needsYou > 0) ||
