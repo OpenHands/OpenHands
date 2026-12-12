@@ -120,12 +120,14 @@ export function ConversationOverviewToggle({
       <AppearancePortal>
         <div
           data-testid="conversation-overview-peek"
-          className="fixed z-50"
-          style={{
-            top: peekPosition.top,
-            left: peekPosition.left,
-            width: CONVERSATION_OVERVIEW_PANEL_WIDTH_PX,
-          }}
+          className="fixed z-50 top-(--overview-peek-top) left-(--overview-peek-left) w-(--overview-peek-width)"
+          style={
+            {
+              "--overview-peek-top": `${peekPosition.top}px`,
+              "--overview-peek-left": `${peekPosition.left}px`,
+              "--overview-peek-width": `${CONVERSATION_OVERVIEW_PANEL_WIDTH_PX}px`,
+            } as React.CSSProperties
+          }
           onMouseEnter={openConversationOverviewPanelPeek}
           onMouseLeave={scheduleCloseConversationOverviewPanelPeek}
         >
