@@ -139,6 +139,41 @@ describe("ChatDictationButton", () => {
     expect((init?.body as FormData).get("model")).toBe("whisper-1");
   });
 
+  it.each([200, 503])(
+    "ignores a transcription response (HTTP %i) after unmount",
+    async (status) => {
+      writeTranscriptionEndpoint({ baseUrl: "http://localhost:9000/v1" });
+      vi.stubGlobal("MediaRecorder", FakeMediaRecorder);
+      vi.stubGlobal("navigator", {
+        mediaDevices: {
+          getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [] }),
+        },
+      });
+      let respond!: (response: Response) => void;
+      const pending = new Promise<Response>((resolve) => {
+        respond = resolve;
+      });
+      const fetchSpy = vi.spyOn(globalThis, "fetch").mockReturnValue(pending);
+      const user = userEvent.setup();
+      const onTranscript = vi.fn();
+      const { unmount } = render(
+        <ChatDictationButton onTranscript={onTranscript} />,
+      );
+
+      const button = screen.getByTestId("chat-dictation-button");
+      await user.click(button);
+      await user.click(button);
+      expect(fetchSpy).toHaveBeenCalledOnce();
+      unmount();
+      await act(async () =>
+        respond(Response.json({ text: "late" }, { status })),
+      );
+
+      expect(onTranscript).not.toHaveBeenCalled();
+      expect(displayErrorToast).not.toHaveBeenCalled();
+    },
+  );
+
   it("names the denied microphone permission when recording is refused", async () => {
     writeTranscriptionEndpoint({ baseUrl: "http://localhost:9000/v1" });
     vi.stubGlobal("MediaRecorder", FakeMediaRecorder);
