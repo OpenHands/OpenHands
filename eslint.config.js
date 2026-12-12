@@ -655,6 +655,7 @@ export default [
       "src/components/features/chat/components/chat-input-llm-profile-picker.tsx",
       "src/components/features/chat/components/chat-input-actions.tsx",
       "src/components/features/chat/components/chat-input-model.tsx",
+      "src/components/shared/text-shimmer.tsx",
     ],
     rules: { "shadcn/no-inline-styles": "error" },
   },
