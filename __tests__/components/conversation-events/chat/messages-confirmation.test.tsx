@@ -97,6 +97,7 @@ const createUserRejectObservation = (
 ): UserRejectObservation => ({
   id: `rejection-${action.id}`,
   timestamp: new Date().toISOString(),
+  kind: "UserRejectObservation",
   source: "environment",
   tool_name: action.tool_name,
   tool_call_id: action.tool_call_id,
@@ -153,9 +154,10 @@ describe("Messages confirmation prompt", () => {
     ];
     // Same projection the live chat, shared route and transcript export use.
     const messages = allEvents
-      .reduce<
-        OpenHandsEvent[]
-      >((uiEvents, event) => handleEventForUI(event, uiEvents), [])
+      .reduce<OpenHandsEvent[]>(
+        (uiEvents, event) => handleEventForUI(event, uiEvents),
+        [],
+      )
       .filter(shouldRenderEvent);
 
     renderWithProviders(<Messages messages={messages} allEvents={allEvents} />);

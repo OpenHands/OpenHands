@@ -352,6 +352,7 @@ describe("conversation transcript export", () => {
   it("exports a rejected tool call as rejected with its reason", () => {
     const rejection: UserRejectObservation = {
       id: "rejection-1",
+      kind: "UserRejectObservation",
       timestamp,
       source: "environment",
       tool_name: "terminal",
@@ -367,6 +368,25 @@ describe("conversation transcript export", () => {
 
     expect(markdown).toContain("Run the unit tests (Rejected)");
     expect(markdown).toContain("User rejected the action");
+  });
+
+  it("exports a rejected tool call cleanly when optional rejection_reason is omitted", () => {
+    const rejection = {
+      id: "rejection-wire-1",
+      kind: "UserRejectObservation",
+      timestamp,
+      source: "environment",
+      tool_name: "terminal",
+      tool_call_id: "tool-1",
+      action_id: "action-1",
+    } as unknown as UserRejectObservation;
+
+    const markdown = eventsToMarkdown(
+      [terminalAction, rejection],
+      defaultOptions,
+    );
+
+    expect(markdown).toContain("Run the unit tests (Rejected)");
   });
 
   it("exports assistant narration once when an observation replaces its action", () => {

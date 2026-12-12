@@ -311,7 +311,7 @@ function makeActionEvent(
     },
     llm_response_id: `response-${id}`,
     security_risk: "UNKNOWN",
-  } as OpenHandsEvent;
+  } as unknown as OpenHandsEvent;
 }
 
 function makeObservationEvent(
@@ -325,7 +325,7 @@ function makeObservationEvent(
     tool_name: toolName,
     tool_call_id: `call-${id}`,
     observation,
-  } as OpenHandsEvent;
+  } as unknown as OpenHandsEvent;
 }
 
 function makeStateEvent(

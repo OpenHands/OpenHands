@@ -531,7 +531,7 @@ const buildTranscriptEntries = (
               ? getActionSummary(rejectedAction)
               : cleanInlineText(event.tool_name)
           } (${i18n.t(I18nKey.EVENT$REJECTED)})`,
-          details: includeToolDetails ? event.rejection_reason : "",
+          details: includeToolDetails ? (event.rejection_reason ?? "") : "",
           timestamp: event.timestamp ?? "",
         });
         continue;
