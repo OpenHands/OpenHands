@@ -1,21 +1,18 @@
-## Arbitrary-value guard adoption
+## Arbitrary-value default and remaining backlog
 
-`shadcn/no-arbitrary-values` warns globally. Thirty-five migrated owners reject new
-arbitrary classes: command-menu, backend-version, settings-nav-header,
-backend-synced-settings-badge, modal-backdrop, environment-switch-overlay,
-context-window-meter and conversation-panel-wrapper. Completed message/motion
-owners also reject new arbitrary values: custom-toast-handlers,
-form-control-classes, chat-status-indicator, context-window-ring,
-user-message-body and conversation-main. Their exact paths are in `eslint.config.js`,
-with executable probes in `__tests__/scripts/arbitrary-values-lint.test.ts`.
-Completed Markdown code/path chips, horizontal fade consumers, file-drop artwork, automation view/filter/run-phase bounds, conversation-card reserves and the hover-reveal helper also reject new arbitrary values.
-The cleaned letter-spacing and inset-shadow owners also reject new arbitrary
-values: `task-list-section.tsx`, `markdown-file-preview.tsx`,
-`skills-modal-section.tsx`, `headings.tsx`, `openai-subscription-auth-card.tsx`,
-`device-verify.tsx`, `modal-classes.ts`, `pinned-automation-card.tsx`,
-`mcp-logo-stack-badge.tsx` and `skill-icon-badge.tsx`. Other components, routes and primitive implementations retain warnings during
-migration. Keep legitimate measured/portal geometry with its owner; do not
-expand this file list or add exemptions without auditing the remaining values.
+`shadcn/no-arbitrary-values` rejects arbitrary classes throughout `src`, including
+new files, routes, helpers and primitive implementations. Named scale values,
+semantic tokens and the existing legitimate recipes remain valid.
+
+Only six exact files retain warning severity while their remaining styles are
+audited: corrective-nudge-message, run-logs-modal, cloud-new-conversation-menu,
+exit-conversation-modal, mars-session-panel and risk-alert. The authoritative
+paths are in `eslint.config.js`; sibling or newly created owners are not exempt.
+Remove a warning override after migrating that owner's remaining values. Keep
+measured geometry and theme colors with their owners rather than adding broad
+property allowances or moving literals merely to silence a warning. Executable
+probes cover the error default, every warning boundary and existing recipes in
+`__tests__/scripts/arbitrary-values-lint.test.ts`.
 
 ## MCP catalog paint and masks
 
@@ -487,7 +484,7 @@ When adding code that needs a new string, decide up front which rule it falls un
   - The terminal tab (`components/features/terminal/terminal.tsx`) is `React.lazy`'d in `conversation-tab-content.tsx` alongside the other tabs, so xterm + addon-fit + xterm.css don't enter the conversation route's eager graph (they ship as a separate `terminal-*.js` chunk now).
   - `components/conversation-events/chat/` and `components/features/command-menu/` deliberately have no barrel `index.ts`. Import deep paths (`./messages`, `./event-message-components/<name>`, `./event-content-helpers/should-render-event`, `command-menu/command-menu`) so Vite dev doesn't fan out a barrel.
 
-- ESLint config (flat, ESLint 9): the project uses `eslint.config.js` (not `.eslintrc`) and runs on `eslint@9.x`, not 10. The constraint pinning us below 10 is `eslint-plugin-react@7.37.x`, which still calls `context.getFilename()` at rule-load time — that API was removed in ESLint 10 and `@eslint/compat`'s `fixupPluginRules` does NOT shim it. Don't try to bump eslint past 9 until eslint-plugin-react ships a v10-compatible release. Import rules come from `eslint-plugin-import-x` (the maintained fork of `eslint-plugin-import`) but are registered under both `import-x/` and `import/` prefixes via `plugins: { import: importXPlugin, ... }` so existing `// eslint-disable-next-line import/...` directives keep working. `linterOptions.reportUnusedDisableDirectives` is set to `"warn"` (not "off") so stale airbnb-era disable comments still surface in lint output without failing CI. The TS-overrides block has an `ignores: ["src/hooks/query/query-keys.ts"]` so the `no-restricted-syntax` rule banning raw `["settings", ...]` query keys doesn't fire on the file that defines the helpers themselves. No `.npmrc` / `legacy-peer-deps` flag is needed — all our plugins declare ESLint 9 peer compatibility.
+- ESLint config (flat, ESLint 9): the project uses `eslint.config.js` (not `.eslintrc`) and runs on `eslint@9.x`, not 10. The constraint pinning us below 10 is `eslint-plugin-react@7.37.x`, which still calls `context.getFilename()` at rule-load time — that API was removed in ESLint 10 and `@eslint/compat`'s `fixupPluginRules` does NOT shim it. Don't try to bump eslint past 9 until eslint-plugin-react ships a v10-compatible release. Import rules come from `eslint-plugin-import-x` (the maintained fork of `eslint-plugin-import`) but are registered under both `import-x/` and `import/` prefixes via `plugins: { import: importXPlugin, ... }` so existing `// eslint-disable-next-line import/...` directives keep working. `linterOptions.reportUnusedDisableDirectives` is `"error"` for `src/**/*.{ts,tsx}` and remains `"warn"` for tooling outside source. Remove obsolete suppressions; still-needed narrow directives remain valid. The TS-overrides block has an `ignores: ["src/hooks/query/query-keys.ts"]` so the `no-restricted-syntax` rule banning raw `["settings", ...]` query keys doesn't fire on the file that defines the helpers themselves. No `.npmrc` / `legacy-peer-deps` flag is needed — all our plugins declare ESLint 9 peer compatibility.
 
 ## Letter-spacing recipes
 
@@ -553,3 +550,12 @@ short heights. Both slides reject new arbitrary values.
 The idle launcher uses `home-launcher-top-space` for its existing
 `max(4rem, 28vh)` top padding. The active launch path owns its compact padding.
 The Home launcher rejects new arbitrary values.
+
+## Source lint-suppression maintenance
+
+Unused ESLint disable directives fail lint in `src/**/*.{ts,tsx}`. Keep a narrow
+suppression only while it actually suppresses a finding; removing a stale
+comment must not change the control or its caller-owned props. Tooling outside
+`src` retains warning severity during its separate cleanup. The shipped-config
+probes in `__tests__/scripts/static-classes-lint.test.ts` exercise stale source
+directives, a still-active narrow suppression and the tooling boundary.
