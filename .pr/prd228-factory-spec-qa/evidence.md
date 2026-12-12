@@ -11,7 +11,7 @@
 
 - PR #878 preflight stack prerequisite: `16038324647a67d5e249969398b917db640912cf`
 - PR #879 outcome stream prerequisite: `b0b8d968890134d4f57cbe92fd6950ea8e2f33b1`
-- PR #881 protection: `3380133952b770f34a827e88e78239dc09998464`
+- PR #881 protection current head: `e9dd509726d0e41930ac77e2c1029140706e3f43` (also spot-checked earlier head `3380133952b770f34a827e88e78239dc09998464` before the PR advanced)
 - Local disposable fixture repo for #881 compatibility: `/tmp/prd228-qa-plugins` commit `82fce7bd621e7ed17eaae92ef0d2371c0852873d`
 
 ## PR #879 outcome stream QA
@@ -46,29 +46,30 @@ Screenshot:
 
 Environment:
 
-- State directory: `/tmp/prd228-pr881-protection-state`
+- Current-head state directory: `/tmp/prd228-pr881-current-state`
 - Browser route: `https://work-2-bixbbnqeeloeehhd.prod-runtime.all-hands.dev/automations/factory-spec-qa`
 - Source fixture: `/tmp/prd228-qa-plugins`, path `factories/pr-review-protection`, ref `master`
 
-Scenario and actual results:
+Current-head scenario and actual results (`e9dd509726d0e41930ac77e2c1029140706e3f43`):
 
-1. Ran install preflight against the actual #881 backend using a protection-only fixture. Result: `valid: true`, one member `review`, no warnings/errors.
-2. Installed spec-managed factory `4e695501-850e-48c0-b64c-295313f63545` with member automation `d7dbd396-ad1b-4cb3-abbf-f22bcdfb2020`.
-3. Allowed read path: loaded the factory and member successfully. Direct API read with the isolated session key returned `spec_managed: true` and `automation_count: 1`.
-4. Managed member generic detach probe: rejected with HTTP `409` and message: `This automation is managed by factory spec prd-228-qa-factory. Update the factory spec instance instead of editing this automation directly.`
-5. Managed member generic plugin patch probe: rejected with HTTP `409` and the same message.
+1. Ran install preflight against the actual #881 backend using a protection-only fixture. Result: HTTP `200`, `valid: true`.
+2. Installed spec-managed factory `1e064c9c-217e-49a0-9777-2dbd4ee44ab8` with member automation `2feeff6d-8854-44fa-bd8f-5a44dab91d02`.
+3. Allowed read path: direct API read with the isolated session key returned HTTP `200`, `spec_managed: true`, and `automation_count: 1`.
+4. Managed member generic detach probe: rejected with HTTP `409` and message: `This automation is managed by factory spec prd-228-current-qa-factory. Update the factory spec instance instead of editing this automation directly.`
+5. Managed member generic plugin patch probe with a changed plugin value: rejected with HTTP `409` and the same message.
 6. Managed member generic delete probe: rejected with HTTP `409` and the same message.
-7. Unmanaged control: created unmanaged factory `456086e6-2601-49cd-b804-be927c2df515`; generic rename succeeded with `spec_managed: false`.
+7. Unmanaged control: created unmanaged factory and generic rename succeeded with HTTP `200`, `spec_managed: false`.
 
-Blocker found while testing #881:
+Blockers found while testing #881 current head:
 
-- Generic rename of the spec-managed factory itself was allowed. The response updated factory `4e695501-850e-48c0-b64c-295313f63545` to `PRD-228 QA Factory generic rename probe` while preserving `spec_managed: true`. If OSS-16006 expects factory-level generic writes to be rejected, this is a backend gap.
+- Generic rename of the spec-managed factory itself is still allowed. The response updated factory `1e064c9c-217e-49a0-9777-2dbd4ee44ab8` to `managed generic rename probe` while preserving `spec_managed: true`. If OSS-16006 expects factory-level generic writes to be rejected, this is a backend gap.
+- A no-op-looking managed member plugin patch that repeated the existing plugin source returned HTTP `200`; a changed plugin value correctly returned HTTP `409`. If the intended protection is to reject every generic PATCH carrying `plugin`, even when unchanged, this is also a backend gap.
 - `Factory.MD` description was not part of #881 verification. The installed factory read returned `description: null` against #881; Factory.MD loading belongs to the separate OSS-16009/#872 sequence.
 
-Screenshots:
+Evidence files:
 
-- `pr881-protection-controls.png`
-- `pr881-protection-results.png`
+- `pr881-current-protection-results.json`
+- `pr881-protection-controls.png` and `pr881-protection-results.png` are browser screenshots from the earlier same-day #881 UI probe before the PR head advanced.
 
 ## Frontend checks
 
