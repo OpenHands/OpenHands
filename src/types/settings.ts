@@ -35,6 +35,14 @@ export type SettingsValue =
 
 export type SettingsValueType =
   "string" | "integer" | "number" | "boolean" | "array" | "object";
+export type SettingsFieldConstraints = {
+  min?: number;
+  max?: number;
+  step?: number;
+  exclusive_min?: boolean;
+  exclusive_max?: boolean;
+};
+
 
 export type SettingProminence = "critical" | "major" | "minor";
 
@@ -48,6 +56,7 @@ export type SettingsFieldSchema = {
   default?: SettingsValue;
   choices: SettingsChoice[];
   depends_on: string[];
+  constraints?: SettingsFieldConstraints;
   prominence: SettingProminence;
   secret: boolean;
   required: boolean;
