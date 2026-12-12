@@ -750,6 +750,13 @@ describe("vite library build", () => {
       expect(declarations(recipe(name))[property]).toBe(`var(${variable})`);
     }
     expect(declarations(recipe("z-100000"))).toEqual({ "z-index": "100000" });
+    expect(declarations(recipe("top-(--overflow-popover-top)"))).toEqual({
+      top: "var(--overflow-popover-top)",
+    });
+    expect(declarations(recipe("left-(--overflow-popover-left)"))).toEqual({
+      left: "var(--overflow-popover-left)",
+    });
+
     expect(declarations(recipe("conversation-preview-width"))).toMatchObject({
       "max-width": "min(280px,90vw)",
     });
