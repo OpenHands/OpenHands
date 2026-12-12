@@ -37,6 +37,7 @@ describe("Canvas arbitrary-value guard adoption", () => {
     "src/components/features/sidebar/sidebar-rail-body.tsx",
     "src/components/features/conversation-panel/conversation-panel.tsx",
     "src/components/features/projects/project-sidebar/project-sidebar.tsx",
+    "src/components/features/sidebar/sidebar-projects.tsx",
     "src/components/features/conversation/conversation-name-with-status.tsx",
     "src/components/features/command-menu/command-menu.tsx",
     "src/components/features/backends/backend-version.tsx",

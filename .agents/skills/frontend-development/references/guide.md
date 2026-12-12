@@ -276,6 +276,10 @@ resolves to the existing `--oh-accent-foreground` value. Keep its primary
 background, hover opacity, route and visibility condition unchanged. The
 project route rejects new arbitrary classes; no color palette is changed.
 
+## Project sidebar menu placement
+
+Project menus and the collapsed Projects popover keep measured pixel coordinates in local `--project-menu-*` properties. Fixed placement and z-index 100000 belong to their classes. Preserve the existing 8px viewport gutter, 140px upward-flip estimate, ellipsis/right-click anchors, Escape/outside dismissal and project actions. Unused left/right coordinates stay absent so the corresponding inset remains auto. `project-sidebar-height` keeps the expanded list at 40vh. This owner rejects inline appearance and arbitrary values.
+
 ## Workspace files
 
 The open-file strip hides the scrollbar through `file-strip-scrollbar-hidden`
