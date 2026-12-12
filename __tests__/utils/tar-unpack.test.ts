@@ -113,6 +113,38 @@ describe("unpackTarGzip", () => {
     ).rejects.toBeInstanceOf(TarFormatError);
   });
 
+  it("stops inflating a gzip bundle once it passes the size budget", async () => {
+    // Arrange — a 1 MiB repeated-byte file compresses to almost nothing, and
+    // the gzip checksum is corrupted so reaching the trailer is observable.
+    const archive = new Uint8Array(
+      await packTarGzip([
+        { name: "big.txt", content: "a".repeat(1024 * 1024) },
+      ]),
+    );
+    archive[archive.length - 8] ^= 0xff;
+
+    // Act + Assert — the budget is hit before the checksum would be read.
+    await expect(
+      unpackTarGzip(archive, { maxTotalBytes: 64 * 1024 }),
+    ).rejects.toBeInstanceOf(TarTooLargeError);
+  });
+
+  it("accepts a gzip bundle whose inflated size equals the budget", async () => {
+    // Arrange
+    const archive = new Uint8Array(await packTarGzip(files));
+    const inflated = packTar(files).byteLength;
+
+    // Act
+    const entries = await unpackTarGzip(archive, { maxTotalBytes: inflated });
+
+    // Assert
+    expect(entries.map((entry) => entry.path)).toEqual([
+      "main.py",
+      "lib/util.py",
+      "setup.sh",
+    ]);
+  });
+
   it("rejects an archive that unpacks past the size budget", async () => {
     // Act + Assert
     await expect(
