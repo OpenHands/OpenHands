@@ -43,7 +43,9 @@ export const useSyncTelemetryConsent = () => {
   const attemptedSyncRef = React.useRef<string | null>(null);
 
   React.useEffect(() => {
-    if (settings === undefined) return;
+    // Fallback defaults say nothing about the stored consent: never sync
+    // them in either direction.
+    if (settings === undefined || settings.settings_unavailable) return;
 
     if (pendingBrowserConsent !== null) {
       const backendConsent =
