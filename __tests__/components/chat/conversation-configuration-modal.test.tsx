@@ -1092,4 +1092,72 @@ describe("conversation additions", () => {
     expect(screen.queryByTestId("llm-settings-screen")).not.toBeInTheDocument();
     expect(await screen.findByRole("status")).toBeInTheDocument();
   });
+
+  it("does not call the name it just saved taken while it adds the route", async () => {
+    let saved = false;
+    let releaseRoute: () => void = () => {};
+    const routeGate = new Promise<void>((resolve) => {
+      releaseRoute = resolve;
+    });
+    let routeRequested = false;
+    server.use(
+      http.get("*/api/profiles", () =>
+        HttpResponse.json({
+          profiles: saved
+            ? [{ name: "fresh-profile", model: "openai/gpt-4o" }]
+            : [],
+          active_profile: null,
+        }),
+      ),
+      http.post("*/api/profiles/:name", () => {
+        saved = true;
+        return HttpResponse.json({ name: "fresh-profile", message: "Saved" });
+      }),
+      http.get("*/api/conversations/:id/model_router", () =>
+        HttpResponse.json({ enabled: true, routes: [] }),
+      ),
+      http.post("*/api/conversations/:id/model_router/routes", async () => {
+        routeRequested = true;
+        await routeGate;
+        return HttpResponse.json({
+          enabled: true,
+          routes: [{ name: "fresh-profile" }],
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(
+      <ConversationConfigurationModal
+        conversationId={conversationId}
+        section="models"
+        onClose={() => {}}
+      />,
+    );
+
+    await user.click(screen.getByTestId("conversation-llm-open-new"));
+    await screen.findByTestId("llm-settings-screen");
+    const profileNameInput = screen.getByTestId("conversation-llm-name");
+    await waitFor(() => expect(profileNameInput).toHaveValue("gpt-4o"));
+    await user.clear(profileNameInput);
+    await user.type(profileNameInput, "fresh-profile");
+    await user.click(screen.getByTestId("conversation-llm-submit-new"));
+
+    // The profile is saved and the list refetched while the route request
+    // is still pending, so the form is still open with the saved name.
+    await waitFor(() => expect(routeRequested).toBe(true));
+    await waitFor(() => expect(saved).toBe(true));
+    expect(screen.getByTestId("conversation-llm-name")).toHaveValue(
+      "fresh-profile",
+    );
+    expect(
+      screen.queryByText(I18nKey.SETTINGS$LLM_PROFILE_NAME_TAKEN),
+    ).not.toBeInTheDocument();
+
+    releaseRoute();
+    expect(await screen.findByRole("status")).toBeInTheDocument();
+    expect(screen.queryByTestId("llm-settings-screen")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(I18nKey.SETTINGS$LLM_PROFILE_NAME_TAKEN),
+    ).not.toBeInTheDocument();
+  });
 });
