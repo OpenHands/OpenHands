@@ -220,14 +220,14 @@ describe("ConversationPanel By tag folders", () => {
         createMockConversation({
           id: "release-notes",
           title: "Release notes",
-          tags: { project: "atlas", team: "docs" },
+          tags: { area: "atlas", team: "docs" },
         }),
       ],
       next_page_id: null,
     });
     renderConversationPanel();
     const atlasFolder = await screen.findByTestId(
-      "thread-folder-tag-project-atlas",
+      "thread-folder-tag-area-atlas",
     );
     const docsFolder = screen.getByTestId("thread-folder-tag-team-docs");
 

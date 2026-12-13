@@ -1,4 +1,5 @@
 import { useSharedConversations } from "#/hooks/query/use-shared-conversations";
+import { useProjectNames } from "#/hooks/query/use-project-names";
 import {
   ConversationLayoutsMenu,
   type ConversationLayoutsMenuProps,
@@ -25,6 +26,7 @@ export function SharedConversationLayoutsMenu({
   backendKind,
 }: SharedConversationLayoutsMenuProps) {
   const { data: conversations = [] } = useSharedConversations();
+  const projects = useProjectNames();
 
   return (
     <ConversationLayoutsMenu
@@ -32,7 +34,7 @@ export function SharedConversationLayoutsMenu({
       setMenuOpen={setMenuOpen}
       menuRef={menuRef}
       backendKind={backendKind}
-      tagFacets={collectTagFacets(conversations)}
+      tagFacets={collectTagFacets(conversations, projects.enabled)}
       automationNameFacets={collectAutomationNameFacets(conversations)}
       totalConversationsCount={conversations.length}
     />

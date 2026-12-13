@@ -9,6 +9,7 @@ import { useSharedConversations } from "#/hooks/query/use-shared-conversations";
 import { useCloudOrgMembers } from "#/hooks/query/use-cloud-org-member";
 import { useUpdateConversationPublicFlag } from "#/hooks/mutation/use-update-conversation-public-flag";
 import { useConversationPanelPreferencesStore } from "#/stores/conversation-panel-preferences-store";
+import { useProjectNames } from "#/hooks/query/use-project-names";
 import { NavigationLink } from "#/components/shared/navigation-link";
 import { ConversationCard } from "./conversation-card/conversation-card";
 import { ConversationCardSkeleton } from "./conversation-card/conversation-card-skeleton";
@@ -58,6 +59,7 @@ export function SharedConversationList({
   const { userId } = useAutomationPermissions();
   const { mutate: updatePublicFlag } = useUpdateConversationPublicFlag();
   const preferences = useConversationPanelPreferencesStore();
+  const projects = useProjectNames();
   const [openContextMenuId, setOpenContextMenuId] = React.useState<
     string | null
   >(null);
@@ -91,7 +93,7 @@ export function SharedConversationList({
   const tagFiltered = applyTagConversationFilter(
     automationFiltered,
     preferences.selectedTagFacets,
-    collectTagFacets(conversations),
+    collectTagFacets(conversations, projects.enabled),
   );
   const { recent, older } = partitionByCutoff(
     tagFiltered,
@@ -110,10 +112,15 @@ export function SharedConversationList({
     preferences.organizeMode === "grouped"
       ? applyGroupFolderOrder(
           preferences.groupBy === "tag"
-            ? groupConversationsByTag(visible, preferences.conversationSort, {
-                emptyTag: t(I18nKey.CONVERSATION_PANEL$NO_TAG),
-                formatTag: (facet) => formatTagFacetLabel(facet, t),
-              })
+            ? groupConversationsByTag(
+                visible,
+                preferences.conversationSort,
+                {
+                  emptyTag: t(I18nKey.CONVERSATION_PANEL$NO_TAG),
+                  formatTag: (facet) => formatTagFacetLabel(facet, t, projects),
+                },
+                projects.enabled,
+              )
             : groupConversations(
                 visible,
                 "cloud",

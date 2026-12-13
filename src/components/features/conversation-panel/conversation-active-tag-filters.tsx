@@ -1,6 +1,7 @@
 import { Tag, Workflow, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { I18nKey } from "#/i18n/declaration";
+import { useProjectNames } from "#/hooks/query/use-project-names";
 import {
   formatTagFacetLabel,
   UNNAMED_AUTOMATION_FACET,
@@ -41,6 +42,7 @@ export function ConversationActiveTagFilters({
   onClearAll,
 }: ConversationActiveTagFiltersProps) {
   const { t } = useTranslation("openhands");
+  const projects = useProjectNames();
 
   if (selectedFacets.length === 0 && selectedAutomationNames.length === 0) {
     return null;
@@ -65,7 +67,9 @@ export function ConversationActiveTagFilters({
             onClick={() => onToggleFacet(facet)}
             className={chipClassName}
           >
-            <span className="truncate">{formatTagFacetLabel(facet, t)}</span>
+            <span className="truncate">
+              {formatTagFacetLabel(facet, t, projects)}
+            </span>
             <X className="h-3 w-3 shrink-0" aria-hidden />
           </button>
         ))}

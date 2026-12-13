@@ -96,6 +96,7 @@ import type {
   SandboxWorkspace,
 } from "#/api/conversation-service/agent-server-conversation-service.types";
 import { useTurnIntoProjectCommands } from "#/hooks/mutation/use-turn-into-project";
+import { useProjectNames } from "#/hooks/query/use-project-names";
 
 interface ConversationPanelProps {
   onClose?: () => void;
@@ -601,9 +602,10 @@ export function ConversationPanel({
 
   // Tag facets likewise derive from the unfiltered list so the tag rows in
   // the layouts menu don't vanish while a narrowing selection is active.
+  const projects = useProjectNames();
   const tagFacets = React.useMemo(
-    () => collectTagFacets(conversations),
-    [conversations],
+    () => collectTagFacets(conversations, projects.enabled),
+    [conversations, projects.enabled],
   );
 
   // The tag filter applies after the automation filter so a conversation
@@ -754,9 +756,9 @@ export function ConversationPanel({
       emptyWorkspace: t(I18nKey.CONVERSATION_PANEL$NO_WORKSPACE),
       emptyRepository: t(I18nKey.CONVERSATION_PANEL$NO_REPOSITORY),
       emptyTag: t(I18nKey.CONVERSATION_PANEL$NO_TAG),
-      formatTag: (facet: string) => formatTagFacetLabel(facet, t),
+      formatTag: (facet: string) => formatTagFacetLabel(facet, t, projects),
     }),
-    [t],
+    [t, projects],
   );
 
   const groupedSourceConversations = React.useMemo(() => {
@@ -787,6 +789,7 @@ export function ConversationPanel({
         groupedSourceConversations,
         conversationSort,
         groupLabels,
+        projects.enabled,
       );
     }
     return groupConversations(
@@ -803,6 +806,7 @@ export function ConversationPanel({
     groupLabels,
     groupedSourceConversations,
     allWorkspacesForGrouping,
+    projects.enabled,
   ]);
 
   const groupDiscoveryConversationIds = React.useMemo(() => {
@@ -813,7 +817,11 @@ export function ConversationPanel({
       groupedSourceConversations,
       conversationPageById,
       activeBackend.kind,
-      { forceIncludeConversationId: activeRootConversationId, groupBy },
+      {
+        forceIncludeConversationId: activeRootConversationId,
+        groupBy,
+        projectsEnabled: projects.enabled,
+      },
     );
   }, [
     activeBackend.kind,
@@ -821,6 +829,7 @@ export function ConversationPanel({
     conversationPageById,
     groupBy,
     groupedSourceConversations,
+    projects.enabled,
   ]);
 
   const orderedConversationGroups = React.useMemo(() => {
