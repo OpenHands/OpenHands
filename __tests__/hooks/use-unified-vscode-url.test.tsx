@@ -145,6 +145,7 @@ function createWrapper() {
 //      enabled. Default it to the available state so the existing local-mode
 //      expectations still exercise the URL resolver.
 const VSCODE_BASE_PATH = "/vscode";
+const EDITOR_TOKEN = "editor-token";
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -160,6 +161,9 @@ beforeEach(() => {
     enabled: true,
     running: true,
   });
+  vi.mocked(
+    AgentServerConversationService.getVSCodeEditorToken,
+  ).mockResolvedValue(EDITOR_TOKEN);
 });
 
 afterEach(() => {
@@ -235,10 +239,17 @@ describe("useUnifiedVSCodeUrl", () => {
       wrapper: createWrapper(),
     });
 
-    // Assert
+    // Assert — the session key in the exposed URL is replaced by the editor
+    // token the runtime advertises, which is all the editor accepts.
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data?.url).toBe(
-      "https://vscode-abc.staging-runtime.all-hands.dev/?tkn=sek&folder=%2Fworkspace%2Fproject",
+      "https://vscode-abc.staging-runtime.all-hands.dev/?tkn=editor-token&folder=%2Fworkspace%2Fproject",
+    );
+    expect(
+      AgentServerConversationService.getVSCodeEditorToken,
+    ).toHaveBeenCalledWith(
+      "http://abc.staging-runtime.all-hands.dev/api/conv/1",
+      "sek",
     );
     expect(AgentServerConversationService.getVSCodeUrl).not.toHaveBeenCalled();
     // Cloud never runs the local capability probe, and the cloud path keeps
@@ -246,6 +257,64 @@ describe("useUnifiedVSCodeUrl", () => {
     expect(
       AgentServerConversationService.getVSCodeStatus,
     ).not.toHaveBeenCalled();
+    expect(result.current.isUnavailable).toBe(false);
+  });
+
+  it("hides the control in cloud mode when the runtime reports no editor token", async () => {
+    vi.mocked(useActiveBackend).mockReturnValue(cloudBackend);
+    vi.mocked(batchGetCloudSandboxes).mockResolvedValue([makeSandbox()]);
+    vi.mocked(
+      AgentServerConversationService.getVSCodeEditorToken,
+    ).mockResolvedValue(null);
+
+    const { result } = renderHook(() => useUnifiedVSCodeUrl(), {
+      wrapper: createWrapper(),
+    });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data).toEqual({
+      url: null,
+      error: i18n.t(I18nKey.VSCODE$URL_NOT_AVAILABLE),
+    });
+    expect(result.current.isUnavailable).toBe(true);
+  });
+
+  it("does not ask the runtime for an editor token without its session key", async () => {
+    vi.mocked(useActiveBackend).mockReturnValue(cloudBackend);
+    vi.mocked(batchGetCloudSandboxes).mockResolvedValue([makeSandbox()]);
+    vi.mocked(useActiveConversation).mockReturnValue({
+      data: makeConversation({ session_api_key: null }),
+    } as unknown as ReturnType<typeof useActiveConversation>);
+
+    const { result } = renderHook(() => useUnifiedVSCodeUrl(), {
+      wrapper: createWrapper(),
+    });
+
+    await waitFor(() => expect(batchGetCloudSandboxes).toHaveBeenCalled());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(
+      AgentServerConversationService.getVSCodeEditorToken,
+    ).not.toHaveBeenCalled();
+    expect(result.current.data).toBeUndefined();
+  });
+
+  it("surfaces a failed editor token request in cloud mode", async () => {
+    const failure = new Error("runtime unreachable");
+    vi.mocked(useActiveBackend).mockReturnValue(cloudBackend);
+    vi.mocked(batchGetCloudSandboxes).mockResolvedValue([makeSandbox()]);
+    vi.mocked(
+      AgentServerConversationService.getVSCodeEditorToken,
+    ).mockRejectedValue(failure);
+
+    const { result } = renderHook(() => useUnifiedVSCodeUrl(), {
+      wrapper: createWrapper(),
+    });
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.error).toBe(failure);
+    expect(result.current.data).toBeUndefined();
     expect(result.current.isUnavailable).toBe(false);
   });
 
@@ -538,7 +607,9 @@ describe("useUnifiedVSCodeUrl", () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
     const refreshed = await result.current.refetch();
-    expect(refreshed.data).toEqual({ url: "https://refreshed.example.dev" });
+    expect(refreshed.data).toEqual({
+      url: "https://refreshed.example.dev/?tkn=editor-token",
+    });
 
     const unrelated = await result.current.refetch();
     expect(unrelated.data).toEqual({ url: null });

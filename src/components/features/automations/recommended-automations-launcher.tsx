@@ -11,7 +11,7 @@ import {
   setPendingTaskDraft,
 } from "#/utils/conversation-local-storage";
 import type { RecommendedAutomation } from "@openhands/extensions/automations";
-import { parseMcpConfig } from "#/utils/mcp-config";
+import { getSettingsMcpConfig } from "#/utils/mcp-config";
 import { flattenMcpConfig } from "#/utils/mcp-installed-servers";
 import {
   INTEGRATION_CATALOG as MCP_MARKETPLACE,
@@ -179,10 +179,9 @@ export function RecommendedAutomationsLauncher({
 
   const installedMcpConfig = useMemo(
     () =>
-      flattenMcpConfig(
-        settings?.mcp_config ??
-          parseMcpConfig(settings?.agent_settings?.mcp_config),
-      ).filter((server) => server.enabled !== false),
+      flattenMcpConfig(getSettingsMcpConfig(settings)).filter(
+        (server) => server.enabled !== false,
+      ),
     [settings?.agent_settings?.mcp_config, settings?.mcp_config],
   );
 

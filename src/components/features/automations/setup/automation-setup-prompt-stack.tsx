@@ -19,6 +19,7 @@ import { useGitRepositories } from "#/hooks/query/use-git-repositories";
 import { useSearchRepositories } from "#/hooks/query/use-search-repositories";
 import { useLlmProfiles } from "#/hooks/query/use-llm-profiles";
 import { useAgentProfiles } from "#/hooks/query/use-agent-profiles";
+import { useIsProjectAgentProfile } from "#/hooks/use-project-profiles";
 import { useClickOutsideElement } from "#/hooks/use-click-outside-element";
 import { useCloseOnEscape } from "#/hooks/use-close-on-escape";
 import { useDebounce } from "#/hooks/use-debounce";
@@ -271,12 +272,15 @@ export function SetupAgentProfilePill({
   const { t } = useTranslation("openhands");
   const { data, isLoading } = useAgentProfiles();
   const { data: llmProfiles } = useLlmProfiles();
+  const isProjectAgentProfile = useIsProjectAgentProfile();
   const activeLlmProfile = llmProfiles?.active_profile ?? null;
+  const selectedId = value.trim() || null;
+  // A project's profiles stay out of the menu; one already chosen still shows.
   const profiles = (data?.profiles ?? []).filter(
     (profile): profile is typeof profile & { id: string } =>
-      Boolean(profile.id),
+      Boolean(profile.id) &&
+      (profile.id === selectedId || !isProjectAgentProfile(profile)),
   );
-  const selectedId = value.trim() || null;
   const selected = profiles.find((profile) => profile.id === selectedId);
   let label = t(I18nKey.AUTOMATION_SETUP$AGENT_PROFILE_NONE);
   if (selected) label = selected.name;

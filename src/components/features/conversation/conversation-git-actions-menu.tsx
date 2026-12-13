@@ -46,7 +46,10 @@ export function ConversationGitActionsMenu({
   const setMessageToSend = useConversationStore(
     (state) => state.setMessageToSend,
   );
-  const [portalStyle, setPortalStyle] = useState<React.CSSProperties>();
+  const [portalStyle, setPortalStyle] = useState<{
+    top: number;
+    right: number;
+  }>();
 
   useLayoutEffect(() => {
     const anchor = anchorRef.current;
@@ -57,10 +60,8 @@ export function ConversationGitActionsMenu({
     const updatePosition = () => {
       const rect = anchor.getBoundingClientRect();
       setPortalStyle({
-        position: "fixed",
         top: rect.bottom + 4,
         right: window.innerWidth - rect.right,
-        zIndex: 50,
       });
     };
 
@@ -108,8 +109,13 @@ export function ConversationGitActionsMenu({
         ref={menuRef}
         testId={`${testIdPrefix}-menu`}
         theme="popover"
-        style={portalStyle}
-        className="w-max conversation-git-actions-width"
+        style={
+          {
+            "--git-actions-top": `${portalStyle.top}px`,
+            "--git-actions-right": `${portalStyle.right}px`,
+          } as React.CSSProperties
+        }
+        className="fixed z-50 top-(--git-actions-top) right-(--git-actions-right) w-max conversation-git-actions-width"
       >
         <ContextMenuListItem
           testId={`${testIdPrefix}-commit`}
