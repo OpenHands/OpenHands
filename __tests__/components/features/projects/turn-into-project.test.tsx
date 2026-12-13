@@ -7,7 +7,7 @@ import ProjectsService, {
 } from "#/api/projects-service/projects-service.api";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import SettingsService from "#/api/settings-service/settings-service.api";
-import { NavigationProvider } from "#/context/navigation-context";
+import { NavigationProvider } from "#/contexts/navigation-context";
 import { DEFAULT_SETTINGS } from "#/services/settings";
 import {
   turnIntoProjectLabel,

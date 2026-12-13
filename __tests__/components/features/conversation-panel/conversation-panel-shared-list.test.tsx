@@ -9,7 +9,7 @@ import {
   renderConversationPanel,
 } from "./conversation-panel-test-utils";
 import { ConversationPanel } from "#/components/features/conversation-panel/conversation-panel";
-import { NavigationProvider } from "#/context/navigation-context";
+import { NavigationProvider } from "#/contexts/navigation-context";
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
 import {
   setActiveSelection,

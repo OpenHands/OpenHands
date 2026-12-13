@@ -1,6 +1,6 @@
 import { NewProjectModal } from "#/components/features/projects/new-project-modal";
 import { useProjectsEnabled } from "#/hooks/query/use-projects";
-import { useNavigation } from "#/context/navigation-context";
+import { useNavigation } from "#/contexts/navigation-context";
 import { useProjectsNavStore } from "#/stores/projects-nav-store";
 import { projectIdKey } from "#/api/projects-service/projects-service.api";
 import { projectPath } from "#/utils/project-paths";

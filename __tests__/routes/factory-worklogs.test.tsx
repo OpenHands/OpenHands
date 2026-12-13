@@ -23,7 +23,7 @@ import { callCloudProxy } from "#/api/cloud/proxy";
 import type { Worklog, WorklogEntry } from "#/api/cloud/worklog-service.api";
 import { I18nKey } from "#/i18n/declaration";
 import { openFactoryAction } from "./open-factory-action";
-import { NavigationProvider } from "#/context/navigation-context";
+import { NavigationProvider } from "#/contexts/navigation-context";
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
 import { WORKLOG_POLL_INTERVAL_MS } from "#/hooks/query/use-worklogs";
 import FactoryDetail from "#/routes/factory-detail";

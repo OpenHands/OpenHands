@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Pencil, Plus, ScrollText, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useParams } from "react-router";
-import { useNavigation } from "#/context/navigation-context";
+import { useNavigation } from "#/contexts/navigation-context";
 import AutomationsIcon from "#/icons/automations.svg?react";
 import { I18nKey } from "#/i18n/declaration";
 import { AutomationsDashboard } from "#/components/features/automations/dashboard/automations-dashboard";

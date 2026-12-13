@@ -19,7 +19,7 @@ import {
 } from "#/hooks/query/use-projects";
 import { useClickOutsideElement } from "#/hooks/use-click-outside-element";
 import { useCloseOnEscape } from "#/hooks/use-close-on-escape";
-import { useNavigation } from "#/context/navigation-context";
+import { useNavigation } from "#/contexts/navigation-context";
 import { useProjectsNavStore } from "#/stores/projects-nav-store";
 import { projectPath } from "#/utils/project-paths";
 import {

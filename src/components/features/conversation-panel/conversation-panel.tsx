@@ -7,7 +7,7 @@ import React from "react";
 import { Link2, Lock } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { I18nKey } from "#/i18n/declaration";
-import { useNavigation } from "#/context/navigation-context";
+import { useNavigation } from "#/contexts/navigation-context";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useAutomationPermissions } from "#/hooks/use-automation-permissions";
 import { useSharedConversationDiscovery } from "#/hooks/query/use-shared-conversation-discovery";

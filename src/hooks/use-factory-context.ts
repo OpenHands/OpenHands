@@ -1,4 +1,4 @@
-import { useNavigation } from "#/context/navigation-context";
+import { useNavigation } from "#/contexts/navigation-context";
 import { FACTORIES_PATH, FACTORY_CONTEXT_PARAM } from "#/constants/factories";
 
 const FACTORY_PAGE = new RegExp(`^${FACTORIES_PATH}/([^/]+)`);
