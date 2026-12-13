@@ -11,13 +11,20 @@ import {
   type ConversationTab,
 } from "#/stores/conversation-store";
 import { I18nKey } from "#/i18n/declaration";
-import { Gauge, Globe, ListTodo, SquareChevronRight } from "lucide-react";
+import {
+  FolderKanban,
+  Gauge,
+  Globe,
+  ListTodo,
+  SquareChevronRight,
+} from "lucide-react";
 import { LuFileDiff } from "react-icons/lu";
 import DocumentIcon from "#/icons/document.svg?react";
 import PillIcon from "#/icons/pill.svg?react";
 import PillFillIcon from "#/icons/pill-fill.svg?react";
 import DoubleCheckIcon from "#/icons/double-check.svg?react";
 import { useTaskList } from "#/hooks/use-task-list";
+import { useConversationProjectId } from "#/hooks/query/use-conversation-project";
 import { useSelectConversationTab } from "#/hooks/use-select-conversation-tab";
 import { useIsArchivedConversation } from "#/hooks/use-is-archived-conversation";
 import { ArchivedDisabledTooltip } from "../../context-menu/archived-disabled-tooltip";
@@ -50,7 +57,11 @@ export function ConversationTabsContextMenu({
     ignoreOutsideClickRef,
   );
   useCloseOnEscape(isOpen, onClose, anchorRef);
-  const [portalStyle, setPortalStyle] = useState<React.CSSProperties>();
+  const [portalStyle, setPortalStyle] = useState<{
+    top?: number;
+    bottom?: number;
+    left: number;
+  }>();
 
   useLayoutEffect(() => {
     if (!isOpen || !anchorRef?.current) {
@@ -72,8 +83,6 @@ export function ConversationTabsContextMenu({
         window.innerHeight;
 
       setPortalStyle({
-        position: "fixed",
-        zIndex: 9999,
         // Flip above the trigger rather than clipping at the viewport bottom.
         ...(overflowsBelow
           ? { bottom: window.innerHeight - rect.top + MENU_GAP_PX }
@@ -129,6 +138,15 @@ export function ConversationTabsContextMenu({
     { tab: "browser", icon: Globe, i18nKey: I18nKey.COMMON$BROWSER },
     { tab: "usage", icon: Gauge, i18nKey: I18nKey.COMMON$USAGE },
   ];
+
+  const projectId = useConversationProjectId();
+  if (projectId) {
+    tabConfig.unshift({
+      tab: "project",
+      icon: FolderKanban,
+      i18nKey: I18nKey.PROJECTS$PROJECT_TAB,
+    });
+  }
 
   if (hasTaskList) {
     tabConfig.unshift({
@@ -272,7 +290,24 @@ export function ConversationTabsContextMenu({
   if (isPortaled && portalStyle && typeof document !== "undefined") {
     return (
       <AppearancePortal>
-        <div style={portalStyle}>{menu}</div>
+        <div
+          className="fixed z-9999 top-(--tabs-menu-top) bottom-(--tabs-menu-bottom) left-(--tabs-menu-left)"
+          style={
+            {
+              "--tabs-menu-top":
+                portalStyle.top === undefined
+                  ? undefined
+                  : `${portalStyle.top}px`,
+              "--tabs-menu-bottom":
+                portalStyle.bottom === undefined
+                  ? undefined
+                  : `${portalStyle.bottom}px`,
+              "--tabs-menu-left": `${portalStyle.left}px`,
+            } as React.CSSProperties
+          }
+        >
+          {menu}
+        </div>
       </AppearancePortal>
     );
   }

@@ -1,4 +1,4 @@
-import { ArrowRightLeft, Server } from "lucide-react";
+import { ArrowRightLeft, Database, Factory, Server } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { I18nKey } from "#/i18n/declaration";
 import {
@@ -28,9 +28,15 @@ interface DetailHeaderProps {
   isKeepAlivePending?: boolean;
   /** When provided (and the user can edit), the header shows an Edit button. */
   onEdit?: () => void;
+  /** Where the back link goes. Defaults to the automations list. */
+  backTo?: string;
   onDelete: () => void;
+  /** When provided, the kebab menu shows a Change factory entry. */
+  onChangeFactory?: () => void;
   /** When provided, the kebab menu shows a Change Runs As entry. */
   onChangeRunAs?: () => void;
+  /** When provided, the kebab menu shows a View key-value store entry. */
+  onViewKvStore?: () => void;
   onExport: () => void;
   onDownloadTarball: () => void;
   onRunNow?: () => void;
@@ -55,8 +61,11 @@ export function DetailHeader({
   onToggleKeepAlive,
   isKeepAlivePending = false,
   onEdit,
+  backTo,
   onDelete,
+  onChangeFactory,
   onChangeRunAs,
+  onViewKvStore,
   onExport,
   onDownloadTarball,
   onRunNow,
@@ -108,12 +117,30 @@ export function DetailHeader({
           },
         ]
       : []),
+    ...(onChangeFactory
+      ? [
+          {
+            label: t(I18nKey.AUTOMATIONS$CHANGE_FACTORY),
+            icon: <Factory className="size-4" aria-hidden />,
+            onClick: onChangeFactory,
+          },
+        ]
+      : []),
     ...(onChangeRunAs
       ? [
           {
             label: t(I18nKey.AUTOMATIONS$CHANGE_RUN_AS),
             icon: <ArrowRightLeft className="size-4" aria-hidden />,
             onClick: onChangeRunAs,
+          },
+        ]
+      : []),
+    ...(onViewKvStore
+      ? [
+          {
+            label: t(I18nKey.AUTOMATIONS$DETAIL$KV_VIEW_STORE),
+            icon: <Database className="size-4" aria-hidden />,
+            onClick: onViewKvStore,
           },
         ]
       : []),
@@ -132,7 +159,7 @@ export function DetailHeader({
     <AutomationPageHeader
       testId="automation-detail-header"
       title={automation.name}
-      backTo={automationListPath()}
+      backTo={backTo ?? automationListPath()}
       badge={<ActiveStatusBadge automation={automation} />}
     >
       {canManage && onRunNow && (

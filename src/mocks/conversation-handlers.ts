@@ -2,6 +2,7 @@ import { http, delay, HttpResponse, passthrough } from "msw";
 import { SKILLS_CATALOG } from "@openhands/extensions/skills";
 import type { DirectConversationInfo } from "#/api/agent-server-adapter";
 import type { AppConversation } from "#/api/conversation-service/agent-server-conversation-service.types";
+import type { SharedConversation } from "@openhands/typescript-client";
 import {
   ExecutionStatus,
   type OpenHandsEvent,
@@ -28,6 +29,23 @@ const PAGINATION_LOCAL_CONVERSATION_ID = "pagination-local";
 const PAGINATION_CLOUD_CONVERSATION_ID = "pagination-cloud";
 const PAGINATION_EVENT_COUNT = 100;
 const PAGINATION_PAGE_DELAY_MS = 500;
+const MOBILE_SAFE_AREA_SHARED_CONVERSATION_ID = "mobile-safe-area";
+const MOBILE_SAFE_AREA_SHARED_CONVERSATION: SharedConversation = {
+  id: MOBILE_SAFE_AREA_SHARED_CONVERSATION_ID,
+  created_by_user_id: null,
+  selected_repository: null,
+  selected_branch: null,
+  git_provider: null,
+  title: "Shared mobile conversation",
+  pr_number: [],
+  llm_model: null,
+  metrics: null,
+  parent_conversation_id: null,
+  sub_conversation_ids: [],
+  created_at: "2026-11-01T12:00:00.000Z",
+  updated_at: "2026-11-01T12:00:00.000Z",
+};
+
 const PAGINATION_BASE_TIME = Date.UTC(2026, 4, 13, 0, 0, 0);
 
 type MockConversation = DirectConversationInfo & {
@@ -121,6 +139,11 @@ const CONVERSATIONS = new Map<string, MockConversation>(
   conversations.map((conversation) => [conversation.id, conversation]),
 );
 
+const MODEL_ROUTER_ROUTES = new Map<
+  string,
+  Array<{ name: string; profile_name?: string }>
+>();
+
 const paginationEventsByConversation = new Map<string, OpenHandsEvent[]>([
   [
     PAGINATION_LOCAL_CONVERSATION_ID,
@@ -138,7 +161,10 @@ function createPaginationEvent(
 ): OpenHandsEvent {
   return {
     id: `${messagePrefix.toLowerCase().replaceAll(" ", "-")}-${index}`,
-    timestamp: new Date(PAGINATION_BASE_TIME + index * 60_000).toISOString(),
+    // Split an equal-timestamp pair across the 50-event initial page.
+    timestamp: new Date(
+      PAGINATION_BASE_TIME + (index === 51 ? 50 : index) * 60_000,
+    ).toISOString(),
     source: "agent",
     llm_message: {
       role: "assistant",
@@ -166,14 +192,21 @@ function searchPaginationEvents(
     ? events.filter((event) => (event.timestamp ?? "") < timestampLt)
     : events;
   const sorted = [...filtered].sort((a, b) =>
-    sortOrder === "TIMESTAMP_DESC"
-      ? (b.timestamp ?? "").localeCompare(a.timestamp ?? "")
-      : (a.timestamp ?? "").localeCompare(b.timestamp ?? ""),
+    (a.timestamp ?? "").localeCompare(b.timestamp ?? ""),
   );
+  // Agent Server walks the ordered log backwards, including timestamp ties.
+  if (sortOrder === "TIMESTAMP_DESC") sorted.reverse();
 
+  const pageId = searchParams.get("page_id");
+  const start = pageId
+    ? Math.max(
+        0,
+        sorted.findIndex((event) => event.id === pageId),
+      )
+    : 0;
   return {
-    items: sorted.slice(0, limit),
-    next_page_id: sorted.length > limit ? "next-page" : null,
+    items: sorted.slice(start, start + limit),
+    next_page_id: sorted[start + limit]?.id ?? null,
   };
 }
 
@@ -183,7 +216,7 @@ async function maybeReturnPaginationEvents(
 ) {
   const events = paginationEventsByConversation.get(conversationId);
   if (!events) return null;
-  if (searchParams.has("timestamp__lt")) {
+  if (searchParams.has("timestamp__lt") || searchParams.has("page_id")) {
     await delay(PAGINATION_PAGE_DELAY_MS);
   }
   return searchPaginationEvents(events, searchParams);
@@ -247,6 +280,25 @@ function listConversationResponses(ids?: string[] | null) {
 }
 
 export const CONVERSATION_HANDLERS = [
+  http.get("*/api/shared-conversations", ({ request }) => {
+    const searchParams = new URL(request.url).searchParams;
+    const ids =
+      searchParams.getAll("ids[]").length > 0
+        ? searchParams.getAll("ids[]")
+        : searchParams.getAll("ids");
+    return HttpResponse.json(
+      ids.map((id) =>
+        id === MOBILE_SAFE_AREA_SHARED_CONVERSATION_ID
+          ? MOBILE_SAFE_AREA_SHARED_CONVERSATION
+          : null,
+      ),
+    );
+  }),
+
+  http.get("*/api/shared-events/search", () =>
+    HttpResponse.json({ items: [], next_page_id: null }),
+  ),
+
   http.get("*/api/conversations/search", async ({ request }) => {
     const url = new URL(request.url);
     const limit = Number(url.searchParams.get("limit") ?? "20");
@@ -360,6 +412,141 @@ export const CONVERSATION_HANDLERS = [
 
   http.post("*/api/conversations/:conversationId/events", async () =>
     HttpResponse.json({ ok: true }),
+  ),
+
+  http.post(
+    "*/api/conversations/:conversationId/secrets",
+    async ({ params, request }) => {
+      if (!CONVERSATIONS.has(params.conversationId as string)) {
+        return HttpResponse.json(
+          { detail: "Conversation not found" },
+          { status: 404 },
+        );
+      }
+      const body = (await request.json()) as {
+        secrets?: Record<string, string>;
+      };
+      if (!body.secrets || Object.keys(body.secrets).length === 0) {
+        return HttpResponse.json(
+          { detail: "Secret required" },
+          { status: 400 },
+        );
+      }
+      return HttpResponse.json({ success: true });
+    },
+  ),
+
+  http.post(
+    "*/api/conversations/:conversationId/mcp",
+    async ({ params, request }) => {
+      if (!CONVERSATIONS.has(params.conversationId as string)) {
+        return HttpResponse.json(
+          { detail: "Conversation not found" },
+          { status: 404 },
+        );
+      }
+      const body = (await request.json()) as {
+        mcp_servers?: Record<string, unknown>;
+      };
+      if (!body.mcp_servers || Object.keys(body.mcp_servers).length === 0) {
+        return HttpResponse.json(
+          { detail: "MCP server required" },
+          { status: 400 },
+        );
+      }
+      return HttpResponse.json({ success: true });
+    },
+  ),
+
+  http.post(
+    "*/api/conversations/:conversationId/switch_llm",
+    async ({ params }) => {
+      if (!CONVERSATIONS.has(params.conversationId as string)) {
+        return HttpResponse.json(
+          { detail: "Conversation not found" },
+          { status: 404 },
+        );
+      }
+      return HttpResponse.json({ success: true });
+    },
+  ),
+
+  http.get(
+    "*/api/conversations/:conversationId/model_router",
+    async ({ params }) => {
+      const conversationId = params.conversationId as string;
+      if (!CONVERSATIONS.has(conversationId)) {
+        return HttpResponse.json(
+          { detail: "Conversation not found" },
+          { status: 404 },
+        );
+      }
+      return HttpResponse.json({
+        enabled: true,
+        routes: MODEL_ROUTER_ROUTES.get(conversationId) ?? [],
+      });
+    },
+  ),
+
+  http.post(
+    "*/api/conversations/:conversationId/model_router/routes",
+    async ({ params, request }) => {
+      const conversationId = params.conversationId as string;
+      if (!CONVERSATIONS.has(conversationId)) {
+        return HttpResponse.json(
+          { detail: "Conversation not found" },
+          { status: 404 },
+        );
+      }
+      const body = (await request.json()) as {
+        profile_name?: string;
+        route_name?: string | null;
+      };
+      const routeName = body.route_name || body.profile_name;
+      if (!body.profile_name || !routeName) {
+        return HttpResponse.json(
+          { detail: "Profile name required" },
+          { status: 400 },
+        );
+      }
+      const routes = MODEL_ROUTER_ROUTES.get(conversationId) ?? [];
+      if (routes.some((route) => route.name === routeName)) {
+        return HttpResponse.json(
+          { detail: "Conversation cannot add this model router route" },
+          { status: 400 },
+        );
+      }
+      const nextRoutes = [
+        ...routes,
+        { name: routeName, profile_name: body.profile_name },
+      ];
+      MODEL_ROUTER_ROUTES.set(conversationId, nextRoutes);
+      return HttpResponse.json({
+        enabled: true,
+        routes: nextRoutes,
+      });
+    },
+  ),
+
+  http.patch(
+    "*/api/conversations/:conversationId/model_router",
+    async ({ params, request }) => {
+      const conversationId = params.conversationId as string;
+      if (!CONVERSATIONS.has(conversationId)) {
+        return HttpResponse.json(
+          { detail: "Conversation not found" },
+          { status: 404 },
+        );
+      }
+      const body = (await request.json()) as {
+        selection?: { manual_route_name?: string | null; mode?: string };
+      };
+      return HttpResponse.json({
+        enabled: true,
+        routes: MODEL_ROUTER_ROUTES.get(conversationId) ?? [],
+        selection: body.selection ?? { mode: "auto" },
+      });
+    },
   ),
 
   // The generated-canvas fixture behaves like a real workspace artifact:

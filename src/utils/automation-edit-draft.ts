@@ -5,6 +5,7 @@
  * the panel already knows how to render. `editingAutomationId` is what
  * switches that page from "save draft / create" to "save / test".
  */
+import { formatAutomationEventKeys } from "#/api/automation-setup-events";
 import {
   type AutomationSetupDraft,
   type AutomationSetupFormPatch,
@@ -36,11 +37,6 @@ function canUpdateRepositories(automation: Automation): boolean {
     typeof presetType === "string" &&
     REPOSITORY_UPDATABLE_PRESET_TYPES.has(presetType)
   );
-}
-
-function eventKey(on: Automation["trigger"]["on"]): string {
-  if (Array.isArray(on)) return on.join(",");
-  return on ?? "";
 }
 
 /**
@@ -128,7 +124,7 @@ export function setupDraftFromAutomation(
       ? {
           triggerKind: "event" as const,
           eventSource: trigger.source ?? "",
-          eventKey: eventKey(trigger.on),
+          eventKey: formatAutomationEventKeys(trigger.on) ?? "",
           eventFilter: trigger.filter ?? "",
         }
       : scheduleFields(
@@ -156,6 +152,10 @@ export function setupDraftFromAutomation(
     canUpdateRepositories: canUpdateRepositories(automation),
     ...(Object.keys(existingEventTrigger).length > 0
       ? { existingEventTrigger }
+      : {}),
+    // Only an automation that runs as a person has a visibility to choose.
+    ...(automation.visibility && automation.run_as_kind !== "service"
+      ? { existingVisibility: automation.visibility }
       : {}),
     ...(kind === "custom" && automation.tarball_path
       ? { existingCustomTarballPath: automation.tarball_path }

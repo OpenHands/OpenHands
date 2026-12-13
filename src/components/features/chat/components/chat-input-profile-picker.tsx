@@ -2,6 +2,7 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import { useChatInputProfileState } from "#/hooks/use-chat-input-profile-state";
 import { useClickOutsideElement } from "#/hooks/use-click-outside-element";
+import { useCloseOnEscape } from "#/hooks/use-close-on-escape";
 import RobotIcon from "#/icons/u-robot.svg?react";
 import { ContextMenu } from "#/ui/context-menu";
 import { ComboboxCaretInline } from "#/ui/combobox-caret";
@@ -43,11 +44,12 @@ export function ChatInputProfileMenuContent({
     currentProfileId,
     isInConversation,
     isSwitching,
+    isAvailable,
     selectProfile,
   } = useChatInputProfileState();
   // Locked-to-Cloud blocks the Canvas agent profiles page this links to
   // (OHE-3457).
-  const showSettingsLink = getLockedCloudHost() === null;
+  const showSettingsLink = isAvailable && getLockedCloudHost() === null;
 
   const handleSelect = (profile: (typeof profiles)[number]) => {
     selectProfile(profile);
@@ -119,7 +121,7 @@ export function ChatInputProfileMenuContent({
       {showSettingsLink && (
         <li className="text-sm">
           <NavigationLink
-            to="/settings/agents"
+            to="/agents"
             onClick={onClose}
             className={cn(
               "flex h-7.5 items-center gap-2 rounded p-2 leading-5 text-foreground hover:bg-interactive-hover transition-colors",
@@ -151,6 +153,7 @@ export function ChatInputAgentProfilePicker() {
     () => setIsOpen(false),
     triggerRef,
   );
+  useCloseOnEscape(isOpen, () => setIsOpen(false), triggerRef);
 
   // No profiles yet: stay out of the way, like the LLM picker. With profiles
   // but nothing selected, the pill still renders so the user can pick one.

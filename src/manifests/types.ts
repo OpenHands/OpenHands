@@ -241,6 +241,13 @@ export type SetupFormValue = string | number | boolean | null | string[] | File;
 export type SetupFormValues = Record<string, SetupFormValue>;
 
 /** `GET /v1/capabilities` — what this deployment supports. */
+export interface AutomationEventOption {
+  key: string;
+  label: string;
+  group: string;
+  kind: "event" | "pattern";
+}
+
 export interface DeploymentCapabilities {
   ready: boolean;
   /** Absolute timeout ceiling enforced by this deployment's automation API. */
@@ -260,6 +267,7 @@ export interface DeploymentCapabilities {
    * here accepts any key. Older services omit it and list GitHub's in `eventTypes`.
    */
   eventTypesBySource?: Record<string, string[]>;
+  eventOptionsBySource?: Record<string, AutomationEventOption[]>;
 }
 
 /** A single problem with a draft, addressed to the field that caused it. */
@@ -436,6 +444,7 @@ export const INTERFACE_ICON_SLUGS = [
   "circle-alert",
   "activity",
   "timer",
+  "shield-check",
 ] as const;
 
 export type InterfaceIconSlug = (typeof INTERFACE_ICON_SLUGS)[number];
@@ -491,7 +500,7 @@ export interface InterfaceOverview {
 export const DASHBOARD_FILTER_VALUES = {
   status: ["all", "active", "failing", "disabled"],
   trigger: ["all", "schedule", "event"],
-  created_by: ["all", "me", "others"],
+  created_by: ["all", "me", "others", "service"],
 } as const;
 
 export type DashboardFilterId = keyof typeof DASHBOARD_FILTER_VALUES;

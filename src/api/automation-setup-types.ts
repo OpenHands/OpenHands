@@ -1,6 +1,7 @@
 import type {
   AutomationPluginSpec,
   AutomationRepository,
+  AutomationVisibility,
 } from "#/types/automation";
 
 export type AutomationSetupKind = "prompt" | "plugin" | "custom";
@@ -14,6 +15,10 @@ export interface AutomationSetupFormValues {
   name: string;
   /** Service account id selected for a new automation; empty means the caller. */
   runAsUserId: string;
+  /** Factory a new automation is created in; empty means none. */
+  factoryId: string;
+  /** Who can see the automation; absent means the whole organization. */
+  visibility?: AutomationVisibility;
   prompt: string;
   repository: string;
   pluginSource: string;
@@ -61,7 +66,15 @@ export interface AutomationSetupDraft {
   plugins?: string[];
   editingAutomationId?: string;
   serverDraftId?: string;
+  /** Request last saved to `serverDraftId`, to tell unsaved edits apart. */
+  savedDraftRequestKey?: string;
   materializedAutomationId?: string | null;
+  /**
+   * The factory the form was opened from. It is the form's starting factory
+   * and where Back returns to; the form's own `factoryId` decides where a new
+   * automation is created.
+   */
+  factoryId?: string;
   existingCustomTarballPath?: string;
   existingPluginSpec?: AutomationPluginSpec;
   /** Repositories the edited automation clones, as the service stores them. */
@@ -73,6 +86,16 @@ export interface AutomationSetupDraft {
    * `destination`), sent back unchanged so a save does not reset them.
    */
   existingEventTrigger?: Record<string, unknown>;
+  /**
+   * The edited automation's visibility. Set only when it can be changed: the
+   * automation runs as a person and the service reports its visibility.
+   */
+  existingVisibility?: AutomationVisibility;
+  /**
+   * The form's event key is the GitHub default the setup form generated,
+   * not one a person or the agent chose or a saved event trigger stored.
+   */
+  generatedEventKey?: boolean;
   form?: AutomationSetupFormPatch;
   fieldMetadata?: Partial<
     Record<AutomationSetupField, AutomationSetupFieldMetadata>

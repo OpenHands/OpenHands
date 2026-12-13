@@ -898,6 +898,28 @@ describe("toAppConversation", () => {
         context_window: 8000,
         per_turn_token: 120,
       },
+      usage_breakdown: [
+        {
+          modelName: "agent-model",
+          accumulatedCost: 1.5,
+          usage: {
+            prompt_tokens: 100,
+            completion_tokens: 20,
+            cache_read_tokens: 5,
+            cache_write_tokens: 1,
+          },
+        },
+        {
+          modelName: "condenser-model",
+          accumulatedCost: 0.5,
+          usage: {
+            prompt_tokens: 40,
+            completion_tokens: 10,
+            cache_read_tokens: 0,
+            cache_write_tokens: 0,
+          },
+        },
+      ],
     });
   });
 
@@ -1023,6 +1045,21 @@ describe("toAppConversation", () => {
     });
     expect(result.agent_kind).toBe("acp");
     expect(result.llm_model).toBe("claude-sonnet-4-6");
+  });
+
+  it("carries the ACP session's effort and the levels it offers", () => {
+    const result = toAppConversation({
+      ...baseInfo,
+      agent: { kind: "ACPAgent" },
+      current_effort: "high",
+      available_efforts: [{ value: "high", name: "High" }, { value: "max" }],
+    });
+
+    expect(result.acp_current_effort).toBe("high");
+    expect(result.acp_available_efforts).toEqual([
+      { value: "high", label: "High" },
+      { value: "max", label: "Max" },
+    ]);
   });
 
   it("prefers ACP runtime model fields over configured acp_model", () => {

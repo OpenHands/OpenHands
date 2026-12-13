@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { AgentProfileActionsMenu } from "#/components/features/settings/agent-profiles/agent-profile-actions-menu";
 
 const defaultProps = {
-  onEdit: vi.fn(),
+  onDuplicate: vi.fn(),
   onSetActive: vi.fn(),
   onDelete: vi.fn(),
   isActive: false,
@@ -14,15 +14,31 @@ const defaultProps = {
 };
 
 describe("AgentProfileActionsMenu", () => {
-  it("renders Edit, Set as active, and Delete", () => {
+  it("renders Duplicate, Set as active, and Delete", () => {
     render(<AgentProfileActionsMenu {...defaultProps} />);
 
     const items = screen.getAllByRole("menuitem");
     expect(items.map((item) => item.getAttribute("data-testid"))).toEqual([
-      "agent-profile-edit",
+      "agent-profile-duplicate",
       "agent-profile-set-active",
       "agent-profile-delete",
     ]);
+  });
+
+  it("fires Duplicate and closes the menu", async () => {
+    const onDuplicate = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <AgentProfileActionsMenu
+        {...defaultProps}
+        onDuplicate={onDuplicate}
+        onClose={onClose}
+      />,
+    );
+
+    await userEvent.click(screen.getByTestId("agent-profile-duplicate"));
+    expect(onDuplicate).toHaveBeenCalledOnce();
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   it("disables Set as active when already active", () => {
@@ -37,11 +53,11 @@ describe("AgentProfileActionsMenu", () => {
     function AnchoredMenu({
       isActive = false,
       isActivating = false,
-      onEdit = defaultProps.onEdit,
+      onDuplicate = defaultProps.onDuplicate,
     }: {
       isActive?: boolean;
       isActivating?: boolean;
-      onEdit?: () => void;
+      onDuplicate?: () => void;
     }) {
       const triggerRef = useRef<HTMLButtonElement>(null);
       const [open, setOpen] = useState(false);
@@ -56,7 +72,7 @@ describe("AgentProfileActionsMenu", () => {
           {open && (
             <AgentProfileActionsMenu
               {...defaultProps}
-              onEdit={onEdit}
+              onDuplicate={onDuplicate}
               isActive={isActive}
               isActivating={isActivating}
               anchorRef={triggerRef}
@@ -68,23 +84,23 @@ describe("AgentProfileActionsMenu", () => {
       );
     }
 
-    it("moves focus to Edit when opened with the mouse", async () => {
+    it("moves focus to Duplicate when opened with the mouse", async () => {
       const user = userEvent.setup();
       render(<AnchoredMenu />);
 
       await user.click(screen.getByTestId("agent-profile-menu-trigger"));
 
-      expect(screen.getByTestId("agent-profile-edit")).toHaveFocus();
+      expect(screen.getByTestId("agent-profile-duplicate")).toHaveFocus();
     });
 
-    it("moves focus to Edit when opened with Enter on the trigger", async () => {
+    it("moves focus to Duplicate when opened with Enter on the trigger", async () => {
       const user = userEvent.setup();
       render(<AnchoredMenu />);
 
       screen.getByTestId("agent-profile-menu-trigger").focus();
       await user.keyboard("{Enter}");
 
-      expect(screen.getByTestId("agent-profile-edit")).toHaveFocus();
+      expect(screen.getByTestId("agent-profile-duplicate")).toHaveFocus();
     });
 
     it("arrows across the disabled Set as active item on the active row", async () => {
@@ -92,13 +108,13 @@ describe("AgentProfileActionsMenu", () => {
       render(<AnchoredMenu isActive />);
 
       await user.click(screen.getByTestId("agent-profile-menu-trigger"));
-      expect(screen.getByTestId("agent-profile-edit")).toHaveFocus();
+      expect(screen.getByTestId("agent-profile-duplicate")).toHaveFocus();
 
       await user.keyboard("{ArrowDown}");
       expect(screen.getByTestId("agent-profile-delete")).toHaveFocus();
 
       await user.keyboard("{ArrowDown}");
-      expect(screen.getByTestId("agent-profile-edit")).toHaveFocus();
+      expect(screen.getByTestId("agent-profile-duplicate")).toHaveFocus();
 
       await user.keyboard("{ArrowUp}");
       expect(screen.getByTestId("agent-profile-delete")).toHaveFocus();
@@ -109,7 +125,7 @@ describe("AgentProfileActionsMenu", () => {
       render(<AnchoredMenu />);
 
       await user.click(screen.getByTestId("agent-profile-menu-trigger"));
-      expect(screen.getByTestId("agent-profile-edit")).toHaveFocus();
+      expect(screen.getByTestId("agent-profile-duplicate")).toHaveFocus();
 
       await user.keyboard("{ArrowDown}");
       expect(screen.getByTestId("agent-profile-set-active")).toHaveFocus();
@@ -118,7 +134,7 @@ describe("AgentProfileActionsMenu", () => {
       expect(screen.getByTestId("agent-profile-delete")).toHaveFocus();
 
       await user.keyboard("{ArrowDown}");
-      expect(screen.getByTestId("agent-profile-edit")).toHaveFocus();
+      expect(screen.getByTestId("agent-profile-duplicate")).toHaveFocus();
 
       await user.keyboard("{ArrowUp}");
       expect(screen.getByTestId("agent-profile-delete")).toHaveFocus();
@@ -151,14 +167,14 @@ describe("AgentProfileActionsMenu", () => {
     });
 
     it("runs the focused action when Enter is pressed", async () => {
-      const onEdit = vi.fn();
+      const onDuplicate = vi.fn();
       const user = userEvent.setup();
-      render(<AnchoredMenu onEdit={onEdit} />);
+      render(<AnchoredMenu onDuplicate={onDuplicate} />);
       await user.click(screen.getByTestId("agent-profile-menu-trigger"));
 
       await user.keyboard("{Enter}");
 
-      expect(onEdit).toHaveBeenCalledTimes(1);
+      expect(onDuplicate).toHaveBeenCalledTimes(1);
     });
   });
 });

@@ -7,6 +7,7 @@ import {
   HttpError,
 } from "@openhands/typescript-client";
 import type {
+  ACPEffortOption,
   ACPModelInfo,
   ConversationRuntimeInfo,
   HookConfig,
@@ -23,6 +24,7 @@ import {
 } from "#/types/settings";
 import {
   resolveEffectiveAcpModel,
+  toAcpEffortChoices,
   toAcpModelOptions,
 } from "#/constants/acp-providers";
 import { getAgentServerClientOptions } from "./agent-server-client-options";
@@ -144,6 +146,8 @@ export interface DirectConversationInfo {
   current_model_id?: string | null;
   current_model_name?: string | null;
   available_models?: ACPModelInfo[] | null;
+  current_effort?: string | null;
+  available_efforts?: ACPEffortOption[] | null;
   workspace?: {
     working_dir?: string | null;
   } | null;
@@ -161,6 +165,10 @@ export interface DirectConversationInfo {
     revision: number;
     secret_refs?: string[] | null;
   } | null;
+  secret_registry?: {
+    secret_sources?: Record<string, unknown> | null;
+  } | null;
+
   /**
    * Server-owned, derived from the catalog's ``parent_conversation_id`` link
    * (agent-server >= 1.37.1, SDK #4188) — a conversation started with a
@@ -169,6 +177,13 @@ export interface DirectConversationInfo {
    * hint. Absent on older agent-servers and on the cloud wire shape.
    */
   sub_conversation_ids?: string[] | null;
+  /**
+   * Server-owned link to the conversation this one was launched from
+   * (agent-server >= 1.37.1, SDK #4188). ``null``/absent for top-level
+   * conversations, on older agent-servers, and on the cloud wire shape
+   * (Cloud excludes child conversations from the list server-side).
+   */
+  parent_conversation_id?: string | null;
 }
 
 // Falls back to the same default the code agent uses when the user has not
@@ -177,6 +192,18 @@ const DEFAULT_MAX_ITERATIONS = 500;
 
 function resolveMaxIterations(value: unknown): number {
   return typeof value === "number" ? value : DEFAULT_MAX_ITERATIONS;
+}
+
+// `conversation_settings.max_budget_per_run` (USD). Unset means no limit, and
+// the field is then left out so the request is unchanged.
+function resolveMaxBudgetPerRun(value: unknown): number | undefined {
+  return typeof value === "number" && value > 0 ? value : undefined;
+}
+
+function budgetOption(maxBudgetPerRun: number | undefined) {
+  return maxBudgetPerRun === undefined
+    ? {}
+    : { max_budget_per_run: maxBudgetPerRun };
 }
 
 /**
@@ -452,6 +479,10 @@ export function toAppConversation(
     acp_available_models: isAcp
       ? toAcpModelOptions(info.available_models)
       : null,
+    acp_current_effort: isAcp ? (info.current_effort ?? null) : null,
+    acp_available_efforts: isAcp
+      ? toAcpEffortChoices(info.available_efforts)
+      : null,
     tags: info.tags ?? null,
     launched_agent_profile: info.launched_agent_profile ?? null,
     // Chip path: omit ``providerDefault`` so that when no concrete model
@@ -506,6 +537,7 @@ export function toAppConversation(
     },
     public: false,
     sub_conversation_ids: info.sub_conversation_ids ?? [],
+    parent_conversation_id: info.parent_conversation_id ?? null,
   };
 }
 
@@ -582,6 +614,13 @@ export function buildWorkspaceTags(
 // the agent-server's `^[a-z0-9]+$`.
 export const REPOSITORY_TAG_KEY = "repository";
 export const SELECTED_BRANCH_TAG_KEY = "selectedbranch";
+
+/**
+ * Set on a conversation turned into a project: the project's id. It does not
+ * make the conversation a member; Canvas reads it to offer "Open project"
+ * instead of turning the conversation into a second project.
+ */
+export const TURNED_INTO_PROJECT_TAG_KEY = "turnedintoproject";
 export const GIT_PROVIDER_TAG_KEY = "gitprovider";
 
 export const AUTOMATION_TRIGGER_TAG_KEY = "automationtrigger";
@@ -657,7 +696,50 @@ export const RESERVED_CONVERSATION_TAG_KEYS: ReadonlySet<string> = new Set([
   // hovercard names the profile instead of echoing the raw id and revision.
   "agentprofileid",
   "agentprofilerevision",
+  // Projects board state the Agent Server owns: whether the agent ended on
+  // a question (`turn`, `ask`), why it resolved a conversation, and the pull
+  // requests a member opened (`prs`). The board, the resolved banner and the
+  // Project tab show these; a tag PATCH cannot change them.
+  "turn",
+  "ask",
+  "resolvenote",
+  "prs",
+  // The project a conversation was turned into: its menus offer "Open
+  // project", so it is not a chip, a tag group or an editable tag.
+  TURNED_INTO_PROJECT_TAG_KEY,
 ]);
+
+/**
+ * Projects tags that keep a chip (`project` shows the project's name,
+ * `resolved` who resolved it) but are not editable: membership and
+ * resolution change through the Projects routes, not tags.
+ */
+export const PROJECT_BOARD_TAG_KEYS: ReadonlySet<string> = new Set([
+  "project",
+  "resolved",
+]);
+
+/**
+ * Every Projects tag the Agent Server owns. A tag PATCH keeps them as the
+ * server has them, so clients never send them.
+ */
+export const SERVER_OWNED_PROJECT_TAG_KEYS: ReadonlySet<string> = new Set([
+  "project",
+  "turn",
+  "ask",
+  "resolved",
+  "resolvenote",
+  "prs",
+]);
+
+/** The tags a user can edit: the displayed ones minus Projects state. */
+export function getEditableConversationTags(
+  tags: Record<string, string> | null | undefined,
+): Array<[string, string]> {
+  return getDisplayConversationTags(tags).filter(
+    ([key]) => !PROJECT_BOARD_TAG_KEYS.has(key.trim().toLowerCase()),
+  );
+}
 
 /**
  * High-signal tag keys shown first in the chip row (before A–Z). Automation
@@ -799,6 +881,24 @@ function getConversationSecurityAnalyzer(conversationSettings: SettingsRecord) {
     default:
       return undefined;
   }
+}
+
+/**
+ * The user's approval and iteration settings, as a start request carries them.
+ * A conversation the server starts for Canvas, such as a project's
+ * coordinator, needs the same ones an ordinary chat gets; its workers then
+ * inherit them from the coordinator.
+ */
+export function buildConversationLaunchPolicies(settings: Settings) {
+  const conversationSettings = toRecord(settings.conversation_settings);
+  const securityAnalyzer =
+    getConversationSecurityAnalyzer(conversationSettings);
+  return {
+    confirmation_policy:
+      getConversationConfirmationPolicy(conversationSettings),
+    ...(securityAnalyzer ? { security_analyzer: securityAnalyzer } : {}),
+    max_iterations: resolveMaxIterations(conversationSettings.max_iterations),
+  };
 }
 
 /**
@@ -1028,6 +1128,7 @@ type StartConversationPayloadBase = Record<string, unknown> & {
   security_analyzer?: SettingsRecord;
   initial_message?: InitialMessagePayload;
   max_iterations: number;
+  max_budget_per_run?: number;
   stuck_detection: true;
   autotitle: boolean;
   title_llm_profile?: string;
@@ -1047,7 +1148,7 @@ type ProfileStartConversationPayload = StartConversationPayloadBase & {
     // Appended to the profile-resolved agent's system-message suffix.
     system_message_suffix_append?: string;
     // Runs the profile with this LLM profile instead of its own.
-    llm_profile_ref?: string;
+    selected_llm_profile_ref?: string;
     // Merged into the profile-resolved agent's skills by name.
     skills?: BundledSkill[];
   };
@@ -1178,7 +1279,7 @@ export function buildStartConversationRequest(
   const launchAdditions = {
     ...(launchSuffix ? { system_message_suffix_append: launchSuffix } : {}),
     ...(options.llmProfileOverride
-      ? { llm_profile_ref: options.llmProfileOverride }
+      ? { selected_llm_profile_ref: options.llmProfileOverride }
       : {}),
     ...(launchSkills.length > 0 ? { skills: launchSkills } : {}),
   };
@@ -1232,6 +1333,9 @@ export function buildStartConversationRequest(
     confirmation_policy:
       getConversationConfirmationPolicy(conversationSettings),
     max_iterations: resolveMaxIterations(conversationSettings.max_iterations),
+    ...budgetOption(
+      resolveMaxBudgetPerRun(conversationSettings.max_budget_per_run),
+    ),
     stuck_detection: true,
     autotitle: true,
     ...(options.titleLlmProfile
@@ -1316,6 +1420,8 @@ export function buildStartPlanningConversationRequest(options: {
   customSecrets?: CustomSecretInput[];
   /** Mirrors the parent's configured `conversation_settings.max_iterations` — see DEFAULT_MAX_ITERATIONS. */
   maxIterations?: number;
+  /** Mirrors the parent's configured `conversation_settings.max_budget_per_run`. */
+  maxBudgetPerRun?: number;
   /** The skills the parent's agent profile selects. */
   skillEnablement?: SkillEnablement;
   /** Mirrors the main conversation's workspace selection — see buildConfiguredConversationSettings. */
@@ -1400,6 +1506,7 @@ export function buildStartPlanningConversationRequest(options: {
     client_tools: [],
     confirmation_policy: { kind: "NeverConfirm" },
     max_iterations: options.maxIterations ?? DEFAULT_MAX_ITERATIONS,
+    ...budgetOption(options.maxBudgetPerRun),
     stuck_detection: true,
     autotitle: false,
     worktree: false,
@@ -1590,6 +1697,9 @@ export async function buildStartPlanningConversationRequestWithEncryptedSettings
     secretsEncrypted: settingsResult.secretsEncrypted,
     customSecrets,
     maxIterations,
+    maxBudgetPerRun: resolveMaxBudgetPerRun(
+      settingsResult.conversationSettings.max_budget_per_run,
+    ),
     skillEnablement: profileSkillSelection ?? settingsResult.skillEnablement,
   });
 }
