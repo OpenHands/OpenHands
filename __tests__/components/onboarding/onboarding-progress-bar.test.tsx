@@ -39,4 +39,26 @@ describe("OnboardingProgressBar", () => {
       screen.getByTestId("onboarding-progress-step-2"),
     ).toHaveAttribute("data-state", "upcoming");
   });
+
+  it("forwards aria-label to the progressbar element", () => {
+    const label = "Step 2 of 4: Setup";
+    render(
+      <OnboardingProgressBar
+        currentStep={1}
+        totalSteps={4}
+        aria-label={label}
+      />,
+    );
+
+    expect(screen.getByRole("progressbar")).toHaveAttribute(
+      "aria-label",
+      label,
+    );
+  });
+
+  it("renders without aria-label when none is provided", () => {
+    render(<OnboardingProgressBar currentStep={0} totalSteps={3} />);
+
+    expect(screen.getByRole("progressbar")).not.toHaveAttribute("aria-label");
+  });
 });

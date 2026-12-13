@@ -7,6 +7,8 @@ import {
   displaySuccessToast,
   displayErrorToast,
   displaySuccessToastWithLink,
+  ERROR_TOAST_OPTIONS,
+  TOAST_OPTIONS,
 } from "#/utils/custom-toast-handlers";
 
 const { toastMock } = vi.hoisted(() => ({
@@ -125,6 +127,32 @@ describe("custom-toast-handlers", () => {
       expect(actualDuration).toBeGreaterThan(4000);
       // But should not exceed the maximum 10000ms
       expect(actualDuration).toBeLessThanOrEqual(10000);
+    });
+
+    it("passes ariaProps so error toasts are announced by screen readers", () => {
+      displayErrorToast("Something went wrong");
+
+      expect(toastMock).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          ariaProps: { role: "alert", "aria-live": "assertive" },
+        }),
+      );
+    });
+  });
+
+  describe("ERROR_TOAST_OPTIONS", () => {
+    it("declares alert role and assertive live-region for screen readers", () => {
+      expect(ERROR_TOAST_OPTIONS.ariaProps).toEqual({
+        role: "alert",
+        "aria-live": "assertive",
+      });
+    });
+  });
+
+  describe("TOAST_OPTIONS", () => {
+    it("does not override ariaProps so success and warning toasts keep the polite default", () => {
+      expect(TOAST_OPTIONS.ariaProps).toBeUndefined();
     });
   });
 
