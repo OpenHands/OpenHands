@@ -185,6 +185,7 @@ control-openhands assert --field toasts.0.text --matches 'configured model.*16,0
 
 ## Gotchas
 
+- Known issue [#17135](https://github.com/OpenHands/OpenHands/issues/17135) (`F10.subscription`): with a connected ChatGPT subscription, reopening a saved subscription profile can show the first catalog model instead of the saved one, and its Save preflight can fail with `Missing scopes: api.responses.write`. Both need a real subscription login, so no recipe here drives them; the pre-auth recipe covers only the unlisted-ID save.
 - Save always runs a real completion against the provider (except for connection-linked profiles). A bad or missing key fails fast with the provider's message; budget one tiny call per Save.
 - The editor's starting tab is inferred from the values it loads. Edit opens on whichever tab the profile's non-default values need (`QA_renamed` and `QA_adv` opened on Basic, `QA_broken` on All). A new editor opens on Basic only while the agent's LLM settings are all defaults: once the Default profile has a temperature (the schema step) it opens on All, and this survives deleting every profile, because the agent settings keep the last applied values. Click the tab you need before touching its fields, or `llm-provider-input` / `llm-custom-model-input` / `llm-api-key-help-anchor` will not exist.
 - In Edit, `llm-api-key-input` holds the stored *encrypted* key token (about 140 masked characters), not an empty field. Never run `browser value` on it: it prints the token. Leave it untouched to keep the key.
