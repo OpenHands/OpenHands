@@ -133,10 +133,6 @@ describe("useTerminal", () => {
     useEventStore.getState().clearEvents();
   });
 
-  it("should render", () => {
-    renderWithProviders(<TestTerminalComponent />);
-  });
-
   it.each(["ExecuteBash", "Terminal"] as const)(
     "renders saved %s commands and output without a live socket",
     (kind) => {

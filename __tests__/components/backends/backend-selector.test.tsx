@@ -24,7 +24,7 @@ import { CloudOrganizationBoundary } from "#/components/features/backends/cloud-
 import { BackendSelector } from "#/components/features/backends/backend-selector";
 import { FeaturePolicyProvider } from "#/feature-policy/feature-policy-context";
 import {
-  __resetEnvironmentSwitchOverlayForTests,
+  dismissEnvironmentSwitch,
   EnvironmentSwitchOverlay,
 } from "#/components/features/backends/environment-switch-overlay";
 
@@ -205,7 +205,7 @@ afterEach(() => {
   window.localStorage.clear();
   vi.unstubAllEnvs();
   __resetActiveStoreForTests();
-  __resetEnvironmentSwitchOverlayForTests();
+  dismissEnvironmentSwitch();
 });
 
 describe("BackendSelector", () => {
