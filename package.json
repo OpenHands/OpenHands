@@ -177,7 +177,7 @@
     "msw": "3.0.8",
     "oxlint": "1.96.0",
     "oxlint-plugin-query": "0.3.0",
-    "oxlint-tsgolint": "7.0.2007",
+    "oxlint-tsgolint": "7.0.2009",
     "png2icons": "2.0.1",
     "postcss-prefix-selector": "2.2.1",
     "prettier": "3.10.2",
