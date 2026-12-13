@@ -7,6 +7,14 @@ import {
   DEFAULT_LAYOUT_SETTINGS,
   useConversationPanelPreferencesStore,
 } from "#/stores/conversation-panel-preferences-store";
+import { I18nKey } from "#/i18n/declaration";
+import React from "react";
+import i18next from "i18next";
+import { translationResources } from "#/i18n/resources";
+import { ConfirmStopModal } from "#/components/features/conversation-panel/confirm-stop-modal";
+import userEvent from "@testing-library/user-event";
+import { ConversationActiveTagFilters } from "#/components/features/conversation-panel/conversation-active-tag-filters";
+import { UNNAMED_AUTOMATION_FACET } from "#/components/features/conversation-panel/conversation-panel-list-helpers";
 
 function mockVerticalScrollMetrics(
   element: HTMLElement,
@@ -173,7 +181,9 @@ describe("AdvancedConversationOptionsModal", () => {
 
     const scroller = screen.getByTestId("advanced-options-scroll");
     const topEdge = screen.getByTestId("advanced-options-scroll-edge-top");
-    const bottomEdge = screen.getByTestId("advanced-options-scroll-edge-bottom");
+    const bottomEdge = screen.getByTestId(
+      "advanced-options-scroll-edge-bottom",
+    );
 
     mockVerticalScrollMetrics(scroller, {
       scrollHeight: 900,
@@ -204,5 +214,187 @@ describe("AdvancedConversationOptionsModal", () => {
 
     expect(topEdge).toHaveAttribute("data-visible", "true");
     expect(bottomEdge).toHaveAttribute("data-visible", "false");
+  });
+});
+
+describe("budget-usage-text", () => {
+  const FORMAT = translationResources.en.CONVERSATION$BUDGET_USAGE_FORMAT;
+
+  // The exact parameters BudgetUsageText passes to t() (see
+  // src/components/features/conversation-panel/budget-usage-text.tsx).
+  const CONSUMER_PARAMS = {
+    currentCost: "$0.1234",
+    maxBudget: "$5.0000",
+    usagePercentage: "2.47",
+    used: translationResources.en.CONVERSATION$USED,
+  };
+
+  describe(I18nKey.CONVERSATION$BUDGET_USAGE_FORMAT, () => {
+    it("uses i18next placeholder syntax in the en locale string", () => {
+      // Regression guard for #16873: the key must use {{param}} placeholders so
+      // i18next substitutes values instead of printing the literal template.
+      expect(FORMAT).toBe(
+        "{{currentCost}} / {{maxBudget}} ({{usagePercentage}}% {{used}})",
+      );
+      expect(FORMAT).not.toContain("${");
+    });
+
+    it("interpolates every named parameter the consumer passes", () => {
+      for (const param of Object.keys(CONSUMER_PARAMS)) {
+        expect(FORMAT).toContain(`{{${param}}}`);
+      }
+    });
+
+    it("renders a fully substituted usage line with i18next", () => {
+      // Drive a real i18next instance with the actual en resource to prove the
+      // template interpolates end-to-end (the app's interpolation config matches:
+      // default delimiters, escapeValue false).
+      const instance = i18next.createInstance();
+      instance.init({
+        lng: "en",
+        resources: { en: { openhands: translationResources.en } },
+        ns: ["openhands"],
+        defaultNS: "openhands",
+        interpolation: { escapeValue: false },
+      });
+
+      const rendered = instance.t(
+        I18nKey.CONVERSATION$BUDGET_USAGE_FORMAT,
+        CONSUMER_PARAMS,
+      ) as string;
+
+      expect(rendered).toBe("$0.1234 / $5.0000 (2.47% used)");
+      expect(rendered).not.toContain("${");
+      expect(rendered).not.toContain("{{");
+    });
+  });
+});
+
+describe("ConfirmStopModal", () => {
+  it("renders buttons with cancel-button and confirm-button test ids", () => {
+    // Arrange: render the modal.
+    renderWithProviders(
+      <ConfirmStopModal onConfirm={vi.fn()} onCancel={vi.fn()} />,
+    );
+
+    // Assert: buttons expose the expected data-testid attributes.
+    expect(screen.getByTestId("cancel-button")).toBeInTheDocument();
+    expect(screen.getByTestId("confirm-button")).toBeInTheDocument();
+  });
+});
+
+describe("conversation-active-tag-filters", () => {
+  const renderStrip = (
+    props: Partial<
+      React.ComponentProps<typeof ConversationActiveTagFilters>
+    > = {},
+  ) =>
+    renderWithProviders(
+      <ConversationActiveTagFilters
+        selectedFacets={[]}
+        onToggleFacet={vi.fn()}
+        selectedAutomationNames={[]}
+        onToggleAutomationName={vi.fn()}
+        onClearAll={vi.fn()}
+        {...props}
+      />,
+    );
+
+  describe("ConversationActiveTagFilters", () => {
+    it("renders nothing when no filter is active", () => {
+      renderStrip();
+
+      expect(
+        screen.queryByTestId("conversation-active-tag-filters"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("names every active facet so a narrowed list is never unexplained", () => {
+      renderStrip({ selectedFacets: ["project=vault", "work"] });
+
+      expect(
+        screen.getByTestId("conversation-active-tag-filters"),
+      ).toBeInTheDocument();
+      // Keyed and bare tags both read the way the facet rows label them.
+      expect(
+        screen.getByTestId("active-tag-filter-project=vault"),
+      ).toHaveTextContent("project=vault");
+      expect(screen.getByTestId("active-tag-filter-work")).toHaveTextContent(
+        "work",
+      );
+    });
+
+    it("drops a single filter from the strip itself", async () => {
+      const user = userEvent.setup();
+      const onToggleFacet = vi.fn();
+      renderStrip({ selectedFacets: ["project=vault", "work"], onToggleFacet });
+
+      await user.click(screen.getByTestId("active-tag-filter-project=vault"));
+
+      expect(onToggleFacet).toHaveBeenCalledWith("project=vault");
+    });
+
+    it("clears every filter at once", async () => {
+      const user = userEvent.setup();
+      const onClearAll = vi.fn();
+      renderStrip({ selectedFacets: ["project=vault"], onClearAll });
+
+      await user.click(screen.getByTestId("clear-tag-filters"));
+
+      expect(onClearAll).toHaveBeenCalledTimes(1);
+    });
+
+    it("names an active automation-name filter too, so it is never the invisible narrowing", () => {
+      // The automation-name selection is persisted and its rows live inside the
+      // advanced-options modal; without a chip here a reload silently hides
+      // conversations with nothing on screen to say why.
+      renderStrip({ selectedAutomationNames: ["Nightly Audit"] });
+
+      expect(
+        screen.getByTestId("conversation-active-tag-filters"),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByTestId("active-automation-filter-Nightly Audit"),
+      ).toHaveTextContent("Nightly Audit");
+    });
+
+    it("labels the unnamed-automation bucket rather than leaking its sentinel", () => {
+      renderStrip({ selectedAutomationNames: [UNNAMED_AUTOMATION_FACET] });
+
+      expect(
+        screen.getByTestId(
+          `active-automation-filter-${UNNAMED_AUTOMATION_FACET}`,
+        ),
+      ).not.toHaveTextContent(UNNAMED_AUTOMATION_FACET);
+    });
+
+    it("drops a single automation-name filter from the strip", async () => {
+      const user = userEvent.setup();
+      const onToggleAutomationName = vi.fn();
+      renderStrip({
+        selectedAutomationNames: ["Nightly Audit"],
+        onToggleAutomationName,
+      });
+
+      await user.click(
+        screen.getByTestId("active-automation-filter-Nightly Audit"),
+      );
+
+      expect(onToggleAutomationName).toHaveBeenCalledWith("Nightly Audit");
+    });
+
+    it("shows both families side by side", () => {
+      renderStrip({
+        selectedFacets: ["project=vault"],
+        selectedAutomationNames: ["Nightly Audit"],
+      });
+
+      expect(
+        screen.getByTestId("active-tag-filter-project=vault"),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByTestId("active-automation-filter-Nightly Audit"),
+      ).toBeInTheDocument();
+    });
   });
 });
