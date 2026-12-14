@@ -297,7 +297,7 @@ export async function saveCloudConversationUserTags(
   }
   // The SDK reads an omitted tag map as empty, which passes a delete-only
   // patch unseen; a `null` map is a real answer.
-  if (saved && saved.tags !== undefined) {
+  if (saved?.tags !== undefined) {
     return overlayStoredRepoSelection(saved) as AppConversation;
   }
   const stored = await readSaved();
