@@ -50,6 +50,7 @@ const mocks = vi.hoisted(() => ({
   llmProfiles: vi.fn(),
   nativeIntegrations: vi.fn(),
   instanceConfig: vi.fn(),
+  backendKind: "local",
   missingCreateEndpoints: vi.fn<
     (entry: SetupEntry, action?: string | null) => string[]
   >(() => []),
@@ -71,7 +72,7 @@ vi.mock("react-router", async (importOriginal) => ({
 // picker only a cloud backend can populate.
 vi.mock("#/contexts/active-backend-context", () => ({
   useActiveBackend: () => ({
-    backend: { id: "local-1", kind: "local" },
+    backend: { id: "local-1", kind: mocks.backendKind },
     orgId: null,
   }),
 }));
@@ -294,6 +295,7 @@ async function fillForm(user: ReturnType<typeof userEvent.setup>) {
 }
 
 beforeEach(() => {
+  mocks.backendKind = "local";
   vi.clearAllMocks();
   clearAutomationFormSession(PENDING_AUTOMATION_SETUP_ID);
   // clearAllMocks resets calls, not implementations, so the one case that
@@ -822,7 +824,7 @@ describe("TemplateSetupPage", () => {
       within(screen.getByTestId("setup-prerequisite-jira-elsewhere")).getByRole(
         "link",
       ),
-    ).toHaveAttribute("href", "/mcp");
+    ).toHaveAttribute("href", "/agents");
   });
 
   it("explains a connection the manifest does not name", () => {
@@ -1715,6 +1717,7 @@ it("creates a bundle with an optional selected agent profile", async () => {
 it.each([false, true])(
   "respects backend profile availability (%s) in template setup",
   async (enabled) => {
+    mocks.backendKind = "cloud";
     mocks.instanceConfig.mockReturnValue({
       data: { deploymentMode: "self_hosted", isAgentProfilesEnabled: enabled },
     });
@@ -1727,6 +1730,10 @@ it.each([false, true])(
 );
 
 it("drops a selected profile from submission when backend availability changes", async () => {
+  mocks.backendKind = "cloud";
+  mocks.instanceConfig.mockReturnValue({
+    data: { deploymentMode: "self_hosted", isAgentProfilesEnabled: true },
+  });
   mocks.capabilities.mockReturnValue(ACTION_DISCOVERED);
   mocks.runAction.mockResolvedValue({ response: { id: "automation-1" } });
   const { user } = renderPage(BUNDLE_ENTRY);
@@ -1749,6 +1756,10 @@ it("drops a selected profile from submission when backend availability changes",
 });
 
 it("cancels queued profile preflight when eligibility changes", async () => {
+  mocks.backendKind = "cloud";
+  mocks.instanceConfig.mockReturnValue({
+    data: { deploymentMode: "self_hosted", isAgentProfilesEnabled: true },
+  });
   mocks.capabilities.mockReturnValue(ACTION_DISCOVERED);
   const { user, rerender } = renderPage(BUNDLE_ENTRY);
   await fillForm(user);
@@ -1767,6 +1778,10 @@ it("cancels queued profile preflight when eligibility changes", async () => {
 
 it("does not create when execution inputs change while preflight runs", async () => {
   // Arrange — preflight is held open while the backend withdraws profiles.
+  mocks.backendKind = "cloud";
+  mocks.instanceConfig.mockReturnValue({
+    data: { deploymentMode: "self_hosted", isAgentProfilesEnabled: true },
+  });
   mocks.capabilities.mockReturnValue(ACTION_DISCOVERED);
   let finishPreflight: (value: {
     valid: boolean;

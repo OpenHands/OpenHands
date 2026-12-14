@@ -17,7 +17,7 @@ import { BUILT_IN_INTEGRATION_NAMES } from "#/utils/automation-catalog";
 import { isMcpInstallableEntry } from "#/utils/mcp-marketplace-utils";
 
 /** Where the user goes to connect an integration. */
-const INTEGRATIONS_PATH = "/mcp";
+const INTEGRATIONS_PATH = "/agents";
 
 const connectButtonClassName =
   "inline-flex h-7 items-center rounded-md bg-surface-raised px-2.5 text-xs text-content hover:bg-interactive-hover";

@@ -1285,6 +1285,18 @@ describe("AutomationTemplates — manifest-declared templates page", () => {
     expect(navigate).toHaveBeenCalledExactlyOnceWith("/automations/setup");
   });
 
+  it("starts the search from the q parameter the Marketplace links with", async () => {
+    // Arrange & Act
+    renderAt("/automations/templates?q=Widget", <AutomationTemplates />);
+
+    // Assert
+    expect(
+      await screen.findByRole("textbox", {
+        name: I18nKey.AUTOMATIONS$SEARCH_PLACEHOLDER,
+      }),
+    ).toHaveValue("Widget");
+  });
+
   it("shows the templates navigation item on cloud backends", async () => {
     // Arrange
     setRegisteredBackends([cloudBackend]);

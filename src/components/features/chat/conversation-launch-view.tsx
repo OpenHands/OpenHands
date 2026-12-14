@@ -14,6 +14,7 @@ import { useConversationLaunchStore } from "#/stores/conversation-launch-store";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useNavigation } from "#/context/navigation-context";
 import { useConversationStore } from "#/stores/conversation-store";
+import { useGitLabRelayHandoffStore } from "#/stores/gitlab-relay-handoff-store";
 import { I18nKey } from "#/i18n/declaration";
 import { ConversationStartupProgress } from "./conversation-startup-progress";
 import {
@@ -88,6 +89,14 @@ export function ConversationLaunchView({ launchId }: { launchId: string }) {
                         }
                         const composer = useConversationStore.getState();
                         composer.setMessageToSend(launch.message, "home");
+                        // Hand the relay choice (and whether Enterprise
+                        // refused it) back to the remounted home launcher,
+                        // so the retry never silently goes direct.
+                        if (launch.gitlabRelay) {
+                          useGitLabRelayHandoffStore
+                            .getState()
+                            .handOff(launch.gitlabRelay);
+                        }
                         if (launch.attachments) {
                           composer.addImages(
                             launch.attachments.images.filter(
