@@ -18,6 +18,8 @@ import { useMarketplaceInstallState } from "#/hooks/use-marketplace-install-stat
 import { getTemplatesPageSpec } from "#/manifests/automation-interface";
 import { getAutomationAvailability } from "#/utils/automation-catalog";
 import { buildDefaultMarketplaceCatalog } from "#/utils/default-marketplace-catalog";
+import { LEGACY_CUSTOM_AUTOMATION_ID } from "#/manifests/manifest-sources";
+
 import { isIntegrationCatalogEntry } from "#/utils/mcp-marketplace-utils";
 import type { CatalogKind, MarketplaceCardEntry } from "#/types/marketplaces";
 import {
@@ -85,7 +87,11 @@ export function BundledMarketplace() {
       buildDefaultMarketplaceCatalog().filter(
         (entry) =>
           !hiddenKinds.has(entry.kind) &&
-          !(entry.kind === "automation" && hiddenTemplates.has(entry.name)),
+          !(
+            entry.kind === "automation" &&
+            (hiddenTemplates.has(entry.name) ||
+              entry.name === LEGACY_CUSTOM_AUTOMATION_ID)
+          ),
       ),
     [hiddenKinds, hiddenTemplates],
   );

@@ -48,29 +48,29 @@ const projectOpenPath = (project: Project) =>
     ? `/conversations/${projectIdKey(project.coordinator_conversation_id)}`
     : projectPath(project.id);
 
+type ProjectMenuPosition = { top: number; left?: number; right?: number };
+
 /** Fixed coordinates for a menu at a point, flipped up near the bottom. */
-const menuStyleAt = (
+const menuPositionAt = (
   point: { top: number; left?: number; right?: number },
   anchorTop: number,
-): React.CSSProperties => {
+): ProjectMenuPosition => {
   const flip = point.top + MENU_HEIGHT > window.innerHeight;
   return {
-    position: "fixed",
     top: flip ? Math.max(8, anchorTop - MENU_HEIGHT) : point.top,
     ...(point.left !== undefined ? { left: point.left } : {}),
     ...(point.right !== undefined ? { right: point.right } : {}),
-    zIndex: 100_000,
   };
 };
 
 function ProjectMenu({
-  style,
+  position,
   onBoard,
   onRename,
   onDelete,
   onClose,
 }: {
-  style: React.CSSProperties;
+  position: ProjectMenuPosition;
   onBoard: () => void;
   onRename: () => void;
   onDelete: () => void;
@@ -92,8 +92,16 @@ function ProjectMenu({
         position="none"
         alignment="none"
         spacing="none"
-        style={style}
-        className="min-w-40 w-max"
+        style={
+          {
+            "--project-menu-top": `${position.top}px`,
+            "--project-menu-left":
+              position.left === undefined ? undefined : `${position.left}px`,
+            "--project-menu-right":
+              position.right === undefined ? undefined : `${position.right}px`,
+          } as React.CSSProperties
+        }
+        className="fixed top-(--project-menu-top) left-(--project-menu-left) right-(--project-menu-right) z-100000 min-w-40 w-max"
       >
         <ContextMenuListItem
           testId="sidebar-project-board"
@@ -126,7 +134,7 @@ function ProjectRow({
 }: {
   item: ProjectNavItem;
   menuOpen: boolean;
-  onOpenMenu: (style: React.CSSProperties) => void;
+  onOpenMenu: (position: ProjectMenuPosition) => void;
   onNavigate?: () => void;
 }) {
   const { t } = useTranslation("openhands");
@@ -160,7 +168,7 @@ function ProjectRow({
       onContextMenu={(event) => {
         event.preventDefault();
         onOpenMenu(
-          menuStyleAt(
+          menuPositionAt(
             { top: event.clientY, left: event.clientX },
             event.clientY,
           ),
@@ -203,7 +211,7 @@ function ProjectRow({
             const rect = anchorRef.current?.getBoundingClientRect();
             if (!rect) return;
             onOpenMenu(
-              menuStyleAt(
+              menuPositionAt(
                 {
                   top: rect.bottom + 4,
                   right: Math.max(8, window.innerWidth - rect.right),
@@ -234,7 +242,7 @@ function ProjectList({
   const [showAll, setShowAll] = React.useState(false);
   const [menu, setMenu] = React.useState<{
     project: Project;
-    style: React.CSSProperties;
+    position: ProjectMenuPosition;
   } | null>(null);
   const [editing, setEditing] = React.useState<{
     project: Project;
@@ -249,7 +257,9 @@ function ProjectList({
             key={item.project.id}
             item={item}
             menuOpen={menu?.project.id === item.project.id}
-            onOpenMenu={(style) => setMenu({ project: item.project, style })}
+            onOpenMenu={(position) =>
+              setMenu({ project: item.project, position })
+            }
             onNavigate={onNavigate}
           />
         ))}
@@ -268,7 +278,7 @@ function ProjectList({
       ) : null}
       {menu ? (
         <ProjectMenu
-          style={menu.style}
+          position={menu.position}
           onClose={() => setMenu(null)}
           onBoard={() => {
             onNavigate?.();
@@ -371,14 +381,23 @@ function ProjectsPopover({
   const ref = useClickOutsideElement<HTMLDivElement>(onClose, anchor);
   useCloseOnEscape(true, onClose, anchor);
   if (!rect) return null;
+  const position = menuPositionAt(
+    { top: rect.top, left: rect.right + 8 },
+    rect.top,
+  );
   return (
     <AppearancePortal>
       <div
         ref={ref}
         role="dialog"
         data-testid="sidebar-projects-popover"
-        style={menuStyleAt({ top: rect.top, left: rect.right + 8 }, rect.top)}
-        className="flex w-64 flex-col rounded-md border border-border-subtle bg-tertiary p-1.5 text-foreground shadow-lg"
+        style={
+          {
+            "--project-menu-top": `${position.top}px`,
+            "--project-menu-left": `${position.left}px`,
+          } as React.CSSProperties
+        }
+        className="fixed top-(--project-menu-top) left-(--project-menu-left) z-100000 flex w-64 flex-col rounded-md border border-border-subtle bg-tertiary p-1.5 text-foreground shadow-lg"
       >
         <ProjectsHeader onCreate={onClose} />
         <ProjectList items={items} onNavigate={onClose} />
@@ -451,7 +470,7 @@ export function SidebarProjectsSection() {
   return (
     <section
       data-testid="sidebar-projects"
-      className="mt-2 flex max-h-[40vh] shrink-0 flex-col overflow-y-auto pr-2.5 custom-scrollbar"
+      className="mt-2 flex project-sidebar-height shrink-0 flex-col overflow-y-auto pr-2.5 custom-scrollbar"
     >
       <ProjectsHeader collapsible />
       {collapsedSection ? null : <ProjectList items={items} />}

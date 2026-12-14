@@ -570,4 +570,39 @@ describe("useChatInputModelState", () => {
     // No reported label → falls back to the raw id.
     expect(result.current.displayModel).toBe("custom-model");
   });
+
+  it("home ACP: discovers models for a custom profile with a configured command", () => {
+    const discovered = [
+      { id: "stub-pro", label: "Stub Pro" },
+      { id: "stub-flash", label: "Stub Flash" },
+    ];
+    useActiveAcpProfileDetailMock.mockReturnValue({
+      agent_kind: "acp",
+      acp_server: "custom",
+      acp_command: "my-acp --stdio",
+      acp_args: ["--extra"],
+      acp_model: null,
+      secret_refs: ["MY_KEY"],
+    });
+    useAcpModelContextMock.mockReturnValue(
+      acpContext({ isHomeAcp: true, isAcpContext: true }),
+    );
+    useAcpModelDiscoveryMock.mockReturnValue({
+      models: discovered,
+      defaultModelId: "stub-pro",
+    });
+
+    const { result } = renderHook(() => useChatInputModelState());
+
+    expect(useAcpModelDiscoveryMock).toHaveBeenCalledWith("custom", {
+      enabled: true,
+      secretRefs: ["MY_KEY"],
+      command: ["my-acp", "--stdio"],
+      args: ["--extra"],
+    });
+    expect(result.current.availableAcpModels).toEqual(discovered);
+    expect(result.current.showAcpPicker).toBe(true);
+    expect(result.current.displayModel).toBe("Stub Pro");
+    expect(result.current.agentDefaultLabel).toBeTruthy();
+  });
 });

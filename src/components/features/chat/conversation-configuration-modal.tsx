@@ -531,7 +531,7 @@ export function ConversationConfigurationModal({
     enabled: section === "models",
   });
   // The runtime URL changes with the session key; keep session API keys out of the cache key.
-  // eslint-disable-next-line @tanstack/query/exhaustive-deps
+  // eslint-disable-next-line query/exhaustive-deps
   const { data: conversationLlmProfiles } = useQuery({
     queryKey: llmProfilesQueryKey,
     queryFn: () =>

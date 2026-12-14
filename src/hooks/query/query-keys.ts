@@ -183,6 +183,12 @@ export const SETUP_QUERY_KEYS = {
 export const AUTOMATION_WEBHOOK_QUERY_KEYS = {
   forScope: (backendId: string, orgId: string | null, revision: number) =>
     ["automation-webhooks", backendId, orgId, revision] as const,
+  /** One page of sources, under the scope key so registering one refreshes it. */
+  sources: (backendId: string, orgId: string | null, revision: number) =>
+    [
+      ...AUTOMATION_WEBHOOK_QUERY_KEYS.forScope(backendId, orgId, revision),
+      "sources",
+    ] as const,
 } as const;
 
 export const MARS_QUERY_KEYS = {
@@ -195,6 +201,8 @@ export const MARS_QUERY_KEYS = {
     ["mars", "agents", connectionId] as const,
   /** DigitalOcean's sandbox size catalog; the same for every team. */
   sandboxSizes: ["mars", "sandbox-sizes"] as const,
+  /** A one-time link for another device; each attempt is a new link. */
+  pairingLink: (attempt: number) => ["mars", "pairing-link", attempt] as const,
 } as const;
 
 export const APP_UPDATE_QUERY_KEYS = {
