@@ -21,6 +21,11 @@ interface GitControlBarBranchButtonProps {
    * conversation has started. Pre-conversation surfaces use "selected".
    */
   locked?: boolean;
+  /**
+   * Instance the repository lives on (e.g. a self-hosted GitLab host). When
+   * omitted, the host of the provider's cloud connection is used.
+   */
+  providerHost?: string | null;
 }
 
 export function GitControlBarBranchButton({
@@ -28,13 +33,17 @@ export function GitControlBarBranchButton({
   selectedRepository,
   gitProvider,
   locked = false,
+  providerHost: providerHostProp,
 }: GitControlBarBranchButtonProps) {
   const { t } = useTranslation("openhands");
   const { data: settings } = useSettings();
 
-  const providerHost = gitProvider
-    ? settings?.provider_tokens_set[gitProvider]
-    : null;
+  const providerHost =
+    providerHostProp !== undefined
+      ? providerHostProp
+      : gitProvider
+        ? settings?.provider_tokens_set[gitProvider]
+        : null;
 
   // Render the linked styling only when we have enough info to build a URL.
   // Local-workspace fallbacks may give us a branch name without a known

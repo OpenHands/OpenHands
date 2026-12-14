@@ -359,8 +359,8 @@ describe("ChatInputAgentModelPicker", () => {
       expect(
         AgentServerConversationService.switchReasoningEffort,
       ).toHaveBeenCalledWith("conv-1", "low", {
-        profileName: "sonnet-5",
-        runtime: { conversationUrl: null, sessionApiKey: null },
+        conversationUrl: null,
+        sessionApiKey: null,
       });
     });
     expect(ProfilesService.saveProfile).not.toHaveBeenCalled();
@@ -371,8 +371,8 @@ describe("ChatInputAgentModelPicker", () => {
       expect(
         AgentServerConversationService.switchReasoningEffort,
       ).toHaveBeenCalledWith("conv-1", null, {
-        profileName: "sonnet-5",
-        runtime: { conversationUrl: null, sessionApiKey: null },
+        conversationUrl: null,
+        sessionApiKey: null,
       });
     });
   });

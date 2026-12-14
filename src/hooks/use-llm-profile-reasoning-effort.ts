@@ -1,3 +1,4 @@
+import type { LlmReasoningEffort } from "#/api/conversation-service/agent-server-conversation-service.types";
 import { useCallback, useMemo } from "react";
 import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -20,8 +21,6 @@ import { useOptionalConversationId } from "#/hooks/use-conversation-id";
 import { useModelStore } from "#/stores/model-store";
 import { I18nKey } from "#/i18n/declaration";
 import { displayErrorToast } from "#/utils/custom-toast-handlers";
-
-export type LlmReasoningEffort = "none" | "low" | "medium" | "high" | "xhigh";
 
 export const LLM_REASONING_EFFORT_OPTIONS: readonly LlmReasoningEffort[] = [
   "none",
@@ -102,8 +101,7 @@ export interface LlmProfileReasoningEffortState {
  * - **Active conversation**: Reads the server-reported `llm_available_efforts`
  *   and `llm_current_effort` (plus Cloud runtime state when needed), hides the
  *   control when the model/server reports none, and switches effort
- *   conversation-scoped via `POST /switch_reasoning_effort` (falling back to
- *   conversation-scoped `switchLLM` on older clients/servers).
+ *   conversation-scoped via the SDK without changing the saved profile.
  */
 export function useLlmProfileReasoningEffort({
   profileName,
@@ -156,21 +154,19 @@ export function useLlmProfileReasoningEffort({
       conversationId,
     ]);
 
-  // On Cloud, the App API may not mirror native effort fields yet; read them
-  // from the conversation's running runtime sandbox directly.
+  // The Cloud app API may omit effort fields or lag behind the live runtime.
   const shouldFetchCloudRuntimeEffort = Boolean(
     enabled &&
     isInConversation &&
     backend.kind === "cloud" &&
     conversation?.id === conversationId &&
     conversation.agent_kind !== "acp" &&
-    !conversation.llm_available_efforts?.length &&
     conversation.conversation_url &&
     conversation.session_api_key &&
     conversation.sandbox_status === "RUNNING",
   );
   // Keep session API keys out of the query key.
-  // eslint-disable-next-line @tanstack/query/exhaustive-deps
+  // eslint-disable-next-line query/exhaustive-deps
   const cloudRuntimeQuery = useQuery({
     queryKey: CONVERSATION_CONFIGURATION_QUERY_KEYS.llmSessionRuntime(
       conversationId ?? "",
@@ -193,6 +189,16 @@ export function useLlmProfileReasoningEffort({
       ?.reasoning_effort,
   );
 
+  const runtimeEffort = shouldFetchCloudRuntimeEffort
+    ? cloudRuntimeQuery.data
+    : undefined;
+  const activeChoices = runtimeEffort
+    ? runtimeEffort.available_efforts
+    : conversation?.llm_available_efforts;
+  const activeEffort = runtimeEffort
+    ? runtimeEffort.current_effort
+    : conversation?.llm_current_effort;
+
   const effortChoices = useMemo<ACPEffortChoice[]>(() => {
     if (!enabled || isTaskRoute) return [];
     if (isHome) {
@@ -203,23 +209,15 @@ export function useLlmProfileReasoningEffort({
       }));
     }
     if (conversation?.agent_kind === "acp") return [];
-    const rawChoices =
-      conversation?.llm_available_efforts &&
-      conversation.llm_available_efforts.length > 0
-        ? conversation.llm_available_efforts
-        : backend.kind === "cloud"
-          ? (cloudRuntimeQuery.data?.available_efforts ?? [])
-          : [];
+    const rawChoices = activeChoices ?? [];
     return rawChoices.map((choice) => ({
       value: choice.value,
       label:
         getReasoningEffortLabel(choice.value, rawChoices, t) ?? choice.label,
     }));
   }, [
-    backend.kind,
-    cloudRuntimeQuery.data?.available_efforts,
+    activeChoices,
     conversation?.agent_kind,
-    conversation?.llm_available_efforts,
     enabled,
     isHome,
     isTaskRoute,
@@ -241,22 +239,9 @@ export function useLlmProfileReasoningEffort({
       }
       return profileSavedEffort;
     }
-    const rawCurrent =
-      conversation?.llm_available_efforts &&
-      conversation.llm_available_efforts.length > 0
-        ? (conversation.llm_current_effort ?? null)
-        : backend.kind === "cloud"
-          ? (cloudRuntimeQuery.data?.current_effort ?? null)
-          : null;
-    return rawCurrent &&
-      effortChoices.some((choice) => choice.value === rawCurrent)
-      ? rawCurrent
-      : null;
+    return activeEffort ?? null;
   }, [
-    backend.kind,
-    cloudRuntimeQuery.data?.current_effort,
-    conversation?.llm_available_efforts,
-    conversation?.llm_current_effort,
+    activeEffort,
     effortChoices,
     enabled,
     homeReasoningSelection,
@@ -304,10 +289,11 @@ export function useLlmProfileReasoningEffort({
       }
       if (isHome) {
         if (!profileName) return;
-        if (next === null || next === profileSavedEffort) {
+        const effort = normalizeReasoningEffort(next);
+        if (effort === null || effort === profileSavedEffort) {
           setHomeReasoningSelection(null);
         } else {
-          setHomeReasoningSelection({ profileName, effort: next });
+          setHomeReasoningSelection({ profileName, effort });
         }
         return;
       }
@@ -316,7 +302,6 @@ export function useLlmProfileReasoningEffort({
         await switchReasoningEffort.mutateAsync({
           conversationId,
           effort: next,
-          profileName,
           runtime: activeConversationRuntime,
         });
       } catch (error) {

@@ -253,10 +253,9 @@ export interface CloudIntegrationsConfig {
    */
   isOrgMcpServersEnabled: boolean;
   /**
-   * Whether the instance has Agent Profiles turned on
-   * (`feature_flags.enable_agent_profiles_page`). Only meaningful on a
-   * self-hosted instance: OpenHands Cloud reports it false and still runs
-   * profiles.
+   * Whether the self-hosted instance has Agent Profiles turned on
+   * (`feature_flags.enable_agent_profiles_page`). OpenHands Cloud reports it
+   * false and still runs profiles.
    */
   isAgentProfilesEnabled: boolean;
   /**
@@ -279,8 +278,8 @@ export interface CloudIntegrationsConfig {
    */
   isMarketplaceEnabled?: boolean;
   /**
-   * Whether Cloud should expose the unified Agent Profiles UI
-   * (`feature_flags.enable_unified_agent_profiles`).
+   * Whether Cloud-backed Canvas deployments should expose the unified Agent
+   * Profiles UI (`feature_flags.enable_unified_agent_profiles`).
    */
   isUnifiedAgentProfilesEnabled?: boolean;
   /**

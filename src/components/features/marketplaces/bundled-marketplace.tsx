@@ -10,7 +10,7 @@ import { useNativeGitIntegrations } from "#/hooks/query/use-native-git-integrati
 import { usePluginsMarketplaceCatalog } from "#/hooks/query/use-plugins-marketplace";
 import { useInstallPlugin } from "#/hooks/mutation/use-install-plugin";
 import { useInstallCanvasExtension } from "#/hooks/mutation/use-manage-canvas-extensions";
-import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
+import { useUnifiedAgentProfilesAvailability } from "#/hooks/use-agent-profile-availability";
 import { useBusyIds } from "#/hooks/use-busy-ids";
 import { useCanManageCanvasApps } from "#/hooks/use-can-manage-canvas-apps";
 import { useCloudMcpSettingsUrl } from "#/hooks/use-cloud-mcp-settings-url";
@@ -18,6 +18,8 @@ import { useMarketplaceInstallState } from "#/hooks/use-marketplace-install-stat
 import { getTemplatesPageSpec } from "#/manifests/automation-interface";
 import { getAutomationAvailability } from "#/utils/automation-catalog";
 import { buildDefaultMarketplaceCatalog } from "#/utils/default-marketplace-catalog";
+import { LEGACY_CUSTOM_AUTOMATION_ID } from "#/manifests/manifest-sources";
+
 import { isIntegrationCatalogEntry } from "#/utils/mcp-marketplace-utils";
 import type { CatalogKind, MarketplaceCardEntry } from "#/types/marketplaces";
 import {
@@ -45,7 +47,7 @@ export function BundledMarketplace() {
   const { url: orgMcpSettingsUrl } = useCloudMcpSettingsUrl();
   const { deploymentMode, builtInIntegrations } = useNativeGitIntegrations();
   const { isInstalled, mcpServers, isReady } = useMarketplaceInstallState();
-  const unifiedAgentProfilesAvailable = useAgentProfileAvailability();
+  const unifiedAgentProfilesAvailable = useUnifiedAgentProfilesAvailability();
   const { data: pluginCatalog } = usePluginsMarketplaceCatalog();
   const installPlugin = useInstallPlugin();
   const installApp = useInstallCanvasExtension();
@@ -85,7 +87,11 @@ export function BundledMarketplace() {
       buildDefaultMarketplaceCatalog().filter(
         (entry) =>
           !hiddenKinds.has(entry.kind) &&
-          !(entry.kind === "automation" && hiddenTemplates.has(entry.name)),
+          !(
+            entry.kind === "automation" &&
+            (hiddenTemplates.has(entry.name) ||
+              entry.name === LEGACY_CUSTOM_AUTOMATION_ID)
+          ),
       ),
     [hiddenKinds, hiddenTemplates],
   );

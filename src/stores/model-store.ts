@@ -1,3 +1,4 @@
+import type { LlmReasoningEffort } from "#/api/conversation-service/agent-server-conversation-service.types";
 import { create } from "zustand";
 import { devtools } from "zustand/middleware";
 import { randomUUID } from "#/utils/random-uuid";
@@ -51,7 +52,10 @@ interface ModelState {
    * LLM profile. Sent via `agent_launch_additions.selected_reasoning_effort`
    * without mutating the saved LLM profile, and cleared after launch.
    */
-  homeReasoningSelection: { profileName: string; effort: string } | null;
+  homeReasoningSelection: {
+    profileName: string;
+    effort: LlmReasoningEffort;
+  } | null;
 }
 
 interface ModelActions {
@@ -83,7 +87,7 @@ interface ModelActions {
   clearActiveProfile: (conversationId: string) => void;
   setHomeLlmProfile: (profileName: string | null) => void;
   setHomeReasoningSelection: (
-    selection: { profileName: string; effort: string } | null,
+    selection: { profileName: string; effort: LlmReasoningEffort } | null,
   ) => void;
   clear: (conversationId: string) => void;
   clearAll: () => void;

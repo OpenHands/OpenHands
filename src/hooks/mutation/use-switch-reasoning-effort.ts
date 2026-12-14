@@ -10,7 +10,6 @@ import {
 export interface SwitchReasoningEffortVars {
   conversationId: string;
   effort: string | null;
-  profileName?: string | null;
   runtime?: ConversationRuntimeContext | null;
 }
 
@@ -29,13 +28,12 @@ export const useSwitchReasoningEffort = () => {
     mutationFn: ({
       conversationId,
       effort,
-      profileName,
       runtime,
     }: SwitchReasoningEffortVars) =>
       AgentServerConversationService.switchReasoningEffort(
         conversationId,
         effort,
-        { profileName, runtime },
+        runtime,
       ),
     onSuccess: (_data, { conversationId, effort }) => {
       patchConversationInCache(queryClient, conversationId, {

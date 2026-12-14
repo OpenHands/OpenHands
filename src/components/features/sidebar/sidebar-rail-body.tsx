@@ -33,7 +33,7 @@ import { SidebarConversationList } from "./sidebar-conversation-list";
 import { SidebarOnboardingChecklist } from "./sidebar-onboarding-checklist";
 import AutomationsIcon from "#/icons/automations.svg?react";
 import RobotIcon from "#/icons/u-robot.svg?react";
-import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
+import { useUnifiedAgentProfilesAvailability } from "#/hooks/use-agent-profile-availability";
 import {
   SIDEBAR_COLLAPSE_TOGGLE_OVERLAY_CLASS,
   SIDEBAR_COLLAPSED_LOGO_WRAPPER_CLASS,
@@ -110,7 +110,7 @@ export function SidebarRailBody({
   onOpenManageBackends,
 }: SidebarRailBodyProps) {
   const { t } = useTranslation("openhands");
-  const agentProfilesAvailable = useAgentProfileAvailability();
+  const agentProfilesAvailable = useUnifiedAgentProfilesAvailability();
   const projectsEnabled = useProjectsEnabled();
   const inProject = useProjectView() !== undefined;
   const pathOutsideProject = useProjectsNavStore(

@@ -1,3 +1,4 @@
+import type { LlmReasoningEffort } from "#/api/conversation-service/agent-server-conversation-service.types";
 import {
   sessionActivityKey,
   useSessionActivityStore,
@@ -63,7 +64,7 @@ export interface CreateConversationVariables {
   // Cloud: run on this LLM profile (a member's home pick) without activating it.
   llmProfile?: string;
   // Home launcher only: launch-only reasoning effort override for OpenHands profiles.
-  selectedReasoningEffort?: string;
+  selectedReasoningEffort?: LlmReasoningEffort;
   // Home launcher only: a home-page LLM profile pick was made before the first
   // message, so suppress "Run on first message" routing for this single launch.
   // Non-home callers omit it so they route as usual.

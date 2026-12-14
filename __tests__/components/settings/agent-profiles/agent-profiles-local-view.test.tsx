@@ -1,5 +1,5 @@
 import { DEFAULT_ENABLED_SKILL_NAMES } from "@openhands/extensions/skills";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import userEvent from "@testing-library/user-event";
@@ -40,6 +40,7 @@ vi.mock("#/routes/agent-settings", () => {
     isDefaultProfile,
     profileNameField,
     llmPicker,
+    selectAddedSecretOnSave,
   }: {
     agentSettingsOverride?: Record<string, unknown> | null;
     onSaveControlChange?: (c: AgentSettingsSaveControl) => void;
@@ -47,6 +48,7 @@ vi.mock("#/routes/agent-settings", () => {
     isDefaultProfile?: boolean;
     profileNameField?: React.ReactNode;
     llmPicker?: React.ReactNode;
+    selectAddedSecretOnSave?: boolean;
   }) => {
     useEffect(() => {
       if (emitControl) onSaveControlChange?.(emitControl);
@@ -58,6 +60,7 @@ vi.mock("#/routes/agent-settings", () => {
         data-testid="mock-agent-settings"
         data-override={JSON.stringify(agentSettingsOverride)}
         data-default-profile={String(Boolean(isDefaultProfile))}
+        data-select-added-secret={String(selectAddedSecretOnSave)}
       >
         {profileNameField}
         {emitControl?.agentType === "acp" ? null : llmPicker}
@@ -516,6 +519,58 @@ describe("AgentProfilesLocalView save mapping", () => {
     expect(
       screen.getByTestId("agent-profile-editor-description"),
     ).toHaveTextContent("SETTINGS$AGENT_PROFILE_SAVE_HINT");
+  });
+
+  it("keeps Save in the editor header and reports profile save state", async () => {
+    vi.mocked(AgentProfilesService.getProfile).mockResolvedValueOnce({
+      name: "my-agent",
+      profile: {
+        schema_version: 1,
+        id: "p-1",
+        name: "my-agent",
+        revision: 1,
+        agent_kind: "openhands",
+        llm_profile_ref: "default",
+      },
+    } as never);
+    emitControl = {
+      agentType: "openhands",
+      isValid: true,
+      isDirty: false,
+      buildAgentProfileFields: () => ({
+        agent_kind: "openhands",
+        mcp_server_refs: null,
+      }),
+      credentials: { isDirty: false, save: vi.fn(), reset: vi.fn() },
+    };
+
+    renderView();
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("edit-agent-profile"));
+    await screen.findByTestId("mock-agent-settings");
+
+    const header = screen.getByTestId("agent-profile-editor-actions");
+    expect(header).toContainElement(
+      screen.getByTestId("back-to-agent-profiles"),
+    );
+    expect(header).toContainElement(
+      screen.getByTestId("save-agent-profile-btn"),
+    );
+    expect(screen.getByTestId("agent-profile-save-status")).toHaveTextContent(
+      "SETTINGS$AGENT_PROFILE_NO_CHANGES",
+    );
+    expect(screen.getByTestId("save-agent-profile-btn")).toBeDisabled();
+    expect(screen.getByTestId("mock-agent-settings")).toHaveAttribute(
+      "data-select-added-secret",
+      "false",
+    );
+
+    await user.type(screen.getByTestId("agent-profile-name-input"), "-renamed");
+
+    expect(screen.getByTestId("agent-profile-save-status")).toHaveTextContent(
+      "SETTINGS$AGENT_PROFILE_UNSAVED_CHANGES",
+    );
+    expect(screen.getByTestId("save-agent-profile-btn")).toBeEnabled();
   });
 
   it("saves an OpenHands profile with the selected llm_profile_ref", async () => {
@@ -1288,6 +1343,53 @@ describe("AgentProfilesLocalView save mapping", () => {
     expect(
       screen.queryByTestId("agent-profile-default-llm-default"),
     ).not.toBeInTheDocument();
+  });
+
+  it("lets long LLM names and models shrink beside the default and row actions", async () => {
+    const longName = "deepseek-flash-with-a-very-long-profile-name";
+    const longModel = "deepseek/deepseek-flash-with-a-very-long-model-id";
+    llmProfilesData = {
+      profiles: [
+        { name: longName, model: longModel },
+        { name: "fast", model: "gpt-5-mini" },
+      ],
+      active_profile: longName,
+    };
+
+    renderView();
+    const user = await openCreateAndName("long-llm-agent");
+    await user.click(screen.getByTestId("agent-profile-available-llm-fast"));
+    const defaultRadio = screen.getByTestId(
+      `agent-profile-default-llm-${longName}`,
+    );
+    // Phones keep the radio but hide its visible word to free the name column.
+    expect(
+      within(defaultRadio.closest("label")!).getByText(
+        "SETTINGS$PROFILE_DEFAULT",
+      ),
+    ).toHaveClass("max-sm:sr-only");
+
+    // jsdom has no layout: assert the flex chain that lets `truncate` work.
+    // Every box between the shrinking row column and the truncated text must
+    // be allowed below its content width, or the text spills over the
+    // Default radio and the edit/delete actions on narrow screens.
+    const switchLabel = screen
+      .getByTestId(`agent-profile-available-llm-${longName}`)
+      .closest("label")!;
+    const rowColumn = switchLabel.parentElement!;
+    expect(rowColumn).toHaveClass("min-w-0", "flex-1");
+    expect(switchLabel).toHaveClass("min-w-0", "max-w-full");
+    for (const text of [longName, longModel]) {
+      const truncated = within(switchLabel).getByTitle(text);
+      expect(truncated).toHaveClass("truncate");
+      for (
+        let box = truncated.parentElement!;
+        box !== switchLabel;
+        box = box.parentElement!
+      ) {
+        expect(box).toHaveClass("min-w-0");
+      }
+    }
   });
 
   it("saves an explicit default from the available LLM profiles", async () => {

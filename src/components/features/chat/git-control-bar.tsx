@@ -4,6 +4,7 @@ import { GitControlBarRepoButton } from "./git-control-bar-repo-button";
 import { GitControlBarBranchButton } from "./git-control-bar-branch-button";
 import { useActiveConversation } from "#/hooks/query/use-active-conversation";
 import { useLocalGitInfo } from "#/hooks/query/use-local-git-info";
+import { useGitProviderHost } from "#/hooks/query/use-repository-git-items";
 import { useTaskPolling } from "#/hooks/query/use-task-polling";
 import { useUnifiedWebSocketStatus } from "#/hooks/use-unified-websocket-status";
 import { useConversationWebSocket } from "#/contexts/conversation-websocket-context";
@@ -75,6 +76,18 @@ export function GitControlBar() {
     localGitInfo?.provider) as Provider;
   const selectedBranch =
     conversationBranch || localGitInfo?.branch || undefined;
+
+  // Same host the Overview git section links to: the cloud connection's
+  // custom host, then the workspace remote's host (only when it is the remote
+  // of the repository shown), then a configured self-hosted instance
+  // (e.g. `GITLAB_HOST`), then the provider's public host.
+  const remoteHost =
+    localGitInfo?.host &&
+    localGitInfo.repository === selectedRepository &&
+    localGitInfo.provider === gitProvider
+      ? localGitInfo.host
+      : null;
+  const { host: providerHost } = useGitProviderHost(gitProvider, remoteHost);
 
   // For folder-only conversations (no remote repo), surface the basename of
   // the originally attached workspace path so the button reads e.g. "test"
@@ -222,6 +235,7 @@ export function GitControlBar() {
             workspaceName={workspaceName}
             onClick={() => setIsOpenRepoModalOpen(true)}
             disabled={!isConversationReady || isRepoButtonInert}
+            providerHost={providerHost}
           />
         ) : null}
 
@@ -231,6 +245,7 @@ export function GitControlBar() {
             selectedRepository={selectedRepository}
             gitProvider={gitProvider}
             locked
+            providerHost={providerHost}
           />
         ) : null}
       </div>

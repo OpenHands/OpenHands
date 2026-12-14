@@ -536,7 +536,10 @@ describe("adding automations to a factory", () => {
   ) => {
     renderAt("/factories/f-core");
     await screen.findByTestId("automation-card-a-reviewer");
-    await openFactoryAction(user, I18nKey.FACTORIES$ADD_AUTOMATIONS);
+    await user.click(screen.getByTestId("automations-add-automation"));
+    await user.click(
+      screen.getByTestId("automations-add-existing-automations"),
+    );
     return screen.findByTestId("add-automations-modal");
   };
 
@@ -1313,10 +1316,33 @@ describe("FactoryDetail", () => {
       screen.getByTestId("automations-add-automation-create"),
     ).toBeInTheDocument();
     expect(
+      screen.getByTestId("automations-add-existing-automations"),
+    ).toBeInTheDocument();
+    expect(
       screen.getByTestId("automations-import-automation"),
     ).toBeInTheDocument();
     expect(
       screen.queryByTestId("automations-git-sync"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps Add automations out of the factory's kebab menu", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    renderAt("/factories/f-core");
+    await screen.findByTestId("automation-card-a-reviewer");
+
+    // Act
+    await user.click(
+      within(screen.getByTestId("factory-actions")).getByLabelText(
+        I18nKey.AUTOMATIONS$ACTIONS_MENU,
+      ),
+    );
+
+    // Assert
+    expect(screen.getByText(I18nKey.FACTORIES$RENAME)).toBeInTheDocument();
+    expect(
+      screen.queryByText(I18nKey.FACTORIES$ADD_AUTOMATIONS),
     ).not.toBeInTheDocument();
   });
 
@@ -1347,6 +1373,9 @@ describe("FactoryDetail", () => {
 
     // Act
     await user.click(screen.getByTestId("automations-add-automation"));
+    expect(
+      screen.queryByTestId("automations-add-existing-automations"),
+    ).not.toBeInTheDocument();
     await user.click(screen.getByTestId("automations-add-automation-create"));
 
     // Assert

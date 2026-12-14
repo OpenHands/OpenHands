@@ -24,7 +24,7 @@ vi.mock("#/hooks/query/use-marketplace-enabled", () => ({
 }));
 
 vi.mock("#/hooks/use-agent-profile-availability", () => ({
-  useAgentProfileAvailability: () => mockUseAgentProfileAvailability(),
+  useUnifiedAgentProfilesAvailability: () => mockUseAgentProfileAvailability(),
 }));
 
 vi.mock("#/components/features/skills/extensions-mobile-hub", () => ({

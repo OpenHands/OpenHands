@@ -403,6 +403,8 @@ interface AgentSettingsScreenProps {
   profileNameField?: React.ReactNode;
   /** Shown under the agent type for an OpenHands agent. */
   llmPicker?: React.ReactNode;
+  /** Whether saving a new global secret also selects it for this profile. */
+  selectAddedSecretOnSave?: boolean;
   onRouterEditingChange?: (editing: boolean) => void;
 }
 
@@ -412,6 +414,7 @@ export function AgentSettingsScreen({
   isDefaultProfile = false,
   profileNameField = null,
   llmPicker = null,
+  selectAddedSecretOnSave = true,
   onRouterEditingChange,
 }: AgentSettingsScreenProps) {
   const { t } = useTranslation("openhands");
@@ -1075,15 +1078,42 @@ export function AgentSettingsScreen({
   const isDefaultProviderCommand =
     !!selectedProvider &&
     commandTokens.join(" ") === selectedProvider.default_command.join(" ");
-  const liveModels = useAcpModelDiscovery(
-    isAcp && isDefaultProviderCommand ? selectedPreset : null,
-    {
-      secretRefs:
-        secretRefsSupportedOnProfile && secretsMode === "custom"
-          ? selectedSecrets
-          : null,
-    },
-  );
+  const [settledCommandText, setSettledCommandText] = useState(commandText);
+  const needsCommandDebounce =
+    isAcp &&
+    !isDefaultProviderCommand &&
+    commandText !== loadedSnapshot.commandText;
+  useEffect(() => {
+    if (!needsCommandDebounce) {
+      setSettledCommandText(commandText);
+      return undefined;
+    }
+    const timer = window.setTimeout(
+      () => setSettledCommandText(commandText),
+      400,
+    );
+    return () => window.clearTimeout(timer);
+  }, [commandText, needsCommandDebounce]);
+  const isCustomCommandSettled =
+    !needsCommandDebounce || settledCommandText === commandText;
+  const discoveryCommand =
+    !isDefaultProviderCommand && isCustomCommandSettled && commandTokens.length
+      ? commandTokens
+      : undefined;
+  const discoveryProviderKey = !isAcp
+    ? null
+    : isDefaultProviderCommand
+      ? selectedPreset
+      : discoveryCommand
+        ? selectedPreset
+        : null;
+  const liveModels = useAcpModelDiscovery(discoveryProviderKey, {
+    secretRefs:
+      secretRefsSupportedOnProfile && secretsMode === "custom"
+        ? selectedSecrets
+        : null,
+    ...(discoveryCommand ? { command: discoveryCommand } : {}),
+  });
 
   if (isLoading) return null;
 
@@ -1097,7 +1127,10 @@ export function AgentSettingsScreen({
   );
   // Without a preferred model the agent picks its own, so name that choice.
   const offersAgentDefault =
-    !!selectedProvider && !getAcpPreferredDefaultModel(selectedPreset);
+    (!!selectedProvider ||
+      (!!discoveryCommand &&
+        (liveModels.models.length > 0 || !!liveModels.defaultModelId))) &&
+    !getAcpPreferredDefaultModel(selectedPreset);
   const showModelSelector = offersAgentDefault || modelSuggestions.length > 0;
   const modelListHint = (() => {
     if (!selectedProvider || liveModels.isDiscovering) return null;
@@ -1589,7 +1622,7 @@ export function AgentSettingsScreen({
                 setDeletedSecrets((deleted) =>
                   deleted.filter((entry) => entry !== name),
                 );
-                if (secretsMode === "custom") {
+                if (selectAddedSecretOnSave && secretsMode === "custom") {
                   setSelectedSecrets((selected) => [
                     ...new Set([...selected, name]),
                   ]);
