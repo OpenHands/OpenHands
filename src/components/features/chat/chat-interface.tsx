@@ -51,6 +51,8 @@ import { SERVER_CONNECTION_ERROR_MESSAGE } from "#/constants/server-connection-e
 import { ErrorMessageBanner } from "./error-message-banner";
 import { ConnectionRecoveryNotice } from "./connection-recovery-notice";
 import { SkillInstallRestartBanner } from "./skill-install-restart-banner";
+import { BranchOriginLine } from "./branch-origin-line";
+import { BranchPickBar } from "./branch-pick";
 import { ResolvedConversationBanner } from "./resolved-conversation-banner";
 import { LlmNotConfiguredBanner } from "#/components/features/home/llm-not-configured-banner";
 import { useLlmConfigured } from "#/hooks/use-llm-configured";
@@ -879,6 +881,10 @@ export function ChatInterface({
              */}
             {/* /model entries created before any event is rendered are
               anchored to `null` and live above the message list. */}
+            {/* A branch says where it came from, above its first message. */}
+            {conversationId && !isTask && !hasMoreOlderEvents && (
+              <BranchOriginLine conversationId={conversationId} />
+            )}
             <ModelMessages
               conversationId={conversationId}
               anchorEventId={null}
@@ -946,6 +952,10 @@ export function ChatInterface({
             )}
 
             {!isArchivedConversation && <ResolvedConversationBanner />}
+
+            {conversationId && !isArchivedConversation && (
+              <BranchPickBar conversationId={conversationId} />
+            )}
 
             {isArchivedConversation ? (
               // Archived / sandbox-error: show a read-only notice in place of

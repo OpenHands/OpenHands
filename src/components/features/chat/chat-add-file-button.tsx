@@ -29,6 +29,14 @@ import {
   useConversationMcpCapabilities,
 } from "#/hooks/query/use-conversation-configuration-capability";
 import type { ConversationConfigurationSection } from "./conversation-configuration-modal";
+import { useBranchConversation } from "#/hooks/use-branch-conversation";
+import { useBranchPickStore } from "#/stores/branch-pick-store";
+import { useEventStore } from "#/stores/use-event-store";
+import {
+  isConversationStateUpdateEvent,
+  isSystemPromptEvent,
+} from "#/types/agent-server/type-guards";
+import { getConversationState } from "#/utils/conversation-local-storage";
 
 const ConversationConfigurationModal = React.lazy(() =>
   import("./conversation-configuration-modal").then((module) => ({
@@ -95,6 +103,28 @@ export function ChatAddFileButton({
   const triggerRef = React.useRef<HTMLButtonElement>(null);
   useCloseOnEscape(menuOpen, () => setMenuOpen(false), triggerRef);
 
+  const { canBranch, branch } = useBranchConversation(conversationId);
+  const startPicking = useBranchPickStore((state) => state.startPicking);
+  // A conversation holding only its system prompt and state updates has
+  // nothing a branch could carry.
+  const hasHistory = useEventStore((state) =>
+    state.events.some(
+      (event) =>
+        !isSystemPromptEvent(event) && !isConversationStateUpdateEvent(event),
+    ),
+  );
+  const branchMenu =
+    canBranch && canAdd && conversationId
+      ? {
+          isDisabled: !hasHistory,
+          onBranchFromLatest: () =>
+            branch({
+              draftText: getConversationState(conversationId).draftMessage,
+            }),
+          onPickMessage: () => startPicking(conversationId),
+        }
+      : undefined;
+
   const {
     handleShowAgentTools,
     handleShowSkills,
@@ -160,6 +190,7 @@ export function ChatAddFileButton({
           shouldShowAgentTools={shouldShowAgentTools}
           shouldShowHooks={shouldShowHooks}
           shouldShowPlugins={shouldShowPlugins}
+          branch={branchMenu}
           footerActions={[
             ...(canConfigure
               ? [

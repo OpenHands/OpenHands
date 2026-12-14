@@ -18,20 +18,18 @@ import {
   getReasoningContent,
   splitInlineThink,
 } from "../event-thought-helpers";
-import RepoForkedIcon from "#/icons/repo-forked.svg?react";
+import { Pencil } from "lucide-react";
 import { I18nKey } from "#/i18n/declaration";
 import { useOptionalConversationId } from "#/hooks/use-conversation-id";
-import { useActiveBackend } from "#/contexts/active-backend-context";
-import {
-  forkConversationMutationKey,
-  useForkConversation,
-} from "#/hooks/mutation/use-fork-conversation";
-import ConversationService from "#/api/conversation-service/conversation-service.api";
+import { useBranchConversation } from "#/hooks/use-branch-conversation";
 import { parseProjectMessageHeader } from "#/utils/project-message-header";
 import { ProjectMessageHeaderLine } from "../../../features/chat/project-message-header-line";
+import { BranchPickTarget } from "../../../features/chat/branch-pick";
 import { useProjectsEnabled } from "#/hooks/query/use-projects";
-import { useUserConversation } from "#/hooks/query/use-user-conversation";
-import { useIsMutating } from "@tanstack/react-query";
+import {
+  useBranchPickStore,
+  useIsPickingBranch,
+} from "#/stores/branch-pick-store";
 
 interface UserAssistantEventMessageProps {
   event: MessageEvent;
@@ -47,26 +45,9 @@ function UserAssistantEventMessageComponent({
 }: UserAssistantEventMessageProps) {
   const { t } = useTranslation("openhands");
   const { conversationId } = useOptionalConversationId();
-  const isCloud = useActiveBackend().backend.kind === "cloud";
-  const { mutate: forkConversation } = useForkConversation(
-    conversationId ?? "",
-  );
-  // `useIsMutating` reads the cache entry, so it still reports a fork started
-  // before this row was virtualized out and back — unlike the row's own
-  // `isPending`, which belongs to a fresh observer and reads `false` on remount.
-  // The key is scoped to this conversation: an unscoped match would let a fork
-  // of another conversation block this one's `Branch` action. Without a
-  // conversation there is no Branch action, and an empty id would make every
-  // id-less view share the key `["fork-conversation", ""]`, so match nothing
-  // instead of reading that shared key.
-  const isForking =
-    useIsMutating(
-      conversationId
-        ? { mutationKey: forkConversationMutationKey(conversationId) }
-        : { predicate: () => false },
-    ) > 0;
-  // Blocks a same-tick double-click, before `isForking` flips.
-  const forkInFlightRef = React.useRef(false);
+  const { canBranch, branch } = useBranchConversation(conversationId);
+  const isPicking = useIsPickingBranch(conversationId) && canBranch;
+  const stopPicking = useBranchPickStore((state) => state.stopPicking);
 
   const reactionAuthor = event.source === "user" ? "user" : "agent";
   const reactions = useMessageReactions(
@@ -90,10 +71,6 @@ function UserAssistantEventMessageComponent({
   // A message another project conversation sent opens with the Agent
   // Server's header for the agent; show a compact line in its place.
   const projectsEnabled = useProjectsEnabled();
-  // The conversation's own query, not useActiveConversation: that hook also
-  // writes the shared current-conversation singleton the Branch title reads.
-  const { data: conversation } = useUserConversation(conversationId ?? null);
-  const inProject = projectsEnabled && !!conversation?.tags?.project;
   const projectHeader =
     projectsEnabled && event.source === "user"
       ? parseProjectMessageHeader(
@@ -121,53 +98,36 @@ function UserAssistantEventMessageComponent({
     });
   }
 
-  // "Branch from here": a user message is "edit message" (excludes the message,
-  // restores its text to the composer); an assistant message branches
-  // inclusively. Local agent-server only, inside a conversation, and not in a
-  // project's conversation: the fork would leave the project but keep the
-  // coordinator's or worker's prompt and project tools.
-  const canBranch = !isCloud && !!conversationId && !inProject;
-  const handleBranch = () => {
-    if (!conversationId || isForking || forkInFlightRef.current) return;
-    forkInFlightRef.current = true;
-
-    // Distinct title so the fork doesn't read identically to its source.
-    // getCurrentConversation() is a shared singleton — match the id in case it
-    // still holds the previously-viewed conversation.
-    const source = ConversationService.getCurrentConversation();
-    const sourceTitle =
-      source?.id === conversationId ? source.title : undefined;
-    const branchTitle = sourceTitle ? `${sourceTitle} (branch)` : undefined;
-
-    // Only edit when there's text: an image-only message parses to "", so
-    // branch it inclusively rather than dropping the image.
-    const isEdit = event.source === "user" && message.length > 0;
-
-    forkConversation(
-      {
-        eventId: event.id,
-        ...(isEdit ? { editText: message } : {}),
-        ...(branchTitle ? { title: branchTitle } : {}),
-      },
-      {
-        // Only clears the same-tick guard; navigation, draft restoration and
-        // the error toast are handled by the mutation itself so they survive
-        // this row being virtualized out mid-flight.
-        onSettled: () => {
-          forkInFlightRef.current = false;
-        },
-      },
-    );
-  };
-  const actions = canBranch
+  // Edit opens a branch that stops just before this message and puts its
+  // text back in the composer. Only a user message with text can be edited;
+  // branching after any message lives in the plus menu's pick mode.
+  const canEdit =
+    canBranch && !isPicking && event.source === "user" && message.length > 0;
+  const actions = canEdit
     ? [
         {
-          icon: <RepoForkedIcon width={15} height={15} aria-hidden />,
-          onClick: handleBranch,
-          tooltip: t(I18nKey.CHAT_INTERFACE$BRANCH_FROM_HERE),
+          icon: <Pencil width={15} height={15} aria-hidden />,
+          onClick: () => branch({ eventId: event.id, editText: message }),
+          tooltip: t(I18nKey.CHAT_INTERFACE$EDIT_IN_NEW_BRANCH),
         },
       ]
     : undefined;
+
+  const chatMessage = (
+    <ChatMessage
+      type={event.source}
+      message={displayMessage}
+      isFromPlanningAgent={isFromPlanningAgent}
+      actions={actions}
+      timestamp={event.timestamp}
+    >
+      {imageUrls.length > 0 && (
+        <ImageCarousel size="small" images={imageUrls} />
+      )}
+      {editedText !== undefined && <MessageEditedMark />}
+      {reactions.visible && <MessageReactions state={reactions} />}
+    </ChatMessage>
+  );
 
   return (
     <>
@@ -182,19 +142,19 @@ function UserAssistantEventMessageComponent({
           <ProjectMessageHeaderLine header={projectHeader} />
         </div>
       )}
-      <ChatMessage
-        type={event.source}
-        message={displayMessage}
-        isFromPlanningAgent={isFromPlanningAgent}
-        actions={actions}
-        timestamp={event.timestamp}
-      >
-        {imageUrls.length > 0 && (
-          <ImageCarousel size="small" images={imageUrls} />
-        )}
-        {editedText !== undefined && <MessageEditedMark />}
-        {reactions.visible && <MessageReactions state={reactions} />}
-      </ChatMessage>
+      {isPicking ? (
+        <BranchPickTarget
+          onPick={() => {
+            stopPicking();
+            branch({ eventId: event.id });
+          }}
+          alignEnd={event.source === "user"}
+        >
+          {chatMessage}
+        </BranchPickTarget>
+      ) : (
+        chatMessage
+      )}
       {event.source === "agent" && event.critic_result != null && (
         <CriticResultDisplay criticResult={event.critic_result} />
       )}

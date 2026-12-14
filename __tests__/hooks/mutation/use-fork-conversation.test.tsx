@@ -102,6 +102,32 @@ describe("useForkConversation", () => {
     expect(getConversationState("fork-1").draftMessage).toBe("original text");
   });
 
+  it("branches the whole conversation from its latest message and carries the draft", async () => {
+    vi.mocked(
+      AgentServerConversationService.forkConversation,
+    ).mockResolvedValue({ id: "fork-1", leaf_event_id: "evt-last" } as never);
+
+    const { Wrapper } = createWrapper();
+    const { result } = renderHook(() => useForkConversation("conv-1"), {
+      wrapper: Wrapper,
+    });
+
+    result.current.mutate({ draftText: "  try the other way  " });
+
+    await waitFor(() =>
+      expect(navigateMock).toHaveBeenCalledWith("/conversations/fork-1"),
+    );
+    expect(
+      AgentServerConversationService.forkConversation,
+    ).toHaveBeenCalledWith("conv-1", undefined, undefined);
+    expect(
+      AgentServerConversationService.getEventParentId,
+    ).not.toHaveBeenCalled();
+    expect(getConversationState("fork-1").draftMessage).toBe(
+      "try the other way",
+    );
+  });
+
   it("does not prefill when an older agent-server ignores the branch point", async () => {
     vi.mocked(
       AgentServerConversationService.getEventParentId,

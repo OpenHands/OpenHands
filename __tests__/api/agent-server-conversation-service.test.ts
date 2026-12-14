@@ -1454,6 +1454,24 @@ describe("AgentServerConversationService", () => {
       });
     });
 
+    it("keeps the conversation a branch was forked from", async () => {
+      mockHttpGet.mockResolvedValue({
+        data: [
+          { id: "fork-1", forked_from_conversation_id: "source-1" },
+          { id: "plain-1" },
+        ],
+      });
+
+      const [fork, plain] =
+        await AgentServerConversationService.batchGetAppConversations([
+          "fork-1",
+          "plain-1",
+        ]);
+
+      expect(fork?.branched_from_conversation_id).toBe("source-1");
+      expect(plain?.branched_from_conversation_id).toBeNull();
+    });
+
     it("throws a user-friendly error for unusable conversation list responses", async () => {
       mockHttpGet.mockResolvedValue({ data: [{ title: "missing id" }] });
 
@@ -3747,6 +3765,22 @@ describe("AgentServerConversationService", () => {
       expect(mockForkConversation).toHaveBeenCalledWith(
         "source-without-metadata",
         { from_event_id: "event-root" },
+      );
+    });
+
+    it("copies the whole conversation when no branch point is given", async () => {
+      mockForkConversation.mockResolvedValue(
+        makeDirectConversation({ id: "fork-conv" }),
+      );
+
+      await AgentServerConversationService.forkConversation(
+        "source-without-metadata",
+        undefined,
+      );
+
+      expect(mockForkConversation).toHaveBeenCalledWith(
+        "source-without-metadata",
+        {},
       );
     });
 

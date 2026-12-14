@@ -165,6 +165,8 @@ export interface DirectConversationInfo {
     revision: number;
     secret_refs?: string[] | null;
   } | null;
+  /** Set when the conversation was made by forking another (agent-server ``/fork``). */
+  forked_from_conversation_id?: string | null;
   secret_registry?: {
     secret_sources?: Record<string, unknown> | null;
   } | null;
@@ -485,6 +487,7 @@ export function toAppConversation(
       : null,
     tags: info.tags ?? null,
     launched_agent_profile: info.launched_agent_profile ?? null,
+    branched_from_conversation_id: info.forked_from_conversation_id ?? null,
     // Chip path: omit ``providerDefault`` so that when no concrete model
     // resolves, the chip falls back to the provider display name in
     // ConversationCardFooter rather than a registry default the session may

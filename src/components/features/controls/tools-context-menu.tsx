@@ -22,6 +22,8 @@ import { GitToolsSubmenu } from "./git-tools-submenu";
 import { MacrosSubmenu } from "./macros-submenu";
 import { ChatInputProfileMenuContent } from "#/components/features/chat/components/chat-input-profile-picker";
 import { ArchivedDisabledTooltip } from "../context-menu/archived-disabled-tooltip";
+import { BranchSubmenu } from "./branch-submenu";
+import { GitBranch } from "lucide-react";
 import { useIsArchivedConversation } from "#/hooks/use-is-archived-conversation";
 
 interface ToolsContextMenuProps {
@@ -39,6 +41,15 @@ interface ToolsContextMenuProps {
    * without query/navigation providers when the item is off.
    */
   showAgentProfileSwitch?: boolean;
+  /**
+   * Offer "Branch conversation". The caller owns where branching is allowed;
+   * `isDisabled` keeps the item visible when there is nothing to branch yet.
+   */
+  branch?: {
+    isDisabled: boolean;
+    onBranchFromLatest: () => void;
+    onPickMessage: () => void;
+  };
   /** When set, renders a divider and this action as the last menu item. */
   footerActions?: {
     testId: string;
@@ -58,6 +69,7 @@ export function ToolsContextMenu({
   shouldShowHooks = false,
   shouldShowPlugins = false,
   showAgentProfileSwitch = false,
+  branch,
   footerActions = [],
 }: ToolsContextMenuProps) {
   const { t } = useTranslation("openhands");
@@ -66,14 +78,16 @@ export function ToolsContextMenu({
   const isArchivedConversation = useIsArchivedConversation();
 
   const [activeSubmenu, setActiveSubmenu] = useState<
-    "git" | "macros" | "agent-profile" | null
+    "git" | "macros" | "agent-profile" | "branch" | null
   >(null);
 
   const hasRepository = !!conversation?.selected_repository;
   const providersAreSet = providers.length > 0;
   const showGitTools = hasRepository && providersAreSet;
 
-  const handleSubmenuClick = (submenu: "git" | "macros" | "agent-profile") => {
+  const handleSubmenuClick = (
+    submenu: "git" | "macros" | "agent-profile" | "branch",
+  ) => {
     if (isArchivedConversation) {
       return;
     }
@@ -267,6 +281,63 @@ export function ToolsContextMenu({
             />
           </ContextMenuListItem>
         </ArchivedDisabledTooltip>
+      )}
+
+      {/* Branch conversation */}
+      {branch && (
+        <>
+          <Divider />
+          <div className="relative group/branch">
+            <ContextMenuListItem
+              testId="branch-conversation-button"
+              onClick={() => handleSubmenuClick("branch")}
+              isDisabled={branch.isDisabled}
+            >
+              <ToolsContextMenuIconText
+                icon={<GitBranch className="size-4" aria-hidden />}
+                text={
+                  branch.isDisabled ? (
+                    <span className="flex flex-col">
+                      {t(I18nKey.CONVERSATION$BRANCH_CONVERSATION)}
+                      <span className="text-xs text-muted">
+                        {t(I18nKey.CONVERSATION$BRANCH_NOTHING_YET)}
+                      </span>
+                    </span>
+                  ) : (
+                    t(I18nKey.CONVERSATION$BRANCH_CONVERSATION)
+                  )
+                }
+                rightIcon={
+                  branch.isDisabled ? undefined : (
+                    <CarretRightFillIcon width={10} height={10} />
+                  )
+                }
+              />
+            </ContextMenuListItem>
+            {!branch.isDisabled && (
+              <div
+                className={cn(
+                  "absolute left-full tools-submenu-offset z-60 opacity-0 invisible pointer-events-none transition-all duration-200 ml-px",
+                  "group-hover/branch:opacity-100 group-hover/branch:visible group-hover/branch:pointer-events-auto",
+                  "hover:opacity-100 hover:visible hover:pointer-events-auto",
+                  activeSubmenu === "branch" &&
+                    "opacity-100 visible pointer-events-auto",
+                )}
+              >
+                <BranchSubmenu
+                  onBranchFromLatest={() => {
+                    branch.onBranchFromLatest();
+                    handleClose();
+                  }}
+                  onPickMessage={() => {
+                    branch.onPickMessage();
+                    handleClose();
+                  }}
+                />
+              </div>
+            )}
+          </div>
+        </>
       )}
 
       {footerActions.length > 0 && <Divider />}
