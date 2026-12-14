@@ -128,6 +128,7 @@ vi.mock("#/api/agent-server-compatibility", () => ({
 
 vi.mock("#/utils/custom-toast-handlers", () => ({
   displayErrorToast: vi.fn(),
+  displaySuccessToast: vi.fn(),
   displaySuccessToastWithLink: vi.fn(),
 }));
 
@@ -472,6 +473,59 @@ describe("handleLaunchChildConversationAction", () => {
       });
     });
 
+    it("returns an error when the child finish events cannot be read", async () => {
+      mockGetRuntimeConversation.mockResolvedValue({ status: "finished" });
+      mockSearchEvents.mockRejectedValueOnce(new Error("events unavailable"));
+
+      await handleLaunchChildConversationAction(
+        action({ wait_for_response: true, delete_on_finish: true }),
+        PARENT_ID,
+        nextToolCallId(),
+      );
+
+      const result = reportedResult();
+      expect(result.status).toBe("error");
+      expect(result.status === "error" && result.conversation_id).toBe(
+        "child-id",
+      );
+      expect(result.status === "error" && result.error).toContain(
+        "could not be read",
+      );
+      expect(result.status === "error" && result.error).not.toContain(
+        "without a finish message",
+      );
+      expect(mockDeleteConversation).not.toHaveBeenCalled();
+    });
+
+    it("checks status once more after the final delay before timing out", async () => {
+      vi.useFakeTimers();
+      try {
+        mockGetRuntimeConversation
+          .mockResolvedValueOnce({ status: "running" })
+          .mockResolvedValueOnce({ status: "finished" });
+        mockSearchEvents.mockResolvedValue({
+          items: [finishActionEvent("Finished at the deadline.")],
+          next_page_id: null,
+        });
+
+        const pending = handleLaunchChildConversationAction(
+          action({ wait_for_response: true, timeout_seconds: 0.05 }),
+          PARENT_ID,
+          nextToolCallId(),
+        );
+        await vi.advanceTimersByTimeAsync(0);
+        await vi.advanceTimersByTimeAsync(50);
+        await pending;
+      } finally {
+        vi.useRealTimers();
+      }
+
+      expect(reportedResult()).toMatchObject({
+        finished: true,
+        finish_message: "Finished at the deadline.",
+      });
+    });
+
     it("returns an error when the child finishes without a finish message", async () => {
       mockGetRuntimeConversation.mockResolvedValue({ status: "finished" });
       mockSearchEvents.mockResolvedValue({ items: [], next_page_id: null });
@@ -492,22 +546,25 @@ describe("handleLaunchChildConversationAction", () => {
       );
     });
 
-    it("returns an error when the child stops with error or stuck status", async () => {
-      mockGetRuntimeConversation.mockResolvedValue({ status: "error" });
+    it.each(["error", "stuck"] as const)(
+      "returns an error when the child stops with %s status",
+      async (status) => {
+        mockGetRuntimeConversation.mockResolvedValue({ status });
 
-      await handleLaunchChildConversationAction(
-        action({ wait_for_response: true }),
-        PARENT_ID,
-        nextToolCallId(),
-      );
+        await handleLaunchChildConversationAction(
+          action({ wait_for_response: true }),
+          PARENT_ID,
+          nextToolCallId(),
+        );
 
-      const result = reportedResult();
-      expect(result.status).toBe("error");
-      expect(result.status === "error" && result.conversation_id).toBe(
-        "child-id",
-      );
-      expect(result.status === "error" && result.error).toContain("error");
-    });
+        const result = reportedResult();
+        expect(result.status).toBe("error");
+        expect(result.status === "error" && result.conversation_id).toBe(
+          "child-id",
+        );
+        expect(result.status === "error" && result.error).toContain(status);
+      },
+    );
 
     it("stops and deletes the child on timeout when delete_on_timeout is true", async () => {
       mockGetRuntimeConversation.mockResolvedValue({ status: "running" });
@@ -1112,6 +1169,48 @@ describe("handleLaunchChildConversationAction", () => {
         "cloud-session-key",
         expect.objectContaining({ sortOrder: "TIMESTAMP_DESC" }),
       );
+    });
+
+    it("enforces wait_for_response timeout while the cloud child is still provisioning", async () => {
+      vi.useFakeTimers();
+      try {
+        mockCreateCloudAppConversation.mockResolvedValue({
+          id: "start-task-id",
+          app_conversation_id: null,
+          status: "WORKING",
+        });
+        mockGetCloudStartTask.mockResolvedValue({
+          id: "start-task-id",
+          app_conversation_id: null,
+          status: "WORKING",
+        });
+
+        const pending = handleLaunchChildConversationAction(
+          action({
+            target: "cloud",
+            repository: "octocat/hello-world",
+            wait_for_response: true,
+            timeout_seconds: 0.05,
+          }),
+          PARENT_ID,
+          nextToolCallId(),
+        );
+        await vi.advanceTimersByTimeAsync(0);
+        await vi.advanceTimersByTimeAsync(50);
+        await pending;
+      } finally {
+        vi.useRealTimers();
+      }
+
+      const result = reportedResult();
+      expect(result.status).toBe("error");
+      expect(result.status === "error" && result.error).toContain(
+        "start-task-id",
+      );
+      expect(result.status === "error" && result.guidance).toContain(
+        "Do not launch another child",
+      );
+      expect(mockCreateCloudAppConversation).toHaveBeenCalledTimes(1);
     });
 
     it("guides the agent back to local when no cloud backend is connected", async () => {

@@ -40,6 +40,7 @@ import { claimClientToolCall } from "#/utils/claim-client-tool-call";
 import { postClientToolResult } from "./client-tool-result";
 import {
   displayErrorToast,
+  displaySuccessToast,
   displaySuccessToastWithLink,
 } from "#/utils/custom-toast-handlers";
 
@@ -57,6 +58,8 @@ const CHILD_BACKGROUND_DELETE_TIMEOUT_MS = 30 * 60 * 1_000;
 const CLOUD_AGENT_CANVAS_BASE_PATH = "/canvas";
 
 const LEDGER_STORAGE_KEY_PREFIX = "openhands-child-conversation-launches:";
+
+type CleanupOutcome = "retained" | "deleted" | "left running" | "delete failed";
 
 interface LaunchSuccess {
   status: "launched";
@@ -87,7 +90,7 @@ interface LaunchSuccess {
   /** Present when wait_for_response=true, holding the FinishAction message. */
   finish_message?: string | null;
   /** Present when wait_for_response=true, indicating cleanup status. */
-  cleanup_outcome?: string;
+  cleanup_outcome?: CleanupOutcome;
 }
 
 interface LaunchFailure {
@@ -95,7 +98,8 @@ interface LaunchFailure {
   error: string;
   guidance: string;
   conversation_id?: string | null;
-  cleanup_outcome?: string;
+  cleanup_outcome?: CleanupOutcome;
+  start_task_id?: string | null;
 }
 
 export type LaunchChildConversationResult = LaunchSuccess | LaunchFailure;
@@ -117,7 +121,7 @@ const failure = (
   error: string,
   guidance: string,
   extra: Partial<
-    Pick<LaunchFailure, "conversation_id" | "cleanup_outcome">
+    Pick<LaunchFailure, "conversation_id" | "cleanup_outcome" | "start_task_id">
   > = {},
 ): LaunchFailure => ({
   status: "error",
@@ -425,7 +429,7 @@ interface ChildRuntimeTarget {
   sessionApiKey: string | null;
 }
 
-const cleanupOutcomeSentence = (outcome: string) => {
+const cleanupOutcomeSentence = (outcome: CleanupOutcome) => {
   if (outcome === "deleted") return "The child conversation was deleted.";
   if (outcome === "left running") {
     return "The child conversation was left running.";
@@ -447,6 +451,7 @@ async function findFinishMessage(
       {
         limit: CHILD_FINISH_EVENT_PAGE_SIZE,
         sortOrder: "TIMESTAMP_DESC",
+        strictPagination: true,
         ...(pageId ? { pageId } : {}),
       },
     );
@@ -483,6 +488,7 @@ async function deleteChildWhenFinished(
         ).catch(() => undefined);
         return;
       }
+      if (info.status === "error" || info.status === "stuck") return;
     } catch {
       // Keep polling; the child runtime may be briefly unreachable.
     }
@@ -493,6 +499,7 @@ async function waitForChildConversation(
   launch: LaunchSuccess,
   params: ValidatedParams,
   runtime: ChildRuntimeTarget,
+  deadlineOverride?: number,
 ): Promise<LaunchChildConversationResult> {
   const conversationId = launch.conversation_id;
   if (!conversationId) {
@@ -506,9 +513,9 @@ async function waitForChildConversation(
     params.timeoutSeconds !== null
       ? params.timeoutSeconds * 1_000
       : DEFAULT_CHILD_WAIT_TIMEOUT_MS;
-  const deadline = Date.now() + timeoutMs;
+  const deadline = deadlineOverride ?? Date.now() + timeoutMs;
 
-  while (Date.now() < deadline) {
+  while (true) {
     let status: string | null = null;
     try {
       const info = await AgentServerConversationService.getRuntimeConversation(
@@ -530,11 +537,15 @@ async function waitForChildConversation(
     }
 
     if (status === "finished") {
-      let finishMessage: string | null = null;
+      let finishMessage: string | null;
       try {
         finishMessage = await findFinishMessage(conversationId, runtime);
-      } catch {
-        finishMessage = null;
+      } catch (error) {
+        return failure(
+          `Child conversation ${conversationId} finished, but its finish message could not be read: ${error instanceof Error ? error.message : String(error)}.`,
+          "The child completed, but reading its events failed. Report this to the user; check the Agent Server or Cloud connection, or open the child conversation directly.",
+          { conversation_id: conversationId },
+        );
       }
       if (!finishMessage) {
         return failure(
@@ -544,7 +555,7 @@ async function waitForChildConversation(
         );
       }
 
-      let cleanupOutcome = "retained";
+      let cleanupOutcome: CleanupOutcome = "retained";
       if (params.deleteOnFinish && params.target === "local") {
         try {
           await AgentServerConversationService.deleteConversation(
@@ -569,7 +580,7 @@ async function waitForChildConversation(
     await delay(Math.min(CHILD_WAIT_POLL_INTERVAL_MS, remaining));
   }
 
-  let cleanupOutcome = "left running";
+  let cleanupOutcome: CleanupOutcome = "left running";
   if (params.deleteOnTimeout && params.target === "local") {
     try {
       await AgentServerConversationService.interruptConversation(
@@ -610,13 +621,15 @@ async function waitForChildConversation(
 async function waitForCloudConversationId(
   task: AppConversationStartTask,
   backend: Backend,
+  deadlineOverride?: number,
 ): Promise<AppConversationStartTask> {
-  const deadline = Date.now() + CLOUD_START_POLL_TIMEOUT_MS;
+  const deadline = deadlineOverride ?? Date.now() + CLOUD_START_POLL_TIMEOUT_MS;
   let latest = task;
   while (!latest.app_conversation_id && latest.status !== "ERROR") {
-    if (Date.now() >= deadline) break;
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break;
 
-    await delay(CLOUD_START_POLL_INTERVAL_MS);
+    await delay(Math.min(CLOUD_START_POLL_INTERVAL_MS, remaining));
 
     const next = await getCloudAppConversationStartTask(
       latest.id,
@@ -656,6 +669,14 @@ async function launchCloudChild(
     cloudSettings.run_router_at_conversation_start,
     !!cloudMetaProfiles?.active_meta_profile,
   );
+  const waitTimeoutMs = params.waitForResponse
+    ? params.timeoutSeconds !== null
+      ? params.timeoutSeconds * 1_000
+      : DEFAULT_CHILD_WAIT_TIMEOUT_MS
+    : null;
+  const waitDeadline =
+    waitTimeoutMs !== null ? Date.now() + waitTimeoutMs : undefined;
+
   const startTask = await createCloudAppConversation(
     {
       initial_message: {
@@ -691,7 +712,11 @@ async function launchCloudChild(
     backend,
   );
 
-  const settled = await waitForCloudConversationId(startTask, backend);
+  const settled = await waitForCloudConversationId(
+    startTask,
+    backend,
+    waitDeadline,
+  );
   if (settled.status === "ERROR") {
     return failure(
       settled.detail || "The Cloud conversation failed to start.",
@@ -720,9 +745,12 @@ async function launchCloudChild(
   if (!params.waitForResponse) return launchSuccess;
 
   if (!conversationId) {
+    const timeoutSeconds =
+      params.timeoutSeconds ?? DEFAULT_CHILD_WAIT_TIMEOUT_MS / 1_000;
     return failure(
-      "The Cloud conversation is still starting and has no conversation id yet.",
-      "Wait for the Cloud child to finish starting, or call the tool again without wait_for_response.",
+      `Cloud start task ${settled.id} did not expose a child conversation id within the ${timeoutSeconds}s wait.`,
+      `Report start task ${settled.id} and its status (${settled.status}) to the user. Do not launch another child; the original Cloud conversation may still be provisioning — check the conversation list before retrying.`,
+      { start_task_id: settled.id },
     );
   }
 
@@ -751,10 +779,15 @@ async function launchCloudChild(
     );
   }
 
-  return waitForChildConversation(launchSuccess, params, {
-    conversationUrl,
-    sessionApiKey,
-  });
+  return waitForChildConversation(
+    launchSuccess,
+    params,
+    {
+      conversationUrl,
+      sessionApiKey,
+    },
+    waitDeadline,
+  );
 }
 
 /**
@@ -776,15 +809,20 @@ async function reportLaunchResult(
       }),
     );
   } else if (result.url) {
-    displaySuccessToastWithLink(
-      i18n.t(
-        result.target === "cloud"
-          ? I18nKey.CHILD_CONVERSATION$LAUNCHED_CLOUD
-          : I18nKey.CHILD_CONVERSATION$LAUNCHED_LOCAL,
-      ),
-      i18n.t(I18nKey.CHILD_CONVERSATION$OPEN),
-      result.url,
+    const label = i18n.t(
+      result.target === "cloud"
+        ? I18nKey.CHILD_CONVERSATION$LAUNCHED_CLOUD
+        : I18nKey.CHILD_CONVERSATION$LAUNCHED_LOCAL,
     );
+    if (result.cleanup_outcome === "deleted") {
+      displaySuccessToast(label);
+    } else {
+      displaySuccessToastWithLink(
+        label,
+        i18n.t(I18nKey.CHILD_CONVERSATION$OPEN),
+        result.url,
+      );
+    }
   }
 
   // Skipped during a `/goal` loop; the toast above still tells the user.
