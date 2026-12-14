@@ -1694,6 +1694,30 @@ describe("TemplateSetupPage", () => {
     });
   });
 
+  it("sends fork sync options that are absent from the generated prompt", async () => {
+    mocks.startConversation.mockResolvedValue({ conversation_id: "conv-fork" });
+    const { user } = renderPage(SETUP_REGISTRY.findById("upstream-fork-sync")!);
+    const upstreamRemote = "https://github.com/example/upstream.git";
+    const verifyCommand = "npm run verify-fork";
+
+    await user.click(screen.getByTestId("template-setup-options-toggle"));
+    fireEvent.change(screen.getByTestId("setup-field-upstreamRemote"), {
+      target: { value: upstreamRemote },
+    });
+    fireEvent.change(screen.getByTestId("setup-field-verifyCommand"), {
+      target: { value: verifyCommand },
+    });
+    await user.click(screen.getByTestId("agent-call-to-action-start"));
+
+    await waitFor(() =>
+      expect(mocks.navigate).toHaveBeenCalledWith("/conversations/conv-fork"),
+    );
+    const { automationSetupContext } = mocks.startConversation.mock.calls[0][0];
+    expect(JSON.parse(automationSetupContext.split("\n")[1])).toMatchObject({
+      templateAnswers: { upstreamRemote, verifyCommand },
+    });
+  });
+
   it("keeps the edited digest feed in agent context and the conversation editor", async () => {
     mocks.startConversation.mockResolvedValue({
       conversation_id: "conv-digest",

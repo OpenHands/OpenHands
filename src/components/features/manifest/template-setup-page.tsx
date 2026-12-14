@@ -154,11 +154,20 @@ export function TemplateSetupPage({
           setup.visibleFields,
           setup.effectiveValues,
         );
+      // The editor draft can omit manifest-specific answers that the agent needs.
+      const templateAnswers = Object.fromEntries(
+        Object.keys(setup.visibleFields).flatMap((name) => {
+          const value = setup.effectiveValues[name];
+          if (value === undefined || value instanceof File) return [];
+          return [[name, value] as const];
+        }),
+      );
       const { response } = await startConversation(
         [t(I18nKey.TEMPLATE_SETUP$AGENT_HELP_MESSAGE), context]
           .filter(Boolean)
           .join("\n\n"),
         { ...draft, templateId: entry.id },
+        templateAnswers,
       );
       if (typeof response.conversation_id === "string") {
         navigate(`/conversations/${response.conversation_id}`);

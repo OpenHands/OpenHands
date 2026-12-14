@@ -84,11 +84,15 @@ export function useStartSetupConversation() {
     async (
       message: string,
       draft: AutomationSetupDraft,
+      templateAnswers?: Parameters<typeof buildAutomationSetupContext>[1],
     ): Promise<SetupActionResult> => {
       const conversation = await createConversation.mutateAsync({
         query: message,
         automationSetup: true,
-        automationSetupContext: buildAutomationSetupContext(draft),
+        automationSetupContext: buildAutomationSetupContext(
+          draft,
+          templateAnswers,
+        ),
         entryPoint: "automation_template",
       });
       initializeAutomationFormSession(conversation.conversation_id, draft);
