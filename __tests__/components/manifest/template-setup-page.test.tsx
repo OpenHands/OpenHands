@@ -1,6 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AUTOMATION_CATALOG } from "@openhands/extensions/automations";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AutomationService from "#/api/automation-service/automation-service.api";
@@ -1105,6 +1112,27 @@ describe("TemplateSetupPage", () => {
       trigger: { type: "cron", schedule: "0 9 * * 1-5" },
     });
   });
+
+  it.each(["daily", "weekdays", "weekly"])(
+    "requires a time for a %s schedule",
+    async (frequency) => {
+      const { user } = renderPage();
+      await user.click(
+        screen.getByTestId(`automation-setup-frequency-${frequency}`),
+      );
+      await fillForm(user);
+
+      fireEvent.change(screen.getByTestId("automation-setup-time"), {
+        target: { value: "" },
+      });
+      await create(user);
+
+      expect(
+        screen.getByTestId("setup-field-schedule-error"),
+      ).toHaveTextContent("SETUP$VALIDATION_REQUIRED");
+      expect(mocks.runAction).not.toHaveBeenCalled();
+    },
+  );
 
   it("draws the entry's diagram when asked how it works", async () => {
     // Arrange

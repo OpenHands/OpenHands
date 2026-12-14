@@ -711,6 +711,19 @@ function initialSchedule(cron: string): ScheduleFormValues {
   };
 }
 
+function templateScheduleToCron(schedule: ScheduleFormValues): string {
+  if (
+    !schedule.time &&
+    (schedule.frequency === "daily" ||
+      schedule.frequency === "weekdays" ||
+      schedule.frequency === "weekly")
+  ) {
+    return "";
+  }
+  if (schedule.frequency === "custom") return schedule.customSchedule;
+  return scheduleToCron(schedule);
+}
+
 /**
  * A manifest's `cron` field, edited with the automation editor's frequency
  * tabs instead of as a raw expression. The form still stores the expression;
@@ -747,10 +760,10 @@ function TemplateScheduleControl({
     const next = { ...schedule, ...patch };
     // Switching to Custom starts from the schedule already chosen.
     if (patch.frequency === "custom" && schedule.frequency !== "custom") {
-      next.customSchedule = scheduleToCron(schedule);
+      next.customSchedule = templateScheduleToCron(schedule);
     }
     setSchedule(next);
-    setup.setFieldValue(cronName, scheduleToCron(next));
+    setup.setFieldValue(cronName, templateScheduleToCron(next));
     setup.handleFieldBlur();
   };
 
