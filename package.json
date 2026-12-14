@@ -173,7 +173,7 @@
     "globals": "17.15.0",
     "husky": "9.1.7",
     "jsdom": "31.0.1",
-    "lint-staged": "17.6.3",
+    "lint-staged": "17.7.0",
     "msw": "3.0.8",
     "oxlint": "1.96.0",
     "oxlint-plugin-query": "0.3.0",
