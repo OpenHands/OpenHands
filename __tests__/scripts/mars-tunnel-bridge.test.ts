@@ -2,16 +2,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  afterAll,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
-import { server as mswServer } from "#/mocks/node";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   MARS_TUNNEL_IPC,
@@ -1196,10 +1187,6 @@ describe("signing in with DigitalOcean (code + PKCE)", () => {
 });
 
 describe("reaching a session through its tunnel", () => {
-  // Real loopback servers end to end; see mars-guest-front.test.ts.
-  beforeAll(() => mswServer.close());
-  afterAll(() => mswServer.listen({ onUnhandledFrame: "bypass" }));
-
   it("hands callers the front's port, which adds the guest's own key", async () => {
     const guest = await startKeyedGuest("guest-key");
     // Only the dial to DigitalOcean is stood in: the raw tunnel's port is
