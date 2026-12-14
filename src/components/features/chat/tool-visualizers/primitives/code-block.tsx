@@ -1,14 +1,10 @@
 import React, { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  SyntaxHighlighter,
-  exceedsSyntaxHighlightBudget,
-} from "../../../markdown/syntax-highlighter";
+import { exceedsSyntaxHighlightBudget } from "../../../markdown/syntax-highlighter";
+import { ThemedSyntaxHighlighter } from "../../../markdown/themed-syntax-highlighter";
 import { CopyableContentWrapper } from "#/components/shared/buttons/copyable-content-wrapper";
 import { MAX_CONTENT_LENGTH } from "#/components/conversation-events/chat/event-content-helpers/shared";
-import { useColorTheme } from "#/hooks/use-color-theme";
 import { I18nKey } from "#/i18n/declaration";
-import { getSyntaxHighlighterTheme } from "#/themes/syntax-highlighter-themes";
 import { useEventExpansionKey } from "#/components/features/chat/row-expansion-context";
 import { usePersistentExpansion } from "#/stores/message-expansion-store";
 import { cn } from "#/utils/utils";
@@ -77,7 +73,6 @@ function CodeBlockComponent({
   expansionKey = "code-block",
 }: CodeBlockProps) {
   const { t } = useTranslation("openhands");
-  const colorTheme = useColorTheme();
   const key = useEventExpansionKey(expansionKey);
   const [isExpanded, toggleExpanded] = usePersistentExpansion(key, false);
   const isTruncated = code.length > MAX_CONTENT_LENGTH;
@@ -107,9 +102,8 @@ function CodeBlockComponent({
     }
 
     return (
-      <SyntaxHighlighter
+      <ThemedSyntaxHighlighter
         className="rounded-lg text-xs"
-        style={getSyntaxHighlighterTheme(colorTheme)}
         language={language}
         PreTag="div"
         wrapLongLines={wrapLongLines}
@@ -117,9 +111,9 @@ function CodeBlockComponent({
         codeTagProps={wrapLongLines ? WRAP_CODE_TAG_PROPS : BASE_CODE_TAG_PROPS}
       >
         {text}
-      </SyntaxHighlighter>
+      </ThemedSyntaxHighlighter>
     );
-  }, [text, colorTheme, language, wrapLongLines]);
+  }, [text, language, wrapLongLines]);
 
   return (
     <div className="flex flex-col gap-1">

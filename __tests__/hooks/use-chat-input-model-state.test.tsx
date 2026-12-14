@@ -87,8 +87,8 @@ const acpContext = (
   isActiveAcpConversation: false,
   isHomeAcp: false,
   isAcpContext: false,
-  destinationPath: "/settings/llm",
-  destinationLabel: "LLM Profiles",
+  destinationPath: "/agents",
+  destinationLabel: "Agent",
   ...overrides,
 });
 
@@ -284,7 +284,7 @@ describe("useChatInputModelState", () => {
     expect(result.current.showAcpPicker).toBe(false);
     // switchConversationId is ACP-only — null for native conversations.
     expect(result.current.switchConversationId).toBeNull();
-    expect(result.current.destinationPath).toBe("/settings/llm");
+    expect(result.current.destinationPath).toBe("/agents");
   });
 
   it("non-ACP: falls back to settings.llm_model when the conversation has none", () => {
@@ -310,7 +310,7 @@ describe("useChatInputModelState", () => {
       acpContext({
         isActiveAcpConversation: true,
         isAcpContext: true,
-        destinationPath: "/settings/agents",
+        destinationPath: "/agents",
         destinationLabel: "Agent",
       }),
     );
@@ -324,7 +324,7 @@ describe("useChatInputModelState", () => {
     expect(result.current.showAcpPicker).toBe(false);
     // Live switch targets the navigation conversation id.
     expect(result.current.switchConversationId).toBe("c1");
-    expect(result.current.destinationPath).toBe("/settings/agents");
+    expect(result.current.destinationPath).toBe("/agents");
   });
 
   it("home ACP: resolves the configured acp_model and exposes the picker, but no live-switch target", () => {
@@ -343,7 +343,7 @@ describe("useChatInputModelState", () => {
       acpContext({
         isHomeAcp: true,
         isAcpContext: true,
-        destinationPath: "/settings/agents",
+        destinationPath: "/agents",
         destinationLabel: "Agent",
       }),
     );
@@ -569,5 +569,40 @@ describe("useChatInputModelState", () => {
     expect(result.current.showAcpPicker).toBe(false);
     // No reported label → falls back to the raw id.
     expect(result.current.displayModel).toBe("custom-model");
+  });
+
+  it("home ACP: discovers models for a custom profile with a configured command", () => {
+    const discovered = [
+      { id: "stub-pro", label: "Stub Pro" },
+      { id: "stub-flash", label: "Stub Flash" },
+    ];
+    useActiveAcpProfileDetailMock.mockReturnValue({
+      agent_kind: "acp",
+      acp_server: "custom",
+      acp_command: "my-acp --stdio",
+      acp_args: ["--extra"],
+      acp_model: null,
+      secret_refs: ["MY_KEY"],
+    });
+    useAcpModelContextMock.mockReturnValue(
+      acpContext({ isHomeAcp: true, isAcpContext: true }),
+    );
+    useAcpModelDiscoveryMock.mockReturnValue({
+      models: discovered,
+      defaultModelId: "stub-pro",
+    });
+
+    const { result } = renderHook(() => useChatInputModelState());
+
+    expect(useAcpModelDiscoveryMock).toHaveBeenCalledWith("custom", {
+      enabled: true,
+      secretRefs: ["MY_KEY"],
+      command: ["my-acp", "--stdio"],
+      args: ["--extra"],
+    });
+    expect(result.current.availableAcpModels).toEqual(discovered);
+    expect(result.current.showAcpPicker).toBe(true);
+    expect(result.current.displayModel).toBe("Stub Pro");
+    expect(result.current.agentDefaultLabel).toBeTruthy();
   });
 });

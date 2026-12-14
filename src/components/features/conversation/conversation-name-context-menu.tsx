@@ -1,5 +1,5 @@
 import React from "react";
-import { ExternalLink, Gauge, Share2 } from "lucide-react";
+import { ExternalLink, FolderKanban, Gauge, Share2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useActiveConversation } from "#/hooks/query/use-active-conversation";
@@ -24,10 +24,16 @@ import { ConversationNameContextMenuIconText } from "./conversation-name-context
 import { ArchivedDisabledTooltip } from "../context-menu/archived-disabled-tooltip";
 import { useIsArchivedConversation } from "#/hooks/use-is-archived-conversation";
 import { AppearancePortal } from "#/components/shared/appearance-portal";
+import {
+  turnIntoProjectLabel,
+  type TurnIntoProjectCommand,
+} from "#/hooks/mutation/use-turn-into-project";
 
 interface ConversationNameContextMenuProps {
   onClose: () => void;
   onRename?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  /** Turn into project (or Open project); set only while Projects is on. */
+  turnIntoProject?: TurnIntoProjectCommand;
   onDelete?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onStop?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onDisplayCost?: (event: React.MouseEvent<HTMLButtonElement>) => void;
@@ -80,7 +86,7 @@ function PublicShareToggle({
           className={cn(
             "block h-2 w-2 shrink-0 rounded-full transition-transform duration-200 ease-in-out",
             isPublic
-              ? "translate-x-[calc(1rem-1px)] bg-base-secondary"
+              ? "conversation-share-toggle-on bg-base-secondary"
               : "translate-x-px bg-tertiary-light",
           )}
         />
@@ -92,6 +98,7 @@ function PublicShareToggle({
 export function ConversationNameContextMenu({
   onClose,
   onRename,
+  turnIntoProject,
   onDelete,
   onStop,
   onDisplayCost,
@@ -115,7 +122,11 @@ export function ConversationNameContextMenu({
   const ref = useClickOutsideElement<HTMLUListElement>(onClose, anchorRef);
 
   const anchorElement = anchorRef?.current ?? null;
-  const [portalStyle, setPortalStyle] = React.useState<React.CSSProperties>();
+  const [portalStyle, setPortalStyle] = React.useState<{
+    top?: number;
+    bottom?: number;
+    left?: number;
+  }>();
   // The menu's width is only measurable once it is in the portal, so placement
   // runs again right after the first positioned render, still before paint.
   const isMenuMounted = portalStyle !== undefined;
@@ -126,10 +137,7 @@ export function ConversationNameContextMenu({
       const rect = anchorElement.getBoundingClientRect();
       if (!rect) return;
       const gap = 8;
-      const style: React.CSSProperties = {
-        position: "fixed",
-        zIndex: 9999,
-      };
+      const style: { top?: number; bottom?: number; left?: number } = {};
       if (position === "top") {
         style.bottom = window.innerHeight - rect.top + gap;
       } else {
@@ -197,7 +205,9 @@ export function ConversationNameContextMenu({
       className={cn(
         // The mobile offset only applies to the inline, absolutely positioned
         // menu; the portaled menu gets its coordinates from `portalStyle`.
-        !isPortaled && isMobile ? "right-0 translate-x-[34%] left-auto" : "",
+        !isPortaled && isMobile
+          ? "right-0 conversation-name-mobile-offset left-auto"
+          : "",
         portalClassName,
       )}
     >
@@ -208,6 +218,21 @@ export function ConversationNameContextMenu({
             text={t(I18nKey.BUTTON$RENAME)}
           />
         </ContextMenuListItem>
+      )}
+
+      {turnIntoProject && (
+        <>
+          <Divider testId="separator-project" inset="menu" />
+          <ContextMenuListItem
+            testId="turn-into-project-button"
+            onClick={turnIntoProject.run}
+          >
+            <ConversationNameContextMenuIconText
+              icon={<FolderKanban className="h-4 w-4" aria-hidden />}
+              text={t(turnIntoProjectLabel(turnIntoProject.action))}
+            />
+          </ContextMenuListItem>
+        </>
       )}
 
       {hasTools && <Divider testId="separator-tools" inset="menu" />}
@@ -376,7 +401,24 @@ export function ConversationNameContextMenu({
     }
     return (
       <AppearancePortal>
-        <div style={portalStyle}>{menu}</div>
+        <div
+          className="fixed z-9999 top-(--name-menu-top) bottom-(--name-menu-bottom) left-(--name-menu-left)"
+          style={
+            {
+              "--name-menu-top":
+                portalStyle.top === undefined
+                  ? undefined
+                  : `${portalStyle.top}px`,
+              "--name-menu-bottom":
+                portalStyle.bottom === undefined
+                  ? undefined
+                  : `${portalStyle.bottom}px`,
+              "--name-menu-left": `${portalStyle.left}px`,
+            } as React.CSSProperties
+          }
+        >
+          {menu}
+        </div>
       </AppearancePortal>
     );
   }

@@ -971,6 +971,8 @@ describe("grouping by tag", () => {
       make("b", { team: "infra" }),
       make("c", null),
       make("d", { pinned: "true" }),
+      // The project a conversation was turned into is no tag folder.
+      make("e", { turnedintoproject: "p1" }),
     ];
 
     const groups = groupConversationsByTag(items, "updated", labels);
@@ -981,7 +983,7 @@ describe("grouping by tag", () => {
     expect(idsByGroup).toEqual({
       "tag:env=prod": ["a"],
       "tag:team=infra": ["a", "b"],
-      __none_tag: ["c", "d"],
+      __none_tag: ["c", "d", "e"],
     });
     expect(groups.find((g) => g.id === "__none_tag")?.label).toBe("No tag");
     expect(groups.every((g) => g.launch === null)).toBe(true);

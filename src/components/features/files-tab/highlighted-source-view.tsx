@@ -1,10 +1,6 @@
 import React, { useMemo } from "react";
-import {
-  SyntaxHighlighter,
-  exceedsSyntaxHighlightBudget,
-} from "#/components/features/markdown/syntax-highlighter";
-import { useColorTheme } from "#/hooks/use-color-theme";
-import { getSyntaxHighlighterTheme } from "#/themes/syntax-highlighter-themes";
+import { exceedsSyntaxHighlightBudget } from "#/components/features/markdown/syntax-highlighter";
+import { ThemedSyntaxHighlighter } from "#/components/features/markdown/themed-syntax-highlighter";
 import { getPrismLanguageForFile } from "#/utils/file-language";
 
 interface HighlightedSourceViewProps {
@@ -56,7 +52,6 @@ function HighlightedSourceViewComponent({
   text,
   mimeType,
 }: HighlightedSourceViewProps) {
-  const colorTheme = useColorTheme();
   const language = getPrismLanguageForFile(path, mimeType);
   const shouldHighlight = useMemo(
     () => Boolean(language) && !exceedsSyntaxHighlightBudget(text),
@@ -68,9 +63,8 @@ function HighlightedSourceViewComponent({
       return null;
     }
     return (
-      <SyntaxHighlighter
+      <ThemedSyntaxHighlighter
         language={language}
-        style={getSyntaxHighlighterTheme(colorTheme)}
         showLineNumbers
         wrapLongLines={false}
         // Override the theme's hard-coded background so the highlighter
@@ -81,9 +75,9 @@ function HighlightedSourceViewComponent({
         lineNumberStyle={HIGHLIGHTER_LINE_NUMBER_STYLE}
       >
         {text}
-      </SyntaxHighlighter>
+      </ThemedSyntaxHighlighter>
     );
-  }, [shouldHighlight, language, colorTheme, text]);
+  }, [shouldHighlight, language, text]);
 
   if (!shouldHighlight || !language) {
     return (
