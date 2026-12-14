@@ -23,17 +23,54 @@ import {
 } from "#/utils/project-conversation-state";
 import { formControlButtonClassName } from "#/utils/form-control-classes";
 import { cn } from "#/utils/utils";
-import { settingsLikeMainScrollClassName } from "#/utils/settings-like-page-layout-classes";
-import { PROJECTS_PATH } from "#/utils/project-paths";
+import { asideFreeMainScrollClassName } from "#/utils/settings-like-page-layout-classes";
+import { useProjectsNavStore } from "#/stores/projects-nav-store";
+import { BrandButton } from "#/components/features/settings/brand-button";
+
+function ProjectLoadError({
+  message,
+  isRetrying,
+  onRetry,
+}: {
+  message: string;
+  isRetrying: boolean;
+  onRetry: () => void;
+}) {
+  const { t } = useTranslation("openhands");
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <p role="alert" className="text-sm text-danger">
+        {message}
+      </p>
+      <BrandButton
+        type="button"
+        variant="secondary"
+        isDisabled={isRetrying}
+        aria-busy={isRetrying}
+        onClick={onRetry}
+      >
+        {t(I18nKey.BUTTON$RETRY)}
+      </BrandButton>
+    </div>
+  );
+}
 
 /** /projects/:projectId: the coordinator, the board, the files and the memory. */
 export default function ProjectPage() {
   const { t } = useTranslation("openhands");
   const { projectId } = useParams();
   const enabled = useProjectsEnabled();
-  const { data: project, error } = useProject(projectId);
-  const { data: board } = useProjectConversations(projectId);
+  const { data: project, error, isFetching, refetch } = useProject(projectId);
+  const {
+    data: board,
+    error: boardError,
+    isFetching: isBoardFetching,
+    refetch: refetchBoard,
+  } = useProjectConversations(projectId);
   const { navigate } = useNavigation();
+  const pathOutsideProject = useProjectsNavStore(
+    (state) => state.pathOutsideProject,
+  );
   const [isEditing, setIsEditing] = React.useState(false);
 
   const coordinator = board?.coordinator ?? null;
@@ -54,6 +91,14 @@ export default function ProjectPage() {
   } else if (error instanceof HttpError && error.status === 404) {
     body = (
       <p className="text-sm text-muted">{t(I18nKey.PROJECTS$NOT_FOUND)}</p>
+    );
+  } else if (error) {
+    body = (
+      <ProjectLoadError
+        message={t(I18nKey.PROJECTS$LOAD_FAILED)}
+        isRetrying={isFetching}
+        onRetry={() => void refetch()}
+      />
     );
   } else if (!project || !projectId) {
     body = <p className="text-sm text-muted">{t(I18nKey.PROJECTS$LOADING)}</p>;
@@ -111,7 +156,7 @@ export default function ProjectPage() {
                 )}
               >
                 {t(conversationStateLabel(coordinator))}
-                {coordinator.turn === "asking" && coordinator.ask
+                {coordinator.attention === "asking" && coordinator.ask
                   ? `: ${coordinator.ask}`
                   : null}
               </p>
@@ -142,7 +187,18 @@ export default function ProjectPage() {
           >
             {t(I18nKey.PROJECTS$CONVERSATIONS)}
           </h2>
-          <ProjectBoard projectId={projectId} conversations={conversations} />
+          {boardError ? (
+            <ProjectLoadError
+              message={t(I18nKey.PROJECTS$BOARD_LOAD_FAILED)}
+              isRetrying={isBoardFetching}
+              onRetry={() => void refetchBoard()}
+            />
+          ) : null}
+          {board ? (
+            <ProjectBoard projectId={projectId} conversations={conversations} />
+          ) : !boardError ? (
+            <p className="text-sm text-muted">{t(I18nKey.PROJECTS$LOADING)}</p>
+          ) : null}
         </section>
 
         <ProjectFiles projectId={projectId} titles={titles} />
@@ -151,7 +207,7 @@ export default function ProjectPage() {
           <EditProjectModal
             project={project}
             onClose={() => setIsEditing(false)}
-            onDeleted={() => navigate(PROJECTS_PATH)}
+            onDeleted={() => navigate(pathOutsideProject)}
           />
         ) : null}
       </>
@@ -160,15 +216,15 @@ export default function ProjectPage() {
 
   return (
     <div data-testid="project-page" className="flex h-full">
-      <main className={settingsLikeMainScrollClassName}>
+      <main className={asideFreeMainScrollClassName}>
         <div className="mx-auto flex w-full min-w-0 max-w-260 flex-col gap-6">
           <NavigationLink
-            to={PROJECTS_PATH}
+            to={pathOutsideProject}
             end
             className="inline-flex w-fit items-center gap-1 text-sm text-muted hover:text-foreground"
           >
             <ArrowLeft width={14} height={14} aria-hidden />
-            {t(I18nKey.PROJECTS$ALL_PROJECTS)}
+            {t(I18nKey.PROJECTS$BACK)}
           </NavigationLink>
           {body}
         </div>

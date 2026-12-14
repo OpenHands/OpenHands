@@ -435,6 +435,7 @@ describe("AutomationSetupPanel", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    __resetActiveStoreForTests();
   });
 
   it("preserves fixed card edges and root-scaled schedule fields in compiled CSS", async () => {
@@ -1886,6 +1887,29 @@ describe("AutomationSetupPanel", () => {
     clearAutomationFormSession(conversationId);
   });
 
+  it("shows the connections of the template a setup conversation started from", async () => {
+    // Arrange — the template page started this conversation.
+    const conversationId = "conv-from-template";
+    initializeAutomationFormSession(conversationId, {
+      prompt: "",
+      kind: "prompt",
+      templateId: "linear-issue-to-github-pr",
+    });
+
+    // Act
+    renderPanel(getAutomationFormSession(conversationId)!, conversationId);
+
+    // Assert — the same integrations the template page listed.
+    const connections = await screen.findByTestId("setup-prerequisites");
+    expect(
+      within(connections).getByTestId("setup-prerequisite-linear"),
+    ).toBeInTheDocument();
+    expect(
+      within(connections).getByTestId("setup-prerequisite-github"),
+    ).toBeInTheDocument();
+    clearAutomationFormSession(conversationId);
+  });
+
   it("keeps an agent update that lands while a returning panel mounts", () => {
     const conversationId = "conv-update-during-mount";
     initializeAutomationFormSession(conversationId, {
@@ -2997,11 +3021,51 @@ describe("AutomationSetupPanel", () => {
     });
 
     it("hides profile selection when the backend disables it despite automation support", () => {
+      const cloudBackend: Backend = {
+        id: "cloud-1",
+        name: "Enterprise",
+        host: "https://app.example.test",
+        apiKey: "bearer-token",
+        kind: "cloud",
+      };
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id });
       withCapabilities(["agentProfiles", "presetAgentProfiles"]);
       mockInstanceConfig.mockReturnValue({
-        data: { deploymentMode: "self_hosted", isAgentProfilesEnabled: false },
+        data: {
+          deploymentMode: "self_hosted",
+          isAgentProfilesEnabled: false,
+          isUnifiedAgentProfilesEnabled: false,
+        },
       });
-      renderPanel({ prompt: "Run a custom security check", kind: "custom" });
+
+      const navigation: NavigationContextValue = {
+        currentPath: "/conversations/conv-1",
+        conversationId: "conv-1",
+        isNavigating: false,
+        navigate: mockNavigate,
+      };
+      render(
+        <QueryClientProvider
+          client={
+            new QueryClient({ defaultOptions: { queries: { retry: false } } })
+          }
+        >
+          <ActiveBackendProvider>
+            <NavigationProvider value={navigation}>
+              <AutomationSetupPanel
+                draft={{
+                  prompt: "Run a custom security check",
+                  kind: "custom",
+                }}
+                conversationId="conv-1"
+                conversationTags={null}
+              />
+            </NavigationProvider>
+          </ActiveBackendProvider>
+        </QueryClientProvider>,
+      );
+
       expect(
         screen.queryByTestId("automation-setup-agent-profile"),
       ).not.toBeInTheDocument();
