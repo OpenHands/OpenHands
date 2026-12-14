@@ -1,6 +1,6 @@
 import React from "react";
 import { render, screen } from "@testing-library/react";
-import { afterEach, describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import { sanitize } from "hast-util-sanitize";
 import type { Element, Root } from "hast";
 
@@ -8,16 +8,6 @@ import {
   MarkdownRenderer,
   MARKDOWN_SANITIZE_SCHEMA,
 } from "#/components/features/markdown/markdown-renderer";
-
-const mentionsFlag = vi.hoisted(() => ({ enabled: true }));
-
-vi.mock("#/hooks/query/use-experimental-features", async (importOriginal) => ({
-  ...(await importOriginal<
-    typeof import("#/hooks/query/use-experimental-features")
-  >()),
-  useIsExperimentalFeatureEnabled: (key: string) =>
-    key === "conversation_mentions" && mentionsFlag.enabled,
-}));
 
 describe("MarkdownRenderer", () => {
   it("renders GFM tables (a GFM-only feature)", () => {
@@ -486,23 +476,6 @@ describe("MarkdownRenderer without includeStandard", () => {
 
 describe("MarkdownRenderer conversation mentions", () => {
   const hex = "4f2c9e0a1b2c4d5e8f90a1b2c3d4e5f6";
-
-  afterEach(() => {
-    mentionsFlag.enabled = true;
-  });
-
-  it("shows a mention as plain text while conversation mentions are off", () => {
-    mentionsFlag.enabled = false;
-    render(
-      <MarkdownRenderer>
-        {`Ask [Fix export](conversation:${hex}) first.`}
-      </MarkdownRenderer>,
-    );
-    expect(screen.queryByTestId("conversation-mention")).toBeNull();
-    expect(screen.getByTestId("conversation-mention-text").textContent).toBe(
-      "Fix export",
-    );
-  });
 
   it.each([true, false])(
     "opens [Title](conversation:<id>) in place (includeStandard %s)",
