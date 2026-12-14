@@ -31,6 +31,8 @@ import {
   renderedItemKey,
   RenderedItem,
 } from "./group-events";
+import { hideFinishedSteps } from "./hide-finished-steps";
+import { useQuietView } from "./quiet-view-setting";
 import { buildActionById } from "./event-thought-helpers";
 import { getSingleToolEvent } from "./event-message-components/event-group-summary";
 import { EventGroup } from "./event-message-components/event-group";
@@ -132,6 +134,19 @@ export interface MessagesHandle {
  * enough that the virtualizer's measurement churn is not worth paying for
  * earlier; above it the mounted window is bounded regardless of history.
  */
+/**
+ * Agent states in which the last turn is not over, so the quiet view keeps it
+ * whole: a step may wait on the user without a row of its own in the chat.
+ */
+const TURN_OPEN_STATES: ReadonlySet<string> = new Set([
+  AgentState.RUNNING,
+  AgentState.PAUSED,
+  AgentState.AWAITING_USER_CONFIRMATION,
+  AgentState.USER_CONFIRMED,
+  AgentState.ERROR,
+  AgentState.RATE_LIMITED,
+]);
+
 const VIRTUALIZATION_THRESHOLD = 150;
 /**
  * Row count at which a virtualized list drops back to the plain list.
@@ -321,9 +336,32 @@ export const Messages: React.FC<MessagesProps> = React.memo(
     // group from its first step instead of a lone row that later jumps into a
     // group. `actionById` is the map already built above, so the grouping does
     // not scan the whole history a second time.
-    const plainItems = React.useMemo(
+    const groupedItems = React.useMemo(
       () => groupEvents(messages, 1, allEvents, 1, visibleSessions, actionById),
       [messages, allEvents, visibleSessions, actionById],
+    );
+    // The quiet view keeps only the question and the answer of each finished
+    // turn. A row that anchors a pending secret request stays, so its form
+    // shows.
+    const quietView = useQuietView();
+    const plainItems = React.useMemo(
+      () =>
+        quietView
+          ? hideFinishedSteps(groupedItems, {
+              lastTurnOpen:
+                isAgentRunning || TURN_OPEN_STATES.has(curAgentState),
+              keep: (item) =>
+                (item.kind === "single"
+                  ? [item.event]
+                  : item.kind === "group"
+                    ? item.events
+                    : []
+                ).some((event) =>
+                  secretRequests.byAnchorId.has(String(event.id)),
+                ),
+            })
+          : groupedItems,
+      [quietView, groupedItems, isAgentRunning, curAgentState, secretRequests],
     );
 
     // `null` (not `undefined`) means the caller has a scroll container but the
@@ -407,16 +445,18 @@ export const Messages: React.FC<MessagesProps> = React.memo(
     );
     // Rebuilt on every virtualizer scroll re-render, so memoize it on the rows
     // it is derived from (the PR bounds per-scroll work).
+    // Taken before the quiet view hides a finished turn's groups: reasoning a
+    // hidden group owned must not come back inline on the agent's reply.
     const groupedReasoningIds = React.useMemo(
       () =>
         new Set(
-          renderedItems.flatMap((item) =>
+          groupedItems.flatMap((item) =>
             item.kind === "group"
               ? (item.reasoning ?? []).map((reasoning) => reasoning.id)
               : [],
           ),
         ),
-      [renderedItems],
+      [groupedItems],
     );
     // Whether a group is still the live tail is decided from the last row the
     // user can actually see, in both modes. A hidden planning observation

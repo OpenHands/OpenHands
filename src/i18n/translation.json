@@ -50866,5 +50866,23 @@
     "uk": "{{count}} потребують вас",
     "ca": "{{count}} et necessiten",
     "id": "{{count}} membutuhkan Anda"
+  },
+  "SETTINGS$QUIET_VIEW": {
+    "en": "Quiet conversation view",
+    "ja": "静かな会話ビュー",
+    "zh-CN": "安静的对话视图",
+    "zh-TW": "安靜的對話檢視",
+    "ko-KR": "조용한 대화 보기",
+    "de": "Ruhige Unterhaltungsansicht",
+    "no": "Rolig samtalevisning",
+    "it": "Vista conversazione essenziale",
+    "pt": "Visualização de conversa silenciosa",
+    "es": "Vista de conversación tranquila",
+    "ar": "عرض محادثة هادئ",
+    "fr": "Vue de conversation épurée",
+    "tr": "Sade sohbet görünümü",
+    "uk": "Тихий вигляд розмови",
+    "ca": "Vista de conversa tranquil·la",
+    "id": "Tampilan percakapan ringkas"
   }
 }
