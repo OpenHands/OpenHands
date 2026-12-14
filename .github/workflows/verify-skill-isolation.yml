@@ -19,8 +19,12 @@ name: Verify skill isolation
 # the other way around. A fix PR is verified against the skill as it stands
 # on the base branch; update the skill in a follow-up PR after the fix lands.
 
+# Plain pull_request: GitHub blocks pull_request_target in public repositories
+# by default since 2026-12-02. The check only reads PR metadata (read-only
+# token, no secrets), so it runs on fork PRs too. A PR that edits this file
+# changes .github/, which reviewers see.
 on:
-    pull_request_target:
+    pull_request:
         types: [opened, synchronize, reopened, edited, ready_for_review]
 
 permissions:
@@ -33,8 +37,7 @@ jobs:
         runs-on: ubuntu-latest
         timeout-minutes: 5
         steps:
-            # Use only trusted base-branch code and GitHub metadata. Never check out
-            # the PR or execute its code in this pull_request_target workflow.
+            # Use only GitHub metadata. Never check out the PR or execute its code.
             # .github/scripts/tests/verify-skill-isolation.cjs runs this exact
             # script body, so keep `script: |` the last key in this file.
             - uses: actions/github-script@v9
