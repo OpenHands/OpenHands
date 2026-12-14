@@ -5,6 +5,7 @@ import {
   getCachedAgentServerVersion,
 } from "#/api/agent-server-compatibility";
 import {
+  batchGetCloudConversations,
   createCloudAppConversation,
   getCloudAppConversationStartTask,
   pickCloudBackendForLaunch,
@@ -32,6 +33,7 @@ import {
   type ChildConversationTarget,
 } from "#/constants/child-conversation";
 import type { LaunchChildConversationAction } from "#/types/agent-server/core";
+import { isActionEvent } from "#/types/agent-server/type-guards";
 import { buildAgentCanvasUrl } from "#/utils/base-path";
 import { claimClientToolCall } from "#/utils/claim-client-tool-call";
 import { postClientToolResult } from "./client-tool-result";
@@ -43,6 +45,12 @@ import {
 /** Cadence and ceiling for waiting on a Cloud sandbox to expose its id. */
 const CLOUD_START_POLL_INTERVAL_MS = 3_000;
 const CLOUD_START_POLL_TIMEOUT_MS = 180_000;
+
+/** Cadence and ceilings for waiting on a child conversation to finish. */
+const CHILD_WAIT_POLL_INTERVAL_MS = 1_000;
+const DEFAULT_CHILD_WAIT_TIMEOUT_MS = 180_000;
+const CHILD_FINISH_EVENT_PAGE_SIZE = 100;
+const CHILD_BACKGROUND_DELETE_TIMEOUT_MS = 30 * 60 * 1_000;
 
 /** Cloud and self-hosted Enterprise serve Agent Canvas here; the host root is the legacy UI. */
 const CLOUD_AGENT_CANVAS_BASE_PATH = "/canvas";
@@ -73,12 +81,20 @@ interface LaunchSuccess {
   parent_link: boolean;
   /** Present when `parent_link` is false, explaining why. */
   parent_link_note?: string;
+  /** Present when wait_for_response=true, indicating the child completed. */
+  finished?: boolean;
+  /** Present when wait_for_response=true, holding the FinishAction message. */
+  finish_message?: string | null;
+  /** Present when wait_for_response=true, indicating cleanup status. */
+  cleanup_outcome?: string;
 }
 
 interface LaunchFailure {
   status: "error";
   error: string;
   guidance: string;
+  conversation_id?: string | null;
+  cleanup_outcome?: string;
 }
 
 export type LaunchChildConversationResult = LaunchSuccess | LaunchFailure;
@@ -90,12 +106,23 @@ interface ValidatedParams {
   repository: string | null;
   branch: string | null;
   isolation: ChildConversationIsolation;
+  waitForResponse: boolean;
+  timeoutSeconds: number | null;
+  deleteOnFinish: boolean;
+  deleteOnTimeout: boolean;
 }
 
-const failure = (error: string, guidance: string): LaunchFailure => ({
+const failure = (
+  error: string,
+  guidance: string,
+  extra: Partial<
+    Pick<LaunchFailure, "conversation_id" | "cleanup_outcome">
+  > = {},
+): LaunchFailure => ({
   status: "error",
   error,
   guidance,
+  ...extra,
 });
 
 const quoted = (values: readonly string[]) =>
@@ -190,6 +217,46 @@ function validateLaunchParams(
     };
   }
 
+  const waitForResponse = Boolean(action.wait_for_response);
+  let timeoutSeconds: number | null = null;
+  if (
+    waitForResponse &&
+    action.timeout_seconds !== undefined &&
+    action.timeout_seconds !== null
+  ) {
+    const rawTimeout = action.timeout_seconds;
+    if (
+      typeof rawTimeout !== "number" ||
+      !Number.isFinite(rawTimeout) ||
+      rawTimeout <= 0
+    ) {
+      return {
+        ok: false,
+        failure: failure(
+          "`timeout_seconds` must be a positive number.",
+          "`timeout_seconds` must be a positive number of seconds when `wait_for_response` is true. Omit it to use the default 180-second timeout. Nothing was launched — call the tool again with a positive timeout.",
+        ),
+      };
+    }
+    timeoutSeconds = rawTimeout;
+  }
+
+  const deleteOnFinish = waitForResponse && Boolean(action.delete_on_finish);
+  const deleteOnTimeout = waitForResponse && Boolean(action.delete_on_timeout);
+  if (
+    waitForResponse &&
+    target === "cloud" &&
+    (deleteOnFinish || deleteOnTimeout)
+  ) {
+    return {
+      ok: false,
+      failure: failure(
+        '`delete_on_finish`/`delete_on_timeout` were passed with target="cloud".',
+        'Deleting the child conversation is only supported for target="local". Drop the delete options or use target="local". Nothing was launched — call the tool again with valid parameters.',
+      ),
+    };
+  }
+
   return {
     ok: true,
     params: {
@@ -199,6 +266,10 @@ function validateLaunchParams(
       repository,
       branch,
       isolation: isolation ?? "worktree",
+      waitForResponse,
+      timeoutSeconds,
+      deleteOnFinish,
+      deleteOnTimeout,
     },
   };
 }
@@ -348,6 +419,185 @@ const delay = (ms: number) =>
     setTimeout(resolve, ms);
   });
 
+interface ChildRuntimeTarget {
+  conversationUrl: string | null;
+  sessionApiKey: string | null;
+}
+
+const cleanupOutcomeSentence = (outcome: string) => {
+  if (outcome === "deleted") return "The child conversation was deleted.";
+  if (outcome === "left running") {
+    return "The child conversation was left running.";
+  }
+  return "Deleting the child conversation failed; it may still exist.";
+};
+
+async function findFinishMessage(
+  conversationId: string,
+  runtime: ChildRuntimeTarget,
+): Promise<string | null> {
+  let pageId: string | undefined;
+  const seenPages = new Set<string>();
+  while (true) {
+    const page = await AgentServerConversationService.searchEvents(
+      conversationId,
+      runtime.conversationUrl,
+      runtime.sessionApiKey,
+      {
+        limit: CHILD_FINISH_EVENT_PAGE_SIZE,
+        sortOrder: "TIMESTAMP_DESC",
+        ...(pageId ? { pageId } : {}),
+      },
+    );
+    for (const event of page.items ?? []) {
+      if (isActionEvent(event) && event.action.kind === "FinishAction") {
+        return event.action.message?.trim() || null;
+      }
+    }
+    const nextPageId = page.next_page_id ?? null;
+    if (!nextPageId || seenPages.has(nextPageId)) return null;
+    seenPages.add(nextPageId);
+    pageId = nextPageId;
+  }
+}
+
+async function deleteChildWhenFinished(
+  conversationId: string,
+  runtime: ChildRuntimeTarget,
+): Promise<void> {
+  const deadline = Date.now() + CHILD_BACKGROUND_DELETE_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    await delay(
+      Math.min(CHILD_WAIT_POLL_INTERVAL_MS, Math.max(0, deadline - Date.now())),
+    );
+    try {
+      const info = await AgentServerConversationService.getRuntimeConversation(
+        conversationId,
+        runtime.conversationUrl,
+        runtime.sessionApiKey,
+      );
+      if (info.status === "finished") {
+        await AgentServerConversationService.deleteConversation(
+          conversationId,
+        ).catch(() => undefined);
+        return;
+      }
+    } catch {
+      // Keep polling; the child runtime may be briefly unreachable.
+    }
+  }
+}
+
+async function waitForChildConversation(
+  launch: LaunchSuccess,
+  params: ValidatedParams,
+  runtime: ChildRuntimeTarget,
+): Promise<LaunchChildConversationResult> {
+  const conversationId = launch.conversation_id;
+  if (!conversationId) {
+    return failure(
+      "The child conversation has not been assigned an id yet.",
+      "Wait for the child to finish starting, or call the tool again without wait_for_response.",
+    );
+  }
+
+  const timeoutMs =
+    params.timeoutSeconds !== null
+      ? params.timeoutSeconds * 1_000
+      : DEFAULT_CHILD_WAIT_TIMEOUT_MS;
+  const deadline = Date.now() + timeoutMs;
+
+  while (Date.now() < deadline) {
+    let status: string | null = null;
+    try {
+      const info = await AgentServerConversationService.getRuntimeConversation(
+        conversationId,
+        runtime.conversationUrl,
+        runtime.sessionApiKey,
+      );
+      status = info.status;
+    } catch {
+      status = null;
+    }
+
+    if (status === "error" || status === "stuck") {
+      return failure(
+        `Child conversation ${conversationId} stopped with status "${status}".`,
+        "The child conversation failed or became stuck before it could finish. Report the child and its status to the user.",
+        { conversation_id: conversationId },
+      );
+    }
+
+    if (status === "finished") {
+      let finishMessage: string | null = null;
+      try {
+        finishMessage = await findFinishMessage(conversationId, runtime);
+      } catch {
+        finishMessage = null;
+      }
+      if (!finishMessage) {
+        return failure(
+          `Child conversation ${conversationId} finished without a finish message.`,
+          "The child conversation completed but did not produce a FinishAction message. Report this to the user.",
+          { conversation_id: conversationId },
+        );
+      }
+
+      let cleanupOutcome = "retained";
+      if (params.deleteOnFinish && params.target === "local") {
+        try {
+          await AgentServerConversationService.deleteConversation(
+            conversationId,
+          );
+          cleanupOutcome = "deleted";
+        } catch {
+          cleanupOutcome = "delete failed";
+        }
+      }
+
+      return {
+        ...launch,
+        finished: true,
+        finish_message: finishMessage,
+        cleanup_outcome: cleanupOutcome,
+      };
+    }
+
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break;
+    await delay(Math.min(CHILD_WAIT_POLL_INTERVAL_MS, remaining));
+  }
+
+  let cleanupOutcome = "left running";
+  if (params.deleteOnTimeout && params.target === "local") {
+    try {
+      await AgentServerConversationService.interruptConversation(
+        conversationId,
+        runtime.conversationUrl,
+        runtime.sessionApiKey,
+      );
+    } catch {
+      // Even if interrupting fails, still remove the conversation below.
+    }
+    try {
+      await AgentServerConversationService.deleteConversation(conversationId);
+      cleanupOutcome = "deleted";
+    } catch {
+      cleanupOutcome = "delete failed";
+    }
+  } else if (params.deleteOnFinish && params.target === "local") {
+    void deleteChildWhenFinished(conversationId, runtime);
+  }
+
+  const timeoutSeconds =
+    params.timeoutSeconds ?? DEFAULT_CHILD_WAIT_TIMEOUT_MS / 1_000;
+  return failure(
+    `Timed out waiting for child conversation ${conversationId} to finish after ${timeoutSeconds}s.`,
+    `The wait timeout expired before the child conversation finished processing. ${cleanupOutcomeSentence(cleanupOutcome)}`,
+    { conversation_id: conversationId, cleanup_outcome: cleanupOutcome },
+  );
+}
+
 /**
  * Wait for the Cloud start task to expose its conversation id.
  *
@@ -449,7 +699,7 @@ async function launchCloudChild(
   }
 
   const conversationId = settled.app_conversation_id;
-  return {
+  const launchSuccess: LaunchSuccess = {
     status: "launched",
     target: "cloud",
     conversation_id: conversationId,
@@ -465,6 +715,45 @@ async function launchCloudChild(
     parent_link_note:
       "This conversation runs on the local agent server, so OpenHands Cloud has no parent to link the child to.",
   };
+
+  if (!params.waitForResponse) return launchSuccess;
+
+  if (!conversationId) {
+    return failure(
+      "The Cloud conversation is still starting and has no conversation id yet.",
+      "Wait for the Cloud child to finish starting, or call the tool again without wait_for_response.",
+    );
+  }
+
+  let conversationUrl = settled.agent_server_url;
+  let sessionApiKey: string | null = null;
+  try {
+    const [cloudConversation] = await batchGetCloudConversations(
+      [conversationId],
+      backend,
+    );
+    conversationUrl = cloudConversation?.conversation_url ?? conversationUrl;
+    sessionApiKey = cloudConversation?.session_api_key ?? null;
+  } catch (error) {
+    return failure(
+      `Child conversation ${conversationId} was launched, but its runtime connection could not be read: ${error instanceof Error ? error.message : String(error)}.`,
+      "Report the launch and its URL to the user; the child is still available. Retrying the launch would create another child.",
+      { conversation_id: conversationId },
+    );
+  }
+
+  if (!conversationUrl) {
+    return failure(
+      `Child conversation ${conversationId} was launched, but its runtime URL is not available yet.`,
+      "Report the launch and its URL to the user; wait for the child runtime to become ready before polling it.",
+      { conversation_id: conversationId },
+    );
+  }
+
+  return waitForChildConversation(launchSuccess, params, {
+    conversationUrl,
+    sessionApiKey,
+  });
 }
 
 /**
@@ -533,10 +822,23 @@ export async function handleLaunchChildConversationAction(
     result = validation.failure;
   } else {
     try {
-      result =
-        validation.params.target === "cloud"
-          ? await launchCloudChild(validation.params, parentConversationId)
-          : await launchLocalChild(validation.params, parentConversationId);
+      if (validation.params.target === "cloud") {
+        result = await launchCloudChild(
+          validation.params,
+          parentConversationId,
+        );
+      } else {
+        result = await launchLocalChild(
+          validation.params,
+          parentConversationId,
+        );
+        if (result.status === "launched" && validation.params.waitForResponse) {
+          result = await waitForChildConversation(result, validation.params, {
+            conversationUrl: null,
+            sessionApiKey: null,
+          });
+        }
+      }
     } catch (error) {
       result = failure(
         error instanceof Error ? error.message : String(error),

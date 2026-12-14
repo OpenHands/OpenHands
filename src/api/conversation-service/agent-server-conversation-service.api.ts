@@ -24,6 +24,8 @@ import {
   resolveNewConversationWorkspace,
 } from "../conversation-workspace";
 import HooksService from "../hooks-service";
+import EventService from "../event-service/event-service.api";
+import type { EventSearchOptions } from "../event-service/event-service.types";
 import type { Backend } from "../backend-registry/types";
 import {
   getActiveBackend,
@@ -1435,6 +1437,30 @@ class AgentServerConversationService {
     await new ConversationClient(
       getAgentServerClientOptions({ conversationUrl, sessionApiKey }),
     ).condenseConversation(conversationId);
+  }
+
+  static async searchEvents(
+    conversationId: string,
+    conversationUrl?: string | null,
+    sessionApiKey?: string | null,
+    options: EventSearchOptions = {},
+  ) {
+    return EventService.searchEvents(
+      conversationId,
+      conversationUrl,
+      sessionApiKey,
+      options,
+    );
+  }
+
+  static async interruptConversation(
+    conversationId: string,
+    conversationUrl?: string | null,
+    sessionApiKey?: string | null,
+  ): Promise<void> {
+    await new ConversationClient(
+      getAgentServerClientOptions({ conversationUrl, sessionApiKey }),
+    ).interruptConversation(conversationId);
   }
 
   static async searchConversations(
