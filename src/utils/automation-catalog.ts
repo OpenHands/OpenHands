@@ -11,6 +11,7 @@ import type { LucideIcon } from "lucide-react";
 import { MANIFEST_ICON_BY_SLUG } from "#/components/features/manifest/manifest-icons";
 import { interpolateValues } from "#/manifests/manifest-template";
 import type { Automation } from "#/types/automation";
+import { isObject } from "#/utils/mcp-marketplace-utils";
 
 /**
  * Reading a published automation catalog entry.
@@ -44,6 +45,22 @@ export function getAutomationIcon(
   return (
     (MANIFEST_ICON_BY_SLUG as Record<string, LucideIcon | undefined>)[slug] ??
     null
+  );
+}
+
+/**
+ * Whether a value has the template shape the helpers below read. Catalog
+ * entries from an added marketplace carry their template as plain JSON.
+ */
+export function isRecommendedAutomation(
+  value: unknown,
+): value is RecommendedAutomation {
+  if (!isObject(value) || typeof value.id !== "string") return false;
+  const { requires, setup } = value;
+  return (
+    isObject(requires) &&
+    isObject(requires.integrations) &&
+    (setup === undefined || (isObject(setup) && isObject(setup.form)))
   );
 }
 
@@ -149,8 +166,8 @@ export function getTemplateTriggerKinds(
 
 /**
  * Catalog entries an OpenHands Enterprise install does not offer: each one
- * overlaps a built-in integration, depends on a user-managed secret, or is
- * covered by the Create Automation UI. They stay in the catalog for OpenHands
+ * overlaps a built-in integration or depends on a user-managed secret. They
+ * stay in the catalog for OpenHands
  * Cloud and local backends.
  */
 const SELF_HOSTED_HIDDEN_AUTOMATION_IDS: ReadonlySet<string> = new Set([
@@ -159,7 +176,6 @@ const SELF_HOSTED_HIDDEN_AUTOMATION_IDS: ReadonlySet<string> = new Set([
   "github-issue-triage",
   "github-delivery-watchdog",
   "github-stale-ci-pr-closer",
-  "custom-automation",
 ]);
 
 /** Integration ids that are also an instance's built-in git providers. */
@@ -449,8 +465,14 @@ export function splitBySuggestion<T extends { id: string }>(
 export function findAutomationCommand(
   automation: Pick<RecommendedAutomation, "id" | "skill">,
 ): string | null {
-  const skill = SKILL_BY_NAME.get(automation.skill ?? automation.id);
-  return skill?.triggers[0] ?? null;
+  return findAutomationSkill(automation)?.triggers[0] ?? null;
+}
+
+/** The skill that builds this automation, or null when none is published. */
+export function findAutomationSkill(
+  automation: Pick<RecommendedAutomation, "id" | "skill">,
+): SkillCatalogEntry | null {
+  return SKILL_BY_NAME.get(automation.skill ?? automation.id) ?? null;
 }
 
 /**

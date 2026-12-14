@@ -75,6 +75,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Validate shared defaults config
+        run: npm run check:defaults
+
       - name: Lint
         if: matrix.full_checks
         run: npm run lint

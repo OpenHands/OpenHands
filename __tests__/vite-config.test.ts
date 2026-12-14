@@ -1,5 +1,7 @@
 // @vitest-environment node
 import viteConfig from "../vite.config";
+import { NODE_TEST_SUITES } from "../vitest.node-suites";
+import { FORK_TEST_SUITES } from "../vitest.fork-suites";
 import { build } from "vite";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, writeFile, symlink, rm } from "node:fs/promises";
@@ -39,6 +41,7 @@ describe("vitest environment projects", () => {
       test?: {
         name?: string;
         environment?: string;
+        pool?: string;
         setupFiles?: string[];
         include?: string[];
         exclude?: string[];
@@ -51,33 +54,38 @@ describe("vitest environment projects", () => {
     name: string,
   ) => projects.find((project) => project.test?.name === name)?.test;
 
-  it("runs the DOM-free pilot suites in the Node environment without the jsdom setup", async () => {
+  it("runs the setup-free suites in the Node environment without the jsdom setup", async () => {
     const nodeProject = findProject(await getProjects(), "node");
 
     expect(nodeProject?.environment).toBe("node");
-    // The pilot suites are pure functions: no DOM, no Web Storage, no MSW.
+    // Each suite owns its fixtures; none needs the shared browser setup.
     expect(nodeProject?.setupFiles).toEqual([]);
-    expect(nodeProject?.include).toEqual([
-      "__tests__/utils/file-language.test.ts",
-      "__tests__/utils/format-model-name.test.ts",
-      "__tests__/utils/parse-terminal-output.test.ts",
-    ]);
+    expect(nodeProject?.include).toEqual(NODE_TEST_SUITES);
+    expect(new Set(NODE_TEST_SUITES).size).toBe(NODE_TEST_SUITES.length);
   });
 
-  it("keeps every other suite in jsdom with the shared setup", async () => {
+  it("keeps browser suites in jsdom with the shared setup", async () => {
     const jsdomProject = findProject(await getProjects(), "jsdom");
 
-    expect(jsdomProject?.environment).toBe("jsdom");
+    expect(jsdomProject?.environment).toBe("./vitest.environment.ts");
+    expect(jsdomProject?.pool).toBe("vmForks");
     expect(jsdomProject?.setupFiles).toEqual(["vitest.setup.ts"]);
   });
 
-  it("excludes the pilot suites from jsdom so they run exactly once", async () => {
+  it("routes native contracts to forks without duplicating setup-free suites", async () => {
     const projects = await getProjects();
     const nodeInclude = findProject(projects, "node")?.include ?? [];
     const jsdomExclude = findProject(projects, "jsdom")?.exclude ?? [];
 
     expect(nodeInclude.length).toBeGreaterThan(0);
     expect(jsdomExclude).toEqual(expect.arrayContaining(nodeInclude));
+    expect(jsdomExclude).toEqual(expect.arrayContaining(FORK_TEST_SUITES));
+    const forks = findProject(projects, "forks");
+    expect(forks?.pool).toBe("forks");
+    expect(forks?.environment).toBe("jsdom");
+    expect(forks?.include).toEqual(FORK_TEST_SUITES);
+    expect(forks?.exclude).toEqual(expect.arrayContaining(nodeInclude));
+    expect(new Set(FORK_TEST_SUITES).size).toBe(FORK_TEST_SUITES.length);
   });
 });
 
@@ -245,6 +253,14 @@ describe("vite library build", () => {
       return matches[0];
     };
     // These aliases resolve the exact public Canvas variables, including host overrides.
+    expect(declarations(recipe("top-(--settings-menu-top)"))).toEqual({
+      top: "var(--settings-menu-top)",
+    });
+    expect(declarations(recipe("right-(--settings-menu-right)"))).toEqual({
+      right: "var(--settings-menu-right)",
+    });
+    expect(declarations(recipe("z-9999"))).toEqual({ "z-index": "9999" });
+    expect(declarations(recipe("w-max"))).toEqual({ width: "max-content" });
     expect(declarations(recipe("bg-canvas-background"))).toEqual({
       "background-color": "var(--oh-background)",
     });
@@ -254,10 +270,31 @@ describe("vite library build", () => {
     expect(
       declarations(recipe("bg-planning-accent-surface"))["background-color"],
     ).toBe("#4a67bd");
+    expect(declarations(recipe("mcp-logo-mask"))).toMatchObject({
+      "mask-image": "var(--mcp-logo-mask)",
+      "mask-size": "contain",
+      "mask-repeat": "no-repeat",
+      "mask-position": "50%",
+    });
+    expect(declarations(recipe("bg-(--mcp-badge-background)"))).toEqual({
+      "background-color": "var(--mcp-badge-background)",
+    });
+    expect(declarations(recipe("text-(--mcp-badge-foreground)"))).toEqual({
+      color: "var(--mcp-badge-foreground)",
+    });
     expect(declarations(recipe("text-planning-accent-surface")).color).toBe(
       "#4a67bd",
     );
 
+    expect(declarations(recipe("composer-overflow-anchor"))).toEqual({
+      transform: "translateY(-100%)",
+    });
+    expect(declarations(recipe("top-(--composer-menu-top)"))).toEqual({
+      top: "var(--composer-menu-top)",
+    });
+    expect(declarations(recipe("left-(--composer-menu-left)"))).toEqual({
+      left: "var(--composer-menu-left)",
+    });
     expect(declarations(recipe("text-on-accent"))).toEqual({
       color: "var(--oh-accent-foreground)",
     });
@@ -319,6 +356,26 @@ describe("vite library build", () => {
     }
     // Message wrapping must retain the legacy word-break behavior; the standard
     // overflow utility controls the independent min-content wrapping contract.
+    const shimmer = recipe("text-shimmer!");
+    expect(declarations(shimmer)).toMatchObject({
+      "background-size": "200% 100%",
+      "background-repeat": "no-repeat",
+      "background-clip": "text",
+      color: "#0000",
+      animation: "oh-text-shimmer var(--text-shimmer-duration) linear infinite",
+    });
+    expect(declarations(shimmer)["background-image"]).toContain(
+      "repeating-linear-gradient",
+    );
+    shimmer.walkDecls((declaration) =>
+      expect(declaration.important).toBe(true),
+    );
+    const shimmerFrames: AtRule[] = [];
+    stylesheet.walkAtRules("keyframes", (frame) => {
+      if (frame.params === "oh-text-shimmer") shimmerFrames.push(frame);
+    });
+    expect(shimmerFrames).toHaveLength(1);
+    expect(shimmerFrames[0].toString()).toContain("16%");
     expect(declarations(recipe("message-word-break"))).toEqual({
       "word-break": "break-word",
     });
@@ -355,9 +412,45 @@ describe("vite library build", () => {
     });
     expect(css).not.toMatch(/(^|[{},])\.extension-dialog-viewport\{/);
 
+    expect(declarations(recipe("project-sidebar-height"))).toEqual({
+      "max-height": "40vh",
+    });
+    for (const edge of ["top", "left", "right"]) {
+      expect(declarations(recipe(`${edge}-(--project-menu-${edge})`))).toEqual({
+        [edge]: `var(--project-menu-${edge})`,
+      });
+    }
+    expect(declarations(recipe("z-100000"))).toEqual({ "z-index": "100000" });
     expect(
       declarations(recipe("settings-combobox-list-height"))["max-height"],
     ).toBe("18rem");
+    expect(declarations(recipe("home-profile-picker-width"))).toEqual({
+      width: "min(90vw,44rem)",
+    });
+    expect(declarations(recipe("home-agent-initials-text"))).toEqual({
+      "font-size": ".65rem",
+    });
+    expect(declarations(recipe("home-profile-picker-viewport"))).toEqual({
+      "max-width": "calc(100vw - 2rem)",
+    });
+    expect(declarations(recipe("agent-inline-llm-editor-height"))).toEqual({
+      "max-height": "70vh",
+    });
+    const homeProfileColumns = recipe("sm:home-profile-picker-columns");
+    expect(declarations(homeProfileColumns)).toEqual({
+      "grid-template-columns": "minmax(0,.75fr) minmax(0,1.25fr)",
+    });
+    let profileBreakpoint: AnyNode | undefined = homeProfileColumns.parent;
+    while (
+      profileBreakpoint &&
+      !(
+        profileBreakpoint.type === "atrule" &&
+        (profileBreakpoint as AtRule).name === "media"
+      )
+    )
+      profileBreakpoint = profileBreakpoint.parent;
+    expect((profileBreakpoint as AtRule).params).toBe("(width>=40rem)");
+
     expect(declarations(recipe("llm-profile-menu-height"))["max-height"]).toBe(
       "var(--llm-profile-menu-max-height,60vh)",
     );
@@ -590,6 +683,16 @@ describe("vite library build", () => {
         expect(Boolean(declaration.important)).toBe(name.startsWith("!"));
       });
     }
+    expect(declarations(recipe("w-(--conversation-chat-width)"))).toEqual({
+      width: "var(--conversation-chat-width)",
+    });
+    expect(declarations(recipe("w-(--conversation-tools-width)"))).toEqual({
+      width: "var(--conversation-tools-width)",
+    });
+    expect(declarations(recipe("transition-panel-reveal"))).toEqual({
+      "transition-property": "opacity,transform",
+    });
+
     expect(declarations(recipe("animate-chat-status-pulse"))).toEqual({
       animation: "1.2s ease-in-out infinite pulse",
     });
@@ -701,6 +804,50 @@ describe("vite library build", () => {
 
     // Floating surfaces retain their stacking and compiled SVG stroke width.
     expect(declarations(recipe("z-200"))).toMatchObject({ "z-index": "200" });
+    for (const [name, property, variable] of [
+      [
+        "top-(--new-conversation-menu-top)",
+        "top",
+        "--new-conversation-menu-top",
+      ],
+      [
+        "left-(--new-conversation-menu-left)",
+        "left",
+        "--new-conversation-menu-left",
+      ],
+      [
+        "w-(--new-conversation-menu-width)",
+        "width",
+        "--new-conversation-menu-width",
+      ],
+      ["top-(--git-actions-top)", "top", "--git-actions-top"],
+      ["right-(--git-actions-right)", "right", "--git-actions-right"],
+      ["top-(--overview-menu-top)", "top", "--overview-menu-top"],
+      ["right-(--overview-menu-right)", "right", "--overview-menu-right"],
+      ["top-(--tabs-menu-top)", "top", "--tabs-menu-top"],
+      ["bottom-(--tabs-menu-bottom)", "bottom", "--tabs-menu-bottom"],
+      ["left-(--tabs-menu-left)", "left", "--tabs-menu-left"],
+      ["top-(--name-menu-top)", "top", "--name-menu-top"],
+      ["bottom-(--name-menu-bottom)", "bottom", "--name-menu-bottom"],
+      ["left-(--name-menu-left)", "left", "--name-menu-left"],
+      ["top-(--overview-peek-top)", "top", "--overview-peek-top"],
+      ["left-(--overview-peek-left)", "left", "--overview-peek-left"],
+      ["w-(--overview-peek-width)", "width", "--overview-peek-width"],
+    ])
+      expect(declarations(recipe(name))).toEqual({
+        [property]: `var(${variable})`,
+      });
+    expect(declarations(recipe("conversation-share-toggle-on"))).toMatchObject({
+      "--tw-translate-x": "calc(1rem - 1px)",
+      translate: "var(--tw-translate-x) var(--tw-translate-y)",
+    });
+    expect(
+      declarations(recipe("conversation-name-mobile-offset")),
+    ).toMatchObject({
+      "--tw-translate-x": "34%",
+      translate: "var(--tw-translate-x) var(--tw-translate-y)",
+    });
+
     expect(declarations(recipe("context-menu-icon-stroke"))).toMatchObject({
       "stroke-width": "1.75px",
     });
@@ -709,6 +856,33 @@ describe("vite library build", () => {
     });
 
     // Preserve exact menu units and text metrics in the shipped scoped CSS.
+    for (const [name, property] of [
+      ["top-(--automation-menu-top)", "top"],
+      ["bottom-(--automation-menu-bottom)", "bottom"],
+      ["right-(--automation-menu-right)", "right"],
+      ["top-(--home-menu-top)", "top"],
+      ["bottom-(--home-menu-bottom)", "bottom"],
+      ["right-(--home-menu-right)", "right"],
+    ]) {
+      const variable = name.slice(name.indexOf("(") + 1, -1);
+      expect(declarations(recipe(name))[property]).toBe(`var(${variable})`);
+    }
+    expect(declarations(recipe("z-100000"))).toEqual({ "z-index": "100000" });
+    expect(declarations(recipe("top-(--overflow-popover-top)"))).toEqual({
+      top: "var(--overflow-popover-top)",
+    });
+    expect(declarations(recipe("left-(--overflow-popover-left)"))).toEqual({
+      left: "var(--overflow-popover-left)",
+    });
+
+    expect(declarations(recipe("conversation-tabs-measure-offset"))).toEqual({
+      left: "-10000px",
+    });
+    for (const edge of ["top", "right"]) {
+      expect(
+        declarations(recipe(`${edge}-(--conversation-card-menu-${edge})`)),
+      ).toEqual({ [edge]: `var(--conversation-card-menu-${edge})` });
+    }
     expect(declarations(recipe("conversation-preview-width"))).toMatchObject({
       "max-width": "min(280px,90vw)",
     });
