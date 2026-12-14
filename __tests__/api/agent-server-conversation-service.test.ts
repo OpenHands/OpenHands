@@ -1,5 +1,6 @@
 import {
   ConversationClient,
+  ConversationTagsNotAppliedError,
   FileClient,
   ProfilesClient,
   SettingsClient,
@@ -42,6 +43,7 @@ const {
   mockGetConversation,
   mockSearchConversations,
   mockUpdateConversation,
+  mockUpdateConversationTags,
   mockForkConversation,
   mockGetEvent,
   mockSwitchAcpModel,
@@ -69,6 +71,7 @@ const {
   mockGetConversation: vi.fn(),
   mockSearchConversations: vi.fn(),
   mockUpdateConversation: vi.fn(),
+  mockUpdateConversationTags: vi.fn(),
   mockForkConversation: vi.fn(),
   mockGetEvent: vi.fn(),
   mockSwitchAcpModel: vi.fn(),
@@ -240,6 +243,7 @@ describe("AgentServerConversationService", () => {
     mockGetConversation.mockReset();
     mockSearchConversations.mockReset();
     mockUpdateConversation.mockReset();
+    mockUpdateConversationTags.mockReset();
     mockForkConversation.mockReset();
     mockGetEvent.mockReset();
     mockSwitchAcpModel.mockReset();
@@ -272,6 +276,7 @@ describe("AgentServerConversationService", () => {
       getConversation: mockGetConversation,
       sendEvent: mockSendEvent,
       updateConversation: mockUpdateConversation,
+      updateConversationTags: mockUpdateConversationTags,
       forkConversation: mockForkConversation,
       getEvent: mockGetEvent,
       switchAcpModel: mockSwitchAcpModel,
@@ -435,7 +440,7 @@ describe("AgentServerConversationService", () => {
       expect(mockUpdateConversation).not.toHaveBeenCalled();
     });
 
-    it("applies local tag edits to the freshest tags through one client bound to the saved backend", async () => {
+    it("saves local tag edits as a patch through one client bound to the saved backend", async () => {
       const otherLocal: Backend = {
         ...localBackend,
         id: "other-local",
@@ -444,33 +449,12 @@ describe("AgentServerConversationService", () => {
       setRegisteredBackends([localBackend, otherLocal]);
       setActiveSelection({ backendId: localBackend.id });
       const scope = getActiveBackend();
-      // Since the editor opened: a hidden flag changed, the server set a
-      // Projects tag, and someone added an unrelated user tag.
-      const freshTags = {
-        team: "web",
-        owner: "alice",
-        acpserver: "codex",
-        pinned: "true",
-        project: "p1",
-        reviewer: "bob",
-      };
-      const expectedTags = {
-        acpserver: "codex",
-        pinned: "true",
-        reviewer: "bob",
-        team: "core",
-        priority: "high",
-      };
-      mockHttpGet
-        .mockImplementationOnce(async () => {
-          // The user selects another backend while the save is running.
-          setActiveSelection({ backendId: otherLocal.id });
-          return { data: [makeDirectConversation({ tags: freshTags })] };
-        })
-        .mockResolvedValueOnce({
-          data: [makeDirectConversation({ tags: expectedTags })],
-        });
-      mockUpdateConversation.mockResolvedValue(undefined);
+      const savedTags = { acpserver: "codex", team: "core", priority: "high" };
+      mockUpdateConversationTags.mockImplementationOnce(async () => {
+        // The user selects another backend while the save is running.
+        setActiveSelection({ backendId: otherLocal.id });
+        return makeDirectConversation({ tags: savedTags });
+      });
 
       const result =
         await AgentServerConversationService.saveConversationTagEdits(
@@ -482,15 +466,36 @@ describe("AgentServerConversationService", () => {
           scope,
         );
 
-      expect(mockUpdateConversation).toHaveBeenCalledWith("conv-1", {
-        tags: expectedTags,
+      // Only the edited keys are sent; the SDK merges them into the freshest
+      // stored tags, keeping reserved keys and tags written by others.
+      expect(mockUpdateConversationTags).toHaveBeenCalledWith("conv-1", {
+        team: "core",
+        priority: "high",
+        owner: null,
       });
-      expect(result.tags).toEqual(expectedTags);
-      expect(mockHttpGet).toHaveBeenCalledTimes(2);
+      expect(result.tags).toEqual(savedTags);
+      expect(mockUpdateConversation).not.toHaveBeenCalled();
       expect(vi.mocked(ConversationClient)).toHaveBeenCalledTimes(1);
       expect(vi.mocked(ConversationClient)).toHaveBeenCalledWith(
         expect.objectContaining({ host: localBackend.host }),
       );
+    });
+
+    it("reports a local tag save the server did not apply as not saved", async () => {
+      setRegisteredBackends([localBackend]);
+      setActiveSelection({ backendId: localBackend.id });
+      const notApplied = new ConversationTagsNotAppliedError(["team"], {});
+      mockUpdateConversationTags.mockRejectedValueOnce(notApplied);
+
+      const save = AgentServerConversationService.saveConversationTagEdits(
+        "conv-1",
+        { team: "web" },
+        { team: "core" },
+        getActiveBackend(),
+      );
+
+      await expect(save).rejects.toThrow();
+      await expect(save).rejects.not.toBe(notApplied);
     });
 
     it("saves Cloud tag edits as a patch of the edited keys to the saved scope", async () => {
@@ -579,30 +584,45 @@ describe("AgentServerConversationService", () => {
         setActiveSelection({ backendId: cloudBackend.id, orgId: "org-a" });
       });
 
-      it("checks an answer without a tag map against a read in the same scope", async () => {
-        const stored = makeDirectConversation({
-          tags: { team: "core", other: "kept" },
-        });
-        const requests = recordCloud(makeDirectConversation(), stored);
+      it.each([
+        {
+          change: "an edit",
+          openedWith: { team: "web", owner: "alice" },
+          sent: { team: "core", owner: null },
+        },
+        {
+          change: "a deletion only",
+          openedWith: { team: "core", owner: "alice" },
+          sent: { owner: null },
+        },
+      ])(
+        "checks an answer without a tag map to $change against a read in the same scope",
+        async ({ openedWith, sent }) => {
+          const stored = makeDirectConversation({
+            tags: { team: "core", other: "kept" },
+          });
+          const requests = recordCloud(makeDirectConversation(), stored);
 
-        await expect(
-          AgentServerConversationService.saveConversationTagEdits(
-            "conv-1",
-            { team: "web", owner: "alice" },
-            { team: "core" },
-            scope,
-          ),
-        ).resolves.toMatchObject({ tags: { team: "core", other: "kept" } });
+          await expect(
+            AgentServerConversationService.saveConversationTagEdits(
+              "conv-1",
+              openedWith,
+              { team: "core" },
+              scope,
+            ),
+          ).resolves.toMatchObject({ tags: { team: "core", other: "kept" } });
 
-        expect(requests.map(({ method }) => method)).toEqual(["PATCH", "GET"]);
-        expect(requests[0].body).toEqual({
-          tags: { team: "core", owner: null },
-        });
-        expect(requests[1].url).toBe(
-          `${cloudBackend.host}/api/v1/app-conversations?ids=conv-1`,
-        );
-        expect(requests[1].headers["x-org-id"]).toBe("org-a");
-      });
+          expect(requests.map(({ method }) => method)).toEqual([
+            "PATCH",
+            "GET",
+          ]);
+          expect(requests[0].body).toEqual({ tags: sent });
+          expect(requests[1].url).toBe(
+            `${cloudBackend.host}/api/v1/app-conversations?ids=conv-1`,
+          );
+          expect(requests[1].headers["x-org-id"]).toBe("org-a");
+        },
+      );
 
       it("rejects an acknowledged save whose tags do not show the edits", async () => {
         recordCloud(

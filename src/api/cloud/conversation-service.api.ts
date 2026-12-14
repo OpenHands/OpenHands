@@ -1,3 +1,4 @@
+import { ConversationTagsNotAppliedError } from "@openhands/typescript-client/clients";
 import i18n from "#/i18n";
 import { I18nKey } from "#/i18n/declaration";
 import {
@@ -15,6 +16,8 @@ import type {
 import { AGENT_CANVAS_CLIENT_HEADERS } from "../client-source";
 import type { Provider } from "#/types/settings";
 import { isConversationTagPatchApplied } from "../agent-server-adapter";
+import { createCloudClient } from "./client";
+import { recordOrganizationSuspension } from "./organization-suspension-store";
 import { callCloudProxy } from "./proxy";
 
 /**
@@ -240,27 +243,27 @@ export async function updateCloudConversationPublicFlag(
 export async function updateCloudConversationTags(
   conversationId: string,
   patch: Record<string, string | null>,
-  scope?: { backend: Backend; orgId: string | null },
 ): Promise<AppConversation> {
+  const backend = getActiveCloudBackend();
   const data = await callCloudProxy<AppConversation>({
-    backend: scope?.backend ?? getActiveCloudBackend(),
+    backend,
     method: "PATCH",
     path: `/api/v1/app-conversations/${encodeURIComponent(conversationId)}`,
     body: { tags: patch },
-    ...(scope ? { orgId: scope.orgId } : {}),
   });
   return overlayStoredRepoSelection(data) as AppConversation;
 }
 
 /**
- * Saves the tag editor's merge patch (see {@link updateCloudConversationTags})
- * to the backend and organization in `scope`, so a switch after the user saved
- * cannot redirect the write.
+ * Saves the tag editor's merge patch with the SDK's
+ * `CloudClient.updateConversationTags`, through a client bound to the backend
+ * and organization in `scope`, so a switch after the user saved cannot
+ * redirect the write.
  *
- * Resolves only with a conversation whose tags show the patch: an answer
- * without a tag map is checked against a read in the same scope, and one that
- * does not hold the requested values and deletions rejects. An empty patch
- * sends no write and resolves with that read.
+ * Resolves only with a conversation whose tags show the patch. When the
+ * answer has no tag map or does not show it, a read in the same scope
+ * decides: the save stands if the stored tags show it, and otherwise rejects.
+ * An empty patch sends no write and resolves with that read.
  */
 export async function saveCloudConversationUserTags(
   conversationId: string,
@@ -282,19 +285,29 @@ export async function saveCloudConversationUserTags(
     return current;
   }
 
-  let saved: AppConversation | null = await updateCloudConversationTags(
-    conversationId,
-    patch,
-    scope,
-  );
-  if (saved?.tags === undefined) saved = await readSaved();
+  let saved: AppConversation | null = null;
+  try {
+    saved = (await createCloudClient(
+      scope.backend,
+      scope.orgId,
+    ).updateConversationTags(conversationId, patch)) as AppConversation;
+  } catch (error) {
+    recordOrganizationSuspension(scope.backend.id, scope.orgId, error);
+    if (!(error instanceof ConversationTagsNotAppliedError)) throw error;
+  }
+  // The SDK reads an omitted tag map as empty, which passes a delete-only
+  // patch unseen; a `null` map is a real answer.
+  if (saved && saved.tags !== undefined) {
+    return overlayStoredRepoSelection(saved) as AppConversation;
+  }
+  const stored = await readSaved();
   if (
-    saved?.tags === undefined ||
-    !isConversationTagPatchApplied(saved.tags, patch)
+    stored?.tags === undefined ||
+    !isConversationTagPatchApplied(stored.tags, patch)
   ) {
     throw notSaved();
   }
-  return saved;
+  return stored;
 }
 
 /**

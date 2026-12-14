@@ -9,10 +9,13 @@ import {
 } from "@openhands/typescript-client";
 import {
   ConversationClient,
+  ConversationTagsNotAppliedError,
   FileClient,
   ProfilesClient,
   VSCodeClient,
 } from "@openhands/typescript-client/clients";
+import i18n from "#/i18n";
+import { I18nKey } from "#/i18n/declaration";
 import { randomUUID } from "#/utils/random-uuid";
 import { getEditorToken } from "#/utils/vscode-url-helper";
 import { isOpenHandsProviderModel } from "#/utils/format-model-name";
@@ -60,7 +63,6 @@ import {
   GIT_PROVIDER_TAG_KEY,
   REPOSITORY_TAG_KEY,
   SELECTED_BRANCH_TAG_KEY,
-  applyConversationTagPatch,
   buildConversationTagEditPatch,
   buildRouterAtStartSystemSuffix,
   buildStartConversationRequestWithEncryptedSettings,
@@ -1567,14 +1569,12 @@ class AgentServerConversationService {
    * Saves a tag-editor result to the backend and organization in `scope`.
    * `nextTags` is the complete map the editor confirmed (user edits plus the
    * keys it preserves) and `currentTags` the map it was opened with; only the
-   * editable keys the user changed between them are written, so reserved,
-   * provenance and server-owned keys, and tags written since the editor
-   * opened, stay as the server has them. The Cloud app-server receives those
-   * changes as a merge patch. The local agent-server's PATCH replaces the whole
-   * map, so the changes are applied to the conversation's freshest tags just
-   * before it is replaced. Every local read and write uses one client bound to
-   * `scope` while it is still active, so a backend switch while it runs cannot
-   * redirect any of them.
+   * editable keys the user changed between them are written, as a patch, so
+   * reserved, provenance and server-owned keys, and tags written since the
+   * editor opened, stay as the server has them. Both backends save the patch
+   * with the SDK's `updateConversationTags`. Locally, one client bound to
+   * `scope` while it is still active makes every read and write, so a backend
+   * switch while it runs cannot redirect any of them.
    */
   static async saveConversationTagEdits(
     conversationId: string,
@@ -1589,21 +1589,18 @@ class AgentServerConversationService {
 
     assertActiveEnvironment(scope);
     const client = new ConversationClient(getAgentServerClientOptions());
-    const [fresh] = await this.batchGetAppConversations(
-      [conversationId],
-      client,
-    );
-    const current = requireAppConversation(fresh, conversationId);
-    if (Object.keys(patch).length === 0) return current;
-
-    await client.updateConversation(conversationId, {
-      tags: applyConversationTagPatch(current.tags, patch),
-    });
-    const [saved] = await this.batchGetAppConversations(
-      [conversationId],
-      client,
-    );
-    return requireAppConversation(saved, conversationId);
+    try {
+      return toAppConversation(
+        requireDirectConversationInfo(
+          await client.updateConversationTags(conversationId, patch),
+        ),
+      );
+    } catch (error) {
+      if (error instanceof ConversationTagsNotAppliedError) {
+        throw new Error(i18n.t(I18nKey.CONVERSATION$TAGS_NOT_SAVED));
+      }
+      throw error;
+    }
   }
 
   /**

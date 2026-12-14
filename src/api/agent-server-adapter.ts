@@ -764,30 +764,6 @@ export function buildConversationTagEditPatch(
 }
 
 /**
- * Applies a tag-editor patch (see {@link buildConversationTagEditPatch}) to
- * the freshest stored map, for a backend whose PATCH replaces the whole map.
- * Keys the patch does not name keep their current value, so tags written since
- * the editor opened survive. The Projects tags the server owns are left out,
- * as the editor's merged map leaves them out: the server keeps them.
- */
-export function applyConversationTagPatch(
-  currentTags: Record<string, string> | null | undefined,
-  patch: Record<string, string | null>,
-): Record<string, string> {
-  const next: Record<string, string> = {};
-  for (const [key, value] of Object.entries(currentTags ?? {})) {
-    if (!SERVER_OWNED_PROJECT_TAG_KEYS.has(key.trim().toLowerCase())) {
-      next[key] = value;
-    }
-  }
-  for (const [key, value] of Object.entries(patch)) {
-    if (value === null) delete next[key];
-    else next[key] = value;
-  }
-  return next;
-}
-
-/**
  * Whether `tags` holds every value `patch` sets and none of the keys it
  * deletes. A `null` map holds no tags.
  */
