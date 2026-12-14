@@ -892,7 +892,9 @@ describe("useCreateConversation", () => {
       mcp_server_refs: null,
     };
 
-    async function launch(variables: { agentProfileId?: string } = {}) {
+    async function launch(
+      variables: { agentProfileId?: string; llmProfile?: string } = {},
+    ) {
       const createConversationSpy = vi
         .spyOn(AgentServerConversationService, "createConversation")
         .mockResolvedValue({
@@ -1013,6 +1015,79 @@ describe("useCreateConversation", () => {
 
       expect(call?.agentProfileId).toBe("profile-luna");
       expect(call).not.toHaveProperty("agentLlmProfileOverride");
+    });
+
+    it("runs a home pick over the profile's own LLM, and stamps it", async () => {
+      listAgentProfilesMock.mockResolvedValue({
+        profiles: [luna],
+        active_agent_profile_id: "profile-luna",
+      });
+      listLlmProfilesMock.mockResolvedValue({
+        profiles: [{ name: "pinned-model" }, { name: "selected-model" }],
+        active_profile: "selected-model",
+      });
+
+      const call = await launch({ llmProfile: "selected-model" });
+
+      expect(call?.agentProfileId).toBe("profile-luna");
+      expect(call?.agentLlmProfileOverride).toBe("selected-model");
+      expect(call?.agentLlmProfileRef).toBe("selected-model");
+      await waitFor(() =>
+        expect(
+          getStoredConversationMetadata("conv-dropdown-override")
+            ?.active_profile,
+        ).toBe("selected-model"),
+      );
+    });
+
+    it("runs a home pick over the active LLM profile on `default`", async () => {
+      listLlmProfilesMock.mockResolvedValue({
+        profiles: [{ name: "default" }, { name: "selected-model" }],
+        active_profile: "default",
+      });
+
+      const call = await launch({ llmProfile: "selected-model" });
+
+      expect(call?.agentProfileId).toBe(DEFAULT_PROFILE.id);
+      expect(call?.agentLlmProfileOverride).toBe("selected-model");
+      expect(call?.agentLlmProfileRef).toBe("selected-model");
+    });
+
+    it("runs a home pick on cloud instead of the profile's own LLM", async () => {
+      mockUseActiveBackend.mockReturnValue({
+        backend: { id: "cloud-1", kind: "cloud" },
+        orgId: null,
+      });
+      listAgentProfilesMock.mockResolvedValue({
+        profiles: [luna],
+        active_agent_profile_id: "profile-luna",
+      });
+      listLlmProfilesMock.mockResolvedValue({
+        profiles: [{ name: "pinned-model" }, { name: "selected-model" }],
+        active_profile: "selected-model",
+      });
+
+      const call = await launch({ llmProfile: "selected-model" });
+
+      expect(call?.agentProfileId).toBe("profile-luna");
+      expect(call?.agentLlmProfileRef).toBe("selected-model");
+    });
+
+    it("returns to the profile's own LLM on the launch after a home pick", async () => {
+      listAgentProfilesMock.mockResolvedValue({
+        profiles: [luna],
+        active_agent_profile_id: "profile-luna",
+      });
+      listLlmProfilesMock.mockResolvedValue({
+        profiles: [{ name: "pinned-model" }, { name: "selected-model" }],
+        active_profile: "selected-model",
+      });
+
+      await launch({ llmProfile: "selected-model" });
+      const next = await launch();
+
+      expect(next?.agentLlmProfileOverride).toBeUndefined();
+      expect(next?.agentLlmProfileRef).toBe("pinned-model");
     });
   });
 });

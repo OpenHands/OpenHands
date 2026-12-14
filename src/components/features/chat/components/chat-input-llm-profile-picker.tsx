@@ -61,6 +61,7 @@ export function ChatInputLlmProfileMenuContent({
     currentProfileName,
     currentProfileModel,
     canSwitchProfile,
+    isSingleChatPick,
     selectProfile,
   } = useChatInputLlmProfileState();
   // A read-only surface (a cloud start-task route) still names the active
@@ -140,6 +141,13 @@ export function ChatInputLlmProfileMenuContent({
               </ContextMenuListItem>
             );
           })}
+          {isSingleChatPick && (
+            <li role="presentation" className="px-2 pt-0.5 pb-1">
+              <Typography.Text className="menu-caption-text text-text-dim leading-4">
+                {t(I18nKey.CHAT$LLM_PROFILE_THIS_CHAT_ONLY_HINT)}
+              </Typography.Text>
+            </li>
+          )}
         </>
       )}
       {readOnlyProfileName && (
@@ -211,6 +219,7 @@ interface ChatInputHomeProfilesMenuContentProps {
   llmProfiles: ReturnType<typeof useChatInputLlmProfileState>["profiles"];
   currentLlmProfileName: string | null;
   currentLlmProfileModel: string | null;
+  isSingleChatPick: boolean;
   selectLlmProfile: (profileName: string) => void;
   onClose: () => void;
 }
@@ -228,6 +237,7 @@ function ChatInputHomeProfilesMenuContent({
   llmProfiles,
   currentLlmProfileName,
   currentLlmProfileModel,
+  isSingleChatPick,
   selectLlmProfile,
   onClose,
 }: ChatInputHomeProfilesMenuContentProps) {
@@ -358,6 +368,11 @@ function ChatInputHomeProfilesMenuContent({
               )}
             </div>
           )}
+          {isSingleChatPick && llmProfiles.length > 0 && (
+            <Typography.Text className="menu-caption-text px-2 pt-1 text-text-dim leading-4">
+              {t(I18nKey.CHAT$LLM_PROFILE_THIS_CHAT_ONLY_HINT)}
+            </Typography.Text>
+          )}
         </div>
       </li>
       {showSettingsLink && (
@@ -395,6 +410,7 @@ export function ChatInputLlmProfilePicker({
     currentProfileModel,
     isLoading,
     isSwitching,
+    isSingleChatPick,
     selectProfile,
   } = llmProfileState;
   const agentProfileState = useChatInputProfileState();
@@ -514,6 +530,7 @@ export function ChatInputLlmProfilePicker({
               llmProfiles={profiles}
               currentLlmProfileName={currentProfileName}
               currentLlmProfileModel={currentProfileModel}
+              isSingleChatPick={isSingleChatPick}
               selectLlmProfile={selectProfile}
               onClose={() => setIsPopoverOpen(false)}
             />

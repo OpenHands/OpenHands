@@ -3,6 +3,7 @@ import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { useLlmConfigured } from "#/hooks/use-llm-configured";
+import { homePickScopeKey, useModelStore } from "#/stores/model-store";
 
 const useSettingsMock = vi.fn();
 const useConfigMock = vi.fn();
@@ -43,6 +44,7 @@ function wrapper({ children }: { children: ReactNode }) {
 describe("useLlmConfigured (local, agent-profile-driven)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useModelStore.setState({ homeLlmPick: null });
     useConfigMock.mockReturnValue({ data: { feature_flags: {} } });
     useActiveBackendMock.mockReturnValue({
       backend: { kind: "local", id: "b1" },
@@ -203,5 +205,83 @@ describe("useLlmConfigured (local, agent-profile-driven)", () => {
     const { result } = renderHook(() => useLlmConfigured(), { wrapper });
     expect(result.current.isLoading).toBe(true);
     expect(result.current.isConfigured).toBe(false);
+  });
+
+  it("is configured when a pending home pick has a key the agent profile's own LLM lacks", () => {
+    useLlmProfilesMock.mockReturnValue(
+      llmProfiles("default", [
+        { name: "default", api_key_set: false },
+        { name: "sonnet", api_key_set: false },
+        { name: "opus", api_key_set: true },
+      ]),
+    );
+    useActiveAgentProfileMock.mockReturnValue({
+      activeProfile: {
+        agent_kind: "openhands",
+        llm_profile_ref: "sonnet",
+        name: "MyOH",
+      },
+    });
+    useModelStore.setState({
+      homeLlmPick: {
+        profileName: "opus",
+        scopeKey: homePickScopeKey("b1", null),
+      },
+    });
+
+    const { result } = renderHook(() => useLlmConfigured(), { wrapper });
+    expect(result.current.isConfigured).toBe(true);
+  });
+
+  it("is NOT configured when a pending home pick has no key the agent profile's own LLM has", () => {
+    useLlmProfilesMock.mockReturnValue(
+      llmProfiles("default", [
+        { name: "default", api_key_set: true },
+        { name: "sonnet", api_key_set: true },
+        { name: "opus", api_key_set: false },
+      ]),
+    );
+    useActiveAgentProfileMock.mockReturnValue({
+      activeProfile: {
+        agent_kind: "openhands",
+        llm_profile_ref: "sonnet",
+        name: "MyOH",
+      },
+    });
+    useModelStore.setState({
+      homeLlmPick: {
+        profileName: "opus",
+        scopeKey: homePickScopeKey("b1", null),
+      },
+    });
+
+    const { result } = renderHook(() => useLlmConfigured(), { wrapper });
+    expect(result.current.isConfigured).toBe(false);
+  });
+
+  it("ignores a pending home pick made on another backend or org", () => {
+    useLlmProfilesMock.mockReturnValue(
+      llmProfiles("default", [
+        { name: "default", api_key_set: false },
+        { name: "sonnet", api_key_set: true },
+        { name: "opus", api_key_set: false },
+      ]),
+    );
+    useActiveAgentProfileMock.mockReturnValue({
+      activeProfile: {
+        agent_kind: "openhands",
+        llm_profile_ref: "sonnet",
+        name: "MyOH",
+      },
+    });
+    useModelStore.setState({
+      homeLlmPick: {
+        profileName: "opus",
+        scopeKey: homePickScopeKey("b2", "org-a"),
+      },
+    });
+
+    const { result } = renderHook(() => useLlmConfigured(), { wrapper });
+    expect(result.current.isConfigured).toBe(true);
   });
 });
