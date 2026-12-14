@@ -109,6 +109,9 @@ vi.mock(
     ChatInputLlmProfileMenuContent: () => (
       <div data-testid="llm-profile-menu-stub" />
     ),
+    ChatInputHomeProfilesMenuContent: () => (
+      <div data-testid="home-profiles-menu-stub" />
+    ),
   }),
 );
 
@@ -783,6 +786,32 @@ describe("ChatInputActions — More input actions overflow menu (#17925)", () =>
     expect(screen.getByTestId("overflow-agent-button")).toBeInTheDocument();
     expect(screen.queryByTestId("overflow-model-button")).toBeNull();
     expect(screen.queryByTestId("llm-profile-picker-stub")).toBeNull();
+  });
+
+  it("keeps the combined agent and LLM menu in a narrow home row", () => {
+    listAgentProfilesMock.mockResolvedValue({
+      profiles: [{ id: "p1", name: "default", agent_kind: "openhands" }],
+      active_agent_profile_id: "p1",
+    });
+
+    renderWithProviders(<ChatInputActions disabled={false} />, {
+      navigation: { conversationId: null },
+    });
+
+    clickTrigger();
+
+    expect(getTrigger()).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(screen.getByTestId("overflow-model-button"));
+    expect(
+      within(screen.getByTestId("overflow-model-submenu")).getByTestId(
+        "home-profiles-menu-stub",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("overflow-model-submenu")).queryByTestId(
+        "llm-profile-menu-stub",
+      ),
+    ).toBeNull();
   });
 
   it("closes on a second trigger click and on a click outside", () => {
