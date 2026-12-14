@@ -2,14 +2,7 @@
 import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
-const eslint = new ESLint({
-  overrideConfig: [
-    {
-      languageOptions: { parserOptions: { project: null } },
-      rules: { "@typescript-eslint/prefer-optional-chain": "off" },
-    },
-  ],
-});
+const eslint = new ESLint();
 const arbitrary =
   'export function Probe() { return <div className="w-[123px]" />; }';
 const severities = async (source: string, filePath: string) => {
@@ -120,9 +113,9 @@ describe("Canvas arbitrary-value guard adoption", () => {
   });
 
   it.each(["src/routes/geometry-probe.tsx", "src/ui/geometry-probe.tsx"])(
-    "retains warnings in unadopted owner %s",
+    "rejects arbitrary values in a new route or primitive %s",
     async (filePath) => {
-      expect(await severities(arbitrary, filePath)).toEqual([1]);
+      expect(await severities(arbitrary, filePath)).toEqual([2]);
     },
   );
 
@@ -133,5 +126,27 @@ describe("Canvas arbitrary-value guard adoption", () => {
         "src/components/features/command-menu/command-menu.tsx",
       ),
     ).toEqual([]);
+  });
+});
+
+// The only warning-only paths are current owners with audited remaining debt.
+describe("Arbitrary-value default and legacy boundary", () => {
+  it.each([
+    "src/components/conversation-events/chat/event-message-components/corrective-nudge-message.tsx",
+    "src/components/features/automations/detail/run-logs-modal.tsx",
+    "src/components/features/conversation-panel/cloud-new-conversation-menu.tsx",
+    "src/components/features/conversation-panel/exit-conversation-modal.tsx",
+    "src/components/features/sidebar/mars-session-panel.tsx",
+    "src/components/shared/risk-alert.tsx",
+  ])("retains warnings only in legacy owner %s", async (filePath) => {
+    expect(await severities(arbitrary, filePath)).toEqual([1]);
+    const siblingPath = filePath.replace(/[^/]+$/, "new-owner.tsx");
+    expect(await severities(arbitrary, siblingPath)).toEqual([2]);
+  });
+
+  it("rejects an arbitrary value in an existing clean owner outside the former adoption list", async () => {
+    expect(
+      await severities(arbitrary, "src/components/shared/navigation-link.tsx"),
+    ).toEqual([2]);
   });
 });

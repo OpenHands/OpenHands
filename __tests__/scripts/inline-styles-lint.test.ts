@@ -2,14 +2,7 @@
 import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
-const eslint = new ESLint({
-  overrideConfig: [
-    {
-      languageOptions: { parserOptions: { project: null } },
-      rules: { "@typescript-eslint/prefer-optional-chain": "off" },
-    },
-  ],
-});
+const eslint = new ESLint();
 
 const cases = [
   { jsx: '<div style={{ "--progress": width }} />', warning: false },
@@ -66,6 +59,8 @@ describe("Canvas inline-style error adoption", () => {
     "src/components/features/mcp-logo-badge.tsx",
     "src/ui/toggle-switch.tsx",
     "src/ui/combobox-caret.tsx",
+    "src/components/features/conversation-panel/conversation-card/conversation-tag-chips.tsx",
+    "src/components/features/skills/skill-card-pill-row.tsx",
     "src/components/features/backends/backend-status-dot.tsx",
     "src/components/features/automations/add-automation-menu.tsx",
     "src/components/features/automations/automation-view-toggle.tsx",
@@ -146,9 +141,7 @@ describe("Inline-style default and legacy boundary", () => {
     "src/components/conversation-events/chat/messages.tsx",
     "src/components/features/conversation-panel/budget-progress-bar.tsx",
     "src/components/features/conversation-panel/cloud-new-conversation-menu.tsx",
-    "src/components/features/conversation-panel/conversation-card/conversation-tag-chips.tsx",
     "src/components/features/setup-guide/super-admin-setup-guide.tsx",
-    "src/components/features/skills/skill-card-pill-row.tsx",
   ])("retains warnings only in legacy owner %s", async (filePath) => {
     const source =
       "export function Probe() { return <div style={{ width: 123 }} />; }";
