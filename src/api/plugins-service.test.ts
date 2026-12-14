@@ -75,6 +75,38 @@ describe("PluginsService.getPluginsMarketplace", () => {
 
     expect(result).toEqual([]);
   });
+
+  it.each([
+    [{ plugins: [], disabled: true }, true],
+    [{ plugins: [], disabled: false }, false],
+    // An agent-server older than the field.
+    [{ plugins: [] }, false],
+  ])(
+    "reports %j as disabled %s in the full catalog",
+    async (response, disabled) => {
+      useBackend("local");
+      getPluginsMarketplace.mockResolvedValue(response);
+
+      const result = await PluginsService.getPluginsMarketplaceCatalog();
+
+      expect(result).toEqual({ plugins: [], disabled });
+    },
+  );
+
+  it.each<["cloud" | "local", boolean]>([
+    ["cloud", false],
+    ["local", true],
+  ])(
+    "reports an enabled empty catalog on %s when there is none to read",
+    async (kind, failing) => {
+      useBackend(kind);
+      if (failing) getPluginsMarketplace.mockRejectedValue(new Error("down"));
+
+      const result = await PluginsService.getPluginsMarketplaceCatalog();
+
+      expect(result).toEqual({ plugins: [], disabled: false });
+    },
+  );
 });
 
 describe("PluginsService.getLocalPlugins", () => {
