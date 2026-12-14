@@ -154,4 +154,96 @@ describe("Features settings", () => {
       }),
     ).toBeInTheDocument();
   });
+
+  describe("Projects", () => {
+    const feature = (key: string, enabled: boolean) => ({
+      key,
+      label: key,
+      description: `About ${key}.`,
+      enabled,
+    });
+
+    /** A server that keeps its switches, so each read shows the writes. */
+    const fakeServer = (initial: ReturnType<typeof feature>[]) => {
+      let features = initial;
+      vi.spyOn(
+        experimentalFeaturesService,
+        "listExperimentalFeatures",
+      ).mockImplementation(async () => features);
+      return vi
+        .spyOn(experimentalFeaturesService, "updateExperimentalFeature")
+        .mockImplementation(async ({ key, enabled }) => {
+          features = features.map((f) =>
+            f.key === key ? { ...f, enabled } : f,
+          );
+          return features.find((f) => f.key === key)!;
+        });
+    };
+
+    it("turns on the related features the server lists when Projects is turned on", async () => {
+      // conversation_mentions is not listed, as on a server where it graduated.
+      const update = fakeServer([
+        feature("conversation_reactions", false),
+        feature("ask_user", true),
+        feature("message_edits", false),
+        feature("factories", false),
+        feature("projects", false),
+      ]);
+      const user = userEvent.setup();
+      renderWithProviders(<ExperimentalSettingsScreen />);
+
+      await user.click(
+        await screen.findByTestId("experimental-switch-projects"),
+      );
+
+      await waitFor(() => {
+        for (const key of [
+          "projects",
+          "conversation_reactions",
+          "message_edits",
+        ]) {
+          expect(
+            screen.getByTestId(`experimental-switch-${key}`),
+          ).toBeChecked();
+        }
+      });
+      expect(screen.getByTestId("experimental-switch-ask_user")).toBeChecked();
+      expect(
+        screen.getByTestId("experimental-switch-factories"),
+      ).not.toBeChecked();
+      expect(update.mock.calls.map(([change]) => change.key).sort()).toEqual([
+        "conversation_reactions",
+        "message_edits",
+        "projects",
+      ]);
+      expect(update.mock.calls.every(([change]) => change.enabled)).toBe(true);
+    });
+
+    it("leaves the related features alone when Projects is turned off", async () => {
+      const update = fakeServer([
+        feature("conversation_reactions", true),
+        feature("message_edits", true),
+        feature("projects", true),
+      ]);
+      const user = userEvent.setup();
+      renderWithProviders(<ExperimentalSettingsScreen />);
+
+      await user.click(
+        await screen.findByTestId("experimental-switch-projects"),
+      );
+
+      await waitFor(() =>
+        expect(
+          screen.getByTestId("experimental-switch-projects"),
+        ).not.toBeChecked(),
+      );
+      expect(update).toHaveBeenCalledTimes(1);
+      expect(
+        screen.getByTestId("experimental-switch-conversation_reactions"),
+      ).toBeChecked();
+      expect(
+        screen.getByTestId("experimental-switch-message_edits"),
+      ).toBeChecked();
+    });
+  });
 });

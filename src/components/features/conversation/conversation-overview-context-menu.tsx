@@ -161,7 +161,10 @@ export function ConversationOverviewContextMenu({
     onClose,
     ignoreOutsideClickRef,
   );
-  const [portalStyle, setPortalStyle] = useState<React.CSSProperties>();
+  const [portalStyle, setPortalStyle] = useState<{
+    top: number;
+    right: number;
+  }>();
   const { t } = useTranslation("openhands");
   const { conversationId } = useConversationId();
   const { state, setUnpinnedOverviewSections, setUnpinnedOverviewGitParts } =
@@ -184,8 +187,6 @@ export function ConversationOverviewContextMenu({
 
       const gap = 8;
       setPortalStyle({
-        position: "fixed",
-        zIndex: 9999,
         top: rect.bottom + gap,
         right: window.innerWidth - rect.right,
       });
@@ -420,7 +421,17 @@ export function ConversationOverviewContextMenu({
   if (isPortaled && portalStyle && typeof document !== "undefined") {
     return (
       <AppearancePortal>
-        <div style={portalStyle}>{menu}</div>
+        <div
+          className="fixed z-9999 top-(--overview-menu-top) right-(--overview-menu-right)"
+          style={
+            {
+              "--overview-menu-top": `${portalStyle.top}px`,
+              "--overview-menu-right": `${portalStyle.right}px`,
+            } as React.CSSProperties
+          }
+        >
+          {menu}
+        </div>
       </AppearancePortal>
     );
   }

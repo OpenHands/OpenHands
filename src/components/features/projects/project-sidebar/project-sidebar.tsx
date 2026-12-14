@@ -31,7 +31,7 @@ export function ProjectSidebar({
     >
       {/* A break from the app's navigation above, then the project's name
           as the title of the list under it, set like the project page's. */}
-      <header className="-ml-2.5 mt-2 w-[calc(100%+0.625rem)] border-t border-border pb-1 pl-4 pr-2.5 pt-3">
+      <header className="-ml-2.5 mt-2 sidebar-section-bleed-width border-t border-border pb-1 pl-4 pr-2.5 pt-3">
         <p className="text-2xs font-medium uppercase tracking-wide text-muted">
           {t(I18nKey.PROJECTS$PROJECT_TAB)}
         </p>

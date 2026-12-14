@@ -44,6 +44,8 @@ import {
   deleteProfileIfExists,
   activateProfileViaUI,
   ensureMockLLMAgentProfile,
+  openAgentProfileEditor,
+  listLlmProfiles,
 } from "../utils/mock-llm-helpers";
 
 const MOCK_MODEL = "openai/mock-test-model";
@@ -89,11 +91,8 @@ test.describe("active profile deletion + reconciliation", () => {
     const page = await browser.newPage();
     try {
       await seedLocalStorage(page);
-      await routeSessionApiKey(page);
       await ensureMockLLMAgentProfile(page.request);
-      await page.goto("/settings/llm", { waitUntil: "domcontentloaded" });
-      await dismissAnalyticsModal(page);
-      await waitForTestId(page, "add-llm-profile");
+      await openAgentProfileEditor(page, "default");
       await deleteProfileIfExists(page, ACTIVE_PROFILE);
       await deleteProfileIfExists(page, INACTIVE_PROFILE);
     } catch {
@@ -107,17 +106,14 @@ test.describe("active profile deletion + reconciliation", () => {
     page,
   }) => {
     // ── Setup: create two profiles via the UI, activate one ──
-    await routeSessionApiKey(page);
     await ensureMockLLMAgentProfile(page.request);
-    await page.goto("/settings/llm", { waitUntil: "domcontentloaded" });
-    await dismissAnalyticsModal(page);
-    await waitForTestId(page, "add-llm-profile");
+    await openAgentProfileEditor(page, "default");
 
     // Clean up any leftover profiles from prior runs
     await deleteProfileIfExists(page, ACTIVE_PROFILE);
     await deleteProfileIfExists(page, INACTIVE_PROFILE);
 
-    // Create both profiles through the Settings UI
+    // Create both profiles through the agent editor
     await createProfileViaUI(page, {
       profileName: ACTIVE_PROFILE,
       model: MOCK_MODEL,
@@ -127,70 +123,44 @@ test.describe("active profile deletion + reconciliation", () => {
       model: MOCK_MODEL,
     });
 
-    // Activate the first profile through the UI
+    // Activate the first profile through the UI. That saves the default
+    // agent and returns to the Agents list, so open its editor again.
     await activateProfileViaUI(page, ACTIVE_PROFILE);
+    await openAgentProfileEditor(page, "default");
 
-    const rowFor = async (name: string) => {
-      const rows = page.getByTestId("profile-row");
-      const count = await rows.count();
-      for (let i = 0; i < count; i++) {
-        const row = rows.nth(i);
-        if ((await row.textContent())?.includes(name)) return row;
-      }
-      return null;
-    };
+    const editButton = (name: string) =>
+      page.getByTestId(`agent-profile-llm-choices-edit-${name}`);
+    const deleteButton = (name: string) =>
+      page.getByTestId(`agent-profile-llm-choices-delete-${name}`);
+    const defaultChoice = (name: string) =>
+      page.getByTestId(`agent-profile-default-llm-${name}`);
 
     // ── Delete is now enabled on the active profile (the #1127 guard was
     //    removed; useEnsureActiveProfile keeps a profile active instead) ──
     await test.step("active profile: delete button is enabled", async () => {
-      const activeRow = await rowFor(ACTIVE_PROFILE);
-      expect(
-        activeRow,
-        `Could not find profile row for "${ACTIVE_PROFILE}"`,
-      ).not.toBeNull();
-
-      await activeRow!.getByTestId("profile-menu-trigger").click();
-      await waitForTestId(page, "profile-actions-menu");
-
-      const deleteButton = page.getByTestId("profile-delete");
       await expect(
-        deleteButton,
-        "Delete button should be present in the menu",
-      ).toBeVisible();
+        deleteButton(ACTIVE_PROFILE),
+        "Delete button should be present on the active profile's row",
+      ).toBeVisible({ timeout: 15_000 });
       await expect(
-        deleteButton,
+        deleteButton(ACTIVE_PROFILE),
         "Delete should be enabled for the active profile",
       ).toBeEnabled();
 
-      // Edit and Set-as-active should still be present
-      await expect(page.getByTestId("profile-edit")).toBeVisible();
-      await expect(page.getByTestId("profile-set-active")).toBeVisible();
-
-      await page.keyboard.press("Escape");
+      // Edit and the default choice should still be present
+      await expect(editButton(ACTIVE_PROFILE)).toBeVisible();
+      await expect(defaultChoice(ACTIVE_PROFILE)).toBeChecked();
     });
 
     // ── Delete is enabled on an inactive profile too ──
     await test.step("inactive profile: delete button is enabled", async () => {
-      const inactiveRow = await rowFor(INACTIVE_PROFILE);
-      expect(
-        inactiveRow,
-        `Could not find profile row for "${INACTIVE_PROFILE}"`,
-      ).not.toBeNull();
-
-      await inactiveRow!.getByTestId("profile-menu-trigger").click();
-      await waitForTestId(page, "profile-actions-menu");
-      await expect(page.getByTestId("profile-delete")).toBeEnabled();
-      await page.keyboard.press("Escape");
+      await expect(deleteButton(INACTIVE_PROFILE)).toBeEnabled();
+      await expect(defaultChoice(INACTIVE_PROFILE)).not.toBeChecked();
     });
 
-    // ── Deleting the active profile reconciles to the remaining one ──
+    // ── Deleting the active profile reconciles to a remaining one ──
     await test.step("deleting the active profile activates the remaining profile", async () => {
-      const activeRow = await rowFor(ACTIVE_PROFILE);
-      expect(activeRow).not.toBeNull();
-
-      await activeRow!.getByTestId("profile-menu-trigger").click();
-      await waitForTestId(page, "profile-actions-menu");
-      await page.getByTestId("profile-delete").click();
+      await deleteButton(ACTIVE_PROFILE).click();
 
       // Confirm in the delete modal, and let the delete finish: it first moves
       // the `default` agent profile off this LLM profile.
@@ -198,22 +168,39 @@ test.describe("active profile deletion + reconciliation", () => {
       await confirm.click();
       await expect(confirm).toBeHidden({ timeout: 30_000 });
 
-      const remaining = page.getByTestId("profile-row").filter({
-        has: page.locator(`span[title="${INACTIVE_PROFILE}"]`),
+      await expect(editButton(INACTIVE_PROFILE)).toBeVisible();
+      await expect(editButton(ACTIVE_PROFILE)).toHaveCount(0, {
+        timeout: 30_000,
       });
-      const deleted = page.getByTestId("profile-row").filter({
-        has: page.locator(`span[title="${ACTIVE_PROFILE}"]`),
+
+      // A remaining profile is active: the app never strands itself without
+      // an LLM while one is saved.
+      const expectRemainingProfileActive = () =>
+        expect
+          .poll(
+            async () => {
+              const { names, active } = await listLlmProfiles(page.request);
+              return (
+                !names.includes(ACTIVE_PROFILE) &&
+                names.includes(INACTIVE_PROFILE) &&
+                active !== null &&
+                names.includes(active)
+              );
+            },
+            {
+              message: "a remaining LLM profile should be the active one",
+              timeout: 30_000,
+            },
+          )
+          .toBe(true);
+      await expectRemainingProfileActive();
+
+      await openAgentProfileEditor(page, "default");
+      await expect(editButton(INACTIVE_PROFILE)).toBeVisible({
+        timeout: 30_000,
       });
-      const activeBadge = page.getByTestId("profile-active-badge");
-
-      await expect(remaining).toBeVisible();
-      await expect(deleted).toHaveCount(0, { timeout: 30_000 });
-      await expect(activeBadge).toBeVisible({ timeout: 30_000 });
-
-      await page.reload({ waitUntil: "domcontentloaded" });
-      await expect(remaining).toBeVisible({ timeout: 30_000 });
-      await expect(deleted).toHaveCount(0, { timeout: 30_000 });
-      await expect(activeBadge).toBeVisible({ timeout: 30_000 });
+      await expect(editButton(ACTIVE_PROFILE)).toHaveCount(0);
+      await expectRemainingProfileActive();
     });
   });
 });
@@ -253,11 +240,8 @@ test.describe("same-model profile identity", () => {
     const page = await browser.newPage();
     try {
       await seedLocalStorage(page);
-      await routeSessionApiKey(page);
       await ensureMockLLMAgentProfile(page.request);
-      await page.goto("/settings/llm", { waitUntil: "domcontentloaded" });
-      await dismissAnalyticsModal(page);
-      await waitForTestId(page, "add-llm-profile");
+      await openAgentProfileEditor(page, "default");
       await deleteProfileIfExists(page, PROFILE_ALPHA);
       await deleteProfileIfExists(page, PROFILE_BETA);
     } catch {
@@ -279,12 +263,9 @@ test.describe("same-model profile identity", () => {
     test.setTimeout(120_000);
 
     // ── Setup: create both profiles with the same model via the UI,
-    //    then activate BETA through the profile menu ──
-    await routeSessionApiKey(page);
+    //    then activate BETA through the default agent ──
     await ensureMockLLMAgentProfile(page.request);
-    await page.goto("/settings/llm", { waitUntil: "domcontentloaded" });
-    await dismissAnalyticsModal(page);
-    await waitForTestId(page, "add-llm-profile");
+    await openAgentProfileEditor(page, "default");
 
     await deleteProfileIfExists(page, PROFILE_ALPHA);
     await deleteProfileIfExists(page, PROFILE_BETA);
@@ -382,11 +363,8 @@ test.describe("OpenHands provider hidden base_url preservation", () => {
     const page = await browser.newPage();
     try {
       await seedLocalStorage(page);
-      await routeSessionApiKey(page);
       await ensureMockLLMAgentProfile(page.request);
-      await page.goto("/settings/llm", { waitUntil: "domcontentloaded" });
-      await dismissAnalyticsModal(page);
-      await waitForTestId(page, "add-llm-profile");
+      await openAgentProfileEditor(page, "default");
       await deleteProfileIfExists(page, OPENHANDS_PROFILE);
     } catch {
       // best-effort
@@ -419,14 +397,10 @@ test.describe("OpenHands provider hidden base_url preservation", () => {
       }),
     );
     await ensureMockLLMAgentProfile(page.request);
-    await page.goto("/settings/llm", { waitUntil: "domcontentloaded" });
-    await dismissAnalyticsModal(page);
-    await waitForTestId(page, "add-llm-profile");
+    await openAgentProfileEditor(page, "default");
 
-    const existingProfile = page
-      .getByTestId("profile-row")
-      .filter({ has: page.locator(`span[title="${OPENHANDS_PROFILE}"]`) });
-    if ((await existingProfile.count()) > 0) {
+    const { names } = await listLlmProfiles(request);
+    if (names.includes(OPENHANDS_PROFILE)) {
       await editProfileViaUI(page, {
         profileName: OPENHANDS_PROFILE,
         model: OPENHANDS_MODEL,
@@ -440,29 +414,15 @@ test.describe("OpenHands provider hidden base_url preservation", () => {
       });
     }
 
+    // The profile opens in the agent editor's LLM profile dialog.
+    const editor = page.getByTestId("agent-inline-llm-editor");
+
     await test.step("open profile in edit mode", async () => {
-      const profileRows = page.getByTestId("profile-row");
-      const rowCount = await profileRows.count();
-      let targetRow: ReturnType<typeof profileRows.nth> | null = null;
+      await page
+        .getByTestId(`agent-profile-llm-choices-edit-${OPENHANDS_PROFILE}`)
+        .click();
 
-      for (let i = 0; i < rowCount; i++) {
-        const row = profileRows.nth(i);
-        const text = await row.textContent();
-        if (text?.includes(OPENHANDS_PROFILE)) {
-          targetRow = row;
-          break;
-        }
-      }
-      expect(
-        targetRow,
-        `Could not find profile row for "${OPENHANDS_PROFILE}"`,
-      ).not.toBeNull();
-
-      await targetRow!.getByTestId("profile-menu-trigger").click();
-      await waitForTestId(page, "profile-actions-menu");
-      await page.getByTestId("profile-edit").click();
-
-      await expect(page.getByTestId("profile-name-input")).toHaveValue(
+      await expect(editor.getByTestId("profile-name-input")).toHaveValue(
         OPENHANDS_PROFILE,
         { timeout: 10_000 },
       );
@@ -471,21 +431,21 @@ test.describe("OpenHands provider hidden base_url preservation", () => {
     await test.step("switch to Basic view and save without changing model", async () => {
       // Click the Basic toggle explicitly so the save path exercises the view
       // that hides base_url without changing the selected model.
-      const basicToggle = page.getByTestId("sdk-section-basic-toggle");
+      const basicToggle = editor.getByTestId("sdk-section-basic-toggle");
       if (await basicToggle.isVisible().catch(() => false)) {
         await basicToggle.click();
       }
 
-      const apiKeyInput = page.getByTestId("llm-api-key-input");
+      const apiKeyInput = editor.getByTestId("llm-api-key-input");
       await expect(apiKeyInput).toBeVisible({ timeout: 10_000 });
       await apiKeyInput.click();
       await apiKeyInput.fill("mock-api-key-for-basic-resave");
 
-      const saveButton = page.getByTestId("save-profile-btn");
+      const saveButton = editor.getByTestId("save-profile-btn");
       await expect(saveButton).toBeEnabled({ timeout: 10_000 });
       await saveButton.click();
 
-      await waitForTestId(page, "add-llm-profile");
+      await expect(editor).toBeHidden({ timeout: 45_000 });
     });
 
     // ── Verify: Basic-tab save preserved the hidden custom base_url ──
@@ -500,7 +460,7 @@ test.describe("OpenHands provider hidden base_url preservation", () => {
 
     await test.step("profile survives page reload", async () => {
       await page.reload({ waitUntil: "domcontentloaded" });
-      await waitForTestId(page, "add-llm-profile");
+      await waitForTestId(page, "add-agent-profile");
 
       // Re-read via API to confirm persistence is durable
       const config = await getProfileConfig(request, OPENHANDS_PROFILE);

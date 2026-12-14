@@ -64,6 +64,8 @@ export interface AutomationSetupDraft {
   prompt: string;
   kind: AutomationSetupKind;
   plugins?: string[];
+  /** The catalog template this setup started from, for its connections. */
+  templateId?: string;
   editingAutomationId?: string;
   serverDraftId?: string;
   /** Request last saved to `serverDraftId`, to tell unsaved edits apart. */

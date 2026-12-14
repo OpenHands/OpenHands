@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { withConversationSetup } from "#/manifests/conversation-setup";
 import { createSetupRegistry } from "#/manifests/manifest-registry";
 import {
   createSetup,
@@ -48,6 +49,23 @@ describe("createSetupRegistry", () => {
 
     // Assert
     expect(registry.entries).toHaveLength(1);
+  });
+
+  it("admits a card-only entry as the conversation setup it implies", () => {
+    // Arrange — a template set up only by its skill's slash command.
+    const cardOnly = {
+      ...createSetupEntry({ id: "card-only", name: "Card only" }),
+      setup: undefined,
+    };
+
+    // Act
+    const registry = createSetupRegistry([withConversationSetup(cardOnly)]);
+
+    // Assert
+    expect(registry.findById("card-only")?.setup).toMatchObject({
+      mode: "assisted",
+      form: { args: {} },
+    });
   });
 
   it("drops a manifest that fails admission instead of rendering part of it", () => {

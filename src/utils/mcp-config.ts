@@ -7,6 +7,7 @@ import type {
 } from "@openhands/typescript-client";
 import { isMcpAuthCredential } from "#/types/mcp-auth";
 import type { MCPServerConfig } from "#/types/mcp-server";
+import type { Settings } from "#/types/settings";
 import { toMcpServerName } from "#/utils/mcp-server-name";
 
 export const REDACTED_MCP_SECRET_VALUE = "**********";
@@ -73,6 +74,18 @@ const normalizeTransport = (
  * Normalize the SDK and legacy cloud wrapper shapes into the client-owned,
  * name-keyed MCPConfig. The map key remains the server's persistence identity.
  */
+/**
+ * The user's MCP servers from settings: the top-level `mcp_config` when the
+ * backend reports one, or else the copy in the agent settings.
+ */
+export function getSettingsMcpConfig(
+  settings: Pick<Settings, "mcp_config" | "agent_settings"> | null | undefined,
+): MCPConfig {
+  return (
+    settings?.mcp_config ?? parseMcpConfig(settings?.agent_settings?.mcp_config)
+  );
+}
+
 // @spec MCP-003 — Settings map keys are stable MCP identities
 export function parseMcpConfig(value: unknown): MCPConfig {
   const serverMap = getSdkMcpServerMap(value);
