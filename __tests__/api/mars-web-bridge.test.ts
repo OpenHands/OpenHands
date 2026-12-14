@@ -332,8 +332,22 @@ describe("probeMarsWebBridge / installMarsWebBridge", () => {
     expect(await installMarsWebBridge()).toBe(true);
     expect(window.marsBridge).toBeDefined();
 
+    expect(window.marsBridge?.createPairingLink).toBeTypeOf("function");
+
     const electronBridge = window.marsBridge;
     expect(await installMarsWebBridge()).toBe(false);
     expect(window.marsBridge).toBe(electronBridge);
+  });
+
+  it("leaves out Add another device when the server cannot pair", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse(200, { ok: true, canPair: false })),
+    );
+
+    expect(await installMarsWebBridge()).toBe(true);
+
+    expect(window.marsBridge).toBeDefined();
+    expect(window.marsBridge?.createPairingLink).toBeUndefined();
   });
 });
