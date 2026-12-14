@@ -51,6 +51,7 @@ export function TemplateConnections({
             requirement,
             entry,
             isConnected,
+            isTokenSecretUnknown,
             hasNativeOption,
             derivedFromField,
             tokenSecret,
@@ -72,7 +73,7 @@ export function TemplateConnections({
                 <McpLogoBadge entry={entry} size="base" />
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="flex items-center gap-2 text-sm text-content">
-                    {isConnected
+                    {isConnected || isTokenSecretUnknown
                       ? name
                       : t(I18nKey.TEMPLATE_SETUP$INTEGRATION_NOT_CONNECTED, {
                           name,
@@ -107,7 +108,11 @@ export function TemplateConnections({
                     </span>
                   ) : null}
                 </div>
-                {isConnected ? (
+                {isTokenSecretUnknown ? (
+                  <span role="status" className="text-xs text-muted">
+                    {t(I18nKey.COMMON$FAILED_TO_LOAD)}
+                  </span>
+                ) : isConnected ? (
                   <span className="inline-flex items-center gap-1 text-xs text-muted">
                     <Check className="size-3.5" aria-hidden />
                     {t(I18nKey.RECOMMENDED_AUTOMATIONS$CONNECTED)}

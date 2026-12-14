@@ -41,6 +41,7 @@ export interface SetupIntegrationStatus extends MissingSetupIntegration {
    * token secret the script reads, or an installed and enabled MCP server.
    */
   isConnected: boolean;
+  isTokenSecretUnknown?: boolean;
   /** The active cloud instance offers this integration natively. */
   hasNativeOption: boolean;
   /**
@@ -127,8 +128,13 @@ export function useSetupPrerequisites(
   const readsTokenSecret = rows.some(
     ({ tokenSecretField }) => tokenSecretField !== null,
   );
-  const { data: secrets, isLoading: isSecretsLoading } = useSearchSecrets({
+  const {
+    data: secrets,
+    isLoading: isSecretsLoading,
+    isError: isSecretsError,
+  } = useSearchSecrets({
     enabled: readsTokenSecret,
+    distinguishFetchFailure: true,
   });
 
   // Cloud settings carry the config at the top level; a disabled server is
@@ -175,6 +181,9 @@ export function useSetupPrerequisites(
             entry: catalogEntry,
             hasNativeOption: native !== null,
             isConnected,
+            ...(tokenSecret && isSecretsError && !isConnected
+              ? { isTokenSecretUnknown: true }
+              : {}),
             ...(derivedFromField ? { derivedFromField } : {}),
             ...(tokenSecretField
               ? {
@@ -190,6 +199,7 @@ export function useSetupPrerequisites(
       connectedProviders,
       getNativeIntegration,
       installedServers,
+      isSecretsError,
       rows,
       secrets,
       values,
@@ -197,7 +207,8 @@ export function useSetupPrerequisites(
   );
 
   const missingIntegrations = allStatuses.filter(
-    ({ isConnected }) => !isConnected,
+    ({ isConnected, isTokenSecretUnknown }) =>
+      !isConnected && !isTokenSecretUnknown,
   );
 
   const blockingIntegrations = missingIntegrations.filter(

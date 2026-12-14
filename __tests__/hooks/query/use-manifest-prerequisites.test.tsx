@@ -68,6 +68,7 @@ function renderPrerequisites(entry: SetupEntry, values?: SetupFormValues) {
 
 describe("useSetupPrerequisites", () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
     vi.clearAllMocks();
     window.localStorage.clear();
     __resetActiveStoreForTests();
@@ -236,7 +237,7 @@ describe("useSetupPrerequisites", () => {
     "lists the repository provider a template leaves unnamed, blocking when %s",
     async (_case, secretNames, values, isBlocked) => {
       // Arrange
-      vi.spyOn(SecretsService, "getSecrets").mockResolvedValue(
+      vi.spyOn(SecretsService, "getSecretsOrThrow").mockResolvedValue(
         secretNames.map((name) => ({ name })) as never,
       );
 
@@ -255,10 +256,30 @@ describe("useSetupPrerequisites", () => {
     },
   );
 
+  it("does not report a missing token when the secret list is unavailable", async () => {
+    server.use(
+      http.get(
+        `${localBackend.host}/api/settings/secrets`,
+        () => new HttpResponse(null, { status: 500 }),
+      ),
+    );
+
+    const { result } = renderPrerequisites(githubTokenEntry(true));
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false), {
+      timeout: 3000,
+    });
+    expect(result.current.integrations[0]).toMatchObject({
+      isConnected: false,
+      isTokenSecretUnknown: true,
+    });
+    expect(result.current.isBlocked).toBe(false);
+  });
+
   it("lists a provider the manifest names as declared, still connected by its token secret", async () => {
     // Arrange — the template names GitHub; only the token secret is saved,
     // with no MCP server and no connected account.
-    vi.spyOn(SecretsService, "getSecrets").mockResolvedValue([
+    vi.spyOn(SecretsService, "getSecretsOrThrow").mockResolvedValue([
       { name: "GITHUB_PERSONAL_ACCESS_TOKEN" },
     ] as never);
 
