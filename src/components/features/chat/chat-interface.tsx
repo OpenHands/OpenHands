@@ -35,6 +35,7 @@ import {
 import { useAutoRefreshFilesOnEdit } from "#/hooks/use-auto-refresh-files-on-edit";
 import { WorkspaceFilesForChatProvider } from "./chat-markdown-path-code";
 import { ChatSuggestions } from "./chat-suggestions";
+import { SuggestedReplies } from "#/components/features/intelligent-ui/suggested-replies";
 import { ScrollProvider } from "#/context/scroll-context";
 import { useSendMessage } from "#/hooks/use-send-message";
 import { useAgentState } from "#/hooks/use-agent-state";
@@ -946,6 +947,17 @@ export function ChatInterface({
             )}
 
             {!isArchivedConversation && <ResolvedConversationBanner />}
+
+            {!isArchivedConversation && !hasPendingUserMessages ? (
+              <SuggestedReplies
+                conversationId={conversationId ?? undefined}
+                lastEventId={allConversationEvents.at(-1)?.id}
+                waiting={
+                  curAgentState === AgentState.FINISHED ||
+                  curAgentState === AgentState.AWAITING_USER_INPUT
+                }
+              />
+            ) : null}
 
             {isArchivedConversation ? (
               // Archived / sandbox-error: show a read-only notice in place of

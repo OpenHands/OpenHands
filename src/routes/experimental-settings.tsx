@@ -5,6 +5,8 @@ import { useExperimentalFeatures } from "#/hooks/query/use-experimental-features
 import { useUpdateExperimentalFeature } from "#/hooks/mutation/use-update-experimental-feature";
 import { I18nKey } from "#/i18n/declaration";
 import { displayApiErrorToast } from "#/utils/custom-toast-handlers";
+import { HelperSettings } from "#/components/features/intelligent-ui/helper-settings";
+import { INTELLIGENT_UI_FEATURE } from "#/hooks/query/use-intelligent-ui";
 
 /**
  * Experimental features the user can turn on or off for themselves. The list, labels and
@@ -75,6 +77,9 @@ function ExperimentalSettingsScreen() {
           <p className="max-w-prose pl-12 text-xs text-muted">
             {feature.description}
           </p>
+          {feature.key === INTELLIGENT_UI_FEATURE && feature.enabled ? (
+            <HelperSettings />
+          ) : null}
         </div>
       ))}
       <p

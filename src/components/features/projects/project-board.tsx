@@ -22,6 +22,9 @@ import {
   needsUser,
 } from "#/utils/project-conversation-state";
 import { cn } from "#/utils/utils";
+import type { SummarizedProjectConversation } from "#/api/intelligent-ui-service/intelligent-ui-service.api";
+import { HelperMark } from "#/components/features/intelligent-ui/helper-mark";
+import { useHelperReady } from "#/hooks/query/use-intelligent-ui";
 import {
   BOARD_GROUPS,
   boardGroupOf,
@@ -64,6 +67,9 @@ function ProjectCard({
       ? parseAutoResolveNote(conversation.resolve_note)
       : null;
   const title = conversation.title || conversation.conversation_id;
+  const summary = useHelperReady()
+    ? (conversation as SummarizedProjectConversation).summary
+    : null;
 
   const resolve = useMutation({
     mutationFn: () =>
@@ -100,6 +106,16 @@ function ProjectCard({
       >
         {title}
       </NavigationLink>
+      {summary ? (
+        <p
+          data-testid="project-card-summary"
+          className="line-clamp-2 text-sm text-foreground"
+        >
+          {/* No producer is stored with a summary, so no model or price. */}
+          <HelperMark model={null} costPerUse={null} />
+          {summary}
+        </p>
+      ) : null}
       {autoNote ? (
         <p
           data-testid="project-card-auto-resolved"

@@ -5,6 +5,7 @@ interface ChatInputRowProps {
   chatInputRef: React.RefObject<HTMLDivElement | null>;
   isNewConversationPending?: boolean;
   placeholder?: string;
+  tabHint?: string;
   onInput: () => void;
   onPaste: (e: React.ClipboardEvent) => void;
   onKeyDown: (e: React.KeyboardEvent) => void;
@@ -16,6 +17,7 @@ export function ChatInputRow({
   chatInputRef,
   isNewConversationPending = false,
   placeholder,
+  tabHint,
   onInput,
   onPaste,
   onKeyDown,
@@ -29,6 +31,7 @@ export function ChatInputRow({
           chatInputRef={chatInputRef}
           disabled={isNewConversationPending}
           placeholder={placeholder}
+          tabHint={tabHint}
           onInput={onInput}
           onPaste={onPaste}
           onKeyDown={onKeyDown}

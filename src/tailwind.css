@@ -562,6 +562,19 @@ h2,
   outline: none;
 }
 
+/* The ⇥ key after a suggestion that Tab takes in (Intelligent interface). */
+.chat-input[data-tab-hint]:empty:after {
+  content: attr(data-tab-hint);
+  color: var(--cool-grey-400);
+  pointer-events: none;
+  margin-left: 0.5em;
+  padding: 0 0.35em;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
 .chat-input {
   word-break: break-word;
   overflow-wrap: anywhere;

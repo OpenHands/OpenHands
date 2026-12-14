@@ -14,6 +14,11 @@ interface ChatInputFieldProps {
    * Plan mode still wins so the plan hint is never hidden.
    */
   placeholder?: string;
+  /**
+   * Words for "Tab takes the placeholder in". Shown as a small ⇥ key after
+   * the placeholder and kept in the input's accessible name.
+   */
+  tabHint?: string;
   onInput: () => void;
   onPaste: (e: React.ClipboardEvent) => void;
   onKeyDown: (e: React.KeyboardEvent) => void;
@@ -25,6 +30,7 @@ export function ChatInputField({
   chatInputRef,
   disabled = false,
   placeholder,
+  tabHint,
   onInput,
   onPaste,
   onKeyDown,
@@ -66,10 +72,13 @@ export function ChatInputField({
             disabled && "cursor-not-allowed opacity-50",
           )}
           aria-disabled={disabled || undefined}
-          aria-label={inputPlaceholder}
+          aria-label={
+            tabHint ? `${inputPlaceholder}. ${tabHint}` : inputPlaceholder
+          }
           aria-multiline="true"
           contentEditable={!disabled}
           data-placeholder={inputPlaceholder}
+          data-tab-hint={tabHint ? "⇥" : undefined}
           data-testid="chat-input"
           role="textbox"
           tabIndex={disabled ? -1 : 0}
