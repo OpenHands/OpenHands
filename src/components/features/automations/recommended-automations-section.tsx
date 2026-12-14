@@ -241,10 +241,12 @@ export function AutomationCardIcon({
   automation,
   size,
   testId,
+  className,
 }: {
   automation: RecommendedAutomation;
   size: "base" | "md";
   testId: string;
+  className?: string;
 }) {
   const Icon = getAutomationIcon(automation);
   if (Icon) {
@@ -252,6 +254,7 @@ export function AutomationCardIcon({
       <McpLogoBadge
         entry={null}
         size={size}
+        className={className}
         testId={testId}
         fallback={createElement(Icon, {
           className: "h-5 w-5",
@@ -266,6 +269,7 @@ export function AutomationCardIcon({
         const entry = getMarketplaceEntryById(id, MCP_MARKETPLACE);
         return entry ? [entry] : [];
       })}
+      className={className}
       testId={testId}
     />
   );

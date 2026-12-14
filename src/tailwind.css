@@ -297,6 +297,12 @@
   --oh-danger-soft-foreground: color-mix(in srgb, var(--oh-color-danger) 55%, #ffffff);
   --oh-info-soft: color-mix(in srgb, var(--oh-info) 10%, transparent);
   --oh-info-soft-foreground: color-mix(in srgb, var(--oh-info) 55%, #ffffff);
+  /* Marketplace full-color App tiles */
+  --oh-marketplace-app-kanban: #6366f1;
+  --oh-marketplace-app-vscode: #007acc;
+  --oh-marketplace-app-whiteboard: #10b981;
+  --oh-marketplace-app-amber: #f59e0b;
+  --oh-marketplace-app-rose: #ec4899;
   --oh-radius: 8px;
   --oh-field-radius: 8px;
   --oh-surface-shadow: none;
@@ -1013,6 +1019,44 @@ code .token {
 
 @utility extension-dialog-viewport {
   max-width: 90vw;
+  max-height: 85vh;
+}
+
+@utility marketplace-app-tile {
+  background: var(--marketplace-tile-bg, var(--oh-marketplace-app-kanban));
+  color: #ffffff;
+  border: 1px solid
+    color-mix(
+      in srgb,
+      var(--marketplace-tile-accent, var(--oh-marketplace-app-kanban)) 45%,
+      transparent
+    );
+}
+
+@utility marketplace-hero-glow {
+  background: radial-gradient(
+    650px circle at 0% 0%,
+    color-mix(
+      in srgb,
+      var(--marketplace-accent, var(--oh-border)) 13%,
+      transparent
+    ),
+    transparent 65%
+  );
+}
+
+@utility marketplace-peek-accent-bar {
+  height: 3px;
+  background: var(--marketplace-accent, var(--oh-border));
+}
+
+@utility marketplace-manage-sources-dialog {
+  width: min(48rem, 92vw);
+  max-height: 85vh;
+}
+
+@utility marketplace-peek-dialog {
+  width: min(36rem, 92vw);
   max-height: 85vh;
 }
 

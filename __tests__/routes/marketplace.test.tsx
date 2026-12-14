@@ -18,6 +18,7 @@ import type { Backend } from "#/api/backend-registry/types";
 import { MOCK_DEFAULT_USER_SETTINGS } from "#/mocks/handlers";
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
 import { SETUP_REGISTRY } from "#/manifests/manifest-sources";
+import { __resetHiddenMarketplaceSourcesForTests } from "#/components/features/marketplaces/use-hidden-marketplace-sources";
 import type { MarketplaceCatalogEntry } from "@openhands/typescript-client";
 import type {
   CombinedMarketplaceCatalog,
@@ -193,15 +194,27 @@ function renderScreen() {
 
 async function openPanel(testId: string) {
   const user = userEvent.setup();
-  await user.click(await screen.findByTestId(`catalog-entry-action-${testId}`));
+  await user.click(await screen.findByTestId(`catalog-entry-${testId}`));
   return { user, panel: await screen.findByTestId("marketplace-entry-panel") };
 }
 
-async function pick(name: RegExp) {
+async function pick(name: string) {
   const user = userEvent.setup();
-  await user.click(await screen.findByTestId("marketplace-picker"));
-  await user.click(await screen.findByRole("option", { name }));
+  await user.click(
+    await screen.findByTestId("marketplace-manage-sources-button"),
+  );
+  const modal = await screen.findByTestId("manage-sources-modal");
+  await user.click(within(modal).getByTestId(`manage-source-browse-${name}`));
   return user;
+}
+
+async function openManageSources() {
+  const user = userEvent.setup();
+  await user.click(
+    await screen.findByTestId("marketplace-manage-sources-button"),
+  );
+  const modal = await screen.findByTestId("manage-sources-modal");
+  return { user, modal };
 }
 
 function withEntries(...entries: MarketplaceCatalogEntry[]) {
@@ -215,6 +228,10 @@ beforeEach(() => {
   vi.restoreAllMocks();
   navigateMock.mockReset();
   __resetActiveStoreForTests();
+  __resetHiddenMarketplaceSourcesForTests();
+  if (typeof window !== "undefined") {
+    window.history.replaceState(null, "", "/marketplace");
+  }
   setRegisteredBackends([localBackend]);
   setActiveSelection({ backendId: localBackend.id });
   vi.spyOn(SettingsService, "getSettings").mockResolvedValue(
@@ -575,10 +592,10 @@ describe("MarketplaceScreen: managing marketplaces", () => {
       .spyOn(MarketplacesService, "update")
       .mockResolvedValue(source({ trusted: true }));
     renderScreen();
-    const user = await pick(/^acme/);
+    const { user, modal } = await openManageSources();
 
     await user.click(
-      within(screen.getByTestId("marketplace-trust-control")).getByRole(
+      within(within(modal).getByTestId("manage-source-trust-acme")).getByRole(
         "switch",
       ),
     );
@@ -591,10 +608,10 @@ describe("MarketplaceScreen: managing marketplaces", () => {
   it("does not trust a marketplace when the confirmation is cancelled", async () => {
     const update = vi.spyOn(MarketplacesService, "update");
     renderScreen();
-    const user = await pick(/^acme/);
+    const { user, modal } = await openManageSources();
 
     await user.click(
-      within(screen.getByTestId("marketplace-trust-control")).getByRole(
+      within(within(modal).getByTestId("manage-source-trust-acme")).getByRole(
         "switch",
       ),
     );
@@ -609,12 +626,12 @@ describe("MarketplaceScreen: managing marketplaces", () => {
       .spyOn(MarketplacesService, "update")
       .mockResolvedValue(source({ name: "private", trusted: false }));
     renderScreen();
-    const user = await pick(/^private/);
+    const { user, modal } = await openManageSources();
 
     await user.click(
-      within(screen.getByTestId("marketplace-trust-control")).getByRole(
-        "switch",
-      ),
+      within(
+        within(modal).getByTestId("manage-source-trust-private"),
+      ).getByRole("switch"),
     );
 
     expect(update).toHaveBeenCalledWith("private", { trusted: false });
@@ -623,14 +640,21 @@ describe("MarketplaceScreen: managing marketplaces", () => {
 
   it("does not let an instance marketplace be untrusted or removed", async () => {
     renderScreen();
-    await pick(/^openhands-extensions/);
+    const { modal } = await openManageSources();
 
     expect(
-      within(screen.getByTestId("marketplace-trust-control")).getByRole(
-        "switch",
-      ),
+      within(
+        within(modal).getByTestId(`manage-source-trust-${DEFAULT}`),
+      ).getByRole("switch"),
     ).toBeDisabled();
-    expect(screen.queryByTestId("marketplace-remove")).not.toBeInTheDocument();
+    const removeButton = within(modal).getByTestId(
+      `manage-source-remove-${DEFAULT}`,
+    );
+    expect(removeButton).toBeDisabled();
+    expect(removeButton).toHaveAttribute(
+      "aria-label",
+      "MARKETPLACES$REMOVE_DISABLED_DEFAULT",
+    );
   });
 
   it.each<[string, boolean]>([
@@ -643,9 +667,9 @@ describe("MarketplaceScreen: managing marketplaces", () => {
         .spyOn(MarketplacesService, "remove")
         .mockResolvedValue();
       renderScreen();
-      const user = await pick(/^acme/);
+      const { user, modal } = await openManageSources();
 
-      await user.click(screen.getByTestId("marketplace-remove"));
+      await user.click(within(modal).getByTestId("manage-source-remove-acme"));
       await user.click(await screen.findByTestId(button));
 
       expect(remove.mock.calls).toEqual(removed ? [["acme"]] : []);
@@ -803,7 +827,7 @@ describe("MarketplaceScreen: review follow-ups", () => {
       await screen.findByTestId("catalog-entry-skill-github"),
     ).toBeVisible();
 
-    await pick(/^private/);
+    await pick("private");
     expect(
       await screen.findByTestId("catalog-entry-skill-secret"),
     ).toBeVisible();
@@ -814,35 +838,36 @@ describe("MarketplaceScreen: review follow-ups", () => {
       screen.queryByTestId("marketplace-catalog-errors"),
     ).not.toBeInTheDocument();
 
-    await pick(/^acme/);
+    await pick("acme");
     expect(await screen.findByTestId("catalog-entry-skill-lint")).toBeVisible();
     expect(screen.getByTestId("marketplace-catalog-errors")).toBeVisible();
   });
 
-  it("refreshes the picked marketplace", async () => {
+  it("refreshes a marketplace from Manage Sources", async () => {
     const refresh = vi
       .spyOn(MarketplacesService, "refresh")
       .mockResolvedValue(source({}));
     renderScreen();
-    const user = await pick(/^acme/);
+    const { user, modal } = await openManageSources();
 
-    await user.click(screen.getByTestId("marketplace-refresh"));
+    await user.click(within(modal).getByTestId("manage-source-refresh-acme"));
 
     expect(refresh).toHaveBeenCalledWith("acme");
   });
 
-  it("goes back to all marketplaces after removing the picked one", async () => {
+  it("clears the removed marketplace from the active selection", async () => {
     vi.spyOn(MarketplacesService, "remove").mockResolvedValue();
     renderScreen();
-    const user = await pick(/^acme/);
-    expect(screen.getByTestId("marketplace-trust-control")).toBeVisible();
+    await pick("acme");
+    expect(screen.getByTestId("marketplace-clear-sources")).toBeVisible();
 
-    await user.click(screen.getByTestId("marketplace-remove"));
+    const { user, modal } = await openManageSources();
+    await user.click(within(modal).getByTestId("manage-source-remove-acme"));
     await user.click(await screen.findByTestId("confirm-button"));
 
     await waitFor(() =>
       expect(
-        screen.queryByTestId("marketplace-trust-control"),
+        screen.queryByTestId("marketplace-clear-sources"),
       ).not.toBeInTheDocument(),
     );
   });
@@ -852,10 +877,10 @@ describe("MarketplaceScreen: review follow-ups", () => {
       new Error("denied"),
     );
     renderScreen();
-    const user = await pick(/^acme/);
+    const { user, modal } = await openManageSources();
 
     await user.click(
-      within(screen.getByTestId("marketplace-trust-control")).getByRole(
+      within(within(modal).getByTestId("manage-source-trust-acme")).getByRole(
         "switch",
       ),
     );
@@ -866,7 +891,7 @@ describe("MarketplaceScreen: review follow-ups", () => {
     );
   });
 
-  it("picks a marketplace once it is added", async () => {
+  it("selects a marketplace once it is added", async () => {
     vi.spyOn(MarketplacesService, "add").mockResolvedValue(
       source({ name: "tools" }),
     );
@@ -889,10 +914,91 @@ describe("MarketplaceScreen: review follow-ups", () => {
         screen.queryByTestId("add-marketplace-modal"),
       ).not.toBeInTheDocument(),
     );
+    expect(screen.getByTestId("marketplace-clear-sources")).toBeVisible();
+  });
+
+  it("shows Group radio options only on the All tab, collapses groups, and hides/unhides sources", async () => {
+    const user = userEvent.setup();
+    renderScreen();
+    expect(await screen.findByTestId("catalog-entry-skill-lint")).toBeVisible();
+
+    expect(screen.getByTestId("marketplace-group-rail")).toBeVisible();
+    await user.click(screen.getByTestId("marketplace-group-source"));
+    expect(screen.getByTestId("marketplace-source-group-acme")).toBeVisible();
     expect(
-      await screen.findByTestId("marketplace-trust-control"),
+      screen.getByTestId(`marketplace-source-group-${DEFAULT}`),
     ).toBeVisible();
-    expect(screen.getByTestId("marketplace-remove")).toBeVisible();
+
+    // Switching to a specific kind tab hides Group options and shows flat cards
+    await user.click(screen.getByTestId("marketplace-tab-skill"));
+    expect(
+      screen.queryByTestId("marketplace-group-rail"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("marketplace-source-groups"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("catalog-entry-skill-lint")).toBeVisible();
+
+    // Returning to All restores By Source grouping
+    await user.click(screen.getByTestId("marketplace-tab-all"));
+    expect(screen.getByTestId("marketplace-source-group-acme")).toBeVisible();
+
+    // Collapse a source group
+    await user.click(
+      screen.getByTestId("marketplace-source-group-toggle-acme"),
+    );
+    expect(
+      screen.queryByTestId("catalog-entry-skill-lint"),
+    ).not.toBeInTheDocument();
+
+    // Hide a source via the visibility toggle in Manage Sources, then unhide it
+    const { modal } = await openManageSources();
+    const visibilitySwitch = within(
+      within(modal).getByTestId("manage-source-visibility-acme"),
+    ).getByRole("switch");
+    expect(visibilitySwitch).toHaveAttribute("aria-checked", "true");
+    await user.click(visibilitySwitch);
+    expect(visibilitySwitch).toHaveAttribute("aria-checked", "false");
+    await user.click(within(modal).getByTestId("manage-sources-done"));
+
+    expect(
+      screen.queryByTestId("marketplace-source-group-acme"),
+    ).not.toBeInTheDocument();
+
+    const reopened = await openManageSources();
+    await user.click(
+      within(reopened.modal).getByTestId("manage-sources-unhide-all"),
+    );
+    await user.click(within(reopened.modal).getByTestId("manage-sources-done"));
+
+    expect(screen.getByTestId("marketplace-source-group-acme")).toBeVisible();
+  });
+
+  it("supports direct card CTA install and full-page navigation", async () => {
+    const install = vi
+      .spyOn(MarketplacesService, "installEntry")
+      .mockResolvedValue();
+    const user = userEvent.setup();
+    renderScreen();
+
+    await user.click(
+      await screen.findByTestId("catalog-entry-action-skill-lint"),
+    );
+
+    expect(install).toHaveBeenCalledWith("acme", {
+      kind: "skill",
+      name: "lint",
+      force: false,
+    });
+    expect(
+      screen.queryByTestId("marketplace-entry-panel"),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByTestId("catalog-entry-full-page-skill-lint"));
+    expect(navigateMock).toHaveBeenCalledWith(
+      expect.stringMatching(/^\/marketplace\/acme\/skills\/lint/),
+      { replace: false },
+    );
   });
 
   it.each([

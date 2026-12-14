@@ -1,5 +1,6 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
+import { Plus } from "lucide-react";
 import type { IntegrationCatalogEntry } from "@openhands/extensions/integrations";
 import { InstallServerModal } from "#/components/features/mcp-page";
 import { BrandButton } from "#/components/features/settings/brand-button";
@@ -22,6 +23,8 @@ import {
   getMcpMarketplaceCatalog,
   isIntegrationCatalogEntry,
 } from "#/utils/mcp-marketplace-utils";
+import { statusToneBadgeClassName } from "#/utils/status-tone-classes";
+import { cn } from "#/utils/utils";
 import type {
   CatalogEntry,
   MarketplaceCardEntry,
@@ -30,14 +33,13 @@ import type {
 import { AddMarketplaceModal } from "./add-marketplace-modal";
 import { CatalogErrors, LoadError } from "./catalog-errors";
 import { catalogActionLabelKey, catalogEntryPath } from "./catalog-kinds";
+import { ManageSourcesModal } from "./manage-sources-modal";
 import {
   MarketplaceCatalogView,
   MarketplaceHeader,
 } from "./marketplace-catalog-view";
-import {
-  ALL_MARKETPLACES,
-  MarketplacePickerBar,
-} from "./marketplace-picker-bar";
+import { parseMarketplaceSearchParams } from "./marketplace-url-state";
+import { useHiddenMarketplaceSources } from "./use-hidden-marketplace-sources";
 
 /** The MCP servers the MCP page offers, as it filters the integrations. */
 function installableEntries(entries: CatalogEntry[]): CatalogEntry[] {
@@ -77,7 +79,7 @@ interface ServerMarketplaceProps {
  */
 export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
   const { t } = useTranslation("openhands");
-  const { navigate } = useNavigation();
+  const { navigate, currentSearch } = useNavigation();
   const unifiedAgentProfilesAvailable = useUnifiedAgentProfilesAvailability();
   const { data: settings } = useSettings();
   const catalogQuery = useMarketplaceCatalog();
@@ -87,13 +89,29 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
   const removeMarketplace = useRemoveMarketplace();
 
   const { isBusy, run } = useBusyIds();
-  const [selectedName, setSelectedName] = React.useState(ALL_MARKETPLACES);
+  const {
+    hiddenSources,
+    hideSource,
+    showSource,
+    toggleSourceVisibility,
+    showAllSources,
+  } = useHiddenMarketplaceSources();
+
+  const [selectedSources, setSelectedSources] = React.useState<Set<string>>(
+    () =>
+      parseMarketplaceSearchParams(
+        currentSearch ??
+          (typeof window !== "undefined" ? window.location.search : ""),
+      ).selectedSources,
+  );
   const [mcpTarget, setMcpTarget] = React.useState<McpTarget | null>(null);
   const [showAddModal, setShowAddModal] = React.useState(false);
-  const [confirmRemove, setConfirmRemove] = React.useState(false);
-  const [confirmTrust, setConfirmTrust] = React.useState(false);
+  const [showManageSources, setShowManageSources] = React.useState(false);
+  const [confirmRemoveSource, setConfirmRemoveSource] =
+    React.useState<MarketplaceSource | null>(null);
+  const [confirmTrustSource, setConfirmTrustSource] =
+    React.useState<MarketplaceSource | null>(null);
 
-  const selected = marketplaces.find((m) => m.name === selectedName) ?? null;
   const trusted = React.useMemo(
     () => new Set(marketplaces.filter((m) => m.trusted).map((m) => m.name)),
     [marketplaces],
@@ -108,22 +126,36 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
     [marketplaces],
   );
 
-  const entries = React.useMemo<MarketplaceCardEntry[]>(
-    () =>
-      installableEntries(catalogQuery.data?.entries ?? [])
-        .filter(
-          (entry) => selected === null || entry.marketplace === selected.name,
-        )
-        .map(toCardEntry),
-    [catalogQuery.data, selected],
+  const allEntries = React.useMemo<MarketplaceCardEntry[]>(
+    () => installableEntries(catalogQuery.data?.entries ?? []).map(toCardEntry),
+    [catalogQuery.data],
   );
-  const errors = (catalogQuery.data?.errors ?? []).filter(
-    (error) => selected === null || error.marketplace === selected.name,
+
+  const errors = React.useMemo(() => {
+    const rawErrors = catalogQuery.data?.errors ?? [];
+    return rawErrors.filter((error) => {
+      if (hiddenSources.has(error.marketplace)) return false;
+      if (selectedSources.size > 0 && !selectedSources.has(error.marketplace)) {
+        return false;
+      }
+      return true;
+    });
+  }, [catalogQuery.data, hiddenSources, selectedSources]);
+
+  const hiddenCount = React.useMemo(
+    () => marketplaces.filter((m) => hiddenSources.has(m.name)).length,
+    [marketplaces, hiddenSources],
   );
+
   const mcpServers = React.useMemo(
     () => flattenMcpConfig(getSettingsMcpConfig(settings)),
     [settings],
   );
+
+  const isSourceMutationBusy =
+    updateMarketplace.isPending ||
+    refreshMarketplace.isPending ||
+    removeMarketplace.isPending;
 
   const blockedReason = (entry: MarketplaceCardEntry): string | undefined => {
     if (entry.installed === true) return undefined;
@@ -174,44 +206,72 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
     );
   };
 
+  const handleToggleTrusted = (source: MarketplaceSource) => {
+    if (source.trusted) {
+      updateMarketplace.mutate({
+        name: source.name,
+        request: { trusted: false },
+      });
+    } else {
+      setConfirmTrustSource(source);
+    }
+  };
+
+  const handleToggleVisibility = (name: string) => {
+    const willHide = !hiddenSources.has(name);
+    toggleSourceVisibility(name);
+    if (willHide && selectedSources.has(name)) {
+      setSelectedSources((current) => {
+        const next = new Set(current);
+        next.delete(name);
+        return next;
+      });
+    }
+  };
+
   return (
     <>
       <MarketplaceHeader
+        subtitle={t(I18nKey.MARKETPLACES$HEADER_SUBTITLE_SOURCES, {
+          count: marketplaces.length,
+        })}
         action={
-          <BrandButton
-            type="button"
-            variant="secondary"
-            testId="marketplace-add-button"
-            className="flex-shrink-0 whitespace-nowrap"
-            onClick={() => setShowAddModal(true)}
-          >
-            {t(I18nKey.MARKETPLACES$ADD_BUTTON)}
-          </BrandButton>
+          <div className="flex shrink-0 items-center gap-2">
+            <BrandButton
+              type="button"
+              variant="secondary"
+              testId="marketplace-manage-sources-button"
+              onClick={() => setShowManageSources(true)}
+            >
+              <span>{t(I18nKey.MARKETPLACES$SOURCES_BUTTON)}</span>
+              <span className="rounded bg-surface-raised px-1.5 py-0.5 font-mono text-2xs text-tertiary-light">
+                {marketplaces.length}
+              </span>
+              {hiddenCount > 0 ? (
+                <span
+                  className={cn(
+                    "rounded px-1.5 py-0.5 text-2xs",
+                    statusToneBadgeClassName.warning,
+                  )}
+                >
+                  {t(I18nKey.MARKETPLACES$HIDDEN_COUNT_BADGE, {
+                    count: hiddenCount,
+                  })}
+                </span>
+              ) : null}
+            </BrandButton>
+            <BrandButton
+              type="button"
+              variant="primary"
+              testId="marketplace-add-button"
+              className="flex-shrink-0 whitespace-nowrap"
+              startContent={<Plus className="size-3.5" aria-hidden />}
+              onClick={() => setShowAddModal(true)}
+            >
+              {t(I18nKey.MARKETPLACES$ADD_SHORT)}
+            </BrandButton>
+          </div>
         }
-      />
-
-      <MarketplacePickerBar
-        marketplaces={marketplaces}
-        selected={selected}
-        isBusy={
-          updateMarketplace.isPending ||
-          refreshMarketplace.isPending ||
-          removeMarketplace.isPending
-        }
-        onSelect={setSelectedName}
-        onToggleTrusted={() => {
-          if (!selected) return;
-          if (selected.trusted) {
-            updateMarketplace.mutate({
-              name: selected.name,
-              request: { trusted: false },
-            });
-          } else {
-            setConfirmTrust(true);
-          }
-        }}
-        onRefresh={() => selected && refreshMarketplace.mutate(selected.name)}
-        onRemove={() => setConfirmRemove(true)}
       />
 
       <CatalogErrors errors={errors} />
@@ -232,10 +292,13 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
       ) : null}
 
       {catalogQuery.isSuccess ? (
-        // A new marketplace starts on the All tab with no filters.
         <MarketplaceCatalogView
-          key={selectedName}
-          entries={entries}
+          entries={allEntries}
+          sources={marketplaces}
+          hiddenSources={hiddenSources}
+          selectedSources={selectedSources}
+          onSelectedSourcesChange={setSelectedSources}
+          onHideSource={hideSource}
           actionFor={(entry) => ({
             label: t(catalogActionLabelKey(entry)),
             isBusy: isBusy(entry.id),
@@ -245,7 +308,7 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
         />
       ) : null}
 
-      {mcpTarget && (
+      {mcpTarget ? (
         <InstallServerModal
           entry={mcpTarget.entry}
           existingServers={mcpServers}
@@ -255,44 +318,80 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
           }}
           onClose={() => setMcpTarget(null)}
         />
-      )}
+      ) : null}
 
-      {showAddModal && (
+      {showManageSources ? (
+        <ManageSourcesModal
+          sources={marketplaces}
+          entries={allEntries}
+          hiddenSources={hiddenSources}
+          isBusy={isSourceMutationBusy}
+          onClose={() => setShowManageSources(false)}
+          onOpenAdd={() => {
+            setShowManageSources(false);
+            setShowAddModal(true);
+          }}
+          onBrowseSource={(name) => {
+            showSource(name);
+            setSelectedSources(new Set([name]));
+          }}
+          onToggleVisibility={handleToggleVisibility}
+          onShowAllSources={showAllSources}
+          onToggleTrusted={handleToggleTrusted}
+          onRefreshSource={(name) => refreshMarketplace.mutate(name)}
+          onRemoveSource={(source) => setConfirmRemoveSource(source)}
+        />
+      ) : null}
+
+      {showAddModal ? (
         <AddMarketplaceModal
           onClose={() => setShowAddModal(false)}
-          onAdded={(marketplace) => setSelectedName(marketplace.name)}
+          onAdded={(marketplace) => {
+            showSource(marketplace.name);
+            setSelectedSources(new Set([marketplace.name]));
+          }}
         />
-      )}
+      ) : null}
 
-      {confirmTrust && selected && (
+      {confirmTrustSource ? (
         <ConfirmationModal
-          text={t(I18nKey.MARKETPLACES$TRUST_CONFIRM, { name: selected.name })}
+          text={t(I18nKey.MARKETPLACES$TRUST_CONFIRM, {
+            name: confirmTrustSource.name,
+          })}
           confirmText={t(I18nKey.MARKETPLACES$TRUSTED_LABEL)}
           isConfirming={updateMarketplace.isPending}
-          onCancel={() => setConfirmTrust(false)}
+          onCancel={() => setConfirmTrustSource(null)}
           onConfirm={() =>
             updateMarketplace.mutate(
-              { name: selected.name, request: { trusted: true } },
-              { onSettled: () => setConfirmTrust(false) },
+              { name: confirmTrustSource.name, request: { trusted: true } },
+              { onSettled: () => setConfirmTrustSource(null) },
             )
           }
         />
-      )}
+      ) : null}
 
-      {confirmRemove && selected && (
+      {confirmRemoveSource ? (
         <ConfirmationModal
-          text={t(I18nKey.MARKETPLACES$REMOVE_CONFIRM, { name: selected.name })}
+          text={t(I18nKey.MARKETPLACES$REMOVE_CONFIRM, {
+            name: confirmRemoveSource.name,
+          })}
           confirmText={t(I18nKey.MARKETPLACES$REMOVE)}
           isConfirming={removeMarketplace.isPending}
-          onCancel={() => setConfirmRemove(false)}
+          onCancel={() => setConfirmRemoveSource(null)}
           onConfirm={() =>
-            removeMarketplace.mutate(selected.name, {
-              onSuccess: () => setSelectedName(ALL_MARKETPLACES),
-              onSettled: () => setConfirmRemove(false),
+            removeMarketplace.mutate(confirmRemoveSource.name, {
+              onSuccess: () => {
+                setSelectedSources((current) => {
+                  const next = new Set(current);
+                  next.delete(confirmRemoveSource.name);
+                  return next;
+                });
+              },
+              onSettled: () => setConfirmRemoveSource(null),
             })
           }
         />
-      )}
+      ) : null}
     </>
   );
 }

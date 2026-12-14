@@ -120,12 +120,12 @@ function renderScreen() {
   });
 }
 
-/** Opens an entry's details panel and runs its action there. */
+/** Opens an entry's Quick-Peek modal via card click and runs its action there. */
 async function runFromPanel(
   user: ReturnType<typeof userEvent.setup>,
   testId: string,
 ) {
-  await user.click(await screen.findByTestId(`catalog-entry-action-${testId}`));
+  await user.click(await screen.findByTestId(`catalog-entry-${testId}`));
   const panel = await screen.findByTestId("marketplace-entry-panel");
   await user.click(within(panel).getByTestId("marketplace-entry-panel-action"));
 }
@@ -536,7 +536,7 @@ describe("BundledMarketplace", () => {
     renderScreen();
     const user = await search("pr-review");
     await user.click(
-      await screen.findByTestId("catalog-entry-action-plugin-pr-review"),
+      await screen.findByTestId("catalog-entry-plugin-pr-review"),
     );
     const action = within(
       await screen.findByTestId("marketplace-entry-panel"),
@@ -621,5 +621,53 @@ describe("BundledMarketplace", () => {
       screen.queryByTestId("catalog-entry-skill-github"),
     ).not.toBeInTheDocument();
     expect(screen.getByText("MARKETPLACES$NO_MATCH")).toBeVisible();
+  });
+
+  it("installs directly when clicking a card CTA and opens full page from card link", async () => {
+    const install = vi
+      .spyOn(CanvasExtensionsService, "install")
+      .mockResolvedValue({} as never);
+    renderScreen();
+    const user = await search("whiteboard");
+
+    await user.click(
+      await screen.findByTestId("catalog-entry-action-app-whiteboard"),
+    );
+
+    expect(install).toHaveBeenCalledWith({
+      source: "github:OpenHands/extensions",
+      ref: null,
+      repo_path: "apps/whiteboard",
+    });
+    expect(
+      screen.queryByTestId("marketplace-entry-panel"),
+    ).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByTestId("catalog-entry-full-page-app-whiteboard"),
+    );
+    expect(navigateMock).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /^\/marketplace\/openhands-extensions\/apps\/whiteboard/,
+      ),
+      { replace: false },
+    );
+  });
+
+  it("jumps directly to the Files tab from Quick-Peek file chips", async () => {
+    renderScreen();
+    const user = await search("whiteboard");
+
+    await user.click(await screen.findByTestId("catalog-entry-app-whiteboard"));
+    const panel = await screen.findByTestId("marketplace-entry-panel");
+    await user.click(
+      within(panel).getByTestId("marketplace-panel-file-canvas-extension.json"),
+    );
+
+    expect(navigateMock).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "/marketplace/openhands-extensions/apps/whiteboard?tab=files&file=canvas-extension.json",
+      ),
+    );
   });
 });

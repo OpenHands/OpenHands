@@ -229,6 +229,16 @@ describe("buildFacetGroups", () => {
     expect(groups.map((g) => g.id)).toEqual(["status", "content"]);
   });
 
+  it("omits the status facet on tabs where entries have no install status", () => {
+    const groups = buildFacetGroups(
+      ENTRIES,
+      "automation",
+      EMPTY_MARKETPLACE_FILTER,
+    );
+
+    expect(groups.map((g) => g.id)).toEqual(["content", "tag"]);
+  });
+
   it("shows the twelve most used tags and keeps a selected rarer one", () => {
     const many = Array.from({ length: 14 }, (_, i) =>
       entry({
@@ -238,16 +248,16 @@ describe("buildFacetGroups", () => {
       }),
     );
 
-    const [, , unselected] = buildFacetGroups(
+    const unselected = buildFacetGroups(
       many,
       "all",
       EMPTY_MARKETPLACE_FILTER,
-    );
-    const [, , selected] = buildFacetGroups(
+    ).find((g) => g.id === "tag")!;
+    const selected = buildFacetGroups(
       many,
       "all",
       filter({ tag: ["tag-13"] }),
-    );
+    ).find((g) => g.id === "tag")!;
 
     expect(unselected.rows).toHaveLength(12);
     expect(unselected.rows[0]).toMatchObject({ label: "common", count: 14 });

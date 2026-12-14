@@ -1,5 +1,6 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
+import { GitBranch } from "lucide-react";
 import { ModalBackdrop } from "#/components/shared/modals/modal-backdrop";
 import { ModalCloseButton } from "#/components/shared/modals/modal-close-button";
 import { BrandButton } from "#/components/features/settings/brand-button";
@@ -11,6 +12,7 @@ import { parseGitTreeUrl } from "#/utils/parse-git-tree-url";
 import { cn } from "#/utils/utils";
 import { modalTitleLgClassName } from "#/utils/modal-classes";
 import type { MarketplaceSource } from "#/types/marketplaces";
+import { parseSourceRepository } from "./marketplace-entry-metadata";
 
 interface AddMarketplaceModalProps {
   onClose: () => void;
@@ -32,6 +34,20 @@ export function AddMarketplaceModal({
 
   const trimmedSource = source.trim();
   const canSubmit = trimmedSource.length > 0 && !addMarketplace.isPending;
+
+  const detectedPreview = React.useMemo(() => {
+    if (!trimmedSource) return null;
+    const treeUrl = parseGitTreeUrl(trimmedSource);
+    const repo = parseSourceRepository(
+      treeUrl?.source ?? trimmedSource,
+      trimmedSource,
+    );
+    return {
+      repoLabel: repo.repoLabel,
+      ref: ref.trim() || treeUrl?.ref || null,
+      repoPath: treeUrl?.repoPath ?? null,
+    };
+  }, [trimmedSource, ref]);
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -60,12 +76,12 @@ export function AddMarketplaceModal({
   return (
     <ModalBackdrop
       onClose={onClose}
-      aria-label={t(I18nKey.MARKETPLACES$ADD_MODAL_TITLE)}
+      aria-label={t(I18nKey.MARKETPLACES$ADD_FROM_GIT_TITLE)}
     >
       <form
         onSubmit={handleSubmit}
         data-testid="add-marketplace-modal"
-        className="relative flex w-130 extension-dialog-viewport flex-col rounded-xl border border-border bg-base-secondary"
+        className="relative flex w-130 extension-dialog-viewport flex-col rounded-2xl border border-border bg-base-secondary"
       >
         <ModalCloseButton
           onClose={onClose}
@@ -74,9 +90,9 @@ export function AddMarketplaceModal({
 
         <header className="flex-shrink-0 px-6 pb-4 pt-6">
           <h2 className={cn("pr-6", modalTitleLgClassName)}>
-            {t(I18nKey.MARKETPLACES$ADD_MODAL_TITLE)}
+            {t(I18nKey.MARKETPLACES$ADD_FROM_GIT_TITLE)}
           </h2>
-          <p className="mt-4 text-sm text-tertiary-light">
+          <p className="mt-2 text-sm text-tertiary-light">
             {t(I18nKey.MARKETPLACES$ADD_MODAL_INTRO)}
           </p>
         </header>
@@ -91,6 +107,40 @@ export function AddMarketplaceModal({
             placeholder={t(I18nKey.MARKETPLACES$SOURCE_PLACEHOLDER)}
             showRequiredTag
           />
+
+          {detectedPreview ? (
+            <div
+              data-testid="add-marketplace-detected-preview"
+              className="rounded-xl border border-border-subtle bg-canvas-base p-3 text-xs space-y-1"
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 rounded-full bg-info-soft px-2 py-0.5 text-2xs font-medium text-info-soft-foreground">
+                  <GitBranch className="size-3" aria-hidden />
+                  {t(I18nKey.MARKETPLACES$DETECTED_GIT_SOURCE)}
+                </span>
+                <span className="font-mono text-foreground">
+                  {detectedPreview.repoLabel}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-3 font-mono text-2xs text-tertiary-alt">
+                {detectedPreview.ref ? (
+                  <span>
+                    {t(I18nKey.MARKETPLACES$DETECTED_REF, {
+                      ref: detectedPreview.ref,
+                    })}
+                  </span>
+                ) : null}
+                {detectedPreview.repoPath ? (
+                  <span>
+                    {t(I18nKey.MARKETPLACES$DETECTED_PATH, {
+                      path: detectedPreview.repoPath,
+                    })}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+
           <SettingsInput
             testId="add-marketplace-name-input"
             label={t(I18nKey.MARKETPLACES$NAME_LABEL)}
@@ -152,7 +202,7 @@ export function AddMarketplaceModal({
             {t(
               addMarketplace.isPending
                 ? I18nKey.MARKETPLACES$ADDING
-                : I18nKey.MARKETPLACES$ADD_BUTTON,
+                : I18nKey.MARKETPLACES$ADD_SOURCE_SUBMIT,
             )}
           </BrandButton>
         </footer>

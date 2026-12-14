@@ -7,8 +7,8 @@ import type {
 } from "#/types/marketplaces";
 
 export type KindTab = CatalogKind | "all";
-type InstallState = "installed" | "not_installed";
-type ContentFacet = "runs_code" | "no_code";
+export type InstallState = "installed" | "not_installed";
+export type ContentFacet = "runs_code" | "no_code";
 export type MarketplaceFacetGroupId = "status" | "content" | "tag";
 
 export interface MarketplaceFilterState {
@@ -56,7 +56,14 @@ function statusesOf(entry: MarketplaceCardEntry): InstallState[] {
 function matchesQuery(entry: MarketplaceCardEntry, query: string): boolean {
   const needle = query.trim().toLowerCase();
   if (!needle) return true;
-  return [entry.name, entry.title, entry.description ?? "", ...entry.tags]
+  return [
+    entry.name,
+    entry.title,
+    entry.description ?? "",
+    entry.marketplace,
+    entry.install_source?.source ?? "",
+    ...entry.tags,
+  ]
     .join(" ")
     .toLowerCase()
     .includes(needle);
@@ -182,8 +189,13 @@ export function buildFacetGroups(
     };
   });
 
-  const groups: MarketplaceFacetGroup[] = [
-    {
+  const hasInstallableEntries =
+    scoped.some((entry) => entry.installed !== null) ||
+    filter.statuses.size > 0;
+
+  const groups: MarketplaceFacetGroup[] = [];
+  if (hasInstallableEntries) {
+    groups.push({
       id: "status",
       labelKey: I18nKey.COMMON$STATUS,
       rows: STATUS_ORDER.map((status, i) => ({
@@ -193,19 +205,19 @@ export function buildFacetGroups(
         checked: filter.statuses.has(status),
         disabled: statusCounts[i] === 0 && !filter.statuses.has(status),
       })),
-    },
-    {
-      id: "content",
-      labelKey: I18nKey.COMMON$CONTENT,
-      rows: CONTENT_ORDER.map((value, i) => ({
-        value,
-        labelKey: CONTENT_LABEL_KEYS[value],
-        count: contentCounts[i],
-        checked: filter.contents.has(value),
-        disabled: contentCounts[i] === 0 && !filter.contents.has(value),
-      })),
-    },
-  ];
+    });
+  }
+  groups.push({
+    id: "content",
+    labelKey: I18nKey.COMMON$CONTENT,
+    rows: CONTENT_ORDER.map((value, i) => ({
+      value,
+      labelKey: CONTENT_LABEL_KEYS[value],
+      count: contentCounts[i],
+      checked: filter.contents.has(value),
+      disabled: contentCounts[i] === 0 && !filter.contents.has(value),
+    })),
+  });
   if (tagRows.length > 0) {
     groups.push({
       id: "tag",
