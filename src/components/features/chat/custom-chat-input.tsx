@@ -18,6 +18,7 @@ export interface CustomChatInputProps {
   isNewConversationPending?: boolean;
   hasStartedConversation?: boolean;
   showButton?: boolean;
+  showModelSelector?: boolean;
   /** Overrides the input's default placeholder text. */
   placeholder?: string;
   /**
@@ -41,6 +42,7 @@ export function CustomChatInput({
   isNewConversationPending = false,
   hasStartedConversation,
   showButton = true,
+  showModelSelector = true,
   placeholder,
   persistDraft = true,
   onSubmit,
@@ -200,6 +202,7 @@ export function CustomChatInput({
           hasStartedConversation={hasStartedConversation}
           isNewConversationPending={isNewConversationPending}
           showButton={showButton}
+          showModelSelector={showModelSelector}
           buttonClassName={buttonClassName}
           chatInputRef={chatInputRef}
           placeholder={placeholder}

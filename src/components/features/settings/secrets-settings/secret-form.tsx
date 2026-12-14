@@ -13,6 +13,10 @@ import { useSearchSecrets } from "#/hooks/query/use-get-secrets";
 import { OptionalTag } from "../optional-tag";
 import type { CustomSecretInput } from "#/api/agent-server-adapter";
 import type { SecretRequestDraft } from "#/stores/secret-request-store";
+import {
+  isSecretNameValid,
+  SECRET_NAME_PATTERN_SOURCE,
+} from "#/utils/secret-name-validation";
 
 interface SecretFormProps {
   mode: "add" | "edit";
@@ -120,6 +124,9 @@ export function SecretForm({
   valueRef.current = value;
   showValueRef.current = showValue;
   const valueInputId = React.useId();
+  const nameRuleId = React.useId();
+  const secretNameRule = t(I18nKey.SETTINGS$SECRET_NAME_PATTERN_TITLE);
+  const isNameInvalid = name !== "" && !isSecretNameValid(name);
   const emitDraft = React.useCallback(() => {
     onDraftChange?.({
       name: nameRef.current,
@@ -194,6 +201,10 @@ export function SecretForm({
     if (trimmedName) {
       setError(null);
 
+      if (!isSecretNameValid(name)) {
+        return;
+      }
+
       const isNameAlreadyUsed = secrets?.some(
         (secret) =>
           secret.name === trimmedName && secret.name !== selectedSecret,
@@ -230,11 +241,12 @@ export function SecretForm({
       description !== secretDescription ||
       value.trim() !== "");
   const isSubmitDisabled =
-    mode === "add"
+    isNameInvalid ||
+    (mode === "add"
       ? !name.trim() || !value.trim()
       : mode === "edit"
         ? !isEditDirty
-        : false;
+        : false);
 
   return (
     <form
@@ -256,9 +268,22 @@ export function SecretForm({
           emitDraft();
         }}
         placeholder={t(I18nKey.SECRETS$API_KEY_EXAMPLE)}
-        pattern="^[a-zA-Z][a-zA-Z0-9_]{0,63}$"
-        title={t(I18nKey.SETTINGS$SECRET_NAME_PATTERN_TITLE)}
+        pattern={SECRET_NAME_PATTERN_SOURCE}
+        title={secretNameRule}
+        ariaDescribedBy={nameRuleId}
+        ariaInvalid={isNameInvalid}
+        inputClassName={isNameInvalid ? "border-danger" : undefined}
       />
+      <p
+        id={nameRuleId}
+        data-testid="name-input-rule"
+        className={cn(
+          "text-xs -mt-4",
+          isNameInvalid ? "text-danger" : "text-muted",
+        )}
+      >
+        {secretNameRule}
+      </p>
       {error && <p className="text-danger text-sm">{error}</p>}
 
       <div className="flex flex-col gap-2.5 w-full min-w-0">

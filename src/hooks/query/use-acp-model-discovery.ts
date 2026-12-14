@@ -6,6 +6,7 @@ import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useSearchSecrets } from "#/hooks/query/use-get-secrets";
 import { ACP_MODEL_DISCOVERY_QUERY_KEYS } from "#/hooks/query/query-keys";
 import {
+  ACP_CUSTOM_PRESET_KEY,
   toAcpEffortChoices,
   toAcpModelOptions,
   type ACPEffortChoice,
@@ -20,8 +21,16 @@ import {
 async function discover(
   providerKey: string,
   secretNames: string[],
+  command?: readonly string[],
+  args?: readonly string[],
 ): Promise<ACPModelDiscovery | null> {
   try {
+    if (command?.length || args?.length) {
+      return await AcpService.discoverModels(providerKey, secretNames, {
+        command,
+        args,
+      });
+    }
     return await AcpService.discoverModels(providerKey, secretNames);
   } catch {
     // Older agent-servers lack the endpoint.
@@ -33,38 +42,65 @@ async function discover(
 export type AcpModelSource = "live" | "remembered" | "none";
 
 /**
- * The models a built-in ACP provider offers on the active backend, and the one
- * it uses by default, as its own server reports them for the saved
- * credentials. Only local backends can ask before a conversation starts;
- * otherwise ``models`` is the list the agent last reported with the same
- * secrets. ``secretRefs`` limits the lookup to the secrets a launch would
- * receive; null means every saved secret.
+ * The models an ACP server offers on the active backend, and the one it uses
+ * by default, as its own server reports them for the saved credentials. Only
+ * local backends can ask before a conversation starts; otherwise ``models`` is
+ * the list the agent last reported with the same secrets (and launch argv when
+ * a custom command is used). ``secretRefs`` limits the lookup to the secrets a
+ * launch would receive; null means every saved secret.
  */
 export function useAcpModelDiscovery(
   providerKey: string | null | undefined,
   {
     enabled = true,
     secretRefs = null,
-  }: { enabled?: boolean; secretRefs?: readonly string[] | null } = {},
+    command,
+    args,
+  }: {
+    enabled?: boolean;
+    secretRefs?: readonly string[] | null;
+    command?: readonly string[] | null;
+    args?: readonly string[] | null;
+  } = {},
 ) {
   const { backend } = useActiveBackend();
   const isLocal = backend.kind === "local";
-  const secrets = useSearchSecrets({ enabled: enabled && isLocal });
+  const normalizedCommand = command?.length ? command : undefined;
+  const normalizedArgs = args?.length ? args : undefined;
+  const isMissingCustomCommand =
+    providerKey === ACP_CUSTOM_PRESET_KEY && !normalizedCommand;
+  const effectiveProviderKey = isMissingCustomCommand ? null : providerKey;
+  const secrets = useSearchSecrets({
+    enabled: enabled && isLocal && !isMissingCustomCommand,
+  });
   const secretNames = secrets.data
     .map(({ name }) => name)
     .filter((name) => !secretRefs || secretRefs.includes(name))
     .sort();
   const queryEnabled =
-    enabled && isLocal && !!providerKey && !secrets.isLoading;
+    enabled && isLocal && !!effectiveProviderKey && !secrets.isLoading;
+
+  const launchTokens =
+    normalizedCommand || normalizedArgs
+      ? [...(normalizedCommand ?? []), ...(normalizedArgs ?? [])]
+      : undefined;
 
   const query = useQuery<ACPModelDiscovery | null, Error>({
     queryKey: [
       ...ACP_MODEL_DISCOVERY_QUERY_KEYS.all,
       backend.id,
-      providerKey,
+      effectiveProviderKey,
       secretNames,
+      normalizedCommand,
+      normalizedArgs,
     ],
-    queryFn: () => discover(providerKey as string, secretNames),
+    queryFn: () =>
+      discover(
+        effectiveProviderKey as string,
+        secretNames,
+        normalizedCommand,
+        normalizedArgs,
+      ),
     enabled: queryEnabled,
     staleTime: 1000 * 60 * 5,
     gcTime: 1000 * 60 * 15,
@@ -72,20 +108,20 @@ export function useAcpModelDiscovery(
     refetchOnWindowFocus: false,
   });
 
-  const scope = acpModelScope(secretRefs);
+  const scope = acpModelScope(secretRefs, launchTokens);
   const discovery = queryEnabled ? (query.data ?? null) : null;
   const liveModels = useMemo(
     () => toAcpModelOptions(discovery?.available_models),
     [discovery],
   );
   useEffect(() => {
-    if (providerKey) {
-      rememberAcpModels(backend.id, providerKey, scope, liveModels);
+    if (effectiveProviderKey) {
+      rememberAcpModels(backend.id, effectiveProviderKey, scope, liveModels);
     }
-  }, [backend.id, providerKey, scope, liveModels]);
+  }, [backend.id, effectiveProviderKey, scope, liveModels]);
 
   const remembered = useRememberedAcpModels(
-    enabled ? providerKey : null,
+    enabled ? effectiveProviderKey : null,
     scope,
   );
   let models: ACPModelOption[] = [];

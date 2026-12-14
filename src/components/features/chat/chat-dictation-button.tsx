@@ -13,6 +13,12 @@ const STATUS_ICONS: Record<DictationStatus, typeof Mic> = {
   transcribing: Loader2,
 };
 
+// getUserMedia rejects with NotAllowedError; speech recognition reports
+// "not-allowed", which useDictation passes on as the error message.
+const isMicrophoneDenied = (error: unknown) =>
+  (error instanceof DOMException && error.name === "NotAllowedError") ||
+  (error instanceof Error && error.message === "not-allowed");
+
 export interface ChatDictationButtonProps {
   onTranscript: (text: string) => void;
   disabled?: boolean;
@@ -25,8 +31,14 @@ export function ChatDictationButton({
   const { t } = useTranslation("openhands");
   const { status, isSupported, toggle } = useDictation({
     onTranscript,
-    onError: () =>
-      displayErrorToast(t(I18nKey.CHAT_INTERFACE$DICTATION_FAILED)),
+    onError: (error) =>
+      displayErrorToast(
+        t(
+          isMicrophoneDenied(error)
+            ? I18nKey.CHAT_INTERFACE$DICTATION_MICROPHONE_DENIED
+            : I18nKey.CHAT_INTERFACE$DICTATION_FAILED,
+        ),
+      ),
   });
 
   if (!isSupported) return null;
