@@ -71,22 +71,25 @@ async function uploadedTarballBytes(
   return new Uint8Array(await upload.arrayBuffer());
 }
 
-export function useSetupAction() {
+/**
+ * Start an automation setup conversation seeded with `message`: the seed is
+ * sent as its first message and the draft editor opens beside it. Assisted
+ * templates finish setup this way, and the template page asks for help
+ * through it.
+ */
+export function useStartSetupConversation() {
   const createConversation = useCreateConversation();
 
-  // The last archive uploaded, and what the service called it. An upload that
-  // is followed by a create the service rejects cannot be taken back - the
-  // interface declares no endpoint for that - so confirming again after
-  // correcting a field sends the archive that is already there rather than
-  // leaving another copy of it behind. The archive is a pure function of the
-  // entry and the answers, which is what makes the key sound.
-  const uploadedRef = useRef<{ key: string; path: string } | null>(null);
-
-  // An assisted template opens as an automation setup conversation: the seed
-  // is sent as its first message and the draft editor opens beside it.
-  const startConversation = useCallback(
-    async (message: string): Promise<SetupActionResult> => {
-      const draft: AutomationSetupDraft = { kind: "prompt", prompt: "" };
+  return useCallback(
+    async (
+      message: string,
+      templateId?: string,
+    ): Promise<SetupActionResult> => {
+      const draft: AutomationSetupDraft = {
+        kind: "prompt",
+        prompt: "",
+        ...(templateId ? { templateId } : {}),
+      };
       const conversation = await createConversation.mutateAsync({
         query: message,
         automationSetup: true,
@@ -99,6 +102,18 @@ export function useSetupAction() {
     },
     [createConversation],
   );
+}
+
+export function useSetupAction() {
+  const startConversation = useStartSetupConversation();
+
+  // The last archive uploaded, and what the service called it. An upload that
+  // is followed by a create the service rejects cannot be taken back - the
+  // interface declares no endpoint for that - so confirming again after
+  // correcting a field sends the archive that is already there rather than
+  // leaving another copy of it behind. The archive is a pure function of the
+  // entry and the answers, which is what makes the key sound.
+  const uploadedRef = useRef<{ key: string; path: string } | null>(null);
 
   return useCallback(
     async (
@@ -110,7 +125,7 @@ export function useSetupAction() {
       selectedAction?: string | null,
     ): Promise<SetupActionResult> => {
       if (!payload) {
-        return startConversation(buildAssistedMessage(entry, values));
+        return startConversation(buildAssistedMessage(entry, values), entry.id);
       }
 
       // A bundle entry ships a script rather than a prompt, so what it creates

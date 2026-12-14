@@ -179,6 +179,34 @@ before they can use it. Without `--public`, the key is auto-injected into
 the frontend (convenient for local-only use, but unsafe for a
 publicly-reachable deployment).
 
+### Hide Add Backend (optional)
+
+To simplify a configured Canvas instance, put this line in the service's
+`[Service]` section. Quote the whole assignment so systemd preserves the
+double quotes inside the JSON.
+
+```ini
+Environment='AGENT_CANVAS_FEATURES={"version":1,"disabled":["backends.add"]}'
+```
+
+This hides **Add Backend** in the expanded and collapsed backend selector and
+in **Manage Backends**, including its recovery screen. Users can still select
+and edit existing backends. Canvas hides Remove on the last backend so users
+can repair that connection. First-run backend setup, Cloud sign-in and
+DigitalOcean Managed Agents attachment remain available where supported.
+
+Alternatively, save the same JSON in a file and set
+`AGENT_CANVAS_FEATURES_FILE=/etc/agent-canvas/policy.json`. Use an absolute
+path because the launcher starts the frontend from the install directory.
+Choose one source and restart the service to apply changes. The default UI
+appears when both variables are unset or the disabled list is empty. The
+[catalog](../config/features.json) lists the supported IDs. Invalid settings
+prevent the frontend from serving Canvas. The launcher logs the reason on a
+`[static]` line.
+
+The policy controls which actions Canvas displays. Agent Server access and
+authentication follow the deployment's existing configuration.
+
 ## 4. (Optional) Get a domain and put nginx + Let's Encrypt in front
 
 If you want to reach the UI from a browser without an SSH tunnel — for

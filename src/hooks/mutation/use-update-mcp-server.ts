@@ -5,7 +5,7 @@ import { MCPServerConfig } from "#/types/mcp-server";
 import {
   buildMcpServerPatch,
   buildRenameMcpConfigPatch,
-  parseMcpConfig,
+  getSettingsMcpConfig,
 } from "#/utils/mcp-config";
 import { SETTINGS_QUERY_KEYS } from "#/hooks/query/query-keys";
 import {
@@ -31,9 +31,7 @@ export function useUpdateMcpServer() {
       serverId: string;
       server: MCPServerConfig;
     }): Promise<string> => {
-      const currentConfig =
-        settings?.mcp_config ??
-        parseMcpConfig(settings?.agent_settings?.mcp_config);
+      const currentConfig = getSettingsMcpConfig(settings);
       const previous = currentConfig[serverId];
       if (!previous) {
         throw new Error(`MCP server "${serverId}" no longer exists.`);

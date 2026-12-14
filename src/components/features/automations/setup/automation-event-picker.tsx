@@ -19,21 +19,80 @@ interface Props {
   value: string;
   options: AutomationEventOption[];
   onChange: (value: string) => void;
+  single?: boolean;
+  /** Offer only `options`: no "All events" and no typed custom key. */
+  declaredOnly?: boolean;
+  disabled?: boolean;
+  id?: string;
+  label?: string;
 }
 
-export function AutomationEventPicker({ value, options, onChange }: Props) {
+export function AutomationEventChips({
+  selected,
+  labelFor,
+  onRemove,
+}: {
+  selected: string[];
+  labelFor: (key: string) => string;
+  onRemove?: (key: string) => void;
+}) {
+  const { t } = useTranslation();
+  if (!selected.length) return null;
+  return (
+    <div className="mb-2 flex flex-wrap gap-1.5">
+      {selected.map((key) => (
+        <span
+          key={key}
+          className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-md border border-border bg-tertiary px-2 py-1 text-xs text-content"
+          title={key}
+        >
+          <span className="truncate">{labelFor(key)}</span>
+          {onRemove ? (
+            <button
+              type="button"
+              aria-label={`${t(I18nKey.COMMON$REMOVE)} ${labelFor(key)}`}
+              onClick={() => onRemove(key)}
+              className="shrink-0 rounded text-muted hover:text-contrast focus-visible:outline focus-visible:outline-2"
+            >
+              <X className="size-3.5" aria-hidden />
+            </button>
+          ) : null}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+export function AutomationEventPicker({
+  value,
+  options,
+  onChange,
+  single = false,
+  declaredOnly = false,
+  disabled = false,
+  id = EVENT_KEY_INPUT_ID,
+  label,
+}: Props) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
   const controlRef = useRef<HTMLDivElement>(null);
   const [menuHeight, setMenuHeight] = useState(288);
-  const selected = parseAutomationEventKeys(value);
+  const selected = single
+    ? value
+      ? [value]
+      : []
+    : parseAutomationEventKeys(value);
   const allEvents: AutomationEventOption = {
     key: "*",
     label: t(I18nKey.AUTOMATION_SETUP$ALL_EVENTS),
     group: "",
     kind: "pattern",
   };
-  const known = [allEvents, ...options.filter((option) => option.key !== "*")];
+  const isOpenSet = !single && !declaredOnly;
+  const known = isOpenSet
+    ? [allEvents, ...options.filter((option) => option.key !== "*")]
+    : options;
+  const fieldLabel = label ?? t(I18nKey.AUTOMATION_SETUP$EVENT_KEY);
   const search = query.trim().toLowerCase();
   const items = known.filter((option) =>
     `${option.label} ${option.key} ${option.group}`
@@ -42,6 +101,7 @@ export function AutomationEventPicker({ value, options, onChange }: Props) {
   );
   const customKey = query.trim();
   if (
+    isOpenSet &&
     customKey &&
     !customKey.includes(",") &&
     !known.some((option) => option.key === customKey)
@@ -54,6 +114,10 @@ export function AutomationEventPicker({ value, options, onChange }: Props) {
     });
   }
   const toggle = (key: string) => {
+    if (single) {
+      onChange(key);
+      return;
+    }
     const next = selected.includes(key)
       ? selected.filter((item) => item !== key)
       : key === "*"
@@ -88,7 +152,7 @@ export function AutomationEventPicker({ value, options, onChange }: Props) {
           if (!changes.selectedItem) return { ...changes, isOpen: true };
           return {
             ...changes,
-            isOpen: true,
+            isOpen: !single,
             inputValue: "",
             highlightedIndex: -1,
           };
@@ -128,37 +192,26 @@ export function AutomationEventPicker({ value, options, onChange }: Props) {
       className="relative min-w-0 flex-1"
       data-testid="automation-event-picker"
     >
-      {selected.length > 0 && (
-        <div className="mb-2 flex flex-wrap gap-1.5">
-          {selected.map((key) => (
-            <span
-              key={key}
-              className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-md border border-border bg-tertiary px-2 py-1 text-xs text-content"
-              title={key}
-            >
-              <span className="truncate">{labelFor(key)}</span>
-              <button
-                type="button"
-                aria-label={`${t(I18nKey.COMMON$REMOVE)} ${labelFor(key)}`}
-                onClick={() => toggle(key)}
-                className="shrink-0 rounded text-muted hover:text-contrast focus-visible:outline focus-visible:outline-2"
-              >
-                <X className="size-3.5" aria-hidden />
-              </button>
-            </span>
-          ))}
-        </div>
-      )}
+      <AutomationEventChips
+        selected={selected}
+        labelFor={labelFor}
+        onRemove={single || disabled ? undefined : toggle}
+      />
       <div ref={controlRef} className={dropdownTriggerShellClassName}>
         <input
           {...getInputProps({
-            id: EVENT_KEY_INPUT_ID,
+            id,
+            disabled,
             onChange: (event) => setQuery(event.currentTarget.value),
-            "aria-label": t(I18nKey.AUTOMATION_SETUP$EVENT_KEY),
-            "aria-describedby": SELECTION_HINT_ID,
+            "aria-label": fieldLabel,
+            "aria-describedby": single ? undefined : SELECTION_HINT_ID,
             "aria-invalid": selected.length === 0,
-            "data-testid": EVENT_KEY_INPUT_ID,
-            placeholder: t(I18nKey.AUTOMATION_SETUP$SEARCH_EVENTS),
+            "data-testid": id,
+            placeholder: t(
+              isOpenSet
+                ? I18nKey.AUTOMATION_SETUP$SEARCH_EVENTS
+                : I18nKey.AUTOMATION_SETUP$SEARCH_DECLARED_EVENTS,
+            ),
             className:
               "min-w-0 flex-1 bg-transparent text-sm text-contrast outline-none",
           })}
@@ -167,14 +220,15 @@ export function AutomationEventPicker({ value, options, onChange }: Props) {
           {...getToggleButtonProps({
             "aria-label": t(I18nKey.AUTOMATION_SETUP$BROWSE_EVENTS),
           })}
+          disabled={disabled}
           isOpen={isOpen}
         />
       </div>
       <ul
         {...getMenuProps({
           tabIndex: -1,
-          "aria-label": t(I18nKey.AUTOMATION_SETUP$EVENT_KEY),
-          "aria-multiselectable": true,
+          "aria-label": fieldLabel,
+          "aria-multiselectable": single ? undefined : true,
           style: { maxHeight: menuHeight },
           className: cn(
             "absolute z-50 mt-1 max-h-72 w-full overflow-auto rounded-md bg-tertiary p-1 context-menu-box-shadow",
@@ -210,19 +264,21 @@ export function AutomationEventPicker({ value, options, onChange }: Props) {
             </li>
           ))}
       </ul>
-      <p
-        id={SELECTION_HINT_ID}
-        className={cn(
-          "mt-1.5 text-xs",
-          selected.length === 0 ? "text-danger" : "text-muted",
-        )}
-      >
-        {t(
-          selected.includes("*")
-            ? I18nKey.AUTOMATION_SETUP$ALL_EVENTS_HINT
-            : I18nKey.AUTOMATION_SETUP$MULTIPLE_EVENTS_HINT,
-        )}
-      </p>
+      {!single ? (
+        <p
+          id={SELECTION_HINT_ID}
+          className={cn(
+            "mt-1.5 text-xs",
+            selected.length === 0 ? "text-danger" : "text-muted",
+          )}
+        >
+          {t(
+            selected.includes("*")
+              ? I18nKey.AUTOMATION_SETUP$ALL_EVENTS_HINT
+              : I18nKey.AUTOMATION_SETUP$MULTIPLE_EVENTS_HINT,
+          )}
+        </p>
+      ) : null}
     </div>
   );
 }
