@@ -4,6 +4,11 @@ import { ChatInterface } from "../../chat/chat-interface";
 import { ConversationOverviewPanel } from "../conversation-overview-panel";
 import { useConversationStore } from "#/stores/conversation-store";
 import { useBreakpoint } from "#/hooks/use-breakpoint";
+import {
+  chatColumnWidthClassName,
+  useChatColumnWidthStore,
+} from "#/stores/chat-column-width-store";
+import { cn } from "#/utils/utils";
 import { useConversationOverviewColumnSpace } from "#/hooks/use-conversation-overview-column-space";
 import {
   CONVERSATION_OVERVIEW_COLUMN_WIDTH_PX,
@@ -21,8 +26,11 @@ interface ChatInterfaceWrapperProps {
   composerPlaceholder?: string;
 }
 
-const THREAD_CLASSNAME =
-  "w-full min-w-0 max-w-200 h-full flex flex-col min-h-0";
+// The transcript column is centered by its parent and capped by a preset
+// width (`max-w-*` from `chat-column-width-store`). The cap applies on every
+// breakpoint; below the desktop breakpoint the column is already full-width,
+// so the preset is invisible there and the mobile layout is unchanged.
+const THREAD_CLASSNAME = "w-full min-w-0 h-full flex flex-col min-h-0";
 
 export function ChatInterfaceWrapper({
   isRightPanelShown: _isRightPanelShown,
@@ -36,6 +44,9 @@ export function ChatInterfaceWrapper({
 }: ChatInterfaceWrapperProps) {
   const isMobile = useBreakpoint();
   const reduceMotion = useReducedMotion();
+  const chatColumnWidth = useChatColumnWidthStore(
+    (state) => state.chatColumnWidth,
+  );
   const enableOverviewMotion = !reduceMotion && import.meta.env.MODE !== "test";
   const isOverviewPanelShown = useConversationStore(
     (state) => state.isOverviewPanelShown,
@@ -54,7 +65,14 @@ export function ChatInterfaceWrapper({
       className="flex h-full min-h-0 w-full overflow-hidden"
     >
       <div className="flex min-h-0 min-w-0 flex-1 justify-center overflow-hidden">
-        <div className={THREAD_CLASSNAME}>
+        <div
+          data-testid="chat-thread-column"
+          data-chat-column-width={chatColumnWidth}
+          className={cn(
+            THREAD_CLASSNAME,
+            chatColumnWidthClassName(chatColumnWidth),
+          )}
+        >
           {pendingContent ?? (
             <ChatInterface
               showGitControlBar={showGitControlBar}
