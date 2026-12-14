@@ -15,6 +15,7 @@ import { WorkspaceModeIcon } from "./workspace-mode-icon";
 interface WorkspaceModeSelectorProps {
   value: WorkspaceMode;
   options: WorkspaceMode[];
+  unavailableReasons?: Partial<Record<WorkspaceMode, string>>;
   backendKind: BackendKind;
   onChange: (value: WorkspaceMode) => void;
   disabled?: boolean;
@@ -24,6 +25,7 @@ interface WorkspaceModeSelectorProps {
 export function WorkspaceModeSelector({
   value,
   options,
+  unavailableReasons,
   backendKind,
   onChange,
   disabled = false,
@@ -99,23 +101,36 @@ export function WorkspaceModeSelector({
         >
           {options.map((option) => {
             const optionLabel = t(getWorkspaceModeI18nKey(option, backendKind));
+            const unavailableReason = unavailableReasons?.[option];
             return (
               <button
                 key={option}
                 type="button"
                 role="menuitemradio"
                 aria-checked={option === value}
+                aria-disabled={unavailableReason ? true : undefined}
                 data-testid={`${testId}-option-${option}`}
                 onClick={() => {
+                  if (unavailableReason) return;
                   onChange(option);
                   setOpen(false);
                 }}
-                className={dropdownMenuRowClassName}
+                className={cn(
+                  dropdownMenuRowClassName,
+                  unavailableReason && "cursor-not-allowed text-muted",
+                )}
               >
                 <span className={dropdownMenuRowIconWrapperClassName}>
                   <WorkspaceModeIcon mode={option} />
                 </span>
-                <span className="truncate">{optionLabel}</span>
+                <span className="min-w-0 text-left">
+                  <span className="block truncate">{optionLabel}</span>
+                  {unavailableReason ? (
+                    <span className="block whitespace-normal text-xs text-muted">
+                      {unavailableReason}
+                    </span>
+                  ) : null}
+                </span>
               </button>
             );
           })}
