@@ -107,6 +107,13 @@ export const LLM_SUBSCRIPTION_QUERY_KEYS = {
   openaiModels: ["llm-subscription", "openai", "models"] as const,
 } as const;
 
+export const GITLAB_RELAY_QUERY_KEYS = {
+  all: ["gitlab-relay"] as const,
+  /** Scoped to the active backend + org: availability is per org. */
+  availability: (backendId: string, orgId: string | null) =>
+    ["gitlab-relay", "availability", backendId, orgId] as const,
+} as const;
+
 export const LOCAL_WORKSPACES_QUERY_KEYS = {
   all: ["local-workspaces"] as const,
 } as const;
@@ -118,6 +125,16 @@ export const PLUGINS_QUERY_KEYS = {
   installed: ["plugins-installed"] as const,
   /** Locally-discovered ambient plugins (used by `use-local-plugins`). */
   local: ["plugins-local"] as const,
+} as const;
+
+export const MARKETPLACES_QUERY_KEYS = {
+  all: ["marketplaces"] as const,
+  /** Marketplace sources (used by `use-marketplaces`). */
+  list: (backendId: string, orgId: string | null) =>
+    ["marketplaces", "list", backendId, orgId] as const,
+  /** Every marketplace's catalog together (used by `use-marketplaces`). */
+  catalog: (backendId: string, orgId: string | null) =>
+    ["marketplaces", "catalog", backendId, orgId] as const,
 } as const;
 
 export const CANVAS_EXTENSIONS_QUERY_KEYS = {
@@ -166,6 +183,12 @@ export const SETUP_QUERY_KEYS = {
 export const AUTOMATION_WEBHOOK_QUERY_KEYS = {
   forScope: (backendId: string, orgId: string | null, revision: number) =>
     ["automation-webhooks", backendId, orgId, revision] as const,
+  /** One page of sources, under the scope key so registering one refreshes it. */
+  sources: (backendId: string, orgId: string | null, revision: number) =>
+    [
+      ...AUTOMATION_WEBHOOK_QUERY_KEYS.forScope(backendId, orgId, revision),
+      "sources",
+    ] as const,
 } as const;
 
 export const MARS_QUERY_KEYS = {
@@ -178,11 +201,46 @@ export const MARS_QUERY_KEYS = {
     ["mars", "agents", connectionId] as const,
   /** DigitalOcean's sandbox size catalog; the same for every team. */
   sandboxSizes: ["mars", "sandbox-sizes"] as const,
+  /** A one-time link for another device; each attempt is a new link. */
+  pairingLink: (attempt: number) => ["mars", "pairing-link", attempt] as const,
 } as const;
 
 export const APP_UPDATE_QUERY_KEYS = {
   /** Latest published @openhands/agent-canvas version (npm `latest` dist-tag). */
   latestVersion: ["agent-canvas-latest-version"] as const,
+} as const;
+
+export const RUNNING_VERSIONS_QUERY_KEYS = {
+  forBackend: (
+    backendId: string,
+    kind: string,
+    host: string,
+    orgId: string | null,
+    connectionRevision: number,
+  ) =>
+    [
+      "running-versions",
+      backendId,
+      kind,
+      host,
+      orgId,
+      connectionRevision,
+    ] as const,
+  forAutomation: (
+    backendId: string,
+    kind: string,
+    host: string,
+    orgId: string | null,
+    connectionRevision: number,
+  ) =>
+    [
+      "running-automation-versions",
+      backendId,
+      kind,
+      host,
+      orgId,
+      connectionRevision,
+    ] as const,
 } as const;
 
 export const DEFAULT_CONVERSATION_PAGE_SIZE = 20;

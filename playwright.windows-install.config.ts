@@ -36,9 +36,11 @@ export default defineConfig({
   ],
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
-  // The conversation spec's "Active" badge poll races profile
-  // reconciliation (see its comments) and hit 2 of 4 Windows runs. One
-  // retry keeps the job usable; Playwright still reports such runs as flaky.
+  // The conversation spec's activation step raced profile reconciliation
+  // when it clicked "Set as active" on the LLM profile list, and hit 2 of 4
+  // Windows runs. It now activates by saving the default agent; the retry
+  // stays until Windows runs show that path is steady. Playwright still
+  // reports a run that needed it as flaky.
   retries: 1,
   workers: 1,
   // Windows runners start conversations more slowly than Linux ones.

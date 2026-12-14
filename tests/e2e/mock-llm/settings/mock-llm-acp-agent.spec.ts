@@ -4,7 +4,7 @@
  * Exercises the full ACP agent stack through the browser UI — the same
  * way a real user would configure and use an ACP agent:
  *
- *   1. Navigate to Settings → Agent and switch the agent type to ACP
+ *   1. Open the default agent on the Agents page and switch its type to ACP
  *   2. Select "Custom" preset, paste the mock ACP server command, save
  *   3. Reload and verify the UI reflects the saved ACP configuration
  *   4. Start a conversation from the home page and verify the ACP agent
@@ -102,14 +102,14 @@ test.describe("mock-LLM ACP agent conversation", () => {
     // don't fail. This UI flow is not what we're testing — the ACP UI is.
     await ensureMockLLMProfile(page);
 
-    // Settings → Agent is the Agent Profile library (#1571); edit the
+    // The Agents page is the Agent Profile library (#1571); edit the
     // seeded "default" profile through it rather than a standalone form.
     await openAgentProfileEditor(page, "default");
 
     // ── Switch agent type from OpenHands → ACP ──
 
     await test.step("select ACP agent type", async () => {
-      await selectDropdownOption(page, /Agent/, /ACP/);
+      await page.getByTestId("agent-type-selector-option-acp").click();
     });
 
     // ── After selecting ACP, the preset dropdown + command fields appear ──
@@ -172,7 +172,7 @@ test.describe("mock-LLM ACP agent conversation", () => {
   test("step 2: reload and verify ACP settings are persisted in UI", async ({
     page,
   }) => {
-    // Settings → Agent is the Agent Profile library (#1571); re-open the
+    // The Agents page is the Agent Profile library (#1571); re-open the
     // "default" profile's editor rather than a standalone form.
     await openAgentProfileEditor(page, "default");
 
