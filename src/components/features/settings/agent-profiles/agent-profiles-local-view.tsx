@@ -956,7 +956,7 @@ export function AgentProfilesLocalView() {
         >
           <div
             data-testid="agent-inline-llm-editor"
-            className="max-h-[70vh] overflow-y-auto"
+            className="agent-inline-llm-editor-height overflow-y-auto"
           >
             <LlmSettingsLocalView
               createInAgent
