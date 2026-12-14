@@ -62,6 +62,7 @@ import {
 } from "#/utils/automation-schedule";
 import {
   groupTemplateFields,
+  templateHelpDraft,
   templatePayloadToSetupDraft,
 } from "#/utils/automation-template-setup";
 import { displayErrorToast } from "#/utils/custom-toast-handlers";
@@ -145,11 +146,19 @@ export function TemplateSetupPage({
     setIsAskingForHelp(true);
     try {
       const context = buildAssistedMessage(entry, setup.effectiveValues);
+      const draft =
+        customizedDraft ??
+        templateHelpDraft(
+          entry,
+          setup.payload,
+          setup.visibleFields,
+          setup.effectiveValues,
+        );
       const { response } = await startConversation(
         [t(I18nKey.TEMPLATE_SETUP$AGENT_HELP_MESSAGE), context]
           .filter(Boolean)
           .join("\n\n"),
-        entry.id,
+        { ...draft, templateId: entry.id },
       );
       if (typeof response.conversation_id === "string") {
         navigate(`/conversations/${response.conversation_id}`);

@@ -115,9 +115,13 @@ vi.mock("#/manifests/automation-setup", async (importOriginal) => ({
   missingCreateEndpoints: mocks.missingCreateEndpoints,
 }));
 
-vi.mock("#/manifests/manifest-actions", () => ({
+vi.mock("#/hooks/mutation/use-create-conversation", () => ({
+  useCreateConversation: () => ({ mutateAsync: mocks.startConversation }),
+}));
+
+vi.mock("#/manifests/manifest-actions", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("#/manifests/manifest-actions")>()),
   useSetupAction: () => mocks.runAction,
-  useStartSetupConversation: () => mocks.startConversation,
 }));
 
 // The install modal has its own tests; here it only has to report which
@@ -1660,7 +1664,7 @@ describe("TemplateSetupPage", () => {
   it("says what is left before Create, then asks an agent for help seeded with the template", async () => {
     // Arrange
     mocks.startConversation.mockResolvedValue({
-      response: { conversation_id: "conv-help" },
+      conversation_id: "conv-help",
     });
     const entry = createSetupEntry({
       setup: createSetup({ message: "Configure the widget monitor." }),
@@ -1679,9 +1683,44 @@ describe("TemplateSetupPage", () => {
       expect(mocks.navigate).toHaveBeenCalledWith("/conversations/conv-help"),
     );
     expect(mocks.startConversation).toHaveBeenCalledWith(
-      "TEMPLATE_SETUP$AGENT_HELP_MESSAGE\n\nConfigure the widget monitor.",
-      entry.id,
+      expect.objectContaining({
+        query: expect.stringContaining("Configure the widget monitor."),
+        automationSetupContext: expect.stringContaining(PROMPT_PAYLOAD.prompt),
+      }),
     );
+    expect(getAutomationFormSession("conv-help")).toMatchObject({
+      templateId: entry.id,
+      prompt: PROMPT_PAYLOAD.prompt,
+    });
+  });
+
+  it("keeps the edited digest feed in agent context and the conversation editor", async () => {
+    mocks.startConversation.mockResolvedValue({
+      conversation_id: "conv-digest",
+    });
+    const entry = SETUP_REGISTRY.findById("news-digest")!;
+    const { user } = renderPage(entry);
+    const feed = "https://example.org/edited.rss";
+
+    await user.click(screen.getByTestId("template-setup-options-toggle"));
+    fireEvent.change(screen.getByTestId("setup-field-feeds"), {
+      target: { value: feed },
+    });
+    await user.click(screen.getByTestId("agent-call-to-action-start"));
+
+    await waitFor(() =>
+      expect(mocks.navigate).toHaveBeenCalledWith("/conversations/conv-digest"),
+    );
+    expect(mocks.startConversation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        automationSetupContext: expect.stringContaining(feed),
+      }),
+    );
+    expect(getAutomationFormSession("conv-digest")).toMatchObject({
+      templateId: entry.id,
+      prompt: expect.stringContaining(feed),
+      form: { triggerKind: "cron", frequency: "daily" },
+    });
   });
 });
 

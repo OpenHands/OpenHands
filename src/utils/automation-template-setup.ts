@@ -10,8 +10,10 @@ import type {
 import type { AutomationRepository } from "#/types/automation";
 import type {
   SetupBlock,
+  SetupEntry,
   SetupFieldType,
   SetupFormFields,
+  SetupFormValues,
   SetupRequestBody,
 } from "#/manifests/types";
 import { formatAutomationRepositories } from "#/utils/automation-repo-sources";
@@ -116,7 +118,33 @@ export function templatePayloadToSetupDraft(
     return null;
   }
 
-  const prompt = payload.prompt;
+  return promptDraft(payload, payload.prompt);
+}
+
+/** Bundles and uploads have no editable prompt. Keep their active answers
+ * as text alongside the editor's structured schedule and profile fields. */
+export function templateHelpDraft(
+  entry: SetupEntry,
+  payload: SetupRequestBody | null,
+  fields: SetupFormFields,
+  values: SetupFormValues,
+): AutomationSetupDraft {
+  const answers = Object.entries(fields).flatMap(([name, field]) => {
+    const value = values[name];
+    if (field.type === "tarball-upload" || value == null || value === "") {
+      return [];
+    }
+    const answer = Array.isArray(value) ? value.join(", ") : String(value);
+    return [`${field.label}: ${answer}`];
+  });
+  const prompt = [entry.name, entry.description, ...answers].join("\n");
+  return promptDraft(payload ?? {}, prompt);
+}
+
+function promptDraft(
+  payload: SetupRequestBody,
+  prompt: string,
+): AutomationSetupDraft {
   const timeout = payload.timeout;
   const form: AutomationSetupFormPatch = {
     kind: "prompt",

@@ -83,13 +83,8 @@ export function useStartSetupConversation() {
   return useCallback(
     async (
       message: string,
-      templateId?: string,
+      draft: AutomationSetupDraft,
     ): Promise<SetupActionResult> => {
-      const draft: AutomationSetupDraft = {
-        kind: "prompt",
-        prompt: "",
-        ...(templateId ? { templateId } : {}),
-      };
       const conversation = await createConversation.mutateAsync({
         query: message,
         automationSetup: true,
@@ -125,7 +120,11 @@ export function useSetupAction() {
       selectedAction?: string | null,
     ): Promise<SetupActionResult> => {
       if (!payload) {
-        return startConversation(buildAssistedMessage(entry, values), entry.id);
+        return startConversation(buildAssistedMessage(entry, values), {
+          kind: "prompt",
+          prompt: "",
+          templateId: entry.id,
+        });
       }
 
       // A bundle entry ships a script rather than a prompt, so what it creates
