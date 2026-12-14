@@ -8,6 +8,7 @@ and the reference material needed to revise it.
 - **Plugin declarations:** `declarations.html` is the overview. One file for each card type sits in `declarations/` (`metrics.html`, `count.html`, and more to come). Each example shows the card, the plugin manifest that sets it up, what the plugin sends, and what the card reads.
 - **Card sizes and dashboard layout:** `card-sizes.html` (preview image: `card-sizes.png`) is a short visual reference for the front-end spike. It proposes a fixed row height and three sizes (S, T, L) on a column grid, and shows the drag-and-drop dashboard and card library. It is hand-written, standalone and not produced by `build.py`.
 - **Factory dashboard from the usage dashboard:** `dashboard-from-usage.html` (preview image: `dashboard-from-usage.png`) redraws the Overview of the existing org usage dashboard as factory cards on the S, T and L sizes, as a test of the sizing (PRD-227). Hand-written and standalone. Its values are sample values.
+- **Experiment dashboard mockup:** `experiment-dashboard.html` (preview image: `experiment-dashboard.png`, source: `src/experiment-dashboard/`) is an illustrative Factory dashboard filled with real metrics from a `maven-2` experimentation run. It reuses the `.mc` card component and S/T/L grid from this sheet as-is, to show developers what a software-factory user would want on a dashboard, grounded in actual checkpoint-report data rather than placeholder numbers. It is not a shipped feature and has its own build step; see `src/experiment-dashboard/METRICS.md` for the metric list and provenance.
 - **Status:** exploratory. The open decision is the range of metrics Factories will support, which narrows the
   card types worth building. Nothing here is built.
 - **Not a spec.** The Notion pages and the merged backend are inspiration. Where they disagree, the sheet says so
@@ -23,6 +24,9 @@ card-sizes.html     hand-written size and layout reference for the dashboard spi
 card-sizes.png      screenshot of card-sizes.html
 dashboard-from-usage.html  the usage dashboard Overview redrawn on S, T and L cards (no build step)
 dashboard-from-usage.png   screenshot of dashboard-from-usage.html
+experiment-dashboard.html  built: illustrative Factory dashboard, reusing .mc/grid, filled with real experiment metrics
+experiment-dashboard.png   screenshot of experiment-dashboard.html
+src/experiment-dashboard/  editable source and METRICS.md provenance for experiment-dashboard.html
 src/index.html      editable source: 14 sheets, inline <style>, build-time chart script
 src/declarations/   editable sources: template.html (shared style, page list, footer) and one fragment for each page
 src/build.py        renders the sources to ../
@@ -37,6 +41,12 @@ reference/          inputs the design was derived from (see reference/README.md)
    `chromium --headless=new --no-sandbox --window-size=1600,24000 --virtual-time-budget=3000 --screenshot=out.png file://$PWD/.pr/factory-metrics/index.html`
 4. Commit `src/` and the rebuilt `index.html` together, then refresh the htmlpreview link in the PR body
    with the new commit SHA (a SHA link keeps working after the branch is deleted).
+
+To revise the experiment dashboard mockup instead, edit `src/experiment-dashboard/build.py` or
+`gen_spark.py`, rebuild with `python3 .pr/factory-metrics/src/experiment-dashboard/build.py`
+(writes `../experiment-dashboard.html`, no Chromium needed — the sparkline/bar SVG is rendered
+in Python, not in-browser), then refresh its screenshot the same way as step 3 above
+(`--screenshot=.pr/factory-metrics/experiment-dashboard.png`) and its htmlpreview link.
 
 ### Rules the page follows
 
