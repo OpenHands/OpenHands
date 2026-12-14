@@ -36,12 +36,13 @@ const sameId = (a: string, b: string) =>
 export const useConversationMentionPicker = (
   chatInputRef: React.RefObject<HTMLDivElement | null>,
 ) => {
-  const { backend } = useActiveBackend();
+  const { backend, orgId } = useActiveBackend();
   const { conversationId } = useOptionalConversationId();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   // Fetched only once the user types `#`.
   const { data } = useQuery({
-    queryKey: ["conversation-mention-picker", backend.id],
+    // Cloud search is scoped to the organization, so each one gets its own list.
+    queryKey: ["conversation-mention-picker", backend.id, orgId],
     queryFn: () =>
       AgentServerConversationService.searchConversations(SEARCH_LIMIT),
     enabled: isMenuOpen,
