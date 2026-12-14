@@ -9,6 +9,7 @@ import {
 } from "#/hooks/mutation/sync-agent-profiles";
 import { useAgentProfiles } from "#/hooks/query/use-agent-profiles";
 import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
+import { useIsJudgeLlmProfile } from "#/hooks/use-project-profiles";
 import type { ProfileInfo } from "@openhands/typescript-client";
 import { useOptionalConversationId } from "#/hooks/use-conversation-id";
 import { useActiveConversation } from "#/hooks/query/use-active-conversation";
@@ -94,6 +95,8 @@ function profileForRoute(
 
 function profileForActiveLlm(
   allProfiles: ProfileInfo[],
+  /** The profiles a conversation may be named after by its model alone. */
+  namedByModel: ProfileInfo[],
   activeProfileName: string | null | undefined,
   model: string | null | undefined,
   fallbackProfileName: string | null | undefined,
@@ -106,7 +109,7 @@ function profileForActiveLlm(
   }
   if (model) {
     return (
-      allProfiles.find((profile) => profile.model === model) ?? {
+      namedByModel.find((profile) => profile.model === model) ?? {
         name: activeProfileName || model,
         model,
         base_url: null,
@@ -204,7 +207,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
       conversationId,
     ]);
   // The runtime URL changes with the session key; keep session API keys out of the cache key.
-  // eslint-disable-next-line @tanstack/query/exhaustive-deps
+  // eslint-disable-next-line query/exhaustive-deps
   const conversationProfilesQuery = useQuery({
     queryKey: conversationId
       ? CONVERSATION_CONFIGURATION_QUERY_KEYS.llmProfiles(
@@ -224,7 +227,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     meta: { disableToast: true },
   });
   // The model-router status names the active manual route; keep session API keys out of the cache key.
-  // eslint-disable-next-line @tanstack/query/exhaustive-deps
+  // eslint-disable-next-line query/exhaustive-deps
   const modelRouterQuery = useQuery({
     queryKey: conversationId
       ? CONVERSATION_CONFIGURATION_QUERY_KEYS.modelRouter(
@@ -296,6 +299,14 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
       : null;
 
   const allProfiles = data?.profiles ?? [];
+  // Projects' judge runs a copy of a conversation's LLM, so a conversation
+  // with no saved profile name would otherwise be named after the judge.
+  const isJudgeLlmProfile = useIsJudgeLlmProfile();
+  const namedByModel = useMemo(
+    () =>
+      (data?.profiles ?? []).filter((profile) => !isJudgeLlmProfile(profile)),
+    [data?.profiles, isJudgeLlmProfile],
+  );
   // An instance with Agent Profiles off launches without the activated
   // profile, so that profile neither names nor takes the home pick.
   const activeAgentProfile = agentProfilesAvailable
@@ -323,6 +334,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
 
     const activeProfile = profileForActiveLlm(
       allProfiles,
+      namedByModel,
       conversation?.active_profile ?? launchedLlmProfile,
       conversation?.llm_model,
       data?.active_profile,
@@ -330,6 +342,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     return activeProfile ? [activeProfile] : [];
   }, [
     allProfiles,
+    namedByModel,
     activeAgentProfile,
     conversation?.active_profile,
     conversation?.llm_model,
@@ -442,8 +455,10 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
         allProfiles.find((p) => p.name === stampedProfile);
       if (stamped && stamped.model !== conversationModel) {
         const repaired =
-          profiles.find((p) => p.model === conversationModel)?.name ??
-          allProfiles.find((p) => p.model === conversationModel)?.name ??
+          profiles.find(
+            (p) => p.model === conversationModel && !isJudgeLlmProfile(p),
+          )?.name ??
+          namedByModel.find((p) => p.model === conversationModel)?.name ??
           null;
         mergeStoredConversationMetadata(conversationId, {
           active_profile: repaired,
@@ -470,6 +485,8 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     stampedProfile,
     profiles,
     allProfiles,
+    namedByModel,
+    isJudgeLlmProfile,
     isSwitching,
   ]);
 
@@ -492,7 +509,13 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     routerActiveProfile ??
     conversationProfile ??
     (conversationModel
-      ? (profiles.find((p) => p.model === conversationModel)?.name ?? null)
+      ? (profiles.find(
+          (p) => p.model === conversationModel && !isJudgeLlmProfile(p),
+        )?.name ??
+        // If the judge is the only match, the model is all we know.
+        (profiles.some((p) => p.model === conversationModel)
+          ? conversationModel
+          : null))
       : (homePick ?? agentLlmProfile ?? data?.active_profile ?? null));
   const currentProfileModel =
     profiles.find((p) => p.name === currentProfileName)?.model ??

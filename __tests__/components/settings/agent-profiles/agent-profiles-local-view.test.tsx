@@ -1,5 +1,5 @@
 import { DEFAULT_ENABLED_SKILL_NAMES } from "@openhands/extensions/skills";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import userEvent from "@testing-library/user-event";
@@ -1288,6 +1288,53 @@ describe("AgentProfilesLocalView save mapping", () => {
     expect(
       screen.queryByTestId("agent-profile-default-llm-default"),
     ).not.toBeInTheDocument();
+  });
+
+  it("lets long LLM names and models shrink beside the default and row actions", async () => {
+    const longName = "deepseek-flash-with-a-very-long-profile-name";
+    const longModel = "deepseek/deepseek-flash-with-a-very-long-model-id";
+    llmProfilesData = {
+      profiles: [
+        { name: longName, model: longModel },
+        { name: "fast", model: "gpt-5-mini" },
+      ],
+      active_profile: longName,
+    };
+
+    renderView();
+    const user = await openCreateAndName("long-llm-agent");
+    await user.click(screen.getByTestId("agent-profile-available-llm-fast"));
+    const defaultRadio = screen.getByTestId(
+      `agent-profile-default-llm-${longName}`,
+    );
+    // Phones keep the radio but hide its visible word to free the name column.
+    expect(
+      within(defaultRadio.closest("label")!).getByText(
+        "SETTINGS$PROFILE_DEFAULT",
+      ),
+    ).toHaveClass("max-sm:sr-only");
+
+    // jsdom has no layout: assert the flex chain that lets `truncate` work.
+    // Every box between the shrinking row column and the truncated text must
+    // be allowed below its content width, or the text spills over the
+    // Default radio and the edit/delete actions on narrow screens.
+    const switchLabel = screen
+      .getByTestId(`agent-profile-available-llm-${longName}`)
+      .closest("label")!;
+    const rowColumn = switchLabel.parentElement!;
+    expect(rowColumn).toHaveClass("min-w-0", "flex-1");
+    expect(switchLabel).toHaveClass("min-w-0", "max-w-full");
+    for (const text of [longName, longModel]) {
+      const truncated = within(switchLabel).getByTitle(text);
+      expect(truncated).toHaveClass("truncate");
+      for (
+        let box = truncated.parentElement!;
+        box !== switchLabel;
+        box = box.parentElement!
+      ) {
+        expect(box).toHaveClass("min-w-0");
+      }
+    }
   });
 
   it("saves an explicit default from the available LLM profiles", async () => {

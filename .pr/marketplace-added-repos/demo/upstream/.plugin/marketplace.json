@@ -1,7 +1,0 @@
-{
-  "name": "upstream-tools",
-  "owner": { "name": "Demo" },
-  "plugins": [
-    { "name": "city-weather", "source": "./plugins/city-weather", "description": "Get current weather, time, and precipitation forecast for any city" }
-  ]
-}

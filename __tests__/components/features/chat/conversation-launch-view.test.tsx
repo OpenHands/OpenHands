@@ -10,6 +10,7 @@ import {
 } from "#/api/backend-registry/active-store";
 import { useConversationLaunchStore } from "#/stores/conversation-launch-store";
 import { useConversationStore } from "#/stores/conversation-store";
+import { useGitLabRelayHandoffStore } from "#/stores/gitlab-relay-handoff-store";
 import {
   clearAutomationFormSession,
   getAutomationFormSession,
@@ -58,6 +59,7 @@ function begin() {
 beforeEach(() => {
   navigate.mockClear();
   useConversationLaunchStore.setState({ launches: {} });
+  useGitLabRelayHandoffStore.setState({ intent: null });
   useConversationStore.getState().clearAllFiles();
   useConversationStore.getState().clearMessageToSend();
   clearAutomationFormSession(PENDING_AUTOMATION_SETUP_ID);
@@ -128,6 +130,37 @@ describe("pending conversation navigation", () => {
     expect(screen.getByText("Read my notes")).toBeVisible();
     page.unmount();
     expect(useConversationLaunchStore.getState().launches[id]).toBeUndefined();
+  });
+
+  it("hands the launch's GitLab relay choice back to the home launcher on Edit", () => {
+    const gitlabRelay = {
+      scopeKey:
+        '["cloud","org-1","gitlab","gitlab","42","group/private","main"]',
+      access: "read" as const,
+      gitProviderId: 7,
+      rejected: true,
+    };
+    const id = useConversationLaunchStore.getState().begin({
+      backendId: "cloud",
+      orgId: "org-1",
+      message: "Fix the build",
+      files: [],
+      gitlabRelay,
+    });
+    const page = render(view(id));
+    act(() =>
+      useConversationLaunchStore
+        .getState()
+        .update(id, { error: "The GitLab relay is not available." }),
+    );
+    expect(useGitLabRelayHandoffStore.getState().intent).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "BUTTON$EDIT" }));
+    expect(useGitLabRelayHandoffStore.getState().intent).toEqual(gitlabRelay);
+    expect(navigate).toHaveBeenCalledWith("/conversations");
+    page.unmount();
+    // The launch entry goes, the handoff stays for the remounted launcher.
+    expect(useConversationLaunchStore.getState().launches[id]).toBeUndefined();
+    expect(useGitLabRelayHandoffStore.getState().intent).toEqual(gitlabRelay);
   });
 
   it("does not yank focus to the new conversation when the user has already navigated away", () => {

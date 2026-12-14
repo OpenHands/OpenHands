@@ -480,6 +480,22 @@ describe("fetchCloudIntegrationsConfig", () => {
   );
 
   it.each([
+    ["on", { enable_unified_agent_profiles: true }, true],
+    ["not reported", {}, false],
+  ])(
+    "reads whether the unified Agent Profiles rollout is %s",
+    async (_state, flags, isUnifiedAgentProfilesEnabled) => {
+      stubGet("/api/v1/web-client/config", { feature_flags: flags });
+
+      const config = await fetchCloudIntegrationsConfig();
+
+      expect(config.isUnifiedAgentProfilesEnabled).toBe(
+        isUnifiedAgentProfilesEnabled,
+      );
+    },
+  );
+
+  it.each([
     ["on", { enable_oauth_v2_login: true }, true],
     ["off", { enable_oauth_v2_login: false }, false],
     ["not reported", {}, false],

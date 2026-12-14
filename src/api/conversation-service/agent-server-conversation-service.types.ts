@@ -125,6 +125,37 @@ export interface AppConversationStartRequest {
   agent_launch_additions?: {
     system_message_suffix_append?: string | null;
   } | null;
+  // Opt-in Enterprise GitLab relay (broker) launch mode. Only sent when the
+  // user explicitly opted in from the home launcher; omitted otherwise so
+  // older servers receive the unchanged payload. The connection rides
+  // the existing `git_provider_id` field above.
+  gitlab_broker?: GitLabBrokerRequest | null;
+}
+
+/** Access level requested for a GitLab relay (broker) launch. */
+export type GitLabBrokerAccess = "read" | "read_write";
+
+/** Wire shape of `AppConversationStartRequest.gitlab_broker`. */
+export interface GitLabBrokerRequest {
+  project: string;
+  access: GitLabBrokerAccess;
+}
+
+/** Response of `GET /api/v1/gitlab-relay/availability` (Enterprise). */
+export interface GitLabRelayAvailability {
+  available: boolean;
+  git_provider_id?: number | null;
+}
+
+/**
+ * Client-side GitLab relay selection carried from the home launcher to the
+ * cloud start request. `gitProviderId` is the value the availability probe
+ * returned (forwarded only when non-null).
+ */
+export interface GitLabBrokerSelection {
+  project: string;
+  access: GitLabBrokerAccess;
+  gitProviderId?: number | null;
 }
 
 export type AppConversationStartTaskStatus =

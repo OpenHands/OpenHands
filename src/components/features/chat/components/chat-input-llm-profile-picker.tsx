@@ -246,7 +246,7 @@ function ChatInputHomeProfilesMenuContent({
     <>
       <li
         role="presentation"
-        className="grid w-[min(90vw,44rem)] grid-cols-1 overflow-hidden sm:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)]"
+        className="grid home-profile-picker-width grid-cols-1 overflow-hidden sm:home-profile-picker-columns"
       >
         <div className="flex max-h-80 min-w-0 flex-col gap-1 overflow-y-auto border-b border-border-subtle p-2 sm:border-r sm:border-b-0">
           <Typography.Text className="menu-caption-text px-2 pb-1 font-medium text-text-dim uppercase tracking-wide leading-4">
@@ -272,7 +272,7 @@ function ChatInputHomeProfilesMenuContent({
                   isCurrent && "bg-interactive-hover",
                 )}
               >
-                <span className="flex size-6 shrink-0 items-center justify-center rounded bg-interactive-hover text-[0.65rem] font-semibold text-text-dim">
+                <span className="flex size-6 shrink-0 items-center justify-center rounded bg-interactive-hover home-agent-initials-text font-semibold text-text-dim">
                   {profileInitials(profile.name)}
                 </span>
                 <span className="min-w-0 flex-1 truncate text-sm leading-5">
@@ -505,7 +505,7 @@ export function ChatInputLlmProfilePicker({
           className={cn(
             "z-60 mb-2 min-w-50",
             isHomePicker
-              ? "max-w-[calc(100vw-2rem)] overflow-hidden"
+              ? "home-profile-picker-viewport overflow-hidden"
               : "max-w-80 llm-profile-menu-height overflow-y-auto",
           )}
         >
