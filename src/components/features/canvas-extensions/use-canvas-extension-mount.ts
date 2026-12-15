@@ -52,7 +52,7 @@ export function useCanvasExtensionMount(
     };
   }, [mount]);
 
-  const failed = failure !== null && failure.mount === mount;
+  const failed = failure?.mount === mount;
   return {
     containerRef,
     failed,
