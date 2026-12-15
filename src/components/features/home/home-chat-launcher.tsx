@@ -3,11 +3,17 @@ import { useConversationWorkspace } from "#/hooks/query/use-conversation-workspa
 import { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
+import { Puzzle } from "lucide-react";
 import { ConversationStartupProgress } from "#/components/features/chat/conversation-startup-progress";
 import { CustomChatInput } from "#/components/features/chat/custom-chat-input";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useCreateConversation } from "#/hooks/mutation/use-create-conversation";
+import {
+  useAddWorkspaces,
+  useAddWorkspaceParents,
+} from "#/hooks/mutation/use-local-workspaces-mutations";
 import { useLocalWorkspaces } from "#/hooks/query/use-local-workspaces";
+import { useResolvedWorkspaces } from "#/hooks/query/use-resolved-workspaces";
 import { useLlmProfiles } from "#/hooks/query/use-llm-profiles";
 import {
   isModelCommand,
@@ -17,6 +23,7 @@ import { useLlmConfigured } from "#/hooks/use-llm-configured";
 import { HOME_PROMPT_DRAFT_KEY } from "#/hooks/chat/use-draft-persistence";
 import { useChatAttachmentUpload } from "#/hooks/chat/use-chat-attachment-upload";
 import { useConversationStore } from "#/stores/conversation-store";
+import { useHomeStore } from "#/stores/home-store";
 import { useModelStore } from "#/stores/model-store";
 import {
   clearPendingHomeModelPick,
@@ -41,9 +48,13 @@ import { getWorkspacesUnsupportedMessage } from "#/utils/workspaces-compatibilit
 import {
   DEFAULT_WORKSPACE_MODE,
   getDefaultWorkspaceMode,
+  getWorkspaceModeChoices,
   getWorkspaceModeOptions,
+  readStoredEnvironmentChipDisplay,
   readStoredLocalWorkspaceMode,
+  writeStoredEnvironmentChipDisplay,
   writeStoredLocalWorkspaceMode,
+  type EnvironmentChipDisplay,
 } from "#/utils/workspace-mode";
 import { useSettings } from "#/hooks/query/use-settings";
 import { WorkspaceModeSelector } from "#/components/features/chat/workspace-mode-selector";
@@ -71,10 +82,11 @@ import {
   HomeLauncherModeToggle,
   type HomeLauncherMode,
 } from "./home-launcher-mode-toggle";
-import { OpenLauncherButton } from "./open-launcher-button";
+import { GitControlBarBranchButton } from "#/components/features/chat/git-control-bar-branch-button";
+import { WorkspaceSelectorChip } from "./workspace-selector-chip";
+import { FolderBrowserModal } from "./workspace-dropdown/folder-browser-modal";
 import { OpenWorkspaceDialog } from "./open-workspace-dialog";
 import { OpenRepositoryDialog } from "./open-repository-dialog";
-import { HomeGitControlBarPreview } from "./home-git-control-bar-preview";
 import { GitLabRelayOptIn } from "./gitlab-relay-opt-in";
 
 interface GitLabRelayChoice {
@@ -124,8 +136,11 @@ export function HomeChatLauncher() {
   const isLocal = backend.kind === "local";
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [isFolderBrowserOpen, setIsFolderBrowserOpen] = useState(false);
   const [pendingWorkspace, setPendingWorkspace] =
     useState<LocalWorkspace | null>(null);
+  const { mutate: addWorkspaces } = useAddWorkspaces();
+  const { mutate: addWorkspaceParents } = useAddWorkspaceParents();
   const {
     selection: repositorySelection,
     setSelection: setRepositorySelection,
@@ -135,6 +150,12 @@ export function HomeChatLauncher() {
   const [lastUsedWorkspaceMode] = useState(readStoredLocalWorkspaceMode);
   const [pickedWorkspaceMode, setPickedWorkspaceMode] =
     useState<WorkspaceMode | null>(null);
+  const [environmentChipDisplay, setEnvironmentChipDisplay] =
+    useState<EnvironmentChipDisplay>(readStoredEnvironmentChipDisplay);
+  const handleEnvironmentChipDisplayChange = (mode: EnvironmentChipDisplay) => {
+    setEnvironmentChipDisplay(mode);
+    writeStoredEnvironmentChipDisplay(mode);
+  };
   // Picked here > Settings → Runtime default > last used in this browser.
   const workspaceMode =
     pickedWorkspaceMode ??
@@ -182,8 +203,12 @@ export function HomeChatLauncher() {
   } = useConversationStore();
   const { handleUpload } = useChatAttachmentUpload();
   const homeLlmProfile = useModelStore((s) => s.homeLlmProfile);
+  const homeReasoningSelection = useModelStore((s) => s.homeReasoningSelection);
+  const recentRepositories = useHomeStore((s) => s.recentRepositories);
+  const addRecentRepository = useHomeStore((s) => s.addRecentRepository);
   const { data: llmProfiles } = useLlmProfiles();
   const { error: workspacesError } = useLocalWorkspaces({ enabled: isLocal });
+  const { workspaces: recentWorkspaces } = useResolvedWorkspaces();
   const {
     isolated,
     dockerSelectable,
@@ -194,6 +219,10 @@ export function HomeChatLauncher() {
     dockerSelectable,
     !isLocal || !!pendingWorkspace,
   );
+  const workspaceModeChoices = getWorkspaceModeChoices({
+    dockerSelectable,
+    hasWorkspace: !!pendingWorkspace,
+  });
   // A remembered mode the server no longer offers falls back, but only once
   // server_info has answered: a pending probe must not silently turn a Docker
   // choice into Local (a server that cannot run it rejects the start).
@@ -210,7 +239,25 @@ export function HomeChatLauncher() {
     if (isLocal) writeStoredLocalWorkspaceMode(mode);
   };
 
-  const hasSelection = isLocal ? !!pendingWorkspace : !!repositorySelection;
+  const handleSelectRecentRepository = (
+    repository: (typeof recentRepositories)[number] | null,
+  ) => {
+    if (!repository) {
+      clearRepositorySelection();
+      return;
+    }
+    addRecentRepository(repository);
+    setRepositorySelection({
+      repository,
+      branch: {
+        name: repository.main_branch ?? "main",
+        commit_sha: "",
+        protected: false,
+      },
+      provider: repository.git_provider,
+    });
+    setPickedWorkspaceMode("local_repo");
+  };
 
   // GitLab relay opt-in: cloud backend + a confirmed *private* GitLab repo.
   // Availability (eligible org + usable GitLab route) comes from the server.
@@ -448,6 +495,18 @@ export function HomeChatLauncher() {
     ) {
       variables = { ...variables, llmProfile: homeLlmProfile };
     }
+    if (
+      homeReasoningSelection?.effort &&
+      llmProfiles?.profiles.some(
+        (profile) => profile.name === homeReasoningSelection.profileName,
+      ) &&
+      (!homeLlmProfile || homeLlmProfile === homeReasoningSelection.profileName)
+    ) {
+      variables = {
+        ...variables,
+        selectedReasoningEffort: homeReasoningSelection.effort,
+      };
+    }
 
     const openAutomationSetupMode = (conversationId: string) => {
       if (!isAutomateMode) return;
@@ -491,6 +550,7 @@ export function HomeChatLauncher() {
         if (suppressRouterAtStart) {
           clearPendingHomeModelPick(backend.id, orgId);
         }
+        useModelStore.getState().setHomeReasoningSelection(null);
         dismissCreatingToast();
         try {
           if (sessionStorage.getItem(HOME_PROMPT_DRAFT_KEY) === message)
@@ -739,6 +799,20 @@ export function HomeChatLauncher() {
             onSubmit={handleSubmitWithModelGuard}
             onFilesPaste={handleUpload}
             disabled={isCreating || llmBlocked || !!activeLaunch}
+            // Same gates as the former Plugins chip, so Plugins stays
+            // reachable while a missing model config blocks sending.
+            plusMenuActions={
+              isAutomateMode || isCreating || activeLaunch
+                ? []
+                : [
+                    {
+                      testId: "open-plugin-picker-menu-item",
+                      icon: <Puzzle className="size-4" aria-hidden />,
+                      label: t(I18nKey.PLUGINS$PICKER_TRIGGER),
+                      onClick: () => setIsPluginPickerOpen(true),
+                    },
+                  ]
+            }
             showModelSelector
             placeholder={
               isAutomateMode
@@ -768,53 +842,56 @@ export function HomeChatLauncher() {
           data-testid="home-composer-actions"
           aria-disabled={isAutomateMode}
           className={cn(
-            "flex items-center justify-start gap-2",
+            "-mt-2 flex flex-wrap items-center justify-start gap-1.5",
             activeLaunch && "hidden",
             isAutomateMode && "pointer-events-none opacity-40",
           )}
         >
-          {hasSelection ? (
-            <HomeGitControlBarPreview
-              workspace={pendingWorkspace}
-              repository={repositorySelection?.repository}
-              branch={repositorySelection?.branch}
-              provider={repositorySelection?.provider}
-              workspaceMode={effectiveWorkspaceMode}
-              workspaceModes={workspaceModes}
-              backendKind={backend.kind}
-              onRepoClick={() => setIsDialogOpen(true)}
-              onClear={
-                isLocal
-                  ? () => setPendingWorkspace(null)
-                  : clearRepositorySelection
-              }
-              onWorkspaceModeChange={setWorkspaceMode}
+          <WorkspaceSelectorChip
+            kind={isLocal ? "local" : "cloud"}
+            selectedWorkspace={pendingWorkspace}
+            selectedRepository={repositorySelection?.repository ?? null}
+            recentWorkspaces={recentWorkspaces}
+            recentRepositories={recentRepositories}
+            onSelectWorkspace={setPendingWorkspace}
+            onSelectRepository={handleSelectRecentRepository}
+            onBrowseModal={() => setIsDialogOpen(true)}
+            onNewFolderModal={() => setIsFolderBrowserOpen(true)}
+            disabled={
+              isCreating ||
+              isAutomateMode ||
+              Boolean(workspacesUnsupportedMessage)
+            }
+            disabledTooltip={workspacesUnsupportedMessage}
+          />
+          {!isLocal && repositorySelection?.branch ? (
+            <GitControlBarBranchButton
+              selectedBranch={repositorySelection.branch.name}
+              selectedRepository={repositorySelection.repository.full_name}
+              gitProvider={repositorySelection.provider}
             />
-          ) : (
-            <OpenLauncherButton
-              kind={isLocal ? "local" : "cloud"}
-              onClick={() => setIsDialogOpen(true)}
-              disabled={
-                isCreating ||
-                isAutomateMode ||
-                Boolean(workspacesUnsupportedMessage)
-              }
-              disabledTooltip={workspacesUnsupportedMessage}
-            />
-          )}
-          {isLocal && !hasSelection && workspaceModes.length > 0 ? (
+          ) : null}
+          {isLocal ? (
             <WorkspaceModeSelector
               value={effectiveWorkspaceMode}
               options={workspaceModes}
+              choices={workspaceModeChoices}
               backendKind={backend.kind}
               onChange={setWorkspaceMode}
+              displayMode={environmentChipDisplay}
+              onDisplayModeChange={handleEnvironmentChipDisplayChange}
+              disabled={isCreating || isAutomateMode}
             />
           ) : null}
-          <PluginPickerTrigger
-            count={selectedPlugins.length}
-            onClick={() => setIsPluginPickerOpen(true)}
-            disabled={isCreating || isAutomateMode}
-          />
+          {/* Plugins are added from the composer's + menu; this chip only
+              shows (and reopens) a non-empty selection. */}
+          {selectedPlugins.length > 0 ? (
+            <PluginPickerTrigger
+              count={selectedPlugins.length}
+              onClick={() => setIsPluginPickerOpen(true)}
+              disabled={isCreating || isAutomateMode}
+            />
+          ) : null}
         </div>
 
         {/* Also shown for a refused/stale choice when the relay is no longer
@@ -872,11 +949,26 @@ export function HomeChatLauncher() {
       </div>
 
       {isLocal ? (
-        <OpenWorkspaceDialog
-          isOpen={isDialogOpen}
-          onClose={() => setIsDialogOpen(false)}
-          onConfirm={setPendingWorkspace}
-        />
+        <>
+          <OpenWorkspaceDialog
+            isOpen={isDialogOpen}
+            onClose={() => setIsDialogOpen(false)}
+            onConfirm={setPendingWorkspace}
+          />
+          <FolderBrowserModal
+            isOpen={isFolderBrowserOpen}
+            onClose={() => setIsFolderBrowserOpen(false)}
+            onAdd={(items) => {
+              const lastAdded = items[items.length - 1];
+              addWorkspaces(items, {
+                onSuccess: () => {
+                  if (lastAdded) setPendingWorkspace(lastAdded);
+                },
+              });
+            }}
+            onAddParent={(items) => addWorkspaceParents(items)}
+          />
+        </>
       ) : (
         <OpenRepositoryDialog
           isOpen={isDialogOpen}

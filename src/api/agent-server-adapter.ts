@@ -7,7 +7,7 @@ import {
   HttpError,
 } from "@openhands/typescript-client";
 import type {
-  ACPEffortOption,
+  ConversationInfo,
   ACPModelInfo,
   ConversationRuntimeInfo,
   HookConfig,
@@ -37,6 +37,7 @@ import { getEffectiveLocalBackend } from "./backend-registry/active-store";
 import { buildAuthHeaders } from "./backend-registry/auth";
 import {
   GetHooksResponse,
+  LlmReasoningEffort,
   PluginSpec,
   AppConversation,
   AppConversationPage,
@@ -146,8 +147,8 @@ export interface DirectConversationInfo {
   current_model_id?: string | null;
   current_model_name?: string | null;
   available_models?: ACPModelInfo[] | null;
-  current_effort?: string | null;
-  available_efforts?: ACPEffortOption[] | null;
+  current_effort?: ConversationInfo["current_effort"];
+  available_efforts?: ConversationInfo["available_efforts"] | null;
   workspace?: {
     working_dir?: string | null;
   } | null;
@@ -483,6 +484,10 @@ export function toAppConversation(
     acp_available_efforts: isAcp
       ? toAcpEffortChoices(info.available_efforts)
       : null,
+    llm_current_effort: isAcp ? null : (info.current_effort ?? null),
+    llm_available_efforts: isAcp
+      ? null
+      : toAcpEffortChoices(info.available_efforts),
     tags: info.tags ?? null,
     launched_agent_profile: info.launched_agent_profile ?? null,
     // Chip path: omit ``providerDefault`` so that when no concrete model
@@ -1149,6 +1154,8 @@ type ProfileStartConversationPayload = StartConversationPayloadBase & {
     system_message_suffix_append?: string;
     // Runs the profile with this LLM profile instead of its own.
     selected_llm_profile_ref?: string;
+    // Applied to the resolved LLM for this launch only (OpenHands profiles only).
+    selected_reasoning_effort?: LlmReasoningEffort;
     // Merged into the profile-resolved agent's skills by name.
     skills?: BundledSkill[];
   };
@@ -1194,6 +1201,8 @@ export interface StartConversationOptions {
   agentProfileKind?: AgentKind;
   /** LLM profile the agent profile runs with instead of its own. */
   llmProfileOverride?: string;
+  /** Launch-only reasoning effort override for OpenHands agent profiles. */
+  selectedReasoningEffort?: LlmReasoningEffort;
   /** The profile carries a Model Router, so router-at-start can apply. */
   profileHasRouter?: boolean;
   /**
@@ -1280,6 +1289,9 @@ export function buildStartConversationRequest(
     ...(launchSuffix ? { system_message_suffix_append: launchSuffix } : {}),
     ...(options.llmProfileOverride
       ? { selected_llm_profile_ref: options.llmProfileOverride }
+      : {}),
+    ...(options.selectedReasoningEffort && options.agentProfileKind !== "acp"
+      ? { selected_reasoning_effort: options.selectedReasoningEffort }
       : {}),
     ...(launchSkills.length > 0 ? { skills: launchSkills } : {}),
   };
@@ -1743,6 +1755,7 @@ export async function buildStartConversationRequestWithEncryptedSettings(options
   agentProfileId: string;
   agentProfileKind?: AgentKind;
   llmProfileOverride?: string;
+  selectedReasoningEffort?: LlmReasoningEffort;
   profileHasRouter?: boolean;
   suppressRouterAtStart?: boolean;
   acpServer?: string;

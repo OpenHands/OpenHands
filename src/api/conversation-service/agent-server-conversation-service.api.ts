@@ -32,6 +32,7 @@ import {
 import { callCloudProxy } from "../cloud/proxy";
 import { activeOrgForBackend } from "../cloud/client";
 import ProfilesService, {
+  type ProfileDetailResponse,
   type ProfileListResponse,
   type ProfileMutationResponse,
   type SaveProfileRequest,
@@ -103,6 +104,7 @@ import { CANVAS_UI_CLIENT_TOOL } from "../canvas-ui-client-tool";
 import { LAUNCH_CHILD_CONVERSATION_CLIENT_TOOL } from "../launch-child-conversation-client-tool";
 import type {
   GetHooksResponse,
+  LlmReasoningEffort,
   PluginSpec,
   AppConversation,
   AppConversationPage,
@@ -738,6 +740,8 @@ export interface CreateConversationOptions {
   agentLlmProfileOverride?: string;
   /** Cloud only: run this conversation on the named LLM profile (`llm_profile`). */
   llmProfile?: string;
+  /** Launch-only reasoning effort override for OpenHands agent profiles. */
+  selectedReasoningEffort?: LlmReasoningEffort;
   /**
    * Cloud only: opt-in Enterprise GitLab relay. Omitted unless the user
    * opted in; a local launch with it is refused, never run direct.
@@ -824,8 +828,11 @@ class AgentServerConversationService {
       profileHasRouter,
       acpServer,
       llmProfile,
+      selectedReasoningEffort,
       gitlabBroker,
     } = options;
+    const effectiveSelectedReasoningEffort =
+      agentProfileKind === "acp" ? undefined : selectedReasoningEffort;
 
     if (getActiveBackend().backend.kind === "cloud") {
       // Cloud path mirrors OpenHands' frontend: build a flat
@@ -842,6 +849,14 @@ class AgentServerConversationService {
         options.runRouterAtConversationStart ?? false,
         options.hasActiveMetaProfile ?? false,
       );
+      const agentLaunchAdditions = {
+        ...(routerAtStartSuffix
+          ? { system_message_suffix_append: routerAtStartSuffix }
+          : {}),
+        ...(effectiveSelectedReasoningEffort
+          ? { selected_reasoning_effort: effectiveSelectedReasoningEffort }
+          : {}),
+      };
       const request: AppConversationStartRequest = {
         generate_title_on_submit: true,
         initial_message: initialUserMsg
@@ -882,12 +897,8 @@ class AgentServerConversationService {
           ? buildGitLabBrokerStartFields(gitlabBroker, metadata)
           : {}),
         ...(llmProfile ? { llm_profile: llmProfile } : {}),
-        ...(routerAtStartSuffix
-          ? {
-              agent_launch_additions: {
-                system_message_suffix_append: routerAtStartSuffix,
-              },
-            }
+        ...(Object.keys(agentLaunchAdditions).length > 0
+          ? { agent_launch_additions: agentLaunchAdditions }
           : {}),
         trigger: "gui",
         ...(automationSetup
@@ -974,6 +985,7 @@ class AgentServerConversationService {
       agentProfileId,
       agentProfileKind,
       llmProfileOverride: agentLlmProfileOverride,
+      selectedReasoningEffort: effectiveSelectedReasoningEffort,
       profileHasRouter,
       suppressRouterAtStart: options.suppressRouterAtStart,
       acpServer,
@@ -1008,15 +1020,20 @@ class AgentServerConversationService {
     }
 
     const telemetryDistinctId = await getTelemetryDistinctId();
-    const data = await new ConversationClient(
+    const conversationClient = new ConversationClient(
       getAgentServerClientOptions({ timeout: CREATE_CONVERSATION_TIMEOUT_MS }),
-    ).createConversation<DirectConversationInfo>({
+    );
+    const startPayload = {
       ...payload,
       ...(conversationRuntime
         ? { conversation_runtime: conversationRuntime }
         : {}),
       ...(telemetryDistinctId ? { user_id: telemetryDistinctId } : {}),
-    });
+    };
+    const data =
+      await conversationClient.createConversation<DirectConversationInfo>(
+        startPayload,
+      );
     const localBackend = getEffectiveLocalBackend();
     if (!localBackend) throw new NoBackendAvailableError();
 
@@ -1768,6 +1785,20 @@ class AgentServerConversationService {
     return profilesClient.listProfiles();
   }
 
+  static async getConversationLlmProfile(
+    conversationId: string,
+    profileName: string,
+    runtime?: ConversationRuntimeContext | null,
+  ): Promise<ProfileDetailResponse> {
+    const profilesClient = await getConversationProfilesClient(
+      conversationId,
+      runtime,
+    );
+    return profilesClient.getProfile(profileName, {
+      exposeSecrets: "encrypted",
+    });
+  }
+
   static async saveConversationLlmProfile(
     conversationId: string,
     profileName: string,
@@ -1815,6 +1846,18 @@ class AgentServerConversationService {
       profileName,
       profileName,
     );
+  }
+
+  static async switchReasoningEffort(
+    conversationId: string,
+    effort: string | null,
+    runtime?: ConversationRuntimeContext | null,
+  ): Promise<void> {
+    const conversationClient = await getConversationRuntimeClient(
+      conversationId,
+      runtime,
+    );
+    await conversationClient.switchReasoningEffort(conversationId, effort);
   }
 
   /**
@@ -1871,10 +1914,7 @@ class AgentServerConversationService {
       return;
     }
 
-    await new ConversationClient(getAgentServerClientOptions()).switchAcpEffort(
-      conversationId,
-      effort,
-    );
+    await this.switchReasoningEffort(conversationId, effort);
   }
 }
 

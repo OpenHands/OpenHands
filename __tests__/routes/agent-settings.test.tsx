@@ -312,6 +312,27 @@ describe("AgentSettingsScreen", () => {
     );
   });
 
+  it("can save a new secret without adding it to a custom profile scope", async () => {
+    const user = userEvent.setup();
+    const { control } = renderAgentSettingsScreen({
+      agentSettingsOverride: { agent_kind: "openhands", secret_refs: [] },
+      selectAddedSecretOnSave: false,
+    });
+    await screen.findByTestId("agent-settings-screen");
+    await user.click(
+      screen.getByTestId("agent-secrets-section").querySelector("summary")!,
+    );
+    await user.click(screen.getByTestId("agent-add-secret"));
+    await user.type(screen.getByTestId("name-input"), "NEW_SECRET");
+    await user.type(screen.getByTestId("value-input"), "test-value");
+    await user.click(screen.getByTestId("submit-button"));
+
+    await waitFor(() => expect(SecretsService.createSecret).toHaveBeenCalled());
+    expect(control().buildAgentProfileFields()).toMatchObject({
+      secret_refs: [],
+    });
+  });
+
   it("builds tool_concurrency_limit from the input on the OpenHands path", async () => {
     const user = userEvent.setup();
     const { control } = renderAgentSettingsScreen({
