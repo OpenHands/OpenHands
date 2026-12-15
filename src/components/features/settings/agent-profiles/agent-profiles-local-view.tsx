@@ -605,6 +605,16 @@ export function AgentProfilesLocalView() {
     nameDirty ||
     availableLlmRefsDirty ||
     llmProfileRefDirty;
+  const saveDisabled =
+    !isNameValid ||
+    isSaving ||
+    llmEditorTarget !== null ||
+    editingRouter ||
+    !saveControl?.isValid ||
+    !hasUnsavedChanges;
+  const saveStatusKey = hasUnsavedChanges
+    ? I18nKey.SETTINGS$AGENT_PROFILE_UNSAVED_CHANGES
+    : I18nKey.SETTINGS$AGENT_PROFILE_NO_CHANGES;
 
   const selectLlmProfileRef = (name: string) => {
     setLlmProfileRef(name);
@@ -891,15 +901,43 @@ export function AgentProfilesLocalView() {
 
   return (
     <div className="flex flex-col gap-6">
-      <BackNavButton testId="back-to-agent-profiles" onClick={handleBackToList}>
-        {t(I18nKey.BUTTON$BACK)}
-      </BackNavButton>
+      <header
+        data-testid="agent-profile-editor-actions"
+        className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 bg-background py-2"
+      >
+        <BackNavButton
+          testId="back-to-agent-profiles"
+          onClick={handleBackToList}
+        >
+          {t(I18nKey.BUTTON$BACK)}
+        </BackNavButton>
+        <div className="flex items-center gap-3">
+          <p
+            data-testid="agent-profile-save-status"
+            role="status"
+            className="text-xs text-tertiary-alt"
+          >
+            {t(saveStatusKey)}
+          </p>
+          <BrandButton
+            testId="save-agent-profile-btn"
+            type="button"
+            variant="primary"
+            onClick={handleSave}
+            isDisabled={saveDisabled}
+            aria-busy={isSaving}
+          >
+            {isSaving ? t(I18nKey.SETTINGS$SAVING) : t(I18nKey.BUTTON$SAVE)}
+          </BrandButton>
+        </div>
+      </header>
 
       <AgentSettingsScreen
         key={viewMode === "edit" ? `edit-${editingProfile?.id}` : "new-profile"}
         agentSettingsOverride={override}
         onSaveControlChange={setSaveControl}
         onRouterEditingChange={setEditingRouter}
+        selectAddedSecretOnSave={false}
         isDefaultProfile={isEditingDefault}
         profileNameField={
           <div className="flex flex-col gap-5">
@@ -1006,34 +1044,6 @@ export function AgentProfilesLocalView() {
           });
         }}
       />
-
-      <div className="flex justify-start gap-3 pt-4">
-        <BrandButton
-          testId="cancel-agent-profile-btn"
-          type="button"
-          variant="secondary"
-          onClick={handleBackToList}
-        >
-          {t(I18nKey.BUTTON$CANCEL)}
-        </BrandButton>
-        <BrandButton
-          testId="save-agent-profile-btn"
-          type="button"
-          variant="primary"
-          onClick={handleSave}
-          isDisabled={
-            !isNameValid ||
-            isSaving ||
-            llmEditorTarget !== null ||
-            editingRouter ||
-            !saveControl?.isValid ||
-            !hasUnsavedChanges
-          }
-          aria-busy={isSaving}
-        >
-          {isSaving ? t(I18nKey.SETTINGS$SAVING) : t(I18nKey.BUTTON$SAVE)}
-        </BrandButton>
-      </div>
     </div>
   );
 }

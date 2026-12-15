@@ -14,6 +14,13 @@ export const QUERY_KEYS = {
 
 export const CONVERSATION_CONFIGURATION_QUERY_KEYS = {
   modelRouterAll: ["conversation-configuration-model-router"] as const,
+  llmSessionRuntimeAll: ["conversation-llm-session-runtime"] as const,
+  llmSessionRuntime: (conversationId: string, runtimeUrl: string | null) =>
+    [
+      ...CONVERSATION_CONFIGURATION_QUERY_KEYS.llmSessionRuntimeAll,
+      conversationId,
+      runtimeUrl,
+    ] as const,
   cloudCapability: (backendId: string, revision?: number) =>
     [
       "conversation-configuration-cloud-capability",
@@ -67,6 +74,9 @@ export const SETTINGS_QUERY_KEYS = {
 
 export const LLM_PROFILES_QUERY_KEYS = {
   all: ["llm-profiles"] as const,
+  // Nested under `all` so profile mutations invalidate cached details too.
+  detail: (backendId: string, orgId: string | null | undefined, name: string) =>
+    ["llm-profiles", backendId, orgId ?? null, "detail", name] as const,
 } as const;
 
 export const META_PROFILES_QUERY_KEYS = {
@@ -183,6 +193,12 @@ export const SETUP_QUERY_KEYS = {
 export const AUTOMATION_WEBHOOK_QUERY_KEYS = {
   forScope: (backendId: string, orgId: string | null, revision: number) =>
     ["automation-webhooks", backendId, orgId, revision] as const,
+  /** One page of sources, under the scope key so registering one refreshes it. */
+  sources: (backendId: string, orgId: string | null, revision: number) =>
+    [
+      ...AUTOMATION_WEBHOOK_QUERY_KEYS.forScope(backendId, orgId, revision),
+      "sources",
+    ] as const,
 } as const;
 
 export const MARS_QUERY_KEYS = {
