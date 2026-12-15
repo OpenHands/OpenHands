@@ -123,6 +123,7 @@ const TOOL_CONCURRENCY_FIELD_KEY = "tool_concurrency_limit";
 const SKILL_SEARCH_MIN_ITEMS = 10;
 const MCP_SERVER_REFS_KEY = "mcp_server_refs";
 const SECRET_REFS_KEY = "secret_refs";
+const CLOUD_SYSTEM_API_KEY_NAME = "OPENHANDS_API_KEY";
 const TOOLS_KEY = "tools";
 const PERSONA_KEY = "persona";
 const SYSTEM_MESSAGE_SUFFIX_KEY = "system_message_suffix";
@@ -402,6 +403,7 @@ interface AgentSettingsScreenProps {
   /** Launch-visible MCP servers supplied by Cloud, including inherited org listings. */
   availableMcpServers?: ProfileScopeItem[];
   cloudSecretOptions?: ProfileScopeItem[];
+  onCloudSecretAdded?: () => void;
   onSaveControlChange: (control: AgentSettingsSaveControl) => void;
   /** `default` shares its MCP servers and skills with the global pages and keeps every secret. */
   isDefaultProfile?: boolean;
@@ -418,6 +420,7 @@ export function AgentSettingsScreen({
   agentSettingsOverride = null,
   availableMcpServers,
   cloudSecretOptions,
+  onCloudSecretAdded,
   onSaveControlChange,
   isDefaultProfile = false,
   profileNameField = null,
@@ -648,9 +651,17 @@ export function AgentSettingsScreen({
   const secretRefsSupportedOnProfile =
     useLocalSecretCatalog || cloudSecretOptions !== undefined;
   const { data: savedSecrets } = useSearchSecrets({
-    enabled: useLocalSecretCatalog,
+    enabled: secretRefsSupportedOnProfile,
   });
   const availableSecrets = cloudSecretOptions ?? savedSecrets;
+  const cloudSystemSecrets = React.useMemo(
+    () =>
+      cloudSecretOptions === undefined
+        ? []
+        : (savedSecrets ?? []).filter((secret) => secret.system_managed),
+    [cloudSecretOptions, savedSecrets],
+  );
+  const canAddSecret = useLocalSecretCatalog || Boolean(onCloudSecretAdded);
   const initialSecretRefs = React.useMemo(
     () => readProfileScope(agentSettingsOverride?.[SECRET_REFS_KEY]),
     [agentSettingsOverride],
@@ -715,7 +726,7 @@ export function AgentSettingsScreen({
   // Available provider credentials must remain visible when deselected, even
   // before their values are saved. Stored references also survive deletion.
   const secretCatalog = React.useMemo(() => {
-    const known = new Set<string>();
+    const known = new Set(cloudSystemSecrets.map(({ name }) => name));
     const saved = (availableSecrets ?? [])
       .filter(({ name }) => {
         // Profile references are name-based, even when Cloud lists both scopes.
@@ -741,6 +752,7 @@ export function AgentSettingsScreen({
     ];
   }, [
     availableSecrets,
+    cloudSystemSecrets,
     initialSecretRefs,
     selectedSecrets,
     deletedSecrets,
@@ -1638,13 +1650,30 @@ export function AgentSettingsScreen({
               </Typography.Text>
             </div>
           )}
-          {!useLocalSecretCatalog ? null : addingSecret ? (
+          {cloudSystemSecrets.length > 0 && (
+            <ProfileScopeList
+              testId="agent-settings-system-secret"
+              items={cloudSystemSecrets}
+              selected={cloudSystemSecrets.map(({ name }) => name)}
+              isDisabled
+            />
+          )}
+          {!canAddSecret ? null : addingSecret ? (
             <SecretForm
               mode="add"
               selectedSecret={null}
+              reservedNames={
+                cloudSecretOptions === undefined
+                  ? undefined
+                  : [
+                      CLOUD_SYSTEM_API_KEY_NAME,
+                      ...cloudSecretOptions.map(({ name }) => name),
+                    ]
+              }
               keepOpenOnError
               onCancel={() => setAddingSecret(false)}
               onSaved={({ name }) => {
+                onCloudSecretAdded?.();
                 setDeletedSecrets((deleted) =>
                   deleted.filter((entry) => entry !== name),
                 );

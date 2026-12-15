@@ -74,7 +74,9 @@ vi.mock("#/api/agent-profiles-service/profile-field-support", () => ({
 // The secret picker lists the user's saved secrets; stub the query so these
 // tests don't need a live secrets store.
 const savedSecretsMock = vi.hoisted(() =>
-  vi.fn<() => { name: string; description?: string }[]>(),
+  vi.fn<
+    () => { name: string; description?: string; system_managed?: boolean }[]
+  >(),
 );
 vi.mock("#/hooks/query/use-get-secrets", () => ({
   useSearchSecrets: () => ({ data: savedSecretsMock() }),
@@ -1695,6 +1697,56 @@ describe("AgentSettingsScreen — MCP scope dirty tracking", () => {
       expect(control().buildAgentProfileFields()).toMatchObject({
         secret_refs: ["SHARED_SECRET"],
       });
+    });
+
+    it("adds a personal Cloud secret and refreshes the catalog without changing the profile's scope", async () => {
+      profileSupportsSecretRefsMock.mockReturnValue(false);
+      acpModelDiscoveryMock.mockReturnValue(NO_DISCOVERY);
+      seedOpenHandsSettings();
+      savedSecretsMock.mockReturnValue([
+        { name: "OPENHANDS_API_KEY", system_managed: true },
+      ]);
+      const createSecret = vi
+        .spyOn(SecretsService, "createSecret")
+        .mockResolvedValue();
+      const refreshCatalog = vi.fn();
+      const user = userEvent.setup();
+      const { control } = renderAgentSettingsScreen({
+        agentSettingsOverride: {
+          agent_kind: "openhands",
+          secret_refs: ["SHARED_SECRET"],
+        },
+        cloudSecretOptions: [{ name: "SHARED_SECRET" }],
+        onCloudSecretAdded: refreshCatalog,
+        selectAddedSecretOnSave: false,
+      });
+      const section = await screen.findByTestId("agent-secrets-section");
+      await user.click(section.querySelector("summary")!);
+      const systemKey = screen.getByTestId(
+        "agent-settings-system-secret-OPENHANDS_API_KEY",
+      );
+      expect(systemKey).toBeChecked();
+      expect(systemKey).toBeDisabled();
+      await user.click(screen.getByTestId("agent-add-secret"));
+      const name = screen.getByTestId("name-input");
+      await user.type(name, "SHARED_SECRET");
+      await user.type(screen.getByTestId("value-input"), "test-value");
+      await user.click(screen.getByTestId("submit-button"));
+      expect(createSecret).not.toHaveBeenCalled();
+
+      await user.clear(name);
+      await user.type(name, "NEW_SECRET");
+      await user.click(screen.getByTestId("submit-button"));
+
+      await waitFor(() => expect(refreshCatalog).toHaveBeenCalledTimes(1));
+      expect(createSecret).toHaveBeenCalledWith(
+        "NEW_SECRET",
+        "test-value",
+        undefined,
+      );
+      expect(control().buildAgentProfileFields().secret_refs).toEqual([
+        "SHARED_SECRET",
+      ]);
     });
 
     it("leaves an OpenHands profile's scope empty when scoping starts", async () => {

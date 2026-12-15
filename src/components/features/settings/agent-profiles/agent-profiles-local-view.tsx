@@ -972,6 +972,14 @@ export function AgentProfilesLocalView() {
         cloudSecretOptions={
           backend.kind === "cloud" ? launchOptions.data?.secrets : undefined
         }
+        onCloudSecretAdded={
+          backend.kind === "cloud" &&
+          launchOptions.data?.capabilities?.can_create_personal_secrets
+            ? () => {
+                void launchOptions.refetch();
+              }
+            : undefined
+        }
         onSaveControlChange={setSaveControl}
         onRouterEditingChange={setEditingRouter}
         selectAddedSecretOnSave={false}
