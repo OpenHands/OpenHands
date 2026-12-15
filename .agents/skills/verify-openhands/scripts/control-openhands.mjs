@@ -2285,6 +2285,14 @@ async function openWorkspace(run, name, { stay, mode } = {}) {
     selector: "testid=open-workspace-button",
     timeout: 30_000,
   });
+  // The Home workspace chip opens a menu first (#20435); its Browse item
+  // opens the workspace modal. Older launchers open the modal directly.
+  try {
+    await browserCall(run, "click", {
+      selector: "testid=workspace-option-browse",
+      timeout: 5_000,
+    });
+  } catch {}
   await browserCall(run, "click", { selector: "testid=workspace-dropdown" });
   await browserCall(run, "click", { selector: "testid=add-workspaces-button" });
   const walked = await browserCall(run, "pick-folder", {
