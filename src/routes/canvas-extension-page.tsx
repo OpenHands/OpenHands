@@ -2,7 +2,11 @@ import React from "react";
 import { useNavigate, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { LoadingSpinner } from "#/components/shared/loading-spinner";
-import { useCanvasExtensionsRuntime } from "#/components/features/canvas-extensions/canvas-extensions-runtime";
+import {
+  selectCanvasExtensionPage,
+  useCanvasExtensionsRuntime,
+} from "#/components/features/canvas-extensions/canvas-extensions-runtime";
+import { useCanvasExtensionMount } from "#/components/features/canvas-extensions/use-canvas-extension-mount";
 import { I18nKey } from "#/i18n/declaration";
 
 export default function CanvasExtensionPage() {
@@ -12,67 +16,26 @@ export default function CanvasExtensionPage() {
   const extensionName = params.extensionName ?? "";
   const routePath = params["*"] ?? "";
   const { pages, activating, errors } = useCanvasExtensionsRuntime();
-  const containerRef = React.useRef<HTMLDivElement>(null);
-  const [mountError, setMountError] = React.useState<string | null>(null);
 
   const page = React.useMemo(
-    () =>
-      pages
-        .filter((candidate) => candidate.extension.name === extensionName)
-        .sort(
-          (left, right) =>
-            right.contribution.path.length - left.contribution.path.length,
-        )
-        .find(
-          (candidate) =>
-            routePath === candidate.contribution.path ||
-            routePath.startsWith(`${candidate.contribution.path}/`),
-        ),
+    () => selectCanvasExtensionPage(pages, extensionName, routePath),
     [extensionName, pages, routePath],
   );
 
-  React.useEffect(() => {
-    const container = containerRef.current;
-    if (!container || !page) return undefined;
-    let disposed = false;
-    let disposeMount: (() => void) | undefined;
-    setMountError(null);
-    container.replaceChildren();
-
+  const mount = React.useMemo(() => {
+    if (!page) return null;
     const remainder = routePath
       .slice(page.contribution.path.length)
       .replace(/^\/+/, "");
-    Promise.resolve()
-      .then(() =>
-        page.mount({
-          container,
-          path: remainder,
-          navigate: (path) => navigate(path),
-        }),
-      )
-      .then((dispose) => {
-        if (typeof dispose !== "function") return;
-        if (disposed) dispose();
-        else disposeMount = dispose;
-      })
-      .catch((error: unknown) => {
-        if (!disposed) {
-          setMountError(
-            error instanceof Error ? error.message : "Extension page failed.",
-          );
-        }
+    return (container: HTMLElement) =>
+      page.mount({
+        container,
+        path: remainder,
+        navigate: (path) => navigate(path),
       });
-
-    return () => {
-      disposed = true;
-      try {
-        disposeMount?.();
-      } catch (error) {
-        console.error("Canvas Extension page cleanup failed", error);
-      }
-      container.replaceChildren();
-    };
   }, [navigate, page, routePath]);
+  const { containerRef, failed, failureMessage } =
+    useCanvasExtensionMount(mount);
 
   if (activating && !page) {
     return (
@@ -82,6 +45,9 @@ export default function CanvasExtensionPage() {
     );
   }
 
+  const mountError = failed
+    ? (failureMessage ?? "Extension page failed.")
+    : undefined;
   const error = mountError ?? errors.get(extensionName);
   if (error || !page) {
     return (
@@ -99,7 +65,10 @@ export default function CanvasExtensionPage() {
   }
 
   return (
+    // Keyed so React never reuses the App's container for the notice above:
+    // the App's cleanup empties it after the notice has already rendered.
     <main
+      key="page"
       aria-label={page.contribution.title}
       className="h-full min-h-0 overflow-auto"
     >

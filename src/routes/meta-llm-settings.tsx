@@ -1,3 +1,4 @@
+import { Navigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { MetaLlmSettingsView } from "#/components/features/settings/meta-llm-profiles";
 import { useActiveBackend } from "#/contexts/active-backend-context";
@@ -17,11 +18,13 @@ export default function MetaLlmSettingsRoute() {
   const { t } = useTranslation("openhands");
   const { backend, orgId } = useActiveBackend();
 
+  if (backend.kind === "local") return <Navigate to="/agents" replace />;
+
   if (backend.kind === "cloud" && !orgId) {
     return (
       <p
         data-testid="meta-profile-cloud-unsupported"
-        className="text-sm text-[var(--oh-muted)]"
+        className="text-sm text-muted"
       >
         {t(I18nKey.SETTINGS$META_PROFILE_CLOUD_UNSUPPORTED)}
       </p>

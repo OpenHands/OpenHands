@@ -1,5 +1,4 @@
 import React, { useLayoutEffect, useState } from "react";
-import ReactDOM from "react-dom";
 import { useTranslation } from "react-i18next";
 import { ContextMenu } from "#/ui/context-menu";
 import { useClickOutsideElement } from "#/hooks/use-click-outside-element";
@@ -12,13 +11,21 @@ import {
   type ConversationTab,
 } from "#/stores/conversation-store";
 import { I18nKey } from "#/i18n/declaration";
-import { Gauge, Globe, ListTodo, SquareChevronRight } from "lucide-react";
+import {
+  AppWindow,
+  FolderKanban,
+  Gauge,
+  Globe,
+  ListTodo,
+  SquareChevronRight,
+} from "lucide-react";
 import { LuFileDiff } from "react-icons/lu";
 import DocumentIcon from "#/icons/document.svg?react";
 import PillIcon from "#/icons/pill.svg?react";
 import PillFillIcon from "#/icons/pill-fill.svg?react";
 import DoubleCheckIcon from "#/icons/double-check.svg?react";
 import { useTaskList } from "#/hooks/use-task-list";
+import { useConversationProjectId } from "#/hooks/query/use-conversation-project";
 import { useSelectConversationTab } from "#/hooks/use-select-conversation-tab";
 import { useIsArchivedConversation } from "#/hooks/use-is-archived-conversation";
 import { ArchivedDisabledTooltip } from "../../context-menu/archived-disabled-tooltip";
@@ -27,6 +34,8 @@ import {
   dropdownInstantColorClassName,
   dropdownMenuRowIconWrapperClassName,
 } from "#/utils/dropdown-classes";
+import { AppearancePortal } from "#/components/shared/appearance-portal";
+import { useCanvasExtensionsRuntime } from "#/components/features/canvas-extensions/canvas-extensions-runtime";
 
 /** Space between the trigger and the portaled menu. */
 const MENU_GAP_PX = 8;
@@ -50,7 +59,11 @@ export function ConversationTabsContextMenu({
     ignoreOutsideClickRef,
   );
   useCloseOnEscape(isOpen, onClose, anchorRef);
-  const [portalStyle, setPortalStyle] = useState<React.CSSProperties>();
+  const [portalStyle, setPortalStyle] = useState<{
+    top?: number;
+    bottom?: number;
+    left: number;
+  }>();
 
   useLayoutEffect(() => {
     if (!isOpen || !anchorRef?.current) {
@@ -72,8 +85,6 @@ export function ConversationTabsContextMenu({
         window.innerHeight;
 
       setPortalStyle({
-        position: "fixed",
-        zIndex: 9999,
         // Flip above the trigger rather than clipping at the viewport bottom.
         ...(overflowsBelow
           ? { bottom: window.innerHeight - rect.top + MENU_GAP_PX }
@@ -107,6 +118,7 @@ export function ConversationTabsContextMenu({
   const { navigateToTab } = useSelectConversationTab();
 
   const { hasTaskList } = useTaskList();
+  const { conversationPanels } = useCanvasExtensionsRuntime();
   const isArchivedConversation = useIsArchivedConversation();
 
   const tabConfig = [
@@ -130,6 +142,15 @@ export function ConversationTabsContextMenu({
     { tab: "usage", icon: Gauge, i18nKey: I18nKey.COMMON$USAGE },
   ];
 
+  const projectId = useConversationProjectId();
+  if (projectId) {
+    tabConfig.unshift({
+      tab: "project",
+      icon: FolderKanban,
+      i18nKey: I18nKey.PROJECTS$PROJECT_TAB,
+    });
+  }
+
   if (hasTaskList) {
     tabConfig.unshift({
       tab: "tasklist",
@@ -137,6 +158,19 @@ export function ConversationTabsContextMenu({
       i18nKey: I18nKey.COMMON$TASK_LIST,
     });
   }
+
+  const menuTabs = [
+    ...tabConfig.map(({ tab, icon, i18nKey }) => ({
+      tab,
+      icon,
+      label: t(i18nKey),
+    })),
+    ...conversationPanels.map((panel) => ({
+      tab: panel.tab,
+      icon: AppWindow,
+      label: panel.title,
+    })),
+  ];
 
   const handleOpenTab = (tab: string) => {
     if (isArchivedConversation) {
@@ -161,7 +195,7 @@ export function ConversationTabsContextMenu({
       setUnpinnedTabs(newUnpinnedTabs);
 
       if (selectedTab === tab && isRightPanelShown) {
-        const nextPinnedTab = tabConfig.find(
+        const nextPinnedTab = menuTabs.find(
           ({ tab: tabKey }) =>
             tabKey !== tab && !newUnpinnedTabs.includes(tabKey),
         );
@@ -185,9 +219,9 @@ export function ConversationTabsContextMenu({
       position={isPortaled ? "none" : "bottom"}
       alignment={isPortaled ? "none" : "left"}
       spacing={isPortaled ? "none" : "default"}
-      className={cn("z-[9999] w-fit", isPortaled ? "mt-0" : "mt-2")}
+      className={cn("z-9999 w-fit", isPortaled ? "mt-0" : "mt-2")}
     >
-      {tabConfig.map(({ tab, icon: Icon, i18nKey }) => {
+      {menuTabs.map(({ tab, icon: Icon, label }) => {
         const pinned = !state.unpinnedTabs.includes(tab);
         return (
           <li key={tab} className="list-none">
@@ -218,7 +252,7 @@ export function ConversationTabsContextMenu({
                   >
                     <Icon className="h-4 w-4" />
                   </span>
-                  <span className="text-sm">{t(i18nKey)}</span>
+                  <span className="text-sm">{label}</span>
                 </button>
                 <button
                   type="button"
@@ -270,9 +304,27 @@ export function ConversationTabsContextMenu({
   );
 
   if (isPortaled && portalStyle && typeof document !== "undefined") {
-    return ReactDOM.createPortal(
-      <div style={portalStyle}>{menu}</div>,
-      document.body,
+    return (
+      <AppearancePortal>
+        <div
+          className="fixed z-9999 top-(--tabs-menu-top) bottom-(--tabs-menu-bottom) left-(--tabs-menu-left)"
+          style={
+            {
+              "--tabs-menu-top":
+                portalStyle.top === undefined
+                  ? undefined
+                  : `${portalStyle.top}px`,
+              "--tabs-menu-bottom":
+                portalStyle.bottom === undefined
+                  ? undefined
+                  : `${portalStyle.bottom}px`,
+              "--tabs-menu-left": `${portalStyle.left}px`,
+            } as React.CSSProperties
+          }
+        >
+          {menu}
+        </div>
+      </AppearancePortal>
     );
   }
 

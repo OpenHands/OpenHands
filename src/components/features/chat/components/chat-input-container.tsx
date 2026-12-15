@@ -3,10 +3,13 @@ import { DragOver } from "../drag-over";
 import { UploadedFiles } from "../uploaded-files";
 import { ChatInputRow } from "./chat-input-row";
 import { ChatInputActions } from "./chat-input-actions";
+import type { ChatPlusMenuAction } from "../chat-add-file-button";
 import { SlashCommandMenu } from "./slash-command-menu";
+import { ConversationMentionMenu } from "./conversation-mention-menu";
 import { useConversationStore } from "#/stores/conversation-store";
 import { cn } from "#/utils/utils";
 import { SlashCommandItem } from "#/hooks/chat/use-slash-command";
+import { ConversationMentionItem } from "#/hooks/chat/use-conversation-mention-picker";
 import { insertTextAtCaret } from "../utils/chat-input.utils";
 import { PromptEnhancementPanel } from "../prompt-enhancement-panel";
 import type { PromptEnhancementController } from "#/hooks/chat/use-prompt-enhancement";
@@ -20,9 +23,10 @@ interface ChatInputContainerProps {
   hasStartedConversation?: boolean;
   isNewConversationPending?: boolean;
   showButton: boolean;
-  placeholder?: string;
+  showModelSelector: boolean;
   buttonClassName: string;
   chatInputRef: React.RefObject<HTMLDivElement | null>;
+  placeholder?: string;
   handleFileIconClick: (isDisabled: boolean) => void;
   handleSubmit: () => void;
   onDragOver: (e: React.DragEvent, isDisabled: boolean) => void;
@@ -40,6 +44,11 @@ interface ChatInputContainerProps {
   promptEnhancement: PromptEnhancementController;
   promptEnhancementAvailability: PromptEnhancementAvailabilityState;
   hasDraftText: boolean;
+  isMentionMenuOpen?: boolean;
+  mentionItems?: ConversationMentionItem[];
+  mentionSelectedIndex?: number;
+  onMentionSelect?: (item: ConversationMentionItem) => void;
+  plusMenuActions?: ChatPlusMenuAction[];
 }
 
 export function ChatInputContainer({
@@ -50,9 +59,10 @@ export function ChatInputContainer({
   hasStartedConversation,
   isNewConversationPending = false,
   showButton,
-  placeholder,
+  showModelSelector,
   buttonClassName,
   chatInputRef,
+  placeholder,
   handleFileIconClick,
   handleSubmit,
   onDragOver,
@@ -70,6 +80,11 @@ export function ChatInputContainer({
   promptEnhancement,
   promptEnhancementAvailability,
   hasDraftText,
+  isMentionMenuOpen = false,
+  mentionItems = [],
+  mentionSelectedIndex = 0,
+  onMentionSelect,
+  plusMenuActions,
 }: ChatInputContainerProps) {
   const conversationMode = useConversationStore(
     (state) => state.conversationMode,
@@ -79,8 +94,8 @@ export function ChatInputContainer({
     <div
       ref={chatContainerRef}
       className={cn(
-        "bg-surface box-border content-stretch flex flex-col items-start justify-center p-4 relative rounded-[15px] w-full",
-        conversationMode === "plan" && "border border-[#597FF4]",
+        "bg-surface border border-border-subtle composer-input-focus box-border content-stretch flex flex-col items-start justify-center px-3 pt-2.5 pb-2 relative rounded-composer w-full transition-control-shell duration-150",
+        conversationMode === "plan" && "border-planning-accent",
       )}
       onDragOver={(e) => onDragOver(e, disabled)}
       onDragLeave={(e) => onDragLeave(e, disabled)}
@@ -103,6 +118,13 @@ export function ChatInputContainer({
             onSelect={onSlashSelect}
           />
         )}
+        {isMentionMenuOpen && onMentionSelect && (
+          <ConversationMentionMenu
+            items={mentionItems}
+            selectedIndex={mentionSelectedIndex}
+            onSelect={onMentionSelect}
+          />
+        )}
 
         <ChatInputRow
           chatInputRef={chatInputRef}
@@ -122,6 +144,7 @@ export function ChatInputContainer({
         hasStartedConversation={hasStartedConversation}
         onAddFileClick={() => handleFileIconClick(disabled)}
         showButton={showButton}
+        showModelSelector={showModelSelector}
         buttonClassName={buttonClassName}
         handleSubmit={handleSubmit}
         onDictationTranscript={(text) =>
@@ -134,6 +157,7 @@ export function ChatInputContainer({
           isEnhancing: promptEnhancement.state.status === "loading",
           onEnhance: promptEnhancement.enhance,
         }}
+        plusMenuActions={plusMenuActions}
       />
     </div>
   );

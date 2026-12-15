@@ -152,12 +152,11 @@ export function LocalNewConversationMenu({
 
   const fixedStyle: React.CSSProperties | undefined =
     useFixedPlacement && fixedBox
-      ? {
-          position: "fixed",
-          top: fixedBox.top,
-          left: fixedBox.left,
-          width: fixedBox.width,
-        }
+      ? ({
+          "--new-conversation-menu-top": `${fixedBox.top}px`,
+          "--new-conversation-menu-left": `${fixedBox.left}px`,
+          "--new-conversation-menu-width": `${fixedBox.width}px`,
+        } as React.CSSProperties)
       : undefined;
 
   const addWorkspacesButton = (
@@ -205,22 +204,21 @@ export function LocalNewConversationMenu({
           data-testid={popoverTestId}
           className={cn(
             NEW_CONVERSATION_DROPDOWN_SURFACE,
+            useFixedPlacement &&
+              "fixed top-(--new-conversation-menu-top) left-(--new-conversation-menu-left) w-(--new-conversation-menu-width)",
             !useFixedPlacement &&
               cn("absolute top-full mt-0", popoverClassName),
           )}
           style={fixedStyle}
         >
           {workspacesUnsupportedMessage && (
-            <p
-              role="status"
-              className="px-3 py-2 text-xs text-[var(--oh-text-secondary)]"
-            >
+            <p role="status" className="px-3 py-2 text-xs text-text-secondary">
               {workspacesUnsupportedMessage}
             </p>
           )}
           <ul
             className={cn(
-              "max-h-[40vh] overflow-y-auto sm:max-h-70",
+              "new-conversation-menu-height overflow-y-auto sm:max-h-70",
               dropdownMenuListClassName,
             )}
           >
@@ -232,7 +230,7 @@ export function LocalNewConversationMenu({
                 onClick={() => launch()}
                 className={itemClass}
               >
-                <span className="text-[var(--oh-muted)]">
+                <span className="text-muted">
                   {t(
                     isolated
                       ? I18nKey.HOME$ISOLATED_WORKSPACE_NEW

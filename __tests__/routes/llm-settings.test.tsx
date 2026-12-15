@@ -9,9 +9,8 @@ import {
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-// Import the named export LlmSettingsScreen directly for testing the form component.
-// The default export now renders LlmSettingsLocalView (the profiles manager view).
-import LlmSettingsRoute, { LlmSettingsScreen } from "#/routes/llm-settings";
+import { LlmSettingsScreen } from "#/routes/llm-settings";
+import { LlmSettingsLocalView } from "#/components/features/settings/llm-profiles/llm-settings-local-view";
 import ConfigService from "#/api/config-service/config-service.api";
 import SettingsService from "#/api/settings-service/settings-service.api";
 import { MOCK_DEFAULT_USER_SETTINGS } from "#/mocks/handlers";
@@ -25,6 +24,7 @@ import ProviderConnectionsService, {
   type ProviderConnection,
 } from "#/api/provider-connections-service/provider-connections-service.api";
 import type { SdkSectionSaveControl } from "#/components/features/settings/sdk-settings/sdk-section-page";
+import { I18nKey } from "#/i18n/declaration";
 
 vi.mock("#/hooks/query/use-llm-profiles");
 // The profile manager gates mutate controls on this hook; default to a user
@@ -66,7 +66,7 @@ function renderLlmSettingsScreen(
 }
 
 function renderLlmSettingsRoute() {
-  return render(<LlmSettingsRoute />, {
+  return render(<LlmSettingsLocalView />, {
     wrapper: ({ children }) => (
       <MemoryRouter>
         <QueryClientProvider
@@ -148,6 +148,46 @@ describe("LlmSettingsScreen", () => {
 
     expect(screen.getByTestId("llm-provider-input")).toBeInTheDocument();
     expect(screen.getByTestId("llm-api-key-input")).toBeInTheDocument();
+  });
+
+  it("hides the stream setting because Agent Canvas always streams", async () => {
+    const schema = structuredClone(
+      MOCK_DEFAULT_USER_SETTINGS.agent_settings_schema!,
+    );
+    const llmSection = schema.sections.find(
+      (section) => section.key === "llm",
+    )!;
+    const temperatureField = llmSection.fields.find(
+      (field) => field.key === "llm.temperature",
+    )!;
+    llmSection.fields.push({
+      ...temperatureField,
+      key: "llm.stream",
+      label: "Stream",
+      description: "Enable streaming responses from the LLM.",
+      value_type: "boolean",
+      default: false,
+    });
+
+    vi.spyOn(SettingsService, "getSettings").mockResolvedValue(
+      buildSettings({
+        agent_settings_schema: schema,
+      }),
+    );
+
+    renderLlmSettingsScreen();
+
+    await screen.findByTestId("llm-settings-screen");
+    const allToggle = screen.getByTestId("sdk-section-all-toggle");
+    fireEvent.click(allToggle);
+
+    expect(allToggle).toHaveAttribute("aria-selected", "true");
+    expect(
+      screen.getByTestId("sdk-settings-llm.temperature"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("sdk-settings-llm.stream"),
+    ).not.toBeInTheDocument();
   });
 
   it("shows the API key as set on the global settings page when a key exists", async () => {
@@ -301,7 +341,7 @@ describe("LlmSettingsScreen", () => {
     });
   });
 
-  it("disables subscription model controls while models are loading", async () => {
+  it("edits and saves an unlisted subscription ID before suggestions load", async () => {
     vi.spyOn(LLMSubscriptionService, "getOpenAIStatus").mockResolvedValue({
       vendor: "openai",
       connected: true,
@@ -313,24 +353,41 @@ describe("LlmSettingsScreen", () => {
     );
     vi.spyOn(SettingsService, "getSettings").mockResolvedValue(
       buildSettings({
-        llm_model: "gpt-5.2-codex",
+        llm_model: "gpt-5.6-luna",
         agent_settings: {
           ...MOCK_DEFAULT_USER_SETTINGS.agent_settings,
           llm: {
-            model: "gpt-5.2-codex",
+            model: "gpt-5.6-luna",
             auth_type: "subscription",
             subscription_vendor: "openai",
           },
         },
       }),
     );
+    const saveControlRef: { current: SdkSectionSaveControl | null } = {
+      current: null,
+    };
 
-    renderLlmSettingsScreen();
+    renderLlmSettingsScreen({
+      onSaveControlChange: (control) => {
+        saveControlRef.current = control;
+      },
+    });
 
     await screen.findByTestId("llm-subscription-settings");
-
-    expect(screen.getByTestId("llm-auth-type-input")).toBeDisabled();
-    expect(screen.getByTestId("llm-subscription-model-input")).toBeDisabled();
+    await waitFor(() => expect(saveControlRef.current).not.toBeNull());
+    const input = screen.getByTestId("llm-subscription-model-input");
+    expect(input).toHaveValue("gpt-5.6-luna");
+    fireEvent.change(input, { target: { value: "gpt-custom" } });
+    fireEvent.blur(input);
+    expect(input).toHaveValue("gpt-custom");
+    expect(saveControlRef.current?.getSavePayload()).toMatchObject({
+      agent_settings_diff: { llm: { model: "gpt-custom" } },
+    });
+    fireEvent.change(input, { target: { value: "" } });
+    expect(() => saveControlRef.current?.getSavePayload()).toThrow(
+      I18nKey.SETTINGS$MODEL_REQUIRED,
+    );
   });
 
   it("auto-polls the ChatGPT subscription device login after opening verification", async () => {
@@ -693,7 +750,7 @@ describe("LlmSettingsScreen - OpenHands provider on cloud", () => {
   });
 });
 
-describe("LlmSettingsRoute - backend mode rendering", () => {
+describe("LlmSettingsLocalView - backend mode rendering", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
 

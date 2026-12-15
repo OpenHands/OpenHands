@@ -14,6 +14,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadSharedDefaults } from "../scripts/shared-defaults.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PKG_JSON = join(__dirname, "..", "package.json");
@@ -31,7 +32,7 @@ if (args.includes("-v") || args.includes("--version")) {
 }
 if (args.includes("--info")) {
   const { version } = JSON.parse(readFileSync(PKG_JSON, "utf-8"));
-  const defaults = JSON.parse(readFileSync(DEFAULTS_JSON, "utf-8"));
+  const defaults = loadSharedDefaults(DEFAULTS_JSON);
   console.log(`@openhands/agent-canvas ${version}
 
 Default stack versions:
@@ -81,6 +82,7 @@ OPTIONS:
   --public              Enable public mode (see above)
   --frontend-only       Start only the static frontend behind ingress
   --backend-only        Start only agent-server + automation behind ingress
+  --allow-lan-session-key  Inject the session key on a non-loopback bind (opt-in)
   -v, --version         Show version number
   --info                Show version and default stack configuration
   -h, --help            Show this help message
@@ -90,10 +92,13 @@ ENVIRONMENT VARIABLES:
                                mode; optional otherwise (auto-generated if
                                omitted, persisted across restarts).
   OH_BIND_HOST                 Bind address for ingress/static (default: 127.0.0.1)
+  OH_ALLOWED_HOSTS             Comma-separated tunnel/proxy hostnames a loopback
+                               bind accepts (e.g. abc.ngrok.app)
   OH_SECRET_KEY                Secret key for encrypting settings
   OH_AGENT_SERVER_GIT_REF      Git ref for agent-server
   OH_AGENT_SERVER_LOCAL_PATH   Path to local SDK checkout (for development)
   OH_AGENT_SERVER_VERSION      Specific PyPI version for agent-server
+  UV_PYTHON                    Python version/range for uvx-run services
 
 Note: LLM settings are configured through the web UI settings page,
 not environment variables.
@@ -170,7 +175,7 @@ main({
   isPublic,
 }).catch((err) => {
   console.error(`Fatal error: ${err.message}`);
-  if (err.stack) {
+  if (err.stack && err.code !== "EADDRINUSE") {
     console.error(err.stack);
   }
   process.exit(1);

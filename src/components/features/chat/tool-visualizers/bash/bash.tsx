@@ -1,4 +1,3 @@
-import React from "react";
 import { useTranslation } from "react-i18next";
 import { SecurityRisk } from "#/types/agent-server/core";
 import { I18nKey } from "#/i18n/declaration";
@@ -39,6 +38,7 @@ export const bashVisualizer = defineVisualizer({
           <OutputPane
             output={textFromContent(observation.observation.content)}
             exitCode={observation.observation.exit_code}
+            expansionKey="bash-output"
           />
         )}
       </div>

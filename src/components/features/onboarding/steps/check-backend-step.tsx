@@ -23,6 +23,7 @@ import { I18nKey } from "#/i18n/declaration";
 import ChevronDownSmallIcon from "#/icons/chevron-down-small.svg?react";
 import { cn } from "#/utils/utils";
 import { getBackendStatusLabel } from "#/components/features/backends/backend-status-label";
+import { PairingFailedNote } from "#/components/features/backends/pairing-failed-note";
 
 interface CheckBackendStepProps {
   onBack?: () => void;
@@ -55,15 +56,15 @@ function ConnectionBanner({
         role="status"
         data-testid="onboarding-backend-connected"
         className={cn(
-          "flex items-start gap-3 rounded-xl border border-green-500/40 bg-green-500/10 px-4 py-3",
+          "flex items-start gap-3 rounded-xl border border-status-success/40 bg-status-success/5 px-4 py-3",
         )}
       >
-        <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-green-400" />
+        <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-status-success" />
         <div className="flex flex-col gap-1">
-          <span className="text-sm font-medium text-green-200">
+          <span className="text-sm font-medium text-feedback-success">
             {t(I18nKey.ONBOARDING$BACKEND_CONNECTED_TITLE)}
           </span>
-          <span className="text-xs text-green-200/80">
+          <span className="text-xs text-feedback-success">
             {t(I18nKey.ONBOARDING$BACKEND_CONNECTED_BODY)}
           </span>
         </div>
@@ -80,14 +81,14 @@ function ConnectionBanner({
       <div
         role="alert"
         data-testid="onboarding-backend-disconnected"
-        className="flex items-start gap-3 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3"
+        className="flex items-start gap-3 rounded-xl border border-status-error/40 bg-status-error/5 px-4 py-3"
       >
-        <AlertCircle className="mt-0.5 size-5 shrink-0 text-red-400" />
+        <AlertCircle className="mt-0.5 size-5 shrink-0 text-status-error" />
         <div className="flex flex-col gap-1">
-          <span className="text-sm font-medium text-red-200">
+          <span className="text-sm font-medium text-feedback-error">
             {statusLabel}
           </span>
-          <span className="text-xs text-red-200/80">
+          <span className="text-xs text-feedback-error">
             {t(I18nKey.ONBOARDING$BACKEND_DISCONNECTED_BODY)}
           </span>
         </div>
@@ -282,6 +283,10 @@ export function CheckBackendStep({
       ) : null}
 
       <div data-testid="onboarding-backend-configuration-fields">
+        <PairingFailedNote
+          testId="onboarding-backend-pairing-failed"
+          className="mb-3"
+        />
         {!hideConfigurationFields ? (
           <BackendConnectionOptions
             onConnected={handleConnected}

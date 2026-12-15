@@ -17,7 +17,7 @@ const preVariants = cva("whitespace-pre-wrap", {
     },
     background: {
       default: "",
-      dark: "bg-base",
+      dark: "bg-canvas-base",
     },
     textColor: {
       default: "",
@@ -39,7 +39,7 @@ const preVariants = cva("whitespace-pre-wrap", {
     maxHeight: {
       default: "",
       small: "max-h-100",
-      large: "max-h-[60vh]",
+      large: "dialog-scroll-height",
     },
     overflow: {
       default: "",

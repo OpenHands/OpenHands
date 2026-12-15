@@ -22,6 +22,7 @@ import {
 } from "#/contexts/active-backend-context";
 import { CloudOrganizationBoundary } from "#/components/features/backends/cloud-organization-boundary";
 import { BackendSelector } from "#/components/features/backends/backend-selector";
+import { FeaturePolicyProvider } from "#/feature-policy/feature-policy-context";
 import {
   __resetEnvironmentSwitchOverlayForTests,
   EnvironmentSwitchOverlay,
@@ -121,7 +122,17 @@ async function openDropdown() {
   return user;
 }
 
+/** Org rows show only the org name under a backend heading; their title keeps the full label. */
+function menuRow(fullLabel: string) {
+  return within(screen.getByRole("listbox")).getByTitle(fullLabel);
+}
+
+function queryMenuRow(fullLabel: string) {
+  return within(screen.getByRole("listbox")).queryByTitle(fullLabel);
+}
+
 beforeEach(() => {
+  vi.stubEnv("VITE_LOCK_TO_CLOUD", "");
   window.localStorage.clear();
   vi.stubEnv("VITE_BACKEND_BASE_URL", "http://localhost:9000");
   vi.stubEnv("VITE_SESSION_API_KEY", "session-key");
@@ -151,7 +162,7 @@ beforeEach(() => {
   vi.mocked(ServerClient).mockReset();
   vi.mocked(ServerClient).mockImplementation(function ServerClientMock() {
     return {
-      getServerInfo: vi.fn().mockResolvedValue({ version: "1.52.0" }),
+      getServerInfo: vi.fn().mockResolvedValue({ version: "1.70.0" }),
     } as unknown as ServerClient;
   });
   vi.mocked(SettingsClient).mockReset();
@@ -258,11 +269,18 @@ describe("BackendSelector", () => {
     const user = await openDropdown();
 
     await waitFor(() => {
-      expect(screen.getByText("Production – Personal")).toBeInTheDocument();
+      expect(menuRow("Production – Personal")).toBeInTheDocument();
     });
-    expect(screen.getByText("Production – Acme Inc")).toBeInTheDocument();
+    // The backend name is one heading above its org rows, not a prefix on each.
+    const listbox = screen.getByRole("listbox");
+    expect(within(listbox).getAllByText("Production")).toHaveLength(1);
+    expect(menuRow("Production – Personal")).toHaveTextContent(/^Personal$/);
+    expect(menuRow("Production – Acme Inc")).toHaveTextContent(/^Acme Inc$/);
+    expect(
+      within(listbox).getByRole("option", { name: "Production – Acme Inc" }),
+    ).toBeInTheDocument();
 
-    await user.click(screen.getByText("Production – Acme Inc"));
+    await user.click(menuRow("Production – Acme Inc"));
 
     // Selecting an org row updates the active selection locally only —
     // it must never trigger the cloud-mutating /switch call that used to
@@ -319,14 +337,12 @@ describe("BackendSelector", () => {
     await openDropdown();
 
     await waitFor(() => {
-      expect(screen.getByText("ProdPersonal – Personal")).toBeInTheDocument();
+      expect(menuRow("ProdPersonal – Personal")).toBeInTheDocument();
     });
-    expect(screen.getByText("ProdAcme – Acme Inc")).toBeInTheDocument();
+    expect(menuRow("ProdAcme – Acme Inc")).toBeInTheDocument();
     // Inaccessible orgs must not appear under either backend.
-    expect(
-      screen.queryByText("ProdPersonal – Acme Inc"),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByText("ProdAcme – Personal")).not.toBeInTheDocument();
+    expect(queryMenuRow("ProdPersonal – Acme Inc")).not.toBeInTheDocument();
+    expect(queryMenuRow("ProdAcme – Personal")).not.toBeInTheDocument();
     expect(screen.queryByText(/Beta Co/)).not.toBeInTheDocument();
   });
 
@@ -369,12 +385,54 @@ describe("BackendSelector", () => {
     await openDropdown();
 
     await waitFor(() => {
-      expect(
-        screen.getByText("OpenHands Cloud – Personal"),
-      ).toBeInTheDocument();
+      expect(menuRow("OpenHands Cloud – Personal")).toBeInTheDocument();
     });
-    expect(screen.getByText("OpenHands Cloud – Acme Inc")).toBeInTheDocument();
+    expect(menuRow("OpenHands Cloud – Acme Inc")).toBeInTheDocument();
     expect(getCurrentCloudApiKey).not.toHaveBeenCalled();
+  });
+
+  it("labels org rows with only the org name when the cloud backend is the only backend", async () => {
+    // Arrange: a lone cloud backend (as in a Canvas locked to one cloud)
+    // whose org names differ only at the end.
+    const backend = {
+      ...SEED_CLOUD_PRODUCTION,
+      id: "cloud",
+      authMode: "cookie" as const,
+    };
+    setRegisteredBackends([backend]);
+    setActiveSelection({ backendId: backend.id, orgId: "org-sec" });
+    vi.mocked(getCloudOrganizations).mockResolvedValue({
+      items: [
+        { id: "org-eng", name: "Platform Business Unit - Engineering" },
+        { id: "org-sec", name: "Platform Business Unit - Security" },
+      ],
+      currentOrgId: "org-sec",
+    });
+
+    renderWithProviders(<BackendSelector />, true);
+    const getInput = () =>
+      screen
+        .getByTestId("backend-selector")
+        .querySelector("input") as HTMLInputElement;
+    await waitFor(() => {
+      expect(getInput().value).toBe("Platform Business Unit - Security");
+    });
+
+    // Act
+    await openDropdown();
+
+    // Assert: the open trigger still names the active org, and each row
+    // shows the org name without the backend name.
+    expect(getInput()).toHaveAttribute(
+      "placeholder",
+      "Platform Business Unit - Security",
+    );
+    expect(
+      screen.getByText("Platform Business Unit - Engineering"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Platform Business Unit - Security"),
+    ).toBeInTheDocument();
   });
 
   it("labels an org as 'Personal Workspace' when /me reports user_id === org.id", async () => {
@@ -416,13 +474,13 @@ describe("BackendSelector", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText("Production – BACKEND$PERSONAL_WORKSPACE"),
+        menuRow("Production – BACKEND$PERSONAL_WORKSPACE"),
       ).toBeInTheDocument();
     });
-    expect(screen.getByText("Production – Acme Inc")).toBeInTheDocument();
+    expect(menuRow("Production – Acme Inc")).toBeInTheDocument();
     // The auto-generated org name must NOT be rendered.
     expect(
-      screen.queryByText(`Production – user_${personalOrgId}_org`),
+      queryMenuRow(`Production – user_${personalOrgId}_org`),
     ).not.toBeInTheDocument();
   });
 
@@ -828,6 +886,54 @@ describe("BackendSelector", () => {
     });
   });
 
+  it("offers Add another device only when this Canvas server can pair one", async () => {
+    renderWithProviders(<BackendSelector />);
+    await openDropdown();
+    expect(screen.queryByTestId("add-device-menu-item")).toBeNull();
+  });
+
+  it("opens the Add another device dialog from the footer", async () => {
+    window.marsBridge = {
+      createPairingLink: vi.fn(async () => ({
+        links: ["http://192.168.1.20:8000/pair#s1"],
+        expiresAt: new Date(Date.now() + 300_000).toISOString(),
+      })),
+    } as never;
+    renderWithProviders(<BackendSelector />);
+
+    const user = await openDropdown();
+    await user.click(screen.getByTestId("add-device-menu-item"));
+
+    expect(await screen.findByTestId("add-device-qr")).toBeInTheDocument();
+    delete window.marsBridge;
+  });
+
+  it.each([false, true])(
+    "keeps Manage available with adding off (collapsed selector: %s)",
+    async (collapsed) => {
+      renderWithProviders(
+        <FeaturePolicyProvider
+          policy={{ version: 1, disabled: ["backends.add"] }}
+        >
+          <BackendSelector hideTrigger={collapsed} defaultOpen={collapsed} />
+        </FeaturePolicyProvider>,
+      );
+
+      const user = collapsed ? userEvent.setup() : await openDropdown();
+      expect(
+        screen.queryByTestId("add-backend-menu-item"),
+      ).not.toBeInTheDocument();
+      await user.click(screen.getByTestId("manage-backends-menu-item"));
+
+      expect(
+        await screen.findByTestId("manage-backends-modal"),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByTestId("manage-backends-add"),
+      ).not.toBeInTheDocument();
+    },
+  );
+
   it("hides add-backend footer action when locked to Cloud", async () => {
     vi.stubEnv("VITE_LOCK_TO_CLOUD", "https://app.all-hands.dev");
 
@@ -877,9 +983,7 @@ describe("BackendSelector", () => {
 
     // Assert: the org rows render, but no footer actions do.
     await waitFor(() => {
-      expect(
-        screen.getByText("OpenHands Cloud – Acme Inc"),
-      ).toBeInTheDocument();
+      expect(menuRow("OpenHands Cloud – Acme Inc")).toBeInTheDocument();
     });
     expect(
       screen.queryByTestId("manage-backends-menu-item"),

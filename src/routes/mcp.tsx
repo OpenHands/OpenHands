@@ -1,12 +1,17 @@
 import React from "react";
+import { Navigate } from "react-router";
 import { AxiosError } from "axios";
-import { ExtensionsNavigation } from "#/components/features/skills/extensions-navigation";
+import {
+  ExtensionsNavigation,
+  ExtensionsCompactNavigation,
+} from "#/components/features/skills/extensions-navigation";
 import { useTranslation } from "react-i18next";
 import { I18nKey } from "#/i18n/declaration";
 import { BrandButton } from "#/components/features/settings/brand-button";
 import { useSettings } from "#/hooks/query/use-settings";
 import { useUpdateMcpServer } from "#/hooks/mutation/use-update-mcp-server";
-import { parseMcpConfig } from "#/utils/mcp-config";
+import { useCloudMcpSettingsUrl } from "#/hooks/use-cloud-mcp-settings-url";
+import { getSettingsMcpConfig } from "#/utils/mcp-config";
 import { displayErrorToast } from "#/utils/custom-toast-handlers";
 import { retrieveAxiosErrorMessage } from "#/utils/retrieve-axios-error-message";
 import { settingsLikeMainScrollClassName } from "#/utils/settings-like-page-layout-classes";
@@ -21,12 +26,14 @@ import {
 } from "@openhands/extensions/integrations";
 import { MCPServerConfig } from "#/types/mcp-server";
 import { flattenMcpConfig } from "#/utils/mcp-installed-servers";
+import { useUnifiedAgentProfilesAvailability } from "#/hooks/use-agent-profile-availability";
 import {
   InstalledServersSection,
   McpToolbar,
   MarketplaceSection,
   InstallServerModal,
   CustomServerEditor,
+  McpManagedInSettings,
   type McpSectionFilter,
 } from "#/components/features/mcp-page";
 
@@ -36,10 +43,14 @@ import {
 // both OpenHands and ACP agents. The same editor and MCP settings storage
 // drive both kinds.
 
-export default function MCPPage() {
+export function MCPPage() {
   const { t } = useTranslation("openhands");
   const { data: settings, isLoading } = useSettings();
   const { mutate: updateMcpServer } = useUpdateMcpServer();
+  // On an OpenHands Enterprise instance with organization MCP servers, they
+  // are managed on its Settings > MCP page instead (OHE-3869).
+  const { url: cloudMcpSettingsUrl, isLoading: isLoadingCloudMcpSettings } =
+    useCloudMcpSettingsUrl();
 
   const [installEntry, setInstallEntry] =
     React.useState<MarketplaceEntry | null>(null);
@@ -49,9 +60,7 @@ export default function MCPPage() {
   const [sectionFilter, setSectionFilter] =
     React.useState<McpSectionFilter>("all");
 
-  const mcpConfig =
-    settings?.mcp_config ??
-    parseMcpConfig(settings?.agent_settings?.mcp_config);
+  const mcpConfig = getSettingsMcpConfig(settings);
   const allServers = flattenMcpConfig(mcpConfig);
   const mcpMarketplace = getMcpMarketplaceCatalog(MCP_MARKETPLACE);
 
@@ -91,7 +100,7 @@ export default function MCPPage() {
     );
   };
 
-  if (isLoading || !settings) {
+  if (isLoading || !settings || isLoadingCloudMcpSettings) {
     return (
       <div
         data-testid="mcp-page"
@@ -105,6 +114,23 @@ export default function MCPPage() {
     );
   }
 
+  if (cloudMcpSettingsUrl) {
+    return (
+      <div
+        data-testid="mcp-page"
+        className="flex h-full gap-4 lg:gap-10 lg:pl-10"
+      >
+        <ExtensionsNavigation />
+        <main className={settingsLikeMainScrollClassName}>
+          <div className="mx-auto flex w-full min-w-0 max-w-200 flex-col gap-6">
+            <ExtensionsCompactNavigation />
+            <McpManagedInSettings settingsUrl={cloudMcpSettingsUrl} />
+          </div>
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div
       data-testid="mcp-page"
@@ -113,6 +139,7 @@ export default function MCPPage() {
       <ExtensionsNavigation />
       <main className={settingsLikeMainScrollClassName}>
         <div className="mx-auto flex w-full min-w-0 max-w-200 flex-col gap-6">
+          <ExtensionsCompactNavigation />
           <div className="min-w-0">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="min-w-0 flex-1 basis-64 space-y-1">
@@ -185,5 +212,14 @@ export default function MCPPage() {
         )}
       </main>
     </div>
+  );
+}
+
+export default function MCPRoute() {
+  const unifiedAgentProfilesAvailable = useUnifiedAgentProfilesAvailability();
+  return unifiedAgentProfilesAvailable ? (
+    <Navigate to="/agents" replace />
+  ) : (
+    <MCPPage />
   );
 }

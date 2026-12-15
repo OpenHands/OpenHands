@@ -1,5 +1,4 @@
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
-import ReactDOM from "react-dom";
 import { useTranslation } from "react-i18next";
 import KebabVerticalIcon from "#/icons/kebab-vertical.svg?react";
 import { ContextMenuListItem } from "#/components/features/context-menu/context-menu-list-item";
@@ -8,6 +7,7 @@ import { ContextMenu } from "#/ui/context-menu";
 import { cn } from "#/utils/utils";
 import { automationIconActionButtonClassName } from "./automation-action-button-classes";
 import { KebabMenuItemContent } from "./kebab-menu-item-content";
+import { AppearancePortal } from "#/components/shared/appearance-portal";
 
 export interface KebabMenuItem {
   label: string;
@@ -24,7 +24,11 @@ interface KebabMenuProps {
 export function KebabMenu({ items, triggerClassName }: KebabMenuProps) {
   const { t } = useTranslation("openhands");
   const [open, setOpen] = useState(false);
-  const [portalStyle, setPortalStyle] = useState<React.CSSProperties>();
+  const [portalPosition, setPortalPosition] = useState<{
+    top?: number;
+    bottom?: number;
+    right: number;
+  }>();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLUListElement>(null);
 
@@ -43,9 +47,7 @@ export function KebabMenu({ items, triggerClassName }: KebabMenuProps) {
       const overflowsBelow =
         rect.bottom + gap + menuHeight > window.innerHeight;
 
-      setPortalStyle({
-        position: "fixed",
-        zIndex: 9999,
+      setPortalPosition({
         // Flip above the trigger when the menu would clip at the viewport
         // bottom. Bottom-anchoring keeps it hugging the trigger at any height.
         ...(overflowsBelow
@@ -95,8 +97,12 @@ export function KebabMenu({ items, triggerClassName }: KebabMenuProps) {
   }, [open]);
 
   const menu =
-    open && portalStyle ? (
-      <ContextMenu ref={menuRef} theme="popover" className="min-w-[10rem]">
+    open && portalPosition ? (
+      <ContextMenu
+        ref={menuRef}
+        theme="popover"
+        className="automation-actions-menu-width"
+      >
         {items.map((item) => (
           <li key={item.label}>
             <ContextMenuListItem
@@ -132,12 +138,28 @@ export function KebabMenu({ items, triggerClassName }: KebabMenuProps) {
         <KebabVerticalIcon className="size-4" />
       </button>
 
-      {open && portalStyle && typeof document !== "undefined"
-        ? ReactDOM.createPortal(
-            <div style={portalStyle}>{menu}</div>,
-            document.body,
-          )
-        : null}
+      {open && portalPosition && typeof document !== "undefined" ? (
+        <AppearancePortal>
+          <div
+            className="fixed z-9999 top-(--automation-menu-top) bottom-(--automation-menu-bottom) right-(--automation-menu-right)"
+            style={
+              {
+                "--automation-menu-top":
+                  portalPosition.top === undefined
+                    ? undefined
+                    : `${portalPosition.top}px`,
+                "--automation-menu-bottom":
+                  portalPosition.bottom === undefined
+                    ? undefined
+                    : `${portalPosition.bottom}px`,
+                "--automation-menu-right": `${portalPosition.right}px`,
+              } as React.CSSProperties
+            }
+          >
+            {menu}
+          </div>
+        </AppearancePortal>
+      ) : null}
     </>
   );
 }

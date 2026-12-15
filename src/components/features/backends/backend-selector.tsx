@@ -1,7 +1,7 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { useMatch, useNavigate } from "react-router";
-import { Plus, Settings } from "lucide-react";
+import { Plus, Settings, Smartphone } from "lucide-react";
 import { Dropdown } from "#/ui/dropdown/dropdown";
 import { DropdownOption } from "#/ui/dropdown/types";
 import { getLockedCloudHost } from "#/api/agent-server-config";
@@ -29,8 +29,12 @@ import { useConversationStore } from "#/stores/conversation-store";
 import { AddBackendModal } from "./add-backend-modal";
 import { BackendStatusDot } from "./backend-status-dot";
 import { ManageBackendsModal } from "./manage-backends-modal";
+
+/** Rarely opened, and carries the QR encoder: loaded on first use. */
+const AddDeviceDialog = React.lazy(() => import("./add-device-dialog"));
 import { cn } from "#/utils/utils";
 import { formControlTransitionClassName } from "#/utils/form-control-classes";
+import { useFeaturePolicy } from "#/feature-policy/feature-policy-context";
 import {
   dropdownFooterActionClassName,
   dropdownMenuListClassName,
@@ -70,6 +74,9 @@ function buildOptions(
 
   const locals = registered.filter((b) => b.kind === "local");
   const clouds = registered.filter((b) => b.kind === "cloud");
+  // With a single backend (e.g. a Canvas locked to one cloud) the backend
+  // name tells the rows nothing, so give the org name the full width.
+  const showBackendName = registered.length > 1;
 
   for (const b of locals) {
     options.push({
@@ -100,7 +107,10 @@ function buildOptions(
         const orgLabel = isPersonal ? personalWorkspaceLabel : org.name;
         options.push({
           value: makeOptionValue(b.id, org.id),
-          label: `${b.name} – ${orgLabel}`,
+          label: showBackendName ? `${b.name} – ${orgLabel}` : orgLabel,
+          // Rows list orgs under one backend heading instead of repeating
+          // the backend name; the full label stays on the trigger.
+          ...(showBackendName ? { group: b.name, groupLabel: orgLabel } : {}),
           // All org rows for the same cloud backend share that backend's
           // single connectivity verdict — there is no per-org probe.
           prefix,
@@ -137,6 +147,8 @@ interface BackendSelectorProps {
    * the expanded rail) can override the persisted desktop value.
    */
   sidebarCollapsed?: boolean;
+  /** Called whenever the options menu opens or closes. */
+  onMenuOpenChange?: (isOpen: boolean) => void;
 }
 
 export function BackendSelector({
@@ -147,9 +159,11 @@ export function BackendSelector({
   onOpenAddBackend,
   onOpenManageBackends,
   sidebarCollapsed = false,
+  onMenuOpenChange,
 }: BackendSelectorProps = {}) {
   const { t } = useTranslation("openhands");
   const { backends, active, setActive } = useActiveBackendContext();
+  const featurePolicy = useFeaturePolicy();
   const cloudOrgs = useAllCloudOrganizations();
   const currentUserIds = useCloudCurrentUserId();
   // Probe each registered backend every 10s.
@@ -162,6 +176,7 @@ export function BackendSelector({
   const [addBackendModalOpen, setAddBackendModalOpen] = React.useState(false);
   const [manageBackendsModalOpen, setManageBackendsModalOpen] =
     React.useState(false);
+  const [addDeviceOpen, setAddDeviceOpen] = React.useState(false);
 
   const personalWorkspaceLabel = t(I18nKey.BACKEND$PERSONAL_WORKSPACE);
 
@@ -228,10 +243,18 @@ export function BackendSelector({
   }, [onOpenManageBackends, onSelectOption]);
 
   const isLockedToCloud = getLockedCloudHost() !== null;
+  // Only a Canvas server that hosts the bridge can let another device in.
+  const canAddDevice =
+    !isLockedToCloud &&
+    typeof window !== "undefined" &&
+    typeof window.marsBridge?.createPairingLink === "function";
   // A cookie-auth (OHE-hosted) Canvas has nothing to add, manage, or
   // reconnect — its single locked backend is owned by the main-app session.
   const hideBackendFooter =
     isLockedToCloud && active.backend.authMode === "cookie";
+  // The operator's `backends.add` policy hides Add Backend; Manage stays.
+  const showAddBackend =
+    !isLockedToCloud && featurePolicy.isEnabled("backends.add");
 
   const preventDropdownMenuClose = React.useCallback(
     (event: React.SyntheticEvent<HTMLButtonElement>) => {
@@ -265,6 +288,15 @@ export function BackendSelector({
     [openManageBackendsModal, preventDropdownMenuClose],
   );
 
+  const openAddDevice = React.useCallback(
+    (event: React.SyntheticEvent<HTMLButtonElement>) => {
+      preventDropdownMenuClose(event);
+      onSelectOption?.();
+      setAddDeviceOpen(true);
+    },
+    [onSelectOption, preventDropdownMenuClose],
+  );
+
   const handleManageBackendsTouchEnd = React.useCallback(
     (event: React.TouchEvent<HTMLButtonElement>) => {
       preventDropdownMenuClose(event);
@@ -275,7 +307,7 @@ export function BackendSelector({
 
   const addBackendFooter = hideBackendFooter ? undefined : (
     <div className={dropdownMenuListClassName}>
-      {isLockedToCloud ? null : (
+      {showAddBackend && (
         <button
           type="button"
           data-testid="add-backend-menu-item"
@@ -315,6 +347,25 @@ export function BackendSelector({
             : I18nKey.BACKEND$MANAGE,
         )}
       </button>
+      {canAddDevice ? (
+        <button
+          type="button"
+          data-testid="add-device-menu-item"
+          onMouseDown={preventDropdownMenuClose}
+          onTouchStart={preventDropdownMenuClose}
+          onTouchEnd={openAddDevice}
+          onClick={openAddDevice}
+          className={cn(
+            dropdownFooterActionClassName,
+            "cursor-pointer rounded-md",
+          )}
+        >
+          <span className={dropdownMenuRowIconWrapperClassName} aria-hidden>
+            <Smartphone width={16} height={16} />
+          </span>
+          {t(I18nKey.DEVICES$ADD_ANOTHER)}
+        </button>
+      ) : null}
     </div>
   );
 
@@ -355,7 +406,8 @@ export function BackendSelector({
 
   return (
     <>
-      <div className="flex items-center gap-2 w-full">
+      {/* The menu spans this whole row, including the settings button. */}
+      <div className="relative flex items-center gap-2 w-full">
         <div className="flex-1 min-w-0">
           <Dropdown
             testId="backend-selector"
@@ -371,6 +423,10 @@ export function BackendSelector({
             }
             footer={addBackendFooter}
             openUpward={openUpward}
+            matchTriggerWidth
+            anchorMenuToParent
+            tallMenu
+            onOpenChange={onMenuOpenChange}
             hideTrigger={hideTrigger}
             defaultOpen={defaultOpen}
             openOnHover={!hideTrigger}
@@ -379,7 +435,9 @@ export function BackendSelector({
               void handleSelectBackend(item.value);
             }}
             placeholder={
-              noBackendSelected ? noBackendLabel : active.backend.name
+              noBackendSelected
+                ? noBackendLabel
+                : (activeOption?.label ?? active.backend.name)
             }
             loading={someCloudLoading}
             options={options}
@@ -437,6 +495,11 @@ export function BackendSelector({
         <ManageBackendsModal
           onClose={() => setManageBackendsModalOpen(false)}
         />
+      ) : null}
+      {addDeviceOpen ? (
+        <React.Suspense fallback={null}>
+          <AddDeviceDialog onClose={() => setAddDeviceOpen(false)} />
+        </React.Suspense>
       ) : null}
     </>
   );

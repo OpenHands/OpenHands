@@ -10,7 +10,11 @@ import {
   TAG_CHIP_VALUE_MAX_LENGTH,
   truncateTagChipValue,
 } from "#/components/features/conversation-panel/conversation-card/conversation-tag-display";
-import { getDisplayConversationTags } from "#/api/agent-server-adapter";
+import {
+  getDisplayConversationTags,
+  getEditableConversationTags,
+} from "#/api/agent-server-adapter";
+import { mergeConversationTagEdits } from "#/components/features/conversation-panel/edit-conversation-tags-modal";
 import { I18nKey } from "#/i18n/declaration";
 
 describe("truncateTagChipValue", () => {
@@ -103,8 +107,13 @@ describe("getDisplayConversationTags", () => {
         automationid: "3f2b6c1e-1111-4222-8333-abcdefabcdef",
         automationname: "Nightly Audit",
         automationrunid: "run-0001",
+        automationsetup: "draft",
+        automationdraftid: "draft-1",
+        automationmaterializeddraftid: "auto-draft-1",
+        automationeditid: "auto-1",
       }),
     ).toEqual([
+      ["automationsetup", "draft"],
       ["origin", "slack"],
       ["env", "prod"],
       ["owner", "alice"],
@@ -113,17 +122,36 @@ describe("getDisplayConversationTags", () => {
 
   it("ranks priority keys by their normalized name", () => {
     // The reserved-key filter normalizes the key, so the priority lookup must
-    // too — otherwise a cloud-stamped `Origin` sorts alphabetically instead of
-    // leading the row.
+    // too — otherwise cloud-stamped priority tags sort alphabetically instead
+    // of leading the row.
     expect(
       getDisplayConversationTags({
         env: "prod",
         Origin: "slack",
+        " AutomationSetup ": "draft",
       }),
     ).toEqual([
+      [" AutomationSetup ", "draft"],
       ["Origin", "slack"],
       ["env", "prod"],
     ]);
+  });
+
+  it("hides the Projects board state and keeps project and resolved as chips, not editable", () => {
+    const tags = {
+      project: "p1",
+      resolved: "auto",
+      resolvenote: "0.93 nothing",
+      turn: "asking",
+      ask: "Ship it?",
+      team: "web",
+    };
+    expect(getDisplayConversationTags(tags).map(([key]) => key)).toEqual([
+      "project",
+      "resolved",
+      "team",
+    ]);
+    expect(getEditableConversationTags(tags)).toEqual([["team", "web"]]);
   });
 
   it("returns an empty list for nullish tags", () => {
@@ -158,6 +186,7 @@ describe("getConversationTagLabelKind", () => {
     ["repo_name", "repo"],
     ["selected_branch", "branch"],
     ["archiveworkspacepath", "workspace"],
+    ["automationsetup", "automation_setup"],
     ["Appmode", "app_mode"],
     ["worktools", "work_tools"],
     ["Workwsid", "work_wsid"],
@@ -178,6 +207,10 @@ describe("getConversationTagLabel", () => {
         return "Branch";
       case I18nKey.CONVERSATION_PANEL$PREVIEW_WORKSPACE:
         return "Workspace";
+      case I18nKey.AUTOMATION_SETUP$TITLE:
+        return "Automation setup";
+      case I18nKey.AUTOMATIONS$DETAIL$DRAFT:
+        return "Draft";
       case I18nKey.CONVERSATION_PANEL$PREVIEW_APP_MODE:
         return "App mode";
       case I18nKey.CONVERSATION_PANEL$PREVIEW_WORK_TOOLS:
@@ -194,6 +227,12 @@ describe("getConversationTagLabel", () => {
     expect(getConversationTagLabel("repo_name", t)).toBe("Repo");
     expect(getConversationTagLabel("archiveworkspacepath", t)).toBe(
       "Workspace",
+    );
+    expect(getConversationTagLabel("automationsetup", t)).toBe(
+      "Automation setup",
+    );
+    expect(formatConversationTagTooltip("automationsetup", "draft", t)).toBe(
+      "Automation setup: Draft",
     );
     expect(getConversationTagLabel("Appmode", t)).toBe("App mode");
     expect(getConversationTagLabel("worktools", t)).toBe("Work tools");
@@ -220,5 +259,45 @@ describe("getConversationTagLabel", () => {
     );
     // The git host stamp keeps the Git label.
     expect(getConversationTagLabel("git_provider", t)).toBe("Git");
+  });
+});
+
+describe("getDisplayConversationTags — launched agent profile tags", () => {
+  it("keeps the app server's agent profile id and revision out of the display tags", () => {
+    expect(
+      getDisplayConversationTags({
+        agentprofileid: "3f2a1b9c-d4e5-4f60-8a7b-9c0d1e2f3a4b",
+        agentprofilerevision: "3",
+        owner: "alice",
+      }),
+    ).toEqual([["owner", "alice"]]);
+  });
+});
+
+describe("mergeConversationTagEdits", () => {
+  it("keeps the project a conversation was turned into out of the editor and in the saved map", () => {
+    expect(
+      getEditableConversationTags({ turnedintoproject: "p1", team: "web" }),
+    ).toEqual([["team", "web"]]);
+    expect(
+      mergeConversationTagEdits({ turnedintoproject: "p1", team: "web" }, []),
+    ).toEqual({ turnedintoproject: "p1" });
+  });
+
+  it("keeps internal tags but never sends the Projects tags the server owns", () => {
+    expect(
+      mergeConversationTagEdits(
+        {
+          project: "p1",
+          turn: "asking",
+          ask: "Ship it?",
+          resolved: "auto",
+          resolvenote: "0.93 nothing",
+          clientsource: "agentcanvas",
+          team: "web",
+        },
+        [["team", "api"]],
+      ),
+    ).toEqual({ clientsource: "agentcanvas", team: "api" });
   });
 });

@@ -10,7 +10,11 @@ import {
   ACP_PROVIDER_FALLBACK_ICON,
   ACP_PROVIDERS,
   buildAcpAgentSettingsDiff,
+  getAcpProvidersForBackend,
 } from "#/constants/acp-providers";
+import type { ACPProviderKey } from "@openhands/typescript-client";
+import type { BackendKind } from "#/api/backend-registry/types";
+import { useActiveBackend } from "#/contexts/active-backend-context";
 import {
   AgentBrandIcon,
   type AgentBrandIconKind,
@@ -21,11 +25,7 @@ import {
 } from "#/utils/custom-toast-handlers";
 import { retrieveAxiosErrorMessage } from "#/utils/retrieve-axios-error-message";
 
-export type OnboardingAgentId =
-  | "openhands"
-  | "claude-code"
-  | "codex"
-  | "gemini-cli";
+export type OnboardingAgentId = "openhands" | ACPProviderKey;
 
 function getAgentOptionIcon(id: string): AgentBrandIconKind {
   if (id === "openhands") return "openhands";
@@ -66,21 +66,21 @@ export function AgentOptionIcon({ id, muted }: { id: string; muted: boolean }) {
 interface AgentOption {
   id: OnboardingAgentId;
   label: string;
-  descriptionKey: I18nKey;
+  descriptionKey?: I18nKey;
 }
 
 // Onboarding tile list is *derived* from the ACP registry so adding a
 // new provider (or changing a display name) only needs one edit in
 // ``acp-providers.ts``. The OpenHands tile is the only synthetic
 // entry — it isn't an ACP provider, just the canonical default.
-function getAgentOptions(): AgentOption[] {
+function getAgentOptions(backendKind: BackendKind): AgentOption[] {
   return [
     {
       id: "openhands",
       label: "OpenHands",
       descriptionKey: I18nKey.ONBOARDING$AGENT_OPENHANDS_DESCRIPTION,
     },
-    ...ACP_PROVIDERS.map<AgentOption>((provider) => ({
+    ...getAcpProvidersForBackend(backendKind).map<AgentOption>((provider) => ({
       id: provider.key as OnboardingAgentId,
       label: provider.display_name,
       descriptionKey: provider.description_key,
@@ -103,8 +103,24 @@ export function ChooseAgentStep({
 }: ChooseAgentStepProps) {
   const { t } = useTranslation("openhands");
   const { mutate: saveSettings, isPending: isSaving } = useSaveSettings();
+  const backendKind = useActiveBackend().backend.kind;
+  const options = getAgentOptions(backendKind);
+  const isSelectionOffered = options.some(({ id }) => id === selectedAgentId);
+
+  // Switching to a backend that can't run the chosen agent (e.g. back to the
+  // backend step, then to Cloud) must not leave a hidden tile selected.
+  React.useEffect(() => {
+    if (!isSelectionOffered) onSelect("openhands");
+  }, [isSelectionOffered, onSelect]);
 
   const handleNext = () => {
+    // Local launches read the active agent profile, so an ACP pick has nothing
+    // to write here. OpenHands still writes: it restores settings left on ACP.
+    if (backendKind !== "cloud" && selectedAgentId !== "openhands") {
+      onNext();
+      return;
+    }
+
     // The diff builder seeds the preferred default model (Vertex-safe for
     // Gemini) when none is passed.
     const diff = buildAcpAgentSettingsDiff(selectedAgentId);
@@ -150,7 +166,7 @@ export function ChooseAgentStep({
         aria-label={t(I18nKey.ONBOARDING$AGENT_TITLE)}
         className="flex flex-col gap-3"
       >
-        {getAgentOptions().map((option) => {
+        {options.map((option) => {
           const isSelected = option.id === selectedAgentId;
           return (
             <button
@@ -175,9 +191,11 @@ export function ChooseAgentStep({
                     {option.label}
                   </span>
                 </div>
-                <span className="text-xs text-muted">
-                  {t(option.descriptionKey)}
-                </span>
+                {option.descriptionKey ? (
+                  <span className="text-xs text-muted">
+                    {t(option.descriptionKey)}
+                  </span>
+                ) : null}
               </div>
               <div className="flex shrink-0 flex-col items-end gap-1">
                 {isSelected ? (

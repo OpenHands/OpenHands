@@ -1,5 +1,4 @@
 import React, { useLayoutEffect, useState } from "react";
-import ReactDOM from "react-dom";
 import {
   FolderGit2,
   GitBranch,
@@ -37,6 +36,7 @@ import {
   type ConversationOverviewGitPart,
   type ConversationOverviewSection,
 } from "./conversation-overview-sections";
+import { AppearancePortal } from "#/components/shared/appearance-portal";
 
 interface ConversationOverviewContextMenuProps {
   isOpen: boolean;
@@ -156,7 +156,10 @@ export function ConversationOverviewContextMenu({
     onClose,
     ignoreOutsideClickRef,
   );
-  const [portalStyle, setPortalStyle] = useState<React.CSSProperties>();
+  const [portalStyle, setPortalStyle] = useState<{
+    top: number;
+    right: number;
+  }>();
   const { t } = useTranslation("openhands");
   const { conversationId } = useConversationId();
   const { state, setUnpinnedOverviewSections, setUnpinnedOverviewGitParts } =
@@ -176,8 +179,6 @@ export function ConversationOverviewContextMenu({
 
       const gap = 8;
       setPortalStyle({
-        position: "fixed",
-        zIndex: 9999,
         top: rect.bottom + gap,
         right: window.innerWidth - rect.right,
       });
@@ -359,7 +360,7 @@ export function ConversationOverviewContextMenu({
       position={isPortaled ? "none" : "bottom"}
       alignment={isPortaled ? "none" : "right"}
       spacing={isPortaled ? "none" : "default"}
-      className={cn("z-[9999] w-fit", isPortaled ? "mt-0" : "mt-2")}
+      className={cn("z-9999 w-fit", isPortaled ? "mt-0" : "mt-2")}
     >
       {CONVERSATION_OVERVIEW_SECTION_GROUPS.map((group, groupIndex) => (
         <React.Fragment key={group.sections.join("-")}>
@@ -410,9 +411,20 @@ export function ConversationOverviewContextMenu({
   );
 
   if (isPortaled && portalStyle && typeof document !== "undefined") {
-    return ReactDOM.createPortal(
-      <div style={portalStyle}>{menu}</div>,
-      document.body,
+    return (
+      <AppearancePortal>
+        <div
+          className="fixed z-9999 top-(--overview-menu-top) right-(--overview-menu-right)"
+          style={
+            {
+              "--overview-menu-top": `${portalStyle.top}px`,
+              "--overview-menu-right": `${portalStyle.right}px`,
+            } as React.CSSProperties
+          }
+        >
+          {menu}
+        </div>
+      </AppearancePortal>
     );
   }
 

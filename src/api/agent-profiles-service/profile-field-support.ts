@@ -1,6 +1,6 @@
 import { getActiveBackend } from "#/api/backend-registry/active-store";
 
-/** Local only: cloud launches do not enforce a profile's secret scope yet. */
+/** Cloud support is determined by the profile editor's launch-options response. */
 export function agentProfileSupportsSecretRefs(): boolean {
   return getActiveBackend().backend.kind !== "cloud";
 }
@@ -12,5 +12,15 @@ export function agentProfileSupportsInstructions(): boolean {
 
 /** Local only: cloud launches ignore a profile's tools for now. */
 export function agentProfileSupportsTools(): boolean {
+  return getActiveBackend().backend.kind !== "cloud";
+}
+
+/** Local only: cloud loads skills from its own catalog. */
+export function agentProfileSupportsSkills(): boolean {
+  return getActiveBackend().backend.kind !== "cloud";
+}
+
+/** Local only: cloud backends keep routers in the organization's store. */
+export function agentProfileSupportsRouter(): boolean {
   return getActiveBackend().backend.kind !== "cloud";
 }

@@ -14,10 +14,10 @@ export interface GenericDropdownMenuProps<T> {
   selectedItem: T | null;
   getMenuProps: <Options>(
     options?: UseComboboxGetMenuPropsOptions & Options,
-  ) => any; // eslint-disable-line @typescript-eslint/no-explicit-any
+  ) => any; // oxlint-disable-line typescript/no-explicit-any
   getItemProps: <Options>(
     options: UseComboboxGetItemPropsOptions<T> & Options,
-  ) => any; // eslint-disable-line @typescript-eslint/no-explicit-any
+  ) => any; // oxlint-disable-line typescript/no-explicit-any
   onScroll?: (event: React.UIEvent<HTMLUListElement>) => void;
   menuRef?: React.RefObject<HTMLUListElement | null>;
   renderItem: (
@@ -27,7 +27,7 @@ export interface GenericDropdownMenuProps<T> {
     selectedItem: T | null,
     getItemProps: <Options>(
       options: UseComboboxGetItemPropsOptions<T> & Options,
-    ) => any, // eslint-disable-line @typescript-eslint/no-explicit-any
+    ) => any, // oxlint-disable-line typescript/no-explicit-any
   ) => React.ReactNode;
   /**
    * Optional presentational node rendered immediately BEFORE an item (e.g. a
@@ -89,7 +89,7 @@ export function GenericDropdownMenu<T>({
       <div
         className={cn(
           "absolute z-10 w-full bg-tertiary border border-border-input rounded-lg shadow-none",
-          "focus:outline-none mt-1 z-[9999]",
+          "focus:outline-none mt-1 z-9999",
           stickyTopItem || stickyFooterItem ? "max-h-60" : "max-h-60",
         )}
       >
@@ -100,7 +100,7 @@ export function GenericDropdownMenu<T>({
               "w-full overflow-auto p-1 custom-scrollbar-always",
               dropdownMenuListClassName,
               stickyTopItem || stickyFooterItem
-                ? "max-h-[calc(15rem-3rem)]"
+                ? "home-dropdown-sticky-list"
                 : "max-h-60", // Reserve space for sticky items
             ),
             onScroll,

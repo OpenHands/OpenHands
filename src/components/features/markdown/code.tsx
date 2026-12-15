@@ -1,10 +1,9 @@
 import React from "react";
 import { ExtraProps } from "react-markdown";
 import { CopyableContentWrapper } from "#/components/shared/buttons/copyable-content-wrapper";
-import { useColorTheme } from "#/hooks/use-color-theme";
-import { getSyntaxHighlighterTheme } from "#/themes/syntax-highlighter-themes";
 import { cn } from "#/utils/utils";
-import { SyntaxHighlighter } from "./syntax-highlighter";
+import { MermaidDiagram } from "./mermaid-diagram";
+import { ThemedSyntaxHighlighter } from "./themed-syntax-highlighter";
 
 // See https://github.com/remarkjs/react-markdown?tab=readme-ov-file#use-custom-components-syntax-highlight
 
@@ -22,7 +21,6 @@ function Code({
 }: React.ClassAttributes<HTMLElement> &
   React.HTMLAttributes<HTMLElement> &
   ExtraProps) {
-  const colorTheme = useColorTheme();
   const match = /language-(\w+)/.exec(className || ""); // get the language
   const codeString = String(children).replace(/\n$/, "");
 
@@ -34,7 +32,7 @@ function Code({
         <code
           className={cn(
             className,
-            "bg-surface-raised text-foreground border border-surface-raised rounded px-[0.4em] py-[0.2em]",
+            "bg-surface-raised text-foreground border border-surface-raised rounded px-code-inline-x py-code-inline-y",
           )}
         >
           {children}
@@ -44,25 +42,30 @@ function Code({
 
     return (
       <CopyableContentWrapper text={codeString}>
-        <pre className="bg-surface-raised text-foreground border border-surface-raised rounded p-[1em] overflow-auto">
+        <pre className="bg-surface-raised text-foreground border border-surface-raised rounded p-code-block overflow-auto">
           <code className={className}>{codeString}</code>
         </pre>
       </CopyableContentWrapper>
     );
   }
 
-  return (
+  const highlighted = (
     <CopyableContentWrapper text={codeString}>
-      <SyntaxHighlighter
+      <ThemedSyntaxHighlighter
         className="rounded-lg"
-        style={getSyntaxHighlighterTheme(colorTheme)}
         language={match?.[1]}
         PreTag="div"
       >
         {codeString}
-      </SyntaxHighlighter>
+      </ThemedSyntaxHighlighter>
     </CopyableContentWrapper>
   );
+
+  if (match[1] === "mermaid") {
+    return <MermaidDiagram source={codeString} fallback={highlighted} />;
+  }
+
+  return highlighted;
 }
 
 export { Code as code };

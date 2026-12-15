@@ -45,6 +45,8 @@ interface MCPServerFormProps {
    * add mode, so the form owns this decision.
    */
   isStdioTestUnavailable?: boolean;
+  /** Runtime additions support stdio and streamable HTTP, not SSE. */
+  runtimeOnly?: boolean;
 }
 
 export function MCPServerForm({
@@ -59,10 +61,11 @@ export function MCPServerForm({
   isTestPending = false,
   testMessage = null,
   isStdioTestUnavailable = false,
+  runtimeOnly = false,
 }: MCPServerFormProps) {
   const { t } = useTranslation("openhands");
   const [serverType, setServerType] = React.useState<MCPServerType>(
-    server?.type || "sse",
+    server?.type || (runtimeOnly ? "shttp" : "sse"),
   );
   const [authMode, setAuthMode] = React.useState<RemoteAuthMode>(() => {
     if (server?.auth?.strategy === "oauth2") return "oauth2";
@@ -85,7 +88,9 @@ export function MCPServerForm({
   const formRef = React.useRef<HTMLFormElement>(null);
 
   const serverTypeOptions = [
-    { key: "sse", label: t(I18nKey.SETTINGS$MCP_SERVER_TYPE_SSE) },
+    ...(!runtimeOnly
+      ? [{ key: "sse", label: t(I18nKey.SETTINGS$MCP_SERVER_TYPE_SSE) }]
+      : []),
     { key: "stdio", label: t(I18nKey.SETTINGS$MCP_SERVER_TYPE_STDIO) },
     { key: "shttp", label: t(I18nKey.SETTINGS$MCP_SERVER_TYPE_SHTTP) },
   ];
@@ -170,16 +175,19 @@ export function MCPServerForm({
     return null;
   };
 
-  const validateEnvFormat = (envString: string): string | null => {
+  const validateEnvFormat = (
+    envString: string,
+    errorKey: I18nKey = I18nKey.SETTINGS$MCP_ERROR_ENV_INVALID_FORMAT,
+  ): string | null => {
     if (!envString.trim()) return null;
     const lines = envString.split("\n");
     for (let i = 0; i < lines.length; i += 1) {
       const trimmed = lines[i].trim();
       if (trimmed) {
         const eq = trimmed.indexOf("=");
-        if (eq === -1) return t(I18nKey.SETTINGS$MCP_ERROR_ENV_INVALID_FORMAT);
+        if (eq === -1) return t(errorKey);
         const key = trimmed.substring(0, eq).trim();
-        if (!key) return t(I18nKey.SETTINGS$MCP_ERROR_ENV_INVALID_FORMAT);
+        if (!key) return t(errorKey);
       }
     }
     return null;
@@ -190,7 +198,10 @@ export function MCPServerForm({
       const headerString = formData.get("headers")?.toString() || "";
       if (!headerString.trim())
         return t(I18nKey.SETTINGS$MCP_ERROR_HEADER_REQUIRED);
-      return validateEnvFormat(headerString);
+      return validateEnvFormat(
+        headerString,
+        I18nKey.SETTINGS$MCP_ERROR_HEADER_INVALID_FORMAT,
+      );
     }
     if (authMode === "oauth2") {
       const clientId = formData.get("oauth_client_id")?.toString().trim();
@@ -208,12 +219,15 @@ export function MCPServerForm({
   const validateTimeout = (timeoutStr: string): string | null => {
     if (!timeoutStr.trim()) return null; // Optional field
 
-    const timeout = parseInt(timeoutStr.trim(), 10);
-    if (Number.isNaN(timeout)) {
+    const timeout = Number(timeoutStr.trim());
+    if (Number.isNaN(timeout) || !Number.isFinite(timeout)) {
       return t(I18nKey.SETTINGS$MCP_ERROR_TIMEOUT_INVALID_NUMBER);
     }
     if (timeout <= 0) {
       return t(I18nKey.SETTINGS$MCP_ERROR_TIMEOUT_POSITIVE);
+    }
+    if (timeout < 1) {
+      return t(I18nKey.SETTINGS$MCP_ERROR_TIMEOUT_MIN);
     }
     if (timeout > 3600) {
       return t(I18nKey.SETTINGS$MCP_ERROR_TIMEOUT_MAX_EXCEEDED);
@@ -260,6 +274,16 @@ export function MCPServerForm({
 
       // Validate timeout for SHTTP servers only
       if (serverType === "shttp") {
+        // A number input reports text it cannot parse (Firefox: "1,5") as
+        // "", which would otherwise read as a cleared field and remove the
+        // saved timeout.
+        const timeoutInput = formRef.current?.elements.namedItem("timeout");
+        if (
+          timeoutInput instanceof HTMLInputElement &&
+          timeoutInput.validity.badInput
+        ) {
+          return t(I18nKey.SETTINGS$MCP_ERROR_TIMEOUT_INVALID_NUMBER);
+        }
         const timeoutStr = formData.get("timeout")?.toString() || "";
         const timeoutError = validateTimeout(timeoutStr);
         if (timeoutError) return timeoutError;
@@ -386,11 +410,11 @@ export function MCPServerForm({
         ...(auth && { auth }),
       };
 
-      // Only add timeout for SHTTP servers
+      // Only add timeout for SHTTP servers (persisted in milliseconds per FastMCP)
       if (serverType === "shttp" && timeoutStr) {
-        const timeoutValue = parseInt(timeoutStr, 10);
-        if (!Number.isNaN(timeoutValue)) {
-          serverConfig.timeout = timeoutValue;
+        const timeoutSeconds = Number(timeoutStr);
+        if (!Number.isNaN(timeoutSeconds)) {
+          serverConfig.timeout = Math.round(timeoutSeconds * 1000);
         }
       }
 
@@ -474,7 +498,8 @@ export function MCPServerForm({
         />
       )}
 
-      {error && <p className="text-red-500 text-sm">{error}</p>}
+      {/* @spec MCP-004 — Form feedback follows readable theme text roles */}
+      {error && <p className="text-feedback-error text-sm">{error}</p>}
 
       {(serverType === "sse" || serverType === "shttp") && (
         <>
@@ -612,10 +637,15 @@ export function MCPServerForm({
               label={t(I18nKey.SETTINGS$MCP_TIMEOUT_LABEL)}
               className="w-full min-w-0"
               showOptionalTag
-              defaultValue={server?.timeout?.toString() || ""}
+              defaultValue={
+                server?.timeout !== undefined && server.timeout !== null
+                  ? (server.timeout / 1000).toString()
+                  : ""
+              }
               placeholder="60"
               min={1}
               max={3600}
+              step="any"
             />
           )}
         </>
@@ -697,13 +727,14 @@ export function MCPServerForm({
         </>
       )}
 
+      {/* @spec MCP-004 — Form feedback follows readable theme text roles */}
       {testMessage && (
         <p
           data-testid="mcp-test-message"
           className={
             testMessage.ok
-              ? "text-sm text-green-500 whitespace-pre-wrap"
-              : "text-sm text-red-500 whitespace-pre-wrap"
+              ? "text-sm text-feedback-success whitespace-pre-wrap"
+              : "text-sm text-feedback-error whitespace-pre-wrap"
           }
         >
           {testMessage.text}
