@@ -1,7 +1,10 @@
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { useConversationStore } from "#/stores/conversation-store";
-import { setConversationState } from "#/utils/conversation-local-storage";
+import {
+  getConversationState,
+  setConversationState,
+} from "#/utils/conversation-local-storage";
 import { I18nKey } from "#/i18n/declaration";
 import { cn } from "#/utils/utils";
 import { mobileTopBarIconButtonClassName } from "#/utils/mobile-top-bar-icon-button-classes";
@@ -10,6 +13,8 @@ import { ChatActionTooltip } from "../chat/chat-action-tooltip";
 import { useBreakpoint } from "#/hooks/use-breakpoint";
 import { useConversationId } from "#/hooks/use-conversation-id";
 import { useIsArchivedConversation } from "#/hooks/use-is-archived-conversation";
+import { useConversationProjectId } from "#/hooks/query/use-conversation-project";
+import { isTabHiddenInProject } from "./conversation-tabs/conversation-tab-ids";
 
 interface RightPanelToggleProps {
   className?: string;
@@ -36,6 +41,26 @@ export function RightPanelToggle({ className }: RightPanelToggleProps) {
     setIsRightPanelShown,
     setSelectedTab,
   } = useConversationStore();
+  const projectId = useConversationProjectId();
+
+  // The drawer opens on the last tab used, else Files. A project
+  // conversation opens on its Project tab instead of a tab it hides; a link
+  // in the chat can still open one of those, but the toggle does not.
+  const chooseOpeningTab = () => {
+    const { selectedTab } = useConversationStore.getState();
+    if (projectId && conversationId) {
+      const tab =
+        selectedTab ?? getConversationState(conversationId).selectedTab;
+      if (!tab || isTabHiddenInProject(tab, projectId)) {
+        setSelectedTab("project");
+        setConversationState(conversationId, { selectedTab: "project" });
+      }
+      return;
+    }
+    if (!selectedTab) {
+      setSelectedTab("files");
+    }
+  };
 
   const handleToggle = () => {
     if (isArchivedConversation) {
@@ -47,10 +72,7 @@ export function RightPanelToggle({ className }: RightPanelToggleProps) {
       setHasRightPanelToggled(true);
       setIsRightPanelShown(true);
       setConversationState(conversationId, { rightPanelShown: true });
-      const { selectedTab } = useConversationStore.getState();
-      if (!selectedTab) {
-        setSelectedTab("files");
-      }
+      chooseOpeningTab();
       navigate(`/conversations/${conversationId}/panel`);
       return;
     }
@@ -63,10 +85,7 @@ export function RightPanelToggle({ className }: RightPanelToggleProps) {
     }
 
     if (newState) {
-      const { selectedTab } = useConversationStore.getState();
-      if (!selectedTab) {
-        setSelectedTab("files");
-      }
+      chooseOpeningTab();
     }
   };
 

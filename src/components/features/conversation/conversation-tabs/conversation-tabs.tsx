@@ -20,7 +20,11 @@ import DoubleCheckIcon from "#/icons/double-check.svg?react";
 import { EllipsisButton } from "#/components/features/conversation-panel/ellipsis-button";
 import { cn } from "#/utils/utils";
 import { useConversationLocalStorageState } from "#/utils/conversation-local-storage";
-import { CONVERSATION_TAB_LABEL_KEYS } from "./conversation-tab-ids";
+import {
+  CONVERSATION_TAB_LABEL_KEYS,
+  defaultConversationTab,
+  isTabHiddenInProject,
+} from "./conversation-tab-ids";
 import { ConversationTabNav } from "./conversation-tab-nav";
 import { DrawerVSCodeLink } from "./drawer-vscode-link";
 import { ChatActionTooltip } from "../../chat/chat-action-tooltip";
@@ -84,15 +88,14 @@ export function ConversationTabs({
   useEffect(() => {
     const handlePanelVisibilityChange = () => {
       if (isRightPanelShown) {
-        // If no tab is selected, default to files tab
         if (!selectedTab) {
-          onTabChange("files");
+          onTabChange(defaultConversationTab(projectId));
         }
       }
     };
 
     handlePanelVisibilityChange();
-  }, [isRightPanelShown, selectedTab, onTabChange]);
+  }, [isRightPanelShown, selectedTab, onTabChange, projectId]);
 
   const { t, i18n } = useTranslation("openhands");
 
@@ -187,8 +190,14 @@ export function ConversationTabs({
   // Pinned tabs always show in the bar. Unpinned tabs stay hidden unless the
   // user has that tab selected — then it appears while active so the bar
   // matches the open panel.
+  // A project conversation's hidden tabs behave the same way.
   const visibleTabs = tabs.filter((tab) => {
-    if (!persistedState.unpinnedTabs.includes(tab.tabValue)) return true;
+    if (
+      !persistedState.unpinnedTabs.includes(tab.tabValue) &&
+      !isTabHiddenInProject(tab.tabValue, projectId)
+    ) {
+      return true;
+    }
     return selectedTab === tab.tabValue;
   });
 

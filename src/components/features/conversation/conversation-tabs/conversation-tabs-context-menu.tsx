@@ -34,6 +34,7 @@ import {
   dropdownMenuRowIconWrapperClassName,
 } from "#/utils/dropdown-classes";
 import { AppearancePortal } from "#/components/shared/appearance-portal";
+import { isTabHiddenInProject } from "./conversation-tab-ids";
 
 /** Space between the trigger and the portaled menu. */
 const MENU_GAP_PX = 8;
@@ -118,6 +119,7 @@ export function ConversationTabsContextMenu({
   const { hasTaskList } = useTaskList();
   const isArchivedConversation = useIsArchivedConversation();
 
+  const projectId = useConversationProjectId();
   const tabConfig = [
     {
       tab: "planner",
@@ -137,9 +139,8 @@ export function ConversationTabsContextMenu({
     },
     { tab: "browser", icon: Globe, i18nKey: I18nKey.COMMON$BROWSER },
     { tab: "usage", icon: Gauge, i18nKey: I18nKey.COMMON$USAGE },
-  ];
+  ].filter(({ tab }) => !isTabHiddenInProject(tab, projectId));
 
-  const projectId = useConversationProjectId();
   if (projectId) {
     tabConfig.unshift({
       tab: "project",

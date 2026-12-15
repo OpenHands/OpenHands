@@ -167,11 +167,57 @@ describe("ConversationTabs localStorage behavior", () => {
         .getAllByRole("tab")
         .map((tab) => tab.getAttribute("data-testid"));
       expect(tabs[0]).toBe("conversation-tab-project");
-      expect(tabs[1]).toBe("conversation-tab-files");
 
       await user.click(screen.getByTestId("conversation-tab-project"));
       expect(useConversationStore.getState().selectedTab).toBe("project");
       expect(useConversationStore.getState().isRightPanelShown).toBe(true);
+    });
+
+    it("hides Files, Commits, Planner and Terminal in a project conversation", () => {
+      mockConversationId = REAL_CONVERSATION_ID;
+      mockProjectId = "aa000000000040008000000000000001";
+      seedConversationState(REAL_CONVERSATION_ID, { selectedTab: "project" });
+      render(<ConversationTabs />, {
+        wrapper: createWrapper(REAL_CONVERSATION_ID),
+      });
+
+      const tabs = screen
+        .getAllByRole("tab")
+        .map((tab) => tab.getAttribute("data-testid"));
+      expect(tabs).toEqual([
+        "conversation-tab-project",
+        "conversation-tab-browser",
+        "conversation-tab-usage",
+      ]);
+    });
+
+    it("shows a hidden tab while a link in the chat has it open", () => {
+      mockConversationId = REAL_CONVERSATION_ID;
+      mockProjectId = "aa000000000040008000000000000001";
+      setActiveTabState("files");
+      render(<ConversationTabs />, {
+        wrapper: createWrapper(REAL_CONVERSATION_ID),
+      });
+
+      expect(screen.getByTestId("conversation-tab-files")).toBeInTheDocument();
+      expect(screen.queryByTestId("conversation-tab-terminal")).toBeNull();
+    });
+
+    it("opens on the Project tab when no tab is chosen", async () => {
+      mockConversationId = REAL_CONVERSATION_ID;
+      mockProjectId = "aa000000000040008000000000000001";
+      seedConversationState(REAL_CONVERSATION_ID, {
+        selectedTab: null,
+        rightPanelShown: true,
+      });
+      useConversationStore.setState({ isRightPanelShown: true });
+      render(<ConversationTabs />, {
+        wrapper: createWrapper(REAL_CONVERSATION_ID),
+      });
+
+      await waitFor(() =>
+        expect(useConversationStore.getState().selectedTab).toBe("project"),
+      );
     });
   });
 
