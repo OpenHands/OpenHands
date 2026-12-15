@@ -20,7 +20,7 @@ Source: `src/routes/project.tsx`, `src/routes/project-tab.tsx`, `src/hooks/query
 ## Sub-features
 
 - `F32.off`: with `projects` off (or an Agent Server without Projects), the rail has no Projects row or section, conversation cards and headers show no project badge, a conversation tagged `project=<hex>` gets no project sidebar, Project tab or **Project file** item, and `/projects/<id>` says `Projects is turned off on this Agent Server. Turn it on in Settings › Experimental.` with a link to `/settings/experimental`, without calling `/api/projects`.
-- `F32.entry`: with `projects` on and no projects, the rail shows a **Projects** row that is a button, not a link: it opens New project where you are. Once a project exists the row is gone from the nav and a **Projects** section follows it (outside a project view), with a fold toggle and an always-visible **+** for New project; in the collapsed rail the Projects icon opens a popover with the same list. `/projects` is no longer a page.
+- `F32.entry`: switching **Projects** on in Settings › Experimental also switches on the related experimental features the server lists and that are off (Conversation reactions, Decision cards, Conversation mentions, Message edits; Agent Server 1.71.1 lists only Decision cards and Message edits); switching it off changes nothing else. With `projects` on and no projects, the rail shows a **Projects** row that is a button, not a link: it opens New project where you are. Once a project exists the row is gone from the nav and a **Projects** section follows it (outside a project view), with a fold toggle and an always-visible **+** for New project; in the collapsed rail the Projects icon opens a popover with the same list. `/projects` is no longer a page.
 - `F32.create`: New project takes a name, goal, optional worker agent profile and the coordinator's workspace; the worker select defaults to `Project default (project-worker)` and lists the agent profiles except ACP agents and Projects' own `project-coordinator` and `project-worker` (the server makes `project-coordinator` with the first project); Create sends one `POST /api/projects` with `coordinator`, and the server's new coordinator conversation exists, idle, tagged `project=<id hex>`. At phone width the dialog fits the viewport: at 390 px it is 351 px wide at x 19.5 (`browser bbox 'testid=new-project-modal'` `insideViewport` `true`, no page overflow), and so is Edit's `edit-project-modal`; at 320×700 (`browser viewport narrow`) both stay inside the viewport. Known failure (reproduced 2026-12-10, [#20484](https://github.com/OpenHands/OpenHands/issues/20484)): at 320×700 the New project dialog is 754 px tall at y -27 (`insideViewport` `false`): its heading is cut off, Create sits at the fold, and nothing scrolls.
 - `F32.start-from-conversation`: New project's optional **Start from a conversation** searches the latest conversations that are outside any project, not archived and not already turned into a project that still exists (`No conversation outside a project matches` otherwise); picking one fills an empty name with its title and the coordinator's workspace with its folder, and clearing it takes back only that folder. Create then does what Turn into project does, with the dialog's name and goal, and lands on the coordinator.
 - `F32.list`: the sidebar's Projects section lists the backend's projects, those with a conversation that needs the user first (a count badge, `N need you`), then by latest activity; a project with a working conversation reads `Working` (the state yields to the ⋮ on hover). Five show, then **Show all N** / **Show fewer**. Clicking a name opens its coordinator conversation (the project page if it has none); right-click or the row's ⋮ offers **Board** (the project page), **Rename** (Edit) and **Delete project** (straight to the delete confirmation); from the ⋮ the menu opens beside it (from a right-click, at the pointer), inside the viewport (desktop and the phone drawer). On desktop widths the project page keeps a 40 px inset from the app sidebar (content never touches it).
@@ -65,7 +65,7 @@ Preconditions:
 - A local stack whose Agent Server serves Projects (`POST /api/projects`
   with `coordinator`) and meets the UI's minimum Agent Server version:
   `control-openhands api GET /api/settings/experimental` must list the key
-  `projects`. The pinned Agent Server (1.68.0) lists it, so a default
+  `projects`. The pinned Agent Server (1.71.1) lists it, so a default
   `control-openhands launch --new` runs every F32 recipe. On an Agent Server
   that does not list it, only `F32.off` can run; record the rest `blocked`.
 - Canvas reads the flag through `@openhands/typescript-client`'s
@@ -88,7 +88,13 @@ Preconditions:
 
 - **Entry and create (`F32.entry`, `F32.create`, `F32.list`).** Turn
   `projects` on (`control-openhands browser click 'testid=experimental-switch-projects' --force`
-  on `/settings/experimental`) and reload. Before creating anything the rail
+  on `/settings/experimental`) and reload. Turning Projects on also turns on
+  the related switches the server lists that are off: with Agent Server 1.71.1
+  `browser network --filter experimental` shows `PATCH` `projects`, `ask_user`
+  and `message_edits` (each `200`), and
+  `browser eval "[...document.querySelectorAll('[data-testid^=experimental-switch-]')].map(e=>e.dataset.testid.replace('experimental-switch-','')+':'+e.checked).join(' ')"`
+  reads `ask_user:true message_edits:true factories:false projects:true marketplace:false`
+  (screenshot `--feature F32.entry --name projects-on-related-switches`). Before creating anything the rail
   shows `testid=sidebar-projects-button` and no `testid=sidebar-projects`;
   `browser goto /conversations`, click the button: `testid=new-project-modal`
   opens and the URL stays `/conversations`. Fill
