@@ -85,6 +85,16 @@ export function FactoryPage({
 
   const navItems = useMemo<SubPageNavItem[]>(
     () => [
+      ...(hasDescription
+        ? [
+            {
+              to: factoryDescriptionPath(factoryId),
+              label: t(I18nKey.FACTORIES$DESCRIPTION_NAV),
+              Icon: FileText,
+              testId: "factory-navigation-description",
+            },
+          ]
+        : []),
       {
         to: factoryPath(factoryId),
         label: t(I18nKey.FACTORIES$AUTOMATIONS_NAV),
@@ -98,16 +108,6 @@ export function FactoryPage({
               label: t(I18nKey.WORKLOGS$NAV_LABEL),
               Icon: ScrollText,
               testId: "factory-navigation-worklogs",
-            },
-          ]
-        : []),
-      ...(hasDescription
-        ? [
-            {
-              to: factoryDescriptionPath(factoryId),
-              label: t(I18nKey.FACTORIES$DESCRIPTION_NAV),
-              Icon: FileText,
-              testId: "factory-navigation-description",
             },
           ]
         : []),

@@ -1489,6 +1489,26 @@ describe("a factory's description", () => {
     ).toHaveAttribute("href", "https://example.com/runbook");
   });
 
+  it("lists Description before Automations in the navigation", async () => {
+    // Arrange
+    serveFactory(described);
+
+    // Act
+    renderAt("/factories/f-core");
+    await screen.findByTestId("automation-card-a-reviewer");
+
+    // Assert
+    const nav = screen.getByTestId("factory-navbar-desktop");
+    expect(
+      within(nav)
+        .getAllByRole("link")
+        .map((link) => link.getAttribute("data-testid")),
+    ).toEqual([
+      "factory-navigation-description",
+      "factory-navigation-automations",
+    ]);
+  });
+
   it("scrolls to a heading when a table-of-contents link is clicked", async () => {
     // Arrange
     const user = userEvent.setup();
