@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { type CSSProperties, useId } from "react";
 import { useTranslation } from "react-i18next";
 import { I18nKey } from "#/i18n/declaration";
 import { useTokenUsageBreakdown } from "#/hooks/use-token-usage-breakdown";
@@ -7,6 +7,11 @@ import type {
   TokenUsageActivityRow,
 } from "#/utils/token-usage-breakdown";
 import { cn } from "#/utils/utils";
+
+const SHARE_FORMAT: Intl.NumberFormatOptions = {
+  style: "percent",
+  maximumFractionDigits: 1,
+};
 
 const TOOL_NAME_SEPARATOR = " + ";
 
@@ -66,10 +71,7 @@ function ActivityBar({ row, maxTokens, totalTokens }: ActivityBarProps) {
         <span className="shrink-0 tabular-nums font-semibold">
           {row.totalTokens.toLocaleString()}
           <span className="ml-1.5 text-xs font-normal text-muted">
-            {share.toLocaleString(undefined, {
-              style: "percent",
-              maximumFractionDigits: 1,
-            })}
+            {share.toLocaleString(undefined, SHARE_FORMAT)}
           </span>
         </span>
       </div>
@@ -77,11 +79,15 @@ function ActivityBar({ row, maxTokens, totalTokens }: ActivityBarProps) {
       <div className="h-2 w-full" aria-hidden>
         <div
           className={cn(
-            "h-full rounded-r-sm bg-foreground",
+            "h-full w-(--token-activity-bar-width) rounded-r-sm bg-foreground",
             row.totalTokens > 0 && "min-w-0.5",
           )}
           // runtime width relative to the largest activity
-          style={{ width: `${widthPercent}%` }}
+          style={
+            {
+              "--token-activity-bar-width": `${widthPercent}%`,
+            } as CSSProperties
+          }
         />
       </div>
       <span className="text-xs text-muted tabular-nums">
