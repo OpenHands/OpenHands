@@ -1787,5 +1787,53 @@ describe("AgentProfilesLocalView save mapping", () => {
       );
       expect(screen.getByTestId("save-agent-profile-btn")).toBeDisabled();
     });
+
+    it("saves under the new name when a save fails after the rename", async () => {
+      vi.mocked(AgentProfilesService.getProfile).mockResolvedValue({
+        name: "my-agent",
+        profile: {
+          schema_version: 3,
+          id: "p-1",
+          name: "my-agent",
+          revision: 1,
+          agent_kind: "openhands",
+          llm_profile_ref: "default",
+        },
+      } as never);
+      renameMutate.mockImplementationOnce(
+        async ({ newName }: { name: string; newName: string }) => {
+          agentProfilesData = {
+            profiles: [{ name: newName }, { name: "triage" }],
+            active_agent_profile_id: null,
+          };
+          return { name: newName, message: "ok" };
+        },
+      );
+      saveMutate.mockRejectedValueOnce(new Error("Network Error"));
+      // The user also edited another field, which the failed save didn't store.
+      emitControl = {
+        ...(emitControl as AgentSettingsSaveControl),
+        isDirty: true,
+      };
+
+      renderView();
+      const user = userEvent.setup();
+      await user.click(screen.getByTestId("edit-agent-profile"));
+      await screen.findByTestId("mock-agent-settings");
+      const input = screen.getByTestId("agent-profile-name-input");
+      await user.type(input, "-renamed");
+      await user.click(screen.getByTestId("save-agent-profile-btn"));
+      await waitFor(() => expect(saveMutate).toHaveBeenCalledTimes(1));
+
+      expect(input).toHaveAttribute("aria-invalid", "false");
+      expect(screen.getByTestId("save-agent-profile-btn")).toBeEnabled();
+
+      await user.click(screen.getByTestId("save-agent-profile-btn"));
+      await waitFor(() => expect(saveMutate).toHaveBeenCalledTimes(2));
+      expect(renameMutate).toHaveBeenCalledTimes(1);
+      expect(saveMutate.mock.calls[1][0]).toMatchObject({
+        name: "my-agent-renamed",
+      });
+    });
   });
 });

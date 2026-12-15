@@ -499,6 +499,9 @@ export function AgentProfilesLocalView() {
           name: originalName,
           newName: trimmedName,
         });
+        setEditingProfile(
+          (profile) => profile && { ...profile, name: trimmedName },
+        );
       }
 
       // Save is a whole-profile overwrite: spread the stored profile under
