@@ -550,7 +550,14 @@ export function HomeChatLauncher() {
         if (suppressRouterAtStart) {
           clearPendingHomeModelPick(backend.id, orgId);
         }
-        useModelStore.getState().setHomeReasoningSelection(null);
+        const modelStore = useModelStore.getState();
+        // An older launch may complete after the user makes their next choice.
+        if (
+          variables.selectedReasoningEffort &&
+          modelStore.homeReasoningSelection === homeReasoningSelection
+        ) {
+          modelStore.setHomeReasoningSelection(null);
+        }
         dismissCreatingToast();
         try {
           if (sessionStorage.getItem(HOME_PROMPT_DRAFT_KEY) === message)
