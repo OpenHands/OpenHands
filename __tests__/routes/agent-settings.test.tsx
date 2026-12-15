@@ -1665,6 +1665,38 @@ describe("AgentSettingsScreen — MCP scope dirty tracking", () => {
       },
     );
 
+    it("selects Cloud launch secrets by name without offering to delete org secrets", async () => {
+      profileSupportsSecretRefsMock.mockReturnValue(false);
+      acpModelDiscoveryMock.mockReturnValue(NO_DISCOVERY);
+      seedOpenHandsSettings();
+      const user = userEvent.setup();
+      const { control } = renderAgentSettingsScreen({
+        agentSettingsOverride: { agent_kind: "openhands", secret_refs: [] },
+        cloudSecretOptions: [
+          { name: "PERSONAL_SECRET", description: "Personal credentials" },
+          { name: "SHARED_SECRET", description: "Organization credentials" },
+        ],
+      });
+      const section = await screen.findByTestId("agent-secrets-section");
+      await user.click(section.querySelector("summary")!);
+      await user.click(
+        screen.getByTestId("agent-settings-secret-SHARED_SECRET"),
+      );
+
+      expect(
+        screen.getByTestId("agent-settings-secret-PERSONAL_SECRET"),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByTestId("agent-settings-secret-delete-SHARED_SECRET"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId("agent-settings-secret-PROD_DB_URL"),
+      ).not.toBeInTheDocument();
+      expect(control().buildAgentProfileFields()).toMatchObject({
+        secret_refs: ["SHARED_SECRET"],
+      });
+    });
+
     it("leaves an OpenHands profile's scope empty when scoping starts", async () => {
       // Nothing an OpenHands agent needs rides this channel, so there is
       // nothing to seed.

@@ -401,6 +401,7 @@ interface AgentSettingsScreenProps {
   agentSettingsOverride?: Record<string, SettingsValue> | null;
   /** Launch-visible MCP servers supplied by Cloud, including inherited org listings. */
   availableMcpServers?: ProfileScopeItem[];
+  cloudSecretOptions?: ProfileScopeItem[];
   onSaveControlChange: (control: AgentSettingsSaveControl) => void;
   /** `default` shares its MCP servers and skills with the global pages and keeps every secret. */
   isDefaultProfile?: boolean;
@@ -416,6 +417,7 @@ interface AgentSettingsScreenProps {
 export function AgentSettingsScreen({
   agentSettingsOverride = null,
   availableMcpServers,
+  cloudSecretOptions,
   onSaveControlChange,
   isDefaultProfile = false,
   profileNameField = null,
@@ -533,14 +535,16 @@ export function AgentSettingsScreen({
   const [showAddSkillHelp, setShowAddSkillHelp] = useState(false);
   const configuredMcpNames = React.useMemo(() => {
     if (availableMcpServers) return availableMcpServers;
-    return flattenMcpConfig(getSettingsMcpConfig(settings))
-      // `name` is optional on the shared type; flattenMcpConfig always sets
-      // it from the config key, so narrow rather than assert.
-      .filter(
-        (server): server is typeof server & { name: string } =>
-          typeof server.name === "string",
-      )
-      .map((server) => ({ name: server.name, description: server.type }));
+    return (
+      flattenMcpConfig(getSettingsMcpConfig(settings))
+        // `name` is optional on the shared type; flattenMcpConfig always sets
+        // it from the config key, so narrow rather than assert.
+        .filter(
+          (server): server is typeof server & { name: string } =>
+            typeof server.name === "string",
+        )
+        .map((server) => ({ name: server.name, description: server.type }))
+    );
   }, [availableMcpServers, settings]);
   const mcpCatalog = React.useMemo(() => {
     const configured = configuredMcpNames;
@@ -639,10 +643,14 @@ export function AgentSettingsScreen({
     !sameSkillSelection(editedSkills, initialSkills);
 
   // --- Secret scope (both variants; a base-model field) ---
-  const secretRefsSupportedOnProfile = agentProfileSupportsSecretRefs();
+  const useLocalSecretCatalog =
+    cloudSecretOptions === undefined && agentProfileSupportsSecretRefs();
+  const secretRefsSupportedOnProfile =
+    useLocalSecretCatalog || cloudSecretOptions !== undefined;
   const { data: savedSecrets } = useSearchSecrets({
-    enabled: secretRefsSupportedOnProfile,
+    enabled: useLocalSecretCatalog,
   });
+  const availableSecrets = cloudSecretOptions ?? savedSecrets;
   const initialSecretRefs = React.useMemo(
     () => readProfileScope(agentSettingsOverride?.[SECRET_REFS_KEY]),
     [agentSettingsOverride],
@@ -707,13 +715,18 @@ export function AgentSettingsScreen({
   // Available provider credentials must remain visible when deselected, even
   // before their values are saved. Stored references also survive deletion.
   const secretCatalog = React.useMemo(() => {
-    const saved = (savedSecrets ?? [])
-      .filter((secret) => !deletedSecrets.includes(secret.name))
-      .map((secret) => ({
-        name: secret.name,
-        description: secret.description ?? null,
+    const known = new Set<string>();
+    const saved = (availableSecrets ?? [])
+      .filter(({ name }) => {
+        // Profile references are name-based, even when Cloud lists both scopes.
+        if (known.has(name) || deletedSecrets.includes(name)) return false;
+        known.add(name);
+        return true;
+      })
+      .map(({ name, description }) => ({
+        name,
+        description: description ?? null,
       }));
-    const known = new Set(saved.map((secret) => secret.name));
     return [
       ...saved,
       ...[
@@ -727,7 +740,7 @@ export function AgentSettingsScreen({
         .map((name) => ({ name, description: null as string | null })),
     ];
   }, [
-    savedSecrets,
+    availableSecrets,
     initialSecretRefs,
     selectedSecrets,
     deletedSecrets,
@@ -1547,7 +1560,11 @@ export function AgentSettingsScreen({
                   items={secretCatalog}
                   selected={secretCatalog.map(({ name }) => name)}
                   onDelete={setSecretToDelete}
-                  deletableNames={savedSecrets?.map(({ name }) => name)}
+                  deletableNames={
+                    useLocalSecretCatalog
+                      ? savedSecrets?.map(({ name }) => name)
+                      : undefined
+                  }
                   isDeleteDisabled={isSaving || deleteSecret.isPending}
                 />
               )}
@@ -1600,7 +1617,11 @@ export function AgentSettingsScreen({
                     )
                   }
                   onDelete={setSecretToDelete}
-                  deletableNames={savedSecrets?.map(({ name }) => name)}
+                  deletableNames={
+                    useLocalSecretCatalog
+                      ? savedSecrets?.map(({ name }) => name)
+                      : undefined
+                  }
                   isDeleteDisabled={isSaving || deleteSecret.isPending}
                 />
               ) : (
@@ -1617,7 +1638,7 @@ export function AgentSettingsScreen({
               </Typography.Text>
             </div>
           )}
-          {addingSecret ? (
+          {!useLocalSecretCatalog ? null : addingSecret ? (
             <SecretForm
               mode="add"
               selectedSecret={null}

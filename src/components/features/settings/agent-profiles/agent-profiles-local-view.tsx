@@ -426,6 +426,14 @@ export function AgentProfilesLocalView() {
     let input: AgentProfileSaveInput;
     try {
       const fields = saveControl.buildAgentProfileFields();
+      // Saving while launch options are unavailable must not widen an allowlist.
+      if (
+        backend.kind === "cloud" &&
+        fields.secret_refs === undefined &&
+        editingProfile?.secret_refs != null
+      ) {
+        fields.secret_refs = editingProfile.secret_refs;
+      }
       if (fields.agent_kind === "openhands") {
         const defaultForSave = showToggleLlmSelector
           ? defaultLlmRefForAvailable(
@@ -519,6 +527,7 @@ export function AgentProfilesLocalView() {
     availableLlmProfileRefs,
     llmProfiles,
     showToggleLlmSelector,
+    backend.kind,
     profileName,
     viewMode,
     editingProfile,
@@ -959,6 +968,9 @@ export function AgentProfilesLocalView() {
                     : (server.type ?? "MCP"),
               }))
             : undefined
+        }
+        cloudSecretOptions={
+          backend.kind === "cloud" ? launchOptions.data?.secrets : undefined
         }
         onSaveControlChange={setSaveControl}
         onRouterEditingChange={setEditingRouter}

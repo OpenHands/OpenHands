@@ -1280,9 +1280,45 @@ describe("AgentProfilesLocalView save mapping", () => {
     expect(screen.getByTestId("save-agent-profile-btn")).toBeDisabled();
   });
 
-  it("uses the unified LLM selector on SaaS Cloud even without the old rollout flag", async () => {
+  it("preserves a Cloud profile's saved secret allowlist when the form cannot edit it", async () => {
     backendKind.current = "cloud";
-    cloudConfigData = { isUnifiedAgentProfilesEnabled: false };
+    vi.mocked(AgentProfilesService.getProfile).mockResolvedValueOnce({
+      name: "my-agent",
+      profile: {
+        schema_version: 1,
+        id: "p-1",
+        name: "my-agent",
+        revision: 1,
+        agent_kind: "openhands",
+        llm_profile_ref: "default",
+        secret_refs: ["SHARED_SECRET"],
+      },
+    } as never);
+    emitControl = {
+      agentType: "openhands",
+      isValid: true,
+      isDirty: true,
+      buildAgentProfileFields: () => ({
+        agent_kind: "openhands",
+        mcp_server_refs: null,
+      }),
+      credentials: { isDirty: false, save: vi.fn(), reset: vi.fn() },
+    };
+
+    renderView();
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("edit-agent-profile"));
+    await user.click(await screen.findByTestId("save-agent-profile-btn"));
+
+    await waitFor(() => expect(saveMutate).toHaveBeenCalledTimes(1));
+    expect(saveMutate.mock.calls[0][0].profile.secret_refs).toEqual([
+      "SHARED_SECRET",
+    ]);
+  });
+
+  it("saves the selected available LLMs from the unified Cloud editor", async () => {
+    backendKind.current = "cloud";
+    cloudConfigData = { isUnifiedAgentProfilesEnabled: true };
     llmProfilesData = {
       profiles: [
         { name: "default", model: "gpt-5" },
