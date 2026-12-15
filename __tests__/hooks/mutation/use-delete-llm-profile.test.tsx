@@ -82,6 +82,38 @@ describe("useDeleteLlmProfile", () => {
     );
   });
 
+  it("leaves default as it was when the server refuses the delete", async () => {
+    const original = {
+      agent_kind: "openhands",
+      llm_profile_ref: "A",
+      available_llm_profile_refs: ["A"],
+    };
+    let storedDefault: Record<string, unknown> = { ...original };
+    updateDefaultAgentProfileMock.mockImplementation(
+      async (_client, change) => {
+        storedDefault = { ...storedDefault, ...change(storedDefault) };
+      },
+    );
+    vi.mocked(ProfilesService.listProfiles).mockResolvedValue({
+      profiles: [
+        { name: "A", api_key_set: true },
+        { name: "B", api_key_set: true },
+      ],
+      active_profile: "A",
+    } as never);
+    const refusal = new Error(
+      "LLM profile is referenced by 1 agent profile(s): reviewer",
+    );
+    vi.mocked(ProfilesService.deleteProfile).mockRejectedValue(refusal);
+
+    const { result } = renderHook(() => useDeleteLlmProfile(), { wrapper });
+    await act(async () => {
+      await expect(result.current.mutateAsync("A")).rejects.toBe(refusal);
+    });
+
+    expect(storedDefault).toEqual(original);
+  });
+
   afterEach(() => {
     queryClient.clear();
     vi.clearAllMocks();
