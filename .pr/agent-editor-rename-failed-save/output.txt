@@ -1,20 +1,3 @@
-## run.sh (real Agents page + agent-server 1.71.1; only the save after the rename is dropped)
-### before (main's agent-profiles-local-view.tsx)
-agent-server 1.71.1 on :18742
-after rename + dropped save: stored my-agent-renamed available=["A"]; name field aria-invalid=true; Save disabled=true
-      Tests  1 failed (1)
-
-### after (this branch)
-agent-server 1.71.1 on :18742
-after rename + dropped save: stored my-agent-renamed available=["A"]; name field aria-invalid=false; Save disabled=false
-second Save -> stored my-agent-renamed available=["A","B"]
-      Tests  1 passed (1)
-
-## canvas-flow.sh (running app; same steps, same dropped save)
-### before
-after rename + dropped save: name field aria-invalid=true, Save enabled=false
-stored profiles: ['default', 'my-agent-renamed']
-
-### after
-after rename + dropped save: name field aria-invalid=false, Save enabled=true
-stored profiles: ['default', 'my-agent-renamed']
+## after: this branch (rename + switch on B + Save in the running app)
+assert body.profile.available_llm_profile_refs == ["A","B"]  <- api GET /api/agent-profiles/my-agent-renamed
+  hold: actual ["A","B"]
