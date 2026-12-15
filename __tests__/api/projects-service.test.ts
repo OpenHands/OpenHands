@@ -56,6 +56,37 @@ describe("ProjectsService", () => {
     },
   );
 
+  it("reads the project's usage with the session key", async () => {
+    const usage = {
+      project_id: "p1",
+      total: { accumulated_cost: 0.5 },
+      models: [],
+      conversations: [],
+    };
+    let key: string | null = null;
+    server.use(
+      http.get(`${HOST}/api/projects/p1/usage`, ({ request }) => {
+        key = request.headers.get("X-Session-API-Key");
+        return HttpResponse.json(usage);
+      }),
+    );
+
+    await expect(ProjectsService.getUsage("p1")).resolves.toEqual(usage);
+    expect(key).toBe("session-key");
+  });
+
+  it("reads a server without the usage route as a 404", async () => {
+    server.use(
+      http.get(`${HOST}/api/projects/p1/usage`, () =>
+        HttpResponse.json({ detail: "Not Found" }, { status: 404 }),
+      ),
+    );
+
+    await expect(ProjectsService.getUsage("p1")).rejects.toMatchObject({
+      status: 404,
+    });
+  });
+
   it("reads a memory file's content", async () => {
     server.use(
       http.get(`${HOST}/api/projects/p1/memory/MEMORY.md`, () =>
