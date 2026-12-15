@@ -19,6 +19,7 @@ import {
   CONVERSATION_CARD_META_CHIP_ICON_SLOT_CLASSNAME,
 } from "./conversation-card-meta-chip";
 import { AppearancePortal } from "#/components/shared/appearance-portal";
+import { useCloseOnEscape } from "#/hooks/use-close-on-escape";
 
 interface ConversationTagChipsProps {
   tags: Array<[string, string]>;
@@ -199,20 +200,17 @@ export function ConversationTagChips({ tags }: ConversationTagChipsProps) {
       }
       setIsOverflowOpen(false);
     };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setIsOverflowOpen(false);
-      }
-    };
     // mousedown (not click) so the opening click cannot race-close the panel,
     // and so NavigationLink activation is easier to cancel on the trigger.
     document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
     };
   }, [isOverflowOpen]);
+
+  // Escape closes only this popover (the top layer) and returns focus to +N;
+  // the phone sidebar drawer that hosts the card waits for the next Escape.
+  useCloseOnEscape(isOverflowOpen, () => setIsOverflowOpen(false), triggerRef);
 
   if (tags.length === 0) {
     return null;

@@ -4,6 +4,14 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "test-utils";
 import { ConversationTagChips } from "#/components/features/conversation-panel/conversation-card/conversation-tag-chips";
+import { useCloseOnEscape } from "#/hooks/use-close-on-escape";
+
+/** Stands in for the phone sidebar drawer: an Escape layer opened first. */
+function EscapeDrawer({ children }: { children: React.ReactNode }) {
+  const [open, setOpen] = React.useState(true);
+  useCloseOnEscape(open, () => setOpen(false));
+  return open ? <div data-testid="escape-drawer">{children}</div> : null;
+}
 
 describe("ConversationTagChips", () => {
   const observedCallbacks: ResizeObserverCallback[] = [];
@@ -306,5 +314,40 @@ describe("ConversationTagChips", () => {
     expect(
       screen.queryByTestId("conversation-card-tag-overflow-popover"),
     ).not.toBeInTheDocument();
+  });
+
+  it("closes only the popover on Escape inside an open drawer, then the drawer", async () => {
+    // Arrange: the drawer layer is open, then the +N popover opens on top.
+    const user = userEvent.setup();
+    renderWithProviders(
+      <EscapeDrawer>
+        <ConversationTagChips
+          tags={[
+            ["origin", "slack"],
+            ["env", "prod"],
+            ["owner", "alice"],
+          ]}
+        />
+      </EscapeDrawer>,
+    );
+    stubWidths(80, 40);
+    const trigger = await screen.findByTestId("conversation-card-tag-overflow");
+    await user.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+
+    // Act: first Escape.
+    await user.keyboard("{Escape}");
+
+    // Assert: popover closed, drawer still open, focus back on +N.
+    expect(
+      screen.queryByTestId("conversation-card-tag-overflow-popover"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("escape-drawer")).toBeInTheDocument();
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(trigger).toHaveFocus();
+
+    // Act + Assert: second Escape closes the drawer.
+    await user.keyboard("{Escape}");
+    expect(screen.queryByTestId("escape-drawer")).not.toBeInTheDocument();
   });
 });
