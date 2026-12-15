@@ -246,21 +246,32 @@ describe("PluginLaunchModal", () => {
       expect(input).toHaveValue(100);
     });
 
-    it("keeps a cleared number parameter numeric when a value is typed again", () => {
+    it("starts a conversation with a retyped number and a cleared optional parameter", async () => {
+      const user = userEvent.setup();
       renderModal([
         {
           source: "github:owner/repo",
-          parameters: { count: 2 },
+          parameters: { count: 2, optional: 4 },
         },
       ]);
 
-      const input = screen.getByTestId("plugin-0-param-count");
-      fireEvent.change(input, { target: { value: "" } });
-      const cleared = screen.getByTestId("plugin-0-param-count");
-      expect(cleared).toHaveAttribute("type", "number");
+      await user.clear(screen.getByTestId("plugin-0-param-optional"));
+      const count = screen.getByTestId("plugin-0-param-count");
+      await user.clear(count);
+      expect(count).toHaveAttribute("type", "number");
+      await user.type(count, "3");
+      await user.click(screen.getByTestId("trust-checkbox"));
+      await user.click(screen.getByTestId("start-conversation-button"));
 
-      fireEvent.change(cleared, { target: { value: "3" } });
-      expect(screen.getByTestId("plugin-0-param-count")).toHaveValue(3);
+      expect(mockOnStartConversation).toHaveBeenCalledWith(
+        [
+          {
+            source: "github:owner/repo",
+            parameters: { count: 3, optional: undefined },
+          },
+        ],
+        undefined,
+      );
     });
 
     it("should toggle boolean parameter when clicking checkbox", async () => {
@@ -622,23 +633,28 @@ describe("automation mode preflight", () => {
     expect(typeof submitted[0].parameters?.priority).toBe("number");
   });
 
-  it("installs a cleared and retyped badge number as a number without preflight", async () => {
+  it("installs a retyped number and omits a cleared number after reopening without preflight", async () => {
     const user = userEvent.setup();
-    renderModal([{ source: "github:org/recipe", parameters: { count: 2 } }], {
-      mode: "automation",
-    });
+    renderModal(
+      [{ source: "github:org/recipe", parameters: { count: 2, optional: 4 } }],
+      { mode: "automation" },
+    );
 
-    const input = screen.getByTestId("plugin-0-param-count");
-    fireEvent.change(input, { target: { value: "" } });
-    fireEvent.change(screen.getByTestId("plugin-0-param-count"), {
-      target: { value: "3" },
-    });
+    await user.clear(screen.getByTestId("plugin-0-param-count"));
+    await user.clear(screen.getByTestId("plugin-0-param-optional"));
+    const section = screen.getByTestId("plugin-section-0");
+    await user.click(section);
+    await user.click(section);
+    const count = screen.getByTestId("plugin-0-param-count");
+    expect(count).toHaveAttribute("type", "number");
+    expect(count).toHaveValue(null);
+    await user.type(count, "3");
     await user.click(screen.getByTestId("trust-checkbox"));
     await user.click(screen.getByTestId("start-conversation-button"));
 
     expect(mockOnInstallAutomation).toHaveBeenCalledTimes(1);
     const submitted = mockOnInstallAutomation.mock.calls[0][0] as PluginSpec[];
-    expect(submitted[0].parameters).toEqual({ count: 3 });
+    expect(submitted[0].parameters).toStrictEqual({ count: 3 });
   });
 
   it("renders a stale badge value as a disabled placeholder so display and submission agree", async () => {

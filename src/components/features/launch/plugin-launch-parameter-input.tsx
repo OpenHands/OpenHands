@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { SettingsInput } from "#/components/features/settings/settings-input";
 import { cn } from "#/utils/utils";
 
@@ -10,6 +9,8 @@ export interface PluginLaunchParameterInputProps {
   pluginIndex: number;
   paramKey: string;
   paramValue: unknown;
+  /** Original launch-link value; preserves the widget type while cleared. */
+  launchValue?: unknown;
   /** Manifest schema label (title); falls back to the key when absent. */
   label?: string;
   /** Manifest schema options: renders a select instead of free text. */
@@ -23,7 +24,7 @@ export interface PluginLaunchParameterInputProps {
   /**
    * Schema-declared type, used to pick the widget when the runtime value
    * doesn't reflect it (e.g. an integer rendered as "5"). When absent, the
-   * widget is inferred from `typeof paramValue`.
+   * widget is inferred from the current value or, while empty, the link value.
    */
   fieldType?: "string" | "number" | "integer" | "boolean";
   /** Whether the field is required (renders the asterisk + placeholder). */
@@ -35,19 +36,11 @@ export interface PluginLaunchParameterInputProps {
   ) => void;
 }
 
-type InferredType = "number" | "boolean" | "string";
-
-function inferType(value: unknown): InferredType | undefined {
-  if (typeof value === "number") return "number";
-  if (typeof value === "boolean") return "boolean";
-  if (value === undefined || value === null) return undefined;
-  return "string";
-}
-
 export function PluginLaunchParameterInput({
   pluginIndex,
   paramKey,
   paramValue,
+  launchValue,
   label,
   options,
   enumValues,
@@ -61,15 +54,7 @@ export function PluginLaunchParameterInput({
   const displayLabel = required
     ? `${label ?? paramKey} *`
     : (label ?? paramKey);
-  // Without a schema, the widget follows the badge's own value. Remember the
-  // type it arrived with: clearing a number field leaves `undefined`, and the
-  // field must stay a number field rather than become free text whose next
-  // value is submitted as a string.
-  const [initialType] = useState(() => inferType(paramValue));
-  // Schema type wins over runtime typeof: an integer rendered as "5" is still
-  // an integer, and a boolean with no value is still a checkbox.
-  const effectiveType =
-    fieldType ?? inferType(paramValue) ?? initialType ?? "string";
+  const effectiveType = fieldType ?? typeof (paramValue ?? launchValue);
 
   if (options && options.length > 0) {
     // Recover the raw enum value (number/boolean/string) by matching the
