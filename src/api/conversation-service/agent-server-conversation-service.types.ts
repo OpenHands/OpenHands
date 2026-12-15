@@ -62,9 +62,18 @@ export type MessageContent = MessageTextContent | MessageImageContent;
 
 type MessageRole = "user" | "system" | "assistant" | "tool";
 
+/**
+ * How a message sent while the agent works is delivered: `steer` (read after
+ * the current step, the default), `queue` (held until the turn ends, then
+ * starts the next turn) or `interrupt` (stop the agent, then send).
+ */
+export type MessageDelivery = "steer" | "queue" | "interrupt";
+
 export interface SendMessageRequest {
   role: MessageRole;
   content: MessageContent[];
+  /** Left out means `steer`; older agent servers ignore the field. */
+  delivery?: MessageDelivery;
 }
 
 export interface ConversationTitleGeneration {

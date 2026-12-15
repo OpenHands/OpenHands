@@ -23,6 +23,8 @@ import { useOptimisticUserMessageStore } from "#/stores/optimistic-user-message-
 import { useConversationStateStore } from "#/stores/conversation-state-store";
 import { useBrowserStore } from "#/stores/browser-store";
 import { useGoalStore } from "#/stores/goal-store";
+import { useQueuedMessagesStore } from "#/stores/queued-messages-store";
+import { queueFromStateUpdate } from "#/utils/queued-messages-update";
 import {
   isAgentServerEvent,
   isAgentErrorEvent,
@@ -900,6 +902,16 @@ export function ConversationWebSocketProvider({
             if (isGoalConversationStateUpdateEvent(event) && conversationId) {
               useGoalStore.getState().setStatus(conversationId, event.value);
             }
+            // The connect snapshot and live updates carry the queue; a
+            // replayed update is an older copy of it, so it is skipped.
+            if (conversationId && !isReplay) {
+              const queue = queueFromStateUpdate(event);
+              if (queue) {
+                useQueuedMessagesStore
+                  .getState()
+                  .setQueue(conversationId, queue);
+              }
+            }
           }
 
           // Handle BrowserObservation events - update browser store with screenshot
@@ -1615,6 +1627,7 @@ export function ConversationWebSocketProvider({
             {
               role: "user",
               content: message.content,
+              ...(message.delivery ? { delivery: message.delivery } : {}),
             },
             { run: true },
           );

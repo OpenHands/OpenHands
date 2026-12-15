@@ -59,7 +59,24 @@ export interface ConversationStats {
 export interface ConversationState {
   execution_status: ExecutionStatus;
   stats?: ConversationStats;
+  /** Messages waiting for the running turn to end (newer agent servers). */
+  queued_messages?: QueuedMessage[];
   // Add other conversation state fields here as needed
+}
+
+/**
+ * A user message held until the agent's turn ends, then sent as the next
+ * turn. Mirrors the agent server's `QueuedMessage`; only the fields the UI
+ * reads are typed.
+ */
+export interface QueuedMessage {
+  id: string;
+  message: {
+    role: "user";
+    content: Array<{ type: string; text?: string }>;
+  };
+  sender?: string | null;
+  queued_at: string;
 }
 
 /**
@@ -111,12 +128,17 @@ interface ConversationStateUpdateEventBase extends BaseEvent {
    * Unique key for this state update event.
    * Can be "full_state" for full state snapshots or field names for partial updates.
    */
-  key: "full_state" | "execution_status" | "stats" | "goal"; // Extend with other keys as needed
+  key: "full_state" | "execution_status" | "stats" | "goal" | "queued_messages"; // Extend with other keys as needed
 
   /**
    * Conversation state updates
    */
-  value: ConversationState | ExecutionStatus | ConversationStats | GoalStatus;
+  value:
+    | ConversationState
+    | ExecutionStatus
+    | ConversationStats
+    | GoalStatus
+    | QueuedMessage[];
 }
 
 // Narrowed interfaces for full state update event
@@ -143,12 +165,19 @@ export interface ConversationStateUpdateEventGoal extends ConversationStateUpdat
   value: GoalStatus;
 }
 
+// Narrowed interface for the queued messages update event
+export interface ConversationStateUpdateEventQueuedMessages extends ConversationStateUpdateEventBase {
+  key: "queued_messages";
+  value: QueuedMessage[];
+}
+
 // Conversation state update event - contains conversation state updates
 export type ConversationStateUpdateEvent =
   | ConversationStateUpdateEventFullState
   | ConversationStateUpdateEventAgentStatus
   | ConversationStateUpdateEventStats
-  | ConversationStateUpdateEventGoal;
+  | ConversationStateUpdateEventGoal
+  | ConversationStateUpdateEventQueuedMessages;
 
 // Server error event - contains error information
 export interface ServerErrorEvent extends BaseEvent {
