@@ -125,9 +125,16 @@ export function ChatInterface({
     errorClassification,
     removeErrorMessage,
     setErrorMessage,
+    plannerErrorMessage,
+    plannerErrorCode,
+    plannerErrorClassification,
+    removePlannerErrorMessage,
   } = useErrorMessageStore();
   const budgetLimitError = useBudgetLimitError(errorMessage);
   const acpReauth = useAcpReauthAction(errorCode);
+  // The planner's banner keeps its own recovery action even when both roles
+  // hit the same kind of failure (e.g. ACPAuthRequired).
+  const plannerAcpReauth = useAcpReauthAction(plannerErrorCode);
   const { isTask, taskStatus, taskDetail } = useTaskPolling();
   // Hide empty-state chrome for the entire `/conversations/task-{uuid}` route,
   // including the brief READY window before redirect completes.
@@ -938,6 +945,21 @@ export function ChatInterface({
                     : undefined
                 }
                 onReauth={acpReauth.onReauth}
+              />
+            )}
+
+            {/* The planner runs on its own socket, so its failure gets its own
+              banner: it neither replaces the code agent's error nor is cleared
+              by dismissing that one. */}
+            {plannerErrorMessage && (
+              <ErrorMessageBanner
+                label={t(I18nKey.COMMON$PLANNER)}
+                message={plannerErrorMessage}
+                link={plannerAcpReauth.link}
+                code={plannerErrorCode}
+                classification={plannerErrorClassification}
+                onDismiss={removePlannerErrorMessage}
+                onReauth={plannerAcpReauth.onReauth}
               />
             )}
 
