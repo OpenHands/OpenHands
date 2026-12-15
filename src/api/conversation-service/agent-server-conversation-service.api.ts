@@ -14,6 +14,7 @@ import {
   VSCodeClient,
 } from "@openhands/typescript-client/clients";
 import { randomUUID } from "#/utils/random-uuid";
+import { getEditorToken } from "#/utils/vscode-url-helper";
 import { isOpenHandsProviderModel } from "#/utils/format-model-name";
 import { AgentKind, Provider } from "#/types/settings";
 import type { ConversationRuntimeContext } from "#/api/conversation-file-upload.api";
@@ -31,6 +32,7 @@ import {
 import { callCloudProxy } from "../cloud/proxy";
 import { activeOrgForBackend } from "../cloud/client";
 import ProfilesService, {
+  type ProfileDetailResponse,
   type ProfileListResponse,
   type ProfileMutationResponse,
   type SaveProfileRequest,
@@ -102,11 +104,13 @@ import { CANVAS_UI_CLIENT_TOOL } from "../canvas-ui-client-tool";
 import { LAUNCH_CHILD_CONVERSATION_CLIENT_TOOL } from "../launch-child-conversation-client-tool";
 import type {
   GetHooksResponse,
+  LlmReasoningEffort,
   PluginSpec,
   AppConversation,
   AppConversationPage,
   AppConversationStartRequest,
   AppConversationStartTask,
+  GitLabBrokerSelection,
   MetricsSnapshot,
   RuntimeConversationInfo,
   RuntimeConversationStats,
@@ -629,6 +633,49 @@ function requireAppConversation(
   return conversation;
 }
 
+const GITLAB_BROKER_ACCESS_LEVELS = new Set(["read", "read_write"]);
+
+/**
+ * Build the opt-in GitLab relay fields for a cloud start request. Only
+ * called when the user explicitly opted in; the selection must match the
+ * repository being launched. The server re-validates everything (it is the
+ * authorization boundary) — this only refuses obviously inconsistent input
+ * instead of sending it.
+ *
+ * The connection rides the existing `git_provider_id` field: the picked
+ * connection (metadata) wins, the relay's only fills it when none was
+ * picked, and a disagreement is refused so one request names one connection.
+ */
+function buildGitLabBrokerStartFields(
+  selection: GitLabBrokerSelection,
+  metadata: ConversationMetadata | null | undefined,
+): Pick<AppConversationStartRequest, "gitlab_broker" | "git_provider_id"> {
+  const pickedProviderId = metadata?.git_provider_id;
+  const relayProviderId =
+    typeof selection.gitProviderId === "number"
+      ? selection.gitProviderId
+      : null;
+  if (
+    !selection.project ||
+    metadata?.git_provider !== "gitlab" ||
+    metadata.selected_repository !== selection.project ||
+    !GITLAB_BROKER_ACCESS_LEVELS.has(selection.access) ||
+    (typeof pickedProviderId === "number" &&
+      relayProviderId !== null &&
+      pickedProviderId !== relayProviderId)
+  ) {
+    throw new Error(
+      "GitLab relay selection does not match the selected repository.",
+    );
+  }
+  return {
+    gitlab_broker: { project: selection.project, access: selection.access },
+    ...(typeof pickedProviderId !== "number" && relayProviderId !== null
+      ? { git_provider_id: relayProviderId }
+      : {}),
+  };
+}
+
 /**
  * Options for {@link AgentServerConversationService.createConversation}.
  */
@@ -693,6 +740,13 @@ export interface CreateConversationOptions {
   agentLlmProfileOverride?: string;
   /** Cloud only: run this conversation on the named LLM profile (`llm_profile`). */
   llmProfile?: string;
+  /** Launch-only reasoning effort override for OpenHands agent profiles. */
+  selectedReasoningEffort?: LlmReasoningEffort;
+  /**
+   * Cloud only: opt-in Enterprise GitLab relay. Omitted unless the user
+   * opted in; a local launch with it is refused, never run direct.
+   */
+  gitlabBroker?: GitLabBrokerSelection;
 }
 
 class AgentServerConversationService {
@@ -774,7 +828,11 @@ class AgentServerConversationService {
       profileHasRouter,
       acpServer,
       llmProfile,
+      selectedReasoningEffort,
+      gitlabBroker,
     } = options;
+    const effectiveSelectedReasoningEffort =
+      agentProfileKind === "acp" ? undefined : selectedReasoningEffort;
 
     if (getActiveBackend().backend.kind === "cloud") {
       // Cloud path mirrors OpenHands' frontend: build a flat
@@ -791,6 +849,14 @@ class AgentServerConversationService {
         options.runRouterAtConversationStart ?? false,
         options.hasActiveMetaProfile ?? false,
       );
+      const agentLaunchAdditions = {
+        ...(routerAtStartSuffix
+          ? { system_message_suffix_append: routerAtStartSuffix }
+          : {}),
+        ...(effectiveSelectedReasoningEffort
+          ? { selected_reasoning_effort: effectiveSelectedReasoningEffort }
+          : {}),
+      };
       const request: AppConversationStartRequest = {
         generate_title_on_submit: true,
         initial_message: initialUserMsg
@@ -827,13 +893,12 @@ class AgentServerConversationService {
             }
           : {}),
         agent_profile_id: agentProfileId ?? null,
+        ...(gitlabBroker
+          ? buildGitLabBrokerStartFields(gitlabBroker, metadata)
+          : {}),
         ...(llmProfile ? { llm_profile: llmProfile } : {}),
-        ...(routerAtStartSuffix
-          ? {
-              agent_launch_additions: {
-                system_message_suffix_append: routerAtStartSuffix,
-              },
-            }
+        ...(Object.keys(agentLaunchAdditions).length > 0
+          ? { agent_launch_additions: agentLaunchAdditions }
           : {}),
         trigger: "gui",
         ...(automationSetup
@@ -858,6 +923,12 @@ class AgentServerConversationService {
           : {}),
       };
       return createCloudAppConversation(request);
+    }
+
+    if (gitlabBroker) {
+      // Never silently drop the relay choice and launch a direct local
+      // conversation instead.
+      throw new Error("The GitLab relay requires a cloud backend.");
     }
 
     if (!agentProfileId) {
@@ -914,6 +985,7 @@ class AgentServerConversationService {
       agentProfileId,
       agentProfileKind,
       llmProfileOverride: agentLlmProfileOverride,
+      selectedReasoningEffort: effectiveSelectedReasoningEffort,
       profileHasRouter,
       suppressRouterAtStart: options.suppressRouterAtStart,
       acpServer,
@@ -948,15 +1020,20 @@ class AgentServerConversationService {
     }
 
     const telemetryDistinctId = await getTelemetryDistinctId();
-    const data = await new ConversationClient(
+    const conversationClient = new ConversationClient(
       getAgentServerClientOptions({ timeout: CREATE_CONVERSATION_TIMEOUT_MS }),
-    ).createConversation<DirectConversationInfo>({
+    );
+    const startPayload = {
       ...payload,
       ...(conversationRuntime
         ? { conversation_runtime: conversationRuntime }
         : {}),
       ...(telemetryDistinctId ? { user_id: telemetryDistinctId } : {}),
-    });
+    };
+    const data =
+      await conversationClient.createConversation<DirectConversationInfo>(
+        startPayload,
+      );
     const localBackend = getEffectiveLocalBackend();
     if (!localBackend) throw new NoBackendAvailableError();
 
@@ -1118,11 +1195,11 @@ class AgentServerConversationService {
     conversationUrl: string | null | undefined,
     sessionApiKey?: string | null,
   ): Promise<GetVSCodeUrlResponse> {
-    // Local-only path. Cloud conversations read the VSCode URL straight
-    // from the cloud-computed `sandbox.exposed_urls` (see
-    // `useUnifiedVSCodeUrl` + `useCloudSandbox`); the runtime's own
-    // `/api/vscode/url` only knows its internal `localhost:8001`, which
-    // the user's browser can't reach.
+    // Local-only path. Cloud conversations take the VSCode URL from the
+    // cloud-computed `sandbox.exposed_urls` (see `useUnifiedVSCodeUrl` +
+    // `useCloudSandbox`); the runtime's own `/api/vscode/url` only knows its
+    // internal `localhost:8001`, which the user's browser can't reach. Cloud
+    // asks the runtime only for the editor token: `getVSCodeEditorToken`.
     const workspaceDir =
       await this.resolveConversationWorkingDir(conversationId);
     // Local mode: the typescript-client targets the local agent-server
@@ -1140,6 +1217,22 @@ class AgentServerConversationService {
     });
 
     return { vscode_url: vscodeUrl };
+  }
+
+  /**
+   * Read the editor's connection token from the agent-server. Since
+   * agent-server v1.67.0 it is random per process, not the session API key,
+   * so the Cloud-computed editor URL cannot be trusted to carry it.
+   */
+  static async getVSCodeEditorToken(
+    conversationUrl: string,
+    sessionApiKey: string,
+  ): Promise<string | null> {
+    const vscodeUrl = await new VSCodeClient(
+      getAgentServerClientOptions({ conversationUrl, sessionApiKey }),
+    ).getUrl();
+
+    return getEditorToken(vscodeUrl);
   }
 
   /**
@@ -1692,6 +1785,20 @@ class AgentServerConversationService {
     return profilesClient.listProfiles();
   }
 
+  static async getConversationLlmProfile(
+    conversationId: string,
+    profileName: string,
+    runtime?: ConversationRuntimeContext | null,
+  ): Promise<ProfileDetailResponse> {
+    const profilesClient = await getConversationProfilesClient(
+      conversationId,
+      runtime,
+    );
+    return profilesClient.getProfile(profileName, {
+      exposeSecrets: "encrypted",
+    });
+  }
+
   static async saveConversationLlmProfile(
     conversationId: string,
     profileName: string,
@@ -1739,6 +1846,18 @@ class AgentServerConversationService {
       profileName,
       profileName,
     );
+  }
+
+  static async switchReasoningEffort(
+    conversationId: string,
+    effort: string | null,
+    runtime?: ConversationRuntimeContext | null,
+  ): Promise<void> {
+    const conversationClient = await getConversationRuntimeClient(
+      conversationId,
+      runtime,
+    );
+    await conversationClient.switchReasoningEffort(conversationId, effort);
   }
 
   /**
@@ -1795,10 +1914,7 @@ class AgentServerConversationService {
       return;
     }
 
-    await new ConversationClient(getAgentServerClientOptions()).switchAcpEffort(
-      conversationId,
-      effort,
-    );
+    await this.switchReasoningEffort(conversationId, effort);
   }
 }
 

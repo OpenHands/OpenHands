@@ -35,10 +35,11 @@ import {
   ensureMockLLMProfile,
   createProfileViaUI,
   deleteProfileIfExists,
+  openAgentProfileEditor,
   setChatInput,
 } from "../utils/mock-llm-helpers";
 
-/** Profile B is the switch target — created via the Settings UI. */
+/** Profile B is the switch target — created via the Agents page. */
 const PROFILE_B_NAME = "model-switch-profile-b";
 const MODEL_B = "openai/mock-model-beta";
 
@@ -70,10 +71,7 @@ test.describe("mock-LLM /model slash command", () => {
     const page = await browser.newPage();
     try {
       await seedLocalStorage(page);
-      await routeSessionApiKey(page);
-      await page.goto("/settings/llm", { waitUntil: "domcontentloaded" });
-      await dismissAnalyticsModal(page);
-      await waitForTestId(page, "add-llm-profile");
+      await openAgentProfileEditor(page, "default");
       await deleteProfileIfExists(page, PROFILE_B_NAME);
     } catch {
       // best-effort
@@ -93,13 +91,15 @@ test.describe("mock-LLM /model slash command", () => {
     page,
     request,
   }) => {
-    // Use the Settings UI to create + activate a mock LLM profile — the same
+    // Use the Agents page to create + activate a mock LLM profile — the same
     // flow used by mock-llm-conversation.spec.ts.
     await ensureMockLLMProfile(page);
 
-    // Create profile B as the switch target through the Settings UI — it has
-    // a different model name but the same mock LLM base_url so post-switch
-    // inference still works. ensureMockLLMProfile leaves this page ready.
+    // Create profile B as the switch target through the default agent's
+    // editor — it has a different model name but the same mock LLM base_url
+    // so post-switch inference still works. The agent's own form is left
+    // unsaved, so the active profile stays the one set up above.
+    await openAgentProfileEditor(page, "default");
     await deleteProfileIfExists(page, PROFILE_B_NAME);
     await createProfileViaUI(page, {
       profileName: PROFILE_B_NAME,
@@ -107,12 +107,10 @@ test.describe("mock-LLM /model slash command", () => {
     });
 
     // Verify profile B appears in the list
-    const profileRows = page.getByTestId("profile-row");
-    const profileTexts = await profileRows.allTextContents();
-    expect(
-      profileTexts.some((text) => text.includes(PROFILE_B_NAME)),
+    await expect(
+      page.getByTestId(`agent-profile-available-llm-${PROFILE_B_NAME}`),
       `Profile "${PROFILE_B_NAME}" should appear in the list`,
-    ).toBe(true);
+    ).toBeAttached();
 
     // Title generation consumes the first response. A blank is retried by
     // the SDK and would steal INITIAL_REPLY_TOKEN from the conversation.

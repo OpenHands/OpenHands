@@ -1,3 +1,4 @@
+import type { ConversationInfo } from "@openhands/typescript-client";
 import { ConversationTrigger } from "../open-hands.types";
 import type { ClientToolSpec } from "../canvas-ui-client-tool";
 import { Provider } from "#/types/settings";
@@ -7,6 +8,8 @@ import type {
   ACPEffortChoice,
   ACPModelOption,
 } from "#/constants/acp-providers";
+
+export type LlmReasoningEffort = "none" | "low" | "medium" | "high" | "xhigh";
 
 /**
  * Lifecycle state of a cloud sandbox. Mirrors OpenHands' V1SandboxStatus.
@@ -124,7 +127,39 @@ export interface AppConversationStartRequest {
    */
   agent_launch_additions?: {
     system_message_suffix_append?: string | null;
+    selected_reasoning_effort?: LlmReasoningEffort | null;
   } | null;
+  // Opt-in Enterprise GitLab relay (broker) launch mode. Only sent when the
+  // user explicitly opted in from the home launcher; omitted otherwise so
+  // older servers receive the unchanged payload. The connection rides
+  // the existing `git_provider_id` field above.
+  gitlab_broker?: GitLabBrokerRequest | null;
+}
+
+/** Access level requested for a GitLab relay (broker) launch. */
+export type GitLabBrokerAccess = "read" | "read_write";
+
+/** Wire shape of `AppConversationStartRequest.gitlab_broker`. */
+export interface GitLabBrokerRequest {
+  project: string;
+  access: GitLabBrokerAccess;
+}
+
+/** Response of `GET /api/v1/gitlab-relay/availability` (Enterprise). */
+export interface GitLabRelayAvailability {
+  available: boolean;
+  git_provider_id?: number | null;
+}
+
+/**
+ * Client-side GitLab relay selection carried from the home launcher to the
+ * cloud start request. `gitProviderId` is the value the availability probe
+ * returned (forwarded only when non-null).
+ */
+export interface GitLabBrokerSelection {
+  project: string;
+  access: GitLabBrokerAccess;
+  gitProviderId?: number | null;
 }
 
 export type AppConversationStartTaskStatus =
@@ -151,6 +186,12 @@ export interface AppConversationStartTask {
    * backend does not report it.
    */
   sandbox_from_warm_pool?: boolean | null;
+  /**
+   * True when the task asked for a workspace in a running sandbox and started
+   * a new sandbox because none could be reused; false when it joined one.
+   * Null or absent when the task did not ask, or the backend does not report it.
+   */
+  sandbox_reuse_fallback?: boolean | null;
   agent_server_url: string | null;
   request: AppConversationStartRequest;
   created_at: string;
@@ -217,6 +258,10 @@ export interface AppConversation {
   acp_current_effort?: string | null;
   /** Effort levels the ACP session offers for its current model. */
   acp_available_efforts?: ACPEffortChoice[] | null;
+  /** Reasoning effort the native OpenHands LLM reports for its current model. */
+  llm_current_effort?: ConversationInfo["current_effort"];
+  /** Effort levels the native OpenHands LLM offers for its current model. */
+  llm_available_efforts?: ACPEffortChoice[] | null;
   /**
    * Server-side key-value tags from the agent-server's
    * ``ConversationInfo.tags`` (settable at creation and via

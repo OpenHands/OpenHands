@@ -95,7 +95,7 @@ export function ConversationCardActions({
     };
   }, [contextMenuOpen]);
 
-  const floatingStyle: React.CSSProperties | undefined = (() => {
+  const floatingPosition: { top: number; right: number } | undefined = (() => {
     if (!contextMenuOpen || !anchorRef.current) return undefined;
     const rect = anchorRef.current.getBoundingClientRect();
     const vw = Number(window.innerWidth) || 0;
@@ -114,10 +114,8 @@ export function ConversationCardActions({
       ? Math.max(gutter, rect.top - ESTIMATED_MENU_HEIGHT - 4)
       : bottom + 4;
     return {
-      position: "fixed",
       top,
       right: Math.max(gutter, vw - rectRight),
-      zIndex: 100_000,
     };
   })();
 
@@ -135,11 +133,11 @@ export function ConversationCardActions({
         ariaLabel={t(I18nKey.COMMON$MORE_OPTIONS)}
         className={cn(isPaused && "opacity-60")}
       />
-      {contextMenuOpen && floatingStyle && portalTarget ? (
+      {contextMenuOpen && floatingPosition && portalTarget ? (
         <AppearancePortal container={portalTarget}>
           <ConversationCardContextMenu
             ignoreOutsideClickRef={anchorRef}
-            floatingStyle={floatingStyle}
+            floatingPosition={floatingPosition}
             onClose={() => onContextMenuToggle(false)}
             onDelete={onDelete}
             onArchive={onArchive}

@@ -1,4 +1,4 @@
-import type { ComponentType, ReactNode, SVGProps } from "react";
+import type { ComponentType, CSSProperties, ReactNode, SVGProps } from "react";
 import { Bot } from "lucide-react";
 import type { IntegrationCatalogEntry } from "@openhands/extensions/integrations";
 import SlackIcon from "#/icons/slack.svg?react";
@@ -66,28 +66,31 @@ export function McpLogoBadge({
         "border border-contrast/10 shadow-badge-inset",
         sizeClassNames[size],
         className,
+        // Catalog paint owned the inline color/background before this migration.
+        // Keep it after normal caller utilities so cn preserves that ownership.
+        "bg-(--mcp-badge-background)",
+        entry?.iconColor != null
+          ? "text-(--mcp-badge-foreground)"
+          : entry?.iconBg && !hasThemeBackground
+            ? "text-white"
+            : "text-contrast",
       )}
-      style={{
-        backgroundColor: entry?.iconBg ?? "var(--oh-color-tertiary)",
-        color:
-          entry?.iconColor ??
-          (entry?.iconBg && !hasThemeBackground
-            ? "#FFFFFF"
-            : "var(--oh-contrast)"),
-      }}
+      style={
+        {
+          "--mcp-badge-background": entry?.iconBg ?? "var(--oh-color-tertiary)",
+          "--mcp-badge-foreground": entry?.iconColor,
+        } as CSSProperties
+      }
     >
       {LocalLogoIcon ? (
         <LocalLogoIcon />
       ) : tintedLogoUrl ? (
         <span
           data-testid="mcp-logo-tinted-mark"
-          className="size-5/9 bg-current"
-          style={{
-            maskImage: `url("${tintedLogoUrl}")`,
-            maskSize: "contain",
-            maskRepeat: "no-repeat",
-            maskPosition: "center",
-          }}
+          className="size-5/9 bg-current mcp-logo-mask"
+          style={
+            { "--mcp-logo-mask": `url("${tintedLogoUrl}")` } as CSSProperties
+          }
         />
       ) : entry?.logoUrl ? (
         <img

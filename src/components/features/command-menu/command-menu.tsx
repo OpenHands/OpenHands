@@ -14,7 +14,7 @@ import {
 import { useCommandMenuStore } from "#/stores/command-menu-store";
 import { useActiveConversation } from "#/hooks/query/use-active-conversation";
 import { useTurnIntoProjectCommand } from "#/hooks/mutation/use-turn-into-project";
-import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
+import { useUnifiedAgentProfilesAvailability } from "#/hooks/use-agent-profile-availability";
 import { useSidebarStore } from "#/stores/sidebar-store";
 import { cn } from "#/utils/utils";
 import { buildAgentCanvasPath } from "#/utils/base-path";
@@ -122,7 +122,7 @@ function CommandMenuDialog() {
 
   const { data: activeConversation } = useActiveConversation();
   const turnIntoProject = useTurnIntoProjectCommand(activeConversation);
-  const agentProfilesAvailable = useAgentProfileAvailability();
+  const agentProfilesAvailable = useUnifiedAgentProfilesAvailability();
 
   const items = React.useMemo(
     () =>

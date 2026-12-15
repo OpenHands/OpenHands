@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
 import { server } from "#/mocks/node";
 import { MemoryRouter } from "react-router";
@@ -13,6 +13,15 @@ import {
 } from "#/api/backend-registry/active-store";
 import type { Backend } from "#/api/backend-registry/types";
 import { ExtensionsMobileHub } from "#/components/features/skills/extensions-mobile-hub";
+
+const marketplace = vi.hoisted(() => ({ isEnabled: true }));
+
+vi.mock("#/hooks/query/use-marketplace-enabled", () => ({
+  useMarketplaceEnabled: () => ({
+    isEnabled: marketplace.isEnabled,
+    isLoading: false,
+  }),
+}));
 
 const cloudBackend: Backend = {
   id: "cloud-1",
@@ -38,6 +47,7 @@ function renderMobileHub(ui: ReactNode) {
 
 describe("ExtensionsMobileHub", () => {
   beforeEach(() => {
+    marketplace.isEnabled = true;
     window.localStorage.clear();
     __resetActiveStoreForTests();
   });
@@ -45,6 +55,20 @@ describe("ExtensionsMobileHub", () => {
   afterEach(() => {
     window.localStorage.clear();
     __resetActiveStoreForTests();
+  });
+
+  it.each([
+    [true, "shows"],
+    [false, "hides"],
+  ])("with the Marketplace on=%s, %s its item", (isEnabled) => {
+    marketplace.isEnabled = isEnabled;
+
+    renderMobileHub(<ExtensionsMobileHub />);
+
+    const hub = screen.getByTestId("extensions-mobile-hub");
+    expect(
+      within(hub).queryByTestId("sidebar-extensions-/marketplace") !== null,
+    ).toBe(isEnabled);
   });
 
   it("renders the Plugins item as an enabled link", () => {
