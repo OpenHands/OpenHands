@@ -12,6 +12,7 @@ import {
   BACKENDS_STORAGE_KEY,
 } from "#/api/backend-registry/storage";
 import type { Backend } from "#/api/backend-registry/types";
+import type { RegisteredCanvasExtensionConversationPanel } from "#/components/features/canvas-extensions/canvas-extensions-runtime";
 
 const CONVERSATION_ID = "conv-abc123";
 
@@ -36,6 +37,19 @@ vi.mock("#/hooks/query/use-conversation-project", () => ({
 vi.mock("#/hooks/use-is-archived-conversation", () => ({
   useIsArchivedConversation: () => false,
 }));
+
+let mockConversationPanels: RegisteredCanvasExtensionConversationPanel[] = [];
+vi.mock(
+  "#/components/features/canvas-extensions/canvas-extensions-runtime",
+  () => ({
+    useCanvasExtensionsRuntime: () => ({
+      pages: [],
+      conversationPanels: mockConversationPanels,
+      activating: false,
+      errors: new Map(),
+    }),
+  }),
+);
 
 function seedActiveBackend(backend: Backend): void {
   localStorage.setItem(BACKENDS_STORAGE_KEY, JSON.stringify([backend]));
@@ -157,11 +171,47 @@ describe("ConversationTabsContextMenu", () => {
     __resetActiveStoreForTests();
     mockHasTaskList = false;
     mockProjectId = undefined;
+    mockConversationPanels = [];
     useConversationStore.setState({
       selectedTab: "files",
       isRightPanelShown: true,
       hasRightPanelToggled: true,
     });
+  });
+
+  it("lists an App's panels and pins them like the conversation's own tabs", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockConversationPanels = [
+      {
+        extension: {
+          name: "game-studio",
+          version: "0.1.0",
+          enabled: true,
+          source: "github:example/apps",
+          installed_at: "2026-12-01T00:00:00Z",
+          install_path: "/tmp/game-studio",
+        },
+        tab: "app:game-studio:play",
+        title: "Play",
+        mount: () => undefined,
+      },
+    ];
+    render(<ConversationTabsContextMenu isOpen={true} onClose={vi.fn()} />);
+
+    // Act
+    await user.click(
+      screen.getByTestId("conversation-tabs-menu-pin-app:game-studio:play"),
+    );
+
+    // Assert
+    expect(
+      screen.getByTestId("conversation-tabs-menu-open-app:game-studio:play"),
+    ).toHaveTextContent("Play");
+    expect(
+      JSON.parse(localStorage.getItem(`conversation-state-${CONVERSATION_ID}`)!)
+        .unpinnedTabs,
+    ).toEqual(["app:game-studio:play"]);
   });
 
   it("should render nothing when isOpen is false", () => {
