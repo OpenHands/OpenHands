@@ -44,11 +44,12 @@ export function ChatInputProfileMenuContent({
     currentProfileId,
     isInConversation,
     isSwitching,
+    isAvailable,
     selectProfile,
   } = useChatInputProfileState();
   // Locked-to-Cloud blocks the Canvas agent profiles page this links to
   // (OHE-3457).
-  const showSettingsLink = getLockedCloudHost() === null;
+  const showSettingsLink = isAvailable && getLockedCloudHost() === null;
 
   const handleSelect = (profile: (typeof profiles)[number]) => {
     selectProfile(profile);
@@ -120,7 +121,7 @@ export function ChatInputProfileMenuContent({
       {showSettingsLink && (
         <li className="text-sm">
           <NavigationLink
-            to="/settings/agents"
+            to="/agents"
             onClick={onClose}
             className={cn(
               "flex h-7.5 items-center gap-2 rounded p-2 leading-5 text-foreground hover:bg-interactive-hover transition-colors",

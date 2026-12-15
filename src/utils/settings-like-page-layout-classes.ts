@@ -13,3 +13,11 @@ export const settingsLikeMainScrollClassName =
 /** Same scroll shell as {@link settingsLikeMainScrollClassName} but desktop top padding comes from the outer `lg:pt-8` wrapper ({@link SettingsLayout}). */
 export const settingsLayoutMainScrollClassName =
   "flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable] custom-scrollbar-always px-4 pt-8 pb-12 lg:px-0 lg:pt-0 lg:pr-3.5";
+
+/**
+ * Same scroll shell for pages with no aside nav (the Projects pages). The
+ * settings shells drop the desktop left inset because their aside supplies it;
+ * without one the content would sit against the app sidebar.
+ */
+export const asideFreeMainScrollClassName =
+  "flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable] custom-scrollbar-always px-4 pt-8 pb-12 lg:px-10";

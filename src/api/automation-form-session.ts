@@ -217,6 +217,8 @@ function normalizeDraft(value: AutomationSetupDraft): AutomationSetupDraft {
       : null;
   const factoryId =
     typeof value.factoryId === "string" ? value.factoryId.trim() : "";
+  const templateId =
+    typeof value.templateId === "string" ? value.templateId.trim() : "";
   const appliedAgentEventIds = Array.isArray(value.appliedAgentEventIds)
     ? [
         ...new Set(
@@ -230,6 +232,7 @@ function normalizeDraft(value: AutomationSetupDraft): AutomationSetupDraft {
     kind,
     ...(normalizedPlugins.length > 0 ? { plugins: normalizedPlugins } : {}),
     form: normalizedForm,
+    ...(templateId ? { templateId } : {}),
     ...(editingAutomationId ? { editingAutomationId } : {}),
     ...(value.existingPluginSpec
       ? { existingPluginSpec: value.existingPluginSpec }

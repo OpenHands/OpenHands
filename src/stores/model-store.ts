@@ -1,3 +1,4 @@
+import type { LlmReasoningEffort } from "#/api/conversation-service/agent-server-conversation-service.types";
 import { create } from "zustand";
 import { devtools } from "zustand/middleware";
 import { randomUUID } from "#/utils/random-uuid";
@@ -46,6 +47,15 @@ interface ModelState {
    * activating the profile org-wide (which needs org-admin permission).
    */
   homeLlmProfile: string | null;
+  /**
+   * Launch-only reasoning effort override chosen on Home for a native OpenHands
+   * LLM profile. Sent via `agent_launch_additions.selected_reasoning_effort`
+   * without mutating the saved LLM profile, and cleared after launch.
+   */
+  homeReasoningSelection: {
+    profileName: string;
+    effort: LlmReasoningEffort;
+  } | null;
 }
 
 interface ModelActions {
@@ -76,6 +86,9 @@ interface ModelActions {
   /** Drops only the optimistic active-profile entry for a conversation. */
   clearActiveProfile: (conversationId: string) => void;
   setHomeLlmProfile: (profileName: string | null) => void;
+  setHomeReasoningSelection: (
+    selection: { profileName: string; effort: LlmReasoningEffort } | null,
+  ) => void;
   clear: (conversationId: string) => void;
   clearAll: () => void;
 }
@@ -102,6 +115,7 @@ export const useModelStore = create<ModelStore>()(
       entriesByConversation: {},
       activeProfileByConversation: {},
       homeLlmProfile: null,
+      homeReasoningSelection: null,
       show: (conversationId, anchorEventId, profiles) =>
         set((s) =>
           appendEntry(s, conversationId, {
@@ -174,6 +188,8 @@ export const useModelStore = create<ModelStore>()(
           return { activeProfileByConversation };
         }),
       setHomeLlmProfile: (profileName) => set({ homeLlmProfile: profileName }),
+      setHomeReasoningSelection: (selection) =>
+        set({ homeReasoningSelection: selection }),
       clear: (conversationId) =>
         set((s) => {
           const entriesByConversation = { ...s.entriesByConversation };
@@ -189,6 +205,7 @@ export const useModelStore = create<ModelStore>()(
           entriesByConversation: {},
           activeProfileByConversation: {},
           homeLlmProfile: null,
+          homeReasoningSelection: null,
         }),
     }),
     { name: "ModelStore" },

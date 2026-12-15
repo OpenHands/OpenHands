@@ -5,7 +5,6 @@ import {
   seedLocalStorage,
   routeSessionApiKey,
   ensureMockLLMProfile,
-  setChatInput,
   registerTrajectory,
   activateTrajectory,
   resetMockLLM,
@@ -16,6 +15,9 @@ import {
 
 // Real Canvas, automation API and agent-server; only inference is scripted.
 // Hold the create request to prove navigation does not depend on backend speed.
+// Help starts from the docked call to action with a fixed request; the form
+// itself is the context.
+const HELP_MESSAGE = "Help me set up this automation.";
 test("automation help opens immediately and sends the selected, unsaved form to the model", async ({
   page,
   request,
@@ -71,26 +73,20 @@ test("automation help opens immediately and sends the selected, unsaved form to 
     await page
       .getByTestId("automation-setup-name")
       .fill("Unsaved docs reviewer");
-    await setChatInput(page, "Why does this automation ignore docs?");
-    await page.getByTestId("submit-button").click();
+    await page.getByTestId("agent-call-to-action-start").click();
 
     await expect(page.getByRole("alert")).toContainText("Test startup failure");
     await page.getByRole("button", { name: "Edit", exact: true }).click();
     await expect(page.getByTestId("automation-setup-name")).toHaveValue(
       "Unsaved docs reviewer",
     );
-    await expect(page.getByTestId("chat-input")).toContainText(
-      "Why does this automation ignore docs?",
-    );
-    await page.getByTestId("submit-button").click();
+    await page.getByTestId("agent-call-to-action-start").click();
 
     await expect(page).toHaveURL(/\/conversations\/launch-/, {
       timeout: 5_000,
     });
     await expect(page.getByTestId("conversation-launch-view")).toBeVisible();
-    await expect(page.getByTestId("user-message")).toContainText(
-      "Why does this automation ignore docs?",
-    );
+    await expect(page.getByTestId("user-message")).toContainText(HELP_MESSAGE);
     await expect(
       page
         .getByTestId("conversation-panel")
@@ -118,7 +114,7 @@ test("automation help opens immediately and sends the selected, unsaved form to 
     );
     expect(modelRequests).toContain(automationId);
     expect(modelRequests).toContain("Unsaved docs reviewer");
-    expect(modelRequests).toContain("Why does this automation ignore docs?");
+    expect(modelRequests).toContain(HELP_MESSAGE);
     await expect(page.getByTestId("user-message")).not.toContainText(
       "Automation form context",
     );

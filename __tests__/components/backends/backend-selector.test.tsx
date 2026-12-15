@@ -22,6 +22,7 @@ import {
 } from "#/contexts/active-backend-context";
 import { CloudOrganizationBoundary } from "#/components/features/backends/cloud-organization-boundary";
 import { BackendSelector } from "#/components/features/backends/backend-selector";
+import { FeaturePolicyProvider } from "#/feature-policy/feature-policy-context";
 import {
   __resetEnvironmentSwitchOverlayForTests,
   EnvironmentSwitchOverlay,
@@ -131,6 +132,7 @@ function queryMenuRow(fullLabel: string) {
 }
 
 beforeEach(() => {
+  vi.stubEnv("VITE_LOCK_TO_CLOUD", "");
   window.localStorage.clear();
   vi.stubEnv("VITE_BACKEND_BASE_URL", "http://localhost:9000");
   vi.stubEnv("VITE_SESSION_API_KEY", "session-key");
@@ -160,7 +162,7 @@ beforeEach(() => {
   vi.mocked(ServerClient).mockReset();
   vi.mocked(ServerClient).mockImplementation(function ServerClientMock() {
     return {
-      getServerInfo: vi.fn().mockResolvedValue({ version: "1.63.1" }),
+      getServerInfo: vi.fn().mockResolvedValue({ version: "1.70.0" }),
     } as unknown as ServerClient;
   });
   vi.mocked(SettingsClient).mockReset();
@@ -883,6 +885,54 @@ describe("BackendSelector", () => {
       expect(screen.queryByTestId("add-backend-modal")).not.toBeInTheDocument();
     });
   });
+
+  it("offers Add another device only when this Canvas server can pair one", async () => {
+    renderWithProviders(<BackendSelector />);
+    await openDropdown();
+    expect(screen.queryByTestId("add-device-menu-item")).toBeNull();
+  });
+
+  it("opens the Add another device dialog from the footer", async () => {
+    window.marsBridge = {
+      createPairingLink: vi.fn(async () => ({
+        links: ["http://192.168.1.20:8000/pair#s1"],
+        expiresAt: new Date(Date.now() + 300_000).toISOString(),
+      })),
+    } as never;
+    renderWithProviders(<BackendSelector />);
+
+    const user = await openDropdown();
+    await user.click(screen.getByTestId("add-device-menu-item"));
+
+    expect(await screen.findByTestId("add-device-qr")).toBeInTheDocument();
+    delete window.marsBridge;
+  });
+
+  it.each([false, true])(
+    "keeps Manage available with adding off (collapsed selector: %s)",
+    async (collapsed) => {
+      renderWithProviders(
+        <FeaturePolicyProvider
+          policy={{ version: 1, disabled: ["backends.add"] }}
+        >
+          <BackendSelector hideTrigger={collapsed} defaultOpen={collapsed} />
+        </FeaturePolicyProvider>,
+      );
+
+      const user = collapsed ? userEvent.setup() : await openDropdown();
+      expect(
+        screen.queryByTestId("add-backend-menu-item"),
+      ).not.toBeInTheDocument();
+      await user.click(screen.getByTestId("manage-backends-menu-item"));
+
+      expect(
+        await screen.findByTestId("manage-backends-modal"),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByTestId("manage-backends-add"),
+      ).not.toBeInTheDocument();
+    },
+  );
 
   it("hides add-backend footer action when locked to Cloud", async () => {
     vi.stubEnv("VITE_LOCK_TO_CLOUD", "https://app.all-hands.dev");
