@@ -8,11 +8,12 @@ same dashboard as Automate, limited to that factory. A user who can manage
 automations can create a factory, rename or delete it, and move an automation
 into or out of a factory from the automation's actions menu. An Enterprise
 backend whose license grants worklogs adds a **Worklogs** section to each
-factory; other backends do not offer it. A local backend turns the
+factory; other backends do not offer it. A factory whose plugin has a
+`FACTORY.md` adds a **Description** section that renders it. A local backend turns the
 feature on in Settings → Experimental. Cloud and Enterprise turn it on with the
 `enable_factories` web-client flag, which a local run cannot set.
 
-Source: `src/routes/factories-list.tsx`, `src/routes/factory-detail.tsx`, `src/routes/factory-worklogs.tsx`, `src/hooks/query/use-worklogs.ts`, `src/api/cloud/worklog-service.api.ts`, `src/routes/automation-detail.tsx`, `src/hooks/query/use-factories.ts`, `src/hooks/use-factory-context.ts`, `src/constants/factories.ts`, `src/components/features/factories/`, `src/components/features/automations/change-factory-modal.tsx`, `src/components/features/sidebar/sidebar-rail-body.tsx`.
+Source: `src/routes/factories-list.tsx`, `src/routes/factory-detail.tsx`, `src/routes/factory-worklogs.tsx`, `src/routes/factory-description.tsx`, `src/hooks/query/use-worklogs.ts`, `src/api/cloud/worklog-service.api.ts`, `src/routes/automation-detail.tsx`, `src/hooks/query/use-factories.ts`, `src/hooks/use-factory-context.ts`, `src/constants/factories.ts`, `src/components/features/factories/`, `src/components/features/automations/change-factory-modal.tsx`, `src/components/features/sidebar/sidebar-rail-body.tsx`.
 
 ## Sub-features
 
@@ -28,6 +29,7 @@ Source: `src/routes/factories-list.tsx`, `src/routes/factory-detail.tsx`, `src/r
 - `F31.change-factory`: **Change factory** in the automation's actions menu opens a dialog (`change-factory-target`, a select with `No factory` and each factory); choosing `No factory` and confirming shows `<name> is no longer in a factory.`, sets `factory_id` to `null` in `GET /api/automation/v1/<id>`, lowers the factory's `automation_count`, and drops `?factory=` from the URL.
 - `F31.delete`: **Delete** in the factory page's actions menu opens `Delete factory` with `Delete the factory "<name>"? This can't be undone.`; confirming (`factory-delete-confirm`) removes the factory and opens `/factories`. While the factory still has an automation the service refuses: the dialog closes, an error toast shows the service's reason (`Factory has 1 live automation; remove them from it first`), and the factory stays.
 - `F31.worklogs-unavailable`: on a backend whose license does not grant worklogs (every local backend), the factory page has no **Worklogs** item (`factory-navigation-worklogs`), and the direct URL `/factories/<id>/worklogs` shows the factory page with `Worklogs are not available on this deployment.` (`worklogs-unsupported`).
+- `F31.description`: a factory whose service returns a non-blank `description` has a **Description** item (`factory-navigation-description`) that opens `/factories/<id>/description` and renders the markdown (`factory-description`). A factory with a null, empty, blank or missing `description` has no such item, and the direct URL shows `This factory has no description.` (`factory-no-description`). A local run needs an automation service that returns `description`; record it `blocked` when the factory plugin has no `FACTORY.md`.
 - `F31.not-found`: `/factories/<well-formed id that does not exist>` shows `Factory not found` (`factory-not-found`) and **Back to factories**.
 - `F31.turn-off`: turning the switch off again removes the sidebar entry after `browser reload`, and `/factories` shows the unsupported message.
 
@@ -39,6 +41,7 @@ Source: `src/routes/factories-list.tsx`, `src/routes/factory-detail.tsx`, `src/r
 - Rows in the factories list.
 - A factory page's actions menu → **Add automations**, **Rename** or **Delete**.
 - Direct URL `/factories/<id>/worklogs` (the Worklogs section).
+- Direct URL `/factories/<id>/description` (the Description section).
 - An automation's actions menu → **Change factory**.
 
 ## Driving it with control-openhands

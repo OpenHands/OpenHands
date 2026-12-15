@@ -375,6 +375,8 @@ export interface AutomationRunExportRow {
 export interface Factory {
   id: string;
   name: string;
+  /** Markdown from the factory plugin's FACTORY.md; absent on older services. */
+  description?: string | null;
   /** Live (not soft-deleted) automations in the factory. */
   automation_count: number;
   created_at: string;
