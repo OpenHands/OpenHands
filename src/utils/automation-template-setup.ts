@@ -7,13 +7,11 @@ import type {
   AutomationSetupDraft,
   AutomationSetupFormPatch,
 } from "#/api/automation-setup-types";
-import type { AutomationRepository } from "#/types/automation";
+import { readAutomationRepositories } from "#/utils/automation-preset-sources";
 import type {
   SetupBlock,
-  SetupEntry,
   SetupFieldType,
   SetupFormFields,
-  SetupFormValues,
   SetupRequestBody,
 } from "#/manifests/types";
 import { formatAutomationRepositories } from "#/utils/automation-repo-sources";
@@ -90,20 +88,6 @@ function triggerForm(
   return {};
 }
 
-function repositoriesOf(
-  repos: SetupRequestBody[string],
-): AutomationRepository[] {
-  if (!Array.isArray(repos)) return [];
-  return repos.flatMap((repo) =>
-    repo &&
-    typeof repo === "object" &&
-    !Array.isArray(repo) &&
-    typeof repo.url === "string"
-      ? [repo as unknown as AutomationRepository]
-      : [],
-  );
-}
-
 /**
  * The automation editor's draft for a prompt template's create request, so
  * "Customize" opens the editor already holding the template's answers. Only a
@@ -121,36 +105,25 @@ export function templatePayloadToSetupDraft(
   return promptDraft(payload, payload.prompt);
 }
 
-/** Bundles and uploads have no editable prompt. Keep their active answers
- * as text alongside the editor's structured schedule and profile fields. */
+/** A bundle summary cannot execute the template. Seed the common fields
+ * and require a new executable prompt or custom action before creation. */
 export function templateHelpDraft(
-  entry: SetupEntry,
   payload: SetupRequestBody | null,
-  fields: SetupFormFields,
-  values: SetupFormValues,
 ): AutomationSetupDraft {
-  const answers = Object.entries(fields).flatMap(([name, field]) => {
-    const value = values[name];
-    if (field.type === "tarball-upload" || value == null || value === "") {
-      return [];
-    }
-    const answer = Array.isArray(value) ? value.join(", ") : String(value);
-    return [`${field.label}: ${answer}`];
-  });
-  const prompt = [entry.name, entry.description, ...answers].join("\n");
-  return promptDraft(payload ?? {}, prompt);
+  return promptDraft(payload ?? {}, "");
 }
 
 function promptDraft(
   payload: SetupRequestBody,
   prompt: string,
 ): AutomationSetupDraft {
+  const existingRepositories = readAutomationRepositories(payload.repos);
   const timeout = payload.timeout;
   const form: AutomationSetupFormPatch = {
     kind: "prompt",
     name: stringValue(payload.name),
     prompt,
-    repository: formatAutomationRepositories(repositoriesOf(payload.repos)),
+    repository: formatAutomationRepositories(existingRepositories),
     model: stringValue(payload.model),
     agentProfileId: stringValue(payload.agent_profile_id),
     ...(typeof timeout === "number"
@@ -158,7 +131,7 @@ function promptDraft(
       : {}),
     ...triggerForm(payload.trigger),
   };
-  return { kind: "prompt", prompt, form };
+  return { kind: "prompt", prompt, form, existingRepositories };
 }
 
 /**

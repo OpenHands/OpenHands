@@ -1718,7 +1718,7 @@ describe("TemplateSetupPage", () => {
     });
   });
 
-  it("keeps the edited digest feed in agent context and the conversation editor", async () => {
+  it("sends digest answers to the agent without making a runnable prompt preset", async () => {
     mocks.startConversation.mockResolvedValue({
       conversation_id: "conv-digest",
     });
@@ -1742,7 +1742,7 @@ describe("TemplateSetupPage", () => {
     );
     expect(getAutomationFormSession("conv-digest")).toMatchObject({
       templateId: entry.id,
-      prompt: expect.stringContaining(feed),
+      prompt: "",
       form: { triggerKind: "cron", frequency: "daily" },
     });
   });

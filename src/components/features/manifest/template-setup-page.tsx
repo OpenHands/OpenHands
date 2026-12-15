@@ -120,7 +120,7 @@ export function TemplateSetupPage({
   const { t } = useTranslation("openhands");
   const navigate = useNavigate();
   const setup = useTemplateSetup(entry, { onDone });
-  const startConversation = useStartSetupConversation();
+  const startConversation = useStartSetupConversation(setup.visibleFields);
   const assistedLaunchInFlight = useRef(false);
   const [isAskingForHelp, setIsAskingForHelp] = useState(false);
   const catalogEntry = useMemo(() => findCatalogEntry(entry.id), [entry.id]);
@@ -146,28 +146,13 @@ export function TemplateSetupPage({
     setIsAskingForHelp(true);
     try {
       const context = buildAssistedMessage(entry, setup.effectiveValues);
-      const draft =
-        customizedDraft ??
-        templateHelpDraft(
-          entry,
-          setup.payload,
-          setup.visibleFields,
-          setup.effectiveValues,
-        );
-      // The editor draft can omit manifest-specific answers that the agent needs.
-      const templateAnswers = Object.fromEntries(
-        Object.keys(setup.visibleFields).flatMap((name) => {
-          const value = setup.effectiveValues[name];
-          if (value === undefined || value instanceof File) return [];
-          return [[name, value] as const];
-        }),
-      );
+      const draft = customizedDraft ?? templateHelpDraft(setup.payload);
       const { response } = await startConversation(
         [t(I18nKey.TEMPLATE_SETUP$AGENT_HELP_MESSAGE), context]
           .filter(Boolean)
           .join("\n\n"),
         { ...draft, templateId: entry.id },
-        templateAnswers,
+        setup.effectiveValues,
       );
       if (typeof response.conversation_id === "string") {
         navigate(`/conversations/${response.conversation_id}`);
