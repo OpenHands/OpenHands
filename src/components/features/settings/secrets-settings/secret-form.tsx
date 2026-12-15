@@ -27,6 +27,7 @@ interface SecretFormProps {
   defaultName?: string;
   /** Allow replacing only the requested default name, never another saved name. */
   allowReplaceDefaultName?: boolean;
+  reservedNames?: readonly string[];
   /** Keep the form open after a failed save so the user can retry. */
   keepOpenOnError?: boolean;
   /**
@@ -54,6 +55,7 @@ export function SecretForm({
   defaultName = "",
   keepOpenOnError = false,
   allowReplaceDefaultName = false,
+  reservedNames,
   initialDraft,
   onDraftChange,
   mutationKey,
@@ -209,7 +211,10 @@ export function SecretForm({
         (secret) =>
           secret.name === trimmedName && secret.name !== selectedSecret,
       );
-      if (isNameAlreadyUsed && !isReplacingDefaultName) {
+      if (
+        reservedNames?.includes(trimmedName) ||
+        (isNameAlreadyUsed && !isReplacingDefaultName)
+      ) {
         setError(t(I18nKey.SECRETS$SECRET_ALREADY_EXISTS));
         return;
       }
