@@ -5,6 +5,7 @@ import {
   type ForkConversationRequest,
   type MCPConfig,
   type ModelRouterStatus,
+  type UserInputAnswer,
   type VSCodeStatusResponse,
 } from "@openhands/typescript-client";
 import {
@@ -750,10 +751,10 @@ export interface CreateConversationOptions {
 }
 
 class AgentServerConversationService {
-  static async answerAskUser(
+  static async answerUserInput(
     conversationId: string,
-    askId: string,
-    answer: { optionIndex?: number; text?: string },
+    requestId: string,
+    answer: UserInputAnswer,
     runtime?: ConversationRuntimeContext | null,
   ) {
     if (
@@ -764,7 +765,7 @@ class AgentServerConversationService {
     }
     return new ConversationClient(
       getAgentServerClientOptions(runtime ?? {}),
-    ).answerAskUser(conversationId, askId, answer);
+    ).answerUserInput(conversationId, requestId, answer);
   }
 
   static async sendMessage(

@@ -1,5 +1,5 @@
 import React from "react";
-import { HttpError, isAskUserAnswerEvent } from "@openhands/typescript-client";
+import { HttpError, type UserInputAnswer } from "@openhands/typescript-client";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Check } from "lucide-react";
@@ -16,7 +16,11 @@ import { I18nKey } from "#/i18n/declaration";
 import { useEventStore } from "#/stores/use-event-store";
 import type { AskUserAction } from "#/types/agent-server/core/base/action";
 import { isMessageEvent } from "#/types/agent-server/type-guards";
-import type { DecisionClosure } from "#/utils/decision-closures";
+import {
+  type DecisionClosure,
+  isCardAnswerEvent,
+  readCardAnswer,
+} from "#/utils/decision-closures";
 import {
   MessageReactions,
   useMessageReactions,
@@ -51,7 +55,8 @@ export const DecisionCard = React.memo(function DecisionCard({
   const [text, setText] = React.useState("");
   const [sending, setSending] = React.useState(false);
   const [errorKey, setErrorKey] = React.useState<I18nKey>();
-  const [saved, setSaved] = React.useState(false);
+  /** What the user sent, once the server saved it. */
+  const [saved, setSaved] = React.useState<"answer" | "skip">();
   const inFlight = React.useRef(false);
   const textId = React.useId();
   const questionId = React.useId();
@@ -61,38 +66,35 @@ export const DecisionCard = React.memo(function DecisionCard({
   const reactions = useMessageReactions(closure?.delivery?.id, "user", {
     isFromPlanningAgent: planner,
   });
-  const answer =
-    closing &&
-    "kind" in closing &&
-    isAskUserAnswerEvent(closing) &&
-    closing.ask_id === askId
-      ? closing
-      : undefined;
+  const read =
+    closing && isCardAnswerEvent(closing) ? readCardAnswer(closing) : undefined;
+  const answer = read?.requestId === askId ? read : undefined;
   const answeredInChat = closing && isMessageEvent(closing);
   const pending = !closing && !saved;
   const canAnswer =
     pending && enabled && !planner && !readOnly && !!conversationId;
 
-  const submit = async (optionIndex?: number) => {
-    if (
-      !canAnswer ||
-      inFlight.current ||
-      (optionIndex === undefined && !text.trim())
-    )
+  /** Pick an option (with any words), send the words alone, or skip. */
+  const submit = async (choice?: string | "skip") => {
+    const words = text.trim();
+    if (!canAnswer || inFlight.current || (choice === undefined && !words))
       return;
+    const content = {
+      ...(choice === undefined || choice === "skip" ? {} : { choice }),
+      ...(words ? { words } : {}),
+    };
+    const body: UserInputAnswer =
+      choice === "skip" ? { action: "decline" } : { action: "accept", content };
     const store = useEventStore.getState();
     const scope = store.loadedConversationScope;
     inFlight.current = true;
     setSending(true);
     setErrorKey(undefined);
     try {
-      const answerEvent = await AgentServerConversationService.answerAskUser(
+      const answerEvent = await AgentServerConversationService.answerUserInput(
         conversationId,
         askId,
-        {
-          ...(optionIndex === undefined ? {} : { optionIndex }),
-          ...(text.trim() ? { text: text.trim() } : {}),
-        },
+        body,
         conversation?.id === conversationId
           ? {
               conversationUrl: conversation.conversation_url ?? null,
@@ -107,10 +109,10 @@ export const DecisionCard = React.memo(function DecisionCard({
       ) {
         current.addEvent(answerEvent);
       }
-      setSaved(true);
+      setSaved(choice === "skip" ? "skip" : "answer");
     } catch (error) {
       const capacity = error instanceof HttpError && error.status === 429;
-      setSaved(capacity);
+      if (capacity) setSaved(choice === "skip" ? "skip" : "answer");
       setErrorKey(
         capacity
           ? I18nKey.ASK_USER$SAVED_NOT_RUNNING
@@ -157,7 +159,7 @@ export const DecisionCard = React.memo(function DecisionCard({
               <button
                 key={index}
                 type="button"
-                onClick={() => void submit(index)}
+                onClick={() => void submit(option.label)}
                 className="min-w-0 cursor-pointer rounded-lg border border-control p-3 text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus hover:bg-interactive-hover disabled:cursor-wait disabled:opacity-60"
               >
                 <span className="min-w-0 wrap-anywhere">
@@ -189,15 +191,27 @@ export const DecisionCard = React.memo(function DecisionCard({
               className={formControlMultilineFieldClassName}
             />
           </div>
-          <BrandButton
-            variant="primary"
-            type="submit"
-            isDisabled={sending || !text.trim()}
-            aria-busy={sending}
-            className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-          >
-            {t(I18nKey.ASK_USER$SEND)}
-          </BrandButton>
+          <div className="flex flex-wrap items-center gap-2">
+            <BrandButton
+              variant="primary"
+              type="submit"
+              isDisabled={sending || !text.trim()}
+              aria-busy={sending}
+              className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+            >
+              {t(I18nKey.ASK_USER$SEND)}
+            </BrandButton>
+            <BrandButton
+              variant="secondary"
+              type="button"
+              testId="decision-card-skip"
+              isDisabled={sending}
+              onClick={() => void submit("skip")}
+              className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+            >
+              {t(I18nKey.ASK_USER$SKIP)}
+            </BrandButton>
+          </div>
         </form>
       ) : (
         <div className="flex flex-col gap-2">
@@ -206,10 +220,10 @@ export const DecisionCard = React.memo(function DecisionCard({
               key={index}
               className={cn(
                 "wrap-anywhere",
-                answer?.option_index === index ? "font-medium" : "text-muted",
+                answer?.label === option.label ? "font-medium" : "text-muted",
               )}
             >
-              {answer?.option_index === index && (
+              {answer?.label === option.label && (
                 <Check
                   className="mr-1 inline h-4 w-4"
                   role="img"
@@ -229,22 +243,24 @@ export const DecisionCard = React.memo(function DecisionCard({
               )}
             </div>
           ))}
-          {answer?.text && (
-            <p className="whitespace-pre-wrap wrap-anywhere">{answer.text}</p>
+          {answer?.words && (
+            <p className="whitespace-pre-wrap wrap-anywhere">{answer.words}</p>
           )}
           <p className="text-muted" role="status">
             {t(
-              answer || saved
-                ? I18nKey.ASK_USER$ANSWERED
-                : answeredInChat
-                  ? I18nKey.ASK_USER$ANSWERED_IN_CHAT
-                  : closing
-                    ? I18nKey.ASK_USER$SUPERSEDED
-                    : planner
-                      ? I18nKey.ASK_USER$PLANNER
-                      : readOnly
-                        ? I18nKey.ASK_USER$WAITING
-                        : I18nKey.ASK_USER$DISABLED,
+              answer?.skipped || (!answer && saved === "skip")
+                ? I18nKey.ASK_USER$SKIPPED
+                : answer || saved
+                  ? I18nKey.ASK_USER$ANSWERED
+                  : answeredInChat
+                    ? I18nKey.ASK_USER$ANSWERED_IN_CHAT
+                    : closing
+                      ? I18nKey.ASK_USER$SUPERSEDED
+                      : planner
+                        ? I18nKey.ASK_USER$PLANNER
+                        : readOnly
+                          ? I18nKey.ASK_USER$WAITING
+                          : I18nKey.ASK_USER$DISABLED,
             )}
           </p>
           {answer && reactions.visible && (
