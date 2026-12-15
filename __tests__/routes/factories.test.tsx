@@ -1489,6 +1489,35 @@ describe("a factory's description", () => {
     ).toHaveAttribute("href", "https://example.com/runbook");
   });
 
+  it("scrolls to a heading when a table-of-contents link is clicked", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    serveFactory(
+      createFactory({
+        id: "f-core",
+        name: "Core SDLC",
+        description:
+          "- [Setup](#setup)\n- [How it works](#how-it-works)\n\n## Setup\n\nFirst.\n\n## How it works\n\nSecond.",
+      }),
+    );
+    renderAt("/factories/f-core/description");
+    const description = await screen.findByTestId("factory-description");
+    const target = within(description).getByRole("heading", {
+      name: "How it works",
+    });
+
+    // Act
+    await user.click(
+      within(description).getByRole("link", { name: "How it works" }),
+    );
+
+    // Assert
+    expect(target).toHaveAttribute("id", "user-content-how-it-works");
+    expect(
+      vi.mocked(HTMLElement.prototype.scrollIntoView).mock.contexts,
+    ).toContain(target);
+  });
+
   it("strips scripts from the description", async () => {
     // Arrange
     serveFactory(described);

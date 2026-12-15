@@ -178,7 +178,7 @@ export function FactoryPage({
           data-testid="factory-description"
           className="min-w-0 text-sm text-contrast"
         >
-          <MarkdownRenderer includeStandard includeHeadings>
+          <MarkdownRenderer includeStandard includeHeadings inPageLinks>
             {factory.description ?? ""}
           </MarkdownRenderer>
         </div>
