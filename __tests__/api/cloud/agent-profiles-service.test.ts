@@ -31,7 +31,7 @@ describe("cloud agent profiles service", () => {
     vi.clearAllMocks();
   });
 
-  it("filters cloud profile listings to personal profiles", async () => {
+  it("keeps the active organization profile ID while listing only personal profiles", async () => {
     mocks.callCloudProxy.mockResolvedValue({
       profiles: [
         { id: "personal-1", name: "Mine", scope: "personal" },
@@ -51,7 +51,7 @@ describe("cloud agent profiles service", () => {
     expect(result.profiles).toEqual([
       { id: "personal-1", name: "Mine", scope: "personal" },
     ]);
-    expect(result.active_agent_profile_id).toBeNull();
+    expect(result.active_agent_profile_id).toBe("org-1");
   });
 
   it("pins name-keyed cloud profile mutations to personal scope", async () => {

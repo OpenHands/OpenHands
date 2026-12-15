@@ -1280,8 +1280,9 @@ describe("AgentProfilesLocalView save mapping", () => {
     expect(screen.getByTestId("save-agent-profile-btn")).toBeDisabled();
   });
 
-  it("preserves a Cloud profile's saved secret allowlist when the form cannot edit it", async () => {
+  it("preserves a Cloud secret allowlist and repairs an unavailable LLM reference on save", async () => {
     backendKind.current = "cloud";
+    llmProfilesData.active_profile = "not-launchable";
     vi.mocked(AgentProfilesService.getProfile).mockResolvedValueOnce({
       name: "my-agent",
       profile: {
@@ -1290,7 +1291,7 @@ describe("AgentProfilesLocalView save mapping", () => {
         name: "my-agent",
         revision: 1,
         agent_kind: "openhands",
-        llm_profile_ref: "default",
+        llm_profile_ref: "deleted-profile",
         secret_refs: ["SHARED_SECRET"],
       },
     } as never);
@@ -1311,9 +1312,10 @@ describe("AgentProfilesLocalView save mapping", () => {
     await user.click(await screen.findByTestId("save-agent-profile-btn"));
 
     await waitFor(() => expect(saveMutate).toHaveBeenCalledTimes(1));
-    expect(saveMutate.mock.calls[0][0].profile.secret_refs).toEqual([
-      "SHARED_SECRET",
-    ]);
+    expect(saveMutate.mock.calls[0][0].profile).toMatchObject({
+      llm_profile_ref: "default",
+      secret_refs: ["SHARED_SECRET"],
+    });
   });
 
   it("saves the selected available LLMs from the unified Cloud editor", async () => {

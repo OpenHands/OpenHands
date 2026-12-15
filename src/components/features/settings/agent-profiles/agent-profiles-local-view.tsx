@@ -206,12 +206,12 @@ export function AgentProfilesLocalView() {
   const saveProfile = useSaveAgentProfile();
   const renameProfile = useRenameAgentProfile();
   const { data: profilesData } = useAgentProfiles();
-  const { data: llmProfilesData, isLoading: isLlmProfilesLoading } =
-    useLlmProfiles();
+  const { backend } = useActiveBackend();
+  const isCloud = backend.kind === "cloud";
+  const localLlmProfiles = useLlmProfiles({ enabled: !isCloud });
   const launchOptions = useAgentProfileLaunchOptions();
   const { data: settings } = useSettings();
   const queryClient = useQueryClient();
-  const { backend } = useActiveBackend();
   const canManageLlmProfiles = useCanManageOrgProfiles();
   const showToggleLlmSelector = useUnifiedAgentProfilesAvailability();
   // Edits must build on, and land after, the one-time `default` migration.
@@ -263,13 +263,16 @@ export function AgentProfilesLocalView() {
       provider_connection_id: profile.provider_connection_id ?? null,
       provider_connection_broken: profile.provider_connection_broken ?? false,
     })) ?? [];
-  const llmProfiles =
-    backend.kind === "cloud"
-      ? cloudLlmProfiles
-      : (llmProfilesData?.profiles ?? []);
-  const defaultLlmProfileRef =
-    llmProfilesData?.active_profile ?? llmProfiles[0]?.name ?? "";
+  const llmProfiles = isCloud
+    ? cloudLlmProfiles
+    : (localLlmProfiles.data?.profiles ?? []);
+  const isLlmProfilesLoading = isCloud
+    ? launchOptions.isLoading
+    : localLlmProfiles.isLoading;
   const firstLlmProfileRef = llmProfiles[0]?.name ?? "";
+  const defaultLlmProfileRef = isCloud
+    ? firstLlmProfileRef
+    : (localLlmProfiles.data?.active_profile ?? firstLlmProfileRef);
 
   const existingNames = useMemo(
     () => new Set(profilesData?.profiles?.map((p) => p.name) ?? []),
@@ -442,7 +445,11 @@ export function AgentProfilesLocalView() {
               llmProfiles,
             )
           : llmProfileRef || defaultLlmProfileRef;
-        if (!defaultForSave) {
+        if (
+          !defaultForSave ||
+          (isCloud &&
+            !llmProfiles.some((profile) => profile.name === defaultForSave))
+        ) {
           displayErrorToast(t(I18nKey.SETTINGS$AGENT_PROFILE_LLM_REQUIRED));
           return;
         }
@@ -528,6 +535,7 @@ export function AgentProfilesLocalView() {
     llmProfiles,
     showToggleLlmSelector,
     backend.kind,
+    isCloud,
     profileName,
     viewMode,
     editingProfile,
@@ -964,7 +972,7 @@ export function AgentProfilesLocalView() {
                 name: server.name,
                 description:
                   server.scope === "org"
-                    ? `${server.type ?? "MCP"} · Organization`
+                    ? `${server.type ?? "MCP"} · ${t(I18nKey.AUTOMATION_SETUP$VISIBILITY_ORGANIZATION)}`
                     : (server.type ?? "MCP"),
               }))
             : undefined

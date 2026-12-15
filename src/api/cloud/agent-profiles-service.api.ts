@@ -80,15 +80,8 @@ export async function listCloudAgentProfiles(): Promise<AgentProfileListResponse
   const personalProfiles = (response.profiles as ScopedSummary[]).filter(
     (profile) => profile.scope !== "org",
   );
-  return {
-    ...response,
-    profiles: personalProfiles,
-    active_agent_profile_id: personalProfiles.some(
-      (profile) => profile.id === response.active_agent_profile_id,
-    )
-      ? response.active_agent_profile_id
-      : null,
-  };
+  // An org profile can be active without belonging to the editable list.
+  return { ...response, profiles: personalProfiles };
 }
 
 export async function getCloudAgentProfile(
