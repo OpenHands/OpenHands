@@ -1049,6 +1049,18 @@ code .token {
   border-radius: 15px;
 }
 
+/*
+ * Room below a setup form for the card docked over its foot: 13rem, or the
+ * card's measured height plus its bottom offset and a gap when that is taller
+ * (the card stacks at phone width). See useDockedCardReserve.
+ */
+@utility automation-setup-dock-reserve {
+  padding-bottom: max(
+    13rem,
+    calc(var(--automation-setup-dock-height, 0px) + 2.5rem)
+  );
+}
+
 @utility automation-setup-composer-dock {
   @apply automation-setup-card shadow-[0_12px_40px_rgba(0,0,0,0.55)];
 }

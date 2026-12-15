@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
 import AutomationService from "#/api/automation-service/automation-service.api";
@@ -12,6 +12,7 @@ import type { AutomationSetupDraft } from "#/api/automation-setup-types";
 import { setupDraftFromServerDraft } from "#/components/features/automations/setup/automation-setup-draft-service";
 import { AutomationSetupPanel } from "#/components/features/automations/setup/automation-setup-panel";
 import { AgentCallToAction } from "#/components/features/automations/setup/agent-call-to-action";
+import { useDockedCardReserve } from "#/hooks/use-docked-card-reserve";
 import { useStartAutomationSetup } from "#/hooks/use-start-automation-setup";
 import { I18nKey } from "#/i18n/declaration";
 import {
@@ -40,6 +41,7 @@ export default function AutomationSetupNew() {
   const automationId = searchParams.get("automationId")?.trim() ?? "";
   const draftId = searchParams.get("draftId")?.trim() ?? "";
   const { startConversationFromPrompt, isPending } = useStartAutomationSetup();
+  const { dockRef, dockHeight } = useDockedCardReserve();
   const [toolbarElement, setToolbarElement] = useState<HTMLDivElement | null>(
     null,
   );
@@ -127,7 +129,14 @@ export default function AutomationSetupNew() {
         }
         actionsRef={setToolbarElement}
       />
-      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div
+        className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
+        style={
+          {
+            "--automation-setup-dock-height": dockHeight,
+          } as CSSProperties
+        }
+      >
         {draft ? (
           <AutomationSetupPanel
             draft={draft}
@@ -149,6 +158,7 @@ export default function AutomationSetupNew() {
         <div className="automation-setup-scroll-gutter custom-scrollbar-always pointer-events-none absolute inset-0 z-20 overflow-y-scroll px-5 [&::-webkit-scrollbar-thumb]:bg-transparent">
           <div className="automation-setup-content relative mx-auto h-full w-full min-w-0">
             <div
+              ref={dockRef}
               data-testid="automation-setup-docked-composer"
               className="automation-setup-composer-dock pointer-events-auto absolute inset-x-0 bottom-5"
             >

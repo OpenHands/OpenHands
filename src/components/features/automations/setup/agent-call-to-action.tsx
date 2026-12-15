@@ -96,7 +96,9 @@ export function AgentCallToAction({
       className="flex flex-wrap items-center gap-4 rounded-2xl border border-border bg-surface px-5 py-4 shadow-lg"
     >
       <Bot className="size-5 shrink-0 text-muted" aria-hidden />
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
+      {/* At phone width the text keeps a readable column and the button wraps
+          below it, instead of squeezing the text beside the button. */}
+      <div className="flex min-w-48 flex-1 flex-col gap-1">
         <h3 className="text-sm font-medium text-content">{t(copy.title)}</h3>
         <p
           data-testid="agent-call-to-action-body"
