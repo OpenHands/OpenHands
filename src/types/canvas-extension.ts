@@ -62,6 +62,41 @@ export type CanvasExtensionPageMount = (
   context: CanvasExtensionPageMountContext,
 ) => void | CanvasExtensionDispose | Promise<void | CanvasExtensionDispose>;
 
+/** `user`: this user only. `org`: every member of the organization. */
+export type CanvasExtensionStorageScope = "user" | "org";
+
+export interface CanvasExtensionStorageOptions {
+  /** Defaults to `user`. */
+  scope?: CanvasExtensionStorageScope;
+}
+
+/**
+ * Small JSON values per user or organization. Rejects values over 1 MiB and keys
+ * not 1-256 of `A-Za-z0-9._/-`, ≤250 per `/` part, `.json` ending only the last.
+ */
+export interface CanvasExtensionStorage {
+  /** Null when the key is absent. */
+  get: <T = unknown>(
+    key: string,
+    options?: CanvasExtensionStorageOptions,
+  ) => Promise<T | null>;
+  set: (
+    key: string,
+    value: unknown,
+    options?: CanvasExtensionStorageOptions,
+  ) => Promise<void>;
+  /** Resolves when the key is absent too. */
+  delete: (
+    key: string,
+    options?: CanvasExtensionStorageOptions,
+  ) => Promise<void>;
+  /** The keys starting with `prefix`, sorted. */
+  list: (
+    prefix?: string,
+    options?: CanvasExtensionStorageOptions,
+  ) => Promise<string[]>;
+}
+
 export interface CanvasExtensionAgentServerRequest {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   path: string;
@@ -96,6 +131,8 @@ export interface CanvasExtensionHost {
     mount: CanvasExtensionPageMount,
   ) => CanvasExtensionDispose;
   navigate: (path: string) => void;
+  /** Per-App storage on any backend. Absent on older Canvas releases: check first. */
+  storage?: CanvasExtensionStorage;
   agentServer: {
     request: <T = unknown>(
       request: CanvasExtensionAgentServerRequest,
