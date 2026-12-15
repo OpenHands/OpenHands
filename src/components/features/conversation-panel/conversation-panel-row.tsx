@@ -1,6 +1,9 @@
 import React from "react";
 import { Tooltip } from "#/components/shared/tooltip";
-import type { AppConversation } from "#/api/conversation-service/agent-server-conversation-service.types";
+import type {
+  AppConversation,
+  SandboxWorkspace,
+} from "#/api/conversation-service/agent-server-conversation-service.types";
 import type { Provider } from "#/types/settings";
 import { NavigationLink } from "#/components/shared/navigation-link";
 import { cn } from "#/utils/utils";
@@ -9,6 +12,7 @@ import {
   isRuntimeUnavailableSandboxStatus,
 } from "#/utils/conversation-archive-status";
 import { ConversationCard } from "./conversation-card/conversation-card";
+import type { TurnIntoProjectCommand } from "#/hooks/mutation/use-turn-into-project";
 import { ConversationCardPreview } from "./conversation-card/conversation-card-preview";
 
 interface ConversationPanelRowProps {
@@ -22,8 +26,11 @@ interface ConversationPanelRowProps {
   isArchived: boolean;
   explicitlyArchived: boolean;
   contextMenuOpen: boolean;
+  contextMenuId: string;
+  isInMobileDrawer: boolean;
   inPinnedSection: boolean;
   allowEditTags: boolean;
+  allowShareWithOrg: boolean;
   showHoverMetadata: boolean;
   showRepoBranchMetadata: boolean;
   showLlmProfiles: boolean;
@@ -35,10 +42,18 @@ interface ConversationPanelRowProps {
   handleArchiveProject: (id: string, title: string) => void;
   handleUnarchiveProject: (id: string) => void;
   handleStopConversation: (id: string) => void;
-  handleNewConversationInSandbox: (sandboxId: string) => void;
+  handleNewConversationInSandbox: (
+    sandboxId: string,
+    sourceConversationId: string,
+    sandboxWorkspace: SandboxWorkspace,
+  ) => void;
   handleEditTags: (id: string) => void;
+  turnIntoProjectCommand: (
+    conversation: AppConversation,
+  ) => TurnIntoProjectCommand | undefined;
   handleConversationTitleChange: (id: string, title: string) => void;
   handleTogglePin: (conversation: AppConversation) => void;
+  handleToggleShared: (id: string, isShared: boolean) => void;
   setOpenContextMenuId: (id: string | null) => void;
 }
 
@@ -53,8 +68,11 @@ export const ConversationPanelRow = React.memo(function ConversationPanelRow({
   isArchived,
   explicitlyArchived,
   contextMenuOpen,
+  contextMenuId,
+  isInMobileDrawer,
   inPinnedSection,
   allowEditTags,
+  allowShareWithOrg,
   showHoverMetadata,
   showRepoBranchMetadata,
   showLlmProfiles,
@@ -68,17 +86,22 @@ export const ConversationPanelRow = React.memo(function ConversationPanelRow({
   handleStopConversation,
   handleNewConversationInSandbox,
   handleEditTags,
+  turnIntoProjectCommand,
   handleConversationTitleChange,
   handleTogglePin,
+  handleToggleShared,
   setOpenContextMenuId,
 }: ConversationPanelRowProps) {
   const runtimeMissing = isMissingSandboxStatus(conversation.sandbox_status);
+  const turnIntoProject = isArchived
+    ? undefined
+    : turnIntoProjectCommand(conversation);
   const sandboxId = conversation.sandbox_id;
   return (
     <Tooltip
-      placement="right-start"
-      // Clear the sidebar's resize handle so the preview never covers it.
-      offset={20}
+      placement={isInMobileDrawer ? "bottom-start" : "right-start"}
+      // Clear the desktop sidebar's resize handle.
+      offset={isInMobileDrawer ? undefined : 20}
       delay={1000}
       closeDelay={100}
       isDisabled={!showHoverMetadata || contextMenuOpen}
@@ -153,12 +176,18 @@ export const ConversationPanelRow = React.memo(function ConversationPanelRow({
           onNewConversationInSandbox={
             sandboxId &&
             !isRuntimeUnavailableSandboxStatus(conversation.sandbox_status)
-              ? () => handleNewConversationInSandbox(sandboxId)
+              ? (sandboxWorkspace) =>
+                  handleNewConversationInSandbox(
+                    sandboxId,
+                    conversation.id,
+                    sandboxWorkspace,
+                  )
               : undefined
           }
           onEditTags={
             allowEditTags ? () => handleEditTags(conversation.id) : undefined
           }
+          turnIntoProject={turnIntoProject}
           onChangeTitle={(title) =>
             handleConversationTitleChange(conversation.id, title)
           }
@@ -177,7 +206,7 @@ export const ConversationPanelRow = React.memo(function ConversationPanelRow({
           conversationId={conversation.id}
           contextMenuOpen={contextMenuOpen}
           onContextMenuToggle={(isOpen) =>
-            setOpenContextMenuId(isOpen ? conversation.id : null)
+            setOpenContextMenuId(isOpen ? contextMenuId : null)
           }
           isActive={isActive}
           workspaceWorkingDir={
@@ -196,6 +225,12 @@ export const ConversationPanelRow = React.memo(function ConversationPanelRow({
           isPinned={isPinned}
           onTogglePin={() => handleTogglePin(conversation)}
           alwaysShowPinIcon={isPinned && !inPinnedSection}
+          isShared={!!conversation.public}
+          onToggleShared={
+            allowShareWithOrg
+              ? (isShared) => handleToggleShared(conversation.id, isShared)
+              : undefined
+          }
         />
       </NavigationLink>
     </Tooltip>

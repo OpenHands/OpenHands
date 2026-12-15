@@ -3,10 +3,13 @@ import { DragOver } from "../drag-over";
 import { UploadedFiles } from "../uploaded-files";
 import { ChatInputRow } from "./chat-input-row";
 import { ChatInputActions } from "./chat-input-actions";
+import type { ChatPlusMenuAction } from "../chat-add-file-button";
 import { SlashCommandMenu } from "./slash-command-menu";
+import { ConversationMentionMenu } from "./conversation-mention-menu";
 import { useConversationStore } from "#/stores/conversation-store";
 import { cn } from "#/utils/utils";
 import { SlashCommandItem } from "#/hooks/chat/use-slash-command";
+import { ConversationMentionItem } from "#/hooks/chat/use-conversation-mention-picker";
 import { insertTextAtCaret } from "../utils/chat-input.utils";
 
 interface ChatInputContainerProps {
@@ -17,6 +20,7 @@ interface ChatInputContainerProps {
   hasStartedConversation?: boolean;
   isNewConversationPending?: boolean;
   showButton: boolean;
+  showModelSelector: boolean;
   buttonClassName: string;
   chatInputRef: React.RefObject<HTMLDivElement | null>;
   placeholder?: string;
@@ -34,6 +38,11 @@ interface ChatInputContainerProps {
   slashItems?: SlashCommandItem[];
   slashSelectedIndex?: number;
   onSlashSelect?: (item: SlashCommandItem) => void;
+  isMentionMenuOpen?: boolean;
+  mentionItems?: ConversationMentionItem[];
+  mentionSelectedIndex?: number;
+  onMentionSelect?: (item: ConversationMentionItem) => void;
+  plusMenuActions?: ChatPlusMenuAction[];
 }
 
 export function ChatInputContainer({
@@ -44,6 +53,7 @@ export function ChatInputContainer({
   hasStartedConversation,
   isNewConversationPending = false,
   showButton,
+  showModelSelector,
   buttonClassName,
   chatInputRef,
   placeholder,
@@ -61,6 +71,11 @@ export function ChatInputContainer({
   slashItems = [],
   slashSelectedIndex = 0,
   onSlashSelect,
+  isMentionMenuOpen = false,
+  mentionItems = [],
+  mentionSelectedIndex = 0,
+  onMentionSelect,
+  plusMenuActions,
 }: ChatInputContainerProps) {
   const conversationMode = useConversationStore(
     (state) => state.conversationMode,
@@ -70,8 +85,8 @@ export function ChatInputContainer({
     <div
       ref={chatContainerRef}
       className={cn(
-        "bg-surface box-border content-stretch flex flex-col items-start justify-center p-4 relative rounded-composer w-full",
-        conversationMode === "plan" && "border border-[#597FF4]",
+        "bg-surface border border-border-subtle composer-input-focus box-border content-stretch flex flex-col items-start justify-center px-3 pt-2.5 pb-2 relative rounded-composer w-full transition-control-shell duration-150",
+        conversationMode === "plan" && "border-planning-accent",
       )}
       onDragOver={(e) => onDragOver(e, disabled)}
       onDragLeave={(e) => onDragLeave(e, disabled)}
@@ -90,6 +105,13 @@ export function ChatInputContainer({
             items={slashItems}
             selectedIndex={slashSelectedIndex}
             onSelect={onSlashSelect}
+          />
+        )}
+        {isMentionMenuOpen && onMentionSelect && (
+          <ConversationMentionMenu
+            items={mentionItems}
+            selectedIndex={mentionSelectedIndex}
+            onSelect={onMentionSelect}
           />
         )}
 
@@ -111,12 +133,14 @@ export function ChatInputContainer({
         hasStartedConversation={hasStartedConversation}
         onAddFileClick={() => handleFileIconClick(disabled)}
         showButton={showButton}
+        showModelSelector={showModelSelector}
         buttonClassName={buttonClassName}
         handleSubmit={handleSubmit}
         onDictationTranscript={(text) =>
           insertTextAtCaret(chatInputRef.current, text)
         }
         isDictationDisabled={isNewConversationPending}
+        plusMenuActions={plusMenuActions}
       />
     </div>
   );

@@ -7,6 +7,8 @@ import { getAutomationRunDisplay } from "#/utils/automation-run-display";
 import { KebabMenu } from "./kebab-menu";
 import { useAutomationAccess } from "#/hooks/use-automation-access";
 import { useNavigation } from "#/context/navigation-context";
+import { withFactoryContext } from "#/constants/factories";
+import { useFactoryContext } from "#/hooks/use-factory-context";
 import PlayIcon from "#/icons/play.svg?react";
 import { SkillCardPillRow } from "#/components/features/skills/skill-card-pill-row";
 import { StyledTooltip } from "#/components/shared/buttons/styled-tooltip";
@@ -51,6 +53,8 @@ interface AutomationCardProps {
   onDelete: (id: string) => void;
   onExport: (automation: Automation) => void;
   onEdit?: (id: string) => void;
+  /** When provided, the menu offers Change factory. */
+  onChangeFactory?: (id: string) => void;
   insights?: AutomationInsightsProps;
 }
 
@@ -62,9 +66,11 @@ export function AutomationCard({
   onDelete,
   onExport,
   onEdit,
+  onChangeFactory,
   insights,
 }: AutomationCardProps) {
   const { navigate } = useNavigation();
+  const factoryContext = useFactoryContext();
   const { t, i18n } = useTranslation("openhands");
   const { canManage, canEdit, canToggle } = useAutomationAccess(automation);
   const isDraft = isDraftAutomation(automation);
@@ -72,13 +78,18 @@ export function AutomationCard({
   const scheduleLabel =
     describeSchedule(automation.trigger, t, i18n.language) ??
     automation.trigger.type;
+  // A factory's own page lists only its automations, so naming it there is noise.
+  const showFactory = automation.factory_id !== factoryContext;
   const pills = useMemo(
-    () => buildAutomationMetadataPills(automation, scheduleLabel),
-    [automation, scheduleLabel],
+    () =>
+      buildAutomationMetadataPills(automation, scheduleLabel, { showFactory }),
+    [automation, scheduleLabel, showFactory],
   );
 
   const handleView = () => {
-    navigate?.(`/automations/${automation.id}`);
+    navigate?.(
+      withFactoryContext(`/automations/${automation.id}`, factoryContext),
+    );
   };
 
   const menuItems = buildAutomationMenuItems({
@@ -92,6 +103,7 @@ export function AutomationCard({
     onView: handleView,
     onExport,
     onEdit,
+    onChangeFactory,
     onToggle,
     onDelete,
   });

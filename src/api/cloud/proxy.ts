@@ -18,17 +18,23 @@ export interface CloudProxyRequest {
   authMode?: "bearer" | "session-api-key" | "none";
   sessionApiKey?: string | null;
   responseType?: "blob" | "arrayBuffer";
+  /**
+   * The organization captured when the user confirmed the action. Omit it to
+   * use the backend's active organization at call time.
+   */
+  orgId?: string | null;
 }
 
 export async function callCloudProxy<TResponse = unknown>(
   req: CloudProxyRequest,
 ): Promise<TResponse> {
   const client = req.hostOverride
-    ? createCloudClientForRuntime(req.backend)
-    : createCloudClient(req.backend);
+    ? createCloudClientForRuntime(req.backend, req.orgId)
+    : createCloudClient(req.backend, req.orgId);
   // The org this request is scoped to, read when the client is built so a
   // later org switch can't be blamed for this response.
-  const orgId = activeOrgForBackend(req.backend);
+  const orgId =
+    req.orgId !== undefined ? req.orgId : activeOrgForBackend(req.backend);
   const headers = orgId ? { ...req.headers, "X-Org-Id": orgId } : req.headers;
 
   try {

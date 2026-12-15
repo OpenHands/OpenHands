@@ -15,27 +15,27 @@
 //   churn on existing `// eslint-disable-next-line import/...` comments.
 // - `eslint-plugin-i18next` still ships only legacy config, so it is pulled
 //   in via `FlatCompat` from `@eslint/eslintrc`.
-// - Targets ESLint 9, not 10. The original dependabot PR proposed eslint@10,
-//   but as of this commit `eslint-plugin-react` still calls
-//   `context.getFilename()` (removed in ESLint 10) at rule-load time, which
-//   makes a v10 bump explode on every file. Re-evaluate once that plugin
-//   ships an ESLint-10-compatible release.
+// - Targets ESLint 10. `eslint-plugin-react` (7.37.5) and
+//   `eslint-plugin-jsx-a11y` (6.10.2) still declare ESLint peer ranges that
+//   exclude 10, and `eslint-plugin-react` calls `context.getFilename()`
+//   (removed in ESLint 10) when resolving the React version. The peer ranges
+//   are widened via `overrides` in package.json, and the removed API is
+//   avoided by pinning the React version below instead of `"detect"`.
+//   Re-evaluate once those plugins ship ESLint-10-compatible releases.
 
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 import { FlatCompat } from "@eslint/eslintrc";
 import js from "@eslint/js";
-import tsParser from "@typescript-eslint/parser";
-import tsPlugin from "@typescript-eslint/eslint-plugin";
+import * as tsParser from "eslint-parser-oxc";
 import reactPlugin from "eslint-plugin-react";
 import reactHooksPlugin from "eslint-plugin-react-hooks";
 import jsxA11yPlugin from "eslint-plugin-jsx-a11y";
 import importXPlugin from "eslint-plugin-import-x";
 import prettierPlugin from "eslint-plugin-prettier";
 import prettierConfig from "eslint-config-prettier";
-import unusedImportsPlugin from "eslint-plugin-unused-imports";
-import tanstackQueryPlugin from "@tanstack/eslint-plugin-query";
+import queryPlugin from "oxlint-plugin-query";
 import { plugin as shadcnPlugin } from "@shadcn/lint";
 import globals from "globals";
 
@@ -104,7 +104,6 @@ const legacyColorClasses = [
   "bg-status-fail-bg",
   "text-status-fail-text",
   "text-content-muted",
-  "text-modal-muted",
 ];
 
 export default [
@@ -137,7 +136,7 @@ export default [
   // registered under both `import-x/*` and `import/*` aliases so existing
   // `// eslint-disable-next-line import/*` comments still match.
   importXPlugin.flatConfigs.recommended,
-  importXPlugin.flatConfigs.typescript,
+  { rules: importXPlugin.flatConfigs.typescript.rules },
 
   // `eslint-plugin-i18next` is still eslintrc-only — pull it in via compat.
   ...compat.extends("plugin:i18next/recommended"),
@@ -145,11 +144,8 @@ export default [
   // Project-wide settings + React/TS/etc. rules for source files.
   {
     files: ["**/*.{ts,tsx,js,jsx,mjs,cjs}"],
-    // Surface (but don't fail on) `// eslint-disable-next-line ...` directives
-    // that target rules this config no longer enables. The codebase has ~50
-    // such directives left over from the airbnb era; "warn" lets us clean
-    // them up incrementally instead of either failing CI on day one or
-    // letting new stale directives accumulate silently.
+    // Tooling outside src keeps warning-only suppression cleanup. Source has
+    // completed that migration and rejects unused directives in the override below.
     linterOptions: {
       reportUnusedDisableDirectives: "warn",
     },
@@ -157,10 +153,6 @@ export default [
       ecmaVersion: "latest",
       sourceType: "module",
       parser: tsParser,
-      parserOptions: {
-        project: "./tsconfig.json",
-        ecmaFeatures: { jsx: true },
-      },
       globals: {
         ...globals.browser,
         ...globals.node,
@@ -168,12 +160,10 @@ export default [
       },
     },
     plugins: {
-      "@typescript-eslint": tsPlugin,
       react: reactPlugin,
       "react-hooks": reactHooksPlugin,
       "jsx-a11y": jsxA11yPlugin,
-      "@tanstack/query": tanstackQueryPlugin,
-      "unused-imports": unusedImportsPlugin,
+      query: queryPlugin,
       // Alias `import-x` rules under `import/*` so existing
       // `// eslint-disable-next-line import/foo` comments keep working.
       import: importXPlugin,
@@ -187,23 +177,38 @@ export default [
       },
     },
     settings: {
-      react: { version: "detect" },
+      react: { version: "19.3.1" },
       // `eslint-import-resolver-typescript` resolves both TS path aliases
       // (via tsconfig) and regular node-style imports, so we don't also
       // configure the legacy `node` resolver shortcut here.
+      "import-x/extensions": [
+        ".ts",
+        ".tsx",
+        ".cts",
+        ".mts",
+        ".js",
+        ".jsx",
+        ".cjs",
+        ".mjs",
+      ],
+      "import-x/external-module-folders": [
+        "node_modules",
+        "node_modules/@types",
+      ],
+      "import-x/parsers": {
+        "eslint-parser-oxc": [".ts", ".tsx", ".cts", ".mts"],
+      },
       "import-x/resolver": {
         typescript: true,
       },
     },
     rules: {
       // Recommended rule packs we want everywhere.
-      ...tsPlugin.configs["eslint-recommended"].overrides[0].rules,
-      ...tsPlugin.configs.recommended.rules,
       ...reactPlugin.configs.recommended.rules,
       ...reactPlugin.configs["jsx-runtime"].rules,
       ...reactHooksPlugin.configs.recommended.rules,
       ...jsxA11yPlugin.configs.recommended.rules,
-      ...tanstackQueryPlugin.configs.recommended.rules,
+      ...queryPlugin.configs.recommended.rules,
 
       // Prettier integration. `eslint-config-prettier` turns off conflicting
       // stylistic rules; `eslint-plugin-prettier` re-reports prettier diffs
@@ -257,15 +262,16 @@ export default [
               "endsWith",
               "startsWith",
               "cn",
+              "agentUpdatedSuffix",
+              "isTabActive",
+              "CanvasExtensionsUnsupportedError",
             ],
           },
           "object-properties": {
-            exclude: ["[A-Z_-]+", "className"],
+            exclude: ["[A-Z_-]+", "className", "aria-haspopup"],
           },
         },
       ],
-      "unused-imports/no-unused-imports": "error",
-      "@typescript-eslint/prefer-optional-chain": "error",
       "no-restricted-imports": [
         "error",
         {
@@ -275,7 +281,22 @@ export default [
               message:
                 "Use typed @openhands/typescript-client clients instead of constructing HttpClient directly.",
             },
+            {
+              name: "uuid",
+              importNames: ["v4"],
+              message: "Use randomUUID from #/utils/random-uuid.",
+            },
           ],
+        },
+      ],
+      // crypto.randomUUID is SecureContext-only: it is undefined when Canvas
+      // is served over plain HTTP on a non-loopback host (#19514).
+      "no-restricted-properties": [
+        "error",
+        {
+          object: "crypto",
+          property: "randomUUID",
+          message: "Use randomUUID from #/utils/random-uuid.",
         },
       ],
       // All agent-server API access must go through the typed
@@ -287,32 +308,31 @@ export default [
       // registry version check — do not target `/api/...` and are unaffected.
       "local/no-direct-agent-server-fetch": "error",
 
-      // Allow `interface Foo extends Bar<"foo"> {}` — the codebase uses this
-      // discriminated-union pattern in `src/types/agent-server/**` and the
-      // empty body is intentional. We still disallow `interface Foo {}` and
-      // `type Foo = {}` (the default behaviour for the other two options).
-      "@typescript-eslint/no-empty-object-type": [
-        "error",
-        { allowInterfaces: "with-single-extends" },
-      ],
-
-      // tsPlugin's `recommended` enables no-unused-vars; we already report
-      // unused imports above, so make sure the TS rule still catches unused
-      // locals/args (with the standard airbnb-style `_`-prefix escape hatch).
-      // `caughtErrors: 'none'` keeps the v7 behaviour of allowing
-      // `catch (error)` clauses where the error is intentionally unused.
+      // Oxlint owns TypeScript-specific rules, including unused variables.
       "no-unused-vars": "off",
-      "@typescript-eslint/no-unused-vars": [
-        "error",
-        {
-          args: "after-used",
-          argsIgnorePattern: "^_",
-          varsIgnorePattern: "^_",
-          ignoreRestSiblings: true,
-          caughtErrors: "none",
-        },
-      ],
-
+      "no-undef": "off",
+      "no-redeclare": "off",
+      "no-dupe-class-members": "off",
+      "no-unreachable": "off",
+      "no-const-assign": "off",
+      "no-dupe-args": "off",
+      "no-func-assign": "off",
+      "no-import-assign": "off",
+      "no-new-native-nonconstructor": "off",
+      "no-obj-calls": "off",
+      "no-setter-return": "off",
+      "no-this-before-super": "off",
+      "constructor-super": "off",
+      "getter-return": "off",
+      "no-class-assign": "off",
+      "no-dupe-keys": "off",
+      "no-new-symbol": "off",
+      "no-unsafe-negation": "off",
+      "no-with": "off",
+      "no-var": "error",
+      "prefer-const": "error",
+      "prefer-rest-params": "error",
+      "prefer-spread": "error",
       // React Compiler rules (added in eslint-plugin-react-hooks v5+) are
       // opt-in for projects that have actually adopted the compiler. Keep
       // them off so existing code isn't retroactively flagged.
@@ -404,12 +424,17 @@ export default [
     },
   },
 
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    linterOptions: { reportUnusedDisableDirectives: "error" },
+  },
+
   // @shadcn/lint — design-system linter for Tailwind v4.
   // Rules: https://github.com/shadcn-ui/lint/blob/main/docs/rules.md
-  // `no-arbitrary-values` stays at "warn": the remaining hits are one-offs
-  // (raw hex, vh/vw, calc(), grid templates) with no theme-scale equivalent.
+  // Arbitrary values fail by default; only the six exact remaining owners
+  // below stay warning-only until their color/layout audit is complete.
   // Class existence does not need component contracts. With no remaining
-  // unknown utilities, new findings fail lint; styling policy remains opt-in.
+  // unknown utilities, new findings fail lint; appearance contracts remain opt-in.
   // Canvas primitives use #/ui, not the plugin's default components/ui path.
   // require-static-classes is enabled for those consumers; imported class
   // constants remain opaque, so its documented narrow exceptions remain.
@@ -430,7 +455,7 @@ export default [
     files: ["src/**/*.{ts,tsx}"],
     plugins: { shadcn: shadcnPlugin },
     rules: {
-      "shadcn/no-arbitrary-values": "warn",
+      "shadcn/no-arbitrary-values": "error",
       "shadcn/no-restyle": [
         "error",
         {
@@ -468,10 +493,9 @@ export default [
           allow: legacyColorClasses,
         },
       ],
-      // Warning-only while measured layout, portal placement, accessibility
-      // helpers and renderer interfaces are reviewed by their owners. The rule
-      // permits CSS variables itself; no broad property/color exception is needed.
-      "shadcn/no-inline-styles": "warn",
+      // Inline appearance fails by default. Exact measured-owner debt stays
+      // warning-only below; CSS variables need no broad property/color exemption.
+      "shadcn/no-inline-styles": "error",
       "shadcn/require-static-classes": [
         "error",
         { componentImports: ["^#/ui(/|$)"] },
@@ -490,53 +514,17 @@ export default [
     },
   },
   {
-    // These completed owners use named recipes; other geometry stays warning-only.
+    // Exact audited backlog; new owners (including siblings) use the error default.
+    // Remove an owner after migrating its remaining color/geometry values.
     files: [
-      "src/components/shared/modals/modal-backdrop.tsx",
-      "src/components/features/backends/environment-switch-overlay.tsx",
-      "src/components/features/chat/components/context-window-meter.tsx",
-      "src/components/features/conversation-panel/conversation-panel-wrapper.tsx",
-      "src/components/features/command-menu/command-menu.tsx",
-      "src/components/features/backends/backend-version.tsx",
-      "src/components/features/settings/settings-nav-header.tsx",
-      "src/components/features/settings/backend-synced-settings-badge.tsx",
-      "src/utils/custom-toast-handlers.tsx",
-      "src/utils/form-control-classes.ts",
-      "src/components/features/chat/chat-status-indicator.tsx",
-      "src/components/features/chat/components/context-window-ring.tsx",
-      "src/components/features/chat/user-message-body.tsx",
-      "src/components/features/conversation/conversation-main/conversation-main.tsx",
-      "src/components/features/chat/drag-over.tsx",
-      "src/components/features/chat/git-control-bar-branch-button.tsx",
-      "src/components/features/chat/git-control-bar-repo-button.tsx",
-      "src/components/features/chat/workspace-mode-selector.tsx",
-      "src/components/features/chat/chat-markdown-path-code.tsx",
-      "src/components/features/markdown/code.tsx",
-      "src/components/shared/horizontal-scroll-fade.tsx",
-      "src/components/features/markdown/markdown-table-scroll.tsx",
-      "src/components/features/diff-viewer/commit-row.tsx",
-      "src/components/features/diff-viewer/uncommitted-changes-row.tsx",
-      "src/components/features/diff-viewer/editor-container.tsx",
-      "src/components/features/files-tab/file-quick-row.tsx",
-      "src/components/features/files-tab/workspace-file-discovery-settings.tsx",
-      "src/components/features/automations/recommended-automations-rail.tsx",
-      "src/components/features/automations/automation-view-toggle.tsx",
-      "src/components/features/automations/dashboard/automations-dashboard-controls.tsx",
-      "src/components/features/automations/detail/run-phase.tsx",
-      "src/components/features/conversation-panel/conversation-card/conversation-card.tsx",
-      "src/utils/hover-reveal-classes.ts",
-      "src/components/conversation-events/chat/task-tracking/task-list-section.tsx",
-      "src/components/features/chat/tool-visualizers/primitives/markdown-file-preview.tsx",
-      "src/components/features/conversation-panel/skills-modal-section.tsx",
-      "src/components/features/home/featured-automations/pinned-automation-card.tsx",
-      "src/components/features/markdown/headings.tsx",
-      "src/components/features/mcp-page/mcp-logo-stack-badge.tsx",
-      "src/components/features/settings/llm-settings/openai-subscription-auth-card.tsx",
-      "src/components/features/skills/skill-icon-badge.tsx",
-      "src/routes/device-verify.tsx",
-      "src/utils/modal-classes.ts",
+      "src/components/conversation-events/chat/event-message-components/corrective-nudge-message.tsx",
+      "src/components/features/automations/detail/run-logs-modal.tsx",
+      "src/components/features/conversation-panel/cloud-new-conversation-menu.tsx",
+      "src/components/features/conversation-panel/exit-conversation-modal.tsx",
+      "src/components/features/sidebar/mars-session-panel.tsx",
+      "src/components/shared/risk-alert.tsx",
     ],
-    rules: { "shadcn/no-arbitrary-values": "error" },
+    rules: { "shadcn/no-arbitrary-values": "warn" },
   },
   {
     // Additionally audit literal class recipes that dynamic map/helper lookups hide.
@@ -563,18 +551,26 @@ export default [
     },
   },
   {
-    // Appearance owners already use class recipes and semantic variables.
-    // Keep the rest warning-only until each owner's dynamic styles are audited.
+    // Exact audited backlog; runtime geometry still needs its owning migration.
+    // The embedding API and syntax palette retain their separate boundaries below.
     files: [
-      "src/ui/divider.tsx",
-      "src/ui/toggle-switch.tsx",
-      "src/ui/combobox-caret.tsx",
-      "src/components/features/backends/backend-status-dot.tsx",
-      "src/components/features/chat/components/context-window-meter.tsx",
-      "src/components/features/chat/components/context-window-ring.tsx",
-      "src/components/features/conversation/usage-panel/context-meter.tsx",
+      "src/components/conversation-events/chat/messages.tsx",
+      "src/components/features/conversation-panel/budget-progress-bar.tsx",
+      "src/components/features/conversation-panel/cloud-new-conversation-menu.tsx",
+      "src/components/features/setup-guide/super-admin-setup-guide.tsx",
     ],
-    rules: { "shadcn/no-inline-styles": "error" },
+    rules: { "shadcn/no-inline-styles": "warn" },
+  },
+  {
+    // Prism's style prop is a selector palette, not CSSProperties. Keep the
+    // exemption on the one audited theme adapter; literal styles still fail.
+    files: ["src/components/features/markdown/themed-syntax-highlighter.tsx"],
+    rules: {
+      "shadcn/no-inline-styles": [
+        "error",
+        { allowDynamicIdentifiers: ["syntaxTheme"] },
+      ],
+    },
   },
   {
     // Public embedding API: this owner must forward arbitrary caller styles.

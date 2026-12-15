@@ -5,17 +5,20 @@ import { useGripResize } from "#/hooks/chat/use-grip-resize";
 import { useChatInputEvents } from "#/hooks/chat/use-chat-input-events";
 import { useChatSubmission } from "#/hooks/chat/use-chat-submission";
 import { useSlashCommand } from "#/hooks/chat/use-slash-command";
+import { useConversationMentionPicker } from "#/hooks/chat/use-conversation-mention-picker";
 import { ChatInputGrip } from "./components/chat-input-grip";
 import { ChatInputContainer } from "./components/chat-input-container";
 import { HiddenFileInput } from "./components/hidden-file-input";
 import { useConversationStore } from "#/stores/conversation-store";
 import { cn } from "#/utils/utils";
+import type { ChatPlusMenuAction } from "./chat-add-file-button";
 
 export interface CustomChatInputProps {
   disabled?: boolean;
   isNewConversationPending?: boolean;
   hasStartedConversation?: boolean;
   showButton?: boolean;
+  showModelSelector?: boolean;
   /** Overrides the input's default placeholder text. */
   placeholder?: string;
   /**
@@ -32,6 +35,8 @@ export interface CustomChatInputProps {
   ) => void;
   className?: React.HTMLAttributes<HTMLDivElement>["className"];
   buttonClassName?: React.HTMLAttributes<HTMLButtonElement>["className"];
+  /** Extra actions for the composer's + menu. */
+  plusMenuActions?: ChatPlusMenuAction[];
 }
 
 export function CustomChatInput({
@@ -39,6 +44,7 @@ export function CustomChatInput({
   isNewConversationPending = false,
   hasStartedConversation,
   showButton = true,
+  showModelSelector = true,
   placeholder,
   persistDraft = true,
   onSubmit,
@@ -47,6 +53,7 @@ export function CustomChatInput({
   onFilesPaste,
   className = "",
   buttonClassName = "",
+  plusMenuActions,
 }: CustomChatInputProps) {
   const [canSubmit, setCanSubmit] = React.useState(false);
   const {
@@ -151,6 +158,18 @@ export function CustomChatInput({
     closeMenu: closeSlashMenu,
   } = useSlashCommand(chatInputRef as React.RefObject<HTMLDivElement | null>);
 
+  const {
+    isMenuOpen: isMentionMenuOpen,
+    items: mentionItems,
+    selectedIndex: mentionSelectedIndex,
+    updateMentionMenu,
+    selectItem: selectMentionItem,
+    handleMentionKeyDown,
+    closeMenu: closeMentionMenu,
+  } = useConversationMentionPicker(
+    chatInputRef as React.RefObject<HTMLDivElement | null>,
+  );
+
   // Cleanup: reset suggestions visibility when component unmounts
   useEffect(
     () => () => {
@@ -186,6 +205,7 @@ export function CustomChatInput({
           hasStartedConversation={hasStartedConversation}
           isNewConversationPending={isNewConversationPending}
           showButton={showButton}
+          showModelSelector={showModelSelector}
           buttonClassName={buttonClassName}
           chatInputRef={chatInputRef}
           placeholder={placeholder}
@@ -197,24 +217,32 @@ export function CustomChatInput({
           onInput={() => {
             handleInput();
             updateSlashMenu();
+            updateMentionMenu();
             saveDraft();
             syncCanSubmit();
           }}
           onPaste={handlePaste}
           onKeyDown={(e) => {
             if (handleSlashKeyDown(e)) return;
+            if (handleMentionKeyDown(e)) return;
             handleKeyDown(e, isDisabled, handleSubmitAndSync);
           }}
           onFocus={handleFocus}
           onBlur={() => {
             handleBlur();
             closeSlashMenu();
+            closeMentionMenu();
             syncCanSubmit();
           }}
           isSlashMenuOpen={isSlashMenuOpen}
           slashItems={slashItems}
           slashSelectedIndex={slashSelectedIndex}
           onSlashSelect={selectSlashItem}
+          isMentionMenuOpen={isMentionMenuOpen}
+          mentionItems={mentionItems}
+          mentionSelectedIndex={mentionSelectedIndex}
+          onMentionSelect={selectMentionItem}
+          plusMenuActions={plusMenuActions}
         />
       </div>
     </div>

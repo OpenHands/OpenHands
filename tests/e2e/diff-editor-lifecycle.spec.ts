@@ -59,6 +59,53 @@ async function inMemoryModelCount(page: Page) {
   });
 }
 
+/** Opens a mock-API conversation and collects the page's uncaught errors. */
+async function openConversation(page: Page, path: string) {
+  const browserErrors: string[] = [];
+  page.on("pageerror", (error) => {
+    browserErrors.push(error.message);
+  });
+  page.on("console", (message) => {
+    if (
+      message.type() === "error" &&
+      message.text().includes(DISPOSED_MODEL_ERROR)
+    ) {
+      browserErrors.push(message.text());
+    }
+  });
+  await page.addInitScript(() => {
+    localStorage.setItem("analytics-consent", "false");
+    localStorage.setItem("openhands-telemetry-consent", "denied");
+    localStorage.setItem("openhands-telemetry-first-use", "true");
+    localStorage.setItem("openhands-onboarded", "1");
+    localStorage.setItem(
+      "openhands-backends",
+      JSON.stringify([
+        {
+          id: "default-local",
+          name: "Local QA",
+          host: location.origin,
+          apiKey: "",
+          kind: "local",
+        },
+      ]),
+    );
+    localStorage.setItem(
+      "openhands-active-backend",
+      JSON.stringify({ backendId: "default-local", orgId: null }),
+    );
+  });
+  await page.goto(path);
+  const consent = page.getByRole("dialog", {
+    name: "Help improve OpenHands",
+  });
+  await expect(consent).toBeVisible({ timeout: 30_000 });
+  await consent.getByRole("checkbox").uncheck();
+  await consent.getByRole("button", { name: "Confirm preferences" }).click();
+  await expect(consent).toBeHidden();
+  return browserErrors;
+}
+
 for (const viewport of [
   { width: 1440, height: 1000 },
   { width: 390, height: 844 },
@@ -71,48 +118,10 @@ for (const viewport of [
 
     // Arrange: the app's MSW fixtures supply Git data, but React, Monaco,
     // accordion animations and tab transitions all execute their real code.
-    const browserErrors: string[] = [];
-    page.on("pageerror", (error) => {
-      browserErrors.push(error.message);
-    });
-    page.on("console", (message) => {
-      if (
-        message.type() === "error" &&
-        message.text().includes(DISPOSED_MODEL_ERROR)
-      ) {
-        browserErrors.push(message.text());
-      }
-    });
-    await page.addInitScript(() => {
-      localStorage.setItem("analytics-consent", "false");
-      localStorage.setItem("openhands-telemetry-consent", "denied");
-      localStorage.setItem("openhands-telemetry-first-use", "true");
-      localStorage.setItem("openhands-onboarded", "1");
-      localStorage.setItem(
-        "openhands-backends",
-        JSON.stringify([
-          {
-            id: "default-local",
-            name: "Local QA",
-            host: location.origin,
-            apiKey: "",
-            kind: "local",
-          },
-        ]),
-      );
-      localStorage.setItem(
-        "openhands-active-backend",
-        JSON.stringify({ backendId: "default-local", orgId: null }),
-      );
-    });
-    await page.goto("/conversations/table-demo");
-    const consent = page.getByRole("dialog", {
-      name: "Help improve OpenHands",
-    });
-    await expect(consent).toBeVisible({ timeout: 30_000 });
-    await consent.getByRole("checkbox").uncheck();
-    await consent.getByRole("button", { name: "Confirm preferences" }).click();
-    await expect(consent).toBeHidden();
+    const browserErrors = await openConversation(
+      page,
+      "/conversations/table-demo",
+    );
     const panelToggle = page.getByTestId("right-panel-toggle");
     await expect(panelToggle).toBeVisible();
     if ((await panelToggle.getAttribute("aria-pressed")) !== "true") {
@@ -211,3 +220,45 @@ for (const viewport of [
     }
   });
 }
+
+test("expanded phone-panel diff survives widening past the breakpoint", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const browserErrors = await openConversation(
+    page,
+    "/conversations/table-demo/panel",
+  );
+  await openChanges(page);
+  const modified = fileRow(page, "src/components/hello.tsx");
+  await modified.getByTestId("collapse").click();
+  await expectModifiedDiff(modified);
+
+  // Widening switches the diff to side-by-side (a context-key change that
+  // Monaco's menus debounce for 50 ms) and, in the same moment, leaves the
+  // phone panel page, which disposes that editor.
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await expect(page).toHaveURL(/\/conversations\/table-demo$/);
+  await expect(page.getByTestId("right-panel-toggle")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  // Let any debounced Monaco event from the disposed editor run.
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        setTimeout(resolve, 250);
+      }),
+  );
+  expect(browserErrors).toEqual([]);
+
+  // The drawer that replaces the panel page keeps Commits open and still
+  // renders a working diff.
+  const changes = page.getByTestId("uncommitted-changes-row-toggle");
+  await changes.click();
+  await expect(changes).toHaveAttribute("aria-expanded", "true");
+  await modified.getByTestId("collapse").click();
+  await expectModifiedDiff(modified);
+  expect(browserErrors).toEqual([]);
+});

@@ -91,6 +91,8 @@ const SOLARIZED_LIGHT_TOKENS: Partial<
   "--oh-overlay": "#FDF6E3",
   "--oh-overlay-foreground": "#3B4F56",
   "--oh-modal-title-foreground": "#002B36",
+  // Darker than base01 (#586E75) so descriptions reach 4.5:1 on the modal surface.
+  "--oh-modal-description-foreground": "#4F6369",
   "--oh-muted": "#4C6066",
   "--oh-text-secondary": "#4C6066",
   "--oh-text-tertiary": "#4C6066",
@@ -100,6 +102,9 @@ const SOLARIZED_LIGHT_TOKENS: Partial<
   "--oh-interactive-hover-low": "#E2DBC8",
   "--oh-interactive-active": "#DDD6C3",
   "--oh-interactive-selected": "#D7E8EA",
+  "--oh-chip-selected": "#DFECEE",
+  "--oh-chip-quiet-hover": "var(--oh-bg-neutral-muted)",
+  "--oh-chip-locked": "var(--oh-bg-neutral-muted)",
   "--oh-context-window-foreground": "#002B36",
   "--oh-context-window-track-weight": "54%",
   "--oh-scrollbar": "rgba(88, 110, 117, 0.28)",

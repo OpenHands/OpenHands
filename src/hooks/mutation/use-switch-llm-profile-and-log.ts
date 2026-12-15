@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import { useSwitchLlmProfile } from "#/hooks/mutation/use-switch-llm-profile";
+import type { ConversationRuntimeContext } from "#/api/conversation-file-upload.api";
 
 /**
  * Positional wrapper around {@link useSwitchLlmProfile}. The switch's inline
@@ -10,8 +11,12 @@ export function useSwitchLlmProfileAndLog() {
   const { mutate, isPending } = useSwitchLlmProfile();
 
   const switchAndLog = useCallback(
-    (conversationId: string | null, profileName: string) => {
-      mutate({ conversationId, profileName });
+    (
+      conversationId: string | null,
+      profileName: string,
+      runtime?: ConversationRuntimeContext | null,
+    ) => {
+      mutate({ conversationId, profileName, runtime });
     },
     [mutate],
   );
