@@ -138,19 +138,21 @@ vi.mock("#/hooks/query/use-llm-profiles", () => ({
   useLlmProfiles: () => ({ data: llmProfilesData }),
 }));
 
-let launchOptionsData: {
-  llm_profiles: {
-    name: string;
-    model: string | null;
-    base_url?: string | null;
-    api_key_set?: boolean;
-  }[];
-  mcp_servers: {
-    name: string;
-    type?: string | null;
-    scope: "personal" | "org";
-  }[];
-};
+let launchOptionsData:
+  | {
+      llm_profiles: {
+        name: string;
+        model: string | null;
+        base_url?: string | null;
+        api_key_set?: boolean;
+      }[];
+      mcp_servers: {
+        name: string;
+        type?: string | null;
+        scope: "personal" | "org";
+      }[];
+    }
+  | undefined;
 vi.mock("#/hooks/query/use-agent-profile-launch-options", () => ({
   useAgentProfileLaunchOptions: () => ({ data: launchOptionsData }),
 }));
@@ -1315,6 +1317,44 @@ describe("AgentProfilesLocalView save mapping", () => {
     expect(saveMutate.mock.calls[0][0].profile).toMatchObject({
       llm_profile_ref: "default",
       secret_refs: ["SHARED_SECRET"],
+    });
+  });
+
+  it("preserves the Cloud skill allowlist and unrelated fields when launch options fail", async () => {
+    backendKind.current = "cloud";
+    launchOptionsData = undefined;
+    const stored = {
+      agent_kind: "openhands",
+      llm_profile_ref: "team-default",
+      available_llm_profile_refs: ["team-default", "backup"],
+      skill_refs: ["retired:skill"],
+      secret_refs: ["SHARED_SECRET"],
+      persona: "Keep my instructions",
+    } as const;
+    vi.mocked(AgentProfilesService.getProfile).mockResolvedValueOnce({
+      name: "my-agent",
+      profile: { id: "p-1", name: "my-agent", ...stored },
+    } as never);
+    emitControl = {
+      agentType: "openhands",
+      isValid: true,
+      isDirty: true,
+      buildAgentProfileFields: () => ({
+        agent_kind: "openhands",
+        mcp_server_refs: ["updated-mcp"],
+      }),
+      credentials: { isDirty: false, save: vi.fn(), reset: vi.fn() },
+    };
+
+    renderView();
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("edit-agent-profile"));
+    await user.click(await screen.findByTestId("save-agent-profile-btn"));
+
+    await waitFor(() => expect(saveMutate).toHaveBeenCalledTimes(1));
+    expect(saveMutate.mock.calls[0][0].profile).toMatchObject({
+      ...stored,
+      mcp_server_refs: ["updated-mcp"],
     });
   });
 
