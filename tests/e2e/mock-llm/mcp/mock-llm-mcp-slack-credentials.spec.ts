@@ -34,8 +34,8 @@ import {
   SESSION_API_KEY,
   seedLocalStorage,
   routeSessionApiKey,
-  dismissAnalyticsModal,
   ensureMockLLMProfileViaAPI,
+  openAgentMcpSection,
 } from "../utils/mock-llm-helpers";
 
 // Placeholder the settings API substitutes for secret env values when read
@@ -114,8 +114,7 @@ async function installSlackViaAPI(
 }
 
 async function openSlackInstallModal(page: Page) {
-  await page.goto("/mcp", { waitUntil: "domcontentloaded" });
-  await dismissAnalyticsModal(page);
+  await openAgentMcpSection(page);
   await expect(page.getByTestId("mcp-marketplace-grid")).toBeVisible({
     timeout: 30_000,
   });
@@ -135,8 +134,7 @@ async function fillSlackCredentials(page: Page, userToken: string) {
 /** Open the editor for the first installed server (clicking its title avoids
  *  the delete toggle in the card's top-right corner). */
 async function openInstalledEditor(page: Page) {
-  await page.goto("/mcp", { waitUntil: "domcontentloaded" });
-  await dismissAnalyticsModal(page);
+  await openAgentMcpSection(page);
   const list = page.getByTestId("mcp-installed-list");
   await expect(list).toBeVisible({ timeout: 10_000 });
   const item = list.getByTestId("mcp-server-item").first();

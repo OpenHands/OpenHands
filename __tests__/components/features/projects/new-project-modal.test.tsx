@@ -39,6 +39,9 @@ vi.mock("#/hooks/query/use-local-workspaces", () => ({
 }));
 vi.mock("#/hooks/query/use-experimental-features", () => ({
   useIsExperimentalFeatureEnabled: (key: string) => key === "projects",
+  useExperimentalFeatures: () => ({
+    data: [{ key: "projects", enabled: true }],
+  }),
 }));
 
 const PROJECT = { id: "aa", name: "Tools" } as Project;
@@ -190,6 +193,23 @@ describe("NewProjectModal", () => {
     ).map((option) => option.textContent);
     expect(options).toContain("Builder");
     expect(options).not.toContain("Claude Code");
+  });
+
+  it("offers neither project profile: the default already runs project-worker", () => {
+    agentProfiles.profiles = [
+      { id: "p1", name: "Builder", agent_kind: "openhands" },
+      { id: "p2", name: "project-coordinator", agent_kind: "openhands" },
+      { id: "p3", name: "project-worker", agent_kind: "openhands" },
+    ];
+    renderModal();
+    const options = Array.from(
+      screen
+        .getByTestId("new-project-worker-profile")
+        .querySelectorAll("option"),
+    ).map((option) => option.textContent);
+    expect(options).toContain("Builder");
+    expect(options).not.toContain("project-coordinator");
+    expect(options).not.toContain("project-worker");
   });
 
   it("starts the coordinator with the user's approval settings", async () => {

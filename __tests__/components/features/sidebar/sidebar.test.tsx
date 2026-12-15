@@ -820,14 +820,14 @@ describe("Sidebar", () => {
     }
   });
 
-  it("shows Agent beside Customize in desktop and mobile navigation", () => {
+  it("shows Agents beside Customize in desktop and mobile navigation", () => {
     renderSidebar("/agents");
 
     const desktop = getDesktopSidebar();
     const agent = within(desktop).getByTestId("sidebar-agents-link");
     const customize = within(desktop).getByTestId("sidebar-skills-link");
     expect(agent).toHaveAttribute("href", "/agents");
-    expect(agent).toHaveTextContent("Agent");
+    expect(agent).toHaveTextContent("Agents");
     expect(agent).toHaveAttribute("aria-current", "page");
     expect(customize).not.toHaveAttribute("aria-current");
     expect(
@@ -851,6 +851,9 @@ describe("Sidebar", () => {
     expect(screen.getByTestId("sidebar-conversations-link")).toHaveTextContent(
       "New Chat",
     );
+    expect(screen.getByTestId("sidebar-agents-link")).toHaveTextContent(
+      "Agents",
+    );
     expect(screen.getByTestId("sidebar-skills-link")).toHaveTextContent(
       "Customize",
     );
@@ -859,7 +862,7 @@ describe("Sidebar", () => {
     );
   });
 
-  it.each(["/customize", "/plugins", "/apps"])(
+  it.each(["/customize", "/marketplace", "/plugins", "/apps"])(
     "marks the Customize row as the current page on %s",
     (path) => {
       renderSidebar(path);
@@ -870,6 +873,12 @@ describe("Sidebar", () => {
       );
     },
   );
+
+  it("reaches the Marketplace through Customize, with no rail entry of its own", () => {
+    renderSidebar("/marketplace");
+
+    expect(screen.queryByTestId("sidebar-marketplace-link")).toBeNull();
+  });
 
   it.each(["/conversations", "/automations"])(
     "does not mark the Customize row as current on %s",

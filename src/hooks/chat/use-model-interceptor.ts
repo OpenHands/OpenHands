@@ -13,6 +13,12 @@ import { MODEL_COMMAND } from "#/utils/constants";
 
 const MODEL_PREFIX = `${MODEL_COMMAND} `;
 
+/** Whether a composer message is a `/model` command the interceptor handles. */
+export const isModelCommand = (message: string): boolean => {
+  const trimmed = message.trim();
+  return trimmed === MODEL_COMMAND || trimmed.startsWith(MODEL_PREFIX);
+};
+
 /**
  * Intercepts "/model" submissions (both local and cloud backends manage the
  * LLM through saved profiles):
@@ -33,9 +39,7 @@ export const useModelInterceptor = (
   return useCallback(
     (message: string) => {
       const trimmed = message.trim();
-      const isModel =
-        trimmed === MODEL_COMMAND || trimmed.startsWith(MODEL_PREFIX);
-      if (!isModel) {
+      if (!isModelCommand(message)) {
         onSubmit(message);
         return;
       }

@@ -7,24 +7,23 @@ import {
 } from "#/components/shared/modals/modal-body";
 import { I18nKey } from "#/i18n/declaration";
 import { cn } from "#/utils/utils";
-import { SkillFacetRail } from "./skill-facet-rail";
-import type { SkillFacetGroup, SkillFacetGroupId } from "./skill-filter";
+import { SkillFacetRail, type FacetRailGroup } from "./skill-facet-rail";
 
-interface SkillFiltersModalProps {
-  groups: SkillFacetGroup[];
+interface SkillFiltersModalProps<TGroupId extends string> {
+  groups: FacetRailGroup<TGroupId>[];
   activeCount: number;
-  onToggle: (groupId: SkillFacetGroupId, value: string) => void;
+  onToggle: (groupId: TGroupId, value: string) => void;
   onClearAll: () => void;
   onClose: () => void;
 }
 
-export function SkillFiltersModal({
+export function SkillFiltersModal<TGroupId extends string>({
   groups,
   activeCount,
   onToggle,
   onClearAll,
   onClose,
-}: SkillFiltersModalProps) {
+}: SkillFiltersModalProps<TGroupId>) {
   const { t } = useTranslation("openhands");
 
   return (

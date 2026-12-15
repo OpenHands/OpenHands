@@ -2,14 +2,7 @@
 import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
-const eslint = new ESLint({
-  overrideConfig: [
-    {
-      languageOptions: { parserOptions: { project: null } },
-      rules: { "@typescript-eslint/prefer-optional-chain": "off" },
-    },
-  ],
-});
+const eslint = new ESLint();
 
 const probe = `
 export function Probe() {
@@ -83,7 +76,7 @@ export function Probe({ tone }: { tone: keyof typeof toneClasses }) {
       result.messages
         .filter(({ ruleId }) => ruleId === "shadcn/no-arbitrary-values")
         .map(({ severity }) => severity),
-    ).toEqual([1]);
+    ).toEqual([2]);
   });
 
   it("accepts SVG classes that disable paint", async () => {
