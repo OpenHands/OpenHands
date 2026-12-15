@@ -55,8 +55,10 @@ export function SettingsSwitch({
 
   const label =
     children || isBeta ? (
-      <div className="flex items-center gap-1">
-        <span className="text-sm">{children}</span>
+      // min-w-0 lets the label shrink to its container, so `truncate`
+      // children show an ellipsis instead of overflowing nearby controls.
+      <div className="flex min-w-0 items-center gap-1">
+        <span className="min-w-0 text-sm">{children}</span>
         {isBeta && (
           <span className="text-2xs leading-4 text-on-primary font-medium tracking-tighter bg-primary px-1 rounded-full">
             {t(I18nKey.BADGE$BETA)}
@@ -68,9 +70,10 @@ export function SettingsSwitch({
   return (
     <label
       className={cn(
-        "flex items-center gap-2 rounded-sm has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus",
+        "relative flex items-center gap-2 rounded-sm has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus",
         togglePosition === "right" ? "w-full justify-between" : "w-fit",
         isDisabled ? "cursor-not-allowed opacity-50" : "cursor-pointer",
+        "min-w-0 max-w-full",
       )}
     >
       {input}

@@ -89,7 +89,10 @@ export function MetaProfileActionsMenu({
   const menuItemsRef = useRef<(HTMLButtonElement | null)[]>([]);
 
   const anchorElement = anchorRef?.current ?? null;
-  const [portalStyle, setPortalStyle] = useState<React.CSSProperties>();
+  const [portalPosition, setPortalPosition] = useState<{
+    top: number;
+    right: number;
+  }>();
 
   useLayoutEffect(() => {
     if (!anchorElement) return undefined;
@@ -98,12 +101,9 @@ export function MetaProfileActionsMenu({
       const rect = anchorElement.getBoundingClientRect();
       if (!rect) return;
       const gap = 8;
-      setPortalStyle({
-        position: "fixed",
-        zIndex: 9999,
+      setPortalPosition({
         top: rect.bottom + gap,
         right: window.innerWidth - rect.right,
-        width: "max-content",
       });
     };
 
@@ -219,12 +219,22 @@ export function MetaProfileActionsMenu({
   );
 
   if (isPortaled) {
-    if (typeof document === "undefined" || !portalStyle) {
+    if (typeof document === "undefined" || !portalPosition) {
       return null;
     }
     return (
       <AppearancePortal>
-        <div style={portalStyle}>{menu}</div>
+        <div
+          className="fixed z-9999 w-max top-(--settings-menu-top) right-(--settings-menu-right)"
+          style={
+            {
+              "--settings-menu-top": `${portalPosition.top}px`,
+              "--settings-menu-right": `${portalPosition.right}px`,
+            } as React.CSSProperties
+          }
+        >
+          {menu}
+        </div>
       </AppearancePortal>
     );
   }

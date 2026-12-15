@@ -32,7 +32,7 @@ export function useAutomationSdkVersion() {
     typeof AutomationService.getSdkVersion === "function";
   const { data } = useQuery(
     // The query key intentionally omits credentials; this fetch uses its render's backend snapshot.
-    // eslint-disable-next-line @tanstack/query/exhaustive-deps
+    // eslint-disable-next-line query/exhaustive-deps
     {
       queryKey: [
         AUTOMATION_SDK_VERSION_CACHE_NAMESPACE,

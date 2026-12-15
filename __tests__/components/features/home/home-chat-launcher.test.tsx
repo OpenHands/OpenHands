@@ -5,13 +5,21 @@ import { readFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
 import { compile } from "@tailwindcss/node";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  notifyManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import toast from "react-hot-toast";
 
 import { HomeChatLauncher } from "#/components/features/home/home-chat-launcher";
+import { ConversationLaunchView } from "#/components/features/chat/conversation-launch-view";
+import { useGitLabRelayHandoffStore } from "#/stores/gitlab-relay-handoff-store";
 import type { WorkspaceMode } from "#/api/conversation-metadata-store";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import AutomationService from "#/api/automation-service/automation-service.api";
+import * as CloudGitProvidersService from "#/api/cloud/git-providers-service.api";
+import * as CloudSettingsService from "#/api/cloud/settings-service.api";
 import WorkspacesService from "#/api/workspaces-service/workspaces-service.api";
 import SettingsService from "#/api/settings-service/settings-service.api";
 import { MOCK_DEFAULT_USER_SETTINGS } from "#/mocks/handlers";
@@ -44,9 +52,52 @@ const mockUseLlmConfigured = vi.fn();
 const mockUseConversationWorkspace = vi.fn();
 const mockMarkAutomationSetupHandoff = vi.fn();
 
+const mockGetGitLabRelayAvailability = vi.fn();
+
 let mockImages: File[] = [];
 let mockFiles: File[] = [];
 let mockIsolated = false;
+
+type StubRepoSelection = {
+  repository: {
+    id: string;
+    full_name: string;
+    git_provider: "github" | "gitlab";
+    is_public: boolean;
+    git_provider_id?: number | null;
+  };
+  branch: { name: string };
+  provider: "github" | "gitlab" | null;
+};
+
+const githubRepoSelection: StubRepoSelection = {
+  repository: {
+    id: "1",
+    full_name: "org/repo",
+    git_provider: "github",
+    is_public: true,
+  },
+  branch: { name: "main" },
+  provider: "github",
+};
+
+const privateGitLabRepoSelection: StubRepoSelection = {
+  repository: {
+    id: "42",
+    full_name: "group/private",
+    git_provider: "gitlab",
+    is_public: false,
+  },
+  branch: { name: "main" },
+  provider: "gitlab",
+};
+
+let mockRepoSelection: StubRepoSelection = githubRepoSelection;
+
+vi.mock("#/api/cloud/gitlab-relay-service.api", () => ({
+  getCloudGitLabRelayAvailability: (...args: unknown[]) =>
+    mockGetGitLabRelayAvailability(...args),
+}));
 
 vi.mock("#/utils/send-message-with-attachments", () => ({
   sendMessageWithAttachments: (...args: unknown[]) =>
@@ -75,6 +126,9 @@ vi.mock("#/stores/conversation-store", () => ({
     {
       getState: () => ({
         imagesMarkedUploadAsFile: [] as string[],
+        images: [] as File[],
+        files: [] as File[],
+        setMessageToSend: vi.fn(),
         addImages: vi.fn(),
         addFiles: vi.fn(),
         toggleImageUploadAsFile: vi.fn(),
@@ -82,6 +136,21 @@ vi.mock("#/stores/conversation-store", () => ({
     },
   ),
 }));
+
+// Only the failed-launch route view (rendered by the GitLab relay Edit
+// handoff tests) uses these; the launcher itself does not.
+vi.mock("#/components/features/chat/interactive-chat-box", () => ({
+  InteractiveChatBox: () => <textarea disabled aria-label="Message" />,
+}));
+
+vi.mock(
+  "#/components/features/conversation/conversation-main/conversation-main",
+  () => ({
+    ConversationMain: ({ children }: import("react").PropsWithChildren) => (
+      <>{children}</>
+    ),
+  }),
+);
 
 vi.mock("#/utils/custom-toast-handlers", async (importOriginal) => {
   const actual =
@@ -136,23 +205,42 @@ vi.mock("#/components/features/chat/custom-chat-input", () => ({
     onSubmit,
     disabled,
     placeholder,
+    plusMenuActions = [],
     showModelSelector,
   }: {
     onSubmit: (msg: string) => void;
     disabled?: boolean;
     placeholder?: string;
     showModelSelector?: boolean;
+    plusMenuActions?: {
+      testId: string;
+      label: string;
+      onClick: () => void;
+    }[];
   }) => (
-    <button
-      type="button"
-      data-testid="stub-chat-submit"
-      data-placeholder={placeholder}
-      data-show-model-selector={showModelSelector}
-      disabled={disabled}
-      onClick={() => onSubmit(mockStubSubmitMessage)}
-    >
-      stub submit
-    </button>
+    <>
+      <button
+        type="button"
+        data-testid="stub-chat-submit"
+        data-placeholder={placeholder}
+        disabled={disabled}
+        data-show-model-selector={showModelSelector}
+        onClick={() => onSubmit(mockStubSubmitMessage)}
+      >
+        stub submit
+      </button>
+      {/* The real + menu is covered by chat-add-file-button.test.tsx. */}
+      {plusMenuActions.map((action) => (
+        <button
+          key={action.testId}
+          type="button"
+          data-testid={action.testId}
+          onClick={action.onClick}
+        >
+          {action.label}
+        </button>
+      ))}
+    </>
   ),
 }));
 
@@ -189,6 +277,37 @@ vi.mock("#/components/features/home/open-workspace-dialog", () => ({
     ) : null,
 }));
 
+vi.mock(
+  "#/components/features/home/workspace-dropdown/folder-browser-modal",
+  () => ({
+    FolderBrowserModal: ({
+      isOpen,
+      onClose,
+      onAdd,
+    }: {
+      isOpen: boolean;
+      onClose: () => void;
+      onAdd: (items: { id: string; name: string; path: string }[]) => void;
+    }) =>
+      isOpen ? (
+        <div role="dialog" aria-label="HOME$ADD_WORKSPACES_TITLE">
+          <button
+            type="button"
+            data-testid="stub-folder-browser-add"
+            onClick={() => {
+              onAdd([
+                { id: "/p/new-dir", name: "new-dir", path: "/p/new-dir" },
+              ]);
+              onClose();
+            }}
+          >
+            add
+          </button>
+        </div>
+      ) : null,
+  }),
+);
+
 vi.mock("#/components/features/home/open-repository-dialog", () => ({
   OpenRepositoryDialog: ({
     isOpen,
@@ -197,32 +316,14 @@ vi.mock("#/components/features/home/open-repository-dialog", () => ({
   }: {
     isOpen: boolean;
     onClose: () => void;
-    onConfirm: (s: {
-      repository: {
-        id: string;
-        full_name: string;
-        git_provider: "github";
-        is_public: boolean;
-      };
-      branch: { name: string };
-      provider: "github" | null;
-    }) => void;
+    onConfirm: (s: StubRepoSelection) => void;
   }) =>
     isOpen ? (
       <button
         type="button"
         data-testid="stub-repo-dialog-confirm"
         onClick={() => {
-          onConfirm({
-            repository: {
-              id: "1",
-              full_name: "org/repo",
-              git_provider: "github",
-              is_public: true,
-            },
-            branch: { name: "main" },
-            provider: "github",
-          });
+          onConfirm(mockRepoSelection);
           onClose();
         }}
       >
@@ -239,6 +340,7 @@ vi.mock("#/components/features/home/home-git-control-bar-preview", () => ({
     workspaceMode,
     workspaceModes,
     backendKind,
+    onRepoClick,
     repository,
     onClear,
     onWorkspaceModeChange,
@@ -246,11 +348,17 @@ vi.mock("#/components/features/home/home-git-control-bar-preview", () => ({
     workspaceMode: WorkspaceMode;
     workspaceModes: WorkspaceMode[];
     backendKind: "local" | "cloud";
+    onRepoClick: () => void;
     repository?: { full_name: string } | null;
     onClear: () => void;
     onWorkspaceModeChange: (mode: WorkspaceMode) => void;
   }) => (
     <div data-testid="stub-git-control-bar-preview">
+      <button
+        type="button"
+        data-testid="stub-preview-repo-click"
+        onClick={onRepoClick}
+      />
       <span data-testid="stub-preview-repository">
         {repository?.full_name ?? "none"}
       </span>
@@ -344,6 +452,8 @@ vi.mock("#/components/features/plugins/plugin-picker-modal", () => ({
   ),
 }));
 
+let lastQueryClient: QueryClient;
+
 const renderLauncher = (
   queryClient = new QueryClient({
     defaultOptions: {
@@ -351,12 +461,14 @@ const renderLauncher = (
       mutations: { retry: false },
     },
   }),
-) =>
-  render(<HomeChatLauncher />, {
+) => {
+  lastQueryClient = queryClient;
+  return render(<HomeChatLauncher />, {
     wrapper: ({ children }) => (
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     ),
   });
+};
 
 function makeBranch(name: string) {
   return { name, commit_sha: "abc", protected: false };
@@ -415,10 +527,15 @@ const cloudBackend = {
 describe("HomeChatLauncher", () => {
   beforeEach(() => {
     useConversationLaunchStore.setState({ launches: {} });
+    useGitLabRelayHandoffStore.setState({ intent: null });
     vi.restoreAllMocks();
     vi.clearAllMocks();
     mockImages = [];
     mockFiles = [];
+    mockRepoSelection = githubRepoSelection;
+    mockGetGitLabRelayAvailability.mockRejectedValue(
+      Object.assign(new Error("Not Found"), { name: "HttpError", status: 404 }),
+    );
     mockIsolated = false;
     mockUseActiveBackend.mockReturnValue(localBackend);
     mockUseLlmConfigured.mockReturnValue({
@@ -460,7 +577,10 @@ describe("HomeChatLauncher", () => {
   afterEach(() => {
     toast.remove();
     window.localStorage.removeItem(LAST_LOCAL_WORKSPACE_MODE_STORAGE_KEY);
-    useModelStore.setState({ homeLlmProfile: null });
+    useModelStore.setState({
+      homeLlmProfile: null,
+      homeReasoningSelection: null,
+    });
     clearPendingHomeModelPick("local-id", null);
     clearPendingHomeModelPick("cloud-id", null);
     clearPendingHomeModelPick("cloud-id", "org-a");
@@ -568,7 +688,9 @@ describe("HomeChatLauncher", () => {
       "false",
     );
     expect(screen.getByTestId("open-workspace-button")).toBeEnabled();
-    expect(screen.getByTestId("open-plugin-picker")).toBeEnabled();
+    expect(
+      screen.getByTestId("open-plugin-picker-menu-item"),
+    ).toBeInTheDocument();
     expect(screen.getByTestId("stub-chat-submit")).toHaveAttribute(
       "data-placeholder",
       "SUGGESTIONS$WHAT_TO_BUILD",
@@ -584,7 +706,9 @@ describe("HomeChatLauncher", () => {
       "true",
     );
     expect(screen.getByTestId("open-workspace-button")).toBeDisabled();
-    expect(screen.getByTestId("open-plugin-picker")).toBeDisabled();
+    expect(
+      screen.queryByTestId("open-plugin-picker-menu-item"),
+    ).not.toBeInTheDocument();
     expect(screen.getByTestId("stub-chat-submit")).toHaveAttribute(
       "data-placeholder",
       "HOME$AUTOMATE_PROMPT_PLACEHOLDER",
@@ -654,6 +778,10 @@ describe("HomeChatLauncher", () => {
     // The send is disabled, so the agent can't be handed a request it can't run.
     expect(screen.getByTestId("stub-chat-submit")).toBeDisabled();
     expect(createSpy).not.toHaveBeenCalled();
+    // Plugins can still be picked from the + menu, as with the former chip.
+    expect(
+      screen.getByTestId("open-plugin-picker-menu-item"),
+    ).toBeInTheDocument();
   });
 
   it("passes the picked workspace path as working_dir on a local backend", async () => {
@@ -667,6 +795,7 @@ describe("HomeChatLauncher", () => {
     const user = userEvent.setup();
 
     await user.click(screen.getByTestId("open-workspace-button"));
+    await user.click(await screen.findByTestId("workspace-option-browse"));
     await user.click(
       await screen.findByTestId("stub-workspace-dialog-confirm"),
     );
@@ -687,12 +816,6 @@ describe("HomeChatLauncher", () => {
   });
 
   it("omits a stale host workspace override on an isolated backend", async () => {
-    // A host folder selected while the backend looked like a normal local
-    // backend must not be forwarded once the backend advertises isolation: the
-    // server rejects it and the user sees an error toast for a selection the
-    // launcher already deems unsupported. `isolated` is read per render, so
-    // flipping the mocked value and forcing a re-render models the backend
-    // changing under the user.
     mockUseConversationWorkspace.mockImplementation(() => ({
       isolated: mockIsolated,
       unsupportedMessage: mockIsolated ? "isolated-unsupported" : null,
@@ -707,12 +830,16 @@ describe("HomeChatLauncher", () => {
     const user = userEvent.setup();
 
     await user.click(screen.getByTestId("open-workspace-button"));
+    await user.click(await screen.findByTestId("workspace-option-browse"));
     await user.click(
       await screen.findByTestId("stub-workspace-dialog-confirm"),
     );
 
     mockIsolated = true;
-    await user.click(screen.getByTestId("stub-workspace-mode-new-worktree"));
+    await user.click(screen.getByTestId("workspace-mode-selector"));
+    await user.click(
+      screen.getByTestId("workspace-mode-selector-option-new_worktree"),
+    );
     await user.click(screen.getByTestId("stub-chat-submit"));
 
     await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
@@ -735,16 +862,20 @@ describe("HomeChatLauncher", () => {
     const user = userEvent.setup();
 
     await user.click(screen.getByTestId("open-workspace-button"));
+    await user.click(await screen.findByTestId("workspace-option-browse"));
     await user.click(
       await screen.findByTestId("stub-workspace-dialog-confirm"),
     );
-    expect(screen.getByTestId("stub-workspace-mode")).toHaveTextContent(
-      "local:local_repo",
+    expect(screen.getByTestId("workspace-mode-selector")).toHaveTextContent(
+      "COMMON$WORKSPACE_MODE_LOCAL_REPO",
     );
 
-    await user.click(screen.getByTestId("stub-workspace-mode-new-worktree"));
-    expect(screen.getByTestId("stub-workspace-mode")).toHaveTextContent(
-      "local:new_worktree",
+    await user.click(screen.getByTestId("workspace-mode-selector"));
+    await user.click(
+      screen.getByTestId("workspace-mode-selector-option-new_worktree"),
+    );
+    expect(screen.getByTestId("workspace-mode-selector")).toHaveTextContent(
+      "COMMON$WORKSPACE_MODE_NEW_WORKTREE",
     );
     await user.click(screen.getByTestId("stub-chat-submit"));
 
@@ -777,17 +908,16 @@ describe("HomeChatLauncher", () => {
     const user = userEvent.setup();
 
     await user.click(screen.getByTestId("open-workspace-button"));
+    await user.click(await screen.findByTestId("workspace-option-browse"));
     await user.click(
       await screen.findByTestId("stub-workspace-dialog-confirm"),
     );
+    await user.click(screen.getByTestId("workspace-mode-selector"));
     await user.click(
-      screen.getByTestId("stub-workspace-mode-docker-container"),
+      screen.getByTestId("workspace-mode-selector-option-docker_container"),
     );
     await user.click(screen.getByTestId("stub-chat-submit"));
 
-    expect(screen.getByTestId("stub-workspace-modes")).toHaveTextContent(
-      "local_repo,new_worktree,docker_container",
-    );
     await waitFor(() =>
       expect(createSpy).toHaveBeenCalledWith(
         expect.objectContaining({ workspaceMode: "docker_container" }),
@@ -801,16 +931,18 @@ describe("HomeChatLauncher", () => {
     const user = userEvent.setup();
 
     await user.click(screen.getByTestId("open-workspace-button"));
+    await user.click(await screen.findByTestId("workspace-option-browse"));
     await user.click(
       await screen.findByTestId("stub-workspace-dialog-confirm"),
     );
 
-    expect(screen.getByTestId("stub-workspace-modes")).toHaveTextContent(
-      "local_repo,new_worktree",
+    expect(screen.getByTestId("workspace-mode-selector")).toHaveTextContent(
+      "COMMON$WORKSPACE_MODE_LOCAL_REPO",
     );
-    expect(screen.getByTestId("stub-workspace-mode")).toHaveTextContent(
-      "local:local_repo",
-    );
+    await user.click(screen.getByTestId("workspace-mode-selector"));
+    expect(
+      screen.getByTestId("workspace-mode-selector-option-docker_container"),
+    ).toBeDisabled();
   });
 
   it("starts on the Settings → Runtime default", async () => {
@@ -828,18 +960,19 @@ describe("HomeChatLauncher", () => {
     const user = userEvent.setup();
 
     await user.click(screen.getByTestId("open-workspace-button"));
+    await user.click(await screen.findByTestId("workspace-option-browse"));
     await user.click(
       await screen.findByTestId("stub-workspace-dialog-confirm"),
     );
 
     await waitFor(() =>
-      expect(screen.getByTestId("stub-workspace-mode")).toHaveTextContent(
-        "local:docker_container",
+      expect(screen.getByTestId("workspace-mode-selector")).toHaveTextContent(
+        "COMMON$WORKSPACE_MODE_DOCKER_CONTAINER",
       ),
     );
   });
 
-  it("offers Local or Docker before a workspace is opened", async () => {
+  it("shows all environment options before a workspace is opened with Worktree disabled", async () => {
     mockUseConversationWorkspace.mockReturnValue({
       isolated: false,
       dockerSelectable: true,
@@ -860,8 +993,12 @@ describe("HomeChatLauncher", () => {
         .map((option) => option.getAttribute("data-testid")),
     ).toEqual([
       "workspace-mode-selector-option-local_repo",
+      "workspace-mode-selector-option-new_worktree",
       "workspace-mode-selector-option-docker_container",
     ]);
+    expect(
+      screen.getByTestId("workspace-mode-selector-option-new_worktree"),
+    ).toBeDisabled();
     await user.click(
       screen.getByTestId("workspace-mode-selector-option-docker_container"),
     );
@@ -892,6 +1029,7 @@ describe("HomeChatLauncher", () => {
     const user = userEvent.setup();
 
     await user.click(screen.getByTestId("open-workspace-button"));
+    await user.click(await screen.findByTestId("workspace-option-browse"));
     await user.click(
       await screen.findByTestId("stub-workspace-dialog-confirm"),
     );
@@ -910,29 +1048,34 @@ describe("HomeChatLauncher", () => {
     const user = userEvent.setup();
 
     await user.click(screen.getByTestId("open-workspace-button"));
+    await user.click(await screen.findByTestId("workspace-option-browse"));
     await user.click(
       await screen.findByTestId("stub-workspace-dialog-confirm"),
     );
 
-    expect(screen.getByTestId("stub-workspace-mode")).toHaveTextContent(
-      "local:new_worktree",
+    expect(screen.getByTestId("workspace-mode-selector")).toHaveTextContent(
+      "COMMON$WORKSPACE_MODE_NEW_WORKTREE",
     );
 
-    await user.click(screen.getByTestId("stub-workspace-mode-local-repo"));
-    expect(screen.getByTestId("stub-workspace-mode")).toHaveTextContent(
-      "local:local_repo",
+    await user.click(screen.getByTestId("workspace-mode-selector"));
+    await user.click(
+      screen.getByTestId("workspace-mode-selector-option-local_repo"),
+    );
+    expect(screen.getByTestId("workspace-mode-selector")).toHaveTextContent(
+      "COMMON$WORKSPACE_MODE_LOCAL_REPO",
     );
 
     unmount();
     renderLauncher();
 
     await user.click(screen.getByTestId("open-workspace-button"));
+    await user.click(await screen.findByTestId("workspace-option-browse"));
     await user.click(
       await screen.findByTestId("stub-workspace-dialog-confirm"),
     );
 
-    expect(screen.getByTestId("stub-workspace-mode")).toHaveTextContent(
-      "local:local_repo",
+    expect(screen.getByTestId("workspace-mode-selector")).toHaveTextContent(
+      "COMMON$WORKSPACE_MODE_LOCAL_REPO",
     );
   });
 
@@ -1001,6 +1144,7 @@ describe("HomeChatLauncher", () => {
     const user = userEvent.setup();
 
     await user.click(screen.getByTestId("open-repository-button"));
+    await user.click(await screen.findByTestId("repository-option-search"));
     await user.click(await screen.findByTestId("stub-repo-dialog-confirm"));
     await user.click(screen.getByTestId("stub-chat-submit"));
 
@@ -1031,13 +1175,14 @@ describe("HomeChatLauncher", () => {
     const user = userEvent.setup();
     const firstVisit = renderLauncher();
     await user.click(screen.getByTestId("open-repository-button"));
+    await user.click(await screen.findByTestId("repository-option-search"));
     await user.click(await screen.findByTestId("stub-repo-dialog-confirm"));
     firstVisit.unmount();
 
     renderLauncher();
 
     await waitFor(() =>
-      expect(screen.getByTestId("stub-preview-repository")).toHaveTextContent(
+      expect(screen.getByTestId("open-repository-button")).toHaveTextContent(
         "org/repo",
       ),
     );
@@ -1107,9 +1252,11 @@ describe("HomeChatLauncher", () => {
 
       renderLauncher();
 
-      expect(
-        await screen.findByTestId("open-repository-button"),
-      ).toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.getByTestId("open-repository-button")).toHaveTextContent(
+          "COMMON$NO_REPOSITORY",
+        ),
+      );
       expect(useHomeStore.getState().repositorySelections).toEqual({});
       await userEvent.click(screen.getByTestId("stub-chat-submit"));
       await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
@@ -1125,14 +1272,20 @@ describe("HomeChatLauncher", () => {
     const user = userEvent.setup();
     const firstVisit = renderLauncher();
     await user.click(screen.getByTestId("open-repository-button"));
+    await user.click(await screen.findByTestId("repository-option-search"));
     await user.click(await screen.findByTestId("stub-repo-dialog-confirm"));
 
-    await user.click(screen.getByTestId("stub-clear-selection"));
+    await user.click(screen.getByTestId("open-repository-button"));
+    await user.click(await screen.findByTestId("repository-option-none"));
 
-    expect(screen.getByTestId("open-repository-button")).toBeInTheDocument();
+    expect(screen.getByTestId("open-repository-button")).toHaveTextContent(
+      "COMMON$NO_REPOSITORY",
+    );
     firstVisit.unmount();
     renderLauncher();
-    expect(screen.getByTestId("open-repository-button")).toBeInTheDocument();
+    expect(screen.getByTestId("open-repository-button")).toHaveTextContent(
+      "COMMON$NO_REPOSITORY",
+    );
   });
 
   it("keeps remembered repositories separate per cloud backend", async () => {
@@ -1141,6 +1294,7 @@ describe("HomeChatLauncher", () => {
     const user = userEvent.setup();
     const firstVisit = renderLauncher();
     await user.click(screen.getByTestId("open-repository-button"));
+    await user.click(await screen.findByTestId("repository-option-search"));
     await user.click(await screen.findByTestId("stub-repo-dialog-confirm"));
     firstVisit.unmount();
 
@@ -1150,7 +1304,9 @@ describe("HomeChatLauncher", () => {
     });
     renderLauncher();
 
-    expect(screen.getByTestId("open-repository-button")).toBeInTheDocument();
+    expect(screen.getByTestId("open-repository-button")).toHaveTextContent(
+      "COMMON$NO_REPOSITORY",
+    );
   });
 
   it.each([
@@ -1179,6 +1335,34 @@ describe("HomeChatLauncher", () => {
       expect(createSpy.mock.lastCall?.[0]?.llmProfile).toBe(expected);
     },
   );
+
+  it("forwards a home reasoning effort override and clears it after launch", async () => {
+    useModelStore.setState({
+      homeReasoningSelection: { profileName: "default-llm", effort: "medium" },
+    });
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(
+      [...LLM_PROFILES_QUERY_KEYS.all, localBackend.backend.id, null],
+      {
+        profiles: [{ name: "default-llm", model: "openai/o3" }],
+        active_profile: "default-llm",
+      },
+    );
+    const createSpy = vi
+      .spyOn(AgentServerConversationService, "createConversation")
+      .mockResolvedValue(makeConversationResponse());
+
+    renderLauncher(queryClient);
+    await userEvent.click(screen.getByTestId("stub-chat-submit"));
+
+    await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+    expect(createSpy.mock.lastCall?.[0]?.selectedReasoningEffort).toBe(
+      "medium",
+    );
+    await waitFor(() =>
+      expect(useModelStore.getState().homeReasoningSelection).toBeNull(),
+    );
+  });
 
   it("does not pass query to createConversation when attachments are present", async () => {
     mockImages = [new File(["x"], "shot.png", { type: "image/png" })];
@@ -1316,10 +1500,18 @@ describe("HomeChatLauncher", () => {
 
   it.each([
     {
-      name: "code mode with picked plugins",
+      name: "code mode with plugins picked from the + menu",
       prepare: async () => {
-        await userEvent.click(screen.getByTestId("open-plugin-picker"));
+        expect(
+          screen.queryByTestId("open-plugin-picker"),
+        ).not.toBeInTheDocument();
+        await userEvent.click(
+          screen.getByTestId("open-plugin-picker-menu-item"),
+        );
         await userEvent.click(await screen.findByTestId("stub-plugin-pick"));
+        expect(screen.getByTestId("plugin-picker-count")).toHaveTextContent(
+          "1",
+        );
       },
       expectedPlugins: [{ source: "github:o/a", ref: null, repo_path: null }],
       expectedAutomationSetup: false,
@@ -1513,5 +1705,672 @@ describe("HomeChatLauncher", () => {
     expect(createSpy.mock.lastCall?.[0]).not.toHaveProperty(
       "suppressRouterAtStart",
     );
+  });
+
+  it("opens the Add workspaces modal from New folder and selects the added workspace", async () => {
+    const addWorkspacesSpy = vi
+      .spyOn(WorkspacesService, "addWorkspaces")
+      .mockResolvedValue({
+        workspaces: [{ id: "/p/new-dir", name: "new-dir", path: "/p/new-dir" }],
+        workspaceParents: [],
+      });
+
+    renderLauncher();
+    const user = userEvent.setup();
+
+    await user.click(screen.getByTestId("open-workspace-button"));
+    await user.click(screen.getByTestId("workspace-option-new-folder"));
+
+    expect(
+      screen.getByRole("dialog", { name: "HOME$ADD_WORKSPACES_TITLE" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("stub-workspace-dialog-confirm"),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByTestId("stub-folder-browser-add"));
+
+    await waitFor(() =>
+      expect(addWorkspacesSpy).toHaveBeenCalledWith([
+        { id: "/p/new-dir", name: "new-dir", path: "/p/new-dir" },
+      ]),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("open-workspace-button")).toHaveTextContent(
+        "new-dir",
+      ),
+    );
+  });
+
+  describe("GitLab relay opt-in", () => {
+    const selectPrivateGitLabRepo = async (
+      user: ReturnType<typeof userEvent.setup>,
+    ) => {
+      await user.click(screen.getByTestId("open-repository-button"));
+      await user.click(await screen.findByTestId("repository-option-search"));
+      await user.click(await screen.findByTestId("stub-repo-dialog-confirm"));
+    };
+
+    beforeEach(() => {
+      mockUseActiveBackend.mockReturnValue(cloudBackend);
+      vi.spyOn(SettingsService, "getSettings").mockResolvedValue({
+        ...MOCK_DEFAULT_USER_SETTINGS,
+        provider_tokens_set: { github: null, gitlab: null },
+      });
+      vi.spyOn(GitService, "searchRepositoryBranches").mockResolvedValue({
+        items: [makeBranch("main")],
+        next_page_id: null,
+      });
+      useHomeStore.getState().clearRepositorySelection("cloud-id");
+      mockRepoSelection = privateGitLabRepoSelection;
+      mockGetGitLabRelayAvailability.mockResolvedValue({
+        available: true,
+        git_provider_id: 7,
+      });
+    });
+
+    it("renders an unchecked opt-in and keeps the default payload when left unchecked", async () => {
+      const createSpy = vi
+        .spyOn(AgentServerConversationService, "createConversation")
+        .mockResolvedValue(makeConversationResponse());
+      renderLauncher();
+      const user = userEvent.setup();
+
+      await selectPrivateGitLabRepo(user);
+      const relay = await screen.findByTestId("gitlab-relay-use-checkbox");
+      expect(relay).not.toBeChecked();
+      expect(
+        screen.queryByTestId("gitlab-relay-allow-push-checkbox"),
+      ).not.toBeInTheDocument();
+      await user.click(screen.getByTestId("stub-chat-submit"));
+
+      await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+      const options = createSpy.mock.lastCall?.[0];
+      expect(options).toMatchObject({
+        initialUserMsg: "hello world",
+        metadata: {
+          selected_repository: "group/private",
+          selected_branch: "main",
+          git_provider: "gitlab",
+        },
+      });
+      expect(options).not.toHaveProperty("gitlabBroker");
+    });
+
+    it("offers the relay only for the matching GitLab connection", async () => {
+      const configSpy = vi
+        .spyOn(CloudSettingsService, "fetchCloudIntegrationsConfig")
+        .mockResolvedValue({
+          providersConfigured: ["gitlab"],
+          isJiraEnabled: false,
+          isJiraDcEnabled: false,
+          isLinearEnabled: false,
+          isSlackEnabled: false,
+          deploymentMode: null,
+          isOrgMcpServersEnabled: false,
+          isAgentProfilesEnabled: false,
+          isServiceAccountsEnabled: false,
+          isOauthV2LoginEnabled: true,
+          isModelRouterEnabled: false,
+          isFactoriesEnabled: false,
+        });
+      const providersSpy = vi
+        .spyOn(CloudGitProvidersService, "listCloudGitProviders")
+        .mockResolvedValue([
+          {
+            id: 7,
+            title: "GitLab (relay)",
+            providerType: "gitlab",
+            connected: true,
+            needsReconnect: false,
+          },
+          {
+            id: 9,
+            title: "GitLab (other)",
+            providerType: "gitlab",
+            connected: true,
+            needsReconnect: false,
+          },
+        ]);
+      const withConnection = (gitProviderId: number): StubRepoSelection => ({
+        ...privateGitLabRepoSelection,
+        repository: {
+          ...privateGitLabRepoSelection.repository,
+          git_provider_id: gitProviderId,
+        },
+      });
+
+      try {
+        const createSpy = vi
+          .spyOn(AgentServerConversationService, "createConversation")
+          .mockResolvedValue(makeConversationResponse());
+        mockRepoSelection = withConnection(7);
+        renderLauncher();
+        const user = userEvent.setup();
+
+        await selectPrivateGitLabRepo(user);
+        expect(
+          await screen.findByTestId("gitlab-relay-use-checkbox"),
+        ).toBeInTheDocument();
+        expect(mockGetGitLabRelayAvailability).toHaveBeenCalledTimes(1);
+
+        mockRepoSelection = withConnection(9);
+        await user.click(screen.getByTestId("open-repository-button"));
+        await user.click(await screen.findByTestId("repository-option-search"));
+        await user.click(await screen.findByTestId("stub-repo-dialog-confirm"));
+
+        expect(
+          screen.queryByTestId("gitlab-relay-opt-in"),
+        ).not.toBeInTheDocument();
+        expect(mockGetGitLabRelayAvailability).toHaveBeenCalledTimes(1);
+
+        await user.click(screen.getByTestId("stub-chat-submit"));
+
+        await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+        const options = createSpy.mock.lastCall?.[0];
+        expect(options).toMatchObject({
+          initialUserMsg: "hello world",
+          metadata: {
+            selected_repository: "group/private",
+            selected_branch: "main",
+            git_provider: "gitlab",
+            git_provider_id: 9,
+          },
+        });
+        expect(options).not.toHaveProperty("gitlabBroker");
+      } finally {
+        configSpy.mockRestore();
+        providersSpy.mockRestore();
+      }
+    });
+
+    it.each([
+      { allowPush: false, access: "read" },
+      { allowPush: true, access: "read_write" },
+    ])(
+      "sends a $access relay selection when opted in (allow push: $allowPush)",
+      async ({ allowPush, access }) => {
+        const createSpy = vi
+          .spyOn(AgentServerConversationService, "createConversation")
+          .mockResolvedValue(makeConversationResponse());
+        renderLauncher();
+        const user = userEvent.setup();
+
+        await selectPrivateGitLabRepo(user);
+        await user.click(
+          await screen.findByTestId("gitlab-relay-use-checkbox"),
+        );
+        if (allowPush) {
+          await user.click(
+            screen.getByTestId("gitlab-relay-allow-push-checkbox"),
+          );
+        }
+        await user.click(screen.getByTestId("stub-chat-submit"));
+
+        await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+        expect(createSpy.mock.lastCall?.[0]).toMatchObject({
+          initialUserMsg: "hello world",
+          metadata: {
+            selected_repository: "group/private",
+            selected_branch: "main",
+            git_provider: "gitlab",
+          },
+          gitlabBroker: {
+            project: "group/private",
+            access,
+            gitProviderId: 7,
+          },
+        });
+      },
+    );
+
+    it.each([
+      {
+        name: "the repository is public",
+        selection: {
+          ...privateGitLabRepoSelection,
+          repository: {
+            ...privateGitLabRepoSelection.repository,
+            is_public: true,
+          },
+        },
+      },
+      {
+        name: "the repository is not on GitLab",
+        selection: githubRepoSelection,
+      },
+    ])(
+      "does not probe or render the opt-in when $name",
+      async ({ selection }) => {
+        mockRepoSelection = selection;
+        renderLauncher();
+        const user = userEvent.setup();
+
+        await selectPrivateGitLabRepo(user);
+
+        expect(screen.getByTestId("open-repository-button")).toHaveTextContent(
+          selection.repository.full_name,
+        );
+        expect(mockGetGitLabRelayAvailability).not.toHaveBeenCalled();
+        expect(
+          screen.queryByTestId("gitlab-relay-opt-in"),
+        ).not.toBeInTheDocument();
+      },
+    );
+
+    it.each([
+      {
+        name: "the route is missing (older deployment)",
+        arrange: () =>
+          mockGetGitLabRelayAvailability.mockRejectedValue(
+            Object.assign(new Error("Not Found"), {
+              name: "HttpError",
+              status: 404,
+            }),
+          ),
+      },
+      {
+        name: "the org is not eligible",
+        arrange: () =>
+          mockGetGitLabRelayAvailability.mockResolvedValue({
+            available: false,
+          }),
+      },
+    ])("hides the opt-in when $name", async ({ arrange }) => {
+      arrange();
+      renderLauncher();
+      const user = userEvent.setup();
+
+      await selectPrivateGitLabRepo(user);
+
+      await waitFor(() =>
+        expect(mockGetGitLabRelayAvailability).toHaveBeenCalledTimes(1),
+      );
+      expect(
+        screen.queryByTestId("gitlab-relay-opt-in"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("resets the opt-in when the repository is re-selected", async () => {
+      renderLauncher();
+      const user = userEvent.setup();
+      await selectPrivateGitLabRepo(user);
+      await user.click(await screen.findByTestId("gitlab-relay-use-checkbox"));
+      expect(screen.getByTestId("gitlab-relay-use-checkbox")).toBeChecked();
+
+      await user.click(screen.getByTestId("open-repository-button"));
+      await user.click(await screen.findByTestId("repository-option-search"));
+      await user.click(await screen.findByTestId("stub-repo-dialog-confirm"));
+
+      expect(
+        await screen.findByTestId("gitlab-relay-use-checkbox"),
+      ).not.toBeChecked();
+    });
+
+    it("resets the opt-in and re-probes when the active org changes", async () => {
+      const { rerender } = renderLauncher();
+      const user = userEvent.setup();
+      await selectPrivateGitLabRepo(user);
+      await user.click(await screen.findByTestId("gitlab-relay-use-checkbox"));
+      expect(screen.getByTestId("gitlab-relay-use-checkbox")).toBeChecked();
+
+      mockUseActiveBackend.mockReturnValue({ ...cloudBackend, orgId: "org-b" });
+      rerender(<HomeChatLauncher />);
+
+      await waitFor(() =>
+        expect(mockGetGitLabRelayAvailability).toHaveBeenCalledTimes(2),
+      );
+      expect(
+        await screen.findByTestId("gitlab-relay-use-checkbox"),
+      ).not.toBeChecked();
+    });
+
+    const httpError = (status: number, response: unknown) =>
+      Object.assign(new Error(`HTTP request failed (${status})`), {
+        name: "HttpError",
+        status,
+        response,
+      });
+    const relayRefusal = (status = 403) =>
+      httpError(status, {
+        detail: {
+          code: "gitlab_relay_route_unavailable",
+          message: "The GitLab relay is not available for this repository.",
+        },
+      });
+
+    const launchIdFromNavigation = () => {
+      const target = mockNavigate.mock.calls
+        .map(([path]) => String(path))
+        .reverse()
+        .find((path) => path.startsWith("/conversations/launch-"));
+      if (!target) throw new Error("no client launch navigation");
+      return target.slice("/conversations/".length);
+    };
+
+    // The real route: a cloud launch navigates to /conversations/<launch-id>,
+    // which unmounts the home launcher and mounts ConversationLaunchView; its
+    // Edit navigates back home, remounting a fresh launcher.
+    const editThroughLaunchRoute = async (
+      user: ReturnType<typeof userEvent.setup>,
+      launcher: ReturnType<typeof renderLauncher>,
+    ) => {
+      const launchId = launchIdFromNavigation();
+      await waitFor(() =>
+        expect(
+          useConversationLaunchStore.getState().launches[launchId]?.error,
+        ).toBeTruthy(),
+      );
+      launcher.unmount();
+      const launchView = render(<ConversationLaunchView launchId={launchId} />);
+      await user.click(
+        await screen.findByRole("button", { name: "BUTTON$EDIT" }),
+      );
+      expect(mockNavigate).toHaveBeenCalledWith("/conversations");
+      launchView.unmount();
+      return renderLauncher();
+    };
+
+    // Deliver probe results synchronously so the tests can wait on query state.
+    beforeEach(() => {
+      notifyManager.setScheduler((callback) => callback());
+    });
+    afterEach(() => {
+      notifyManager.setScheduler((callback) => setTimeout(callback, 0));
+    });
+
+    const settleProbe = () =>
+      waitFor(() => {
+        const probes = lastQueryClient
+          .getQueryCache()
+          .findAll({ queryKey: ["gitlab-relay", "availability"] });
+        expect(probes.length).toBeGreaterThan(0);
+        for (const probe of probes) {
+          expect(probe.state.fetchStatus).toBe("idle");
+          expect(probe.state.status).not.toBe("pending");
+        }
+      });
+
+    it("keeps the relay choice and the server's message on a coded relay refusal, and stops the next send", async () => {
+      const createSpy = vi
+        .spyOn(AgentServerConversationService, "createConversation")
+        .mockRejectedValueOnce(relayRefusal(403))
+        .mockResolvedValue(makeConversationResponse());
+      renderLauncher();
+      const user = userEvent.setup();
+      await selectPrivateGitLabRepo(user);
+      await user.click(await screen.findByTestId("gitlab-relay-use-checkbox"));
+
+      await user.click(screen.getByTestId("stub-chat-submit"));
+      await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+
+      const launchId = launchIdFromNavigation();
+      // The failed-launch view owns the error, worded by the server, once.
+      await waitFor(() =>
+        expect(
+          useConversationLaunchStore.getState().launches[launchId]?.error,
+        ).toBe("The GitLab relay is not available for this repository."),
+      );
+      expect(mockDisplayErrorToast).not.toHaveBeenCalled();
+
+      await user.click(
+        await screen.findByRole("button", { name: "BUTTON$EDIT" }),
+      );
+      expect(
+        await screen.findByTestId("gitlab-relay-use-checkbox"),
+      ).toBeChecked();
+      expect(screen.getByTestId("gitlab-relay-invalid")).toBeInTheDocument();
+
+      // Clicking Send again cannot silently go direct.
+      mockRestoreMessageToInputIfEmpty.mockClear();
+      await user.click(screen.getByTestId("stub-chat-submit"));
+      expect(createSpy).toHaveBeenCalledTimes(1);
+      expect(mockDisplayErrorToast).toHaveBeenCalledWith(
+        "HOME$GITLAB_RELAY_SELECTION_INVALID",
+      );
+      expect(mockRestoreMessageToInputIfEmpty).toHaveBeenCalledWith(
+        "hello world",
+      );
+
+      // Unchecking is the explicit choice to launch direct.
+      await user.click(screen.getByTestId("gitlab-relay-use-checkbox"));
+      await user.click(screen.getByTestId("stub-chat-submit"));
+      await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(2));
+      expect(createSpy.mock.lastCall?.[0]).not.toHaveProperty("gitlabBroker");
+    });
+
+    it.each([
+      {
+        name: "401",
+        error: () => httpError(401, { detail: "Session expired" }),
+        message: "Session expired",
+      },
+      {
+        name: "422",
+        error: () =>
+          httpError(422, {
+            detail: [{ loc: ["body", "title"], msg: "Title too long" }],
+          }),
+        message: "Title too long",
+      },
+      {
+        name: "uncoded 503",
+        error: () => httpError(503, { detail: "Service Unavailable" }),
+        message: "Service Unavailable",
+      },
+    ])(
+      "treats an ordinary $name as a launch failure, keeping the relay for the retry",
+      async ({ error, message }) => {
+        const createSpy = vi
+          .spyOn(AgentServerConversationService, "createConversation")
+          .mockRejectedValueOnce(error())
+          .mockResolvedValue(makeConversationResponse());
+        renderLauncher();
+        const user = userEvent.setup();
+        await selectPrivateGitLabRepo(user);
+        await user.click(
+          await screen.findByTestId("gitlab-relay-use-checkbox"),
+        );
+        await user.click(
+          screen.getByTestId("gitlab-relay-allow-push-checkbox"),
+        );
+
+        await user.click(screen.getByTestId("stub-chat-submit"));
+        await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+        const launchId = launchIdFromNavigation();
+        await waitFor(() =>
+          expect(
+            useConversationLaunchStore.getState().launches[launchId]?.error,
+          ).toBe(message),
+        );
+        expect(
+          useConversationLaunchStore.getState().launches[launchId]?.gitlabRelay
+            ?.rejected,
+        ).toBeFalsy();
+        expect(mockDisplayErrorToast).not.toHaveBeenCalled();
+
+        await user.click(
+          await screen.findByRole("button", { name: "BUTTON$EDIT" }),
+        );
+        expect(
+          await screen.findByTestId("gitlab-relay-use-checkbox"),
+        ).toBeChecked();
+        expect(
+          screen.queryByTestId("gitlab-relay-invalid"),
+        ).not.toBeInTheDocument();
+
+        await user.click(screen.getByTestId("stub-chat-submit"));
+        await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(2));
+        expect(createSpy.mock.lastCall?.[0]).toMatchObject({
+          gitlabBroker: {
+            project: "group/private",
+            access: "read_write",
+            gitProviderId: 7,
+          },
+        });
+      },
+    );
+
+    it("classifies a coded relay 503 as a refusal", async () => {
+      const createSpy = vi
+        .spyOn(AgentServerConversationService, "createConversation")
+        .mockRejectedValueOnce(relayRefusal(503));
+      renderLauncher();
+      const user = userEvent.setup();
+      await selectPrivateGitLabRepo(user);
+      await user.click(await screen.findByTestId("gitlab-relay-use-checkbox"));
+
+      await user.click(screen.getByTestId("stub-chat-submit"));
+      await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+      const launchId = launchIdFromNavigation();
+      await waitFor(() =>
+        expect(
+          useConversationLaunchStore.getState().launches[launchId]?.gitlabRelay,
+        ).toMatchObject({ access: "read", gitProviderId: 7, rejected: true }),
+      );
+      expect(mockDisplayErrorToast).not.toHaveBeenCalled();
+    });
+
+    it("retries a failed cloud launch through the same relay after Edit across unmount/remount", async () => {
+      const createSpy = vi
+        .spyOn(AgentServerConversationService, "createConversation")
+        .mockRejectedValueOnce(httpError(500, { detail: "Sandbox capacity" }))
+        .mockResolvedValue(makeConversationResponse());
+      const launcher = renderLauncher();
+      const user = userEvent.setup();
+      await selectPrivateGitLabRepo(user);
+      await user.click(await screen.findByTestId("gitlab-relay-use-checkbox"));
+      await user.click(screen.getByTestId("stub-chat-submit"));
+      await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+
+      await editThroughLaunchRoute(user, launcher);
+
+      expect(
+        await screen.findByTestId("gitlab-relay-use-checkbox"),
+      ).toBeChecked();
+      await settleProbe();
+      await user.click(screen.getByTestId("stub-chat-submit"));
+      await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(2));
+      expect(createSpy.mock.lastCall?.[0]).toMatchObject({
+        metadata: { selected_repository: "group/private" },
+        gitlabBroker: {
+          project: "group/private",
+          access: "read",
+          gitProviderId: 7,
+        },
+      });
+    });
+
+    it("stops pending an explicit choice after a relay refusal, across unmount/remount", async () => {
+      const createSpy = vi
+        .spyOn(AgentServerConversationService, "createConversation")
+        .mockRejectedValueOnce(relayRefusal(503))
+        .mockResolvedValue(makeConversationResponse());
+      const launcher = renderLauncher();
+      const user = userEvent.setup();
+      await selectPrivateGitLabRepo(user);
+      await user.click(await screen.findByTestId("gitlab-relay-use-checkbox"));
+      await user.click(screen.getByTestId("stub-chat-submit"));
+      await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+
+      // Relay no longer offered at all: the flagged choice still renders so
+      // unchecking stays the explicit way to go direct.
+      mockGetGitLabRelayAvailability.mockResolvedValue({ available: false });
+      await editThroughLaunchRoute(user, launcher);
+      expect(mockDisplayErrorToast).not.toHaveBeenCalled();
+      expect(
+        await screen.findByTestId("gitlab-relay-use-checkbox"),
+      ).toBeChecked();
+      expect(screen.getByTestId("gitlab-relay-invalid")).toBeInTheDocument();
+      await settleProbe();
+
+      mockRestoreMessageToInputIfEmpty.mockClear();
+      await user.click(screen.getByTestId("stub-chat-submit"));
+      await user.click(screen.getByTestId("stub-chat-submit"));
+      expect(createSpy).toHaveBeenCalledTimes(1);
+      expect(mockRestoreMessageToInputIfEmpty).toHaveBeenCalledWith(
+        "hello world",
+      );
+
+      await user.click(screen.getByTestId("gitlab-relay-use-checkbox"));
+      expect(
+        screen.queryByTestId("gitlab-relay-opt-in"),
+      ).not.toBeInTheDocument();
+      await user.click(screen.getByTestId("stub-chat-submit"));
+      await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(2));
+      expect(createSpy.mock.lastCall?.[0]).not.toHaveProperty("gitlabBroker");
+    });
+
+    it("hands a stale relay choice back without launching, keeping the draft and attachments", async () => {
+      const createSpy = vi
+        .spyOn(AgentServerConversationService, "createConversation")
+        .mockRejectedValueOnce(httpError(500, { detail: "Sandbox capacity" }))
+        .mockResolvedValue(makeConversationResponse());
+      const launcher = renderLauncher();
+      const user = userEvent.setup();
+      await selectPrivateGitLabRepo(user);
+      await user.click(await screen.findByTestId("gitlab-relay-use-checkbox"));
+      await user.click(screen.getByTestId("stub-chat-submit"));
+      await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+
+      // The org's relay route changed while the launch failed.
+      mockGetGitLabRelayAvailability.mockResolvedValue({
+        available: true,
+        git_provider_id: 9,
+      });
+      await editThroughLaunchRoute(user, launcher);
+      await waitFor(() =>
+        expect(mockGetGitLabRelayAvailability).toHaveBeenCalledTimes(2),
+      );
+      await settleProbe();
+
+      mockImages = [new File(["img"], "shot.png", { type: "image/png" })];
+      mockClearAllFiles.mockClear();
+      mockRestoreMessageToInputIfEmpty.mockClear();
+      await user.click(screen.getByTestId("stub-chat-submit"));
+
+      expect(createSpy).toHaveBeenCalledTimes(1);
+      expect(mockDisplayErrorToast).toHaveBeenCalledWith(
+        "HOME$GITLAB_RELAY_SELECTION_INVALID",
+      );
+      expect(mockRestoreMessageToInputIfEmpty).toHaveBeenCalledWith(
+        "hello world",
+      );
+      expect(mockClearAllFiles).not.toHaveBeenCalled();
+      expect(
+        await screen.findByTestId("gitlab-relay-invalid"),
+      ).toBeInTheDocument();
+    });
+
+    it("does not apply a handed-off relay choice to another repository", async () => {
+      const createSpy = vi
+        .spyOn(AgentServerConversationService, "createConversation")
+        .mockRejectedValueOnce(relayRefusal(403))
+        .mockResolvedValue(makeConversationResponse());
+      const launcher = renderLauncher();
+      const user = userEvent.setup();
+      await selectPrivateGitLabRepo(user);
+      await user.click(await screen.findByTestId("gitlab-relay-use-checkbox"));
+      await user.click(screen.getByTestId("stub-chat-submit"));
+      await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+
+      await editThroughLaunchRoute(user, launcher);
+      mockRepoSelection = {
+        ...privateGitLabRepoSelection,
+        repository: {
+          ...privateGitLabRepoSelection.repository,
+          id: "43",
+          full_name: "group/other",
+        },
+      };
+      await user.click(screen.getByTestId("open-repository-button"));
+      await user.click(await screen.findByTestId("repository-option-search"));
+      await user.click(await screen.findByTestId("stub-repo-dialog-confirm"));
+
+      expect(
+        await screen.findByTestId("gitlab-relay-use-checkbox"),
+      ).not.toBeChecked();
+      expect(useGitLabRelayHandoffStore.getState().intent).toBeNull();
+    });
   });
 });

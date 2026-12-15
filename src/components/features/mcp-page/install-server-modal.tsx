@@ -22,7 +22,10 @@ import type {
 import type { MCPAuthCredential } from "#/types/mcp-auth";
 import { seedMcpServerHealth } from "#/api/mcp-health/probe-mcp-server-health";
 import { useActiveBackend } from "#/contexts/active-backend-context";
-import { useAddMcpServer } from "#/hooks/mutation/use-add-mcp-server";
+import {
+  type McpMarketplaceTarget,
+  useAddMcpServer,
+} from "#/hooks/mutation/use-add-mcp-server";
 import {
   isNativeGitCandidate,
   useNativeGitIntegrations,
@@ -87,6 +90,11 @@ interface InstallServerModalProps {
    * offering the instance's native integration. Defaults to false.
    */
   mcpOnly?: boolean;
+  /**
+   * The marketplace entry this server comes from: the server is saved through
+   * the marketplace's install, behind its trust check.
+   */
+  marketplaceTarget?: McpMarketplaceTarget;
 }
 
 interface FieldState {
@@ -181,9 +189,11 @@ export function InstallServerModal({
   onSuccess,
   onInstall,
   mcpOnly = false,
+  marketplaceTarget,
 }: InstallServerModalProps) {
   const { t } = useTranslation("openhands");
-  const { mutate: addMcpServer, isPending: isAdding } = useAddMcpServer();
+  const { mutate: addMcpServer, isPending: isAdding } =
+    useAddMcpServer(marketplaceTarget);
   const { mutate: testMcpServer, isPending: isTesting } = useTestMcpServer();
   const saveFieldsAsSecrets = useSaveFieldsAsSecrets();
   const { backend } = useActiveBackend();

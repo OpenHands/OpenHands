@@ -129,6 +129,19 @@ function RunInspectionSummary({ run }: { run: AutomationRun | undefined }) {
           </span>
         </dd>
       </div>
+      {run.sandbox_id ? (
+        <div className="grid gap-1 sm:run-log-detail-columns sm:items-center">
+          <dt className="text-muted">
+            {t(I18nKey.AUTOMATIONS$DETAIL$SANDBOX_LABEL)}
+          </dt>
+          <dd
+            data-testid="automation-run-sandbox-id"
+            className="min-w-0 break-all font-mono text-content"
+          >
+            {run.sandbox_id}
+          </dd>
+        </div>
+      ) : null}
       <div className="grid gap-1 sm:run-log-detail-columns sm:items-start">
         <dt className="pt-0.5 text-muted">
           {t(I18nKey.AUTOMATIONS$DETAIL$TASK_LABEL)}

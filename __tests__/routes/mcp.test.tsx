@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("#/hooks/use-agent-profile-availability", () => ({
-  useAgentProfileAvailability: () => true,
+  useUnifiedAgentProfilesAvailability: () => true,
 }));
 import MCPRoute from "#/routes/mcp";
 import LlmSettingsRoute from "#/routes/llm-settings";

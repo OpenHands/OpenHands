@@ -527,9 +527,14 @@ function buildTrigger(
     properties.includes(name),
   );
   const repoPicker = findRepoPickerField(entry.setup, selectedAction);
+  // Several event keys are sent as the list the service accepts for `on`; one
+  // stays the scalar every existing request carries.
   const derived = Object.fromEntries(
     declared
-      .map((name) => [name, fieldText(values[name])])
+      .map((name) => {
+        const entered = fieldValues(values[name]);
+        return [name, entered.length > 1 ? entered : (entered[0] ?? "")];
+      })
       .filter(([, value]) => hasPayloadValue(value)),
   );
 

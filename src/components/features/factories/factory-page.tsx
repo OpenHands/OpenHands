@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { Pencil, Plus, ScrollText, Trash2 } from "lucide-react";
+import { Pencil, ScrollText, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useParams } from "react-router";
 import { useNavigation } from "#/context/navigation-context";
@@ -167,7 +167,15 @@ export function FactoryPage({
         </p>
       );
     }
-    return <AutomationsDashboard factoryId={factory.id} embedded />;
+    return (
+      <AutomationsDashboard
+        factoryId={factory.id}
+        embedded
+        onAddExisting={
+          canManage ? () => setIsAddAutomationsOpen(true) : undefined
+        }
+      />
+    );
   };
 
   return (
@@ -182,11 +190,6 @@ export function FactoryPage({
           <div data-testid="factory-actions">
             <KebabMenu
               items={[
-                {
-                  label: t(I18nKey.FACTORIES$ADD_AUTOMATIONS),
-                  icon: <Plus className="size-4" aria-hidden />,
-                  onClick: () => setIsAddAutomationsOpen(true),
-                },
                 {
                   label: t(I18nKey.FACTORIES$RENAME),
                   icon: <Pencil className="size-4" aria-hidden />,

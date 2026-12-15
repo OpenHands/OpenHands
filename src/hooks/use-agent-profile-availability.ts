@@ -11,3 +11,14 @@ export function useAgentProfileAvailability(): boolean {
   }
   return true;
 }
+
+/** Whether the consolidated Agents page owns profile setup on this backend. */
+export function useUnifiedAgentProfilesAvailability(): boolean {
+  const agentProfilesAvailable = useAgentProfileAvailability();
+  const { backend } = useActiveBackend();
+  const { data: config } = useCloudIntegrationsConfig();
+  if (backend.kind !== "cloud") return true;
+  return (
+    agentProfilesAvailable && config?.isUnifiedAgentProfilesEnabled === true
+  );
+}
