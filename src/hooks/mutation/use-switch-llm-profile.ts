@@ -96,6 +96,12 @@ export const useSwitchLlmProfile = () => {
         queryClient.invalidateQueries({
           queryKey: CONVERSATION_CONFIGURATION_QUERY_KEYS.modelRouterAll,
         });
+        queryClient.invalidateQueries({
+          queryKey: [
+            ...CONVERSATION_CONFIGURATION_QUERY_KEYS.llmSessionRuntimeAll,
+            conversationId,
+          ],
+        });
         recordModelSwitchMessage(
           conversationId,
           profileName,

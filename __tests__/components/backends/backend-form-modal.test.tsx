@@ -77,7 +77,7 @@ function TestSeed({
 beforeEach(() => {
   window.localStorage.clear();
   getServerInfoMock.mockReset();
-  getServerInfoMock.mockResolvedValue({ version: "1.64.0" });
+  getServerInfoMock.mockResolvedValue({ version: "1.70.0" });
   __resetActiveStoreForTests();
 });
 

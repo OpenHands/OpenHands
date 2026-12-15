@@ -1,3 +1,4 @@
+import { HttpError } from "@openhands/typescript-client";
 import {
   ConversationClient,
   FileClient,
@@ -244,7 +245,7 @@ describe("AgentServerConversationService", () => {
     mockSwitchAcpModel.mockReset();
     mockVSCodeGetUrl.mockReset();
     mockVSCodeGetStatus.mockReset();
-    vi.mocked(ConversationClient).mockClear();
+    vi.mocked(ConversationClient).mockReset();
     vi.mocked(FileClient).mockClear();
     vi.mocked(ProfilesClient).mockClear();
     vi.mocked(SettingsClient).mockClear();
@@ -1257,6 +1258,27 @@ describe("AgentServerConversationService", () => {
       const [payloadCall] = mockHttpPost.mock.calls;
       expect(payloadCall[1]).toMatchObject({ conversation_runtime: "local" });
     });
+
+    it("does not retry a rejected Home launch without the requested effort", async () => {
+      mockHttpPost.mockRejectedValueOnce(
+        new HttpError(422, "Unprocessable Entity"),
+      );
+
+      await expect(
+        AgentServerConversationService.createConversation({
+          agentProfileId: "profile-1",
+          agentProfileKind: "openhands",
+          selectedReasoningEffort: "medium",
+        }),
+      ).rejects.toMatchObject({ status: 422 });
+
+      expect(mockHttpPost).toHaveBeenCalledExactlyOnceWith(
+        "/api/conversations",
+        expect.objectContaining({
+          agent_launch_additions: { selected_reasoning_effort: "medium" },
+        }),
+      );
+    });
   });
 
   describe("downloadConversation local branch", () => {
@@ -1792,6 +1814,71 @@ describe("AgentServerConversationService", () => {
     });
   });
 
+  describe("switchReasoningEffort", () => {
+    beforeEach(() => {
+      window.localStorage.clear();
+      __resetActiveStoreForTests();
+    });
+
+    afterEach(() => {
+      window.localStorage.clear();
+      __resetActiveStoreForTests();
+    });
+
+    it.each(["local", "cloud"] as const)(
+      "sends switches and explicit resets to the %s SDK runtime",
+      async (kind) => {
+        const backend = kind === "cloud" ? cloudBackend : localBackend;
+        setRegisteredBackends([backend]);
+        setActiveSelection({ backendId: backend.id });
+        const runtime = {
+          conversationUrl: "https://sandbox.example.test",
+          sessionApiKey: "sandbox-key",
+        };
+        const origin =
+          kind === "cloud" ? runtime.conversationUrl : backend.host;
+        const requests: unknown[] = [];
+        server.use(
+          http.post(
+            `${origin}/api/conversations/conv-1/switch_reasoning_effort`,
+            async ({ request }) => {
+              requests.push({
+                body: await request.json(),
+                key: request.headers.get("X-Session-API-Key"),
+              });
+              return HttpResponse.json({ success: true });
+            },
+          ),
+        );
+        const sdk = await vi.importActual<
+          typeof import("@openhands/typescript-client/clients")
+        >("@openhands/typescript-client/clients");
+        vi.mocked(ConversationClient).mockImplementation(function (options) {
+          return new sdk.ConversationClient(options);
+        });
+
+        await AgentServerConversationService.switchReasoningEffort(
+          "conv-1",
+          "low",
+          runtime,
+        );
+        await AgentServerConversationService.switchReasoningEffort(
+          "conv-1",
+          null,
+          runtime,
+        );
+
+        const key = kind === "cloud" ? runtime.sessionApiKey : backend.apiKey;
+        expect(requests).toEqual([
+          { body: { effort: "low" }, key },
+          { body: { effort: null }, key },
+        ]);
+        expect(mockGetProfile).not.toHaveBeenCalled();
+        expect(mockSwitchLLM).not.toHaveBeenCalled();
+      },
+    );
+  });
+
   describe("switchProfile", () => {
     beforeEach(() => {
       window.localStorage.clear();
@@ -1977,6 +2064,39 @@ describe("AgentServerConversationService", () => {
         source_conversation_id: "source-conv-1",
         sandbox_workspace: "same",
       });
+    });
+
+    it("sends launch-only selected_reasoning_effort on cloud OpenHands launches and omits it for ACP", async () => {
+      const requests = captureRequests(["post"], {
+        id: "task-1",
+        status: "WORKING",
+        app_conversation_id: null,
+        agent_server_url: null,
+        request: {},
+        created_at: "2024-01-01",
+        updated_at: "2024-01-01",
+      });
+
+      await AgentServerConversationService.createConversation({
+        metadata: null,
+        agentProfileId: "profile-oh",
+        agentProfileKind: "openhands",
+        llmProfile: "ops55",
+        selectedReasoningEffort: "high",
+      });
+      await AgentServerConversationService.createConversation({
+        metadata: null,
+        agentProfileId: "profile-acp",
+        agentProfileKind: "acp",
+        selectedReasoningEffort: "high",
+      });
+
+      expect(requests).toHaveLength(2);
+      expect(requests[0].body).toMatchObject({
+        llm_profile: "ops55",
+        agent_launch_additions: { selected_reasoning_effort: "high" },
+      });
+      expect(requests[1].body).not.toHaveProperty("agent_launch_additions");
     });
 
     describe("GitLab relay opt-in", () => {

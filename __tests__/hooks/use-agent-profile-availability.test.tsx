@@ -20,17 +20,8 @@ describe("useAgentProfileAvailability", () => {
   it.each([
     ["local or unknown backend", undefined, true],
     [
-      "Cloud without the unified Agent Profiles flag",
+      "SaaS Cloud ignores the rollout flag",
       { deploymentMode: "cloud", isAgentProfilesEnabled: false },
-      false,
-    ],
-    [
-      "Cloud unified Agent Profiles enabled",
-      {
-        deploymentMode: "cloud",
-        isAgentProfilesEnabled: false,
-        isUnifiedAgentProfilesEnabled: true,
-      },
       true,
     ],
     [
@@ -64,14 +55,13 @@ describe("useAgentProfileAvailability", () => {
       data: {
         deploymentMode: "self_hosted",
         isAgentProfilesEnabled: false,
-        isUnifiedAgentProfilesEnabled: false,
       },
     });
     const { result, rerender } = renderHook(useAgentProfileAvailability);
     expect(result.current).toBe(false);
     config.mockReturnValue({ data: undefined, isError: true });
     rerender();
-    expect(result.current).toBe(false);
+    expect(result.current).toBe(true);
   });
 });
 

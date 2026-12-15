@@ -16,6 +16,7 @@ import {
   ACTIVATE_AGENT_PROFILE_MUTATION_KEY,
 } from "#/hooks/mutation/use-activate-agent-profile";
 import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
+import { useModelStore } from "#/stores/model-store";
 
 export interface ChatInputProfileState {
   profiles: AgentProfileSummary[];
@@ -68,6 +69,7 @@ export function useChatInputProfileState(): ChatInputProfileState {
     (profile: AgentProfileSummary) => {
       if (isTaskRoute || !profile.id || profile.id === currentProfileId) return;
       if (!isInConversation) {
+        useModelStore.getState().setHomeReasoningSelection(null);
         activateProfile.mutate(profile.id);
         return;
       }
