@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { LaunchSkillOption } from "#/api/cloud/agent-profiles-service.api";
 import { BrandButton } from "#/components/features/settings/brand-button";
+import { SettingsInput } from "#/components/features/settings/settings-input";
 import { SettingsSwitch } from "#/components/features/settings/settings-switch";
 import { I18nKey } from "#/i18n/declaration";
 import { Typography } from "#/ui/typography";
@@ -36,7 +38,12 @@ export function CloudSkillAllowlist({
   onToggle,
 }: CloudSkillAllowlistProps) {
   const { t } = useTranslation("openhands");
+  const [search, setSearch] = useState("");
   const { canSelect, options, isLoading, isError, onRetry } = catalog;
+  const nameFilter = search.trim().toLowerCase();
+  const visibleOptions = options?.filter(({ name }) =>
+    name.toLowerCase().includes(nameFilter),
+  );
   const unavailable = isError || (canSelect && !options && !isLoading);
   const canEdit = canSelect && options !== undefined && !isError && !isSaving;
   const knownIds = new Set(options?.map(({ id }) => id));
@@ -77,31 +84,45 @@ export function CloudSkillAllowlist({
           {t(I18nKey.HOME$LOADING)}
         </p>
       ) : null}
+      {selected !== null && options && options.length > 0 && (
+        <SettingsInput
+          type="search"
+          label={t(I18nKey.SETTINGS$SKILLS_FILTERS_MODAL_TITLE)}
+          value={search}
+          onChange={setSearch}
+        />
+      )}
       {selected !== null &&
       ((options?.length ?? 0) > 0 || missing.length > 0) ? (
         <div className="max-h-80 space-y-3 overflow-y-auto pr-1">
-          {options?.length ? (
+          {visibleOptions?.length ? (
             <ul className="flex flex-col gap-2.5">
-              {options.map(({ id, name, scope, source, description }) => (
-                <li key={id}>
-                  <SettingsSwitch
-                    isToggled={selectedIds.has(id)}
-                    isDisabled={!canEdit}
-                    onToggle={(checked) => onToggle(id, checked)}
-                  >
-                    <span className="block break-all">{name}</span>
-                    <span className="block break-all text-xs text-tertiary-alt">
-                      {`${t(SCOPE_LABELS[scope])} · ${source}`}
-                    </span>
-                  </SettingsSwitch>
-                  {description ? (
-                    <Typography.Text className="block pl-11 text-xs text-tertiary-alt">
-                      {description}
-                    </Typography.Text>
-                  ) : null}
-                </li>
-              ))}
+              {visibleOptions.map(
+                ({ id, name, scope, source, description }) => (
+                  <li key={id}>
+                    <SettingsSwitch
+                      isToggled={selectedIds.has(id)}
+                      isDisabled={!canEdit}
+                      onToggle={(checked) => onToggle(id, checked)}
+                    >
+                      <span className="block break-all">{name}</span>
+                      <span className="block break-all text-xs text-tertiary-alt">
+                        {`${t(SCOPE_LABELS[scope])} · ${source}`}
+                      </span>
+                    </SettingsSwitch>
+                    {description ? (
+                      <Typography.Text className="block pl-11 text-xs text-tertiary-alt">
+                        {description}
+                      </Typography.Text>
+                    ) : null}
+                  </li>
+                ),
+              )}
             </ul>
+          ) : nameFilter && options && options.length > 0 ? (
+            <p className="text-xs text-tertiary-alt" role="status">
+              {t(I18nKey.SETTINGS$SKILLS_NO_MATCH)}
+            </p>
           ) : null}
           {missing.length > 0 ? (
             <fieldset className="min-w-0 space-y-2">

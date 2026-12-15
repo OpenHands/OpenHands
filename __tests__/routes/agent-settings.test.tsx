@@ -2178,6 +2178,52 @@ describe("AgentSettingsScreen — skills", () => {
     );
   });
 
+  it("labels Cloud skill sources and filters by name without changing the saved selection", async () => {
+    profileSupportsSkillsMock.mockReturnValue(false);
+    const user = userEvent.setup();
+    const { control } = renderAgentSettingsScreen({
+      cloudSkillCatalog: {
+        ...cloudSkills,
+        options: [
+          ...cloudSkills.options,
+          { id: "triage", name: "triage", scope: "org", source: "Team tools" },
+        ],
+      },
+      initialCloudSkillRefs: ["opaque-72"],
+    });
+    const skills = await openCloudSkills(user);
+    const instance = skills.getByRole("checkbox", { name: /review.*Built-in/ });
+    const org = skills.getByRole("checkbox", { name: /review.*Team tools/ });
+    expect(instance).toHaveAccessibleName(/MARKETPLACES\$SCOPE_INSTANCE/);
+    expect(org).toHaveAccessibleName(
+      /AUTOMATION_SETUP\$VISIBILITY_ORGANIZATION/,
+    );
+    expect(org).toBeChecked();
+
+    const search = skills.getByRole("searchbox", {
+      name: I18nKey.SETTINGS$SKILLS_FILTERS_MODAL_TITLE,
+    });
+    await user.type(search, " TRI ");
+    expect(
+      skills.getByRole("checkbox", { name: /triage/ }),
+    ).toBeInTheDocument();
+    expect(instance).not.toBeInTheDocument();
+    expect(org).not.toBeInTheDocument();
+    expect(control().buildAgentProfileFields()).not.toHaveProperty(
+      "skill_refs",
+    );
+
+    await user.clear(search);
+    await user.type(search, "missing-skill");
+    expect(skills.getByRole("status")).toHaveTextContent(
+      I18nKey.SETTINGS$SKILLS_NO_MATCH,
+    );
+    await user.clear(search);
+    expect(
+      skills.getByRole("checkbox", { name: /review.*Team tools/ }),
+    ).toBeChecked();
+  });
+
   it("keeps unavailable references when editing, unless the user explicitly removes them or switches to inherit", async () => {
     profileSupportsSkillsMock.mockReturnValue(false);
     const user = userEvent.setup();
