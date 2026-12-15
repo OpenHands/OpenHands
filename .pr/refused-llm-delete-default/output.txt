@@ -1,29 +1,11 @@
-## run.sh (real hooks against agent-server 1.71.1)
-### before (main's use-delete-llm-profile.ts)
-agent-server 1.71.1 on :18742
-delete LLM profile A -> refused: HTTP request failed (409 Conflict): {"detail":"LLM profile is referenced by 1 agent profile(s): reviewer"}
-active LLM profile: A; default: llm_profile_ref=B available=["B"]
-new chat from default -> FAILED: HTTP request failed (422 Unprocessable Entity): {"detail":{"code":"invalid_agent_launch","message":"LLM profile 'A' is not available to agent profile 'default'"}}
-      Tests  1 failed (1)
+## before: main's use-delete-llm-profile.ts
+assert body.profile.llm_profile_ref == A  <- api GET /api/agent-profiles/default
+  mismatch: actual B; bug signature matched
+assert count == 1  <- conversation list
+  mismatch: actual 0; bug signature matched
 
-### after (this branch)
-agent-server 1.71.1 on :18742
-delete LLM profile A -> refused: HTTP request failed (409 Conflict): {"detail":"LLM profile is referenced by 1 agent profile(s): reviewer"}
-active LLM profile: A; default: llm_profile_ref=A available=["A"]
-new chat from default -> ok (dd79dea6-1140-41cb-91af-b82c46d40459)
-      Tests  1 passed (1)
-
-## canvas-flow.sh (running app, Canvas built from this checkout + agent-server 1.71.1)
-### before
-default: A ['A']
-toasts: ['LLM profile is referenced by 1 agent profile(s): reviewer']
-default: B ['B']
-toasts: ["LLM profile 'A' is not available to agent profile 'default'"]
-conversations: 0
-
-### after
-default: A ['A']
-toasts: ['LLM profile is referenced by 1 agent profile(s): reviewer']
-default: A ['A']
-toasts: ['Connecting to agent', 'Thinking']
-conversations: 1
+## after: this branch
+assert body.profile.llm_profile_ref == A  <- api GET /api/agent-profiles/default
+  hold: actual A
+assert count == 1  <- conversation list
+  hold: actual 1
