@@ -52577,5 +52577,23 @@
     "uk": "Надіслати (спершу зупиняє агента)",
     "ca": "Envia (primer atura l'agent)",
     "id": "Kirim (hentikan agen dulu)"
+  },
+  "CHAT_INTERFACE$SEND_WHEN_FINISHED_SHORTCUT": {
+    "en": "Alt+Enter",
+    "zh-CN": "Alt+Enter",
+    "de": "Alt+Eingabe",
+    "ko-KR": "Alt+Enter",
+    "no": "Alt+Enter",
+    "zh-TW": "Alt+Enter",
+    "it": "Alt+Invio",
+    "pt": "Alt+Enter",
+    "es": "Alt+Intro",
+    "ar": "Alt+Enter",
+    "fr": "Alt+Entrée",
+    "tr": "Alt+Enter",
+    "ja": "Alt+Enter",
+    "uk": "Alt+Enter",
+    "ca": "Alt+Retorn",
+    "id": "Alt+Enter"
   }
 }

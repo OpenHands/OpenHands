@@ -77,7 +77,7 @@ export function ChatSendControl(props: ChatSendButtonProps) {
           testId="send-options-menu"
           position="top"
           alignment="right"
-          className="mb-2 min-w-56"
+          className="mb-2 min-w-64"
         >
           <ContextMenuListItem
             testId="send-when-finished"
@@ -85,9 +85,13 @@ export function ChatSendControl(props: ChatSendButtonProps) {
           >
             <ToolsContextMenuIconText
               icon={<ListEnd className="size-3.5" aria-hidden />}
-              text={t(I18nKey.CHAT_INTERFACE$SEND_WHEN_FINISHED)}
-              rightIcon={
-                <kbd className="font-sans text-2xs text-muted">Alt+Enter</kbd>
+              text={
+                <>
+                  {t(I18nKey.CHAT_INTERFACE$SEND_WHEN_FINISHED)}
+                  <kbd className="ml-3 font-sans text-2xs text-muted">
+                    {t(I18nKey.CHAT_INTERFACE$SEND_WHEN_FINISHED_SHORTCUT)}
+                  </kbd>
+                </>
               }
             />
           </ContextMenuListItem>
