@@ -51569,7 +51569,6 @@
     "ca": "Pressupost màxim de raonament",
     "id": "Anggaran penalaran maksimum"
   },
-
   "TEMPLATE_SETUP$EVENT_SET_BY_TEMPLATE": {
     "en": "Set by this template.",
     "ja": "このテンプレートで設定されています。",
@@ -52379,5 +52378,23 @@
     "uk": "{{count}} потребують вас",
     "ca": "{{count}} et necessiten",
     "id": "{{count}} membutuhkan Anda"
+  },
+  "DIFF_VIEWER$DIFF_UNAVAILABLE": {
+    "en": "Diff unavailable",
+    "ja": "差分を取得できません",
+    "zh-CN": "无法获取差异",
+    "zh-TW": "無法取得差異",
+    "ko-KR": "Diff를 사용할 수 없습니다",
+    "no": "Diff ikke tilgjengelig",
+    "it": "Diff non disponibile",
+    "pt": "Diff indisponível",
+    "es": "Diff no disponible",
+    "ar": "الفرق غير متاح",
+    "fr": "Diff indisponible",
+    "tr": "Fark kullanılamıyor",
+    "de": "Diff nicht verfügbar",
+    "uk": "Відмінності недоступні",
+    "ca": "Diferència no disponible",
+    "id": "Diff tidak tersedia"
   }
 }
