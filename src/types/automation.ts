@@ -328,6 +328,7 @@ export interface AutomationRun {
    * service older than phase reporting.
    */
   current_phase?: string | null;
+  created_at?: string;
   started_at: string;
   completed_at: string | null;
 }
