@@ -1,5 +1,11 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { FileText, Pencil, ScrollText, Trash2 } from "lucide-react";
+import {
+  FileText,
+  LayoutDashboard,
+  Pencil,
+  ScrollText,
+  Trash2,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useParams } from "react-router";
 import { useNavigation } from "#/context/navigation-context";
@@ -16,12 +22,14 @@ import {
 import { KebabMenu } from "#/components/features/automations/kebab-menu";
 import { AddAutomationsModal } from "#/components/features/factories/add-automations-modal";
 import { FactoryNameModal } from "#/components/features/factories/factory-name-modal";
+import { FactoryRunOverview } from "#/components/features/factories/factory-run-overview";
 import { BackNavButton } from "#/components/shared/buttons/back-nav-button";
 import { MarkdownRenderer } from "#/components/features/markdown/markdown-renderer";
 import { WorklogPanel } from "#/components/features/factories/worklog/worklog-panel";
 import {
   FACTORIES_PATH,
   factoryDescriptionPath,
+  factoryOverviewPath,
   factoryPath,
   factoryWorklogsPath,
 } from "#/constants/factories";
@@ -46,7 +54,8 @@ export function requireAutomationInterface() {
   return null;
 }
 
-export type FactorySection = "automations" | "worklogs" | "description";
+export type FactorySection =
+  "overview" | "automations" | "worklogs" | "description";
 
 /**
  * A factory's page: the sub-page navigation around one section. The routes
@@ -85,6 +94,12 @@ export function FactoryPage({
 
   const navItems = useMemo<SubPageNavItem[]>(
     () => [
+      {
+        to: factoryOverviewPath(factoryId),
+        label: t(I18nKey.CONVERSATION$OVERVIEW),
+        Icon: LayoutDashboard,
+        testId: "factory-navigation-overview",
+      },
       ...(hasDescription
         ? [
             {
@@ -172,6 +187,9 @@ export function FactoryPage({
     });
 
   const renderSection = () => {
+    if (section === "overview") {
+      return <FactoryRunOverview factoryId={factory.id} />;
+    }
     if (section === "description") {
       return hasDescription ? (
         <div
