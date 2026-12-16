@@ -260,6 +260,60 @@ describe("Intelligent interface", () => {
     expect(input).not.toHaveAttribute("data-tab-hint");
   });
 
+  it("leaves an input holding other nodes alone on Tab", async () => {
+    turnOn();
+    readyHelper();
+    const user = userEvent.setup();
+    renderWithProviders(
+      <>
+        <SuggestedReplies conversationId="c1" lastEventId="e1" waiting />
+        <CustomChatInput onSubmit={vi.fn()} placeholder={PLACEHOLDER} />
+      </>,
+    );
+    const input = screen.getByTestId("chat-input");
+    await waitFor(() =>
+      expect(input).toHaveAttribute("data-placeholder", "✦ Ship it"),
+    );
+    // No text, but not empty either: an inline node Tab must not wipe.
+    const chip = document.createElement("img");
+    input.appendChild(chip);
+
+    input.focus();
+    await user.keyboard("{Tab}");
+
+    // Tab moves on instead of writing the suggestion over it (the composer's
+    // own blur cleanup may then clear a text-less input, as it always has).
+    expect(input.textContent).not.toContain("Ship it");
+  });
+
+  it("asks again for a reply after the helper settings change", async () => {
+    turnOn();
+    const suggest = readyHelper();
+    vi.spyOn(intelligentUiService, "updateSettings").mockResolvedValue(
+      settings({
+        profile: "small",
+        model: "deepseek/deepseek-chat",
+        status: "ready",
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(
+      <>
+        <ExperimentalSettingsScreen />
+        <SuggestedReplies conversationId="c1" lastEventId="e1" waiting />
+        <CustomChatInput onSubmit={vi.fn()} placeholder={PLACEHOLDER} />
+      </>,
+    );
+    await waitFor(() => expect(suggest).toHaveBeenCalledTimes(1));
+
+    const limit = await screen.findByTestId("helper-daily-limit");
+    await user.clear(limit);
+    await user.type(limit, "0.5");
+    await user.tab();
+
+    await waitFor(() => expect(suggest).toHaveBeenCalledTimes(2));
+  });
+
   it("keeps the Plan prompt and tabs past the empty composer with a Helper reply available", async () => {
     useComposerSuggestionStore.getState().setSuggestion("Use ISO format.");
     useConversationStore.getState().setConversationMode("plan");

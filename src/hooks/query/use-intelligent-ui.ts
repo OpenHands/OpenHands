@@ -49,8 +49,13 @@ export const useUpdateIntelligentUiSettings = () => {
     mutationFn: (update: IntelligentUIUpdate) =>
       intelligentUiService.updateSettings(update),
     meta: { disableToast: true },
-    onSuccess: (settings) =>
-      queryClient.setQueryData(settingsKey(backend.id), settings),
+    onSuccess: (settings) => {
+      queryClient.setQueryData(settingsKey(backend.id), settings);
+      // A reply cached under the old helper settings must not come back.
+      queryClient.removeQueries({
+        queryKey: ["suggested-replies", backend.id],
+      });
+    },
   });
 };
 

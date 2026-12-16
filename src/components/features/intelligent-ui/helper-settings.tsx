@@ -140,7 +140,7 @@ export function HelperSettings() {
             testId="helper-test-again"
             variant="secondary"
             type="button"
-            isDisabled={test.isPending}
+            isDisabled={test.isPending || update.isPending}
             onClick={() =>
               test.mutate(undefined, {
                 onSuccess: ({ ok }) =>

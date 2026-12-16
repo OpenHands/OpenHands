@@ -178,7 +178,9 @@ export function CustomChatInput({
   );
 
   // Tab on an empty input writes the suggestion in, the same way typing
-  // would (resize, draft, send button), with the caret at its end.
+  // would (resize, draft, send button), with the caret at its end. Empty
+  // means no text and nothing but text or a stray <br> inside, so Tab never
+  // overwrites other nodes.
   const takeSuggestion = (e: React.KeyboardEvent, text: string): boolean => {
     const element = chatInputRef.current;
     if (
@@ -188,7 +190,10 @@ export function CustomChatInput({
       e.ctrlKey ||
       e.metaKey ||
       !element ||
-      !checkIsContentEmpty()
+      !checkIsContentEmpty() ||
+      !Array.from(element.childNodes).every(
+        (node) => node.nodeType === Node.TEXT_NODE || node.nodeName === "BR",
+      )
     ) {
       return false;
     }
