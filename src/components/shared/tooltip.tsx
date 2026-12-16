@@ -81,7 +81,14 @@ export function Tooltip({
         offset={offset}
         shouldFlip={shouldFlip}
         showArrow={showArrow}
-        className={cn(className, classNames?.content)}
+        className={cn(
+          // HeroUI v3 sets `word-break: break-all` on `.tooltip`, which splits
+          // prose mid-word under its x-small max width. Wrap at word
+          // boundaries instead, keeping unbroken strings contained.
+          "tooltip-word-break",
+          className,
+          classNames?.content,
+        )}
       >
         {showArrow && <HeroTooltip.Arrow />}
         {content}
