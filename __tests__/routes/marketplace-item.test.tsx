@@ -142,14 +142,17 @@ describe("MarketplaceItemScreen (/marketplace/:source/:kind/:name)", () => {
     expect(page).toHaveTextContent("Kanban Manager");
     expect(page).not.toHaveTextContent("/Users/dev/node_modules");
 
+    expect(within(page).getByText(KANBAN_ENTRY.description!)).toBeVisible();
+    expect(within(page).getByText("v0.2.0")).toBeVisible();
+    expect(screen.queryByTestId("marketplace-item-tab-overview")).toBeNull();
+    expect(screen.getByTestId("marketplace-item-panel-files")).toBeVisible();
+
     const sourceCard = screen.getByTestId("marketplace-item-source");
     expect(sourceCard).toHaveTextContent("OpenHands/extensions");
     expect(sourceCard).toHaveTextContent("apps/kanban-manager");
     expect(sourceCard).toHaveTextContent("9a0e51d");
 
-    // Overview, Files, Security & Permissions, Usage & Settings tabs
     const user = userEvent.setup();
-    await user.click(screen.getByTestId("marketplace-item-tab-files"));
     expect(
       screen.getByTestId("marketplace-file-viewer-name"),
     ).toHaveTextContent("canvas-extension.json");

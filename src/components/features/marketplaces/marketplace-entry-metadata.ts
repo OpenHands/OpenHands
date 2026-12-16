@@ -52,14 +52,6 @@ export interface EntryFilePreview {
   githubUrl: string | null;
 }
 
-export interface EntryCapability {
-  badge: string;
-  name: string;
-  detail: string;
-  filePath: string;
-  line: number;
-}
-
 export interface EntryPermissionItem {
   id: string;
   scopeKey: "execution" | "trust" | "requirements" | "transport" | "token";
@@ -586,92 +578,6 @@ export function buildEntryHighlights(
   ];
 }
 
-export function buildEntryCapabilities(
-  entry: CatalogEntry,
-  files: readonly EntryFilePreview[],
-): EntryCapability[] {
-  const primaryFile = files[0]?.path ?? "manifest.json";
-  const caps: EntryCapability[] = [];
-
-  if (entry.kind === "mcp" && isIntegrationCatalogEntry(entry.manifest)) {
-    for (const option of entry.manifest.connectionOptions ?? []) {
-      const transport = option.transport?.kind ?? option.provider;
-      const auth = option.auth?.strategy ?? "none";
-      caps.push({
-        badge: transport.toUpperCase(),
-        name: `${entry.title} (${option.id})`,
-        detail: `auth: ${auth}`,
-        filePath: primaryFile,
-        line: 1,
-      });
-    }
-  } else if (entry.kind === "skill") {
-    const bundledSkill = SKILLS_CATALOG.find((s) => s.name === entry.name);
-    if (bundledSkill?.triggers && bundledSkill.triggers.length > 0) {
-      caps.push({
-        badge: "TRIGGERS",
-        name: bundledSkill.triggers.join(", "),
-        detail: bundledSkill.category,
-        filePath: primaryFile,
-        line: 1,
-      });
-    }
-    caps.push({
-      badge: "SKILL",
-      name: entry.name,
-      detail: entry.description ?? "",
-      filePath: primaryFile,
-      line: 1,
-    });
-  } else if (entry.kind === "app") {
-    caps.push({
-      badge: "MANIFEST",
-      name: primaryFile,
-      detail: entry.title,
-      filePath: primaryFile,
-      line: 1,
-    });
-    caps.push({
-      badge: "ROUTE",
-      name: `/extensions/${entry.name}`,
-      detail: entry.description ?? "",
-      filePath: primaryFile,
-      line: 1,
-    });
-  } else if (entry.kind === "automation") {
-    if (isRecommendedAutomation(entry.manifest)) {
-      for (const triggerKind of getTemplateTriggerKinds(entry.manifest)) {
-        caps.push({
-          badge: "TRIGGER",
-          name: triggerKind,
-          detail: entry.title,
-          filePath: primaryFile,
-          line: 1,
-        });
-      }
-    }
-    if (caps.length === 0) {
-      caps.push({
-        badge: "TEMPLATE",
-        name: entry.name,
-        detail: entry.description ?? "",
-        filePath: primaryFile,
-        line: 1,
-      });
-    }
-  } else {
-    caps.push({
-      badge: "PLUGIN",
-      name: entry.name,
-      detail: entry.description ?? "",
-      filePath: primaryFile,
-      line: 1,
-    });
-  }
-
-  return caps;
-}
-
 export function buildEntryPermissions(
   entry: CatalogEntry,
   sourceRecord?: MarketplaceSource | null,
@@ -730,12 +636,6 @@ export function buildEntryPermissions(
   }
 
   return items;
-}
-
-export function getEntrySkillMarkdown(entry: CatalogEntry): string | null {
-  if (entry.kind !== "skill") return null;
-  const bundledSkill = SKILLS_CATALOG.find((s) => s.name === entry.name);
-  return bundledSkill?.content ?? null;
 }
 
 export function getEntryExternalDocsUrl(entry: CatalogEntry): string | null {

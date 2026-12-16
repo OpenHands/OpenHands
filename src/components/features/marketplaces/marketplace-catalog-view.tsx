@@ -271,7 +271,7 @@ export function MarketplaceCatalogView({
       setPanelId(null);
       navigate(
         buildMarketplaceItemPath(entry, {
-          tab: filePath ? "files" : "overview",
+          tab: filePath ? "files" : undefined,
           file: filePath,
           returnSearch: catalogReturnSearch,
         }),

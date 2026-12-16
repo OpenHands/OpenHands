@@ -11,7 +11,6 @@ import {
   TerminalSquare,
 } from "lucide-react";
 import { TabButton } from "#/components/features/conversation-panel/system-message-modal/tab-button";
-import { MarkdownRenderer } from "#/components/features/markdown/markdown-renderer";
 import { ThemedSyntaxHighlighter } from "#/components/features/markdown/themed-syntax-highlighter";
 import { BrandButton } from "#/components/features/settings/brand-button";
 import { BackNavButton } from "#/components/shared/buttons/back-nav-button";
@@ -34,16 +33,12 @@ import {
   CATALOG_KIND_SINGULAR_KEYS,
   MARKETPLACE_SCOPE_LABEL_KEYS,
 } from "./catalog-kinds";
-import { HIGHLIGHT_LABEL_KEYS } from "./marketplace-entry-panel";
 import {
-  buildEntryCapabilities,
   buildEntryFiles,
-  buildEntryHighlights,
   buildEntryPermissions,
   formatByteSize,
   getEntryAccentColor,
   getEntryExternalDocsUrl,
-  getEntrySkillMarkdown,
   resolveGitProvenance,
   type EntryPermissionItem,
 } from "./marketplace-entry-metadata";
@@ -76,10 +71,6 @@ const PERMISSION_SCOPE_LABEL_KEYS: Record<
   token: I18nKey.MARKETPLACES$PERM_SCOPE_TOKEN,
 };
 
-function stripFrontmatter(markdown: string): string {
-  return markdown.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n*/, "").trim();
-}
-
 function languageForFile(filePath: string): string {
   const lower = filePath.toLowerCase();
   if (lower.endsWith(".json")) return "json";
@@ -94,7 +85,7 @@ function languageForFile(filePath: string): string {
 /**
  * Unified Full-Page Item View (`/marketplace/:source/:kind/:name`).
  * Uses native OpenHands primitives: BackNavButton, NavigationLink, TabButton,
- * BrandButton, MarkdownRenderer, ThemedSyntaxHighlighter, and status tones.
+ * BrandButton, ThemedSyntaxHighlighter, and status tones.
  */
 export function MarketplaceItemPage({
   entry,
@@ -116,34 +107,22 @@ export function MarketplaceItemPage({
 
   const [activeTab, setActiveTab] = React.useState<MarketplaceDetailTab>(() => {
     const raw = initialParams.get(MARKETPLACE_URL_PARAMS.TAB);
-    return isMarketplaceDetailTab(raw) ? raw : "overview";
+    return isMarketplaceDetailTab(raw) ? raw : "files";
   });
 
   const provenance = React.useMemo(
     () => resolveGitProvenance(entry, sourceRecord),
     [entry, sourceRecord],
   );
-  const highlights = React.useMemo(
-    () => buildEntryHighlights(entry, provenance),
-    [entry, provenance],
-  );
   const files = React.useMemo(
     () => buildEntryFiles(entry, provenance),
     [entry, provenance],
-  );
-  const capabilities = React.useMemo(
-    () => buildEntryCapabilities(entry, files),
-    [entry, files],
   );
   const permissions = React.useMemo(
     () => buildEntryPermissions(entry, sourceRecord),
     [entry, sourceRecord],
   );
   const accentColor = React.useMemo(() => getEntryAccentColor(entry), [entry]);
-  const skillBodyMarkdown = React.useMemo(() => {
-    const raw = getEntrySkillMarkdown(entry);
-    return raw ? stripFrontmatter(raw) : null;
-  }, [entry]);
   const externalDocsUrl = React.useMemo(
     () => getEntryExternalDocsUrl(entry),
     [entry],
@@ -164,11 +143,7 @@ export function MarketplaceItemPage({
     (nextTab: MarketplaceDetailTab, nextFile?: string) => {
       if (typeof window === "undefined") return;
       const params = new URLSearchParams(window.location.search);
-      if (nextTab === "overview") {
-        params.delete(MARKETPLACE_URL_PARAMS.TAB);
-      } else {
-        params.set(MARKETPLACE_URL_PARAMS.TAB, nextTab);
-      }
+      params.set(MARKETPLACE_URL_PARAMS.TAB, nextTab);
       if (nextTab === "files" && nextFile) {
         params.set(MARKETPLACE_URL_PARAMS.FILE, nextFile);
       } else {
@@ -181,12 +156,9 @@ export function MarketplaceItemPage({
     [],
   );
 
-  const selectTab = (tab: MarketplaceDetailTab, filePath?: string) => {
+  const selectTab = (tab: MarketplaceDetailTab) => {
     setActiveTab(tab);
-    if (filePath) {
-      setSelectedFilePath(filePath);
-    }
-    updateUrlParams(tab, filePath ?? selectedFilePath);
+    updateUrlParams(tab, activeFile?.path);
   };
 
   const selectFile = (filePath: string) => {
@@ -381,7 +353,6 @@ export function MarketplaceItemPage({
 
       {/* Main Content + Persistent Right Rail */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left: 4 Consistent Tabs */}
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-8">
           <div
             role="tablist"
@@ -389,15 +360,6 @@ export function MarketplaceItemPage({
             data-testid="marketplace-item-tabs"
             className="flex min-w-0 overflow-x-auto border-b border-border-subtle text-sm"
           >
-            <TabButton
-              isActive={activeTab === "overview"}
-              onClick={() => selectTab("overview")}
-              className="shrink-0"
-            >
-              <span data-testid="marketplace-item-tab-overview">
-                {t(I18nKey.MARKETPLACES$TAB_OVERVIEW)}
-              </span>
-            </TabButton>
             <TabButton
               isActive={activeTab === "files"}
               onClick={() => selectTab("files")}
@@ -426,99 +388,6 @@ export function MarketplaceItemPage({
               </span>
             </TabButton>
           </div>
-
-          {activeTab === "overview" ? (
-            <div
-              role="tabpanel"
-              data-testid="marketplace-item-panel-overview"
-              className="flex flex-col gap-5"
-            >
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                {highlights.map((item) => (
-                  <div
-                    key={item.labelKey}
-                    className="rounded-xl border border-border-subtle bg-base-secondary p-3"
-                  >
-                    <div className="text-2xs text-tertiary-alt">
-                      {t(HIGHLIGHT_LABEL_KEYS[item.labelKey])}
-                    </div>
-                    <div
-                      title={item.value}
-                      className="mt-1 break-words font-mono text-xs font-medium text-foreground"
-                    >
-                      {item.value}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div className="flex flex-col gap-4 rounded-xl border border-border-subtle bg-base-secondary p-4">
-                <div className="flex items-center justify-between gap-2 border-b border-border-subtle pb-2.5">
-                  <h2 className="text-xs font-semibold text-foreground">
-                    {t(I18nKey.MARKETPLACES$OVERVIEW_DOCS_HEADING)}
-                  </h2>
-                  {files.length > 0 ? (
-                    <button
-                      type="button"
-                      data-testid="marketplace-item-browse-files"
-                      onClick={() => selectTab("files")}
-                      className="inline-flex cursor-pointer items-center gap-1 text-xs text-tertiary-light transition-colors hover:text-contrast hover:underline"
-                    >
-                      <span>{t(I18nKey.MARKETPLACES$BROWSE_SOURCE_FILES)}</span>
-                      <ArrowRight className="size-3" aria-hidden />
-                    </button>
-                  ) : null}
-                </div>
-
-                {entry.description ? (
-                  <p className="text-sm leading-relaxed text-foreground">
-                    {entry.description}
-                  </p>
-                ) : null}
-
-                {skillBodyMarkdown ? (
-                  <div className="max-h-96 overflow-auto rounded-lg border border-border-subtle bg-canvas-base p-4 text-sm custom-scrollbar">
-                    <MarkdownRenderer includeStandard>
-                      {skillBodyMarkdown}
-                    </MarkdownRenderer>
-                  </div>
-                ) : null}
-
-                {capabilities.length > 0 ? (
-                  <div className="divide-y divide-border-subtle overflow-hidden rounded-lg border border-border-subtle">
-                    {capabilities.map((cap, idx) => (
-                      <div
-                        key={`${cap.badge}-${cap.name}-${idx}`}
-                        className="flex flex-col gap-2 bg-canvas-base px-3 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between"
-                      >
-                        <div className="flex min-w-0 items-center gap-2">
-                          <span className="shrink-0 rounded bg-surface-raised px-2 py-0.5 text-3xs font-medium text-tertiary-light">
-                            {cap.badge}
-                          </span>
-                          <span className="truncate font-mono font-medium text-foreground">
-                            {cap.name}
-                          </span>
-                          {cap.detail ? (
-                            <span className="hidden truncate text-tertiary-alt md:inline">
-                              {`— ${cap.detail}`}
-                            </span>
-                          ) : null}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => selectTab("files", cap.filePath)}
-                          className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 font-mono text-2xs text-tertiary-light transition-colors hover:text-contrast hover:underline"
-                        >
-                          <span>{`${cap.filePath}:${cap.line}`}</span>
-                          <ArrowUpRight className="size-3" aria-hidden />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-            </div>
-          ) : null}
 
           {activeTab === "files" ? (
             <div

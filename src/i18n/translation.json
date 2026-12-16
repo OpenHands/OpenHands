@@ -52037,24 +52037,6 @@
     "uk": "Переглянути все з цього джерела",
     "id": "Telusuri semua dari sumber ini"
   },
-  "MARKETPLACES$BROWSE_SOURCE_FILES": {
-    "en": "Browse source files",
-    "ja": "ソースファイルを表示",
-    "zh-CN": "浏览源文件",
-    "zh-TW": "瀏覽來源檔案",
-    "ko-KR": "소스 파일 찾아보기",
-    "no": "Bla gjennom kildefiler",
-    "ar": "تصفح ملفات المصدر",
-    "de": "Quelldateien durchsuchen",
-    "fr": "Parcourir les fichiers source",
-    "it": "Esplora i file sorgente",
-    "pt": "Explorar arquivos-fonte",
-    "es": "Explorar archivos fuente",
-    "ca": "Explora els fitxers font",
-    "tr": "Kaynak dosyalara göz at",
-    "uk": "Переглянути вихідні файли",
-    "id": "Telusuri berkas sumber"
-  },
   "MARKETPLACES$COLLAPSE_ALL_GROUPS": {
     "en": "Collapse all groups",
     "ja": "すべて折りたたむ",
@@ -53009,24 +52991,6 @@
     "uk": "Відкрити сторінку {{kind}}",
     "id": "Buka halaman {{kind}}"
   },
-  "MARKETPLACES$OVERVIEW_DOCS_HEADING": {
-    "en": "Overview & Documentation",
-    "ja": "概要とドキュメント",
-    "zh-CN": "概览与文档",
-    "zh-TW": "概覽與文件",
-    "ko-KR": "개요 및 문서",
-    "no": "Oversikt og dokumentasjon",
-    "ar": "نظرة عامة والتوثيق",
-    "de": "Übersicht & Dokumentation",
-    "fr": "Aperçu et documentation",
-    "it": "Panoramica e documentazione",
-    "pt": "Visão geral e documentação",
-    "es": "Resumen y documentación",
-    "ca": "Resum i documentació",
-    "tr": "Genel Bakış ve Belgeler",
-    "uk": "Огляд і документація",
-    "id": "Ikhtisar & Dokumentasi"
-  },
   "MARKETPLACES$PEEK_CARD_ARIA": {
     "en": "Inspect {{title}}",
     "ja": "{{title}} を確認",
@@ -53368,24 +53332,6 @@
     "tr": "Dosyalar ({{count}})",
     "uk": "Файли ({{count}})",
     "id": "Berkas ({{count}})"
-  },
-  "MARKETPLACES$TAB_OVERVIEW": {
-    "en": "Overview",
-    "ja": "概要",
-    "zh-CN": "概览",
-    "zh-TW": "概覽",
-    "ko-KR": "개요",
-    "no": "Oversikt",
-    "ar": "نظرة عامة",
-    "de": "Übersicht",
-    "fr": "Aperçu",
-    "it": "Panoramica",
-    "pt": "Visão geral",
-    "es": "Resumen",
-    "ca": "Resum",
-    "tr": "Genel Bakış",
-    "uk": "Огляд",
-    "id": "Ikhtisar"
   },
   "MARKETPLACES$TAB_SECURITY": {
     "en": "Security & Permissions",

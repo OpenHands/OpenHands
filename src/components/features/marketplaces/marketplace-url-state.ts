@@ -9,7 +9,7 @@ import type {
 
 export type MarketplaceGroupBy = "none" | "source" | "kind";
 
-export type MarketplaceDetailTab = "overview" | "files" | "security" | "usage";
+export type MarketplaceDetailTab = "files" | "security" | "usage";
 
 /** Canonical URL path slugs for each catalog kind. */
 export const CATALOG_KIND_SLUGS: Record<CatalogKind, string> = {
@@ -48,7 +48,6 @@ export const MARKETPLACE_URL_PARAMS = {
 } as const;
 
 export const MARKETPLACE_DETAIL_TABS: readonly MarketplaceDetailTab[] = [
-  "overview",
   "files",
   "security",
   "usage",
@@ -70,12 +69,7 @@ export function isMarketplaceGroupBy(
 export function isMarketplaceDetailTab(
   value: string | null,
 ): value is MarketplaceDetailTab {
-  return (
-    value === "overview" ||
-    value === "files" ||
-    value === "security" ||
-    value === "usage"
-  );
+  return value === "files" || value === "security" || value === "usage";
 }
 
 export interface ParsedMarketplaceUrlState {
@@ -245,7 +239,7 @@ export function buildMarketplaceItemPath(
 ): string {
   const base = `/marketplace/${encodeURIComponent(entry.marketplace)}/${CATALOG_KIND_SLUGS[entry.kind]}/${encodeURIComponent(entry.name)}`;
   const params = new URLSearchParams();
-  if (options?.tab && options.tab !== "overview") {
+  if (options?.tab) {
     params.set(MARKETPLACE_URL_PARAMS.TAB, options.tab);
   }
   if (options?.file) {
