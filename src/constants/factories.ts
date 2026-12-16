@@ -17,6 +17,10 @@ export function withFactoryContext(path: string, factoryId?: string | null) {
   return `${path}${separator}${FACTORY_CONTEXT_PARAM}=${encodeURIComponent(factoryId)}`;
 }
 
+export function factoryOverviewPath(id: string): string {
+  return `${factoryPath(id)}/overview`;
+}
+
 export function factoryWorklogsPath(id: string): string {
   return `${factoryPath(id)}/worklogs`;
 }

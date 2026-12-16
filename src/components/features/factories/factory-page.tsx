@@ -1,5 +1,11 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { Pencil, Plus, ScrollText, Trash2 } from "lucide-react";
+import {
+  LayoutDashboard,
+  Pencil,
+  Plus,
+  ScrollText,
+  Trash2,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useParams } from "react-router";
 import { useNavigation } from "#/context/navigation-context";
@@ -16,10 +22,12 @@ import {
 import { KebabMenu } from "#/components/features/automations/kebab-menu";
 import { AddAutomationsModal } from "#/components/features/factories/add-automations-modal";
 import { FactoryNameModal } from "#/components/features/factories/factory-name-modal";
+import { FactoryRunOverview } from "#/components/features/factories/factory-run-overview";
 import { BackNavButton } from "#/components/shared/buttons/back-nav-button";
 import { WorklogPanel } from "#/components/features/factories/worklog/worklog-panel";
 import {
   FACTORIES_PATH,
+  factoryOverviewPath,
   factoryPath,
   factoryWorklogsPath,
 } from "#/constants/factories";
@@ -44,7 +52,7 @@ export function requireAutomationInterface() {
   return null;
 }
 
-export type FactorySection = "automations" | "worklogs";
+export type FactorySection = "overview" | "automations" | "worklogs";
 
 /**
  * A factory's page: the sub-page navigation around one section. The routes
@@ -81,6 +89,12 @@ export function FactoryPage({
 
   const navItems = useMemo<SubPageNavItem[]>(
     () => [
+      {
+        to: factoryOverviewPath(factoryId),
+        label: t(I18nKey.CONVERSATION$OVERVIEW),
+        Icon: LayoutDashboard,
+        testId: "factory-navigation-overview",
+      },
       {
         to: factoryPath(factoryId),
         label: t(I18nKey.FACTORIES$AUTOMATIONS_NAV),
@@ -158,6 +172,9 @@ export function FactoryPage({
     });
 
   const renderSection = () => {
+    if (section === "overview") {
+      return <FactoryRunOverview factoryId={factory.id} />;
+    }
     if (section === "worklogs") {
       return isWorklogsSupported ? (
         <WorklogPanel factoryId={factory.id} />
