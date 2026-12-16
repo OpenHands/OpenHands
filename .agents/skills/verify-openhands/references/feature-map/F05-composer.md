@@ -151,7 +151,7 @@ Preconditions:
   control-openhands workspace open qa-repo
   control-openhands browser click 'testid=workspace-mode-selector'
   control-openhands browser click 'testid=workspace-mode-selector-option-new_worktree'
-  control-openhands assert --field text --matches 'Worktree' -- browser text 'testid=home-git-control-bar-preview'
+  control-openhands assert --field text --matches 'Worktree' -- browser text 'testid=home-composer-actions'
   control-openhands browser click 'testid=chat-plus-button'
   control-openhands browser upload-via 'testid=add-files-and-images-button' "$OH_VERIFY_RUN/evidence/_fixtures/qa-note.txt"
   control-openhands browser type 'testid=chat-input' 'Reply with only the word received. Do not run any tools.'

@@ -2304,27 +2304,52 @@ async function openWorkspace(run, name, { stay, mode } = {}) {
     selector: "testid=workspace-launch-button",
     timeout: 30_000,
   });
-  // The mode selector (Local / Worktree) sits in the preview bar
-  // the launch click leaves behind.
-  let preview;
+  // The Environment chip (testid=workspace-mode-selector, Local /
+  // Worktree) sits in the composer's chip row (home-composer-actions)
+  // beside the workspace chip the launch click leaves behind.
+  let picked;
   if (mode !== undefined) {
+    const option = `testid=workspace-mode-selector-option-${mode}`;
     await browserCall(run, "click", {
       selector: "testid=workspace-mode-selector",
       timeout: 30_000,
     });
-    await browserCall(run, "click", {
-      selector: `testid=workspace-mode-selector-option-${mode}`,
-    });
-    preview = (
-      await browserCall(run, "text", {
-        selector: "testid=home-git-control-bar-preview",
+    if (!(await browserCall(run, "enabled", { selector: option })).enabled) {
+      const reason = (await browserCall(run, "text", { selector: option }))
+        .text;
+      await browserCall(run, "press", { key: "Escape" }).catch(() => {});
+      throw new CliError(
+        `Workspace mode ${mode} is disabled here: ${reason.replace(/\s+/g, " ")}`,
+        {
+          code: 1,
+          hint: "Read the menu: control-openhands browser snapshot 'testid=workspace-mode-selector-menu'",
+        },
+      );
+    }
+    await browserCall(run, "click", { selector: option });
+    // The chip's aria-label names the mode now in effect (Local / Worktree).
+    const label = (
+      await browserCall(run, "attr", {
+        selector: "testid=workspace-mode-selector",
+        name: "aria-label",
       })
-    ).text;
+    )["aria-label"];
+    // Home renders the chips in home-composer-actions; older builds had a
+    // separate home-git-control-bar-preview bar.
+    const row = (
+      await browserCall(run, "count", {
+        selector: "testid=home-composer-actions",
+      })
+    ).count
+      ? "testid=home-composer-actions"
+      : "testid=home-git-control-bar-preview";
+    const preview = (await browserCall(run, "text", { selector: row })).text;
+    picked = { mode: String(mode), label, preview };
   }
   return {
     workspace: want,
     steps: walked.steps,
-    ...(mode !== undefined ? { mode: String(mode), preview } : {}),
+    ...picked,
   };
 }
 
@@ -5337,9 +5362,11 @@ NAME (no slash) resolves inside <run>/workspace, where 'fixture' creates repos.
 Drives Home > Open Workspace > workspace dropdown > + Add Workspace, walks the
 folder browser (folder-browser-up / folder-browser-entry-<name>) to PATH,
 clicks Use and Launch, then with --mode picks Local or Worktree in the
-preview bar's mode selector (printed back as mode and preview). The composer then
-carries the workspace chip; follow
-with 'conversation start --stay', or use 'conversation start --workspace PATH'.
+composer's Environment chip (testid=workspace-mode-selector). It prints mode,
+label (the chip's aria-label, e.g. Worktree) and preview (the text of the
+chip row, testid=home-composer-actions: qa-repo and Worktree on two lines).
+A mode the menu offers disabled fails with the menu's reason. The
+composer then carries the workspace chip; follow with 'conversation start --stay', or use 'conversation start --workspace PATH'.
 
 Example:
   control-openhands fixture git-repo --name qa-repo
