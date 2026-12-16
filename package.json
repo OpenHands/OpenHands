@@ -176,7 +176,7 @@
     "jsdom": "31.0.1",
     "lint-staged": "17.7.0",
     "msw": "3.0.9",
-    "oxlint": "1.96.0",
+    "oxlint": "1.97.0",
     "oxlint-plugin-query": "0.3.0",
     "oxlint-tsgolint": "7.0.2009",
     "png2icons": "2.0.1",
