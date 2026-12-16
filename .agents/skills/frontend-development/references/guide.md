@@ -39,6 +39,15 @@ Bracketed hex/rgba color classes remain covered by the independently staged
 `shadcn/no-arbitrary-values` policy above. Do not claim that the palette guard
 finishes that migration or checks opaque runtime expressions.
 
+## Shared class-recipe colors
+
+Shared `src/utils/*-classes.ts` modules are class definitions, so raw-color
+checks scan their literal recipes at the definition. New modules following this
+convention receive the same guard. Use declared semantic tokens; palette and
+undeclared color utilities fail even when consumers import an opaque constant.
+Unrelated program-tag modules stay outside broad string scanning. This color
+guard does not replace the separately staged arbitrary-value policy.
+
 ## Sidebar geometry
 
 `mobile-sidebar-width` retains the smaller of 300px and 85vw. The conversation
