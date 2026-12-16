@@ -162,6 +162,10 @@ describe("ExtensionsMobileHub", () => {
             },
           }),
         ),
+        // Without this the request is not mocked and goes to the real host.
+        http.get("*/api/organizations/:orgId/canvas-extensions/installed", () =>
+          HttpResponse.json({ canvas_extensions: [] }),
+        ),
       );
 
       // Act
