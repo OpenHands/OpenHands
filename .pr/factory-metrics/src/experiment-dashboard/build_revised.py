@@ -12,6 +12,7 @@ start at 28.
 Usage: python3 .pr/factory-metrics/src/experiment-dashboard/build_revised.py
 Writes: .pr/factory-metrics/experiment-dashboard-revised.html
 """
+import html
 import pathlib
 import sys
 
@@ -23,6 +24,15 @@ EXTRA_CSS = """
 .mc::after{content:attr(data-n)}
 .sectionhead .cap b{color:var(--content);font-weight:600}
 .removed{color:var(--dim);font-size:12.5px;margin:-24px 0 36px}
+.W{grid-column:1 / -1;grid-row:span 3}
+.convtbl{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px;font-variant-numeric:tabular-nums}
+.convtbl th{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:500;text-align:left;padding:0 8px 6px 0;border-bottom:1px solid var(--border-subtle)}
+.convtbl td{padding:0 8px 0 0;height:29px;border-bottom:1px solid var(--border-subtle);color:var(--content);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.convtbl tr:last-child td{border-bottom:0}
+.convtbl td.dim{color:var(--dim)}
+.convtbl td.r,.convtbl th.r{text-align:right;padding-right:0}
+.convtbl a{font-family:var(--mono);color:var(--info-fg);text-decoration:none}
+.convtbl a:hover{text-decoration:underline}
 """
 
 
@@ -133,6 +143,44 @@ def new_cards():
     return [num(c28, 28), num(c29, 29), num(c30, 30), num(c31, 31)]
 
 
+CONV_ROWS = [
+    # repo, issue, pr, title, full conversation id, worker type, started (UTC)
+    ("maven-3", 812, 835, "docs: document extra-enforcer-rules integration", "a0a1e8f4", "doc", "12:58"),
+    ("maven-3", 531, 836, "MNG-8631: honor --offline for extension resolution", "5e1c09ad", "qa", "12:55"),
+    ("maven-3", 425, None, "MNG-8611 Expand: warn on duplicate plugin executions", "34bfa9d1", "expansion", "12:52"),
+    ("maven-2", 214, None, "Expand Maven MNG-7163 aggregating mojo", "fd948b16f1d44e00be0ed4363cd1e217", "expansion", "12:48"),
+    ("maven-2", 56, None, "Implement dependency management relocations", "89f14c13ab3047f2a81b6a110fb287d4", "implementation", "12:48"),
+    ("maven-2", 50, None, "Fix MNG-5563: enforce allowed parameters", "472aa925ff9345a4be95d48628157939", "implementation", "12:48"),
+    ("maven-3", 474, None, "MNG-8609 Keep dependency exclusions in the consumer POM", "73664697", "implementation", "12:40"),
+    ("maven-3", 510, 834, "MNG-8620: resolve ${revision} in parent coordinates", "82f2298b", "testing", "12:33"),
+    ("maven-2", 355, None, "MNG-7890 PlexusConfiguration injection", "cb23970c0af340aba30cfa116299295b", "implementation", "12:21"),
+    ("maven-2", 464, 723, "MNG-8168: surface extension-loading errors; add invoker-nested extension IT", "40c6ecb2c10b4e8d83d5b36a68b2f8da", "testing", "12:21"),
+    ("maven-3", 517, 825, "MNG-8205 Fail fast on unresolvable BOM imports", "3a22c3a5", "merge", "12:12"),
+    ("maven-3", 498, 829, "MNG-8590 Respect <inherited>false</inherited> on reporting plugins", "06fadba8", "merge", "11:57"),
+]
+
+
+def active_conversations_card():
+    head = ('<tr><th style="width:76px">Repo</th><th style="width:60px">Issue</th><th style="width:60px">PR</th>'
+            '<th>Title</th><th style="width:76px">Conv</th><th style="width:116px">Worker</th>'
+            '<th class="r" style="width:60px">Started</th></tr>')
+    body = ""
+    for repo, issue, pr, title, conv, worker, started in CONV_ROWS:
+        pr_cell = f"<td>#{pr}</td>" if pr else '<td class="dim">—</td>'
+        title = html.escape(title)
+        body += (f'<tr><td>{repo}</td><td>#{issue}</td>{pr_cell}<td title="{title}">{title}</td>'
+                 f'<td><a href="/conversations/{conv}">{conv[:7]}</a></td><td>{worker}</td>'
+                 f'<td class="r">{started}</td></tr>')
+    repos = len({r[0] for r in CONV_ROWS})
+    workers = len({r[5] for r in CONV_ROWS})
+    return num(
+        '<div class="W"><div class="mc" style="height:100%"><div class="t"><span class="tx">Active conversations</span></div>'
+        f'<div class="v">{len(CONV_ROWS)}<small>running now · {repos} repos · {workers} worker types</small></div>'
+        f'<div class="viz" style="margin-top:10px"><table class="convtbl"><thead>{head}</thead><tbody>{body}</tbody></table></div>'
+        '<div class="foot"><span class="m">Title is the PR title when a PR exists, else the issue title · newest first</span>'
+        '<span class="m">as of 13:10 UTC</span></div></div></div>', 32)
+
+
 def discussion_cards():
     c = {}
     c[11] = card(
@@ -212,7 +260,7 @@ def undecided_cards():
 def main():
     body = (
         section("Keep", "high value · <b>#8 #9 #13 #16 #17 #18 #23 #27</b>", keep_cards())
-        + section("New", "<b>#28–#31</b> · real values from the same run", new_cards())
+        + section("New", "<b>#28–#32</b> · #32 uses a new full-width size, 4 columns × 3 rows", [active_conversations_card()] + new_cards())
         + section("For discussion", "<b>#11 #14 #15 #19 #25</b>", discussion_cards())
         + section("Not yet decided", "not mentioned yet · <b>#4 #10 #12 #20 #21 #22 #24</b>", undecided_cards())
         + '<div class="removed">Removed from the original: #1–#3 (goal band), #5, #6, #7, #26.</div>'
@@ -245,6 +293,7 @@ def main():
     <b>What this is.</b> A working copy of <code>experiment-dashboard.html</code> for choosing which cards stay.
     Badge numbers are the card's number on the original page, so a number means the same card on both;
     new cards start at #28. Sections are a sorting aid, not a proposed page layout.
+    In #32, the maven-2 rows are real running conversations from the 13:10 snapshot; the maven-3 rows are made up.
     <b>The numbers are real</b>, from the same <code>maven-2</code> run; the four new cards are computed from
     the run's call-level datasets. See <code>src/experiment-dashboard/METRICS.md</code> for provenance.
   </div>

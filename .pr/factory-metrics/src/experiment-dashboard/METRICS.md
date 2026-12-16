@@ -107,3 +107,13 @@ Tokens are `prompt_tokens + completion_tokens`.
 | 31 | Tokens per day | MC-09 series chart | **2.80B** on Oct 25, the last full UTC day. 10.1B over the whole 5.3-day run. Oct 21 and Oct 26 are partial days, and Oct 24 had a ~9h outage with no calls |
 
 The sparklines on #28-#30 show the last 24 full UTC hours (10-25 14:00 → 10-26 13:00).
+
+### #32 Active conversations (table card)
+
+A full-width table card (4 columns × 3 rows, a new size beyond S/T/L) listing the 12 conversations
+running now, newest first. Columns: repo, issue, PR (— if none yet), title (PR title if a PR exists,
+else issue title), conversation ID (7 chars, linked to `/conversations/<id>`), worker type, start time (UTC).
+
+The five `maven-2` rows are real conversations with `execution_status: running` in the 13:10
+snapshot's `conversations.jsonl`, with PR titles from `github_prs.jsonl`. The seven `maven-3` rows are
+made up to show a second repo and the `doc` and `qa` worker types, which the snapshot does not have.
