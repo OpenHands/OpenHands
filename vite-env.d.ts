@@ -6,3 +6,11 @@
  * Empty string in library builds; always a real path in app/dev builds.
  */
 declare const __EXTENSIONS_SKILLS_DIR__: string;
+
+declare module "virtual:marketplace-files" {
+  type Files = ReturnType<
+    typeof import("./scripts/marketplace-files").readMarketplaceFiles
+  >[number]["files"];
+  const loaders: Partial<Record<string, () => Promise<Files>>>;
+  export default loaders;
+}

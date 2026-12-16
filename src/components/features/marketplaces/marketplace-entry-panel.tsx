@@ -17,7 +17,7 @@ import { CatalogEntryBadge } from "./catalog-entry-badge";
 import { useCatalogEntryPills } from "./catalog-entry-card";
 import { CATALOG_KIND_SINGULAR_KEYS } from "./catalog-kinds";
 import {
-  buildEntryFiles,
+  useEntryFiles,
   buildEntryHighlights,
   getEntryAccentColor,
   resolveGitProvenance,
@@ -78,10 +78,7 @@ export function MarketplaceEntryPanel({
     () => buildEntryHighlights(entry, provenance),
     [entry, provenance],
   );
-  const files = React.useMemo(
-    () => buildEntryFiles(entry, provenance),
-    [entry, provenance],
-  );
+  const files = useEntryFiles(entry);
   const accentColor = React.useMemo(() => getEntryAccentColor(entry), [entry]);
 
   const refSuffix = provenance.shortCommit ?? provenance.ref;
@@ -158,6 +155,12 @@ export function MarketplaceEntryPanel({
             ))}
           </div>
 
+          {!files.length ? <p>{t(I18nKey.FILES$LOADING_FILES)}</p> : null}
+          {files[0]?.synthetic ? (
+            <p className="text-sm text-tertiary-light">
+              {t(I18nKey.MARKETPLACES$CATALOG_PREVIEW)}
+            </p>
+          ) : null}
           {files.length > 0 ? (
             <div
               data-testid="marketplace-panel-files"
@@ -171,7 +174,7 @@ export function MarketplaceEntryPanel({
                   onClick={() => onOpenFullPage(file.path)}
                   className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border-subtle bg-canvas-base px-2.5 py-1 font-mono text-xs text-foreground transition-colors hover:border-contrast/40 hover:underline"
                 >
-                  <span>{file.path}</span>
+                  <span className="break-all">{file.path}</span>
                   <ArrowUpRight className="size-3" aria-hidden />
                 </button>
               ))}

@@ -34,7 +34,7 @@ import {
   MARKETPLACE_SCOPE_LABEL_KEYS,
 } from "./catalog-kinds";
 import {
-  buildEntryFiles,
+  useEntryFiles,
   buildEntryPermissions,
   formatByteSize,
   getEntryAccentColor,
@@ -114,10 +114,7 @@ export function MarketplaceItemPage({
     () => resolveGitProvenance(entry, sourceRecord),
     [entry, sourceRecord],
   );
-  const files = React.useMemo(
-    () => buildEntryFiles(entry, provenance),
-    [entry, provenance],
-  );
+  const files = useEntryFiles(entry);
   const permissions = React.useMemo(
     () => buildEntryPermissions(entry, sourceRecord),
     [entry, sourceRecord],
@@ -130,10 +127,7 @@ export function MarketplaceItemPage({
 
   const [selectedFilePath, setSelectedFilePath] = React.useState<string>(() => {
     const requested = initialParams.get(MARKETPLACE_URL_PARAMS.FILE);
-    if (requested && files.some((f) => f.path === requested)) {
-      return requested;
-    }
-    return files[0]?.path ?? "";
+    return requested ?? "";
   });
 
   const activeFile =
@@ -395,6 +389,16 @@ export function MarketplaceItemPage({
               data-testid="marketplace-item-panel-files"
               className="grid grid-cols-1 gap-4 md:grid-cols-12"
             >
+              {!files.length ? (
+                <p className="col-span-full">
+                  {t(I18nKey.FILES$LOADING_FILES)}
+                </p>
+              ) : null}
+              {activeFile?.synthetic ? (
+                <p className="col-span-full text-sm text-tertiary-light">
+                  {t(I18nKey.MARKETPLACES$CATALOG_PREVIEW)}
+                </p>
+              ) : null}
               <div className="overflow-hidden rounded-xl border border-border-subtle bg-base-secondary md:col-span-4">
                 <div className="flex items-center justify-between gap-2 border-b border-border-subtle bg-surface-deep px-3 py-2 text-xs">
                   <span className="truncate font-mono text-tertiary-light">
@@ -414,6 +418,7 @@ export function MarketplaceItemPage({
                         key={file.path}
                         type="button"
                         data-testid={`marketplace-file-tree-${file.path}`}
+                        title={file.path}
                         onClick={() => selectFile(file.path)}
                         className={cn(
                           "flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left font-mono text-xs transition-colors",
@@ -464,23 +469,33 @@ export function MarketplaceItemPage({
                       data-testid="marketplace-file-viewer-content"
                       className="max-h-120 overflow-auto custom-scrollbar"
                     >
-                      <CopyableContentWrapper text={activeFile.content}>
-                        <ThemedSyntaxHighlighter
-                          language={languageForFile(activeFile.path)}
-                          showLineNumbers
-                          PreTag="div"
-                          className="text-xs"
-                          customStyle={{
-                            margin: 0,
-                            padding: "0.75rem",
-                            fontSize: "0.75rem",
-                            lineHeight: "1.25rem",
-                            background: "transparent",
-                          }}
-                        >
-                          {activeFile.content}
-                        </ThemedSyntaxHighlighter>
-                      </CopyableContentWrapper>
+                      {activeFile.content === null ? (
+                        <p className="p-3 text-sm text-tertiary-light">
+                          {t(
+                            activeFile.built
+                              ? I18nKey.MARKETPLACES$BUILT_APP_FILE
+                              : I18nKey.PROJECTS$FILE_NO_PREVIEW,
+                          )}
+                        </p>
+                      ) : (
+                        <CopyableContentWrapper text={activeFile.content}>
+                          <ThemedSyntaxHighlighter
+                            language={languageForFile(activeFile.path)}
+                            showLineNumbers
+                            PreTag="div"
+                            className="text-xs"
+                            customStyle={{
+                              margin: 0,
+                              padding: "0.75rem",
+                              fontSize: "0.75rem",
+                              lineHeight: "1.25rem",
+                              background: "transparent",
+                            }}
+                          >
+                            {activeFile.content}
+                          </ThemedSyntaxHighlighter>
+                        </CopyableContentWrapper>
+                      )}
                     </div>
                   </>
                 ) : null}

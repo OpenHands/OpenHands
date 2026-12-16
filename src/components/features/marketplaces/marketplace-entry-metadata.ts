@@ -1,5 +1,8 @@
+import loaders from "virtual:marketplace-files";
+import { skipToken, useQuery } from "@tanstack/react-query";
+import { MARKETPLACES_QUERY_KEYS } from "#/hooks/query/query-keys";
+import { bundledEntryKey } from "#/utils/default-marketplace-catalog";
 import { SKILLS_CATALOG } from "@openhands/extensions/skills";
-import { APPS_CATALOG } from "@openhands/extensions/apps";
 import {
   getTemplateTriggerKinds,
   isRecommendedAutomation,
@@ -48,7 +51,9 @@ export interface EntryHighlight {
 export interface EntryFilePreview {
   path: string;
   sizeBytes: number;
-  content: string;
+  content: string | null;
+  built?: boolean;
+  synthetic?: boolean;
   githubUrl: string | null;
 }
 
@@ -301,142 +306,51 @@ export function formatByteSize(bytes: number): string {
   return `${kb.toFixed(1)} KB`;
 }
 
-function byteLength(text: string): number {
-  return new TextEncoder().encode(text).length;
+export function entryFileLoader(entry: CatalogEntry) {
+  const key = bundledEntryKey(entry);
+  return key ? loaders[key] : undefined;
 }
 
-function buildGithubFileUrl(
-  provenance: NormalizedGitProvenance,
-  filePath: string,
-): string | null {
-  if (!provenance.repoUrl) return null;
-  const ref = encodeURIComponent(provenance.ref || "main");
-  const joined = provenance.relativePath
-    ? provenance.relativePath.endsWith(".json")
-      ? provenance.relativePath
-      : `${provenance.relativePath}/${filePath}`
-    : filePath;
-  return `${provenance.repoUrl}/blob/${ref}/${joined}`;
-}
-
-export function buildEntryFiles(
-  entry: CatalogEntry,
-  provenance: NormalizedGitProvenance,
-): EntryFilePreview[] {
-  const files: EntryFilePreview[] = [];
-
-  if (entry.kind === "skill") {
-    const bundledSkill = SKILLS_CATALOG.find((s) => s.name === entry.name);
-    const skillContent =
-      bundledSkill?.content ??
-      [
-        "---",
-        `name: ${entry.name}`,
-        `description: ${entry.description ?? ""}`,
-        ...(entry.tags.length > 0 ? [`tags: [${entry.tags.join(", ")}]`] : []),
-        "---",
-        "",
-        entry.description ?? "",
-      ].join("\n");
-    files.push({
-      path: "SKILL.md",
-      sizeBytes: byteLength(skillContent),
-      content: skillContent,
-      githubUrl: buildGithubFileUrl(provenance, "SKILL.md"),
-    });
-    return files;
-  }
-
-  if (entry.kind === "mcp") {
-    const manifestObj =
-      entry.manifest ??
-      ({
-        id: entry.name,
-        name: entry.title,
-        description: entry.description,
-        runs_code: entry.runs_code,
-      } as const);
-    const json = JSON.stringify(manifestObj, null, 2);
-    files.push({
-      path: "mcp.json",
-      sizeBytes: byteLength(json),
-      content: json,
-      githubUrl: buildGithubFileUrl(provenance, "mcp.json"),
-    });
-    return files;
-  }
-
-  if (entry.kind === "app") {
-    const bundledApp = APPS_CATALOG.find((a) => a.id === entry.name);
-    const manifestObj = entry.manifest ??
-      bundledApp ?? {
-        id: entry.name,
-        name: entry.title,
-        description: entry.description,
-        source: provenance.relativePath,
-      };
-    const json = JSON.stringify(manifestObj, null, 2);
-    files.push({
-      path: "canvas-extension.json",
-      sizeBytes: byteLength(json),
-      content: json,
-      githubUrl: buildGithubFileUrl(provenance, "canvas-extension.json"),
-    });
-    return files;
-  }
-
-  if (entry.kind === "automation") {
-    const manifestObj = entry.manifest ?? {
-      id: entry.name,
-      name: entry.title,
+export function catalogPreview(entry: CatalogEntry): EntryFilePreview {
+  const content = JSON.stringify(
+    {
+      kind: entry.kind,
+      name: entry.name,
+      title: entry.title,
       description: entry.description,
+      version: entry.version,
+      tags: entry.tags,
       requires: entry.requires,
-    };
-    const json = JSON.stringify(manifestObj, null, 2);
-    files.push({
-      path: "automation.json",
-      sizeBytes: byteLength(json),
-      content: json,
-      githubUrl: buildGithubFileUrl(provenance, "automation.json"),
-    });
-    if (
-      isRecommendedAutomation(entry.manifest) &&
-      entry.manifest.exampleImplementation
-    ) {
-      const impl =
-        typeof entry.manifest.exampleImplementation === "string"
-          ? entry.manifest.exampleImplementation
-          : JSON.stringify(entry.manifest.exampleImplementation, null, 2);
-      files.push({
-        path: "example-implementation.json",
-        sizeBytes: byteLength(impl),
-        content: impl,
-        githubUrl: buildGithubFileUrl(
-          provenance,
-          "example-implementation.json",
-        ),
-      });
-    }
-    return files;
-  }
-
-  // Plugin
-  const pluginManifest = entry.manifest ?? {
-    name: entry.name,
-    version: entry.version ?? undefined,
-    description: entry.description ?? undefined,
-    tags: entry.tags,
-    runs_code: entry.runs_code,
-    source: provenance.relativePath ?? undefined,
+      runs_code: entry.runs_code,
+    },
+    null,
+    2,
+  );
+  const sizeBytes = new TextEncoder().encode(content).length;
+  return {
+    path: "catalog-metadata.json",
+    sizeBytes,
+    content: sizeBytes <= 64 * 1024 ? content : null,
+    synthetic: true,
+    githubUrl: null,
   };
-  const json = JSON.stringify(pluginManifest, null, 2);
-  files.push({
-    path: "plugin.json",
-    sizeBytes: byteLength(json),
-    content: json,
-    githubUrl: buildGithubFileUrl(provenance, "plugin.json"),
+}
+
+export function useEntryFiles(entry: CatalogEntry) {
+  const load = entryFileLoader(entry);
+  const query = useQuery({
+    queryKey: MARKETPLACES_QUERY_KEYS.bundledFiles(bundledEntryKey(entry)),
+    queryFn: load ?? skipToken,
+    staleTime: Infinity,
+    retry: false,
+    meta: { disableToast: true },
   });
-  return files;
+  if (load && query.isPending) return [];
+  if (!load || !query.data?.length) return [catalogPreview(entry)];
+  return query.data.map((file): EntryFilePreview => ({
+    ...file,
+    githubUrl: `https://github.com/${DEFAULT_EXTENSIONS_REPO}/blob/main/${file.repoPath}`,
+  }));
 }
 
 export function buildEntryHighlights(
@@ -480,7 +394,9 @@ export function buildEntryHighlights(
   }
 
   if (entry.kind === "skill") {
-    const bundledSkill = SKILLS_CATALOG.find((s) => s.name === entry.name);
+    const bundledSkill = bundledEntryKey(entry)
+      ? SKILLS_CATALOG.find((s) => s.name === entry.name)
+      : undefined;
     const triggers = bundledSkill?.triggers ?? [];
     return [
       {

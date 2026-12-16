@@ -654,6 +654,22 @@ describe("BundledMarketplace", () => {
     );
   });
 
+  it("opens a nested plugin command from Quick-Peek", async () => {
+    renderScreen();
+    const user = await search("city-weather");
+    await user.click(
+      await screen.findByTestId("catalog-entry-plugin-city-weather"),
+    );
+    await user.click(
+      await screen.findByTestId("marketplace-panel-file-commands/now.md"),
+    );
+    expect(navigateMock).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "/plugins/city-weather?tab=files&file=commands%2Fnow.md",
+      ),
+    );
+  });
+
   it("jumps directly to the Files tab from Quick-Peek file chips", async () => {
     renderScreen();
     const user = await search("whiteboard");
@@ -661,7 +677,9 @@ describe("BundledMarketplace", () => {
     await user.click(await screen.findByTestId("catalog-entry-app-whiteboard"));
     const panel = await screen.findByTestId("marketplace-entry-panel");
     await user.click(
-      within(panel).getByTestId("marketplace-panel-file-canvas-extension.json"),
+      await within(panel).findByTestId(
+        "marketplace-panel-file-canvas-extension.json",
+      ),
     );
 
     expect(navigateMock).toHaveBeenCalledWith(

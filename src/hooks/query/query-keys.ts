@@ -128,6 +128,8 @@ export const PLUGINS_QUERY_KEYS = {
 } as const;
 
 export const MARKETPLACES_QUERY_KEYS = {
+  bundledFiles: (key: string | undefined) =>
+    ["marketplaces", "bundled-files", key] as const,
   all: ["marketplaces"] as const,
   /** Marketplace sources (used by `use-marketplaces`). */
   list: (backendId: string, orgId: string | null) =>

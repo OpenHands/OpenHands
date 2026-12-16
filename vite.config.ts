@@ -16,6 +16,7 @@ import {
   AGENT_SERVER_UI_SCOPE_SELECTOR,
   transformAgentServerUISelector,
 } from "./src/styles/agent-server-ui-style-scope";
+import { marketplaceFilesPlugin } from "./scripts/marketplace-files";
 import { resolveFeaturePolicy } from "./scripts/feature-policy.mjs";
 import { resolvePackageVersion } from "./scripts/resolve-package-version.mjs";
 
@@ -157,6 +158,7 @@ export default defineConfig(({ command, mode }) => {
       ),
     },
     plugins: [
+      marketplaceFilesPlugin(dirname(EXTENSIONS_SKILLS_DIR)),
       {
         name: "bundle-newsreader-license",
         apply: "build",

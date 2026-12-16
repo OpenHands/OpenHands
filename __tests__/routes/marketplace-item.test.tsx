@@ -155,7 +155,7 @@ describe("MarketplaceItemScreen (/marketplace/:source/:kind/:name)", () => {
     const user = userEvent.setup();
     expect(
       screen.getByTestId("marketplace-file-viewer-name"),
-    ).toHaveTextContent("canvas-extension.json");
+    ).toHaveTextContent("catalog-metadata.json");
     expect(
       screen.getByTestId("marketplace-file-viewer-content"),
     ).toHaveTextContent('"kanban-manager"');
@@ -203,7 +203,7 @@ describe("MarketplaceItemScreen (/marketplace/:source/:kind/:name)", () => {
       .spyOn(MarketplacesService, "installEntry")
       .mockResolvedValue();
     renderItemRoute(
-      "/marketplace/openhands-extensions/apps/kanban-manager?tab=files&file=canvas-extension.json",
+      "/marketplace/openhands-extensions/apps/kanban-manager?tab=files&file=catalog-metadata.json",
     );
 
     expect(
