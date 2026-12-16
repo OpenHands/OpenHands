@@ -138,6 +138,23 @@ vi.mock("#/hooks/query/use-llm-profiles", () => ({
   useLlmProfiles: () => ({ data: llmProfilesData }),
 }));
 
+let launchOptionsData: {
+  llm_profiles: {
+    name: string;
+    model: string | null;
+    base_url?: string | null;
+    api_key_set?: boolean;
+  }[];
+  mcp_servers: {
+    name: string;
+    type?: string | null;
+    scope: "personal" | "org";
+  }[];
+};
+vi.mock("#/hooks/query/use-agent-profile-launch-options", () => ({
+  useAgentProfileLaunchOptions: () => ({ data: launchOptionsData }),
+}));
+
 let settingsData: {
   enabled_skills?: string[];
   disabled_skills?: string[];
@@ -240,6 +257,10 @@ describe("AgentProfilesLocalView save mapping", () => {
     llmProfilesData = {
       profiles: [{ name: "default", model: "gpt-5" }],
       active_profile: "default",
+    };
+    launchOptionsData = {
+      llm_profiles: llmProfilesData.profiles,
+      mcp_servers: [],
     };
     settingsData = {};
     cloudConfigData = { isUnifiedAgentProfilesEnabled: false };
@@ -756,6 +777,10 @@ describe("AgentProfilesLocalView save mapping", () => {
         ],
         active_profile: "fast",
       };
+      launchOptionsData = {
+        llm_profiles: llmProfilesData.profiles,
+        mcp_servers: [],
+      };
       settingsData = {
         enabled_skills: [OPTIONAL],
         disabled_skills: ["mine"],
@@ -1255,15 +1280,57 @@ describe("AgentProfilesLocalView save mapping", () => {
     expect(screen.getByTestId("save-agent-profile-btn")).toBeDisabled();
   });
 
-  it("uses the legacy split LLM selector on Cloud when the flag is off", async () => {
+  it("preserves a Cloud secret allowlist and repairs an unavailable LLM reference on save", async () => {
     backendKind.current = "cloud";
-    cloudConfigData = { isUnifiedAgentProfilesEnabled: false };
+    llmProfilesData.active_profile = "not-launchable";
+    vi.mocked(AgentProfilesService.getProfile).mockResolvedValueOnce({
+      name: "my-agent",
+      profile: {
+        schema_version: 1,
+        id: "p-1",
+        name: "my-agent",
+        revision: 1,
+        agent_kind: "openhands",
+        llm_profile_ref: "deleted-profile",
+        secret_refs: ["SHARED_SECRET"],
+      },
+    } as never);
+    emitControl = {
+      agentType: "openhands",
+      isValid: true,
+      isDirty: true,
+      buildAgentProfileFields: () => ({
+        agent_kind: "openhands",
+        mcp_server_refs: null,
+      }),
+      credentials: { isDirty: false, save: vi.fn(), reset: vi.fn() },
+    };
+
+    renderView();
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("edit-agent-profile"));
+    await user.click(await screen.findByTestId("save-agent-profile-btn"));
+
+    await waitFor(() => expect(saveMutate).toHaveBeenCalledTimes(1));
+    expect(saveMutate.mock.calls[0][0].profile).toMatchObject({
+      llm_profile_ref: "default",
+      secret_refs: ["SHARED_SECRET"],
+    });
+  });
+
+  it("saves the selected available LLMs from the unified Cloud editor", async () => {
+    backendKind.current = "cloud";
+    cloudConfigData = { isUnifiedAgentProfilesEnabled: true };
     llmProfilesData = {
       profiles: [
         { name: "default", model: "gpt-5" },
         { name: "fast", model: "gpt-5-mini" },
       ],
       active_profile: "default",
+    };
+    launchOptionsData = {
+      llm_profiles: llmProfilesData.profiles,
+      mcp_servers: [],
     };
     emitControl = {
       agentType: "openhands",
@@ -1279,18 +1346,13 @@ describe("AgentProfilesLocalView save mapping", () => {
     renderView();
     const user = await openCreateAndName("cloud-agent");
 
-    expect(screen.getByTestId("agent-profile-available-llms")).toBeVisible();
-    const fastRadio = screen.getByTestId(
-      "agent-profile-llm-choices-option-fast",
-    );
-    await user.click(fastRadio);
-    expect(fastRadio).toBeChecked();
-
+    expect(screen.queryByTestId("agent-profile-available-llms")).toBeNull();
+    await user.click(screen.getByTestId("agent-profile-available-llm-fast"));
     await user.click(screen.getByTestId("save-agent-profile-btn"));
 
     await waitFor(() => expect(saveMutate).toHaveBeenCalledTimes(1));
     expect(saveMutate.mock.calls[0][0].profile).toMatchObject({
-      llm_profile_ref: "fast",
+      llm_profile_ref: "default",
       available_llm_profile_refs: ["default", "fast"],
     });
   });
@@ -1304,6 +1366,10 @@ describe("AgentProfilesLocalView save mapping", () => {
         { name: "fast", model: "gpt-5-mini" },
       ],
       active_profile: "default",
+    };
+    launchOptionsData = {
+      llm_profiles: llmProfilesData.profiles,
+      mcp_servers: [],
     };
 
     renderView();
@@ -1720,6 +1786,54 @@ describe("AgentProfilesLocalView save mapping", () => {
         "SETTINGS$AGENT_PROFILE_NAME_TAKEN",
       );
       expect(screen.getByTestId("save-agent-profile-btn")).toBeDisabled();
+    });
+
+    it("saves under the new name when a save fails after the rename", async () => {
+      vi.mocked(AgentProfilesService.getProfile).mockResolvedValue({
+        name: "my-agent",
+        profile: {
+          schema_version: 3,
+          id: "p-1",
+          name: "my-agent",
+          revision: 1,
+          agent_kind: "openhands",
+          llm_profile_ref: "default",
+        },
+      } as never);
+      renameMutate.mockImplementationOnce(
+        async ({ newName }: { name: string; newName: string }) => {
+          agentProfilesData = {
+            profiles: [{ name: newName }, { name: "triage" }],
+            active_agent_profile_id: null,
+          };
+          return { name: newName, message: "ok" };
+        },
+      );
+      saveMutate.mockRejectedValueOnce(new Error("Network Error"));
+      // The user also edited another field, which the failed save didn't store.
+      emitControl = {
+        ...(emitControl as AgentSettingsSaveControl),
+        isDirty: true,
+      };
+
+      renderView();
+      const user = userEvent.setup();
+      await user.click(screen.getByTestId("edit-agent-profile"));
+      await screen.findByTestId("mock-agent-settings");
+      const input = screen.getByTestId("agent-profile-name-input");
+      await user.type(input, "-renamed");
+      await user.click(screen.getByTestId("save-agent-profile-btn"));
+      await waitFor(() => expect(saveMutate).toHaveBeenCalledTimes(1));
+
+      expect(input).toHaveAttribute("aria-invalid", "false");
+      expect(screen.getByTestId("save-agent-profile-btn")).toBeEnabled();
+
+      await user.click(screen.getByTestId("save-agent-profile-btn"));
+      await waitFor(() => expect(saveMutate).toHaveBeenCalledTimes(2));
+      expect(renameMutate).toHaveBeenCalledTimes(1);
+      expect(saveMutate.mock.calls[1][0]).toMatchObject({
+        name: "my-agent-renamed",
+      });
     });
   });
 });
