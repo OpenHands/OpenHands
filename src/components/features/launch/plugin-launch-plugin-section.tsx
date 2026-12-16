@@ -9,6 +9,7 @@ import type { SchemaFormField } from "#/utils/plugin-launch-preflight";
 
 export interface PluginLaunchPluginSectionProps {
   plugin: PluginSpec;
+  launchParameters?: PluginSpec["parameters"];
   originalIndex: number;
   isExpanded: boolean;
   onToggle: () => void;
@@ -28,6 +29,7 @@ export interface PluginLaunchPluginSectionProps {
 
 export function PluginLaunchPluginSection({
   plugin,
+  launchParameters,
   originalIndex,
   isExpanded,
   onToggle,
@@ -99,6 +101,7 @@ export function PluginLaunchPluginSection({
                   pluginIndex={originalIndex}
                   paramKey={key}
                   paramValue={value}
+                  launchValue={launchParameters?.[key]}
                   label={field?.label}
                   options={field?.options}
                   enumValues={field?.enumValues}
