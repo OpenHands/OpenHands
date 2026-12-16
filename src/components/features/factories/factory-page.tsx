@@ -21,8 +21,10 @@ import {
 } from "#/components/features/manifest/manifest-subpage-layout";
 import { KebabMenu } from "#/components/features/automations/kebab-menu";
 import { AddAutomationsModal } from "#/components/features/factories/add-automations-modal";
+import { FactoryCardPicker } from "#/components/features/factories/factory-card-picker";
 import { FactoryNameModal } from "#/components/features/factories/factory-name-modal";
 import { FactoryRunOverview } from "#/components/features/factories/factory-run-overview";
+import { BrandButton } from "#/components/features/settings/brand-button";
 import { BackNavButton } from "#/components/shared/buttons/back-nav-button";
 import { WorklogPanel } from "#/components/features/factories/worklog/worklog-panel";
 import {
@@ -38,6 +40,7 @@ import {
   useRenameFactory,
 } from "#/hooks/query/use-factories";
 import { useWorklogsSupported } from "#/hooks/query/use-worklogs";
+import { useFactoryLayout } from "#/hooks/use-factory-layout";
 import { useAutomationPermissions } from "#/hooks/use-automation-permissions";
 import { getApiErrorMessage } from "#/utils/api-error-message";
 import { displayErrorToast } from "#/utils/custom-toast-handlers";
@@ -69,6 +72,7 @@ export function FactoryPage({
   const { canManage, isLoading: isPermissionsLoading } =
     useAutomationPermissions();
   const { navigate } = useNavigation();
+  const layout = useFactoryLayout(factoryId);
   const renameFactory = useRenameFactory();
   const deleteFactory = useDeleteFactory();
   const [isAddAutomationsOpen, setIsAddAutomationsOpen] = useState(false);
@@ -173,7 +177,7 @@ export function FactoryPage({
 
   const renderSection = () => {
     if (section === "overview") {
-      return <FactoryRunOverview factoryId={factory.id} />;
+      return <FactoryRunOverview factoryId={factory.id} layout={layout} />;
     }
     if (section === "worklogs") {
       return isWorklogsSupported ? (
@@ -192,33 +196,82 @@ export function FactoryPage({
       heading={factory.name}
       navTestIdBase="factory-navbar"
       items={navItems}
+      aside={
+        layout.isEditing ? <FactoryCardPicker layout={layout} /> : undefined
+      }
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        {backLink}
-        {canManage && !isPermissionsLoading && (
-          <div data-testid="factory-actions">
-            <KebabMenu
-              items={[
-                {
-                  label: t(I18nKey.FACTORIES$ADD_AUTOMATIONS),
-                  icon: <Plus className="size-4" aria-hidden />,
-                  onClick: () => setIsAddAutomationsOpen(true),
-                },
-                {
-                  label: t(I18nKey.FACTORIES$RENAME),
-                  icon: <Pencil className="size-4" aria-hidden />,
-                  onClick: () => setIsRenameOpen(true),
-                },
-                {
-                  label: t(I18nKey.AUTOMATIONS$DELETE),
-                  icon: <Trash2 className="size-4" aria-hidden />,
-                  onClick: () => setIsDeleteOpen(true),
-                },
-              ]}
-            />
+      {layout.isEditing ? (
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h1 className="text-xl font-semibold text-contrast">
+              {t(I18nKey.FACTORIES$EDIT_LAYOUT)}
+            </h1>
+            <p className="mt-1 text-sm text-muted">
+              {t(I18nKey.FACTORIES$EDIT_LAYOUT_PREVIEW_HINT)}
+            </p>
           </div>
-        )}
-      </div>
+          <div className="flex items-center gap-2">
+            <BrandButton
+              type="button"
+              variant="secondary"
+              onClick={layout.reset}
+              className="border-transparent bg-transparent text-muted dark:border-transparent"
+            >
+              {t(I18nKey.FACTORIES$RESET_LAYOUT)}
+            </BrandButton>
+            <BrandButton
+              type="button"
+              variant="secondary"
+              onClick={layout.cancel}
+            >
+              {t(I18nKey.BUTTON$CANCEL)}
+            </BrandButton>
+            <BrandButton type="button" variant="primary" onClick={layout.save}>
+              {t(I18nKey.BUTTON$SAVE)}
+            </BrandButton>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {backLink}
+          {canManage && !isPermissionsLoading && (
+            <div
+              data-testid="factory-actions"
+              className="flex items-center gap-2"
+            >
+              {section === "overview" && (
+                <BrandButton
+                  type="button"
+                  variant="secondary"
+                  onClick={layout.edit}
+                  startContent={<Pencil className="size-4" aria-hidden />}
+                >
+                  {t(I18nKey.FACTORIES$EDIT_LAYOUT)}
+                </BrandButton>
+              )}
+              <KebabMenu
+                items={[
+                  {
+                    label: t(I18nKey.FACTORIES$ADD_AUTOMATIONS),
+                    icon: <Plus className="size-4" aria-hidden />,
+                    onClick: () => setIsAddAutomationsOpen(true),
+                  },
+                  {
+                    label: t(I18nKey.FACTORIES$RENAME),
+                    icon: <Pencil className="size-4" aria-hidden />,
+                    onClick: () => setIsRenameOpen(true),
+                  },
+                  {
+                    label: t(I18nKey.AUTOMATIONS$DELETE),
+                    icon: <Trash2 className="size-4" aria-hidden />,
+                    onClick: () => setIsDeleteOpen(true),
+                  },
+                ]}
+              />
+            </div>
+          )}
+        </div>
+      )}
       <AddAutomationsModal
         factory={factory}
         isOpen={isAddAutomationsOpen}
