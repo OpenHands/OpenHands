@@ -4,6 +4,36 @@ import {
   entryFileLoader,
 } from "#/components/features/marketplaces/marketplace-entry-metadata";
 import { buildDefaultMarketplaceCatalog } from "#/utils/default-marketplace-catalog";
+import type { CatalogEntry, MarketplaceSource } from "#/types/marketplaces";
+
+const PACKAGE_DIR = "/srv/canvas/node_modules/@openhands/extensions";
+const packageSource: MarketplaceSource = {
+  name: "openhands-extensions",
+  source: PACKAGE_DIR,
+  ref: null,
+  repo_path: null,
+  scope: "instance",
+  trusted: true,
+  auto_load: false,
+  token_secret: null,
+  is_default: true,
+  resolved_ref: null,
+  last_refreshed_at: null,
+  error_count: 0,
+};
+
+/** The entry as an agent-server serving `PACKAGE_DIR` returns it. */
+function asServed(entry: CatalogEntry): CatalogEntry {
+  const served = structuredClone(entry);
+  if (served.install_source) {
+    served.install_source = {
+      source: `${PACKAGE_DIR}/${served.install_source.repo_path}`,
+      ref: null,
+      repo_path: null,
+    };
+  }
+  return served;
+}
 
 describe("Marketplace file previews", () => {
   const whiteboard = buildDefaultMarketplaceCatalog().find(
@@ -48,7 +78,42 @@ describe("Marketplace file previews", () => {
     if (kind === "automation")
       expect(files[1].repoPath).toBe("skills/news-digest/scripts/main.py");
   });
-  it("never resolves server data by name, even for identical entries", () => {
+
+  it("resolves every server entry served from the installed package", () => {
+    for (const entry of buildDefaultMarketplaceCatalog()) {
+      expect(
+        entryFileLoader(asServed(entry), packageSource),
+        entry.id,
+      ).toBeDefined();
+    }
+  });
+
+  it.each<[string, Partial<MarketplaceSource>, Partial<CatalogEntry>]>([
+    ["a source someone added", { is_default: false }, {}],
+    ["another marketplace's record", { name: "other" }, {}],
+    ["a Git revision", { source: "github:OpenHands/extensions" }, {}],
+    ["a look-alike folder", { source: `${PACKAGE_DIR}-fork` }, {}],
+    [
+      "an entry installed from elsewhere",
+      {},
+      {
+        install_source: {
+          source: "github:someone/whiteboard",
+          ref: null,
+          repo_path: null,
+        },
+      },
+    ],
+  ])("does not show packaged files for %s", (_case, source, entry) => {
+    expect(
+      entryFileLoader(
+        { ...asServed(whiteboard), ...entry },
+        { ...packageSource, ...source },
+      ),
+    ).toBeUndefined();
+  });
+
+  it("never resolves server data by name alone, even for identical entries", () => {
     for (const entry of buildDefaultMarketplaceCatalog()) {
       expect(entryFileLoader(entry), entry.id).toBeDefined();
       const server = structuredClone(entry);

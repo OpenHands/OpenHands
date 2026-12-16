@@ -306,8 +306,43 @@ export function formatByteSize(bytes: number): string {
   return `${kb.toFixed(1)} KB`;
 }
 
-export function entryFileLoader(entry: CatalogEntry) {
-  const key = bundledEntryKey(entry);
+// An installed copy of the package the previews are built from.
+const EXTENSIONS_PACKAGE_DIR =
+  /[\\/]node_modules[\\/]@openhands[\\/]extensions$/;
+
+/**
+ * Key of the packaged files that are this entry's own. A server entry has them
+ * only when the server's default marketplace is the installed package and the
+ * entry comes from inside it: a name alone does not prove what gets installed.
+ */
+function packagedEntryKey(
+  entry: CatalogEntry,
+  sourceRecord?: MarketplaceSource | null,
+) {
+  const bundled = bundledEntryKey(entry);
+  if (bundled) return bundled;
+  if (!sourceRecord?.is_default || sourceRecord.name !== entry.marketplace) {
+    return undefined;
+  }
+  const root = sourceRecord.source.replace(/[\\/]+$/, "");
+  if (!EXTENSIONS_PACKAGE_DIR.test(root)) return undefined;
+  const installedFrom = entry.install_source?.source;
+  if (
+    installedFrom &&
+    installedFrom !== root &&
+    !installedFrom.startsWith(`${root}/`) &&
+    !installedFrom.startsWith(`${root}\\`)
+  ) {
+    return undefined;
+  }
+  return `${entry.kind}:${entry.name}`;
+}
+
+export function entryFileLoader(
+  entry: CatalogEntry,
+  sourceRecord?: MarketplaceSource | null,
+) {
+  const key = packagedEntryKey(entry, sourceRecord);
   return key ? loaders[key] : undefined;
 }
 
@@ -336,10 +371,15 @@ export function catalogPreview(entry: CatalogEntry): EntryFilePreview {
   };
 }
 
-export function useEntryFiles(entry: CatalogEntry) {
-  const load = entryFileLoader(entry);
+export function useEntryFiles(
+  entry: CatalogEntry,
+  sourceRecord?: MarketplaceSource | null,
+) {
+  const load = entryFileLoader(entry, sourceRecord);
   const query = useQuery({
-    queryKey: MARKETPLACES_QUERY_KEYS.bundledFiles(bundledEntryKey(entry)),
+    queryKey: MARKETPLACES_QUERY_KEYS.bundledFiles(
+      packagedEntryKey(entry, sourceRecord),
+    ),
     queryFn: load ?? skipToken,
     staleTime: Infinity,
     retry: false,

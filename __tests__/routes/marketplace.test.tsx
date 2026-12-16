@@ -151,7 +151,7 @@ const CATALOG: CombinedMarketplaceCatalog = {
       marketplace: DEFAULT,
       runs_code: true,
     }),
-    catalogEntry({ kind: "skill", name: "lint" }),
+    catalogEntry({ kind: "skill", name: "lint", tags: ["quality"] }),
     catalogEntry({
       kind: "skill",
       name: "shared",
@@ -245,7 +245,9 @@ describe("MarketplaceScreen: one card, one panel, one install", () => {
   it("shows every marketplace together, with their errors", async () => {
     renderScreen();
 
-    expect(await screen.findByTestId("catalog-entry-skill-lint")).toBeVisible();
+    const skill = await screen.findByTestId("catalog-entry-skill-lint");
+    expect(skill).toBeVisible();
+    expect(skill).not.toHaveTextContent("quality");
     expect(screen.getByTestId("catalog-entry-mcp-linear")).toBeVisible();
     expect(screen.getByTestId("catalog-entry-plugin-pr-review")).toBeVisible();
     const errors = screen.getByTestId("marketplace-catalog-errors");

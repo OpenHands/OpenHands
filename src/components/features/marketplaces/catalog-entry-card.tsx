@@ -40,11 +40,12 @@ interface CatalogEntryCardProps {
 
 /**
  * The pills a card and Quick-Peek modal show: install state, whether it runs
- * code, what it requires, then its tags. `prefix` keeps their test ids apart.
+ * code, what it requires, then optional tags. `prefix` keeps their test ids apart.
  */
 export function useCatalogEntryPills(
   entry: MarketplaceCardEntry,
   prefix: string,
+  { showTags = true } = {},
 ): SkillCardPill[] {
   const { t } = useTranslation("openhands");
   const testId = `${entry.kind}-${entry.name}`;
@@ -99,14 +100,14 @@ export function useCatalogEntryPills(
         ),
       });
     }
-    for (const tag of entry.tags) {
+    for (const tag of showTags ? entry.tags : []) {
       result.push({
         id: `tag-${tag}`,
         node: <span className={SKILL_CARD_PILL_CLASS}>{tag}</span>,
       });
     }
     return result;
-  }, [entry, prefix, t, testId]);
+  }, [entry, prefix, showTags, t, testId]);
 }
 
 /**
@@ -126,7 +127,9 @@ export function CatalogEntryCard({
 }: CatalogEntryCardProps) {
   const { t } = useTranslation("openhands");
   const testId = `${entry.kind}-${entry.name}`;
-  const pills = useCatalogEntryPills(entry, "catalog-entry");
+  const pills = useCatalogEntryPills(entry, "catalog-entry", {
+    showTags: false,
+  });
   const provenance = React.useMemo(
     () => resolveGitProvenance(entry, sourceRecord),
     [entry, sourceRecord],

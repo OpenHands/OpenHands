@@ -114,7 +114,7 @@ export function MarketplaceItemPage({
     () => resolveGitProvenance(entry, sourceRecord),
     [entry, sourceRecord],
   );
-  const files = useEntryFiles(entry);
+  const files = useEntryFiles(entry, sourceRecord);
   const permissions = React.useMemo(
     () => buildEntryPermissions(entry, sourceRecord),
     [entry, sourceRecord],
@@ -696,42 +696,24 @@ export function MarketplaceItemPage({
             </NavigationLink>
           </div>
 
-          {/* Tags & Requirements Card */}
-          {entry.tags.length > 0 || entry.requires.length > 0 ? (
+          {entry.tags.length > 0 ? (
             <div
               data-testid="marketplace-item-tags-rail"
               className="flex flex-col gap-2.5 rounded-xl border border-border-subtle bg-base-secondary p-4 text-xs"
             >
               <div className="text-2xs font-semibold uppercase tracking-wider text-tertiary-alt">
-                {t(I18nKey.MARKETPLACES$TAGS_AND_REQUIREMENTS)}
+                {t(I18nKey.MARKETPLACES$TAGS)}
               </div>
-              {entry.requires.length > 0 ? (
-                <div className="flex flex-wrap gap-1.5">
-                  {entry.requires.map((req) => (
-                    <span
-                      key={req}
-                      className={cn(
-                        "rounded-md px-2 py-0.5 font-mono text-2xs",
-                        statusToneBadgeClassName.info,
-                      )}
-                    >
-                      {t(I18nKey.MARKETPLACES$REQUIRES, { items: req })}
-                    </span>
-                  ))}
-                </div>
-              ) : null}
-              {entry.tags.length > 0 ? (
-                <div className="flex flex-wrap gap-1.5">
-                  {entry.tags.map((tag) => (
-                    <span
-                      key={tag}
-                      className="rounded-md border border-border-subtle bg-surface-raised px-2 py-0.5 text-2xs text-tertiary-light"
-                    >
-                      {tag}
-                    </span>
-                  ))}
-                </div>
-              ) : null}
+              <div className="flex flex-wrap gap-1.5">
+                {entry.tags.map((tag) => (
+                  <span
+                    key={tag}
+                    className="rounded-md border border-border-subtle bg-surface-raised px-2 py-0.5 text-2xs text-tertiary-light"
+                  >
+                    {tag}
+                  </span>
+                ))}
+              </div>
             </div>
           ) : null}
         </aside>

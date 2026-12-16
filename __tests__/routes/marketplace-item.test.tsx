@@ -147,15 +147,27 @@ describe("MarketplaceItemScreen (/marketplace/:source/:kind/:name)", () => {
     expect(screen.queryByTestId("marketplace-item-tab-overview")).toBeNull();
     expect(screen.getByTestId("marketplace-item-panel-files")).toBeVisible();
 
+    const tags = screen.getByTestId("marketplace-item-tags-rail");
+    expect(within(tags).getByText("beta")).toBeVisible();
+    expect(within(tags).getByText("board")).toBeVisible();
+    expect(tags).not.toHaveTextContent(/requires|requirements|github/i);
+
     const sourceCard = screen.getByTestId("marketplace-item-source");
     expect(sourceCard).toHaveTextContent("OpenHands/extensions");
     expect(sourceCard).toHaveTextContent("apps/kanban-manager");
     expect(sourceCard).toHaveTextContent("9a0e51d");
 
     const user = userEvent.setup();
+    // The server serves the installed package, so its real files are shown.
     expect(
-      screen.getByTestId("marketplace-file-viewer-name"),
-    ).toHaveTextContent("catalog-metadata.json");
+      await screen.findByTestId("marketplace-file-viewer-name"),
+    ).toHaveTextContent("canvas-extension.json");
+    expect(
+      screen.getByTestId("marketplace-file-tree-src/manager.js"),
+    ).toBeVisible();
+    expect(
+      screen.queryByTestId("marketplace-file-tree-catalog-metadata.json"),
+    ).toBeNull();
     expect(
       screen.getByTestId("marketplace-file-viewer-content"),
     ).toHaveTextContent('"kanban-manager"');
@@ -203,12 +215,15 @@ describe("MarketplaceItemScreen (/marketplace/:source/:kind/:name)", () => {
       .spyOn(MarketplacesService, "installEntry")
       .mockResolvedValue();
     renderItemRoute(
-      "/marketplace/openhands-extensions/apps/kanban-manager?tab=files&file=catalog-metadata.json",
+      "/marketplace/openhands-extensions/apps/kanban-manager?tab=files&file=README.md",
     );
 
     expect(
       await screen.findByTestId("marketplace-item-panel-files"),
     ).toBeVisible();
+    expect(
+      await screen.findByTestId("marketplace-file-viewer-name"),
+    ).toHaveTextContent("README.md");
 
     const user = userEvent.setup();
     await user.click(screen.getByTestId("marketplace-item-primary-action"));

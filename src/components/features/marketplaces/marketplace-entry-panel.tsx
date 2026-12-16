@@ -78,7 +78,7 @@ export function MarketplaceEntryPanel({
     () => buildEntryHighlights(entry, provenance),
     [entry, provenance],
   );
-  const files = useEntryFiles(entry);
+  const files = useEntryFiles(entry, sourceRecord);
   const accentColor = React.useMemo(() => getEntryAccentColor(entry), [entry]);
 
   const refSuffix = provenance.shortCommit ?? provenance.ref;
