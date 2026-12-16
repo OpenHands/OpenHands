@@ -146,7 +146,10 @@ export function TemplateSetupPage({
     setIsAskingForHelp(true);
     try {
       const context = buildAssistedMessage(entry, setup.effectiveValues);
-      const draft = customizedDraft ?? templateHelpDraft(setup.payload);
+      const draft =
+        setup.isFormComplete && customizedDraft
+          ? customizedDraft
+          : templateHelpDraft(setup.payload);
       const { response } = await startConversation(
         [t(I18nKey.TEMPLATE_SETUP$AGENT_HELP_MESSAGE), context]
           .filter(Boolean)
