@@ -9,8 +9,13 @@ export interface SharedEventPage {
   next_page_id: string | null;
 }
 
+/** A row of the org listing, which also returns the conversation's tags. */
+export interface ListedSharedConversation extends SharedConversation {
+  tags?: Record<string, string> | null;
+}
+
 export interface SharedConversationPage {
-  items: SharedConversation[];
+  items: ListedSharedConversation[];
   next_page_id: string | null;
 }
 

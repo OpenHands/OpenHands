@@ -57,9 +57,9 @@ function createAnchor(rect: Partial<DOMRect> = {}) {
   return anchor;
 }
 
-// The `style.left/top/bottom` assertions in this file verify the numeric
+// The custom-property assertions in this file verify the numeric
 // output of the portal positioning math (anchor rect → menu coordinates).
-// They are functional logic checks, not visual styling assertions.
+// The library CSS contract separately verifies their fixed-position consumers.
 describe("ConversationNameContextMenu portal rendering", () => {
   const originalInnerWidth = window.innerWidth;
 
@@ -99,8 +99,8 @@ describe("ConversationNameContextMenu portal rendering", () => {
     expect(container.contains(menu)).toBe(false);
 
     const wrapper = menu.parentElement as HTMLDivElement;
-    expect(wrapper.style.left).toBe("12px");
-    expect(wrapper.style.top).toBe("56px");
+    expect(wrapper.style.getPropertyValue("--name-menu-left")).toBe("12px");
+    expect(wrapper.style.getPropertyValue("--name-menu-top")).toBe("56px");
   });
 
   it("positions above the anchor for top-aligned menus", () => {
@@ -121,7 +121,7 @@ describe("ConversationNameContextMenu portal rendering", () => {
 
     const wrapper = screen.getByTestId("conversation-name-context-menu")
       .parentElement as HTMLDivElement;
-    expect(wrapper.style.bottom).toBe("688px");
+    expect(wrapper.style.getPropertyValue("--name-menu-bottom")).toBe("688px");
   });
 
   it("keeps the menu inside a phone-width viewport when the trigger sits near the right edge", () => {
@@ -147,7 +147,7 @@ describe("ConversationNameContextMenu portal rendering", () => {
     const menu = screen.getByTestId("conversation-name-context-menu");
     const wrapper = menu.parentElement as HTMLDivElement;
     // 390 viewport - 8 gutter - 237 menu width.
-    expect(wrapper.style.left).toBe("145px");
+    expect(wrapper.style.getPropertyValue("--name-menu-left")).toBe("145px");
     // A sideways transform would push the clamped box back past the edge.
     expect(menu.className).not.toMatch(/translate-x/);
   });
@@ -192,8 +192,8 @@ describe("ConversationNameContextMenu portal rendering", () => {
 
     const wrapper = screen.getByTestId("conversation-name-context-menu")
       .parentElement as HTMLDivElement;
-    expect(wrapper.style.left).toBe("64px");
-    expect(wrapper.style.top).toBe("120px");
+    expect(wrapper.style.getPropertyValue("--name-menu-left")).toBe("64px");
+    expect(wrapper.style.getPropertyValue("--name-menu-top")).toBe("120px");
   });
 
   it("registers and cleans up resize/scroll listeners for anchored menus", () => {

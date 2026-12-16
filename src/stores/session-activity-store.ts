@@ -14,6 +14,8 @@ export interface SessionActivity {
   currentStatus?: AppConversationStartTaskStatus;
   /** Whether the session's sandbox came from a warm pool; unset when unknown. */
   sandboxFromWarmPool?: boolean;
+  /** Whether the session started a new sandbox because none could be reused. */
+  sandboxReuseFallback?: boolean;
   open: boolean;
   detailsOpen?: boolean;
   afterEventId?: string;
@@ -66,6 +68,7 @@ interface SessionActivityState {
     key: string,
     status: AppConversationStartTaskStatus,
     sandboxFromWarmPool?: boolean | null,
+    sandboxReuseFallback?: boolean | null,
   ) => void;
   complete: (key: string, id: string) => void;
   transfer: (from: string, to: string) => void;
@@ -109,7 +112,7 @@ export const useSessionActivityStore = create<SessionActivityState>()(
             ),
           };
         }),
-      observe: (key, status, sandboxFromWarmPool) =>
+      observe: (key, status, sandboxFromWarmPool, sandboxReuseFallback) =>
         set((state) => {
           const entries = state.entries[key];
           const last = entries?.at(-1);
@@ -120,6 +123,8 @@ export const useSessionActivityStore = create<SessionActivityState>()(
             currentStatus: status,
             sandboxFromWarmPool:
               sandboxFromWarmPool ?? last.sandboxFromWarmPool,
+            sandboxReuseFallback:
+              sandboxReuseFallback ?? last.sandboxReuseFallback,
             steps: last.steps.includes(status)
               ? last.steps
               : [...last.steps, status],
