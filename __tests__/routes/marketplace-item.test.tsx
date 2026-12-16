@@ -142,10 +142,10 @@ describe("MarketplaceItemScreen (/marketplace/:source/:kind/:name)", () => {
     expect(page).toHaveTextContent("Kanban Manager");
     expect(page).not.toHaveTextContent("/Users/dev/node_modules");
 
-    const gitSource = screen.getByTestId("marketplace-item-git-source");
-    expect(gitSource).toHaveTextContent("OpenHands/extensions");
-    expect(gitSource).toHaveTextContent("apps/kanban-manager");
-    expect(gitSource).toHaveTextContent("9a0e51d");
+    const sourceCard = screen.getByTestId("marketplace-item-source");
+    expect(sourceCard).toHaveTextContent("OpenHands/extensions");
+    expect(sourceCard).toHaveTextContent("apps/kanban-manager");
+    expect(sourceCard).toHaveTextContent("9a0e51d");
 
     // Overview, Files, Security & Permissions, Usage & Settings tabs
     const user = userEvent.setup();
@@ -171,6 +171,30 @@ describe("MarketplaceItemScreen (/marketplace/:source/:kind/:name)", () => {
     );
   });
 
+  it.each([true, false])(
+    "shows execution guidance once for runs_code=%s",
+    async (runsCode) => {
+      vi.mocked(MarketplacesService.getCatalog).mockResolvedValue({
+        ...CATALOG,
+        entries: [{ ...KANBAN_ENTRY, runs_code: runsCode }],
+      });
+      renderItemRoute(
+        "/marketplace/openhands-extensions/apps/kanban-manager?tab=security",
+      );
+
+      const panel = within(
+        await screen.findByTestId("marketplace-item-panel-security"),
+      );
+      expect(
+        panel.getByText(
+          runsCode
+            ? "MARKETPLACES$RUNS_CODE_HELP"
+            : "MARKETPLACES$STATIC_EXECUTION_HELP",
+        ),
+      ).toBeVisible();
+    },
+  );
+
   it("opens directly to the Files tab when requested in the URL and installs from hero CTA", async () => {
     const install = vi
       .spyOn(MarketplacesService, "installEntry")
@@ -192,9 +216,9 @@ describe("MarketplaceItemScreen (/marketplace/:source/:kind/:name)", () => {
     });
 
     // Clicking "Browse all from source" navigates to filtered catalog
-    const installedFrom = screen.getByTestId("marketplace-item-installed-from");
+    const sourceCard = screen.getByTestId("marketplace-item-source");
     await user.click(
-      within(installedFrom).getByTestId("marketplace-item-browse-source"),
+      within(sourceCard).getByTestId("marketplace-item-browse-source"),
     );
     expect(navigateMock).toHaveBeenCalledWith(
       "/marketplace?source=openhands-extensions",

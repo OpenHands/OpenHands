@@ -625,35 +625,6 @@ export function MarketplaceItemPage({
               data-testid="marketplace-item-panel-security"
               className="flex flex-col gap-3"
             >
-              <div className="space-y-2 rounded-xl border border-border-subtle bg-base-secondary p-4 text-xs">
-                <span
-                  className={cn(
-                    "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium",
-                    entry.runs_code
-                      ? statusToneBadgeClassName.warning
-                      : statusToneBadgeClassName.success,
-                  )}
-                >
-                  {entry.runs_code ? (
-                    <ShieldAlert className="size-3.5" aria-hidden />
-                  ) : (
-                    <ShieldCheck className="size-3.5" aria-hidden />
-                  )}
-                  {t(
-                    entry.runs_code
-                      ? I18nKey.MARKETPLACES$RUNS_CODE
-                      : I18nKey.MARKETPLACES$CONTENT_NO_CODE,
-                  )}
-                </span>
-                <p className="leading-relaxed text-foreground">
-                  {t(
-                    entry.runs_code
-                      ? I18nKey.MARKETPLACES$RUNS_CODE_HELP
-                      : I18nKey.MARKETPLACES$STATIC_EXECUTION_HELP,
-                  )}
-                </p>
-              </div>
-
               <div className="divide-y divide-border-subtle overflow-hidden rounded-xl border border-border-subtle bg-base-secondary">
                 {permissions.map((perm) => (
                   <div
@@ -747,14 +718,13 @@ export function MarketplaceItemPage({
 
         {/* Persistent Right Rail */}
         <aside className="flex flex-col gap-4 lg:col-span-4">
-          {/* Installed From Card */}
           <div
-            data-testid="marketplace-item-installed-from"
+            data-testid="marketplace-item-source"
             className="flex flex-col gap-2.5 rounded-xl border border-border-subtle bg-base-secondary p-4"
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-2xs font-semibold uppercase tracking-wider text-tertiary-alt">
-                {t(I18nKey.MARKETPLACES$INSTALLED_FROM_HEADING)}
+                {t(I18nKey.MARKETPLACES$SOURCE_HEADING)}
               </span>
               <span className="rounded-full border border-border-subtle bg-surface-raised px-2 py-0.5 text-2xs text-tertiary-light">
                 {sourceRecord?.is_default ||
@@ -789,67 +759,57 @@ export function MarketplaceItemPage({
                 )}
               </div>
             ) : null}
+            <div className="flex flex-col gap-2 border-t border-border-subtle pt-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-tertiary-alt">
+                  {t(I18nKey.MARKETPLACES$GIT_REPO_LABEL)}
+                </span>
+                {provenance.repoUrl ? (
+                  <a
+                    href={provenance.repoUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-w-0 break-all text-right font-mono text-foreground hover:underline"
+                  >
+                    {provenance.repoLabel}
+                  </a>
+                ) : (
+                  <span className="min-w-0 break-all text-right font-mono text-foreground">
+                    {provenance.repoLabel}
+                  </span>
+                )}
+              </div>
+              {provenance.relativePath ? (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-tertiary-alt">
+                    {t(I18nKey.MARKETPLACES$GIT_PATH_LABEL)}
+                  </span>
+                  <span className="min-w-0 break-all text-right font-mono text-foreground">
+                    {provenance.relativePath}
+                  </span>
+                </div>
+              ) : null}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-tertiary-alt">
+                  {t(I18nKey.MARKETPLACES$GIT_REF_LABEL)}
+                </span>
+                <span className="min-w-0 break-all text-right font-mono text-foreground">
+                  {[provenance.ref, provenance.shortCommit]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              </div>
+            </div>
             <NavigationLink
               to={sourceCatalogPath}
               data-testid="marketplace-item-browse-source"
               className="mt-1 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-border bg-canvas-base px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-raised"
             >
               <span className="truncate">
-                {t(I18nKey.MARKETPLACES$BROWSE_ALL_FROM_SOURCE, {
-                  source: entry.marketplace,
-                })}
+                {t(I18nKey.MARKETPLACES$BROWSE_ALL_FROM_SOURCE)}
               </span>
               <ArrowRight className="size-3.5 shrink-0" aria-hidden />
             </NavigationLink>
-          </div>
-
-          {/* Git Source Card */}
-          <div
-            data-testid="marketplace-item-git-source"
-            className="flex flex-col gap-2 rounded-xl border border-border-subtle bg-base-secondary p-4 text-xs"
-          >
-            <div className="text-2xs font-semibold uppercase tracking-wider text-tertiary-alt">
-              {t(I18nKey.MARKETPLACES$GIT_SOURCE_HEADING)}
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-tertiary-alt">
-                {t(I18nKey.MARKETPLACES$GIT_REPO_LABEL)}
-              </span>
-              {provenance.repoUrl ? (
-                <a
-                  href={provenance.repoUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="truncate font-mono text-foreground hover:underline"
-                >
-                  {provenance.repoLabel}
-                </a>
-              ) : (
-                <span className="truncate font-mono text-foreground">
-                  {provenance.repoLabel}
-                </span>
-              )}
-            </div>
-            {provenance.relativePath ? (
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-tertiary-alt">
-                  {t(I18nKey.MARKETPLACES$GIT_PATH_LABEL)}
-                </span>
-                <span className="truncate font-mono text-foreground">
-                  {provenance.relativePath}
-                </span>
-              </div>
-            ) : null}
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-tertiary-alt">
-                {t(I18nKey.MARKETPLACES$GIT_REF_LABEL)}
-              </span>
-              <span className="truncate font-mono text-foreground">
-                {[provenance.ref, provenance.shortCommit]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </span>
-            </div>
           </div>
 
           {/* Tags & Requirements Card */}
