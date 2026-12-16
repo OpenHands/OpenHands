@@ -4,6 +4,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatAddFileButton } from "#/components/features/chat/chat-add-file-button";
 import { useCloseOnEscape } from "#/hooks/use-close-on-escape";
 import { I18nKey } from "#/i18n/declaration";
+import { useBranchPickStore } from "#/stores/branch-pick-store";
+import { useEventStore } from "#/stores/use-event-store";
+import { setConversationState } from "#/utils/conversation-local-storage";
+import type { OHEvent } from "#/stores/use-event-store";
 
 const state = vi.hoisted(() => ({
   conversation: undefined as
@@ -14,6 +18,18 @@ const state = vi.hoisted(() => ({
   canInstall: false,
   canRoute: false,
   projectsEnabled: false,
+  canBranch: false,
+  branch: vi.fn(),
+}));
+
+// The branch request itself is covered by the message and fork-hook tests;
+// here only the menu's wiring to it matters.
+vi.mock("#/hooks/use-branch-conversation", () => ({
+  useBranchConversation: () => ({
+    canBranch: state.canBranch,
+    isBranching: false,
+    branch: state.branch,
+  }),
 }));
 
 vi.mock("#/hooks/query/use-active-conversation", () => ({
@@ -83,6 +99,11 @@ describe("ChatAddFileButton", () => {
     state.canInstall = false;
     state.canRoute = false;
     state.projectsEnabled = false;
+    state.canBranch = false;
+    state.branch = vi.fn();
+    useEventStore.setState({ events: [] });
+    useBranchPickStore.getState().stopPicking();
+    localStorage.clear();
   });
 
   it("offers additions only for a supported live OpenHands conversation", async () => {
@@ -287,4 +308,72 @@ describe("ChatAddFileButton", () => {
       expect(screen.queryByTestId("tools-context-menu")).toBeNull();
     },
   );
+
+  describe("Branch conversation", () => {
+    const CONVERSATION_ID = "11111111-1111-4111-8111-111111111111";
+    const userMessage = {
+      id: "evt-user",
+      source: "user",
+      timestamp: "2024-01-01T00:00:00.000Z",
+      llm_message: { role: "user", content: [{ type: "text", text: "Hi" }] },
+    } as unknown as OHEvent;
+
+    beforeEach(() => {
+      state.conversationId = CONVERSATION_ID;
+      state.conversation = { id: CONVERSATION_ID };
+      state.canBranch = true;
+      useEventStore.setState({ events: [userMessage] });
+    });
+
+    it("branches from the latest message and carries the saved draft", async () => {
+      setConversationState(CONVERSATION_ID, { draftMessage: "Try it again" });
+      const user = userEvent.setup();
+      render(<ChatAddFileButton handleFileIconClick={vi.fn()} />);
+
+      await user.click(screen.getByTestId("chat-plus-button"));
+      await user.click(screen.getByTestId("branch-conversation-button"));
+      await user.click(screen.getByTestId("branch-from-latest-button"));
+
+      expect(state.branch).toHaveBeenCalledWith({ draftText: "Try it again" });
+      expect(screen.queryByTestId("tools-context-menu")).toBeNull();
+    });
+
+    it("starts picking a message in this conversation", async () => {
+      const user = userEvent.setup();
+      render(<ChatAddFileButton handleFileIconClick={vi.fn()} />);
+
+      await user.click(screen.getByTestId("chat-plus-button"));
+      await user.click(screen.getByTestId("branch-conversation-button"));
+      await user.click(screen.getByTestId("branch-from-message-button"));
+
+      expect(useBranchPickStore.getState().pickingConversationId).toBe(
+        CONVERSATION_ID,
+      );
+      expect(state.branch).not.toHaveBeenCalled();
+    });
+
+    it("shows Branch disabled, with no choices, before there is any history", async () => {
+      useEventStore.setState({ events: [] });
+      const user = userEvent.setup();
+      render(<ChatAddFileButton handleFileIconClick={vi.fn()} />);
+
+      await user.click(screen.getByTestId("chat-plus-button"));
+
+      expect(screen.getByTestId("branch-conversation-button")).toBeDisabled();
+      expect(
+        screen.getByText(I18nKey.CONVERSATION$BRANCH_NOTHING_YET),
+      ).toBeInTheDocument();
+      expect(screen.queryByTestId("branch-submenu")).toBeNull();
+    });
+
+    it("leaves Branch out where branching is not offered", async () => {
+      state.canBranch = false;
+      const user = userEvent.setup();
+      render(<ChatAddFileButton handleFileIconClick={vi.fn()} />);
+
+      await user.click(screen.getByTestId("chat-plus-button"));
+
+      expect(screen.queryByTestId("branch-conversation-button")).toBeNull();
+    });
+  });
 });

@@ -58,10 +58,18 @@ export const forkConversationMutationKey = (
 ): string[] => [...FORK_CONVERSATION_MUTATION_KEY, sourceConversationId];
 
 interface ForkConversationVariables {
-  /** The message the action was invoked on. */
-  eventId: string;
+  /**
+   * The message the branch ends with. Omitted to branch from the latest
+   * message, which copies the whole conversation.
+   */
+  eventId?: string;
   /** Set for an "edit message" branch: exclude the message and restore this text. */
   editText?: string | null;
+  /**
+   * Composer text to carry into the branch when nothing is restored from an
+   * edited message, so a draft typed before branching is not left behind.
+   */
+  draftText?: string | null;
   /** Optional title for the fork, so it reads distinctly from its source. */
   title?: string;
 }
@@ -71,7 +79,8 @@ interface ForkConversationResult {
 }
 
 /**
- * Branches a conversation from a message. Edit-mode (`editText` set) resolves
+ * Branches a conversation from a message, or from its latest message when no
+ * `eventId` is given. Edit-mode (`editText` set) resolves
  * the message's parent (via getEventParentId) and branches there, excluding
  * the message; otherwise it branches at the message (inclusive). Local
  * agent-server only.
@@ -102,6 +111,7 @@ export const useForkConversation = (sourceConversationId: string) => {
     mutationFn: async ({
       eventId,
       editText,
+      draftText,
       title,
     }: ForkConversationVariables): Promise<ForkConversationResult> => {
       if (!sourceConversationId) {
@@ -116,7 +126,7 @@ export const useForkConversation = (sourceConversationId: string) => {
       let fromEventId = eventId;
       let excluded = false;
 
-      if (editText != null) {
+      if (eventId && editText != null) {
         const parentId = await AgentServerConversationService.getEventParentId(
           sourceConversationId,
           eventId,
@@ -149,6 +159,8 @@ export const useForkConversation = (sourceConversationId: string) => {
       // text pushed into it before the route settles would be wiped.
       if (excluded && editText) {
         setConversationState(info.id, { draftMessage: editText });
+      } else if (draftText?.trim()) {
+        setConversationState(info.id, { draftMessage: draftText.trim() });
       }
 
       return { info };

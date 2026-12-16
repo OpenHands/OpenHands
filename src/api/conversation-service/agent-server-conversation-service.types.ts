@@ -237,6 +237,11 @@ export interface AppConversation {
   agent_kind?: "openhands" | "acp" | null;
   launched_agent_profile?: LaunchedAgentProfile | null;
   /**
+   * The conversation this one was branched (forked) from, for the "Branched
+   * from" line. Local agent-server only; null for other conversations.
+   */
+  branched_from_conversation_id?: string | null;
+  /**
    * For ACP conversations, the registry key of the ACP CLI server the
    * conversation was launched against (e.g. ``"claude-code"``, ``"codex"``,
    * ``"gemini-cli"``). Populated from ``info.tags.acpserver`` — see

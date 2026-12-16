@@ -532,6 +532,7 @@ function requireDirectConversationInfo(item: unknown): DirectConversationInfo {
       item.sub_conversation_ids,
     ),
     parent_conversation_id: stringOrNull(item.parent_conversation_id),
+    forked_from_conversation_id: stringOrNull(item.forked_from_conversation_id),
     // SDK-runtime ACP model fields (populated when the agent-server supports
     // ``ConversationInfo.current_model_*``). Consumed by the conversation
     // adapter to drive the per-card chip's model text. Older agent-servers
@@ -1634,12 +1635,13 @@ class AgentServerConversationService {
 
   /**
    * Forks a conversation, copying event history up to and including
-   * `fromEventId`. Local agent-server only; needs agent-server >= 1.31.0 for
-   * `from_event_id` (older backends copy the whole conversation).
+   * `fromEventId`, or the whole conversation when it is omitted. Local
+   * agent-server only; needs agent-server >= 1.31.0 for `from_event_id`
+   * (older backends copy the whole conversation).
    */
   static async forkConversation(
     sourceConversationId: string,
-    fromEventId: string,
+    fromEventId: string | undefined,
     title?: string,
   ): Promise<DirectConversationInfo> {
     if (getActiveBackend().backend.kind === "cloud") {
@@ -1655,9 +1657,9 @@ class AgentServerConversationService {
     const data = await new ConversationClient(
       getAgentServerClientOptions(),
     ).forkConversation<DirectConversationInfo>(sourceConversationId, {
-      from_event_id: fromEventId,
+      ...(fromEventId ? { from_event_id: fromEventId } : {}),
       ...(title ? { title } : {}),
-    } as ForkConversationRequest & { from_event_id: string });
+    } as ForkConversationRequest & { from_event_id?: string });
 
     // Carry over the source's client-side metadata (repo/branch/workspace/
     // profile/plugins) so the fork hydrates its chat-page badges the same way.

@@ -19,6 +19,7 @@ import {
 } from "@tanstack/react-query";
 import { forkConversationMutationKey } from "#/hooks/mutation/use-fork-conversation";
 import { getActiveBackend } from "#/api/backend-registry/active-store";
+import { useBranchPickStore } from "#/stores/branch-pick-store";
 
 // Capture the filters the row passes to `useIsMutating` (while still running the
 // real hook), so a test can assert the row never subscribes to a shared key.
@@ -83,7 +84,7 @@ vi.mock("#/hooks/query/use-projects", async (importOriginal) => ({
 
 // test-utils re-inits i18n with empty resources, so `t()` returns the key —
 // which becomes the button's accessible name (aria-label).
-const BRANCH_LABEL = I18nKey.CHAT_INTERFACE$BRANCH_FROM_HERE;
+const BRANCH_LABEL = I18nKey.CHAT_INTERFACE$EDIT_IN_NEW_BRANCH;
 const CONVERSATION_ID = "conv-1";
 const forkResult = { id: "fork-123" } as DirectConversationInfo;
 
@@ -168,12 +169,24 @@ describe("UserAssistantEventMessage — branch action", () => {
       .mockResolvedValue("evt-parent");
   });
 
-  it("branches an assistant message inclusively, without a parent lookup or prefill", async () => {
+  it("offers no branch action on an assistant message", () => {
     renderMessage(makeEvent("agent", "evt-agent"));
 
-    // Actions only appear on hover.
     fireEvent.mouseEnter(screen.getByTestId("agent-message"));
-    fireEvent.click(screen.getByRole("button", { name: BRANCH_LABEL }));
+
+    expect(
+      screen.queryByRole("button", { name: BRANCH_LABEL }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("branches inclusively at a message picked in pick mode, and ends the pick", async () => {
+    useBranchPickStore.getState().startPicking(CONVERSATION_ID);
+    onTestFinished(() => useBranchPickStore.getState().stopPicking());
+    renderMessage(makeEvent("agent", "evt-agent"));
+
+    fireEvent.click(
+      screen.getByRole("button", { name: I18nKey.CONVERSATION$BRANCH_HERE }),
+    );
 
     await waitFor(() =>
       expect(navigateMock).toHaveBeenCalledWith("/conversations/fork-123"),
@@ -181,6 +194,15 @@ describe("UserAssistantEventMessage — branch action", () => {
     expect(parentSpy).not.toHaveBeenCalled();
     expect(forkSpy).toHaveBeenCalledWith("conv-1", "evt-agent", undefined);
     expect(forkDraft()).toBeNull();
+    expect(useBranchPickStore.getState().pickingConversationId).toBeNull();
+  });
+
+  it("does not offer a pick target while another conversation is picking", () => {
+    useBranchPickStore.getState().startPicking("other-conv");
+    onTestFinished(() => useBranchPickStore.getState().stopPicking());
+    renderMessage(makeEvent("agent", "evt-agent"));
+
+    expect(screen.queryByTestId("branch-pick-target")).not.toBeInTheDocument();
   });
 
   it("edits a user message: branches at its parent and the fork's composer opens with its text", async () => {
@@ -283,20 +305,14 @@ describe("UserAssistantEventMessage — branch action", () => {
     expect(forkDraft()).toBeNull();
   });
 
-  it("branches an image-only user message inclusively (keeps the image, no prefill)", async () => {
+  it("offers no Edit on an image-only user message (nothing to edit)", () => {
     renderMessage(makeImageOnlyEvent("evt-img"));
 
     fireEvent.mouseEnter(screen.getByTestId("user-message"));
-    fireEvent.click(screen.getByRole("button", { name: BRANCH_LABEL }));
 
-    // No text to edit → branch at the message (inclusive), no parent lookup,
-    // no prefill, so the image is not dropped.
-    await waitFor(() =>
-      expect(navigateMock).toHaveBeenCalledWith("/conversations/fork-123"),
-    );
-    expect(forkSpy).toHaveBeenCalledWith("conv-1", "evt-img", undefined);
-    expect(parentSpy).not.toHaveBeenCalled();
-    expect(forkDraft()).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: BRANCH_LABEL }),
+    ).not.toBeInTheDocument();
   });
 
   it("omits the fork title when the tracked conversation is a different one", async () => {
@@ -464,9 +480,9 @@ describe("UserAssistantEventMessage — branch action", () => {
       conversationId: undefined,
     });
 
-    renderMessage(makeEvent("agent", "evt-agent"));
+    renderMessage(makeEvent("user", "evt-user"));
 
-    fireEvent.mouseEnter(screen.getByTestId("agent-message"));
+    fireEvent.mouseEnter(screen.getByTestId("user-message"));
     expect(
       screen.queryByRole("button", { name: BRANCH_LABEL }),
     ).not.toBeInTheDocument();
@@ -507,8 +523,8 @@ describe("UserAssistantEventMessage — branch action", () => {
 
     it("hides Branch while Projects is on", async () => {
       projectsFlag.enabled = true;
-      renderMessage(makeEvent("agent", "evt-agent"));
-      fireEvent.mouseEnter(screen.getByTestId("agent-message"));
+      renderMessage(makeEvent("user", "evt-user"));
+      fireEvent.mouseEnter(screen.getByTestId("user-message"));
 
       await waitFor(() =>
         expect(
@@ -521,8 +537,8 @@ describe("UserAssistantEventMessage — branch action", () => {
     });
 
     it("keeps Branch while Projects is off", async () => {
-      renderMessage(makeEvent("agent", "evt-agent"));
-      fireEvent.mouseEnter(screen.getByTestId("agent-message"));
+      renderMessage(makeEvent("user", "evt-user"));
+      fireEvent.mouseEnter(screen.getByTestId("user-message"));
 
       expect(
         screen.getByRole("button", { name: BRANCH_LABEL }),
