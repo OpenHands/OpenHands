@@ -133,6 +133,11 @@ svg.spark{display:block;width:100%;height:32px;color:var(--primary);overflow:vis
 .mini div b{display:block;color:var(--muted);font-weight:500;font-size:10.5px;margin-bottom:3px}
 .mini div span{font-size:14px;font-weight:600}
 
+/* Reference numbers for discussion: every .mc card, in page order */
+main{counter-reset:card}
+.mc::after{counter-increment:card;content:counter(card);position:absolute;top:8px;right:8px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--info);color:#fff;font:600 11px/20px var(--sans);text-align:center;font-variant-numeric:tabular-nums;pointer-events:none}
+.mc .t{padding-right:22px}
+
 .srcnote{margin-top:48px;padding-top:20px;border-top:1px solid var(--border-subtle);color:var(--dim);font-size:12px;max-width:900px}
 .srcnote b{color:var(--muted)}
 """
