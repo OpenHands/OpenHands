@@ -11,8 +11,8 @@ export function Probe() {
     <div className="text-unregistered-color" />
     <svg><path fill="#ec4899" /></svg>
     <div className="text-danger bg-surface text-foreground" />
-    <div className="bg-background bg-content1 text-primary-foreground text-base" />
-    <div className="bg-status-fail-bg text-status-fail-text text-content-muted" />
+    <div className="bg-background text-base" />
+    <div className="bg-surface text-content" />
     <div className="bg-content9" />
   </>;
 }
@@ -110,4 +110,70 @@ export function Probe({ tone }: { tone: keyof typeof toneClasses }) {
       ]);
     },
   );
+});
+
+describe("Owned legacy color exceptions", () => {
+  it.each([
+    ["src/routes/device-verify.tsx", ["text-primary-foreground"]],
+    ["src/components/features/markdown/blockquote.tsx", ["text-content-muted"]],
+    [
+      "src/components/features/chat/tool-visualizers/bash/bash.tsx",
+      ["text-status-fail-text"],
+    ],
+    [
+      "src/components/features/chat/tool-visualizers/primitives/diff-view.tsx",
+      ["bg-status-fail-bg", "text-status-fail-text"],
+    ],
+    [
+      "src/components/features/chat/tool-visualizers/primitives/output-pane.tsx",
+      ["bg-status-fail-bg", "text-status-fail-text"],
+    ],
+  ] as const)(
+    "keeps only the audited aliases in %s",
+    async (filePath, tokens) => {
+      const source = `export function Probe() { return <div className="${tokens.join(" ")}" />; }`;
+      const [owner] = await eslint.lintText(source, { filePath });
+      expect(owner.fatalErrorCount).toBe(0);
+      expect(
+        owner.messages.filter(
+          ({ ruleId }) => ruleId === "shadcn/no-raw-colors",
+        ),
+      ).toEqual([]);
+      const [sibling] = await eslint.lintText(source, {
+        filePath: filePath.replace(/[^/]+$/, "new-color-owner.tsx"),
+      });
+      expect(sibling.fatalErrorCount).toBe(0);
+      expect(
+        sibling.messages
+          .filter(({ ruleId }) => ruleId === "shadcn/no-raw-colors")
+          .map(({ severity }) => severity),
+      ).toEqual(tokens.map(() => 2));
+    },
+  );
+
+  it("does not give one owner another owner's legacy alias", async () => {
+    const [result] = await eslint.lintText(
+      'export function Probe() { return <div className="text-primary-foreground" />; }',
+      {
+        filePath: "src/components/features/chat/tool-visualizers/bash/bash.tsx",
+      },
+    );
+    expect(
+      result.messages
+        .filter(({ ruleId }) => ruleId === "shadcn/no-raw-colors")
+        .map(({ severity }) => severity),
+    ).toEqual([2]);
+  });
+
+  it("rejects the unused content1 exception in new source", async () => {
+    const [result] = await eslint.lintText(
+      'export function Probe() { return <div className="bg-content1" />; }',
+      { filePath: "src/routes/color-probe.tsx" },
+    );
+    expect(
+      result.messages
+        .filter(({ ruleId }) => ruleId === "shadcn/no-raw-colors")
+        .map(({ severity }) => severity),
+    ).toEqual([2]);
+  });
 });
