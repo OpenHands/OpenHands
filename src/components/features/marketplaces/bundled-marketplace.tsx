@@ -1,3 +1,4 @@
+import { useMarketplaceEntriesWithLocal } from "#/hooks/use-local-marketplace-entries";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import type { IntegrationCatalogEntry } from "@openhands/extensions/integrations";
@@ -115,10 +116,12 @@ export function BundledMarketplace() {
       ),
     [hiddenKinds, hiddenTemplates],
   );
-  const entries = React.useMemo<MarketplaceCardEntry[]>(
+  const cards = React.useMemo<MarketplaceCardEntry[]>(
     () => catalog.map((entry) => ({ ...entry, installed: isInstalled(entry) })),
     [catalog, isInstalled],
   );
+
+  const { entries, loadingLocal } = useMarketplaceEntriesWithLocal(cards);
 
   const handleAction = (
     entry: MarketplaceCardEntry,
@@ -172,6 +175,7 @@ export function BundledMarketplace() {
     <>
       <MarketplaceHeader />
       <MarketplaceCatalogView
+        loadingLocal={loadingLocal}
         entries={entries}
         sources={BUNDLED_SOURCES}
         actionFor={(entry) => ({

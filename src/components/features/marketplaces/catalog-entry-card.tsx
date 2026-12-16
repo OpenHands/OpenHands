@@ -1,3 +1,4 @@
+import { LOCAL_MARKETPLACE } from "#/types/marketplaces";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowUpRight, CheckCircle2, TerminalSquare } from "lucide-react";
@@ -170,7 +171,11 @@ export function CatalogEntryCard({
               <p className="mt-0.5 truncate text-xs text-tertiary-alt">
                 <span>{t(CATALOG_KIND_SINGULAR_KEYS[entry.kind])}</span>
                 <span>{" · "}</span>
-                <span className="font-mono">{provenance.repoLabel}</span>
+                <span className="font-mono">
+                  {entry.marketplace === LOCAL_MARKETPLACE
+                    ? t(I18nKey.SETTINGS$PLUGINS_FILTER_LOCAL)
+                    : provenance.repoLabel}
+                </span>
               </p>
             </div>
           </div>

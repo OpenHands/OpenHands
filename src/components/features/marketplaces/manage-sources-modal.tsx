@@ -17,6 +17,7 @@ import { statusToneBadgeClassName } from "#/utils/status-tone-classes";
 import { cn } from "#/utils/utils";
 import {
   CATALOG_KINDS,
+  LOCAL_MARKETPLACE,
   type CatalogKind,
   type MarketplaceCardEntry,
   type MarketplaceScope,
@@ -34,8 +35,13 @@ const DEFAULT_GIT_REF = "main";
 type ScopeFilter = "all" | MarketplaceScope;
 type KindProvidedFilter = "all" | CatalogKind;
 
+export const LOCAL_SOURCE = {
+  name: LOCAL_MARKETPLACE,
+  scope: "personal",
+} as const;
+
 interface ManageSourcesModalProps {
-  sources: readonly MarketplaceSource[];
+  sources: readonly (MarketplaceSource | typeof LOCAL_SOURCE)[];
   entries: readonly MarketplaceCardEntry[];
   hiddenSources: ReadonlySet<string>;
   isBusy: boolean;
@@ -50,7 +56,7 @@ interface ManageSourcesModalProps {
 }
 
 /**
- * Searchable modal for managing Git sources: filter by scope or provided
+ * Searchable modal for managing marketplace sources: filter by scope or provided
  * extension kind, toggle catalog visibility without uninstalling, manage trust,
  * refresh, or remove personal sources.
  */
@@ -87,6 +93,8 @@ export function ManageSourcesModal({
     return map;
   }, [entries]);
 
+  const localLabel = t(I18nKey.SETTINGS$PLUGINS_FILTER_LOCAL);
+  const localDescription = t(I18nKey.MARKETPLACES$LOCAL_SOURCE_DESCRIPTION);
   const filteredSources = React.useMemo(() => {
     const needle = query.trim().toLowerCase();
     return sources.filter((source) => {
@@ -94,13 +102,26 @@ export function ManageSourcesModal({
       const stats = statsBySource.get(source.name);
       if (kindFilter !== "all" && !stats?.kinds.has(kindFilter)) return false;
       if (!needle) return true;
+      if (!("source" in source)) {
+        return [localLabel, localDescription, ".agents"].some((value) =>
+          value.toLowerCase().includes(needle),
+        );
+      }
       const repo = parseSourceRepository(source.source, source.name).repoLabel;
       return (
         source.name.toLowerCase().includes(needle) ||
         repo.toLowerCase().includes(needle)
       );
     });
-  }, [sources, scopeFilter, kindFilter, query, statsBySource]);
+  }, [
+    sources,
+    scopeFilter,
+    kindFilter,
+    query,
+    statsBySource,
+    localLabel,
+    localDescription,
+  ]);
 
   const hiddenCount = React.useMemo(
     () => sources.filter((s) => hiddenSources.has(s.name)).length,
@@ -238,16 +259,14 @@ export function ManageSourcesModal({
               const stats = statsBySource.get(source.name);
               const total = stats?.total ?? 0;
               const kinds = CATALOG_KINDS.filter((k) => stats?.kinds.has(k));
-              const repoLabel = parseSourceRepository(
-                source.source,
-                source.name,
-              ).repoLabel;
-              const refLabel = source.ref ?? DEFAULT_GIT_REF;
-              const repoRefDisplay = `${repoLabel}@${refLabel}`;
-              const isRemovable = source.scope === "personal";
+              const git = "source" in source ? source : null;
+              const repoRefDisplay = git
+                ? `${parseSourceRepository(git.source, git.name).repoLabel}@${git.ref ?? DEFAULT_GIT_REF}`
+                : null;
+              const isRemovable = git?.scope === "personal";
               const removeTooltip = isRemovable
                 ? t(I18nKey.MARKETPLACES$REMOVE)
-                : source.is_default
+                : git?.is_default
                   ? t(I18nKey.MARKETPLACES$REMOVE_DISABLED_DEFAULT)
                   : t(I18nKey.MARKETPLACES$REMOVE_DISABLED_INSTANCE);
 
@@ -264,21 +283,21 @@ export function ManageSourcesModal({
                   <div className="flex items-center justify-between gap-4">
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <span className="truncate text-sm font-semibold text-foreground">
-                        {source.name}
+                        {git ? source.name : localLabel}
                       </span>
                       <span className="shrink-0 rounded-full border border-border-subtle bg-surface-raised px-2 py-0.5 text-2xs text-tertiary-light">
-                        {source.is_default
+                        {git?.is_default
                           ? t(I18nKey.MARKETPLACES$DEFAULT_BADGE)
                           : t(MARKETPLACE_SCOPE_LABEL_KEYS[source.scope])}
                       </span>
-                      {source.token_secret ? (
+                      {git?.token_secret ? (
                         <span className="shrink-0 rounded-full bg-surface-raised px-2 py-0.5 text-2xs text-tertiary-light">
                           {t(I18nKey.MARKETPLACES$TOKEN_BADGE, {
-                            secret: source.token_secret,
+                            secret: git.token_secret,
                           })}
                         </span>
                       ) : null}
-                      {source.error_count > 0 ? (
+                      {git && git.error_count > 0 ? (
                         <span
                           className={cn(
                             "shrink-0 rounded-full px-2 py-0.5 text-2xs",
@@ -286,7 +305,7 @@ export function ManageSourcesModal({
                           )}
                         >
                           {t(I18nKey.MARKETPLACES$ERRORS_COUNT, {
-                            count: source.error_count,
+                            count: git.error_count,
                           })}
                         </span>
                       ) : null}
@@ -305,7 +324,7 @@ export function ManageSourcesModal({
                         {t(I18nKey.MARKETPLACES$BROWSE_ACTION)}
                       </button>
 
-                      {onRefreshSource ? (
+                      {git && onRefreshSource ? (
                         <StyledTooltip
                           content={t(I18nKey.BUTTON$REFRESH)}
                           placement="top"
@@ -325,7 +344,7 @@ export function ManageSourcesModal({
                         </StyledTooltip>
                       ) : null}
 
-                      {onRemoveSource ? (
+                      {git && onRemoveSource ? (
                         <StyledTooltip content={removeTooltip} placement="top">
                           <span className="inline-flex">
                             <button
@@ -333,9 +352,7 @@ export function ManageSourcesModal({
                               data-testid={`manage-source-remove-${source.name}`}
                               disabled={isBusy || !isRemovable}
                               aria-label={removeTooltip}
-                              onClick={() =>
-                                isRemovable && onRemoveSource(source)
-                              }
+                              onClick={() => isRemovable && onRemoveSource(git)}
                               className={cn(
                                 "flex size-7 items-center justify-center rounded-md border border-border-subtle bg-canvas-base text-tertiary-light transition-colors",
                                 isRemovable
@@ -353,15 +370,21 @@ export function ManageSourcesModal({
 
                   {/* Line 2: Repo@ref (left, single-line) | Trusted & Visible toggles (right, aligned columns) */}
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-                    <span
-                      title={repoRefDisplay}
-                      className="min-w-0 truncate font-mono text-xs text-tertiary-light"
-                    >
-                      {repoRefDisplay}
-                    </span>
+                    {repoRefDisplay ? (
+                      <span
+                        title={repoRefDisplay}
+                        className="min-w-0 truncate font-mono text-xs text-tertiary-light"
+                      >
+                        {repoRefDisplay}
+                      </span>
+                    ) : (
+                      <span className="min-w-0 text-xs text-tertiary-light">
+                        {localDescription}
+                      </span>
+                    )}
 
                     <div className="flex shrink-0 items-center gap-4">
-                      {onToggleTrusted ? (
+                      {git && onToggleTrusted ? (
                         <label
                           data-testid={`manage-source-trust-${source.name}`}
                           className={cn(
@@ -373,10 +396,10 @@ export function ManageSourcesModal({
                         >
                           <span>{t(I18nKey.MARKETPLACES$TRUSTED_BADGE)}</span>
                           <ToggleSwitch
-                            enabled={source.trusted}
+                            enabled={git.trusted}
                             label={t(I18nKey.MARKETPLACES$TRUSTED_LABEL)}
                             disabled={isBusy || source.scope !== "personal"}
-                            onToggle={() => onToggleTrusted(source)}
+                            onToggle={() => onToggleTrusted(git)}
                           />
                         </label>
                       ) : null}
@@ -400,13 +423,13 @@ export function ManageSourcesModal({
                     <span>
                       {t(I18nKey.MARKETPLACES$ITEM_COUNT, { count: total })}
                     </span>
-                    {source.last_refreshed_at ? (
+                    {git?.last_refreshed_at ? (
                       <>
                         <span aria-hidden>{"·"}</span>
                         <span>
                           {t(I18nKey.MARKETPLACES$LAST_REFRESHED, {
                             when: new Date(
-                              source.last_refreshed_at,
+                              git.last_refreshed_at,
                             ).toLocaleDateString(),
                           })}
                         </span>

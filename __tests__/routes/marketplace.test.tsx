@@ -8,6 +8,9 @@ import { INTEGRATION_CATALOG } from "@openhands/extensions/integrations";
 import MarketplaceScreen from "#/routes/marketplace";
 import SettingsService from "#/api/settings-service/settings-service.api";
 import McpService from "#/api/mcp-service/mcp-service.api";
+import SkillsService from "#/api/skills-service";
+import PluginsService from "#/api/plugins-service";
+import CanvasExtensionsService from "#/api/canvas-extensions-service";
 import MarketplacesService from "#/api/marketplaces-service";
 import {
   __resetActiveStoreForTests,
@@ -237,11 +240,87 @@ beforeEach(() => {
   vi.spyOn(SettingsService, "getSettings").mockResolvedValue(
     MOCK_DEFAULT_USER_SETTINGS,
   );
+  vi.spyOn(SkillsService, "getSkillCatalog").mockResolvedValue([]);
+  vi.spyOn(PluginsService, "getLocalPlugins").mockResolvedValue([]);
+  vi.spyOn(CanvasExtensionsService, "listInstalled").mockResolvedValue([]);
   vi.spyOn(MarketplacesService, "list").mockResolvedValue(MARKETPLACES);
   vi.spyOn(MarketplacesService, "getCatalog").mockResolvedValue(CATALOG);
 });
 
 describe("MarketplaceScreen: one card, one panel, one install", () => {
+  it("includes local discoveries without duplicating public or installed entries", async () => {
+    vi.mocked(SkillsService.getSkillCatalog).mockResolvedValue([
+      {
+        name: "personal",
+        type: "agentskills",
+        origin: "user",
+        source: "/private/.agents/skills/personal",
+      },
+      {
+        name: "public-only",
+        type: "agentskills",
+        origin: "public",
+        source: null,
+      },
+      { name: "github", type: "agentskills", origin: "user", source: null },
+    ]);
+    vi.mocked(PluginsService.getLocalPlugins).mockResolvedValue([
+      { name: "helpers", description: "Local helpers", version: "1" },
+    ]);
+    vi.mocked(CanvasExtensionsService.listInstalled).mockResolvedValue([
+      {
+        name: "planner",
+        enabled: true,
+        version: "1",
+        source: "/private/planner",
+        install_path: "/private/planner",
+        installed_at: "2026-01-01",
+      },
+    ]);
+
+    renderScreen();
+
+    for (const id of ["skill-personal", "plugin-helpers", "app-planner"]) {
+      expect(
+        await screen.findByTestId(`catalog-entry-action-${id}`),
+      ).toHaveTextContent("MARKETPLACES$ACTION_MANAGE");
+    }
+    expect(screen.queryByTestId("catalog-entry-skill-public-only")).toBeNull();
+    expect(screen.getAllByTestId("catalog-entry-skill-github")).toHaveLength(1);
+    const { panel } = await openPanel("skill-personal");
+    expect(panel).not.toHaveTextContent("/private");
+  });
+
+  it("counts Local as a browsable source with visibility controls and no Git actions", async () => {
+    vi.mocked(PluginsService.getLocalPlugins).mockResolvedValue([
+      { name: "helpers", description: "Local helpers", version: "1" },
+    ]);
+    renderScreen();
+    await screen.findByTestId("catalog-entry-plugin-helpers");
+    const button = screen.getByTestId("marketplace-manage-sources-button");
+    expect(button).toHaveTextContent(String(MARKETPLACES.length + 1));
+
+    const { user, modal } = await openManageSources();
+    await user.type(
+      within(modal).getByTestId("manage-sources-search"),
+      ".agents",
+    );
+    const row = within(modal).getByTestId("manage-source-row-@local");
+    expect(within(modal).queryByTestId("manage-source-row-acme")).toBeNull();
+    expect(
+      within(row).queryByTestId(/manage-source-(trust|refresh|remove)-/),
+    ).toBeNull();
+    await user.click(
+      within(
+        within(row).getByTestId("manage-source-visibility-@local"),
+      ).getByRole("switch"),
+    );
+    expect(screen.queryByTestId("catalog-entry-plugin-helpers")).toBeNull();
+    await user.click(within(row).getByTestId("manage-source-browse-@local"));
+    expect(screen.getByTestId("catalog-entry-plugin-helpers")).toBeVisible();
+    expect(screen.queryByTestId("catalog-entry-skill-lint")).toBeNull();
+  });
+
   it("shows every marketplace together, with their errors", async () => {
     renderScreen();
 
@@ -520,12 +599,18 @@ describe("MarketplaceScreen: loading", () => {
     vi.spyOn(MarketplacesService, "list").mockRejectedValue(
       new HttpError(404, "Not Found", {}, "HTTP request failed (404)"),
     );
+    vi.mocked(PluginsService.getLocalPlugins).mockResolvedValue([
+      { name: "personal-tools", version: "1", description: "Personal tools" },
+    ]);
     const catalog = vi.spyOn(MarketplacesService, "getCatalog");
     renderScreen();
 
     expect(await screen.findByTestId(BUNDLED_ONLY_ENTRY)).toBeVisible();
     expect(screen.queryByTestId("marketplace-add-button")).toBeNull();
     expect(catalog).not.toHaveBeenCalled();
+    expect(
+      await screen.findByTestId("catalog-entry-plugin-personal-tools"),
+    ).toBeVisible();
   });
 
   it.each([
@@ -569,6 +654,8 @@ describe("MarketplaceScreen: loading", () => {
     expect(await screen.findByTestId(BUNDLED_ONLY_ENTRY)).toBeVisible();
     expect(screen.queryByTestId("marketplace-add-button")).toBeNull();
     expect(list).not.toHaveBeenCalled();
+    expect(SkillsService.getSkillCatalog).not.toHaveBeenCalled();
+    expect(PluginsService.getLocalPlugins).not.toHaveBeenCalled();
   });
 
   it("says when the catalog cannot be loaded and offers a retry", async () => {

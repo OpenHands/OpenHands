@@ -1,3 +1,4 @@
+import { LOCAL_MARKETPLACE } from "#/types/marketplaces";
 import React, { type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowUpRight, Maximize2 } from "lucide-react";
@@ -74,9 +75,19 @@ export function MarketplaceEntryPanel({
     () => resolveGitProvenance(entry, sourceRecord),
     [entry, sourceRecord],
   );
+  const isLocal = entry.marketplace === LOCAL_MARKETPLACE;
   const highlights = React.useMemo(
-    () => buildEntryHighlights(entry, provenance),
-    [entry, provenance],
+    () =>
+      buildEntryHighlights(
+        entry,
+        isLocal
+          ? {
+              ...provenance,
+              repoLabel: t(I18nKey.SETTINGS$PLUGINS_FILTER_LOCAL),
+            }
+          : provenance,
+      ),
+    [entry, provenance, isLocal, t],
   );
   const files = useEntryFiles(entry, sourceRecord);
   const accentColor = React.useMemo(() => getEntryAccentColor(entry), [entry]);
@@ -120,11 +131,17 @@ export function MarketplaceEntryPanel({
             >
               <span>
                 {t(I18nKey.MARKETPLACES$FROM_SOURCE, {
-                  source: entry.marketplace,
+                  source: isLocal
+                    ? t(I18nKey.SETTINGS$PLUGINS_FILTER_LOCAL)
+                    : entry.marketplace,
                 })}
               </span>
-              <span>{" · "}</span>
-              <span className="font-mono">{repoDisplay}</span>
+              {!isLocal && (
+                <>
+                  <span>{" · "}</span>
+                  <span className="font-mono">{repoDisplay}</span>
+                </>
+              )}
             </p>
           </div>
         </header>

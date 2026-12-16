@@ -1,3 +1,4 @@
+import { LOCAL_MARKETPLACE } from "#/types/marketplaces";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { X } from "lucide-react";
@@ -55,6 +56,7 @@ interface CatalogEntryAction {
 
 interface MarketplaceCatalogViewProps {
   entries: MarketplaceCardEntry[];
+  loadingLocal: boolean;
   sources?: readonly MarketplaceSource[];
   hiddenSources?: ReadonlySet<string>;
   selectedSources?: ReadonlySet<string>;
@@ -97,6 +99,7 @@ export function MarketplaceHeader({
  */
 export function MarketplaceCatalogView({
   entries,
+  loadingLocal,
   sources = [],
   hiddenSources = EMPTY_SET,
   selectedSources: controlledSources,
@@ -152,11 +155,12 @@ export function MarketplaceCatalogView({
   React.useEffect(() => {
     if (!pendingPeekParam || entries.length === 0) return;
     const match = findEntryByPeekParam(entries, pendingPeekParam);
+    if (!match && loadingLocal) return;
     if (match) {
       setPanelId(match.id);
     }
     setPendingPeekParam(null);
-  }, [pendingPeekParam, entries]);
+  }, [pendingPeekParam, entries, loadingLocal]);
 
   const sourcesByName = React.useMemo(() => {
     const map = new Map<string, MarketplaceSource>();
@@ -208,7 +212,12 @@ export function MarketplaceCatalogView({
         groupBy: effectiveGroupBy,
         selectedSources: new Set(selectedSources),
         filter,
-        peek: panelEntry ? formatPeekParam(panelEntry) : null,
+        peek:
+          panelEntry?.marketplace === LOCAL_MARKETPLACE
+            ? panelEntry.id
+            : panelEntry
+              ? formatPeekParam(panelEntry)
+              : null,
       }),
     [tab, effectiveGroupBy, selectedSources, filter, panelEntry],
   );
@@ -341,7 +350,10 @@ export function MarketplaceCatalogView({
                   <span>
                     {selectedSourceNames.length === 1
                       ? t(I18nKey.MARKETPLACES$ENTRY_SOURCE, {
-                          source: selectedSourceNames[0],
+                          source:
+                            selectedSourceNames[0] === LOCAL_MARKETPLACE
+                              ? t(I18nKey.SETTINGS$PLUGINS_FILTER_LOCAL)
+                              : selectedSourceNames[0],
                         })
                       : t(I18nKey.MARKETPLACES$SOURCES_SELECTED_COUNT, {
                           count: selectedSourceNames.length,

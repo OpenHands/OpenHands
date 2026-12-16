@@ -1,3 +1,4 @@
+import { LOCAL_MARKETPLACE } from "#/types/marketplaces";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronRight } from "lucide-react";
@@ -164,7 +165,11 @@ export function MarketplaceSourceGroups({
                           aria-hidden
                         />
                       )}
-                      <span className="truncate">{group.sourceName}</span>
+                      <span className="truncate">
+                        {group.sourceName === LOCAL_MARKETPLACE
+                          ? t(I18nKey.SETTINGS$PLUGINS_FILTER_LOCAL)
+                          : group.sourceName}
+                      </span>
                     </button>
                   </h3>
                   {group.sourceRecord ? (
@@ -179,7 +184,7 @@ export function MarketplaceSourceGroups({
                     </span>
                   ) : null}
                   <span className="hidden truncate font-mono text-xs text-tertiary-alt sm:inline">
-                    {group.repoLabel}
+                    {group.sourceName !== LOCAL_MARKETPLACE && group.repoLabel}
                   </span>
                 </div>
 
@@ -189,7 +194,7 @@ export function MarketplaceSourceGroups({
                       count: group.items.length,
                     })}
                   </span>
-                  {onHideSource && groups.length > 0 ? (
+                  {onHideSource ? (
                     <button
                       type="button"
                       data-testid={`marketplace-source-group-hide-${group.sourceName}`}

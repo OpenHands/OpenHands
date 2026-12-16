@@ -1,3 +1,4 @@
+import { useMarketplaceEntriesWithLocal } from "#/hooks/use-local-marketplace-entries";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { Plus } from "lucide-react";
@@ -33,7 +34,7 @@ import type {
 import { AddMarketplaceModal } from "./add-marketplace-modal";
 import { CatalogErrors, LoadError } from "./catalog-errors";
 import { catalogActionLabelKey, catalogEntryPath } from "./catalog-kinds";
-import { ManageSourcesModal } from "./manage-sources-modal";
+import { LOCAL_SOURCE, ManageSourcesModal } from "./manage-sources-modal";
 import {
   MarketplaceCatalogView,
   MarketplaceHeader,
@@ -126,9 +127,16 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
     [marketplaces],
   );
 
-  const allEntries = React.useMemo<MarketplaceCardEntry[]>(
+  const cards = React.useMemo<MarketplaceCardEntry[]>(
     () => installableEntries(catalogQuery.data?.entries ?? []).map(toCardEntry),
     [catalogQuery.data],
+  );
+
+  const { entries: allEntries, loadingLocal } =
+    useMarketplaceEntriesWithLocal(cards);
+  const sources = React.useMemo(
+    () => [LOCAL_SOURCE, ...marketplaces],
+    [marketplaces],
   );
 
   const errors = React.useMemo(() => {
@@ -143,8 +151,8 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
   }, [catalogQuery.data, hiddenSources, selectedSources]);
 
   const hiddenCount = React.useMemo(
-    () => marketplaces.filter((m) => hiddenSources.has(m.name)).length,
-    [marketplaces, hiddenSources],
+    () => sources.filter((m) => hiddenSources.has(m.name)).length,
+    [sources, hiddenSources],
   );
 
   const mcpServers = React.useMemo(
@@ -233,7 +241,7 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
     <>
       <MarketplaceHeader
         subtitle={t(I18nKey.MARKETPLACES$HEADER_SUBTITLE_SOURCES, {
-          count: marketplaces.length,
+          count: sources.length,
         })}
         action={
           <div className="flex shrink-0 items-center gap-2">
@@ -245,7 +253,7 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
             >
               <span>{t(I18nKey.MARKETPLACES$SOURCES_BUTTON)}</span>
               <span className="rounded bg-surface-raised px-1.5 py-0.5 font-mono text-2xs text-tertiary-light">
-                {marketplaces.length}
+                {sources.length}
               </span>
               {hiddenCount > 0 ? (
                 <span
@@ -293,6 +301,7 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
 
       {catalogQuery.isSuccess ? (
         <MarketplaceCatalogView
+          loadingLocal={loadingLocal}
           entries={allEntries}
           sources={marketplaces}
           hiddenSources={hiddenSources}
@@ -322,7 +331,7 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
 
       {showManageSources ? (
         <ManageSourcesModal
-          sources={marketplaces}
+          sources={sources}
           entries={allEntries}
           hiddenSources={hiddenSources}
           isBusy={isSourceMutationBusy}

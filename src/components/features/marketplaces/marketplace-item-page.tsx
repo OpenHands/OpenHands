@@ -1,3 +1,4 @@
+import { LOCAL_MARKETPLACE } from "#/types/marketplaces";
 import React, { type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -99,6 +100,10 @@ export function MarketplaceItemPage({
   const { t } = useTranslation("openhands");
   const { navigate, currentSearch } = useNavigation();
 
+  const isLocal = entry.marketplace === LOCAL_MARKETPLACE;
+  const sourceLabel = isLocal
+    ? t(I18nKey.SETTINGS$PLUGINS_FILTER_LOCAL)
+    : entry.marketplace;
   const initialParams = React.useMemo(
     () => new URLSearchParams(currentSearch ?? ""),
     [currentSearch],
@@ -220,7 +225,7 @@ export function MarketplaceItemPage({
               data-testid="marketplace-breadcrumb-source"
               className="transition-colors hover:text-contrast"
             >
-              {entry.marketplace}
+              {sourceLabel}
             </NavigationLink>
             <span aria-hidden>{"/"}</span>
             <NavigationLink
@@ -611,16 +616,18 @@ export function MarketplaceItemPage({
                 {t(I18nKey.MARKETPLACES$SOURCE_HEADING)}
               </span>
               <span className="rounded-full border border-border-subtle bg-surface-raised px-2 py-0.5 text-2xs text-tertiary-light">
-                {sourceRecord?.is_default ||
-                entry.marketplace === "openhands-extensions"
-                  ? t(I18nKey.MARKETPLACES$DEFAULT_BADGE)
-                  : sourceRecord
-                    ? t(MARKETPLACE_SCOPE_LABEL_KEYS[sourceRecord.scope])
-                    : t(I18nKey.MARKETPLACES$SCOPE_INSTANCE)}
+                {isLocal
+                  ? t(I18nKey.MARKETPLACES$SCOPE_PERSONAL)
+                  : sourceRecord?.is_default ||
+                      entry.marketplace === "openhands-extensions"
+                    ? t(I18nKey.MARKETPLACES$DEFAULT_BADGE)
+                    : sourceRecord
+                      ? t(MARKETPLACE_SCOPE_LABEL_KEYS[sourceRecord.scope])
+                      : t(I18nKey.MARKETPLACES$SCOPE_INSTANCE)}
               </span>
             </div>
             <div className="text-sm font-semibold text-foreground">
-              {entry.marketplace}
+              {sourceLabel}
             </div>
             {sourceRecord ? (
               <div className="flex items-center gap-1.5 text-xs text-tertiary-light">
@@ -643,47 +650,49 @@ export function MarketplaceItemPage({
                 )}
               </div>
             ) : null}
-            <div className="flex flex-col gap-2 border-t border-border-subtle pt-2.5 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-tertiary-alt">
-                  {t(I18nKey.MARKETPLACES$GIT_REPO_LABEL)}
-                </span>
-                {provenance.repoUrl ? (
-                  <a
-                    href={provenance.repoUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="min-w-0 break-all text-right font-mono text-foreground hover:underline"
-                  >
-                    {provenance.repoLabel}
-                  </a>
-                ) : (
-                  <span className="min-w-0 break-all text-right font-mono text-foreground">
-                    {provenance.repoLabel}
-                  </span>
-                )}
-              </div>
-              {provenance.relativePath ? (
+            {!isLocal && (
+              <div className="flex flex-col gap-2 border-t border-border-subtle pt-2.5 text-xs">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-tertiary-alt">
-                    {t(I18nKey.MARKETPLACES$GIT_PATH_LABEL)}
+                    {t(I18nKey.MARKETPLACES$GIT_REPO_LABEL)}
+                  </span>
+                  {provenance.repoUrl ? (
+                    <a
+                      href={provenance.repoUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-w-0 break-all text-right font-mono text-foreground hover:underline"
+                    >
+                      {provenance.repoLabel}
+                    </a>
+                  ) : (
+                    <span className="min-w-0 break-all text-right font-mono text-foreground">
+                      {provenance.repoLabel}
+                    </span>
+                  )}
+                </div>
+                {provenance.relativePath ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-tertiary-alt">
+                      {t(I18nKey.MARKETPLACES$GIT_PATH_LABEL)}
+                    </span>
+                    <span className="min-w-0 break-all text-right font-mono text-foreground">
+                      {provenance.relativePath}
+                    </span>
+                  </div>
+                ) : null}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-tertiary-alt">
+                    {t(I18nKey.MARKETPLACES$GIT_REF_LABEL)}
                   </span>
                   <span className="min-w-0 break-all text-right font-mono text-foreground">
-                    {provenance.relativePath}
+                    {[provenance.ref, provenance.shortCommit]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </span>
                 </div>
-              ) : null}
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-tertiary-alt">
-                  {t(I18nKey.MARKETPLACES$GIT_REF_LABEL)}
-                </span>
-                <span className="min-w-0 break-all text-right font-mono text-foreground">
-                  {[provenance.ref, provenance.shortCommit]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
               </div>
-            </div>
+            )}
             <NavigationLink
               to={sourceCatalogPath}
               data-testid="marketplace-item-browse-source"

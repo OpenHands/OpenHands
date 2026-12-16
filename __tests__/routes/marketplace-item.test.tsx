@@ -4,6 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import MarketplaceItemScreen from "#/routes/marketplace-item";
+import SkillsService from "#/api/skills-service";
+import PluginsService from "#/api/plugins-service";
+import CanvasExtensionsService from "#/api/canvas-extensions-service";
 import MarketplacesService from "#/api/marketplaces-service";
 import SettingsService from "#/api/settings-service/settings-service.api";
 import {
@@ -128,11 +131,34 @@ beforeEach(() => {
   vi.spyOn(SettingsService, "getSettings").mockResolvedValue(
     MOCK_DEFAULT_USER_SETTINGS,
   );
+  vi.spyOn(SkillsService, "getSkillCatalog").mockResolvedValue([]);
+  vi.spyOn(PluginsService, "getLocalPlugins").mockResolvedValue([]);
+  vi.spyOn(CanvasExtensionsService, "listInstalled").mockResolvedValue([]);
   vi.spyOn(MarketplacesService, "list").mockResolvedValue(SOURCES);
   vi.spyOn(MarketplacesService, "getCatalog").mockResolvedValue(CATALOG);
 });
 
 describe("MarketplaceItemScreen (/marketplace/:source/:kind/:name)", () => {
+  it("opens a local skill directly without Git metadata or a host path", async () => {
+    vi.mocked(SkillsService.getSkillCatalog).mockResolvedValue([
+      {
+        name: "personal",
+        type: "agentskills",
+        origin: "user",
+        source: "/private/.agents/skills/personal",
+      },
+    ]);
+    renderItemRoute("/marketplace/@local/skills/personal");
+
+    const page = await screen.findByTestId("marketplace-item-page");
+    expect(page).toHaveTextContent("personal");
+    expect(page).not.toHaveTextContent("/private");
+    expect(screen.queryByTestId("marketplace-item-github-link")).toBeNull();
+    expect(screen.getByTestId("marketplace-item-source")).not.toHaveTextContent(
+      "main",
+    );
+  });
+
   it("renders the unified full-page layout without leaking host filesystem paths", async () => {
     renderItemRoute(
       "/marketplace/openhands-extensions/apps/kanban-manager?from=kind%3Dapp%26group%3Dsource",

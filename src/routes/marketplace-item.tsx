@@ -1,3 +1,5 @@
+import { useLocalMarketplaceEntries } from "#/hooks/use-local-marketplace-entries";
+import { LOCAL_MARKETPLACE } from "#/types/marketplaces";
 import React from "react";
 import { Navigate, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -305,6 +307,47 @@ function BundledMarketplaceItem({
   );
 }
 
+function LocalMarketplaceItem({
+  kindParam,
+  nameParam,
+}: Pick<MarketplaceItemContentProps, "kindParam" | "nameParam">) {
+  const { t } = useTranslation("openhands");
+  const { navigate } = useNavigation();
+  const profiles = useUnifiedAgentProfilesAvailability();
+  const { entries, query, isLoading } = useLocalMarketplaceEntries(kindParam);
+  if (isLoading) {
+    return (
+      <div
+        data-testid="marketplace-item-loading"
+        className="h-48 animate-pulse rounded-2xl bg-tertiary"
+      />
+    );
+  }
+  if (query?.isError) {
+    return (
+      <LoadError
+        testId="marketplace-item-load-error"
+        error={query.error}
+        onRetry={() => query.refetch()}
+      />
+    );
+  }
+  const entry = entries.find(
+    (item) => item.kind === kindParam && item.name === nameParam,
+  );
+  if (!entry) return <ItemNotFound onBack={() => navigate("/marketplace")} />;
+  const path = catalogEntryPath(entry, profiles);
+  return (
+    <MarketplaceItemPage
+      entry={entry}
+      actionLabel={t(catalogActionLabelKey(entry))}
+      isBusy={false}
+      onAction={() => navigate(path)}
+      managePagePath={path}
+    />
+  );
+}
+
 function MarketplaceItemLoader({
   sourceParam,
   kindParam,
@@ -312,6 +355,10 @@ function MarketplaceItemLoader({
 }: MarketplaceItemContentProps) {
   const { backend } = useActiveBackend();
   const marketplacesQuery = useMarketplaces();
+
+  if (backend.kind === "local" && sourceParam === LOCAL_MARKETPLACE) {
+    return <LocalMarketplaceItem kindParam={kindParam} nameParam={nameParam} />;
+  }
 
   if (marketplacesQuery.data) {
     return (
