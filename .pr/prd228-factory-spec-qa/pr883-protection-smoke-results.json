@@ -1,0 +1,159 @@
+{
+  "backend_sha": "47d5da0f7a5cf173c46c752539b5cf5c8eae99d2",
+  "member_id": "8df9b531-9c47-4071-bda0-666fd98ebf4c",
+  "detach_patch": {
+    "ok": false,
+    "status": 409,
+    "body": {
+      "detail": "This automation is managed by factory spec prd-228-lifecycle-browser-qa. Update the factory spec instance instead of editing this automation directly."
+    }
+  },
+  "changed_plugin_patch": {
+    "ok": false,
+    "status": 409,
+    "body": {
+      "detail": "This automation is managed by factory spec prd-228-lifecycle-browser-qa. Update the factory spec instance instead of editing this automation directly."
+    }
+  },
+  "member_after": {
+    "ok": true,
+    "status": 200,
+    "body": {
+      "agent_profile_id": null,
+      "id": "8df9b531-9c47-4071-bda0-666fd98ebf4c",
+      "user_id": "c1a96d89-eae7-53bd-86ad-07f26266402b",
+      "run_as_kind": "user",
+      "created_by_user_id": "c1a96d89-eae7-53bd-86ad-07f26266402b",
+      "visibility": "organization",
+      "org_id": "46d09c5c-7d7d-585f-8c37-a6b45a3de738",
+      "model": null,
+      "name": "prd228-review-basic-automation",
+      "description": "Review automation fixture without outcome metadata for PRD-228 protection QA",
+      "prompt": null,
+      "preset_metadata": {
+        "preset_type": "plugin_spec",
+        "factory_spec": true
+      },
+      "plugin_spec": {
+        "plugin": {
+          "source": "file:///tmp/prd228-qa-plugins",
+          "ref": "a06499b6eae40e825fd0c37db20a6bff98925fb7",
+          "repo_path": "automations/review-basic"
+        },
+        "config": {
+          "repository": "OpenHands/OpenHands",
+          "label": "qa-ready"
+        },
+        "required_plugins": []
+      },
+      "factory_spec_member_id": "review",
+      "factory_spec_metadata": {
+        "kind": "factory_spec_member",
+        "identifier": "prd-228-lifecycle-browser-qa",
+        "member_id": "review",
+        "factory_id": "bc739c10-c133-4aab-bca6-fdbbc7c6cfdd",
+        "factory_plugin": {
+          "source": "file:///tmp/prd228-qa-plugins",
+          "repo_path": "factories/lifecycle",
+          "requested_ref": "prd228-lifecycle-v1",
+          "resolved_ref": "a06499b6eae40e825fd0c37db20a6bff98925fb7"
+        },
+        "plugin": {
+          "source": "file:///tmp/prd228-qa-plugins",
+          "repo_path": "automations/review-basic",
+          "requested_ref": "prd228-lifecycle-v1",
+          "resolved_ref": "a06499b6eae40e825fd0c37db20a6bff98925fb7",
+          "same_repository": true
+        },
+        "config_template": {
+          "repository": "{{ inputs.repository }}",
+          "label": "{{ inputs.label }}"
+        },
+        "config": {
+          "repository": "OpenHands/OpenHands",
+          "label": "qa-ready"
+        },
+        "trigger": {
+          "type": "event",
+          "source": "github",
+          "on": "pull_request.labeled",
+          "filter": "repository.full_name == \"OpenHands/OpenHands\" && contains(pull_request.labels[].name, \"qa-ready\")",
+          "destination": "dispatch_run",
+          "subject_key_expr": null,
+          "turn_text_expr": null,
+          "wake_agent": true
+        },
+        "manifest": {
+          "schema_version": "openhands.automation.plugin.v1",
+          "entrypoint": {
+            "runner": "script",
+            "command": "python3 scripts/main.py",
+            "arguments": null,
+            "working_dir": ".",
+            "setup_script": null,
+            "bundle_files": {},
+            "bundle_config": null
+          },
+          "runtime": {
+            "agent_profile": null,
+            "llm_profile": null,
+            "plugins": []
+          },
+          "config_schema": {
+            "type": "object",
+            "required": [
+              "repository"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "repository": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string",
+                "default": "qa-ready"
+              }
+            }
+          },
+          "suggested_trigger": null,
+          "suggested_trigger_template": {
+            "type": "event",
+            "source": "github",
+            "on": "pull_request.labeled",
+            "filter": "repository.full_name == {{ json config.repository }} && contains(pull_request.labels[].name, {{ json config.label }})"
+          },
+          "dedupe": null,
+          "name": "prd228-review-basic-automation",
+          "description": "Review automation fixture without outcome metadata for PRD-228 protection QA"
+        }
+      },
+      "trigger": {
+        "type": "event",
+        "source": "github",
+        "on": "pull_request.labeled",
+        "filter": "repository.full_name == \"OpenHands/OpenHands\" && contains(pull_request.labels[].name, \"qa-ready\")",
+        "destination": "dispatch_run",
+        "subject_key_expr": null,
+        "turn_text_expr": null,
+        "wake_agent": true
+      },
+      "observability_associations": null,
+      "outcome_parsers": null,
+      "tags": [],
+      "factory_id": "bc739c10-c133-4aab-bca6-fdbbc7c6cfdd",
+      "tarball_path": "plugin-spec://runtime",
+      "setup_script_path": null,
+      "entrypoint": "cd \"$AUTOMATION_PLUGIN_ROOT\" && python3 scripts/main.py",
+      "timeout": 600,
+      "keep_alive": null,
+      "enabled": true,
+      "state": "ACTIVE",
+      "disabled_reason": null,
+      "disabled_detail": null,
+      "disabled_at": null,
+      "last_triggered_at": null,
+      "created_at": "2026-12-12T06:53:01.276378Z",
+      "updated_at": "2026-12-12T07:00:50.319286Z"
+    }
+  }
+}

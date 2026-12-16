@@ -1,0 +1,2450 @@
+{
+  "backend_sha": "60128a8d4dffa7643ac80e580e83c6e32d610638",
+  "fixture_refs": {
+    "v1": "504cd12df4787b21e232ff90198ac4d5439b8a60",
+    "v2": "c3ff4f70b82e62e6d1dc311944c61f4bdb74af7a",
+    "v3": "c1c6cee8f1c59d4f68f2c14f22cefb04c509943d"
+  },
+  "source": "file:///tmp/prd228-outcome-stack-fixtures",
+  "repo_path": "factories/outcome-stack",
+  "preflight_v1": {
+    "ok": true,
+    "status": 200,
+    "body": {
+      "valid": true,
+      "factory": {
+        "source": "file:///tmp/prd228-outcome-stack-fixtures",
+        "repo_path": "factories/outcome-stack",
+        "requested_ref": "prd228-outcome-v1",
+        "resolved_ref": "504cd12df4787b21e232ff90198ac4d5439b8a60",
+        "manifest": {
+          "schema_version": "openhands.factory.plugin.v1",
+          "inputs_schema": {
+            "type": "object",
+            "required": [
+              "repository"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "repository": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string",
+                "default": "qa-ready"
+              }
+            }
+          },
+          "automations": [
+            {
+              "id": "review",
+              "plugin": {
+                "source": null,
+                "ref": null,
+                "repo_path": "automations/review"
+              },
+              "config_template": {
+                "repository": "{{ inputs.repository }}",
+                "label": "{{ inputs.label }}"
+              },
+              "trigger": null,
+              "trigger_template": null
+            }
+          ],
+          "name": "prd228-outcome-stack-factory",
+          "description": "PRD-228 outcome stream factory v1"
+        },
+        "description": "# PRD-228 Outcome Stream Factory v1\n\nManaged review member starts on the code-review stream.\n"
+      },
+      "inputs": {
+        "repository": "OpenHands/OpenHands",
+        "label": "qa-ready"
+      },
+      "members": [
+        {
+          "id": "review",
+          "plugin": {
+            "source": "file:///tmp/prd228-outcome-stack-fixtures",
+            "repo_path": "automations/review",
+            "requested_ref": "prd228-outcome-v1",
+            "resolved_ref": "504cd12df4787b21e232ff90198ac4d5439b8a60",
+            "same_repository": true
+          },
+          "manifest": {
+            "schema_version": "openhands.automation.plugin.v1",
+            "entrypoint": {
+              "runner": "script",
+              "command": "python3 scripts/main.py",
+              "arguments": null,
+              "working_dir": ".",
+              "setup_script": null,
+              "bundle_files": {},
+              "bundle_config": null
+            },
+            "runtime": {
+              "agent_profile": null,
+              "llm_profile": null,
+              "plugins": []
+            },
+            "config_schema": {
+              "type": "object",
+              "required": [
+                "repository"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "repository": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string",
+                  "default": "qa-ready"
+                }
+              }
+            },
+            "suggested_trigger": null,
+            "suggested_trigger_template": {
+              "type": "event",
+              "source": "github",
+              "on": "pull_request.labeled",
+              "filter": "repository.full_name == {{ json config.repository }} && contains(pull_request.labels[].name, {{ json config.label }})"
+            },
+            "dedupe": null,
+            "outcomes": {
+              "stream_name": "code-review"
+            },
+            "name": "prd228-outcome-review",
+            "description": "PRD-228 outcome stream managed member v1"
+          },
+          "config": {
+            "repository": "OpenHands/OpenHands",
+            "label": "qa-ready"
+          },
+          "trigger": {
+            "type": "event",
+            "source": "github",
+            "on": "pull_request.labeled",
+            "filter": "repository.full_name == \"OpenHands/OpenHands\" && contains(pull_request.labels[].name, \"qa-ready\")",
+            "destination": "dispatch_run",
+            "subject_key_expr": null,
+            "turn_text_expr": null,
+            "wake_agent": true
+          },
+          "runtime": {
+            "agent_profile": null,
+            "llm_profile": null,
+            "required_tools": [],
+            "required_mcp_servers": [],
+            "required_secrets": [],
+            "plugin_source_secrets": [],
+            "required_plugins": []
+          }
+        }
+      ],
+      "warnings": [],
+      "errors": []
+    }
+  },
+  "install_v1": {
+    "ok": true,
+    "status": 201,
+    "body": {
+      "factory": {
+        "id": "34b34e10-532a-486d-b4da-402ec6a11554",
+        "name": "PRD-228 Integrated Outcome QA",
+        "description": "# PRD-228 Outcome Stream Factory v1\n\nManaged review member starts on the code-review stream.\n",
+        "spec_identifier": "prd-228-integrated-outcome-qa",
+        "spec_metadata": {
+          "kind": "factory_spec",
+          "identifier": "prd-228-integrated-outcome-qa",
+          "factory_plugin": {
+            "source": "file:///tmp/prd228-outcome-stack-fixtures",
+            "repo_path": "factories/outcome-stack",
+            "requested_ref": "prd228-outcome-v1",
+            "resolved_ref": "504cd12df4787b21e232ff90198ac4d5439b8a60"
+          },
+          "inputs": {
+            "repository": "OpenHands/OpenHands",
+            "label": "qa-ready"
+          },
+          "manifest": {
+            "schema_version": "openhands.factory.plugin.v1",
+            "inputs_schema": {
+              "type": "object",
+              "required": [
+                "repository"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "repository": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string",
+                  "default": "qa-ready"
+                }
+              }
+            },
+            "automations": [
+              {
+                "id": "review",
+                "plugin": {
+                  "source": null,
+                  "ref": null,
+                  "repo_path": "automations/review"
+                },
+                "config_template": {
+                  "repository": "{{ inputs.repository }}",
+                  "label": "{{ inputs.label }}"
+                },
+                "trigger": null,
+                "trigger_template": null
+              }
+            ],
+            "name": "prd228-outcome-stack-factory",
+            "description": "PRD-228 outcome stream factory v1"
+          },
+          "automations": [
+            {
+              "id": "review",
+              "automation_id": "f430eaee-788c-4160-9541-ad50a4232a40",
+              "plugin": {
+                "source": "file:///tmp/prd228-outcome-stack-fixtures",
+                "repo_path": "automations/review",
+                "requested_ref": "prd228-outcome-v1",
+                "resolved_ref": "504cd12df4787b21e232ff90198ac4d5439b8a60",
+                "same_repository": true
+              },
+              "config_template": {
+                "repository": "{{ inputs.repository }}",
+                "label": "{{ inputs.label }}"
+              },
+              "config": {
+                "repository": "OpenHands/OpenHands",
+                "label": "qa-ready"
+              }
+            }
+          ]
+        },
+        "spec_managed": true,
+        "outcome_keys": {},
+        "automation_count": 1,
+        "created_at": "2026-12-12T07:49:28.310650Z",
+        "updated_at": "2026-12-12T07:49:28.314615Z"
+      },
+      "automations": [
+        {
+          "agent_profile_id": null,
+          "id": "f430eaee-788c-4160-9541-ad50a4232a40",
+          "user_id": "c1a96d89-eae7-53bd-86ad-07f26266402b",
+          "run_as_kind": "user",
+          "created_by_user_id": "c1a96d89-eae7-53bd-86ad-07f26266402b",
+          "visibility": "organization",
+          "org_id": "46d09c5c-7d7d-585f-8c37-a6b45a3de738",
+          "model": null,
+          "name": "prd228-outcome-review",
+          "description": "PRD-228 outcome stream managed member v1",
+          "prompt": null,
+          "preset_metadata": {
+            "preset_type": "plugin_spec",
+            "factory_spec": true
+          },
+          "plugin_spec": {
+            "plugin": {
+              "source": "file:///tmp/prd228-outcome-stack-fixtures",
+              "ref": "504cd12df4787b21e232ff90198ac4d5439b8a60",
+              "repo_path": "automations/review"
+            },
+            "config": {
+              "repository": "OpenHands/OpenHands",
+              "label": "qa-ready"
+            },
+            "required_plugins": []
+          },
+          "factory_spec_member_id": "review",
+          "factory_spec_metadata": {
+            "kind": "factory_spec_member",
+            "identifier": "prd-228-integrated-outcome-qa",
+            "member_id": "review",
+            "factory_id": "34b34e10-532a-486d-b4da-402ec6a11554",
+            "factory_plugin": {
+              "source": "file:///tmp/prd228-outcome-stack-fixtures",
+              "repo_path": "factories/outcome-stack",
+              "requested_ref": "prd228-outcome-v1",
+              "resolved_ref": "504cd12df4787b21e232ff90198ac4d5439b8a60"
+            },
+            "plugin": {
+              "source": "file:///tmp/prd228-outcome-stack-fixtures",
+              "repo_path": "automations/review",
+              "requested_ref": "prd228-outcome-v1",
+              "resolved_ref": "504cd12df4787b21e232ff90198ac4d5439b8a60",
+              "same_repository": true
+            },
+            "config_template": {
+              "repository": "{{ inputs.repository }}",
+              "label": "{{ inputs.label }}"
+            },
+            "config": {
+              "repository": "OpenHands/OpenHands",
+              "label": "qa-ready"
+            },
+            "trigger": {
+              "type": "event",
+              "source": "github",
+              "on": "pull_request.labeled",
+              "filter": "repository.full_name == \"OpenHands/OpenHands\" && contains(pull_request.labels[].name, \"qa-ready\")",
+              "destination": "dispatch_run",
+              "subject_key_expr": null,
+              "turn_text_expr": null,
+              "wake_agent": true
+            },
+            "manifest": {
+              "schema_version": "openhands.automation.plugin.v1",
+              "entrypoint": {
+                "runner": "script",
+                "command": "python3 scripts/main.py",
+                "arguments": null,
+                "working_dir": ".",
+                "setup_script": null,
+                "bundle_files": {},
+                "bundle_config": null
+              },
+              "runtime": {
+                "agent_profile": null,
+                "llm_profile": null,
+                "plugins": []
+              },
+              "config_schema": {
+                "type": "object",
+                "required": [
+                  "repository"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "repository": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string",
+                    "default": "qa-ready"
+                  }
+                }
+              },
+              "suggested_trigger": null,
+              "suggested_trigger_template": {
+                "type": "event",
+                "source": "github",
+                "on": "pull_request.labeled",
+                "filter": "repository.full_name == {{ json config.repository }} && contains(pull_request.labels[].name, {{ json config.label }})"
+              },
+              "dedupe": null,
+              "outcomes": {
+                "stream_name": "code-review"
+              },
+              "name": "prd228-outcome-review",
+              "description": "PRD-228 outcome stream managed member v1"
+            }
+          },
+          "trigger": {
+            "type": "event",
+            "source": "github",
+            "on": "pull_request.labeled",
+            "filter": "repository.full_name == \"OpenHands/OpenHands\" && contains(pull_request.labels[].name, \"qa-ready\")",
+            "destination": "dispatch_run",
+            "subject_key_expr": null,
+            "turn_text_expr": null,
+            "wake_agent": true
+          },
+          "observability_associations": null,
+          "outcome_parsers": null,
+          "outcome_stream_name": "code-review",
+          "tags": [],
+          "factory_id": "34b34e10-532a-486d-b4da-402ec6a11554",
+          "tarball_path": "plugin-spec://runtime",
+          "setup_script_path": null,
+          "entrypoint": "cd \"$AUTOMATION_PLUGIN_ROOT\" && python3 scripts/main.py",
+          "timeout": 600,
+          "keep_alive": null,
+          "enabled": true,
+          "state": "ACTIVE",
+          "disabled_reason": null,
+          "disabled_detail": null,
+          "disabled_at": null,
+          "last_triggered_at": null,
+          "created_at": "2026-12-12T07:49:28.312593Z",
+          "updated_at": "2026-12-12T07:49:28Z"
+        }
+      ]
+    }
+  },
+  "factory_id": "34b34e10-532a-486d-b4da-402ec6a11554",
+  "add_outcome_key": {
+    "ok": true,
+    "status": 200,
+    "body": {
+      "id": "34b34e10-532a-486d-b4da-402ec6a11554",
+      "name": "PRD-228 Integrated Outcome QA",
+      "description": "# PRD-228 Outcome Stream Factory v1\n\nManaged review member starts on the code-review stream.\n",
+      "spec_identifier": "prd-228-integrated-outcome-qa",
+      "spec_metadata": {
+        "kind": "factory_spec",
+        "identifier": "prd-228-integrated-outcome-qa",
+        "factory_plugin": {
+          "source": "file:///tmp/prd228-outcome-stack-fixtures",
+          "repo_path": "factories/outcome-stack",
+          "requested_ref": "prd228-outcome-v1",
+          "resolved_ref": "504cd12df4787b21e232ff90198ac4d5439b8a60"
+        },
+        "inputs": {
+          "repository": "OpenHands/OpenHands",
+          "label": "qa-ready"
+        },
+        "manifest": {
+          "schema_version": "openhands.factory.plugin.v1",
+          "inputs_schema": {
+            "type": "object",
+            "required": [
+              "repository"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "repository": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string",
+                "default": "qa-ready"
+              }
+            }
+          },
+          "automations": [
+            {
+              "id": "review",
+              "plugin": {
+                "source": null,
+                "ref": null,
+                "repo_path": "automations/review"
+              },
+              "config_template": {
+                "repository": "{{ inputs.repository }}",
+                "label": "{{ inputs.label }}"
+              },
+              "trigger": null,
+              "trigger_template": null
+            }
+          ],
+          "name": "prd228-outcome-stack-factory",
+          "description": "PRD-228 outcome stream factory v1"
+        },
+        "automations": [
+          {
+            "id": "review",
+            "automation_id": "f430eaee-788c-4160-9541-ad50a4232a40",
+            "plugin": {
+              "source": "file:///tmp/prd228-outcome-stack-fixtures",
+              "repo_path": "automations/review",
+              "requested_ref": "prd228-outcome-v1",
+              "resolved_ref": "504cd12df4787b21e232ff90198ac4d5439b8a60",
+              "same_repository": true
+            },
+            "config_template": {
+              "repository": "{{ inputs.repository }}",
+              "label": "{{ inputs.label }}"
+            },
+            "config": {
+              "repository": "OpenHands/OpenHands",
+              "label": "qa-ready"
+            }
+          }
+        ]
+      },
+      "spec_managed": true,
+      "outcome_keys": {
+        "reviews_posted": {
+          "type": "number",
+          "semantics": "increment",
+          "grain": null,
+          "shape": null,
+          "columns": null
+        }
+      },
+      "automation_count": 1,
+      "created_at": "2026-12-12T07:49:28.310650Z",
+      "updated_at": "2026-12-12T07:49:28.336381Z"
+    }
+  },
+  "after_install": {
+    "factory": {
+      "ok": true,
+      "status": 200,
+      "body": {
+        "id": "34b34e10-532a-486d-b4da-402ec6a11554",
+        "name": "PRD-228 Integrated Outcome QA",
+        "description": "# PRD-228 Outcome Stream Factory v1\n\nManaged review member starts on the code-review stream.\n",
+        "spec_identifier": "prd-228-integrated-outcome-qa",
+        "spec_metadata": {
+          "kind": "factory_spec",
+          "identifier": "prd-228-integrated-outcome-qa",
+          "factory_plugin": {
+            "source": "file:///tmp/prd228-outcome-stack-fixtures",
+            "repo_path": "factories/outcome-stack",
+            "requested_ref": "prd228-outcome-v1",
+            "resolved_ref": "504cd12df4787b21e232ff90198ac4d5439b8a60"
+          },
+          "inputs": {
+            "repository": "OpenHands/OpenHands",
+            "label": "qa-ready"
+          },
+          "manifest": {
+            "schema_version": "openhands.factory.plugin.v1",
+            "inputs_schema": {
+              "type": "object",
+              "required": [
+                "repository"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "repository": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string",
+                  "default": "qa-ready"
+                }
+              }
+            },
+            "automations": [
+              {
+                "id": "review",
+                "plugin": {
+                  "source": null,
+                  "ref": null,
+                  "repo_path": "automations/review"
+                },
+                "config_template": {
+                  "repository": "{{ inputs.repository }}",
+                  "label": "{{ inputs.label }}"
+                },
+                "trigger": null,
+                "trigger_template": null
+              }
+            ],
+            "name": "prd228-outcome-stack-factory",
+            "description": "PRD-228 outcome stream factory v1"
+          },
+          "automations": [
+            {
+              "id": "review",
+              "automation_id": "f430eaee-788c-4160-9541-ad50a4232a40",
+              "plugin": {
+                "source": "file:///tmp/prd228-outcome-stack-fixtures",
+                "repo_path": "automations/review",
+                "requested_ref": "prd228-outcome-v1",
+                "resolved_ref": "504cd12df4787b21e232ff90198ac4d5439b8a60",
+                "same_repository": true
+              },
+              "config_template": {
+                "repository": "{{ inputs.repository }}",
+                "label": "{{ inputs.label }}"
+              },
+              "config": {
+                "repository": "OpenHands/OpenHands",
+                "label": "qa-ready"
+              }
+            }
+          ]
+        },
+        "spec_managed": true,
+        "outcome_keys": {
+          "reviews_posted": {
+            "type": "number",
+            "semantics": "increment",
+            "grain": null,
+            "shape": null,
+            "columns": null
+          }
+        },
+        "automation_count": 1,
+        "created_at": "2026-12-12T07:49:28.310650Z",
+        "updated_at": "2026-12-12T07:49:28.336381Z"
+      }
+    },
+    "members": {
+      "ok": true,
+      "status": 200,
+      "body": {
+        "automations": [
+          {
+            "agent_profile_id": null,
+            "id": "f430eaee-788c-4160-9541-ad50a4232a40",
+            "user_id": "c1a96d89-eae7-53bd-86ad-07f26266402b",
+            "run_as_kind": "user",
+            "created_by_user_id": "c1a96d89-eae7-53bd-86ad-07f26266402b",
+            "visibility": "organization",
+            "org_id": "46d09c5c-7d7d-585f-8c37-a6b45a3de738",
+            "model": null,
+            "name": "prd228-outcome-review",
+            "description": "PRD-228 outcome stream managed member v1",
+            "prompt": null,
+            "preset_metadata": {
+              "preset_type": "plugin_spec",
+              "factory_spec": true
+            },
+            "plugin_spec": {
+              "plugin": {
+                "source": "file:///tmp/prd228-outcome-stack-fixtures",
+                "ref": "504cd12df4787b21e232ff90198ac4d5439b8a60",
+                "repo_path": "automations/review"
+              },
+              "config": {
+                "repository": "OpenHands/OpenHands",
+                "label": "qa-ready"
+              },
+              "required_plugins": []
+            },
+            "factory_spec_member_id": "review",
+            "factory_spec_metadata": {
+              "kind": "factory_spec_member",
+              "identifier": "prd-228-integrated-outcome-qa",
+              "member_id": "review",
+              "factory_id": "34b34e10-532a-486d-b4da-402ec6a11554",
+              "factory_plugin": {
+                "source": "file:///tmp/prd228-outcome-stack-fixtures",
+                "repo_path": "factories/outcome-stack",
+                "requested_ref": "prd228-outcome-v1",
+                "resolved_ref": "504cd12df4787b21e232ff90198ac4d5439b8a60"
+              },
+              "plugin": {
+                "source": "file:///tmp/prd228-outcome-stack-fixtures",
+                "repo_path": "automations/review",
+                "requested_ref": "prd228-outcome-v1",
+                "resolved_ref": "504cd12df4787b21e232ff90198ac4d5439b8a60",
+                "same_repository": true
+              },
+              "config_template": {
+                "repository": "{{ inputs.repository }}",
+                "label": "{{ inputs.label }}"
+              },
+              "config": {
+                "repository": "OpenHands/OpenHands",
+                "label": "qa-ready"
+              },
+              "trigger": {
+                "type": "event",
+                "source": "github",
+                "on": "pull_request.labeled",
+                "filter": "repository.full_name == \"OpenHands/OpenHands\" && contains(pull_request.labels[].name, \"qa-ready\")",
+                "destination": "dispatch_run",
+                "subject_key_expr": null,
+                "turn_text_expr": null,
+                "wake_agent": true
+              },
+              "manifest": {
+                "schema_version": "openhands.automation.plugin.v1",
+                "entrypoint": {
+                  "runner": "script",
+                  "command": "python3 scripts/main.py",
+                  "arguments": null,
+                  "working_dir": ".",
+                  "setup_script": null,
+                  "bundle_files": {},
+                  "bundle_config": null
+                },
+                "runtime": {
+                  "agent_profile": null,
+                  "llm_profile": null,
+                  "plugins": []
+                },
+                "config_schema": {
+                  "type": "object",
+                  "required": [
+                    "repository"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "repository": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string",
+                      "default": "qa-ready"
+                    }
+                  }
+                },
+                "suggested_trigger": null,
+                "suggested_trigger_template": {
+                  "type": "event",
+                  "source": "github",
+                  "on": "pull_request.labeled",
+                  "filter": "repository.full_name == {{ json config.repository }} && contains(pull_request.labels[].name, {{ json config.label }})"
+                },
+                "dedupe": null,
+                "outcomes": {
+                  "stream_name": "code-review"
+                },
+                "name": "prd228-outcome-review",
+                "description": "PRD-228 outcome stream managed member v1"
+              }
+            },
+            "trigger": {
+              "type": "event",
+              "source": "github",
+              "on": "pull_request.labeled",
+              "filter": "repository.full_name == \"OpenHands/OpenHands\" && contains(pull_request.labels[].name, \"qa-ready\")",
+              "destination": "dispatch_run",
+              "subject_key_expr": null,
+              "turn_text_expr": null,
+              "wake_agent": true
+            },
+            "observability_associations": null,
+            "outcome_parsers": null,
+            "outcome_stream_name": "code-review",
+            "tags": [],
+            "factory_id": "34b34e10-532a-486d-b4da-402ec6a11554",
+            "tarball_path": "plugin-spec://runtime",
+            "setup_script_path": null,
+            "entrypoint": "cd \"$AUTOMATION_PLUGIN_ROOT\" && python3 scripts/main.py",
+            "timeout": 600,
+            "keep_alive": null,
+            "enabled": true,
+            "state": "ACTIVE",
+            "disabled_reason": null,
+            "disabled_detail": null,
+            "disabled_at": null,
+            "last_triggered_at": null,
+            "created_at": "2026-12-12T07:49:28.312593Z",
+            "updated_at": "2026-12-12T07:49:28Z"
+          }
+        ],
+        "total": 1
+      }
+    }
+  },
+  "review_automation_id_v1": "f430eaee-788c-4160-9541-ad50a4232a40",
+  "review_stream_v1": "code-review",
+  "submit_v1": {
+    "ok": true,
+    "status": 201,
+    "body": {
+      "stored": 1,
+      "duplicates": 0
+    }
+  },
+  "after_v1_outcome": {
+    "values_all": {
+      "ok": true,
+      "status": 200,
+      "body": {
+        "values": [
+          {
+            "id": "4016d9d8-43b9-4ee5-a4b7-98fe10ea1d56",
+            "factory_id": "34b34e10-532a-486d-b4da-402ec6a11554",
+            "automation_id": "f430eaee-788c-4160-9541-ad50a4232a40",
+            "run_id": null,
+            "source": "user",
+            "key": "reviews_posted",
+            "stream_name": "code-review",
+            "value_type": "number",
+            "numeric_value": 2.0,
+            "text_value": null,
+            "boolean_value": null,
+            "datetime_value": null,
+            "json_value": null,
+            "created_at": "2026-12-12T07:49:28.358026Z",
+            "effective_at": "2026-12-12T07:49:28.358026Z",
+            "dedupe_key": null,
+            "dimensions": null,
+            "value": 2.0
+          }
+        ],
+        "total": 1
+      }
+    },
+    "values_code_review": {
+      "ok": true,
+      "status": 200,
+      "body": {
+        "values": [
+          {
+            "id": "4016d9d8-43b9-4ee5-a4b7-98fe10ea1d56",
+            "factory_id": "34b34e10-532a-486d-b4da-402ec6a11554",
+            "automation_id": "f430eaee-788c-4160-9541-ad50a4232a40",
+            "run_id": null,
+            "source": "user",
+            "key": "reviews_posted",
+            "stream_name": "code-review",
+            "value_type": "number",
+            "numeric_value": 2.0,
+            "text_value": null,
+            "boolean_value": null,
+            "datetime_value": null,
+            "json_value": null,
+            "created_at": "2026-12-12T07:49:28.358026Z",
+            "effective_at": "2026-12-12T07:49:28.358026Z",
+            "dedupe_key": null,
+            "dimensions": null,
+            "value": 2.0
+          }
+        ],
+        "total": 1
+      }
+    },
+    "values_security_review": {
+      "ok": true,
+      "status": 200,
+      "body": {
+        "values": [],
+        "total": 0
+      }
+    },
+    "aggregate_all": {
+      "ok": true,
+      "status": 200,
+      "body": {
+        "key": "reviews_posted",
+        "operation": "sum",
+        "value": 2.0,
+        "count": 1,
+        "since": null,
+        "until": null,
+        "group_by": null,
+        "buckets": null
+      }
+    },
+    "aggregate_code_review": {
+      "ok": true,
+      "status": 200,
+      "body": {
+        "key": "reviews_posted",
+        "operation": "sum",
+        "value": 2.0,
+        "count": 1,
+        "since": null,
+        "until": null,
+        "group_by": null,
+        "buckets": null
+      }
+    },
+    "aggregate_security_review": {
+      "ok": true,
+      "status": 200,
+      "body": {
+        "key": "reviews_posted",
+        "operation": "sum",
+        "value": null,
+        "count": 0,
+        "since": null,
+        "until": null,
+        "group_by": null,
+        "buckets": null
+      }
+    }
+  },
+  "preview_v2": {
+    "ok": true,
+    "status": 200,
+    "body": {
+      "valid": true,
+      "summary": {
+        "added": 0,
+        "updated": 1,
+        "removed": 0,
+        "unchanged": 0,
+        "destructive": 0,
+        "warnings": 0
+      },
+      "changes": [
+        {
+          "type": "member_updated",
+          "member_id": "review",
+          "destructive": false,
+          "message": "Member review will update requested ref, resolved commit.",
+          "before": {
+            "source": "file:///tmp/prd228-outcome-stack-fixtures",
+            "repo_path": "automations/review",
+            "requested_ref": "prd228-outcome-v1",
+            "resolved_sha": "504cd12df4787b21e232ff90198ac4d5439b8a60"
+          },
+          "after": {
+            "source": "file:///tmp/prd228-outcome-stack-fixtures",
+            "repo_path": "automations/review",
+            "requested_ref": "prd228-outcome-v2-security",
+            "resolved_sha": "c3ff4f70b82e62e6d1dc311944c61f4bdb74af7a"
+          },
+          "changed_fields": [
+            "requested_ref",
+            "resolved_sha"
+          ],
+          "warnings": []
+        }
+      ],
+      "errors": [],
+      "factory": {
+        "source": "file:///tmp/prd228-outcome-stack-fixtures",
+        "repo_path": "factories/outcome-stack",
+        "requested_ref": "prd228-outcome-v2-security",
+        "resolved_ref": "c3ff4f70b82e62e6d1dc311944c61f4bdb74af7a",
+        "manifest": {
+          "schema_version": "openhands.factory.plugin.v1",
+          "inputs_schema": {
+            "type": "object",
+            "required": [
+              "repository"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "repository": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string",
+                "default": "qa-ready"
+              }
+            }
+          },
+          "automations": [
+            {
+              "id": "review",
+              "plugin": {
+                "source": null,
+                "ref": null,
+                "repo_path": "automations/review"
+              },
+              "config_template": {
+                "repository": "{{ inputs.repository }}",
+                "label": "{{ inputs.label }}"
+              },
+              "trigger": null,
+              "trigger_template": null
+            }
+          ],
+          "name": "prd228-outcome-stack-factory",
+          "description": "PRD-228 outcome stream factory v2"
+        },
+        "description": "# PRD-228 Outcome Stream Factory v2\n\nManaged review member changed to the security-review stream.\n"
+      },
+      "inputs": {
+        "repository": "OpenHands/OpenHands",
+        "label": "qa-ready"
+      }
+    }
+  },
+  "apply_v2": {
+    "ok": true,
+    "status": 200,
+    "body": {
+      "factory": {
+        "id": "34b34e10-532a-486d-b4da-402ec6a11554",
+        "name": "PRD-228 Integrated Outcome QA",
+        "description": "# PRD-228 Outcome Stream Factory v2\n\nManaged review member changed to the security-review stream.\n",
+        "spec_identifier": "prd-228-integrated-outcome-qa",
+        "spec_metadata": {
+          "kind": "factory_spec",
+          "identifier": "prd-228-integrated-outcome-qa",
+          "factory_plugin": {
+            "source": "file:///tmp/prd228-outcome-stack-fixtures",
+            "repo_path": "factories/outcome-stack",
+            "requested_ref": "prd228-outcome-v2-security",
+            "resolved_ref": "c3ff4f70b82e62e6d1dc311944c61f4bdb74af7a"
+          },
+          "inputs": {
+            "repository": "OpenHands/OpenHands",
+            "label": "qa-ready"
+          },
+          "manifest": {
+            "schema_version": "openhands.factory.plugin.v1",
+            "inputs_schema": {
+              "type": "object",
+              "required": [
+                "repository"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "repository": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string",
+                  "default": "qa-ready"
+                }
+              }
+            },
+            "automations": [
+              {
+                "id": "review",
+                "plugin": {
+                  "source": null,
+                  "ref": null,
+                  "repo_path": "automations/review"
+                },
+                "config_template": {
+                  "repository": "{{ inputs.repository }}",
+                  "label": "{{ inputs.label }}"
+                },
+                "trigger": null,
+                "trigger_template": null
+              }
+            ],
+            "name": "prd228-outcome-stack-factory",
+            "description": "PRD-228 outcome stream factory v2"
+          },
+          "automations": [
+            {
+              "id": "review",
+              "automation_id": "f430eaee-788c-4160-9541-ad50a4232a40",
+              "plugin": {
+                "source": "file:///tmp/prd228-outcome-stack-fixtures",
+                "repo_path": "automations/review",
+                "requested_ref": "prd228-outcome-v2-security",
+                "resolved_ref": "c3ff4f70b82e62e6d1dc311944c61f4bdb74af7a",
+                "same_repository": true
+              },
+              "config_template": {
+                "repository": "{{ inputs.repository }}",
+                "label": "{{ inputs.label }}"
+              },
+              "config": {
+                "repository": "OpenHands/OpenHands",
+                "label": "qa-ready"
+              }
+            }
+          ]
+        },
+        "spec_managed": true,
+        "outcome_keys": {},
+        "automation_count": 1,
+        "created_at": "2026-12-12T07:49:28.310650Z",
+        "updated_at": "2026-12-12T07:49:28.662272Z"
+      },
+      "automations": [
+        {
+          "agent_profile_id": null,
+          "id": "f430eaee-788c-4160-9541-ad50a4232a40",
+          "user_id": "c1a96d89-eae7-53bd-86ad-07f26266402b",
+          "run_as_kind": "user",
+          "created_by_user_id": "c1a96d89-eae7-53bd-86ad-07f26266402b",
+          "visibility": "organization",
+          "org_id": "46d09c5c-7d7d-585f-8c37-a6b45a3de738",
+          "model": null,
+          "name": "prd228-outcome-review",
+          "description": "PRD-228 outcome stream managed member v2",
+          "prompt": null,
+          "preset_metadata": {
+            "preset_type": "plugin_spec",
+            "factory_spec": true
+          },
+          "plugin_spec": {
+            "plugin": {
+              "source": "file:///tmp/prd228-outcome-stack-fixtures",
+              "ref": "c3ff4f70b82e62e6d1dc311944c61f4bdb74af7a",
+              "repo_path": "automations/review"
+            },
+            "config": {
+              "repository": "OpenHands/OpenHands",
+              "label": "qa-ready"
+            },
+            "required_plugins": []
+          },
+          "factory_spec_member_id": "review",
+          "factory_spec_metadata": {
+            "kind": "factory_spec_member",
+            "identifier": "prd-228-integrated-outcome-qa",
+            "member_id": "review",
+            "factory_id": "34b34e10-532a-486d-b4da-402ec6a11554",
+            "factory_plugin": {
+              "source": "file:///tmp/prd228-outcome-stack-fixtures",
+              "repo_path": "factories/outcome-stack",
+              "requested_ref": "prd228-outcome-v2-security",
+              "resolved_ref": "c3ff4f70b82e62e6d1dc311944c61f4bdb74af7a"
+            },
+            "plugin": {
+              "source": "file:///tmp/prd228-outcome-stack-fixtures",
+              "repo_path": "automations/review",
+              "requested_ref": "prd228-outcome-v2-security",
+              "resolved_ref": "c3ff4f70b82e62e6d1dc311944c61f4bdb74af7a",
+              "same_repository": true
+            },
+            "config_template": {
+              "repository": "{{ inputs.repository }}",
+              "label": "{{ inputs.label }}"
+            },
+            "config": {
+              "repository": "OpenHands/OpenHands",
+              "label": "qa-ready"
+            },
+            "trigger": {
+              "type": "event",
+              "source": "github",
+              "on": "pull_request.labeled",
+              "filter": "repository.full_name == \"OpenHands/OpenHands\" && contains(pull_request.labels[].name, \"qa-ready\")",
+              "destination": "dispatch_run",
+              "subject_key_expr": null,
+              "turn_text_expr": null,
+              "wake_agent": true
+            },
+            "manifest": {
+              "schema_version": "openhands.automation.plugin.v1",
+              "entrypoint": {
+                "runner": "script",
+                "command": "python3 scripts/main.py",
+                "arguments": null,
+                "working_dir": ".",
+                "setup_script": null,
+                "bundle_files": {},
+                "bundle_config": null
+              },
+              "runtime": {
+                "agent_profile": null,
+                "llm_profile": null,
+                "plugins": []
+              },
+              "config_schema": {
+                "type": "object",
+                "required": [
+                  "repository"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "repository": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string",
+                    "default": "qa-ready"
+                  }
+                }
+              },
+              "suggested_trigger": null,
+              "suggested_trigger_template": {
+                "type": "event",
+                "source": "github",
+                "on": "pull_request.labeled",
+                "filter": "repository.full_name == {{ json config.repository }} && contains(pull_request.labels[].name, {{ json config.label }})"
+              },
+              "dedupe": null,
+              "outcomes": {
+                "stream_name": "security-review"
+              },
+              "name": "prd228-outcome-review",
+              "description": "PRD-228 outcome stream managed member v2"
+            }
+          },
+          "trigger": {
+            "type": "event",
+            "source": "github",
+            "on": "pull_request.labeled",
+            "filter": "repository.full_name == \"OpenHands/OpenHands\" && contains(pull_request.labels[].name, \"qa-ready\")",
+            "destination": "dispatch_run",
+            "subject_key_expr": null,
+            "turn_text_expr": null,
+            "wake_agent": true
+          },
+          "observability_associations": null,
+          "outcome_parsers": null,
+          "outcome_stream_name": "security-review",
+          "tags": [],
+          "factory_id": "34b34e10-532a-486d-b4da-402ec6a11554",
+          "tarball_path": "plugin-spec://runtime",
+          "setup_script_path": null,
+          "entrypoint": "cd \"$AUTOMATION_PLUGIN_ROOT\" && python3 scripts/main.py",
+          "timeout": 600,
+          "keep_alive": null,
+          "enabled": true,
+          "state": "ACTIVE",
+          "disabled_reason": null,
+          "disabled_detail": null,
+          "disabled_at": null,
+          "last_triggered_at": null,
+          "created_at": "2026-12-12T07:49:28.312593Z",
+          "updated_at": "2026-12-12T07:49:28.661284Z"
+        }
+      ]
+    }
+  },
+  "after_apply_v2": {
+    "factory": {
+      "ok": true,
+      "status": 200,
+      "body": {
+        "id": "34b34e10-532a-486d-b4da-402ec6a11554",
+        "name": "PRD-228 Integrated Outcome QA",
+        "description": "# PRD-228 Outcome Stream Factory v2\n\nManaged review member changed to the security-review stream.\n",
+        "spec_identifier": "prd-228-integrated-outcome-qa",
+        "spec_metadata": {
+          "kind": "factory_spec",
+          "identifier": "prd-228-integrated-outcome-qa",
+          "factory_plugin": {
+            "source": "file:///tmp/prd228-outcome-stack-fixtures",
+            "repo_path": "factories/outcome-stack",
+            "requested_ref": "prd228-outcome-v2-security",
+            "resolved_ref": "c3ff4f70b82e62e6d1dc311944c61f4bdb74af7a"
+          },
+          "inputs": {
+            "repository": "OpenHands/OpenHands",
+            "label": "qa-ready"
+          },
+          "manifest": {
+            "schema_version": "openhands.factory.plugin.v1",
+            "inputs_schema": {
+              "type": "object",
+              "required": [
+                "repository"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "repository": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string",
+                  "default": "qa-ready"
+                }
+              }
+            },
+            "automations": [
+              {
+                "id": "review",
+                "plugin": {
+                  "source": null,
+                  "ref": null,
+                  "repo_path": "automations/review"
+                },
+                "config_template": {
+                  "repository": "{{ inputs.repository }}",
+                  "label": "{{ inputs.label }}"
+                },
+                "trigger": null,
+                "trigger_template": null
+              }
+            ],
+            "name": "prd228-outcome-stack-factory",
+            "description": "PRD-228 outcome stream factory v2"
+          },
+          "automations": [
+            {
+              "id": "review",
+              "automation_id": null,
+              "plugin": {
+                "source": "file:///tmp/prd228-outcome-stack-fixtures",
+                "repo_path": "automations/review",
+                "requested_ref": "prd228-outcome-v2-security",
+                "resolved_ref": "c3ff4f70b82e62e6d1dc311944c61f4bdb74af7a",
+                "same_repository": true
+              },
+              "config_template": {
+                "repository": "{{ inputs.repository }}",
+                "label": "{{ inputs.label }}"
+              },
+              "config": {
+                "repository": "OpenHands/OpenHands",
+                "label": "qa-ready"
+              }
+            }
+          ]
+        },
+        "spec_managed": true,
+        "outcome_keys": {
+          "reviews_posted": {
+            "type": "number",
+            "semantics": "increment",
+            "grain": null,
+            "shape": null,
+            "columns": null
+          }
+        },
+        "automation_count": 1,
+        "created_at": "2026-12-12T07:49:28.310650Z",
+        "updated_at": "2026-12-12T07:49:28.662272Z"
+      }
+    },
+    "members": {
+      "ok": true,
+      "status": 200,
+      "body": {
+        "automations": [
+          {
+            "agent_profile_id": null,
+            "id": "f430eaee-788c-4160-9541-ad50a4232a40",
+            "user_id": "c1a96d89-eae7-53bd-86ad-07f26266402b",
+            "run_as_kind": "user",
+            "created_by_user_id": "c1a96d89-eae7-53bd-86ad-07f26266402b",
+            "visibility": "organization",
+            "org_id": "46d09c5c-7d7d-585f-8c37-a6b45a3de738",
+            "model": null,
+            "name": "prd228-outcome-review",
+            "description": "PRD-228 outcome stream managed member v2",
+            "prompt": null,
+            "preset_metadata": {
+              "preset_type": "plugin_spec",
+              "factory_spec": true
+            },
+            "plugin_spec": {
+              "plugin": {
+                "source": "file:///tmp/prd228-outcome-stack-fixtures",
+                "ref": "c3ff4f70b82e62e6d1dc311944c61f4bdb74af7a",
+                "repo_path": "automations/review"
+              },
+              "config": {
+                "repository": "OpenHands/OpenHands",
+                "label": "qa-ready"
+              },
+              "required_plugins": []
+            },
+            "factory_spec_member_id": "review",
+            "factory_spec_metadata": {
+              "kind": "factory_spec_member",
+              "identifier": "prd-228-integrated-outcome-qa",
+              "member_id": "review",
+              "factory_id": "34b34e10-532a-486d-b4da-402ec6a11554",
+              "factory_plugin": {
+                "source": "file:///tmp/prd228-outcome-stack-fixtures",
+                "repo_path": "factories/outcome-stack",
+                "requested_ref": "prd228-outcome-v2-security",
+                "resolved_ref": "c3ff4f70b82e62e6d1dc311944c61f4bdb74af7a"
+              },
+              "plugin": {
+                "source": "file:///tmp/prd228-outcome-stack-fixtures",
+                "repo_path": "automations/review",
+                "requested_ref": "prd228-outcome-v2-security",
+                "resolved_ref": "c3ff4f70b82e62e6d1dc311944c61f4bdb74af7a",
+                "same_repository": true
+              },
+              "config_template": {
+                "repository": "{{ inputs.repository }}",
+                "label": "{{ inputs.label }}"
+              },
+              "config": {
+                "repository": "OpenHands/OpenHands",
+                "label": "qa-ready"
+              },
+              "trigger": {
+                "type": "event",
+                "source": "github",
+                "on": "pull_request.labeled",
+                "filter": "repository.full_name == \"OpenHands/OpenHands\" && contains(pull_request.labels[].name, \"qa-ready\")",
+                "destination": "dispatch_run",
+                "subject_key_expr": null,
+                "turn_text_expr": null,
+                "wake_agent": true
+              },
+              "manifest": {
+                "schema_version": "openhands.automation.plugin.v1",
+                "entrypoint": {
+                  "runner": "script",
+                  "command": "python3 scripts/main.py",
+                  "arguments": null,
+                  "working_dir": ".",
+                  "setup_script": null,
+                  "bundle_files": {},
+                  "bundle_config": null
+                },
+                "runtime": {
+                  "agent_profile": null,
+                  "llm_profile": null,
+                  "plugins": []
+                },
+                "config_schema": {
+                  "type": "object",
+                  "required": [
+                    "repository"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "repository": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string",
+                      "default": "qa-ready"
+                    }
+                  }
+                },
+                "suggested_trigger": null,
+                "suggested_trigger_template": {
+                  "type": "event",
+                  "source": "github",
+                  "on": "pull_request.labeled",
+                  "filter": "repository.full_name == {{ json config.repository }} && contains(pull_request.labels[].name, {{ json config.label }})"
+                },
+                "dedupe": null,
+                "outcomes": {
+                  "stream_name": "security-review"
+                },
+                "name": "prd228-outcome-review",
+                "description": "PRD-228 outcome stream managed member v2"
+              }
+            },
+            "trigger": {
+              "type": "event",
+              "source": "github",
+              "on": "pull_request.labeled",
+              "filter": "repository.full_name == \"OpenHands/OpenHands\" && contains(pull_request.labels[].name, \"qa-ready\")",
+              "destination": "dispatch_run",
+              "subject_key_expr": null,
+              "turn_text_expr": null,
+              "wake_agent": true
+            },
+            "observability_associations": null,
+            "outcome_parsers": null,
+            "outcome_stream_name": "security-review",
+            "tags": [],
+            "factory_id": "34b34e10-532a-486d-b4da-402ec6a11554",
+            "tarball_path": "plugin-spec://runtime",
+            "setup_script_path": null,
+            "entrypoint": "cd \"$AUTOMATION_PLUGIN_ROOT\" && python3 scripts/main.py",
+            "timeout": 600,
+            "keep_alive": null,
+            "enabled": true,
+            "state": "ACTIVE",
+            "disabled_reason": null,
+            "disabled_detail": null,
+            "disabled_at": null,
+            "last_triggered_at": null,
+            "created_at": "2026-12-12T07:49:28.312593Z",
+            "updated_at": "2026-12-12T07:49:28.661284Z"
+          }
+        ],
+        "total": 1
+      }
+    }
+  },
+  "review_automation_id_v2": "f430eaee-788c-4160-9541-ad50a4232a40",
+  "review_stream_v2": "security-review",
+  "submit_v2": {
+    "ok": true,
+    "status": 201,
+    "body": {
+      "stored": 1,
+      "duplicates": 0
+    }
+  },
+  "after_v2_outcome": {
+    "values_all": {
+      "ok": true,
+      "status": 200,
+      "body": {
+        "values": [
+          {
+            "id": "9fdc9df2-a522-4b09-a051-130ce47e9b64",
+            "factory_id": "34b34e10-532a-486d-b4da-402ec6a11554",
+            "automation_id": "f430eaee-788c-4160-9541-ad50a4232a40",
+            "run_id": null,
+            "source": "user",
+            "key": "reviews_posted",
+            "stream_name": "security-review",
+            "value_type": "number",
+            "numeric_value": 3.0,
+            "text_value": null,
+            "boolean_value": null,
+            "datetime_value": null,
+            "json_value": null,
+            "created_at": "2026-12-12T07:49:28.681680Z",
+            "effective_at": "2026-12-12T07:49:28.681680Z",
+            "dedupe_key": null,
+            "dimensions": null,
+            "value": 3.0
+          },
+          {
+            "id": "4016d9d8-43b9-4ee5-a4b7-98fe10ea1d56",
+            "factory_id": "34b34e10-532a-486d-b4da-402ec6a11554",
+            "automation_id": "f430eaee-788c-4160-9541-ad50a4232a40",
+            "run_id": null,
+            "source": "user",
+            "key": "reviews_posted",
+            "stream_name": "code-review",
+            "value_type": "number",
+            "numeric_value": 2.0,
+            "text_value": null,
+            "boolean_value": null,
+            "datetime_value": null,
+            "json_value": null,
+            "created_at": "2026-12-12T07:49:28.358026Z",
+            "effective_at": "2026-12-12T07:49:28.358026Z",
+            "dedupe_key": null,
+            "dimensions": null,
+            "value": 2.0
+          }
+        ],
+        "total": 2
+      }
+    },
+    "values_code_review": {
+      "ok": true,
+      "status": 200,
+      "body": {
+        "values": [
+          {
+            "id": "4016d9d8-43b9-4ee5-a4b7-98fe10ea1d56",
+            "factory_id": "34b34e10-532a-486d-b4da-402ec6a11554",
+            "automation_id": "f430eaee-788c-4160-9541-ad50a4232a40",
+            "run_id": null,
+            "source": "user",
+            "key": "reviews_posted",
+            "stream_name": "code-review",
+            "value_type": "number",
+            "numeric_value": 2.0,
+            "text_value": null,
+            "boolean_value": null,
+            "datetime_value": null,
+            "json_value": null,
+            "created_at": "2026-12-12T07:49:28.358026Z",
+            "effective_at": "2026-12-12T07:49:28.358026Z",
+            "dedupe_key": null,
+            "dimensions": null,
+            "value": 2.0
+          }
+        ],
+        "total": 1
+      }
+    },
+    "values_security_review": {
+      "ok": true,
+      "status": 200,
+      "body": {
+        "values": [
+          {
+            "id": "9fdc9df2-a522-4b09-a051-130ce47e9b64",
+            "factory_id": "34b34e10-532a-486d-b4da-402ec6a11554",
+            "automation_id": "f430eaee-788c-4160-9541-ad50a4232a40",
+            "run_id": null,
+            "source": "user",
+            "key": "reviews_posted",
+            "stream_name": "security-review",
+            "value_type": "number",
+            "numeric_value": 3.0,
+            "text_value": null,
+            "boolean_value": null,
+            "datetime_value": null,
+            "json_value": null,
+            "created_at": "2026-12-12T07:49:28.681680Z",
+            "effective_at": "2026-12-12T07:49:28.681680Z",
+            "dedupe_key": null,
+            "dimensions": null,
+            "value": 3.0
+          }
+        ],
+        "total": 1
+      }
+    },
+    "aggregate_all": {
+      "ok": true,
+      "status": 200,
+      "body": {
+        "key": "reviews_posted",
+        "operation": "sum",
+        "value": 5.0,
+        "count": 2,
+        "since": null,
+        "until": null,
+        "group_by": null,
+        "buckets": null
+      }
+    },
+    "aggregate_code_review": {
+      "ok": true,
+      "status": 200,
+      "body": {
+        "key": "reviews_posted",
+        "operation": "sum",
+        "value": 2.0,
+        "count": 1,
+        "since": null,
+        "until": null,
+        "group_by": null,
+        "buckets": null
+      }
+    },
+    "aggregate_security_review": {
+      "ok": true,
+      "status": 200,
+      "body": {
+        "key": "reviews_posted",
+        "operation": "sum",
+        "value": 3.0,
+        "count": 1,
+        "since": null,
+        "until": null,
+        "group_by": null,
+        "buckets": null
+      }
+    }
+  },
+  "preview_v3_clear": {
+    "ok": true,
+    "status": 200,
+    "body": {
+      "valid": true,
+      "summary": {
+        "added": 0,
+        "updated": 1,
+        "removed": 0,
+        "unchanged": 0,
+        "destructive": 0,
+        "warnings": 0
+      },
+      "changes": [
+        {
+          "type": "member_updated",
+          "member_id": "review",
+          "destructive": false,
+          "message": "Member review will update requested ref, resolved commit.",
+          "before": {
+            "source": "file:///tmp/prd228-outcome-stack-fixtures",
+            "repo_path": "automations/review",
+            "requested_ref": "prd228-outcome-v2-security",
+            "resolved_sha": "c3ff4f70b82e62e6d1dc311944c61f4bdb74af7a"
+          },
+          "after": {
+            "source": "file:///tmp/prd228-outcome-stack-fixtures",
+            "repo_path": "automations/review",
+            "requested_ref": "prd228-outcome-v3-clear",
+            "resolved_sha": "c1c6cee8f1c59d4f68f2c14f22cefb04c509943d"
+          },
+          "changed_fields": [
+            "requested_ref",
+            "resolved_sha"
+          ],
+          "warnings": []
+        }
+      ],
+      "errors": [],
+      "factory": {
+        "source": "file:///tmp/prd228-outcome-stack-fixtures",
+        "repo_path": "factories/outcome-stack",
+        "requested_ref": "prd228-outcome-v3-clear",
+        "resolved_ref": "c1c6cee8f1c59d4f68f2c14f22cefb04c509943d",
+        "manifest": {
+          "schema_version": "openhands.factory.plugin.v1",
+          "inputs_schema": {
+            "type": "object",
+            "required": [
+              "repository"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "repository": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string",
+                "default": "qa-ready"
+              }
+            }
+          },
+          "automations": [
+            {
+              "id": "review",
+              "plugin": {
+                "source": null,
+                "ref": null,
+                "repo_path": "automations/review"
+              },
+              "config_template": {
+                "repository": "{{ inputs.repository }}",
+                "label": "{{ inputs.label }}"
+              },
+              "trigger": null,
+              "trigger_template": null
+            }
+          ],
+          "name": "prd228-outcome-stack-factory",
+          "description": "PRD-228 outcome stream factory v3 clear stream"
+        },
+        "description": "# PRD-228 Outcome Stream Factory v3\n\nManaged review member no longer declares an outcome stream.\n"
+      },
+      "inputs": {
+        "repository": "OpenHands/OpenHands",
+        "label": "qa-ready"
+      }
+    }
+  },
+  "apply_v3_clear": {
+    "ok": true,
+    "status": 200,
+    "body": {
+      "factory": {
+        "id": "34b34e10-532a-486d-b4da-402ec6a11554",
+        "name": "PRD-228 Integrated Outcome QA",
+        "description": "# PRD-228 Outcome Stream Factory v3\n\nManaged review member no longer declares an outcome stream.\n",
+        "spec_identifier": "prd-228-integrated-outcome-qa",
+        "spec_metadata": {
+          "kind": "factory_spec",
+          "identifier": "prd-228-integrated-outcome-qa",
+          "factory_plugin": {
+            "source": "file:///tmp/prd228-outcome-stack-fixtures",
+            "repo_path": "factories/outcome-stack",
+            "requested_ref": "prd228-outcome-v3-clear",
+            "resolved_ref": "c1c6cee8f1c59d4f68f2c14f22cefb04c509943d"
+          },
+          "inputs": {
+            "repository": "OpenHands/OpenHands",
+            "label": "qa-ready"
+          },
+          "manifest": {
+            "schema_version": "openhands.factory.plugin.v1",
+            "inputs_schema": {
+              "type": "object",
+              "required": [
+                "repository"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "repository": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string",
+                  "default": "qa-ready"
+                }
+              }
+            },
+            "automations": [
+              {
+                "id": "review",
+                "plugin": {
+                  "source": null,
+                  "ref": null,
+                  "repo_path": "automations/review"
+                },
+                "config_template": {
+                  "repository": "{{ inputs.repository }}",
+                  "label": "{{ inputs.label }}"
+                },
+                "trigger": null,
+                "trigger_template": null
+              }
+            ],
+            "name": "prd228-outcome-stack-factory",
+            "description": "PRD-228 outcome stream factory v3 clear stream"
+          },
+          "automations": [
+            {
+              "id": "review",
+              "automation_id": "f430eaee-788c-4160-9541-ad50a4232a40",
+              "plugin": {
+                "source": "file:///tmp/prd228-outcome-stack-fixtures",
+                "repo_path": "automations/review",
+                "requested_ref": "prd228-outcome-v3-clear",
+                "resolved_ref": "c1c6cee8f1c59d4f68f2c14f22cefb04c509943d",
+                "same_repository": true
+              },
+              "config_template": {
+                "repository": "{{ inputs.repository }}",
+                "label": "{{ inputs.label }}"
+              },
+              "config": {
+                "repository": "OpenHands/OpenHands",
+                "label": "qa-ready"
+              }
+            }
+          ]
+        },
+        "spec_managed": true,
+        "outcome_keys": {},
+        "automation_count": 1,
+        "created_at": "2026-12-12T07:49:28.310650Z",
+        "updated_at": "2026-12-12T07:49:28.972734Z"
+      },
+      "automations": [
+        {
+          "agent_profile_id": null,
+          "id": "f430eaee-788c-4160-9541-ad50a4232a40",
+          "user_id": "c1a96d89-eae7-53bd-86ad-07f26266402b",
+          "run_as_kind": "user",
+          "created_by_user_id": "c1a96d89-eae7-53bd-86ad-07f26266402b",
+          "visibility": "organization",
+          "org_id": "46d09c5c-7d7d-585f-8c37-a6b45a3de738",
+          "model": null,
+          "name": "prd228-outcome-review",
+          "description": "PRD-228 outcome stream managed member v3 without stream",
+          "prompt": null,
+          "preset_metadata": {
+            "preset_type": "plugin_spec",
+            "factory_spec": true
+          },
+          "plugin_spec": {
+            "plugin": {
+              "source": "file:///tmp/prd228-outcome-stack-fixtures",
+              "ref": "c1c6cee8f1c59d4f68f2c14f22cefb04c509943d",
+              "repo_path": "automations/review"
+            },
+            "config": {
+              "repository": "OpenHands/OpenHands",
+              "label": "qa-ready"
+            },
+            "required_plugins": []
+          },
+          "factory_spec_member_id": "review",
+          "factory_spec_metadata": {
+            "kind": "factory_spec_member",
+            "identifier": "prd-228-integrated-outcome-qa",
+            "member_id": "review",
+            "factory_id": "34b34e10-532a-486d-b4da-402ec6a11554",
+            "factory_plugin": {
+              "source": "file:///tmp/prd228-outcome-stack-fixtures",
+              "repo_path": "factories/outcome-stack",
+              "requested_ref": "prd228-outcome-v3-clear",
+              "resolved_ref": "c1c6cee8f1c59d4f68f2c14f22cefb04c509943d"
+            },
+            "plugin": {
+              "source": "file:///tmp/prd228-outcome-stack-fixtures",
+              "repo_path": "automations/review",
+              "requested_ref": "prd228-outcome-v3-clear",
+              "resolved_ref": "c1c6cee8f1c59d4f68f2c14f22cefb04c509943d",
+              "same_repository": true
+            },
+            "config_template": {
+              "repository": "{{ inputs.repository }}",
+              "label": "{{ inputs.label }}"
+            },
+            "config": {
+              "repository": "OpenHands/OpenHands",
+              "label": "qa-ready"
+            },
+            "trigger": {
+              "type": "event",
+              "source": "github",
+              "on": "pull_request.labeled",
+              "filter": "repository.full_name == \"OpenHands/OpenHands\" && contains(pull_request.labels[].name, \"qa-ready\")",
+              "destination": "dispatch_run",
+              "subject_key_expr": null,
+              "turn_text_expr": null,
+              "wake_agent": true
+            },
+            "manifest": {
+              "schema_version": "openhands.automation.plugin.v1",
+              "entrypoint": {
+                "runner": "script",
+                "command": "python3 scripts/main.py",
+                "arguments": null,
+                "working_dir": ".",
+                "setup_script": null,
+                "bundle_files": {},
+                "bundle_config": null
+              },
+              "runtime": {
+                "agent_profile": null,
+                "llm_profile": null,
+                "plugins": []
+              },
+              "config_schema": {
+                "type": "object",
+                "required": [
+                  "repository"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "repository": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string",
+                    "default": "qa-ready"
+                  }
+                }
+              },
+              "suggested_trigger": null,
+              "suggested_trigger_template": {
+                "type": "event",
+                "source": "github",
+                "on": "pull_request.labeled",
+                "filter": "repository.full_name == {{ json config.repository }} && contains(pull_request.labels[].name, {{ json config.label }})"
+              },
+              "dedupe": null,
+              "outcomes": null,
+              "name": "prd228-outcome-review",
+              "description": "PRD-228 outcome stream managed member v3 without stream"
+            }
+          },
+          "trigger": {
+            "type": "event",
+            "source": "github",
+            "on": "pull_request.labeled",
+            "filter": "repository.full_name == \"OpenHands/OpenHands\" && contains(pull_request.labels[].name, \"qa-ready\")",
+            "destination": "dispatch_run",
+            "subject_key_expr": null,
+            "turn_text_expr": null,
+            "wake_agent": true
+          },
+          "observability_associations": null,
+          "outcome_parsers": null,
+          "outcome_stream_name": null,
+          "tags": [],
+          "factory_id": "34b34e10-532a-486d-b4da-402ec6a11554",
+          "tarball_path": "plugin-spec://runtime",
+          "setup_script_path": null,
+          "entrypoint": "cd \"$AUTOMATION_PLUGIN_ROOT\" && python3 scripts/main.py",
+          "timeout": 600,
+          "keep_alive": null,
+          "enabled": true,
+          "state": "ACTIVE",
+          "disabled_reason": null,
+          "disabled_detail": null,
+          "disabled_at": null,
+          "last_triggered_at": null,
+          "created_at": "2026-12-12T07:49:28.312593Z",
+          "updated_at": "2026-12-12T07:49:28.971782Z"
+        }
+      ]
+    }
+  },
+  "after_apply_v3": {
+    "factory": {
+      "ok": true,
+      "status": 200,
+      "body": {
+        "id": "34b34e10-532a-486d-b4da-402ec6a11554",
+        "name": "PRD-228 Integrated Outcome QA",
+        "description": "# PRD-228 Outcome Stream Factory v3\n\nManaged review member no longer declares an outcome stream.\n",
+        "spec_identifier": "prd-228-integrated-outcome-qa",
+        "spec_metadata": {
+          "kind": "factory_spec",
+          "identifier": "prd-228-integrated-outcome-qa",
+          "factory_plugin": {
+            "source": "file:///tmp/prd228-outcome-stack-fixtures",
+            "repo_path": "factories/outcome-stack",
+            "requested_ref": "prd228-outcome-v3-clear",
+            "resolved_ref": "c1c6cee8f1c59d4f68f2c14f22cefb04c509943d"
+          },
+          "inputs": {
+            "repository": "OpenHands/OpenHands",
+            "label": "qa-ready"
+          },
+          "manifest": {
+            "schema_version": "openhands.factory.plugin.v1",
+            "inputs_schema": {
+              "type": "object",
+              "required": [
+                "repository"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "repository": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string",
+                  "default": "qa-ready"
+                }
+              }
+            },
+            "automations": [
+              {
+                "id": "review",
+                "plugin": {
+                  "source": null,
+                  "ref": null,
+                  "repo_path": "automations/review"
+                },
+                "config_template": {
+                  "repository": "{{ inputs.repository }}",
+                  "label": "{{ inputs.label }}"
+                },
+                "trigger": null,
+                "trigger_template": null
+              }
+            ],
+            "name": "prd228-outcome-stack-factory",
+            "description": "PRD-228 outcome stream factory v3 clear stream"
+          },
+          "automations": [
+            {
+              "id": "review",
+              "automation_id": null,
+              "plugin": {
+                "source": "file:///tmp/prd228-outcome-stack-fixtures",
+                "repo_path": "automations/review",
+                "requested_ref": "prd228-outcome-v3-clear",
+                "resolved_ref": "c1c6cee8f1c59d4f68f2c14f22cefb04c509943d",
+                "same_repository": true
+              },
+              "config_template": {
+                "repository": "{{ inputs.repository }}",
+                "label": "{{ inputs.label }}"
+              },
+              "config": {
+                "repository": "OpenHands/OpenHands",
+                "label": "qa-ready"
+              }
+            }
+          ]
+        },
+        "spec_managed": true,
+        "outcome_keys": {
+          "reviews_posted": {
+            "type": "number",
+            "semantics": "increment",
+            "grain": null,
+            "shape": null,
+            "columns": null
+          }
+        },
+        "automation_count": 1,
+        "created_at": "2026-12-12T07:49:28.310650Z",
+        "updated_at": "2026-12-12T07:49:28.972734Z"
+      }
+    },
+    "members": {
+      "ok": true,
+      "status": 200,
+      "body": {
+        "automations": [
+          {
+            "agent_profile_id": null,
+            "id": "f430eaee-788c-4160-9541-ad50a4232a40",
+            "user_id": "c1a96d89-eae7-53bd-86ad-07f26266402b",
+            "run_as_kind": "user",
+            "created_by_user_id": "c1a96d89-eae7-53bd-86ad-07f26266402b",
+            "visibility": "organization",
+            "org_id": "46d09c5c-7d7d-585f-8c37-a6b45a3de738",
+            "model": null,
+            "name": "prd228-outcome-review",
+            "description": "PRD-228 outcome stream managed member v3 without stream",
+            "prompt": null,
+            "preset_metadata": {
+              "preset_type": "plugin_spec",
+              "factory_spec": true
+            },
+            "plugin_spec": {
+              "plugin": {
+                "source": "file:///tmp/prd228-outcome-stack-fixtures",
+                "ref": "c1c6cee8f1c59d4f68f2c14f22cefb04c509943d",
+                "repo_path": "automations/review"
+              },
+              "config": {
+                "repository": "OpenHands/OpenHands",
+                "label": "qa-ready"
+              },
+              "required_plugins": []
+            },
+            "factory_spec_member_id": "review",
+            "factory_spec_metadata": {
+              "kind": "factory_spec_member",
+              "identifier": "prd-228-integrated-outcome-qa",
+              "member_id": "review",
+              "factory_id": "34b34e10-532a-486d-b4da-402ec6a11554",
+              "factory_plugin": {
+                "source": "file:///tmp/prd228-outcome-stack-fixtures",
+                "repo_path": "factories/outcome-stack",
+                "requested_ref": "prd228-outcome-v3-clear",
+                "resolved_ref": "c1c6cee8f1c59d4f68f2c14f22cefb04c509943d"
+              },
+              "plugin": {
+                "source": "file:///tmp/prd228-outcome-stack-fixtures",
+                "repo_path": "automations/review",
+                "requested_ref": "prd228-outcome-v3-clear",
+                "resolved_ref": "c1c6cee8f1c59d4f68f2c14f22cefb04c509943d",
+                "same_repository": true
+              },
+              "config_template": {
+                "repository": "{{ inputs.repository }}",
+                "label": "{{ inputs.label }}"
+              },
+              "config": {
+                "repository": "OpenHands/OpenHands",
+                "label": "qa-ready"
+              },
+              "trigger": {
+                "type": "event",
+                "source": "github",
+                "on": "pull_request.labeled",
+                "filter": "repository.full_name == \"OpenHands/OpenHands\" && contains(pull_request.labels[].name, \"qa-ready\")",
+                "destination": "dispatch_run",
+                "subject_key_expr": null,
+                "turn_text_expr": null,
+                "wake_agent": true
+              },
+              "manifest": {
+                "schema_version": "openhands.automation.plugin.v1",
+                "entrypoint": {
+                  "runner": "script",
+                  "command": "python3 scripts/main.py",
+                  "arguments": null,
+                  "working_dir": ".",
+                  "setup_script": null,
+                  "bundle_files": {},
+                  "bundle_config": null
+                },
+                "runtime": {
+                  "agent_profile": null,
+                  "llm_profile": null,
+                  "plugins": []
+                },
+                "config_schema": {
+                  "type": "object",
+                  "required": [
+                    "repository"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "repository": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string",
+                      "default": "qa-ready"
+                    }
+                  }
+                },
+                "suggested_trigger": null,
+                "suggested_trigger_template": {
+                  "type": "event",
+                  "source": "github",
+                  "on": "pull_request.labeled",
+                  "filter": "repository.full_name == {{ json config.repository }} && contains(pull_request.labels[].name, {{ json config.label }})"
+                },
+                "dedupe": null,
+                "outcomes": null,
+                "name": "prd228-outcome-review",
+                "description": "PRD-228 outcome stream managed member v3 without stream"
+              }
+            },
+            "trigger": {
+              "type": "event",
+              "source": "github",
+              "on": "pull_request.labeled",
+              "filter": "repository.full_name == \"OpenHands/OpenHands\" && contains(pull_request.labels[].name, \"qa-ready\")",
+              "destination": "dispatch_run",
+              "subject_key_expr": null,
+              "turn_text_expr": null,
+              "wake_agent": true
+            },
+            "observability_associations": null,
+            "outcome_parsers": null,
+            "outcome_stream_name": null,
+            "tags": [],
+            "factory_id": "34b34e10-532a-486d-b4da-402ec6a11554",
+            "tarball_path": "plugin-spec://runtime",
+            "setup_script_path": null,
+            "entrypoint": "cd \"$AUTOMATION_PLUGIN_ROOT\" && python3 scripts/main.py",
+            "timeout": 600,
+            "keep_alive": null,
+            "enabled": true,
+            "state": "ACTIVE",
+            "disabled_reason": null,
+            "disabled_detail": null,
+            "disabled_at": null,
+            "last_triggered_at": null,
+            "created_at": "2026-12-12T07:49:28.312593Z",
+            "updated_at": "2026-12-12T07:49:28.971782Z"
+          }
+        ],
+        "total": 1
+      }
+    }
+  },
+  "review_automation_id_v3": "f430eaee-788c-4160-9541-ad50a4232a40",
+  "review_stream_v3": null,
+  "submit_v3": {
+    "ok": true,
+    "status": 201,
+    "body": {
+      "stored": 1,
+      "duplicates": 0
+    }
+  },
+  "after_v3_outcome": {
+    "values_all": {
+      "ok": true,
+      "status": 200,
+      "body": {
+        "values": [
+          {
+            "id": "7bcbbeea-15d2-4fe2-ad74-f26931a92940",
+            "factory_id": "34b34e10-532a-486d-b4da-402ec6a11554",
+            "automation_id": "f430eaee-788c-4160-9541-ad50a4232a40",
+            "run_id": null,
+            "source": "user",
+            "key": "reviews_posted",
+            "stream_name": null,
+            "value_type": "number",
+            "numeric_value": 5.0,
+            "text_value": null,
+            "boolean_value": null,
+            "datetime_value": null,
+            "json_value": null,
+            "created_at": "2026-12-12T07:49:28.990114Z",
+            "effective_at": "2026-12-12T07:49:28.990114Z",
+            "dedupe_key": null,
+            "dimensions": null,
+            "value": 5.0
+          },
+          {
+            "id": "9fdc9df2-a522-4b09-a051-130ce47e9b64",
+            "factory_id": "34b34e10-532a-486d-b4da-402ec6a11554",
+            "automation_id": "f430eaee-788c-4160-9541-ad50a4232a40",
+            "run_id": null,
+            "source": "user",
+            "key": "reviews_posted",
+            "stream_name": "security-review",
+            "value_type": "number",
+            "numeric_value": 3.0,
+            "text_value": null,
+            "boolean_value": null,
+            "datetime_value": null,
+            "json_value": null,
+            "created_at": "2026-12-12T07:49:28.681680Z",
+            "effective_at": "2026-12-12T07:49:28.681680Z",
+            "dedupe_key": null,
+            "dimensions": null,
+            "value": 3.0
+          },
+          {
+            "id": "4016d9d8-43b9-4ee5-a4b7-98fe10ea1d56",
+            "factory_id": "34b34e10-532a-486d-b4da-402ec6a11554",
+            "automation_id": "f430eaee-788c-4160-9541-ad50a4232a40",
+            "run_id": null,
+            "source": "user",
+            "key": "reviews_posted",
+            "stream_name": "code-review",
+            "value_type": "number",
+            "numeric_value": 2.0,
+            "text_value": null,
+            "boolean_value": null,
+            "datetime_value": null,
+            "json_value": null,
+            "created_at": "2026-12-12T07:49:28.358026Z",
+            "effective_at": "2026-12-12T07:49:28.358026Z",
+            "dedupe_key": null,
+            "dimensions": null,
+            "value": 2.0
+          }
+        ],
+        "total": 3
+      }
+    },
+    "values_code_review": {
+      "ok": true,
+      "status": 200,
+      "body": {
+        "values": [
+          {
+            "id": "4016d9d8-43b9-4ee5-a4b7-98fe10ea1d56",
+            "factory_id": "34b34e10-532a-486d-b4da-402ec6a11554",
+            "automation_id": "f430eaee-788c-4160-9541-ad50a4232a40",
+            "run_id": null,
+            "source": "user",
+            "key": "reviews_posted",
+            "stream_name": "code-review",
+            "value_type": "number",
+            "numeric_value": 2.0,
+            "text_value": null,
+            "boolean_value": null,
+            "datetime_value": null,
+            "json_value": null,
+            "created_at": "2026-12-12T07:49:28.358026Z",
+            "effective_at": "2026-12-12T07:49:28.358026Z",
+            "dedupe_key": null,
+            "dimensions": null,
+            "value": 2.0
+          }
+        ],
+        "total": 1
+      }
+    },
+    "values_security_review": {
+      "ok": true,
+      "status": 200,
+      "body": {
+        "values": [
+          {
+            "id": "9fdc9df2-a522-4b09-a051-130ce47e9b64",
+            "factory_id": "34b34e10-532a-486d-b4da-402ec6a11554",
+            "automation_id": "f430eaee-788c-4160-9541-ad50a4232a40",
+            "run_id": null,
+            "source": "user",
+            "key": "reviews_posted",
+            "stream_name": "security-review",
+            "value_type": "number",
+            "numeric_value": 3.0,
+            "text_value": null,
+            "boolean_value": null,
+            "datetime_value": null,
+            "json_value": null,
+            "created_at": "2026-12-12T07:49:28.681680Z",
+            "effective_at": "2026-12-12T07:49:28.681680Z",
+            "dedupe_key": null,
+            "dimensions": null,
+            "value": 3.0
+          }
+        ],
+        "total": 1
+      }
+    },
+    "aggregate_all": {
+      "ok": true,
+      "status": 200,
+      "body": {
+        "key": "reviews_posted",
+        "operation": "sum",
+        "value": 10.0,
+        "count": 3,
+        "since": null,
+        "until": null,
+        "group_by": null,
+        "buckets": null
+      }
+    },
+    "aggregate_code_review": {
+      "ok": true,
+      "status": 200,
+      "body": {
+        "key": "reviews_posted",
+        "operation": "sum",
+        "value": 2.0,
+        "count": 1,
+        "since": null,
+        "until": null,
+        "group_by": null,
+        "buckets": null
+      }
+    },
+    "aggregate_security_review": {
+      "ok": true,
+      "status": 200,
+      "body": {
+        "key": "reviews_posted",
+        "operation": "sum",
+        "value": 3.0,
+        "count": 1,
+        "since": null,
+        "until": null,
+        "group_by": null,
+        "buckets": null
+      }
+    }
+  },
+  "unrelated_create": {
+    "ok": true,
+    "status": 201,
+    "body": {
+      "agent_profile_id": null,
+      "id": "6d1c35b2-0328-4879-ac7b-3ede5a740fa2",
+      "user_id": "c1a96d89-eae7-53bd-86ad-07f26266402b",
+      "run_as_kind": "user",
+      "created_by_user_id": "c1a96d89-eae7-53bd-86ad-07f26266402b",
+      "visibility": "organization",
+      "org_id": "46d09c5c-7d7d-585f-8c37-a6b45a3de738",
+      "model": null,
+      "name": "PRD-228 #879 linked lifecycle unrelated",
+      "description": null,
+      "prompt": null,
+      "preset_metadata": {
+        "preset_type": "plugin_spec"
+      },
+      "plugin_spec": {
+        "plugin": {
+          "source": "file:///tmp/prd228-outcome-stack-fixtures",
+          "ref": "prd228-outcome-v1",
+          "repo_path": "automations/review"
+        },
+        "config": {
+          "repository": "OpenHands/OpenHands",
+          "label": "qa-ready"
+        }
+      },
+      "factory_spec_member_id": null,
+      "factory_spec_metadata": null,
+      "trigger": {
+        "type": "cron",
+        "schedule": "0 12 * * *",
+        "timezone": "UTC"
+      },
+      "observability_associations": null,
+      "outcome_parsers": null,
+      "outcome_stream_name": "code-review",
+      "tags": [],
+      "factory_id": null,
+      "tarball_path": "plugin-spec://runtime",
+      "setup_script_path": null,
+      "entrypoint": "cd \"$AUTOMATION_PLUGIN_ROOT\" && python3 scripts/main.py",
+      "timeout": 600,
+      "keep_alive": null,
+      "enabled": true,
+      "state": "ACTIVE",
+      "disabled_reason": null,
+      "disabled_detail": null,
+      "disabled_at": null,
+      "last_triggered_at": null,
+      "created_at": "2026-12-12T07:49:29.055787Z",
+      "updated_at": "2026-12-12T07:49:29Z"
+    }
+  },
+  "delete_factory": {
+    "ok": true,
+    "status": 200,
+    "body": {
+      "factory_id": "34b34e10-532a-486d-b4da-402ec6a11554",
+      "deleted_automation_ids": [
+        "f430eaee-788c-4160-9541-ad50a4232a40"
+      ],
+      "preserved_automation_ids": []
+    }
+  },
+  "unrelated_id": "6d1c35b2-0328-4879-ac7b-3ede5a740fa2",
+  "after_delete": {
+    "factory": {
+      "ok": false,
+      "status": 404,
+      "body": {
+        "detail": "Factory not found"
+      }
+    },
+    "unrelated": {
+      "ok": true,
+      "status": 200,
+      "body": {
+        "agent_profile_id": null,
+        "id": "6d1c35b2-0328-4879-ac7b-3ede5a740fa2",
+        "user_id": "c1a96d89-eae7-53bd-86ad-07f26266402b",
+        "run_as_kind": "user",
+        "created_by_user_id": "c1a96d89-eae7-53bd-86ad-07f26266402b",
+        "visibility": "organization",
+        "org_id": "46d09c5c-7d7d-585f-8c37-a6b45a3de738",
+        "model": null,
+        "name": "PRD-228 #879 linked lifecycle unrelated",
+        "description": null,
+        "prompt": null,
+        "preset_metadata": {
+          "preset_type": "plugin_spec"
+        },
+        "plugin_spec": {
+          "plugin": {
+            "source": "file:///tmp/prd228-outcome-stack-fixtures",
+            "ref": "prd228-outcome-v1",
+            "repo_path": "automations/review"
+          },
+          "config": {
+            "repository": "OpenHands/OpenHands",
+            "label": "qa-ready"
+          }
+        },
+        "factory_spec_member_id": null,
+        "factory_spec_metadata": null,
+        "trigger": {
+          "type": "cron",
+          "schedule": "0 12 * * *",
+          "timezone": "UTC"
+        },
+        "observability_associations": null,
+        "outcome_parsers": null,
+        "outcome_stream_name": "code-review",
+        "tags": [],
+        "factory_id": null,
+        "tarball_path": "plugin-spec://runtime",
+        "setup_script_path": null,
+        "entrypoint": "cd \"$AUTOMATION_PLUGIN_ROOT\" && python3 scripts/main.py",
+        "timeout": 600,
+        "keep_alive": null,
+        "enabled": true,
+        "state": "ACTIVE",
+        "disabled_reason": null,
+        "disabled_detail": null,
+        "disabled_at": null,
+        "last_triggered_at": null,
+        "created_at": "2026-12-12T07:49:29.055787Z",
+        "updated_at": "2026-12-12T07:49:29Z"
+      }
+    }
+  }
+}
