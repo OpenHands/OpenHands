@@ -244,6 +244,7 @@ describe("AutomationCard", () => {
             summary: {
               total: 4,
               completedTotal: 4,
+              failedTotal: 0,
               latestRun,
               recentRuns: [latestRun],
               recentSuccessRate: 1,
@@ -295,6 +296,7 @@ describe("AutomationCard", () => {
             summary: {
               total: 5,
               completedTotal: 4,
+              failedTotal: 0,
               latestRun,
               recentRuns: [latestRun],
               recentSuccessRate: 1,

@@ -36,6 +36,7 @@ import {
 import FactoriesList from "#/routes/factories-list";
 import FactoryDescription from "#/routes/factory-description";
 import FactoryDetail from "#/routes/factory-detail";
+import FactoryOverview from "#/routes/factory-overview";
 import type { Backend } from "#/api/backend-registry/types";
 import type { Automation, Factory } from "#/types/automation";
 
@@ -188,6 +189,10 @@ function renderAt(path: string) {
             <Routes>
               <Route path="/factories" element={<FactoriesList />} />
               <Route path="/factories/:factoryId" element={<FactoryDetail />} />
+              <Route
+                path="/factories/:factoryId/overview"
+                element={<FactoryOverview />}
+              />
               <Route
                 path="/factories/:factoryId/description"
                 element={<FactoryDescription />}
@@ -1293,7 +1298,7 @@ describe("FactoryDetail", () => {
     );
   });
 
-  it("shows the factory name over a single Automations item", async () => {
+  it("shows the factory name over the Overview and Automations items", async () => {
     // Act
     renderAt("/factories/f-core");
     await screen.findByTestId("automation-card-a-reviewer");
@@ -1302,9 +1307,13 @@ describe("FactoryDetail", () => {
     const nav = screen.getByTestId("factory-navbar-desktop");
     expect(within(nav).getByText("Core SDLC")).toBeInTheDocument();
     expect(
-      within(nav).getByTestId("factory-navigation-automations"),
-    ).toHaveTextContent(I18nKey.FACTORIES$AUTOMATIONS_NAV);
-    expect(within(nav).getAllByRole("link")).toHaveLength(1);
+      within(nav)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual([
+      I18nKey.CONVERSATION$OVERVIEW,
+      I18nKey.FACTORIES$AUTOMATIONS_NAV,
+    ]);
   });
 
   it("offers Add Automation with import, but not the org-level Git Sync", async () => {
@@ -1504,6 +1513,7 @@ describe("a factory's description", () => {
         .getAllByRole("link")
         .map((link) => link.getAttribute("data-testid")),
     ).toEqual([
+      "factory-navigation-overview",
       "factory-navigation-description",
       "factory-navigation-automations",
     ]);
@@ -1585,5 +1595,129 @@ describe("a factory's description", () => {
       await screen.findByTestId("factory-no-description"),
     ).toBeInTheDocument();
     expect(screen.queryByTestId("factory-description")).not.toBeInTheDocument();
+  });
+});
+
+describe("a factory's overview", () => {
+  /** Lifetime run counts by automation id, as the runs endpoint reports them. */
+  function serveRunCounts(
+    countsById: Record<string, { COMPLETED?: number; FAILED?: number }>,
+  ) {
+    vi.mocked(AutomationService.getAutomationRuns).mockImplementation(
+      async (id) => {
+        const counts = countsById[id];
+        if (!counts) throw new Error("Runs unavailable");
+        return {
+          runs: [],
+          total: (counts.COMPLETED ?? 0) + (counts.FAILED ?? 0),
+          status_counts: counts,
+        };
+      },
+    );
+  }
+
+  async function expectCards(expected: Record<string, string>) {
+    await waitFor(() =>
+      expect(
+        Object.fromEntries(
+          Object.keys(expected).map((card) => [
+            card,
+            screen.getByTestId(`factory-overview-${card}`).textContent,
+          ]),
+        ),
+      ).toEqual(expected),
+    );
+  }
+
+  it("adds up the runs of the factory's automations", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    serveRunCounts({
+      "a-reviewer": { COMPLETED: 60, FAILED: 10 },
+      "a-triager": { COMPLETED: 30 },
+    });
+    renderAt("/factories/f-core");
+
+    // Act
+    const [link] = await screen.findAllByTestId("factory-navigation-overview");
+    await user.click(link);
+
+    // Assert
+    await expectCards({
+      runs: "100",
+      completed: "90",
+      failed: "10",
+      "success-rate": "90%",
+    });
+  });
+
+  it("counts the automations on later pages", async () => {
+    // Arrange
+    vi.mocked(AutomationService.getAutomations).mockImplementation(
+      async (_limit, offset) => ({
+        automations: offset === 0 ? [reviewer] : [triager],
+        total: 2,
+      }),
+    );
+    serveRunCounts({
+      "a-reviewer": { COMPLETED: 1 },
+      "a-triager": { COMPLETED: 2, FAILED: 1 },
+    });
+
+    // Act
+    renderAt("/factories/f-core/overview");
+
+    // Assert
+    await expectCards({
+      runs: "4",
+      completed: "3",
+      failed: "1",
+      "success-rate": "75%",
+    });
+  });
+
+  it("shows no partial totals when one automation's runs cannot be read", async () => {
+    // Arrange
+    serveRunCounts({ "a-reviewer": { COMPLETED: 60, FAILED: 10 } });
+
+    // Act
+    renderAt("/factories/f-core/overview");
+
+    // Assert
+    await expectCards({
+      runs: "—",
+      completed: "—",
+      failed: "—",
+      "success-rate": "—",
+    });
+  });
+
+  it("claims no success rate for a factory with no runs", async () => {
+    // Act
+    renderAt("/factories/f-docs/overview");
+
+    // Assert
+    await expectCards({
+      runs: "0",
+      completed: "0",
+      failed: "0",
+      "success-rate": "—",
+    });
+  });
+
+  it("offers a retry when the automations cannot be listed", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    serveRunCounts({ "a-reviewer": {}, "a-triager": { COMPLETED: 5 } });
+    vi.mocked(AutomationService.getAutomations).mockRejectedValueOnce(
+      new Error("Service unavailable"),
+    );
+    renderAt("/factories/f-core/overview");
+
+    // Act
+    await user.click(await screen.findByText(I18nKey.AUTOMATIONS$ERROR_RETRY));
+
+    // Assert
+    await expectCards({ runs: "5", completed: "5" });
   });
 });
