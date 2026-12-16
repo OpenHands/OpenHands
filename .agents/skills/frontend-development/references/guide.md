@@ -79,15 +79,10 @@ API exception. The separate syntax-theme adapter permits only its audited
 Do not broaden either exception or replace renderer-owned objects with static
 classes. These lint boundaries do not change runtime rendering or backend APIs.
 
-## Home profile chooser and inline LLM editor
+## Inline LLM editor
 
-The Home chooser keeps its exact metrics through `home-profile-picker-width`
-(`min(90vw, 44rem)`), `home-profile-picker-viewport`
-(`calc(100vw - 2rem)` max-width), and `home-agent-initials-text` (`0.65rem`).
-`sm:home-profile-picker-columns` retains the two `minmax(0, ...)` tracks at
-0.75fr / 1.25fr from `40rem` (640px at the default root font size); narrower
-views retain the existing single column. `agent-inline-llm-editor-height`
-keeps the editor's `70vh` max-height and existing vertical scrolling.
+`agent-inline-llm-editor-height` keeps the editor's `70vh` max-height and
+existing vertical scrolling.
 `chat-input-llm-profile-picker.tsx` and `agent-profiles-local-view.tsx` reject
 new arbitrary values. Preserve the original viewport/rem units and profile
 selection behavior when changing these owners.
@@ -119,11 +114,9 @@ Bundled catalog skills use the persisted `enabled_skills` allow-list defaulted f
 The shared settings dropdown and provider/model selectors apply the same
 18rem list cap, vertical scrolling and overscroll containment through classes.
 The selected free-model badge keeps its measured left offset in a local CSS
-property. The conversation profile menu keeps its measured maximum height in
-`--llm-profile-menu-max-height`, with the existing 60vh fallback before the
-measurement. All three owners reject inline style properties while allowing
-numeric custom properties. Keep wheel propagation, search, selection, resize
-listeners and portal ownership unchanged.
+property. These owners and `chat-input-llm-profile-picker.tsx` reject inline
+style properties while allowing numeric custom properties. Keep wheel
+propagation, search, selection, resize listeners and portal ownership unchanged.
 
 ## Composer menu anchors and bounds
 

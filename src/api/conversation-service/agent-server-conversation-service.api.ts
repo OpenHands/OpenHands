@@ -32,7 +32,6 @@ import {
 import { callCloudProxy } from "../cloud/proxy";
 import { activeOrgForBackend } from "../cloud/client";
 import ProfilesService, {
-  type ProfileDetailResponse,
   type ProfileListResponse,
   type ProfileMutationResponse,
   type SaveProfileRequest,
@@ -1783,20 +1782,6 @@ class AgentServerConversationService {
       runtime,
     );
     return profilesClient.listProfiles();
-  }
-
-  static async getConversationLlmProfile(
-    conversationId: string,
-    profileName: string,
-    runtime?: ConversationRuntimeContext | null,
-  ): Promise<ProfileDetailResponse> {
-    const profilesClient = await getConversationProfilesClient(
-      conversationId,
-      runtime,
-    );
-    return profilesClient.getProfile(profileName, {
-      exposeSecrets: "encrypted",
-    });
   }
 
   static async saveConversationLlmProfile(
