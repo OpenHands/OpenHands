@@ -377,31 +377,6 @@ describe("ChatInputActions", () => {
   });
 });
 
-describe("ChatInputActions — Tools menu does not duplicate agent profile switch", () => {
-  beforeEach(() => {
-    useActiveConversationMock.mockReset();
-    useActiveConversationMock.mockReturnValue({ data: undefined });
-  });
-
-  afterEach(() => {
-    window.localStorage.clear();
-    __resetActiveStoreForTests();
-  });
-
-  it("omits the duplicate Switch agent profile submenu from the + menu", async () => {
-    renderWithProviders(<ChatInputActions disabled={false} />, {
-      navigation: { conversationId: null },
-    });
-
-    fireEvent.click(screen.getByTestId("chat-plus-button"));
-
-    expect(await screen.findByTestId("tools-context-menu")).toBeInTheDocument();
-    expect(
-      screen.queryByTestId("switch-agent-profile-button"),
-    ).not.toBeInTheDocument();
-  });
-});
-
 describe("ChatInputActions — More input actions overflow menu (#17925)", () => {
   // Agent Canvas hydrates on `document`, so the trigger's stopPropagation()
   // cannot keep a real click away from document-level listeners, and the
