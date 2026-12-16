@@ -118,6 +118,7 @@ main{counter-reset:card}
 .mc::after{content:attr(data-n)}
 .sectionhead .cap b{color:var(--content);font-weight:600}
 .removed{color:var(--dim);font-size:12.5px;margin:-24px 0 36px}
+.draft-badge{position:fixed;top:12px;right:16px;z-index:1000;padding:6px 12px;border-radius:6px;font:700 13px/1 ui-sans-serif,system-ui,sans-serif;letter-spacing:.08em;color:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3)}.draft-badge a{color:inherit;text-decoration:none}.draft-badge.d1{background:#6b7280}.draft-badge.d2{background:#2563eb}.draft-badge.below-topbar{top:72px}
 .W{grid-column:1 / -1;grid-row:span 3}
 .convtbl{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px;font-variant-numeric:tabular-nums}
 .convtbl th{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:500;text-align:left;padding:0 8px 6px 0;border-bottom:1px solid var(--border-subtle)}
@@ -130,6 +131,7 @@ main{counter-reset:card}
 </style>
 </head>
 <body>
+<div class="draft-badge d1 below-topbar"><a href="DRAFTS.md" title="What changed between DRAFT 1 and DRAFT 2">DRAFT 1</a></div>
 <div class="topbar">
   <div class="brand">sample-dark-factory <span>Platform team · OpenHands-Collab/maven-2</span></div>
   <nav><a class="on">Overview</a><a>Automations</a><a>Worklogs</a></nav>
