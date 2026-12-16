@@ -52649,5 +52649,23 @@
     "uk": "Попередня перевірка специфікації відхилить ці картки",
     "ca": "La comprovació prèvia de l'especificació rebutjaria aquestes targetes",
     "id": "Pemeriksaan awal spesifikasi akan menolak kartu-kartu ini"
+  },
+  "FACTORY_METRICS$DRAFT_BADGE": {
+    "en": "DRAFT 2",
+    "zh-CN": "草案 2",
+    "zh-TW": "草案 2",
+    "de": "ENTWURF 2",
+    "ko-KR": "초안 2",
+    "no": "UTKAST 2",
+    "it": "BOZZA 2",
+    "pt": "RASCUNHO 2",
+    "es": "BORRADOR 2",
+    "ar": "المسودة 2",
+    "fr": "BROUILLON 2",
+    "tr": "TASLAK 2",
+    "ja": "草案 2",
+    "uk": "ЧЕРНЕТКА 2",
+    "ca": "ESBORRANY 2",
+    "id": "DRAF 2"
   }
 }

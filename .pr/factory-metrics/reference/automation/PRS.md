@@ -1,3 +1,5 @@
+<p align="right"><b>DRAFT 1</b> · <a href="../../DRAFTS.md">how the drafts differ</a></p>
+
 # Outcome store: related PRs in OpenHands/automation
 
 State read on 2026-11-25.

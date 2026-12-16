@@ -1,3 +1,4 @@
+# DRAFT 1: see ../../DRAFTS.md for how the drafts differ.
 """Schemas for automation outcome submissions."""
 
 import uuid

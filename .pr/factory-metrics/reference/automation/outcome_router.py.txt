@@ -1,3 +1,4 @@
+# DRAFT 1: see ../../DRAFTS.md for how the drafts differ.
 """Automation outcome submission API."""
 
 import logging

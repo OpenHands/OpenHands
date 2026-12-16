@@ -1,3 +1,4 @@
+// DRAFT 1: see ../../DRAFTS.md for how the drafts differ.
 // Extract of FlowStats from pages/operations.tsx
 export function FlowStats() {
   return (

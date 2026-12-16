@@ -1,3 +1,4 @@
+# DRAFT 1: see ../../DRAFTS.md for how the drafts differ.
 import json
 
 def spark_svg(values, width=330, height=32, prev=None, aria="Trend"):

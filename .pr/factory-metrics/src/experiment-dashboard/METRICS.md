@@ -1,3 +1,5 @@
+<p align="right"><b>DRAFT 1</b> · <a href="../../DRAFTS.md">how the drafts differ</a></p>
+
 # Factory dashboard: candidate metrics
 
 Source: `OpenHands-Collab/intel-experiments` checkpoint reports

@@ -1,3 +1,4 @@
+// DRAFT 1: see ../../DRAFTS.md for how the drafts differ.
 /* eslint-disable i18next/no-literal-string -- PROTOTYPE: wireframe copy, not yet localized. */
 import React from "react";
 import { useNavigation } from "#/context/navigation-context";

@@ -1,3 +1,5 @@
+<p align="right"><b>DRAFT 1</b> · <a href="../../DRAFTS.md">how the drafts differ</a></p>
+
 # Notion pages (internal)
 
 The design drew on four internal Notion pages. They are drafts, marked "for discussion", and are not copied here.

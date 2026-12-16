@@ -1,3 +1,5 @@
+<p align="right"><b>DRAFT 1</b> · <a href="../DRAFTS.md">how the drafts differ</a></p>
+
 # Reference material
 
 Inputs for revising `../index.html`. Copied sources keep a `.txt` suffix so CI, linters and test discovery ignore them.

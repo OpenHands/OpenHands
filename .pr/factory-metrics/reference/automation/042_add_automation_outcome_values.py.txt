@@ -1,3 +1,4 @@
+# DRAFT 1: see ../../DRAFTS.md for how the drafts differ.
 """Store automation outcome value facts.
 
 Revision ID: 042

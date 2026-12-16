@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# DRAFT 1: see ../../DRAFTS.md for how the drafts differ.
 """Builds the illustrative Factory dashboard mockup (dashboard.html).
 
 Reuses the .mc card component CSS/structure and the S/T/L grid from
@@ -339,9 +340,10 @@ def main():
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>sample-dark-factory · Overview (illustrative mockup)</title>
-<style>{CSS}</style>
+<style>{CSS}.draft-badge{{position:fixed;top:12px;right:16px;z-index:1000;padding:6px 12px;border-radius:6px;font:700 13px/1 ui-sans-serif,system-ui,sans-serif;letter-spacing:.08em;color:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3)}}.draft-badge a{{color:inherit;text-decoration:none}}.draft-badge.d1{{background:#6b7280}}.draft-badge.d2{{background:#2563eb}}.draft-badge.below-topbar{{top:72px}}</style>
 </head>
 <body>
+<div class="draft-badge d1 below-topbar"><a href="DRAFTS.md" title="What changed between DRAFT 1 and DRAFT 2">DRAFT 1</a></div>
 <div class="topbar">
   <div class="brand">sample-dark-factory <span>Platform team · OpenHands-Collab/maven-2</span></div>
   <nav><a class="on">Overview</a><a>Automations</a><a>Worklogs</a></nav>

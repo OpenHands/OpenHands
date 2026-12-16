@@ -1,3 +1,4 @@
+// DRAFT 2: see ../factory-metrics/DRAFTS.md for how the drafts differ.
 import { chromium } from "playwright";
 const [url, out, width = "1440"] = process.argv.slice(2);
 const b = await chromium.launch({ executablePath: "/usr/bin/chromium" });

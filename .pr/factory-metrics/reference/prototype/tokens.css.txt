@@ -1,3 +1,4 @@
+/* DRAFT 1: see ../../DRAFTS.md for how the drafts differ. */
 /* Extract from src/tailwind.css (lines 60-215): type scale and color token aliases */
   --spacing-code-inline-x: 0.4em;
   --spacing-code-inline-y: 0.2em;

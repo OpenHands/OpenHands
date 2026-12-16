@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# DRAFT 1: see ../DRAFTS.md for how the drafts differ.
 """Build the design pages (self-contained, no script) from src/.
 
 - ../index.html comes from src/index.html. It uses a small script to draw the
@@ -90,6 +91,7 @@ for name, out_name, title, _ in DECLARATION_PAGES:
         .replace("{{pages_nav}}", pages_nav(out_name))
         .replace("{{sheets_nav}}", sheets_nav(content))
         .replace("{{content}}", content)
+        .replace("{{drafts}}", relative("DRAFTS.md", out_name))
     )
     assert "<script" not in html and "<link" not in html, f"{out_name}: script or link in output"
     assert "{{" not in html, f"{out_name}: unresolved placeholder"

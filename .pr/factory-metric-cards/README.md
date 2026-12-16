@@ -1,9 +1,13 @@
+<p align="right"><b>DRAFT 2</b> · <a href="../factory-metrics/DRAFTS.md">how the drafts differ</a></p>
+
 # Factory metric cards: declaration shape, read shape, sample UI
 
 Scope: workstream (a) — how a factory plugin declares metric cards, the API that
 reads a card, and the card layout. Dashboard pages and saved layout are OHE-4444
 (Vasco). Built on the outcome key contract 1 of OpenHands/automation#900/#901 and
 the design sheet on `docs/factory-metrics-design-discussion` (OpenHands#20068).
+
+This is DRAFT 2. DRAFT 1 is the design sheet in `../factory-metrics/`. `../factory-metrics/DRAFTS.md` lists how the two differ.
 
 TypeScript source of truth for both shapes: `src/types/factory-metrics.ts`.
 
@@ -252,7 +256,7 @@ calls.
 - States: no data (em dash, never 0), no prior data, per-card error.
 
 Preview: `VITE_FACTORY_METRIC_CARDS_PREVIEW=true npm run dev:mock`, then
-`/factories/metric-cards-preview`. Screenshots in `screenshots/`.
+`/factories/metric-cards-preview`. Screenshots in `screenshots/`. The preview shows a DRAFT 2 badge at the top right.
 
 ## 7. Open for decision
 

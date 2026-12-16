@@ -1,3 +1,4 @@
+# DRAFT 1: see ../../DRAFTS.md for how the drafts differ.
 """In-memory aggregation for factory-scoped outcome reads."""
 
 from collections.abc import Sequence

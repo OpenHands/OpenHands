@@ -1,3 +1,5 @@
+<p align="right"><b>DRAFT 1</b> · <a href="../../DRAFTS.md">how the drafts differ</a></p>
+
 # Automation outcome values
 
 Outcome facts belong to a factory and persist across automation replacements.

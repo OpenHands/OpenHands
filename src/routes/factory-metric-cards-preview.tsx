@@ -24,7 +24,13 @@ export default function FactoryMetricCardsPreview() {
     })),
   );
   return (
-    <div className="flex h-full flex-col gap-6 overflow-auto p-6">
+    <div className="relative flex h-full flex-col gap-6 overflow-auto p-6">
+      <span
+        data-testid="metric-cards-draft-badge"
+        className="absolute top-3 right-4 rounded-md bg-info px-3 py-1.5 text-xs font-bold tracking-widest text-white"
+      >
+        {t(I18nKey.FACTORY_METRICS$DRAFT_BADGE)}
+      </span>
       <header className="flex flex-col gap-1">
         <h1 className="text-lg font-semibold text-content">
           {t(I18nKey.FACTORY_METRICS$PREVIEW_TITLE)}

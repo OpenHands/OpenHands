@@ -1,3 +1,4 @@
+# DRAFT 2: see ../factory-metrics/DRAFTS.md for how the drafts differ.
 """Seed a factory on the PR #901 service and record the reads the sample cards make."""
 
 import json

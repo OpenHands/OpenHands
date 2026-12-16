@@ -1,3 +1,4 @@
+# DRAFT 2: see ../factory-metrics/DRAFTS.md for how the drafts differ.
 """Turn the reads recorded from the PR #901 service into card-read fixtures."""
 
 import json
