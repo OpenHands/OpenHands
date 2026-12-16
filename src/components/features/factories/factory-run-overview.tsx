@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { I18nKey } from "#/i18n/declaration";
+import { FactoryRunsPerDay } from "#/components/features/factories/factory-runs-per-day";
 import { ErrorState } from "#/components/features/automations/error-state";
 import { useAutomationRunSummaries } from "#/hooks/query/use-automation-run-summaries";
 import { useAutomations } from "#/hooks/query/use-automations";
@@ -104,6 +105,10 @@ export function FactoryRunOverview({ factoryId }: { factoryId: string }) {
             </dd>
           </div>
         ))}
+        <FactoryRunsPerDay
+          automations={automations}
+          isLoading={isLoading || !!hasNextPage}
+        />
       </dl>
     </div>
   );
