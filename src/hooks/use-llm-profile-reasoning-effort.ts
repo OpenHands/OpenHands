@@ -38,10 +38,6 @@ const REASONING_EFFORT_I18N_KEYS: Record<LlmReasoningEffort, I18nKey> = {
   xhigh: I18nKey.SCHEMA$LLM$REASONING_EFFORT$CHOICE$XHIGH,
 };
 
-export function getReasoningEffortI18nKey(effort: LlmReasoningEffort): I18nKey {
-  return REASONING_EFFORT_I18N_KEYS[effort];
-}
-
 export function normalizeReasoningEffort(
   value: unknown,
 ): LlmReasoningEffort | null {

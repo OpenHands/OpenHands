@@ -39,19 +39,37 @@ vi.mock("#/hooks/mutation/use-activate-agent-profile", () => ({
   ACTIVATE_AGENT_PROFILE_MUTATION_KEY: ["activate-agent-profile"],
 }));
 
-import {
-  ChatInputAgentProfilePicker,
-  ChatInputProfileMenuContent,
-} from "#/components/features/chat/components/chat-input-profile-picker";
+import { useChatInputProfileState } from "#/hooks/use-chat-input-profile-state";
 
 const PROFILES = [
   { id: "id-default", name: "Default", agent_kind: "openhands" },
   { id: "id-codex", name: "Codex", agent_kind: "acp" },
 ];
 
-describe("ChatInputProfileMenuContent", () => {
-  const onClose = vi.fn();
+// Reads the hook the way the composer's agent/model picker does.
+function ProfileSwitcher() {
+  const { profiles, currentProfileName, selectProfile } =
+    useChatInputProfileState();
+  return (
+    <>
+      <p data-testid="current-profile">{currentProfileName}</p>
+      {profiles.map((profile) => (
+        <button
+          key={profile.id}
+          type="button"
+          onClick={() => selectProfile(profile)}
+        >
+          {profile.name}
+        </button>
+      ))}
+    </>
+  );
+}
 
+const renderSwitcher = (navigation: object = { conversationId: null }) =>
+  renderWithProviders(<ProfileSwitcher />, { navigation });
+
+describe("useChatInputProfileState", () => {
   beforeEach(() => {
     useAgentProfilesMock.mockReset();
     useActiveConversationMock.mockReset();
@@ -59,7 +77,6 @@ describe("ChatInputProfileMenuContent", () => {
     createConversationMutate.mockReset();
     // selectProfile chains .then off mutateAsync — keep a resolved default.
     createConversationMutate.mockResolvedValue({ conversation_id: "conv-x" });
-    onClose.mockReset();
     localStorage.clear();
 
     useAgentProfilesMock.mockReturnValue({
@@ -72,42 +89,18 @@ describe("ChatInputProfileMenuContent", () => {
     });
   });
 
-  // The menu content renders <li> children (it lives inside the tools menu's
-  // submenu <ContextMenu> in the app), so tests wrap it in a bare <ul>.
-  const renderMenu = (navigation: object = { conversationId: null }) =>
-    renderWithProviders(
-      <ul>
-        <ChatInputProfileMenuContent onClose={onClose} />
-      </ul>,
-      { navigation },
-    );
-
   it("activates the picked profile on the home page", () => {
-    renderMenu();
-    fireEvent.click(
-      screen.getByTestId("chat-input-agent-profile-option-Codex"),
-    );
+    renderSwitcher();
+    fireEvent.click(screen.getByRole("button", { name: "Codex" }));
 
     expect(activateProfileMutate).toHaveBeenCalledWith("id-codex");
-    expect(onClose).toHaveBeenCalled();
   });
 
   it("does not activate when the active profile is re-selected", () => {
-    renderMenu();
-    fireEvent.click(
-      screen.getByTestId("chat-input-agent-profile-option-Default"),
-    );
+    renderSwitcher();
+    fireEvent.click(screen.getByRole("button", { name: "Default" }));
 
     expect(activateProfileMutate).not.toHaveBeenCalled();
-    expect(onClose).toHaveBeenCalled();
-  });
-
-  it("links to the AgentProfile library in settings", () => {
-    const { container } = renderMenu();
-
-    expect(
-      container.ownerDocument.querySelector('a[href="/agents"]'),
-    ).not.toBeNull();
   });
 
   it("treats the launched profile as current inside a blank conversation", () => {
@@ -129,10 +122,8 @@ describe("ChatInputProfileMenuContent", () => {
       isLoading: false,
     });
 
-    renderMenu({ conversationId: "conv-1" });
-    fireEvent.click(
-      screen.getByTestId("chat-input-agent-profile-option-Default"),
-    );
+    renderSwitcher({ conversationId: "conv-1" });
+    fireEvent.click(screen.getByRole("button", { name: "Default" }));
 
     expect(createConversationMutate).not.toHaveBeenCalled();
     expect(activateProfileMutate).not.toHaveBeenCalled();
@@ -154,12 +145,9 @@ describe("ChatInputProfileMenuContent", () => {
       isLoading: false,
     });
 
-    renderMenu({ conversationId: "conv-workspace", navigate });
+    renderSwitcher({ conversationId: "conv-workspace", navigate });
 
-    expect(screen.getByText("CHAT$START_NEW_WITH_PROFILE_HINT")).toBeVisible();
-    fireEvent.click(
-      screen.getByTestId("chat-input-agent-profile-option-Codex"),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Codex" }));
 
     expect(createConversationMutate).toHaveBeenCalledWith({
       agentProfileId: "id-codex",
@@ -202,10 +190,8 @@ describe("ChatInputProfileMenuContent", () => {
       isLoading: false,
     });
 
-    renderMenu({ conversationId: "conv-repo" });
-    fireEvent.click(
-      screen.getByTestId("chat-input-agent-profile-option-Codex"),
-    );
+    renderSwitcher({ conversationId: "conv-repo" });
+    fireEvent.click(screen.getByRole("button", { name: "Codex" }));
 
     expect(createConversationMutate).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -224,97 +210,6 @@ describe("ChatInputProfileMenuContent", () => {
         ],
       }),
     );
-  });
-});
-
-describe("ChatInputAgentProfilePicker", () => {
-  beforeEach(() => {
-    useAgentProfilesMock.mockReset();
-    useActiveConversationMock.mockReset();
-    useActiveConversationMock.mockReturnValue({ data: undefined });
-    activateProfileMutate.mockReset();
-  });
-
-  it("names the active profile and switches it from its menu", async () => {
-    useAgentProfilesMock.mockReturnValue({
-      data: { profiles: PROFILES, active_agent_profile_id: "id-default" },
-      isLoading: false,
-    });
-    renderWithProviders(<ChatInputAgentProfilePicker />, {
-      navigation: { conversationId: null },
-    });
-
-    const pill = screen.getByTestId("chat-input-agent-profile");
-    expect(pill).toHaveTextContent("Default");
-    fireEvent.click(pill);
-    fireEvent.click(
-      await screen.findByTestId("chat-input-agent-profile-option-Codex"),
-    );
-
-    expect(activateProfileMutate).toHaveBeenCalledWith("id-codex");
-  });
-
-  it.each(["pill", "option"])(
-    "closes on Escape with focus on the %s and returns focus to the pill",
-    async (focusTarget) => {
-      useAgentProfilesMock.mockReturnValue({
-        data: { profiles: PROFILES, active_agent_profile_id: "id-default" },
-        isLoading: false,
-      });
-      renderWithProviders(<ChatInputAgentProfilePicker />, {
-        navigation: { conversationId: null },
-      });
-
-      const pill = screen.getByTestId("chat-input-agent-profile");
-      pill.focus();
-      fireEvent.click(pill);
-      const option = await screen.findByTestId(
-        "chat-input-agent-profile-option-Codex",
-      );
-      const focused = focusTarget === "option" ? option : pill;
-      focused.focus();
-      fireEvent.keyDown(focused, { key: "Escape" });
-
-      expect(
-        screen.queryByTestId("chat-input-agent-profile-popover"),
-      ).not.toBeInTheDocument();
-      expect(pill).toHaveAttribute("aria-expanded", "false");
-      expect(pill).toHaveFocus();
-      expect(activateProfileMutate).not.toHaveBeenCalled();
-    },
-  );
-
-  it("shows a placeholder pill without an active profile", async () => {
-    useAgentProfilesMock.mockReturnValue({
-      data: { profiles: PROFILES, active_agent_profile_id: null },
-      isLoading: false,
-    });
-    renderWithProviders(<ChatInputAgentProfilePicker />, {
-      navigation: { conversationId: null },
-    });
-
-    const pill = screen.getByTestId("chat-input-agent-profile");
-    expect(pill).toHaveTextContent("CHAT$AGENT_PROFILE_PLACEHOLDER");
-    fireEvent.click(pill);
-    fireEvent.click(
-      await screen.findByTestId("chat-input-agent-profile-option-Codex"),
-    );
-
-    expect(activateProfileMutate).toHaveBeenCalledWith("id-codex");
-  });
-
-  it("stays hidden when the backend has no profiles", () => {
-    useAgentProfilesMock.mockReturnValue({
-      data: { profiles: [], active_agent_profile_id: null },
-      isLoading: false,
-    });
-    renderWithProviders(<ChatInputAgentProfilePicker />, {
-      navigation: { conversationId: null },
-    });
-
-    expect(
-      screen.queryByTestId("chat-input-agent-profile"),
-    ).not.toBeInTheDocument();
   });
 });
 
@@ -348,34 +243,22 @@ describe("a project's agent profiles in the picker", () => {
     projects.enabled = false;
   });
 
-  const renderMenu = (navigation: object = { conversationId: null }) =>
-    renderWithProviders(
-      <ul>
-        <ChatInputProfileMenuContent onClose={vi.fn()} />
-      </ul>,
-      { navigation },
-    );
-
   it("are offered while Projects is off", () => {
-    renderMenu();
+    renderSwitcher();
     expect(
-      screen.getByTestId("chat-input-agent-profile-option-project-coordinator"),
+      screen.getByRole("button", { name: "project-coordinator" }),
     ).toBeInTheDocument();
   });
 
   it("are not offered for a normal conversation while Projects is on", () => {
     projects.enabled = true;
-    renderMenu();
+    renderSwitcher();
+    expect(screen.getByRole("button", { name: "Codex" })).toBeInTheDocument();
     expect(
-      screen.getByTestId("chat-input-agent-profile-option-Codex"),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByTestId(
-        "chat-input-agent-profile-option-project-coordinator",
-      ),
+      screen.queryByRole("button", { name: "project-coordinator" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByTestId("chat-input-agent-profile-option-project-worker"),
+      screen.queryByRole("button", { name: "project-worker" }),
     ).not.toBeInTheDocument();
   });
 
@@ -391,10 +274,8 @@ describe("a project's agent profiles in the picker", () => {
       },
       isLoading: false,
     });
-    renderWithProviders(<ChatInputAgentProfilePicker />, {
-      navigation: { conversationId: "conv-coordinator" },
-    });
-    expect(screen.getByTestId("chat-input-agent-profile")).toHaveTextContent(
+    renderSwitcher({ conversationId: "conv-coordinator" });
+    expect(screen.getByTestId("current-profile")).toHaveTextContent(
       "project-coordinator",
     );
   });
