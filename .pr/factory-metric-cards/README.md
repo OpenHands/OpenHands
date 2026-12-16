@@ -4,8 +4,8 @@
 
 Scope: workstream (a) — how a factory plugin declares metric cards, the API that
 reads a card, and the card layout. Dashboard pages and saved layout are OHE-4444
-(Vasco). Built on the outcome key contract 1 of OpenHands/automation#900/#901 and
-the design sheet on `docs/factory-metrics-design-discussion` (OpenHands#20068).
+(Vasco). Built on the outcome key contract 1 of [automation#900](https://github.com/OpenHands/automation/issues/900) / [automation#901](https://github.com/OpenHands/automation/pull/901) and
+the design sheet on `docs/factory-metrics-design-discussion` ([OpenHands#20068](https://github.com/OpenHands/OpenHands/pull/20068)).
 
 This is DRAFT 2. DRAFT 1 is the design sheet in `../factory-metrics/`. `../factory-metrics/DRAFTS.md` lists how the two differ.
 
@@ -13,18 +13,18 @@ TypeScript source of truth for both shapes: `src/types/factory-metrics.ts`.
 
 ## 1. Where things are declared
 
-This follows the model in OpenHands/automation#873 (streams) and #874 (cards):
+This follows the model in [automation#873](https://github.com/OpenHands/automation/issues/873) (streams) and [automation#874](https://github.com/OpenHands/automation/issues/874) (cards):
 "`key` identifies what was measured. `stream_name` identifies the logical
-automation/factory component that produced it." #874 also says "Automations
+automation/factory component that produced it." [automation#874](https://github.com/OpenHands/automation/issues/874) also says "Automations
 define outcome keys and emit facts. The factory spec defines which metric cards
 exist." Neither ticket says how a key gets defined, so this proposal adds that piece.
 
 | Thing | Declared by | Where |
 | --- | --- | --- |
-| Outcome stream name | automation plugin | `automation.outcomes.stream_name` (exists, #879) |
+| Outcome stream name | automation plugin | `automation.outcomes.stream_name` (exists, [automation#879](https://github.com/OpenHands/automation/pull/879)) |
 | Outcome keys it writes (`type`, `kind`, `reporting`, `grain`, `shape`, `columns`) | automation plugin | **new** `automation.outcomes.keys` |
 | The factory key registry | the service, at install | union of member `outcomes.keys`; replaces hand registration by `PUT /factories/{id}/outcome-keys/{key}` |
-| Metric cards | factory plugin | **new** `factory.metrics.cards[]` (#874) |
+| Metric cards | factory plugin | **new** `factory.metrics.cards[]` ([automation#874](https://github.com/OpenHands/automation/issues/874)) |
 | Card placement | the user | dashboard layout (OHE-4444); `dashboard_hint` is used until a layout exists |
 
 ### Why keys go on the automation plugin
@@ -37,7 +37,7 @@ exist." Neither ticket says how a key gets defined, so this proposal adds that p
   fact), so two automations writing `open_prs` never mix in the data. A card
   picks one with `source.stream_name`, or leaves it out for the factory total.
   No automation slugs are needed.
-- **Keys are a shared vocabulary.** #873's example has `triage`, `pr-to-issue`
+- **Keys are a shared vocabulary.** [automation#873](https://github.com/OpenHands/automation/issues/873)'s example has `triage`, `pr-to-issue`
   and `release-notes` all writing `items_completed`. That only adds up if every
   member means the same thing by it, so the registry holds one definition per
   key per factory.
@@ -51,7 +51,7 @@ exist." Neither ticket says how a key gets defined, so this proposal adds that p
 3. When members declare the same key with different meanings, preflight is
    refused with `outcome_key_conflict`, naming every member and its definition.
 4. Record which keys each stream declares. Card preflight then refuses
-   `unknown_stream` and `key_not_in_stream` (#874: "Validate optional
+   `unknown_stream` and `key_not_in_stream` ([automation#874](https://github.com/OpenHands/automation/issues/874): "Validate optional
    `stream_name` references at least one stream declared by a member
    automation").
 5. When a member update changes a key that already has facts, it gets the same
@@ -161,7 +161,7 @@ The spec preflight must refuse a card the read would refuse. The UI copy of the
 rules is `src/utils/factory-metrics/validate-descriptor.ts`; problem codes:
 
 `unknown_key`, `unknown_stream`, `key_not_in_stream`, `aggregation_not_allowed` (same table as `allowed_aggregations`
-in #901), `result_not_allowed`, `ratio_needs_boolean`, `table_needs_shape`,
+in [automation#901](https://github.com/OpenHands/automation/pull/901)), `result_not_allowed`, `ratio_needs_boolean`, `table_needs_shape`,
 `window_not_whole_periods` (a periods key with `grain: week` and a `30d`
 window), `bucket_finer_than_grain` (daily buckets of a weekly key).
 
@@ -195,7 +195,7 @@ can push the same entry shape per card.
 
 ## 4. How the shapes were checked
 
-`seed.py` installs a factory on a local automation service at PR #901 (SQLite,
+`seed.py` installs a factory on a local automation service at [automation#901](https://github.com/OpenHands/automation/pull/901) (SQLite,
 local mode), submits 60 days of facts for six keys, and records each read the
 cards need in `reads.json`. `gen_fixture.py` turns those answers into
 `src/fixtures/factory-metric-cards/checked-reads.ts`, so every number on the
@@ -218,7 +218,7 @@ The `/metrics/reads` endpoint does not exist yet. The fixture is what it should
 return, composed from today's `/outcomes/aggregate` and `/outcomes/values`
 calls.
 
-## 5. Findings from testing against #901
+## 5. Findings from testing against [automation#901](https://github.com/OpenHands/automation/pull/901)
 
 1. **A series needs an empty-bucket fill.** `/outcomes/aggregate?group_by=day`
    returns only buckets with facts (28 of 30 days). The card read must fill the
