@@ -28,7 +28,7 @@
     "@openhands/typescript-client": "1.71.1",
     "@react-router/node": "8.5.3",
     "@tailwindcss/vite": "4.3.5",
-    "@tanstack/react-query": "5.108.6",
+    "@tanstack/react-query": "5.108.7",
     "@tanstack/react-virtual": "3.14.32",
     "@types/shell-quote": "1.7.5",
     "@uidotdev/usehooks": "2.4.1",
