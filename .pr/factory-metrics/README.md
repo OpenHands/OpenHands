@@ -12,6 +12,7 @@ and the reference material needed to revise it.
 - **Card sizes and dashboard layout:** `card-sizes.html` (preview image: `card-sizes.png`) is a short visual reference for the front-end spike. It proposes a fixed row height and three sizes (S, T, L) on a column grid, and shows the drag-and-drop dashboard and card library. It is hand-written, standalone and not produced by `build.py`.
 - **Factory dashboard from the usage dashboard:** `dashboard-from-usage.html` (preview image: `dashboard-from-usage.png`) redraws the Overview of the existing org usage dashboard as factory cards on the S, T and L sizes, as a test of the sizing (PRD-227). Hand-written and standalone. Its values are sample values.
 - **Experiment dashboard mockup:** `experiment-dashboard.html` (preview image: `experiment-dashboard.png`, source: `src/experiment-dashboard/`) is an illustrative Factory dashboard filled with real metrics from a `maven-2` experimentation run. It reuses the `.mc` card component and S/T/L grid from this sheet as-is, to show developers what a software-factory user would want on a dashboard, grounded in actual checkpoint-report data rather than placeholder numbers. It is not a shipped feature and has its own build step; see `src/experiment-dashboard/METRICS.md` for the metric list and provenance.
+- **Revised experiment dashboard:** `experiment-dashboard-revised.html` (source: `src/experiment-dashboard/build_revised.py`) is a working copy of the experiment dashboard for deciding which cards stay. It groups the cards into Keep, New, For discussion and Not yet decided. Each badge shows the card's number from the original page, and new cards start at #28.
 - **Status:** exploratory. The open decision is the range of metrics Factories will support, which narrows the
   card types worth building. Nothing here is built.
 - **Not a spec.** The Notion pages and the merged backend are inspiration. Where they disagree, the sheet says so
@@ -30,6 +31,7 @@ dashboard-from-usage.html  the usage dashboard Overview redrawn on S, T and L ca
 dashboard-from-usage.png   screenshot of dashboard-from-usage.html
 experiment-dashboard.html  built: illustrative Factory dashboard, reusing .mc/grid, filled with real experiment metrics
 experiment-dashboard.png   screenshot of experiment-dashboard.html
+experiment-dashboard-revised.html  built: working copy of the experiment dashboard, cards sorted by decision
 src/experiment-dashboard/  editable source and METRICS.md provenance for experiment-dashboard.html
 src/index.html      editable source: 14 sheets, inline <style>, build-time chart script
 src/declarations/   editable sources: template.html (shared style, page list, footer) and one fragment for each page

@@ -90,3 +90,20 @@ to make the mockup concrete; they are not live data.
 - Operator rows 10-11 use the "later" card types (MC-07, MC-09) from the
   design sheet on purpose, to show the developers a concrete need for
   them beyond the hypothetical examples already in the PR.
+
+## New cards (revised draft only, #28-#31)
+
+Shown on `experiment-dashboard-revised.html`. Computed from the run's call-level datasets in
+`docs/weekly-reports/2026-10-26-maven-2-experiment-summary-data/`:
+`llm_call_metrics/llm_calls_maven2_qwen.jsonl.gz` (139,067 qwen calls) and
+`tool_call_metrics/tool_calls_maven2.jsonl.gz` (140,311 tool calls).
+Tokens are `prompt_tokens + completion_tokens`.
+
+| # | Metric | Card type | Real example |
+|---|---|---|---|
+| 28 | LLM calls per hour | MC-03 sparkline | **1,839**/hr in the occupancy-policy regime (10-26 01:28 → 14:07) vs 1,138 in the tick-lock regime, +61.6%. Matches `regime_trend_report.md` |
+| 29 | Tool calls per hour | MC-03 sparkline | **1,857**/hr vs 1,153, +61.1%. About one tool call per LLM call |
+| 30 | Tokens per hour | MC-03 sparkline | **145.5M**/hr vs 85.0M, +71.2%. 99.7% of tokens are prompt tokens |
+| 31 | Tokens per day | MC-09 series chart | **2.80B** on Oct 25, the last full UTC day. 10.1B over the whole 5.3-day run. Oct 21 and Oct 26 are partial days, and Oct 24 had a ~9h outage with no calls |
+
+The sparklines on #28-#30 show the last 24 full UTC hours (10-25 14:00 → 10-26 13:00).
