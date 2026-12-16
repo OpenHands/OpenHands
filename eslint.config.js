@@ -527,6 +527,18 @@ export default [
     rules: { "shadcn/no-arbitrary-values": "warn" },
   },
   {
+    // Check reusable recipes before consumers hide them behind imported constants.
+    // These two existing owners need their own CSS migrations, not a rule downgrade.
+    files: ["src/utils/*-classes.ts"],
+    ignores: [
+      "src/utils/extension-module-card-classes.ts",
+      "src/utils/settings-like-page-layout-classes.ts",
+    ],
+    rules: {
+      "shadcn/no-arbitrary-values": ["error", { scanAllStrings: true }],
+    },
+  },
+  {
     // Additionally audit literal class recipes that dynamic map/helper lookups hide.
     // Keep broad string scanning away from unrelated program tags.
     files: [
