@@ -13,6 +13,10 @@ export const MODAL_WIDTH_CLASS: Record<ModalWidth, string> = {
 
 export const MODAL_MAX_WIDTH_VIEWPORT = "dialog-viewport-width";
 
+/** Caps a modal to the viewport height and scrolls its content when taller. */
+export const MODAL_MAX_HEIGHT_VIEWPORT =
+  "dialog-viewport-height overflow-y-auto custom-scrollbar";
+
 export function modalWidthClassName(width: ModalWidth): string {
   return MODAL_WIDTH_CLASS[width];
 }
