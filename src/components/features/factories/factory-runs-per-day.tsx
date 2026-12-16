@@ -7,7 +7,6 @@ import {
 } from "#/hooks/query/use-factory-runs-per-day";
 import { I18nKey } from "#/i18n/declaration";
 import type { Automation } from "#/types/automation";
-import { extensionModuleCardSurfaceClassName } from "#/utils/extension-module-card-classes";
 import { cn } from "#/utils/utils";
 
 /** A round, even number that holds the value, so that the middle tick is whole too. */
@@ -24,7 +23,7 @@ const WEEKDAY = { weekday: "short" } as const;
 
 const total = ({ completed, failed }: RunsOnDay) => completed + failed;
 
-/** A card as wide as the grid: completed and failed runs, stacked by day. */
+/** Completed and failed runs, stacked by day. */
 export function FactoryRunsPerDay({
   automations,
   isLoading: isLoadingAutomations,
@@ -54,29 +53,10 @@ export function FactoryRunsPerDay({
   const isCounting = isLoading || isLoadingAutomations;
 
   return (
-    <div
-      className={cn(
-        extensionModuleCardSurfaceClassName,
-        "flex h-84 min-w-0 flex-col p-4 @sm:col-span-2 @2xl:col-span-4",
-      )}
-    >
-      <dt className="flex flex-wrap items-baseline justify-between gap-x-4 text-sm text-muted">
-        {t(I18nKey.FACTORIES$OVERVIEW_RUNS_PER_DAY)}
-        <span className="flex gap-3 text-xs">
-          {series.map(({ id, label, color }) => (
-            <span key={id} className="flex items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className={cn("size-2 rounded-xs", color)}
-              />
-              {label}
-            </span>
-          ))}
-        </span>
-      </dt>
-      <dd
+    <>
+      <div
         data-testid="factory-overview-runs-per-day"
-        className="mt-4 flex min-h-0 flex-1 flex-col"
+        className="mt-2 flex min-h-0 flex-1 flex-col"
       >
         {isCounting || isError ? (
           <span className="m-auto text-3xl font-semibold text-content">
@@ -172,10 +152,23 @@ export function FactoryRunsPerDay({
             </div>
           </>
         )}
-      </dd>
-      <dd className="mt-2 truncate text-xs text-muted">
-        {t(I18nKey.FACTORIES$OVERVIEW_LAST_7_DAYS)}
-      </dd>
-    </div>
+      </div>
+      <div className="mt-2 flex items-center justify-between gap-4 text-xs text-muted">
+        <span className="truncate">
+          {t(I18nKey.FACTORIES$OVERVIEW_LAST_7_DAYS)}
+        </span>
+        <span className="flex gap-3">
+          {series.map(({ id, label, color }) => (
+            <span key={id} className="flex items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className={cn("size-2 rounded-xs", color)}
+              />
+              {label}
+            </span>
+          ))}
+        </span>
+      </div>
+    </>
   );
 }
