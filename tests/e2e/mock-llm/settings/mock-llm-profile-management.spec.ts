@@ -311,9 +311,9 @@ test.describe("same-model profile identity", () => {
     // ── Verify: profile switcher shows BETA, not ALPHA ──
     await test.step("profile switcher shows the correct profile name", async () => {
       // In a local OpenHands conversation the chat input renders the
-      // in-conversation LLM-profile picker, whose label is the active
-      // profile name (replaces the former switch-profile-button).
-      const profilePicker = page.getByTestId("chat-input-llm-profile");
+      // combined Agent + Model picker, whose label includes the active
+      // LLM profile name.
+      const profilePicker = page.getByTestId("chat-input-agent-model-picker");
       await expect(profilePicker).toBeVisible({ timeout: 10_000 });
       // The picker's visible text should contain PROFILE_BETA.
       // Before the fix (PR #1123), it would show PROFILE_ALPHA because
@@ -331,7 +331,7 @@ test.describe("same-model profile identity", () => {
       // Re-wait for the conversation to load
       await waitForNonUserMessageText(page, REPLY_TOKEN, 30_000);
 
-      const profilePicker = page.getByTestId("chat-input-llm-profile");
+      const profilePicker = page.getByTestId("chat-input-agent-model-picker");
       await expect(profilePicker).toBeVisible({ timeout: 10_000 });
       await expect(
         profilePicker,

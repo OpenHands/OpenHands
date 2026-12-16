@@ -20,3 +20,7 @@ export function withFactoryContext(path: string, factoryId?: string | null) {
 export function factoryWorklogsPath(id: string): string {
   return `${factoryPath(id)}/worklogs`;
 }
+
+export function factoryDescriptionPath(id: string): string {
+  return `${factoryPath(id)}/description`;
+}
