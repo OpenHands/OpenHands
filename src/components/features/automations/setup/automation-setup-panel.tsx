@@ -161,7 +161,10 @@ import {
 } from "#/utils/automation-draft-tags";
 import { setupDraftFromAutomation } from "#/utils/automation-edit-draft";
 import { withPresetSources } from "#/utils/automation-preset-sources";
-import { parseRunBudgetUsd } from "#/utils/automation-run-budget";
+import {
+  formatRunBudgetInput,
+  parseRunBudgetUsd,
+} from "#/utils/automation-run-budget";
 import { CONTINUE_CONVERSATION_DESTINATION } from "#/utils/automation-state";
 import { MAX_BUDGET_PER_RUN_FEATURE } from "#/constants/automation-form";
 import {
@@ -1432,14 +1435,23 @@ export function AutomationSetupPanel({
   // stay inert, so the flag travels with the caller's intent.
   // Only a new automation is placed in a factory; an edit leaves it where it is.
   const newAutomationFactoryId = showFactoryPicker ? factoryId.trim() : "";
-  // A run budget is enforced only by a cloud service that advertises it, and
-  // only on built-in prompt automations. An edit also needs the service to
-  // have reported the saved value, or a PATCH carrying it would be refused.
+  // A run budget is enforced only by a service, Local or Cloud, that
+  // advertises it, and only on built-in prompt automations. An edit also needs
+  // the service to have reported the saved value, or a PATCH carrying it would
+  // be refused.
+  const capabilityFeatures = deploymentCapabilities.data?.features;
+  let runBudgetCapability: "supported" | "unsupported" | "pending" | "failed";
+  if (capabilityFeatures?.includes(MAX_BUDGET_PER_RUN_FEATURE)) {
+    runBudgetCapability = "supported";
+  } else if (capabilityFeatures) {
+    runBudgetCapability = "unsupported";
+  } else if (deploymentCapabilities.isError) {
+    runBudgetCapability = "failed";
+  } else {
+    runBudgetCapability = "pending";
+  }
   const runBudgetSupported =
-    backend.kind === "cloud" &&
-    (deploymentCapabilities.data?.features ?? []).includes(
-      MAX_BUDGET_PER_RUN_FEATURE,
-    ) &&
+    runBudgetCapability === "supported" &&
     (!isEditingExisting || existingMaxBudgetPerRun !== undefined) &&
     !existingPluginSpec &&
     presetKindForEndpoint(kind, pluginEndpointSource) === "prompt";
@@ -1459,6 +1471,27 @@ export function AutomationSetupPanel({
     existingMaxBudgetPerRun != null;
   const showRunBudget = runBudgetApplies || runBudgetConflict;
   const runBudget = parseRunBudgetUsd(runBudgetUsd);
+  // What the service holds now (none for anything not saved yet) and what the
+  // form asks for; undefined when the text is not an amount.
+  const savedRunBudget = existingMaxBudgetPerRun ?? null;
+  let formRunBudget: number | null | undefined;
+  if (runBudget.kind === "valid") formRunBudget = runBudget.value;
+  else if (runBudget.kind === "empty") formRunBudget = null;
+  const runBudgetChanged = formRunBudget !== savedRunBudget;
+  // A budget the form holds (a restored draft, say) that this save could not
+  // send: hiding it would drop the cap. Every save, test and create waits for
+  // the service to confirm support, or for the person to clear it.
+  const runBudgetBlocked = !showRunBudget && runBudgetChanged;
+  let runBudgetNotice: string | undefined;
+  if (runBudgetBlocked) {
+    if (runBudgetCapability === "pending") {
+      runBudgetNotice = t(I18nKey.AUTOMATION_SETUP$RUN_BUDGET_PENDING);
+    } else if (runBudgetCapability === "failed") {
+      runBudgetNotice = t(I18nKey.AUTOMATION_SETUP$RUN_BUDGET_CHECK_FAILED);
+    } else {
+      runBudgetNotice = t(I18nKey.AUTOMATION_SETUP$RUN_BUDGET_UNSUPPORTED);
+    }
+  }
   let runBudgetError: string | undefined;
   if (showRunBudget && runBudget.kind === "invalid") {
     runBudgetError = t(I18nKey.AUTOMATION_SETUP$RUN_BUDGET_INVALID);
@@ -1758,8 +1791,9 @@ export function AutomationSetupPanel({
   };
   const validateRequiredFields = (): boolean => {
     if (isEventSelectionMissing) return false;
-    if (runBudgetError) {
-      setStatusMessage({ kind: "error", text: runBudgetError });
+    const runBudgetProblem = runBudgetError ?? runBudgetNotice;
+    if (runBudgetProblem) {
+      setStatusMessage({ kind: "error", text: runBudgetProblem });
       return false;
     }
     if (existingPluginSpec)
@@ -1818,7 +1852,7 @@ export function AutomationSetupPanel({
     return true;
   };
   const handleSaveDraft = async () => {
-    if (isEventSelectionMissing || runBudgetError) return;
+    if (isEventSelectionMissing || runBudgetError || runBudgetBlocked) return;
     setIsSubmitting(true);
     setSaveState("saving");
     try {
@@ -2065,11 +2099,11 @@ export function AutomationSetupPanel({
       if (selectedAgentProfileId) body.model = null;
     }
     if (kind !== "custom") body.prompt = prompt.trim();
-    // A number sets the budget and null clears it; leaving it out keeps the
-    // saved value, as on a service without budgets.
-    if (showRunBudget) {
-      body.max_budget_per_run =
-        runBudget.kind === "valid" ? runBudget.value : null;
+    // Only a changed budget is sent: a number sets it and null clears it.
+    // Leaving it out keeps the stored value, so an unrelated edit never
+    // overwrites a budget someone else set since this editor opened.
+    if (showRunBudget && runBudgetChanged && formRunBudget !== undefined) {
+      body.max_budget_per_run = formRunBudget;
     }
     const repositories = parseDelimitedList(repository, /[\n,]+/);
     if (
@@ -2105,6 +2139,17 @@ export function AutomationSetupPanel({
       }
       setExistingRepositories(savedRepositories);
       setExistingMaxBudgetPerRun(saved.max_budget_per_run);
+      // Show the budget the service now holds: an edit that left it out keeps
+      // one someone else set, and the next save compares against it.
+      if (saved.max_budget_per_run !== undefined) {
+        const savedRunBudgetText = formatRunBudgetInput(
+          saved.max_budget_per_run,
+        );
+        setForm((previous) => ({
+          ...previous,
+          runBudgetUsd: savedRunBudgetText,
+        }));
+      }
       if (conversationId) {
         setAutomationFormSessionMaxBudgetPerRun(
           conversationId,
@@ -2180,6 +2225,7 @@ export function AutomationSetupPanel({
   // toolbar button stays visible and inactive.
   const canTestDraft =
     !isEventSelectionMissing &&
+    !runBudgetBlocked &&
     (!draftsSupported || (serverDraft !== null && !isDraftDirty));
 
   const renderToolbarActions = () => (
@@ -2213,6 +2259,7 @@ export function AutomationSetupPanel({
             isDisabled={
               isSubmitting ||
               isEventSelectionMissing ||
+              runBudgetBlocked ||
               (!!existingPluginSpec &&
                 (!pluginConfigEditable ||
                   parsePluginConfig(form.pluginConfig) === null))
@@ -2239,7 +2286,9 @@ export function AutomationSetupPanel({
             variant="secondary"
             testId="automation-setup-save-draft"
             className={compactToolbarButtonClassName}
-            isDisabled={isSubmitting || isEventSelectionMissing}
+            isDisabled={
+              isSubmitting || isEventSelectionMissing || runBudgetBlocked
+            }
             onClick={handleSaveDraft}
           >
             {t(I18nKey.AUTOMATION_SETUP$SAVE_DRAFT)}
@@ -2263,7 +2312,9 @@ export function AutomationSetupPanel({
             variant="primary"
             testId="automation-setup-create"
             className={compactToolbarButtonClassName}
-            isDisabled={isSubmitting || isEventSelectionMissing}
+            isDisabled={
+              isSubmitting || isEventSelectionMissing || runBudgetBlocked
+            }
             aria-busy={isSubmitting}
             onClick={handleCreate}
           >
@@ -3120,6 +3171,39 @@ export function AutomationSetupPanel({
                           </button>
                         ) : null}
                       </div>
+                    </div>
+                  ) : null}
+                  {runBudgetNotice ? (
+                    <div
+                      data-testid="automation-setup-run-budget-notice"
+                      role="status"
+                      className="flex items-start gap-2"
+                    >
+                      <span className="min-w-0 flex-1 text-xs text-muted">
+                        {runBudgetNotice}
+                      </span>
+                      {runBudgetCapability === "failed" ? (
+                        <button
+                          type="button"
+                          data-testid="automation-setup-run-budget-retry"
+                          onClick={() => {
+                            void deploymentCapabilities.refetch();
+                          }}
+                          className={addOptionButtonClassName}
+                        >
+                          {t(I18nKey.BUTTON$RETRY)}
+                        </button>
+                      ) : null}
+                      {savedRunBudget === null ? (
+                        <button
+                          type="button"
+                          data-testid="automation-setup-run-budget-clear"
+                          onClick={() => updateField("runBudgetUsd", "")}
+                          className={addOptionButtonClassName}
+                        >
+                          {t(I18nKey.AUTOMATION_SETUP$RUN_BUDGET_CLEAR)}
+                        </button>
+                      ) : null}
                     </div>
                   ) : null}
                 </div>

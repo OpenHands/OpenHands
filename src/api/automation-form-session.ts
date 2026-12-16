@@ -18,6 +18,7 @@ import type {
   AutomationVisibility,
 } from "#/types/automation";
 import { readAutomationRepositories } from "#/utils/automation-preset-sources";
+import { formatRunBudgetInput } from "#/utils/automation-run-budget";
 
 const AUTOMATION_FORM_SESSION_CHANGED_EVENT =
   "openhands:automation-form-session-changed";
@@ -320,7 +321,15 @@ export function setAutomationFormSessionMaxBudgetPerRun(
     normalizeDraft(
       maxBudgetPerRun === undefined
         ? rest
-        : { ...rest, existingMaxBudgetPerRun: maxBudgetPerRun },
+        : {
+            ...rest,
+            existingMaxBudgetPerRun: maxBudgetPerRun,
+            // The form then compares the next save against what was saved.
+            form: {
+              ...rest.form,
+              runBudgetUsd: formatRunBudgetInput(maxBudgetPerRun),
+            },
+          },
     ),
   );
 }

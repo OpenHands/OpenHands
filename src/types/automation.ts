@@ -237,7 +237,6 @@ export type AutomationSpec = Omit<
   | "disabled_reason"
   | "disabled_detail"
   | "disabled_at"
-  | "max_budget_per_run"
 > & {
   /** Present for a script automation, whose `prompt` is null. */
   script?: AutomationScriptBundle;

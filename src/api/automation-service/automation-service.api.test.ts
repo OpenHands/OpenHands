@@ -7,6 +7,7 @@ import {
 import type { Backend } from "#/api/backend-registry/types";
 import type { Automation, AutomationSpec } from "#/types/automation";
 import type { GitSyncStatus } from "#/types/git-sync";
+import { AutomationImportRunBudgetError } from "#/utils/automation-export";
 import { bytesToBase64 } from "#/utils/base64";
 import AutomationService from "./automation-service.api";
 
@@ -627,6 +628,87 @@ describe("AutomationService.createAutomation", () => {
     );
     expect(localAxios.patch).not.toHaveBeenCalled();
     expect(created).toEqual(createdAutomation);
+  });
+
+  describe("with a run budget", () => {
+    const cappedSpec: AutomationSpec = {
+      ...spec,
+      plugins: undefined,
+      enabled: false,
+      max_budget_per_run: 0.025,
+    };
+    const advertiseFeatures = (features: string[]) =>
+      localAxios.get.mockResolvedValue({ data: { features } });
+
+    it("creates the disabled copy with its budget", async () => {
+      advertiseFeatures(["maxBudgetPerRun"]);
+      localAxios.patch.mockResolvedValueOnce({
+        data: {
+          ...createdAutomation,
+          enabled: false,
+          max_budget_per_run: 0.025,
+        },
+      });
+
+      const created = await AutomationService.createAutomation(cappedSpec);
+
+      expect(localAxios.post).toHaveBeenCalledWith(
+        "/api/automation/v1/preset/prompt",
+        expect.objectContaining({ max_budget_per_run: 0.025 }),
+        expect.any(Object),
+      );
+      expect(created).toMatchObject({
+        enabled: false,
+        max_budget_per_run: 0.025,
+      });
+    });
+
+    it.each([
+      {
+        name: "the service does not advertise budgets",
+        arrange: () => advertiseFeatures([]),
+        importedSpec: cappedSpec,
+      },
+      {
+        name: "capability discovery fails",
+        arrange: () => localAxios.get.mockRejectedValue(new Error("down")),
+        importedSpec: cappedSpec,
+      },
+      {
+        name: "the automation runs plugins",
+        arrange: () => advertiseFeatures(["maxBudgetPerRun"]),
+        importedSpec: { ...cappedSpec, plugins: spec.plugins },
+      },
+    ])(
+      "refuses before writing anything when $name",
+      async ({ arrange, importedSpec }) => {
+        arrange();
+
+        const result = AutomationService.createAutomation(importedSpec);
+
+        await expect(result).rejects.toBeInstanceOf(
+          AutomationImportRunBudgetError,
+        );
+
+        expect(localAxios.post).not.toHaveBeenCalled();
+        expect(localAxios.patch).not.toHaveBeenCalled();
+      },
+    );
+
+    it("removes the copy when the service drops its budget", async () => {
+      advertiseFeatures(["maxBudgetPerRun"]);
+
+      const result = AutomationService.createAutomation(cappedSpec);
+
+      await expect(result).rejects.toBeInstanceOf(
+        AutomationImportRunBudgetError,
+      );
+
+      expect(localAxios.delete).toHaveBeenCalledWith(
+        "/api/automation/v1/created-automation",
+        expect.any(Object),
+      );
+    });
   });
 });
 
