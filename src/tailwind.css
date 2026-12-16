@@ -1533,3 +1533,46 @@ code .token {
 @utility run-log-detail-columns {
   grid-template-columns: 5rem minmax(0, 1fr);
 }
+
+/* Factory metric cards: one row is 160px, so a two-row card is 160 * 2 + 16. */
+@utility metric-card-grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: 10rem;
+
+  @media (width >= 40rem) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @media (width >= 80rem) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@utility metric-card-small {
+  grid-row: span 1;
+  grid-column: span 1;
+}
+
+@utility metric-card-tall {
+  grid-row: span 2;
+  grid-column: span 1;
+}
+
+/* At one column a large card falls back to the tall shape. */
+@utility metric-card-large {
+  grid-row: span 2;
+  grid-column: span 1;
+
+  @media (width >= 40rem) {
+    grid-column: span 2;
+  }
+}
+
+@utility metric-value-type {
+  font-size: 1.875rem;
+  line-height: 2.25rem;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+}

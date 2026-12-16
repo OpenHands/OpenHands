@@ -1,0 +1,64 @@
+{
+  "name": "code-review",
+  "version": "0.1.0",
+  "description": "Reviews pull requests and reports what it did.",
+  "automation": {
+    "schema_version": "openhands.automation.plugin.v1",
+    "entrypoint": {
+      "runner": "script",
+      "command": "python3 scripts/review.py"
+    },
+    "outcomes": {
+      "stream_name": "code-review",
+      "keys": {
+        "prs_merged": {
+          "type": "number"
+        },
+        "review_cost_usd": {
+          "type": "number"
+        },
+        "review_passed": {
+          "type": "boolean"
+        },
+        "open_prs": {
+          "type": "number",
+          "kind": "level",
+          "reporting": "periods",
+          "grain": "hour"
+        },
+        "queue_depth": {
+          "type": "number",
+          "kind": "level"
+        },
+        "open_prs_table": {
+          "type": "json",
+          "shape": "table.v1",
+          "columns": [
+            {
+              "name": "pr",
+              "title": "PR",
+              "type": "string"
+            },
+            {
+              "name": "status",
+              "title": "Status",
+              "type": "string",
+              "constraints": {
+                "enum": [
+                  "open",
+                  "reviewed",
+                  "changes requested"
+                ]
+              }
+            },
+            {
+              "name": "age_days",
+              "title": "Age (days)",
+              "type": "number"
+            }
+          ]
+        }
+      }
+    }
+  }
+}
