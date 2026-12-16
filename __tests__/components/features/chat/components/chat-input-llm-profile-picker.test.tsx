@@ -151,6 +151,33 @@ describe("ChatInputLlmProfilePicker", () => {
     rect.mockRestore();
   });
 
+  it("keeps the home menu inside the viewport width and re-clamps on resize", () => {
+    useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
+    const innerWidth = vi.spyOn(window, "innerWidth", "get");
+    const offsetWidth = vi
+      .spyOn(HTMLElement.prototype, "offsetWidth", "get")
+      .mockReturnValue(358);
+    innerWidth.mockReturnValue(390);
+    renderWithProviders(<ChatInputLlmProfilePicker />);
+    const trigger = screen.getByTestId("chat-input-llm-profile");
+    const rect = vi.spyOn(trigger, "getBoundingClientRect");
+    rect.mockReturnValue({ top: 600, left: 68 } as DOMRect);
+    fireEvent.click(trigger);
+    const menu = screen.getByTestId("chat-input-llm-profile-popover");
+    expect(menu.style.getPropertyValue("--home-profile-picker-offset-x")).toBe(
+      "-44px",
+    );
+
+    innerWidth.mockReturnValue(1024);
+    act(() => window.dispatchEvent(new Event("resize")));
+    expect(menu.style.getPropertyValue("--home-profile-picker-offset-x")).toBe(
+      "0px",
+    );
+    rect.mockRestore();
+    offsetWidth.mockRestore();
+    innerWidth.mockRestore();
+  });
+
   it("live-switches to the picked profile", () => {
     renderWithProviders(<ChatInputLlmProfilePicker />);
     fireEvent.click(screen.getByTestId("chat-input-llm-profile"));

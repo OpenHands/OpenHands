@@ -432,6 +432,7 @@ describe("vite library build", () => {
     });
     expect(declarations(recipe("home-profile-picker-viewport"))).toEqual({
       "max-width": "calc(100vw - 2rem)",
+      translate: "var(--home-profile-picker-offset-x,0px) 0",
     });
     expect(declarations(recipe("agent-inline-llm-editor-height"))).toEqual({
       "max-height": "70vh",

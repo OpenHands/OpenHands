@@ -434,6 +434,7 @@ export function ChatInputLlmProfilePicker({
   const [isPopoverOpen, setIsPopoverOpen] = React.useState(false);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
   const [popoverMaxHeight, setPopoverMaxHeight] = React.useState<number>();
+  const [popoverOffsetX, setPopoverOffsetX] = React.useState(0);
   const popoverRef = useClickOutsideElement<HTMLUListElement>(
     () => setIsPopoverOpen(false),
     triggerRef,
@@ -445,14 +446,18 @@ export function ChatInputLlmProfilePicker({
     const measureAvailableSpace = () => {
       const trigger = triggerRef.current;
       if (!trigger) return;
+      const triggerRect = trigger.getBoundingClientRect();
       // Leave room for the menu margin and an 8px viewport gutter.
       setPopoverMaxHeight(
+        Math.max(0, Math.min(window.innerHeight * 0.6, triggerRect.top - 16)),
+      );
+      // The menu is anchored to the trigger's left edge; shift it back inside
+      // the 8px viewport gutter when its width would cross either edge.
+      const popoverWidth = popoverRef.current?.offsetWidth ?? 0;
+      setPopoverOffsetX(
         Math.max(
-          0,
-          Math.min(
-            window.innerHeight * 0.6,
-            trigger.getBoundingClientRect().top - 16,
-          ),
+          8 - triggerRect.left,
+          Math.min(0, window.innerWidth - 8 - triggerRect.left - popoverWidth),
         ),
       );
     };
@@ -529,6 +534,7 @@ export function ChatInputLlmProfilePicker({
                 popoverMaxHeight === undefined
                   ? undefined
                   : `${popoverMaxHeight}px`,
+              "--home-profile-picker-offset-x": `${popoverOffsetX}px`,
             } as React.CSSProperties
           }
           position="top"

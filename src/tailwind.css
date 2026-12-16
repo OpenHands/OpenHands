@@ -1274,6 +1274,7 @@ code .token {
 
 @utility home-profile-picker-viewport {
   max-width: calc(100vw - 2rem);
+  translate: var(--home-profile-picker-offset-x, 0px) 0;
 }
 
 @utility agent-inline-llm-editor-height {
