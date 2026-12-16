@@ -14,6 +14,13 @@ export const QUERY_KEYS = {
 
 export const CONVERSATION_CONFIGURATION_QUERY_KEYS = {
   modelRouterAll: ["conversation-configuration-model-router"] as const,
+  llmSessionRuntimeAll: ["conversation-llm-session-runtime"] as const,
+  llmSessionRuntime: (conversationId: string, runtimeUrl: string | null) =>
+    [
+      ...CONVERSATION_CONFIGURATION_QUERY_KEYS.llmSessionRuntimeAll,
+      conversationId,
+      runtimeUrl,
+    ] as const,
   cloudCapability: (backendId: string, revision?: number) =>
     [
       "conversation-configuration-cloud-capability",
@@ -67,6 +74,9 @@ export const SETTINGS_QUERY_KEYS = {
 
 export const LLM_PROFILES_QUERY_KEYS = {
   all: ["llm-profiles"] as const,
+  // Nested under `all` so profile mutations invalidate cached details too.
+  detail: (backendId: string, orgId: string | null | undefined, name: string) =>
+    ["llm-profiles", backendId, orgId ?? null, "detail", name] as const,
 } as const;
 
 export const META_PROFILES_QUERY_KEYS = {

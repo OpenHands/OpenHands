@@ -471,6 +471,19 @@ export const CONVERSATION_HANDLERS = [
     },
   ),
 
+  http.post(
+    "*/api/conversations/:conversationId/switch_reasoning_effort",
+    async ({ params }) => {
+      if (!CONVERSATIONS.has(params.conversationId as string)) {
+        return HttpResponse.json(
+          { detail: "Conversation not found" },
+          { status: 404 },
+        );
+      }
+      return HttpResponse.json({ success: true });
+    },
+  ),
+
   http.get(
     "*/api/conversations/:conversationId/model_router",
     async ({ params }) => {

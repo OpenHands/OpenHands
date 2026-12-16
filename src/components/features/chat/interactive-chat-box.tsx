@@ -92,10 +92,6 @@ export function InteractiveChatBox({
     [handleInterceptedSubmit, persistDraft, routeConversationId],
   );
 
-  const handleSuggestionsClick = (suggestion: string) => {
-    handleSubmit(suggestion);
-  };
-
   const isDisabled =
     disabled ||
     curAgentState === AgentState.AWAITING_USER_CONFIRMATION ||
@@ -113,8 +109,8 @@ export function InteractiveChatBox({
         onFilesPaste={handleUpload}
       />
       {showGitControlBar ? (
-        <div className="mt-3 pb-3" data-testid="chat-git-control-bar">
-          <GitControlBar onSuggestionsClick={handleSuggestionsClick} />
+        <div className="mt-2 pb-2" data-testid="chat-git-control-bar">
+          <GitControlBar />
         </div>
       ) : null}
     </div>
