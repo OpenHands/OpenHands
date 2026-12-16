@@ -1,4 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { createRef } from "react";
+import { convertImageToBase64 } from "#/utils/convert-image-to-base-64";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nKey } from "#/i18n/declaration";
@@ -57,7 +59,7 @@ beforeEach(() => {
   state.removeQueuedMessage.mockClear();
   state.sendQueuedMessageNow.mockClear();
   useQueuedMessagesStore.setState({ byConversation: {} });
-  useConversationStore.setState({ conversationMode: "code" });
+  useConversationStore.setState(useConversationStore.getInitialState());
 });
 
 describe("queueFromStateUpdate", () => {
@@ -166,9 +168,20 @@ describe("<ChatSendControl />", () => {
   });
 });
 
+function renderQueue() {
+  const inputRef = createRef<HTMLDivElement>();
+  render(
+    <>
+      <div contentEditable role="textbox" ref={inputRef} />
+      <QueuedMessages conversationId={CONV} inputRef={inputRef} />
+    </>,
+  );
+  return screen.getByRole("textbox");
+}
+
 describe("<QueuedMessages />", () => {
   it("renders nothing with an empty queue", () => {
-    render(<QueuedMessages conversationId={CONV} />);
+    renderQueue();
     expect(screen.queryByTestId("queued-messages")).toBeNull();
   });
 
@@ -176,7 +189,7 @@ describe("<QueuedMessages />", () => {
     useQueuedMessagesStore
       .getState()
       .setQueue(CONV, [queued("q1", "first"), queued("q2", "second")]);
-    render(<QueuedMessages conversationId={CONV} />);
+    renderQueue();
     const rows = screen.getAllByTestId("queued-message");
     expect(rows.map((row) => row.textContent)).toEqual(["first", "second"]);
     expect(screen.getByTestId("queued-messages-status")).toHaveTextContent(
@@ -187,7 +200,7 @@ describe("<QueuedMessages />", () => {
   it("explains held messages when the agent stopped before finishing", () => {
     state.agentState = AgentState.PAUSED;
     useQueuedMessagesStore.getState().setQueue(CONV, [queued("q1", "first")]);
-    render(<QueuedMessages conversationId={CONV} />);
+    renderQueue();
     expect(screen.getByTestId("queued-messages-status")).toHaveTextContent(
       I18nKey.CHAT_INTERFACE$QUEUED_HELD,
     );
@@ -198,7 +211,7 @@ describe("<QueuedMessages />", () => {
     useQueuedMessagesStore
       .getState()
       .setQueue(CONV, [queued("q1", "first"), queued("q2", "second")]);
-    render(<QueuedMessages conversationId={CONV} />);
+    renderQueue();
 
     const [first, second] = screen.getAllByTestId("queued-message");
     await user.click(
@@ -215,6 +228,102 @@ describe("<QueuedMessages />", () => {
       second.querySelector('[data-testid="queued-message-edit"]')!,
     );
     expect(state.removeQueuedMessage).toHaveBeenCalledWith(CONV, "q2");
-    expect(useConversationStore.getState().messageToSend?.text).toBe("second");
+    expect(screen.getByRole("textbox").textContent).toBe("second");
+  });
+  it.each(["text", "file", "image", "upload", "text with attachment"])(
+    "keeps a separate %s draft and the queued item intact",
+    async (kind) => {
+      const user = userEvent.setup();
+      const item = queued("q1", "queued text");
+      useQueuedMessagesStore.getState().setQueue(CONV, [item]);
+      const file = new File(["local draft"], "draft.txt", {
+        type: "text/plain",
+      });
+      const image = new File(["fixture"], "draft.png", { type: "image/png" });
+      const files =
+        kind.includes("attachment") || kind === "file" ? [file] : [];
+      const images = kind === "image" ? [image] : [];
+      const loadingImages = kind === "upload" ? ["pending.png"] : [];
+      useConversationStore.setState({ files, images, loadingImages });
+      const composer = renderQueue();
+      const text = kind.startsWith("text") ? "independent draft" : "";
+      if (text) await user.type(composer, text);
+      await user.click(screen.getByTestId("queued-message-edit"));
+      expect(composer.textContent).toBe(text);
+      expect(useConversationStore.getState()).toMatchObject({
+        files,
+        images,
+        loadingImages,
+      });
+      expect(state.removeQueuedMessage).not.toHaveBeenCalled();
+      expect(screen.getByTestId("queued-message")).toHaveTextContent(
+        "queued text",
+      );
+    },
+  );
+
+  it("restores exact text, uploaded file paths and embedded image bytes", async () => {
+    const user = userEvent.setup();
+    const text = "  review this\n\nFiles uploaded: /workspace/report.txt  ";
+    const item = queued("q1", text);
+    // The server serializes empty thinking blocks even for ordinary user input.
+    item.message.thinking_blocks = [];
+    item.message.tool_calls = null;
+    const urls = ["data:image/png;base64,AQID", "data:image/jpeg;base64,BAYI"];
+    item.message.content.push({ type: "image", image_urls: urls });
+    useQueuedMessagesStore.getState().setQueue(CONV, [item]);
+    const composer = renderQueue();
+    await user.click(screen.getByTestId("queued-message-edit"));
+    expect(composer.textContent).toBe(text);
+    expect(composer).toHaveFocus();
+    expect(
+      await Promise.all(
+        useConversationStore.getState().images.map(convertImageToBase64),
+      ),
+    ).toEqual(urls);
+    expect(state.removeQueuedMessage).toHaveBeenCalledWith(CONV, "q1");
+  });
+
+  it.each([
+    { type: "image", image_urls: ["https://example.invalid/image.png"] },
+    { type: "image", image_urls: ["data:image/png;base64,!"] },
+    { type: "audio" },
+  ])(
+    "keeps the whole item queued if any part cannot be restored",
+    async (part) => {
+      const user = userEvent.setup();
+      const item = queued("q1", "keep everything");
+      item.message.content.push(
+        { type: "image", image_urls: ["data:image/png;base64,AQID"] },
+        part,
+      );
+      useQueuedMessagesStore.getState().setQueue(CONV, [item]);
+      const composer = renderQueue();
+      await user.click(screen.getByTestId("queued-message-edit"));
+      expect(composer.textContent).toBe("");
+      expect(useConversationStore.getState().images).toHaveLength(0);
+      expect(state.removeQueuedMessage).not.toHaveBeenCalled();
+    },
+  );
+
+  it("does not overwrite newer typing when removal finishes", async () => {
+    const user = userEvent.setup();
+    let finish!: () => void;
+    state.removeQueuedMessage.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    useQueuedMessagesStore
+      .getState()
+      .setQueue(CONV, [queued("q1", "queued text")]);
+    const composer = renderQueue();
+    await user.click(screen.getByTestId("queued-message-edit"));
+    expect(composer.textContent).toBe("queued text");
+    await user.clear(composer);
+    await user.type(composer, "new draft");
+    await act(async () => finish());
+    expect(composer.textContent).toBe("new draft");
   });
 });

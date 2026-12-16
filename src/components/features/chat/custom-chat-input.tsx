@@ -16,6 +16,7 @@ import { submitWithDelivery } from "#/stores/message-delivery-store";
 import type { ChatPlusMenuAction } from "./chat-add-file-button";
 
 export interface CustomChatInputProps {
+  inputRef?: React.RefObject<HTMLDivElement | null>;
   disabled?: boolean;
   isNewConversationPending?: boolean;
   hasStartedConversation?: boolean;
@@ -42,6 +43,7 @@ export interface CustomChatInputProps {
 }
 
 export function CustomChatInput({
+  inputRef,
   disabled = false,
   isNewConversationPending = false,
   hasStartedConversation,
@@ -98,7 +100,7 @@ export function CustomChatInput({
 
   // Custom hooks
   const { chatInputRef, messageToSend, checkIsContentEmpty, saveDraft } =
-    useChatInputLogic({ persistDraft });
+    useChatInputLogic({ persistDraft, inputRef });
 
   const syncCanSubmit = React.useCallback(() => {
     const text = chatInputRef.current?.innerText ?? "";
