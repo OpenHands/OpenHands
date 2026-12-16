@@ -754,11 +754,13 @@ export function buildConversationTagEditPatch(
   nextTags: Record<string, string>,
 ): Record<string, string | null> {
   const patch: Record<string, string | null> = {};
+  // Own keys only: a valid tag key such as `constructor` is also inherited.
   for (const [key, value] of Object.entries(nextTags)) {
-    if (currentTags?.[key] !== value) patch[key] = value;
+    if (!Object.hasOwn(currentTags ?? {}, key) || currentTags?.[key] !== value)
+      patch[key] = value;
   }
   for (const [key] of getEditableConversationTags(currentTags)) {
-    if (!(key in nextTags)) patch[key] = null;
+    if (!Object.hasOwn(nextTags, key)) patch[key] = null;
   }
   return patch;
 }

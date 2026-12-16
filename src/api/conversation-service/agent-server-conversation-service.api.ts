@@ -1443,16 +1443,27 @@ class AgentServerConversationService {
     ).condenseConversation(conversationId);
   }
 
+  /**
+   * One page of the conversation list. With `scope`, the page is read from
+   * that backend and organization whatever is active, so every page of a
+   * cached list comes from the scope its cache key names.
+   */
   static async searchConversations(
     limit: number = 20,
     pageId?: string,
+    scope?: ResolvedActiveBackend,
   ): Promise<AppConversationPage> {
-    if (getActiveBackend().backend.kind === "cloud") {
-      return searchCloudConversations(limit, pageId);
+    const backend = scope?.backend ?? getActiveBackend().backend;
+    if (backend.kind === "cloud") {
+      return searchCloudConversations(limit, pageId, scope);
     }
 
     const data = await new ConversationClient(
-      getAgentServerClientOptions(),
+      // A pinned page uses only the captured backend's host and key: an
+      // empty key stays empty rather than falling back to the active one.
+      getAgentServerClientOptions(
+        scope ? { host: backend.host, apiKey: backend.apiKey ?? "" } : {},
+      ),
     ).searchConversations({
       limit,
       page_id: pageId,

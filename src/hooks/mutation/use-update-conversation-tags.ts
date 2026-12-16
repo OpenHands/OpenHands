@@ -82,6 +82,11 @@ export const useUpdateConversationTags = () => {
   return useMutation({
     // The tag editor shows a failed save inline, next to the draft it keeps.
     meta: { disableToast: true },
+    // Offline, the default "online" mode pauses the save and replays it on
+    // reconnect, leaving the editor locked meanwhile. Send it now so it fails
+    // into the editor's error state, and never retry it behind the user.
+    networkMode: "always",
+    retry: false,
     mutationFn: ({
       conversationId,
       currentTags,
@@ -107,10 +112,13 @@ export const useUpdateConversationTags = () => {
         (old: unknown) => withSavedTags(old, conversationId, conversation.tags),
       );
     },
-    onSettled: (_data, _error, { conversationId, scope }) =>
-      queryClient.invalidateQueries({
+    // Not returned: the save would otherwise wait for this refetch, which
+    // pauses while offline.
+    onSettled: (_data, _error, { conversationId, scope }) => {
+      void queryClient.invalidateQueries({
         predicate: (query: Query) =>
           isScopedConversationQuery(query.queryKey, conversationId, scope),
-      }),
+      });
+    },
   });
 };

@@ -53,6 +53,9 @@ describe("getConversationTagIcon", () => {
 
   it("falls back to Tag for unrecognized keys", () => {
     expect(getConversationTagIcon("mystery", "value")).toBe(Tag);
+    expect(getConversationTagIcon("constructor", "x")).toBe(Tag);
+    expect(getConversationTagIcon("origin", "constructor")).toBe(Waypoints);
+    expect(getConversationTagIcon("mode", "tostring")).toBe(Layers);
   });
 });
 

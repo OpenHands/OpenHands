@@ -97,8 +97,8 @@ export function pickCloudBackendForLaunch(): Backend | null {
 export async function searchCloudConversations(
   limit: number = 20,
   pageId?: string,
+  scope?: { backend: Backend; orgId: string | null },
 ): Promise<AppConversationPage> {
-  const backend = getActiveCloudBackend();
   const params = new URLSearchParams();
   params.set("limit", String(limit));
   if (pageId) params.set("page_id", pageId);
@@ -108,9 +108,10 @@ export async function searchCloudConversations(
     items: AppConversation[];
     next_page_id: string | null;
   }>({
-    backend,
+    backend: scope?.backend ?? getActiveCloudBackend(),
     method: "GET",
     path: `/api/v1/app-conversations/search?${params.toString()}`,
+    ...(scope ? { orgId: scope.orgId } : {}),
   });
 
   return {

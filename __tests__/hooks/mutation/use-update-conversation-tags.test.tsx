@@ -1,6 +1,11 @@
-import { renderHook } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { renderHook, waitFor } from "@testing-library/react";
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+  useQuery,
+} from "@tanstack/react-query";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { useUpdateConversationTags } from "#/hooks/mutation/use-update-conversation-tags";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import type { AppConversation } from "#/api/conversation-service/agent-server-conversation-service.types";
@@ -88,6 +93,10 @@ describe("useUpdateConversationTags", () => {
     setActiveSelection({ backendId: cloudBackend.id, orgId: "org-a" });
   });
 
+  afterEach(() => {
+    onlineManager.setOnline(true);
+  });
+
   it("saves to the scope the editor opened in and updates only that scope's caches", async () => {
     vi.mocked(
       AgentServerConversationService.saveConversationTagEdits,
@@ -165,5 +174,50 @@ describe("useUpdateConversationTags", () => {
       client.getQueryData<AppConversation>(detailKey("org-a"))?.tags,
     ).toEqual(currentTags);
     expect(listTags(client, "org-a")?.[0]).toEqual(currentTags);
+  });
+
+  it("settles an offline save as an error and does not replay it on reconnect", async () => {
+    vi.mocked(
+      AgentServerConversationService.saveConversationTagEdits,
+    ).mockRejectedValue(new TypeError("Failed to fetch"));
+    // Library defaults, as the app's client inherits them for mutations.
+    const client = new QueryClient();
+    seedCaches(client);
+    // An open conversation: its invalidation refetch pauses while offline.
+    const readDetail = vi.fn(async () => ({
+      id: conversationId,
+      tags: currentTags,
+    }));
+    const { result } = renderHook(
+      () => {
+        useQuery({
+          queryKey: detailKey("org-a"),
+          queryFn: readDetail,
+          staleTime: Infinity,
+        });
+        return useUpdateConversationTags();
+      },
+      {
+        wrapper: ({ children }: { children: React.ReactNode }) => (
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        ),
+      },
+    );
+    onlineManager.setOnline(false);
+
+    await expect(
+      result.current.mutateAsync({
+        conversationId,
+        currentTags,
+        tags: savedTags,
+        scope: getActiveBackend(),
+      }),
+    ).rejects.toThrow("Failed to fetch");
+
+    onlineManager.setOnline(true);
+    await waitFor(() => expect(readDetail).toHaveBeenCalled());
+    expect(
+      AgentServerConversationService.saveConversationTagEdits,
+    ).toHaveBeenCalledTimes(1);
   });
 });

@@ -624,6 +624,25 @@ describe("AgentServerConversationService", () => {
         },
       );
 
+      it("sends a removed tag named like a built-in property as a deletion", async () => {
+        const requests = recordCloud(
+          makeDirectConversation({ tags: { team: "web" } }),
+          null,
+        );
+
+        await expect(
+          AgentServerConversationService.saveConversationTagEdits(
+            "conv-1",
+            { constructor: "x", team: "web" },
+            { team: "web" },
+            scope,
+          ),
+        ).resolves.toMatchObject({ tags: { team: "web" } });
+        expect(requests.map(({ body }) => body)).toEqual([
+          { tags: { constructor: null } },
+        ]);
+      });
+
       it("rejects an acknowledged save whose tags do not show the edits", async () => {
         recordCloud(
           makeDirectConversation({ tags: { team: "web", owner: "alice" } }),
@@ -3269,6 +3288,65 @@ describe("AgentServerConversationService", () => {
         sort_order: "UPDATED_AT_DESC",
       });
     });
+
+    it("reads a scoped local search page with only the captured backend's host and key", async () => {
+      // The held backend has no key; the active one has one it must not lend.
+      const held: Backend = {
+        ...localBackend,
+        id: "held-local",
+        host: "http://localhost:60000",
+        apiKey: "",
+      };
+      setRegisteredBackends([held, localBackend]);
+      setActiveSelection({ backendId: localBackend.id });
+      mockSearchConversations.mockResolvedValue({
+        items: [],
+        next_page_id: null,
+      });
+
+      await AgentServerConversationService.searchConversations(20, "p2", {
+        backend: held,
+        orgId: null,
+      });
+
+      const options = vi.mocked(ConversationClient).mock.calls.at(-1)?.[0];
+      expect(options).toMatchObject({ host: held.host });
+      expect(options).not.toHaveProperty("apiKey");
+    });
+
+    it.each(["org-a", null])(
+      "reads a scoped Cloud search page from the captured backend and organization %s",
+      async (orgId) => {
+        const held: Backend = {
+          ...cloudBackend,
+          id: "held-cloud",
+          host: "https://held.example.test",
+          apiKey: "held-token",
+        };
+        setRegisteredBackends([held, localBackend]);
+        setActiveSelection({ backendId: held.id, orgId: "org-b" });
+        const requests = captureRequests(["get"], {
+          items: [],
+          next_page_id: null,
+        });
+        // The user has since switched to another backend.
+        setActiveSelection({ backendId: localBackend.id });
+
+        await AgentServerConversationService.searchConversations(20, "p2", {
+          backend: held,
+          orgId,
+        });
+
+        expect(requests).toEqual([
+          expect.objectContaining({
+            method: "GET",
+            url: `${held.host}/api/v1/app-conversations/search?limit=20&page_id=p2&sort_order=UPDATED_AT_DESC`,
+          }),
+        ]);
+        expect(requests[0].headers.authorization).toBe("Bearer held-token");
+        expect(requests[0].headers["x-org-id"]).toBe(orgId ?? undefined);
+      },
+    );
 
     it("keeps healthy and identifiable broken rows when another row is malformed", async () => {
       mockSearchConversations.mockResolvedValue({
