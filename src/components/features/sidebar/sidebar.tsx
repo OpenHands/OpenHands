@@ -151,6 +151,8 @@ export function Sidebar() {
   }, [closeMobileNav]);
   const collapsedBackendPopoverRef = useClickOutsideElement<HTMLDivElement>(
     () => setCollapsedBackendPopoverOpen(false),
+    undefined,
+    collapsedBackendPopoverOpen,
   );
   const settingsErrorStatus = getErrorStatus(settingsError);
   const desktopSidebarRef = React.useRef<HTMLElement>(null);

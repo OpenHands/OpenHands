@@ -158,7 +158,11 @@ export function MessageReactions({
   const [pending, setPending] = React.useState(false);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
   const closePicker = React.useCallback(() => setPickerOpen(false), []);
-  const pickerRef = useClickOutsideElement<HTMLDivElement>(closePicker);
+  const pickerRef = useClickOutsideElement<HTMLDivElement>(
+    closePicker,
+    undefined,
+    pickerOpen,
+  );
   const choicesRef = React.useRef<HTMLDivElement>(null);
   useCloseOnEscape(pickerOpen, closePicker, triggerRef);
 

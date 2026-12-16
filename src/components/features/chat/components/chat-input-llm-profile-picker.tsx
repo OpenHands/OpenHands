@@ -437,6 +437,7 @@ export function ChatInputLlmProfilePicker({
   const popoverRef = useClickOutsideElement<HTMLUListElement>(
     () => setIsPopoverOpen(false),
     triggerRef,
+    isPopoverOpen,
   );
   useCloseOnEscape(isPopoverOpen, () => setIsPopoverOpen(false), triggerRef);
 
