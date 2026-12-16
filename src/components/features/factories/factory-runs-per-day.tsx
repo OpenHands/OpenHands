@@ -24,7 +24,7 @@ const WEEKDAY = { weekday: "short" } as const;
 
 const total = ({ completed, failed }: RunsOnDay) => completed + failed;
 
-/** A large card (two columns by two rows): completed and failed runs, stacked by day. */
+/** A card as wide as the grid: completed and failed runs, stacked by day. */
 export function FactoryRunsPerDay({
   automations,
   isLoading: isLoadingAutomations,
@@ -57,7 +57,7 @@ export function FactoryRunsPerDay({
     <div
       className={cn(
         extensionModuleCardSurfaceClassName,
-        "flex h-84 min-w-0 flex-col p-4 @sm:col-span-2 @sm:row-span-2",
+        "flex h-84 min-w-0 flex-col p-4 @sm:col-span-2 @2xl:col-span-4",
       )}
     >
       <dt className="flex flex-wrap items-baseline justify-between gap-x-4 text-sm text-muted">
