@@ -40,12 +40,42 @@ const phaseLabels: Partial<
   },
 };
 
+const warmSandboxLabels = {
+  live: I18nKey.EVENT_GROUP$ALLOCATING_WARM_SANDBOX,
+  detail: I18nKey.EVENT_GROUP$WARM_SANDBOX_ALLOCATION,
+};
+
+const newSandboxLabels = {
+  live: I18nKey.EVENT_GROUP$STARTING_NEW_SANDBOX,
+  detail: I18nKey.EVENT_GROUP$NEW_SANDBOX_STARTUP,
+};
+
+// The user asked for a workspace in a running sandbox and there was none.
+const reuseFallbackLabels = {
+  live: I18nKey.EVENT_GROUP$NO_SANDBOX_TO_REUSE,
+  detail: I18nKey.EVENT_GROUP$NO_SANDBOX_TO_REUSE_STARTUP,
+};
+
+function phaseLabel(
+  session: SessionActivity,
+  status: AppConversationStartTaskStatus,
+) {
+  if (status === "WAITING_FOR_SANDBOX" && session.sandboxReuseFallback)
+    return reuseFallbackLabels;
+  if (status === "WAITING_FOR_SANDBOX" && session.sandboxFromWarmPool != null)
+    return session.sandboxFromWarmPool ? warmSandboxLabels : newSandboxLabels;
+  return phaseLabels[status];
+}
+
 export function sessionActivityLiveTitle(session: SessionActivity): I18nKey {
   if (session.phase === "connecting")
     return I18nKey.EVENT_GROUP$CONNECTING_AGENT;
   if (session.phase !== "pending") return sessionActivityTitle(session);
   const status = session.currentStatus ?? session.steps.at(-1);
-  return (status && phaseLabels[status]?.live) || sessionActivityTitle(session);
+  return (
+    (status && phaseLabel(session, status)?.live) ||
+    sessionActivityTitle(session)
+  );
 }
 
 export function sessionActivityTitle(session: SessionActivity): I18nKey {
@@ -75,7 +105,7 @@ export function SessionActivityDetails({
   const steps = [
     ...new Set(
       session.steps.flatMap((step) => {
-        const label = phaseLabels[step]?.detail;
+        const label = phaseLabel(session, step)?.detail;
         return label ? [label] : [];
       }),
     ),

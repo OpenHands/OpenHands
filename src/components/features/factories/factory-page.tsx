@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { Pencil, ScrollText, Trash2 } from "lucide-react";
+import { FileText, Pencil, ScrollText, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useParams } from "react-router";
 import { useNavigation } from "#/context/navigation-context";
@@ -14,11 +14,14 @@ import {
   type SubPageNavItem,
 } from "#/components/features/manifest/manifest-subpage-layout";
 import { KebabMenu } from "#/components/features/automations/kebab-menu";
+import { AddAutomationsModal } from "#/components/features/factories/add-automations-modal";
 import { FactoryNameModal } from "#/components/features/factories/factory-name-modal";
 import { BackNavButton } from "#/components/shared/buttons/back-nav-button";
+import { MarkdownRenderer } from "#/components/features/markdown/markdown-renderer";
 import { WorklogPanel } from "#/components/features/factories/worklog/worklog-panel";
 import {
   FACTORIES_PATH,
+  factoryDescriptionPath,
   factoryPath,
   factoryWorklogsPath,
 } from "#/constants/factories";
@@ -43,7 +46,7 @@ export function requireAutomationInterface() {
   return null;
 }
 
-export type FactorySection = "automations" | "worklogs";
+export type FactorySection = "automations" | "worklogs" | "description";
 
 /**
  * A factory's page: the sub-page navigation around one section. The routes
@@ -62,6 +65,7 @@ export function FactoryPage({
   const { navigate } = useNavigation();
   const renameFactory = useRenameFactory();
   const deleteFactory = useDeleteFactory();
+  const [isAddAutomationsOpen, setIsAddAutomationsOpen] = useState(false);
   const [isRenameOpen, setIsRenameOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const { isLoading: isCapabilitiesLoading, isSupported } =
@@ -77,8 +81,20 @@ export function FactoryPage({
   const { isLoading: isWorklogsLoading, isSupported: isWorklogsSupported } =
     useWorklogsSupported();
 
+  const hasDescription = Boolean(factory?.description?.trim());
+
   const navItems = useMemo<SubPageNavItem[]>(
     () => [
+      ...(hasDescription
+        ? [
+            {
+              to: factoryDescriptionPath(factoryId),
+              label: t(I18nKey.FACTORIES$DESCRIPTION_NAV),
+              Icon: FileText,
+              testId: "factory-navigation-description",
+            },
+          ]
+        : []),
       {
         to: factoryPath(factoryId),
         label: t(I18nKey.FACTORIES$AUTOMATIONS_NAV),
@@ -96,7 +112,7 @@ export function FactoryPage({
           ]
         : []),
     ],
-    [factoryId, isWorklogsSupported, t],
+    [factoryId, hasDescription, isWorklogsSupported, t],
   );
 
   const backLink = (
@@ -156,6 +172,22 @@ export function FactoryPage({
     });
 
   const renderSection = () => {
+    if (section === "description") {
+      return hasDescription ? (
+        <div
+          data-testid="factory-description"
+          className="min-w-0 text-sm text-contrast"
+        >
+          <MarkdownRenderer includeStandard includeHeadings inPageLinks>
+            {factory.description ?? ""}
+          </MarkdownRenderer>
+        </div>
+      ) : (
+        <p data-testid="factory-no-description" className="text-sm text-muted">
+          {t(I18nKey.FACTORIES$NO_DESCRIPTION)}
+        </p>
+      );
+    }
     if (section === "worklogs") {
       return isWorklogsSupported ? (
         <WorklogPanel factoryId={factory.id} />
@@ -165,7 +197,15 @@ export function FactoryPage({
         </p>
       );
     }
-    return <AutomationsDashboard factoryId={factory.id} embedded />;
+    return (
+      <AutomationsDashboard
+        factoryId={factory.id}
+        embedded
+        onAddExisting={
+          canManage ? () => setIsAddAutomationsOpen(true) : undefined
+        }
+      />
+    );
   };
 
   return (
@@ -195,6 +235,11 @@ export function FactoryPage({
           </div>
         )}
       </div>
+      <AddAutomationsModal
+        factory={factory}
+        isOpen={isAddAutomationsOpen}
+        onClose={() => setIsAddAutomationsOpen(false)}
+      />
       <FactoryNameModal
         isOpen={isRenameOpen}
         title={t(I18nKey.FACTORIES$RENAME_TITLE)}

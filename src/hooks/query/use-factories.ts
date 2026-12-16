@@ -3,8 +3,7 @@ import AutomationService from "#/api/automation-service/automation-service.api";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { FACTORIES_EXPERIMENTAL_FEATURE } from "#/constants/factories";
 import { hasAutomationInterface } from "#/manifests/automation-interface";
-import { useCloudIntegrationsConfig } from "./use-cloud-integrations-config";
-import { useExperimentalFeatures } from "./use-experimental-features";
+import { useDeploymentSwitch } from "./use-deployment-switch";
 import { useDeploymentCapabilities } from "./use-manifest-capabilities";
 
 export const FACTORIES_QUERY_KEY = ["factories"] as const;
@@ -18,20 +17,13 @@ export const FACTORIES_QUERY_KEY = ["factories"] as const;
  * answered, and a deployment that does not answer counts as unsupported.
  */
 export function useFactoriesSupported() {
-  const { backend } = useActiveBackend();
-  const isCloud = backend.kind === "cloud";
   const capabilities = useDeploymentCapabilities({
     enabled: hasAutomationInterface(),
   });
-  const cloudConfig = useCloudIntegrationsConfig();
-  const features = useExperimentalFeatures();
-  const isTurnedOn = isCloud
-    ? cloudConfig.data?.isFactoriesEnabled === true
-    : (features.data?.some(
-        (feature) =>
-          feature.key === FACTORIES_EXPERIMENTAL_FEATURE && feature.enabled,
-      ) ?? false);
-  const isSwitchLoading = isCloud ? cloudConfig.isLoading : features.isLoading;
+  const { isOn: isTurnedOn, isLoading: isSwitchLoading } = useDeploymentSwitch(
+    "isFactoriesEnabled",
+    FACTORIES_EXPERIMENTAL_FEATURE,
+  );
   return {
     isLoading: capabilities.isLoading || isSwitchLoading,
     isSupported:
@@ -39,14 +31,17 @@ export function useFactoriesSupported() {
   };
 }
 
-/** The org's factories, newest first. */
-export function useFactories({ enabled = true } = {}) {
+/**
+ * The org's factories, newest first. Factory mutations invalidate this query,
+ * so a caller that mounts many times can pass a `staleTime` to reuse the list.
+ */
+export function useFactories({ enabled = true, staleTime = 0 } = {}) {
   const active = useActiveBackend();
   return useQuery({
     queryKey: [...FACTORIES_QUERY_KEY, active.backend.id, active.orgId],
     queryFn: () => AutomationService.listFactories(),
     select: (response) => response.factories,
-    staleTime: 0,
+    staleTime,
     enabled,
   });
 }

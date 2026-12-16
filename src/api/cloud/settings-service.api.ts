@@ -253,10 +253,9 @@ export interface CloudIntegrationsConfig {
    */
   isOrgMcpServersEnabled: boolean;
   /**
-   * Whether the instance has Agent Profiles turned on
-   * (`feature_flags.enable_agent_profiles_page`). Only meaningful on a
-   * self-hosted instance: OpenHands Cloud reports it false and still runs
-   * profiles.
+   * Whether the self-hosted instance has Agent Profiles turned on
+   * (`feature_flags.enable_agent_profiles_page`). OpenHands Cloud reports it
+   * false and still runs profiles.
    */
   isAgentProfilesEnabled: boolean;
   /**
@@ -269,8 +268,25 @@ export interface CloudIntegrationsConfig {
    * so a user can have several of one type, such as two GitLab hosts.
    */
   isOauthV2LoginEnabled: boolean;
+  /** Whether the instance enables Model Router profile switching. */
+  isModelRouterEnabled: boolean;
   /** Whether the instance turns Factories on (`feature_flags.enable_factories`). */
   isFactoriesEnabled: boolean;
+  /**
+   * Whether the instance shows the Marketplace under Customize
+   * (`feature_flags.enable_marketplace`).
+   */
+  isMarketplaceEnabled?: boolean;
+  /**
+   * Whether Cloud-backed Canvas deployments should expose the unified Agent
+   * Profiles UI (`feature_flags.enable_unified_agent_profiles`).
+   */
+  isUnifiedAgentProfilesEnabled?: boolean;
+  /**
+   * Whether the instance serves organization-approved Apps
+   * (`feature_flags.enable_canvas_apps`).
+   */
+  isCanvasAppsEnabled?: boolean;
 }
 
 export async function fetchCloudIntegrationsConfig(): Promise<CloudIntegrationsConfig> {
@@ -287,7 +303,11 @@ export async function fetchCloudIntegrationsConfig(): Promise<CloudIntegrationsC
       enable_agent_profiles_page?: boolean;
       enable_service_accounts?: boolean;
       enable_oauth_v2_login?: boolean;
+      enable_model_router?: boolean;
       enable_factories?: boolean;
+      enable_marketplace?: boolean;
+      enable_unified_agent_profiles?: boolean;
+      enable_canvas_apps?: boolean;
     };
   }>({
     backend,
@@ -308,7 +328,12 @@ export async function fetchCloudIntegrationsConfig(): Promise<CloudIntegrationsC
     isServiceAccountsEnabled:
       config.feature_flags?.enable_service_accounts === true,
     isOauthV2LoginEnabled: config.feature_flags?.enable_oauth_v2_login === true,
+    isModelRouterEnabled: config.feature_flags?.enable_model_router === true,
     isFactoriesEnabled: config.feature_flags?.enable_factories === true,
+    isMarketplaceEnabled: config.feature_flags?.enable_marketplace === true,
+    isUnifiedAgentProfilesEnabled:
+      config.feature_flags?.enable_unified_agent_profiles === true,
+    isCanvasAppsEnabled: config.feature_flags?.enable_canvas_apps === true,
   };
 }
 

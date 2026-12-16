@@ -49,9 +49,12 @@ export function ChangeFactoryModal({
   if (!isOpen) return null;
 
   const title = t(I18nKey.AUTOMATIONS$CHANGE_FACTORY);
+  // The save's result is reported by callbacks that a closed dialog would
+  // drop, so the dialog stays open until the save ends.
+  const handleClose = isPending ? undefined : onCancel;
 
   return (
-    <ModalBackdrop onClose={onCancel} aria-label={title}>
+    <ModalBackdrop onClose={handleClose} aria-label={title}>
       <div
         className={cn(
           "relative w-full rounded-xl border border-border bg-surface p-6",
@@ -62,7 +65,8 @@ export function ChangeFactoryModal({
         <button
           type="button"
           onClick={onCancel}
-          className="absolute right-4 top-4 text-muted hover:text-foreground"
+          disabled={isPending}
+          className="absolute right-4 top-4 text-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
           aria-label={t(I18nKey.BUTTON$CLOSE)}
         >
           <XMarkIcon className="size-5" />
@@ -96,7 +100,8 @@ export function ChangeFactoryModal({
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-lg border border-border px-4 py-2 text-sm text-contrast hover:bg-surface-raised"
+            disabled={isPending}
+            className="rounded-lg border border-border px-4 py-2 text-sm text-contrast hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-50"
           >
             {t(I18nKey.AUTOMATIONS$CANCEL)}
           </button>

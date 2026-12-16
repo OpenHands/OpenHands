@@ -385,6 +385,11 @@ export function FileDiffViewer({
             ...SHARED_EDITOR_OPTIONS,
             renderSideBySide: !isAdded && !isDeleted,
             hideUnchangedRegions: { enabled: true },
+            // The gutter only offers "Revert Block", which needs a writable
+            // modified side, so it is always empty here. Monaco 0.55 also
+            // leaks it on dispose: its menu outlives the editor's context-key
+            // service and throws if a context change is still debounced.
+            renderGutterMenu: false,
           }}
         />,
       );

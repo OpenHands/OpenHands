@@ -1,0 +1,28 @@
+{
+  "name": "issue-to-pr",
+  "version": "0.1.0",
+  "description": "Opens pull requests for labelled issues.",
+  "automation": {
+    "schema_version": "openhands.automation.plugin.v1",
+    "entrypoint": {
+      "runner": "script",
+      "command": "python3 scripts/run.py"
+    },
+    "outcomes": {
+      "stream_name": "issue-to-pr",
+      "keys": {
+        "open_prs": {
+          "type": "number",
+          "kind": "level",
+          "reporting": "periods",
+          "grain": "hour"
+        },
+        "merged_daily": {
+          "type": "number",
+          "reporting": "periods",
+          "grain": "day"
+        }
+      }
+    }
+  }
+}
