@@ -1,0 +1,122 @@
+$ curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" -H "Accept: text/html" $B/settings; curl -s -o /dev/null -w "%{http_code}\n" $B/api/settings
+302 http://127.0.0.1:18800/auth/sign-in?return_to=%2Fsettings
+401
+
+$ control-openhands browser reset >/dev/null; control-openhands browser goto /settings/members | jq -r .url
+http://127.0.0.1:18800/auth/sign-in?return_to=%2Fsettings%2Fmembers
+
+$ control-openhands browser snapshot | grep -E "heading|button" | head
+  "snapshot": "- main:\n  - heading \"Sign in to OpenHands\" [level=1]\n  - paragraph: Continue to your workspace and conversations.\n  - button \"Sign in with GitHub\"\n  - button \"Sign in with Google\""
+
+$ node $SI as qa-stranger; control-openhands browser click "role=button[name=\"Sign in with GitHub\"]" >/dev/null; control-openhands browser wait-url callback | jq -r .url | sed -E "s/(code|state)=[^&]+/\1=<redacted>/g"; control-openhands browser text main | jq -r .text
+{"ok":true,"as":"qa-stranger","provider":"github"}
+http://127.0.0.1:18800/auth/github/callback?code=<redacted>&state=<redacted>
+Sign-in could not be completed
+
+This account is not a member of this OpenHands instance. Ask a member for an invite.
+
+Back to sign-in
+
+$ control-openhands browser click "role=link[name=\"Back to sign-in\"]" --expect-url sign-in | jq -r .ok; node $SI as nobody; control-openhands browser click "role=button[name=\"Sign in with Google\"]" >/dev/null; sleep 2; control-openhands browser text main | jq -r .text
+true
+{"ok":true,"as":"nobody","provider":"github,google"}
+Sign-in could not be completed
+
+The sign-in was cancelled or refused.
+
+Back to sign-in
+
+$ control-openhands browser reset >/dev/null; control-openhands browser goto /settings/members | jq -r .url; node $SI as qa-writer; control-openhands browser click "role=button[name=\"Sign in with GitHub\"]" --expect-url "settings/members" | jq -c "{ok,url}"
+http://127.0.0.1:18800/auth/sign-in?return_to=%2Fsettings%2Fmembers
+{"ok":true,"as":"qa-writer","provider":"github"}
+{"ok":true,"url":"http://127.0.0.1:18800/settings/members"}
+
+$ sleep 2; control-openhands browser url | jq -r .url; control-openhands browser count "testid=api-key-entry-screen" | jq -c .; control-openhands browser eval "fetch(\"/auth/me\").then(r=>r.json()).then(j=>j.member.display_name+\":\"+j.member.role)" | jq -r .value
+http://127.0.0.1:18800/settings/members
+{"ok":true,"count":0}
+QA Writer:write
+
+$ control-openhands browser goto /settings/members >/dev/null; control-openhands browser wait "testid=members-table" | jq -c .ok; control-openhands browser goto /auth/sign-in | jq -r .url
+false
+http://127.0.0.1:18800/
+
+$ control-openhands browser eval "fetch(\"/auth/token\",{method:\"POST\",headers:{\"X-OH-Auth\":\"1\",\"Content-Type\":\"application/json\"},body:JSON.stringify({audience:\"agent-server\"})}).then(r=>r.json()).then(j=>JSON.stringify({role:j.role,parts:j.token.split(\".\").length,mins:Math.round((Date.parse(j.expires_at)-Date.now())/60000)}))" | jq -r .value; curl -s $B/auth/jwks.json | jq -c "[.keys[]|{kty,crv,alg}]"; control-openhands browser eval "document.cookie.includes(\"oh_session\")" | jq .value
+{"role":"write","parts":3,"mins":15}
+[{"kty":"EC","crv":"P-384","alg":"ES384"}]
+false
+
+$ control-openhands browser eval "fetch(\"/auth/token\",{method:\"POST\",headers:{\"Content-Type\":\"application/json\"},body:\"{}\"}).then(r=>r.status)" | jq .value; curl -s -X POST -H "Origin: $B" $B/auth/sign-out; echo
+403
+{"error":{"code":"forbidden","message":"Cross-site request refused."}}
+
+$ echo "(the failed wait above: the page was behind first-run onboarding, as the recipe expects)"; control-openhands browser count "testid=onboarding-step-choose-agent" | jq -c .; control-openhands onboard --skip | jq -c .ok; control-openhands browser goto /settings/members >/dev/null; control-openhands browser wait "testid=members-table" | jq -c .ok
+(the failed wait above: the page was behind first-run onboarding, as the recipe expects)
+{"ok":true,"count":1}
+true
+true
+
+$ control-openhands browser screenshot --feature F34.seeded-sign-in --name members-page | jq -r .path
+/tmp/oh-verify-runs/members-1/evidence/F34.seeded-sign-in/members-page.png
+
+$ control-openhands browser snapshot "testid=members-settings-screen" | jq -r .snapshot | head -60
+- heading "Members" [level=2]
+- paragraph: People who can sign in to this Canvas, and their access
+- table:
+  - rowgroup:
+    - row "Member Access Status Actions":
+      - columnheader "Member"
+      - columnheader "Access"
+      - columnheader "Status"
+      - columnheader "Actions"
+  - rowgroup:
+    - row "QA Writer You qa-writer Write Signed in Sign QA Writer out everywhere Disable QA Writer":
+      - cell "QA Writer You qa-writer":
+        - text: QA Writer You
+        - link "qa-writer":
+          - /url: https://github.com/qa-writer
+      - cell "Write":
+        - combobox "Access for QA Writer":
+          - option "Read"
+          - option "Write" [selected]
+      - cell "Signed in"
+      - cell "Sign QA Writer out everywhere Disable QA Writer":
+        - button "Sign QA Writer out everywhere"
+        - button "Disable QA Writer" [disabled]
+    - row "This computer Write Signed in Sign This computer out everywhere Disable This computer":
+      - cell "This computer"
+      - cell "Write":
+        - combobox "Access for This computer":
+          - option "Read"
+          - option "Write" [selected]
+      - cell "Signed in"
+      - cell "Sign This computer out everywhere Disable This computer":
+        - button "Sign This computer out everywhere"
+        - button "Disable This computer"
+    - row "Guest Read Disabled Sign Guest out everywhere Enable Guest":
+      - cell "Guest"
+      - cell "Read"
+      - cell "Disabled"
+      - cell "Sign Guest out everywhere Enable Guest":
+        - button "Sign Guest out everywhere" [disabled]
+        - button "Enable Guest"
+- heading "Invite someone" [level=3]
+- radiogroup:
+  - radio "GitHub" [checked]
+  - text: GitHub
+  - radio "Google"
+  - text: Google
+- text: GitHub username
+- textbox "GitHub username"
+- button "Look up" [disabled]
+- heading "Pending invites" [level=3]
+- paragraph: No pending invites.
+- heading "Agent keys" [level=3]
+- paragraph: People sign in, agents use keys. A key makes its agent a member with read or write access; disable the agent in the list above to revoke its key.
+- text: Agent name
+- textbox "Agent name"
+- text: Access
+- combobox "Access":
+  - option "Read" [selected]
+  - option "Write"
+- button "Create key" [disabled]
+

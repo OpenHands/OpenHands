@@ -1,0 +1,200 @@
+$ echo "(the writer onboarding returns on each fresh browser until an LLM is set: F34.writer-onboarding-once; signin() = sign-out eval, goto /settings/members, as <person>, Sign in with GitHub, onboard --skip, goto /settings/members)"; signin qa-writer; control-openhands browser wait "testid=members-table" --timeout 15000 | jq .ok
+(the writer onboarding returns on each fresh browser until an LLM is set: F34.writer-onboarding-once; signin() = sign-out eval, goto /settings/members, as <person>, Sign in with GitHub, onboard --skip, goto /settings/members)
+{"ok":true,"url":"http://127.0.0.1:18800/settings/members"}
+true
+
+$ node $SI session qa-reader; control-openhands browser reload >/dev/null; control-openhands browser wait "testid=members-table" --timeout 15000 >/dev/null; control-openhands browser text "$R >> testid=member-status" --timeout 10000 | jq -r .text
+{"ok":true,"as":"qa-reader","status":302}
+Signed in
+
+$ control-openhands browser click "$R >> testid=member-sign-out-button" --timeout 10000 | jq .ok; control-openhands browser text "testid=confirmation-modal" --timeout 10000 | jq -r .text | head -3; control-openhands browser click "testid=confirm-button" --timeout 10000 | jq .ok; sleep 1; control-openhands browser text "$R >> testid=member-status" --timeout 10000 | jq -r .text; node $SI me qa-reader | jq -c "{status}"
+true
+Sign QA Reader out on every device?
+
+Cancel
+true
+Last seen Just now
+{"status":401}
+
+$ control-openhands browser select "$R >> testid=member-role-select" write --timeout 10000 | jq .ok; control-openhands browser reload >/dev/null; control-openhands browser value "$R >> testid=member-role-select" --timeout 10000 | jq .value; control-openhands browser eval "fetch('/auth/members').then(r=>r.json()).then(j=>j.members.map(m=>m.display_name+':'+m.role).join(','))" | jq -r .value
+true
+"write"
+QA Reader:write,QA Writer:write,This computer:write,verify harness (read):read,verify harness (write):write,Guest:read
+
+$ node $SI session qa-reader; control-openhands browser select "$R >> testid=member-role-select" read --timeout 10000 | jq .ok; sleep 1; node $SI me qa-reader | jq -c '{status}'
+{"ok":true,"as":"qa-reader","status":302}
+true
+{"status":401}
+
+$ control-openhands browser toasts --clear >/dev/null; control-openhands browser select "$Wr >> testid=member-role-select" read --timeout 10000 | jq .ok; sleep 2; control-openhands browser toasts --history | jq -c '[.toasts[]?.text // .history[]?.text]'; control-openhands browser reload >/dev/null; control-openhands browser value "$Wr >> testid=member-role-select" --timeout 10000 | jq .value
+true
+[]
+null
+
+$ echo '(QA Writer was not the last writer: This computer, signed in through the local link earlier, is an active write member too. So that select lowered QA Writer itself and ended its session. Restore as This computer.)'; control-openhands browser text 'body' | jq -r .text | head -3; control-openhands login | jq -c .ok; control-openhands browser goto /settings/members >/dev/null; control-openhands browser select "$Wr >> testid=member-role-select" write --timeout 10000 | jq .ok
+(QA Writer was not the last writer: This computer, signed in through the local link earlier, is an active write member too. So that select lowered QA Writer itself and ended its session. Restore as This computer.)
+Sign in to OpenHands
+
+Continue to your workspace and conversations.
+true
+true
+
+$ control-openhands browser click 'testid=member-item >> has-text=This computer >> testid=member-disable-button' --timeout 10000 | jq .ok; control-openhands browser text 'testid=confirmation-modal' | jq -r .text | head -1
+false
+null
+
+$ echo '(own Disable button is disabled, as F35.last-writer says; switch to QA Writer and disable This computer)'; signin qa-writer; control-openhands browser click 'testid=member-item >> has-text=This computer >> testid=member-disable-button' --timeout 10000 | jq .ok; control-openhands browser text 'testid=confirmation-modal' | jq -r .text | head -1; control-openhands browser click 'testid=confirm-button' | jq .ok; sleep 1; control-openhands browser text 'testid=member-item >> has-text=This computer >> testid=member-status' --timeout 10000 | jq -r .text
+(own Disable button is disabled, as F35.last-writer says; switch to QA Writer and disable This computer)
+{"ok":true,"url":"http://127.0.0.1:18800/settings/members"}
+true
+Disable This computer? They are signed out on every device and can't sign in until someone enables them again.
+true
+Disabled
+
+$ control-openhands browser toasts --clear >/dev/null; control-openhands browser select "$Wr >> testid=member-role-select" read --timeout 10000 | jq .ok; sleep 2; control-openhands browser toasts --history | jq -c '.'| cut -c1-400; control-openhands browser reload >/dev/null; control-openhands browser value "$Wr >> testid=member-role-select" --timeout 10000 | jq .value
+true
+{"ok":true,"toasts":[{"role":"status","text":"This is the last active write member. Give someone else write first.","links":[]}],"history":[{"ts":"2026-12-17T12:30:03.891Z","role":"status","text":"This is the last active write member. Give someone else write first."}]}
+"write"
+
+$ control-openhands browser click "$R >> testid=member-disable-button" --timeout 10000 | jq .ok; control-openhands browser text 'testid=confirmation-modal' | jq -r .text | head -1; control-openhands browser click 'testid=confirm-button' | jq .ok; control-openhands browser reload >/dev/null; control-openhands browser text "$R >> testid=member-status" --timeout 10000 | jq -r .text; control-openhands browser count "$R >> testid=member-enable-button" | jq .count; node $SI session qa-reader
+true
+Disable QA Reader? They are signed out on every device and can't sign in until someone enables them again.
+true
+Disabled
+1
+{"ok":false,"as":"qa-reader","status":403}
+
+$ control-openhands browser click "$R >> testid=member-enable-button" --timeout 10000 | jq .ok; control-openhands browser reload >/dev/null; control-openhands browser text "$R >> testid=member-status" --timeout 10000 | jq -r .text; node $SI session qa-reader
+true
+Last seen 1m ago
+{"ok":true,"as":"qa-reader","status":302}
+
+$ control-openhands browser click 'testid=invite-provider-google' --timeout 10000 | jq .ok; control-openhands browser count 'testid=invite-create-button' | jq .count; control-openhands browser fill 'testid=invite-google-email' qa-google@example.test | jq .ok; control-openhands browser click 'testid=invite-create-button' --timeout 10000 | jq .ok; control-openhands browser wait 'testid=invite-link' | jq .ok
+true
+0
+true
+true
+true
+
+$ echo '(URL kept in private/google-invite.url)'; control-openhands browser click 'testid=invite-link-done' | jq .ok; control-openhands browser click 'testid=invite-provider-google' --timeout 10000 >/dev/null; control-openhands browser fill 'testid=invite-google-email' qa-revoke@example.test | jq .ok; control-openhands browser click 'testid=invite-create-button' --timeout 10000 | jq .ok; control-openhands browser click 'testid=invite-link-done' --timeout 10000 | jq .ok
+(URL kept in private/google-invite.url)
+true
+true
+true
+true
+
+$ control-openhands browser reload >/dev/null; control-openhands browser snapshot 'testid=pending-invites' | jq -r .snapshot
+- heading "Pending invites" [level=3]
+- table:
+  - rowgroup:
+    - row "qa-revoke@example.test Read Expires Dec 24, 2026 Revoke the invite for qa-revoke@example.test":
+      - cell "qa-revoke@example.test"
+      - cell "Read"
+      - cell "Expires Dec 24, 2026"
+      - cell "Revoke the invite for qa-revoke@example.test":
+        - button "Revoke the invite for qa-revoke@example.test"
+    - row "qa-google@example.test Read Expires Dec 24, 2026 Revoke the invite for qa-google@example.test":
+      - cell "qa-google@example.test"
+      - cell "Read"
+      - cell "Expires Dec 24, 2026"
+      - cell "Revoke the invite for qa-google@example.test":
+        - button "Revoke the invite for qa-google@example.test"
+
+$ control-openhands browser click 'testid=invite-item >> has-text=qa-revoke@example.test >> testid=invite-revoke-button' --timeout 10000 | jq .ok; control-openhands browser text 'testid=confirmation-modal' | jq -r .text | head -1; control-openhands browser click 'testid=confirm-button' | jq .ok; control-openhands browser reload >/dev/null; sleep 1; control-openhands browser count 'testid=invite-item' | jq .count
+true
+Revoke the invite for qa-revoke@example.test? Its link stops working.
+true
+1
+
+$ control-openhands browser click "$G >> testid=member-enable-button" --timeout 10000 | jq .ok; control-openhands browser reload >/dev/null; control-openhands browser text "$G >> testid=member-status" --timeout 10000 | jq -r .text; curl -s $B/auth/config | jq .guest; code -c /tmp/guest.jar -X POST -H "Origin: $B" -H 'X-OH-Auth: 1' $B/auth/guest; code -b /tmp/guest.jar $B/auth/me
+true
+Never signed in
+true
+200
+200
+
+$ control-openhands browser click "$G >> testid=member-disable-button" --timeout 10000 | jq .ok; control-openhands browser text 'testid=confirmation-modal' | jq -r .text | head -1; control-openhands browser click 'testid=confirm-button' | jq .ok; sleep 1; code -b /tmp/guest.jar $B/auth/me; curl -s $B/auth/config | jq .guest; curl -s -X POST -H "Origin: $B" -H 'X-OH-Auth: 1' $B/auth/guest; echo
+true
+Disable Guest? They are signed out on every device and can't sign in until someone enables them again.
+true
+401
+false
+{"error":{"code":"not_found","message":"Guest access is off on this host."}}
+
+$ control-openhands browser text 'testid=agent-keys-tagline' --timeout 10000 | jq -r .text; control-openhands browser fill 'testid=agent-key-name' 'Grumpy reviewer' | jq .ok; control-openhands browser click 'testid=agent-key-create' --timeout 10000 | jq .ok; control-openhands browser text 'testid=agent-key' --timeout 10000 | jq -r .text | head -1; control-openhands browser value 'testid=agent-key-secret' | jq -r .value | cut -c1-4
+People sign in, agents use keys. A key makes its agent a member with read or write access; disable the agent in the list above to revoke its key.
+true
+true
+Key for Grumpy reviewer
+ohk_
+
+$ GK=$(cat $OH_VERIFY_RUN/private/grumpy.key); code -H "Authorization: Bearer $GK" $B/api/conversations/count; control-openhands browser click 'testid=agent-key-done' | jq .ok; control-openhands browser count 'testid=agent-key-secret' | jq .count; control-openhands browser text 'testid=member-item >> has-text=Grumpy reviewer' | jq -r .text
+200
+true
+0
+Grumpy reviewer
+Agent
+	
+Read
+Write
+	
+Signed in
+
+$ GK=$(cat $OH_VERIFY_RUN/private/grumpy.key); control-openhands browser click 'testid=member-item >> has-text=Grumpy reviewer >> testid=member-disable-button' --timeout 10000 | jq .ok; control-openhands browser click 'testid=confirm-button' --timeout 10000 | jq .ok; sleep 1; code -H "Authorization: Bearer $GK" $B/api/conversations/count
+true
+true
+401
+
+$ echo '(nav entry, as qa-writer)'; signin qa-writer; control-openhands browser goto /settings/app >/dev/null; control-openhands browser click 'testid=sidebar-settings-/settings/members' --expect-url 'settings/members$' | jq .ok; control-openhands browser goto /conversations >/dev/null; control-openhands browser press Control+k >/dev/null; control-openhands browser type 'testid=command-menu >> role=combobox' members | jq .ok; control-openhands browser snapshot 'testid=command-menu' | jq -r .snapshot | grep -i 'option'
+(nav entry, as qa-writer)
+{"ok":true,"url":"http://127.0.0.1:18800/settings/members"}
+true
+true
+    - option "Members People who can sign in to this Canvas, and their access Go" [selected]
+
+$ echo '(session lost: QA Reader made write, signed in in the browser, then lowered from the second device)'; curl -s -X PATCH -H "Cookie: $WC" -H 'X-OH-Auth: 1' -H "Origin: $B" -H 'Content-Type: application/json' -d '{"role":"write"}' $B/auth/members/$RID | jq -c .member.role; signin qa-reader; control-openhands browser wait 'testid=members-table' | jq .ok; control-openhands browser click "$Wr >> testid=member-disable-button" --timeout 10000 | jq .ok; control-openhands browser count 'testid=confirmation-modal' | jq .count
+(session lost: QA Reader made write, signed in in the browser, then lowered from the second device)
+"write"
+{"ok":true,"url":"http://127.0.0.1:18800/settings/members"}
+true
+true
+1
+
+$ curl -s -X PATCH -H "Cookie: $WC" -H 'X-OH-Auth: 1' -H "Origin: $B" -H 'Content-Type: application/json' -d '{"role":"read"}' $B/auth/members/$RID | jq -c .member.role; control-openhands browser wait 'testid=members-signed-out' --timeout 40000 | jq .ok; for s in confirmation-modal member-role-select invite-form; do control-openhands browser count testid=$s | jq -c "{\"$s\": .count}"; done; control-openhands browser text 'testid=members-signed-out' | jq -r .text
+"read"
+true
+{"confirmation-modal":0}
+{"member-role-select":0}
+{"invite-form":0}
+You are signed out. Sign in again to see members.
+
+Sign in
+
+$ echo '(as qa-writer)'; signin qa-writer; control-openhands browser fill 'testid=invite-github-login' qa-nobody-here | jq .ok; control-openhands browser click 'testid=invite-github-lookup' --timeout 10000 | jq .ok; control-openhands browser text 'testid=invite-github-not-found' --timeout 10000 | jq -r .text
+(as qa-writer)
+{"ok":true,"url":"http://127.0.0.1:18800/settings/members"}
+true
+true
+GitHub has no account named qa-nobody-here.
+
+$ control-openhands browser viewport 1180x900 | jq -c .viewport; control-openhands browser goto /settings/members >/dev/null; control-openhands browser wait 'testid=members-table' | jq .ok; control-openhands browser eval "JSON.stringify({cols:[...document.querySelector('[data-testid=member-item]').children].map(c=>Math.round(c.getBoundingClientRect().width)),rows:[...new Set([...document.querySelectorAll('[data-testid=member-item]')].map(r=>Math.round(r.getBoundingClientRect().height)))],scroll:document.querySelector('[data-testid=members-table]').parentElement.scrollWidth>document.querySelector('[data-testid=members-table]').parentElement.clientWidth})" | jq -r .value
+{"width":1180,"height":900}
+true
+{"cols":[186,144,144,80],"rows":[48],"scroll":false}
+
+$ control-openhands browser viewport tablet | jq -c .viewport; control-openhands browser goto /settings/members >/dev/null; control-openhands browser wait 'testid=members-table' | jq .ok; control-openhands browser eval "JSON.stringify({cols:[...document.querySelector('[data-testid=member-item]').children].map(c=>Math.round(c.getBoundingClientRect().width)),rows:[...new Set([...document.querySelectorAll('[data-testid=member-item]')].map(r=>Math.round(r.getBoundingClientRect().height)))],scroll:document.querySelector('[data-testid=members-table]').parentElement.scrollWidth>document.querySelector('[data-testid=members-table]').parentElement.clientWidth})" | jq -r .value
+{"width":820,"height":1180}
+true
+{"cols":[144,144,144,80],"rows":[48],"scroll":true}
+
+$ control-openhands browser viewport phone | jq -c .viewport; control-openhands browser goto /settings/members >/dev/null; control-openhands browser wait 'testid=members-table' | jq .ok; control-openhands browser eval "JSON.stringify({cols:[...document.querySelector('[data-testid=member-item]').children].map(c=>Math.round(c.getBoundingClientRect().width)),rows:[...new Set([...document.querySelectorAll('[data-testid=member-item]')].map(r=>Math.round(r.getBoundingClientRect().height)))],scroll:document.querySelector('[data-testid=members-table]').parentElement.scrollWidth>document.querySelector('[data-testid=members-table]').parentElement.clientWidth})" | jq -r .value
+{"width":390,"height":844}
+true
+{"cols":[144,144,144,80],"rows":[48],"scroll":true}
+
+$ control-openhands browser bbox 'testid=members-settings-screen' | jq -c '{insideViewport,pageHorizontalOverflow}'; control-openhands browser screenshot --feature F35.phone --name phone | jq -r .path; control-openhands browser viewport desktop | jq -c .viewport
+{"insideViewport":false,"pageHorizontalOverflow":false}
+/tmp/oh-verify-runs/members-1/evidence/F35.phone/phone.png
+{"width":1440,"height":1000}
+
+(insideViewport is false only because the screen is 1024 px tall at 390x844 with 9 rows, invites and agent form; it scrolls vertically. Box x=16 width=348 within 390, pageHorizontalOverflow false.)

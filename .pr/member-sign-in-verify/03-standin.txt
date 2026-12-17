@@ -1,0 +1,21 @@
+$ echo "(started: setsid node \$SI --run \$OH_VERIFY_RUN --seconds 5400 &)"; head -1 $OH_VERIFY_RUN/private/sign-in-standin.out | jq -c "{ok,keyring,baseUrl}"
+(started: setsid node $SI --run $OH_VERIFY_RUN --seconds 5400 &)
+{"ok":true,"keyring":"own","baseUrl":"http://127.0.0.1:42283"}
+
+$ jq -c "with_entries(select(.key|test(\"OH_CANVAS|DBUS\")))|with_entries(.value|=(if test(\"unix:\") then \"<bus>\" else . end))" $OH_VERIFY_RUN/private/launcher-env.json
+{"OH_CANVAS_SAFE_STATE_DIR":"/tmp/oh-verify-runs/members-1/private/state","OH_CANVAS_SAFE_BACKEND_PORT":"18801","OH_CANVAS_SAFE_AUTOMATION_PORT":"18802","OH_CANVAS_SAFE_VITE_PORT":"18803","OH_CANVAS_GITHUB_CLIENT_ID":"qa-github-client","OH_CANVAS_GOOGLE_CLIENT_ID":"qa-google-client","DBUS_SESSION_BUS_ADDRESS":"<bus>","OH_CANVAS_AUTH_GITHUB_BASE_URL":"http://127.0.0.1:42283/github","OH_CANVAS_AUTH_GOOGLE_BASE_URL":"http://127.0.0.1:42283/google","OH_CANVAS_FIRST_MEMBER":"github:910001"}
+
+$ control-openhands restart | jq -c "{ok,baseUrl}"
+{"ok":true,"baseUrl":"http://127.0.0.1:18800"}
+
+$ curl -s $B/auth/config | jq -c .
+{"providers":["github","google"],"guest":false,"issuer":"http://127.0.0.1:18800","audiences":["agent-server"]}
+
+$ control-openhands doctor | jq -c "{ok,failed}"
+{"ok":true,"failed":[]}
+
+$ kill $(jq .pid $OH_VERIFY_RUN/private/sign-in-standin/standin.json); sleep 2; jq -c '{stoppedAt: (.stoppedAt != null)}' $OH_VERIFY_RUN/private/sign-in-standin/standin.json; jq -c 'with_entries(select(.key|test("OH_CANVAS_(GITHUB|GOOGLE|AUTH_|FIRST)|DBUS")))' $OH_VERIFY_RUN/private/launcher-env.json; ls $OH_VERIFY_RUN/private/sign-in-standin/ | grep -c agent-key
+{"stoppedAt":true}
+{}
+0
+

@@ -1,0 +1,60 @@
+$ control-openhands browser goto /settings/members >/dev/null; control-openhands browser fill "testid=invite-github-login" qa-reader | jq -c .ok; control-openhands browser click "testid=invite-github-lookup" | jq -c .ok; control-openhands browser wait "testid=invite-github-person" | jq -c .ok; control-openhands browser snapshot "testid=invite-form" | jq -r .snapshot | head -20
+true
+true
+true
+- heading "Invite someone" [level=3]
+- radiogroup:
+  - radio "GitHub" [checked]
+  - text: GitHub
+  - radio "Google"
+  - text: Google
+- text: GitHub username
+- textbox "GitHub username": qa-reader
+- button "Look up"
+- paragraph: Is this who you mean?
+- text: QA Reader
+- link "@qa-reader on GitHub":
+  - /url: https://github.com/qa-reader
+- text: GitHub ID 910002 Access
+- combobox "Access":
+  - option "Read" [selected]
+  - option "Write"
+- button "Create invite"
+
+$ control-openhands browser select "testid=invite-role-select" read | jq -c .ok; control-openhands browser click "testid=invite-create-button" | jq -c .ok; control-openhands browser wait "testid=invite-link" | jq -c .ok; control-openhands browser snapshot "testid=invite-link" | jq -r .snapshot | sed -E "s/invite=[A-Za-z0-9_-]+/invite=<redacted>/g"
+true
+true
+true
+- paragraph: Invite link for qa-reader
+- textbox "Invite link for qa-reader": http://127.0.0.1:18800/auth/sign-in#invite=<redacted>
+- button "Copy link"
+- paragraph: Copy it now and hand it over. It is shown only once, works once, and expires in 7 days.
+- button "Done"
+
+$ echo "(invite URL kept in private/reader-invite.url)"; control-openhands browser click "testid=invite-link-copy" | jq -c .ok; [ "$(control-openhands browser clipboard | jq -r .text)" = "$(cat $OH_VERIFY_RUN/private/reader-invite.url)" ] && echo "clipboard == invite URL"; control-openhands browser click "testid=invite-link-done" | jq -c .ok; control-openhands browser value "testid=invite-github-login" | jq -c .value
+(invite URL kept in private/reader-invite.url)
+true
+clipboard == invite URL
+true
+""
+
+$ control-openhands browser reset >/dev/null; control-openhands browser goto /auth/config >/dev/null --allow-external 2>/dev/null; control-openhands browser goto "$(cat $OH_VERIFY_RUN/private/reader-invite.url)" | jq -r .url | sed -E "s/invite=.*/invite=<redacted>/"; sleep 1; control-openhands browser url | jq -r .url; control-openhands browser snapshot | jq -r .snapshot | head -8
+http://127.0.0.1:18800/auth/sign-in
+http://127.0.0.1:18800/auth/sign-in
+- main:
+  - heading "Sign in to OpenHands" [level=1]
+  - paragraph: Continue to your workspace and conversations.
+  - paragraph: You are invited as a read member (GitHub qa-reader).
+  - button "Sign in with GitHub"
+
+$ node $SI as qa-reader; control-openhands browser click "role=button[name=\"Sign in with GitHub\"]" --expect-url "18800/$" | jq -c "{ok,url}"; sleep 4; control-openhands browser eval "fetch(\"/auth/me\").then(r=>r.json()).then(j=>j.member.display_name+\":\"+j.member.role)" | jq -r .value
+{"ok":true,"as":"qa-reader","provider":"github"}
+{"ok":true,"url":"http://127.0.0.1:18800/"}
+QA Reader:read
+
+$ control-openhands browser testids | jq -c "[.testids[].testid] | {home: (index(\"home-screen\")!=null), forbidden: [.[]|select(.==\"first-run-onboarding-screen\" or .==\"onboarding-modal\" or .==\"telemetry-consent-form\" or .==\"sidebar-onboarding-checklist\")]}"
+{"home":true,"forbidden":[]}
+
+$ control-openhands browser goto "$(cat $OH_VERIFY_RUN/private/reader-invite.url)" >/dev/null; sleep 1; control-openhands browser goto /auth/config >/dev/null 2>&1; control-openhands browser eval "fetch(\"/auth/sign-out\",{method:\"POST\",headers:{\"X-OH-Auth\":\"1\"}}).then(r=>r.status)" | jq .value
+204
+

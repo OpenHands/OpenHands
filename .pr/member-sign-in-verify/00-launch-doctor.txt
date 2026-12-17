@@ -1,0 +1,34 @@
+$ echo "(launch: control-openhands launch --new --members --sdk-path /home/user/software-agent-sdk --run-id members-1 -> ok, mode members, see run.json)"; jq -c "{mode,launcherArgs,baseUrl}" $OH_VERIFY_RUN/run.json
+(launch: control-openhands launch --new --members --sdk-path /home/user/software-agent-sdk --run-id members-1 -> ok, mode members, see run.json)
+{"mode":"members","launcherArgs":["/tmp/oh-verify/bin/agent-canvas.mjs","--port","18800","--members"],"baseUrl":"http://127.0.0.1:18800"}
+
+$ control-openhands doctor
+{
+  "ok": true,
+  "run": "/tmp/oh-verify-runs/members-1",
+  "baseUrl": "http://127.0.0.1:18800",
+  "failed": [],
+  "warnings": [
+    "LLM configured: model=gpt-5.6 without an API key: `control-openhands llm preset deepseek`"
+  ],
+  "passed": [
+    "launcher process group alive: /opt/node24/bin/node /tmp/oh-verify/bin/agent-canvas.mjs --port 18800 --members",
+    "launcher is this run's agent-canvas: /opt/node24/bin/node /tmp/oh-verify/bin/agent-canvas.mjs --port 18800 --members",
+    "port ingress:18800 listening: open",
+    "port agentServer:18801 listening: open",
+    "port frontend:18803 listening: open",
+    "served build matches this checkout's build inputs: served=4b98b1f6a4916e52 run=4b98b1f6a4916e52 revision=53747f645d12",
+    "checkout build inputs unchanged since launch: launch=4b98b1f6a4916e52 now=4b98b1f6a4916e52",
+    "unauthenticated API rejected: status=401",
+    "authenticated settings readable: status=200",
+    "agent-server reachable: version=1.72.0",
+    "agent-server matches pin: server=1.72.0, chosen by OH_AGENT_SERVER_LOCAL_PATH (default pin 1.71.1)",
+    "agent-server meets the UI minimum: server=1.72.0 minimum=1.70.0",
+    "automation off (member sign-in): status=404",
+    "UI loads without page errors: markers=none pageErrors=0 testidsInDom=0 (hidden included)"
+  ]
+}
+
+$ control-openhands stop --purge-private | jq -c '{ok,launcherStopped,privatePurged}'
+{"ok":true,"launcherStopped":true,"privatePurged":true}
+

@@ -1,0 +1,21 @@
+$ control-openhands browser reset >/dev/null; control-openhands browser goto /auth/sign-in >/dev/null; control-openhands browser eval "fetch('/auth/key-session',{method:'POST',headers:{'X-OH-Auth':'1',Authorization:'Bearer $W'}}).then(r=>r.status)" | jq .value
+204
+
+$ control-openhands browser goto / >/dev/null; sleep 2; control-openhands browser eval "fetch('/auth/me').then(r=>r.json()).then(j=>JSON.stringify({n:j.member.display_name,r:j.member.role,a:j.member.is_agent}))" | jq -r .value; control-openhands browser eval "document.documentElement.outerHTML.includes('ohk_') || JSON.stringify(localStorage).includes('ohk_')" | jq .value
+{"n":"verify harness (write)","r":"write","a":true}
+false
+
+$ control-openhands browser eval "fetch('/auth/token',{method:'POST',headers:{'X-OH-Auth':'1','Content-Type':'application/json'},body:'{}'}).then(r=>r.json()).then(j=>j.error.message)" | jq -r .value
+Agent keys do not get tokens. Send the key itself.
+
+$ control-openhands onboard --skip | jq .ok; control-openhands browser goto /settings/members >/dev/null; control-openhands browser wait 'testid=members-read-only-note' | jq .ok; control-openhands browser testids | jq -c '[.testids[].testid]|map(select(.=="agent-keys" or .=="invite-github-login" or .=="member-role-select"))'; curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $W" $B/api/conversations/count
+true
+true
+[]
+200
+
+$ control-openhands browser eval "fetch('/auth/sign-out',{method:'POST',headers:{'X-OH-Auth':'1'}}).then(r=>r.status)" | jq .value; code -H "Authorization: Bearer $W" $B/api/conversations/count; code -H "Cookie: oh_session=$W" $B/auth/me
+204
+200
+401
+

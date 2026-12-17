@@ -1,0 +1,16 @@
+$ echo '(a run launched without --members: control-openhands launch --new --sdk-path ... --run-id local-1)'; jq -c '{mode,launcherArgs}' $OH_VERIFY_RUN/run.json; control-openhands doctor | jq -c '{ok,failed}'; curl -s -o /dev/null -w '%{http_code} %{content_type}\n' $B2/auth/config
+(a run launched without --members: control-openhands launch --new --sdk-path ... --run-id local-1)
+{"mode":"local","launcherArgs":["/tmp/oh-verify/bin/agent-canvas.mjs","--port","18810"]}
+{"ok":true,"failed":[]}
+200 text/html; charset=utf-8
+
+$ control-openhands onboard --skip | jq .ok; control-openhands browser goto /settings/members >/dev/null; control-openhands browser text 'testid=members-not-available' --timeout 15000 | jq -r .text; control-openhands browser count 'testid=sidebar-settings-/settings/members' | jq .count; control-openhands browser goto /conversations >/dev/null; control-openhands browser press Control+k >/dev/null; control-openhands browser type 'testid=command-menu >> role=combobox' members >/dev/null; control-openhands browser count 'testid=command-menu >> role=option' | jq .count
+true
+Member sign-in is not turned on for this Canvas.
+0
+0
+
+$ control-openhands login | jq -c .; control-openhands stop | jq -c '{ok,launcherStopped}'
+{"ok":true,"skipped":true,"reason":"local mode injects the session key; no login screen"}
+{"ok":true,"launcherStopped":true}
+

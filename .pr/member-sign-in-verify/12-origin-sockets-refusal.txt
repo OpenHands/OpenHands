@@ -1,0 +1,57 @@
+$ code -H "Cookie: $WC" -H "Origin: $B" $B/api/settings; curl -s -w ' %{http_code}\n' -H "Cookie: $WC" -H 'Origin: http://evil.test' $B/api/settings; curl -s -w ' %{http_code}\n' -X PATCH -H "Cookie: $WC" -H 'Content-Type: application/json' -d '{"enabled":true}' $B/api/settings/experimental/projects; tail -n 1 $OH_VERIFY_RUN/private/state/audit.jsonl | jq -c '{action,reason}'
+200
+{"error":{"code":"forbidden","message":"This request must come from the OpenHands page itself."}} 403
+{"error":{"code":"forbidden","message":"This request must come from the OpenHands page itself."}} 403
+{"action":"agent_server.refused","reason":"origin"}
+
+$ node /tmp/vt-scripts/ws-check.cjs ws://127.0.0.1:18800/sockets/bash-events "{\"Cookie\":\"$WC\",\"Origin\":\"$B\"}" 3000
+open
+still open after 3000 ms
+
+$ node /tmp/vt-scripts/ws-check.cjs ws://127.0.0.1:18800/sockets/bash-events "{\"Cookie\":\"$WC\"}" 3000; node /tmp/vt-scripts/ws-check.cjs ws://127.0.0.1:18800/sockets/bash-events "{\"Cookie\":\"$WC\",\"Origin\":\"http://evil.test\"}" 3000
+upgrade refused: 403
+upgrade refused: 403
+
+$ echo 'no cookie, no header (upstream passes it on; the agent-server wants the key in the first frame):'; node /tmp/vt-scripts/ws-check.cjs ws://127.0.0.1:18800/sockets/bash-events '{}' 4000
+no cookie, no header (upstream passes it on; the agent-server wants the key in the first frame):
+open
+still open after 4000 ms
+
+$ node /tmp/vt-scripts/ws-check.cjs ws://127.0.0.1:18800/sockets/bash-events '{}' 15000
+open
+closed 4001 after 10017 ms (was open)
+
+$ echo 'sign-out ends the socket:'; node /tmp/vt-scripts/ws-check.cjs ws://127.0.0.1:18800/sockets/bash-events "{\"Cookie\":\"$WC\",\"Origin\":\"$B\"}" 5000 "curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Cookie: $WC' -H 'Origin: $B' -H 'X-OH-Auth: 1' $B/auth/sign-out"
+sign-out ends the socket:
+open
+ran action -> 204
+closed 1006 after 27 ms (was open)
+
+$ echo 'disabling the read agent ends its socket and key:'; RID=$(curl -s -H "Cookie: $(node $SI session qa-writer >/dev/null; jq -r .cookie $OH_VERIFY_RUN/private/sign-in-standin/qa-writer.cookie)" $B/auth/members | jq -r '.members[]|select(.display_name=="verify harness (read)").id'); echo id=$RID; WC2=$(jq -r .cookie $OH_VERIFY_RUN/private/sign-in-standin/qa-writer.cookie); node /tmp/vt-scripts/ws-check.cjs ws://127.0.0.1:18800/sockets/bash-events "{\"Authorization\":\"Bearer $RK\"}" 5000 "curl -s -o /dev/null -w '%{http_code}' -X PATCH -H 'Cookie: $WC2' -H 'Origin: $B' -H 'X-OH-Auth: 1' -H 'Content-Type: application/json' -d '{\"status\":\"disabled\"}' $B/auth/members/$(node -p 'encodeURIComponent(process.argv[1])' $RID)"; code -H "Authorization: Bearer $RK" $B/api/conversations/count
+disabling the read agent ends its socket and key:
+id=agent:e4b65a95-4fbb-4b3e-8c21-b25309c27a77
+open
+ran action -> 200
+closed 1006 after 28 ms (was open)
+401
+
+$ jq '.OH_AUTH_PUBLIC_KEYS_0_SCOPES_0="api"' /tmp/oh-verify-runs/members-1/private/launcher-env.json > /tmp/oh-verify-runs/members-1/private/launcher-env.json.tmp && cat /tmp/oh-verify-runs/members-1/private/launcher-env.json.tmp > /tmp/oh-verify-runs/members-1/private/launcher-env.json && rm /tmp/oh-verify-runs/members-1/private/launcher-env.json.tmp; control-openhands restart | jq -c '{ok}'
+{"ok":true}
+
+$ RC=$(jq -r .cookie $OH_VERIFY_RUN/private/sign-in-standin/qa-reader.cookie); WC=$(jq -r .cookie $OH_VERIFY_RUN/private/sign-in-standin/qa-writer.cookie); echo reader:; code -H "Cookie: $RC" $B/api/settings; echo writer:; code -H "Cookie: $WC" $B/api/settings
+reader:
+401
+writer:
+200
+
+$ control-openhands browser eval "fetch('/auth/sign-out',{method:'POST',headers:{'X-OH-Auth':'1'}}).then(r=>r.status)" | jq .value; control-openhands browser goto /conversations >/dev/null; control-openhands browser click 'role=button[name="Look around as guest"]' --expect-url conversations | jq .ok; sleep 3; control-openhands browser text 'testid=member-refused-screen' --timeout 15000 | jq -r .text; control-openhands browser screenshot --feature F34.member-refused --name guest | jq -r .path
+204
+true
+You are signed in, but the agent server did not accept your access. Ask a write member to check its settings.
+/tmp/oh-verify-runs/members-1/evidence/F34.member-refused/guest.png
+
+$ jq 'del(.OH_AUTH_PUBLIC_KEYS_0_SCOPES_0)' /tmp/oh-verify-runs/members-1/private/launcher-env.json > /tmp/oh-verify-runs/members-1/private/launcher-env.json.tmp && cat /tmp/oh-verify-runs/members-1/private/launcher-env.json.tmp > /tmp/oh-verify-runs/members-1/private/launcher-env.json && rm /tmp/oh-verify-runs/members-1/private/launcher-env.json.tmp; control-openhands restart | jq -c '{ok}'; RC=$(jq -r .cookie $OH_VERIFY_RUN/private/sign-in-standin/qa-reader.cookie); code -H "Cookie: $RC" $B/api/settings; curl -s -w ' %{http_code}\n' -X PATCH -H "Cookie: $RC" -H "Origin: $B" -H 'Content-Type: application/json' -d '{"enabled":true}' $B/api/settings/experimental/projects
+{"ok":true}
+200
+{"detail":"This needs write access"} 403
+

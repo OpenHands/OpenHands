@@ -1,0 +1,63 @@
+$ L=$(control-openhands login --print-link | jq -r .link); curl -s -o /dev/null -D - "$L" | grep -i -E "^HTTP|^location|^set-cookie" | sed -E "s/oh_session=[^;]+/oh_session=<redacted>/"; curl -s -w " %{http_code}\n" "$L"
+HTTP/1.1 302 Found
+Location: /
+Set-Cookie: oh_session=<redacted>; Path=/; HttpOnly; SameSite=Lax; Max-Age=7776000
+{"error":{"code":"unauthenticated","message":"This sign-in link was used or has expired. Start Canvas again for a new one."}} 401
+
+$ control-openhands browser reset >/dev/null; control-openhands browser goto /settings 2>&1 | jq -c "{url}"
+{"url":"http://127.0.0.1:18800/auth/sign-in?return_to=%2Fsettings"}
+
+$ control-openhands login
+{
+  "ok": true,
+  "loggedIn": true,
+  "via": "one-time local sign-in link",
+  "as": "This computer (local write member)",
+  "next": "control-openhands onboard --skip"
+}
+
+$ control-openhands browser eval "fetch(\"/auth/me\").then(r=>r.json()).then(j=>j.member.id+\" \"+j.member.display_name+\" \"+j.member.role)"
+{
+  "ok": true,
+  "value": "local This computer write"
+}
+
+$ control-openhands browser url; control-openhands browser testids --filter "telemetry|onboarding|home-screen" | head -20
+{
+  "ok": true,
+  "url": "http://127.0.0.1:18800/",
+  "title": "OpenHands",
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  }
+}
+{
+  "ok": true,
+  "url": "http://127.0.0.1:18800/",
+  "count": 0,
+  "testids": []
+}
+
+$ control-openhands browser testids | jq -c "[.testids[].testid]"
+["loading-spinner","telemetry-consent-form","confirm-telemetry-preferences"]
+
+$ control-openhands onboard --skip | jq -c .
+{"ok":true,"steps":["telemetry consent: analytics off","onboarding: skipped (not an onboarding-success proof)"],"url":"http://127.0.0.1:18800/"}
+
+$ control-openhands browser eval "localStorage.getItem(\"openhands-backends\")"
+{
+  "ok": true,
+  "value": "[{\"id\":\"default-local\",\"name\":\"Local\",\"host\":\"http://127.0.0.1:18800\",\"apiKey\":\"\",\"kind\":\"local\"}]"
+}
+
+$ control-openhands browser count "testid=api-key-entry-screen"
+{
+  "ok": true,
+  "count": 0
+}
+
+$ echo "(This computer disabled on the Members page)"; L=$(control-openhands login --print-link | jq -r .link); curl -s -w " %{http_code}\n" "$L"
+(This computer disabled on the Members page)
+{"error":{"code":"unauthenticated","message":"This sign-in link was used or has expired. Start Canvas again for a new one."}} 401
+
