@@ -23,7 +23,7 @@ interface BackendRowProps {
   health: BackendHealth | undefined;
   orgLabel?: string;
   onSelect: () => void;
-  onEdit: () => void;
+  onEdit?: () => void;
   /** Omit to hide Remove, e.g. on the last backend when adding is off. */
   onRemove?: () => void;
   onLogin?: (apiKey: string) => void;
@@ -145,7 +145,7 @@ export function BackendRow({
             analyticsSource="manage_backends_modal"
           />
         ) : null}
-        {!lockedCloudHost && !isMarsSession && (
+        {!lockedCloudHost && !isMarsSession && onEdit && (
           <button
             type="button"
             onClick={onEdit}

@@ -12,6 +12,7 @@ import { I18nKey } from "#/i18n/declaration";
 import { useEventStore, type OHEvent } from "#/stores/use-event-store";
 import { cn } from "#/utils/utils";
 import { displayApiErrorToast } from "#/utils/custom-toast-handlers";
+import { useIsReadMember } from "#/hooks/query/use-member-sign-in";
 
 export const CONVERSATION_REACTIONS_EXPERIMENTAL_FEATURE =
   "conversation_reactions";
@@ -112,12 +113,15 @@ export function useMessageReactions(
     CONVERSATION_REACTIONS_EXPERIMENTAL_FEATURE,
   );
   const { conversationId } = useOptionalConversationId();
+  // A read member (Guest included) sees reactions but cannot add one.
+  const readOnly = useIsReadMember();
   const canReact =
     !!eventId &&
     enabled &&
     !!conversationId &&
     author === "agent" &&
-    !isFromPlanningAgent;
+    !isFromPlanningAgent &&
+    !readOnly;
   return {
     eventId: eventId ?? "",
     author,

@@ -40,6 +40,10 @@ vi.mock("#/hooks/query/use-backends-health", () => ({
   useBackendsHealth: (...args: unknown[]) => useBackendsHealthMock(...args),
 }));
 
+vi.mock("#/hooks/query/use-member-sign-in", () => ({
+  useIsReadMember: () => false,
+}));
+
 vi.mock("#/hooks/mutation/use-save-settings", () => ({
   useSaveSettings: () => ({
     mutateAsync: saveSettingsMock,

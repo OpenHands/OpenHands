@@ -1,12 +1,6 @@
 // @vitest-environment node
 import { spawnSync } from "node:child_process";
-import {
-  cpSync,
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -115,7 +109,9 @@ describe("shared-defaults validation and launcher error handling", () => {
   }
 
   it("accepts the current repository config/defaults.json and v1.48.0 format", () => {
-    expect(() => loadSharedDefaults(DEFAULT_SHARED_DEFAULTS_PATH)).not.toThrow();
+    expect(() =>
+      loadSharedDefaults(DEFAULT_SHARED_DEFAULTS_PATH),
+    ).not.toThrow();
     expect(() => validateSharedDefaults(V1_48_0_VALID_DEFAULTS)).not.toThrow();
   });
 
@@ -139,7 +135,9 @@ describe("shared-defaults validation and launcher error handling", () => {
 
     expect(thrown).not.toBeNull();
     expect(thrown?.code).toBe(INVALID_SHARED_DEFAULTS_CODE);
-    expect(thrown?.message).toMatch(/config\/defaults\.json is stale or outdated/i);
+    expect(thrown?.message).toMatch(
+      /config\/defaults\.json is stale or outdated/i,
+    );
     expect(thrown?.message).toContain("packages");
     expect(thrown?.message).toContain("telemetry");
     expect(thrown?.message).toContain("python");
@@ -170,7 +168,9 @@ describe("shared-defaults validation and launcher error handling", () => {
       encoding: "utf-8",
     });
     expect(v149Res.status).toBe(1);
-    expect(v149Res.stderr).toMatch(/config\/defaults\.json is stale or outdated/i);
+    expect(v149Res.stderr).toMatch(
+      /config\/defaults\.json is stale or outdated/i,
+    );
     expect(v149Res.stderr).toContain("packages");
     expect(v149Res.stderr).toContain("telemetry");
     expect(v149Res.stderr).toContain("python");
@@ -200,7 +200,9 @@ describe("shared-defaults validation and launcher error handling", () => {
 
     expect(thrown).not.toBeNull();
     expect(thrown?.code).toBe(INVALID_SHARED_DEFAULTS_CODE);
-    expect(thrown?.message).toMatch(/config\/defaults\.json is stale or outdated/i);
+    expect(thrown?.message).toMatch(
+      /config\/defaults\.json is stale or outdated/i,
+    );
     expect(thrown?.message).toContain("packages");
     expect(thrown?.message).not.toContain(
       "Cannot read properties of undefined (reading 'agentServer')",

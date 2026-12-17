@@ -361,6 +361,19 @@ function openKeychain({ platform, env, run, exists }) {
 }
 
 /**
+ * The operating system's keychain alone (macOS Keychain or the Secret
+ * Service), or null when this host has none: never a file or memory.
+ */
+export function openOsKeychain({
+  env = process.env,
+  platform = process.platform,
+  run = defaultRun,
+  exists = existsSync,
+} = {}) {
+  return openKeychain({ platform, env, run, exists });
+}
+
+/**
  * Pick the store for this host. `OH_CANVAS_SECRET_STORE=keychain|file|memory`
  * forces one; a forced store that is unavailable gives memory and a warning,
  * never a different persistent store. Otherwise: the keychain, then the

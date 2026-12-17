@@ -1,3 +1,4 @@
+import { useIsReadMember } from "#/hooks/query/use-member-sign-in";
 import { useTranslation } from "react-i18next";
 import type { ExperimentalFeature } from "@openhands/typescript-client/clients";
 import { ASK_USER_EXPERIMENTAL_FEATURE } from "#/components/conversation-events/chat/event-message-components/decision-card";
@@ -48,6 +49,7 @@ function ExperimentalSettingsScreen() {
   const { data: features, isLoading, isError } = useExperimentalFeatures();
   const { mutate: updateExperimentalFeature, isPending } =
     useUpdateExperimentalFeature();
+  const readOnly = useIsReadMember();
   const switchFeature = (key: string, enabled: boolean) =>
     updateExperimentalFeature(
       { key, enabled },
@@ -99,8 +101,9 @@ function ExperimentalSettingsScreen() {
             testId={`experimental-switch-${feature.key}`}
             name={`experimental-switch-${feature.key}`}
             isToggled={feature.enabled}
-            isDisabled={isPending}
+            isDisabled={readOnly || isPending}
             onToggle={(enabled) => {
+              if (readOnly) return;
               switchFeature(feature.key, enabled);
               switchesTurnedOnWith(feature.key, enabled, features).forEach(
                 (key) => switchFeature(key, true),

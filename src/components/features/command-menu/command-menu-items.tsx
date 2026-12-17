@@ -14,6 +14,7 @@ import {
   Settings,
   ShieldCheck,
   Sparkles,
+  Users,
   Zap,
 } from "lucide-react";
 import { I18nKey } from "#/i18n/declaration";
@@ -24,7 +25,10 @@ import {
 } from "#/manifests/automation-interface";
 import { getLockedCloudHost } from "#/api/agent-server-config";
 import type { BackendKind } from "#/api/backend-registry/types";
-import { LOCKED_CLOUD_SETTINGS_NAV_PATH } from "#/constants/settings-nav";
+import {
+  LOCKED_CLOUD_SETTINGS_NAV_PATH,
+  MEMBERS_SETTINGS_PATH,
+} from "#/constants/settings-nav";
 import { isApplePlatform } from "#/utils/utils";
 import {
   turnIntoProjectLabel,
@@ -47,6 +51,7 @@ export const COMMAND_MENU_ROUTE = {
   runtimeSettings: "/settings/runtime",
   appSettings: "/settings/app",
   experimentalSettings: "/settings/experimental",
+  membersSettings: MEMBERS_SETTINGS_PATH,
 } as const;
 
 export type CommandMenuGroupId = "navigation" | "settings" | "actions";
@@ -64,6 +69,7 @@ export type CommandMenuItemId =
   | "runtime-settings"
   | "app-settings"
   | "experimental-settings"
+  | "members-settings"
   | "toggle-sidebar"
   | "turn-into-project";
 
@@ -124,11 +130,14 @@ export const createCommandMenuItems = ({
   includeDesktopSidebarToggle,
   turnIntoProject,
   agentProfilesAvailable,
+  hasMemberSignIn = false,
 }: {
   toggleSidebar: () => void;
   backendKind: BackendKind;
   includeDesktopSidebarToggle: boolean;
   agentProfilesAvailable: boolean;
+  /** Someone is signed in as a member of this Canvas host (Members page). */
+  hasMemberSignIn?: boolean;
   /** The open conversation's Turn into project command, while Projects is on. */
   turnIntoProject?: TurnIntoProjectCommand;
 }): CommandMenuItemDefinition[] => {
@@ -266,6 +275,15 @@ export const createCommandMenuItems = ({
       icon: <FlaskConical size={ICON_SIZE} />,
       to: COMMAND_MENU_ROUTE.experimentalSettings,
     },
+    {
+      id: "members-settings",
+      group: "settings",
+      titleKey: I18nKey.SETTINGS$NAV_MEMBERS,
+      descriptionKey: I18nKey.SETTINGS$PAGE_MEMBERS_SUBLINE,
+      keywordsKey: I18nKey.COMMAND_MENU$MEMBERS_SETTINGS_KEYWORDS,
+      icon: <Users size={ICON_SIZE} />,
+      to: COMMAND_MENU_ROUTE.membersSettings,
+    },
     ...(includeDesktopSidebarToggle ? [desktopSidebarToggleItem] : []),
     ...(turnIntoProject
       ? [
@@ -300,6 +318,7 @@ export const createCommandMenuItems = ({
         item.to !== COMMAND_MENU_ROUTE.agentSettings) &&
       // Experimental features live on a local agent server.
       (!isCloud || item.to !== COMMAND_MENU_ROUTE.experimentalSettings) &&
+      (hasMemberSignIn || item.to !== COMMAND_MENU_ROUTE.membersSettings) &&
       (!isLockedToCloud ||
         item.group !== "settings" ||
         item.to === COMMAND_MENU_ROUTE.settings ||

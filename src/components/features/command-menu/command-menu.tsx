@@ -26,6 +26,7 @@ import {
   createCommandMenuItems,
   getCommandMenuShortcutKey,
 } from "./command-menu-items";
+import { useCurrentMember } from "#/hooks/query/use-members";
 
 const COMMAND_MENU_SEARCH_INPUT_ID = "command-menu-search";
 const COMMAND_MENU_LISTBOX_ID = "command-menu-results";
@@ -123,6 +124,8 @@ function CommandMenuDialog() {
   const { data: activeConversation } = useActiveConversation();
   const turnIntoProject = useTurnIntoProjectCommand(activeConversation);
   const agentProfilesAvailable = useUnifiedAgentProfilesAvailability();
+  const { data: currentMember } = useCurrentMember();
+  const hasMemberSignIn = !!currentMember;
 
   const items = React.useMemo(
     () =>
@@ -132,10 +135,12 @@ function CommandMenuDialog() {
         includeDesktopSidebarToggle: !isSidebarRailHidden,
         turnIntoProject,
         agentProfilesAvailable,
+        hasMemberSignIn,
       }),
     [
       agentProfilesAvailable,
       backend.kind,
+      hasMemberSignIn,
       isSidebarRailHidden,
       turnIntoProject,
     ],
