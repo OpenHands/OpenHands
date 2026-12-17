@@ -204,3 +204,5 @@ export const FIXTURE_DECLARATIONS: MetricCardDeclaration[] = [
     view: SCALAR_VIEW,
   },
 ];
+
+export const isSampleCardId = (id: string) => id.startsWith("sample:");

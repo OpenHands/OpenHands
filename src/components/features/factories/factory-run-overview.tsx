@@ -7,6 +7,7 @@ import {
   type DragEvent,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { isSampleCardId } from "#/api/factory-cards/fixtures";
 import { ErrorState } from "#/components/features/automations/error-state";
 import { FactoryCardFrame } from "#/components/features/factories/factory-card-frame";
 import { builtinRunReads } from "#/components/features/factories/builtin-run-reads";
@@ -202,7 +203,7 @@ export function FactoryRunOverview({
         view={view}
         title={title}
         state={stateOf(card)}
-        isSample={false}
+        isSample={isSampleCardId(card.id)}
         testId={
           card.source === "builtin"
             ? `factory-overview-${card.id.split(":")[1]}`

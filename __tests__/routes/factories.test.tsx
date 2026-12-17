@@ -1845,7 +1845,16 @@ describe("installed metric card on a factory overview", () => {
     );
     expect(AutomationService.readFactoryPageCards).toHaveBeenCalledWith(
       "f-core",
-      [{ cardId: "merged-prs", window: "7d" }],
+      [
+        expect.objectContaining({
+          cardId: "merged-prs",
+          window: "7d",
+          key: { name: "merged_prs", kind: "flow", reporting: "events" },
+          operation: "sum",
+          headline: "window_total",
+          bucket: null,
+        }),
+      ],
     );
   });
 

@@ -1,4 +1,5 @@
 import { Plus } from "lucide-react";
+import { isSampleCardId } from "#/api/factory-cards/fixtures";
 import { useTranslation } from "react-i18next";
 import {
   CARD_SIZE_LABEL,
@@ -81,7 +82,8 @@ export function FactoryCardPicker({
                         </span>
                         <span className="block truncate text-xs text-muted">
                           {t(CARD_SIZE_LABEL[card.sizes[0]])}
-                          {null}
+                          {isSampleCardId(card.id) &&
+                            ` · ${t(I18nKey.FACTORIES$CARD_SAMPLE)}`}
                         </span>
                       </span>
                       <button

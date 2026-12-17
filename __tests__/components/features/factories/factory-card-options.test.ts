@@ -104,9 +104,13 @@ describe("card view options", () => {
 
     // Assert
     expect(bucketOf(view)).toBeNull();
-    expect(request).toEqual({
+    expect(request).toMatchObject({
       cardId: card.declaration.id,
+      key: card.declaration.key,
+      operation: "last",
       window: view.window,
+      headline: "latest",
+      bucket: null,
     });
   });
 });

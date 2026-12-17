@@ -4,7 +4,10 @@ import {
   streamFactoryCards,
 } from "#/api/factory-cards/factory-cards.api";
 import AutomationService from "#/api/automation-service/automation-service.api";
-import type { MetricCardRead } from "#/types/factory-cards";
+import type {
+  MetricCardRead,
+  MetricCardReadRequest,
+} from "#/types/factory-cards";
 
 vi.mock("#/api/automation-service/automation-service.api", () => ({
   default: {
@@ -12,6 +15,24 @@ vi.mock("#/api/automation-service/automation-service.api", () => ({
     streamFactoryPageCardReads: vi.fn(),
   },
 }));
+
+const liveRequest: MetricCardReadRequest = {
+  cardId: "merged-prs",
+  key: { name: "merged_prs", kind: "flow", reporting: "events" },
+  operation: "sum",
+  window: "7d",
+  bucket: null,
+  headline: "window_total",
+};
+
+const sampleRequest: MetricCardReadRequest = {
+  cardId: "sample:tokens-per-day",
+  key: { name: "tokens", kind: "flow", reporting: "periods", grain: "hour" },
+  operation: "sum",
+  window: "all",
+  bucket: "day",
+  headline: "last_full_bucket",
+};
 
 describe("factory card API", () => {
   beforeEach(() => {
@@ -40,15 +61,59 @@ describe("factory card API", () => {
     vi.mocked(AutomationService.readFactoryPageCards).mockResolvedValue(reads);
 
     // Act
+    const result = await readFactoryCards("f-core", [liveRequest]);
+
+    // Assert
+    expect(result).toEqual(reads);
+    expect(AutomationService.readFactoryPageCards).toHaveBeenCalledWith(
+      "f-core",
+      [liveRequest],
+    );
+  });
+
+  it("answers sample card ids from local fixtures without calling automation", async () => {
+    // Act
+    const result = await readFactoryCards("f-core", [sampleRequest]);
+
+    // Assert
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({ cardId: "sample:tokens-per-day" });
+    expect(AutomationService.readFactoryPageCards).not.toHaveBeenCalled();
+  });
+
+  it("splits mixed sample and installed card reads", async () => {
+    // Arrange
+    const liveReads: MetricCardRead[] = [
+      {
+        cardId: "merged-prs",
+        asOf: "2026-12-17T00:00:00Z",
+        result: {
+          value: 1,
+          count: 1,
+          headline: "window_total",
+          window: { label: "7d", until: "2026-12-17T00:00:00Z" },
+          total: 1,
+        },
+      },
+    ];
+    vi.mocked(AutomationService.readFactoryPageCards).mockResolvedValue(
+      liveReads,
+    );
+
+    // Act
     const result = await readFactoryCards("f-core", [
-      { cardId: "merged-prs", window: "7d" },
+      sampleRequest,
+      liveRequest,
     ]);
 
     // Assert
-    expect(result).toBe(reads);
+    expect(result.map((read) => read.cardId)).toEqual([
+      "sample:tokens-per-day",
+      "merged-prs",
+    ]);
     expect(AutomationService.readFactoryPageCards).toHaveBeenCalledWith(
       "f-core",
-      [{ cardId: "merged-prs", window: "7d" }],
+      [liveRequest],
     );
   });
 
@@ -59,16 +124,12 @@ describe("factory card API", () => {
     vi.mocked(AutomationService.streamFactoryPageCardReads).mockResolvedValue();
 
     // Act
-    await streamFactoryCards(
-      "f-core",
-      [{ cardId: "merged-prs", window: "7d" }],
-      { signal, onCard },
-    );
+    await streamFactoryCards("f-core", [liveRequest], { signal, onCard });
 
     // Assert
     expect(AutomationService.streamFactoryPageCardReads).toHaveBeenCalledWith(
       "f-core",
-      [{ cardId: "merged-prs", window: "7d" }],
+      [liveRequest],
       { signal, onCard },
     );
   });

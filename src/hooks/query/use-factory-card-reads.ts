@@ -4,6 +4,7 @@ import {
   readFactoryCards,
   streamFactoryCards,
 } from "#/api/factory-cards/factory-cards.api";
+import { isSampleCardId } from "#/api/factory-cards/fixtures";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import type {
   MetricCardRead,
@@ -41,14 +42,15 @@ export function useFactoryCardReads(
   });
 
   useEffect(() => {
-    if (requests.length === 0 || !query.isSuccess) return undefined;
+    const live = requests.filter(({ cardId }) => !isSampleCardId(cardId));
+    if (live.length === 0 || !query.isSuccess) return undefined;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let controller: AbortController | undefined;
 
     const start = () => {
       controller = new AbortController();
-      void streamFactoryCards(factoryId, requests, {
+      void streamFactoryCards(factoryId, live, {
         signal: controller.signal,
         onCard: (card) => {
           queryClient.setQueryData<MetricCardRead[]>(queryKey, (current) => {

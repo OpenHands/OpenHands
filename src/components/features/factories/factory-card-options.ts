@@ -119,6 +119,10 @@ export function readRequest(
 ): MetricCardReadRequest {
   return {
     cardId: declaration.id,
+    key: declaration.key,
+    operation: declaration.operation,
     window: view.window,
+    bucket: bucketOf(view),
+    headline: view.headline,
   };
 }

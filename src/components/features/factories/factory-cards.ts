@@ -1,3 +1,7 @@
+import {
+  FIXTURE_DECLARATIONS,
+  isSampleCardId,
+} from "#/api/factory-cards/fixtures";
 import { I18nKey } from "#/i18n/declaration";
 import type { Factory, FactoryInstalledMetricCard } from "#/types/automation";
 import type {
@@ -104,6 +108,18 @@ export const BUILTIN_CARDS: FactoryCard[] = [
     sizes: ["wide", "large"],
   },
 ];
+
+/** Preview only: installed declarations now come from Automation, but samples preserve the parent Overview demo catalog. */
+const SAMPLE_AUTOMATION_CARDS: FactoryCard[] = FIXTURE_DECLARATIONS.map(
+  (declaration) => ({
+    id: declaration.id,
+    source: "automation",
+    kind: "metric",
+    title: { text: declaration.display.title },
+    sizes: declaration.sizes,
+    declaration,
+  }),
+);
 
 const isCardSize = (value: unknown): value is CardSize =>
   value === "small" ||
@@ -226,7 +242,7 @@ export function factoryCardsFor(factory: Factory | undefined): FactoryCard[] {
             : [];
         })
     : [];
-  return [...BUILTIN_CARDS, ...automationCards];
+  return [...BUILTIN_CARDS, ...SAMPLE_AUTOMATION_CARDS, ...automationCards];
 }
 
 export const FACTORY_CARDS: FactoryCard[] = factoryCardsFor(undefined);
@@ -240,7 +256,9 @@ export const DEFAULT_LAYOUT: PlacedCard[] = BUILTIN_CARDS.map((card) => ({
 }));
 
 export function defaultLayoutFor(cards: readonly FactoryCard[]): PlacedCard[] {
-  const installedCard = cards.find((card) => card.source === "automation");
+  const installedCard = cards.find(
+    (card) => card.source === "automation" && !isSampleCardId(card.id),
+  );
   return (installedCard ? [installedCard] : BUILTIN_CARDS).map((card) => ({
     id: card.id,
     size: defaultSize(card),

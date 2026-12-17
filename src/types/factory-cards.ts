@@ -132,5 +132,9 @@ export type MetricCardRead =
 /** What the page asks the service for, one per placed card. */
 export interface MetricCardReadRequest {
   cardId: string;
+  key: OutcomeKeyRef;
+  operation: MetricOperation;
   window: MetricWindow;
+  bucket: MetricBucket | null;
+  headline: MetricHeadline;
 }
