@@ -1,12 +1,13 @@
 # The front
 
-`front/server.mjs` is the one process people reach, always: there is no
-shared session key and no way around it. People sign in (on loopback also
-through the launcher's one-time link, `GET /auth/local`), agents use keys. It
-is a front door, in the sense smolpaws uses for
-its bridges: a standalone process that owns who you are, talks to the
-agent-server only over its REST and socket API, and keeps no state about
-conversations.
+With member sign-in on (`--members`, see `docs/MEMBER_SIGN_IN.md`),
+`front/server.mjs` is the one process people reach, in place of the ingress.
+People sign in (on loopback also through the launcher's one-time link,
+`GET /auth/local`), agents use keys made on the Members page, and scripts may
+still bring the stack's session key, which the front passes on for the
+agent-server to check. It is a front door: a standalone process that owns who
+you are, talks to the agent-server only over its REST and socket API, and
+keeps no state about conversations. Without `--members` it does not run.
 
 ## What it owns
 
@@ -39,11 +40,10 @@ conversations.
 
 ## Layout
 
-| Folder                | Role                                               |
-| --------------------- | -------------------------------------------------- |
-| `front/`              | the process: routing, listening, start-up          |
-| `auth/`               | library: sign-in, members, tokens, gates           |
-| `automation/` (later) | library: the automation queue the front will serve |
+| Folder   | Role                                      |
+| -------- | ----------------------------------------- |
+| `front/` | the process: routing, listening, start-up |
+| `auth/`  | library: sign-in, members, tokens, gates  |
 
 ## Rules
 
@@ -55,5 +55,6 @@ conversations.
   Agent Server must keep that connection open for the forward.
 - Only the `/api` upstream gets a member's token. Other routes get the
   request with the session cookie taken off and nothing added.
-- With members on, the DigitalOcean web bridge and the Docker image are not
-  supported. That is a deliberate cut: our deployment runs one local backend.
+- With members on, the DigitalOcean web bridge, Docker runtimes and image, and
+  the automation service are not supported. These are deliberate cuts, listed
+  in `docs/MEMBER_SIGN_IN.md`.
