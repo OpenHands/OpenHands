@@ -107,6 +107,53 @@ describe("parse-git-remote-url", () => {
       });
     });
 
+    it("parses user-less scp-like remotes for known hosts", () => {
+      expect(parseGitRemoteUrl("github.com:owner/repo.git")).toEqual({
+        url: "github.com:owner/repo.git",
+        host: "github.com",
+        repository: "owner/repo",
+        provider: "github",
+      });
+      expect(parseGitRemoteUrl("github.com:owner/repo")).toEqual({
+        url: "github.com:owner/repo",
+        host: "github.com",
+        repository: "owner/repo",
+        provider: "github",
+      });
+      expect(parseGitRemoteUrl("github.com:/owner/repo.git")).toEqual({
+        url: "github.com:/owner/repo.git",
+        host: "github.com",
+        repository: "owner/repo",
+        provider: "github",
+      });
+    });
+
+    it("parses user-less scp-like SSH config aliases with unknown hosts", () => {
+      expect(parseGitRemoteUrl("gh-work:owner/repo.git")).toEqual({
+        url: "gh-work:owner/repo.git",
+        host: "gh-work",
+        repository: "owner/repo",
+        provider: null,
+      });
+      expect(parseGitRemoteUrl("gh_work:owner/repo")).toEqual({
+        url: "gh_work:owner/repo",
+        host: "gh_work",
+        repository: "owner/repo",
+        provider: null,
+      });
+    });
+
+    it("maps user-less Azure DevOps SSH hosts to their web host", () => {
+      expect(
+        parseGitRemoteUrl("ssh.dev.azure.com:v3/org/project/repo"),
+      ).toEqual({
+        url: "ssh.dev.azure.com:v3/org/project/repo",
+        host: "dev.azure.com",
+        repository: "org/project/repo",
+        provider: "azure_devops",
+      });
+    });
+
     it("parses ssh:// URLs", () => {
       const result = parseGitRemoteUrl("ssh://git@gitlab.com/owner/repo.git");
       expect(result?.host).toBe("gitlab.com");
@@ -276,6 +323,23 @@ describe("parse-git-remote-url", () => {
     it("returns null for unparseable strings", () => {
       expect(parseGitRemoteUrl("not a url")).toBeNull();
     });
+
+    it.each([
+      "C:/src/repo",
+      "C:\\src\\repo",
+      "c:src/repo",
+      "./local:dir/repo",
+      "../x:y",
+      "/abs/path:foo",
+      "dir/sub:repo",
+      "file:///path/to/repo",
+      "github.com:",
+    ])(
+      "returns null for local paths, drive letters, and empty scp paths (%s)",
+      (remote) => {
+        expect(parseGitRemoteUrl(remote)).toBeNull();
+      },
+    );
 
     it("treats a host named after an Object.prototype member as a plain host", () => {
       const result = parseGitRemoteUrl("http://constructor/owner/repo.git");
