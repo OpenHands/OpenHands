@@ -1,11 +1,13 @@
 ---
 name: PR Description Check
 
-# Use pull_request_target so fork PR descriptions can be checked, but only run
-# trusted validation code from the base branch checkout below.
+# Plain pull_request: GitHub blocks pull_request_target in public repositories
+# by default since 2026-12-02. The check only reads (read-only token, no
+# secrets), so it runs on fork PRs too. The validation script still comes
+# from the base branch checkout below.
 
 on:
-    pull_request_target:
+    pull_request:
         types: [opened, edited, reopened, ready_for_review, synchronize]
 
 permissions:

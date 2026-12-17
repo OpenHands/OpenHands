@@ -754,6 +754,7 @@ export function startStaticServer(config) {
   const marsWeb = mountMarsWebBridge({
     host,
     sessionApiKey: config.sessionApiKey || null,
+    basePath,
   });
 
   const server = createServer((req, res) => {

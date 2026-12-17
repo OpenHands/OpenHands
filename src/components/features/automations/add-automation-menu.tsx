@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ChevronDown, FileUp, Plus } from "lucide-react";
+import { ChevronDown, FileUp, ListPlus, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ContextMenuListItem } from "#/components/features/context-menu/context-menu-list-item";
 import { BrandButton } from "#/components/features/settings/brand-button";
@@ -11,12 +11,15 @@ import { AppearancePortal } from "#/components/shared/appearance-portal";
 interface AddAutomationMenuProps {
   onAdd: () => void;
   onImport: () => void;
+  /** When provided, the menu also offers adding existing automations to a factory. */
+  onAddExisting?: () => void;
   isAddDisabled?: boolean;
 }
 
 export function AddAutomationMenu({
   onAdd,
   onImport,
+  onAddExisting,
   isAddDisabled = false,
 }: AddAutomationMenuProps) {
   const { t } = useTranslation("openhands");
@@ -111,6 +114,20 @@ export function AddAutomationMenu({
             />
           </ContextMenuListItem>
         </li>
+        {onAddExisting && (
+          <li>
+            <ContextMenuListItem
+              testId="automations-add-existing-automations"
+              className="group"
+              onClick={() => closeAnd(onAddExisting)}
+            >
+              <KebabMenuItemContent
+                icon={<ListPlus className="size-4" aria-hidden />}
+                label={t(I18nKey.FACTORIES$ADD_AUTOMATIONS)}
+              />
+            </ContextMenuListItem>
+          </li>
+        )}
         <li>
           <ContextMenuListItem
             testId="automations-import-automation"

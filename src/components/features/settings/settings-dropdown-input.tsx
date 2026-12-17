@@ -15,6 +15,7 @@ interface SettingsDropdownInputProps {
   label?: ReactNode;
   ariaLabel?: string;
   wrapperClassName?: string;
+  compact?: boolean;
   placeholder?: string;
   showOptionalTag?: boolean;
   isDisabled?: boolean;
@@ -115,6 +116,7 @@ export function SettingsDropdownInput({
   label,
   ariaLabel,
   wrapperClassName,
+  compact = false,
   name,
   items,
   placeholder,
@@ -141,7 +143,11 @@ export function SettingsDropdownInput({
 
   return (
     <label
-      className={cn("flex flex-col gap-2.5 w-full min-w-0", wrapperClassName)}
+      className={cn(
+        "flex flex-col gap-2.5 w-full min-w-0",
+        compact && "w-fit max-w-full",
+        wrapperClassName,
+      )}
     >
       {label && (
         <div className="flex items-center gap-1">

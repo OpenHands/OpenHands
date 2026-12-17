@@ -1,0 +1,21 @@
+{
+  "url": "http://127.0.0.1:12000/agents",
+  "saveBox": {
+    "x": 1199.625,
+    "y": 40,
+    "width": 58.375,
+    "height": 36
+  },
+  "headerBox": {
+    "x": 458,
+    "y": 32,
+    "width": 800,
+    "height": 52
+  },
+  "status": "No profile changes to save",
+  "scrollTop": 146,
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  }
+}

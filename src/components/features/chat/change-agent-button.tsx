@@ -10,7 +10,8 @@ import { useConversationStore } from "#/stores/conversation-store";
 import { ChangeAgentContextMenu } from "./change-agent-context-menu";
 import { cn } from "#/utils/utils";
 import {
-  formControlMutedHoverClassName,
+  chatInputPillButtonClassName,
+  chatInputPillOpenClassName,
   formControlTransitionClassName,
 } from "#/utils/form-control-classes";
 import { useAgentState } from "#/hooks/use-agent-state";
@@ -153,9 +154,16 @@ export function ChangeAgentButton() {
 
   const buttonIcon = useMemo(() => {
     if (isExecutionAgent) {
-      return <CodePillIcon className="h-2.75 w-2.75 shrink-0" />;
+      return <CodePillIcon className="size-3.5 shrink-0" />;
     }
-    return <LessonPlanIcon width={18} height={18} color="currentColor" />;
+    return (
+      <LessonPlanIcon
+        width={14}
+        height={14}
+        className="size-3.5 shrink-0"
+        color="currentColor"
+      />
+    );
   }, [isExecutionAgent]);
 
   const button = (
@@ -165,30 +173,33 @@ export function ChangeAgentButton() {
         onClick={handleButtonClick}
         disabled={isButtonDisabled}
         className={cn(
-          "flex items-center rounded-pill",
-          formControlTransitionClassName,
           isExecutionAgent
-            ? "border border-transparent text-muted"
-            : "border border-planning-accent bg-planning-accent-surface text-white",
-          !isButtonDisabled &&
-            isExecutionAgent &&
-            cn("cursor-pointer", formControlMutedHoverClassName),
-          !isButtonDisabled &&
-            !isExecutionAgent &&
-            "cursor-pointer hover:bg-planning-accent",
+            ? cn(
+                chatInputPillButtonClassName,
+                contextMenuOpen &&
+                  !isButtonDisabled &&
+                  chatInputPillOpenClassName,
+              )
+            : cn(
+                "inline-flex h-7 items-center gap-1.5 rounded-pill border border-transparent bg-transparent px-2 text-xs font-medium leading-5 text-planning-accent whitespace-nowrap min-w-0",
+                "focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/60",
+                formControlTransitionClassName,
+                !isButtonDisabled &&
+                  "cursor-pointer hover:border-planning-accent/45 hover:bg-planning-accent/15",
+                contextMenuOpen &&
+                  !isButtonDisabled &&
+                  "border-planning-accent/45 bg-planning-accent/15",
+              ),
           isButtonDisabled &&
-            cn(
-              "opacity-50 cursor-not-allowed",
-              isExecutionAgent && "border-transparent",
-            ),
+            "opacity-50 cursor-not-allowed hover:border-transparent hover:bg-transparent hover:text-inherit",
         )}
       >
-        <div className="flex items-center gap-1 pl-1.5">
+        <span className="flex items-center gap-1.5">
           {buttonIcon}
-          <Typography.Text className="text-2xs text-inherit not-italic font-normal leading-5">
+          <Typography.Text className="text-xs text-inherit not-italic font-medium leading-5">
             {buttonLabel}
           </Typography.Text>
-        </div>
+        </span>
         <ComboboxCaretInline isOpen={contextMenuOpen} />
       </button>
       {contextMenuOpen && (

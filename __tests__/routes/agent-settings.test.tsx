@@ -74,7 +74,9 @@ vi.mock("#/api/agent-profiles-service/profile-field-support", () => ({
 // The secret picker lists the user's saved secrets; stub the query so these
 // tests don't need a live secrets store.
 const savedSecretsMock = vi.hoisted(() =>
-  vi.fn<() => { name: string; description?: string }[]>(),
+  vi.fn<
+    () => { name: string; description?: string; system_managed?: boolean }[]
+  >(),
 );
 vi.mock("#/hooks/query/use-get-secrets", () => ({
   useSearchSecrets: () => ({ data: savedSecretsMock() }),
@@ -310,6 +312,27 @@ describe("AgentSettingsScreen", () => {
         secret_refs: ["NEW_SECRET"],
       }),
     );
+  });
+
+  it("can save a new secret without adding it to a custom profile scope", async () => {
+    const user = userEvent.setup();
+    const { control } = renderAgentSettingsScreen({
+      agentSettingsOverride: { agent_kind: "openhands", secret_refs: [] },
+      selectAddedSecretOnSave: false,
+    });
+    await screen.findByTestId("agent-settings-screen");
+    await user.click(
+      screen.getByTestId("agent-secrets-section").querySelector("summary")!,
+    );
+    await user.click(screen.getByTestId("agent-add-secret"));
+    await user.type(screen.getByTestId("name-input"), "NEW_SECRET");
+    await user.type(screen.getByTestId("value-input"), "test-value");
+    await user.click(screen.getByTestId("submit-button"));
+
+    await waitFor(() => expect(SecretsService.createSecret).toHaveBeenCalled());
+    expect(control().buildAgentProfileFields()).toMatchObject({
+      secret_refs: [],
+    });
   });
 
   it("builds tool_concurrency_limit from the input on the OpenHands path", async () => {
@@ -1643,6 +1666,88 @@ describe("AgentSettingsScreen — MCP scope dirty tracking", () => {
         ).not.toBeChecked();
       },
     );
+
+    it("selects Cloud launch secrets by name without offering to delete org secrets", async () => {
+      profileSupportsSecretRefsMock.mockReturnValue(false);
+      acpModelDiscoveryMock.mockReturnValue(NO_DISCOVERY);
+      seedOpenHandsSettings();
+      const user = userEvent.setup();
+      const { control } = renderAgentSettingsScreen({
+        agentSettingsOverride: { agent_kind: "openhands", secret_refs: [] },
+        cloudSecretOptions: [
+          { name: "PERSONAL_SECRET", description: "Personal credentials" },
+          { name: "SHARED_SECRET", description: "Organization credentials" },
+        ],
+      });
+      const section = await screen.findByTestId("agent-secrets-section");
+      await user.click(section.querySelector("summary")!);
+      await user.click(
+        screen.getByTestId("agent-settings-secret-SHARED_SECRET"),
+      );
+
+      expect(
+        screen.getByTestId("agent-settings-secret-PERSONAL_SECRET"),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByTestId("agent-settings-secret-delete-SHARED_SECRET"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId("agent-settings-secret-PROD_DB_URL"),
+      ).not.toBeInTheDocument();
+      expect(control().buildAgentProfileFields()).toMatchObject({
+        secret_refs: ["SHARED_SECRET"],
+      });
+    });
+
+    it("adds a personal Cloud secret and refreshes the catalog without changing the profile's scope", async () => {
+      profileSupportsSecretRefsMock.mockReturnValue(false);
+      acpModelDiscoveryMock.mockReturnValue(NO_DISCOVERY);
+      seedOpenHandsSettings();
+      savedSecretsMock.mockReturnValue([
+        { name: "OPENHANDS_API_KEY", system_managed: true },
+      ]);
+      const createSecret = vi
+        .spyOn(SecretsService, "createSecret")
+        .mockResolvedValue();
+      const refreshCatalog = vi.fn();
+      const user = userEvent.setup();
+      const { control } = renderAgentSettingsScreen({
+        agentSettingsOverride: {
+          agent_kind: "openhands",
+          secret_refs: ["SHARED_SECRET"],
+        },
+        cloudSecretOptions: [{ name: "SHARED_SECRET" }],
+        onCloudSecretAdded: refreshCatalog,
+        selectAddedSecretOnSave: false,
+      });
+      const section = await screen.findByTestId("agent-secrets-section");
+      await user.click(section.querySelector("summary")!);
+      const systemKey = screen.getByTestId(
+        "agent-settings-system-secret-OPENHANDS_API_KEY",
+      );
+      expect(systemKey).toBeChecked();
+      expect(systemKey).toBeDisabled();
+      await user.click(screen.getByTestId("agent-add-secret"));
+      const name = screen.getByTestId("name-input");
+      await user.type(name, "SHARED_SECRET");
+      await user.type(screen.getByTestId("value-input"), "test-value");
+      await user.click(screen.getByTestId("submit-button"));
+      expect(createSecret).not.toHaveBeenCalled();
+
+      await user.clear(name);
+      await user.type(name, "NEW_SECRET");
+      await user.click(screen.getByTestId("submit-button"));
+
+      await waitFor(() => expect(refreshCatalog).toHaveBeenCalledTimes(1));
+      expect(createSecret).toHaveBeenCalledWith(
+        "NEW_SECRET",
+        "test-value",
+        undefined,
+      );
+      expect(control().buildAgentProfileFields().secret_refs).toEqual([
+        "SHARED_SECRET",
+      ]);
+    });
 
     it("leaves an OpenHands profile's scope empty when scoping starts", async () => {
       // Nothing an OpenHands agent needs rides this channel, so there is
