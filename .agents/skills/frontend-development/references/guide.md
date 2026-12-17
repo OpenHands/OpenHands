@@ -29,9 +29,12 @@ inline-style policy remains unchanged.
 
 `shadcn/no-raw-colors` rejects raw Tailwind palette utilities, undeclared named
 color utilities and raw SVG paint throughout source, including primitive
-implementations. The seven exact legacy JS-config/plugin color exceptions stay
-valid. Backend-status-dot, Markdown blockquote and mcp-server-health additionally
-use `scanAllStrings` for literal class recipes hidden behind map/helper lookups;
+implementations. Legacy aliases are confined to five exact owners: device
+verification, Markdown blockquotes, Bash output, diffs and output-pane exit
+badges. Each receives only the aliases it still consumes; new siblings and other
+owners receive none. `bg-background` is recognized natively, and unused
+`bg-content1` is no longer exempt. Backend-status-dot, Markdown blockquote and
+mcp-server-health retain their literal class-recipe scanning behind map/helper lookups;
 keep broad scanning away from unrelated program tags. Executable probes use the
 real flat config in `__tests__/scripts/raw-colors-lint.test.ts`.
 
