@@ -222,7 +222,7 @@ DRAFT 2 filled an empty bucket of a flow key with `0`. That now applies only to 
 
 ## 6. Data sources
 
-The notes below came from the review. Section 6.1 describes how values are written.
+The notes below came from the review. Section 6.1 describes how values are written. [`ingest.html`](ingest.html) shows each card with its keys and sample writes, in build order.
 
 | # | Card | Type, size | Sources | Data shape | Writer | M1 compromise |
 | --- | --- | --- | --- | --- | --- | --- |
