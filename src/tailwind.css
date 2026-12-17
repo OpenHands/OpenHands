@@ -1259,23 +1259,6 @@ code .token {
   max-height: 70vh;
 }
 
-/* Home profile chooser retains its viewport cap, breakpoint and rem metrics. */
-@utility home-profile-picker-width {
-  width: min(90vw, 44rem);
-}
-
-@utility home-profile-picker-columns {
-  grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.25fr);
-}
-
-@utility home-agent-initials-text {
-  font-size: 0.65rem;
-}
-
-@utility home-profile-picker-viewport {
-  max-width: calc(100vw - 2rem);
-}
-
 @utility agent-inline-llm-editor-height {
   max-height: 70vh;
 }
@@ -1322,14 +1305,6 @@ code .token {
 
 @utility settings-combobox-list-height {
   max-height: 18rem;
-}
-
-@utility llm-profile-menu-height {
-  max-height: var(--llm-profile-menu-max-height, 60vh);
-}
-
-@utility profile-menu-height {
-  max-height: 60vh;
 }
 
 /* Composer focus ring: activates only when the prompt textbox itself has focus,
