@@ -6,6 +6,7 @@ interface ContextMenuListItemProps {
   onClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
   isDisabled?: boolean;
   className?: string;
+  role?: React.AriaRole;
   ref?: React.Ref<HTMLButtonElement>;
 }
 
@@ -15,6 +16,7 @@ export function ContextMenuListItem({
   onClick,
   isDisabled,
   className,
+  role,
   ref,
 }: React.PropsWithChildren<ContextMenuListItemProps>) {
   return (
@@ -22,6 +24,7 @@ export function ContextMenuListItem({
       ref={ref}
       data-testid={testId || "context-menu-list-item"}
       type="button"
+      role={role}
       onClick={onClick}
       disabled={isDisabled}
       className={cn(
