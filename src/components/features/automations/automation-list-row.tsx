@@ -35,6 +35,7 @@ import {
   getTriggerSource,
 } from "#/components/features/home/featured-automations/automation-run-health";
 import type { AutomationInsightsProps } from "./automation-card";
+import { AutomationPendingRunCount } from "./automation-run-insights";
 import { toLatestRunState } from "./to-latest-run-state";
 import { AutomationFactoryPill } from "./automation-factory-pill";
 import { AutomationTagPill } from "./automation-tag-pill";
@@ -236,6 +237,10 @@ export function AutomationListRow({
                     <RunStatusBadge
                       status={display?.badgeStatus ?? latestRun.status}
                       compact
+                    />
+                    <AutomationPendingRunCount
+                      automationId={automation.id}
+                      state={insights?.state}
                     />
                   </>
                 ) : null}
