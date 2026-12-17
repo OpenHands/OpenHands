@@ -1773,3 +1773,205 @@ describe("a factory's overview", () => {
     await expectCards({ runs: "3", completed: "3" });
   });
 });
+
+describe("sample cards on a factory's overview", () => {
+  async function editLayout(user: ReturnType<typeof userEvent.setup>) {
+    renderAt("/factories/f-core/overview");
+    await user.click(await screen.findByText(I18nKey.FACTORIES$EDIT_LAYOUT));
+  }
+
+  it("adds a sample Metric card that reads its fixture data", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    await editLayout(user);
+
+    // Act
+    await user.click(
+      within(
+        screen.getAllByTestId("factory-card-option-sample:tokens-per-day")[0],
+      ).getByRole("button"),
+    );
+
+    // Assert
+    expect(
+      await screen.findByTestId("factory-card-value-sample:tokens-per-day"),
+    ).toHaveTextContent("2.80B");
+    expect(
+      within(
+        screen.getByTestId("factory-card-sample:tokens-per-day"),
+      ).getAllByTestId("metric-bar"),
+    ).toHaveLength(6);
+  });
+
+  it("saves a card's view options with the layout", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    await editLayout(user);
+    await user.click(
+      within(
+        screen.getAllByTestId(
+          "factory-card-option-sample:merged-prs-per-day",
+        )[0],
+      ).getByRole("button"),
+    );
+
+    // Act
+    await user.click(
+      screen.getByTestId("factory-card-options-sample:merged-prs-per-day"),
+    );
+    const popover = screen.getByTestId("factory-card-options-popover");
+    await user.selectOptions(
+      within(popover).getByTestId("factory-card-option-headline"),
+      "window_total",
+    );
+    await user.selectOptions(
+      within(popover).getByTestId("factory-card-option-window"),
+      "7d",
+    );
+    await user.type(
+      within(popover).getByTestId("factory-card-option-title"),
+      "Merged this week",
+    );
+    await user.click(screen.getByText(I18nKey.BUTTON$SAVE));
+
+    // Assert
+    const card = screen.getByTestId("factory-card-sample:merged-prs-per-day");
+    await waitFor(() =>
+      expect(
+        within(card).getByTestId(
+          "factory-card-value-sample:merged-prs-per-day",
+        ),
+      ).toHaveTextContent("179"),
+    );
+    expect(within(card).getByText("Merged this week")).toBeInTheDocument();
+    const [saved] = Object.entries(window.localStorage).filter(([key]) =>
+      key.endsWith(":f-core"),
+    );
+    expect(JSON.parse(saved[1])).toContainEqual({
+      id: "sample:merged-prs-per-day",
+      size: "large",
+      view: {
+        headline: "window_total",
+        window: "7d",
+        title: "Merged this week",
+      },
+    });
+  });
+
+  async function addMergedPrs(user: ReturnType<typeof userEvent.setup>) {
+    await editLayout(user);
+    await user.click(
+      within(
+        screen.getAllByTestId(
+          "factory-card-option-sample:merged-prs-per-day",
+        )[0],
+      ).getByRole("button"),
+    );
+    return screen.getByTestId("factory-card-options-sample:merged-prs-per-day");
+  }
+
+  it("closes the options on Escape and gives focus back to their button", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const trigger = await addMergedPrs(user);
+    await user.click(trigger);
+    await user.click(
+      within(screen.getByTestId("factory-card-options-popover")).getByTestId(
+        "factory-card-option-title",
+      ),
+    );
+
+    // Act
+    await user.keyboard("{Escape}");
+
+    // Assert
+    expect(screen.queryByTestId("factory-card-options-popover")).toBeNull();
+    expect(trigger).toHaveFocus();
+    expect(screen.getByText(I18nKey.BUTTON$SAVE)).toBeInTheDocument();
+  });
+
+  it("puts the declared view back with Use defaults", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const trigger = await addMergedPrs(user);
+    await user.click(trigger);
+    const popover = screen.getByTestId("factory-card-options-popover");
+    await user.selectOptions(
+      within(popover).getByTestId("factory-card-option-chart"),
+      "sparkline",
+    );
+    const card = screen.getByTestId("factory-card-sample:merged-prs-per-day");
+    expect(within(card).getByTestId("metric-sparkline")).toBeInTheDocument();
+
+    // Act
+    await user.click(within(popover).getByTestId("factory-card-options-reset"));
+
+    // Assert
+    expect(
+      within(popover).getByTestId("factory-card-option-chart"),
+    ).toHaveValue("bars");
+    expect(within(card).queryByTestId("metric-sparkline")).toBeNull();
+    expect(within(card).getAllByTestId("metric-bar").length).toBeGreaterThan(0);
+    expect(
+      within(popover).getByTestId("factory-card-options-reset"),
+    ).toBeDisabled();
+  });
+
+  it("keeps a card's view options when it is resized", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const trigger = await addMergedPrs(user);
+    await user.click(trigger);
+    await user.selectOptions(
+      within(screen.getByTestId("factory-card-options-popover")).getByTestId(
+        "factory-card-option-chart",
+      ),
+      "sparkline",
+    );
+    await user.keyboard("{Escape}");
+
+    // Act
+    await user.click(
+      screen.getByRole("button", {
+        name: `Merged PRs per day: ${I18nKey.FACTORIES$CARD_SIZE_WIDE}`,
+      }),
+    );
+    await user.click(screen.getByText(I18nKey.BUTTON$SAVE));
+
+    // Assert
+    const [saved] = Object.entries(window.localStorage).filter(([key]) =>
+      key.endsWith(":f-core"),
+    );
+    expect(JSON.parse(saved[1])).toContainEqual({
+      id: "sample:merged-prs-per-day",
+      size: "wide",
+      view: { chart: "sparkline" },
+    });
+    expect(
+      within(
+        screen.getByTestId("factory-card-sample:merged-prs-per-day"),
+      ).getByTestId("metric-sparkline"),
+    ).toBeInTheDocument();
+  });
+
+  it("offers a built-in run card no options its run counts cannot answer", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    await editLayout(user);
+
+    // Act
+    await user.click(screen.getByTestId("factory-card-options-builtin:runs"));
+
+    // Assert
+    const popover = screen.getByTestId("factory-card-options-popover");
+    expect(
+      within(popover).getByTestId("factory-card-option-footer"),
+    ).toBeInTheDocument();
+    expect(
+      within(popover).queryByTestId("factory-card-option-window"),
+    ).toBeNull();
+    expect(
+      within(popover).queryByTestId("factory-card-option-chart"),
+    ).toBeNull();
+  });
+});
