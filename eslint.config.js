@@ -93,19 +93,6 @@ function createNoDirectAgentServerFetchRule() {
   };
 }
 
-// Retain these exact JS-config/plugin colors pending their token audit.
-// Do not exempt raw palettes or whole namespaces.
-const legacyColorClasses = [
-  // hero.ts / @heroui/theme.
-  "bg-background",
-  "bg-content1",
-  "text-primary-foreground",
-  // tailwind.config.js.
-  "bg-status-fail-bg",
-  "text-status-fail-text",
-  "text-content-muted",
-];
-
 export default [
   // Files / dirs we never want to lint.
   {
@@ -439,12 +426,12 @@ export default [
   // require-static-classes is enabled for those consumers; imported class
   // constants remain opaque, so its documented narrow exceptions remain.
   // The raw Tailwind palette and undeclared named color utilities now fail globally.
-  // Keep the verified plugin/config tokens exempt below (#18004).
+  // Keep the remaining legacy aliases confined to their exact owners below.
   // no-restyle first protects divider/toggle appearances; layout remains public,
   // and ToggleSwitch callers can dim the control for disabled/pending states.
   // Carets expose layout and text color; their padding/shape stay internal.
   // Stateful carets own rotation through isOpen; generic icons retain orientation.
-  // Three audited owners additionally scan literal class maps. Define contracts
+  // Audited owners additionally scan literal class maps. Define contracts
   // for the remaining UI primitives and audit dynamic styles for no-inline-styles.
   // 0.2.0 also improves render-prop, destructuring, barrel-export, and custom
   // animation recognition. Vue/Svelte support adds no new rule names or parsers
@@ -487,12 +474,7 @@ export default [
           ],
         },
       ],
-      "shadcn/no-raw-colors": [
-        "error",
-        {
-          allow: legacyColorClasses,
-        },
-      ],
+      "shadcn/no-raw-colors": "error",
       // Inline appearance fails by default. Exact measured-owner debt stays
       // warning-only below; CSS variables need no broad property/color exemption.
       "shadcn/no-inline-styles": "error",
@@ -514,6 +496,14 @@ export default [
     },
   },
   {
+    // Exported recipes can be opaque at their consumers; check their colors here.
+    // This naming convention is reserved for shared class recipes, not program tags.
+    files: ["src/utils/*-classes.ts"],
+    rules: {
+      "shadcn/no-raw-colors": ["error", { scanAllStrings: true }],
+    },
+  },
+  {
     // Exact audited backlog; new owners (including siblings) use the error default.
     // Remove an owner after migrating its remaining color/geometry values.
     files: [
@@ -527,6 +517,18 @@ export default [
     rules: { "shadcn/no-arbitrary-values": "warn" },
   },
   {
+    // Check reusable recipes before consumers hide them behind imported constants.
+    // These two existing owners need their own CSS migrations, not a rule downgrade.
+    files: ["src/utils/*-classes.ts"],
+    ignores: [
+      "src/utils/extension-module-card-classes.ts",
+      "src/utils/settings-like-page-layout-classes.ts",
+    ],
+    rules: {
+      "shadcn/no-arbitrary-values": ["error", { scanAllStrings: true }],
+    },
+  },
+  {
     // Additionally audit literal class recipes that dynamic map/helper lookups hide.
     // Keep broad string scanning away from unrelated program tags.
     files: [
@@ -535,10 +537,7 @@ export default [
       "src/components/features/mcp-page/mcp-server-health.tsx",
     ],
     rules: {
-      "shadcn/no-raw-colors": [
-        "error",
-        { allow: legacyColorClasses, scanAllStrings: true },
-      ],
+      "shadcn/no-raw-colors": ["error", { scanAllStrings: true }],
     },
   },
   {
@@ -569,6 +568,43 @@ export default [
       "shadcn/no-inline-styles": [
         "error",
         { allowDynamicIdentifiers: ["syntaxTheme"] },
+      ],
+    },
+  },
+  // Retain only the legacy aliases each exact owner still consumes. All other
+  // owners, including new siblings, use the normal error rule without allowances.
+  {
+    files: ["src/routes/device-verify.tsx"],
+    rules: {
+      "shadcn/no-raw-colors": ["error", { allow: ["text-primary-foreground"] }],
+    },
+  },
+  {
+    files: ["src/components/features/markdown/blockquote.tsx"],
+    rules: {
+      "shadcn/no-raw-colors": [
+        "error",
+        { allow: ["text-content-muted"], scanAllStrings: true },
+      ],
+    },
+  },
+  {
+    files: ["src/components/features/chat/tool-visualizers/bash/bash.tsx"],
+    rules: {
+      "shadcn/no-raw-colors": ["error", { allow: ["text-status-fail-text"] }],
+    },
+  },
+  {
+    files: [
+      "src/components/features/chat/tool-visualizers/primitives/diff-view.tsx",
+      "src/components/features/chat/tool-visualizers/primitives/output-pane.tsx",
+    ],
+    rules: {
+      "shadcn/no-raw-colors": [
+        "error",
+        {
+          allow: ["bg-status-fail-bg", "text-status-fail-text"],
+        },
       ],
     },
   },

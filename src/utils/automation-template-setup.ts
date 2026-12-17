@@ -7,7 +7,7 @@ import type {
   AutomationSetupDraft,
   AutomationSetupFormPatch,
 } from "#/api/automation-setup-types";
-import type { AutomationRepository } from "#/types/automation";
+import { readAutomationRepositories } from "#/utils/automation-preset-sources";
 import type {
   SetupBlock,
   SetupFieldType,
@@ -88,20 +88,6 @@ function triggerForm(
   return {};
 }
 
-function repositoriesOf(
-  repos: SetupRequestBody[string],
-): AutomationRepository[] {
-  if (!Array.isArray(repos)) return [];
-  return repos.flatMap((repo) =>
-    repo &&
-    typeof repo === "object" &&
-    !Array.isArray(repo) &&
-    typeof repo.url === "string"
-      ? [repo as unknown as AutomationRepository]
-      : [],
-  );
-}
-
 /**
  * The automation editor's draft for a prompt template's create request, so
  * "Customize" opens the editor already holding the template's answers. Only a
@@ -116,13 +102,28 @@ export function templatePayloadToSetupDraft(
     return null;
   }
 
-  const prompt = payload.prompt;
+  return promptDraft(payload, payload.prompt);
+}
+
+/** A bundle summary cannot execute the template. Seed the common fields
+ * and require a new executable prompt or custom action before creation. */
+export function templateHelpDraft(
+  payload: SetupRequestBody | null,
+): AutomationSetupDraft {
+  return promptDraft(payload ?? {}, "");
+}
+
+function promptDraft(
+  payload: SetupRequestBody,
+  prompt: string,
+): AutomationSetupDraft {
+  const existingRepositories = readAutomationRepositories(payload.repos);
   const timeout = payload.timeout;
   const form: AutomationSetupFormPatch = {
     kind: "prompt",
     name: stringValue(payload.name),
     prompt,
-    repository: formatAutomationRepositories(repositoriesOf(payload.repos)),
+    repository: formatAutomationRepositories(existingRepositories),
     model: stringValue(payload.model),
     agentProfileId: stringValue(payload.agent_profile_id),
     ...(typeof timeout === "number"
@@ -130,7 +131,7 @@ export function templatePayloadToSetupDraft(
       : {}),
     ...triggerForm(payload.trigger),
   };
-  return { kind: "prompt", prompt, form };
+  return { kind: "prompt", prompt, form, existingRepositories };
 }
 
 /**

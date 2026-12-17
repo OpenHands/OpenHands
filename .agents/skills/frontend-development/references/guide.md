@@ -14,6 +14,17 @@ property allowances or moving literals merely to silence a warning. Executable
 probes cover the error default, every warning boundary and existing recipes in
 `__tests__/scripts/arbitrary-values-lint.test.ts`.
 
+## Shared class-recipe values
+
+Arbitrary-value checks also scan literal recipes in `src/utils/*-classes.ts`,
+including new modules following that convention. Named classes and supported
+state/container selector variants remain valid. Two exact existing-debt modules
+are outside this additional scan until their own CSS migrations:
+`extension-module-card-classes.ts` (the dark pill overlay) and
+`settings-like-page-layout-classes.ts` (stable scrollbar gutters). Their normal
+class-site rule remains at error severity; this is not a warning or rule-off
+exception. Keep program tags outside this recipe-module convention.
+
 ## MCP catalog paint and masks
 
 McpLogoBadge passes catalog-provided background, optional ink and white-mark mask URLs through local CSS custom properties. mcp-logo-mask retains contain/no-repeat/center. Keep bundled Slack SVGs, brand images, theme-aware white-mark masking, the tertiary fallback and image-error handling unchanged. Catalog background/ink still take precedence over normal caller color utilities; caller layout and important utilities keep their normal behavior. This owner rejects inline style properties; catalog data remains runtime-owned, not a palette approximation.
@@ -29,15 +40,27 @@ inline-style policy remains unchanged.
 
 `shadcn/no-raw-colors` rejects raw Tailwind palette utilities, undeclared named
 color utilities and raw SVG paint throughout source, including primitive
-implementations. The seven exact legacy JS-config/plugin color exceptions stay
-valid. Backend-status-dot, Markdown blockquote and mcp-server-health additionally
-use `scanAllStrings` for literal class recipes hidden behind map/helper lookups;
+implementations. Legacy aliases are confined to five exact owners: device
+verification, Markdown blockquotes, Bash output, diffs and output-pane exit
+badges. Each receives only the aliases it still consumes; new siblings and other
+owners receive none. `bg-background` is recognized natively, and unused
+`bg-content1` is no longer exempt. Backend-status-dot, Markdown blockquote and
+mcp-server-health retain their literal class-recipe scanning behind map/helper lookups;
 keep broad scanning away from unrelated program tags. Executable probes use the
 real flat config in `__tests__/scripts/raw-colors-lint.test.ts`.
 
 Bracketed hex/rgba color classes remain covered by the independently staged
 `shadcn/no-arbitrary-values` policy above. Do not claim that the palette guard
 finishes that migration or checks opaque runtime expressions.
+
+## Shared class-recipe colors
+
+Shared `src/utils/*-classes.ts` modules are class definitions, so raw-color
+checks scan their literal recipes at the definition. New modules following this
+convention receive the same guard. Use declared semantic tokens; palette and
+undeclared color utilities fail even when consumers import an opaque constant.
+Unrelated program-tag modules stay outside broad string scanning. This color
+guard does not replace the separately staged arbitrary-value policy.
 
 ## Sidebar geometry
 
@@ -79,15 +102,10 @@ API exception. The separate syntax-theme adapter permits only its audited
 Do not broaden either exception or replace renderer-owned objects with static
 classes. These lint boundaries do not change runtime rendering or backend APIs.
 
-## Home profile chooser and inline LLM editor
+## Inline LLM editor
 
-The Home chooser keeps its exact metrics through `home-profile-picker-width`
-(`min(90vw, 44rem)`), `home-profile-picker-viewport`
-(`calc(100vw - 2rem)` max-width), and `home-agent-initials-text` (`0.65rem`).
-`sm:home-profile-picker-columns` retains the two `minmax(0, ...)` tracks at
-0.75fr / 1.25fr from `40rem` (640px at the default root font size); narrower
-views retain the existing single column. `agent-inline-llm-editor-height`
-keeps the editor's `70vh` max-height and existing vertical scrolling.
+`agent-inline-llm-editor-height` keeps the editor's `70vh` max-height and
+existing vertical scrolling.
 `chat-input-llm-profile-picker.tsx` and `agent-profiles-local-view.tsx` reject
 new arbitrary values. Preserve the original viewport/rem units and profile
 selection behavior when changing these owners.
@@ -119,11 +137,9 @@ Bundled catalog skills use the persisted `enabled_skills` allow-list defaulted f
 The shared settings dropdown and provider/model selectors apply the same
 18rem list cap, vertical scrolling and overscroll containment through classes.
 The selected free-model badge keeps its measured left offset in a local CSS
-property. The conversation profile menu keeps its measured maximum height in
-`--llm-profile-menu-max-height`, with the existing 60vh fallback before the
-measurement. All three owners reject inline style properties while allowing
-numeric custom properties. Keep wheel propagation, search, selection, resize
-listeners and portal ownership unchanged.
+property. These owners and `chat-input-llm-profile-picker.tsx` reject inline
+style properties while allowing numeric custom properties. Keep wheel
+propagation, search, selection, resize listeners and portal ownership unchanged.
 
 ## Composer menu anchors and bounds
 

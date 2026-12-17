@@ -46,13 +46,16 @@ describe("templatePayloadToSetupDraft", () => {
     const draft = templatePayloadToSetupDraft({
       name: "Repo monitor - acme/app",
       prompt: "Watch acme/app.",
-      repos: [{ url: "acme/app", provider: "github" }],
+      repos: [{ url: "acme/app", provider: "github", ref: "release" }],
       timeout: 600,
       trigger: { type: "cron", schedule: "0 9 * * 1-5", timezone: "UTC" },
     });
 
     // Assert
     expect(draft).toEqual({
+      existingRepositories: [
+        { url: "acme/app", provider: "github", ref: "release" },
+      ],
       kind: "prompt",
       prompt: "Watch acme/app.",
       form: {

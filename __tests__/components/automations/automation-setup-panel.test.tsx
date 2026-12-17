@@ -2043,6 +2043,47 @@ describe("AutomationSetupPanel", () => {
     );
   });
 
+  it("requires an executable prompt before creating from bundle help", async () => {
+    const user = userEvent.setup();
+    renderPanel({ kind: "prompt", prompt: "", templateId: "news-digest" });
+    const create = screen.getByTestId("automation-setup-create");
+    expect(create).toBeDisabled();
+
+    await user.type(
+      screen.getByTestId("automation-setup-prompt"),
+      "Summarize the RSS feed",
+    );
+
+    expect(create).toBeEnabled();
+  });
+
+  it("creates a template preset with the selected checkout ref", async () => {
+    vi.mocked(AutomationService.createAutomationDraft).mockResolvedValue({
+      id: "automation-1",
+    });
+    const user = userEvent.setup();
+    const repo = {
+      url: "acme/app",
+      provider: "github" as const,
+      ref: "release",
+    };
+    renderPanel({
+      kind: "prompt",
+      prompt: "Run QA",
+      form: { repository: repo.url },
+      existingRepositories: [repo],
+    });
+
+    await user.click(screen.getByTestId("automation-setup-create"));
+
+    await waitFor(() =>
+      expect(AutomationService.createAutomationDraft).toHaveBeenCalledWith(
+        expect.objectContaining({ repos: [repo] }),
+        expect.anything(),
+      ),
+    );
+  });
+
   it("creates plugin drafts with the selected plugin source", async () => {
     vi.mocked(AutomationService.createAutomationDraft).mockResolvedValue({
       id: "automation-1",

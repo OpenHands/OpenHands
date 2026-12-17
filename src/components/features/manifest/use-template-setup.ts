@@ -143,7 +143,6 @@ export function useTemplateSetup(
 
   const capabilities = useSetupCapabilities(entry);
   const runPreflight = useSetupPreflight(entry);
-  const runAction = useSetupAction();
   const { getNativeIntegration, deploymentMode } = useNativeGitIntegrations();
   const {
     trackAutomationSetupOpened,
@@ -250,6 +249,7 @@ export function useTemplateSetup(
       return !connectedTokenSecretFields.has(name);
     }),
   );
+  const runAction = useSetupAction(visibleFields);
   const hasLlmProfileField = useMemo(
     () => Object.values(fields).some((field) => field.type === "llm-profile"),
     [fields],
