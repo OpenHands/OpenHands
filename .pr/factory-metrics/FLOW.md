@@ -4,6 +4,8 @@
 
 _Drafted by an AI agent (OpenHands) on behalf of John-Mason Shackelford._
 
+An easier-to-read page, [`flow.html`](flow.html), is built from this file by `src/build_flow.py`. Edit this file, then run the script.
+
 Nine steps, from the plugin author's manifest to the card on the Overview page. Names follow [`GLOSSARY.md`](GLOSSARY.md). The samples use one card, "Merged PRs", from start to end.
 
 Status: ✅ merged · 🔶 open PR · 🔧 the Fix PR ([`GLOSSARY-FIXES.md`](GLOSSARY-FIXES.md) section 1) · 📝 issue or ticket only · ⬜ no ticket · 🧪 prototype on `jpshackelford/factory-overview-cards`

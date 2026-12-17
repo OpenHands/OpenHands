@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How a factory metric gets from a plugin to a card</title><style>
+:root{--doc:#e8eaf0;--paper:#fff;--ink:#12151c;--ink2:#4a5263;--ink3:#7a8294;--rule:#c9ced9;--rule2:#e3e6ed;--ann:#2563eb;
+  --plugin:#7c3aed;--service:#0f766e;--both:#b45309;--canvas:#2563eb;
+  --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--doc);color:var(--ink);font:14px/1.55 var(--sans)}
+.doc{max-width:1240px;margin:0 auto;padding:24px 24px 80px}
+a{color:var(--ann)}
+code{font:12.5px var(--mono);background:#eef0f5;border:1px solid var(--rule2);border-radius:4px;padding:0 4px;color:#27304a}
+.cover{background:var(--paper);border:1px solid var(--rule);border-radius:12px;padding:24px 28px}
+.cover h1{margin:0 0 6px;font-size:28px;letter-spacing:-.02em}
+.cover p{margin:6px 0;color:var(--ink2);max-width:92ch}
+.cover .by{font-style:italic;color:var(--ink3);font-size:13px}
+.links{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.links a{font-size:12.5px;text-decoration:none;border:1px solid var(--rule);border-radius:6px;padding:3px 10px;color:var(--ink2);background:#f7f8fb}
+.path{display:flex;align-items:stretch;gap:4px;margin-top:20px;overflow-x:auto;padding-bottom:4px}
+.arrow{align-self:center;color:var(--ink3);font-weight:400}
+.node{flex:1 1 0;min-width:108px;display:flex;flex-direction:column;gap:4px;text-decoration:none;color:var(--ink);
+  background:#fff;border:1px solid var(--rule);border-top:4px solid var(--lane);border-radius:8px;padding:8px 10px}
+.node:hover{box-shadow:0 2px 8px rgba(0,0,0,.08)}
+.node .n{font:600 11px var(--mono);color:var(--lane)}
+.node .nm{font-weight:600;font-size:13px;line-height:1.25}
+.node .dots{display:flex;gap:4px;margin-top:auto}
+.lane-plugin{--lane:var(--plugin)}.lane-service{--lane:var(--service)}.lane-both{--lane:var(--both)}.lane-canvas{--lane:var(--canvas)}
+.legend{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px 24px;margin-top:10px;font-size:12px;color:var(--ink2)}
+.legend>div{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.lk{border-left:4px solid var(--lane);padding-left:6px}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block;background:var(--c);flex:none}
+.dot.ok,.chip.ok{--c:#15803d}.dot.pr,.chip.pr{--c:#c2410c}.dot.fix,.chip.fix{--c:#7c3aed}.dot.tkt,.chip.tkt{--c:#2563eb}
+.dot.none,.chip.none{--c:#6b7280}.dot.gap,.chip.gap{--c:#b91c1c}.dot.proto,.chip.proto{--c:#0e7490}
+.step{background:var(--paper);border:1px solid var(--rule);border-left:5px solid var(--lane);border-radius:12px;margin-top:20px;overflow:hidden;scroll-margin-top:16px}
+.step>header{display:flex;align-items:center;gap:14px;padding:14px 22px;border-bottom:1px solid var(--rule2);background:#f7f8fb}
+.num{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--lane);color:#fff;font:700 15px var(--sans);flex:none}
+.title h2{margin:0;font-size:18px;line-height:1.2}
+.title .where{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--lane);font-weight:600}
+.chips{margin-left:auto;display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;border-radius:999px;padding:2px 10px;
+  color:var(--c);background:color-mix(in srgb,var(--c) 9%,#fff);border:1px solid color-mix(in srgb,var(--c) 35%,#fff)}
+.chip .note{font-weight:500;color:var(--ink2)}
+.chip .note code{font-size:11px;padding:0 3px}
+.step>.body{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:24px;padding:18px 22px 20px}
+.step h3{margin:0 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--ink3)}
+.text ul{margin:0 0 16px;padding-left:18px}
+.text li{margin:3px 0}
+.text p{margin:0 0 8px;color:var(--ink2)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;border-top:1px solid var(--rule2);padding-top:14px}
+a.file{text-decoration:none}
+a.file code{color:var(--ann);border-color:#c3cdf6;background:#f0f3fe}
+.sample .cap{font-size:12.5px;color:var(--ink2);margin-bottom:6px}
+.sample pre{margin:0;background:#10141c;color:#d5dcea;border-radius:8px;padding:12px 14px;font:12px/1.6 var(--mono);overflow:auto}
+.sample .verb{color:#fbbf24;font-weight:700}.sample .k{color:#93c5fd}.sample .s{color:#a7f3d0}.sample .env{color:#f0abfc}
+.gaps{background:var(--paper);border:1px solid var(--rule);border-radius:12px;margin-top:20px;padding:18px 24px}
+.gaps h2{margin:0 0 8px;font-size:18px}
+.gaps li{margin:6px 0;color:var(--ink2)}
+footer{margin-top:24px;font-size:12px;color:var(--ink3)}
+@media (max-width:900px){.step>.body{grid-template-columns:1fr}.two{grid-template-columns:1fr}.step>header{flex-wrap:wrap}.chips{margin-left:0;justify-content:flex-start}}
+</style></head>
+<body><main class="doc">
+<section class="cover">
+  <h1>How a factory metric gets from a plugin to a card</h1>
+  <p class="by">Drafted by an AI agent (OpenHands) on behalf of John-Mason Shackelford. Built from FLOW.md by src/build_flow.py.</p>
+  <p>Nine steps, from the plugin author's manifest to the card on the Overview page. Names follow <a href="https://github.com/OpenHands/OpenHands/blob/docs/factory-metrics-design-discussion/.pr/factory-metrics/GLOSSARY.md"><code>GLOSSARY.md</code></a>. The samples use one card, "Merged PRs", from start to end.</p>
+  <p>Code paths in OpenHands/automation are under <code>openhands/automation/</code>. Code paths in OpenHands/OpenHands are under <code>src/</code>. Routes are under <code>/api/automation/v1</code>. File names below link to GitHub.</p>
+  <div class="links"><a href="https://github.com/OpenHands/OpenHands/blob/docs/factory-metrics-design-discussion/.pr/factory-metrics/FLOW.md">FLOW.md (source)</a><a href="https://github.com/OpenHands/OpenHands/blob/docs/factory-metrics-design-discussion/.pr/factory-metrics/GLOSSARY.md">Glossary</a><a href="https://github.com/OpenHands/OpenHands/blob/docs/factory-metrics-design-discussion/.pr/factory-metrics/GLOSSARY-FIXES.md">What to fix where</a><a href="https://github.com/OpenHands/OpenHands/blob/docs/factory-metrics-design-discussion/.pr/factory-metrics/DRAFTS.md">How the drafts differ</a></div>
+  <nav class="path"><a class="node lane-plugin" href="#step-1" data-state="none"><span class="n">1</span><span class="nm">Declare keys</span><span class="dots"><i class="dot ok" title="Merged"></i><i class="dot none" title="No ticket"></i></span></a><b class=arrow>→</b><a class="node lane-plugin" href="#step-2" data-state="tkt"><span class="n">2</span><span class="nm">Declare cards</span><span class="dots"><i class="dot tkt" title="Ticket only"></i></span></a><b class=arrow>→</b><a class="node lane-service" href="#step-3" data-state="tkt"><span class="n">3</span><span class="nm">Install</span><span class="dots"><i class="dot ok" title="Merged"></i><i class="dot pr" title="Open PR"></i><i class="dot tkt" title="Ticket only"></i></span></a><b class=arrow>→</b><a class="node lane-service" href="#step-4" data-state="gap"><span class="n">4</span><span class="nm">Write</span><span class="dots"><i class="dot ok" title="Merged"></i><i class="dot gap" title="Known gap"></i></span></a><b class=arrow>→</b><a class="node lane-service" href="#step-5" data-state="ok"><span class="n">5</span><span class="nm">Store</span><span class="dots"><i class="dot ok" title="Merged"></i></span></a><b class=arrow>→</b><a class="node lane-service" href="#step-6" data-state="fix"><span class="n">6</span><span class="nm">Read one key</span><span class="dots"><i class="dot ok" title="Merged"></i><i class="dot fix" title="Fix PR"></i></span></a><b class=arrow>→</b><a class="node lane-both" href="#step-7" data-state="proto"><span class="n">7</span><span class="nm">Save the layout</span><span class="dots"><i class="dot tkt" title="Ticket only"></i><i class="dot proto" title="Prototype"></i></span></a><b class=arrow>→</b><a class="node lane-both" href="#step-8" data-state="proto"><span class="n">8</span><span class="nm">Read a page</span><span class="dots"><i class="dot tkt" title="Ticket only"></i><i class="dot proto" title="Prototype"></i></span></a><b class=arrow>→</b><a class="node lane-canvas" href="#step-9" data-state="none"><span class="n">9</span><span class="nm">Draw</span><span class="dots"><i class="dot proto" title="Prototype"></i><i class="dot none" title="No ticket"></i></span></a></nav><div class="legend"><div><span class="lk lane-plugin">Plugin repo</span><span class="lk lane-service">Automation service</span><span class="lk lane-both">Service, prototyped in Canvas</span><span class="lk lane-canvas">Canvas</span></div><div><span><i class="dot ok"></i>Merged</span><span><i class="dot pr"></i>Open PR</span><span><i class="dot fix"></i>Fix PR</span><span><i class="dot tkt"></i>Ticket only</span><span><i class="dot none"></i>No ticket</span><span><i class="dot gap"></i>Known gap</span><span><i class="dot proto"></i>Prototype</span></div></div>
+</section>
+
+<section class="step lane-plugin" id="step-1">
+  <header>
+    <span class="num">1</span>
+    <div class="title"><h2>Declare keys</h2><span class="where">Plugin repo</span></div>
+    <div class="chips"><span class="chip ok" title="Merged">Merged<span class="note"><code>stream_name</code></span></span><span class="chip none" title="No ticket">No ticket<span class="note"><code>keys</code></span></span></div>
+  </header>
+  <div class="body">
+    <div class="text">
+      <h3>What happens</h3><ul><li>The automation plugin names its stream and the keys it writes.</li><li>Each key says its type, and whether it is a flow or a level, reported by event or by period.</li></ul>
+      <div class="two">
+        <div><h3>Interfaces</h3><p>The plugin author edits <code>.plugin/plugin.json</code> in the plugin repo, under <code>automation.outcomes</code>.</p></div>
+        <div><h3>Code</h3><p>automation<br><a class="file" href="https://github.com/OpenHands/automation/blob/main/openhands/automation/plugin_specs.py"><code>plugin_specs.py</code></a><br>(<code>AutomationPluginOutcomes</code>)</p></div>
+      </div>
+    </div>
+    <div class="sample"><h3>Sample input</h3><pre><span class="k">"automation"</span>: {
+  <span class="k">"outcomes"</span>: {
+    <span class="k">"stream_name"</span>:
+      <span class="s">"code-review"</span>,
+    <span class="k">"keys"</span>: {
+      <span class="k">"merged_prs"</span>: {
+        <span class="k">"type"</span>: <span class="s">"number"</span>,
+        <span class="k">"kind"</span>: <span class="s">"flow"</span>,
+        <span class="k">"reporting"</span>:
+          <span class="s">"events"</span>
+} } } }</pre></div>
+  </div>
+</section>
+<section class="step lane-plugin" id="step-2">
+  <header>
+    <span class="num">2</span>
+    <div class="title"><h2>Declare cards</h2><span class="where">Plugin repo</span></div>
+    <div class="chips"><span class="chip tkt" title="Ticket only">Ticket only<span class="note"><a href="https://github.com/OpenHands/automation/issues/874">#874</a></span></span></div>
+  </header>
+  <div class="body">
+    <div class="text">
+      <h3>What happens</h3><ul><li>The factory plugin declares its cards.</li><li>A declaration says what a card measures (<code>query</code>, <code>display</code>), and how it is shown at first (<code>default_view</code>).</li></ul>
+      <div class="two">
+        <div><h3>Interfaces</h3><p>The plugin author edits <code>.plugin/plugin.json</code> in the factory plugin repo, under <code>factory.metrics.cards[]</code>.</p></div>
+        <div><h3>Code</h3><p>automation<br><a class="file" href="https://github.com/OpenHands/automation/blob/main/openhands/automation/factory/specs.py"><code>factory/specs.py</code></a><br>(<code>FactoryPluginDefinition</code>)</p></div>
+      </div>
+    </div>
+    <div class="sample"><h3>Sample input</h3><pre><span class="k">"metrics"</span>: { <span class="k">"cards"</span>: [{
+  <span class="k">"id"</span>: <span class="s">"merged-prs"</span>,
+  <span class="k">"type"</span>: <span class="s">"metric"</span>,
+  <span class="k">"title"</span>: <span class="s">"Merged PRs"</span>,
+  <span class="k">"query"</span>: {
+    <span class="k">"key"</span>: <span class="s">"merged_prs"</span>,
+    <span class="k">"operation"</span>: <span class="s">"sum"</span> },
+  <span class="k">"display"</span>: {
+    <span class="k">"unit"</span>: <span class="s">"PRs"</span>,
+    <span class="k">"direction"</span>:
+      <span class="s">"up_is_good"</span> },
+  <span class="k">"default_view"</span>: {
+    <span class="k">"size"</span>: <span class="s">"small"</span>,
+    <span class="k">"window"</span>: <span class="s">"7d"</span>,
+    <span class="k">"group_by"</span>: <span class="s">"day"</span>,
+    <span class="k">"chart"</span>: <span class="s">"sparkline"</span> }
+}] }</pre></div>
+  </div>
+</section>
+<section class="step lane-service" id="step-3">
+  <header>
+    <span class="num">3</span>
+    <div class="title"><h2>Install</h2><span class="where">Automation service</span></div>
+    <div class="chips"><span class="chip ok" title="Merged">Merged<span class="note">install, key routes</span></span><span class="chip pr" title="Open PR">Open PR<span class="note"><a href="https://github.com/OpenHands/automation/pull/899">#899</a>, <a href="https://github.com/OpenHands/automation/pull/901">#901</a></span></span><span class="chip tkt" title="Ticket only">Ticket only<span class="note"><a href="https://github.com/OpenHands/automation/issues/874">#874</a></span></span></div>
+  </header>
+  <div class="body">
+    <div class="text">
+      <h3>What happens</h3><ul><li>Preflight checks the factory plugin and its member plugins.</li><li>Install creates the factory and its automations.</li><li>The factory's key registry records each key's contract.</li><li>Later: check each card declaration against its key, and store the declarations.</li></ul>
+      <div class="two">
+        <div><h3>Interfaces</h3><p><code>POST /factory-spec/preflight</code><br><code>POST /factory-spec</code><br><code>POST /factory-spec/{id}/update</code></p><p>Keys one at a time:<br><code>PUT /factories/{id}/</code><br><code>outcome-keys/{key}</code><br><code>GET /factories/{id}/</code><br><code>outcome-keys</code></p></div>
+        <div><h3>Code</h3><p>automation<br><a class="file" href="https://github.com/OpenHands/automation/blob/main/openhands/automation/router.py"><code>router.py</code></a> (<code>/factory-spec</code>)<br><a class="file" href="https://github.com/OpenHands/automation/blob/main/openhands/automation/factory/router.py"><code>factory/router.py</code></a> (<code>/outcome-keys</code>)<br><a class="file" href="https://github.com/OpenHands/automation/blob/main/openhands/automation/schemas.py"><code>schemas.py</code></a> (<code>OutcomeKeyDefinition</code>)<br><a class="file" href="https://github.com/OpenHands/automation/blob/main/openhands/automation/models.py"><code>models.py</code></a> (<code>Factory.outcome_keys</code>)</p></div>
+      </div>
+    </div>
+    <div class="sample"><h3>Sample input</h3><pre><span class="verb">PUT</span> /factories/{id}/
+  outcome-keys/merged_prs
+{
+  <span class="k">"type"</span>: <span class="s">"number"</span>,
+  <span class="k">"kind"</span>: <span class="s">"flow"</span>,
+  <span class="k">"reporting"</span>: <span class="s">"events"</span>
+}</pre></div>
+  </div>
+</section>
+<section class="step lane-service" id="step-4">
+  <header>
+    <span class="num">4</span>
+    <div class="title"><h2>Write</h2><span class="where">Automation service</span></div>
+    <div class="chips"><span class="chip ok" title="Merged">Merged<span class="note">main</span></span><span class="chip gap" title="Known gap">Known gap<span class="note">no token for workers</span></span></div>
+  </header>
+  <div class="body">
+    <div class="text">
+      <h3>What happens</h3><ul><li>An automation run reports facts.</li><li>The run token says which automation wrote them, so the service stamps <code>source</code> and <code>stream_name</code>.</li><li>The service checks each value against its key.</li></ul>
+      <div class="two">
+        <div><h3>Interfaces</h3><p>The run gets <code>AUTOMATION<em>OUTCOME</em>URL</code> and <code>AUTOMATION<em>OUTCOME</em>TOKEN</code>.<br><code>POST /outcomes</code><br>A user can also post with their own credential.</p></div>
+        <div><h3>Code</h3><p>automation<br><code>outcome<em>router.py</code> (<code>submit</em>outcome</code>)<br><a class="file" href="https://github.com/OpenHands/automation/blob/main/openhands/automation/outcome_schemas.py"><code>outcome_schemas.py</code></a> (<code>SubmitOutcomeRequest</code>)<br><a class="file" href="https://github.com/OpenHands/automation/blob/main/openhands/automation/dispatcher.py"><code>dispatcher.py</code></a> (sets the variables)</p></div>
+      </div>
+    </div>
+    <div class="sample"><h3>Sample input</h3><pre><span class="verb">POST</span> <span class="env">$AUTOMATION_OUTCOME_URL</span>
+Authorization: Bearer
+  <span class="env">$AUTOMATION_OUTCOME_TOKEN</span>
+{
+  <span class="k">"values"</span>: [{
+    <span class="k">"key"</span>: <span class="s">"merged_prs"</span>,
+    <span class="k">"type"</span>: <span class="s">"number"</span>,
+    <span class="k">"value"</span>: 1 }],
+  <span class="k">"effective_at"</span>:
+    <span class="s">"2026-12-16T14:02:00Z"</span>,
+  <span class="k">"dedupe_key"</span>: <span class="s">"pr-818"</span>
+}</pre></div>
+  </div>
+</section>
+<section class="step lane-service" id="step-5">
+  <header>
+    <span class="num">5</span>
+    <div class="title"><h2>Store</h2><span class="where">Automation service</span></div>
+    <div class="chips"><span class="chip ok" title="Merged">Merged<span class="note">main</span></span></div>
+  </header>
+  <div class="body">
+    <div class="text">
+      <h3>What happens</h3><ul><li>Each fact becomes one row. Every row is kept.</li><li>A series is one key from one automation with one set of dimensions.</li><li>For a key reported by period, the newest report for each period counts.</li></ul>
+      <div class="two">
+        <div><h3>Interfaces</h3><p>None. A user sees facts only through step 6.</p></div>
+        <div><h3>Code</h3><p>automation<br><a class="file" href="https://github.com/OpenHands/automation/blob/main/openhands/automation/models.py"><code>models.py</code></a> (<code>automation<em>outcome</em>values</code>)<br><a class="file" href="https://github.com/OpenHands/automation/blob/main/openhands/automation/outcome_values.py"><code>outcome_values.py</code></a></p></div>
+      </div>
+    </div>
+    <div class="sample"><h3>Sample input</h3><div class="cap">The row from step 4:</div><pre>{
+  <span class="k">"key"</span>: <span class="s">"merged_prs"</span>,
+  <span class="k">"source"</span>: <span class="s">"agent"</span>,
+  <span class="k">"stream_name"</span>:
+    <span class="s">"code-review"</span>,
+  <span class="k">"numeric_value"</span>: 1,
+  <span class="k">"effective_at"</span>:
+    <span class="s">"2026-12-16T14:02:00Z"</span>,
+  <span class="k">"dedupe_key"</span>: <span class="s">"pr-818"</span>
+}</pre></div>
+  </div>
+</section>
+<section class="step lane-service" id="step-6">
+  <header>
+    <span class="num">6</span>
+    <div class="title"><h2>Read one key</h2><span class="where">Automation service</span></div>
+    <div class="chips"><span class="chip ok" title="Merged">Merged<span class="note">main</span></span><span class="chip fix" title="Fix PR">Fix PR<span class="note"><code>points</code>, <code>hour</code></span></span></div>
+  </header>
+  <div class="body">
+    <div class="text">
+      <h3>What happens</h3><ul><li>Raw facts, newest first.</li><li>Or one aggregate over one key: a total, or one point for each bucket.</li></ul>
+      <div class="two">
+        <div><h3>Interfaces</h3><p><code>GET /factories/{id}/outcomes/values</code><br><code>GET /factories/{id}/outcomes/aggregate</code></p></div>
+        <div><h3>Code</h3><p>automation<br><a class="file" href="https://github.com/OpenHands/automation/blob/main/openhands/automation/outcome_router.py"><code>outcome_router.py</code></a><br><a class="file" href="https://github.com/OpenHands/automation/blob/main/openhands/automation/outcome_aggregation.py"><code>outcome_aggregation.py</code></a></p></div>
+      </div>
+    </div>
+    <div class="sample"><h3>Sample input</h3><pre><span class="verb">GET</span> /factories/{id}/
+  outcomes/aggregate
+  ?key=merged_prs
+  &amp;operation=sum
+  &amp;since=2026-12-10T00:00:00Z
+  &amp;until=2026-12-17T00:00:00Z
+  &amp;group_by=day</pre></div>
+  </div>
+</section>
+<section class="step lane-both" id="step-7">
+  <header>
+    <span class="num">7</span>
+    <div class="title"><h2>Save the layout</h2><span class="where">Service, prototyped in Canvas</span></div>
+    <div class="chips"><span class="chip tkt" title="Ticket only">Ticket only<span class="note"><a href="https://linear.app/all-hands-ai/issue/OHE-4444">OHE-4444</a>, <a href="https://linear.app/all-hands-ai/issue/OHE-4472">OHE-4472</a></span></span><span class="chip proto" title="Prototype">Prototype<span class="note">browser storage</span></span></div>
+  </header>
+  <div class="body">
+    <div class="text">
+      <h3>What happens</h3><ul><li>A page holds one layout: the placed cards in order.</li><li><code>cards: null</code> until someone saves a layout. Then the cards and order come from the declarations.</li><li>A placement saves only the view settings that someone changed.</li><li>The library is the declared cards with no placement.</li></ul>
+      <div class="two">
+        <div><h3>Interfaces</h3><p>Canvas: <strong>Overview</strong>, <strong>Edit layout</strong>, the card picker, card options.<br><code>GET /factories/{id}/pages/default</code><br><code>PUT /factories/{id}/pages/default</code></p></div>
+        <div><h3>Code</h3><p>Proposed in automation.<br>Today, OpenHands:<br><a class="file" href="https://github.com/OpenHands/OpenHands/blob/jpshackelford/factory-overview-cards/src/hooks/use-factory-layout.ts"><code>hooks/use-factory-layout.ts</code></a><br><a class="file" href="https://github.com/OpenHands/OpenHands/blob/jpshackelford/factory-overview-cards/src/components/features/factories/factory-cards.ts"><code>components/features/factories/factory-cards.ts</code></a></p></div>
+      </div>
+    </div>
+    <div class="sample"><h3>Sample input</h3><pre><span class="verb">PUT</span> /factories/{id}/
+  pages/default
+{
+  <span class="k">"name"</span>: <span class="s">"Default"</span>,
+  <span class="k">"cards"</span>: [{
+    <span class="k">"card_id"</span>: <span class="s">"merged-prs"</span>,
+    <span class="k">"view"</span>: {
+      <span class="k">"size"</span>: <span class="s">"large"</span>,
+      <span class="k">"chart"</span>: <span class="s">"bars"</span> }
+  }]
+}</pre></div>
+  </div>
+</section>
+<section class="step lane-both" id="step-8">
+  <header>
+    <span class="num">8</span>
+    <div class="title"><h2>Read a page</h2><span class="where">Service, prototyped in Canvas</span></div>
+    <div class="chips"><span class="chip tkt" title="Ticket only">Ticket only<span class="note"><a href="https://github.com/OpenHands/automation/issues/875">#875</a>–<a href="https://github.com/OpenHands/automation/issues/877">#877</a>, <a href="https://linear.app/all-hands-ai/issue/OHE-4442">OHE-4442</a></span></span><span class="chip proto" title="Prototype">Prototype<span class="note">fixtures</span></span></div>
+  </header>
+  <div class="body">
+    <div class="text">
+      <h3>What happens</h3><ul><li>One call returns the values for every card on a page.</li><li>For each card: work out its view, resolve the window, run the aggregates from step 6, fill empty buckets with a state, and read the previous window.</li><li>One refused card does not fail the others.</li><li>Canvas polls every 5 to 10 seconds. Streaming can come later.</li></ul>
+      <div class="two">
+        <div><h3>Interfaces</h3><p><code>POST /factories/{id}/</code><br><code>pages/{page_id}/reads</code><br>A <code>view</code> in the request lets edit mode show a change before it is saved.</p></div>
+        <div><h3>Code</h3><p>Proposed in automation.<br>Today, OpenHands:<br><a class="file" href="https://github.com/OpenHands/OpenHands/blob/jpshackelford/factory-overview-cards/src/api/factory-cards/factory-cards.api.ts"><code>api/factory-cards/factory-cards.api.ts</code></a> (<code>readFactoryCards</code>, from fixtures)<br><a class="file" href="https://github.com/OpenHands/OpenHands/blob/jpshackelford/factory-overview-cards/src/hooks/query/use-factory-card-reads.ts"><code>hooks/query/use-factory-card-reads.ts</code></a></p></div>
+      </div>
+    </div>
+    <div class="sample"><h3>Sample input</h3><pre><span class="verb">POST</span> /factories/{id}/
+  pages/default/reads
+{
+  <span class="k">"window"</span>: <span class="s">"7d"</span>,
+  <span class="k">"cards"</span>: [{
+    <span class="k">"card_id"</span>: <span class="s">"merged-prs"</span>,
+    <span class="k">"view"</span>: {
+      <span class="k">"chart"</span>: <span class="s">"bars"</span> }
+  }]
+}</pre></div>
+  </div>
+</section>
+<section class="step lane-canvas" id="step-9">
+  <header>
+    <span class="num">9</span>
+    <div class="title"><h2>Draw</h2><span class="where">Canvas</span></div>
+    <div class="chips"><span class="chip proto" title="Prototype">Prototype<span class="note">Metric card</span></span><span class="chip none" title="No ticket">No ticket<span class="note">Table card</span></span></div>
+  </header>
+  <div class="body">
+    <div class="text">
+      <h3>What happens</h3><ul><li>Canvas turns each read into a card: title, headline, change chip, chart, badge slot and footer.</li><li>Platform cards (runs, completed, failed) come from the runs API until <code>platform.*</code> keys exist.</li></ul>
+      <div class="two">
+        <div><h3>Interfaces</h3><p>Canvas: the factory's <strong>Overview</strong> page</p></div>
+        <div><h3>Code</h3><p>OpenHands:<br><a class="file" href="https://github.com/OpenHands/OpenHands/blob/jpshackelford/factory-overview-cards/src/components/features/factories/factory-run-overview.tsx"><code>components/features/factories/factory-run-overview.tsx</code></a><br><a class="file" href="https://github.com/OpenHands/OpenHands/blob/jpshackelford/factory-overview-cards/src/components/features/factories/metric-card/"><code>components/features/factories/metric-card/</code></a><br><a class="file" href="https://github.com/OpenHands/OpenHands/blob/jpshackelford/factory-overview-cards/src/components/features/factories/builtin-run-reads.ts"><code>components/features/factories/builtin-run-reads.ts</code></a><br><a class="file" href="https://github.com/OpenHands/OpenHands/blob/jpshackelford/factory-overview-cards/src/types/factory-cards.ts"><code>types/factory-cards.ts</code></a></p></div>
+      </div>
+    </div>
+    <div class="sample"><h3>Sample input</h3><div class="cap">One entry of the step 8 answer:</div><pre>{
+  <span class="k">"card_id"</span>: <span class="s">"merged-prs"</span>,
+  <span class="k">"as_of"</span>:
+    <span class="s">"2026-12-17T03:00:00Z"</span>,
+  <span class="k">"result"</span>: {
+    <span class="k">"value"</span>: 42,
+    <span class="k">"count"</span>: 42,
+    <span class="k">"window"</span>: {<span class="k">"label"</span>: <span class="s">"7d"</span>},
+    <span class="k">"previous"</span>: {<span class="k">"value"</span>: 35},
+    <span class="k">"points"</span>: [{
+      <span class="k">"time"</span>:
+        <span class="s">"2026-12-16T00:00:00Z"</span>,
+      <span class="k">"value"</span>: 7,
+      <span class="k">"count"</span>: 7,
+      <span class="k">"state"</span>: <span class="s">"complete"</span> }]
+  }
+}</pre></div>
+  </div>
+</section>
+<section class="gaps"><h2>What the gaps mean</h2><ul><li><strong>Steps 1 and 2</strong> cannot ship yet: both manifest models are <code>extra="forbid"</code>. Keys can be registered today only with the routes in step 3.</li><li><strong>Step 4</strong> leaves out worker conversations, because only the automation run gets a token.</li><li><strong>Steps 7 and 8</strong> are where most of the work is. Canvas runs them on browser storage and fixtures until the automation routes exist. The swap changes only <code>use-factory-layout.ts</code> and <code>readFactoryCards</code>.</li><li><strong>Step 9</strong> draws platform cards from run summaries. They move to step 8 when <code>platform.*</code> keys exist.</li></ul></section>
+<footer>Status colours: merged, open PR, the Fix PR (GLOSSARY-FIXES.md section 1), ticket only, no ticket, known gap, prototype on jpshackelford/factory-overview-cards.</footer>
+</main></body></html>
