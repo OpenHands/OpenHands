@@ -144,9 +144,9 @@ def order():
 def cover():
     rows = [(pill(n), f"<b>{STEPS[n - 1][1]}</b>", " · ".join(f'<a href="#card-{c}">#{c}</a>' for c in cs))
             for n, cs in sorted(order().items())]
-    return ("<p>Each card from the revised dashboard, in the build order of README section 2.1. On the left is the card as it "
-            "ships in M1. On the right is how its data gets in: the sources, data shape, writer and compromise from README "
-            "section 6, the review notes they came from, the keys the factory registers, and the calls that write them.</p>"
+    return ("<p>Each card from the revised dashboard, in the build order of the card sheets. On the left is the card as it "
+            "ships in M1. On the right is how its data gets in: the sources, data shape, writer and compromise, "
+            "the review notes they came from, the keys the factory registers, and the calls that write them.</p>"
             "<p>The calls are what an automation run sends. <code>AUTOMATION_OUTCOME_URL</code> is "
             "<code>/api/automation/v1/outcomes</code>. Each sample was checked against automation <code>main</code> plus PR #901 "
             "with <code>src/check_ingest.py</code>. Names follow <a href=\"../factory-metrics/GLOSSARY.md\">GLOSSARY.md</a>. "
@@ -163,7 +163,7 @@ def cover():
               "<li>A <code>table.v1</code> value has at most 8 columns and 20 rows. A cell is a value, or "
               "<code>{v, f, href}</code>.</li>"
               "<li>Workers only write new events or complete values. Only the orchestrator keeps state between writes "
-              "(README section 6.1).</li></ul>")
+              "(README section 3).</li></ul>")
 
 
 CSS = """

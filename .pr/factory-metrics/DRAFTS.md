@@ -102,5 +102,5 @@ DRAFT 3 is in [`../factory-metrics-m1/README.md`](../factory-metrics-m1/README.m
 | Build order | Eight steps. Each step unblocks cards, improves cards that already shipped, or both. |
 | Data sources | Notes for every kept card: where its data comes from, its shape, and who writes it. |
 
-Section 9 of DRAFT 3 lists its open questions.
+The open questions are marked **Open** on the DRAFT 3 card sheets, and in section 8 of the glossary.
 

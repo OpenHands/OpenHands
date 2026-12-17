@@ -1,7 +1,7 @@
 # DRAFT 3: see ../../factory-metrics/DRAFTS.md for how the drafts differ.
 """Data for the ingestion sheet (ingest.html): how each M1 card's facts get written.
 
-Sources, data shapes, writers and compromises come from README section 6. The
+Sources, data shapes, writers and compromises come from the review. The
 quotes are John-Mason's review notes from the conversation that produced it.
 Keys, payloads and limits follow automation main 1.42.0 plus PR #901, and the
 names follow ../../factory-metrics/GLOSSARY.md. check_ingest.py validates every
@@ -34,7 +34,7 @@ def v(key, type_, value):
     return {"key": key, "type": type_, "value": value}
 
 
-# The one submission per merged PR (README section 6, Proposed). Every key in it is
+# The one submission per merged PR (Proposed). Every key in it is
 # reported for each event, so one effective_at and one dedupe_key fit them all.
 PER_PR = {
     "values": [
@@ -92,7 +92,7 @@ CARDS = {
              "b. separate automation job responsible for gh metrics that runs throughout the day. possible data shapes: "
              "a. record for each merged pr., b. count samples taken periodically and reported for a given period, probably "
              "hourly and then aggregated for daily display.",
-        gaps=["Option a needs a worker outcome token (README section 7, item 3).",
+        gaps=["Option a needs a worker outcome token (README section 4, item 3).",
               "One key is reported either for each event or by period, not both, so option b is its own key, "
               "<code>merged_prs_hourly</code>. The factory registers one of the two, and the card reads that one."],
         writes=[("Option a: the per-PR submission, from the merge worker. #8, #9, #12 to #15 and #25 read the same record.",
@@ -106,9 +106,9 @@ CARDS = {
         keys={"pr_merge_hours": FLOW_EVENTS, "pr_merge_hours_median": LEVEL_DAILY},
         read="M1: <code>last</code> of <code>pr_merge_hours_median</code>. With a service median: the median of <code>pr_merge_hours</code>.",
         sources=[("", "Same as #27. The merge record carries the merge time.")],
-        shape="Same as #27", writer="Same as #27", compromise="Median (section 2.1)",
+        shape="Same as #27", writer="Same as #27", compromise="Median (Metric card sheet 06)",
         note="9. Same as 27.",
-        gaps=["The service has no median (open question 2). An automation computes it each day and writes it as a key.",
+        gaps=["The service has no median (Metric card sheet 06). An automation computes it each day and writes it as a key.",
               "A run token cannot read outcomes back. The median automation computes from GitHub, the system of record "
               "(pattern 2), not from the stored facts."],
         writes=[("Per PR: <code>pr_merge_hours</code> in the per-PR submission (see #27)", "outcome", None),
@@ -119,16 +119,16 @@ CARDS = {
         read="M1: <code>last</code> of <code>pr_tokens_median</code>.",
         sources=[("a", "Laminar, if conversations carry a PR tag."), ("b", "An automation that reads agent traces.")],
         shape="One <code>pr_tokens</code> fact per PR, added up from the PR's conversations",
-        writer="The merge worker, or the automation", compromise="Median (section 2.1)",
+        writer="The merge worker, or the automation", compromise="Median (Metric card sheet 06)",
         note="13. Potential sources: a. laminar if we can link conversations to a PR via a tag or some other mechanism available "
              "in laminar. b. automation that computes from agent trace data. data shape: unknown. At most fine grain we could "
              "track conversations related to a PR and tokens per conversation. At most course grain we could have one token "
              "count number per PR. Worst case, automation could be responsible for computing the reported median storing data "
              "in KV Store. Card could just point to KV Store.",
         gaps=["Needs the tag convention: <code>factory_id</code>, <code>worker</code> and <code>pr</code> on every conversation "
-              "(README section 7, item 4).",
+              "(README section 4, item 4).",
               "The note's KV fallback is replaced: cards read outcome keys only, because a KV value has no history "
-              "(README section 6.1, Proposed). The median is written as <code>pr_tokens_median</code> instead."],
+              "(README section 3, Proposed). The median is written as <code>pr_tokens_median</code> instead."],
         writes=[("Per PR: <code>pr_tokens</code> in the per-PR submission (see #27)", "outcome", None),
                 ("M1 compromise: <code>pr_tokens_median</code> in the daily medians (see #9)", "outcome", None)],
     ),
@@ -137,7 +137,7 @@ CARDS = {
         read="M1: <code>last</code> of <code>pr_cost_usd_median</code>, <code>display.format: currency</code>.",
         sources=[("", "Conversation cost in Laminar or agent traces (<code>accumulated_cost</code>)")],
         shape="One <code>pr_cost_usd</code> fact per PR, in the same record as #13", writer="Same as #13",
-        compromise="Median (section 2.1). Self-hosted models have no price, so this sample factory shows $0.",
+        compromise="Median (Metric card sheet 06). Self-hosted models have no price, so this sample factory shows $0.",
         note="Most of the rest of these cards would be custom computed by an automation. #14 might be an exception -- we have "
              "another per PR card that is similar just counting a different value. costs are on conversations in laminar and "
              "agent traces.",
@@ -150,13 +150,13 @@ CARDS = {
         sources=[("a", "Laminar, orchestrator conversations by tag."), ("b", "The orchestrator reports start and end, or the duration."),
                  ("c", "A hook on orchestrator conversations.")],
         shape="The gap since the last tick, one event per tick. The last tick time is kept in KV.",
-        writer="The orchestrator (single writer)", compromise="Median (section 2.1). Average, min and max work today.",
+        writer="The orchestrator (single writer)", compromise="Median (Metric card sheet 06). Average, min and max work today.",
         note="23. Potential sources: a. laminar, pulling orchestrator conversations by tag. b. orchestrator worker itself reports "
              "start time, completion time or duration c. hook on the orchestrator conversations repots. data shape: a. "
              "orchestration conversation start times. b. worst case an automation pulls recent orchestration conversations by "
              "tag via openhands api and stores median in KV store. Card could point to KV Store.",
         gaps=["The only card that keeps state between writes (pattern 3). Safe only while one orchestrator run writes at a time. "
-              "The sample factory's guard gives that today. The service has no guard yet (README section 7, item 8)."],
+              "The sample factory's guard gives that today. The service has no guard yet (README section 4, item 8)."],
         writes=[("1. Read the last tick time", "kv", ("GET", "orchestrator_last_tick", None)),
                 ("2. Write this tick's gap", "outcome",
                  {"values": [v("orchestrator_tick_gap_minutes", "number", 16.0)], "effective_at": NOW,
@@ -186,7 +186,7 @@ CARDS = {
         note="12. Potential sources -- a. orchestrator pushes a table record at each orchestration step, workers push when they "
              "touch a PR. (All done via script.) data shape: singe table record. Simple. ... oops by 12 I meant 32.",
         gaps=["The agent server's conversation search cannot filter by tag. The writer lists conversations and filters them "
-              "itself (README section 6.1).",
+              "itself (README section 3).",
               "A table holds at most 20 rows. <code>total_rows</code> carries the full count for the \"x of y rows\" footer."],
         writes=[("Each orchestrator step: the whole table, newest first", "outcome",
                  {"values": [v("active_conversations", "json", {"rows": ACTIVE_ROWS, "total_rows": 12})]})],
@@ -233,7 +233,7 @@ CARDS = {
              "data. Perhaps that is being too careful.",
         gaps=["Each run also re-reports the previous hour, so a report made part-way through an hour does not stay as its final "
               "value. The latest report for an automation, period and dimension set wins.",
-              "Not yet checked: that Laminar can add up child spans by tag over a time range (open question 5)."],
+              "Not yet checked: that Laminar can add up child spans by tag over a time range (README section 3)."],
         writes=[("Every 15 minutes: the current hour so far, for #28 to #30, #21 and #22", "outcome",
                  dict(HOURLY_USAGE, period="2026-10-26T13")),
                 ("And the previous hour again, now complete", "outcome", HOURLY_USAGE)],
@@ -253,7 +253,7 @@ CARDS = {
         sources=[("", "An automation computes it")], shape="Proposed: one boolean fact per PR (<code>pr_needed_fix_round</code>)",
         writer="An automation", compromise="none",
         note="Of the for discussion and to be decided cards the highest value ones are: (most valuable first) #19, #15, #25, #14, #12",
-        gaps=["README section 6 names an automation as the writer, and also proposes one submission per merged PR. The merge worker "
+        gaps=["The writer is an automation, and one submission per merged PR is also proposed (see #27). The merge worker "
               "can only send these facts if it knows the PR's review history."],
         writes=[("In the per-PR submission (see #27), or from an automation that reads the PR's review history", "outcome", None)],
     ),
@@ -287,7 +287,7 @@ CARDS = {
              "medians from source data? Not sure. The data could come from a. laminar or b. OpenHands API calls or trace data "
              "computed by an automation script. Each line in the table is worker and conversations are tagged with their worker. "
              "Then we are computing token stats from the conversations with that tag, presumably at some period of time.",
-        gaps=["Needs the tag convention (README section 7, item 4). The mistagged <code>glm</code> row shows what a wrong tag looks like."],
+        gaps=["Needs the tag convention (README section 4, item 4). The mistagged <code>glm</code> row shows what a wrong tag looks like."],
         writes=[("Each hour: the spend table", "outcome",
                  {"values": [v("spend_by_worker", "json", {"rows": [["qwen · implementation", {"v": 13800000, "f": "13.8M"}, None],
                                                                     ["glm (mistagged, n=2)", {"v": 2000000, "f": "2.0M"}, "watch"]],
