@@ -14,6 +14,14 @@ property allowances or moving literals merely to silence a warning. Executable
 probes cover the error default, every warning boundary and existing recipes in
 `__tests__/scripts/arbitrary-values-lint.test.ts`.
 
+## Run-log tab variable
+
+Run-log tabs use the supported parenthesized CSS-variable utility for the existing
+host variable --oh-primary. Keep that variable distinct from --oh-color-primary;
+the migration preserves both host overrides and the currentColor fallback when
+it is unset. The owner now rejects new arbitrary classes at error severity.
+Keep tab selection, keyboard behavior and log output unchanged.
+
 ## Shared class-recipe values
 
 Arbitrary-value checks also scan literal recipes in `src/utils/*-classes.ts`,
@@ -603,11 +611,3 @@ its size variants own font size, weight and line-height. The appearance guard
 recognizes aliases and namespace imports for both primitives. Internal primitive
 implementations keep their appearance exemption. These are contributor lint
 boundaries; no runtime API or existing rendering changes.
-
-## Run-log tab variable
-
-Run-log tabs use the supported parenthesized CSS-variable utility for the existing
-host variable --oh-primary. Keep that variable distinct from --oh-color-primary;
-the migration preserves both host overrides and the currentColor fallback when
-it is unset. The owner now rejects new arbitrary classes at error severity.
-Keep tab selection, keyboard behavior and log output unchanged.
