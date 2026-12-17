@@ -514,6 +514,14 @@ export default [
     },
   },
   {
+    // Exported recipes can be opaque at their consumers; check their colors here.
+    // This naming convention is reserved for shared class recipes, not program tags.
+    files: ["src/utils/*-classes.ts"],
+    rules: {
+      "shadcn/no-raw-colors": ["error", { scanAllStrings: true }],
+    },
+  },
+  {
     // Exact audited backlog; new owners (including siblings) use the error default.
     // Remove an owner after migrating its remaining color/geometry values.
     files: [

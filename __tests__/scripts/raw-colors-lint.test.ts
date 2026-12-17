@@ -4,6 +4,33 @@ import { describe, expect, it } from "vitest";
 
 const eslint = new ESLint();
 
+describe("Shared class-recipe color policy", () => {
+  it.each([
+    "src/utils/status-tone-classes.ts",
+    "src/utils/form-control-classes.ts",
+    "src/utils/new-recipe-classes.ts",
+  ])("checks exported recipes at their definition in %s", async (filePath) => {
+    const [result] = await eslint.lintText(
+      `export const tones = {
+        legacy: "hover:text-red-500",
+        unknown: "bg-unregistered-color",
+        semantic: "text-danger bg-surface",
+      };`,
+      { filePath },
+    );
+
+    expect(result.fatalErrorCount).toBe(0);
+    expect(
+      result.messages
+        .filter(({ ruleId }) => ruleId === "shadcn/no-raw-colors")
+        .map(({ line, severity }) => ({ line, severity })),
+    ).toEqual([
+      { line: 2, severity: 2 },
+      { line: 3, severity: 2 },
+    ]);
+  });
+});
+
 const probe = `
 export function Probe() {
   return <>
