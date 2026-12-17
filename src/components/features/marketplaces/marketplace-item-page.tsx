@@ -1,3 +1,10 @@
+import { agentProfileSupportsSkills } from "#/api/agent-profiles-service/profile-field-support";
+import { useCloudMcpSettingsUrl } from "#/hooks/use-cloud-mcp-settings-url";
+import {
+  findInstalledEntryMatch,
+  isIntegrationCatalogEntry,
+} from "#/utils/mcp-marketplace-utils";
+import { McpUsage, SkillUsage } from "./marketplace-agents-usage";
 import { MarketplaceUninstall } from "./marketplace-uninstall";
 import type { MCPServerConfig } from "#/types/mcp-server";
 import { LOCAL_MARKETPLACE } from "#/types/marketplaces";
@@ -9,6 +16,7 @@ import {
   CheckCircle2,
   ExternalLink,
   FileCode2,
+  Plus,
   ShieldAlert,
   ShieldCheck,
   TerminalSquare,
@@ -60,8 +68,6 @@ interface MarketplaceItemPageProps {
   isBusy: boolean;
   blockedReason?: string;
   onAction: () => void;
-  /** Path to the kind's dedicated management page (e.g. `/apps`, `/agents`, `/mcp`). */
-  managePagePath: string;
 }
 
 const PERMISSION_SCOPE_LABEL_KEYS: Record<
@@ -99,10 +105,9 @@ export function MarketplaceItemPage({
   isBusy,
   blockedReason,
   onAction,
-  managePagePath,
 }: MarketplaceItemPageProps) {
   const { t } = useTranslation("openhands");
-  const { navigate, currentSearch } = useNavigation();
+  const { currentSearch } = useNavigation();
 
   const isLocal = entry.marketplace === LOCAL_MARKETPLACE;
   const sourceLabel = isLocal
@@ -114,10 +119,33 @@ export function MarketplaceItemPage({
   );
   const returnSearch = initialParams.get(MARKETPLACE_URL_PARAMS.FROM);
 
-  const [activeTab, setActiveTab] = React.useState<MarketplaceDetailTab>(() => {
-    const raw = initialParams.get(MARKETPLACE_URL_PARAMS.TAB);
-    return isMarketplaceDetailTab(raw) ? raw : "files";
-  });
+  const orgMcp = useCloudMcpSettingsUrl();
+  const isMcp = entry.kind === "mcp";
+  const manifest = entry.manifest;
+  const matches = React.useMemo(
+    () =>
+      isMcp && isIntegrationCatalogEntry(manifest)
+        ? servers.filter((server) =>
+            findInstalledEntryMatch(manifest, [server]),
+          )
+        : [],
+    [isMcp, manifest, servers],
+  );
+  const installed = matches.length > 0 || entry.installed === true;
+  const canShowAction = isMcp
+    ? !orgMcp.url && isIntegrationCatalogEntry(manifest)
+    : entry.kind === "automation" || entry.installed === false;
+  const hasUsage =
+    isMcp || (entry.kind === "skill" && agentProfileSupportsSkills());
+  const [selectedTab, setActiveTab] =
+    React.useState<MarketplaceDetailTab | null>(() => {
+      const raw = initialParams.get(MARKETPLACE_URL_PARAMS.TAB);
+      return isMarketplaceDetailTab(raw) ? raw : null;
+    });
+  const activeTab =
+    selectedTab === "usage" && !hasUsage
+      ? "files"
+      : (selectedTab ?? (isMcp && installed ? "usage" : "files"));
 
   const provenance = React.useMemo(
     () => resolveGitProvenance(entry, sourceRecord),
@@ -243,18 +271,32 @@ export function MarketplaceItemPage({
             <span className="font-mono text-foreground">{entry.name}</span>
           </nav>
 
-          {provenance.browseUrl ? (
-            <a
-              href={provenance.browseUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              data-testid="marketplace-item-github-link"
-              className="inline-flex items-center gap-1 rounded-md border border-border bg-canvas-base px-2.5 py-1 text-xs text-foreground transition-colors hover:bg-surface-raised"
-            >
-              <span>{t(I18nKey.MARKETPLACES$VIEW_ON_GITHUB)}</span>
-              <ArrowUpRight className="size-3.5" aria-hidden />
-            </a>
-          ) : null}
+          <div className="flex flex-wrap gap-2">
+            {" "}
+            {externalDocsUrl ? (
+              <a
+                href={externalDocsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded-md border border-border bg-canvas-base px-2.5 py-1 text-xs text-foreground transition-colors hover:bg-surface-raised"
+              >
+                <span>{t(I18nKey.MARKETPLACES$EXTERNAL_DOCS)}</span>
+                <ExternalLink className="size-3.5" aria-hidden />
+              </a>
+            ) : null}
+            {provenance.browseUrl ? (
+              <a
+                href={provenance.browseUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="marketplace-item-github-link"
+                className="inline-flex items-center gap-1 rounded-md border border-border bg-canvas-base px-2.5 py-1 text-xs text-foreground transition-colors hover:bg-surface-raised"
+              >
+                <span>{t(I18nKey.MARKETPLACES$VIEW_ON_GITHUB)}</span>
+                <ArrowUpRight className="size-3.5" aria-hidden />
+              </a>
+            ) : null}
+          </div>
         </div>
 
         {/* Hero Row */}
@@ -303,7 +345,7 @@ export function MarketplaceItemPage({
           </div>
 
           <div className="flex shrink-0 flex-wrap items-center gap-2">
-            {entry.installed ? (
+            {installed ? (
               <span
                 data-testid="marketplace-item-installed-badge"
                 className={cn(
@@ -315,22 +357,32 @@ export function MarketplaceItemPage({
                 {t(I18nKey.MARKETPLACES$STATUS_INSTALLED)}
               </span>
             ) : null}
-            {entry.installed ? (
+            {installed && !isMcp ? (
               <MarketplaceUninstall
                 key={entry.id}
                 entry={entry}
-                servers={servers}
                 backTo={backToCatalogPath}
               />
-            ) : entry.kind === "automation" || entry.installed === false ? (
+            ) : canShowAction ? (
               <BrandButton
                 type="button"
                 variant="primary"
                 testId="marketplace-item-primary-action"
-                isDisabled={isBusy || blockedReason !== undefined}
+                startContent={
+                  isMcp && installed ? (
+                    <Plus className="size-4" aria-hidden />
+                  ) : undefined
+                }
+                isDisabled={
+                  isBusy ||
+                  blockedReason !== undefined ||
+                  (isMcp && orgMcp.isLoading)
+                }
                 onClick={onAction}
               >
-                {actionLabel}
+                {isMcp && installed
+                  ? t(I18nKey.MARKETPLACES$INSTALL_ANOTHER)
+                  : actionLabel}
               </BrandButton>
             ) : null}
           </div>
@@ -390,15 +442,17 @@ export function MarketplaceItemPage({
                 {t(I18nKey.MARKETPLACES$TAB_SECURITY)}
               </span>
             </TabButton>
-            <TabButton
-              isActive={activeTab === "usage"}
-              onClick={() => selectTab("usage")}
-              className="shrink-0"
-            >
-              <span data-testid="marketplace-item-tab-usage">
-                {t(I18nKey.MARKETPLACES$TAB_USAGE)}
-              </span>
-            </TabButton>
+            {hasUsage && (
+              <TabButton
+                isActive={activeTab === "usage"}
+                onClick={() => selectTab("usage")}
+                className="shrink-0"
+              >
+                <span data-testid="marketplace-item-tab-usage">
+                  {t(I18nKey.MARKETPLACES$TAB_USAGE)}
+                </span>
+              </TabButton>
+            )}
           </div>
 
           {activeTab === "files" ? (
@@ -565,59 +619,24 @@ export function MarketplaceItemPage({
             </div>
           ) : null}
 
-          {activeTab === "usage" ? (
+          {activeTab === "usage" && (
             <div
               role="tabpanel"
               data-testid="marketplace-item-panel-usage"
-              className="flex flex-col gap-4 rounded-xl border border-border-subtle bg-base-secondary p-4 text-xs"
+              className="overflow-x-auto rounded-xl border border-border-subtle bg-base-secondary text-xs"
             >
-              <div className="space-y-1">
-                <h2 className="text-sm font-semibold text-foreground">
-                  {t(I18nKey.MARKETPLACES$USAGE_HEADING)}
-                </h2>
-                <p className="text-tertiary-light">
-                  {t(I18nKey.MARKETPLACES$USAGE_DESCRIPTION, {
-                    kind: t(CATALOG_KIND_SINGULAR_KEYS[entry.kind]),
-                  })}
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                {entry.kind === "automation" || entry.installed === false ? (
-                  <BrandButton
-                    type="button"
-                    variant="primary"
-                    testId="marketplace-usage-primary-action"
-                    isDisabled={isBusy || blockedReason !== undefined}
-                    onClick={onAction}
-                  >
-                    {actionLabel}
-                  </BrandButton>
-                ) : null}
-                <BrandButton
-                  type="button"
-                  variant="secondary"
-                  testId="marketplace-usage-manage-page"
-                  onClick={() => navigate(managePagePath)}
-                >
-                  {t(I18nKey.MARKETPLACES$OPEN_KIND_SETTINGS, {
-                    kind: t(CATALOG_KIND_LABEL_KEYS[entry.kind]),
-                  })}
-                </BrandButton>
-                {externalDocsUrl ? (
-                  <a
-                    href={externalDocsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 rounded-lg border border-border bg-canvas-base px-3 py-2 text-xs text-foreground transition-colors hover:bg-surface-raised"
-                  >
-                    <span>{t(I18nKey.MARKETPLACES$EXTERNAL_DOCS)}</span>
-                    <ExternalLink className="size-3.5" aria-hidden />
-                  </a>
-                ) : null}
-              </div>
+              {isMcp ? (
+                <McpUsage
+                  key={entry.id}
+                  servers={servers}
+                  matches={matches}
+                  canEdit={!orgMcp.url && !orgMcp.isLoading}
+                />
+              ) : (
+                <SkillUsage entry={entry} />
+              )}
             </div>
-          ) : null}
+          )}
         </div>
 
         {/* Persistent Right Rail */}

@@ -10,6 +10,7 @@ import AgentProfilesService from "#/api/agent-profiles-service/agent-profiles-se
 import SkillsService from "#/api/skills-service";
 import PluginsService from "#/api/plugins-service";
 import CanvasExtensionsService from "#/api/canvas-extensions-service";
+import McpService from "#/api/mcp-service/mcp-service.api";
 import MarketplacesService from "#/api/marketplaces-service";
 import SettingsService from "#/api/settings-service/settings-service.api";
 import {
@@ -163,6 +164,64 @@ describe("MarketplaceItemScreen (/marketplace/:source/:kind/:name)", () => {
     );
   });
 
+  it("shows only OpenHands profiles with the installed skill enabled", async () => {
+    const summary = {
+      id: "p1",
+      name: "reviewer",
+      revision: 1,
+      llm_profile_ref: "default",
+      agent_kind: "openhands" as const,
+      mcp_server_refs: null,
+    };
+    vi.spyOn(AgentProfilesService, "listProfiles").mockResolvedValue({
+      active_agent_profile_id: null,
+      profiles: [
+        summary,
+        { ...summary, id: "p2", name: "writer" },
+        { ...summary, id: "p3", name: "external", agent_kind: "acp" },
+      ],
+    });
+    const details = vi
+      .spyOn(AgentProfilesService, "getProfile")
+      .mockImplementation(async (name) => ({
+        name,
+        profile: {
+          ...summary,
+          name,
+          agent: "CodeActAgent",
+          tools: null,
+          tool_concurrency_limit: 1,
+          condenser: null,
+          system_message_suffix: null,
+          verification: {
+            critic_enabled: false,
+            critic_mode: "off",
+            enable_iterative_refinement: false,
+            critic_threshold: 0.5,
+            max_refinement_iterations: 3,
+            critic_server_url: null,
+            critic_model_name: null,
+          },
+          public_skills: [],
+          disabled_skills: name === "writer" ? ["personal"] : [],
+        },
+      }));
+    vi.mocked(SkillsService.getSkillCatalog).mockResolvedValue([
+      {
+        name: "personal",
+        type: "agentskills",
+        origin: "user",
+        source: "/private/.agents/skills/personal",
+      },
+    ]);
+    renderItemRoute("/marketplace/@local/skills/personal");
+    const user = userEvent.setup();
+    await user.click(await screen.findByTestId("marketplace-item-tab-usage"));
+    expect(await screen.findByText("reviewer")).toBeVisible();
+    expect(screen.queryByText("writer")).toBeNull();
+    expect(details).toHaveBeenCalledTimes(2);
+  });
+
   it("confirms uninstall and refreshes the installed app state", async () => {
     vi.mocked(MarketplacesService.getCatalog).mockResolvedValueOnce({
       ...CATALOG,
@@ -214,19 +273,38 @@ describe("MarketplaceItemScreen (/marketplace/:source/:kind/:name)", () => {
     },
   );
 
-  it("removes the matching MCP settings key instead of assuming the catalog name", async () => {
-    const remove = vi
-      .spyOn(SettingsService, "deleteMcpServer")
-      .mockResolvedValue(true);
+  function renderInstalledLinear() {
+    const summary = {
+      id: null,
+      agent_kind: "openhands" as const,
+      revision: null,
+      llm_profile_ref: null,
+    };
     vi.spyOn(AgentProfilesService, "listProfiles").mockResolvedValue({
-      profiles: [],
       active_agent_profile_id: null,
+      profiles: [
+        { ...summary, name: "all-servers", mcp_server_refs: null },
+        { ...summary, name: "default", mcp_server_refs: null },
+        { ...summary, name: "team", mcp_server_refs: ["team-linear"] },
+        { ...summary, name: "private", mcp_server_refs: ["personal-linear"] },
+        { ...summary, name: "offline", mcp_server_refs: [] },
+      ],
     });
     vi.mocked(SettingsService.getSettings).mockResolvedValue({
       ...MOCK_DEFAULT_USER_SETTINGS,
-      agent_settings: {},
-      mcp_config: {
-        "team-linear": { transport: "http", url: "https://mcp.linear.app/mcp" },
+      agent_settings: {
+        mcp_config: {
+          "personal-linear": {
+            transport: "http",
+            url: "https://mcp.linear.app/mcp",
+            enabled: false,
+          },
+          unrelated: { transport: "http", url: "https://example.com/mcp" },
+          "team-linear": {
+            transport: "http",
+            url: "https://mcp.linear.app/mcp",
+          },
+        },
       },
     });
     vi.mocked(MarketplacesService.getCatalog).mockResolvedValue({
@@ -245,10 +323,109 @@ describe("MarketplaceItemScreen (/marketplace/:source/:kind/:name)", () => {
       ],
     });
     renderItemRoute("/marketplace/openhands-extensions/mcp/linear");
+  }
+
+  it("groups installations by settings key with their own profile assignments", async () => {
+    renderInstalledLinear();
     const user = userEvent.setup();
-    await user.click(await screen.findByTestId("marketplace-item-uninstall"));
+    const team = await screen.findByRole("row", { name: /team-linear/ });
+    const personal = screen.getByRole("row", { name: /personal-linear/ });
+    expect(await within(team).findByText("team")).toBeVisible();
+    expect(team).toHaveTextContent("all-servers");
+    expect(team).toHaveTextContent("default");
+    expect(team).not.toHaveTextContent("private");
+    expect(personal).toHaveTextContent("private");
+    expect(personal).toHaveTextContent("all-servers");
+    expect(personal).not.toHaveTextContent("default");
+    expect(screen.queryByText("offline")).toBeNull();
+    expect(screen.queryByText("unrelated")).toBeNull();
+    await user.click(
+      within(personal).getByRole("button", { name: "BUTTON$EDIT" }),
+    );
+    expect(await screen.findByTestId("mcp-custom-editor")).toBeVisible();
+  });
+
+  it("keeps documentation accessible from Files and offers another MCP installation", async () => {
+    renderInstalledLinear();
+    const user = userEvent.setup();
+    await user.click(await screen.findByTestId("marketplace-item-tab-files"));
+    expect(
+      screen.getByRole("link", { name: "MARKETPLACES$EXTERNAL_DOCS" }),
+    ).toHaveAttribute("href", "https://linear.app/docs/mcp");
+    await user.click(
+      screen.getByRole("button", { name: "MARKETPLACES$INSTALL_ANOTHER" }),
+    );
+    expect(await screen.findByTestId("mcp-install-modal")).toBeVisible();
+  });
+
+  it("submits an additional installation under the next available settings key", async () => {
+    const server = { transport: "http", url: "https://mcp.deepwiki.com/mcp" };
+    vi.mocked(SettingsService.getSettings).mockResolvedValue({
+      ...MOCK_DEFAULT_USER_SETTINGS,
+      agent_settings: { mcp_config: { deepwiki: server, deepwiki_1: server } },
+    });
+    vi.mocked(MarketplacesService.getCatalog).mockResolvedValue({
+      ...CATALOG,
+      entries: [
+        {
+          ...KANBAN_ENTRY,
+          kind: "mcp",
+          name: "deepwiki",
+          title: "DeepWiki",
+          install_state: "installed",
+          manifest: {
+            ...INTEGRATION_CATALOG.find((item) => item.id === "deepwiki"),
+          },
+        },
+      ],
+    });
+    vi.spyOn(AgentProfilesService, "listProfiles").mockResolvedValue({
+      profiles: [],
+      active_agent_profile_id: null,
+    });
+    vi.spyOn(McpService, "testServer").mockResolvedValue({
+      ok: true,
+      tools: [],
+    });
+    const install = vi
+      .spyOn(MarketplacesService, "installEntry")
+      .mockResolvedValue();
+    renderItemRoute("/marketplace/openhands-extensions/mcp/deepwiki");
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", {
+        name: "MARKETPLACES$INSTALL_ANOTHER",
+      }),
+    );
+    await user.click(await screen.findByTestId("mcp-install-submit"));
+    await waitFor(() =>
+      expect(install).toHaveBeenCalledWith(
+        "openhands-extensions",
+        expect.objectContaining({
+          kind: "mcp",
+          name: "deepwiki",
+          settings_key: "deepwiki_2",
+        }),
+      ),
+    );
+  });
+
+  it("uninstalls only the chosen MCP settings key", async () => {
+    const remove = vi
+      .spyOn(SettingsService, "deleteMcpServer")
+      .mockResolvedValue(true);
+    renderInstalledLinear();
+    const user = userEvent.setup();
+    const team = await screen.findByRole("row", { name: /team-linear/ });
+    vi.mocked(AgentProfilesService.listProfiles).mockResolvedValue({
+      profiles: [],
+      active_agent_profile_id: null,
+    });
+    await user.click(
+      within(team).getByRole("button", { name: "SETTINGS$PLUGINS_UNINSTALL" }),
+    );
     await user.click(screen.getByTestId("confirm-button"));
-    expect(remove).toHaveBeenCalledWith("team-linear");
+    expect(remove).toHaveBeenCalledExactlyOnceWith("team-linear");
   });
 
   it("identifies the other source before replacing a managed copy", async () => {
@@ -342,8 +519,7 @@ describe("MarketplaceItemScreen (/marketplace/:source/:kind/:name)", () => {
     await user.click(screen.getByTestId("marketplace-item-tab-security"));
     expect(screen.getByTestId("marketplace-item-panel-security")).toBeVisible();
 
-    await user.click(screen.getByTestId("marketplace-item-tab-usage"));
-    expect(screen.getByTestId("marketplace-item-panel-usage")).toBeVisible();
+    expect(screen.queryByTestId("marketplace-item-tab-usage")).toBeNull();
 
     // Back button preserves catalog query params
     await user.click(screen.getByTestId("marketplace-item-back"));

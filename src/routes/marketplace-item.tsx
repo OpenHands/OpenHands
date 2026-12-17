@@ -143,7 +143,7 @@ function ServerMarketplaceItem({
     marketplaces.find((m) => m.name === entry.marketplace) ?? null;
 
   let blockedReason: string | undefined;
-  if (entry.installed !== true) {
+  if (entry.installed !== true || entry.kind === "mcp") {
     if (entry.kind === "automation" && !sourceRecord?.is_default) {
       blockedReason = t(I18nKey.MARKETPLACES$TEMPLATE_FROM_ADDED_REPO);
     } else if (entry.kind !== "mcp" && sourceRecord?.token_secret) {
@@ -156,7 +156,7 @@ function ServerMarketplaceItem({
   const managePagePath = catalogEntryPath(entry, unifiedAgentProfilesAvailable);
 
   const handleAction = () => {
-    if (entry.kind === "automation" || entry.installed === true) {
+    if (entry.kind === "automation") {
       navigate(managePagePath);
       return;
     }
@@ -191,10 +191,10 @@ function ServerMarketplaceItem({
         isBusy={isBusy(entry.id)}
         blockedReason={blockedReason}
         onAction={handleAction}
-        managePagePath={managePagePath}
       />
       {mcpTarget ? (
         <InstallServerModal
+          mcpOnly
           entry={mcpTarget.entry}
           existingServers={mcpServers}
           marketplaceTarget={{
@@ -249,7 +249,7 @@ function BundledMarketplaceItem({
 
   const handleAction = () => {
     if (
-      entry.installed !== false ||
+      entry.kind === "automation" ||
       (entry.kind === "mcp" && orgMcpSettingsUrl) ||
       (entry.kind === "app" && !canManageApps)
     ) {
@@ -296,10 +296,10 @@ function BundledMarketplaceItem({
           (entry.kind === "plugin" && !pluginCatalog)
         }
         onAction={handleAction}
-        managePagePath={managePagePath}
       />
       {mcpEntry ? (
         <InstallServerModal
+          mcpOnly
           entry={mcpEntry}
           existingServers={mcpServers}
           onClose={() => setMcpEntry(null)}
@@ -345,7 +345,6 @@ function LocalMarketplaceItem({
       actionLabel={t(catalogActionLabelKey(entry))}
       isBusy={false}
       onAction={() => navigate(path)}
-      managePagePath={path}
     />
   );
 }
