@@ -184,6 +184,7 @@ const defaultFeatures = (): Record<string, boolean> => ({
   projects: import.meta.env.MODE !== "test",
   marketplace: import.meta.env.MODE !== "test",
   factories: import.meta.env.MODE !== "test",
+  factory_dashboards: import.meta.env.MODE !== "test",
   conversation_reactions: false,
 });
 
@@ -197,6 +198,10 @@ const FEATURE_TEXT: Record<string, { label: string; description: string }> = {
   factories: {
     label: "Factories",
     description: "Group automations into factories with an Overview page.",
+  },
+  factory_dashboards: {
+    label: "Factory dashboards",
+    description: "Shows a factory's Overview.",
   },
   marketplace: {
     label: "Marketplace",
