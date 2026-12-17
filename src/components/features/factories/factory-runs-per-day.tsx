@@ -48,8 +48,7 @@ export function FactoryRunsPerDay({
   ];
   const peak = Math.max(...days.map(total));
   const max = axisMax(peak);
-  const share = (count: number) =>
-    ({ "--share": `${(count / max) * 100}%` }) as CSSProperties;
+  const share = (count: number) => `${(count / max) * 100}%`;
   const isCounting = isLoading || isLoadingAutomations;
 
   return (
@@ -69,7 +68,7 @@ export function FactoryRunsPerDay({
                 <div
                   key={tick}
                   aria-hidden="true"
-                  style={share(tick)}
+                  style={{ "--share": share(tick) } as CSSProperties}
                   className="absolute inset-x-0 bottom-(--share) border-b border-border"
                 >
                   <span className="absolute bottom-0.5 left-0 text-xs text-muted">
@@ -125,7 +124,9 @@ export function FactoryRunsPerDay({
                           entry[id] > 0 ? (
                             <span
                               key={id}
-                              style={share(entry[id])}
+                              style={
+                                { "--share": share(entry[id]) } as CSSProperties
+                              }
                               className={cn(
                                 "h-(--share) min-h-0.5 w-6 max-w-3/4 shrink-0 group-hover/day:brightness-125",
                                 (id === "failed" || entry.failed === 0) &&
