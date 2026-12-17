@@ -311,17 +311,21 @@ describe("AgentProfilesLocalView save mapping", () => {
 
   describe("leaving the editor", () => {
     beforeEach(() => {
-      vi.mocked(AgentProfilesService.getProfile).mockResolvedValue({
-        name: "my-agent",
-        profile: {
-          id: "p-1",
-          name: "my-agent",
-          revision: 1,
-          agent_kind: "openhands",
-          llm_profile_ref: "default",
-          mcp_server_refs: null,
-        },
-      } as never);
+      // Serves whichever agent is asked for, as the server does after a save.
+      vi.mocked(AgentProfilesService.getProfile).mockImplementation(
+        async (name: string) =>
+          ({
+            name,
+            profile: {
+              id: "p-1",
+              name,
+              revision: 1,
+              agent_kind: "openhands",
+              llm_profile_ref: "default",
+              mcp_server_refs: null,
+            },
+          }) as never,
+      );
     });
 
     it("returns to the list when Agents is selected again", async () => {
@@ -377,30 +381,75 @@ describe("AgentProfilesLocalView save mapping", () => {
       expect(await screen.findByTestId("add-agent-profile")).toBeVisible();
     });
 
-    it("returns to the list after a save without asking", async () => {
-      emitControl = {
-        agentType: "openhands",
-        isValid: true,
-        isDirty: false,
-        invalidSection: null,
-        dirtySections: [],
-        buildAgentProfileFields: () => ({
-          agent_kind: "openhands",
-          mcp_server_refs: null,
-        }),
-        credentials: { isDirty: false, save: vi.fn(), reset: vi.fn() },
-      };
-      renderRoute("/agents?agent=my-agent");
-      const user = userEvent.setup();
-      await user.type(
-        await screen.findByTestId("agent-profile-name-input"),
-        "-2",
-      );
+    describe("after a save", () => {
+      beforeEach(() => {
+        emitControl = {
+          agentType: "openhands",
+          isValid: true,
+          isDirty: false,
+          invalidSection: null,
+          dirtySections: [],
+          buildAgentProfileFields: () => ({
+            agent_kind: "openhands",
+            mcp_server_refs: null,
+          }),
+          credentials: { isDirty: false, save: vi.fn(), reset: vi.fn() },
+        };
+      });
 
-      await user.click(screen.getByTestId("save-agent-profile-btn"));
+      // Saved, so leaving now neither asks nor loses anything.
+      async function expectSavedAgentOpen(
+        router: ReturnType<typeof renderRoute>,
+        name: string,
+      ) {
+        await waitFor(() =>
+          expect(screen.queryByTestId("agent-save-bar")).toBeNull(),
+        );
+        expect(screen.getByTestId("agent-profile-editor-title")).toHaveTextContent(
+          name,
+        );
+        expect(
+          new URLSearchParams(router.state.location.search).get("agent"),
+        ).toBe(name);
 
-      expect(await screen.findByTestId("add-agent-profile")).toBeVisible();
-      expect(screen.queryByTestId("confirmation-modal")).toBeNull();
+        await userEvent.setup().click(
+          screen.getByTestId("back-to-agent-profiles"),
+        );
+        expect(await screen.findByTestId("add-agent-profile")).toBeVisible();
+        expect(screen.queryByTestId("confirmation-modal")).toBeNull();
+      }
+
+      it("stays on the agent, under its new name, with the same sections open", async () => {
+        const router = renderRoute("/agents?agent=my-agent&open=tools");
+        const user = userEvent.setup();
+        await user.type(
+          await screen.findByTestId("agent-profile-name-input"),
+          "-2",
+        );
+
+        await user.click(screen.getByTestId("save-agent-profile-btn"));
+
+        await waitFor(() =>
+          expect(router.state.location.search).toContain("agent=my-agent-2"),
+        );
+        expect(screen.getByTestId("mock-agent-settings")).toHaveAttribute(
+          "data-open-sections",
+          "tools",
+        );
+        await expectSavedAgentOpen(router, "my-agent-2");
+      });
+
+      it("opens a new agent once it is created", async () => {
+        const router = renderRoute();
+        const user = await openCreateAndName("new-agent");
+
+        await user.click(screen.getByTestId("save-agent-profile-btn"));
+
+        await waitFor(() =>
+          expect(router.state.location.search).toContain("agent=new-agent"),
+        );
+        await expectSavedAgentOpen(router, "new-agent");
+      });
     });
 
     it("puts the stored values back when edits are discarded in place", async () => {

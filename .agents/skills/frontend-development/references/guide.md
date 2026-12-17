@@ -143,7 +143,8 @@ The URL owns which agent is being edited and which sections are open
 `agent-editor-url.ts`; there is no second copy in component state. The route
 (`agent-profiles-settings.tsx`) guards unsaved edits with `useBlocker`, so leave
 the editor by navigating, not by clearing state. Section edits wait for the
-agent's Save. Items shared between agents (LLM profiles, MCP servers, secrets,
+agent's Save, which keeps the editor open: it reloads the agent as stored, and
+a new agent moves to `?agent=<name>` as a rename does. Items shared between agents (LLM profiles, MCP servers, secrets,
 routers) save at once from their own popup, and their delete dialogs name the
 agents that use them. A closed section is unmounted unless it passes
 `keepMounted`, so keep draft values in the form, not in the section.

@@ -779,9 +779,10 @@ export async function activateProfileViaUI(page: Page, profileName: string) {
   const saveButton = page.getByTestId("save-agent-profile-btn");
   if (await saveButton.isVisible()) {
     await saveButton.click();
-  } else {
-    await page.getByTestId("back-to-agent-profiles").click();
+    // A successful save keeps the editor open, with nothing left to save.
+    await expect(saveButton).toBeHidden({ timeout: 15_000 });
   }
+  await page.getByTestId("back-to-agent-profiles").click();
   await waitForTestId(page, "add-agent-profile");
 
   await expect
@@ -879,8 +880,8 @@ export async function resetToOpenHandsAgentViaUI(page: Page) {
   const saveBtn = page.getByTestId("save-agent-profile-btn");
   await expect(saveBtn).toBeEnabled({ timeout: 5_000 });
   await saveBtn.click();
-  // A successful save returns the editor to the profile list.
-  await waitForTestId(page, "add-agent-profile", 10_000);
+  // A successful save keeps the editor open, with nothing left to save.
+  await expect(saveBtn).toBeHidden({ timeout: 10_000 });
 }
 
 /**

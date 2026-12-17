@@ -54,7 +54,10 @@ interface AgentProfileEditorProps {
   onOpenSectionsChange: (sections: AgentSectionId[]) => void;
   /** Leave for the list. */
   onClose: () => void;
-  /** The saved name changed while the editor stays open. */
+  /**
+   * The agent's stored name changed, or a new agent was saved, while the
+   * editor stays open.
+   */
   onRenamed: (name: string) => void;
   onUnsavedChange?: (hasUnsavedChanges: boolean) => void;
 }
@@ -65,7 +68,8 @@ interface AgentProfileFormProps extends Omit<
 > {
   agent: LoadedAgent;
   llmProfiles: ProfileInfo[];
-  onReset: () => void;
+  /** Read the agent from the server again, as stored. */
+  onReload: () => void;
 }
 
 function useMigrationGate() {
@@ -87,7 +91,7 @@ function AgentProfileForm({
   onOpenSectionsChange,
   onClose,
   onRenamed,
-  onReset,
+  onReload,
   onUnsavedChange,
 }: AgentProfileFormProps) {
   const { t } = useTranslation("openhands");
@@ -250,8 +254,11 @@ function AgentProfileForm({
           { name },
         ),
       );
+      // Stay on the agent: a new one moves to its own address, as a rename
+      // does, and the form starts again from what the server stored.
+      if (isCreating) onRenamed(name);
       onUnsavedChange?.(false);
-      onClose();
+      onReload();
     } catch (error) {
       const message = retrieveAxiosErrorMessage(error as never);
       displayErrorToast(message || t(I18nKey.ERROR$GENERIC));
@@ -415,7 +422,7 @@ function AgentProfileForm({
               ? I18nKey.BUTTON$CANCEL
               : I18nKey.AUTOMATIONS$DETAIL$KV_DISCARD,
           )}
-          onDiscard={isCreating ? onClose : onReset}
+          onDiscard={isCreating ? onClose : onReload}
           onSave={() => void handleSave()}
         />
       ) : null}
@@ -487,10 +494,17 @@ export function AgentProfileEditor({
     requestRef.current = request;
   });
   const loadedKeysRef = useRef<string[]>([]);
+  // Set from a rename until the address shows the new name, so a reload in
+  // between does not ask for the old one.
+  const pendingKeyRef = useRef<string | null>(null);
 
   // Loads once per agent. Later changes to the lists must not reset edits, so
   // they are read through the ref rather than listed as dependencies.
   useEffect(() => {
+    if (pendingKeyRef.current !== null) {
+      if (pendingKeyRef.current !== targetKey) return undefined;
+      pendingKeyRef.current = null;
+    }
     const key = `${targetKey}#${loadVersion}`;
     if (!isReady || loadedKeysRef.current.includes(key)) return undefined;
     let isCurrent = true;
@@ -545,12 +559,13 @@ export function AgentProfileEditor({
         agent={loaded.agent}
         llmProfiles={llmProfiles ?? []}
         onClose={onClose}
-        onReset={() => setLoadVersion((version) => version + 1)}
+        onReload={() => setLoadVersion((version) => version + 1)}
         onRenamed={(name) => {
           // The address changes a moment later. Both must show this form, so
           // edits the save has not stored yet are kept.
           const key = `${backend.id}:${name}`;
           loadedKeysRef.current.push(`${key}#${loadVersion}`);
+          pendingKeyRef.current = key;
           setLoaded(
             (previous) =>
               previous && { ...previous, keys: [...previous.keys, key] },
