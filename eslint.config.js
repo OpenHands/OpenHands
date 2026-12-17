@@ -447,14 +447,26 @@ export default [
         "error",
         {
           // Adopt only primitives whose appearance contract is already settled.
-          // Typography, menus, and Pre need a separate design audit.
+          // Typography and Pre need a separate design audit.
           componentImports: [
-            "^#/ui/(divider|toggle-switch|combobox-caret)$",
+            "^#/ui/(divider|toggle-switch|combobox-caret|context-menu|help-link)$",
             // Match the existing re-export path explicitly too.
             "^#/components/features/automations/toggle-switch$",
           ],
           allow: ["layout"],
           contracts: [
+            {
+              pattern: "^ContextMenu$",
+              allow: ["layout", "gap-*"],
+              message:
+                "Use ContextMenu variants for its surface, shape, padding and text; caller classes control placement, scrolling and row gaps.",
+            },
+            {
+              pattern: "^HelpLink$",
+              allow: ["layout", "text-color"],
+              message:
+                "Use HelpLink size for typography; keep caller classes to layout and text color, including suffix text.",
+            },
             // The button wrapper can express caller-owned disabled/pending state.
             // ToggleSwitchVisual still owns the track/thumb color, shape, and effects.
             { pattern: "^ToggleSwitch$", allow: ["layout", "opacity"] },

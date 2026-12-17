@@ -331,3 +331,54 @@ describe("Unused source suppression guard", () => {
     ).toEqual([1]);
   });
 });
+
+describe("Menu and help-link appearance contracts", () => {
+  const cases = [
+    {
+      jsx: '<Menu theme="popover" size="compact" className="fixed top-0 right-0 min-w-40 overflow-visible gap-0" />',
+      allowed: true,
+    },
+    { jsx: '<Menu className="hover:bg-danger" />', allowed: false },
+    {
+      jsx: '<Menu className="rounded-full px-4 shadow-none text-xl" />',
+      allowed: false,
+    },
+    {
+      jsx: '<Links.HelpLink size="settings" linkColor="white" className="mt-2 text-muted" suffixClassName="text-contrast" />',
+      allowed: true,
+    },
+    { jsx: '<Links.HelpLink className="text-xl font-bold" />', allowed: false },
+    { jsx: '<Links.HelpLink linkTextClassName="text-xl" />', allowed: false },
+    { jsx: '<Links.HelpLink className="p-4 bg-danger" />', allowed: false },
+    { jsx: '<div className="p-4 bg-danger" />', allowed: true },
+  ];
+  const source = `import { ContextMenu as Menu } from "#/ui/context-menu";
+import * as Links from "#/ui/help-link";
+export function Probe() { return <>
+${cases.map(({ jsx }) => jsx).join("\n")}
+</>; }`;
+
+  it("keeps placement, scrolling, row gaps and help text colors public while rejecting appearance overrides", async () => {
+    const [result] = await eslint.lintText(source, {
+      filePath: "src/routes/menu-help-probe.tsx",
+    });
+    expect(result.fatalErrorCount).toBe(0);
+    const findings = result.messages.filter(
+      ({ ruleId }) => ruleId === "shadcn/no-restyle",
+    );
+    expect(new Set(findings.map(({ line }) => line - 4))).toEqual(
+      new Set(cases.flatMap(({ allowed }, index) => (allowed ? [] : [index]))),
+    );
+    expect(findings.every(({ severity }) => severity === 2)).toBe(true);
+  });
+
+  it("keeps appearance ownership inside primitive implementations", async () => {
+    const [result] = await eslint.lintText(source, {
+      filePath: "src/ui/menu-help-probe.tsx",
+    });
+    expect(result.fatalErrorCount).toBe(0);
+    expect(
+      result.messages.filter(({ ruleId }) => ruleId === "shadcn/no-restyle"),
+    ).toEqual([]);
+  });
+});
