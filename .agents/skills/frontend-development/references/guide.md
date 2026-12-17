@@ -583,3 +583,13 @@ comment must not change the control or its caller-owned props. Tooling outside
 `src` retains warning severity during its separate cleanup. The shipped-config
 probes in `__tests__/scripts/static-classes-lint.test.ts` exercise stale source
 directives, a still-active narrow suppression and the tooling boundary.
+
+## Menu and help-link appearance contracts
+
+ContextMenu callers own placement, dimensions, scrolling and row gaps. Surface,
+border, radius, shadow, padding and typography stay in its existing theme/size
+variants. HelpLink callers retain layout and text colors (including suffix text);
+its size variants own font size, weight and line-height. The appearance guard
+recognizes aliases and namespace imports for both primitives. Internal primitive
+implementations keep their appearance exemption. These are contributor lint
+boundaries; no runtime API or existing rendering changes.
