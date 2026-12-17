@@ -1266,6 +1266,13 @@ describe("HomeChatLauncher", () => {
 
       await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
       expect(createSpy.mock.lastCall?.[0]?.llmProfile).toBe(expected);
+      // Submission precedes plugin bookkeeping and the launch's global cleanup.
+      // Finish that work before the next test seeds a new home selection.
+      await waitFor(() =>
+        expect(
+          Object.values(useConversationLaunchStore.getState().launches),
+        ).toEqual([expect.objectContaining({ targetId: "conv-abc" })]),
+      );
     },
   );
 
