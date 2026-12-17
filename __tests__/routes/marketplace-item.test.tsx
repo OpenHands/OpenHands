@@ -506,15 +506,17 @@ describe("MarketplaceItemScreen (/marketplace/:source/:kind/:name)", () => {
     expect(
       await screen.findByTestId("marketplace-file-viewer-name"),
     ).toHaveTextContent("canvas-extension.json");
-    expect(
-      screen.getByTestId("marketplace-file-tree-src/manager.js"),
-    ).toBeVisible();
+    const script = screen.getByRole("button", { name: "src/manager.js" });
     expect(
       screen.queryByTestId("marketplace-file-tree-catalog-metadata.json"),
     ).toBeNull();
     expect(
       screen.getByTestId("marketplace-file-viewer-content"),
     ).toHaveTextContent('"kanban-manager"');
+    await user.click(script);
+    expect(
+      screen.getByTestId("marketplace-file-viewer-name"),
+    ).toHaveTextContent(/^src\/manager\.js\s*\d+ KB$/);
 
     await user.click(screen.getByTestId("marketplace-item-tab-security"));
     expect(screen.getByTestId("marketplace-item-panel-security")).toBeVisible();

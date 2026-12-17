@@ -493,22 +493,17 @@ export function MarketplaceItemPage({
                         title={file.path}
                         onClick={() => selectFile(file.path)}
                         className={cn(
-                          "flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left font-mono text-xs transition-colors",
+                          "flex w-full cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-2 text-left font-mono text-xs transition-colors",
                           isSelected
                             ? "border border-border bg-surface-raised font-medium text-foreground"
                             : "border border-transparent text-tertiary-light hover:text-contrast",
                         )}
                       >
-                        <span className="flex min-w-0 items-center gap-1.5">
-                          <FileCode2
-                            className="size-3.5 shrink-0 text-tertiary-alt"
-                            aria-hidden
-                          />
-                          <span className="truncate">{file.path}</span>
-                        </span>
-                        <span className="shrink-0 text-2xs text-tertiary-alt">
-                          {formatByteSize(file.sizeBytes)}
-                        </span>
+                        <FileCode2
+                          className="size-3.5 shrink-0 text-tertiary-alt"
+                          aria-hidden
+                        />
+                        <span className="truncate">{file.path}</span>
                       </button>
                     );
                   })}
@@ -521,9 +516,14 @@ export function MarketplaceItemPage({
                     <div className="flex items-center justify-between gap-2 border-b border-border-subtle bg-surface-deep px-3.5 py-2 text-xs">
                       <span
                         data-testid="marketplace-file-viewer-name"
-                        className="truncate font-mono font-medium text-foreground"
+                        className="flex min-w-0 items-center gap-2"
                       >
-                        {activeFile.path}
+                        <span className="truncate font-mono font-medium text-foreground">
+                          {activeFile.path}
+                        </span>
+                        <span className="shrink-0 rounded-full border border-border-subtle bg-surface-raised px-2 py-0.5 text-2xs text-tertiary-light">
+                          {formatByteSize(activeFile.sizeBytes)}
+                        </span>
                       </span>
                       {activeFile.githubUrl ? (
                         <a

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   catalogPreview,
   entryFileQuery,
+  formatByteSize,
 } from "#/components/features/marketplaces/marketplace-entry-metadata";
 import { buildDefaultMarketplaceCatalog } from "#/utils/default-marketplace-catalog";
 import type { CatalogEntry, MarketplaceSource } from "#/types/marketplaces";
@@ -134,5 +135,18 @@ describe("Marketplace file previews", () => {
     expect(
       catalogPreview({ ...entry, description: "x".repeat(65536) }).content,
     ).toBeNull();
+  });
+});
+
+describe("file preview size", () => {
+  it.each([
+    [0, "0 KB"],
+    [123, "<1 KB"],
+    [1400, "1 KB"],
+    [1536, "2 KB"],
+    [1024 ** 2, "1 MB"],
+    [1.6 * 1024 ** 2, "2 MB"],
+  ] as const)("formats %i bytes without decimals", (bytes, expected) => {
+    expect(formatByteSize(bytes)).toBe(expected);
   });
 });
