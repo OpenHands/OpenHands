@@ -99,6 +99,8 @@ vi.mock("#/api/automation-service/automation-service.api", () => ({
     supportsFactories: vi.fn(),
     listFactories: vi.fn(),
     getFactory: vi.fn(),
+    readFactoryPageCards: vi.fn(),
+    streamFactoryPageCardReads: vi.fn(),
     createFactory: vi.fn(),
     renameFactory: vi.fn(),
     deleteFactory: vi.fn(),
@@ -141,6 +143,25 @@ function createAutomation(overrides: Partial<Automation>): Automation {
 }
 
 const coreFactory = createFactory({ id: "f-core", name: "Core SDLC" });
+const metricFactory = createFactory({
+  id: "f-core",
+  name: "Core SDLC",
+  metric_cards: [
+    {
+      id: "merged-prs",
+      type: "metric",
+      title: "Merged PRs",
+      query: {
+        key: "merged_prs",
+        stream_name: "code-review",
+        operation: "sum",
+      },
+      display: { format: "number", unit: "PRs" },
+      default_view: { headline: "window_total", window: "7d" },
+    },
+  ],
+  outcome_keys: { merged_prs: { semantics: "increment" } },
+});
 const docsFactory = createFactory({
   id: "f-docs",
   name: "Docs",
@@ -262,6 +283,26 @@ beforeEach(() => {
     if (!found) throw Object.assign(new Error("Not found"), { status: 404 });
     return found;
   });
+  vi.mocked(AutomationService.readFactoryPageCards).mockResolvedValue([
+    {
+      cardId: "merged-prs",
+      asOf: "2026-12-17T00:00:00Z",
+      result: {
+        value: 1,
+        count: 1,
+        headline: "window_total",
+        window: {
+          label: "7d",
+          since: "2026-12-10T00:00:00Z",
+          until: "2026-12-17T00:00:00Z",
+        },
+        total: 1,
+      },
+    },
+  ]);
+  vi.mocked(AutomationService.streamFactoryPageCardReads).mockReturnValue(
+    new Promise(() => {}),
+  );
   vi.mocked(AutomationService.getAutomations).mockImplementation(
     async (_limit, _offset, _runAs, _tag, factoryId, inFactory) => {
       const everything = [
@@ -1604,6 +1645,10 @@ describe("a factory's description", () => {
 });
 
 describe("a factory's overview", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
   afterEach(() => {
     onlineManager.setOnline(true);
     focusManager.setFocused(undefined);
@@ -1774,204 +1819,68 @@ describe("a factory's overview", () => {
   });
 });
 
-describe("sample cards on a factory's overview", () => {
-  async function editLayout(user: ReturnType<typeof userEvent.setup>) {
-    renderAt("/factories/f-core/overview");
-    await user.click(await screen.findByText(I18nKey.FACTORIES$EDIT_LAYOUT));
-  }
-
-  it("adds a sample Metric card that reads its fixture data", async () => {
-    // Arrange
-    const user = userEvent.setup();
-    await editLayout(user);
-
-    // Act
-    await user.click(
-      within(
-        screen.getAllByTestId("factory-card-option-sample:tokens-per-day")[0],
-      ).getByRole("button"),
-    );
-
-    // Assert
-    expect(
-      await screen.findByTestId("factory-card-value-sample:tokens-per-day"),
-    ).toHaveTextContent("2.80B");
-    expect(
-      within(
-        screen.getByTestId("factory-card-sample:tokens-per-day"),
-      ).getAllByTestId("metric-bar"),
-    ).toHaveLength(6);
+describe("installed metric card on a factory overview", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    vi.mocked(AutomationService.getFactory).mockImplementation(async (id) => {
+      if (id === metricFactory.id) return metricFactory;
+      throw Object.assign(new Error("Not found"), { status: 404 });
+    });
   });
 
-  it("saves a card's view options with the layout", async () => {
-    // Arrange
-    const user = userEvent.setup();
-    await editLayout(user);
-    await user.click(
-      within(
-        screen.getAllByTestId(
-          "factory-card-option-sample:merged-prs-per-day",
-        )[0],
-      ).getByRole("button"),
-    );
-
+  it("renders the first installed scalar declaration with its declared window", async () => {
     // Act
-    await user.click(
-      screen.getByTestId("factory-card-options-sample:merged-prs-per-day"),
-    );
-    const popover = screen.getByTestId("factory-card-options-popover");
-    await user.selectOptions(
-      within(popover).getByTestId("factory-card-option-headline"),
-      "window_total",
-    );
-    await user.selectOptions(
-      within(popover).getByTestId("factory-card-option-window"),
-      "7d",
-    );
-    await user.type(
-      within(popover).getByTestId("factory-card-option-title"),
-      "Merged this week",
-    );
-    await user.click(screen.getByText(I18nKey.BUTTON$SAVE));
+    renderAt("/factories/f-core/overview");
 
     // Assert
-    const card = screen.getByTestId("factory-card-sample:merged-prs-per-day");
+    const card = await screen.findByTestId("factory-card-merged-prs");
+    expect(within(card).getByText("Merged PRs")).toBeInTheDocument();
     await waitFor(() =>
       expect(
-        within(card).getByTestId(
-          "factory-card-value-sample:merged-prs-per-day",
-        ),
-      ).toHaveTextContent("179"),
+        within(card).getByTestId("factory-card-value-merged-prs"),
+      ).toHaveTextContent("1"),
     );
-    expect(within(card).getByText("Merged this week")).toBeInTheDocument();
-    const [saved] = Object.entries(window.localStorage).filter(([key]) =>
-      key.endsWith(":f-core"),
+    expect(within(card).getByTestId("metric-card-unit")).toHaveTextContent(
+      "PRs",
     );
-    expect(JSON.parse(saved[1])).toContainEqual({
-      id: "sample:merged-prs-per-day",
-      size: "large",
-      view: {
-        headline: "window_total",
-        window: "7d",
-        title: "Merged this week",
+    expect(AutomationService.readFactoryPageCards).toHaveBeenCalledWith(
+      "f-core",
+      [{ cardId: "merged-prs", window: "7d" }],
+    );
+  });
+
+  it("applies live card replacements without reloading", async () => {
+    // Arrange
+    vi.mocked(AutomationService.streamFactoryPageCardReads).mockImplementation(
+      async (_factoryId, _requests, options) => {
+        options.onCard({
+          cardId: "merged-prs",
+          asOf: "2026-12-17T00:01:00Z",
+          result: {
+            value: 2,
+            count: 2,
+            headline: "window_total",
+            window: {
+              label: "7d",
+              since: "2026-12-10T00:00:00Z",
+              until: "2026-12-17T00:01:00Z",
+            },
+            total: 2,
+          },
+        });
+        return new Promise(() => {});
       },
-    });
-  });
-
-  async function addMergedPrs(user: ReturnType<typeof userEvent.setup>) {
-    await editLayout(user);
-    await user.click(
-      within(
-        screen.getAllByTestId(
-          "factory-card-option-sample:merged-prs-per-day",
-        )[0],
-      ).getByRole("button"),
-    );
-    return screen.getByTestId("factory-card-options-sample:merged-prs-per-day");
-  }
-
-  it("closes the options on Escape and gives focus back to their button", async () => {
-    // Arrange
-    const user = userEvent.setup();
-    const trigger = await addMergedPrs(user);
-    await user.click(trigger);
-    await user.click(
-      within(screen.getByTestId("factory-card-options-popover")).getByTestId(
-        "factory-card-option-title",
-      ),
     );
 
     // Act
-    await user.keyboard("{Escape}");
+    renderAt("/factories/f-core/overview");
 
     // Assert
-    expect(screen.queryByTestId("factory-card-options-popover")).toBeNull();
-    expect(trigger).toHaveFocus();
-    expect(screen.getByText(I18nKey.BUTTON$SAVE)).toBeInTheDocument();
-  });
-
-  it("puts the declared view back with Use defaults", async () => {
-    // Arrange
-    const user = userEvent.setup();
-    const trigger = await addMergedPrs(user);
-    await user.click(trigger);
-    const popover = screen.getByTestId("factory-card-options-popover");
-    await user.selectOptions(
-      within(popover).getByTestId("factory-card-option-chart"),
-      "sparkline",
+    const card = await screen.findByTestId("factory-card-merged-prs");
+    await waitFor(() =>
+      expect(
+        within(card).getByTestId("factory-card-value-merged-prs"),
+      ).toHaveTextContent("2"),
     );
-    const card = screen.getByTestId("factory-card-sample:merged-prs-per-day");
-    expect(within(card).getByTestId("metric-sparkline")).toBeInTheDocument();
-
-    // Act
-    await user.click(within(popover).getByTestId("factory-card-options-reset"));
-
-    // Assert
-    expect(
-      within(popover).getByTestId("factory-card-option-chart"),
-    ).toHaveValue("bars");
-    expect(within(card).queryByTestId("metric-sparkline")).toBeNull();
-    expect(within(card).getAllByTestId("metric-bar").length).toBeGreaterThan(0);
-    expect(
-      within(popover).getByTestId("factory-card-options-reset"),
-    ).toBeDisabled();
-  });
-
-  it("keeps a card's view options when it is resized", async () => {
-    // Arrange
-    const user = userEvent.setup();
-    const trigger = await addMergedPrs(user);
-    await user.click(trigger);
-    await user.selectOptions(
-      within(screen.getByTestId("factory-card-options-popover")).getByTestId(
-        "factory-card-option-chart",
-      ),
-      "sparkline",
-    );
-    await user.keyboard("{Escape}");
-
-    // Act
-    await user.click(
-      screen.getByRole("button", {
-        name: `Merged PRs per day: ${I18nKey.FACTORIES$CARD_SIZE_WIDE}`,
-      }),
-    );
-    await user.click(screen.getByText(I18nKey.BUTTON$SAVE));
-
-    // Assert
-    const [saved] = Object.entries(window.localStorage).filter(([key]) =>
-      key.endsWith(":f-core"),
-    );
-    expect(JSON.parse(saved[1])).toContainEqual({
-      id: "sample:merged-prs-per-day",
-      size: "wide",
-      view: { chart: "sparkline" },
-    });
-    expect(
-      within(
-        screen.getByTestId("factory-card-sample:merged-prs-per-day"),
-      ).getByTestId("metric-sparkline"),
-    ).toBeInTheDocument();
-  });
-
-  it("offers a built-in run card no options its run counts cannot answer", async () => {
-    // Arrange
-    const user = userEvent.setup();
-    await editLayout(user);
-
-    // Act
-    await user.click(screen.getByTestId("factory-card-options-builtin:runs"));
-
-    // Assert
-    const popover = screen.getByTestId("factory-card-options-popover");
-    expect(
-      within(popover).getByTestId("factory-card-option-footer"),
-    ).toBeInTheDocument();
-    expect(
-      within(popover).queryByTestId("factory-card-option-window"),
-    ).toBeNull();
-    expect(
-      within(popover).queryByTestId("factory-card-option-chart"),
-    ).toBeNull();
   });
 });

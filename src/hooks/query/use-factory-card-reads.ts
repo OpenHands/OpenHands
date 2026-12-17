@@ -1,5 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
-import { readFactoryCards } from "#/api/factory-cards/factory-cards.api";
+import { useEffect } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  readFactoryCards,
+  streamFactoryCards,
+} from "#/api/factory-cards/factory-cards.api";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import type {
   MetricCardRead,
@@ -7,6 +11,7 @@ import type {
 } from "#/types/factory-cards";
 
 export const FACTORY_CARD_READS_QUERY_KEY = ["factory-card-reads"] as const;
+const STREAM_RECONNECT_DELAY_MS = 1000;
 
 /** One read for every card on the page, so every card agrees on "now". */
 export function useFactoryCardReads(
@@ -14,14 +19,16 @@ export function useFactoryCardReads(
   requests: readonly MetricCardReadRequest[],
 ) {
   const active = useActiveBackend();
+  const queryClient = useQueryClient();
+  const queryKey = [
+    ...FACTORY_CARD_READS_QUERY_KEY,
+    factoryId,
+    requests,
+    active.backend.id,
+    active.orgId,
+  ] as const;
   const query = useQuery({
-    queryKey: [
-      ...FACTORY_CARD_READS_QUERY_KEY,
-      factoryId,
-      requests,
-      active.backend.id,
-      active.orgId,
-    ],
+    queryKey,
     queryFn: () => readFactoryCards(factoryId, requests),
     // Keep the numbers on screen while a changed list loads, but not another factory's.
     placeholderData: (previous, previousQuery) =>
@@ -32,6 +39,45 @@ export function useFactoryCardReads(
     refetchOnWindowFocus: false,
     meta: { disableToast: true },
   });
+
+  useEffect(() => {
+    if (requests.length === 0 || !query.isSuccess) return undefined;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let controller: AbortController | undefined;
+
+    const start = () => {
+      controller = new AbortController();
+      void streamFactoryCards(factoryId, requests, {
+        signal: controller.signal,
+        onCard: (card) => {
+          queryClient.setQueryData<MetricCardRead[]>(queryKey, (current) => {
+            const reads = current ?? [];
+            const index = reads.findIndex(
+              (read) => read.cardId === card.cardId,
+            );
+            if (index === -1) return [...reads, card];
+            const next = [...reads];
+            next[index] = card;
+            return next;
+          });
+        },
+      })
+        .catch(() => undefined)
+        .finally(() => {
+          if (!cancelled) {
+            timer = setTimeout(start, STREAM_RECONNECT_DELAY_MS);
+          }
+        });
+    };
+
+    start();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+      controller?.abort();
+    };
+  }, [factoryId, query.isSuccess, queryClient, queryKey, requests]);
 
   const byId = new Map<string, MetricCardRead>(
     (query.data ?? []).map((read) => [read.cardId, read]),

@@ -22,6 +22,7 @@ import {
 import { KebabMenu } from "#/components/features/automations/kebab-menu";
 import { AddAutomationsModal } from "#/components/features/factories/add-automations-modal";
 import { FactoryCardPicker } from "#/components/features/factories/factory-card-picker";
+import { factoryCardsFor } from "#/components/features/factories/factory-cards";
 import { FactoryNameModal } from "#/components/features/factories/factory-name-modal";
 import { FactoryRunOverview } from "#/components/features/factories/factory-run-overview";
 import { BrandButton } from "#/components/features/settings/brand-button";
@@ -75,7 +76,6 @@ export function FactoryPage({
   const { canManage, isLoading: isPermissionsLoading } =
     useAutomationPermissions();
   const { navigate } = useNavigation();
-  const layout = useFactoryLayout(factoryId);
   const renameFactory = useRenameFactory();
   const deleteFactory = useDeleteFactory();
   const [isAddAutomationsOpen, setIsAddAutomationsOpen] = useState(false);
@@ -93,6 +93,9 @@ export function FactoryPage({
 
   const { isLoading: isWorklogsLoading, isSupported: isWorklogsSupported } =
     useWorklogsSupported();
+
+  const cardsCatalog = useMemo(() => factoryCardsFor(factory), [factory]);
+  const layout = useFactoryLayout(factoryId, cardsCatalog);
 
   const hasDescription = Boolean(factory?.description?.trim());
 
@@ -192,7 +195,13 @@ export function FactoryPage({
 
   const renderSection = () => {
     if (section === "overview") {
-      return <FactoryRunOverview factoryId={factory.id} layout={layout} />;
+      return (
+        <FactoryRunOverview
+          cardsCatalog={cardsCatalog}
+          factoryId={factory.id}
+          layout={layout}
+        />
+      );
     }
     if (section === "description") {
       return hasDescription ? (
@@ -236,7 +245,9 @@ export function FactoryPage({
       navTestIdBase="factory-navbar"
       items={navItems}
       aside={
-        layout.isEditing ? <FactoryCardPicker layout={layout} /> : undefined
+        layout.isEditing ? (
+          <FactoryCardPicker cardsCatalog={cardsCatalog} layout={layout} />
+        ) : undefined
       }
     >
       {layout.isEditing ? (

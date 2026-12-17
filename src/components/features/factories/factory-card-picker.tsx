@@ -4,10 +4,7 @@ import {
   CARD_SIZE_LABEL,
   FactoryCardSizeGlyph,
 } from "#/components/features/factories/factory-card-size-glyph";
-import {
-  FACTORY_CARDS,
-  type FactoryCard,
-} from "#/components/features/factories/factory-cards";
+import type { FactoryCard } from "#/components/features/factories/factory-cards";
 import type { FactoryLayout } from "#/hooks/use-factory-layout";
 import { I18nKey } from "#/i18n/declaration";
 import { extensionModuleCardSurfaceClassName } from "#/utils/extension-module-card-classes";
@@ -19,9 +16,15 @@ const GROUPS: { source: FactoryCard["source"]; label: I18nKey }[] = [
 ];
 
 /** The cards that are not on the page. Add one with its button, or drag it onto the page. */
-export function FactoryCardPicker({ layout }: { layout: FactoryLayout }) {
+export function FactoryCardPicker({
+  cardsCatalog,
+  layout,
+}: {
+  cardsCatalog: readonly FactoryCard[];
+  layout: FactoryLayout;
+}) {
   const { t } = useTranslation("openhands");
-  const available = FACTORY_CARDS.filter(
+  const available = cardsCatalog.filter(
     (card) => !layout.cards.some(({ id }) => id === card.id),
   );
 
@@ -78,8 +81,7 @@ export function FactoryCardPicker({ layout }: { layout: FactoryLayout }) {
                         </span>
                         <span className="block truncate text-xs text-muted">
                           {t(CARD_SIZE_LABEL[card.sizes[0]])}
-                          {source === "automation" &&
-                            ` · ${t(I18nKey.FACTORIES$CARD_SAMPLE)}`}
+                          {null}
                         </span>
                       </span>
                       <button
