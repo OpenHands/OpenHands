@@ -1,8 +1,14 @@
-<p align="right"><b>DRAFT 1 → DRAFT 2</b></p>
+<p align="right"><b>DRAFT 1 → DRAFT 2 → DRAFT 3</b></p>
 
-# Factory metric cards: how DRAFT 1 and DRAFT 2 differ
+# Factory metric cards: how the drafts differ
 
-This PR holds two drafts. Neither one replaces the other yet. Decisions are listed at the end.
+This PR holds three drafts. None replaces another yet. Section 6 lists what is left to decide between DRAFT 1 and DRAFT 2.
+
+- **DRAFT 1** (`.pr/factory-metrics/`): the design sheet, declaration pages and dashboard mockups.
+- **DRAFT 2** (`.pr/factory-metric-cards/`): the card declaration and read shapes, checked against [automation#901](https://github.com/OpenHands/automation/pull/901), and a sample card UI.
+- **DRAFT 3** (`.pr/factory-metrics-m1/`): the card types and card design for the first release (M1), from a review of every card on the revised experiment dashboard. See the DRAFT 3 section at the end.
+
+The tables below compare DRAFT 1 and DRAFT 2.
 
 | | DRAFT 1 | DRAFT 2 |
 | --- | --- | --- |
@@ -81,3 +87,19 @@ The sheet's visual design (anatomy, tokens, states, delta colours, value formatt
 4. **What goes into the first version:** `rate`, `1d` and `28d` windows, `compare: average`, `target` and progress.
 5. **Key meaning vocabulary.** DRAFT 1 uses `semantics`, which [automation#901](https://github.com/OpenHands/automation/pull/901) replaced. Should DRAFT 1 be updated to
    `kind` and `reporting`?
+
+## 7. DRAFT 3: what M1 needs
+
+DRAFT 3 is in [`../factory-metrics-m1/README.md`](../factory-metrics-m1/README.md) (written 16 Dec 2026). It reviews the 21 cards kept on `experiment-dashboard-revised.html` and decides which card types and options the first release needs. It changes no shape in DRAFT 1 or DRAFT 2. It picks between them, and adds what neither covers.
+
+| Topic | DRAFT 3 |
+| --- | --- |
+| Card types | Two: a Metric card (DRAFT 1's MC-01 to MC-04 and MC-09) and a Table card on `table.v1` (MC-06, MC-08). Progress to target (MC-05) and variant comparison (MC-07) leave M1. |
+| Declaration and view | The plugin declares what a card measures. The dashboard saves how it is shown: size, chart, window, bucket, headline mode, rate unit, compare. DRAFT 2 puts size, chart and window in the declaration. |
+| Rate | In M1, with `per` of `hour`, `day` or `week`, using DRAFT 1's definition. DRAFT 2 left it out. |
+| Windows | `24h`, `7d`, `30d`, `all`. No `90d`, `ytd` or months. |
+| Buckets | `hour`, `day`, `week`, each with a state: `complete`, `partial` or `missing`. For a key reported by period, an empty bucket is `missing`, not `0` as in DRAFT 2. |
+| Data sources | Notes for every kept card: where its data comes from, its shape, and who writes it. |
+
+Section 9 of DRAFT 3 lists its open questions.
+

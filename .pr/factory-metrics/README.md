@@ -6,7 +6,7 @@ Design discussion for the metric cards on a Factory's pages. This folder is temp
 (`.pr/` is removed from `main` by the next release PR). It holds the design sheet, its editable source,
 and the reference material needed to revise it.
 
-- **Two drafts:** every page in this folder is DRAFT 1. DRAFT 2 is in `../factory-metric-cards/`. `DRAFTS.md` lists how they differ.
+- **Three drafts:** every page in this folder is DRAFT 1. DRAFT 2 is in `../factory-metric-cards/`. DRAFT 3, the M1 card types and design, is in `../factory-metrics-m1/`. `DRAFTS.md` lists how they differ.
 - **Open the sheet:** `index.html` (self-contained, no script). Reviewers use the htmlpreview link in the PR body.
 - **Plugin declarations:** `declarations.html` is the overview. One file for each card type sits in `declarations/` (`metrics.html`, `count.html`, and more to come). Each example shows the card, the plugin manifest that sets it up, what the plugin sends, and what the card reads.
 - **Card sizes and dashboard layout:** `card-sizes.html` (preview image: `card-sizes.png`) is a short visual reference for the front-end spike. It proposes a fixed row height and three sizes (S, T, L) on a column grid, and shows the drag-and-drop dashboard and card library. It is hand-written, standalone and not produced by `build.py`.
@@ -21,7 +21,7 @@ and the reference material needed to revise it.
 ## Layout
 
 ```
-DRAFTS.md           how DRAFT 1 (this folder) and DRAFT 2 (../factory-metric-cards/) differ
+DRAFTS.md           how DRAFT 1 (this folder), DRAFT 2 (../factory-metric-cards/) and DRAFT 3 (../factory-metrics-m1/) differ
 index.html          built output: charts as static SVG, no script
 declarations.html   built overview of the plugin declaration pages
 declarations/       built card-type pages (metrics.html, count.html)
