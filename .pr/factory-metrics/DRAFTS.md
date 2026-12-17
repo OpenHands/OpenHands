@@ -99,6 +99,7 @@ DRAFT 3 is in [`../factory-metrics-m1/README.md`](../factory-metrics-m1/README.m
 | Rate | In M1, with `per` of `hour`, `day` or `week`, using DRAFT 1's definition. DRAFT 2 left it out. |
 | Windows | `24h`, `7d`, `30d`, `all`. No `90d`, `ytd` or months. |
 | Buckets | `hour`, `day`, `week`, each with a state: `complete`, `partial` or `missing`. For a key reported by period, an empty bucket is `missing`, not `0` as in DRAFT 2. |
+| Build order | Eight steps. Each step unblocks cards, improves cards that already shipped, or both. |
 | Data sources | Notes for every kept card: where its data comes from, its shape, and who writes it. |
 
 Section 9 of DRAFT 3 lists its open questions.

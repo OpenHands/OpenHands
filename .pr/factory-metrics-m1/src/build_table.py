@@ -3,7 +3,8 @@
 import html
 
 from cards import rows_table, table_card
-from kit import board, json_block, level, pin, sheet, spec, status, table
+from kit import board, json_block, pin, sheet, status, table
+from plan import card_table, order_table, pointer, ref, section
 
 D, P, O = "Declaration", "Dashboard", "Service"
 
@@ -53,13 +54,13 @@ def anatomy():
     p = {"title": 1, "value": 2, "unit": 3, "rows": 5, "foot_l": 6, "foot_r": 7}
     art = board(active(p), "Table card · W (4 columns x 3 rows) · 1:1")
     rows = [
-        (pin(1), "Title", "<code>display.title</code>, or the card's title override", D + ", " + P, level("T1")),
-        (pin(2), "Headline", "A second key's value, or a value computed from a column. Absent: no headline row.", D + ", " + O, level("T2")),
-        (pin(3), "Headline text", "<code>display.unit</code>, or text the plugin writes next to the headline", D, level("T2")),
-        (pin(4), "Cell", "A plain value, as this title, or <code>{v, f, href}</code>: raw value, display text, link (<code>table.v1</code>). The Conv cells use <code>{v, f, href}</code>.", "Plugin, at write", level("T1")),
-        (pin(5), "Columns", "<code>columns[].title</code>. Numbers are right-aligned. The dashboard picks which columns show.", D + ", " + P, level("T1")),
-        (pin(6), "Footer note", "<code>display.description</code>", D, level("T1")),
-        (pin(7), "Row count, as of", "\"x of y rows\" from <code>total_rows</code>; <code>as_of</code>", O, level("T1")),
+        (pin(1), "Title", "<code>display.title</code>, or the card's title override", D + ", " + P, ref("tables")),
+        (pin(2), "Headline", "A second key's value, or a value computed from a column. Absent: no headline row.", D + ", " + O, ref("tables")),
+        (pin(3), "Headline text", "<code>display.unit</code>, or text the plugin writes next to the headline", D, ref("tables")),
+        (pin(4), "Cell", "A plain value, as this title, or <code>{v, f, href}</code>: raw value, display text, link (<code>table.v1</code>). The Conv cells use <code>{v, f, href}</code>.", "Plugin, at write", ref("tables")),
+        (pin(5), "Columns", "<code>columns[].title</code>. Numbers are right-aligned. The dashboard picks which columns show.", D + ", " + P, ref("tables")),
+        (pin(6), "Footer note", "<code>display.description</code>", D, ref("tables")),
+        (pin(7), "Row count, as of", "\"x of y rows\" from <code>total_rows</code>; <code>as_of</code>", O, ref("tables")),
     ]
     value = """{ "key": "active_conversations", "type": "json", "shape": "table.v1",
   "value": {
@@ -75,45 +76,53 @@ def anatomy():
     "total_rows": 12 } }"""
     body = (f"<p>Every part of the card, switched on. #32 is drawn here. Its data is one <code>table.v1</code> value "
             f"(<a href=\"https://github.com/OpenHands/automation/pull/834\">automation#834</a>): at most 8 columns and 20 rows. {status('proposed')}</p>"
-            + art + table(["", "Part", "Reads", "Set by", "Level"], rows) + json_block(value)
+            + art + table(["", "Part", "Reads", "Set by", "Step"], rows) + json_block(value)
             + "<p>In #32, the maven-2 rows are real running conversations from the 13:10 snapshot. The maven-3 rows are made up.</p>")
     return sheet("01", "anatomy", "Card anatomy", "One layout for every Table card: title, optional headline, rows, footer.", body)
 
 
+def t17():
+    return table_card("Conversations by worker type", value="251", unit="whole period", link=True, n=17,
+                      rows_html=rows_table([("Worker", "", None), ("Conv", "r", "56px")], sorted(WORKERS, key=lambda r: -r[1])))
+
+
+def t20():
+    return table_card("Host CPU / I-O load, time-weighted mean", value="4.11%", unit="non-idle",
+                      rows_html=rows_table([("Metric", "", None), ("Mean", "r", "64px"), ("vs prev", "r", "60px")], LOAD),
+                      foot_r="peak sample 22.8%", n=20)
+
+
+def t16():
+    return table_card("Spend by worker type", value="33.3M", unit="median / issue", link=True, n=16,
+                      rows_html=rows_table([("Source", "", None), ("Tokens", "r", "56px"), ("", "", "48px")],
+                                           SPEND, compact=True, flag_col=2, muted=(4,)))
+
+
+def t18():
+    return table_card("Duration by stage, median", value="36.3m", unit="implementation", link=True, n=18,
+                      rows_html=rows_table([("Stage", "", "96px"), ("Duration", "", None)],
+                                           [(n, (v, f"{v}m")) for n, v in STAGES], compact=True, bar_col=1))
+
+
 def levels():
-    out = []
-    t1 = table_card("Host CPU / I-O load, time-weighted mean", rows_html=rows_table(
-        [("Metric", "", None), ("Mean", "r", "64px"), ("vs prev", "r", "60px")], LOAD), foot_r="as of 13:10 UTC", n=20)
-    out.append(spec(board(t1, "T1 · T", style="grid-template-columns:276px"), f"{level('T1')} Rows",
-                    "The latest <code>table.v1</code> value. Column titles, numbers right-aligned, display text and links.",
-                    table(["Needs", ""], [("Read", "<code>latest</code>: the newest value of the key (<code>/outcomes/values?limit=1</code>). DRAFT 2 finding 3: <code>last</code> is refused on a json key."),
-                                          ("Rows", "Up to 20 rows. More rows than fit show \"x of y rows\".")])))
-    t2 = table_card("Host CPU / I-O load, time-weighted mean", value="4.11%", unit="non-idle", rows_html=rows_table(
-        [("Metric", "", None), ("Mean", "r", "64px"), ("vs prev", "r", "60px")], LOAD),
-        foot_r="peak sample 22.8%", n=20)
-    out.append(spec(board(t2, "T2 · T", style="grid-template-columns:276px"), f"{level('T2')} Headline",
-                    "A headline above the rows. It is its own value, because a headline often cannot be computed from the rows.",
-                    table(["Headline from", "Example"], [("A second key", "#20: <code>host_non_idle_pct</code>. #17: 251 conversations, though its rows add up to 233."),
-                                                        ("A column: sum", "A total of a numeric column"),
-                                                        ("A column: max", "The largest value"),
-                                                        ("A column: row with the max", "#18: \"36.3m · implementation\"")])))
-    t3 = table_card("Duration by stage, median", value="36.3m", unit="implementation",
-                    rows_html=rows_table([("Stage", "", "96px"), ("Duration", "", None)],
-                                         [(n, (v, f"{v}m")) for n, v in STAGES], compact=True, bar_col=1), link=True, n=18)
-    out.append(spec(board(t3, "T3 · T", style="grid-template-columns:276px"), f"{level('T3')} Compact rows",
-                    "Shorter rows, a bar on one numeric column, a flag column, a muted row.",
-                    table(["Option", ""], [("Bar column", "Scaled to the column's largest value, as #18. A share of the total, as MC-06, needs the column to sum to the headline."),
-                                           ("Flag column", "An enum column drawn as a small dashed badge (#16's \"watch\")"),
-                                           ("Muted row", "A row the plugin marks, drawn hatched and dim (#16's mistagged glm row)")])
-                    + f"<p>{status('open')} Compact rows as a Table card option (drawn here), or a separate Breakdown type.</p>"))
-    out.append(f'<div class="spec" style="grid-template-columns:1fr"><div><h3>{level("T4")} Full width</h3>'
-               '<p class="lead">A new size: all 4 columns wide and 3 rows tall, for tables with many columns. '
-               'At 2 grid columns, W spans the row. At 1 column it scrolls sideways.</p>'
-               + table(["Size", "Span", "Height (px)"], [("S", "1 x 1", "160"), ("T", "1 x 2", "336"), ("L", "2 x 2", "336"), ("W", "4 x 3, the full row", "512")])
-               + '</div>' + board(active(), "T4 · W") + '</div>')
-    body = (f"<p>The proposed M1 cut is T1 to T4. {status('proposed')} Each artboard is a card from the revised dashboard, with its badge number.</p>"
-            + "".join(out))
-    return sheet("02", "levels", "Levels T1 to T4", "What each level adds, drawn on a real card.", body)
+    tables = section(4, table(["Needs", ""], [
+        ("Read", "<code>latest</code>: the newest value of the key (<code>/outcomes/values?limit=1</code>). DRAFT 2 finding 3: <code>last</code> is refused on a json key."),
+        ("Rows", "Column titles, numbers right-aligned, display text and links. Up to 20 rows. More rows than fit show \"x of y rows\"."),
+        ("Headline", "Its own value, because a headline often cannot be computed from the rows: a second key (#17, #20, #32), "
+                     "or a column's sum, max, or the row with the max. #17 reads 251, though its rows add up to 233."),
+        ("Size W", "All 4 columns wide and 3 rows tall. At 2 grid columns, W spans the row. At 1 column it scrolls sideways.")])
+        + table(["Size", "Span", "Height (px)"], [("S", "1 x 1", "160"), ("T", "1 x 2", "336"), ("L", "2 x 2", "336"), ("W", "4 x 3, the full row", "512")])
+        + "<p>#17 is sorted largest first. Until the dashboard has a sort option, the plugin writes the rows in that order.</p>",
+        board(active(), "Step 4 · W") + board(t17() + t20(), "Step 4 · T", style="grid-template-columns:repeat(2,276px)"))
+    compact = section(7, table(["Option", ""], [
+        ("Bar column", "Scaled to the column's largest value, as #18. A share of the total, as MC-06, needs the column to sum to the headline."),
+        ("Flag column", "An enum column drawn as a small dashed badge (#16's \"watch\")"),
+        ("Muted row", "A row the plugin marks, drawn hatched and dim (#16's mistagged glm row)")])
+        + f"<p>{status('open')} Compact rows as a Table card option (drawn here), or a separate Breakdown type.</p>",
+        board(t18() + t16(), "Step 7 · T", style="grid-template-columns:repeat(2,276px)"))
+    out = [pointer(1), pointer(2), pointer(3), tables, pointer(5), pointer(6), compact, pointer(8)]
+    body = order_table("table") + "".join(out) + card_table("table")
+    return sheet("02", "levels", "Build order", "What each step unblocks, with each card drawn as it looks after the step. Metric card steps are listed as pointers.", body)
 
 
 def one_table():
@@ -168,24 +177,12 @@ def options_list():
 
 
 def inventory():
-    t16 = table_card("Spend by worker type", value="33.3M", unit="median / issue", link=True, n=16,
-                     rows_html=rows_table([("Source", "", None), ("Tokens", "r", "56px"), ("", "", "48px")],
-                                          SPEND, compact=True, flag_col=2, muted=(4,)))
-    t17 = table_card("Conversations by worker type", value="251", unit="whole period", link=True, n=17,
-                     rows_html=rows_table([("Worker", "", None), ("Conv", "r", "56px")],
-                                          sorted(WORKERS, key=lambda r: -r[1]), compact=True))
-    t18 = table_card("Duration by stage, median", value="36.3m", unit="implementation", link=True, n=18,
-                     rows_html=rows_table([("Stage", "", "96px"), ("Duration", "", None)],
-                                          [(n, (v, f"{v}m")) for n, v in STAGES], compact=True, bar_col=1))
-    t20 = table_card("Host CPU / I-O load, time-weighted mean", value="4.11%", unit="non-idle",
-                     rows_html=rows_table([("Metric", "", None), ("Mean", "r", "64px"), ("vs prev", "r", "60px")], LOAD),
-                     foot_r="peak sample 22.8%", n=20)
-    art = board(active() + t16 + t17 + t18 + t20, "All 5 Table cards in M1")
-    body = ("<p>Every Table card kept in DRAFT 3, drawn at T1 to T4. Fixes from the revised page: #17 is sorted largest first, "
+    art = board(active() + t16() + t17() + t18() + t20(), "All 5 Table cards in M1")
+    body = ("<p>Every Table card kept in DRAFT 3, drawn complete, as it looks at the end of M1. Fixes from the revised page: #17 is sorted largest first, "
             "#18 drops the empty p90 column, and #20's footer fits. #16 and #18 keep their medians: the automation computes the rows itself, "
-            "so a Table card needs no median aggregation (M7).</p>" + art)
+            "so a Table card needs no median aggregation.</p>" + art)
     return sheet("05", "inventory", "Every Table card in M1", "5 cards, as they ship in M1.", body)
 
 
-SHEETS = [("anatomy", "01 Anatomy", anatomy), ("levels", "02 Levels T1–T4", levels), ("views", "03 Dashboard options", one_table),
+SHEETS = [("anatomy", "01 Anatomy", anatomy), ("levels", "02 Build order", levels), ("views", "03 Dashboard options", one_table),
           ("options", "04 Options and states", options_list), ("inventory", "05 All Table cards", inventory)]

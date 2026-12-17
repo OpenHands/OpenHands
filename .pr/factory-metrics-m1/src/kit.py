@@ -49,6 +49,7 @@ body{background:var(--doc);color:var(--ink)}
 .chip.opn{background:#fff4de;border-color:#efd199;color:#8a5200}
 .chip.lvl{font-family:var(--mono);font-weight:500}
 .chip.later{border-style:dashed;color:var(--ink3)}
+.stephead{display:flex;align-items:center;gap:8px;margin:0 0 2px}
 table.t{width:100%;border-collapse:collapse;font-size:12.5px;margin:6px 0}
 table.t th{background:#f2f4f8;text-align:left;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink3);padding:7px 10px;border-bottom:1px solid var(--rule)}
 table.t td{padding:7px 10px;border-bottom:1px solid var(--rule2);vertical-align:top}
