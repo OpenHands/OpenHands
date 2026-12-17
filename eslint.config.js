@@ -494,17 +494,7 @@ export default [
         "error",
         { componentImports: ["^#/ui(/|$)"] },
       ],
-      "shadcn/no-unknown-classes": [
-        "error",
-        {
-          allow: [
-            // src/index.css owns the overlay animation outside the theme graph.
-            "environment-switch-overlay",
-            // Selector target for has-[.conversation-overview-diffs-git-action:hover].
-            "conversation-overview-diffs-git-action",
-          ],
-        },
-      ],
+      "shadcn/no-unknown-classes": "error",
     },
   },
   {
@@ -513,6 +503,18 @@ export default [
     files: ["src/utils/*-classes.ts"],
     rules: {
       "shadcn/no-raw-colors": ["error", { scanAllStrings: true }],
+    },
+  },
+  {
+    // A selector target for this row's :has() relationship, not a CSS utility.
+    files: [
+      "src/components/features/conversation/conversation-overview-diffs-row.tsx",
+    ],
+    rules: {
+      "shadcn/no-unknown-classes": [
+        "error",
+        { allow: ["conversation-overview-diffs-git-action"] },
+      ],
     },
   },
   {
