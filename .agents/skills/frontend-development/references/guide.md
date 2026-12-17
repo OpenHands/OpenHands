@@ -583,3 +583,12 @@ comment must not change the control or its caller-owned props. Tooling outside
 `src` retains warning severity during its separate cleanup. The shipped-config
 probes in `__tests__/scripts/static-classes-lint.test.ts` exercise stale source
 directives, a still-active narrow suppression and the tooling boundary.
+
+## Owner-scoped selector hook
+
+The non-utility `conversation-overview-diffs-git-action` selector marker is
+allowed only in conversation-overview-diffs-row, whose :has() relationship
+consumes it. New siblings and other source owners reject it as an unknown class.
+The environment-switch-overlay animation hook is recognized from project CSS
+without a lint exemption. Do not add a global unknown-class allowance for an
+owner-local selector target.

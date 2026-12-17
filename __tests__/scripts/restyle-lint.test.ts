@@ -331,3 +331,41 @@ describe("Unused source suppression guard", () => {
     ).toEqual([1]);
   });
 });
+
+describe("Owner-scoped selector hooks", () => {
+  it.each([
+    ["src/routes/selector-probe.tsx", [2]],
+    ["src/components/features/conversation/new-diffs-row.tsx", [2]],
+    [
+      "src/components/features/conversation/conversation-overview-diffs-row.tsx",
+      [],
+    ],
+  ])(
+    "allows the non-utility selector marker only in its owner: %s",
+    async (filePath, expected) => {
+      const [result] = await eslint.lintText(
+        'export function Probe() { return <div className="conversation-overview-diffs-git-action" />; }',
+        { filePath },
+      );
+      expect(result.fatalErrorCount).toBe(0);
+      expect(
+        result.messages
+          .filter(({ ruleId }) => ruleId === "shadcn/no-unknown-classes")
+          .map(({ severity }) => severity),
+      ).toEqual(expected);
+    },
+  );
+
+  it("recognizes the animation hook from project CSS without a global exemption", async () => {
+    const [result] = await eslint.lintText(
+      'export function Probe() { return <div className="environment-switch-overlay" />; }',
+      { filePath: "src/routes/animation-hook-probe.tsx" },
+    );
+    expect(result.fatalErrorCount).toBe(0);
+    expect(
+      result.messages.filter(
+        ({ ruleId }) => ruleId === "shadcn/no-unknown-classes",
+      ),
+    ).toEqual([]);
+  });
+});
