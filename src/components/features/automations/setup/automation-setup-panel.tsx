@@ -103,6 +103,7 @@ import {
 import { Divider } from "#/ui/divider";
 import { cn } from "#/utils/utils";
 import { useDeploymentCapabilities } from "#/hooks/query/use-manifest-capabilities";
+import { useAllHandsModeEnabled } from "#/hooks/query/use-all-hands-mode-enabled";
 import {
   useServiceAccountRunAsEnabled,
   useServiceAccounts,
@@ -842,8 +843,11 @@ export function AutomationSetupPanel({
     (deploymentCapabilities.data?.features ?? []).includes(
       AUTOMATION_VISIBILITY_FEATURE,
     );
+  // The option shows only while the organization has All Hands Mode on.
+  const isAllHandsModeEnabled = useAllHandsModeEnabled();
   const allHandsModeSupported =
     backend.kind === "cloud" &&
+    isAllHandsModeEnabled &&
     (deploymentCapabilities.data?.features ?? []).includes(
       ALL_HANDS_MODE_FEATURE,
     );

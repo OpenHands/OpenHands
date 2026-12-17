@@ -2576,17 +2576,26 @@ describe("AutomationSetupPanel", () => {
       kind: "cloud",
     };
 
+    // Counts the reads of the org list, which holds the org's setting.
+    const organizationsRead = vi.fn();
+
     /**
      * Renders the panel for an admin of the team org `org-1`, on an automation
      * service that stores All Hands Mode and can run as a service account.
+     * `allHands` is what the Super Admin turned on for the instance and the
+     * Org Admin for the org: both on unless a test says otherwise.
      */
     function renderForAdmin(
       draft: AutomationSetupDraft = {
         prompt: "Triage new issues",
         kind: "prompt",
       },
+      allHands: { instance?: boolean; organization?: boolean } = {},
     ) {
       serviceAccountMocks.enabled = true;
+      mockInstanceConfig.mockReturnValue({
+        data: { isAllHandsModeEnabled: allHands.instance ?? true },
+      });
       setRegisteredBackends([teamBackend]);
       setActiveSelection({ backendId: teamBackend.id, orgId: "org-1" });
       server.use(
@@ -2598,6 +2607,19 @@ describe("AutomationSetupPanel", () => {
             permissions: ["view_automations", "manage_automations"],
           }),
         ),
+        http.get(`${teamBackend.host}/api/organizations`, () => {
+          organizationsRead();
+          return HttpResponse.json({
+            items: [
+              {
+                id: "org-1",
+                name: "Acme",
+                enable_all_hands_mode: allHands.organization ?? true,
+              },
+            ],
+            current_org_id: "org-1",
+          });
+        }),
       );
       vi.mocked(useDeploymentCapabilities).mockReturnValue({
         data: { features: ["allHandsMode"] },
@@ -2647,7 +2669,9 @@ describe("AutomationSetupPanel", () => {
       );
 
       // Act
-      await user.click(screen.getByTestId("automation-setup-all-hands-mode"));
+      await user.click(
+        await screen.findByTestId("automation-setup-all-hands-mode"),
+      );
       await user.click(screen.getByTestId("automation-setup-create"));
 
       // Assert
@@ -2671,6 +2695,41 @@ describe("AutomationSetupPanel", () => {
 
       // Assert
       expect(runAs).toHaveValue("");
+      expect(
+        screen.queryByTestId("automation-setup-all-hands-mode"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("offers no All Hands Mode while the organization has it off", async () => {
+      // Arrange
+      const user = userEvent.setup();
+      renderForAdmin(undefined, { organization: false });
+
+      // Act
+      await user.selectOptions(
+        await screen.findByTestId("automation-setup-run-as"),
+        "sa-1",
+      );
+      await waitFor(() => expect(organizationsRead).toHaveBeenCalled());
+
+      // Assert
+      expect(
+        screen.queryByTestId("automation-setup-all-hands-mode"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("offers no All Hands Mode while the Super Admin has it off for the instance", async () => {
+      // Arrange
+      const user = userEvent.setup();
+      renderForAdmin(undefined, { instance: false });
+
+      // Act
+      await user.selectOptions(
+        await screen.findByTestId("automation-setup-run-as"),
+        "sa-1",
+      );
+
+      // Assert
       expect(
         screen.queryByTestId("automation-setup-all-hands-mode"),
       ).not.toBeInTheDocument();

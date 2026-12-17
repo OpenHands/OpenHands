@@ -83,7 +83,7 @@ describe("SettingsSection", () => {
       };
 
       // Act
-      render(<SettingsSection automation={subject} />);
+      render(<SettingsSection automation={subject} isAllHandsModeEnabled />);
 
       // Assert
       expect(screen.getByTestId("automation-all-hands-mode")).toHaveTextContent(
@@ -91,6 +91,23 @@ describe("SettingsSection", () => {
       );
     },
   );
+
+  it("leaves All Hands Mode out while the organization has it off", () => {
+    // Arrange
+    const subject = {
+      ...automation,
+      run_as_kind: "service" as const,
+      all_hands_mode: true,
+    };
+
+    // Act
+    render(<SettingsSection automation={subject} />);
+
+    // Assert
+    expect(
+      screen.queryByTestId("automation-all-hands-mode"),
+    ).not.toBeInTheDocument();
+  });
 
   it("leaves All Hands Mode out for an automation that runs as a person", () => {
     // Arrange
@@ -101,7 +118,7 @@ describe("SettingsSection", () => {
     };
 
     // Act
-    render(<SettingsSection automation={subject} />);
+    render(<SettingsSection automation={subject} isAllHandsModeEnabled />);
 
     // Assert
     expect(
