@@ -18,6 +18,7 @@ import {
   SchemaFormField,
   applySchemaDefaults,
   buildCronTrigger,
+  coerceNumberSchemaValues,
   stripEmptyConfigValues,
 } from "#/utils/plugin-launch-preflight";
 
@@ -99,8 +100,8 @@ export function PluginLaunchModal({
       setPluginConfigs((prev) =>
         prev.map((plugin) => ({
           ...plugin,
-          parameters: applySchemaDefaults(
-            plugin.parameters ?? {},
+          parameters: coerceNumberSchemaValues(
+            applySchemaDefaults(plugin.parameters ?? {}, preflight.fields),
             preflight.fields,
           ),
         })),
