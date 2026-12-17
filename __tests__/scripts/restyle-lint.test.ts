@@ -270,6 +270,54 @@ describe("Owner-scoped selector hooks", () => {
   });
 });
 
+describe("Pre appearance contract", () => {
+  const cases = [
+    {
+      jsx: '<Code font="mono" size="small" padding="medium" overflow="auto" className="mt-2 border border-border w-full" />',
+      allowed: true,
+    },
+    {
+      jsx: '<Code className="text-xl font-sans leading-none" />',
+      allowed: false,
+    },
+    { jsx: '<Code className="bg-danger text-danger" />', allowed: false },
+    {
+      jsx: '<Parts.Pre className="p-6 rounded-full shadow-none" />',
+      allowed: false,
+    },
+    { jsx: '<div className="text-xl bg-danger" />', allowed: true },
+  ];
+  const source = `import { Pre as Code } from "#/ui/pre";
+import * as Parts from "#/ui/pre";
+export function Probe() { return <>
+${cases.map(({ jsx }) => jsx).join("\n")}
+</>; }`;
+  it("keeps layout and border framing public, and directs appearance to existing variants", async () => {
+    const [result] = await eslint.lintText(source, {
+      filePath: "src/routes/pre-contract-probe.tsx",
+    });
+    expect(result.fatalErrorCount).toBe(0);
+    const messages = result.messages.filter(
+      ({ ruleId }) => ruleId === "shadcn/no-restyle",
+    );
+    expect(
+      new Set(messages.map(({ line }) => line - 4)),
+      JSON.stringify(messages),
+    ).toEqual(
+      new Set(cases.flatMap(({ allowed }, index) => (allowed ? [] : [index]))),
+    );
+    expect(messages.every(({ severity }) => severity === 2)).toBe(true);
+  });
+  it("keeps primitive implementation appearance exempt", async () => {
+    const [result] = await eslint.lintText(source, {
+      filePath: "src/ui/pre-contract-probe.tsx",
+    });
+    expect(
+      result.messages.filter(({ ruleId }) => ruleId === "shadcn/no-restyle"),
+    ).toEqual([]);
+  });
+});
+
 describe("static classes", () => {
   const probe = `
 import { Typography as Type } from "#/ui/typography";

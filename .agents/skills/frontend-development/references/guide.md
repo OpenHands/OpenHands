@@ -603,3 +603,11 @@ its size variants own font size, weight and line-height. The appearance guard
 recognizes aliases and namespace imports for both primitives. Internal primitive
 implementations keep their appearance exemption. These are contributor lint
 boundaries; no runtime API or existing rendering changes.
+
+## Pre appearance variants
+
+Pre callers choose typography, background/text color, padding, radius and shadow
+through the existing variants. Caller classes retain layout, scrolling and border
+framing. Skills, hook content and system prompts use these variants without
+changing their existing rendered classes. Aliased and namespace imports use the
+same guard; primitive implementations retain their appearance exemption.
