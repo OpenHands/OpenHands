@@ -908,7 +908,10 @@ export function InstallServerModal({
                 </p>
               )}
 
-              <div className="flex justify-end gap-2 mt-2">
+              <div
+                data-dialog-actions=""
+                className="flex justify-end gap-2 mt-2"
+              >
                 <BrandButton
                   type="button"
                   variant="secondary"

@@ -1,3 +1,4 @@
+import React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -8,6 +9,10 @@ import {
   AgentSettingsScreen,
   type AgentSettingsSaveControl,
 } from "#/routes/agent-settings";
+import {
+  AGENT_SECTION_IDS,
+  type AgentSectionId,
+} from "#/components/features/settings/agent-profiles/agent-editor-url";
 import SettingsService from "#/api/settings-service/settings-service.api";
 import { SecretsService } from "#/api/secrets-service";
 import SkillsService from "#/api/skills-service";
@@ -103,30 +108,35 @@ function buildSettings(overrides: Partial<Settings> = {}): Settings {
   };
 }
 
+function createWrapper() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return function Wrapper({ children }: React.PropsWithChildren) {
+    return (
+      <MemoryRouter>
+        <QueryClientProvider client={queryClient}>
+          {children}
+        </QueryClientProvider>
+      </MemoryRouter>
+    );
+  };
+}
+
 function renderAgentSettingsScreen(
   props: Partial<React.ComponentProps<typeof AgentSettingsScreen>> = {},
 ) {
   let control: AgentSettingsSaveControl | null = null;
   const view = render(
     <AgentSettingsScreen
+      openSections={AGENT_SECTION_IDS}
+      onOpenSectionsChange={vi.fn()}
       onSaveControlChange={(next) => {
         control = next;
       }}
       {...props}
     />,
-    {
-      wrapper: ({ children }) => (
-        <MemoryRouter>
-          <QueryClientProvider
-            client={
-              new QueryClient({ defaultOptions: { queries: { retry: false } } })
-            }
-          >
-            {children}
-          </QueryClientProvider>
-        </MemoryRouter>
-      ),
-    },
+    { wrapper: createWrapper() },
   );
   return { ...view, control: () => control! };
 }
@@ -169,9 +179,6 @@ describe("AgentSettingsScreen", () => {
       agentSettingsOverride: { agent_kind: "openhands", secret_refs: null },
     });
     await screen.findByTestId("agent-settings-screen");
-    await user.click(
-      screen.getByTestId("agent-secrets-section").querySelector("summary")!,
-    );
     await user.click(screen.getByTestId("agent-add-secret"));
     await user.type(screen.getByTestId("name-input"), "NEW_SECRET");
     await user.type(screen.getByTestId("value-input"), "test-value");
@@ -195,9 +202,6 @@ describe("AgentSettingsScreen", () => {
       },
     });
     await screen.findByTestId("agent-settings-screen");
-    await user.click(
-      screen.getByTestId("agent-secrets-section").querySelector("summary")!,
-    );
     await user.click(
       screen.getByTestId("agent-settings-secret-delete-GITHUB_TOKEN"),
     );
@@ -240,9 +244,6 @@ describe("AgentSettingsScreen", () => {
     });
     await screen.findByTestId("agent-settings-screen");
     await user.click(
-      screen.getByTestId("agent-secrets-section").querySelector("summary")!,
-    );
-    await user.click(
       screen.getByTestId("agent-settings-secret-delete-GITHUB_TOKEN"),
     );
     await user.click(screen.getByTestId("confirm-button"));
@@ -264,9 +265,6 @@ describe("AgentSettingsScreen", () => {
       agentSettingsOverride: { agent_kind: "openhands", secret_refs: null },
     });
     await screen.findByTestId("agent-settings-screen");
-    await user.click(
-      screen.getByTestId("agent-secrets-section").querySelector("summary")!,
-    );
 
     expect(
       screen.getByTestId("agent-settings-secret-GITHUB_TOKEN"),
@@ -279,15 +277,44 @@ describe("AgentSettingsScreen", () => {
     );
   });
 
+  it("keeps a custom scope on a secret renamed in its popup", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    vi.spyOn(SecretsService, "updateSecret").mockResolvedValue();
+    const { control } = renderAgentSettingsScreen({
+      agentSettingsOverride: {
+        agent_kind: "openhands",
+        secret_refs: ["GITHUB_TOKEN", "PROD_DB_URL"],
+      },
+    });
+    await screen.findByTestId("agent-settings-screen");
+
+    // Act
+    await user.click(
+      screen.getByTestId("agent-settings-secret-edit-GITHUB_TOKEN"),
+    );
+    const popup = within(screen.getByTestId("agent-secret-editor"));
+    await user.clear(popup.getByTestId("name-input"));
+    await user.type(popup.getByTestId("name-input"), "GH_TOKEN");
+    await user.click(popup.getByTestId("submit-button"));
+
+    // Assert
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId("agent-secret-editor"),
+      ).not.toBeInTheDocument(),
+    );
+    const { secret_refs: refs } = control().buildAgentProfileFields();
+    expect(refs).toHaveLength(2);
+    expect(refs).toEqual(expect.arrayContaining(["GH_TOKEN", "PROD_DB_URL"]));
+  });
+
   it("opens MCP server setup inside the agent form", async () => {
     const user = userEvent.setup();
     renderAgentSettingsScreen({
       agentSettingsOverride: { agent_kind: "openhands" },
     });
     await screen.findByTestId("agent-settings-screen");
-    await user.click(
-      screen.getByTestId("agent-mcp-section").querySelector("summary")!,
-    );
     expect(screen.getByTestId("agent-mcp-setup")).toBeVisible();
     await user.click(screen.getByTestId("agent-mcp-add-custom"));
     expect(screen.getByTestId("mcp-custom-editor")).toBeInTheDocument();
@@ -299,9 +326,6 @@ describe("AgentSettingsScreen", () => {
       agentSettingsOverride: { agent_kind: "openhands", secret_refs: [] },
     });
     await screen.findByTestId("agent-settings-screen");
-    await user.click(
-      screen.getByTestId("agent-secrets-section").querySelector("summary")!,
-    );
     await user.click(screen.getByTestId("agent-add-secret"));
     await user.type(screen.getByTestId("name-input"), "NEW_SECRET");
     await user.type(screen.getByTestId("value-input"), "test-value");
@@ -321,9 +345,6 @@ describe("AgentSettingsScreen", () => {
       selectAddedSecretOnSave: false,
     });
     await screen.findByTestId("agent-settings-screen");
-    await user.click(
-      screen.getByTestId("agent-secrets-section").querySelector("summary")!,
-    );
     await user.click(screen.getByTestId("agent-add-secret"));
     await user.type(screen.getByTestId("name-input"), "NEW_SECRET");
     await user.type(screen.getByTestId("value-input"), "test-value");
@@ -371,9 +392,9 @@ describe("AgentSettingsScreen", () => {
     expect(commandInput.value).toBe(
       "npx -y @agentclientprotocol/claude-agent-acp",
     );
-    expect(screen.getByLabelText("SETTINGS$AGENT_MODEL")).toHaveValue(
-      "my-pinned-fork-model",
-    );
+    expect(
+      screen.getByRole("combobox", { name: "SETTINGS$AGENT_MODEL" }),
+    ).toHaveValue("my-pinned-fork-model");
     expect(screen.queryByTestId("agent-model-input")).toBeNull();
   });
 
@@ -383,9 +404,9 @@ describe("AgentSettingsScreen", () => {
     });
 
     await screen.findByTestId("agent-command-input");
-    expect(screen.getByLabelText("SETTINGS$AGENT_MODEL")).toHaveValue(
-      "SETTINGS$AGENT_MODEL_AGENT_DEFAULT",
-    );
+    expect(
+      screen.getByRole("combobox", { name: "SETTINGS$AGENT_MODEL" }),
+    ).toHaveValue("SETTINGS$AGENT_MODEL_AGENT_DEFAULT");
     expect(
       screen.getByTestId("agent-model-list-after-first-conversation"),
     ).toBeInTheDocument();
@@ -417,10 +438,12 @@ describe("AgentSettingsScreen", () => {
     });
 
     await screen.findByTestId("agent-command-input");
-    expect(screen.getByLabelText("SETTINGS$AGENT_MODEL")).toHaveValue(
-      ACP_VERTEX_SAFE_MODEL,
+    expect(
+      screen.getByRole("combobox", { name: "SETTINGS$AGENT_MODEL" }),
+    ).toHaveValue(ACP_VERTEX_SAFE_MODEL);
+    await user.click(
+      screen.getByRole("combobox", { name: "SETTINGS$AGENT_MODEL" }),
     );
-    await user.click(screen.getByLabelText("SETTINGS$AGENT_MODEL"));
     expect(
       screen.queryByRole("option", {
         name: "SETTINGS$AGENT_MODEL_AGENT_DEFAULT",
@@ -451,7 +474,9 @@ describe("AgentSettingsScreen", () => {
     });
 
     await screen.findByTestId("agent-command-input");
-    await user.click(screen.getByLabelText("SETTINGS$AGENT_MODEL"));
+    await user.click(
+      screen.getByRole("combobox", { name: "SETTINGS$AGENT_MODEL" }),
+    );
     await user.click(await screen.findByText("Haiku"));
 
     expect(control().buildAgentProfileFields()).toMatchObject({
@@ -497,7 +522,9 @@ describe("AgentSettingsScreen", () => {
     });
 
     // Haiku offers no effort: the stored one is cleared explicitly.
-    await user.click(screen.getByLabelText("SETTINGS$AGENT_MODEL"));
+    await user.click(
+      screen.getByRole("combobox", { name: "SETTINGS$AGENT_MODEL" }),
+    );
     await user.click(await screen.findByRole("option", { name: "Haiku" }));
     expect(screen.queryByTestId("agent-effort-selector")).toBeNull();
     expect(control().buildAgentProfileFields()).toMatchObject({
@@ -555,9 +582,9 @@ describe("AgentSettingsScreen", () => {
     expect(screen.getByTestId("agent-command-input")).toHaveValue(
       OPENCODE_PROVIDER.default_command.join(" "),
     );
-    expect(screen.getByLabelText("SETTINGS$AGENT_MODEL")).toHaveValue(
-      "SETTINGS$AGENT_MODEL_AGENT_DEFAULT",
-    );
+    expect(
+      screen.getByRole("combobox", { name: "SETTINGS$AGENT_MODEL" }),
+    ).toHaveValue("SETTINGS$AGENT_MODEL_AGENT_DEFAULT");
 
     expect(control().buildAgentProfileFields()).toMatchObject({
       agent_kind: "acp",
@@ -586,9 +613,9 @@ describe("AgentSettingsScreen", () => {
       expect(screen.getByTestId("agent-command-input")).toHaveValue(
         OPENCODE_PROVIDER.default_command.join(" "),
       );
-      expect(screen.getByLabelText("SETTINGS$AGENT_MODEL")).toHaveValue(
-        "opencode/big-pickle",
-      );
+      expect(
+        screen.getByRole("combobox", { name: "SETTINGS$AGENT_MODEL" }),
+      ).toHaveValue("opencode/big-pickle");
       // Old explicit defaults are cleared on the next save; new profiles
       // resolve the current registry command rather than pinning a CLI version.
       expect(control().buildAgentProfileFields()).toMatchObject({
@@ -615,7 +642,9 @@ describe("AgentSettingsScreen", () => {
       expect(await screen.findByTestId("agent-preset-selector")).toHaveValue(
         "OpenCode",
       );
-      expect(screen.getByLabelText("SETTINGS$AGENT_MODEL")).toHaveValue(model);
+      expect(
+        screen.getByRole("combobox", { name: "SETTINGS$AGENT_MODEL" }),
+      ).toHaveValue(model);
       expect(control().buildAgentProfileFields()).toMatchObject({
         acp_server: "opencode",
         acp_command: null,
@@ -623,7 +652,9 @@ describe("AgentSettingsScreen", () => {
       });
 
       // Changing the model must not turn the provider into a Custom ACP command.
-      await user.click(screen.getByLabelText("SETTINGS$AGENT_MODEL"));
+      await user.click(
+        screen.getByRole("combobox", { name: "SETTINGS$AGENT_MODEL" }),
+      );
       await user.click(
         await screen.findByRole("option", {
           name: "SETTINGS$AGENT_PRESET_CUSTOM",
@@ -649,9 +680,9 @@ describe("AgentSettingsScreen", () => {
       agentSettingsOverride: CLAUDE_PROFILE,
     });
     await screen.findByTestId("agent-command-input");
-    expect(screen.getByLabelText("SETTINGS$AGENT_MODEL")).toHaveValue(
-      "SETTINGS$AGENT_MODEL_AGENT_DEFAULT",
-    );
+    expect(
+      screen.getByRole("combobox", { name: "SETTINGS$AGENT_MODEL" }),
+    ).toHaveValue("SETTINGS$AGENT_MODEL_AGENT_DEFAULT");
 
     await user.click(screen.getByTestId("agent-preset-selector"));
     await user.click(
@@ -711,7 +742,9 @@ describe("AgentSettingsScreen", () => {
       secretRefs: null,
     });
 
-    await user.click(screen.getByLabelText("SETTINGS$AGENT_MODEL"));
+    await user.click(
+      screen.getByRole("combobox", { name: "SETTINGS$AGENT_MODEL" }),
+    );
     await user.click(
       await screen.findByRole("option", { name: "Fable 5 (1M)" }),
     );
@@ -719,7 +752,9 @@ describe("AgentSettingsScreen", () => {
       acp_model: "claude-fable-5[1m]",
     });
 
-    await user.click(screen.getByLabelText("SETTINGS$AGENT_MODEL"));
+    await user.click(
+      screen.getByRole("combobox", { name: "SETTINGS$AGENT_MODEL" }),
+    );
     await user.click(
       await screen.findByRole("option", {
         name: "SETTINGS$AGENT_MODEL_AGENT_DEFAULT_IS",
@@ -746,9 +781,9 @@ describe("AgentSettingsScreen", () => {
     });
 
     await screen.findByTestId("agent-command-input");
-    expect(screen.getByLabelText("SETTINGS$AGENT_MODEL")).toHaveValue(
-      "gpt-5.5",
-    );
+    expect(
+      screen.getByRole("combobox", { name: "SETTINGS$AGENT_MODEL" }),
+    ).toHaveValue("gpt-5.5");
     expect(screen.queryByTestId("agent-model-input")).toBeNull();
   });
 
@@ -767,15 +802,17 @@ describe("AgentSettingsScreen", () => {
     });
 
     await screen.findByTestId("agent-command-input");
-    expect(screen.getByLabelText("SETTINGS$AGENT_MODEL")).toHaveValue(
-      "SETTINGS$AGENT_MODEL_AGENT_DEFAULT_IS",
-    );
+    expect(
+      screen.getByRole("combobox", { name: "SETTINGS$AGENT_MODEL" }),
+    ).toHaveValue("SETTINGS$AGENT_MODEL_AGENT_DEFAULT_IS");
     expect(control().buildAgentProfileFields()).toMatchObject({
       acp_server: "pi",
       acp_model: null,
     });
 
-    await user.click(screen.getByLabelText("SETTINGS$AGENT_MODEL"));
+    await user.click(
+      screen.getByRole("combobox", { name: "SETTINGS$AGENT_MODEL" }),
+    );
     await user.click(
       await screen.findByRole("option", { name: "Claude Sonnet 5" }),
     );
@@ -872,6 +909,8 @@ describe("AgentSettingsScreen", () => {
     try {
       render(
         <AgentSettingsScreen
+          openSections={AGENT_SECTION_IDS}
+          onOpenSectionsChange={vi.fn()}
           agentSettingsOverride={CLAUDE_PROFILE}
           onSaveControlChange={() => {}}
         />,
@@ -1158,7 +1197,7 @@ describe("AgentSettingsScreen — MCP server scope", () => {
     postgres: { url: "https://mcp.example/pg", transport: "shttp" },
   };
 
-  it("lists configured servers read-only and persists null by default", async () => {
+  it("persists null by default and narrows from every server when one is turned off", async () => {
     seedWithMcp(TWO_SERVERS);
     let control: AgentSettingsSaveControl | null = null;
     renderAgentSettingsScreen({
@@ -1174,9 +1213,15 @@ describe("AgentSettingsScreen — MCP server scope", () => {
 
     const github = screen.getByTestId("agent-settings-mcp-github");
     expect(github).toBeChecked();
-    expect(github).toBeDisabled();
     expect(control!.buildAgentProfileFields()).toMatchObject({
       mcp_server_refs: null,
+    });
+
+    await userEvent.setup().click(github);
+
+    expect(github).not.toBeChecked();
+    expect(control!.buildAgentProfileFields()).toMatchObject({
+      mcp_server_refs: ["postgres"],
     });
   });
 
@@ -1214,14 +1259,7 @@ describe("AgentSettingsScreen — MCP server scope", () => {
     });
     await screen.findByTestId("agent-settings-screen");
     const user = userEvent.setup();
-    await user.click(
-      screen.getByTestId("agent-mcp-section").querySelector("summary")!,
-    );
-    await user.click(
-      screen
-        .getByTestId("agent-mcp-setup")
-        .querySelector('[data-server-id="github"]')!,
-    );
+    await user.click(screen.getByTestId("agent-settings-mcp-edit-github"));
     await user.click(await screen.findByTestId("mcp-custom-editor-delete"));
     expect(screen.getByTestId("confirmation-modal")).toHaveTextContent(
       "SETTINGS$SHARED_RESOURCE_DELETE_WARNING",
@@ -1253,14 +1291,7 @@ describe("AgentSettingsScreen — MCP server scope", () => {
     await screen.findByTestId("agent-settings-screen");
 
     const user = userEvent.setup();
-    const combo = screen.getByTestId("agent-settings-mcp-mode");
-    combo.focus();
-    await user.keyboard("{ArrowDown}");
-    await user.click(
-      await screen.findByRole("option", {
-        name: "SETTINGS$AGENT_PROFILE_MCP_CHOOSE",
-      }),
-    );
+    await user.click(screen.getByTestId("agent-settings-mcp-mode-custom"));
 
     await waitFor(() => {
       expect(control!.buildAgentProfileFields()).toMatchObject({
@@ -1395,7 +1426,7 @@ describe("AgentSettingsScreen — MCP scope dirty tracking", () => {
       );
     }
 
-    it("lists every saved secret read-only and persists null by default", async () => {
+    it("persists null by default and narrows from every secret when one is turned off", async () => {
       seedOpenHandsSettings();
       let control: AgentSettingsSaveControl | null = null;
       renderAgentSettingsScreen({
@@ -1414,12 +1445,15 @@ describe("AgentSettingsScreen — MCP scope dirty tracking", () => {
       ).toBeInTheDocument();
       const github = screen.getByTestId("agent-settings-secret-GITHUB_TOKEN");
       expect(github).toBeChecked();
-      expect(github).toBeDisabled();
-      expect(
-        screen.getByTestId("agent-settings-secret-PROD_DB_URL"),
-      ).toBeChecked();
       expect(control!.buildAgentProfileFields()).toMatchObject({
         secret_refs: null,
+      });
+
+      await userEvent.setup().click(github);
+
+      expect(github).not.toBeChecked();
+      expect(control!.buildAgentProfileFields()).toMatchObject({
+        secret_refs: ["DATADOG_API_KEY", "PROD_DB_URL"],
       });
     });
 
@@ -1501,12 +1535,7 @@ describe("AgentSettingsScreen — MCP scope dirty tracking", () => {
         ).not.toBeChecked();
 
         const user = userEvent.setup();
-        await user.click(screen.getByTestId("agent-settings-mcp-mode"));
-        await user.click(
-          await screen.findByRole("option", {
-            name: "SETTINGS$AGENT_PROFILE_MCP_CHOOSE",
-          }),
-        );
+        await user.click(screen.getByTestId("agent-settings-mcp-mode-custom"));
         expect(control!.buildAgentProfileFields()).toMatchObject({
           mcp_server_refs: [],
           secret_refs: secretRefs,
@@ -1589,11 +1618,8 @@ describe("AgentSettingsScreen — MCP scope dirty tracking", () => {
         await screen.findByTestId("agent-settings-screen");
 
         const user = userEvent.setup();
-        await user.click(screen.getByTestId("agent-settings-secrets-mode"));
         await user.click(
-          await screen.findByRole("option", {
-            name: "SETTINGS$AGENT_PROFILE_SECRETS_CHOOSE",
-          }),
+          screen.getByTestId("agent-settings-secrets-mode-custom"),
         );
 
         await waitFor(() => {
@@ -1679,8 +1705,7 @@ describe("AgentSettingsScreen — MCP scope dirty tracking", () => {
           { name: "SHARED_SECRET", description: "Organization credentials" },
         ],
       });
-      const section = await screen.findByTestId("agent-secrets-section");
-      await user.click(section.querySelector("summary")!);
+      await screen.findByTestId("agent-secrets-section");
       await user.click(
         screen.getByTestId("agent-settings-secret-SHARED_SECRET"),
       );
@@ -1720,10 +1745,9 @@ describe("AgentSettingsScreen — MCP scope dirty tracking", () => {
         onCloudSecretAdded: refreshCatalog,
         selectAddedSecretOnSave: false,
       });
-      const section = await screen.findByTestId("agent-secrets-section");
-      await user.click(section.querySelector("summary")!);
+      await screen.findByTestId("agent-secrets-section");
       const systemKey = screen.getByTestId(
-        "agent-settings-system-secret-OPENHANDS_API_KEY",
+        "agent-settings-secret-OPENHANDS_API_KEY",
       );
       expect(systemKey).toBeChecked();
       expect(systemKey).toBeDisabled();
@@ -1765,11 +1789,8 @@ describe("AgentSettingsScreen — MCP scope dirty tracking", () => {
       await screen.findByTestId("agent-settings-screen");
 
       const user = userEvent.setup();
-      await user.click(screen.getByTestId("agent-settings-secrets-mode"));
       await user.click(
-        await screen.findByRole("option", {
-          name: "SETTINGS$AGENT_PROFILE_SECRETS_CHOOSE",
-        }),
+        screen.getByTestId("agent-settings-secrets-mode-custom"),
       );
 
       await waitFor(() => {
@@ -1982,7 +2003,7 @@ describe("AgentSettingsScreen — skills", () => {
     });
   });
 
-  it("filters a long skill list by name, description or trigger", async () => {
+  it("opens a long skill list on what is in use, then searches name, description and trigger", async () => {
     const many: SkillInfo[] = Array.from({ length: 12 }, (_, i) => ({
       name: `skill-${i}`,
       type: "knowledge" as const,
@@ -1995,18 +2016,22 @@ describe("AgentSettingsScreen — skills", () => {
     renderAgentSettingsScreen({
       agentSettingsOverride: {
         agent_kind: "openhands",
-        public_skills: [],
+        public_skills: ["skill-11"],
         disabled_skills: [],
       },
     });
     const search = await screen.findByTestId("agent-settings-skills-search");
     const user = userEvent.setup();
 
-    await user.click(
-      screen
-        .getByTestId("agent-settings-skills-section")
-        .querySelector("summary")!,
-    );
+    const names = () =>
+      within(screen.getByTestId("agent-settings-skills-list"))
+        .getAllByRole("checkbox")
+        .map((checkbox) => checkbox.getAttribute("aria-label"));
+    expect(names()[0]).toBe("skill-11");
+    expect(names()).not.toContain("skill-10");
+    await user.click(screen.getByTestId("agent-settings-skills-show-more"));
+    expect(names()).toHaveLength(12);
+
     await user.type(search, "review");
     expect(screen.getByTestId("agent-settings-skills-skill-3")).toBeVisible();
     expect(
@@ -2018,37 +2043,52 @@ describe("AgentSettingsScreen — skills", () => {
     expect(screen.getByTestId("agent-settings-skills-skill-7")).toBeVisible();
   });
 
-  it("keeps the required fields visible while optional settings are collapsed", async () => {
+  it("expands and collapses each section on its own, several at once", async () => {
     const user = userEvent.setup();
-    renderAgentSettingsScreen({
-      agentSettingsOverride: { agent_kind: "openhands" },
-      profileNameField: (
-        <input aria-label={I18nKey.SETTINGS$PROFILE_NAME_LABEL} />
-      ),
-      llmPicker: <div data-testid="llm-picker-slot" />,
-    });
-
-    await screen.findByTestId("agent-settings-screen");
-    expect(
-      screen.getByLabelText(I18nKey.SETTINGS$PROFILE_NAME_LABEL),
-    ).toBeVisible();
-    expect(screen.getByTestId("llm-picker-slot")).toBeVisible();
-    for (const section of [
-      "agent-secrets-section",
-      "agent-mcp-section",
-      "agent-settings-skills-section",
-      "agent-behavior-section",
-    ]) {
-      expect(screen.getByTestId(section)).not.toHaveAttribute("open");
+    function StatefulScreen() {
+      const [open, setOpen] = React.useState<AgentSectionId[]>(["model"]);
+      return (
+        <AgentSettingsScreen
+          agentSettingsOverride={{ agent_kind: "openhands" }}
+          llmPicker={<div data-testid="llm-picker-slot" />}
+          openSections={open}
+          onOpenSectionsChange={setOpen}
+          onSaveControlChange={vi.fn()}
+        />
+      );
     }
-    await user.click(
-      screen.getByTestId("agent-mcp-section").querySelector("summary")!,
-    );
+    render(<StatefulScreen />, { wrapper: createWrapper() });
+    const mcpToggle = await screen.findByTestId("agent-mcp-section-toggle");
+    const modelToggle = screen.getByTestId("agent-model-section-toggle");
+    expect(modelToggle).toHaveAttribute("aria-expanded", "true");
+    expect(mcpToggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByTestId("agent-mcp-setup")).not.toBeInTheDocument();
+
+    await user.click(mcpToggle);
+
     expect(screen.getByTestId("agent-mcp-setup")).toBeVisible();
-    await user.click(
-      screen.getByTestId("agent-behavior-section").querySelector("summary")!,
-    );
-    expect(screen.getByTestId("agent-settings-tools-mode")).toBeVisible();
+    expect(screen.getByTestId("llm-picker-slot")).toBeVisible();
+
+    await user.click(modelToggle);
+
+    expect(screen.queryByTestId("llm-picker-slot")).not.toBeInTheDocument();
+    expect(screen.getByTestId("agent-mcp-setup")).toBeVisible();
+  });
+
+  it("gives an ACP agent only the sections it can use", async () => {
+    renderAgentSettingsScreen({ agentSettingsOverride: CLAUDE_PROFILE });
+
+    await screen.findByTestId("agent-command-input");
+    expect(screen.getByTestId("agent-mcp-section")).toBeInTheDocument();
+    for (const section of [
+      "agent-model-router-section",
+      "agent-instructions-section",
+      "agent-tools-section",
+      "agent-settings-skills-section",
+      "agent-advanced-section",
+    ]) {
+      expect(screen.queryByTestId(section)).not.toBeInTheDocument();
+    }
   });
 
   it("shows the LLM picker for OpenHands profiles only", async () => {
@@ -2241,10 +2281,6 @@ describe("AgentSettingsScreen — Model Router", () => {
     user: ReturnType<typeof userEvent.setup>,
     name: string,
   ) {
-    const section = await screen.findByTestId("agent-model-router-section");
-    if (!section.hasAttribute("open")) {
-      await user.click(section.querySelector("summary")!);
-    }
     await user.click(await screen.findByRole("radio", { name }));
   }
 
@@ -2285,8 +2321,6 @@ describe("AgentSettingsScreen — Model Router", () => {
     renderAgentSettingsScreen({ agentSettingsOverride: WITH_ROUTER });
     const user = userEvent.setup();
 
-    const section = await screen.findByTestId("agent-model-router-section");
-    await user.click(section.querySelector("summary")!);
     expect(await screen.findByTestId("add-meta-profile")).toBeInTheDocument();
     expect(
       screen.getByTestId("agent-settings-router-choices-option-fast-router"),
@@ -2330,11 +2364,6 @@ describe("AgentSettingsScreen — Model Router", () => {
       agentSettingsOverride: WITH_ROUTER,
     });
     const user = userEvent.setup();
-    await user.click(
-      (await screen.findByTestId("agent-model-router-section")).querySelector(
-        "summary",
-      )!,
-    );
     await user.click(await screen.findByTestId("add-meta-profile"));
     await user.click(screen.getByTestId("meta-profile-template-router-pro"));
     await user.clear(screen.getByTestId("meta-profile-name-input"));
@@ -2438,17 +2467,11 @@ describe("AgentSettingsScreen — system prompt", () => {
     mcp_server_refs: null,
   };
 
-  async function openModes() {
+  async function chooseMode(mode: "standard" | "append" | "custom") {
     const user = userEvent.setup();
-    const combo = screen.getByTestId("agent-settings-system-prompt-mode");
-    combo.focus();
-    await user.keyboard("{ArrowDown}");
-    return user;
-  }
-
-  async function chooseMode(name: string) {
-    const user = await openModes();
-    await user.click(await screen.findByRole("option", { name }));
+    await user.click(
+      screen.getByTestId(`agent-settings-system-prompt-mode-${mode}`),
+    );
     return user;
   }
 
@@ -2494,12 +2517,8 @@ describe("AgentSettingsScreen — system prompt", () => {
       await screen.findByTestId("agent-settings-system-prompt"),
     ).toHaveValue("Stored text.");
     expect(
-      screen.getByTestId("agent-settings-system-prompt-hint"),
-    ).toHaveTextContent(
-      mode === "append"
-        ? "SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_APPEND_HINT"
-        : "SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_CUSTOM_HINT",
-    );
+      screen.getByTestId(`agent-settings-system-prompt-mode-${mode}`),
+    ).toBeChecked();
     expect(control().isDirty).toBe(false);
     expect(control().buildAgentProfileFields()).toMatchObject({
       [field]: "Stored text.",
@@ -2512,9 +2531,7 @@ describe("AgentSettingsScreen — system prompt", () => {
     });
     await screen.findByTestId("agent-settings-system-prompt-mode");
 
-    const user = await chooseMode(
-      "SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_APPEND",
-    );
+    const user = await chooseMode("append");
     await user.type(
       screen.getByTestId("agent-settings-system-prompt"),
       "Be terse.",
@@ -2532,9 +2549,7 @@ describe("AgentSettingsScreen — system prompt", () => {
     });
     await screen.findByTestId("agent-settings-system-prompt-mode");
 
-    const user = await chooseMode(
-      "SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_CUSTOM",
-    );
+    const user = await chooseMode("custom");
     await waitFor(() => expect(control().isValid).toBe(false));
     expect(
       screen.getByTestId("agent-settings-system-prompt-required"),
@@ -2560,7 +2575,7 @@ describe("AgentSettingsScreen — system prompt", () => {
     });
     await screen.findByTestId("agent-settings-system-prompt");
 
-    await chooseMode("SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_STANDARD");
+    await chooseMode("standard");
     await waitFor(() => expect(control().isDirty).toBe(true));
     expect(control().buildAgentProfileFields()).toMatchObject({
       persona: null,

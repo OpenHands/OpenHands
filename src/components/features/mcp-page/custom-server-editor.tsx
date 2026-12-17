@@ -32,6 +32,11 @@ interface CustomServerEditorProps {
   existingServers: MCPServerConfig[];
   onClose: () => void;
   onDeleted?: (serverId: string) => void;
+  onSaved?: (server: MCPServerConfig) => void;
+  /** Shown above the form, such as the server's health. */
+  children?: React.ReactNode;
+  /** Shown in the delete confirmation, such as who still uses the server. */
+  deleteDetails?: React.ReactNode;
 }
 
 /**
@@ -44,6 +49,9 @@ export function CustomServerEditor({
   existingServers,
   onClose,
   onDeleted,
+  onSaved: onServerSaved,
+  children,
+  deleteDetails,
 }: CustomServerEditorProps) {
   const { t } = useTranslation("openhands");
   const { mutate: addMcpServer, isPending: isAdding } = useAddMcpServer();
@@ -148,6 +156,7 @@ export function CustomServerEditor({
             : payload;
           const onSaved = () => {
             seedSavedServerHealth(serverToSave, result);
+            onServerSaved?.(serverToSave);
             onClose();
           };
           if (isEditing) {
@@ -181,6 +190,7 @@ export function CustomServerEditor({
             : payload;
         const onSaved = () => {
           seedSavedServerHealth(serverToSave, result);
+          onServerSaved?.(serverToSave);
           onClose();
         };
         if (isEditing) {
@@ -254,6 +264,7 @@ export function CustomServerEditor({
               ? t(I18nKey.MCP$EDIT_CUSTOM_TITLE)
               : t(I18nKey.MCP$ADD_CUSTOM_TITLE)}
           </h2>
+          {children}
           <MCPServerForm
             mode={isEditing ? "edit" : "add"}
             server={isEditing ? server : undefined}
@@ -278,7 +289,9 @@ export function CustomServerEditor({
           confirmText={t(I18nKey.BUTTON$DELETE)}
           isDestructive
           isConfirming={isDeleting}
-        />
+        >
+          {deleteDetails}
+        </ConfirmationModal>
       ) : null}
     </>
   );

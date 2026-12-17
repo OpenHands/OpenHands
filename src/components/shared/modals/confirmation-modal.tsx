@@ -45,7 +45,7 @@ export function ConfirmationModal({
       >
         <p className="break-words">{text}</p>
         {children}
-        <div className="w-full flex justify-end gap-2">
+        <div data-dialog-actions="" className="w-full flex justify-end gap-2">
           <BrandButton
             testId="cancel-button"
             type="button"

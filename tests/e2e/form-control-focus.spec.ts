@@ -382,10 +382,7 @@ for (const theme of [
     });
     await page.getByRole("link", { name: "Agent", exact: true }).click();
     await page.getByTestId("add-agent-profile").click();
-    await page.getByTestId("agent-type-selector").click();
-    await page
-      .getByRole("option", { name: "ACP (external subprocess)", exact: true })
-      .click();
+    await page.getByTestId("agent-type-selector-option-acp").click();
     const command = page.getByTestId("agent-command-input");
     await expect(command).toBeVisible();
     const commandBorders = await command.evaluate((el) => {

@@ -4,7 +4,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import userEvent from "@testing-library/user-event";
 import { useEffect, useMemo } from "react";
-import { MemoryRouter, useLocation, useNavigate } from "react-router";
+import {
+  createMemoryRouter,
+  MemoryRouter,
+  RouterProvider,
+  useLocation,
+  useNavigate,
+} from "react-router";
 import type { AgentSettingsSaveControl } from "#/routes/agent-settings";
 import { AgentProfilesLocalView } from "#/components/features/settings/agent-profiles/agent-profiles-local-view";
 import AgentProfilesSettingsRoute from "#/routes/agent-profiles-settings";
@@ -36,19 +42,19 @@ vi.mock("#/routes/agent-settings", () => {
   const MockAgentSettings = ({
     agentSettingsOverride,
     onSaveControlChange,
-    onRouterEditingChange,
     isDefaultProfile,
     profileNameField,
     llmPicker,
     selectAddedSecretOnSave,
+    openSections,
   }: {
     agentSettingsOverride?: Record<string, unknown> | null;
     onSaveControlChange?: (c: AgentSettingsSaveControl) => void;
-    onRouterEditingChange?: (editing: boolean) => void;
     isDefaultProfile?: boolean;
     profileNameField?: React.ReactNode;
     llmPicker?: React.ReactNode;
     selectAddedSecretOnSave?: boolean;
+    openSections: string[];
   }) => {
     useEffect(() => {
       if (emitControl) onSaveControlChange?.(emitControl);
@@ -61,19 +67,10 @@ vi.mock("#/routes/agent-settings", () => {
         data-override={JSON.stringify(agentSettingsOverride)}
         data-default-profile={String(Boolean(isDefaultProfile))}
         data-select-added-secret={String(selectAddedSecretOnSave)}
+        data-open-sections={openSections.join(",")}
       >
         {profileNameField}
         {emitControl?.agentType === "acp" ? null : llmPicker}
-        <button
-          type="button"
-          data-testid="test-router-edit"
-          onClick={() => onRouterEditingChange?.(true)}
-        />
-        <button
-          type="button"
-          data-testid="test-router-done"
-          onClick={() => onRouterEditingChange?.(false)}
-        />
       </div>
     );
   };
@@ -221,14 +218,48 @@ vi.mock("#/contexts/active-backend-context", () => ({
   }),
 }));
 
-function renderView() {
+const canManageProfiles = vi.hoisted(() => ({ current: true }));
+vi.mock("#/hooks/use-can-manage-org-profiles", () => ({
+  useCanManageOrgProfiles: () => canManageProfiles.current,
+}));
+
+function renderView(initialEntry = "/agents") {
+  const queryClient = new QueryClient();
   return render(<AgentProfilesLocalView />, {
     wrapper: ({ children }) => (
-      <QueryClientProvider client={new QueryClient()}>
-        {children}
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={[initialEntry]}>
+          <TestNavigationProvider>{children}</TestNavigationProvider>
+        </MemoryRouter>
       </QueryClientProvider>
     ),
   });
+}
+
+// The route guards unsaved edits with a blocker, which needs a data router.
+function renderRoute(initialEntry = "/agents") {
+  const router = createMemoryRouter(
+    [
+      {
+        path: "/agents",
+        element: (
+          <TestNavigationProvider>
+            <NavigationLink to="/agents" data-testid="agents-sidebar-link">
+              Agent
+            </NavigationLink>
+            <AgentProfilesSettingsRoute />
+          </TestNavigationProvider>
+        ),
+      },
+    ],
+    { initialEntries: [initialEntry] },
+  );
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return router;
 }
 
 vi.mock("#/api/agent-profiles-service/agent-profiles-service.api", () => ({
@@ -267,60 +298,128 @@ describe("AgentProfilesLocalView save mapping", () => {
     editTarget = "my-agent";
     profileSupportsSkillsMock.mockReturnValue(true);
     backendKind.current = "local";
+    canManageProfiles.current = true;
   });
 
   it("renders the Agents route as a standalone page without settings navigation", () => {
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <MemoryRouter initialEntries={["/agents"]}>
-          <AgentProfilesSettingsRoute />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    );
+    renderRoute();
 
     expect(screen.getAllByRole("main")).toHaveLength(1);
     expect(screen.getByTestId("add-agent-profile")).toBeInTheDocument();
     expect(screen.queryByTestId("settings-navbar-desktop")).toBeNull();
   });
 
-  it("returns from the editor to the list when Agents is selected again", async () => {
-    vi.mocked(AgentProfilesService.getProfile).mockResolvedValue({
-      name: "my-agent",
-      profile: {
-        id: "p-1",
+  describe("leaving the editor", () => {
+    beforeEach(() => {
+      vi.mocked(AgentProfilesService.getProfile).mockResolvedValue({
         name: "my-agent",
-        revision: 1,
-        agent_kind: "openhands",
-        llm_profile_ref: "default",
-        mcp_server_refs: null,
-      },
-    } as never);
+        profile: {
+          id: "p-1",
+          name: "my-agent",
+          revision: 1,
+          agent_kind: "openhands",
+          llm_profile_ref: "default",
+          mcp_server_refs: null,
+        },
+      } as never);
+    });
 
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <MemoryRouter initialEntries={["/agents"]}>
-          <TestNavigationProvider>
-            <NavigationLink to="/agents" data-testid="agents-sidebar-link">
-              Agent
-            </NavigationLink>
-            <AgentProfilesSettingsRoute />
-          </TestNavigationProvider>
-        </MemoryRouter>
-      </QueryClientProvider>,
-    );
+    it("returns to the list when Agents is selected again", async () => {
+      renderRoute();
+      const user = userEvent.setup();
+      await user.click(screen.getByTestId("edit-agent-profile"));
+      expect(
+        await screen.findByTestId("agent-profile-editor-title"),
+      ).toHaveTextContent("my-agent");
 
-    const user = userEvent.setup();
-    await user.click(screen.getByTestId("edit-agent-profile"));
-    expect(
-      await screen.findByTestId("agent-profile-editor-title"),
-    ).toHaveTextContent("SETTINGS$EDIT_AGENT_PROFILE");
+      await user.click(screen.getByTestId("agents-sidebar-link"));
 
-    await user.click(screen.getByTestId("agents-sidebar-link"));
+      expect(await screen.findByTestId("add-agent-profile")).toBeVisible();
+      expect(screen.queryByTestId("agent-profile-editor-title")).toBeNull();
+    });
 
-    await waitFor(() =>
-      expect(screen.queryByTestId("agent-profile-editor-title")).toBeNull(),
-    );
-    expect(screen.getByTestId("add-agent-profile")).toBeInTheDocument();
+    it("reopens the same agent from its address, as a reload does", async () => {
+      renderRoute("/agents?agent=my-agent&open=tools");
+
+      expect(
+        await screen.findByTestId("agent-profile-editor-title"),
+      ).toHaveTextContent("my-agent");
+      expect(screen.getByTestId("mock-agent-settings")).toHaveAttribute(
+        "data-open-sections",
+        "tools",
+      );
+    });
+
+    it("shows the list to someone who may not edit agents", () => {
+      canManageProfiles.current = false;
+
+      renderRoute("/agents?agent=my-agent");
+
+      expect(screen.getByTestId("add-agent-profile")).toBeVisible();
+      expect(AgentProfilesService.getProfile).not.toHaveBeenCalled();
+    });
+
+    it("asks before dropping unsaved edits, and keeps them on cancel", async () => {
+      const router = renderRoute("/agents?agent=my-agent");
+      const user = userEvent.setup();
+      const input = await screen.findByTestId("agent-profile-name-input");
+      await user.type(input, "-2");
+
+      await user.click(screen.getByTestId("back-to-agent-profiles"));
+      await user.click(await screen.findByTestId("cancel-button"));
+
+      expect(input).toHaveValue("my-agent-2");
+      expect(router.state.location.search).toContain("agent=my-agent");
+
+      await user.click(screen.getByTestId("back-to-agent-profiles"));
+      await user.click(await screen.findByTestId("confirm-button"));
+
+      expect(await screen.findByTestId("add-agent-profile")).toBeVisible();
+    });
+
+    it("returns to the list after a save without asking", async () => {
+      emitControl = {
+        agentType: "openhands",
+        isValid: true,
+        isDirty: false,
+        invalidSection: null,
+        dirtySections: [],
+        buildAgentProfileFields: () => ({
+          agent_kind: "openhands",
+          mcp_server_refs: null,
+        }),
+        credentials: { isDirty: false, save: vi.fn(), reset: vi.fn() },
+      };
+      renderRoute("/agents?agent=my-agent");
+      const user = userEvent.setup();
+      await user.type(
+        await screen.findByTestId("agent-profile-name-input"),
+        "-2",
+      );
+
+      await user.click(screen.getByTestId("save-agent-profile-btn"));
+
+      expect(await screen.findByTestId("add-agent-profile")).toBeVisible();
+      expect(screen.queryByTestId("confirmation-modal")).toBeNull();
+    });
+
+    it("puts the stored values back when edits are discarded in place", async () => {
+      renderRoute("/agents?agent=my-agent");
+      const user = userEvent.setup();
+      await user.type(
+        await screen.findByTestId("agent-profile-name-input"),
+        "-2",
+      );
+
+      await user.click(screen.getByTestId("discard-agent-changes"));
+
+      await waitFor(() =>
+        expect(screen.queryByTestId("agent-save-bar")).toBeNull(),
+      );
+      expect(screen.getByTestId("agent-profile-name-input")).toHaveValue(
+        "my-agent",
+      );
+    });
   });
 
   it("keeps the list focused on agent profiles rather than separate resource libraries", () => {
@@ -363,28 +462,6 @@ describe("AgentProfilesLocalView save mapping", () => {
       public_skills: ["add-skill"],
       disabled_skills: ["mine"],
     });
-  });
-
-  it("prevents agent save until the inline router editor finishes", async () => {
-    emitControl = {
-      agentType: "openhands",
-      isValid: true,
-      isDirty: true,
-      buildAgentProfileFields: () => ({
-        agent_kind: "openhands",
-        mcp_server_refs: null,
-      }),
-      credentials: { isDirty: false, save: vi.fn(), reset: vi.fn() },
-    };
-    renderView();
-    const user = await openCreateAndName("router-agent");
-    const save = screen.getByTestId("save-agent-profile-btn");
-    expect(save).toBeEnabled();
-
-    await user.click(screen.getByTestId("test-router-edit"));
-    expect(save).toBeDisabled();
-    await user.click(screen.getByTestId("test-router-done"));
-    expect(save).toBeEnabled();
   });
 
   it("opens a new profile without a skill list on a cloud backend", async () => {
@@ -430,6 +507,8 @@ describe("AgentProfilesLocalView save mapping", () => {
       agentType: "openhands",
       isValid: true,
       isDirty: true,
+      invalidSection: null,
+      dirtySections: ["tools"],
       buildAgentProfileFields: () => ({
         agent_kind: "openhands",
         mcp_server_refs: null,
@@ -542,7 +621,7 @@ describe("AgentProfilesLocalView save mapping", () => {
     ).toHaveTextContent("SETTINGS$AGENT_PROFILE_SAVE_HINT");
   });
 
-  it("keeps Save in the editor header and reports profile save state", async () => {
+  it("shows the save bar only once an agent differs from what is stored", async () => {
     vi.mocked(AgentProfilesService.getProfile).mockResolvedValueOnce({
       name: "my-agent",
       profile: {
@@ -558,6 +637,8 @@ describe("AgentProfilesLocalView save mapping", () => {
       agentType: "openhands",
       isValid: true,
       isDirty: false,
+      invalidSection: null,
+      dirtySections: [],
       buildAgentProfileFields: () => ({
         agent_kind: "openhands",
         mcp_server_refs: null,
@@ -565,32 +646,17 @@ describe("AgentProfilesLocalView save mapping", () => {
       credentials: { isDirty: false, save: vi.fn(), reset: vi.fn() },
     };
 
-    renderView();
+    renderView("/agents?agent=my-agent");
     const user = userEvent.setup();
-    await user.click(screen.getByTestId("edit-agent-profile"));
-    await screen.findByTestId("mock-agent-settings");
-
-    const header = screen.getByTestId("agent-profile-editor-actions");
-    expect(header).toContainElement(
-      screen.getByTestId("back-to-agent-profiles"),
-    );
-    expect(header).toContainElement(
-      screen.getByTestId("save-agent-profile-btn"),
-    );
-    expect(screen.getByTestId("agent-profile-save-status")).toHaveTextContent(
-      "SETTINGS$AGENT_PROFILE_NO_CHANGES",
-    );
-    expect(screen.getByTestId("save-agent-profile-btn")).toBeDisabled();
+    const input = await screen.findByTestId("agent-profile-name-input");
+    expect(screen.queryByTestId("save-agent-profile-btn")).toBeNull();
     expect(screen.getByTestId("mock-agent-settings")).toHaveAttribute(
       "data-select-added-secret",
       "false",
     );
 
-    await user.type(screen.getByTestId("agent-profile-name-input"), "-renamed");
+    await user.type(input, "-renamed");
 
-    expect(screen.getByTestId("agent-profile-save-status")).toHaveTextContent(
-      "SETTINGS$AGENT_PROFILE_UNSAVED_CHANGES",
-    );
     expect(screen.getByTestId("save-agent-profile-btn")).toBeEnabled();
   });
 
@@ -599,6 +665,8 @@ describe("AgentProfilesLocalView save mapping", () => {
       agentType: "openhands",
       isValid: true,
       isDirty: true,
+      invalidSection: null,
+      dirtySections: ["tools"],
       buildAgentProfileFields: () => ({
         agent_kind: "openhands",
         mcp_server_refs: null,
@@ -628,6 +696,8 @@ describe("AgentProfilesLocalView save mapping", () => {
       agentType: "acp",
       isValid: true,
       isDirty: true,
+      invalidSection: null,
+      dirtySections: ["tools"],
       buildAgentProfileFields: () => ({
         agent_kind: "acp",
         mcp_server_refs: null,
@@ -687,6 +757,8 @@ describe("AgentProfilesLocalView save mapping", () => {
       agentType: "openhands",
       isValid: true,
       isDirty: true,
+      invalidSection: null,
+      dirtySections: ["tools"],
       // The editor models `mcp_server_refs`, so it re-emits what it was seeded
       // with; `disabled_skills` it does not, and survives via the merge.
       buildAgentProfileFields: () => ({
@@ -797,6 +869,8 @@ describe("AgentProfilesLocalView save mapping", () => {
         agentType: "openhands",
         isValid: true,
         isDirty: true,
+        invalidSection: null,
+        dirtySections: ["tools"],
         buildAgentProfileFields: () => ({
           agent_kind: "openhands",
           mcp_server_refs: ["slack"],
@@ -883,6 +957,8 @@ describe("AgentProfilesLocalView save mapping", () => {
         agentType: "openhands",
         isValid: true,
         isDirty: true,
+        invalidSection: null,
+        dirtySections: ["tools"],
         buildAgentProfileFields: () => ({
           agent_kind: "openhands",
           mcp_server_refs: ["github"],
@@ -924,6 +1000,8 @@ describe("AgentProfilesLocalView save mapping", () => {
         agentType: "acp",
         isValid: true,
         isDirty: true,
+        invalidSection: null,
+        dirtySections: ["tools"],
         buildAgentProfileFields: () => ({
           agent_kind: "acp",
           mcp_server_refs: ["github"],
@@ -1008,6 +1086,8 @@ describe("AgentProfilesLocalView save mapping", () => {
       agentType: "openhands",
       isValid: true,
       isDirty: false,
+      invalidSection: null,
+      dirtySections: [],
       buildAgentProfileFields: () => ({
         agent_kind: "openhands",
         mcp_server_refs: null,
@@ -1047,6 +1127,8 @@ describe("AgentProfilesLocalView save mapping", () => {
       agentType: "openhands",
       isValid: true,
       isDirty: true,
+      invalidSection: null,
+      dirtySections: ["tools"],
       buildAgentProfileFields: () => ({
         agent_kind: "openhands",
         mcp_server_refs: null,
@@ -1085,6 +1167,8 @@ describe("AgentProfilesLocalView save mapping", () => {
       agentType: "openhands",
       isValid: true,
       isDirty: false,
+      invalidSection: null,
+      dirtySections: [],
       buildAgentProfileFields: () => ({
         agent_kind: "openhands",
         mcp_server_refs: null,
@@ -1123,6 +1207,8 @@ describe("AgentProfilesLocalView save mapping", () => {
       agentType: "openhands",
       isValid: true,
       isDirty: true,
+      invalidSection: null,
+      dirtySections: ["tools"],
       buildAgentProfileFields: () => ({
         agent_kind: "openhands",
         mcp_server_refs: null,
@@ -1154,12 +1240,16 @@ describe("AgentProfilesLocalView save mapping", () => {
         llm_profile_ref: "default",
         condenser: { kind: "NoOpCondenserSettings" },
         mcp_server_refs: ["github"],
+        integration_refs: ["org-github"],
+        sandbox_grouping_strategy: "GROUP_BY_NEWEST",
       },
     } as never);
     emitControl = {
       agentType: "acp",
       isValid: true,
       isDirty: true,
+      invalidSection: null,
+      dirtySections: ["tools"],
       buildAgentProfileFields: () => ({
         agent_kind: "acp",
         mcp_server_refs: null,
@@ -1179,7 +1269,8 @@ describe("AgentProfilesLocalView save mapping", () => {
 
     await waitFor(() => expect(saveMutate).toHaveBeenCalledTimes(1));
     // No stored openhands fields may leak into the acp payload — the server's
-    // extra="forbid" union would 422 on a mongrel profile.
+    // extra="forbid" union would 422 on a mongrel profile. Fields both kinds
+    // store and the editor doesn't show are kept.
     expect(saveMutate).toHaveBeenCalledWith({
       name: "my-agent",
       profile: {
@@ -1189,6 +1280,8 @@ describe("AgentProfilesLocalView save mapping", () => {
         acp_model: "claude-opus-4-8",
         acp_command: null,
         acp_args: null,
+        integration_refs: ["org-github"],
+        sandbox_grouping_strategy: "GROUP_BY_NEWEST",
       },
     });
   });
@@ -1212,6 +1305,8 @@ describe("AgentProfilesLocalView save mapping", () => {
       agentType: "openhands",
       isValid: true,
       isDirty: false,
+      invalidSection: null,
+      dirtySections: [],
       buildAgentProfileFields: () => ({
         agent_kind: "openhands",
         mcp_server_refs: null,
@@ -1223,9 +1318,9 @@ describe("AgentProfilesLocalView save mapping", () => {
     const user = userEvent.setup();
     await user.click(screen.getByTestId("edit-agent-profile"));
     await screen.findByTestId("mock-agent-settings");
-    await waitFor(() => {
-      expect(screen.getByTestId("save-agent-profile-btn")).not.toBeDisabled();
-    });
+    expect(screen.getByTestId("agent-profile-llm-missing")).toHaveTextContent(
+      "SETTINGS$AGENT_EDITOR_LLM_REPLACED",
+    );
     await user.click(screen.getByTestId("save-agent-profile-btn"));
 
     await waitFor(() => expect(saveMutate).toHaveBeenCalledTimes(1));
@@ -1249,6 +1344,8 @@ describe("AgentProfilesLocalView save mapping", () => {
       agentType: "openhands",
       isValid: true,
       isDirty: false,
+      invalidSection: null,
+      dirtySections: [],
       buildAgentProfileFields: () => ({
         agent_kind: "openhands",
         mcp_server_refs: null,
@@ -1260,7 +1357,7 @@ describe("AgentProfilesLocalView save mapping", () => {
     const user = userEvent.setup();
     await user.click(screen.getByTestId("edit-agent-profile"));
     await screen.findByTestId("mock-agent-settings");
-    expect(screen.getByTestId("save-agent-profile-btn")).toBeDisabled();
+    expect(screen.queryByTestId("agent-save-bar")).toBeNull();
   });
 
   it("keeps the agent draft while creating a reusable LLM profile in a dialog", async () => {
@@ -1299,6 +1396,8 @@ describe("AgentProfilesLocalView save mapping", () => {
       agentType: "openhands",
       isValid: true,
       isDirty: true,
+      invalidSection: null,
+      dirtySections: ["tools"],
       buildAgentProfileFields: () => ({
         agent_kind: "openhands",
         mcp_server_refs: null,
@@ -1336,6 +1435,8 @@ describe("AgentProfilesLocalView save mapping", () => {
       agentType: "openhands",
       isValid: true,
       isDirty: true,
+      invalidSection: null,
+      dirtySections: ["tools"],
       buildAgentProfileFields: () => ({
         agent_kind: "openhands",
         mcp_server_refs: null,
@@ -1346,7 +1447,6 @@ describe("AgentProfilesLocalView save mapping", () => {
     renderView();
     const user = await openCreateAndName("cloud-agent");
 
-    expect(screen.queryByTestId("agent-profile-available-llms")).toBeNull();
     await user.click(screen.getByTestId("agent-profile-available-llm-fast"));
     await user.click(screen.getByTestId("save-agent-profile-btn"));
 
@@ -1355,107 +1455,6 @@ describe("AgentProfilesLocalView save mapping", () => {
       llm_profile_ref: "default",
       available_llm_profile_refs: ["default", "fast"],
     });
-  });
-
-  it("uses the toggle-row LLM selector on Cloud when the flag is on", async () => {
-    backendKind.current = "cloud";
-    cloudConfigData = { isUnifiedAgentProfilesEnabled: true };
-    llmProfilesData = {
-      profiles: [
-        { name: "default", model: "gpt-5" },
-        { name: "fast", model: "gpt-5-mini" },
-      ],
-      active_profile: "default",
-    };
-    launchOptionsData = {
-      llm_profiles: llmProfilesData.profiles,
-      mcp_servers: [],
-    };
-
-    renderView();
-    const user = await openCreateAndName("cloud-agent");
-
-    expect(screen.queryByTestId("agent-profile-available-llms")).toBeNull();
-    expect(
-      screen.queryByTestId("agent-profile-llm-choices-option-default"),
-    ).toBeNull();
-    expect(
-      screen.getByTestId("agent-profile-available-llm-default"),
-    ).toBeChecked();
-    expect(
-      screen.getByTestId("agent-profile-available-llm-fast"),
-    ).not.toBeChecked();
-    await user.click(screen.getByTestId("agent-profile-available-llm-fast"));
-    expect(
-      screen.getByTestId("agent-profile-available-llm-fast"),
-    ).toBeChecked();
-  });
-
-  it("hides the explicit default chooser when only one LLM is available", async () => {
-    llmProfilesData = {
-      profiles: [
-        { name: "default", model: "gpt-5" },
-        { name: "fast", model: "gpt-5-mini" },
-      ],
-      active_profile: "default",
-    };
-
-    renderView();
-    await openCreateAndName("single-default-agent");
-
-    expect(
-      screen.getByTestId("agent-profile-available-llm-default"),
-    ).toBeChecked();
-    expect(
-      screen.queryByTestId("agent-profile-default-llm-default"),
-    ).not.toBeInTheDocument();
-  });
-
-  it("lets long LLM names and models shrink beside the default and row actions", async () => {
-    const longName = "deepseek-flash-with-a-very-long-profile-name";
-    const longModel = "deepseek/deepseek-flash-with-a-very-long-model-id";
-    llmProfilesData = {
-      profiles: [
-        { name: longName, model: longModel },
-        { name: "fast", model: "gpt-5-mini" },
-      ],
-      active_profile: longName,
-    };
-
-    renderView();
-    const user = await openCreateAndName("long-llm-agent");
-    await user.click(screen.getByTestId("agent-profile-available-llm-fast"));
-    const defaultRadio = screen.getByTestId(
-      `agent-profile-default-llm-${longName}`,
-    );
-    // Phones keep the radio but hide its visible word to free the name column.
-    expect(
-      within(defaultRadio.closest("label")!).getByText(
-        "SETTINGS$PROFILE_DEFAULT",
-      ),
-    ).toHaveClass("max-sm:sr-only");
-
-    // jsdom has no layout: assert the flex chain that lets `truncate` work.
-    // Every box between the shrinking row column and the truncated text must
-    // be allowed below its content width, or the text spills over the
-    // Default radio and the edit/delete actions on narrow screens.
-    const switchLabel = screen
-      .getByTestId(`agent-profile-available-llm-${longName}`)
-      .closest("label")!;
-    const rowColumn = switchLabel.parentElement!;
-    expect(rowColumn).toHaveClass("min-w-0", "flex-1");
-    expect(switchLabel).toHaveClass("min-w-0", "max-w-full");
-    for (const text of [longName, longModel]) {
-      const truncated = within(switchLabel).getByTitle(text);
-      expect(truncated).toHaveClass("truncate");
-      for (
-        let box = truncated.parentElement!;
-        box !== switchLabel;
-        box = box.parentElement!
-      ) {
-        expect(box).toHaveClass("min-w-0");
-      }
-    }
   });
 
   it("saves an explicit default from the available LLM profiles", async () => {
@@ -1470,6 +1469,8 @@ describe("AgentProfilesLocalView save mapping", () => {
       agentType: "openhands",
       isValid: true,
       isDirty: true,
+      invalidSection: null,
+      dirtySections: ["tools"],
       buildAgentProfileFields: () => ({
         agent_kind: "openhands",
         mcp_server_refs: null,
@@ -1481,14 +1482,8 @@ describe("AgentProfilesLocalView save mapping", () => {
     const user = await openCreateAndName("multi-default-agent");
     await user.click(screen.getByTestId("agent-profile-available-llm-fast"));
 
-    const defaultChoice = screen.getByTestId(
-      "agent-profile-default-llm-default",
-    );
-    const fastChoice = screen.getByTestId("agent-profile-default-llm-fast");
-    expect(defaultChoice).toBeChecked();
-    expect(fastChoice).not.toBeChecked();
-
-    await user.click(fastChoice);
+    await user.click(screen.getByTestId("agent-profile-default-llm"));
+    await user.click(await screen.findByRole("option", { name: /^fast/ }));
     await user.click(screen.getByTestId("save-agent-profile-btn"));
 
     await waitFor(() => expect(saveMutate).toHaveBeenCalledTimes(1));
@@ -1498,7 +1493,7 @@ describe("AgentProfilesLocalView save mapping", () => {
     });
   });
 
-  it("reopens with the saved default LLM checked", async () => {
+  it("reopens on the saved default LLM", async () => {
     llmProfilesData = {
       profiles: [
         { name: "default", model: "gpt-5" },
@@ -1522,6 +1517,8 @@ describe("AgentProfilesLocalView save mapping", () => {
       agentType: "openhands",
       isValid: true,
       isDirty: false,
+      invalidSection: null,
+      dirtySections: [],
       buildAgentProfileFields: () => ({
         agent_kind: "openhands",
         mcp_server_refs: null,
@@ -1534,11 +1531,10 @@ describe("AgentProfilesLocalView save mapping", () => {
     await user.click(screen.getByTestId("edit-agent-profile"));
     await screen.findByTestId("mock-agent-settings");
 
-    expect(screen.getByTestId("agent-profile-default-llm-fast")).toBeChecked();
-    expect(
-      screen.getByTestId("agent-profile-default-llm-default"),
-    ).not.toBeChecked();
-    expect(screen.getByTestId("save-agent-profile-btn")).toBeDisabled();
+    expect(screen.getByTestId("agent-profile-default-llm")).toHaveValue(
+      "fast (gpt-5-mini)",
+    );
+    expect(screen.queryByTestId("agent-save-bar")).toBeNull();
   });
 
   it("toggles LLM availability and manages saved profiles from one row", async () => {
@@ -1553,6 +1549,8 @@ describe("AgentProfilesLocalView save mapping", () => {
       agentType: "openhands",
       isValid: true,
       isDirty: true,
+      invalidSection: null,
+      dirtySections: ["tools"],
       buildAgentProfileFields: () => ({
         agent_kind: "openhands",
         mcp_server_refs: null,
@@ -1561,10 +1559,6 @@ describe("AgentProfilesLocalView save mapping", () => {
     };
     renderView();
     const user = await openCreateAndName("my-agent");
-    expect(screen.queryByTestId("agent-profile-available-llms")).toBeNull();
-    expect(
-      screen.queryByTestId("agent-profile-llm-choices-option-default"),
-    ).toBeNull();
     const defaultToggle = screen.getByTestId(
       "agent-profile-available-llm-default",
     );
@@ -1606,6 +1600,8 @@ describe("AgentProfilesLocalView save mapping", () => {
       agentType: "openhands",
       isValid: true,
       isDirty: true,
+      invalidSection: null,
+      dirtySections: ["tools"],
       buildAgentProfileFields: () => ({
         agent_kind: "openhands",
         mcp_server_refs: null,
@@ -1616,14 +1612,15 @@ describe("AgentProfilesLocalView save mapping", () => {
     renderView();
     const user = await openCreateAndName("multi-agent");
     await user.click(screen.getByTestId("agent-profile-available-llm-fast"));
-    await user.click(screen.getByTestId("agent-profile-available-llm-default"));
+    await user.click(screen.getByTestId("agent-profile-available-llm-deep"));
+    await user.click(screen.getByTestId("agent-profile-available-llm-fast"));
 
     await user.click(screen.getByTestId("save-agent-profile-btn"));
 
     await waitFor(() => expect(saveMutate).toHaveBeenCalledTimes(1));
     expect(saveMutate.mock.calls[0][0].profile).toMatchObject({
-      llm_profile_ref: "fast",
-      available_llm_profile_refs: ["fast"],
+      llm_profile_ref: "default",
+      available_llm_profile_refs: ["default", "deep"],
     });
   });
 
@@ -1639,6 +1636,8 @@ describe("AgentProfilesLocalView save mapping", () => {
       agentType: "openhands",
       isValid: true,
       isDirty: true,
+      invalidSection: null,
+      dirtySections: ["tools"],
       buildAgentProfileFields: () => ({
         agent_kind: "openhands",
         mcp_server_refs: null,
@@ -1648,7 +1647,9 @@ describe("AgentProfilesLocalView save mapping", () => {
 
     renderView();
     const user = await openCreateAndName("all-agent");
-    await user.click(screen.getByTestId("agent-profile-available-llm-all"));
+    await user.click(
+      screen.getByTestId("agent-profile-available-llm-mode-all"),
+    );
 
     await user.click(screen.getByTestId("save-agent-profile-btn"));
 
@@ -1665,6 +1666,8 @@ describe("AgentProfilesLocalView save mapping", () => {
       agentType: "openhands",
       isValid: true,
       isDirty: true,
+      invalidSection: null,
+      dirtySections: ["tools"],
       buildAgentProfileFields: () => ({
         agent_kind: "openhands",
         mcp_server_refs: null,
@@ -1673,15 +1676,12 @@ describe("AgentProfilesLocalView save mapping", () => {
     };
 
     renderView();
-    const user = await openCreateAndName("my-oh");
-    await user.click(screen.getByTestId("save-agent-profile-btn"));
+    await openCreateAndName("my-oh");
 
-    await waitFor(() =>
-      expect(displayErrorToast).toHaveBeenCalledWith(
-        "SETTINGS$AGENT_PROFILE_LLM_REQUIRED",
-      ),
+    expect(screen.getByTestId("save-agent-profile-btn")).toBeDisabled();
+    expect(screen.getByTestId("agent-profile-save-problem")).toHaveTextContent(
+      "SETTINGS$AGENT_PROFILE_LLM_REQUIRED",
     );
-    expect(saveMutate).not.toHaveBeenCalled();
   });
 
   it("reads a profile to edit only after the default migration", async () => {
@@ -1726,6 +1726,8 @@ describe("AgentProfilesLocalView save mapping", () => {
         agentType: "openhands",
         isValid: true,
         isDirty: false,
+        invalidSection: null,
+        dirtySections: [],
         buildAgentProfileFields: () => ({
           agent_kind: "openhands",
           mcp_server_refs: null,
@@ -1814,6 +1816,7 @@ describe("AgentProfilesLocalView save mapping", () => {
       emitControl = {
         ...(emitControl as AgentSettingsSaveControl),
         isDirty: true,
+        dirtySections: ["tools"],
       };
 
       renderView();

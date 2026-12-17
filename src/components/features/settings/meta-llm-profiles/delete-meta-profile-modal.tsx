@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { BrandButton } from "#/components/features/settings/brand-button";
 import { LoadingSpinner } from "#/components/shared/loading-spinner";
@@ -15,12 +15,15 @@ interface DeleteMetaProfileModalProps {
   name: string | null;
   onClose: () => void;
   onDeleted?: (name: string) => void;
+  /** Extra warning, such as which agents use the router. */
+  children?: ReactNode;
 }
 
 export function DeleteMetaProfileModal({
   name,
   onClose,
   onDeleted,
+  children,
 }: DeleteMetaProfileModalProps) {
   const { t } = useTranslation("openhands");
   const deleteMetaProfile = useDeleteMetaProfile();
@@ -94,6 +97,7 @@ export function DeleteMetaProfileModal({
           {t(I18nKey.SETTINGS$META_PROFILE_DELETE_SHARED_WARNING)}
         </p>
       ) : null}
+      {children}
     </ApiKeyModalBase>
   );
 }
