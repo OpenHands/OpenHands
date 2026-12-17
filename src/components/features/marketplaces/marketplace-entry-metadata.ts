@@ -2,11 +2,6 @@ import loaders from "virtual:marketplace-files";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { MARKETPLACES_QUERY_KEYS } from "#/hooks/query/query-keys";
 import { bundledEntryKey } from "#/utils/default-marketplace-catalog";
-import { SKILLS_CATALOG } from "@openhands/extensions/skills";
-import {
-  getTemplateTriggerKinds,
-  isRecommendedAutomation,
-} from "#/utils/automation-catalog";
 import { isIntegrationCatalogEntry } from "#/utils/mcp-marketplace-utils";
 import type {
   CatalogEntry,
@@ -29,23 +24,6 @@ export interface NormalizedGitProvenance {
   browseUrl: string | null;
   /** True when the source string was a local path that we intentionally sanitized. */
   isLocalPath: boolean;
-}
-
-export interface EntryHighlight {
-  labelKey:
-    | "transport"
-    | "auth"
-    | "requirements"
-    | "category"
-    | "triggers"
-    | "license"
-    | "stage"
-    | "surface"
-    | "version"
-    | "setupTime"
-    | "execution"
-    | "source";
-  value: string;
 }
 
 export interface EntryFilePreview {
@@ -120,7 +98,7 @@ export function getAppTileTheme(name: string): AppTileTheme {
 
 /**
  * Returns a CSS color expression (variable or catalog runtime color) for the
- * subtle ambient hero glow and Quick-Peek accent bar. Never returns raw hex
+ * subtle ambient hero glow. Never returns raw hex
  * literals from component source.
  */
 export function getEntryAccentColor(entry: CatalogEntry): string {
@@ -338,14 +316,6 @@ function packagedEntryKey(
   return `${entry.kind}:${entry.name}`;
 }
 
-export function entryFileLoader(
-  entry: CatalogEntry,
-  sourceRecord?: MarketplaceSource | null,
-) {
-  const key = packagedEntryKey(entry, sourceRecord);
-  return key ? loaders[key] : undefined;
-}
-
 export function catalogPreview(entry: CatalogEntry): EntryFilePreview {
   const content = JSON.stringify(
     {
@@ -371,167 +341,33 @@ export function catalogPreview(entry: CatalogEntry): EntryFilePreview {
   };
 }
 
+export function entryFileQuery(
+  entry: CatalogEntry,
+  sourceRecord?: MarketplaceSource | null,
+) {
+  const key = packagedEntryKey(entry, sourceRecord);
+  return {
+    queryKey: MARKETPLACES_QUERY_KEYS.bundledFiles(key),
+    queryFn: key ? loaders[key] : undefined,
+    staleTime: Infinity,
+    retry: false,
+    meta: { disableToast: true },
+  };
+}
+
 export function useEntryFiles(
   entry: CatalogEntry,
   sourceRecord?: MarketplaceSource | null,
 ) {
-  const load = entryFileLoader(entry, sourceRecord);
-  const query = useQuery({
-    queryKey: MARKETPLACES_QUERY_KEYS.bundledFiles(
-      packagedEntryKey(entry, sourceRecord),
-    ),
-    queryFn: load ?? skipToken,
-    staleTime: Infinity,
-    retry: false,
-    meta: { disableToast: true },
-  });
+  const options = entryFileQuery(entry, sourceRecord);
+  const load = options.queryFn;
+  const query = useQuery({ ...options, queryFn: load ?? skipToken });
   if (load && query.isPending) return [];
   if (!load || !query.data?.length) return [catalogPreview(entry)];
   return query.data.map((file): EntryFilePreview => ({
     ...file,
     githubUrl: `https://github.com/${DEFAULT_EXTENSIONS_REPO}/blob/main/${file.repoPath}`,
   }));
-}
-
-export function buildEntryHighlights(
-  entry: CatalogEntry,
-  provenance: NormalizedGitProvenance,
-): EntryHighlight[] {
-  if (entry.kind === "mcp" && isIntegrationCatalogEntry(entry.manifest)) {
-    const options = entry.manifest.connectionOptions ?? [];
-    const transports = Array.from(
-      new Set(
-        options
-          .map((o) => o.transport?.kind)
-          .filter((v): v is NonNullable<typeof v> => Boolean(v)),
-      ),
-    );
-    const auths = Array.from(
-      new Set(
-        options
-          .map((o) => o.auth?.strategy)
-          .filter((v): v is NonNullable<typeof v> => Boolean(v)),
-      ),
-    );
-    return [
-      {
-        labelKey: "transport",
-        value: transports.length > 0 ? transports.join(", ") : "mcp",
-      },
-      {
-        labelKey: "auth",
-        value: auths.length > 0 ? auths.join(", ") : "none",
-      },
-      {
-        labelKey: "category",
-        value: entry.tags[0] ?? "integration",
-      },
-      {
-        labelKey: "source",
-        value: provenance.repoLabel,
-      },
-    ];
-  }
-
-  if (entry.kind === "skill") {
-    const bundledSkill = bundledEntryKey(entry)
-      ? SKILLS_CATALOG.find((s) => s.name === entry.name)
-      : undefined;
-    const triggers = bundledSkill?.triggers ?? [];
-    return [
-      {
-        labelKey: "category",
-        value: bundledSkill?.category ?? entry.tags[0] ?? "general",
-      },
-      {
-        labelKey: "triggers",
-        value:
-          triggers.length > 0 ? triggers.slice(0, 3).join(", ") : "on demand",
-      },
-      {
-        labelKey: "license",
-        value: bundledSkill?.license ?? "—",
-      },
-      {
-        labelKey: "source",
-        value: provenance.repoLabel,
-      },
-    ];
-  }
-
-  if (entry.kind === "app") {
-    const isBeta =
-      entry.tags.includes("beta") ||
-      (typeof entry.manifest === "object" &&
-        entry.manifest !== null &&
-        "beta" in entry.manifest &&
-        Boolean((entry.manifest as { beta?: boolean }).beta));
-    return [
-      {
-        labelKey: "surface",
-        value: `/extensions/${entry.name}`,
-      },
-      {
-        labelKey: "stage",
-        value: isBeta ? "Beta" : "Stable",
-      },
-      {
-        labelKey: "version",
-        value: entry.version ?? "latest",
-      },
-      {
-        labelKey: "source",
-        value: provenance.repoLabel,
-      },
-    ];
-  }
-
-  if (entry.kind === "automation") {
-    const auto = isRecommendedAutomation(entry.manifest)
-      ? entry.manifest
-      : null;
-    const triggers = auto ? getTemplateTriggerKinds(auto) : [];
-    return [
-      {
-        labelKey: "triggers",
-        value: triggers.length > 0 ? triggers.join(", ") : "manual",
-      },
-      {
-        labelKey: "requirements",
-        value: entry.requires.length > 0 ? entry.requires.join(", ") : "—",
-      },
-      {
-        labelKey: "setupTime",
-        value: auto?.estimatedSetupMinutes
-          ? `~${auto.estimatedSetupMinutes} min`
-          : "—",
-      },
-      {
-        labelKey: "source",
-        value: provenance.repoLabel,
-      },
-    ];
-  }
-
-  // Plugin
-  return [
-    {
-      labelKey: "category",
-      value: entry.tags[0] ?? "plugin",
-    },
-    {
-      labelKey: "version",
-      value: entry.version ?? "latest",
-    },
-    {
-      labelKey: "requirements",
-      value: entry.requires.length > 0 ? entry.requires.join(", ") : "—",
-    },
-    {
-      labelKey: "source",
-      value: provenance.repoLabel,
-    },
-  ];
 }
 
 export function buildEntryPermissions(

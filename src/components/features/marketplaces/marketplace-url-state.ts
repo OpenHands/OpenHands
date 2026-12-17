@@ -41,7 +41,6 @@ export const MARKETPLACE_URL_PARAMS = {
   STATUS: "status",
   CONTENT: "content",
   TAG: "tag",
-  PEEK: "peek",
   TAB: "tab",
   FILE: "file",
   FROM: "from",
@@ -77,8 +76,6 @@ export interface ParsedMarketplaceUrlState {
   groupBy: MarketplaceGroupBy;
   selectedSources: Set<string>;
   filter: MarketplaceFilterState;
-  /** `<kindSlug>/<name>` or `<kind>:<name>@<marketplace>` */
-  peek: string | null;
 }
 
 function parseListParam(params: URLSearchParams, key: string): string[] {
@@ -129,7 +126,6 @@ export function parseMarketplaceSearchParams(
   );
 
   const query = params.get(MARKETPLACE_URL_PARAMS.QUERY) ?? "";
-  const peek = params.get(MARKETPLACE_URL_PARAMS.PEEK)?.trim() || null;
 
   return {
     tab,
@@ -141,7 +137,6 @@ export function parseMarketplaceSearchParams(
       contents,
       tags,
     },
-    peek,
   };
 }
 
@@ -182,49 +177,8 @@ export function serializeMarketplaceSearchParams(
       Array.from(state.filter.tags).sort().join(","),
     );
   }
-  if (state.peek) {
-    params.set(MARKETPLACE_URL_PARAMS.PEEK, state.peek);
-  }
   const serialized = params.toString();
   return serialized ? `?${serialized}` : "";
-}
-
-export function formatPeekParam(
-  entry: Pick<CatalogEntry, "kind" | "name" | "marketplace">,
-): string {
-  return `${CATALOG_KIND_SLUGS[entry.kind]}/${entry.name}`;
-}
-
-export function findEntryByPeekParam<
-  T extends Pick<CatalogEntry, "id" | "kind" | "name" | "marketplace">,
->(entries: readonly T[], peek: string | null): T | null {
-  if (!peek) return null;
-  const byId = entries.find((entry) => entry.id === peek);
-  if (byId) return byId;
-
-  const slashIdx = peek.indexOf("/");
-  if (slashIdx <= 0) return null;
-  const kind = parseCatalogKindSlug(peek.slice(0, slashIdx));
-  const rest = peek.slice(slashIdx + 1);
-  if (!kind || !rest) return null;
-
-  const atIdx = rest.lastIndexOf("@");
-  if (atIdx > 0) {
-    const name = rest.slice(0, atIdx);
-    const marketplace = rest.slice(atIdx + 1);
-    return (
-      entries.find(
-        (entry) =>
-          entry.kind === kind &&
-          entry.name === name &&
-          entry.marketplace === marketplace,
-      ) ?? null
-    );
-  }
-
-  return (
-    entries.find((entry) => entry.kind === kind && entry.name === rest) ?? null
-  );
 }
 
 export interface MarketplaceItemLinkOptions {

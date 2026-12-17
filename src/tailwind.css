@@ -1064,18 +1064,8 @@ code .token {
   );
 }
 
-@utility marketplace-peek-accent-bar {
-  height: 3px;
-  background: var(--marketplace-accent, var(--oh-border));
-}
-
 @utility marketplace-manage-sources-dialog {
   width: min(48rem, 92vw);
-  max-height: 85vh;
-}
-
-@utility marketplace-peek-dialog {
-  width: min(36rem, 92vw);
   max-height: 85vh;
 }
 

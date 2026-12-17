@@ -195,12 +195,6 @@ function renderScreen() {
   });
 }
 
-async function openPanel(testId: string) {
-  const user = userEvent.setup();
-  await user.click(await screen.findByTestId(`catalog-entry-${testId}`));
-  return { user, panel: await screen.findByTestId("marketplace-entry-panel") };
-}
-
 async function pick(name: string) {
   const user = userEvent.setup();
   await user.click(
@@ -247,7 +241,7 @@ beforeEach(() => {
   vi.spyOn(MarketplacesService, "getCatalog").mockResolvedValue(CATALOG);
 });
 
-describe("MarketplaceScreen: one card, one panel, one install", () => {
+describe("MarketplaceScreen: catalog actions", () => {
   it("includes local discoveries without duplicating public or installed entries", async () => {
     vi.mocked(SkillsService.getSkillCatalog).mockResolvedValue([
       {
@@ -283,12 +277,14 @@ describe("MarketplaceScreen: one card, one panel, one install", () => {
     for (const id of ["skill-personal", "plugin-helpers", "app-planner"]) {
       expect(
         await screen.findByTestId(`catalog-entry-action-${id}`),
-      ).toHaveTextContent("MARKETPLACES$ACTION_MANAGE");
+      ).toHaveAccessibleName("MARKETPLACES$ACTION_MANAGE");
     }
     expect(screen.queryByTestId("catalog-entry-skill-public-only")).toBeNull();
     expect(screen.getAllByTestId("catalog-entry-skill-github")).toHaveLength(1);
-    const { panel } = await openPanel("skill-personal");
-    expect(panel).not.toHaveTextContent("/private");
+    await userEvent.click(screen.getByTestId("catalog-entry-skill-personal"));
+    expect(navigateMock).toHaveBeenCalledWith(
+      "/marketplace/%40local/skills/personal",
+    );
   });
 
   it("counts Local as a browsable source with visibility controls and no Git actions", async () => {
@@ -337,26 +333,34 @@ describe("MarketplaceScreen: one card, one panel, one install", () => {
 
   it.each([
     ["mcp-linear", "MARKETPLACES$ACTION_INSTALL"],
-    ["skill-github", "MARKETPLACES$ACTION_MANAGE"],
     ["plugin-pr-review", "MARKETPLACES$ACTION_INSTALL"],
     ["app-whiteboard", "MARKETPLACES$ACTION_INSTALL"],
     [`automation-${withSetup.id}`, "MARKETPLACES$ACTION_SET_UP"],
     ["skill-shared", "MARKETPLACES$ACTION_REPLACE"],
   ])(
-    "the %s card opens the same panel, whose action reads %s",
+    "the %s card opens its full page independently of %s",
     async (testId, label) => {
       const install = vi.spyOn(MarketplacesService, "installEntry");
       renderScreen();
 
       const card = await screen.findByTestId(`catalog-entry-action-${testId}`);
-      expect(card).toHaveTextContent(label);
-      const { panel } = await openPanel(testId);
-
-      expect(
-        within(panel).getByTestId("marketplace-entry-panel-action"),
-      ).toHaveTextContent(label);
+      expect(card).toHaveAccessibleName(
+        label === "MARKETPLACES$ACTION_INSTALL"
+          ? "MARKETPLACES$ACTION_INSTALL_NAMED"
+          : label,
+      );
+      expect(card.textContent).toBe("");
+      const listing = screen.getByTestId(`catalog-entry-${testId}`);
+      expect(listing).not.toHaveTextContent(
+        /MARKETPLACES\$(STATUS_INSTALLED|RUNS_CODE)/,
+      );
+      await userEvent.click(listing);
+      expect(navigateMock).toHaveBeenCalledWith(
+        screen
+          .getByTestId(`catalog-entry-full-page-${testId}`)
+          .getAttribute("href"),
+      );
       expect(install).not.toHaveBeenCalled();
-      expect(navigateMock).not.toHaveBeenCalled();
     },
   );
 
@@ -365,16 +369,15 @@ describe("MarketplaceScreen: one card, one panel, one install", () => {
     ["plugin-pr-review", DEFAULT, "plugin", "pr-review"],
     ["app-whiteboard", DEFAULT, "app", "whiteboard"],
   ])(
-    "installs %s through the marketplace and closes the panel",
+    "installs %s through the marketplace",
     async (testId, marketplace, kind, name) => {
       const install = vi
         .spyOn(MarketplacesService, "installEntry")
         .mockResolvedValue();
       renderScreen();
-      const { user, panel } = await openPanel(testId);
-
+      const user = userEvent.setup();
       await user.click(
-        within(panel).getByTestId("marketplace-entry-panel-action"),
+        await screen.findByTestId(`catalog-entry-action-${testId}`),
       );
 
       expect(install).toHaveBeenCalledWith(marketplace, {
@@ -382,26 +385,16 @@ describe("MarketplaceScreen: one card, one panel, one install", () => {
         name,
         force: false,
       });
-      await waitFor(() =>
-        expect(
-          screen.queryByTestId("marketplace-entry-panel"),
-        ).not.toBeInTheDocument(),
-      );
     },
   );
 
-  it("replaces a copy installed from another repository and says so first", async () => {
+  it("replaces a copy installed from another repository", async () => {
     const install = vi
       .spyOn(MarketplacesService, "installEntry")
       .mockResolvedValue();
     renderScreen();
-    const { user, panel } = await openPanel("skill-shared");
-
-    expect(
-      within(panel).getByTestId("marketplace-panel-other-source"),
-    ).toHaveTextContent("MARKETPLACES$INSTALLED_FROM_OTHER");
-    await user.click(
-      within(panel).getByTestId("marketplace-entry-panel-action"),
+    await userEvent.click(
+      await screen.findByTestId("catalog-entry-action-skill-shared"),
     );
 
     expect(install).toHaveBeenCalledWith("acme", {
@@ -424,19 +417,14 @@ describe("MarketplaceScreen: one card, one panel, one install", () => {
       expect(
         await screen.findByTestId(`catalog-entry-blocked-${testId}`),
       ).toHaveTextContent(reason);
-      const { panel } = await openPanel(testId);
-
       expect(
-        within(panel).getByTestId("marketplace-panel-blocked"),
-      ).toHaveTextContent(reason);
-      expect(
-        within(panel).getByTestId("marketplace-entry-panel-action"),
+        screen.getByTestId(`catalog-entry-action-${testId}`),
       ).toBeDisabled();
       expect(install).not.toHaveBeenCalled();
     },
   );
 
-  it("installs once and keeps the panel open when the install fails", async () => {
+  it("installs once and re-enables the action when the install fails", async () => {
     let fail: (error: Error) => void = () => {};
     const install = vi
       .spyOn(MarketplacesService, "installEntry")
@@ -447,9 +435,8 @@ describe("MarketplaceScreen: one card, one panel, one install", () => {
           }),
       );
     renderScreen();
-    const { user, panel } = await openPanel("skill-lint");
-    const action = within(panel).getByTestId("marketplace-entry-panel-action");
-
+    const user = userEvent.setup();
+    const action = await screen.findByTestId("catalog-entry-action-skill-lint");
     await user.click(action);
     await user.click(action);
     expect(action).toBeDisabled();
@@ -457,28 +444,22 @@ describe("MarketplaceScreen: one card, one panel, one install", () => {
 
     await waitFor(() => expect(action).toBeEnabled());
     expect(install).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId("marketplace-entry-panel")).toBeVisible();
   });
 
   it("opens the MCP form, which installs through the marketplace", async () => {
     renderScreen();
-    const { user, panel } = await openPanel("mcp-linear");
-
+    const user = userEvent.setup();
     await user.click(
-      within(panel).getByTestId("marketplace-entry-panel-action"),
+      await screen.findByTestId("catalog-entry-action-mcp-linear"),
     );
 
     expect(await screen.findByTestId("mcp-install-modal")).toBeVisible();
-    expect(
-      screen.queryByTestId("marketplace-entry-panel"),
-    ).not.toBeInTheDocument();
   });
 
   it.each([
-    // Skills and MCP servers are managed on Agents with unified agent profiles.
-    ["skill", "github", "/agents"],
-    ["mcp", "linear", "/agents"],
-    ["app", "whiteboard", "/apps"],
+    ["skill", "github", "skills"],
+    ["mcp", "linear", "mcp"],
+    ["app", "whiteboard", "apps"],
   ])("manages an installed %s %s on its own page", async (kind, name, page) => {
     vi.spyOn(MarketplacesService, "getCatalog").mockResolvedValue({
       ...CATALOG,
@@ -490,14 +471,24 @@ describe("MarketplaceScreen: one card, one panel, one install", () => {
     });
     const install = vi.spyOn(MarketplacesService, "installEntry");
     renderScreen();
-    const { user, panel } = await openPanel(`${kind}-${name}`);
-
+    const user = userEvent.setup();
     await user.click(
-      within(panel).getByTestId("marketplace-entry-panel-action"),
+      await screen.findByTestId(`catalog-entry-action-${kind}-${name}`),
     );
 
-    expect(navigateMock).toHaveBeenCalledWith(page);
+    expect(navigateMock).toHaveBeenCalledWith(
+      `/marketplace/${DEFAULT}/${page}/${name}`,
+    );
     expect(install).not.toHaveBeenCalled();
+  });
+
+  it("opens the full page from the keyboard", async () => {
+    renderScreen();
+    (await screen.findByTestId("catalog-entry-skill-github")).focus();
+    await userEvent.keyboard("{Enter}");
+    expect(navigateMock).toHaveBeenCalledWith(
+      `/marketplace/${DEFAULT}/skills/github`,
+    );
   });
 
   // Even one that ships a setup form: the Templates launcher checks first.
@@ -505,10 +496,9 @@ describe("MarketplaceScreen: one card, one panel, one install", () => {
     "opens template %s on Templates",
     async (id) => {
       renderScreen();
-      const { user, panel } = await openPanel(`automation-${id}`);
-
+      const user = userEvent.setup();
       await user.click(
-        within(panel).getByTestId("marketplace-entry-panel-action"),
+        await screen.findByTestId(`catalog-entry-action-automation-${id}`),
       );
 
       expect(navigateMock.mock.calls).toEqual([
@@ -860,10 +850,9 @@ describe("MarketplaceScreen: review follow-ups", () => {
       .mockResolvedValue();
     const createMcpServer = vi.spyOn(SettingsService, "createMcpServer");
     renderScreen();
-    const { user, panel } = await openPanel("mcp-deepwiki");
-
+    const user = userEvent.setup();
     await user.click(
-      within(panel).getByTestId("marketplace-entry-panel-action"),
+      await screen.findByTestId("catalog-entry-action-mcp-deepwiki"),
     );
     await user.click(await screen.findByTestId("mcp-install-submit"));
 
@@ -885,14 +874,12 @@ describe("MarketplaceScreen: review follow-ups", () => {
         }),
     );
     renderScreen();
-    let { user, panel } = await openPanel("skill-lint");
+    const user = userEvent.setup();
     await user.click(
-      within(panel).getByTestId("marketplace-entry-panel-action"),
+      await screen.findByTestId("catalog-entry-action-skill-lint"),
     );
-    await user.click(screen.getByTestId("marketplace-entry-panel-close"));
-    ({ user, panel } = await openPanel("plugin-pr-review"));
     await user.click(
-      within(panel).getByTestId("marketplace-entry-panel-action"),
+      screen.getByTestId("catalog-entry-action-plugin-pr-review"),
     );
     const lint = screen.getByTestId("catalog-entry-action-skill-lint");
     const prReview = screen.getByTestId(
@@ -905,7 +892,7 @@ describe("MarketplaceScreen: review follow-ups", () => {
 
     await waitFor(() => expect(lint).toBeEnabled());
     expect(prReview).toBeDisabled();
-    expect(screen.getByTestId("marketplace-entry-panel")).toBeVisible();
+
     act(() => settle[1]());
     await waitFor(() => expect(prReview).toBeEnabled());
   });
@@ -1063,6 +1050,19 @@ describe("MarketplaceScreen: review follow-ups", () => {
     expect(screen.getByTestId("marketplace-source-group-acme")).toBeVisible();
   });
 
+  it("shows installed status when hovering the check", async () => {
+    const user = userEvent.setup();
+    renderScreen();
+
+    await user.hover(
+      await screen.findByTestId("catalog-entry-action-skill-github"),
+    );
+
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "MARKETPLACES$STATUS_INSTALLED",
+    );
+  });
+
   it("supports direct card CTA install and full-page navigation", async () => {
     const install = vi
       .spyOn(MarketplacesService, "installEntry")
@@ -1079,9 +1079,6 @@ describe("MarketplaceScreen: review follow-ups", () => {
       name: "lint",
       force: false,
     });
-    expect(
-      screen.queryByTestId("marketplace-entry-panel"),
-    ).not.toBeInTheDocument();
 
     await user.click(screen.getByTestId("catalog-entry-full-page-skill-lint"));
     expect(navigateMock).toHaveBeenCalledWith(

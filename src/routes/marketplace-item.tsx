@@ -184,6 +184,7 @@ function ServerMarketplaceItem({
   return (
     <>
       <MarketplaceItemPage
+        servers={mcpServers}
         entry={entry}
         sourceRecord={sourceRecord}
         actionLabel={t(catalogActionLabelKey(entry))}
@@ -286,6 +287,7 @@ function BundledMarketplaceItem({
   return (
     <>
       <MarketplaceItemPage
+        servers={mcpServers}
         entry={entry}
         actionLabel={t(catalogActionLabelKey(entry))}
         isBusy={

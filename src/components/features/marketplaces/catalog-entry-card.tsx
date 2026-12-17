@@ -1,158 +1,105 @@
 import { LOCAL_MARKETPLACE } from "#/types/marketplaces";
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowUpRight, CheckCircle2, TerminalSquare } from "lucide-react";
+import { ArrowRight, ArrowRightLeft, ArrowUpRight, Check } from "lucide-react";
 import { I18nKey } from "#/i18n/declaration";
 import { cn } from "#/utils/utils";
-import { BrandButton } from "#/components/features/settings/brand-button";
+import PlusIcon from "#/icons/u-plus.svg?react";
+import { circleBadgeClassName } from "#/components/shared/buttons/circle-plus-check-toggle";
+import { StyledTooltip } from "#/components/shared/buttons/styled-tooltip";
+import { hoverRevealActionClassName } from "#/utils/hover-reveal-classes";
 import {
   SKILL_CARD_PILL_CLASS,
   SkillCardPillRow,
-  type SkillCardPill,
 } from "#/components/features/skills/skill-card-pill-row";
 import { NavigationLink } from "#/components/shared/navigation-link";
 import {
   extensionModuleCardInteractiveClassName,
   extensionModuleCardSurfaceClassName,
 } from "#/utils/extension-module-card-classes";
-import { statusToneBadgeClassName } from "#/utils/status-tone-classes";
 import type {
   MarketplaceCardEntry,
   MarketplaceSource,
 } from "#/types/marketplaces";
 import { CatalogEntryBadge } from "./catalog-entry-badge";
-import { CATALOG_KIND_SINGULAR_KEYS } from "./catalog-kinds";
-import { resolveGitProvenance } from "./marketplace-entry-metadata";
+import {
+  catalogActionLabelKey,
+  CATALOG_KIND_SINGULAR_KEYS,
+} from "./catalog-kinds";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  entryFileQuery,
+  resolveGitProvenance,
+} from "./marketplace-entry-metadata";
 
 interface CatalogEntryCardProps {
   entry: MarketplaceCardEntry;
   sourceRecord?: MarketplaceSource | null;
-  actionLabel: string;
   isBusy: boolean;
-  /** Why it cannot be installed here; the Quick-Peek and detail page say so too. */
+  /** Why it cannot be installed here; the detail page says so too. */
   blockedReason?: string;
   /** Canonical `/marketplace/:source/:kind/:name` URL for native link navigation. */
   fullPagePath: string;
-  /** Clicking the card body opens Quick-Peek without losing catalog scroll. */
-  onPeek: () => void;
+  /** Clicking the card body opens its full page. */
+  onOpen: () => void;
   /** Clicking the primary CTA runs the direct install / manage / set-up action. */
   onDirectAction: () => void;
 }
 
-/**
- * The pills a card and Quick-Peek modal show: install state, whether it runs
- * code, what it requires, then optional tags. `prefix` keeps their test ids apart.
- */
-export function useCatalogEntryPills(
-  entry: MarketplaceCardEntry,
-  prefix: string,
-  { showTags = true } = {},
-): SkillCardPill[] {
-  const { t } = useTranslation("openhands");
-  const testId = `${entry.kind}-${entry.name}`;
-  return React.useMemo<SkillCardPill[]>(() => {
-    const result: SkillCardPill[] = [];
-    if (entry.installed) {
-      result.push({
-        id: "installed",
-        node: (
-          <span
-            data-testid={`${prefix}-installed-${testId}`}
-            className={cn(
-              SKILL_CARD_PILL_CLASS,
-              "gap-1",
-              statusToneBadgeClassName.success,
-            )}
-          >
-            <CheckCircle2 className="h-3 w-3" aria-hidden />
-            {t(I18nKey.MARKETPLACES$STATUS_INSTALLED)}
-          </span>
-        ),
-      });
-    }
-    if (entry.runs_code) {
-      result.push({
-        id: "runs-code",
-        node: (
-          <span
-            data-testid={`${prefix}-runs-code-${testId}`}
-            className={cn(
-              SKILL_CARD_PILL_CLASS,
-              "gap-1",
-              statusToneBadgeClassName.warning,
-            )}
-            title={t(I18nKey.MARKETPLACES$RUNS_CODE_HELP)}
-          >
-            <TerminalSquare className="h-3 w-3" aria-hidden />
-            {t(I18nKey.MARKETPLACES$RUNS_CODE)}
-          </span>
-        ),
-      });
-    }
-    if (entry.requires.length > 0) {
-      result.push({
-        id: "requires",
-        node: (
-          <span className={SKILL_CARD_PILL_CLASS}>
-            {t(I18nKey.MARKETPLACES$REQUIRES, {
-              items: entry.requires.join(", "),
-            })}
-          </span>
-        ),
-      });
-    }
-    for (const tag of showTags ? entry.tags : []) {
-      result.push({
-        id: `tag-${tag}`,
-        node: <span className={SKILL_CARD_PILL_CLASS}>{tag}</span>,
-      });
-    }
-    return result;
-  }, [entry, prefix, showTags, t, testId]);
-}
-
-/**
- * Clickable Marketplace card matching Canvas's Skills/MCP card chrome:
- * clicking the card opens Quick-Peek, the top-right CTA acts directly,
- * and "Full page" links via NavigationLink.
- */
 export function CatalogEntryCard({
   entry,
   sourceRecord,
-  actionLabel,
   isBusy,
   blockedReason,
   fullPagePath,
-  onPeek,
+  onOpen,
   onDirectAction,
 }: CatalogEntryCardProps) {
   const { t } = useTranslation("openhands");
   const testId = `${entry.kind}-${entry.name}`;
-  const pills = useCatalogEntryPills(entry, "catalog-entry", {
-    showTags: false,
-  });
+  const actionKey = catalogActionLabelKey(entry);
+  const isInstall = actionKey === I18nKey.MARKETPLACES$ACTION_INSTALL;
+  const actionLabel = isInstall
+    ? t(I18nKey.MARKETPLACES$ACTION_INSTALL_NAMED, { name: entry.title })
+    : t(actionKey);
+  const ActionIcon = isInstall
+    ? PlusIcon
+    : actionKey === I18nKey.MARKETPLACES$ACTION_REPLACE
+      ? ArrowRightLeft
+      : actionKey === I18nKey.MARKETPLACES$ACTION_SET_UP
+        ? ArrowRight
+        : Check;
   const provenance = React.useMemo(
     () => resolveGitProvenance(entry, sourceRecord),
     [entry, sourceRecord],
   );
 
+  const queryClient = useQueryClient();
+  const preload = () => {
+    const files = entryFileQuery(entry, sourceRecord);
+    if (files.queryFn) void queryClient.prefetchQuery(files);
+    void import("./marketplace-item-page").catch(() => undefined);
+  };
+
   const handleCardKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.target !== event.currentTarget) return;
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
-      onPeek();
+      onOpen();
     }
   };
 
   return (
     <div
       data-testid={`catalog-entry-${testId}`}
-      role="button"
+      role="link"
       tabIndex={0}
-      aria-label={t(I18nKey.MARKETPLACES$PEEK_CARD_ARIA, {
+      aria-label={t(I18nKey.MARKETPLACES$OPEN_CARD_ARIA, {
         title: entry.title,
       })}
-      onClick={onPeek}
+      onPointerEnter={preload}
+      onFocus={preload}
+      onClick={onOpen}
       onKeyDown={handleCardKeyDown}
       className={cn(
         "group flex min-h-36 flex-col justify-between gap-3 overflow-hidden p-4 text-left",
@@ -179,18 +126,35 @@ export function CatalogEntryCard({
               </p>
             </div>
           </div>
-          <BrandButton
-            type="button"
-            variant={entry.installed === false ? "primary" : "secondary"}
-            testId={`catalog-entry-action-${testId}`}
-            isDisabled={isBusy || blockedReason !== undefined}
-            onClick={(event) => {
-              event?.stopPropagation();
-              onDirectAction();
-            }}
+          <StyledTooltip
+            content={
+              actionKey === I18nKey.MARKETPLACES$ACTION_MANAGE
+                ? t(I18nKey.MARKETPLACES$STATUS_INSTALLED)
+                : actionLabel
+            }
+            placement="top"
           >
-            {actionLabel}
-          </BrandButton>
+            <button
+              type="button"
+              aria-label={actionLabel}
+              data-testid={`catalog-entry-action-${testId}`}
+              disabled={isBusy || blockedReason !== undefined}
+              onClick={(event) => {
+                event.stopPropagation();
+                onDirectAction();
+              }}
+              className={cn(
+                circleBadgeClassName,
+                hoverRevealActionClassName(),
+                "cursor-pointer disabled:cursor-not-allowed disabled:text-tertiary-alt",
+              )}
+            >
+              <ActionIcon
+                aria-hidden
+                className={isInstall ? "size-3" : "size-4"}
+              />
+            </button>
+          </StyledTooltip>
         </header>
 
         {entry.description ? (
@@ -209,11 +173,22 @@ export function CatalogEntryCard({
         ) : null}
       </div>
 
-      <div className="flex items-center justify-between gap-3 border-t border-border-subtle pt-2.5">
+      <div className="flex items-center justify-between gap-3 pt-2.5">
         <div className="min-w-0 flex-1">
-          {pills.length > 0 ? (
+          {entry.requires.length > 0 ? (
             <SkillCardPillRow
-              pills={pills}
+              pills={[
+                {
+                  id: "requires",
+                  node: (
+                    <span className={SKILL_CARD_PILL_CLASS}>
+                      {t(I18nKey.MARKETPLACES$REQUIRES, {
+                        items: entry.requires.join(", "),
+                      })}
+                    </span>
+                  ),
+                },
+              ]}
               testId={`catalog-entry-pills-${testId}`}
             />
           ) : null}
@@ -222,7 +197,10 @@ export function CatalogEntryCard({
           to={fullPagePath}
           data-testid={`catalog-entry-full-page-${testId}`}
           onClick={(event) => event.stopPropagation()}
-          className="inline-flex shrink-0 items-center gap-0.5 text-2xs font-medium text-tertiary-light transition-colors hover:text-contrast hover:underline"
+          className={cn(
+            hoverRevealActionClassName(),
+            "inline-flex shrink-0 items-center gap-0.5 text-2xs font-medium text-tertiary-light transition-colors hover:text-contrast hover:underline",
+          )}
         >
           <span>{t(I18nKey.MARKETPLACES$FULL_PAGE_LINK)}</span>
           <ArrowUpRight className="h-3 w-3" aria-hidden />

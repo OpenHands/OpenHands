@@ -73,8 +73,7 @@ export function useLocalMarketplaceEntries(kind?: CatalogKind | null) {
 export function useMarketplaceEntriesWithLocal(
   catalog: MarketplaceCardEntry[],
 ) {
-  const { entries: localEntries, isLoading: loadingLocal } =
-    useLocalMarketplaceEntries();
+  const { entries: localEntries } = useLocalMarketplaceEntries();
   const entries = useMemo(() => {
     if (!localEntries.length) return catalog;
     const installed = new Set(
@@ -90,5 +89,5 @@ export function useMarketplaceEntriesWithLocal(
     ];
   }, [catalog, localEntries]);
 
-  return { entries, loadingLocal };
+  return entries;
 }

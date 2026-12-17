@@ -33,7 +33,7 @@ import type {
 } from "#/types/marketplaces";
 import { AddMarketplaceModal } from "./add-marketplace-modal";
 import { CatalogErrors, LoadError } from "./catalog-errors";
-import { catalogActionLabelKey, catalogEntryPath } from "./catalog-kinds";
+import { catalogEntryPath } from "./catalog-kinds";
 import { LOCAL_SOURCE, ManageSourcesModal } from "./manage-sources-modal";
 import {
   MarketplaceCatalogView,
@@ -132,8 +132,7 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
     [catalogQuery.data],
   );
 
-  const { entries: allEntries, loadingLocal } =
-    useMarketplaceEntriesWithLocal(cards);
+  const allEntries = useMarketplaceEntriesWithLocal(cards);
   const sources = React.useMemo(
     () => [LOCAL_SOURCE, ...marketplaces],
     [marketplaces],
@@ -182,7 +181,7 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
     return undefined;
   };
 
-  const runAction = (entry: MarketplaceCardEntry, closePanel: () => void) => {
+  const runAction = (entry: MarketplaceCardEntry) => {
     // Templates are set up in the automation service; installed entries are
     // managed on their own pages.
     if (entry.kind === "automation" || entry.installed === true) {
@@ -191,7 +190,6 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
     }
     if (entry.kind === "mcp") {
       if (isIntegrationCatalogEntry(entry.manifest)) {
-        closePanel();
         setMcpTarget({
           entry: entry.manifest,
           marketplace: entry.marketplace,
@@ -201,16 +199,13 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
       return;
     }
     const { kind } = entry;
-    run(
-      entry.id,
-      () =>
-        installEntry.mutateAsync({
-          marketplace: entry.marketplace,
-          kind,
-          name: entry.name,
-          force: entry.install_state === "other_source",
-        }),
-      closePanel,
+    run(entry.id, () =>
+      installEntry.mutateAsync({
+        marketplace: entry.marketplace,
+        kind,
+        name: entry.name,
+        force: entry.install_state === "other_source",
+      }),
     );
   };
 
@@ -301,7 +296,6 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
 
       {catalogQuery.isSuccess ? (
         <MarketplaceCatalogView
-          loadingLocal={loadingLocal}
           entries={allEntries}
           sources={marketplaces}
           hiddenSources={hiddenSources}
@@ -309,10 +303,9 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
           onSelectedSourcesChange={setSelectedSources}
           onHideSource={hideSource}
           actionFor={(entry) => ({
-            label: t(catalogActionLabelKey(entry)),
             isBusy: isBusy(entry.id),
             blockedReason: blockedReason(entry),
-            onAction: (closePanel) => runAction(entry, closePanel),
+            onAction: () => runAction(entry),
           })}
         />
       ) : null}

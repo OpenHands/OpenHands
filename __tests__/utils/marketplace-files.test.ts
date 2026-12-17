@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   catalogPreview,
-  entryFileLoader,
+  entryFileQuery,
 } from "#/components/features/marketplaces/marketplace-entry-metadata";
 import { buildDefaultMarketplaceCatalog } from "#/utils/default-marketplace-catalog";
 import type { CatalogEntry, MarketplaceSource } from "#/types/marketplaces";
@@ -41,7 +41,7 @@ describe("Marketplace file previews", () => {
   )!;
 
   it("shows the shipped manifest, README and source, not the generated bundle contents", async () => {
-    const files = await entryFileLoader({ ...whiteboard })!();
+    const files = await entryFileQuery({ ...whiteboard }).queryFn!();
     expect(files[0].path).toBe("canvas-extension.json");
     expect(JSON.parse(files[0].content!)).toMatchObject({
       name: "whiteboard",
@@ -71,7 +71,7 @@ describe("Marketplace file previews", () => {
     const entry = buildDefaultMarketplaceCatalog().find(
       (e) => e.kind === kind && e.name === name,
     )!;
-    const files = await entryFileLoader(entry)!();
+    const files = await entryFileQuery(entry).queryFn!();
     expect(files[0].path).toBe(primary);
     expect(files.find((f) => f.path === resource)?.content).toBeTruthy();
     if (kind === "mcp") expect(files).toHaveLength(1);
@@ -82,7 +82,7 @@ describe("Marketplace file previews", () => {
   it("resolves every server entry served from the installed package", () => {
     for (const entry of buildDefaultMarketplaceCatalog()) {
       expect(
-        entryFileLoader(asServed(entry), packageSource),
+        entryFileQuery(asServed(entry), packageSource).queryFn,
         entry.id,
       ).toBeDefined();
     }
@@ -106,18 +106,18 @@ describe("Marketplace file previews", () => {
     ],
   ])("does not show packaged files for %s", (_case, source, entry) => {
     expect(
-      entryFileLoader(
+      entryFileQuery(
         { ...asServed(whiteboard), ...entry },
         { ...packageSource, ...source },
-      ),
+      ).queryFn,
     ).toBeUndefined();
   });
 
   it("never resolves server data by name alone, even for identical entries", () => {
     for (const entry of buildDefaultMarketplaceCatalog()) {
-      expect(entryFileLoader(entry), entry.id).toBeDefined();
+      expect(entryFileQuery(entry).queryFn, entry.id).toBeDefined();
       const server = structuredClone(entry);
-      expect(entryFileLoader(server)).toBeUndefined();
+      expect(entryFileQuery(server).queryFn).toBeUndefined();
       expect(catalogPreview(server)).toMatchObject({
         synthetic: true,
         githubUrl: null,

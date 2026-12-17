@@ -17,7 +17,6 @@ import type {
   MarketplaceSource,
 } from "#/types/marketplaces";
 import { CatalogEntryCard } from "./catalog-entry-card";
-import { MarketplaceEntryPanel } from "./marketplace-entry-panel";
 import {
   buildFacetGroups,
   countActiveFacets,
@@ -37,8 +36,6 @@ import {
 } from "./marketplace-source-groups";
 import {
   buildMarketplaceItemPath,
-  findEntryByPeekParam,
-  formatPeekParam,
   parseMarketplaceSearchParams,
   serializeMarketplaceSearchParams,
   type MarketplaceGroupBy,
@@ -46,17 +43,14 @@ import {
 
 /** What an entry's action says and does; the catalog's source decides. */
 interface CatalogEntryAction {
-  label: string;
   isBusy: boolean;
   /** Why it cannot be installed here; the action is disabled. */
   blockedReason?: string;
-  /** Runs directly from the card or from Quick-Peek, which `closePanel` closes. */
-  onAction: (closePanel: () => void) => void;
+  onAction: () => void;
 }
 
 interface MarketplaceCatalogViewProps {
   entries: MarketplaceCardEntry[];
-  loadingLocal: boolean;
   sources?: readonly MarketplaceSource[];
   hiddenSources?: ReadonlySet<string>;
   selectedSources?: ReadonlySet<string>;
@@ -94,12 +88,11 @@ export function MarketplaceHeader({
 /**
  * Unified Marketplace catalog view: kind tabs, search, left-rail Group radio
  * options (on the "All" tab) + Status/Content/Tags facets, clickable cards →
- * Quick-Peek modal, direct CTA actions, URL-synced state, and canonical
+ * direct CTA actions, URL-synced state, and canonical
  * `/marketplace/:source/:kind/:name` full-page links.
  */
 export function MarketplaceCatalogView({
   entries,
-  loadingLocal,
   sources = [],
   hiddenSources = EMPTY_SET,
   selectedSources: controlledSources,
@@ -130,11 +123,6 @@ export function MarketplaceCatalogView({
     initialUrlState.filter,
   );
   const [isFiltersModalOpen, setIsFiltersModalOpen] = React.useState(false);
-  const [panelId, setPanelId] = React.useState<string | null>(null);
-  const [pendingPeekParam, setPendingPeekParam] = React.useState<string | null>(
-    initialUrlState.peek,
-  );
-
   const selectedSources = controlledSources ?? uncontrolledSources;
   const setSelectedSources = React.useCallback(
     (
@@ -150,17 +138,6 @@ export function MarketplaceCatalogView({
     },
     [onSelectedSourcesChange, selectedSources],
   );
-
-  // Resolve initial `?peek=<kind>/<name>` once catalog entries arrive.
-  React.useEffect(() => {
-    if (!pendingPeekParam || entries.length === 0) return;
-    const match = findEntryByPeekParam(entries, pendingPeekParam);
-    if (!match && loadingLocal) return;
-    if (match) {
-      setPanelId(match.id);
-    }
-    setPendingPeekParam(null);
-  }, [pendingPeekParam, entries, loadingLocal]);
 
   const sourcesByName = React.useMemo(() => {
     const map = new Map<string, MarketplaceSource>();
@@ -202,9 +179,6 @@ export function MarketplaceCatalogView({
 
   const activeFacets = countActiveFacets(filter);
   const effectiveGroupBy: MarketplaceGroupBy = tab === "all" ? groupBy : "none";
-  const panelEntry = entries.find((entry) => entry.id === panelId) ?? null;
-  const panelAction = panelEntry ? actionFor(panelEntry) : null;
-
   const serializedSearch = React.useMemo(
     () =>
       serializeMarketplaceSearchParams({
@@ -212,17 +186,11 @@ export function MarketplaceCatalogView({
         groupBy: effectiveGroupBy,
         selectedSources: new Set(selectedSources),
         filter,
-        peek:
-          panelEntry?.marketplace === LOCAL_MARKETPLACE
-            ? panelEntry.id
-            : panelEntry
-              ? formatPeekParam(panelEntry)
-              : null,
       }),
-    [tab, effectiveGroupBy, selectedSources, filter, panelEntry],
+    [tab, effectiveGroupBy, selectedSources, filter],
   );
 
-  // Keep the browser URL bar synced with active filters, grouping & quick-peek
+  // Keep the browser URL bar synced with active filters, grouping
   // without triggering full router transitions or breaking non-router tests.
   const isFirstUrlSync = React.useRef(true);
   React.useEffect(() => {
@@ -263,47 +231,26 @@ export function MarketplaceCatalogView({
     [onHideSource, selectedSources, setSelectedSources],
   );
 
-  const catalogReturnSearch = React.useMemo(
-    () =>
-      serializeMarketplaceSearchParams({
-        tab,
-        groupBy: effectiveGroupBy,
-        selectedSources: new Set(selectedSources),
-        filter,
-        peek: null,
-      }),
-    [tab, effectiveGroupBy, selectedSources, filter],
-  );
-
-  const openFullPage = React.useCallback(
-    (entry: MarketplaceCardEntry, filePath?: string) => {
-      setPanelId(null);
-      navigate(
-        buildMarketplaceItemPath(entry, {
-          tab: filePath ? "files" : undefined,
-          file: filePath,
-          returnSearch: catalogReturnSearch,
-        }),
-      );
-    },
-    [navigate, catalogReturnSearch],
-  );
-
   const renderCard = (entry: MarketplaceCardEntry) => {
     const action = actionFor(entry);
+    const path = buildMarketplaceItemPath(entry, {
+      returnSearch: serializedSearch,
+    });
+    const open = () => navigate(path);
     return (
       <CatalogEntryCard
         key={entry.id}
         entry={entry}
         sourceRecord={sourcesByName.get(entry.marketplace) ?? null}
-        actionLabel={action.label}
         isBusy={action.isBusy}
         blockedReason={action.blockedReason}
-        fullPagePath={buildMarketplaceItemPath(entry, {
-          returnSearch: catalogReturnSearch,
-        })}
-        onPeek={() => setPanelId(entry.id)}
-        onDirectAction={() => action.onAction(() => {})}
+        fullPagePath={path}
+        onOpen={open}
+        onDirectAction={
+          entry.kind !== "automation" && entry.installed !== false
+            ? open
+            : action.onAction
+        }
       />
     );
   };
@@ -403,25 +350,6 @@ export function MarketplaceCatalogView({
           )}
         </section>
       </div>
-
-      {panelEntry && panelAction ? (
-        <MarketplaceEntryPanel
-          entry={panelEntry}
-          sourceRecord={sourcesByName.get(panelEntry.marketplace) ?? null}
-          actionLabel={panelAction.label}
-          blockedReason={panelAction.blockedReason}
-          isBusy={panelAction.isBusy}
-          onAction={() => {
-            const { id } = panelEntry;
-            // An install can finish after another entry's panel was opened.
-            panelAction.onAction(() =>
-              setPanelId((current) => (current === id ? null : current)),
-            );
-          }}
-          onOpenFullPage={(filePath) => openFullPage(panelEntry, filePath)}
-          onClose={() => setPanelId(null)}
-        />
-      ) : null}
 
       {isFiltersModalOpen ? (
         <SkillFiltersModal

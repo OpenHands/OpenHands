@@ -1,3 +1,5 @@
+import { MarketplaceUninstall } from "./marketplace-uninstall";
+import type { MCPServerConfig } from "#/types/mcp-server";
 import { LOCAL_MARKETPLACE } from "#/types/marketplaces";
 import React, { type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
@@ -53,6 +55,7 @@ import {
 interface MarketplaceItemPageProps {
   entry: MarketplaceCardEntry;
   sourceRecord?: MarketplaceSource | null;
+  servers?: MCPServerConfig[];
   actionLabel: string;
   isBusy: boolean;
   blockedReason?: string;
@@ -91,6 +94,7 @@ function languageForFile(filePath: string): string {
 export function MarketplaceItemPage({
   entry,
   sourceRecord,
+  servers = [],
   actionLabel,
   isBusy,
   blockedReason,
@@ -311,15 +315,24 @@ export function MarketplaceItemPage({
                 {t(I18nKey.MARKETPLACES$STATUS_INSTALLED)}
               </span>
             ) : null}
-            <BrandButton
-              type="button"
-              variant={entry.installed === false ? "primary" : "secondary"}
-              testId="marketplace-item-primary-action"
-              isDisabled={isBusy || blockedReason !== undefined}
-              onClick={onAction}
-            >
-              {actionLabel}
-            </BrandButton>
+            {entry.installed ? (
+              <MarketplaceUninstall
+                key={entry.id}
+                entry={entry}
+                servers={servers}
+                backTo={backToCatalogPath}
+              />
+            ) : entry.kind === "automation" || entry.installed === false ? (
+              <BrandButton
+                type="button"
+                variant="primary"
+                testId="marketplace-item-primary-action"
+                isDisabled={isBusy || blockedReason !== undefined}
+                onClick={onAction}
+              >
+                {actionLabel}
+              </BrandButton>
+            ) : null}
           </div>
         </div>
 
@@ -570,15 +583,17 @@ export function MarketplaceItemPage({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <BrandButton
-                  type="button"
-                  variant="primary"
-                  testId="marketplace-usage-primary-action"
-                  isDisabled={isBusy || blockedReason !== undefined}
-                  onClick={onAction}
-                >
-                  {actionLabel}
-                </BrandButton>
+                {entry.kind === "automation" || entry.installed === false ? (
+                  <BrandButton
+                    type="button"
+                    variant="primary"
+                    testId="marketplace-usage-primary-action"
+                    isDisabled={isBusy || blockedReason !== undefined}
+                    onClick={onAction}
+                  >
+                    {actionLabel}
+                  </BrandButton>
+                ) : null}
                 <BrandButton
                   type="button"
                   variant="secondary"
