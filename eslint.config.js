@@ -529,7 +529,6 @@ export default [
     files: [
       "src/components/conversation-events/chat/event-message-components/corrective-nudge-message.tsx",
       "src/components/features/conversation-panel/cloud-new-conversation-menu.tsx",
-      "src/components/features/conversation-panel/exit-conversation-modal.tsx",
       "src/components/features/sidebar/mars-session-panel.tsx",
       "src/components/shared/risk-alert.tsx",
     ],

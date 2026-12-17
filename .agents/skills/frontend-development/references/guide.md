@@ -4,10 +4,9 @@
 new files, routes, helpers and primitive implementations. Named scale values,
 semantic tokens and the existing legitimate recipes remain valid.
 
-Only five exact files retain warning severity while their remaining styles are
-audited: corrective-nudge-message, cloud-new-conversation-menu,
-exit-conversation-modal, mars-session-panel and risk-alert. The authoritative
-paths are in `eslint.config.js`; sibling or newly created owners are not exempt.
+Only the exact audited legacy paths in `eslint.config.js` retain warning
+severity while their remaining styles are audited. New siblings and owners
+receive the error default.
 Remove a warning override after migrating that owner's remaining values. Keep
 measured geometry and theme colors with their owners rather than adding broad
 property allowances or moving literals merely to silence a warning. Executable
@@ -44,6 +43,14 @@ McpLogoBadge passes catalog-provided background, optional ink and white-mark mas
 size. Keep bundled SVGs, tinted masks, catalog colors and missing-logo behavior
 with their existing branches. The badge rejects new arbitrary values; dynamic
 inline-style policy remains unchanged.
+
+## Retired exit warning modal
+
+ConversationPanel no longer carries the legacy false-only exit-warning state
+or its unreachable modal. Keep reachable new-thread, close, stop, delete and
+archive actions with their existing owners. The retired path has no legacy
+arbitrary-value warning exemption; a reintroduced owner follows the error
+default.
 
 ## Owner-scoped selector hook
 
