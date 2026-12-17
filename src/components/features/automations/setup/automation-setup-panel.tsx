@@ -1429,7 +1429,7 @@ export function AutomationSetupPanel({
     if (repositories.length > 0) {
       body.repos = buildAutomationRepoSources(
         repositories,
-        [],
+        existingRepositories,
         providerHosts,
         cloneProviders,
       );
@@ -2192,7 +2192,11 @@ export function AutomationSetupPanel({
             variant="primary"
             testId="automation-setup-create"
             className={compactToolbarButtonClassName}
-            isDisabled={isSubmitting || isEventSelectionMissing}
+            isDisabled={
+              isSubmitting ||
+              isEventSelectionMissing ||
+              (!!initialDraft.templateId && kind === "prompt" && !prompt.trim())
+            }
             aria-busy={isSubmitting}
             onClick={handleCreate}
           >

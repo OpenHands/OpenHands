@@ -1,3 +1,7 @@
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { compile } from "@tailwindcss/node";
+import { parse } from "postcss";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -126,6 +130,44 @@ afterEach(() => {
 });
 
 describe("Messages virtualization", () => {
+  it("compiles the rendered shell and row classes into the measured geometry contract", async () => {
+    renderMessages(buildEvents(400));
+    const list = screen.getByTestId("virtualized-message-list");
+    const row = screen.getAllByTestId("virtualized-message-row")[0];
+    const compiler = await compile(
+      await readFile(resolve("src/tailwind.css"), "utf8"),
+      { base: resolve("src"), onDependency: () => {} },
+    );
+    const stylesheet = parse(
+      compiler.build([...list.classList, ...row.classList]),
+    );
+    const declarations = (element: HTMLElement) => {
+      const output: Record<string, string> = {};
+      for (const candidate of element.classList) {
+        const selector = `.${candidate.replace(/([^a-zA-Z0-9_-])/g, "\\$1")}`;
+        stylesheet.walkRules((rule) => {
+          if (rule.selector !== selector) return;
+          rule.walkDecls((decl) => {
+            output[decl.prop] = decl.value;
+          });
+        });
+      }
+      return output;
+    };
+    expect(declarations(list)).toMatchObject({
+      height: "var(--virtual-message-list-height)",
+      position: "relative",
+      width: "100%",
+      "flex-shrink": "0",
+    });
+    expect(declarations(row)).toMatchObject({
+      position: "absolute",
+      top: "0px",
+      left: "0px",
+      width: "100%",
+      transform: "var(--virtual-message-row-transform)",
+    });
+  });
   beforeEach(() => {
     // jsdom has no layout; give the scroll container a measurable viewport so
     // the virtualizer can compute a range.
@@ -181,8 +223,10 @@ describe("Messages virtualization", () => {
     // The rows are absolutely positioned, so the shell has no in-flow content.
     // As a flex child of the scrolling column it must opt out of shrinking, or
     // it collapses to the viewport and the history can never scroll.
-    expect(list).toHaveStyle({ flexShrink: "0", position: "relative" });
-    expect(list.style.height).not.toBe("");
+
+    expect(
+      list.style.getPropertyValue("--virtual-message-list-height"),
+    ).not.toBe("");
   });
 
   it("does not remount already-visible rows when a new event is appended", () => {
@@ -454,7 +498,9 @@ describe("Messages virtualization", () => {
     rerender(<Harness events={buildEvents(400)} withScrollParent />);
 
     const list = screen.getByTestId("virtualized-message-list");
-    expect(list.style.height).toBe(`${400 * 108}px`);
+    expect(list.style.getPropertyValue("--virtual-message-list-height")).toBe(
+      `${400 * 108}px`,
+    );
   });
 
   it("estimates rows that mount after the switch from the measured rows", () => {
@@ -492,7 +538,9 @@ describe("Messages virtualization", () => {
     rerender(<Harness events={buildEvents(420)} withScrollParent />);
 
     const list = screen.getByTestId("virtualized-message-list");
-    expect(list.style.height).toBe(`${420 * 108}px`);
+    expect(list.style.getPropertyValue("--virtual-message-list-height")).toBe(
+      `${420 * 108}px`,
+    );
   });
 
   it("seeds the shell from each row's occupied height, margins included", () => {
@@ -537,7 +585,9 @@ describe("Messages virtualization", () => {
 
     const list = screen.getByTestId("virtualized-message-list");
     // (100px box + 24px top margin + 8px row gap) per row.
-    expect(list.style.height).toBe(`${150 * 132}px`);
+    expect(list.style.getPropertyValue("--virtual-message-list-height")).toBe(
+      `${150 * 132}px`,
+    );
   });
 
   it("re-measures a row that grows without a re-render before crossing the threshold", () => {
@@ -642,7 +692,9 @@ describe("Messages virtualization", () => {
       148 * (INITIAL + MARGIN_TOP + 8) +
       (GROWN + MARGIN_TOP + 8) +
       (fallback + 8);
-    expect(list.style.height).toBe(`${seededTotal}px`);
+    expect(list.style.getPropertyValue("--virtual-message-list-height")).toBe(
+      `${seededTotal}px`,
+    );
   });
 
   it("releases the plain rows when the list virtualizes, and re-observes on return", () => {
@@ -887,7 +939,9 @@ describe("Messages virtualization", () => {
     // subtracting it the first row would render 300px down inside a container
     // that already begins 300px down — pushing visible rows out of the range.
     const firstRow = screen.getAllByTestId("virtualized-message-row")[0];
-    expect(firstRow.style.transform).toBe("translateY(0px)");
+    expect(
+      firstRow.style.getPropertyValue("--virtual-message-row-transform"),
+    ).toBe("translateY(0px)");
   });
 
   it("watches the list's parent for siblings inserted above it", () => {
@@ -1206,7 +1260,11 @@ describe("Messages virtualization", () => {
     renderMessages(buildEvents(ROW_COUNT));
     const parent = screen.getByTestId("scroll-parent");
     const shell = screen.getByTestId("virtualized-message-list");
-    const shellHeight = () => Number.parseInt(shell.style.height || "0", 10);
+    const shellHeight = () =>
+      Number.parseInt(
+        shell.style.getPropertyValue("--virtual-message-list-height") || "0",
+        10,
+      );
 
     let scrollTop = 0;
     Object.defineProperty(parent, "clientHeight", {
@@ -1319,7 +1377,11 @@ describe("Messages virtualization", () => {
     );
     const parent = screen.getByTestId("scroll-parent");
     const shell = screen.getByTestId("virtualized-message-list");
-    const shellHeight = () => Number.parseInt(shell.style.height || "0", 10);
+    const shellHeight = () =>
+      Number.parseInt(
+        shell.style.getPropertyValue("--virtual-message-list-height") || "0",
+        10,
+      );
 
     let scrollTop = 0;
     Object.defineProperty(parent, "clientHeight", {
@@ -1433,7 +1495,11 @@ describe("Messages virtualization", () => {
     renderMessages(buildEvents(ROW_COUNT));
     const parent = screen.getByTestId("scroll-parent");
     const shell = screen.getByTestId("virtualized-message-list");
-    const shellHeight = () => Number.parseInt(shell.style.height || "0", 10);
+    const shellHeight = () =>
+      Number.parseInt(
+        shell.style.getPropertyValue("--virtual-message-list-height") || "0",
+        10,
+      );
 
     let scrollTop = 0;
     Object.defineProperty(parent, "clientHeight", {
