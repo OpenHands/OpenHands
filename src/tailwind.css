@@ -28,6 +28,8 @@
 }
 
 @theme inline {
+  /* Preserve the shared extension pill's existing dark-only 4% white overlay. */
+  --color-extension-module-pill-overlay: rgba(255, 255, 255, 0.04);
   /* Colour emoji first, for reaction chips: theme fonts can carry plain emoji glyphs. */
   --font-emoji:
     "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
@@ -1532,4 +1534,9 @@ code .token {
 
 @utility run-log-detail-columns {
   grid-template-columns: 5rem minmax(0, 1fr);
+}
+
+/* Settings and aside-free pages reserve the same gutter as their previous recipe. */
+@utility settings-page-scroll-gutter {
+  scrollbar-gutter: stable;
 }

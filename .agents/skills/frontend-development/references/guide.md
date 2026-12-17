@@ -18,12 +18,13 @@ probes cover the error default, every warning boundary and existing recipes in
 
 Arbitrary-value checks also scan literal recipes in `src/utils/*-classes.ts`,
 including new modules following that convention. Named classes and supported
-state/container selector variants remain valid. Two exact existing-debt modules
-are outside this additional scan until their own CSS migrations:
-`extension-module-card-classes.ts` (the dark pill overlay) and
-`settings-like-page-layout-classes.ts` (stable scrollbar gutters). Their normal
-class-site rule remains at error severity; this is not a warning or rule-off
-exception. Keep program tags outside this recipe-module convention.
+state/container selector variants remain valid. Every shared recipe module now
+receives this scan, including extension-module-card-classes and
+settings-like-page-layout-classes. `dark:bg-extension-module-pill-overlay`
+preserves the dark-only four-percent white pill background; caller background
+colors keep their normal cn precedence. `settings-page-scroll-gutter` reserves
+stable gutters for all three settings/aside-free scroll shells. Keep program
+tags outside this recipe-module convention.
 
 ## MCP catalog paint and masks
 
