@@ -2,7 +2,6 @@ import { useTranslation } from "react-i18next";
 import type { ExperimentalFeature } from "@openhands/typescript-client/clients";
 import { ASK_USER_EXPERIMENTAL_FEATURE } from "#/components/conversation-events/chat/event-message-components/decision-card";
 import { CONVERSATION_REACTIONS_EXPERIMENTAL_FEATURE } from "#/components/features/chat/message-reactions";
-import { CONVERSATION_MENTIONS_FEATURE_KEY } from "#/components/features/markdown/conversation-mention";
 import { PROJECTS_FEATURE_KEY } from "#/hooks/query/use-projects";
 import { SettingsSwitch } from "#/components/features/settings/settings-switch";
 import { SwitchSkeleton } from "#/components/features/settings/switch-skeleton";
@@ -13,13 +12,12 @@ import { displayApiErrorToast } from "#/utils/custom-toast-handlers";
 
 /**
  * Features Projects is built with: its agents react, ask on decision cards,
- * mention conversations and edit their messages. Turning Projects on turns
- * these on too, so the user sees them switch on and can turn any back off.
+ * and edit their messages. Turning Projects on turns these on too, so the
+ * user sees them switch on and can turn any back off.
  */
 const TURNED_ON_WITH_PROJECTS = [
   CONVERSATION_REACTIONS_EXPERIMENTAL_FEATURE,
   ASK_USER_EXPERIMENTAL_FEATURE,
-  CONVERSATION_MENTIONS_FEATURE_KEY,
   "message_edits",
 ];
 
