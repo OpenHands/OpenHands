@@ -1071,6 +1071,35 @@ describe("sdk settings schema helpers", () => {
       expect(coerceFieldValue(cpusField, "0.5")).toBe(0.5);
     });
 
+    it("rejects clearing required numeric fields such as max_iterations while allowing optional budget clears", () => {
+      const maxIterationsField = getMockField({
+        key: "max_iterations",
+        label: "Max iterations",
+        value_type: "integer",
+        default: 500,
+        required: false,
+      });
+      const budgetField = getMockField({
+        key: "max_budget_per_run",
+        label: "Default budget per conversation (USD)",
+        value_type: "number",
+        default: null,
+        required: false,
+      });
+
+      expect(() => coerceFieldValue(maxIterationsField, "")).toThrow(
+        "Max iterations is required",
+      );
+      expect(() => coerceFieldValue(maxIterationsField, "   ")).toThrow(
+        "Max iterations is required",
+      );
+      expect(() => coerceFieldValue(maxIterationsField, "0")).toThrow(
+        "Max iterations must be at least 1",
+      );
+      expect(coerceFieldValue(maxIterationsField, "250")).toBe(250);
+      expect(coerceFieldValue(budgetField, "")).toBeNull();
+    });
+
     it("coerces JSON arrays and reports invalid array input", () => {
       const field = getMockField({
         label: "Tags",
