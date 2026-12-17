@@ -418,7 +418,7 @@ export default [
 
   // @shadcn/lint — design-system linter for Tailwind v4.
   // Rules: https://github.com/shadcn-ui/lint/blob/main/docs/rules.md
-  // Arbitrary values fail by default; only the six exact remaining owners
+  // Arbitrary values fail by default; only the five exact remaining owners
   // below stay warning-only until their color/layout audit is complete.
   // Class existence does not need component contracts. With no remaining
   // unknown utilities, new findings fail lint; appearance contracts remain opt-in.
@@ -522,7 +522,6 @@ export default [
     // Remove an owner after migrating its remaining color/geometry values.
     files: [
       "src/components/conversation-events/chat/event-message-components/corrective-nudge-message.tsx",
-      "src/components/features/automations/detail/run-logs-modal.tsx",
       "src/components/features/conversation-panel/cloud-new-conversation-menu.tsx",
       "src/components/features/conversation-panel/exit-conversation-modal.tsx",
       "src/components/features/sidebar/mars-session-panel.tsx",

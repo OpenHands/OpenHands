@@ -34,6 +34,7 @@ describe("Canvas arbitrary-value guard adoption", () => {
     "src/components/features/sidebar/sidebar-projects.tsx",
     "src/components/features/conversation/conversation-name-with-status.tsx",
     "src/components/features/command-menu/command-menu.tsx",
+    "src/components/features/automations/detail/run-logs-modal.tsx",
     "src/components/features/backends/backend-version.tsx",
     "src/components/features/settings/settings-nav-header.tsx",
     "src/utils/settings-list-classes.ts",
@@ -156,7 +157,6 @@ describe("Shared class-recipe arbitrary-value policy", () => {
 describe("Arbitrary-value default and legacy boundary", () => {
   it.each([
     "src/components/conversation-events/chat/event-message-components/corrective-nudge-message.tsx",
-    "src/components/features/automations/detail/run-logs-modal.tsx",
     "src/components/features/conversation-panel/cloud-new-conversation-menu.tsx",
     "src/components/features/conversation-panel/exit-conversation-modal.tsx",
     "src/components/features/sidebar/mars-session-panel.tsx",
