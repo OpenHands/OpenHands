@@ -93,6 +93,7 @@ export function ChatInputActions({
   const removeErrorMessage = useErrorMessageStore(
     (state) => state.removeErrorMessage,
   );
+  const errorType = useErrorMessageStore((state) => state.errorType);
   const { conversationId } = useOptionalConversationId();
   const { data: conversation } = useActiveConversation();
   const { backend } = useActiveBackend();
@@ -248,9 +249,17 @@ export function ChatInputActions({
 
   const handleResumeAgentClick = () => {
     if (!conversationId) return;
-    // Resuming a paused run and retrying a mid-turn error are both explicit
-    // user actions, so they clear the sticky conversation error banner.
-    removeErrorMessage();
+    resumeConversationMutation.mutate({ conversationId });
+  };
+
+  const handleRetryAgentClick = () => {
+    if (!conversationId) return;
+    // Only a mid-turn retry clears the sticky conversation error. Paused or
+    // stopped resumes leave an existing banner untouched, and a connection
+    // error is not the error this retry is recovering from.
+    if (errorType === "conversation") {
+      removeErrorMessage();
+    }
     resumeConversationMutation.mutate({ conversationId });
   };
 
@@ -657,6 +666,7 @@ export function ChatInputActions({
             compact={!showAgentStatusLabel}
             handleStop={handlePauseAgent}
             handleResumeAgent={handleResumeAgentClick}
+            handleRetryAgent={handleRetryAgentClick}
             disabled={disabled}
             isPausing={isPausing}
             isResuming={resumeConversationMutation.isPending}

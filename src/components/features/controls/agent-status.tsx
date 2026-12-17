@@ -33,6 +33,7 @@ export interface AgentStatusProps {
   className?: string;
   handleStop: () => void;
   handleResumeAgent: () => void;
+  handleRetryAgent: () => void;
   disabled?: boolean;
   isPausing?: boolean;
   /** Disable resume/retry while a resume request is in flight. */
@@ -45,6 +46,7 @@ export function AgentStatus({
   className = "",
   handleStop,
   handleResumeAgent,
+  handleRetryAgent,
   disabled = false,
   isPausing = false,
   isResuming = false,
@@ -223,7 +225,7 @@ export function AgentStatus({
         )}
         {!isLoading && shouldShownAgentRetry && (
           <ChatRetryAgentButton
-            onRetry={handleResumeAgent}
+            onRetry={handleRetryAgent}
             disabled={disabled || isResuming}
           />
         )}

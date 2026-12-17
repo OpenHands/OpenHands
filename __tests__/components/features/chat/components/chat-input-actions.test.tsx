@@ -70,15 +70,22 @@ vi.mock("#/components/features/controls/agent-status", () => ({
   AgentStatus: ({
     compact,
     handleResumeAgent,
+    handleRetryAgent,
   }: {
     compact?: boolean;
     handleResumeAgent: () => void;
+    handleRetryAgent: () => void;
   }) => (
     <div data-testid="agent-status-stub" data-compact={String(!!compact)}>
       <button
         type="button"
         data-testid="agent-status-resume-stub"
         onClick={handleResumeAgent}
+      />
+      <button
+        type="button"
+        data-testid="agent-status-retry-stub"
+        onClick={handleRetryAgent}
       />
     </div>
   ),
@@ -812,7 +819,7 @@ describe("ChatInputActions — More input actions overflow menu (#17925)", () =>
     ).toBeInTheDocument();
   });
 
-  it("clears the conversation error banner when the status control resumes the run", async () => {
+  it("clears a conversation error when the retry control resumes an errored turn", async () => {
     useActiveConversationMock.mockReturnValue({
       data: { conversation_id: "conv-1", llm_model: "gpt-4o" },
     });
@@ -826,11 +833,59 @@ describe("ChatInputActions — More input actions overflow menu (#17925)", () =>
       { navigation: { conversationId: "conv-1" } },
     );
 
-    fireEvent.click(screen.getByTestId("agent-status-resume-stub"));
+    fireEvent.click(screen.getByTestId("agent-status-retry-stub"));
 
     await waitFor(() => {
       expect(vi.mocked(resumeConversation)).toHaveBeenCalledWith("conv-1");
     });
     expect(useErrorMessageStore.getState().errorMessage).toBeNull();
+  });
+
+  it("keeps an existing banner when a paused conversation resumes", async () => {
+    useActiveConversationMock.mockReturnValue({
+      data: { conversation_id: "conv-1", llm_model: "gpt-4o" },
+    });
+    useErrorMessageStore.setState({
+      errorMessage: "Existing banner",
+      errorType: "conversation",
+    });
+
+    renderWithProviders(
+      <ChatInputActions disabled={false} hasStartedConversation />,
+      { navigation: { conversationId: "conv-1" } },
+    );
+
+    fireEvent.click(screen.getByTestId("agent-status-resume-stub"));
+
+    await waitFor(() => {
+      expect(vi.mocked(resumeConversation)).toHaveBeenCalledWith("conv-1");
+    });
+    expect(useErrorMessageStore.getState().errorMessage).toBe(
+      "Existing banner",
+    );
+  });
+
+  it("does not clear a connection error on retry", async () => {
+    useActiveConversationMock.mockReturnValue({
+      data: { conversation_id: "conv-1", llm_model: "gpt-4o" },
+    });
+    useErrorMessageStore.setState({
+      errorMessage: "Connection lost",
+      errorType: "connection",
+    });
+
+    renderWithProviders(
+      <ChatInputActions disabled={false} hasStartedConversation />,
+      { navigation: { conversationId: "conv-1" } },
+    );
+
+    fireEvent.click(screen.getByTestId("agent-status-retry-stub"));
+
+    await waitFor(() => {
+      expect(vi.mocked(resumeConversation)).toHaveBeenCalledWith("conv-1");
+    });
+    expect(useErrorMessageStore.getState().errorMessage).toBe(
+      "Connection lost",
+    );
   });
 });
