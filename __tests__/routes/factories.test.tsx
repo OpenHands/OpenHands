@@ -1,9 +1,14 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AxiosError, type AxiosResponse } from "axios";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  QueryClient,
+  QueryClientProvider,
+  focusManager,
+  onlineManager,
+} from "@tanstack/react-query";
 import {
   MemoryRouter,
   Route,
@@ -1599,6 +1604,11 @@ describe("a factory's description", () => {
 });
 
 describe("a factory's overview", () => {
+  afterEach(() => {
+    onlineManager.setOnline(true);
+    focusManager.setFocused(undefined);
+  });
+
   /** Lifetime run counts by automation id, as the runs endpoint reports them. */
   function serveRunCounts(
     countsById: Record<string, { COMPLETED?: number; FAILED?: number }>,
@@ -1719,5 +1729,47 @@ describe("a factory's overview", () => {
 
     // Assert
     await expectCards({ runs: "5", completed: "5" });
+  });
+
+  it("claims no numbers while the list waits for the network", async () => {
+    // Arrange: the connection drops once the factory itself is loaded.
+    serveRunCounts({ "a-reviewer": { COMPLETED: 1 }, "a-triager": {} });
+    vi.mocked(AutomationService.getFactory).mockImplementationOnce(async () => {
+      onlineManager.setOnline(false);
+      return coreFactory;
+    });
+
+    // Act
+    renderAt("/factories/f-core/overview");
+
+    // Assert
+    const runs = await screen.findByTestId("factory-overview-runs");
+    expect(runs).toHaveTextContent("…");
+    act(() => onlineManager.setOnline(true));
+    await expectCards({ runs: "1", completed: "1", failed: "0" });
+  });
+
+  it("keeps the numbers when a refresh fails", async () => {
+    // Arrange
+    serveRunCounts({ "a-reviewer": { COMPLETED: 3 }, "a-triager": {} });
+    renderAt("/factories/f-core/overview");
+    await expectCards({ runs: "3" });
+    vi.mocked(AutomationService.getAutomations).mockClear();
+    vi.mocked(AutomationService.getAutomations).mockRejectedValue(
+      new Error("Service unavailable"),
+    );
+
+    // Act
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await waitFor(() =>
+      expect(AutomationService.getAutomations).toHaveBeenCalled(),
+    );
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+    // Assert
+    await expectCards({ runs: "3", completed: "3" });
   });
 });

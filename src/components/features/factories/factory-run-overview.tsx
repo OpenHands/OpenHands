@@ -14,7 +14,8 @@ export function FactoryRunOverview({ factoryId }: { factoryId: string }) {
   const { t } = useTranslation("openhands");
   const {
     data,
-    isLoading,
+    isPending,
+    isPlaceholderData,
     isError,
     refetch,
     hasNextPage,
@@ -36,12 +37,18 @@ export function FactoryRunOverview({ factoryId }: { factoryId: string }) {
   );
   const runSummaries = [...useAutomationRunSummaries(automations).values()];
 
-  if (isError) {
+  // A failed refresh keeps the loaded numbers.
+  if (isError && (!data || hasNextPage)) {
     return <ErrorState onRetry={() => void refetch()} />;
   }
 
+  // Pending covers a load that waits for the network, and placeholder data is
+  // the previous factory's list: neither has this factory's numbers.
   const isCounting =
-    isLoading || hasNextPage || runSummaries.some((state) => state.isLoading);
+    isPending ||
+    isPlaceholderData ||
+    hasNextPage ||
+    runSummaries.some((state) => state.isLoading);
 
   /** Null when any automation's count is unknown: a partial sum would mislead. */
   const sum = (count: (summary: AutomationRunSummary) => number | null) =>
