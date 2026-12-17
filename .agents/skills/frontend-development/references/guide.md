@@ -4,10 +4,9 @@
 new files, routes, helpers and primitive implementations. Named scale values,
 semantic tokens and the existing legitimate recipes remain valid.
 
-Only five exact files retain warning severity while their remaining styles are
-audited: corrective-nudge-message, cloud-new-conversation-menu,
-exit-conversation-modal, mars-session-panel and risk-alert. The authoritative
-paths are in `eslint.config.js`; sibling or newly created owners are not exempt.
+Only the exact audited legacy paths in `eslint.config.js` retain warning
+severity while their remaining styles are audited. New siblings and owners
+receive the error default.
 Remove a warning override after migrating that owner's remaining values. Keep
 measured geometry and theme colors with their owners rather than adding broad
 property allowances or moving literals merely to silence a warning. Executable
@@ -53,6 +52,14 @@ consumes it. New siblings and other source owners reject it as an unknown class.
 The environment-switch-overlay animation hook is recognized from project CSS
 without a lint exemption. Do not add a global unknown-class allowance for an
 owner-local selector target.
+
+## Corrective nudge icon spacing
+
+`corrective-nudge-icon-offset` preserves the SDK informational note icon
+margin at exactly 5px, independent of root font size and spacing overrides.
+Keep its role, text, 14px icon size and muted note presentation unchanged.
+The owner now rejects arbitrary classes. Real UI verification needs a genuine
+SDK/provider empty-turn nudge; a synthetic user message does not establish it.
 
 ## Raw-color class-map scanning
 
