@@ -1,8 +1,26 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 
-@plugin '../hero.ts';
+/* HeroUI v3: import only the component styles in use. The full
+   "@heroui/styles" entry also pulls the default theme, whose layered
+   :root/.light variables would override Canvas tokens (color-scheme: light,
+   light --background/--accent); HeroUI tokens map onto --oh-* below. */
+@import "@heroui/styles/base/base.css" layer(base);
+@import "@heroui/styles/components/label.css" layer(components);
+@import "@heroui/styles/components/header.css" layer(components);
+@import "@heroui/styles/components/input.css" layer(components);
+@import "@heroui/styles/components/input-group.css" layer(components);
+@import "@heroui/styles/components/list-box.css" layer(components);
+@import "@heroui/styles/components/list-box-item.css" layer(components);
+@import "@heroui/styles/components/list-box-section.css" layer(components);
+@import "@heroui/styles/components/popover.css" layer(components);
+@import "@heroui/styles/components/combo-box.css" layer(components);
+@import "@heroui/styles/components/tooltip.css" layer(components);
+@import "@heroui/styles/components/spinner.css" layer(components);
+@import "@heroui/styles/utilities";
+
 @config "../tailwind.config.js";
-@source '../node_modules/@heroui/theme/dist/**/*.{js,ts,jsx,tsx}';
+@source '../node_modules/@heroui/styles/dist/**/*.{js,ts,jsx,tsx}';
 
 @plugin 'tailwind-scrollbar' {
   nocompatible: true;
@@ -10,11 +28,39 @@
 }
 
 @theme inline {
+  /* Colour emoji first, for reaction chips: theme fonts can carry plain emoji glyphs. */
+  --font-emoji:
+    "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  /* HeroUI utilities its imported component CSS applies, on Canvas tokens.
+     Radius scale stays Canvas-owned; only HeroUI's field/shadow slots map. */
+  --color-overlay: var(--overlay);
+  --color-background: var(--background);
+  --color-default: var(--default);
+  --color-default-foreground: var(--default-foreground);
+  --color-field: var(--field-background, var(--default));
+  --color-field-hover: var(--field-hover);
+  --color-field-foreground: var(--field-foreground, var(--foreground));
+  --color-field-placeholder: var(--field-placeholder, var(--muted));
+  --color-field-border-invalid: var(--oh-color-danger);
+  --shadow-overlay: var(--overlay-shadow);
+  --shadow-field: var(--field-shadow);
+  --radius-field: var(--field-radius, calc(var(--radius) * 1.5));
+  --border-width-field: var(--field-border-width, var(--border-width));
+  --ease-smooth: ease;
+  --ease-out-quart: cubic-bezier(0.165, 0.84, 0.44, 1);
+  --animate-spin-fast: spin 0.75s linear infinite;
+
   /* Preserve existing absolute control geometry, independent of root font size. */
   --radius-pill: 100px;
   --radius-composer: 15px;
   --radius-file-action: 7px;
   --radius-facet-control: 3px;
+  --radius-sparkline-bar: 1px;
+
+  /* Markdown code padding follows the code's own font size, not the root. */
+  --spacing-code-inline-x: 0.4em;
+  --spacing-code-inline-y: 0.2em;
+  --spacing-code-block: 1em;
 
   /* Compact metadata retains its original pixel sizes and inherited leading. */
   --text-2xs: 11px;
@@ -24,13 +70,23 @@
   --text-sm-plus: 15px;
   --text-title: 32px;
 
+  /* Keep signed letter spacing and its original px/em units. */
+  --tracking-metadata: 0.11px;
+  --tracking-label: 0.01em;
+  --tracking-title: -0.01em;
+  --tracking-heading: -0.02em;
+  --tracking-auth-code: 0.08em;
+  --tracking-device-code: 0.3em;
+
   --color-primary: var(--oh-color-primary);
   --color-logo: var(--oh-color-logo);
   --color-canvas-base: var(--oh-color-base);
+  --color-canvas-background: var(--oh-background);
   /* Keep color names distinct from font sizes such as text-base. */
   --color-on-primary: var(--oh-color-base);
   --color-base-secondary: var(--oh-color-base-secondary);
   --color-danger: var(--oh-color-danger);
+  --color-danger-foreground: var(--oh-danger-foreground);
   --color-success: var(--oh-color-success);
   /* @spec MCP-004 — Form feedback follows readable theme text roles */
   --color-feedback-error: var(--oh-feedback-error);
@@ -66,11 +122,30 @@
   --color-text-dim: var(--oh-text-dim);
   --color-text-subtle: var(--oh-text-subtle);
   --color-modal-title: var(--oh-modal-title-foreground);
+  --color-modal-description: var(--oh-modal-description-foreground);
 
   /* Semantic border aliases */
   --color-border: var(--oh-border);
+  --color-scroll-fade: var(--oh-scroll-fade-from, var(--oh-color-base));
   --color-border-input: var(--oh-border-input);
+  /* Existing dark border for informational Git chips and Workspace mode. */
+  --color-git-control: rgba(71, 74, 84, 0.5);
   --color-border-subtle: var(--oh-border-subtle);
+  --color-divider: var(--oh-divider);
+  --color-acp-settings-muted: #717888;
+  --color-acp-settings-divider: #3d4046;
+  --color-on-warning: var(--oh-warning-foreground);
+  /* The ring and popover bar share a readable track across palettes. */
+  --color-context-window-track: color-mix(
+    in srgb,
+    var(--oh-context-window-foreground) var(--oh-context-window-track-weight),
+    transparent
+  );
+
+  /* Existing inset highlights keep their pixel geometry and public colors. */
+  --shadow-badge-inset: inset 0 1px 0 color-mix(in srgb, var(--oh-contrast) 18%, transparent);
+  --shadow-reorder-before: inset 0 2px 0 0 var(--oh-focus);
+  --shadow-reorder-after: inset 0 -2px 0 0 var(--oh-focus);
 
   /* Focus / interactive state aliases */
   --color-focus: var(--oh-focus);
@@ -79,13 +154,41 @@
   --color-interactive-active: var(--oh-interactive-active);
   --color-interactive-selected: var(--oh-interactive-selected);
 
+  /* Below-composer chip state aliases */
+  --color-chip-selected: var(--oh-chip-selected);
+  --color-chip-selected-hover: var(--oh-chip-selected-hover);
+  --color-chip-quiet-hover: var(--oh-chip-quiet-hover);
+  --color-chip-locked: var(--oh-chip-locked);
+  --color-chip-border: var(--oh-chip-border);
+  --color-chip-border-hover: var(--oh-chip-border-hover);
+  --color-chip-open-border: var(--oh-chip-open-border);
+
   /* Status / accent / warning (danger & success already aliased above) */
   --color-semantic-success: var(--oh-success);
   --color-semantic-danger: var(--oh-danger);
   --color-status-success: var(--oh-status-success);
   --color-status-error: var(--oh-status-error);
   --color-accent: var(--oh-accent);
+  --color-on-accent: var(--oh-accent-foreground);
+  --color-info: var(--oh-info);
   --color-warning: var(--oh-warning);
+  /* Existing update feedback colors and the version dialog's host text hook. */
+  --color-canvas-update: #3b82f6;
+  --color-canvas-update-surface: #1e3a5f;
+  --color-canvas-version-copy: var(--oh-text);
+  /* Cloud Plan mode accent used on composer border and quiet Plan pill. */
+  --color-planning-accent: #597ff4;
+  --color-planning-accent-surface: #4a67bd;
+
+  /* Status badge / banner pairs (see status-tone-classes.ts) */
+  --color-success-soft: var(--oh-success-soft);
+  --color-success-soft-foreground: var(--oh-success-soft-foreground);
+  --color-warning-soft: var(--oh-warning-soft);
+  --color-warning-soft-foreground: var(--oh-warning-soft-foreground);
+  --color-danger-soft: var(--oh-danger-soft);
+  --color-danger-soft-foreground: var(--oh-danger-soft-foreground);
+  --color-info-soft: var(--oh-info-soft);
+  --color-info-soft-foreground: var(--oh-info-soft-foreground);
 
   /* Cool Grey scale */
   --color-cool-grey-50: var(--cool-grey-50);
@@ -101,6 +204,7 @@
   --color-cool-grey-925: var(--cool-grey-925);
   --color-cool-grey-950: var(--cool-grey-950);
   --color-cool-grey-975: var(--cool-grey-975);
+  --animate-chat-status-pulse: pulse 1.2s ease-in-out infinite;
 }
 
 :root {
@@ -135,6 +239,8 @@
   --oh-overlay: var(--cool-grey-925);
   --oh-overlay-foreground: var(--cool-grey-100);
   --oh-modal-title-foreground: #ffffff;
+  --oh-modal-description-foreground: #a3a3a3;
+  --oh-font-heading: inherit;
   --oh-muted: var(--cool-grey-400);
   --oh-text-secondary: var(--cool-grey-300); /* readable secondary text */
   --oh-text-tertiary: var(--cool-grey-200); /* tertiary, slightly dimmer */
@@ -152,6 +258,15 @@
   --oh-interactive-selected: var(
     --cool-grey-600
   ); /* selected within a panel (on 800/925 bg) */
+  /* Below-composer Focus-Forward chips: one token per state so every theme
+     tunes them directly (see composerChip*ClassName in form-control-classes). */
+  --oh-chip-selected: var(--cool-grey-800); /* soft tint: a chosen workspace, environment, or plugins */
+  --oh-chip-selected-hover: color-mix(in srgb, var(--oh-chip-selected) 88%, var(--oh-contrast)); /* selected chip hover, a step toward the ink */
+  --oh-chip-quiet-hover: color-mix(in srgb, var(--oh-contrast) 8%, transparent); /* hover fill for an unselected / empty chip */
+  --oh-chip-locked: color-mix(in srgb, var(--oh-contrast) 8%, transparent); /* read-only fill once a conversation has started */
+  --oh-chip-border: var(--oh-border-subtle); /* outline for unselected, locked, and disabled chips */
+  --oh-chip-border-hover: var(--oh-border);
+  --oh-chip-open-border: color-mix(in srgb, var(--oh-focus) 50%, var(--oh-border)); /* chip whose popover is open */
   --oh-context-window-foreground: var(--oh-foreground);
   --oh-context-window-track-weight: 42%;
   --oh-scrollbar: color-mix(in srgb, var(--cool-grey-400) 30%, transparent);
@@ -184,10 +299,23 @@
     --cool-grey-800
   ); /* within-panel separators, list dividers */
   --oh-separator: rgba(113, 120, 136, 0.5);
+  --oh-divider: var(--oh-border-subtle);     /* rules between rows inside a card or panel */
   --oh-focus: #ffffff;
   --oh-status-success: #1fbd53;
   --oh-status-error: #ff684e;
   --oh-link: var(--cool-grey-100);
+  --oh-info: oklch(62.3% 0.214 259.815); /* informational blue: content links, update notices */
+  /* Status badge fills + inks. Dark palettes keep a translucent tint, so the ink
+     is lightened until it clears 4.5:1 on the tint over every panel surface.
+     Light palettes override the fill with an opaque tint (see light-plus.ts). */
+  --oh-success-soft: color-mix(in srgb, var(--oh-color-success) 10%, transparent);
+  --oh-success-soft-foreground: color-mix(in srgb, var(--oh-color-success) 55%, #ffffff);
+  --oh-warning-soft: color-mix(in srgb, var(--oh-warning) 10%, transparent);
+  --oh-warning-soft-foreground: color-mix(in srgb, var(--oh-warning) 55%, #ffffff);
+  --oh-danger-soft: color-mix(in srgb, var(--oh-color-danger) 10%, transparent);
+  --oh-danger-soft-foreground: color-mix(in srgb, var(--oh-color-danger) 55%, #ffffff);
+  --oh-info-soft: color-mix(in srgb, var(--oh-info) 10%, transparent);
+  --oh-info-soft-foreground: color-mix(in srgb, var(--oh-info) 55%, #ffffff);
   --oh-radius: 8px;
   --oh-field-radius: 8px;
   --oh-surface-shadow: none;
@@ -226,12 +354,57 @@
   --surface-shadow: var(--oh-surface-shadow);
   --overlay-shadow: var(--oh-overlay-shadow);
   --field-shadow: var(--oh-field-shadow);
+
+  /* HeroUI tokens its imported CSS reads, derived from Canvas tokens
+     (its default-theme fallbacks are light values). */
+  --disabled-opacity: 0.5;
+  --ring-offset-width: 2px;
+  --cursor-interactive: pointer;
+  --cursor-disabled: not-allowed;
+  --default-hover: color-mix(
+    in oklab,
+    var(--oh-default) 96%,
+    var(--oh-default-foreground) 4%
+  );
+  --field-background: var(--oh-surface);
+  --field-foreground: var(--oh-foreground);
+  --field-placeholder: var(--oh-muted);
+  --field-border: var(--oh-border);
+  --field-hover: color-mix(
+    in oklab,
+    var(--field-background) 90%,
+    var(--field-foreground) 2%
+  );
+  --field-focus: var(--field-background);
+  --field-border-hover: color-mix(
+    in oklab,
+    var(--oh-border) 88%,
+    var(--oh-foreground) 10%
+  );
+  --field-border-focus: color-mix(
+    in oklab,
+    var(--oh-border) 74%,
+    var(--oh-foreground) 22%
+  );
+  --scrollbar-thumb: var(--oh-scrollbar);
+  --scrollbar-track: transparent;
+  --scrollbar-gutter: auto;
+  --scrollbar-width: thin;
+  --scrollbar-color: var(--oh-scrollbar) transparent;
 }
 
 @layer base {
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]) {
     cursor: pointer;
+  }
+}
+
+@utility scrollbar-hide {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  &::-webkit-scrollbar {
+    display: none;
   }
 }
 
@@ -306,6 +479,13 @@ button.extension-module-card-interactive {
 
 .heading {
   @apply text-[28px] leading-8 -tracking-[0.02em] font-bold text-content-2;
+}
+
+/* Display type is optional; dense controls, messages and code retain their fonts. */
+h1,
+h2,
+.heading {
+  font-family: var(--oh-font-heading);
 }
 
 /* Custom Chat Input */
@@ -674,6 +854,35 @@ code .token {
 }
 
 /* Shine text effect for streaming content */
+/* Important at the call site preserves the former inline animation's precedence
+   over caller styles; unrelated caller layout styles remain untouched. */
+@utility text-shimmer {
+  background-image: repeating-linear-gradient(
+    90deg,
+    var(--oh-muted) 0%,
+    var(--oh-muted) var(--text-shimmer-start),
+    var(--oh-foreground) var(--text-shimmer-center),
+    var(--oh-muted) var(--text-shimmer-end),
+    var(--oh-muted) var(--text-shimmer-period)
+  );
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: oh-text-shimmer var(--text-shimmer-duration) linear infinite;
+}
+
+@keyframes oh-text-shimmer {
+  from {
+    background-position: 16% center;
+  }
+  to {
+    background-position: 0% center;
+  }
+}
+
 @keyframes shine {
   0% {
     background-position: 200% 0%;
@@ -732,6 +941,26 @@ code .token {
   box-shadow:
     0px 4px 6px -4px rgba(0, 0, 0, 0.1),
     0px 10px 15px -3px rgba(0, 0, 0, 0.1);
+}
+
+@utility home-launcher-top-space {
+  padding-top: max(4rem, 28vh);
+}
+
+/* Fixed SVG illustration coordinates stay in pixels in embedded roots. */
+@utility file-drop-image {
+  top: -40px;
+  left: -10px;
+  rotate: -27deg;
+}
+
+@utility file-drop-arrow {
+  top: -16px;
+  left: -20px;
+}
+
+@utility message-word-break {
+  word-break: break-word;
 }
 
 /* Window drag handle for the macOS desktop app's hidden title bar. */
@@ -793,6 +1022,14 @@ code .token {
 }
 
 /* Keep extension add/detail dialogs within their existing viewport limits. */
+@utility backend-manager-height {
+  max-height: 70vh;
+}
+
+@utility managed-agents-dialog-height {
+  height: 80vh;
+}
+
 @utility extension-dialog-viewport {
   max-width: 90vw;
   max-height: 85vh;
@@ -864,8 +1101,10 @@ code .token {
   max-height: 85vh;
 }
 
+/* The repository row is a size container, so the menu opened from its start
+   stays within the row however deeply the card nests it. */
 @utility automation-setup-repository-menu {
-  width: min(28rem, calc(100vw - 3rem));
+  width: min(28rem, 100cqw);
 }
 
 /* Command palette geometry and effects keep their viewport and filter composition. */
@@ -904,6 +1143,61 @@ code .token {
 @utility command-menu-trigger-hint {
   font-size: 10px;
   @apply tracking-[0.12em];
+}
+
+/* Keep the resting boundary overridable by caller colors and control states.
+   Appearance changes the color without adding selector specificity. */
+@utility border-control {
+  border-color: var(--oh-border-input);
+
+  &:where(.dark *) {
+    border-color: var(--oh-border);
+  }
+}
+
+@utility transition-control-shell {
+  transition-property: background-color, border-color, box-shadow, opacity;
+  transition-timing-function: var(
+    --tw-ease,
+    var(--default-transition-timing-function)
+  );
+  transition-duration: var(--tw-duration, var(--default-transition-duration));
+}
+
+@utility transition-control-transform {
+  transition-property: transform;
+  transition-timing-function: var(
+    --tw-ease,
+    var(--default-transition-timing-function)
+  );
+  transition-duration: var(--tw-duration, var(--default-transition-duration));
+}
+
+@utility transition-context-ring {
+  transition-property: stroke-dashoffset, stroke;
+  transition-timing-function: var(
+    --tw-ease,
+    var(--default-transition-timing-function)
+  );
+  transition-duration: var(--tw-duration, var(--default-transition-duration));
+}
+
+@utility transition-panel-width {
+  transition-property: width;
+  transition-timing-function: var(
+    --tw-ease,
+    var(--default-transition-timing-function)
+  );
+  transition-duration: var(--tw-duration, var(--default-transition-duration));
+}
+
+@utility transition-sidebar-width {
+  transition-property: width, min-width;
+  transition-timing-function: var(
+    --tw-ease,
+    var(--default-transition-timing-function)
+  );
+  transition-duration: var(--tw-duration, var(--default-transition-duration));
 }
 
 /* Both chooser disclosures keep their mounted content on the same grid rail. */
@@ -953,7 +1247,19 @@ code .token {
   font-size: 11px;
 }
 
+@utility settings-list-height {
+  max-height: min(70vh, 39rem);
+}
+
+@utility meta-profile-menu-width {
+  width: 160px;
+}
+
 @utility workspace-manager-dialog {
+  max-height: 70vh;
+}
+
+@utility agent-inline-llm-editor-height {
   max-height: 70vh;
 }
 
@@ -965,9 +1271,28 @@ code .token {
   stroke-width: 1.75;
 }
 
+@utility mcp-logo-mask {
+  mask-image: var(--mcp-logo-mask);
+  mask-size: contain;
+  mask-repeat: no-repeat;
+  mask-position: center;
+}
+
+@utility mcp-logo-image-inset {
+  padding: 22%;
+}
+
+@utility catalog-remove-icon-stroke {
+  stroke-width: 2.5;
+}
+
 /* Menu geometry keeps its existing pixel, rem and viewport units. */
 @utility tools-menu-offset {
   left: -16px;
+}
+
+@utility composer-overflow-anchor {
+  transform: translateY(-100%);
 }
 
 @utility tools-submenu-offset {
@@ -978,8 +1303,36 @@ code .token {
   top: -6px;
 }
 
-@utility profile-menu-height {
-  max-height: 60vh;
+@utility settings-combobox-list-height {
+  max-height: 18rem;
+}
+
+/* Composer focus ring: activates only when the prompt textbox itself has focus,
+   never when clicking toolbar buttons inside the composer. */
+@utility composer-input-focus {
+  &:has(.chat-input:focus) {
+    border-color: color-mix(in srgb, var(--oh-focus) 45%, var(--oh-border));
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--oh-focus) 14%, transparent);
+  }
+}
+
+/* Wide two-column Combined Agent + Model popover with room for 3-wide effort controls. */
+@utility agent-model-popover-width {
+  width: min(35rem, calc(100vw - 2rem));
+}
+
+@utility agent-model-popover-grid {
+  grid-template-columns: minmax(12.5rem, 0.8fr) minmax(18rem, 1.2fr);
+}
+
+/* Compact (one-section-open) Agent + Model popover for narrow composers. */
+@utility agent-model-popover-compact-width {
+  width: var(--compact-picker-width, min(22rem, calc(100vw - 2rem)));
+}
+
+/* Measured room above the composer pill, set inline by the picker. */
+@utility agent-model-popover-max-height {
+  max-height: var(--agent-model-popover-max-height, 60vh);
 }
 
 @utility new-conversation-menu-height {
@@ -996,6 +1349,11 @@ code .token {
 
 @utility conversation-meta-text {
   font-size: 10px;
+}
+
+/* Keep committed hashes and the uncommitted placeholder aligned. */
+@utility w-commit-sha {
+  width: 7ch;
 }
 
 @utility conversation-card-menu-width {
@@ -1031,12 +1389,54 @@ code .token {
   max-height: min(60vh, calc(100dvh - 5rem));
 }
 
+@utility mobile-sidebar-width {
+  width: min(300px, 85vw);
+}
+
+@utility sidebar-section-bleed-width {
+  width: calc(100% + 0.625rem);
+}
+
+@utility sidebar-backend-popover-offset {
+  bottom: -4px;
+}
+
+@utility conversation-status-dot-inset {
+  margin-left: 3.5px;
+}
+
+@utility file-strip-scrollbar-hidden {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@utility image-lightbox-bounds {
+  max-height: 90vh;
+  max-width: 90vw;
+}
+
+@utility file-discovery-viewport-height {
+  max-height: 90vh;
+}
+
 @utility dialog-viewport-width {
   max-width: 90vw;
 }
 
+@utility mcp-editor-viewport-height {
+  max-height: 90vh;
+}
+
 @utility onboarding-viewport-height {
   max-height: 90vh;
+}
+
+@utility onboarding-step-height {
+  max-height: calc(90vh - 7rem);
 }
 
 @utility dialog-content-height {
@@ -1053,6 +1453,18 @@ code .token {
 
 @utility automation-import-width {
   width: min(36rem, calc(100vw - 2rem));
+}
+
+@utility btw-messages-height {
+  max-height: 40vh;
+}
+
+@utility overview-mobile-content-height {
+  max-height: min(50vh, 420px);
+}
+
+@utility project-sidebar-height {
+  max-height: 40vh;
 }
 
 @utility dialog-scroll-height {
@@ -1072,6 +1484,44 @@ code .token {
 }
 
 /* Fixed content columns shared by metadata and automation summaries. */
+/* Markdown artifact cards blend table edges into their existing surface. */
+@utility scroll-fade-surface {
+  --oh-scroll-fade-from: var(--oh-surface);
+}
+
+/* Message bubbles blend wide-table edges into their tertiary fill. */
+@utility scroll-fade-tertiary {
+  --oh-scroll-fade-from: var(--oh-color-tertiary);
+}
+
+/* Conversation name menu offsets keep the original relative metrics. */
+@utility conversation-share-toggle-on {
+  --tw-translate-x: calc(1rem - 1px);
+  translate: var(--tw-translate-x) var(--tw-translate-y);
+}
+
+@utility conversation-name-mobile-offset {
+  --tw-translate-x: 34%;
+  translate: var(--tw-translate-x) var(--tw-translate-y);
+}
+
+@utility conversation-tabs-measure-offset {
+  left: -10000px;
+}
+
+@utility conversation-preview-width {
+  max-width: min(280px, 90vw);
+}
+
+/* While resizing tools, preserve reveal animation without interpolating width. */
+@utility transition-panel-reveal {
+  transition-property: opacity, transform;
+}
+
+@utility conversation-overview-value-width {
+  max-width: 45%;
+}
+
 @utility metadata-grid-columns {
   grid-template-columns: auto 1fr;
 }

@@ -20,6 +20,7 @@ import {
   resetAutomationMockData,
 } from "./automation-handlers";
 import { MCP_HANDLERS } from "./mcp-handlers";
+import { META_PROFILES_HANDLERS } from "./meta-profiles-handlers";
 import {
   WORKSPACES_HANDLERS,
   resetMockWorkspaces,
@@ -28,6 +29,8 @@ import {
   CANVAS_EXTENSIONS_HANDLERS,
   resetCanvasExtensionsMockData,
 } from "./canvas-extensions-handlers";
+
+import { PROJECTS_HANDLERS, resetMockProjects } from "./projects-handlers";
 
 export const handlers = [
   ...FILE_SERVICE_HANDLERS,
@@ -41,8 +44,10 @@ export const handlers = [
   ...ANALYTICS_HANDLERS,
   ...AUTOMATION_HANDLERS,
   ...MCP_HANDLERS,
+  ...META_PROFILES_HANDLERS,
   ...WORKSPACES_HANDLERS,
   ...CANVAS_EXTENSIONS_HANDLERS,
+  ...PROJECTS_HANDLERS,
 ];
 
 export {
@@ -51,6 +56,7 @@ export {
   resetAutomationMockData,
   resetMockWorkspaces,
   resetCanvasExtensionsMockData,
+  resetMockProjects,
 };
 
 export {

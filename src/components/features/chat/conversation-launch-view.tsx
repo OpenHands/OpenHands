@@ -14,6 +14,7 @@ import { useConversationLaunchStore } from "#/stores/conversation-launch-store";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useNavigation } from "#/context/navigation-context";
 import { useConversationStore } from "#/stores/conversation-store";
+import { useGitLabRelayHandoffStore } from "#/stores/gitlab-relay-handoff-store";
 import { I18nKey } from "#/i18n/declaration";
 import { ConversationStartupProgress } from "./conversation-startup-progress";
 import {
@@ -24,7 +25,7 @@ import {
 export function ConversationLaunchView({ launchId }: { launchId: string }) {
   const { t } = useTranslation("openhands");
   const { backend, orgId } = useActiveBackend();
-  const { navigate } = useNavigation();
+  const { navigate, currentPath } = useNavigation();
   const entry = useConversationLaunchStore((state) => state.launches[launchId]);
   const launch =
     entry?.backendId === backend.id && entry.orgId === orgId ? entry : null;
@@ -36,11 +37,18 @@ export function ConversationLaunchView({ launchId }: { launchId: string }) {
     },
     [launchId],
   );
+  // The launch view is the source of truth for its own URL, but the user can
+  // switch to another conversation in the sidebar while the create request is
+  // still in flight. When the launch resolves and `targetId` lands, the store
+  // update re-renders this component before React processes the unmount from
+  // the user's click — so the effect below can fire a `navigate(replace:)`
+  // that overwrites the conversation the user just moved to. Guard against
+  // that by only following the launch when the user is still on it.
   useEffect(() => {
-    if (launch?.targetId) {
-      navigate(`/conversations/${launch.targetId}`, { replace: true });
-    }
-  }, [launch?.targetId, navigate]);
+    if (!launch?.targetId) return;
+    if (currentPath !== `/conversations/${launchId}`) return;
+    navigate(`/conversations/${launch.targetId}`, { replace: true });
+  }, [launch?.targetId, launchId, navigate, currentPath]);
 
   return (
     <ConversationOverviewDrawerProvider>
@@ -67,8 +75,9 @@ export function ConversationLaunchView({ launchId }: { launchId: string }) {
                       key={launch.id}
                       error={launch.error}
                       onEdit={() => {
-                        const composer = useConversationStore.getState();
-                        composer.setMessageToSend(launch.message, "home");
+                        // Automation setup restores the form; its help
+                        // message came from a button, so there is nothing to
+                        // put back in a composer.
                         if (launch.automationSetupDraft) {
                           initializeAutomationFormSession(
                             PENDING_AUTOMATION_SETUP_ID,
@@ -77,6 +86,16 @@ export function ConversationLaunchView({ launchId }: { launchId: string }) {
                           editing.current = true;
                           navigate("/automations/setup");
                           return;
+                        }
+                        const composer = useConversationStore.getState();
+                        composer.setMessageToSend(launch.message, "home");
+                        // Hand the relay choice (and whether Enterprise
+                        // refused it) back to the remounted home launcher,
+                        // so the retry never silently goes direct.
+                        if (launch.gitlabRelay) {
+                          useGitLabRelayHandoffStore
+                            .getState()
+                            .handOff(launch.gitlabRelay);
                         }
                         if (launch.attachments) {
                           composer.addImages(

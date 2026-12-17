@@ -93,6 +93,23 @@ describe("Automation MSW Handlers", () => {
           repoProviders: ["bitbucket", "github", "gitlab"],
           // And the built-in Data Center sources, with their own event keys.
           eventSources: ["bitbucket_data_center", "github", "jira_dc"],
+          eventOptionsBySource: {
+            github: expect.arrayContaining([
+              expect.objectContaining({
+                key: "pull_request.opened",
+                kind: "event",
+              }),
+            ]),
+            bitbucket_data_center: expect.arrayContaining([
+              expect.objectContaining({ key: "pr:opened", kind: "event" }),
+            ]),
+            jira_dc: expect.arrayContaining([
+              expect.objectContaining({
+                key: "jira:issue_created",
+                kind: "event",
+              }),
+            ]),
+          },
           eventTypesBySource: {
             github: capabilitiesFixture.responses.supported.body.eventTypes,
             bitbucket_data_center: expect.arrayContaining([
@@ -130,9 +147,30 @@ describe("Automation MSW Handlers", () => {
     );
 
     it.each([
+      {
+        source: "github",
+        on: [
+          "pull_request.unlisted_action",
+          "issue?.opened",
+          "workflow_run.completed",
+        ],
+        errors: [],
+      },
+      { source: "jira_dc", on: "jira:issue_[cu]*", errors: [] },
+      { source: "custom-webhook", on: "anything.custom", errors: [] },
       { source: "bitbucket_data_center", on: "pr:*", errors: [] },
       { source: "bitbucket_data_center", on: "pr:opened", errors: [] },
       { source: "jira_dc", on: "jira:issue_updated", errors: [] },
+      { source: "jira_dc", on: [], errors: [] },
+      {
+        source: "jira_dc",
+        on: ["jira:issue_updated", "pr:opened", "bogus.key"],
+        errors: ["pr:opened", "bogus.key"].map((key) => ({
+          field: "trigger.on",
+          code: "event_type_not_delivered",
+          message: `This deployment cannot parse '${key}' events from Jira Data Center.`,
+        })),
+      },
       {
         source: "jira_dc",
         on: "pr:opened",
@@ -141,7 +179,7 @@ describe("Automation MSW Handlers", () => {
             field: "trigger.on",
             code: "event_type_not_delivered",
             message:
-              "No jira_dc webhook delivering pr:opened is registered for this organization.",
+              "This deployment cannot parse 'pr:opened' events from Jira Data Center.",
           },
         ],
       },

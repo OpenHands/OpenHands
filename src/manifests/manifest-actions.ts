@@ -14,13 +14,12 @@
  */
 
 import { useCallback, useRef } from "react";
+import { initializeAutomationFormSession } from "#/api/automation-form-session";
+import type { AutomationSetupDraft } from "#/api/automation-setup-types";
 import AutomationService from "#/api/automation-service/automation-service.api";
+import { markAutomationSetupHandoff } from "#/api/automation-setup-handoff-store";
 import { useCreateConversation } from "#/hooks/mutation/use-create-conversation";
-import { useConversationStore } from "#/stores/conversation-store";
-import {
-  setConversationState,
-  setPendingTaskDraft,
-} from "#/utils/conversation-local-storage";
+import { buildAutomationSetupContext } from "#/utils/automation-setup-context";
 import {
   buildAssistedMessage,
   buildCreatePayload,
@@ -30,6 +29,7 @@ import {
 import { packBundle } from "./manifest-bundle";
 import type {
   SetupEntry,
+  SetupFormFields,
   SetupFormValue,
   SetupFormValues,
   SetupRequestBody,
@@ -72,11 +72,48 @@ async function uploadedTarballBytes(
   return new Uint8Array(await upload.arrayBuffer());
 }
 
-export function useSetupAction() {
+/**
+ * Start an automation setup conversation seeded with `message`: the seed is
+ * sent as its first message and the draft editor opens beside it. Assisted
+ * templates finish setup this way, and the template page asks for help
+ * through it.
+ */
+export function useStartSetupConversation(visibleFields: SetupFormFields) {
   const createConversation = useCreateConversation();
-  const setMessageToSend = useConversationStore(
-    (state) => state.setMessageToSend,
+
+  return useCallback(
+    async (
+      message: string,
+      draft: AutomationSetupDraft,
+      values: SetupFormValues,
+    ): Promise<SetupActionResult> => {
+      // Only active, visible answers belong in the first turn. Uploads stay local.
+      const templateAnswers = Object.fromEntries(
+        Object.keys(visibleFields).flatMap((name) => {
+          const value = values[name];
+          if (value === undefined || isFileValue(value)) return [];
+          return [[name, value] as const];
+        }),
+      );
+      const conversation = await createConversation.mutateAsync({
+        query: message,
+        automationSetup: true,
+        automationSetupContext: buildAutomationSetupContext(
+          draft,
+          templateAnswers,
+        ),
+        entryPoint: "automation_template",
+      });
+      initializeAutomationFormSession(conversation.conversation_id, draft);
+      markAutomationSetupHandoff(conversation.conversation_id);
+      return { response: { ...conversation } };
+    },
+    [createConversation, visibleFields],
   );
+}
+
+export function useSetupAction(visibleFields: SetupFormFields) {
+  const startConversation = useStartSetupConversation(visibleFields);
 
   // The last archive uploaded, and what the service called it. An upload that
   // is followed by a create the service rejects cannot be taken back - the
@@ -85,29 +122,6 @@ export function useSetupAction() {
   // leaving another copy of it behind. The archive is a pure function of the
   // entry and the answers, which is what makes the key sound.
   const uploadedRef = useRef<{ key: string; path: string } | null>(null);
-
-  const startConversation = useCallback(
-    async (message: string): Promise<SetupActionResult> => {
-      const conversation = await createConversation.mutateAsync({});
-
-      // Seed the message the same way the rest of the app does, so the
-      // conversation opens with it queued whichever launch path applies.
-      if (
-        conversation.conversation_id.startsWith("task-") &&
-        conversation.task_id
-      ) {
-        setPendingTaskDraft(conversation.task_id, message);
-      } else {
-        setConversationState(conversation.conversation_id, {
-          draftMessage: message,
-        });
-      }
-      window.setTimeout(() => setMessageToSend(message), 0);
-
-      return { response: { ...conversation } };
-    },
-    [createConversation, setMessageToSend],
-  );
 
   return useCallback(
     async (
@@ -119,7 +133,15 @@ export function useSetupAction() {
       selectedAction?: string | null,
     ): Promise<SetupActionResult> => {
       if (!payload) {
-        return startConversation(buildAssistedMessage(entry, values));
+        return startConversation(
+          buildAssistedMessage(entry, values),
+          {
+            kind: "prompt",
+            prompt: "",
+            templateId: entry.id,
+          },
+          values,
+        );
       }
 
       // A bundle entry ships a script rather than a prompt, so what it creates

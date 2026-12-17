@@ -33,7 +33,6 @@ import { SKILLS_CATALOG } from "@openhands/extensions/skills";
 import type { HookConfig } from "@openhands/typescript-client";
 import { DEFAULT_SETTINGS } from "#/services/settings";
 import type { SettingsValue } from "#/types/settings";
-import { useModelStore } from "#/stores/model-store";
 
 const {
   mockGetAgentServerWorkingDir,
@@ -133,7 +132,6 @@ beforeEach(() => {
     apiKey: "session-key",
     kind: "local",
   });
-  useModelStore.getState().setHomeManualModelPick(false);
 });
 
 const PROFILE = {
@@ -900,6 +898,28 @@ describe("toAppConversation", () => {
         context_window: 8000,
         per_turn_token: 120,
       },
+      usage_breakdown: [
+        {
+          modelName: "agent-model",
+          accumulatedCost: 1.5,
+          usage: {
+            prompt_tokens: 100,
+            completion_tokens: 20,
+            cache_read_tokens: 5,
+            cache_write_tokens: 1,
+          },
+        },
+        {
+          modelName: "condenser-model",
+          accumulatedCost: 0.5,
+          usage: {
+            prompt_tokens: 40,
+            completion_tokens: 10,
+            cache_read_tokens: 0,
+            cache_write_tokens: 0,
+          },
+        },
+      ],
     });
   });
 
@@ -1025,6 +1045,46 @@ describe("toAppConversation", () => {
     });
     expect(result.agent_kind).toBe("acp");
     expect(result.llm_model).toBe("claude-sonnet-4-6");
+  });
+
+  it("carries the ACP session's effort and the levels it offers", () => {
+    const result = toAppConversation({
+      ...baseInfo,
+      agent: { kind: "ACPAgent" },
+      current_effort: "high",
+      available_efforts: [{ value: "high", name: "High" }, { value: "max" }],
+    });
+
+    expect(result.acp_current_effort).toBe("high");
+    expect(result.acp_available_efforts).toEqual([
+      { value: "high", label: "High" },
+      { value: "max", label: "Max" },
+    ]);
+    expect(result.llm_current_effort).toBeNull();
+    expect(result.llm_available_efforts).toBeNull();
+  });
+
+  it("carries native OpenHands effort separately from ACP effort", () => {
+    const result = toAppConversation({
+      ...baseInfo,
+      agent: { kind: "Agent", llm: { model: "openai/o3" } },
+      current_effort: "high",
+      available_efforts: [
+        { value: "none" },
+        { value: "low" },
+        { value: "high", name: "High" },
+      ],
+    });
+
+    expect(result.agent_kind).toBe("openhands");
+    expect(result.acp_current_effort).toBeNull();
+    expect(result.acp_available_efforts).toBeNull();
+    expect(result.llm_current_effort).toBe("high");
+    expect(result.llm_available_efforts).toEqual([
+      { value: "none", label: "None" },
+      { value: "low", label: "Low" },
+      { value: "high", label: "High" },
+    ]);
   });
 
   it("prefers ACP runtime model fields over configured acp_model", () => {
@@ -1280,6 +1340,7 @@ describe("buildRuntimeServicesSystemSuffix", () => {
 type LaunchAdditions = {
   system_message_suffix_append?: string;
   llm_profile_ref?: string;
+  selected_reasoning_effort?: string;
   skills?: Array<{ name: string; source: string; content: string }>;
 };
 
@@ -1377,6 +1438,27 @@ describe("profile launch additions", () => {
       expect(appended.includes(AUTOMATION_SETUP_SYSTEM_SUFFIX)).toBe(expected);
     },
   );
+
+  it("adds launch-only selected_reasoning_effort for OpenHands profiles only", () => {
+    const openhandsPayload = buildStartConversationRequest({
+      ...PROFILE,
+      settings: DEFAULT_SETTINGS,
+      selectedReasoningEffort: "medium",
+      query: "hello",
+    });
+    expect(additionsOf(openhandsPayload)?.selected_reasoning_effort).toBe(
+      "medium",
+    );
+
+    const acpPayload = buildStartConversationRequest({
+      settings: DEFAULT_SETTINGS,
+      agentProfileId: "profile-acp",
+      agentProfileKind: "acp",
+      selectedReasoningEffort: "medium",
+      query: "hello",
+    });
+    expect(additionsOf(acpPayload)?.selected_reasoning_effort).toBeUndefined();
+  });
 
   it("suppresses the route-at-start suffix when the home launch passes suppressRouterAtStart", () => {
     // The flag is threaded in by useCreateConversation (read-and-cleared from

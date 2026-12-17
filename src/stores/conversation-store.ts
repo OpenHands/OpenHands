@@ -5,14 +5,20 @@ import {
   setConversationState,
 } from "#/utils/conversation-local-storage";
 
-export type ConversationTab =
+export type BuiltInConversationTab =
   | "files"
   | "commits"
   | "browser"
   | "terminal"
   | "planner"
   | "tasklist"
-  | "usage";
+  | "usage"
+  | "project";
+
+/** A panel an App registered beside the chat: `app:<app name>:<panel id>`. */
+export type AppConversationTab = `app:${string}:${string}`;
+
+export type ConversationTab = BuiltInConversationTab | AppConversationTab;
 
 export type ConversationMode = "code" | "plan";
 
