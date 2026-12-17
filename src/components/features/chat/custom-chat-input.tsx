@@ -10,6 +10,7 @@ import { ChatInputGrip } from "./components/chat-input-grip";
 import { ChatInputContainer } from "./components/chat-input-container";
 import { HiddenFileInput } from "./components/hidden-file-input";
 import { useConversationStore } from "#/stores/conversation-store";
+import { getTextContent } from "#/components/features/chat/utils/chat-input.utils";
 import { cn } from "#/utils/utils";
 import type { ChatPlusMenuAction } from "./chat-add-file-button";
 
@@ -61,6 +62,7 @@ export function CustomChatInput({
     clearAllFiles,
     setShouldHideSuggestions,
     setSubmittedMessage,
+    setComposerDraftText,
     images,
     files,
   } = useConversationStore();
@@ -220,6 +222,7 @@ export function CustomChatInput({
             updateMentionMenu();
             saveDraft();
             syncCanSubmit();
+            setComposerDraftText(getTextContent(chatInputRef.current));
           }}
           onPaste={handlePaste}
           onKeyDown={(e) => {

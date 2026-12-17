@@ -20,7 +20,7 @@ export const useGripResize = (
   // the top grip would grow the box downward, so we disable the grip.
   const [canResize, setCanResize] = useState(true);
 
-  const { setShouldHideSuggestions, clearMessageToSend } =
+  const { setShouldHideSuggestions, clearMessageToSend, setComposerDraftText } =
     useConversationStore();
 
   useEffect(() => {
@@ -52,7 +52,13 @@ export const useGripResize = (
     maxHeight: 400,
     onHeightChange: handleHeightChange,
     value: messageToSend ?? undefined,
-    onValueApplied: clearMessageToSend, // one-shot consume (see store action)
+    // Keep the store's copy of the composer text in step with what was just
+    // applied, so a second queued prompt merges with the composer's real
+    // content rather than a stale draft (#20814).
+    onValueApplied: useCallback(() => {
+      clearMessageToSend(); // one-shot consume (see store action)
+      if (messageToSend) setComposerDraftText(messageToSend.text);
+    }, [clearMessageToSend, setComposerDraftText, messageToSend]),
     enableManualResize: true,
   });
 
