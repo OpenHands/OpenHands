@@ -101,7 +101,7 @@ and semantic token references pass; hardcoded variable colors, opaque styles
 and style elements fail. Keep measured values in owner-local custom properties;
 classes or scoped CSS own the declarations that consume them.
 
-Only four exact owners retain warnings: virtualized messages, budget-progress-bar,
+Only three exact owners retain warnings: budget-progress-bar,
 cloud-new-conversation-menu and super-admin-setup-guide. The authoritative paths are in `eslint.config.js`; new
 siblings are errors. Remove an override after its measured styles are migrated.
 `__tests__/scripts/inline-styles-lint.test.ts` exercises these boundaries.
@@ -111,6 +111,14 @@ API exception. The separate syntax-theme adapter permits only its audited
 `syntaxTheme` palette identifier and still rejects literal inline appearance.
 Do not broaden either exception or replace renderer-owned objects with static
 classes. These lint boundaries do not change runtime rendering or backend APIs.
+
+## Virtual message geometry
+
+Virtualized messages reject inline styling. Tailwind classes own relative/absolute
+position, full width and the shell's non-shrinking flex behavior. Owner-local
+custom properties carry the measured total height in pixels and the unchanged
+translateY(start - scrollMargin) transform. Preserve the existing scroll anchoring,
+measurement seeds, thresholds, row identity and read-only/plain-list behavior.
 
 ## Inline LLM editor
 

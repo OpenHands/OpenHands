@@ -56,6 +56,7 @@ describe("Canvas inline-style default policy", () => {
 describe("Canvas inline-style error adoption", () => {
   it.each([
     "src/ui/divider.tsx",
+    "src/components/conversation-events/chat/messages.tsx",
     "src/components/features/mcp-logo-badge.tsx",
     "src/ui/toggle-switch.tsx",
     "src/ui/combobox-caret.tsx",
@@ -138,7 +139,6 @@ describe("Syntax renderer palette boundary", () => {
 
 describe("Inline-style default and legacy boundary", () => {
   it.each([
-    "src/components/conversation-events/chat/messages.tsx",
     "src/components/features/conversation-panel/budget-progress-bar.tsx",
     "src/components/features/conversation-panel/cloud-new-conversation-menu.tsx",
     "src/components/features/setup-guide/super-admin-setup-guide.tsx",

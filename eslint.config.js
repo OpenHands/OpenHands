@@ -568,7 +568,6 @@ export default [
     // Exact audited backlog; runtime geometry still needs its owning migration.
     // The embedding API and syntax palette retain their separate boundaries below.
     files: [
-      "src/components/conversation-events/chat/messages.tsx",
       "src/components/features/conversation-panel/budget-progress-bar.tsx",
       "src/components/features/conversation-panel/cloud-new-conversation-menu.tsx",
       "src/components/features/setup-guide/super-admin-setup-guide.tsx",
