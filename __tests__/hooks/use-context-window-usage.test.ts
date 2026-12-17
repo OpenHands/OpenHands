@@ -57,13 +57,17 @@ describe("useContextWindowUsage", () => {
       cost: null,
       max_budget_per_task: null,
       usage: null,
+      sourceConversationId: null,
     });
     useActiveConversationMock.mockReturnValue({ data: CONVERSATION });
     useConversationMetricsMock.mockReturnValue({ data: undefined });
   });
 
   it("prefers the live WS store when it reports a usable context window", () => {
-    useMetricsStore.setState({ usage: storeUsage(200_000, 1234) });
+    useMetricsStore.setState({
+      usage: storeUsage(200_000, 1234),
+      sourceConversationId: CONVERSATION.id,
+    });
     useConversationMetricsMock.mockReturnValue({
       data: { accumulated_token_usage: restUsage(128_000, 500) },
     });
@@ -74,6 +78,20 @@ describe("useContextWindowUsage", () => {
       perTurnToken: 1234,
       contextWindow: 200_000,
     });
+  });
+
+  it("ignores store usage that belongs to another or no conversation", () => {
+    useMetricsStore.setState({
+      usage: storeUsage(200_000, 190_000),
+      sourceConversationId: "conv-other",
+    });
+
+    const { result, rerender } = renderHook(() => useContextWindowUsage());
+    expect(result.current).toBeNull();
+
+    useActiveConversationMock.mockReturnValue({ data: undefined });
+    rerender();
+    expect(result.current).toBeNull();
   });
 
   it("falls back to the REST snapshot when the store has no usage", () => {
@@ -90,7 +108,10 @@ describe("useContextWindowUsage", () => {
   });
 
   it("falls through to REST when the store reports a zero context window", () => {
-    useMetricsStore.setState({ usage: storeUsage(0, 999) });
+    useMetricsStore.setState({
+      usage: storeUsage(0, 999),
+      sourceConversationId: CONVERSATION.id,
+    });
     useConversationMetricsMock.mockReturnValue({
       data: { accumulated_token_usage: restUsage(128_000, 500) },
     });

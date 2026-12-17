@@ -18,7 +18,7 @@ vi.mock("#/hooks/use-select-conversation-tab", () => ({
 }));
 
 vi.mock("#/hooks/query/use-active-conversation", () => ({
-  useActiveConversation: () => ({ data: undefined }),
+  useActiveConversation: () => ({ data: { id: "conv-1" } }),
 }));
 
 vi.mock("#/hooks/query/use-conversation-metrics", () => ({
@@ -61,6 +61,7 @@ describe("ContextWindowMeter", () => {
   afterEach(() => {
     navigateToTabMock.mockClear();
     useMetricsStore.setState({
+      sourceConversationId: null,
       cost: null,
       max_budget_per_task: null,
       usage: null,
@@ -77,6 +78,7 @@ describe("ContextWindowMeter", () => {
 
   it("shows a Show Context tooltip on the ring", () => {
     useMetricsStore.setState({
+      sourceConversationId: "conv-1",
       cost: null,
       max_budget_per_task: null,
       usage: {
@@ -103,6 +105,7 @@ describe("ContextWindowMeter", () => {
   // track. `context-window-ring.test.tsx` asserts the resulting contrast.
   it("uses the shared chat-input icon button styling for its hover fill", () => {
     useMetricsStore.setState({
+      sourceConversationId: "conv-1",
       cost: null,
       max_budget_per_task: null,
       usage: {
@@ -124,6 +127,7 @@ describe("ContextWindowMeter", () => {
 
   it("opens a popover with compact usage details", () => {
     useMetricsStore.setState({
+      sourceConversationId: "conv-1",
       cost: null,
       max_budget_per_task: null,
       usage: {
@@ -155,6 +159,7 @@ describe("ContextWindowMeter", () => {
 
   it("closes the popover with Escape and returns focus to the meter", () => {
     useMetricsStore.setState({
+      sourceConversationId: "conv-1",
       cost: null,
       max_budget_per_task: null,
       usage: {
@@ -182,6 +187,7 @@ describe("ContextWindowMeter", () => {
 
   it("opens the Usage drawer from the popover meter", () => {
     useMetricsStore.setState({
+      sourceConversationId: "conv-1",
       cost: 1.25,
       max_budget_per_task: null,
       usage: {
@@ -204,6 +210,7 @@ describe("ContextWindowMeter", () => {
 
   it("opens the Usage drawer from the usage row", () => {
     useMetricsStore.setState({
+      sourceConversationId: "conv-1",
       cost: 1.25,
       max_budget_per_task: null,
       usage: {

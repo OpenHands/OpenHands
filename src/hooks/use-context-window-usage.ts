@@ -30,6 +30,9 @@ function toContextWindowUsage(
 
 export function useContextWindowUsage(): ContextWindowUsage | null {
   const storeUsage = useMetricsStore((state) => state.usage);
+  const sourceConversationId = useMetricsStore(
+    (state) => state.sourceConversationId,
+  );
   const { data: conversation } = useActiveConversation();
 
   const { data: conversationMetrics } = useConversationMetrics(
@@ -40,7 +43,10 @@ export function useContextWindowUsage(): ContextWindowUsage | null {
   );
 
   return useMemo(() => {
-    const fromStore = toContextWindowUsage(storeUsage);
+    const fromStore =
+      conversation?.id && sourceConversationId === conversation.id
+        ? toContextWindowUsage(storeUsage)
+        : null;
     if (fromStore) {
       return fromStore;
     }
@@ -48,5 +54,5 @@ export function useContextWindowUsage(): ContextWindowUsage | null {
     return toContextWindowUsage(
       conversationMetrics?.accumulated_token_usage ?? null,
     );
-  }, [storeUsage, conversationMetrics]);
+  }, [storeUsage, sourceConversationId, conversation?.id, conversationMetrics]);
 }
