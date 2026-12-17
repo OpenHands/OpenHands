@@ -21,7 +21,9 @@ Source: `src/routes/project.tsx`, `src/routes/project-tab.tsx`, `src/hooks/query
 
 - `F32.off`: with `projects` off (or an Agent Server without Projects), the rail has no Projects row or section, conversation cards and headers show no project badge, a conversation tagged `project=<hex>` gets no project sidebar, Project tab or **Project file** item, and `/projects/<id>` says `Projects is turned off on this Agent Server. Turn it on in Settings › Experimental.` with a link to `/settings/experimental`, without calling `/api/projects`.
 - `F32.entry`: switching **Projects** on in Settings › Experimental also switches on the related experimental features the server lists and that are off (Conversation reactions, Decision cards, Conversation mentions, Message edits; Agent Server 1.71.1 lists only Decision cards and Message edits); switching it off changes nothing else. With `projects` on and no projects, the rail shows a **Projects** row that is a button, not a link: it opens New project where you are. Once a project exists the row is gone from the nav and a **Projects** section follows it (outside a project view), with a fold toggle and an always-visible **+** for New project; in the collapsed rail the Projects icon opens a popover with the same list. `/projects` is no longer a page.
-- `F32.create`: New project takes a name, goal, optional worker agent profile and the coordinator's workspace; the worker select defaults to `Project default (project-worker)` and lists the agent profiles except ACP agents and Projects' own `project-coordinator` and `project-worker` (the server makes `project-coordinator` with the first project); Create sends one `POST /api/projects` with `coordinator`, and the server's new coordinator conversation exists, idle, tagged `project=<id hex>`. At phone width the dialog fits the viewport: at 390 px it is 351 px wide at x 19.5 (`browser bbox 'testid=new-project-modal'` `insideViewport` `true`, no page overflow), and so is Edit's `edit-project-modal`; at 320×700 (`browser viewport narrow`) both stay inside the viewport. Known failure (reproduced 2026-12-10, [#20484](https://github.com/OpenHands/OpenHands/issues/20484)): at 320×700 the New project dialog is 754 px tall at y -27 (`insideViewport` `false`): its heading is cut off, Create sits at the fold, and nothing scrolls.
+- `F32.create`: New project takes a name, goal, optional worker agent profile and the coordinator's workspace; the worker select defaults to `Project default (project-worker)` and lists the agent profiles except ACP agents and Projects' own `project-coordinator` and `project-worker` (the server makes `project-coordinator` with the first project); Create sends one `POST /api/projects` with `coordinator`, and the server's new coordinator conversation exists, idle, tagged `project=<id hex>`. At phone width the dialog fits the viewport: at 390 px it is 351 px wide at x 19.5 (`browser bbox 'testid=new-project-modal'` `insideViewport` `true`, no page overflow), and so is Edit's `edit-project-modal`; at 320×700 (`browser viewport narrow`) both stay inside the viewport: New project is 288×700 at y 0 with its heading at the top, and its form scrolls inside the dialog to reach Create.
+- `F32.browse-folder`: New project's **Browse server folders** (under the Coordinator's workspace select) swaps the form for the server folder browser titled `Browse server folders`, whose confirm button reads **Use this folder**; Cancel, Escape and a backdrop click return to the form with the name, goal, worker profile and picked source conversation kept. **Use this folder** selects that folder's absolute path in the workspace select as an extra option (its text and `title` are the full path, so a long path is cut off at the select's right edge), replacing a source conversation's folder; choosing another option drops the extra option, and cancelling the dialog forgets it (reopened, New project lists only the registered workspaces). Create sends the path as the coordinator's `working_dir`; the folder is not registered as a workspace. A folder the server cannot list shows the error in the browser (`HTTP request failed (404 Not Found): {"detail":"Directory not found"}` for a folder deleted under it) and disables **Use this folder** until you move to a listable folder. Phone and 320 px widths keep the browser and form inside the viewport.
+- `F32.isolated-workspace`: on an Agent Server whose conversations run only in Docker (`/server_info` `conversation_runtime` `docker` without `local` in `available_conversation_runtimes`), New project's workspace select offers only **A new folder** and is disabled, **Browse server folders** is disabled, and the dialog says `This backend uses isolated workspaces. Host folders and projects cannot be attached.`; Create still makes the project, its coordinator's `working_dir` is `/workspace`.
 - `F32.start-from-conversation`: New project's optional **Start from a conversation** searches the latest conversations that are outside any project, not archived and not already turned into a project that still exists (`No conversation outside a project matches` otherwise); picking one fills an empty name with its title and the coordinator's workspace with its folder, and clearing it takes back only that folder. Create then does what Turn into project does, with the dialog's name and goal, and lands on the coordinator.
 - `F32.list`: the sidebar's Projects section lists the backend's projects, those with a conversation that needs the user first (a count badge, `N need you`), then by latest activity; a project with a working conversation reads `Working` (the state yields to the ⋮ on hover). Five show, then **Show all N** / **Show fewer**. Clicking a name opens its coordinator conversation (the project page if it has none); right-click or the row's ⋮ offers **Board** (the project page), **Rename** (Edit) and **Delete project** (straight to the delete confirmation); from the ⋮ the menu opens beside it (from a right-click, at the pointer), inside the viewport (desktop and the phone drawer). On desktop widths the project page keeps a 40 px inset from the app sidebar (content never touches it).
 - `F32.edit`: the pencil beside the project name (`project-edit`) opens Edit with the name and goal filled in; Save renames the project on the page and on the server. **Delete project** (`edit-project-delete`) asks `Delete "<name>"? Its files and memory are deleted. Its conversations are kept.`; confirming opens the last page you were on outside a project (Home if none), the sidebar no longer lists it, and its conversations remain (the coordinator loses its project tag).
@@ -45,7 +47,9 @@ Source: `src/routes/project.tsx`, `src/routes/project-tab.tsx`, `src/hooks/query
   `control-openhands api PATCH /api/settings/experimental/projects --data '{"enabled": true}'`.
 - Rail **Projects** (`sidebar-projects-button`) with no projects, or the
   Projects section's **+** (`sidebar-new-project`), opens New project, whose
-  **Start from a conversation** field starts it from an existing conversation.
+  **Start from a conversation** field starts it from an existing conversation
+  and whose **Browse server folders** picks the coordinator's folder on the
+  server.
 - The Projects section (`sidebar-projects`) lists the projects
   (`sidebar-project`); a name opens the coordinator, right-click or ⋮
   (`sidebar-project-more`) gives Board, Rename and Delete project.
@@ -143,6 +147,66 @@ Preconditions:
   'testid=new-project-worker-profile' default` before Create makes the `POST
   /api/projects` body (`browser network --filter api/projects --bodies`)
   carry `worker_agent_profile_id` with that profile's id.
+
+- **Browse server folders (`F32.browse-folder`).** Arrange an unregistered
+  folder: `control-openhands fixture folder --name qa-project-workspace` (no
+  `workspace open`; `api GET /api/workspaces` stays `{"workspaces":[],...}`).
+  Open New project (`testid=sidebar-new-project`), fill the name and goal and
+  `browser select 'testid=new-project-worker-profile' default`. Click
+  `'role=button[name="Browse server folders"]'` (no test id):
+  `testid=folder-browser-modal` opens titled `Browse server folders` with
+  **Use this folder** (`testid=folder-browser-use`), and
+  `browser count 'testid=new-project-modal'` is `0`. `testid=folder-browser-cancel`
+  (and, reopened, `browser press Escape` or `browser mouse-click 20 980` on
+  the backdrop) brings the form back with `browser value` of
+  `new-project-name`, `new-project-goal` and `new-project-worker-profile`
+  unchanged. Reopen; the browser starts at the server home
+  (`<run>/private/home`): click `testid=folder-browser-up` twice,
+  `testid=folder-browser-entry-workspace`,
+  `testid=folder-browser-entry-qa-project-workspace`, then
+  `testid=folder-browser-use`. `browser value 'testid=new-project-workspace'`
+  is the folder's absolute path and
+  `browser eval "[...document.querySelectorAll('[data-testid=new-project-workspace] option')].map(o=>o.textContent)"`
+  is `["A new folder","<that path>"]` (`browser screenshot --feature
+  F32.browse-folder --name used-folder`: a long path is cut off at the right).
+  `browser select 'testid=new-project-workspace' ''` leaves only
+  `A new folder`. Browse and use the folder again, `browser network --clear`,
+  `browser click 'testid=new-project-create' --expect-url '/conversations/[0-9a-f-]+'`:
+  `browser network --filter api/projects --bodies` shows one `POST` (`201`)
+  whose `coordinator.working_dir` is the path and whose
+  `worker_agent_profile_id` is the picked profile; `api GET
+  /api/conversations/<coordinator> --pick workspace.working_dir` is the path
+  and `api GET /api/workspaces` is still empty. With a source conversation
+  picked first (`browser choose 'testid=new-project-source-search' '<title>'`),
+  a browsed folder replaces the conversation's folder, the
+  `new-project-source-picked` chip stays, and
+  `testid=new-project-source-clear` keeps the browsed folder. Cancel the
+  dialog and reopen it: the workspace is `` with one option. Listing error:
+  `mkdir -p "$OH_VERIFY_RUN/workspace/qa-vanish/inner"`, browse into
+  `qa-vanish`, `rmdir "$OH_VERIFY_RUN/workspace/qa-vanish/inner"` (outside the
+  UI), click `testid=folder-browser-entry-inner`: `testid=folder-browser-error`
+  reads `HTTP request failed (404 Not Found): {"detail":"Directory not found"}`
+  and `browser enabled 'testid=folder-browser-use'` is `false`;
+  `testid=folder-browser-up` clears the error and enables it. At `browser
+  viewport phone` (drawer → `sidebar-new-project`) `browser bbox
+  'testid=folder-browser-modal'` is x 19.5, 351 wide, `insideViewport` `true`
+  (288 wide at x 16 at `browser viewport narrow`), and Use this folder plus
+  Create make a project whose coordinator runs in the folder.
+
+- **Docker-only backend (`F32.isolated-workspace`).** Save
+  `$OH_VERIFY_RUN/private/launcher-env.json`, add
+  `"OH_CONVERSATION_RUNTIME":"docker","OH_BIND_HOST":"127.0.0.1"`, run
+  `control-openhands restart` and `doctor`: `api GET /server_info` has
+  `conversation_runtime` `docker` and `available_conversation_runtimes` `[]`
+  (no Docker daemon is needed for this check). `browser start`, open New
+  project: `browser enabled 'testid=new-project-workspace'` and `browser
+  enabled 'role=button[name="Browse server folders"]'` are `false`, the select
+  has only `A new folder`, and `browser text 'testid=new-project-modal'`
+  includes `This backend uses isolated workspaces. Host folders and projects
+  cannot be attached.` Fill a name and Create: the `POST /api/projects` body
+  has `coordinator.working_dir` `/workspace` (`201`) and the coordinator
+  exists, idle, tagged `project=<id>`. The same notice shows at `browser
+  viewport phone`. Restore `launcher-env.json`, `restart`, `doctor`.
 
 - **Edit and delete (`F32.edit`).** On a second project's page click
   `testid=project-edit`; `browser value 'testid=edit-project-name'` is its
@@ -246,8 +310,10 @@ Preconditions:
   `browser eval "[...document.querySelectorAll('[data-testid=project-page] a')].filter(a=>a.textContent.trim()==='Back').map(a=>a.getClientRects().length)"`
   is `[0]` (present but hidden) while `testid=sidebar-projects-back` is
   visible; the same after `browser click 'testid=sidebar-collapse-toggle'`
-  (the collapsed rail's chevron has `aria-label` `Back`; click the toggle
-  again to expand), and at `browser viewport 768x900`. At `browser viewport 767x900`
+  (the collapsed rail's chevron has `aria-label` `Back`; to expand, `browser hover
+  'role=link[name="OpenHands Logo"]'` and `browser click 'testid=sidebar-collapse-toggle' --force`:
+  in the collapsed rail the toggle sits under the logo with `pointer-events-none`
+  until hovered, so a plain second click does not expand it), and at `browser viewport 768x900`. At `browser viewport 767x900`
   and `browser viewport phone` it is `[1]` and the sidebar Back is hidden:
   `browser bbox 'testid=project-page >> role=link[name="Back"]'` is
   `insideViewport` above the title (screenshots `--feature F32.sidebar --name
