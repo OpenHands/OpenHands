@@ -876,6 +876,15 @@ code .token {
     0 7px 16px 0 rgba(0, 0, 0, 0.05);
 }
 
+/* An open bucket on a factory card's chart: the period has not ended yet. */
+@utility metric-bar-partial {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--oh-color-content-2) 0 2px,
+    transparent 2px 6px
+  );
+}
+
 /* Shine text effect for streaming content */
 /* Important at the call site preserves the former inline animation's precedence
    over caller styles; unrelated caller layout styles remain untouched. */

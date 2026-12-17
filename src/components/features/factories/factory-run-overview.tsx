@@ -4,25 +4,32 @@ import {
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
   type DragEvent,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState } from "#/components/features/automations/error-state";
 import { FactoryCardFrame } from "#/components/features/factories/factory-card-frame";
+import { builtinRunReads } from "#/components/features/factories/builtin-run-reads";
+import {
+  readRequest,
+  resolveCardView,
+} from "#/components/features/factories/factory-card-options";
 import {
   findFactoryCard,
-  SAMPLE_ITEMS,
-  SAMPLE_NUMBERS,
   type DropPlace,
   type FactoryCard,
+  type MetricFactoryCard,
 } from "#/components/features/factories/factory-cards";
+import {
+  MetricCard,
+  type MetricCardState,
+} from "#/components/features/factories/metric-card/metric-card";
+import { useFactoryCardReads } from "#/hooks/query/use-factory-card-reads";
 import { FactoryRunsPerDay } from "#/components/features/factories/factory-runs-per-day";
 import { useAutomationRunSummaries } from "#/hooks/query/use-automation-run-summaries";
 import { useAutomations } from "#/hooks/query/use-automations";
 import type { FactoryLayout } from "#/hooks/use-factory-layout";
 import { I18nKey } from "#/i18n/declaration";
-import type { AutomationRunSummary } from "#/manifests/automation-insights";
 import { isDraftAutomation } from "#/utils/automation-state";
 import { extensionModuleEmptyStateClassName } from "#/utils/extension-module-card-classes";
 import { cn } from "#/utils/utils";
@@ -117,6 +124,29 @@ export function FactoryRunOverview({
     [data?.automations],
   );
   const runSummaries = [...useAutomationRunSummaries(automations).values()];
+  const cardTitle = (card: FactoryCard) => {
+    const saved = layout.cards.find(({ id }) => id === card.id)?.view?.title;
+    if (saved) return saved;
+    return "key" in card.title ? t(card.title.key) : card.title.text;
+  };
+  const placed = useMemo(
+    () =>
+      layout.cards.flatMap(({ id, size, view }) => {
+        const card = findFactoryCard(id);
+        return card?.kind === "metric"
+          ? [{ card, view: resolveCardView(card, size, view) }]
+          : [];
+      }),
+    [layout.cards],
+  );
+  const requests = useMemo(
+    () =>
+      placed
+        .filter(({ card }) => card.source === "automation")
+        .map(({ card, view }) => readRequest(card.declaration, view)),
+    [placed],
+  );
+  const cardReads = useFactoryCardReads(factoryId, requests);
 
   if (isError) {
     return <ErrorState onRetry={() => void refetch()} />;
@@ -124,31 +154,31 @@ export function FactoryRunOverview({
 
   const isCounting =
     isLoading || hasNextPage || runSummaries.some((state) => state.isLoading);
+  const runReads = builtinRunReads(runSummaries);
 
-  /** Null when any automation's count is unknown: a partial sum would mislead. */
-  const sum = (count: (summary: AutomationRunSummary) => number | null) =>
-    runSummaries.reduce<number | null>((total, { summary }) => {
-      const value = summary && count(summary);
-      return total === null || value === null ? null : total + value;
-    }, 0);
-
-  const runs = sum((summary) => summary.total);
-  const completed = sum((summary) => summary.completedTotal);
-  const failed = sum((summary) => summary.failedTotal);
-  const successRate =
-    completed === null || failed === null || completed + failed === 0
-      ? null
-      : Math.round((completed / (completed + failed)) * 100);
-
-  const numbers: Record<string, string | undefined> = {
-    "builtin:runs": runs?.toLocaleString(),
-    "builtin:completed": completed?.toLocaleString(),
-    "builtin:failed": failed?.toLocaleString(),
-    "builtin:success-rate":
-      successRate === null ? undefined : `${successRate}%`,
+  const stateOf = (card: MetricFactoryCard): MetricCardState => {
+    if (card.source === "builtin") {
+      const read = runReads.get(card.id);
+      return isCounting || !read
+        ? { status: "loading" }
+        : { status: "read", read };
+    }
+    const read = cardReads.reads.get(card.id);
+    if (read) return { status: "read", read };
+    if (cardReads.isError) {
+      return {
+        status: "read",
+        read: {
+          cardId: card.id,
+          asOf: new Date().toISOString(),
+          error: { code: "read_failed", message: "" },
+        },
+      };
+    }
+    return { status: "loading" };
   };
 
-  const renderBody = (card: FactoryCard) => {
+  const renderBody = (card: FactoryCard, title: string) => {
     if (card.kind === "runs-per-day") {
       return (
         <FactoryRunsPerDay
@@ -157,47 +187,20 @@ export function FactoryRunOverview({
         />
       );
     }
-    const isSample = card.source === "automation";
-    const number = isCounting ? "…" : (numbers[card.id] ?? "—");
-    const largest = Math.max(...SAMPLE_ITEMS.map(([, count]) => count));
+    const view = placed.find((entry) => entry.card.id === card.id)?.view;
+    if (!view) return null;
     return (
-      <>
-        {card.kind === "list" ? (
-          <dl className="flex flex-1 flex-col justify-center gap-4 text-sm">
-            {SAMPLE_ITEMS.map(([label, count]) => (
-              <div key={label} className="flex flex-wrap justify-between">
-                <dt className="text-content">{label}</dt>
-                <dd className="text-content">{count}</dd>
-                <dd
-                  aria-hidden="true"
-                  style={
-                    {
-                      "--share": `${(count / largest) * 100}%`,
-                    } as CSSProperties
-                  }
-                  className="mt-1 h-2 w-full"
-                >
-                  <span className="block h-full w-(--share) rounded-r bg-info" />
-                </dd>
-              </div>
-            ))}
-          </dl>
-        ) : (
-          <p
-            data-testid={`factory-overview-${card.id.split(":")[1]}`}
-            className="mt-auto truncate text-3xl font-semibold text-content"
-          >
-            {isSample ? SAMPLE_NUMBERS[card.id] : number}
-          </p>
-        )}
-        <p className="mt-1 truncate text-xs text-muted">
-          {t(
-            isSample
-              ? I18nKey.FACTORIES$CARD_SAMPLE
-              : I18nKey.FACTORIES$OVERVIEW_ALL_TIME,
-          )}
-        </p>
-      </>
+      <MetricCard
+        declaration={card.declaration}
+        view={view}
+        title={title}
+        state={stateOf(card)}
+        testId={
+          card.source === "builtin"
+            ? `factory-overview-${card.id.split(":")[1]}`
+            : `factory-card-value-${card.id}`
+        }
+      />
     );
   };
 
@@ -239,13 +242,15 @@ export function FactoryRunOverview({
           layout.isEditing && "pb-24",
         )}
       >
-        {layout.cards.map(({ id, size }) => {
-          const card = findFactoryCard(id);
+        {layout.cards.map((entry) => {
+          const card = findFactoryCard(entry.id);
+          const { id } = entry;
           return card ? (
             <FactoryCardFrame
               key={id}
               card={card}
-              size={size}
+              placed={entry}
+              title={cardTitle(card)}
               layout={layout}
               dropLine={
                 layout.draggedId && drop?.place.id === id ? drop.line : null
@@ -255,7 +260,7 @@ export function FactoryRunOverview({
                 layout.move(cardId, step);
               }}
             >
-              {renderBody(card)}
+              {renderBody(card, cardTitle(card))}
             </FactoryCardFrame>
           ) : null;
         })}

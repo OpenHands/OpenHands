@@ -5,9 +5,11 @@ import {
   CARD_SIZE_LABEL,
   FactoryCardSizeGlyph,
 } from "#/components/features/factories/factory-card-size-glyph";
+import { FactoryCardOptionsPopover } from "#/components/features/factories/factory-card-options-popover";
 import type {
   CardSize,
   FactoryCard,
+  PlacedCard,
 } from "#/components/features/factories/factory-cards";
 import type { FactoryLayout } from "#/hooks/use-factory-layout";
 import { I18nKey } from "#/i18n/declaration";
@@ -18,7 +20,7 @@ const SIZE_CLASS: Record<CardSize, string> = {
   small: "",
   tall: "row-span-2",
   large: "row-span-2 @sm:col-span-2",
-  wide: "row-span-2 @sm:col-span-2 @2xl:col-span-4",
+  wide: "row-span-3 @sm:col-span-2 @2xl:col-span-4",
 };
 
 const CONTROL_CLASS =
@@ -34,14 +36,17 @@ const STEP_BY_KEY: Record<string, -1 | 1 | undefined> = {
 /** One card on the page: its size, its title and, while editing, the controls that move, resize and remove it. */
 export function FactoryCardFrame({
   card,
-  size,
+  placed,
+  title,
   layout,
   onMoveWithKeyboard,
   dropLine,
   children,
 }: {
   card: FactoryCard;
-  size: CardSize;
+  placed: PlacedCard;
+  /** The saved title override, else the card's own. */
+  title: string;
   layout: FactoryLayout;
   onMoveWithKeyboard: (id: string, step: -1 | 1) => void;
   /** Where the dragged card would land, drawn on this edge. */
@@ -49,7 +54,8 @@ export function FactoryCardFrame({
   children: ReactNode;
 }) {
   const { t } = useTranslation("openhands");
-  const name = "key" in card.title ? t(card.title.key) : card.title.text;
+  const { size } = placed;
+  const name = title;
 
   return (
     <li
@@ -124,6 +130,15 @@ export function FactoryCardFrame({
               <FactoryCardSizeGlyph size={option} />
             </button>
           ))}
+          {card.kind === "metric" ? (
+            <FactoryCardOptionsPopover
+              card={card}
+              placed={placed}
+              name={name}
+              layout={layout}
+              controlClassName={cn(CONTROL_CLASS, "ml-1")}
+            />
+          ) : null}
           <button
             type="button"
             aria-label={t(I18nKey.FACTORIES$REMOVE_CARD, { name })}

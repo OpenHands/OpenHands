@@ -8,6 +8,7 @@ import {
   type DropPlace,
   type PlacedCard,
 } from "#/components/features/factories/factory-cards";
+import type { MetricCardView } from "#/types/factory-cards";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 
 interface Draft {
@@ -64,7 +65,30 @@ export function useFactoryLayout(factoryId: string) {
     },
     remove: (id: string) => change(cards.filter((card) => card.id !== id)),
     resize: (id: string, size: CardSize) =>
-      change(cards.map((card) => (card.id === id ? { id, size } : card))),
+      change(cards.map((card) => (card.id === id ? { ...card, size } : card))),
+    resetView: (id: string) =>
+      change(
+        cards.map((card) =>
+          card.id === id ? { id: card.id, size: card.size } : card,
+        ),
+      ),
+    /** Saves one view option. Undefined goes back to the declared default. */
+    setView: <K extends keyof NonNullable<PlacedCard["view"]>>(
+      id: string,
+      option: K,
+      value: MetricCardView[K] | undefined,
+    ) =>
+      change(
+        cards.map((card) => {
+          if (card.id !== id) return card;
+          const { [option]: _, ...rest } = card.view ?? {};
+          const view =
+            value === undefined ? rest : { ...rest, [option]: value };
+          return Object.keys(view).length
+            ? { ...card, view }
+            : { id: card.id, size: card.size };
+        }),
+      ),
   };
 }
 
