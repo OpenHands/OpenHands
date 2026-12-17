@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { AxiosError } from "axios";
 import { useTranslation } from "react-i18next";
 import type { IntegrationCatalogEntry } from "@openhands/extensions/integrations";
 import { BrandButton } from "#/components/features/settings/brand-button";
@@ -9,6 +10,8 @@ import {
   MarketplaceSection,
 } from "#/components/features/mcp-page";
 import { useUpdateMcpServer } from "#/hooks/mutation/use-update-mcp-server";
+import { displayErrorToast } from "#/utils/custom-toast-handlers";
+import { retrieveAxiosErrorMessage } from "#/utils/retrieve-axios-error-message";
 import type { MCPServerConfig } from "#/types/mcp-server";
 import { I18nKey } from "#/i18n/declaration";
 
@@ -26,6 +29,18 @@ export function AgentMcpSetup({
   const [editingServer, setEditingServer] = useState<MCPServerConfig | null>(
     null,
   );
+
+  const handleToggleEnabled = (server: MCPServerConfig, enabled: boolean) => {
+    updateServer(
+      { serverId: server.id, server: { ...server, enabled } },
+      {
+        onError: (err) => {
+          const message = retrieveAxiosErrorMessage(err as AxiosError);
+          displayErrorToast(message || t(I18nKey.ERROR$GENERIC));
+        },
+      },
+    );
+  };
 
   return (
     <div data-testid="agent-mcp-setup" className="flex flex-col gap-4">
@@ -46,9 +61,7 @@ export function AgentMcpSetup({
         servers={servers}
         hasAnyInstalled={servers.length > 0}
         onEdit={setEditingServer}
-        onToggleEnabled={(server, enabled) =>
-          updateServer({ serverId: server.id, server: { ...server, enabled } })
-        }
+        onToggleEnabled={handleToggleEnabled}
       />
       <div className="max-h-96 overflow-y-auto">
         <MarketplaceSection
