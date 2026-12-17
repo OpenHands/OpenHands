@@ -21,20 +21,49 @@ import {
 } from "vitest";
 import WebSocket, { WebSocketServer } from "ws";
 
+import {
+  ConversationEventStream,
+  buildConversationEventStreamUrl,
+} from "@openhands/typescript-client/clients";
 import { server as mswServer } from "#/mocks/node";
 
 import { createMarsTunnelBridge } from "../../scripts/mars-tunnel-bridge.mjs";
 import {
+  fetchGuestSessionKey,
+  startGuestFront,
+} from "../../scripts/mars-guest-front.mjs";
+import { startKeyedGuest, statusOf } from "./keyed-guest";
+import {
+  FIRST_MESSAGE_AUTH_MAX_BYTES,
+  FIRST_MESSAGE_AUTH_MAX_PENDING,
   RPC_METHODS,
+  WEB_ONLY_RPC_METHODS,
   createMarsWebBridge,
   mountMarsWebBridge,
   rewriteAgentServerUrls,
 } from "../../scripts/mars-web-bridge.mjs";
 
 // Lets a test take the home folder away; every other call is the real one.
+// A fixed set of network addresses for pairing links, and a home folder a
+// test can take away.
 vi.mock("node:os", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("node:os")>();
-  return { ...actual, homedir: vi.fn(actual.homedir) };
+  const os = await importOriginal<typeof import("node:os")>();
+  const homedir = vi.fn(os.homedir);
+  const networkInterfaces = () => ({
+    lo: [{ family: "IPv4", internal: true, address: "127.0.0.1" }],
+    docker0: [{ family: "IPv4", internal: false, address: "172.17.0.1" }],
+    tailscale0: [{ family: "IPv4", internal: false, address: "100.101.1.2" }],
+    en0: [
+      { family: "IPv6", internal: false, address: "fe80::1" },
+      { family: "IPv4", internal: false, address: "192.168.1.20" },
+    ],
+  });
+  return {
+    ...os,
+    default: { ...os, homedir, networkInterfaces },
+    homedir,
+    networkInterfaces,
+  };
 });
 
 const SESSION_ID = "sess_a";
@@ -133,8 +162,78 @@ async function startFakeAgentServer() {
     },
     openSockets: () =>
       [...wss.clients].filter((c) => c.readyState === WebSocket.OPEN).length,
+    /** Pings every client; resolves once each has ponged back. */
+    ping: (data: string) =>
+      Promise.all(
+        [...wss.clients].map(
+          (c) =>
+            new Promise<void>((resolve) => {
+              c.once("pong", () => resolve());
+              c.ping(data);
+            }),
+        ),
+      ),
     close: () => closeServer(server),
   };
+}
+
+/**
+ * Opens a WebSocket upgrade by hand, for what `ws` refuses to send (a
+ * fragment in the path, a frame after the close). Resolves with the status
+ * line and the raw socket.
+ */
+function rawUpgrade(
+  origin: string,
+  path: string,
+): Promise<{ status: string; socket: net.Socket }> {
+  const { port } = new URL(origin);
+  return new Promise((resolve, reject) => {
+    const socket = net.connect(Number(port), "127.0.0.1", () => {
+      socket.write(
+        `GET ${path} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\n` +
+          "Upgrade: websocket\r\nConnection: Upgrade\r\n" +
+          "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n" +
+          "Sec-WebSocket-Version: 13\r\n\r\n",
+      );
+    });
+    socket.once("error", reject);
+    socket.once("data", (data) =>
+      resolve({ status: data.toString("latin1").split("\r\n")[0], socket }),
+    );
+  });
+}
+
+/** A masked client text frame. */
+function clientTextFrame(text: string): Buffer {
+  const payload = Buffer.from(text);
+  const mask = Buffer.from([1, 2, 3, 4]);
+  const masked = payload.map((byte, i) => byte ^ mask[i % 4]);
+  let header: Buffer;
+  if (payload.length < 126) {
+    header = Buffer.from([0x81, 0x80 | payload.length]);
+  } else if (payload.length <= 0xffff) {
+    header = Buffer.from([0x81, 0x80 | 126, 0, 0]);
+    header.writeUInt16BE(payload.length, 2);
+  } else {
+    header = Buffer.alloc(10);
+    header[0] = 0x81;
+    header[1] = 0x80 | 127;
+    header.writeBigUInt64BE(BigInt(payload.length), 2);
+  }
+  return Buffer.concat([header, mask, Buffer.from(masked)]);
+}
+
+/** The status an upgrade was refused with, or 101 if it went through. */
+function upgradeStatus(url: string, headers: Record<string, string> = {}) {
+  return new Promise<number>((resolve) => {
+    const ws = new WebSocket(url, { headers });
+    ws.on("error", () => {});
+    ws.on("unexpected-response", (_req, res) => resolve(res.statusCode ?? 0));
+    ws.on("open", () => {
+      resolve(101);
+      ws.close();
+    });
+  });
 }
 
 /**
@@ -156,6 +255,19 @@ function fakeBridge(upstreamOrigin: string) {
     signOut: vi.fn(async () => {
       tunnels.clear();
     }),
+    listAgentConfigs: vi.fn(async () => ({
+      configs: [{ id: "cfg_1", name: "Web agent", agent: "openhands" }],
+      nextPageToken: null,
+    })),
+    listConfigSessions: vi.fn(async () => ({
+      sessions: [{ session_id: SESSION_ID, status: "SESSION_STATUS_PAUSED" }],
+      nextPageToken: null,
+    })),
+    createSession: vi.fn(async () => ({
+      session_id: SESSION_ID,
+      status: "SESSION_STATUS_READY",
+    })),
+    pauseSession: vi.fn(async () => {}),
     openTunnel: vi.fn(async ({ sessionId }: { sessionId: string }) => {
       tunnels.set(sessionId, { status: "connected", localPort });
       return {
@@ -210,7 +322,11 @@ async function rpc(
     body: JSON.stringify({ args }),
     ...init,
   });
-  return { status: response.status, body: await response.json() };
+  return {
+    status: response.status,
+    headers: response.headers,
+    body: await response.json(),
+  };
 }
 
 describe("rewriteAgentServerUrls", () => {
@@ -251,6 +367,7 @@ describe("RPC_METHODS", () => {
       unknown
     >;
     for (const method of RPC_METHODS) {
+      if (WEB_ONLY_RPC_METHODS.has(method)) continue;
       expect(typeof bridge[method]).toBe("function");
     }
     expect(RPC_METHODS.has("signInWithOAuth")).toBe(false);
@@ -721,6 +838,7 @@ describe("createMarsWebBridge with a session key", () => {
       ws.on("open", () => resolve());
       ws.on("error", reject);
     });
+    await vi.waitFor(() => expect(upstream.seen.ws).toHaveLength(1));
     ws.close();
 
     const forwarded = upstream.seen.ws.at(-1)!.headers;
@@ -737,20 +855,409 @@ describe("createMarsWebBridge with a session key", () => {
     const cookiePair = (first.headers.get("set-cookie") ?? "").split(";")[0];
     const wsUrl = `${web.origin.replace("http", "ws")}/mars/sessions/${SESSION_ID}/mars-upstream/socket`;
 
-    const refused = new WebSocket(wsUrl);
-    const refusedStatus = await new Promise<number>((resolve) => {
-      refused.on("unexpected-response", (_r, res) =>
-        resolve(res.statusCode ?? 0),
-      );
-      refused.on("error", () => {});
-    });
-    expect(refusedStatus).toBe(401);
-
     const ws = new WebSocket(wsUrl, { headers: { Cookie: cookiePair } });
     await new Promise<void>((resolve, reject) => {
       ws.on("open", () => resolve());
       ws.on("error", reject);
     });
+    ws.close();
+  });
+
+  it("serves the five calls an agent uses, as docs/DIGITALOCEAN_AGENTS.md shows them", async () => {
+    const asAgent = (method: string, args: unknown[]) =>
+      rpc(web.origin, method, args, { headers: { "X-Session-API-Key": KEY } });
+
+    const configs = await asAgent("listAgentConfigs", []);
+    const sessions = await asAgent("listConfigSessions", ["cfg_1"]);
+    const created = await asAgent("createSession", ["cfg_1", "my-task"]);
+    const tunnel = await asAgent("openTunnel", [{ sessionId: SESSION_ID }]);
+    const paused = await asAgent("pauseSession", [SESSION_ID]);
+
+    expect(
+      [configs, sessions, created, tunnel, paused].map((r) => r.status),
+    ).toEqual([200, 200, 200, 200, 200]);
+    expect(configs.body.result.configs[0]).toMatchObject({
+      id: "cfg_1",
+      agent: "openhands",
+    });
+    expect(bridge.listConfigSessions).toHaveBeenCalledWith("cfg_1");
+    expect(bridge.createSession).toHaveBeenCalledWith("cfg_1", "my-task");
+    expect(tunnel.body.result.host).toBe(
+      `${web.origin}/mars/sessions/${SESSION_ID}`,
+    );
+    expect(bridge.pauseSession).toHaveBeenCalledWith(SESSION_ID);
+    expect((await rpc(web.origin, "listAgentConfigs")).status).toBe(401);
+  });
+
+  /** Opens a socket with no key or cookie, as an agent's SDK client does. */
+  async function openBare() {
+    await rpc(web.origin, "openTunnel", [{ sessionId: SESSION_ID }], {
+      headers: { "X-Session-API-Key": KEY },
+    });
+    const ws = new WebSocket(
+      `${web.origin.replace("http", "ws")}/mars/sessions/${SESSION_ID}/mars-upstream/socket`,
+    );
+    const received: string[] = [];
+    ws.on("message", (data) => received.push(data.toString()));
+    const closed = new Promise<number>((resolve) =>
+      ws.on("close", (code) => resolve(code)),
+    );
+    await new Promise<void>((resolve, reject) => {
+      ws.on("open", () => resolve());
+      ws.on("error", reject);
+    });
+    return { ws, received, closed };
+  }
+
+  it("lets an agent's socket in by its first message, and dials the session only then", async () => {
+    const { ws, received } = await openBare();
+    expect(upstream.seen.ws).toHaveLength(0);
+
+    ws.send(JSON.stringify({ type: "auth", session_api_key: KEY }));
+    ws.send("hello");
+
+    await vi.waitFor(() => expect(received).toEqual(["echo:hello"]));
+    expect(upstream.seen.ws).toHaveLength(1);
+    expect(upstream.seen.ws[0].url).toBe("/mars-upstream/socket");
+    ws.close();
+  });
+
+  it.each(["first message", "cookie", "header"])(
+    "carries SDK events with %s authentication",
+    async (mode) => {
+      const opened = await rpc(
+        web.origin,
+        "openTunnel",
+        [{ sessionId: SESSION_ID }],
+        {
+          headers: { "X-Session-API-Key": KEY },
+        },
+      );
+      const headers: Record<string, string> = {};
+      if (mode === "cookie")
+        headers.Cookie = opened.headers.get("set-cookie")!.split(";")[0];
+      if (mode === "header") headers["X-Session-API-Key"] = KEY;
+      const received: string[] = [];
+      const stream = new ConversationEventStream({
+        url: buildConversationEventStreamUrl(
+          `${web.origin}/mars/sessions/${SESSION_ID}`,
+          "c1",
+        ),
+        sessionApiKey: KEY,
+        createWebSocket: (url) =>
+          new WebSocket(url, { headers }) as unknown as globalThis.WebSocket,
+        onMessage: (event) => received.push(String(event.data)),
+        reconnect: { enabled: false },
+      });
+
+      stream.start();
+      await vi.waitFor(() => expect(upstream.seen.ws).toHaveLength(1));
+      stream.send("ping");
+
+      await vi.waitFor(() => expect(received).toEqual(["echo:ping"]));
+      expect(upstream.seen.ws[0].url).toBe("/sockets/events/c1");
+      stream.stop();
+    },
+  );
+
+  it("closes a keyed socket to an unknown, very long session id without crashing", async () => {
+    const longId = `sess_${"x".repeat(200)}`;
+    const ws = new WebSocket(
+      `${web.origin.replace("http", "ws")}/mars/sessions/${longId}/sockets/session/c1`,
+    );
+    const closed = new Promise<number>((resolve) =>
+      ws.on("close", (code) => resolve(code)),
+    );
+    await new Promise<void>((resolve, reject) => {
+      ws.on("open", () => resolve());
+      ws.on("error", reject);
+    });
+
+    ws.send(JSON.stringify({ type: "auth", session_api_key: KEY }));
+
+    expect(await closed).toBe(1011);
+    // The server is still alive afterwards.
+    expect((await fetch(`${web.origin}/mars/health`)).status).toBe(200);
+  });
+
+  it("closes a socket whose first message is not the key, without touching the session", async () => {
+    const { ws, closed } = await openBare();
+
+    ws.send(JSON.stringify({ type: "auth", session_api_key: "wrong" }));
+
+    expect(await closed).toBe(4001);
+    expect(upstream.seen.ws).toHaveLength(0);
+  });
+
+  it.each<{ what: string; headers: Record<string, string> }>([
+    { what: "a wrong key", headers: { "X-Session-API-Key": "wrong" } },
+    { what: "a stale cookie", headers: { Cookie: "mars_web_auth=stale" } },
+  ])(
+    "refuses $what on the socket upgrade at once, without a login window",
+    async ({ headers }) => {
+      await rpc(web.origin, "openTunnel", [{ sessionId: SESSION_ID }], {
+        headers: { "X-Session-API-Key": KEY },
+      });
+      const url = `${web.origin.replace("http", "ws")}/mars/sessions/${SESSION_ID}/mars-upstream/socket`;
+
+      expect(await upgradeStatus(url, headers)).toBe(401);
+      expect(upstream.seen.ws).toHaveLength(0);
+    },
+  );
+
+  it("drops a socket that sends more than a login's worth before logging in", async () => {
+    const { ws, closed } = await openBare();
+
+    ws.send("x".repeat(FIRST_MESSAGE_AUTH_MAX_BYTES + 1));
+
+    expect(await closed).toBe(1006);
+    expect(upstream.seen.ws).toHaveLength(0);
+    expect((await fetch(`${web.origin}/mars/health`)).status).toBe(200);
+  });
+
+  it("refuses more sockets waiting to log in than it allows, and frees a place when one goes", async () => {
+    await rpc(web.origin, "openTunnel", [{ sessionId: SESSION_ID }], {
+      headers: { "X-Session-API-Key": KEY },
+    });
+    const url = `${web.origin.replace("http", "ws")}/mars/sessions/${SESSION_ID}/mars-upstream/socket`;
+    const waiting = await Promise.all(
+      Array.from(
+        { length: FIRST_MESSAGE_AUTH_MAX_PENDING },
+        () =>
+          new Promise<WebSocket>((resolve, reject) => {
+            const ws = new WebSocket(url);
+            ws.on("open", () => resolve(ws));
+            ws.on("error", reject);
+          }),
+      ),
+    );
+
+    expect(await upgradeStatus(url)).toBe(503);
+
+    waiting[0].close();
+    await vi.waitFor(async () => expect(await upgradeStatus(url)).toBe(101));
+    waiting.forEach((ws) => ws.terminate());
+  });
+
+  /** A raw socket refused for a wrong key, which never answers the close. */
+  async function refusedSocket() {
+    const { status, socket } = await rawUpgrade(
+      web.origin,
+      `/mars/sessions/${SESSION_ID}/mars-upstream/socket`,
+    );
+    expect(status).toBe("HTTP/1.1 101 Switching Protocols");
+    socket.on("error", () => {});
+    const refused = new Promise((resolve) => {
+      socket.once("data", resolve);
+    });
+    socket.write(
+      clientTextFrame(
+        JSON.stringify({ type: "auth", session_api_key: "wrong" }),
+      ),
+    );
+    // The server's close frame.
+    await refused;
+    return socket;
+  }
+
+  it("keeps a refused socket's place until it is gone, however long its close takes", async () => {
+    await rpc(web.origin, "openTunnel", [{ sessionId: SESSION_ID }], {
+      headers: { "X-Session-API-Key": KEY },
+    });
+    const url = `${web.origin.replace("http", "ws")}/mars/sessions/${SESSION_ID}/mars-upstream/socket`;
+    const refused: net.Socket[] = [];
+    for (let i = 0; i < FIRST_MESSAGE_AUTH_MAX_PENDING; i += 1) {
+      refused.push(await refusedSocket());
+    }
+
+    expect(await upgradeStatus(url)).toBe(503);
+
+    refused.forEach((socket) => socket.destroy());
+    await vi.waitFor(async () => expect(await upgradeStatus(url)).toBe(101));
+  });
+
+  it("drops a refused socket that keeps sending, before it piles up data", async () => {
+    await rpc(web.origin, "openTunnel", [{ sessionId: SESSION_ID }], {
+      headers: { "X-Session-API-Key": KEY },
+    });
+    const socket = await refusedSocket();
+    const closed = new Promise((resolve) => {
+      socket.once("close", resolve);
+    });
+
+    socket.write(clientTextFrame("x".repeat(FIRST_MESSAGE_AUTH_MAX_BYTES + 1)));
+
+    await closed;
+    expect(upstream.seen.ws).toHaveLength(0);
+    expect((await fetch(`${web.origin}/mars/health`)).status).toBe(200);
+  });
+
+  it("answers 400 to a socket path with a fragment, and stays up", async () => {
+    const { status, socket } = await rawUpgrade(
+      web.origin,
+      `/mars/sessions/${SESSION_ID}/sockets/events/c1#x`,
+    );
+    socket.destroy();
+
+    expect(status).toBe("HTTP/1.1 400 Bad Request");
+    expect((await fetch(`${web.origin}/mars/health`)).status).toBe(200);
+  });
+
+  it("passes the session's pings to the agent and the agent's pongs back", async () => {
+    const { ws } = await openBare();
+    ws.send(JSON.stringify({ type: "auth", session_api_key: KEY }));
+    await vi.waitFor(() => expect(upstream.openSockets()).toBe(1));
+    const pinged = new Promise<string>((resolve) =>
+      ws.once("ping", (data) => resolve(data.toString())),
+    );
+
+    // Resolves only once the agent's own pong has reached the session.
+    await upstream.ping("are-you-there");
+
+    expect(await pinged).toBe("are-you-there");
+    ws.close();
+  });
+});
+
+describe("createMarsWebBridge first-message login window", () => {
+  it("closes a socket that never sends the key", async () => {
+    const upstream = await startFakeAgentServer();
+    const bridge = fakeBridge(upstream.origin);
+    const marsWeb = createMarsWebBridge({
+      bridge: bridge as never,
+      env: {},
+      key: "k",
+      authTimeoutMs: 20,
+      log: () => {},
+    });
+    const web = await startWebServer(marsWeb);
+    await rpc(web.origin, "openTunnel", [{ sessionId: SESSION_ID }], {
+      headers: { "X-Session-API-Key": "k" },
+    });
+
+    const ws = new WebSocket(
+      `${web.origin.replace("http", "ws")}/mars/sessions/${SESSION_ID}/x`,
+    );
+    const code = await new Promise<number>((resolve) =>
+      ws.on("close", (closeCode) => resolve(closeCode)),
+    );
+
+    expect(code).toBe(4001);
+    expect(upstream.seen.ws).toHaveLength(0);
+    await marsWeb.dispose();
+    web.close();
+    upstream.close();
+  });
+
+  it("ignores a key that arrives after the window has closed", async () => {
+    const upstream = await startFakeAgentServer();
+    const marsWeb = createMarsWebBridge({
+      bridge: fakeBridge(upstream.origin) as never,
+      env: {},
+      key: "k",
+      authTimeoutMs: 20,
+      log: () => {},
+    });
+    const web = await startWebServer(marsWeb);
+    await rpc(web.origin, "openTunnel", [{ sessionId: SESSION_ID }], {
+      headers: { "X-Session-API-Key": "k" },
+    });
+    const { status, socket } = await rawUpgrade(
+      web.origin,
+      `/mars/sessions/${SESSION_ID}/x`,
+    );
+    expect(status).toBe("HTTP/1.1 101 Switching Protocols");
+
+    // The server has sent its close by now; a raw client can still write.
+    await new Promise((resolve) => {
+      setTimeout(resolve, 100);
+    });
+    socket.write(
+      clientTextFrame(JSON.stringify({ type: "auth", session_api_key: "k" })),
+    );
+    await new Promise((resolve) => {
+      setTimeout(resolve, 100);
+    });
+
+    expect(upstream.seen.ws).toHaveLength(0);
+    socket.destroy();
+    await marsWeb.dispose();
+    web.close();
+    upstream.close();
+  });
+});
+
+describe("createMarsWebBridge with a session whose guest has its own key", () => {
+  const KEY = "canvas-key";
+  const GUEST_KEY = "guest-key";
+  let guest: Awaited<ReturnType<typeof startKeyedGuest>>;
+  let front: Awaited<ReturnType<typeof startGuestFront>>;
+  let marsWeb: ReturnType<typeof createMarsWebBridge>;
+  let web: Awaited<ReturnType<typeof startWebServer>>;
+
+  beforeEach(async () => {
+    guest = await startKeyedGuest(GUEST_KEY);
+    front = await startGuestFront({
+      upstreamPort: guest.port,
+      readKey: () => fetchGuestSessionKey(guest.port),
+      log: () => {},
+    });
+    marsWeb = createMarsWebBridge({
+      bridge: fakeBridge(`http://127.0.0.1:${front.localPort}`) as never,
+      env: {},
+      key: KEY,
+      log: () => {},
+    });
+    web = await startWebServer(marsWeb);
+    await rpc(web.origin, "openTunnel", [{ sessionId: SESSION_ID }], {
+      headers: { "X-Session-API-Key": KEY },
+    });
+  });
+
+  afterEach(async () => {
+    await marsWeb.dispose();
+    web.close();
+    front.stop();
+    await guest.close();
+  });
+
+  it("gives the page the session with the guest's key, and the guest never Canvas's", async () => {
+    const status = await statusOf(
+      `${web.origin}/mars/sessions/${SESSION_ID}/api/settings`,
+      { "X-Session-API-Key": KEY },
+    );
+
+    expect(status).toBe(200);
+    expect(guest.keysSeen).toEqual([GUEST_KEY]);
+  });
+
+  it("keeps the guest bootstrap on the host while serving Agent Server data", async () => {
+    const session = `${web.origin}/mars/sessions/${SESSION_ID}`;
+    const headers = { "X-Session-API-Key": KEY };
+    for (const path of ["/", "/conversations"]) {
+      const page = await fetch(session + path, { headers });
+      expect(page.status).toBe(404);
+      expect(await page.text()).toBe("");
+    }
+    expect(await statusOf(session + "/api/settings", headers)).toBe(200);
+  });
+
+  it("lets an agent that logs in by its first message reach the guest", async () => {
+    const ws = new WebSocket(
+      `${web.origin.replace("http", "ws")}/mars/sessions/${SESSION_ID}/sockets/events/c1`,
+    );
+    const received: string[] = [];
+    ws.on("message", (data) => received.push(data.toString()));
+    await new Promise<void>((resolve, reject) => {
+      ws.on("open", () => resolve());
+      ws.on("error", reject);
+    });
+
+    ws.send(JSON.stringify({ type: "auth", session_api_key: KEY }));
+    ws.send("hello");
+
+    await vi.waitFor(() => expect(received).toEqual(["echo:hello"]));
+    expect(guest.keysSeen).toEqual([GUEST_KEY]);
     ws.close();
   });
 });
@@ -1081,6 +1588,171 @@ describe("createMarsWebBridge sign-in with DigitalOcean", () => {
 
     expect(response.status).toBe(400);
     expect(await response.text()).toContain("no longer open");
+    await close();
+  });
+});
+
+describe("createMarsWebBridge pairing a new device", () => {
+  const KEY = "canvas-key";
+
+  async function start(
+    host: string,
+    basePath?: string,
+    sessionApiKey: string | null = null,
+  ) {
+    const marsWeb = createMarsWebBridge({
+      bridge: {
+        getTunnel: () => undefined,
+        dispose: async () => {},
+      } as never,
+      env: {},
+      host,
+      key: KEY,
+      sessionApiKey,
+      basePath,
+      log: () => {},
+    });
+    const web = await startWebServer(marsWeb);
+    return {
+      web,
+      close: async () => {
+        await marsWeb.dispose();
+        web.close();
+      },
+    };
+  }
+
+  /** createPairingLink as a keyed page on another address would call it. */
+  function createLinkFrom(origin: string, hostHeader: string) {
+    return new Promise<{ links: string[]; expiresAt: string }>(
+      (resolve, reject) => {
+        const req = httpRequest(
+          `${origin}/mars/rpc/createPairingLink`,
+          {
+            method: "POST",
+            headers: {
+              Host: hostHeader,
+              "Content-Type": "application/json",
+              "X-Session-API-Key": KEY,
+            },
+          },
+          (res) => {
+            let text = "";
+            res.on("data", (chunk) => {
+              text += chunk;
+            });
+            res.on("end", () => resolve(JSON.parse(text).result));
+          },
+        );
+        req.on("error", reject);
+        req.end(JSON.stringify({ args: [] }));
+      },
+    );
+  }
+
+  const redeem = (origin: string, secret: string) =>
+    fetch(`${origin}/mars/pair`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ secret }),
+    });
+
+  it("lets one new device in, once, with the key and the bridge cookie", async () => {
+    const { web, close } = await start("0.0.0.0");
+    const port = new URL(web.origin).port;
+    const { links } = await createLinkFrom(web.origin, `192.168.1.20:${port}`);
+    const link = new URL(links[0]);
+
+    const first = await redeem(web.origin, link.hash.slice(1));
+    const again = await redeem(web.origin, link.hash.slice(1));
+
+    expect(links).toEqual([`http://192.168.1.20:${port}/pair${link.hash}`]);
+    expect(first.status).toBe(200);
+    expect(await first.json()).toEqual({ result: { sessionApiKey: KEY } });
+    expect(first.headers.get("set-cookie")).toMatch(/^mars_web_auth=/);
+    expect(again.status).toBe(400);
+    expect((await redeem(web.origin, "guessed")).status).toBe(400);
+    await close();
+  });
+
+  it("pairs when the bridge's key is the agent-server's own", async () => {
+    const { web, close } = await start("0.0.0.0", undefined, KEY);
+    const port = new URL(web.origin).port;
+    const { links } = await createLinkFrom(web.origin, `192.168.1.20:${port}`);
+
+    const redeemed = await redeem(web.origin, new URL(links[0]).hash.slice(1));
+
+    expect(await redeemed.json()).toEqual({ result: { sessionApiKey: KEY } });
+    await close();
+  });
+
+  it("refuses to pair when MARS_WEB_KEY is not the agent-server's key", async () => {
+    // A paired device would keep the bridge's key as its backend key, which
+    // the agent-server refuses.
+    const { web, close } = await start(
+      "0.0.0.0",
+      undefined,
+      "agent-server-key",
+    );
+
+    const { status, body } = await rpc(web.origin, "createPairingLink", [], {
+      headers: { "X-Session-API-Key": KEY },
+    });
+
+    expect(status).toBe(400);
+    expect(body.error.message).toBe(
+      "Pairing is off because this Canvas has a separate MARS_WEB_KEY. Enter the session key on the new device instead.",
+    );
+    await close();
+  });
+
+  it("opens the page under the base path Canvas is mounted at", async () => {
+    const { web, close } = await start("0.0.0.0", "/canvas");
+    const port = new URL(web.origin).port;
+
+    const { links } = await createLinkFrom(web.origin, `192.168.1.20:${port}`);
+
+    expect(new URL(links[0]).pathname).toBe("/canvas/pair");
+    await close();
+  });
+
+  it("stops working after five minutes", async () => {
+    const { web, close } = await start("0.0.0.0");
+    const port = new URL(web.origin).port;
+    const { links } = await createLinkFrom(web.origin, `192.168.1.20:${port}`);
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now + 5 * 60_000 + 1);
+
+    const late = await redeem(web.origin, new URL(links[0]).hash.slice(1));
+
+    expect(late.status).toBe(400);
+    clock.mockRestore();
+    await close();
+  });
+
+  it("offers this machine's network addresses to a page on loopback, home network first", async () => {
+    const { web, close } = await start("0.0.0.0");
+    const port = new URL(web.origin).port;
+
+    const { links } = await createLinkFrom(web.origin, `127.0.0.1:${port}`);
+
+    expect(links.map((link) => new URL(link).host)).toEqual([
+      `192.168.1.20:${port}`,
+      `100.101.1.2:${port}`,
+      `172.17.0.1:${port}`,
+    ]);
+    await close();
+  });
+
+  it("offers no link when Canvas listens only on this computer", async () => {
+    const { web, close } = await start("127.0.0.1");
+
+    const { status, body } = await rpc(web.origin, "createPairingLink", [], {
+      headers: { "X-Session-API-Key": KEY },
+    });
+
+    expect(status).toBe(200);
+    expect(body.result.links).toEqual([]);
     await close();
   });
 });

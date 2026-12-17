@@ -234,11 +234,13 @@ export default function CanvasExtensionsScreen() {
               <p className="mt-2 text-sm text-tertiary-light">
                 {isCanvasExtensionsUnsupportedError(query.error)
                   ? query.error.message
-                  : backend.kind === "cloud"
-                    ? new CanvasExtensionsUnsupportedError("cloud-backend")
-                        .message
-                    : new CanvasExtensionsUnsupportedError("no-backend")
-                        .message}
+                  : query.data === null
+                    ? t(I18nKey.SETTINGS$APPS_ORG_NOT_ENABLED)
+                    : backend.kind === "cloud"
+                      ? new CanvasExtensionsUnsupportedError("cloud-backend")
+                          .message
+                      : new CanvasExtensionsUnsupportedError("no-backend")
+                          .message}
               </p>
             </div>
           ) : support.isLoading || query.isLoading ? (

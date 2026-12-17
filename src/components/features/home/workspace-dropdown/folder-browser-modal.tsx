@@ -31,6 +31,8 @@ const FOLDER_BROWSER_COLUMNS_CLASS_NAME =
 
 interface FolderBrowserModalProps {
   isOpen: boolean;
+  title?: string;
+  confirmLabel?: string;
   onClose: () => void;
   onAdd: (items: LocalWorkspace[]) => void;
   onAddParent?: (items: LocalWorkspaceParent[]) => void;
@@ -124,6 +126,8 @@ function shouldDefaultToProjectsPath(
 
 export function FolderBrowserModal({
   isOpen,
+  title,
+  confirmLabel,
   onClose,
   onAdd,
   onAddParent,
@@ -132,7 +136,7 @@ export function FolderBrowserModal({
   const [currentPath, setCurrentPath] = useState<string | null>(null);
   const active = useActiveBackend();
 
-  const { data: homeData } = useHomeDirectory();
+  const { data: homeData, error: homeError } = useHomeDirectory();
 
   // Initialize / reset to home each time the modal is opened
   useEffect(() => {
@@ -155,9 +159,12 @@ export function FolderBrowserModal({
   const {
     data: listing,
     isLoading,
-    isError,
-    error,
+    error: listingError,
   } = useSearchSubdirs(isOpen ? currentPath : null);
+
+  const heading = title ?? t(I18nKey.HOME$ADD_WORKSPACES_TITLE);
+  const error = homeError ?? listingError;
+  const isError = !!error;
 
   const favorites: SidebarEntry[] = useMemo(() => {
     if (!homeData?.home) return [];
@@ -231,10 +238,7 @@ export function FolderBrowserModal({
   };
 
   return (
-    <ModalBackdrop
-      onClose={onClose}
-      aria-label={t(I18nKey.HOME$ADD_WORKSPACES_TITLE)}
-    >
+    <ModalBackdrop onClose={onClose} aria-label={heading}>
       <div
         data-testid="folder-browser-modal"
         className={cn(
@@ -246,10 +250,7 @@ export function FolderBrowserModal({
       >
         {/* Title bar */}
         <div className="flex items-center justify-between px-5 py-3 border-b border-border-input">
-          <BaseModalTitle
-            className={modalTitleSmClassName}
-            title={t(I18nKey.HOME$ADD_WORKSPACES_TITLE)}
-          />
+          <BaseModalTitle className={modalTitleSmClassName} title={heading} />
         </div>
 
         {/* Body: sidebar + main */}
@@ -390,10 +391,10 @@ export function FolderBrowserModal({
             type="button"
             variant="primary"
             onClick={handleAddDirectory}
-            isDisabled={!currentPath || isLoading}
+            isDisabled={!currentPath || isLoading || isError}
             testId="folder-browser-use"
           >
-            {t(I18nKey.HOME$ADD_THIS_DIRECTORY)}
+            {confirmLabel ?? t(I18nKey.HOME$ADD_THIS_DIRECTORY)}
           </BrandButton>
         </div>
       </div>

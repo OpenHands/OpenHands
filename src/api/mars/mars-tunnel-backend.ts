@@ -72,6 +72,13 @@ export interface MarsSignInAttempt {
   returnsHere?: boolean;
 }
 
+/** A one-time link that lets another device in; see src/api/mars/pairing.ts. */
+export interface MarsPairingLink {
+  /** One per address this Canvas listens on; empty when only on this computer. */
+  links: string[];
+  expiresAt: string;
+}
+
 export type MarsSignInStatus =
   | { status: "pending" }
   | { status: "done"; authState: MarsAuthState }
@@ -201,6 +208,8 @@ export interface MarsBridge {
     attemptId?: string,
   ) => Promise<MarsAuthState>;
   cancelSignIn?: (attemptId: string) => Promise<void>;
+  /** Web build only: a one-time link for another device. */
+  createPairingLink?: () => Promise<MarsPairingLink>;
   savePat: (payload: {
     token: string;
     label?: string;
@@ -334,9 +343,10 @@ export function buildNewSessionName(configName: string | null | undefined) {
 }
 
 /**
- * The in-guest agent-server's session key is set by the sandbox template, not
- * by us. The DigitalOcean token is the authorization boundary instead:
- * dialing the tunnel requires it.
+ * The renderer sends a session no key. The guest agent-server's own key, which
+ * DigitalOcean's template sets, is added on the host by the tunnel's front
+ * (scripts/mars-guest-front.mjs), so it never reaches a page. Reaching the
+ * front takes the DigitalOcean credential that dials the tunnel.
  */
 export const MARS_GUEST_API_KEY = "";
 

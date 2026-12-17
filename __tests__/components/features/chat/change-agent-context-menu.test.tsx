@@ -1,3 +1,4 @@
+import { getWorkspaceModeChoices } from "#/utils/workspace-mode";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { compile } from "@tailwindcss/node";
@@ -311,5 +312,83 @@ describe("WorkspaceModeSelector", () => {
     );
 
     expect(onChange).toHaveBeenCalledWith("new_worktree");
+  });
+
+  it("shows all environment choices with disabled helper text when unavailable", () => {
+    const onChange = vi.fn();
+    const choices = getWorkspaceModeChoices({
+      dockerSelectable: false,
+      hasWorkspace: false,
+    });
+
+    render(
+      <WorkspaceModeSelector
+        value="local_repo"
+        options={["local_repo"]}
+        choices={choices}
+        backendKind="local"
+        onChange={onChange}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("workspace-mode-selector"));
+
+    const worktreeOption = screen.getByTestId(
+      "workspace-mode-selector-option-new_worktree",
+    );
+    const dockerOption = screen.getByTestId(
+      "workspace-mode-selector-option-docker_container",
+    );
+
+    expect(worktreeOption).toBeDisabled();
+    expect(worktreeOption).toHaveTextContent(
+      "CHAT$ENVIRONMENT_WORKTREE_REQUIRES_WORKSPACE",
+    );
+    expect(dockerOption).toBeDisabled();
+    expect(dockerOption).toHaveTextContent(
+      "CHAT$ENVIRONMENT_DOCKER_UNAVAILABLE",
+    );
+
+    fireEvent.click(worktreeOption);
+    fireEvent.click(dockerOption);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("supports chip default and icon-only display mode with menu toggle", () => {
+    const onDisplayModeChange = vi.fn();
+    const { rerender } = render(
+      <WorkspaceModeSelector
+        value="local_repo"
+        options={["local_repo", "new_worktree"]}
+        backendKind="local"
+        onChange={vi.fn()}
+        displayMode="chip"
+        onDisplayModeChange={onDisplayModeChange}
+      />,
+    );
+
+    const trigger = screen.getByTestId("workspace-mode-selector");
+    expect(trigger).toHaveAttribute("data-display-mode", "chip");
+
+    fireEvent.click(trigger);
+    fireEvent.click(
+      screen.getByTestId("workspace-mode-selector-icon-only-toggle"),
+    );
+    expect(onDisplayModeChange).toHaveBeenCalledWith("icon-only");
+
+    rerender(
+      <WorkspaceModeSelector
+        value="local_repo"
+        options={["local_repo", "new_worktree"]}
+        backendKind="local"
+        onChange={vi.fn()}
+        displayMode="icon-only"
+        onDisplayModeChange={onDisplayModeChange}
+      />,
+    );
+    expect(screen.getByTestId("workspace-mode-selector")).toHaveAttribute(
+      "data-display-mode",
+      "icon-only",
+    );
   });
 });

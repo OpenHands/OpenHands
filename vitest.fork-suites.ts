@@ -15,6 +15,9 @@ export const FORK_TEST_SUITES = [
   "__tests__/components/features/sidebar/sidebar.test.tsx",
   "__tests__/components/features/files-tab/file-tree-view.test.tsx",
   "__tests__/api/cloud/settings-service.test.ts",
+  // Cloud SDK fetch calls must share MSW's global realm, not a reused VM realm.
+  "__tests__/api/cloud/git-service.test.ts",
+  "__tests__/components/features/skills/extensions-mobile-hub.test.tsx",
   "__tests__/routes/automation-routes-without-interface.test.ts",
   "__tests__/routes/files-tab.test.tsx",
   "__tests__/services/telemetry-delivery.test.ts",

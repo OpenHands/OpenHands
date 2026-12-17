@@ -1,9 +1,11 @@
 import { useState } from "react";
+import { GitFork, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { BrandButton } from "#/components/features/settings/brand-button";
 import { SettingsInput } from "#/components/features/settings/settings-input";
 import { GitRepoDropdown } from "#/components/features/home/git-repo-dropdown";
 import { I18nKey } from "#/i18n/declaration";
+import { automationIconActionButtonClassName } from "#/components/features/automations/automation-action-button-classes";
 import type { GitRepository } from "#/types/git";
 import type { SetupFormField as SetupFormFieldDefinition } from "#/manifests/types";
 
@@ -66,23 +68,26 @@ export function SetupRepositoryList({
       data-testid={`setup-list-${name}`}
     >
       {values.length > 0 && (
-        <ul className="flex flex-col gap-1.5">
+        <ul className="flex flex-col divide-y divide-border">
           {values.map((value) => (
             <li
               key={value}
-              className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-1.5"
+              className="flex items-center gap-2.5 py-2 first:pt-0"
             >
-              <span className="truncate text-sm">{value}</span>
-              <BrandButton
-                testId={`setup-list-${name}-remove-${value}`}
+              <GitFork className="size-4 shrink-0 text-muted" aria-hidden />
+              <span className="min-w-0 flex-1 truncate text-sm text-content">
+                {value}
+              </span>
+              <button
+                data-testid={`setup-list-${name}-remove-${value}`}
                 type="button"
-                variant="ghost-danger"
-                isDisabled={disabled}
-                ariaLabel={t(I18nKey.COMMON$REMOVE)}
+                disabled={disabled}
+                aria-label={t(I18nKey.COMMON$REMOVE)}
                 onClick={() => remove(value)}
+                className={automationIconActionButtonClassName}
               >
-                {t(I18nKey.COMMON$REMOVE)}
-              </BrandButton>
+                <X className="size-4" aria-hidden />
+              </button>
             </li>
           ))}
         </ul>

@@ -129,8 +129,8 @@ export function Probe() {
     <div className="text-unregistered-color" />
     <svg><path fill="#ec4899" /></svg>
     <div className="text-danger bg-surface text-foreground" />
-    <div className="bg-background bg-content1 text-primary-foreground text-base" />
-    <div className="bg-status-fail-bg text-status-fail-text text-content-muted" />
+    <div className="bg-background text-base" />
+    <div className="bg-surface text-content" />
     <div className="bg-content9" />
   </>;
 }

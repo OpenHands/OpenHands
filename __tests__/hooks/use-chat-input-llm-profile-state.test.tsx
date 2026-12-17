@@ -22,6 +22,7 @@ vi.mock(
 );
 const switchAndLog = vi.fn();
 const setHomeLlmProfile = vi.fn();
+const setHomeReasoningSelection = vi.fn();
 const clearActiveProfile = vi.fn((id: string) => {
   delete modelStoreState.activeProfileByConversation[id];
 });
@@ -29,7 +30,12 @@ const clearActiveProfile = vi.fn((id: string) => {
 const freshModelStoreState = () => ({
   activeProfileByConversation: {} as Record<string, string>,
   homeLlmProfile: null as string | null,
+  homeReasoningSelection: null as {
+    profileName: string;
+    effort: string;
+  } | null,
   setHomeLlmProfile,
+  setHomeReasoningSelection,
   clearActiveProfile,
 });
 
@@ -145,6 +151,7 @@ describe("useChatInputLlmProfileState", () => {
   beforeEach(() => {
     switchAndLog.mockReset();
     setHomeLlmProfile.mockReset();
+    setHomeReasoningSelection.mockReset();
     modelStoreState = freshModelStoreState();
     useOptionalConversationIdMock.mockReturnValue({ conversationId: "c1" });
     useActiveConversationMock.mockReturnValue({ data: undefined });
@@ -177,7 +184,6 @@ describe("useChatInputLlmProfileState", () => {
     fetchCloudIntegrationsConfigMock.mockResolvedValue({
       deploymentMode: "cloud",
       isAgentProfilesEnabled: false,
-      isUnifiedAgentProfilesEnabled: true,
     });
     backendKind.id = "b1";
     backendKind.kind = "local";
@@ -245,6 +251,21 @@ describe("useChatInputLlmProfileState", () => {
     ]);
   });
 
+  it("exposes all home LLM profiles when available_llm_profile_refs is unset (server-seeded default)", () => {
+    useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
+    activeAgent("default", "default", {
+      available_llm_profile_refs: null,
+    });
+
+    const { result } = renderState();
+
+    expect(result.current.profiles.map((profile) => profile.name)).toEqual([
+      "Fast",
+      "Smart",
+    ]);
+    expect(result.current.currentProfileName).toBe("Fast");
+  });
+
   it("saves a home pick as a named agent profile's own LLM", () => {
     useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
     activeAgent("reviewer", "Smart");
@@ -293,7 +314,6 @@ describe("useChatInputLlmProfileState", () => {
       fetchCloudIntegrationsConfigMock.mockResolvedValue({
         deploymentMode: "self_hosted",
         isAgentProfilesEnabled: false,
-        isUnifiedAgentProfilesEnabled: false,
       });
       // Activated before the feature was turned off.
       activeAgent("reviewer", "Smart");

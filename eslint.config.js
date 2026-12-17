@@ -93,19 +93,6 @@ function createNoDirectAgentServerFetchRule() {
   };
 }
 
-// Retain these exact JS-config/plugin colors pending their token audit.
-// Do not exempt raw palettes or whole namespaces.
-const legacyColorClasses = [
-  // hero.ts / @heroui/theme.
-  "bg-background",
-  "bg-content1",
-  "text-primary-foreground",
-  // tailwind.config.js.
-  "bg-status-fail-bg",
-  "text-status-fail-text",
-  "text-content-muted",
-];
-
 export default [
   // Files / dirs we never want to lint.
   {
@@ -439,12 +426,12 @@ export default [
   // require-static-classes is enabled for those consumers; imported class
   // constants remain opaque, so its documented narrow exceptions remain.
   // The raw Tailwind palette and undeclared named color utilities now fail globally.
-  // Keep the verified plugin/config tokens exempt below (#18004).
+  // Keep the remaining legacy aliases confined to their exact owners below.
   // no-restyle first protects divider/toggle appearances; layout remains public,
   // and ToggleSwitch callers can dim the control for disabled/pending states.
   // Carets expose layout and text color; their padding/shape stay internal.
   // Stateful carets own rotation through isOpen; generic icons retain orientation.
-  // Three audited owners additionally scan literal class maps. Define contracts
+  // Audited owners additionally scan literal class maps. Define contracts
   // for the remaining UI primitives and audit dynamic styles for no-inline-styles.
   // 0.2.0 also improves render-prop, destructuring, barrel-export, and custom
   // animation recognition. Vue/Svelte support adds no new rule names or parsers
@@ -487,16 +474,10 @@ export default [
           ],
         },
       ],
-      "shadcn/no-raw-colors": [
-        "error",
-        {
-          allow: legacyColorClasses,
-        },
-      ],
-      // Warning-only while measured layout, portal placement, accessibility
-      // helpers and renderer interfaces are reviewed by their owners. The rule
-      // permits CSS variables itself; no broad property/color exception is needed.
-      "shadcn/no-inline-styles": "warn",
+      "shadcn/no-raw-colors": "error",
+      // Inline appearance fails by default. Exact measured-owner debt stays
+      // warning-only below; CSS variables need no broad property/color exemption.
+      "shadcn/no-inline-styles": "error",
       "shadcn/require-static-classes": [
         "error",
         { componentImports: ["^#/ui(/|$)"] },
@@ -515,6 +496,14 @@ export default [
     },
   },
   {
+    // Exported recipes can be opaque at their consumers; check their colors here.
+    // This naming convention is reserved for shared class recipes, not program tags.
+    files: ["src/utils/*-classes.ts"],
+    rules: {
+      "shadcn/no-raw-colors": ["error", { scanAllStrings: true }],
+    },
+  },
+  {
     // Exact audited backlog; new owners (including siblings) use the error default.
     // Remove an owner after migrating its remaining color/geometry values.
     files: [
@@ -528,6 +517,18 @@ export default [
     rules: { "shadcn/no-arbitrary-values": "warn" },
   },
   {
+    // Check reusable recipes before consumers hide them behind imported constants.
+    // These two existing owners need their own CSS migrations, not a rule downgrade.
+    files: ["src/utils/*-classes.ts"],
+    ignores: [
+      "src/utils/extension-module-card-classes.ts",
+      "src/utils/settings-like-page-layout-classes.ts",
+    ],
+    rules: {
+      "shadcn/no-arbitrary-values": ["error", { scanAllStrings: true }],
+    },
+  },
+  {
     // Additionally audit literal class recipes that dynamic map/helper lookups hide.
     // Keep broad string scanning away from unrelated program tags.
     files: [
@@ -536,10 +537,7 @@ export default [
       "src/components/features/mcp-page/mcp-server-health.tsx",
     ],
     rules: {
-      "shadcn/no-raw-colors": [
-        "error",
-        { allow: legacyColorClasses, scanAllStrings: true },
-      ],
+      "shadcn/no-raw-colors": ["error", { scanAllStrings: true }],
     },
   },
   {
@@ -552,45 +550,15 @@ export default [
     },
   },
   {
-    // Appearance owners already use class recipes and semantic variables.
-    // Keep the rest warning-only until each owner's dynamic styles are audited.
+    // Exact audited backlog; runtime geometry still needs its owning migration.
+    // The embedding API and syntax palette retain their separate boundaries below.
     files: [
-      "src/ui/divider.tsx",
-      "src/components/features/mcp-logo-badge.tsx",
-      "src/ui/toggle-switch.tsx",
-      "src/ui/combobox-caret.tsx",
-      "src/components/features/backends/backend-status-dot.tsx",
-      "src/components/features/automations/add-automation-menu.tsx",
-      "src/components/features/automations/automation-view-toggle.tsx",
-      "src/components/features/automations/kebab-menu.tsx",
-      "src/components/features/sidebar/sidebar-projects.tsx",
-      "src/components/features/conversation-panel/local-new-conversation-menu.tsx",
-      "src/components/features/conversation/conversation-git-actions-menu.tsx",
-      "src/components/features/conversation-panel/conversation-card/conversation-card-context-menu.tsx",
-      "src/components/features/conversation/conversation-name-context-menu.tsx",
-      "src/components/features/conversation/conversation-overview-context-menu.tsx",
-      "src/components/features/conversation/conversation-tabs/conversation-tabs-context-menu.tsx",
-      "src/components/features/conversation/conversation-overview-toggle.tsx",
-      "src/components/features/home/featured-automations/home-automation-menu.tsx",
-      "src/components/features/chat/components/context-window-meter.tsx",
-      "src/components/features/chat/components/context-window-ring.tsx",
-      "src/components/features/conversation/usage-panel/context-meter.tsx",
-      "src/components/features/conversation/conversation-main/conversation-main.tsx",
-      "src/components/features/settings/settings-dropdown-input.tsx",
-      "src/components/features/settings/agent-profiles/agent-profile-actions-menu.tsx",
-      "src/components/features/settings/llm-profiles/profile-actions-menu.tsx",
-      "src/components/features/settings/llm-profiles/provider-connection-actions-menu.tsx",
-      "src/components/features/settings/meta-llm-profiles/meta-profile-actions-menu.tsx",
-      "src/components/shared/modals/settings/model-selector.tsx",
-      "src/components/features/markdown/code.tsx",
-      "src/components/features/files-tab/highlighted-source-view.tsx",
-      "src/components/features/chat/tool-visualizers/primitives/code-block.tsx",
-      "src/components/features/chat/components/chat-input-llm-profile-picker.tsx",
-      "src/components/features/chat/components/chat-input-actions.tsx",
-      "src/components/features/chat/components/chat-input-model.tsx",
-      "src/components/shared/text-shimmer.tsx",
+      "src/components/conversation-events/chat/messages.tsx",
+      "src/components/features/conversation-panel/budget-progress-bar.tsx",
+      "src/components/features/conversation-panel/cloud-new-conversation-menu.tsx",
+      "src/components/features/setup-guide/super-admin-setup-guide.tsx",
     ],
-    rules: { "shadcn/no-inline-styles": "error" },
+    rules: { "shadcn/no-inline-styles": "warn" },
   },
   {
     // Prism's style prop is a selector palette, not CSSProperties. Keep the
@@ -600,6 +568,43 @@ export default [
       "shadcn/no-inline-styles": [
         "error",
         { allowDynamicIdentifiers: ["syntaxTheme"] },
+      ],
+    },
+  },
+  // Retain only the legacy aliases each exact owner still consumes. All other
+  // owners, including new siblings, use the normal error rule without allowances.
+  {
+    files: ["src/routes/device-verify.tsx"],
+    rules: {
+      "shadcn/no-raw-colors": ["error", { allow: ["text-primary-foreground"] }],
+    },
+  },
+  {
+    files: ["src/components/features/markdown/blockquote.tsx"],
+    rules: {
+      "shadcn/no-raw-colors": [
+        "error",
+        { allow: ["text-content-muted"], scanAllStrings: true },
+      ],
+    },
+  },
+  {
+    files: ["src/components/features/chat/tool-visualizers/bash/bash.tsx"],
+    rules: {
+      "shadcn/no-raw-colors": ["error", { allow: ["text-status-fail-text"] }],
+    },
+  },
+  {
+    files: [
+      "src/components/features/chat/tool-visualizers/primitives/diff-view.tsx",
+      "src/components/features/chat/tool-visualizers/primitives/output-pane.tsx",
+    ],
+    rules: {
+      "shadcn/no-raw-colors": [
+        "error",
+        {
+          allow: ["bg-status-fail-bg", "text-status-fail-text"],
+        },
       ],
     },
   },
