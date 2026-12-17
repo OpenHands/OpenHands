@@ -1,81 +1,43 @@
 import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import MarketplacesService from "#/api/marketplaces-service";
 import MarketplaceScreen from "#/routes/marketplace";
+import MarketplaceItemScreen from "#/routes/marketplace-item";
+import { mockMarketplaceFeature } from "../fixtures/marketplace-feature";
 
-const mockNavigate = vi.fn();
-const marketplace = vi.hoisted(() => ({ isEnabled: true, isLoading: false }));
+function openRoute(path: string) {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/marketplace" element={<MarketplaceScreen />} />
+          <Route
+            path="/marketplace/:source/:kind/:name"
+            element={<MarketplaceItemScreen />}
+          />
+          <Route path="/mcp" element={<div>MCP servers</div>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
 
-vi.mock("react-router", () => ({
-  Navigate: (props: { to: string; replace?: boolean }) => {
-    mockNavigate(props);
-    return null;
-  },
-}));
-
-vi.mock("#/hooks/query/use-marketplace-enabled", () => ({
-  useMarketplaceEnabled: () => marketplace,
-}));
-
-vi.mock("#/components/features/skills/extensions-navigation", () => ({
-  ExtensionsNavigation: () => <nav data-testid="customize-menu" />,
-  ExtensionsCompactNavigation: () => (
-    <nav data-testid="customize-compact-menu" />
-  ),
-}));
-
-// No marketplaces API (Cloud), so the switch shows the bundled catalog.
-vi.mock("#/contexts/active-backend-context", () => ({
-  useActiveBackend: () => ({ backend: { kind: "cloud" } }),
-}));
-
-vi.mock("#/hooks/query/use-marketplaces", () => ({
-  useMarketplaces: () => ({ data: undefined, isLoading: false }),
-}));
-
-vi.mock("#/components/features/marketplaces/bundled-marketplace", () => ({
-  BundledMarketplace: () => <div data-testid="bundled-marketplace" />,
-}));
-
-describe("MarketplaceScreen behind the Marketplace switch", () => {
-  beforeEach(() => {
-    mockNavigate.mockReset();
-    marketplace.isEnabled = true;
-    marketplace.isLoading = false;
+describe("Marketplace direct links", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
-  it("shows the catalog while the switch is on", () => {
-    render(<MarketplaceScreen />);
-
-    expect(screen.getByTestId("bundled-marketplace")).toBeInTheDocument();
-    expect(mockNavigate).not.toHaveBeenCalled();
-  });
-
-  it("has no Customize menu: Customize is just the Marketplace", () => {
-    render(<MarketplaceScreen />);
-
-    expect(screen.queryByTestId("customize-menu")).not.toBeInTheDocument();
-    expect(
-      screen.queryByTestId("customize-compact-menu"),
-    ).not.toBeInTheDocument();
-  });
-
-  it("sends a visit to MCP Servers while the switch is off", () => {
-    marketplace.isEnabled = false;
-
-    render(<MarketplaceScreen />);
-
-    expect(mockNavigate).toHaveBeenCalledWith({ to: "/mcp", replace: true });
-    expect(screen.queryByTestId("bundled-marketplace")).not.toBeInTheDocument();
-  });
-
-  it("shows no catalog and stays put while the switch is loading", () => {
-    marketplace.isEnabled = false;
-    marketplace.isLoading = true;
-
-    render(<MarketplaceScreen />);
-
-    expect(screen.getByTestId("marketplace-screen")).toBeInTheDocument();
-    expect(screen.queryByTestId("bundled-marketplace")).not.toBeInTheDocument();
-    expect(mockNavigate).not.toHaveBeenCalled();
-  });
+  it.each(["/marketplace", "/marketplace/openhands-extensions/mcp/github"])(
+    "waits for the switch and redirects %s without fetching a disabled catalog",
+    async (path) => {
+      mockMarketplaceFeature(false);
+      const list = vi.spyOn(MarketplacesService, "list").mockResolvedValue([]);
+      openRoute(path);
+      expect(screen.queryByText("MCP servers")).toBeNull();
+      expect(await screen.findByText("MCP servers")).toBeVisible();
+      expect(list).not.toHaveBeenCalled();
+    },
+  );
 });

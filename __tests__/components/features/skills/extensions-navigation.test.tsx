@@ -30,14 +30,7 @@ vi.mock("react-i18next", async (importOriginal) => ({
   }),
 }));
 
-const marketplace = vi.hoisted(() => ({ isEnabled: true }));
-
-vi.mock("#/hooks/query/use-marketplace-enabled", () => ({
-  useMarketplaceEnabled: () => ({
-    isEnabled: marketplace.isEnabled,
-    isLoading: false,
-  }),
-}));
+import { mockMarketplaceFeature } from "../../../fixtures/marketplace-feature";
 
 const cloudBackend: Backend = {
   id: "cloud-1",
@@ -78,12 +71,12 @@ function renderExtensionsNavigation(
 
 describe("ExtensionsNavigation", () => {
   beforeEach(() => {
-    marketplace.isEnabled = false;
     window.localStorage.clear();
     __resetActiveStoreForTests();
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     window.localStorage.clear();
     __resetActiveStoreForTests();
   });
@@ -104,11 +97,12 @@ describe("ExtensionsNavigation", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("lists the Marketplace first while it is switched on", () => {
-    marketplace.isEnabled = true;
+  it("lists the Marketplace first while it is switched on", async () => {
+    mockMarketplaceFeature(true);
 
     renderExtensionsNavigation(<ExtensionsNavigation />);
 
+    await screen.findByTestId("sidebar-extensions-/marketplace");
     const nav = screen.getByTestId("extensions-navbar-desktop");
     expect(
       within(nav)
@@ -135,10 +129,9 @@ describe("ExtensionsNavigation", () => {
     const nav = screen.getByTestId("extensions-navbar-desktop");
 
     await waitFor(() =>
-      expect(within(nav).getByTestId("sidebar-extensions-/mcp")).toHaveAttribute(
-        "href",
-        "/mcp",
-      ),
+      expect(
+        within(nav).getByTestId("sidebar-extensions-/mcp"),
+      ).toHaveAttribute("href", "/mcp"),
     );
     expect(
       within(nav).getByTestId("sidebar-extensions-/skills"),

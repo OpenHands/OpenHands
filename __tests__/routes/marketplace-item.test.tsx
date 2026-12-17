@@ -27,9 +27,7 @@ import type {
   MarketplaceSource,
 } from "#/types/marketplaces";
 
-vi.mock("#/hooks/query/use-marketplace-enabled", () => ({
-  useMarketplaceEnabled: () => ({ isEnabled: true, isLoading: false }),
-}));
+import { mockMarketplaceFeature } from "../fixtures/marketplace-feature";
 
 const navigateMock = vi.fn();
 let mockCurrentSearch = "";
@@ -127,6 +125,7 @@ function renderItemRoute(url: string) {
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  mockMarketplaceFeature(true);
   navigateMock.mockReset();
   mockCurrentSearch = "";
   __resetActiveStoreForTests();

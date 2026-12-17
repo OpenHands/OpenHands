@@ -1,115 +1,76 @@
-import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { screen, waitFor } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { renderWithProviders } from "test-utils";
+import { ActiveBackendProvider } from "#/contexts/active-backend-context";
+import ExtensionsHub from "#/routes/extensions-hub";
+import { mockMarketplaceFeature } from "../fixtures/marketplace-feature";
 
-const mockNavigate = vi.fn();
-const mockUseBreakpoint = vi.fn();
-const mockUseAgentProfileAvailability = vi.fn();
-
-vi.mock("react-router", () => ({
-  Navigate: (props: { to: string; replace?: boolean }) => {
-    mockNavigate(props);
-    return null;
-  },
-}));
-
-vi.mock("#/hooks/use-breakpoint", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("#/hooks/use-breakpoint")>()),
-  useBreakpoint: () => mockUseBreakpoint(),
-}));
-
-const marketplace = vi.hoisted(() => ({ isEnabled: true, isLoading: false }));
-
-vi.mock("#/hooks/query/use-marketplace-enabled", () => ({
-  useMarketplaceEnabled: () => marketplace,
-}));
+const mockUnifiedAgentProfiles = vi.fn(() => true);
 
 vi.mock("#/hooks/use-agent-profile-availability", () => ({
-  useUnifiedAgentProfilesAvailability: () => mockUseAgentProfileAvailability(),
+  useUnifiedAgentProfilesAvailability: () => mockUnifiedAgentProfiles(),
 }));
 
-vi.mock("#/components/features/skills/extensions-mobile-hub", () => ({
-  ExtensionsMobileHub: () => <div data-testid="extensions-mobile-hub" />,
-}));
+function openCustomize(width: number) {
+  vi.stubGlobal("innerWidth", width);
+  const router = createMemoryRouter(
+    [
+      { path: "/customize", element: <ExtensionsHub /> },
+      { path: "*", element: null },
+    ],
+    { initialEntries: ["/customize"] },
+  );
+  renderWithProviders(
+    <ActiveBackendProvider>
+      <RouterProvider router={router} />
+    </ActiveBackendProvider>,
+  );
+  return router;
+}
 
-import ExtensionsHub from "#/routes/extensions-hub";
-
-describe("ExtensionsHub", () => {
-  beforeEach(() => {
-    mockNavigate.mockReset();
-    mockUseBreakpoint.mockReturnValue(false);
-    marketplace.isEnabled = true;
-    marketplace.isLoading = false;
-    mockUseAgentProfileAvailability.mockReset();
-    mockUseAgentProfileAvailability.mockReturnValue(true);
+describe("Customize", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    mockUnifiedAgentProfiles.mockReset();
+    vi.restoreAllMocks();
   });
 
-  it("redirects desktop Customize navigation to the Marketplace", () => {
-    render(<ExtensionsHub />);
+  it.each([
+    [true, "/apps"],
+    [false, "/mcp"],
+  ] as const)(
+    "uses the default desktop destination when unified profiles are %s",
+    async (unified, destination) => {
+      mockUnifiedAgentProfiles.mockReturnValue(unified);
+      mockMarketplaceFeature(false);
+      const router = openCustomize(1440);
+      await waitFor(() =>
+        expect(router.state.location.pathname).toBe(destination),
+      );
+      expect(router.state.historyAction).toBe("REPLACE");
+    },
+  );
 
-    expect(mockNavigate).toHaveBeenCalledWith({
-      to: "/marketplace",
-      replace: true,
-    });
+  it("keeps the mobile Customize list when Marketplace is disabled", async () => {
+    mockMarketplaceFeature(false);
+    const router = openCustomize(390);
+    expect(await screen.findByTestId("extensions-mobile-hub")).toBeVisible();
+    expect(screen.queryByTestId("sidebar-extensions-/marketplace")).toBeNull();
+    expect(router.state.location.pathname).toBe("/customize");
   });
 
-  it("redirects desktop Customize navigation to Apps when the Marketplace is off and unified Agent Profiles are on", () => {
-    marketplace.isEnabled = false;
-
-    render(<ExtensionsHub />);
-
-    expect(mockNavigate).toHaveBeenCalledWith({ to: "/apps", replace: true });
-  });
-
-  it("redirects desktop Customize navigation to MCP when the Marketplace and unified Agent Profiles are off", () => {
-    marketplace.isEnabled = false;
-    mockUseAgentProfileAvailability.mockReturnValue(false);
-
-    render(<ExtensionsHub />);
-
-    expect(mockNavigate).toHaveBeenCalledWith({ to: "/mcp", replace: true });
-  });
-
-  it("waits for the Marketplace switch before redirecting", () => {
-    marketplace.isLoading = true;
-
-    render(<ExtensionsHub />);
-
-    expect(mockNavigate).not.toHaveBeenCalled();
-  });
-
-  it("sends phones straight to the Marketplace instead of the Customize list", () => {
-    mockUseBreakpoint.mockReturnValue(true);
-
-    render(<ExtensionsHub />);
-
-    expect(mockNavigate).toHaveBeenCalledWith({
-      to: "/marketplace",
-      replace: true,
-    });
-    expect(
-      screen.queryByTestId("extensions-mobile-hub"),
-    ).not.toBeInTheDocument();
-  });
-
-  it("shows phones the Customize list while the Marketplace is switched off", () => {
-    mockUseBreakpoint.mockReturnValue(true);
-    marketplace.isEnabled = false;
-
-    render(<ExtensionsHub />);
-
-    expect(screen.getByTestId("extensions-mobile-hub")).toBeInTheDocument();
-    expect(mockNavigate).not.toHaveBeenCalled();
-  });
-
-  it("shows phones nothing until the Marketplace switch is known", () => {
-    mockUseBreakpoint.mockReturnValue(true);
-    marketplace.isLoading = true;
-
-    render(<ExtensionsHub />);
-
-    expect(
-      screen.queryByTestId("extensions-mobile-hub"),
-    ).not.toBeInTheDocument();
-    expect(mockNavigate).not.toHaveBeenCalled();
-  });
+  it.each([390, 1440])(
+    "waits for opt-in before opening Marketplace at %ipx",
+    async (width) => {
+      mockMarketplaceFeature(true);
+      const router = openCustomize(width);
+      expect(router.state.location.pathname).toBe("/customize");
+      expect(screen.queryByTestId("extensions-mobile-hub")).toBeNull();
+      await waitFor(() =>
+        expect(router.state.location.pathname).toBe("/marketplace"),
+      );
+      expect(router.state.historyAction).toBe("REPLACE");
+    },
+  );
 });

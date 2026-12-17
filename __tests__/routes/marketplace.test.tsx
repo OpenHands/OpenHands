@@ -1,3 +1,5 @@
+import { http, HttpResponse } from "msw";
+import { server } from "#/mocks/node";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -28,9 +30,7 @@ import type {
   MarketplaceSource,
 } from "#/types/marketplaces";
 
-vi.mock("#/hooks/query/use-marketplace-enabled", () => ({
-  useMarketplaceEnabled: () => ({ isEnabled: true, isLoading: false }),
-}));
+import { mockMarketplaceFeature } from "../fixtures/marketplace-feature";
 
 const navigateMock = vi.fn();
 vi.mock("#/context/navigation-context", () => ({
@@ -223,6 +223,7 @@ function withEntries(...entries: MarketplaceCatalogEntry[]) {
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  mockMarketplaceFeature(true);
   navigateMock.mockReset();
   __resetActiveStoreForTests();
   __resetHiddenMarketplaceSourcesForTests();
@@ -636,6 +637,12 @@ describe("MarketplaceScreen: loading", () => {
       apiKey: "token",
       kind: "cloud",
     };
+    mockMarketplaceFeature(false);
+    server.use(
+      http.get("*/api/v1/web-client/config", () =>
+        HttpResponse.json({ feature_flags: { enable_marketplace: true } }),
+      ),
+    );
     setRegisteredBackends([cloud]);
     setActiveSelection({ backendId: cloud.id });
     const list = vi.spyOn(MarketplacesService, "list");

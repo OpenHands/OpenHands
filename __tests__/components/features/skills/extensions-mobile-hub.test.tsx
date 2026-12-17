@@ -14,14 +14,7 @@ import {
 import type { Backend } from "#/api/backend-registry/types";
 import { ExtensionsMobileHub } from "#/components/features/skills/extensions-mobile-hub";
 
-const marketplace = vi.hoisted(() => ({ isEnabled: true }));
-
-vi.mock("#/hooks/query/use-marketplace-enabled", () => ({
-  useMarketplaceEnabled: () => ({
-    isEnabled: marketplace.isEnabled,
-    isLoading: false,
-  }),
-}));
+import { mockMarketplaceFeature } from "../../../fixtures/marketplace-feature";
 
 const cloudBackend: Backend = {
   id: "cloud-1",
@@ -47,28 +40,22 @@ function renderMobileHub(ui: ReactNode) {
 
 describe("ExtensionsMobileHub", () => {
   beforeEach(() => {
-    marketplace.isEnabled = true;
     window.localStorage.clear();
     __resetActiveStoreForTests();
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     window.localStorage.clear();
     __resetActiveStoreForTests();
   });
 
-  it.each([
-    [true, "shows"],
-    [false, "hides"],
-  ])("with the Marketplace on=%s, %s its item", (isEnabled) => {
-    marketplace.isEnabled = isEnabled;
-
+  it("links to Marketplace when explicitly enabled", async () => {
+    mockMarketplaceFeature(true);
     renderMobileHub(<ExtensionsMobileHub />);
-
-    const hub = screen.getByTestId("extensions-mobile-hub");
     expect(
-      within(hub).queryByTestId("sidebar-extensions-/marketplace") !== null,
-    ).toBe(isEnabled);
+      await screen.findByTestId("sidebar-extensions-/marketplace"),
+    ).toHaveAttribute("href", "/marketplace");
   });
 
   it("renders the Plugins item as an enabled link", () => {
@@ -106,10 +93,9 @@ describe("ExtensionsMobileHub", () => {
     renderMobileHub(<ExtensionsMobileHub />);
     const hub = screen.getByTestId("extensions-mobile-hub");
     await waitFor(() =>
-      expect(within(hub).getByTestId("sidebar-extensions-/mcp")).toHaveAttribute(
-        "href",
-        "/mcp",
-      ),
+      expect(
+        within(hub).getByTestId("sidebar-extensions-/mcp"),
+      ).toHaveAttribute("href", "/mcp"),
     );
     expect(
       within(hub).getByTestId("sidebar-extensions-/skills"),

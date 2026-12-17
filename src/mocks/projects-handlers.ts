@@ -178,11 +178,10 @@ const MOCK_PULL_REQUEST_STATES: Record<
 };
 
 let projects: MockProject[] = seed();
-// On in mock mode, so the pages show; off under test like a real server's
-// default, so suites that do not ask for them never see them.
+// Seed the demo projects, but keep Marketplace opt-in through Experimental settings.
 const defaultFeatures = (): Record<string, boolean> => ({
   projects: import.meta.env.MODE !== "test",
-  marketplace: import.meta.env.MODE !== "test",
+  marketplace: false,
   conversation_reactions: false,
 });
 
