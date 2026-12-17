@@ -25,3 +25,11 @@ Screenshots:
 - `live-qa-2-replay.png`: reload/replay stays 2.
 
 Drift note: the original evidence on this branch was captured before the backend split was published. These screenshots replace it and were rerun on the current Canvas head plus Automation #918. The post-QA Canvas changes before this run were test/evidence-only; product code remains the same declaration-driven implementation.
+
+
+## Review-fix head note
+
+- Review feedback fix commit: `196f588a2a950b0f0fe43ed0ff54649097999c2a`; CI refresh commit before this note: `da18673adcbef4300f46a3702d41a34ebd669ccb`.
+- Product behavior change after the live screenshots: restored parent-stack `sample:` fixture cards and routed sample reads locally only.
+- Installed live metric behavior and the Automation wire contract exercised by the screenshots are unchanged from the paired live QA path.
+- Exact-head local verification after the review fix: focused factory tests passed (4 files, 90 tests) and `npm run lint` passed with existing unrelated warnings.
