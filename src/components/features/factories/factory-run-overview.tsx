@@ -94,7 +94,8 @@ export function FactoryRunOverview({
   const [drop, setDrop] = useState<ReturnType<typeof findDrop>>(null);
   const {
     data,
-    isLoading,
+    isPending,
+    isPlaceholderData,
     isError,
     refetch,
     hasNextPage,
@@ -148,12 +149,16 @@ export function FactoryRunOverview({
   );
   const cardReads = useFactoryCardReads(factoryId, requests);
 
-  if (isError) {
+  // A failed refresh keeps the loaded numbers.
+  if (isError && (!data || hasNextPage)) {
     return <ErrorState onRetry={() => void refetch()} />;
   }
 
+  // Pending covers a load that waits for the network, and placeholder data is
+  // the previous factory's list: neither has this factory's numbers.
+  const isListLoading = isPending || isPlaceholderData || hasNextPage;
   const isCounting =
-    isLoading || hasNextPage || runSummaries.some((state) => state.isLoading);
+    isListLoading || runSummaries.some((state) => state.isLoading);
   const runReads = builtinRunReads(runSummaries);
 
   const stateOf = (card: MetricFactoryCard): MetricCardState => {
@@ -183,7 +188,7 @@ export function FactoryRunOverview({
       return (
         <FactoryRunsPerDay
           automations={automations}
-          isLoading={isLoading || !!hasNextPage}
+          isLoading={isListLoading}
         />
       );
     }
