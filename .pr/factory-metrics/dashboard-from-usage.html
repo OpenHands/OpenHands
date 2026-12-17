@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Factory dashboard from the usage dashboard: a test of the card sizes</title>
+<style>
+  :root{--r:160px;--g:16px;--col:276px;
+    --bg:#f4f5f7;--ink:#1b1f27;--mute:#5c6573;--line:#d6dae1;
+    --d0:#0e1116;--d1:#161b22;--d2:#1f2630;--dl:#2e3744;--dt:#aab4c2;--dp:#7aa2ff;
+    --s:#3b82f6;--t:#10b981;--l:#f59e0b}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+  main{max-width:1300px;margin:0 auto;padding:32px 24px 64px}
+  h1{font-size:26px;margin:0 0 4px}
+  h2{font-size:18px;margin:44px 0 6px;padding-top:20px;border-top:1px solid var(--line)}
+  h2 span{color:var(--mute);font-weight:400}
+  p{margin:6px 0 12px;max-width:860px}
+  .mute{color:var(--mute)}
+  code{background:#e8eaef;padding:1px 5px;border-radius:4px;font-size:12.5px}
+  table{border-collapse:collapse;margin:10px 0 4px;background:#fff;border:1px solid var(--line)}
+  th,td{padding:7px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:13px}
+  th{background:#eceef2;font-weight:600}
+  td.n{text-align:right;font-variant-numeric:tabular-nums}
+  td:first-child{white-space:nowrap}
+  .tag{display:inline-block;font:600 11px/1 ui-monospace,monospace;padding:3px 6px;border-radius:4px;color:#fff}
+  .tag.S{background:var(--s)}.tag.T{background:var(--t)}.tag.L{background:var(--l)}
+  .callout{background:#fff8e6;border:1px solid #f0d58a;border-radius:8px;padding:10px 14px;max-width:860px;margin:12px 0}
+  .callout.ok{background:#ecfaf3;border-color:#9bdcbc}
+  .pass{color:#0a7d4f;font-weight:600}.warn{color:#b45309;font-weight:600}.fail{color:#b91c1c;font-weight:600}
+  .board{background:var(--d0);border-radius:12px;padding:24px;overflow:auto}
+  .fig{color:var(--dt);font-size:12px;margin-top:10px}
+
+  /* "before" wireframe at 1:1 */
+  .obx{width:var(--W)}
+  .orow{display:grid;gap:16px;margin-bottom:24px}
+  .orow.k{grid-template-columns:repeat(4,1fr)}
+  .orow.c{grid-template-columns:2fr 1fr;gap:24px;margin-bottom:0}
+  .ob{position:relative;border:1px solid var(--dl);border-radius:8px;background:var(--d1);padding:20px;color:var(--dt)}
+  .ob b{display:block;font-weight:500;color:#cdd6e2}
+  .ob em{display:block;font-style:normal;font-size:30px;font-weight:600;color:#fff;margin-top:16px}
+  .ob small{display:block;color:#7f8a99;font-size:12px;margin-top:2px}
+  .ob u{position:absolute;right:10px;bottom:6px;text-decoration:none;font:11px ui-monospace,monospace;color:var(--dp)}
+  .vz{height:250px;margin-top:12px;border-radius:6px;background:repeating-linear-gradient(135deg,#1c2430 0 8px,#222c3a 8px 16px);border:1px dashed var(--dl)}
+  .ring{width:140px;height:140px;border-radius:50%;border:14px solid #3b82f6;margin:30px auto 20px;border-top-color:#f59e0b}
+
+  /* new grid */
+  .grid{display:grid;grid-template-columns:repeat(4,var(--col));grid-auto-rows:var(--r);gap:var(--g)}
+  .S{grid-column:span 1;grid-row:span 1}.T{grid-column:span 1;grid-row:span 2}.L{grid-column:span 2;grid-row:span 2}
+  .card{position:relative;background:var(--d1);border:1px solid var(--dl);border-radius:12px;padding:16px;color:var(--dt);overflow:hidden}
+  .card .tag{position:absolute;right:12px;bottom:10px;opacity:.9}
+  .card .idc{position:absolute;right:38px;bottom:10px;font:11px/16px ui-monospace,monospace;color:#6b7686}
+  .ct{display:flex;justify-content:space-between;font-size:14px;color:#cdd6e2}
+  .chev{color:#6b7686}.dots{color:#9aa6b6;font-size:18px;line-height:14px;letter-spacing:1px;border:1px solid var(--dl);border-radius:6px;padding:2px 6px}
+  .cv{font-size:30px;line-height:36px;font-weight:600;color:#fff;margin-top:4px}
+  .delta{font-size:12px;line-height:20px;margin-top:4px;display:inline-block}
+  .delta.up{color:#c7cfdb}.delta.good{color:#4ade80}
+  .cs{font-size:11px;line-height:14px;color:#8b96a6;margin-top:2px}
+  .sub{font-size:12px;color:#8b96a6;margin-top:2px}
+  .brs{margin-top:14px;display:grid;gap:10px}
+  .br{display:grid;grid-template-columns:96px 1fr 44px 40px;gap:8px;align-items:center;font-size:12px}
+  .bn{color:#cdd6e2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bt{height:6px;border-radius:3px;background:var(--d2);display:block}.bt i{display:block;height:6px;border-radius:3px;background:rgba(122,162,255,.75)}
+  .bv{text-align:right;color:#cdd6e2}.bp{text-align:right;color:#8b96a6}
+.draft-badge{position:fixed;top:12px;right:16px;z-index:1000;padding:6px 12px;border-radius:6px;font:700 13px/1 ui-sans-serif,system-ui,sans-serif;letter-spacing:.08em;color:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3)}.draft-badge a{color:inherit;text-decoration:none}.draft-badge.d1{background:#6b7280}.draft-badge.d2{background:#2563eb}
+</style>
+</head>
+<body>
+<div class="draft-badge d1"><a href="DRAFTS.md" title="What changed between DRAFT 1 and DRAFT 2">DRAFT 1</a></div>
+<main>
+
+<h1>Factory dashboard from the usage dashboard: a test of the card sizes</h1>
+<p class="mute">For PRD-227 (Basic factory dashboard). Takes the Overview of the existing <code>/settings/usage-monitoring</code> dashboard (code: <code>OpenHands/enterprise</code>, <code>frontend/src/components/features/admin-dashboard/</code>) and redraws it as factory metric cards on the S, T and L sizes from <code>card-sizes.html</code> (in the same folder). Card types (MC-01 to MC-09) are from the design sheet. All numbers on the new cards are <b>made-up sample values</b> for a factory, not data from any instance. Sizes in the "before" drawing are measured from the Linear screenshot.</p>
+
+<div class="callout ok"><b>Result.</b> The paradigm holds. All six widgets on the Overview fit on S, T and L with no new size. The four KPI tiles become four S cards, which fill one grid row exactly. The line chart becomes an L card, and the ring chart becomes a T card. The 2/3 and 1/3 split of the original leaves one column free in a 4 column grid, and a second T card (tokens by model, which replaces the Models tab) fills it. The page is 512 px high, against 570 px before. <b>Three changes to the design sheet fall out of this</b> (section 5, items 1 to 3): the series card (MC-09) moves from "later" to "needed", the window list needs <code>ytd</code>, and cards need an export action. The Users and Conversations tabs are tables and stay outside the card grid.</div>
+
+<!-- ============================================================ -->
+<h2>1. What the existing dashboard shows</h2>
+<table>
+  <tr><th>Element</th><th>What it shows</th><th>Size on screen</th><th>Where the number comes from today</th></tr>
+  <tr><td>KPI: Conversations With Usage</td><td>Count of conversations with recorded usage in the window</td><td class="n">≈ 282 × 130</td><td>Org usage stats (<code>usage_conversation_count</code>)</td></tr>
+  <tr><td>KPI: Active Conversations</td><td>Conversations active now</td><td class="n">≈ 282 × 130</td><td>Org conversation stats (<code>active_conversations</code>)</td></tr>
+  <tr><td>KPI: Avg Cost / Conversation</td><td>Spend divided by conversations with usage</td><td class="n">≈ 282 × 130</td><td>Computed in the browser from the usage stats</td></tr>
+  <tr><td>KPI: Total Spend (30D)</td><td>Estimated spend in the window</td><td class="n">≈ 282 × 130</td><td>Org usage stats (<code>estimated_spend</code>)</td></tr>
+  <tr><td>Chart: Conversations started per day</td><td>Area chart, one point per day, Export CSV button</td><td class="n">≈ 769 × 416</td><td>Org usage stats (<code>daily_usage</code>)</td></tr>
+  <tr><td>Chart: Spend by agent</td><td>Ring chart, legend with amount and share per agent</td><td class="n">≈ 384 × 416</td><td>Org usage stats (<code>agent_usage</code>)</td></tr>
+  <tr><td>Time range</td><td>7d, 30d, 90d, YTD. Applies to the whole page</td><td class="n">control</td><td>Query parameter on the usage stats</td></tr>
+  <tr><td>Tab: Models</td><td>Table: conversations, tokens, avg tokens and cost per model, total cost</td><td class="n">table</td><td>Org usage stats (<code>model_usage</code>)</td></tr>
+  <tr><td>Tab: Users</td><td>Table: per user conversations, spend (month, year, lifetime), budget, PRs merged, logins</td><td class="n">table</td><td>Org user usage</td></tr>
+  <tr><td>Tab: Conversations</td><td>Table with filters, sort, paging, stop button, associated PR</td><td class="n">table</td><td>Org conversations list</td></tr>
+</table>
+
+<h3 style="margin:22px 0 6px;font-size:15px">Before: the Overview at 1:1</h3>
+<div class="board">
+  
+<div class="obx" style="--W:1177px">
+ <div class="orow k"><div class="ob" style="height:130px"><b>Conversations With Usage</b><em>2,220</em></div><div class="ob" style="height:130px"><b>Active Conversations</b><em>283</em></div><div class="ob" style="height:130px"><b>Avg Cost / Conversation</b><em>$0.08</em></div><div class="ob" style="height:130px"><b>Total Spend (30D)</b><em>$185.71</em></div></div>
+ <div class="orow c"><div class="ob" style="height:416px"><b>Conversations started per day</b><small>30d · all users · Export CSV button</small><div class="vz"></div><u>≈ 769 × 416</u></div><div class="ob" style="height:416px"><b>Spend by agent</b><small>30d · total spend</small><div class="ring"></div><small>2 legend rows (name, amount · share)</small><u>≈ 384 × 416</u></div></div>
+</div>
+  <div class="fig">Wireframe of the Overview tab content. Tile gap 16, chart gap 24, as in the source. Total height 130 + 24 + 416 = 570 px.</div>
+</div>
+
+<!-- ============================================================ -->
+<h2>2. After: the same Overview on S, T and L</h2>
+<p>Grid 4 × 276 px columns, 160 px rows, gap 16 (1152 px). Cards use the dark tokens and the card anatomy from the design sheet. Size tag and card type are at the bottom right of each card. The <b>⋯</b> on the chart is the proposed export menu.</p>
+<div class="board">
+  
+<div class="grid">
+ <div class="card S"><div class="ct"><span>Runs started</span><span class="chev">›</span></div><div class="cv">412</div><div class="delta up">▲ 38 · +10.2%</div><div class="cs">vs prev 30d · 374</div><span class="tag S">S</span><span class="idc">MC-02</span></div>
+ <div class="card S"><div class="ct"><span>Runs in progress</span><span class="chev">›</span></div><div class="cv">6</div><div class="cs">right now</div><span class="tag S">S</span><span class="idc">MC-01</span></div>
+ <div class="card S"><div class="ct"><span>Cost per run</span><span class="chev">›</span></div><div class="cv">$0.31</div><div class="delta good">▼ $0.04 · −11.4%</div><div class="cs">vs prev 30d · $0.35</div><span class="tag S">S</span><span class="idc">MC-02</span></div>
+ <div class="card S"><div class="ct"><span>Spend</span><span class="chev">›</span></div><div class="cv">$128.40</div><div class="delta up">▲ $9.10 · +7.6%</div><div class="cs">vs prev 30d · $119.30</div><span class="tag S">S</span><span class="idc">MC-02</span></div>
+ <div class="card L"><span class="tag L">L</span><span class="idc">MC-09</span>
+   <div class="ct"><span>Runs started per day</span><span class="dots" title="Export CSV">⋯</span></div><div class="sub">30d · all automations</div>
+   <div style="margin-top:8px"><svg width="536" height="214" viewBox="0 0 536 214" style="display:block"><line x1="34" x2="530" y1="192.0" y2="192.0" stroke="#2e3744" stroke-width="1"/><text x="28" y="196.0" text-anchor="end" fill="#7f8a99" font-size="11">0</text><line x1="34" x2="530" y1="99.0" y2="99.0" stroke="#2e3744" stroke-width="1"/><text x="28" y="103.0" text-anchor="end" fill="#7f8a99" font-size="11">100</text><line x1="34" x2="530" y1="6.0" y2="6.0" stroke="#2e3744" stroke-width="1"/><text x="28" y="10.0" text-anchor="end" fill="#7f8a99" font-size="11">200</text><text x="34.0" y="209" text-anchor="start" fill="#7f8a99" font-size="11">Nov 11</text><text x="153.7" y="209" text-anchor="middle" fill="#7f8a99" font-size="11">Nov 18</text><text x="273.4" y="209" text-anchor="middle" fill="#7f8a99" font-size="11">Nov 25</text><text x="393.2" y="209" text-anchor="middle" fill="#7f8a99" font-size="11">Dec 2</text><text x="530.0" y="209" text-anchor="end" fill="#7f8a99" font-size="11">Dec 10</text><polygon points="34,192 34.0,138.1 51.1,135.3 68.2,154.8 85.3,140.8 102.4,164.1 119.5,163.2 136.6,126.9 153.7,130.6 170.8,128.8 187.9,102.7 205.0,98.1 222.1,152.9 239.2,151.1 256.3,91.6 273.4,99.0 290.6,125.0 307.7,149.2 324.8,148.3 341.9,147.4 359.0,146.4 376.1,141.8 393.2,106.4 410.3,28.3 427.4,89.7 444.5,138.1 461.6,138.1 478.7,143.6 495.8,132.5 512.9,100.9 530.0,121.3 530,192" fill="#7aa2ff" fill-opacity=".14"/><polyline points="34.0,138.1 51.1,135.3 68.2,154.8 85.3,140.8 102.4,164.1 119.5,163.2 136.6,126.9 153.7,130.6 170.8,128.8 187.9,102.7 205.0,98.1 222.1,152.9 239.2,151.1 256.3,91.6 273.4,99.0 290.6,125.0 307.7,149.2 324.8,148.3 341.9,147.4 359.0,146.4 376.1,141.8 393.2,106.4 410.3,28.3 427.4,89.7 444.5,138.1 461.6,138.1 478.7,143.6 495.8,132.5 512.9,100.9 530.0,121.3" fill="none" stroke="#7aa2ff" stroke-width="1.5"/><circle cx="530.0" cy="121.3" r="3" fill="#7aa2ff"/></svg></div></div>
+ <div class="card T"><span class="tag T">T</span><span class="idc">MC-06</span>
+   <div class="ct"><span>Spend by automation</span><span class="chev">›</span></div><div class="cv" style="font-size:26px">$128.40</div><div class="sub">30d</div>
+   <div class="brs"><div class="br"><span class="bn">Code review</span><span class="bt"><i style="width:100%"></i></span><span class="bv">$61.20</span><span class="bp">47.7%</span></div><div class="br"><span class="bn">Issue → PR</span><span class="bt"><i style="width:72%"></i></span><span class="bv">$44.10</span><span class="bp">34.3%</span></div><div class="br"><span class="bn">Triage</span><span class="bt"><i style="width:22%"></i></span><span class="bv">$13.60</span><span class="bp">10.6%</span></div><div class="br"><span class="bn">Docs sweep</span><span class="bt"><i style="width:10%"></i></span><span class="bv">$6.10</span><span class="bp">4.8%</span></div><div class="br"><span class="bn">Other (2)</span><span class="bt"><i style="width:6%"></i></span><span class="bv">$3.40</span><span class="bp">2.6%</span></div></div></div>
+ <div class="card T"><span class="tag T">T</span><span class="idc">MC-06</span>
+   <div class="ct"><span>Tokens by model</span><span class="chev">›</span></div><div class="cv" style="font-size:26px">18.4M</div><div class="sub">30d</div>
+   <div class="brs"><div class="br"><span class="bn">sonnet-4.5</span><span class="bt"><i style="width:100%"></i></span><span class="bv">11.3M</span><span class="bp">61.4%</span></div><div class="br"><span class="bn">gpt-5</span><span class="bt"><i style="width:36%"></i></span><span class="bv">4.1M</span><span class="bp">22.3%</span></div><div class="br"><span class="bn">gemini-2.5-pro</span><span class="bt"><i style="width:19%"></i></span><span class="bv">2.1M</span><span class="bp">11.4%</span></div><div class="br"><span class="bn">Other (1)</span><span class="bt"><i style="width:8%"></i></span><span class="bv">0.9M</span><span class="bp">4.9%</span></div></div></div>
+</div>
+  <div class="fig">Overview as a factory dashboard. 3 grid rows: 160 + 16 + 336 = 512 px. Sample values.</div>
+</div>
+
+<!-- ============================================================ -->
+<h2>3. Mapping: each widget to a factory card</h2>
+<p>"Source" uses the two routes in PRD-227. <b>Link</b> is conversations linked to the factory, then the existing usage queries. <b>Metric</b> is a factory metric card fed by outcome values or platform-derived metrics (PRD-214). The source column is a first guess to be checked, not a finding.</p>
+<table>
+  <tr><th>Existing widget</th><th>Factory card</th><th>Card · size</th><th>Source</th><th>Notes</th></tr>
+  <tr><td>Conversations With Usage</td><td>Runs started</td><td>MC-02 · <span class="tag S">S</span></td><td>Metric</td><td>Counts automation runs, not conversations. A run that starts child conversations counts once. Adds a change against the previous window, which the old tile did not have.</td></tr>
+  <tr><td>Active Conversations</td><td>Runs in progress</td><td>MC-01 · <span class="tag S">S</span></td><td>Metric</td><td>A gauge. Needs the <code>last</code> aggregation, a gap already listed on sheet 05 (MC-01).</td></tr>
+  <tr><td>Avg Cost / Conversation</td><td>Cost per run</td><td>MC-02 · <span class="tag S">S</span></td><td>Link or Metric</td><td><code>platform.cost_per_run</code> is in sheet 10 (p90 there, mean here). Needs cost joined to the run.</td></tr>
+  <tr><td>Total Spend</td><td>Spend</td><td>MC-02 · <span class="tag S">S</span></td><td>Link or Metric</td><td>Sum for the factory. Sheet 10 has <code>platform.spend</code> by factory, one level up.</td></tr>
+  <tr><td>Conversations started per day</td><td>Runs started per day</td><td>MC-09 · <span class="tag L">L</span></td><td>Metric</td><td>The sheet marks MC-09 "later". This dashboard needs it. A sparkline (MC-03, S) is the fallback if L is not ready.</td></tr>
+  <tr><td>Spend by agent</td><td>Spend by automation</td><td>MC-06 · <span class="tag T">T</span></td><td>Link or Metric</td><td>Needs a dimension (automation). The sheet lists dimensions as a gap. "By agent" is also possible. A factory has few agent types, so "by automation" says more.</td></tr>
+  <tr><td>Models tab</td><td>Tokens by model</td><td>MC-06 · <span class="tag T">T</span></td><td>Metric (pulled)</td><td><code>llm.tokens</code> by model is in sheet 10 (Laminar pull). Loses the avg tokens and avg cost columns. Fills the free column.</td></tr>
+  <tr><td>Time range</td><td>Dashboard window control</td><td>not a card</td><td>–</td><td>Sets the window of cards that do not pin one. Sheet question Q2 is still open. <code>ytd</code> is not in the sheet's window list.</td></tr>
+  <tr><td>Export CSV</td><td>Card menu action</td><td>not a card</td><td>–</td><td>The card anatomy has no action slot. Proposed: a <b>⋯</b> menu, at least on L cards.</td></tr>
+  <tr><td>Users tab</td><td>none</td><td>–</td><td>–</td><td>The unit of a factory is a run, not a person. Leave out of v1. PRs merged is covered by the PRs tab (PRD-213).</td></tr>
+  <tr><td>Conversations tab</td><td>Run list</td><td>not a card</td><td>–</td><td>A table. Becomes the all-runs view discussed for the factory. Cards link to it with a filter (MC-01 "link").</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2>4. Does the paradigm hold? <span>(the test)</span></h2>
+<table>
+  <tr><th></th><th>Check</th><th>Result</th></tr>
+  <tr><td class="pass">Pass</td><td>Four KPI tiles</td><td>Four S cards fill one row of the 4 column grid exactly. Each has 20 px spare. The spare room holds a compare chip (sheet 05, MC-02 needs about 140 of the 160), so the cards say more than the originals.</td></tr>
+  <tr><td class="pass">Pass</td><td>No ragged edges</td><td>Every card edge is on a 160 px row line. The top row is 160. The second band is 336. There is nothing to align by hand.</td></tr>
+  <tr><td class="pass">Pass</td><td>Page height</td><td>512 px against 570 px. All of it fits above the fold at 1080 px, with the header and tabs.</td></tr>
+  <tr><td class="warn">Fits, smaller</td><td>Line chart</td><td>From ≈ 769 × 416 to 568 × 336: 26% less width and 19% less height. 30 daily points on a 536 px plot is about 18 px per point, which reads well. At 365 buckets (YTD, the sheet's cap) it is about 1.4 px per point, so it must draw as a line or area. The sheet draws MC-09 as <b>bars</b> at 12 weekly points. MC-09 needs a line variant for daily and long windows.</td></tr>
+  <tr><td class="warn">Fits, changes shape</td><td>Ring chart</td><td>The ring is not one of the nine card types. Spend by agent becomes MC-06 (bars with amount and share). It reads the same, and it holds five rows plus "Other". A ring with a legend would need about 40 px per legend row, so it would hold 2 to 3 agents in a T card.</td></tr>
+  <tr><td class="warn">Fits, with a gap</td><td>2/3 and 1/3 split</td><td>The original uses 2 of 3 columns for the chart. A 4 column grid has no 2/3. L (2 columns) leaves one column free, and the Models content fills it. If a design needs a 3 column chart, a fourth size (3 × 2) would be needed. This dashboard does not need it.</td></tr>
+  <tr><td class="fail">Does not fit</td><td>Users, Models and Conversations tables</td><td>Tables sort, filter and page, and their height depends on the rows. They are not cards at any of the three sizes. They stay as views. Cards link to them, so the Overview is the summary and the tables are the detail. A "table card" is not proposed.</td></tr>
+  <tr><td class="pass">Pass</td><td>Is a fifth size needed?</td><td>No. S, T and L cover every card in the Overview.</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2>5. Decisions this raises</h2>
+<ol>
+  <li><b>Promote MC-09 (series chart) from "later" to needed.</b> Add a line or area variant for daily points and long windows. The sheet draws bars.</li>
+  <li><b>Add <code>ytd</code> to the window list</b> (now 24h, 7d, 30d, 90d, 6m, 1y, all), or drop YTD from the factory dashboard.</li>
+  <li><b>Add a card action slot</b> (a <b>⋯</b> menu) for Export CSV and later actions. Decide if it is on every card or only on L.</li>
+  <li><b>Choose between a ring and bars</b> for "by dimension" cards. This page uses bars (MC-06).</li>
+  <li><b>Window control:</b> does the dashboard selector override a card's own window, or only fill unpinned cards (Q2 on sheet 14)? The old dashboard has one window for everything.</li>
+  <li><b>Source of the numbers</b> (PRD-227 open question). Runs and in-progress runs look like automation facts. Cost and tokens need either conversation linking or a cost value that the run reports. This page does not settle it.</li>
+  <li><b>Tabs:</b> keep only Overview for v1, with the run list as the single drill-down. Drop Users.</li>
+</ol>
+
+</main>
+</body>
+</html>

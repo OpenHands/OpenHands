@@ -52,6 +52,10 @@ export default [
     route("factories/:factoryId/worklogs", "routes/factory-worklogs.tsx"),
     route("factories/:factoryId/description", "routes/factory-description.tsx"),
     route(
+      "factories/metric-cards-preview",
+      "routes/factory-metric-cards-preview.tsx",
+    ),
+    route(
       "shared/conversations/:conversationId",
       "routes/shared-conversation.tsx",
     ),
