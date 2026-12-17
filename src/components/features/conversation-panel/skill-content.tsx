@@ -17,13 +17,15 @@ export function SkillContent({ content }: SkillContentProps) {
       </Typography.Text>
       <Pre
         size="small"
+        background="dark"
+        textColor="light"
         font="mono"
         lineHeight="relaxed"
         padding="medium"
         borderRadius="medium"
         maxHeight="small"
         overflow="auto"
-        className="mt-2 border border-border bg-canvas-base text-text-tertiary"
+        className="mt-2 border border-border"
       >
         {content || t(I18nKey.SKILLS_MODAL$NO_CONTENT)}
       </Pre>

@@ -1,4 +1,11 @@
 // @vitest-environment node
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createInstance } from "i18next";
+import { I18nextProvider } from "react-i18next";
+import { SkillContent } from "#/components/features/conversation-panel/skill-content";
+import { HookMatcherContent } from "#/components/features/conversation-panel/hook-matcher-content";
+import { SystemMessageContent } from "#/components/features/conversation-panel/system-message-modal/system-message-content";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { compile } from "@tailwindcss/node";
@@ -75,5 +82,77 @@ describe("Shared recipe CSS contracts", () => {
     expect(cn(extensionModuleCardPillClassName, "bg-danger")).toContain(
       overlay,
     );
+  });
+});
+
+describe("Pre consumer CSS contracts", () => {
+  it("keeps skill, hook and system prompt typography, colors and box recipes", async () => {
+    const i18n = createInstance();
+    await i18n.init({
+      lng: "en",
+      resources: { en: { openhands: {} } },
+      initAsync: false,
+    });
+    const compiler = await compile(
+      await readFile(resolve("src/tailwind.css"), "utf8"),
+      { base: resolve("src"), onDependency: () => {} },
+    );
+    const cases = [
+      {
+        element: createElement(SkillContent, { content: "QA skill content" }),
+        frame: true,
+      },
+      {
+        element: createElement(HookMatcherContent, {
+          matcher: {
+            matcher: "*",
+            hooks: [{ type: "command" as const, command: "echo QA hook" }],
+          },
+        }),
+        frame: true,
+      },
+      {
+        element: createElement(SystemMessageContent, {
+          content: "QA system prompt",
+        }),
+        frame: false,
+      },
+    ];
+    for (const { element, frame } of cases) {
+      const html = renderToStaticMarkup(
+        createElement(I18nextProvider, { i18n }, element),
+      );
+      const candidates =
+        html.match(/<pre[^>]*class="([^"]*)"/)?.[1].split(/\s+/) ?? [];
+      expect(candidates.length).toBeGreaterThan(0);
+      const selectors = new Set(
+        candidates.map(
+          (candidate) => `.${candidate.replace(/([^a-zA-Z0-9_-])/g, "\\$1")}`,
+        ),
+      );
+      const props: Record<string, string> = {};
+      parse(compiler.build(candidates)).walkRules((rule) => {
+        if (!selectors.has(rule.selector)) return;
+        rule.walkDecls((decl) => {
+          props[decl.prop] = decl.value;
+        });
+      });
+      expect(props).toMatchObject({
+        "font-size": "var(--text-xs)",
+        "font-family": "var(--font-mono)",
+        "line-height": "var(--leading-relaxed)",
+        color: "var(--oh-text-tertiary)",
+        padding: "calc(var(--spacing) * 3)",
+        "white-space": "pre-wrap",
+      });
+      if (frame)
+        expect(props).toMatchObject({
+          "background-color": "var(--oh-color-base)",
+          "border-color": "var(--oh-border)",
+          "border-radius": "var(--radius-md)",
+          "max-height": "calc(var(--spacing) * 100)",
+          overflow: "auto",
+        });
+    }
   });
 });

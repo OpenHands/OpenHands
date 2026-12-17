@@ -447,14 +447,20 @@ export default [
         "error",
         {
           // Adopt only primitives whose appearance contract is already settled.
-          // Typography and Pre need a separate design audit.
+          // Typography still needs a separate design audit.
           componentImports: [
-            "^#/ui/(divider|toggle-switch|combobox-caret|context-menu|help-link)$",
+            "^#/ui/(divider|toggle-switch|combobox-caret|context-menu|help-link|pre)$",
             // Match the existing re-export path explicitly too.
             "^#/components/features/automations/toggle-switch$",
           ],
           allow: ["layout"],
           contracts: [
+            {
+              pattern: "^Pre$",
+              allow: ["layout", "border-w", "border-color"],
+              message:
+                "Use Pre variants for typography, surface, padding, radius and shadow; caller classes control layout and border framing.",
+            },
             {
               pattern: "^ContextMenu$",
               allow: ["layout", "gap-*"],
