@@ -14,6 +14,17 @@ property allowances or moving literals merely to silence a warning. Executable
 probes cover the error default, every warning boundary and existing recipes in
 `__tests__/scripts/arbitrary-values-lint.test.ts`.
 
+## Shared class-recipe values
+
+Arbitrary-value checks also scan literal recipes in `src/utils/*-classes.ts`,
+including new modules following that convention. Named classes and supported
+state/container selector variants remain valid. Two exact existing-debt modules
+are outside this additional scan until their own CSS migrations:
+`extension-module-card-classes.ts` (the dark pill overlay) and
+`settings-like-page-layout-classes.ts` (stable scrollbar gutters). Their normal
+class-site rule remains at error severity; this is not a warning or rule-off
+exception. Keep program tags outside this recipe-module convention.
+
 ## MCP catalog paint and masks
 
 McpLogoBadge passes catalog-provided background, optional ink and white-mark mask URLs through local CSS custom properties. mcp-logo-mask retains contain/no-repeat/center. Keep bundled Slack SVGs, brand images, theme-aware white-mark masking, the tertiary fallback and image-error handling unchanged. Catalog background/ink still take precedence over normal caller color utilities; caller layout and important utilities keep their normal behavior. This owner rejects inline style properties; catalog data remains runtime-owned, not a palette approximation.
