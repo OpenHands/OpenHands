@@ -13,6 +13,13 @@ It also records what the review found about questions 3 to 5: dashboard options,
 
 This is DRAFT 3. It narrows DRAFT 1 and DRAFT 2 to the first release. It does not replace them: it decides which of their card types and options M1 needs. [`../factory-metrics/DRAFTS.md`](../factory-metrics/DRAFTS.md) lists how the three drafts relate.
 
+Two card sheets draw what this page decides, in the style of the revised experiment dashboard:
+
+- [`metric-card.html`](metric-card.html): the Metric card. Anatomy, levels M1 to M6, dashboard options, bucket states, card states, later levels, and all 16 Metric cards.
+- [`table-card.html`](table-card.html): the Table card. Anatomy, levels T1 to T4, one table shown three ways, options and states, and all 5 Table cards.
+
+Rebuild them with `python3 .pr/factory-metrics-m1/src/build.py`.
+
 Each statement has a status:
 
 - **Decided**: agreed in the review.
@@ -284,7 +291,8 @@ The notes below came from the review. Section 6.1 describes how values are writt
 
 These need a fix before the page is used for renderings:
 
-- #8 says "70 merged PRs / day" with n = 70, but the highest bar on #27 is 53. The 70 came from the removed goal-band card #1 ("Issues → merged PR, vs prev 31d").
+- #8 says "70 merged PRs / day" with n = 70, but the highest bar on #27 is 53. The 70 came from the removed goal-band card #1 ("Issues → merged PR, vs prev 31d"). From #27's last 7 days, the rate is 26.1 / day. The card sheet uses that.
+- #31's "vs Oct 23" compares against a chosen day. Against the previous day (Oct 24, cut short by a 9-hour outage) the change is +131%, not +53.8%.
 - The page footer says "the four new cards", but there are five (#28 to #32). #32 comes from the snapshot, not the call datasets.
 - Footer text is cut off on #20 and #22. #11 and #24 had the same problem but are dropped.
 - #16 has no share bars, and #17's rows are not sorted largest first, though MC-06 asks for both.

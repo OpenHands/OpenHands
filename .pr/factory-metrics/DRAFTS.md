@@ -90,7 +90,7 @@ The sheet's visual design (anatomy, tokens, states, delta colours, value formatt
 
 ## 7. DRAFT 3: what M1 needs
 
-DRAFT 3 is in [`../factory-metrics-m1/README.md`](../factory-metrics-m1/README.md) (written 16 Dec 2026). It reviews the 21 cards kept on `experiment-dashboard-revised.html` and decides which card types and options the first release needs. It changes no shape in DRAFT 1 or DRAFT 2. It picks between them, and adds what neither covers.
+DRAFT 3 is in [`../factory-metrics-m1/README.md`](../factory-metrics-m1/README.md) (written 16 Dec 2026), with two card sheets: [`metric-card.html`](../factory-metrics-m1/metric-card.html) and [`table-card.html`](../factory-metrics-m1/table-card.html). It reviews the 21 cards kept on `experiment-dashboard-revised.html` and decides which card types and options the first release needs. It changes no shape in DRAFT 1 or DRAFT 2. It picks between them, and adds what neither covers.
 
 | Topic | DRAFT 3 |
 | --- | --- |
