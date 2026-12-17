@@ -49301,6 +49301,24 @@
     "ca": "Registres de treball",
     "id": "Worklog"
   },
+  "FACTORIES$OVERVIEW_UNSUPPORTED": {
+    "en": "Factory dashboards are not available on this deployment.",
+    "zh-CN": "此部署不支持工厂仪表板。",
+    "zh-TW": "此部署不支援工廠儀表板。",
+    "de": "Factory-Dashboards sind in dieser Bereitstellung nicht verfügbar.",
+    "ko-KR": "이 배포에서는 팩토리 대시보드를 사용할 수 없습니다.",
+    "no": "Fabrikk-dashbord er ikke tilgjengelige i denne installasjonen.",
+    "it": "Le dashboard delle factory non sono disponibili in questa distribuzione.",
+    "pt": "Os painéis de fábricas não estão disponíveis nesta implantação.",
+    "es": "Los paneles de fábricas no están disponibles en esta implementación.",
+    "ar": "لوحات معلومات المصانع غير متاحة في هذا النشر.",
+    "fr": "Les tableaux de bord des factories ne sont pas disponibles sur ce déploiement.",
+    "tr": "Fabrika panoları bu dağıtımda kullanılamıyor.",
+    "ja": "このデプロイメントではファクトリーダッシュボードを利用できません。",
+    "uk": "Панелі фабрик недоступні в цьому розгортанні.",
+    "ca": "Els panells de fàbriques no estan disponibles en aquest desplegament.",
+    "id": "Dasbor factory tidak tersedia pada deployment ini."
+  },
   "WORKLOGS$UNSUPPORTED": {
     "en": "Worklogs are not available on this deployment.",
     "zh-CN": "此部署不支持工作日志。",

@@ -242,6 +242,12 @@ beforeEach(() => {
       description: "Shows Factories in the sidebar.",
       enabled: true,
     },
+    {
+      key: "factory_dashboards",
+      label: "Factory dashboards",
+      description: "Shows a factory's Overview.",
+      enabled: true,
+    },
   ]);
   vi.mocked(AutomationService.supportsAutomationDrafts).mockReturnValue(false);
   vi.mocked(AutomationService.listServerDrafts).mockResolvedValue({
@@ -1771,6 +1777,56 @@ describe("a factory's overview", () => {
 
     // Assert
     await expectCards({ runs: "3", completed: "3" });
+  });
+});
+
+describe("a factory's overview when dashboards are off", () => {
+  beforeEach(() => {
+    vi.spyOn(
+      experimentalFeaturesService,
+      "listExperimentalFeatures",
+    ).mockResolvedValue([
+      {
+        key: "factories",
+        label: "Factories",
+        description: "Shows Factories in the sidebar.",
+        enabled: true,
+      },
+      {
+        key: "factory_dashboards",
+        label: "Factory dashboards",
+        description: "Shows a factory's Overview.",
+        enabled: false,
+      },
+    ]);
+  });
+
+  it("leaves the Overview item out of the factory navigation", async () => {
+    renderAt("/factories/f-core");
+    await screen.findByTestId("automation-card-a-reviewer");
+
+    expect(
+      screen.queryByTestId("factory-navigation-overview"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getAllByTestId("factory-navigation-automations").length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("explains why on a deep link and shows no cards or layout editor", async () => {
+    renderAt("/factories/f-core/overview");
+
+    expect(await screen.findByTestId("overview-unsupported")).toBeVisible();
+    expect(
+      screen.queryByTestId("factory-overview-grid"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("factory-overview-runs"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(I18nKey.FACTORIES$EDIT_LAYOUT),
+    ).not.toBeInTheDocument();
+    expect(AutomationService.getAutomationRuns).not.toHaveBeenCalled();
   });
 });
 
