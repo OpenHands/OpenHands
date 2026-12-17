@@ -108,9 +108,12 @@ describe("applySchemaDefaults", () => {
 
   it("fills schema defaults for keys the URL omitted", () => {
     const merged = applySchemaDefaults({ count: 7 }, fields);
-    // Only real defaults are filled; count (URL-encoded) and verbose (no
-    // default) are left as-is.
-    expect(merged).toEqual({ count: 7, repo: "org/repo" });
+    // count keeps its URL value; verbose (no default) stays empty.
+    expect(merged).toStrictEqual({
+      count: 7,
+      repo: "org/repo",
+      verbose: undefined,
+    });
   });
 
   it("never overwrites URL-encoded values", () => {
@@ -118,13 +121,16 @@ describe("applySchemaDefaults", () => {
     expect(merged.repo).toBe("other/repo");
   });
 
-  it("does not pre-fill empty values for fields without defaults", () => {
-    // verbose has no default; it must not be pre-filled with false, which
-    // would install a broken automation (boolean false sent as a real value)
-    // and mask a required-check failure on the backend.
+  it("lists fields without defaults as empty so they render an input", () => {
+    // count and verbose have no default: their keys must exist so the form
+    // renders an input, but with no value. Pre-filling false or 0 would send a
+    // value the user never chose and mask a backend required check.
     const merged = applySchemaDefaults({}, fields);
-    expect(merged).toEqual({ repo: "org/repo" });
-    expect("verbose" in merged).toBe(false);
+    expect(merged).toStrictEqual({
+      repo: "org/repo",
+      count: undefined,
+      verbose: undefined,
+    });
   });
 });
 
