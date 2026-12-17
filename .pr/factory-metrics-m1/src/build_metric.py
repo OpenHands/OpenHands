@@ -22,7 +22,7 @@ def anatomy():
     card = mc("Tokens per day", "2.80B", unit="Oct 25", link=True,
               delta="▲ 1.59B · +131%", tone="info", compare="vs prev day · 1.21B",
               viz=bars(TOK_DAILY, states=["complete"] * 5 + ["partial"], reported=[None, None, None, (15, 24), None, (13, 24)],
-                       width=244, height=150, labels=["Oct 21", "Oct 26"]),
+                       width=244, height=96, labels=["Oct 21", "Oct 26"]),
               foot_l="99.7% prompt", foot_r="10.1B total · 5.3 days", size="T", n=31, p=p)
     art = board(card, "Metric card · T · 1:1", style="grid-template-columns:276px")
     rows = [
@@ -117,7 +117,7 @@ def options():
     b = mc("Tokens per day", "2.80B", unit="Oct 25", link=True,
            delta="▲ 1.59B · +131%", tone="info", compare="vs prev day · 1.21B",
            viz=bars(TOK_DAILY, states=["complete"] * 5 + ["partial"], reported=[None, None, None, (15, 24), None, (13, 24)],
-                    width=244, height=150, labels=["Oct 21", "Oct 26"]),
+                    width=244, height=96, labels=["Oct 21", "Oct 26"]),
            foot_r="10.1B total · 5.3 days", size="T", n=31)
     art = board(a + b, "Same key, two saved views", style="grid-template-columns:repeat(2,276px)")
     rows = [
@@ -153,7 +153,7 @@ def bucket_states():
     vals = [0.85, 1.41, 1.82, None, 2.80, 2.00]
     reported = [None, None, (15, 24), None, None, (13, 24)]
     c = mc("Tokens per day", "2.80B", unit="Oct 25",
-           viz=bars(vals, states=states, reported=reported, width=244, height=150, labels=["Oct 21", "Oct 26"]),
+           viz=bars(vals, states=states, reported=reported, width=244, height=96, labels=["Oct 21", "Oct 26"]),
            foot_r="5 of 6 days reported", size="T")
     tips = ("<div class='tip'><b>Oct 23 · 1.82B</b><span class='m'>15 of 24 hours reported</span></div>"
             "<div class='tip'><b>Oct 24 · no report</b><span class='m'>missing, not zero</span></div>"
@@ -239,7 +239,7 @@ def inventory():
         S(title="Tokens per day", value="2.80B", unit="Oct 25", link=True, size="T", n=31,
           delta="▲ 1.59B · +131%", tone="info", compare="vs prev day · 1.21B",
           viz=bars(TOK_DAILY, states=["complete"] * 5 + ["partial"], reported=[None, None, None, (15, 24), None, (13, 24)],
-                   width=244, height=150, labels=["Oct 21", "Oct 26"]),
+                   width=244, height=96, labels=["Oct 21", "Oct 26"]),
           foot_r="10.1B total · 5.3 days"),
         S(title="Host occupancy, time-weighted mean", value="7.52", link=True, delta="▲ 0.72 · +11%", tone="good",
           compare="vs prev 7d · 6.80", foot_r="as of 13:10 UTC", n=19),
