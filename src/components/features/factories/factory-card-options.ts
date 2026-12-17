@@ -31,13 +31,17 @@ export function choicesFor(
   declaration: MetricCardDeclaration,
   size: CardSize,
   limits?: Partial<Record<ViewOption, readonly string[]>>,
+  window?: MetricWindow,
 ): Record<ViewOption, readonly string[]> {
   const choices: Record<ViewOption, readonly string[]> = {
     // A sparkline is the small card's chart; bars need the room of a bigger one.
     chart: size === "small" ? ["none", "sparkline"] : CHARTS,
     window: WINDOWS,
     bucket: BUCKETS,
-    headline: headlinesFor(declaration),
+    // A 24 hour window holds only today, which is never a full bucket.
+    headline: headlinesFor(declaration).filter(
+      (headline) => !(window === "24h" && headline === "last_full_bucket"),
+    ),
     footer: FOOTERS,
   };
   for (const option of Object.keys(limits ?? {}) as ViewOption[]) {
@@ -58,20 +62,25 @@ export function resolveView(
   saved: Partial<MetricCardView> | undefined,
 ): MetricCardView {
   const choices = choicesFor(declaration, size);
-  const pick = <K extends ViewOption>(option: K): MetricCardView[K] => {
+  const pick = <K extends ViewOption>(
+    option: K,
+    from: readonly string[] = choices[option],
+  ): MetricCardView[K] => {
     const value = saved?.[option] ?? declaration.view[option];
-    if (choices[option].includes(value)) return value;
+    if (from.includes(value)) return value;
     const fallback = declaration.view[option];
-    return (
-      choices[option].includes(fallback) ? fallback : choices[option][0]
-    ) as MetricCardView[K];
+    return (from.includes(fallback) ? fallback : from[0]) as MetricCardView[K];
   };
+  const window = pick("window");
   return {
     size,
     chart: pick("chart"),
-    window: pick("window"),
+    window,
     bucket: pick("bucket"),
-    headline: pick("headline"),
+    headline: pick(
+      "headline",
+      choicesFor(declaration, size, undefined, window).headline,
+    ),
     footer: pick("footer"),
     ...(saved?.title?.trim() && { title: saved.title.trim() }),
   };

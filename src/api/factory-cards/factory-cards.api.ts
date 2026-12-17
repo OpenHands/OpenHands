@@ -60,10 +60,15 @@ function readFixture(
     time: first + index * DAY_MS,
   }));
   // Windows snap to whole days, so only the bucket holding "now" is open.
-  const since =
+  // A weekly bucket starts on its Monday, so the window does too.
+  const windowStart =
     request.window === "all"
       ? first
       : today - (WINDOW_DAYS[request.window] - 1) * DAY_MS;
+  const since =
+    request.bucket === "week" && request.window !== "all"
+      ? startOfWeek(windowStart)
+      : windowStart;
   const inWindow = all.filter((day) => day.time >= since && day.time <= today);
   const isPerPeriod = series.key.reporting === "periods";
   const expectedHours = series.key.grain === "hour" ? 24 : undefined;

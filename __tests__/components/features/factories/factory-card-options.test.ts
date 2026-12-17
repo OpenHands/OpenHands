@@ -98,6 +98,29 @@ describe("card view options", () => {
   });
 });
 
+describe("last full bucket in a 24 hour window", () => {
+  it("is not offered, and a saved choice falls back to the default", () => {
+    // Arrange
+    const card = metricCard("sample:merged-prs-per-day");
+
+    // Act
+    const { headline } = choicesFor(
+      card.declaration,
+      "large",
+      undefined,
+      "24h",
+    );
+    const view = resolveCardView(card, "large", {
+      window: "24h",
+      headline: "last_full_bucket",
+    });
+
+    // Assert
+    expect(headline).toEqual(["window_total"]);
+    expect(view.headline).toBe("window_total");
+  });
+});
+
 describe("sanitizeLayout", () => {
   it("keeps saved view options and drops ones that are not strings", () => {
     // Act

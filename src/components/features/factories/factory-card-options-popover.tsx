@@ -79,6 +79,7 @@ export function FactoryCardOptionsPopover({
   const { t } = useTranslation("openhands");
   const id = useId();
   const [isOpen, setIsOpen] = useState(false);
+  const [opensRight, setOpensRight] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useClickOutsideElement<HTMLDivElement>(
     () => setIsOpen(false),
@@ -87,7 +88,12 @@ export function FactoryCardOptionsPopover({
   useCloseOnEscape(isOpen, () => setIsOpen(false), triggerRef);
 
   const view = resolveCardView(card, placed.size, placed.view);
-  const choices = choicesFor(card.declaration, placed.size, card.viewChoices);
+  const choices = choicesFor(
+    card.declaration,
+    placed.size,
+    card.viewChoices,
+    view.window,
+  );
   const options = OPTION_ORDER.filter((option) => choices[option].length > 1);
   const label = t(I18nKey.FACTORY_CARDS$CARD_OPTIONS, { name });
 
@@ -112,7 +118,17 @@ export function FactoryCardOptionsPopover({
         aria-haspopup="dialog"
         aria-controls={isOpen ? id : undefined}
         data-testid={`factory-card-options-${card.id}`}
-        onClick={() => setIsOpen((open) => !open)}
+        onClick={() => {
+          // The popover is 16rem wide and hangs left of the trigger: open it
+          // rightwards when the card's list has no room on that side.
+          const trigger = triggerRef.current;
+          const edge =
+            trigger?.closest("ul")?.getBoundingClientRect().left ?? 0;
+          setOpensRight(
+            !!trigger && trigger.getBoundingClientRect().right - 256 < edge,
+          );
+          setIsOpen((open) => !open);
+        }}
         className={cn(
           controlClassName,
           isOpen && "bg-surface-raised text-content",
@@ -127,7 +143,10 @@ export function FactoryCardOptionsPopover({
           role="dialog"
           aria-label={label}
           data-testid="factory-card-options-popover"
-          className="absolute top-8 right-0 z-20 flex w-64 flex-col gap-3 rounded-xl border border-border bg-base-secondary p-3 text-sm shadow-xl"
+          className={cn(
+            "absolute top-8 z-20 flex w-64 flex-col gap-3 rounded-xl border border-border bg-base-secondary p-3 text-sm shadow-xl",
+            opensRight ? "left-0" : "right-0",
+          )}
         >
           <label className="flex flex-col gap-1">
             <span className="text-xs text-muted">

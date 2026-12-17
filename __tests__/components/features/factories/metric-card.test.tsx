@@ -22,6 +22,7 @@ const declaration = (id: string) => {
 async function renderCard(
   card: MetricCardDeclaration,
   saved?: Partial<MetricCardView>,
+  isSample = false,
 ) {
   const view = resolveView(card, saved?.size ?? card.view.size, saved);
   const [read] = await readFactoryCards("f-core", [readRequest(card, view)]);
@@ -32,6 +33,7 @@ async function renderCard(
       title={card.display.title}
       state={{ status: "read", read }}
       testId="value"
+      isSample={isSample}
     />,
   );
 }
@@ -150,6 +152,29 @@ describe("MetricCard", () => {
     expect(screen.getByTestId("value")).toHaveTextContent("\u2014");
     expect(screen.getByTestId("metric-card-error")).toHaveTextContent(
       I18nKey.FACTORY_CARDS$ERROR,
+    );
+  });
+
+  it("marks a sample card as sample data", async () => {
+    // Act
+    await renderCard(declaration("sample:tokens-per-day"), undefined, true);
+
+    // Assert
+    expect(screen.getByTestId("metric-card-sample")).toHaveTextContent(
+      I18nKey.FACTORIES$CARD_SAMPLE,
+    );
+  });
+
+  it("names the period in the n footer", async () => {
+    // Act
+    await renderCard(declaration("sample:merged-prs-per-day"), {
+      window: "7d",
+      footer: "count",
+    });
+
+    // Assert
+    expect(screen.getByTestId("metric-card-footer")).toHaveTextContent(
+      I18nKey.FACTORY_CARDS$WINDOW_7D,
     );
   });
 });

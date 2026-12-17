@@ -111,4 +111,17 @@ describe("readFactoryCards with fixtures", () => {
     // Assert
     expect(reads.map((read) => "error" in read)).toEqual([false, true]);
   });
+
+  it("starts a weekly window on the Monday, so the last full week is whole", async () => {
+    // Act
+    const result = await readOne({
+      key: FIXTURE_SERIES.merged_prs.key,
+      window: "7d",
+      bucket: "week",
+    });
+
+    // Assert
+    expect(result.window.since).toBe("2026-10-26T00:00:00.000Z");
+    expect(result.value).toBe(141);
+  });
 });

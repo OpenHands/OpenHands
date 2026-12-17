@@ -54,9 +54,12 @@ function useLabels(declaration: MetricCardDeclaration, view: MetricCardView) {
       });
     }
     const count = result.count.toLocaleString(locale);
-    return display.countUnit
-      ? `${count} ${display.countUnit}`
-      : t(I18nKey.FACTORY_CARDS$FOOTER_COUNT, { count });
+    return [
+      display.countUnit
+        ? `${count} ${display.countUnit}`
+        : t(I18nKey.FACTORY_CARDS$FOOTER_COUNT, { count }),
+      t(WINDOW_LABEL[result.window.label]),
+    ].join(" · ");
   };
 
   return { windowLabel, footer };
@@ -79,6 +82,7 @@ export function MetricCard({
   title,
   state,
   testId,
+  isSample = false,
 }: {
   declaration: MetricCardDeclaration;
   view: MetricCardView;
@@ -86,6 +90,8 @@ export function MetricCard({
   state: MetricCardState;
   /** The headline's test id. */
   testId?: string;
+  /** The numbers are invented, not read from a factory. */
+  isSample?: boolean;
 }) {
   const { t, i18n } = useTranslation("openhands");
   const { display } = declaration;
@@ -125,7 +131,18 @@ export function MetricCard({
 
   const { result } = read;
   const hasValue = result.value !== null;
-  const unit = windowLabel(result) ?? (hasValue ? display.unit : undefined);
+  // A card with no footer still says which period its number covers.
+  const periodLabel =
+    view.footer === "none"
+      ? t(
+          result.window.label === "all"
+            ? I18nKey.FACTORIES$OVERVIEW_ALL_TIME
+            : WINDOW_LABEL[result.window.label],
+        )
+      : undefined;
+  const unit =
+    windowLabel(result) ??
+    (hasValue ? (display.unit ?? periodLabel) : undefined);
   const footerText = hasValue ? footer(result, read.asOf) : null;
   const footnote = hasValue ? display.footnote : undefined;
   const points = result.points ?? [];
@@ -180,10 +197,21 @@ export function MetricCard({
       ) : (
         <div className="flex-1" />
       )}
+      {isSample ? (
+        <p
+          data-testid="metric-card-sample"
+          className="mt-2 text-right text-xs font-medium text-muted"
+        >
+          {t(I18nKey.FACTORIES$CARD_SAMPLE)}
+        </p>
+      ) : null}
       {footerText || footnote ? (
         <p
           data-testid="metric-card-footer"
-          className="mt-2 truncate text-right text-xs text-muted"
+          className={cn(
+            "truncate text-right text-xs text-muted",
+            isSample ? "mt-0.5" : "mt-2",
+          )}
         >
           {[footnote, footerText].filter(Boolean).join(" · ")}
         </p>

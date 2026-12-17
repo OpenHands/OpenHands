@@ -76,7 +76,13 @@ function Bars({
 
   return (
     <div className="mt-3 flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-0 flex-1 items-stretch gap-1">
+      <div
+        className={cn(
+          "flex min-h-0 flex-1 items-stretch",
+          // A 4 px gap leaves no room for bars past a few dozen days.
+          points.length > 30 ? "gap-px" : "gap-1",
+        )}
+      >
         {points.map((point) => {
           const lines = describe(point);
           return (

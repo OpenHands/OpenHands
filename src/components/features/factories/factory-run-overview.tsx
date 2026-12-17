@@ -200,6 +200,7 @@ export function FactoryRunOverview({
         view={view}
         title={title}
         state={stateOf(card)}
+        isSample={card.source === "automation"}
         testId={
           card.source === "builtin"
             ? `factory-overview-${card.id.split(":")[1]}`

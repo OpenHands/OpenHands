@@ -23,6 +23,9 @@ export function useFactoryCardReads(
       active.orgId,
     ],
     queryFn: () => readFactoryCards(factoryId, requests),
+    // Keep the numbers on screen while a changed list loads, but not another factory's.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === factoryId ? previous : undefined,
     enabled: requests.length > 0,
     staleTime: 60 * 1000,
     retry: false,
