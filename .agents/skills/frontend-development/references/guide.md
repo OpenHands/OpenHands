@@ -4,8 +4,8 @@
 new files, routes, helpers and primitive implementations. Named scale values,
 semantic tokens and the existing legitimate recipes remain valid.
 
-Only six exact files retain warning severity while their remaining styles are
-audited: corrective-nudge-message, run-logs-modal, cloud-new-conversation-menu,
+Only five exact files retain warning severity while their remaining styles are
+audited: corrective-nudge-message, cloud-new-conversation-menu,
 exit-conversation-modal, mars-session-panel and risk-alert. The authoritative
 paths are in `eslint.config.js`; sibling or newly created owners are not exempt.
 Remove a warning override after migrating that owner's remaining values. Keep
@@ -13,6 +13,14 @@ measured geometry and theme colors with their owners rather than adding broad
 property allowances or moving literals merely to silence a warning. Executable
 probes cover the error default, every warning boundary and existing recipes in
 `__tests__/scripts/arbitrary-values-lint.test.ts`.
+
+## Run-log tab variable
+
+Run-log tabs use the supported parenthesized CSS-variable utility for the existing
+host variable --oh-primary. Keep that variable distinct from --oh-color-primary;
+the migration preserves both host overrides and the currentColor fallback when
+it is unset. The owner now rejects new arbitrary classes at error severity.
+Keep tab selection, keyboard behavior and log output unchanged.
 
 ## Shared class-recipe values
 
