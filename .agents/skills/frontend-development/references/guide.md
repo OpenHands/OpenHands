@@ -112,6 +112,14 @@ API exception. The separate syntax-theme adapter permits only its audited
 Do not broaden either exception or replace renderer-owned objects with static
 classes. These lint boundaries do not change runtime rendering or backend APIs.
 
+## Virtual message geometry
+
+Virtualized messages reject inline styling. Tailwind classes own relative/absolute
+position, full width and the shell's non-shrinking flex behavior. Owner-local
+custom properties carry the measured total height in pixels and the unchanged
+translateY(start - scrollMargin) transform. Preserve the existing scroll anchoring,
+measurement seeds, thresholds, row identity and read-only/plain-list behavior.
+
 ## Inline LLM editor
 
 `agent-inline-llm-editor-height` keeps the editor's `70vh` max-height and
@@ -603,11 +611,3 @@ its size variants own font size, weight and line-height. The appearance guard
 recognizes aliases and namespace imports for both primitives. Internal primitive
 implementations keep their appearance exemption. These are contributor lint
 boundaries; no runtime API or existing rendering changes.
-
-## Virtual message geometry
-
-Virtualized messages reject inline styling. Tailwind classes own relative/absolute
-position, full width and the shell's non-shrinking flex behavior. Owner-local
-custom properties carry the measured total height in pixels and the unchanged
-translateY(start - scrollMargin) transform. Preserve the existing scroll anchoring,
-measurement seeds, thresholds, row identity and read-only/plain-list behavior.
