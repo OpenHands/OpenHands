@@ -1266,6 +1266,13 @@ describe("HomeChatLauncher", () => {
 
       await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
       expect(createSpy.mock.lastCall?.[0]?.llmProfile).toBe(expected);
+      await waitFor(() =>
+        expect(
+          Object.values(useConversationLaunchStore.getState().launches).some(
+            (launch) => launch.targetId === "conv-abc",
+          ),
+        ).toBe(true),
+      );
     },
   );
 
