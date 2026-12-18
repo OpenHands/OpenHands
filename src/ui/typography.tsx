@@ -24,6 +24,22 @@ interface TypographyProps extends VariantProps<typeof typographyVariants> {
   children: React.ReactNode;
 }
 
+const h1AppearanceVariants = cva("", {
+  variants: {
+    size: {
+      default: "",
+      compact: "text-2xl",
+    },
+    leading: {
+      default: "",
+      normal: "leading-normal",
+    },
+  },
+});
+
+type H1Props = Omit<TypographyProps, "variant"> &
+  VariantProps<typeof h1AppearanceVariants>;
+
 export function Typography({
   variant,
   className,
@@ -43,13 +59,13 @@ export function Typography({
 }
 
 // Export individual heading components for convenience
-export function H1({
-  className,
-  testId,
-  children,
-}: Omit<TypographyProps, "variant">) {
+export function H1({ size, leading, className, testId, children }: H1Props) {
   return (
-    <Typography variant="h1" className={className} testId={testId}>
+    <Typography
+      variant="h1"
+      className={cn(h1AppearanceVariants({ size, leading }), className)}
+      testId={testId}
+    >
       {children}
     </Typography>
   );
