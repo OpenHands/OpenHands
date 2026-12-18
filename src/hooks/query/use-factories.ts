@@ -3,6 +3,8 @@ import AutomationService from "#/api/automation-service/automation-service.api";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { FACTORIES_EXPERIMENTAL_FEATURE } from "#/constants/factories";
 import { hasAutomationInterface } from "#/manifests/automation-interface";
+import type { FactoryPagePlacement } from "#/types/automation";
+import { retryTransientRequest } from "#/utils/transient-error-retry";
 import { useDeploymentSwitch } from "./use-deployment-switch";
 import { useDeploymentCapabilities } from "./use-manifest-capabilities";
 
@@ -53,6 +55,49 @@ export function useFactory(id: string, { enabled = true } = {}) {
     queryFn: () => AutomationService.getFactory(id),
     staleTime: 0,
     enabled: enabled && id !== "",
+  });
+}
+
+/** Under the factory's own key, so deleting the factory drops its page too. */
+const factoryPageQueryKey = (
+  id: string,
+  active: ReturnType<typeof useActiveBackend>,
+) => [
+  ...FACTORIES_QUERY_KEY,
+  id,
+  "pages",
+  "default",
+  active.backend.id,
+  active.orgId,
+];
+
+/**
+ * A factory's default page: the cards saved for everyone. A service from
+ * before factory pages answers 404, which is not tried again.
+ */
+export function useFactoryPage(id: string, { enabled = true } = {}) {
+  const active = useActiveBackend();
+  return useQuery({
+    queryKey: factoryPageQueryKey(id, active),
+    queryFn: () => AutomationService.getFactoryPage(id),
+    staleTime: 0,
+    enabled: enabled && id !== "",
+    retry: retryTransientRequest,
+    meta: { disableToast: true },
+  });
+}
+
+export function useSaveFactoryPage(id: string) {
+  const queryClient = useQueryClient();
+  const active = useActiveBackend();
+  return useMutation({
+    mutationFn: (body: {
+      cards: FactoryPagePlacement[] | null;
+      version: number;
+    }) => AutomationService.saveFactoryPage(id, body),
+    meta: { disableToast: true },
+    onSuccess: (page) =>
+      queryClient.setQueryData(factoryPageQueryKey(id, active), page),
   });
 }
 

@@ -44,10 +44,10 @@ export function builtinRunReads(
 
   return new Map(
     [
-      read("builtin:runs", runs),
-      read("builtin:completed", completed),
-      read("builtin:failed", failed),
-      read("builtin:success-rate", successRate),
+      read("platform:runs", runs),
+      read("platform:completed", completed),
+      read("platform:failed", failed),
+      read("platform:success-rate", successRate),
     ].map((entry) => [entry.cardId, entry]),
   );
 }

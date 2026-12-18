@@ -13,6 +13,8 @@ import type {
   AutomationTrigger,
   Factory,
   FactoryListResponse,
+  FactoryPage,
+  FactoryPagePlacement,
   AutomationsResponse,
   AutomationRunsResponse,
   ChangeRunAsRequest,
@@ -1875,6 +1877,53 @@ class AutomationService {
 
     const { data } =
       await localAutomationAxios.post<GitSyncTriggerResponse>(path);
+    return data;
+  }
+
+  static async getFactoryPage(factoryId: string): Promise<FactoryPage> {
+    const active = getActiveBackend().backend;
+    const path = `${AUTOMATION_BASE_PATH}/v1/factories/${encodeURIComponent(
+      factoryId,
+    )}/pages/default`;
+
+    if (active.kind === "cloud") {
+      return callCloudProxy<FactoryPage>({
+        backend: active,
+        method: "GET",
+        path,
+        headers: await buildAutomationRequestHeaders(),
+      });
+    }
+
+    const { data } = await localAutomationAxios.get<FactoryPage>(path);
+    return data;
+  }
+
+  /**
+   * Save a factory page's cards. Needs `manage_automations`. Null cards go
+   * back to the default layout. The service answers 409 when `version` is not
+   * the page's current one.
+   */
+  static async saveFactoryPage(
+    factoryId: string,
+    body: { cards: FactoryPagePlacement[] | null; version: number },
+  ): Promise<FactoryPage> {
+    const active = getActiveBackend().backend;
+    const path = `${AUTOMATION_BASE_PATH}/v1/factories/${encodeURIComponent(
+      factoryId,
+    )}/pages/default`;
+
+    if (active.kind === "cloud") {
+      return callCloudProxy<FactoryPage>({
+        backend: active,
+        method: "PUT",
+        path,
+        body,
+        headers: await buildAutomationRequestHeaders(),
+      });
+    }
+
+    const { data } = await localAutomationAxios.put<FactoryPage>(path, body);
     return data;
   }
 

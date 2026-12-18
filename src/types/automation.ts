@@ -426,6 +426,22 @@ export interface FactoryListResponse {
   total: number;
 }
 
+/** One card on a factory page, as the automation service saves it. */
+export interface FactoryPagePlacement {
+  card_id: string;
+  view?: { size?: string | null } | null;
+}
+
+/** A factory page (`GET /v1/factories/{id}/pages/default`). */
+export interface FactoryPage {
+  id: string;
+  name: string;
+  /** Null until someone arranges the page; an empty list is a page with no cards. */
+  cards: FactoryPagePlacement[] | null;
+  /** Sent back with a save, so that a save over someone else's change is refused. */
+  version: number;
+}
+
 /** One page of an automation's key-value store keys. */
 export interface AutomationKvKeysResponse {
   keys: string[];

@@ -3,7 +3,11 @@ import {
   isSampleCardId,
 } from "#/api/factory-cards/fixtures";
 import { I18nKey } from "#/i18n/declaration";
-import type { Factory, FactoryInstalledMetricCard } from "#/types/automation";
+import type {
+  Factory,
+  FactoryInstalledMetricCard,
+  FactoryPagePlacement,
+} from "#/types/automation";
 import type {
   CardSize,
   MetricCardDeclaration,
@@ -46,7 +50,7 @@ export type FactoryCard = MetricFactoryCard | RunsPerDayFactoryCard;
 export interface PlacedCard {
   id: string;
   size: CardSize;
-  /** Saved view options. Absent ones come from the card's declaration. */
+  /** View options chosen while editing. Absent ones come from the card's declaration. */
   view?: Partial<Omit<MetricCardView, "size">>;
 }
 
@@ -87,25 +91,25 @@ const runCount = (
 });
 
 export const BUILTIN_CARDS: FactoryCard[] = [
-  runCount("builtin:runs", "runs", I18nKey.AUTOMATIONS$DETAIL$RUNS),
+  runCount("platform:runs", "runs", I18nKey.AUTOMATIONS$DETAIL$RUNS),
   runCount(
-    "builtin:completed",
+    "platform:completed",
     "completed_runs",
     I18nKey.FACTORIES$OVERVIEW_COMPLETED,
   ),
-  runCount("builtin:failed", "failed_runs", I18nKey.AUTOMATIONS$DETAIL$FAILED),
+  runCount("platform:failed", "failed_runs", I18nKey.AUTOMATIONS$DETAIL$FAILED),
   runCount(
-    "builtin:success-rate",
+    "platform:success-rate",
     "run_success_rate",
     I18nKey.FACTORIES$OVERVIEW_SUCCESS_RATE,
     { format: "percent", precision: 0 },
   ),
   {
-    id: "builtin:runs-per-day",
+    id: "platform:runs-per-day",
     source: "builtin",
     kind: "runs-per-day",
     title: { key: I18nKey.FACTORIES$OVERVIEW_RUNS_PER_DAY },
-    sizes: ["wide", "large"],
+    sizes: ["full", "large"],
   },
 ];
 
@@ -125,7 +129,7 @@ const isCardSize = (value: unknown): value is CardSize =>
   value === "small" ||
   value === "tall" ||
   value === "large" ||
-  value === "wide";
+  value === "full";
 
 const isMetricFormat = (value: unknown): value is MetricFormat =>
   value === "number" ||
@@ -270,47 +274,37 @@ export const findFactoryCard = (
   cards: readonly FactoryCard[] = FACTORY_CARDS,
 ) => cards.find((card) => card.id === id);
 
-const VIEW_KEYS = [
-  "chart",
-  "window",
-  "bucket",
-  "headline",
-  "footer",
-  "title",
-] as const;
-
-function sanitizeView(value: unknown): PlacedCard["view"] {
-  if (!value || typeof value !== "object") return undefined;
-  const entries = VIEW_KEYS.flatMap((key) => {
-    const option = (value as Record<string, unknown>)[key];
-    return typeof option === "string" ? [[key, option]] : [];
-  });
-  return entries.length ? Object.fromEntries(entries) : undefined;
-}
-
 /**
- * Drops unknown and repeated cards, and gives a card its default size when the
- * saved one does not fit it. View options are checked when the card resolves them.
+ * The cards of a saved page. Drops unknown and repeated cards, and gives a card
+ * its default size when the saved one does not fit it.
  */
-export function sanitizeLayout(
-  value: unknown,
+export function layoutFromPlacements(
+  placements: readonly FactoryPagePlacement[],
   cards: readonly FactoryCard[] = FACTORY_CARDS,
-): PlacedCard[] | null {
-  if (!Array.isArray(value)) return null;
+): PlacedCard[] {
   const layout: PlacedCard[] = [];
-  for (const entry of value as Partial<PlacedCard | null>[]) {
-    const card = findFactoryCard(String(entry?.id), cards);
+  for (const placement of placements) {
+    const card = findFactoryCard(placement.card_id, cards);
     if (card && !layout.some(({ id }) => id === card.id)) {
-      const size = card.sizes.find((candidate) => candidate === entry?.size);
-      const view = sanitizeView(entry?.view);
-      layout.push({
-        id: card.id,
-        size: size ?? defaultSize(card),
-        ...(view && { view }),
-      });
+      const size = card.sizes.find(
+        (candidate) => candidate === placement.view?.size,
+      );
+      layout.push({ id: card.id, size: size ?? defaultSize(card) });
     }
   }
   return layout;
+}
+
+/**
+ * What the service saves of a layout: the cards, in order, with their sizes.
+ * It has no fields for the other view options and does not know sample cards.
+ */
+export function placementsFor(
+  layout: readonly PlacedCard[],
+): FactoryPagePlacement[] {
+  return layout
+    .filter(({ id }) => !isSampleCardId(id))
+    .map(({ id, size }) => ({ card_id: id, view: { size } }));
 }
 
 export interface DropPlace {

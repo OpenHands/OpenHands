@@ -20,7 +20,7 @@ const SIZE_CLASS: Record<CardSize, string> = {
   small: "",
   tall: "row-span-2",
   large: "row-span-2 @sm:col-span-2",
-  wide: "row-span-3 @sm:col-span-2 @2xl:col-span-4",
+  full: "row-span-3 @sm:col-span-2 @2xl:col-span-4",
 };
 
 const CONTROL_CLASS =

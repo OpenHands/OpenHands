@@ -16,6 +16,7 @@ import type {
   AutomationRun,
   AutomationRunsResponse,
   Factory,
+  FactoryPage,
 } from "#/types/automation";
 import { AutomationRunStatus } from "#/types/automation";
 import { MOCK_AUTOMATIONS_RESPONSE, MOCK_FACTORIES } from "./automations.mock";
@@ -280,6 +281,16 @@ interface MockDraft {
 
 const drafts = new Map<string, MockDraft>();
 
+/** Saved factory pages by factory id. A factory without one has the default layout. */
+const factoryPages = new Map<string, FactoryPage>();
+const factoryPageOf = (factoryId: string): FactoryPage =>
+  factoryPages.get(factoryId) ?? {
+    id: "default",
+    name: "Default",
+    cards: null,
+    version: 0,
+  };
+
 function toDraftResponse(draft: MockDraft): AutomationDraftApiResponse {
   return {
     id: draft.id,
@@ -379,6 +390,38 @@ export const AUTOMATION_HANDLERS = [
       ? HttpResponse.json(withAutomationCount(found))
       : HttpResponse.json({ detail: "Factory not found" }, { status: 404 });
   }),
+
+  // GET /api/automation/v1/factories/:id/pages/default — The saved layout
+  http.get("*/api/automation/v1/factories/:id/pages/default", ({ params }) =>
+    HttpResponse.json(factoryPageOf(String(params.id))),
+  ),
+
+  // PUT /api/automation/v1/factories/:id/pages/default — Save the layout,
+  // unless someone saved after the version the request names.
+  http.put(
+    "*/api/automation/v1/factories/:id/pages/default",
+    async ({ params, request }) => {
+      const factoryId = String(params.id);
+      const body = (await request.json()) as Pick<
+        FactoryPage,
+        "cards" | "version"
+      >;
+      const current = factoryPageOf(factoryId);
+      if (body.version !== current.version) {
+        return HttpResponse.json(
+          { detail: "Someone else changed this page. Load it again." },
+          { status: 409 },
+        );
+      }
+      const saved = {
+        ...current,
+        cards: body.cards,
+        version: current.version + 1,
+      };
+      factoryPages.set(factoryId, saved);
+      return HttpResponse.json(saved);
+    },
+  ),
 
   // GET /api/automation/v1/tags — The org's tags with counts. Registered
   // before /v1/:id so "tags" is not read as an automation id.

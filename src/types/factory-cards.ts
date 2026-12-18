@@ -9,7 +9,7 @@
  */
 
 /** Columns by rows: 1×1, 1×2, 2×2 and 4×3. */
-export type CardSize = "small" | "tall" | "large" | "wide";
+export type CardSize = "small" | "tall" | "large" | "full";
 
 export type OutcomeKind = "flow" | "level";
 export type OutcomeReporting = "events" | "periods";

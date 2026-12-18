@@ -43,7 +43,7 @@ import FactoryDescription from "#/routes/factory-description";
 import FactoryDetail from "#/routes/factory-detail";
 import FactoryOverview from "#/routes/factory-overview";
 import type { Backend } from "#/api/backend-registry/types";
-import type { Automation, Factory } from "#/types/automation";
+import type { Automation, Factory, FactoryPage } from "#/types/automation";
 
 vi.mock("#/manifests/manifest-sources", async (importOriginal) => {
   const actual =
@@ -99,6 +99,8 @@ vi.mock("#/api/automation-service/automation-service.api", () => ({
     supportsFactories: vi.fn(),
     listFactories: vi.fn(),
     getFactory: vi.fn(),
+    getFactoryPage: vi.fn(),
+    saveFactoryPage: vi.fn(),
     readFactoryPageCards: vi.fn(),
     streamFactoryPageCardReads: vi.fn(),
     createFactory: vi.fn(),
@@ -167,6 +169,13 @@ const docsFactory = createFactory({
   name: "Docs",
   automation_count: 0,
 });
+/** What the service answers for a page nobody has arranged. */
+const unsavedPage: FactoryPage = {
+  id: "default",
+  name: "Default",
+  cards: null,
+  version: 0,
+};
 const reviewer = createAutomation({
   id: "a-reviewer",
   name: "PR reviewer",
@@ -283,6 +292,7 @@ beforeEach(() => {
     if (!found) throw Object.assign(new Error("Not found"), { status: 404 });
     return found;
   });
+  vi.mocked(AutomationService.getFactoryPage).mockResolvedValue(unsavedPage);
   vi.mocked(AutomationService.readFactoryPageCards).mockResolvedValue([
     {
       cardId: "merged-prs",
@@ -1816,6 +1826,314 @@ describe("a factory's overview", () => {
 
     // Assert
     await expectCards({ runs: "3", completed: "3" });
+  });
+});
+
+describe("a factory's saved overview layout", () => {
+  const failedThenRuns: FactoryPage = {
+    ...unsavedPage,
+    cards: [
+      { card_id: "platform:failed", view: { size: "large" } },
+      { card_id: "platform:runs", view: { size: "small" } },
+    ],
+    version: 2,
+  };
+
+  const shownCards = () =>
+    [
+      ...screen
+        .getByTestId("factory-overview-grid")
+        .querySelectorAll("[data-card]"),
+    ].map((card) => [
+      card.getAttribute("data-card"),
+      card.getAttribute("data-size"),
+    ]);
+
+  const saveButton = () =>
+    screen.queryByRole("button", { name: I18nKey.BUTTON$SAVE });
+
+  async function editLayout(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(
+      await screen.findByRole("button", {
+        name: I18nKey.FACTORIES$EDIT_LAYOUT,
+      }),
+    );
+  }
+
+  it("shows the cards someone saved, in their order and sizes", async () => {
+    // Arrange
+    vi.mocked(AutomationService.getFactoryPage).mockResolvedValue(
+      failedThenRuns,
+    );
+
+    // Act
+    renderAt("/factories/f-core/overview");
+
+    // Assert
+    await screen.findByTestId("factory-card-platform:failed");
+    expect(shownCards()).toEqual([
+      ["platform:failed", "large"],
+      ["platform:runs", "small"],
+    ]);
+    expect(AutomationService.getFactoryPage).toHaveBeenCalledWith("f-core");
+  });
+
+  it("shows a page that was saved with no cards as empty", async () => {
+    // Arrange
+    vi.mocked(AutomationService.getFactoryPage).mockResolvedValue({
+      ...unsavedPage,
+      cards: [],
+      version: 1,
+    });
+
+    // Act
+    renderAt("/factories/f-core/overview");
+
+    // Assert
+    expect(
+      await screen.findByTestId("factory-overview-empty"),
+    ).toBeInTheDocument();
+  });
+
+  it("saves the changed cards with the version the changes started from", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    vi.mocked(AutomationService.getFactoryPage).mockResolvedValue(
+      failedThenRuns,
+    );
+    vi.mocked(AutomationService.saveFactoryPage).mockImplementation(
+      async (_factoryId, body) => ({
+        ...unsavedPage,
+        cards: body.cards,
+        version: 3,
+      }),
+    );
+    renderAt("/factories/f-core/overview");
+    await editLayout(user);
+
+    // Act
+    await user.click(
+      within(screen.getByTestId("factory-card-platform:runs")).getByTitle(
+        I18nKey.FACTORIES$CARD_SIZE_TALL,
+      ),
+    );
+    await user.click(
+      within(screen.getByTestId("factory-card-platform:failed")).getByRole(
+        "button",
+        { name: I18nKey.FACTORIES$REMOVE_CARD },
+      ),
+    );
+    await user.click(saveButton()!);
+
+    // Assert
+    await waitFor(() => expect(saveButton()).not.toBeInTheDocument());
+    expect(AutomationService.saveFactoryPage).toHaveBeenCalledWith("f-core", {
+      cards: [{ card_id: "platform:runs", view: { size: "tall" } }],
+      version: 2,
+    });
+    expect(shownCards()).toEqual([["platform:runs", "tall"]]);
+  });
+
+  it("does not save over a layout that changed after the editing started", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    vi.mocked(AutomationService.getFactoryPage).mockResolvedValue(
+      failedThenRuns,
+    );
+    vi.mocked(AutomationService.saveFactoryPage).mockRejectedValue(
+      Object.assign(new Error("Conflict"), { status: 409 }),
+    );
+    renderAt("/factories/f-core/overview");
+    await editLayout(user);
+
+    // Act: the page is loaded again in the background with a newer version.
+    vi.mocked(AutomationService.getFactoryPage).mockClear();
+    vi.mocked(AutomationService.getFactoryPage).mockResolvedValue({
+      ...failedThenRuns,
+      version: 5,
+    });
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await waitFor(() =>
+      expect(AutomationService.getFactoryPage).toHaveBeenCalled(),
+    );
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    await user.click(saveButton()!);
+
+    // Assert
+    await screen.findByTestId("factory-layout-conflict");
+    expect(AutomationService.saveFactoryPage).toHaveBeenCalledWith(
+      "f-core",
+      expect.objectContaining({ version: 2 }),
+    );
+    focusManager.setFocused(undefined);
+  });
+
+  it("saves no cards for a reset, so the page follows the default layout", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    vi.mocked(AutomationService.getFactoryPage).mockResolvedValue(
+      failedThenRuns,
+    );
+    vi.mocked(AutomationService.saveFactoryPage).mockResolvedValue({
+      ...unsavedPage,
+      version: 3,
+    });
+    renderAt("/factories/f-core/overview");
+    await editLayout(user);
+
+    // Act
+    await user.click(
+      screen.getByRole("button", { name: I18nKey.FACTORIES$RESET_LAYOUT }),
+    );
+    await user.click(saveButton()!);
+
+    // Assert
+    await waitFor(() => expect(saveButton()).not.toBeInTheDocument());
+    expect(AutomationService.saveFactoryPage).toHaveBeenCalledWith("f-core", {
+      cards: null,
+      version: 2,
+    });
+    expect(shownCards().map(([id]) => id)).toEqual([
+      "platform:runs",
+      "platform:completed",
+      "platform:failed",
+      "platform:success-rate",
+      "platform:runs-per-day",
+    ]);
+  });
+
+  it("keeps the changes when someone else saved first, and loads their layout on request", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    vi.mocked(AutomationService.getFactoryPage).mockResolvedValue(
+      failedThenRuns,
+    );
+    vi.mocked(AutomationService.saveFactoryPage).mockRejectedValue(
+      Object.assign(new Error("Conflict"), { status: 409 }),
+    );
+    renderAt("/factories/f-core/overview");
+    await editLayout(user);
+    await user.click(
+      within(screen.getByTestId("factory-card-platform:runs")).getByTitle(
+        I18nKey.FACTORIES$CARD_SIZE_TALL,
+      ),
+    );
+
+    // Act
+    await user.click(saveButton()!);
+    const notice = await screen.findByTestId("factory-layout-conflict");
+
+    // Assert: still editing, with the change that was not saved.
+    expect(shownCards()).toContainEqual(["platform:runs", "tall"]);
+    expect(saveButton()).toBeInTheDocument();
+    expect(displayErrorToast).not.toHaveBeenCalled();
+
+    // Act: the other person's layout is loaded instead.
+    vi.mocked(AutomationService.getFactoryPage).mockResolvedValue({
+      ...unsavedPage,
+      cards: [{ card_id: "platform:completed", view: { size: "small" } }],
+      version: 3,
+    });
+    await user.click(
+      within(notice).getByRole("button", {
+        name: I18nKey.FACTORIES$LAYOUT_LOAD_LATEST,
+      }),
+    );
+
+    // Assert
+    await waitFor(() =>
+      expect(shownCards()).toEqual([["platform:completed", "small"]]),
+    );
+    expect(saveButton()).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("factory-layout-conflict"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("reports a save that fails and keeps the changes", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    vi.mocked(AutomationService.saveFactoryPage).mockRejectedValue(
+      Object.assign(new Error("Forbidden"), { status: 403 }),
+    );
+    renderAt("/factories/f-core/overview");
+    await editLayout(user);
+
+    // Act
+    await user.click(saveButton()!);
+
+    // Assert
+    await waitFor(() => expect(displayErrorToast).toHaveBeenCalledTimes(1));
+    expect(saveButton()).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("factory-layout-conflict"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows the default cards and offers no editing on a service without factory pages", async () => {
+    // Arrange
+    vi.mocked(AutomationService.getFactoryPage).mockRejectedValue(
+      Object.assign(new Error("Not Found"), { status: 404 }),
+    );
+
+    // Act
+    renderAt("/factories/f-core/overview");
+
+    // Assert
+    await screen.findByTestId("factory-card-platform:runs");
+    expect(screen.getByTestId("factory-actions")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: I18nKey.FACTORIES$EDIT_LAYOUT }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("offers a retry when the saved layout cannot be loaded", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    vi.mocked(AutomationService.getFactoryPage).mockRejectedValueOnce(
+      Object.assign(new Error("Forbidden"), { status: 403 }),
+    );
+    renderAt("/factories/f-core/overview");
+
+    // Act
+    expect(
+      await screen.findByText(I18nKey.FACTORIES$LAYOUT_LOAD_ERROR),
+    ).toBeInTheDocument();
+    await user.click(screen.getByText(I18nKey.AUTOMATIONS$ERROR_RETRY));
+
+    // Assert
+    expect(
+      await screen.findByTestId("factory-card-platform:runs"),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the saved layout to someone who cannot manage automations, without editing", async () => {
+    // Arrange
+    permissionMocks.canManage = false;
+    vi.mocked(AutomationService.getFactoryPage).mockResolvedValue(
+      failedThenRuns,
+    );
+
+    // Act
+    renderAt("/factories/f-core/overview");
+
+    // Assert
+    await screen.findByTestId("factory-card-platform:failed");
+    expect(
+      screen.queryByRole("button", { name: I18nKey.FACTORIES$EDIT_LAYOUT }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("does not ask for the layout outside the Overview", async () => {
+    // Act
+    renderAt("/factories/f-core");
+
+    // Assert
+    await screen.findAllByTestId("factory-navigation-overview");
+    expect(AutomationService.getFactoryPage).not.toHaveBeenCalled();
   });
 });
 
