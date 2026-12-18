@@ -65,7 +65,7 @@ import {
   getEffectiveLocalBackend,
 } from "../backend-registry/active-store";
 import { NoBackendAvailableError } from "../agent-server-client-options";
-import { callCloudProxy } from "../cloud/proxy";
+import { callCloudProxy, callCloudProxyStream } from "../cloud/proxy";
 import {
   AGENT_CANVAS_CLIENT_HEADERS,
   OPENHANDS_TELEMETRY_DISTINCT_ID_HEADER,
@@ -265,6 +265,42 @@ function metricReadRequestBody(requests: readonly MetricCardReadRequest[]) {
     window: requests[0]?.window ?? "7d",
     cards: requests.map((request) => ({ card_id: request.cardId })),
   };
+}
+
+async function readFactoryCardStream(
+  response: Response,
+  options: {
+    signal?: AbortSignal;
+    onCard: (card: MetricCardRead) => void;
+  },
+) {
+  if (!response.body) return;
+
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  try {
+    while (!options.signal?.aborted) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += value;
+      const events = buffer.split("\n\n");
+      buffer = events.pop() ?? "";
+      for (const event of events) {
+        const lines = event.split("\n");
+        if (!lines.some((line) => line.trim() === "event: card")) continue;
+        const data = lines
+          .filter((line) => line.startsWith("data:"))
+          .map((line) => line.slice(5).trimStart())
+          .join("\n");
+        if (!data) continue;
+        options.onCard(
+          toMetricCardRead(JSON.parse(data) as FactoryPageCardReadWireEntry),
+        );
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
 }
 
 // Local automation calls go to the automation sidecar that
@@ -1880,10 +1916,6 @@ class AutomationService {
     },
   ): Promise<void> {
     const active = getActiveBackend().backend;
-    if (active.kind === "cloud") return;
-
-    const backend = getEffectiveLocalBackend();
-    if (!backend) throw new NoBackendAvailableError();
     const path = `${AUTOMATION_BASE_PATH}/v1/factories/${encodeURIComponent(
       factoryId,
     )}/pages/default/reads`;
@@ -1891,46 +1923,35 @@ class AutomationService {
       Accept: "text/event-stream",
       "Content-Type": "application/json",
     });
+    const body = metricReadRequestBody(requests);
+
+    if (active.kind === "cloud") {
+      const response = await callCloudProxyStream({
+        backend: active,
+        method: "POST",
+        path,
+        body,
+        headers,
+        signal: options.signal,
+      });
+      await readFactoryCardStream(response, options);
+      return;
+    }
+
+    const backend = getEffectiveLocalBackend();
+    if (!backend) throw new NoBackendAvailableError();
     const apiKey = backend.apiKey?.trim();
     if (apiKey) headers["X-Session-API-Key"] = apiKey;
 
     const response = await fetch(`${backend.host}${path}`, {
       method: "POST",
       headers,
-      body: JSON.stringify(metricReadRequestBody(requests)),
+      body: JSON.stringify(body),
       signal: options.signal,
     });
     if (!response.ok)
       throw new Error(`Factory card stream failed: ${response.status}`);
-    if (!response.body) return;
-
-    const reader = response.body
-      .pipeThrough(new TextDecoderStream())
-      .getReader();
-    let buffer = "";
-    try {
-      while (!options.signal?.aborted) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += value;
-        const events = buffer.split("\n\n");
-        buffer = events.pop() ?? "";
-        for (const event of events) {
-          const lines = event.split("\n");
-          if (!lines.some((line) => line.trim() === "event: card")) continue;
-          const data = lines
-            .filter((line) => line.startsWith("data:"))
-            .map((line) => line.slice(5).trimStart())
-            .join("\n");
-          if (!data) continue;
-          options.onCard(
-            toMetricCardRead(JSON.parse(data) as FactoryPageCardReadWireEntry),
-          );
-        }
-      }
-    } finally {
-      reader.releaseLock();
-    }
+    await readFactoryCardStream(response, options);
   }
 
   static async checkHealth(): Promise<AutomationHealthResponse> {

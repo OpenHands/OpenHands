@@ -13,6 +13,7 @@ import AutomationService from "./automation-service.api";
 const {
   localAxios,
   callCloudProxy,
+  callCloudProxyStream,
   clearPendingLocalTelemetryRevocation,
   getTelemetryConsent,
   getTelemetryDistinctId,
@@ -27,6 +28,7 @@ const {
     delete: vi.fn(),
   },
   callCloudProxy: vi.fn(),
+  callCloudProxyStream: vi.fn(),
   clearPendingLocalTelemetryRevocation: vi.fn(),
   getTelemetryConsent: vi.fn(),
   getTelemetryDistinctId: vi.fn(),
@@ -42,6 +44,7 @@ vi.mock("axios", () => ({
 
 vi.mock("#/api/cloud/proxy", () => ({
   callCloudProxy,
+  callCloudProxyStream,
 }));
 
 vi.mock("#/services/telemetry", () => ({
@@ -959,6 +962,63 @@ describe("AutomationService factories", () => {
       expect.objectContaining({
         method: "GET",
         path: "/api/automation/v1/factories?limit=100&offset=0",
+      }),
+    );
+  });
+
+  it("streams factory card updates through the cloud proxy", async () => {
+    setRegisteredBackends([cloudBackend]);
+    setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
+    const onCard = vi.fn();
+    const signal = new AbortController().signal;
+    const event = {
+      card_id: "merged-prs",
+      as_of: "2026-12-18T00:00:00Z",
+      result: {
+        type: "scalar",
+        value: 7,
+        count: 1,
+        window: { label: "7d", until: "2026-12-18T00:00:00Z" },
+      },
+    };
+    callCloudProxyStream.mockResolvedValueOnce(
+      new Response(`event: card\ndata: ${JSON.stringify(event)}\n\n`, {
+        headers: { "content-type": "text/event-stream" },
+      }),
+    );
+
+    await AutomationService.streamFactoryPageCardReads(
+      "factory-1",
+      [
+        {
+          cardId: "merged-prs",
+          key: { name: "merged_prs", kind: "flow", reporting: "events" },
+          operation: "sum",
+          window: "7d",
+          bucket: null,
+          headline: "window_total",
+        },
+      ],
+      { signal, onCard },
+    );
+
+    expect(callCloudProxyStream).toHaveBeenCalledWith(
+      expect.objectContaining({
+        backend: cloudBackend,
+        method: "POST",
+        path: "/api/automation/v1/factories/factory-1/pages/default/reads",
+        body: {
+          window: "7d",
+          cards: [{ card_id: "merged-prs" }],
+        },
+        headers: expect.objectContaining({ Accept: "text/event-stream" }),
+        signal,
+      }),
+    );
+    expect(onCard).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cardId: "merged-prs",
+        result: expect.objectContaining({ value: 7, count: 1 }),
       }),
     );
   });
