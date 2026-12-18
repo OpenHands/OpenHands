@@ -44,6 +44,13 @@ export interface AutomationRunSummary {
   completedTotal: number | null;
   /** Lifetime FAILED-run count, known exactly when `completedTotal` is. */
   failedTotal: number | null;
+  /**
+   * Lifetime PENDING (queued, not yet dispatched) run count, with the same
+   * provenance as {@link completedTotal}: from `status_counts` when the
+   * service reports it, from the sample exactly when it holds the whole
+   * history, and null — unknowable, never guessed — otherwise.
+   */
+  pendingTotal: number | null;
   latestRun: AutomationRun | null;
   /** Newest-first sample used by the list sparkline (same page as the summary). */
   recentRuns: AutomationRun[];
@@ -93,15 +100,21 @@ export function summarizeAutomationRuns(
 
   let completedTotal: number | null;
   let failedTotal: number | null;
+  let pendingTotal: number | null;
   if (response.status_counts) {
     completedTotal = response.status_counts[AutomationRunStatus.COMPLETED] ?? 0;
     failedTotal = response.status_counts[AutomationRunStatus.FAILED] ?? 0;
+    pendingTotal = response.status_counts[AutomationRunStatus.PENDING] ?? 0;
   } else if (response.total <= response.runs.length) {
     completedTotal = completed;
     failedTotal = terminal.length - completed;
+    pendingTotal = response.runs.filter(
+      (run) => run.status === AutomationRunStatus.PENDING,
+    ).length;
   } else {
     completedTotal = null;
     failedTotal = null;
+    pendingTotal = null;
   }
 
   const durations = terminal.flatMap((run) => {
@@ -115,6 +128,7 @@ export function summarizeAutomationRuns(
     total: response.total,
     completedTotal,
     failedTotal,
+    pendingTotal,
     latestRun: response.runs[0] ?? null,
     recentRuns: response.runs,
     recentSuccessRate:
