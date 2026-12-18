@@ -15,6 +15,7 @@ const severities = async (source: string, filePath: string) => {
 
 describe("Canvas arbitrary-value guard adoption", () => {
   it.each([
+    "src/components/features/sidebar/mars-session-panel.tsx",
     "src/components/features/conversation/conversation-name-context-menu.tsx",
     "src/components/features/conversation-panel/local-new-conversation-menu.tsx",
     "src/components/features/conversation/conversation-git-actions-menu.tsx",
@@ -108,6 +109,7 @@ describe("Canvas arbitrary-value guard adoption", () => {
     "src/routes/device-verify.tsx",
     "src/routes/project.tsx",
     "src/utils/modal-classes.ts",
+    "src/components/shared/risk-alert.tsx",
   ])("rejects an arbitrary value in migrated owner %s", async (filePath) => {
     const source = filePath.endsWith(".ts")
       ? 'import { cn } from "#/utils/utils"; export const probe = cn("w-[123px]");'
@@ -159,8 +161,6 @@ describe("Shared class-recipe arbitrary-value policy", () => {
 describe("Arbitrary-value default and legacy boundary", () => {
   it.each([
     "src/components/features/conversation-panel/cloud-new-conversation-menu.tsx",
-    "src/components/features/sidebar/mars-session-panel.tsx",
-    "src/components/shared/risk-alert.tsx",
   ])("retains warnings only in legacy owner %s", async (filePath) => {
     expect(await severities(arbitrary, filePath)).toEqual([1]);
     const siblingPath = filePath.replace(/[^/]+$/, "new-owner.tsx");

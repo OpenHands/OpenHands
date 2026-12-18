@@ -1,5 +1,8 @@
 ## Arbitrary-value default and remaining backlog
 
+
+The managed-session sidebar header shares `sidebar-section-bleed-width` for its existing `calc(100% + 0.625rem)` width. `managed-agent-menu-height` preserves the chooser list’s `40vh` max-height and overflow scrolling. Keep switching agents, session launch, keyboard dismissal and focus behavior unchanged. This owner rejects arbitrary classes.
+
 `shadcn/no-arbitrary-values` rejects arbitrary classes throughout `src`, including
 new files, routes, helpers and primitive implementations. Named scale values,
 semantic tokens and the existing legitimate recipes remain valid.
@@ -73,12 +76,14 @@ SDK/provider empty-turn nudge; a synthetic user message does not establish it.
 
 `shadcn/no-raw-colors` rejects raw Tailwind palette utilities, undeclared named
 color utilities and raw SVG paint throughout source, including primitive
-implementations. Legacy aliases are confined to five exact owners: device
-verification, Markdown blockquotes, Bash output, diffs and output-pane exit
-badges. Each receives only the aliases it still consumes; new siblings and other
-owners receive none. `bg-background` is recognized natively, and unused
-`bg-content1` is no longer exempt. Backend-status-dot, Markdown blockquote and
-mcp-server-health retain their literal class-recipe scanning behind map/helper lookups;
+implementations. The former device verification, Markdown quote, Bash, diff and
+output-pane legacy alias allowances are retired. Device primary buttons inherit ink (the old
+foreground alias emitted no CSS). Quotes retain fixed #8c8c8c ink through the
+markdown-quote role; tool-failure/tool-success and their surface roles preserve
+fixed result ink and ten-percent fills, independent of theme feedback colors.
+`bg-background` is recognized natively, and unused `bg-content1` is no longer
+exempt. Backend-status-dot, Markdown blockquote, DiffView ROW_STYLE and
+mcp-server-health retain literal class-recipe scanning behind map/helper lookups;
 keep broad scanning away from unrelated program tags. Executable probes use the
 real flat config in `__tests__/scripts/raw-colors-lint.test.ts`.
 
@@ -288,6 +293,15 @@ The update card, version tile, and version dialog share named dark update
 colors. Preserve their light status roles, the version copy's existing
 `--oh-text` override, and the update dialog's `dialog-content-height` cap.
 All three owners reject new arbitrary values.
+
+## High-risk alert colors
+
+`dark:border-high-risk-border` (#FF0006) and `dark:bg-high-risk-surface`
+(#4A0709) retain the high-risk alert's exact dark colors independently of
+theme palette overrides. Keep dark white text, light danger/contrast roles,
+high-only severity gating and caller color precedence unchanged. The shared
+risk-alert owner rejects new arbitrary values. Its rendered-class compiled
+CSS contract lives in `__tests__/themes/shared-recipes.test.ts`.
 
 ## Git control borders
 
@@ -664,3 +678,18 @@ and namespace imports from #/ui/dropdown/dropdown; primitive definitions retain
 their appearance exemption. Preserve input text-inherit, filtering, selection,
 menu placement and the hidden-trigger path. Caller layout utilities retain cn
 precedence.
+
+## Heading appearance contracts
+
+H1, H2 and H3 own their font size, weight, tracking and leading. H1's compact
+size preserves the device-verification title's existing text-2xl metrics; its
+normal leading preserves the Home title's leading-normal treatment. Defaults
+and semantic heading tags stay unchanged. Callers retain layout, text alignment,
+title padding and text color, including modal close-button reserves.
+
+The shipped no-restyle policy recognizes direct and aliased headings, attached
+Typography.H1/H2/H3 and namespace imports. The locked plugin flattens attached
+member names to TypographyH1/H2/H3 for contract matching. Body Typography exports
+and the generic variant API await a separate audit; primitive implementations
+retain their appearance exemption. Rendered headings are checked against the
+shipped scoped library stylesheet in the existing build contract.
