@@ -396,28 +396,15 @@ export const AUTOMATION_HANDLERS = [
     HttpResponse.json(factoryPageOf(String(params.id))),
   ),
 
-  // PUT /api/automation/v1/factories/:id/pages/default — Save the layout,
-  // unless someone saved after the version the request names.
+  // PUT /api/automation/v1/factories/:id/pages/default — Save the layout.
+  // No version check: nobody else can save in this tab's memory.
   http.put(
     "*/api/automation/v1/factories/:id/pages/default",
     async ({ params, request }) => {
       const factoryId = String(params.id);
-      const body = (await request.json()) as Pick<
-        FactoryPage,
-        "cards" | "version"
-      >;
+      const { cards } = (await request.json()) as Pick<FactoryPage, "cards">;
       const current = factoryPageOf(factoryId);
-      if (body.version !== current.version) {
-        return HttpResponse.json(
-          { detail: "Someone else changed this page. Load it again." },
-          { status: 409 },
-        );
-      }
-      const saved = {
-        ...current,
-        cards: body.cards,
-        version: current.version + 1,
-      };
+      const saved = { ...current, cards, version: current.version + 1 };
       factoryPages.set(factoryId, saved);
       return HttpResponse.json(saved);
     },

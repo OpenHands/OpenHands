@@ -212,7 +212,8 @@ function RouterNavigation({ children }: { children: React.ReactNode }) {
   );
 }
 
-function renderAt(path: string) {
+/** `beside` is drawn next to the routes, inside the router. */
+function renderAt(path: string, beside?: React.ReactNode) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -221,6 +222,7 @@ function renderAt(path: string) {
       <ActiveBackendProvider>
         <MemoryRouter initialEntries={[path]}>
           <RouterNavigation>
+            {beside}
             <Routes>
               <Route path="/factories" element={<FactoriesList />} />
               <Route path="/factories/:factoryId" element={<FactoryDetail />} />
@@ -2143,6 +2145,7 @@ describe("a factory's saved overview layout", () => {
       version: 5,
     };
 
+    /** Goes from one factory's Overview straight to another's. */
     function OpenDocsFactory() {
       const navigate = useNavigate();
       return (
@@ -2152,30 +2155,6 @@ describe("a factory's saved overview layout", () => {
         >
           open docs
         </button>
-      );
-    }
-
-    /** The Overview route with a button that goes to the other factory, as the sidebar does. */
-    function renderWithOtherFactory() {
-      const client = new QueryClient({
-        defaultOptions: { queries: { retry: false } },
-      });
-      return render(
-        <QueryClientProvider client={client}>
-          <ActiveBackendProvider>
-            <MemoryRouter initialEntries={["/factories/f-core/overview"]}>
-              <RouterNavigation>
-                <OpenDocsFactory />
-                <Routes>
-                  <Route
-                    path="/factories/:factoryId/overview"
-                    element={<FactoryOverview />}
-                  />
-                </Routes>
-              </RouterNavigation>
-            </MemoryRouter>
-          </ActiveBackendProvider>
-        </QueryClientProvider>,
       );
     }
 
@@ -2202,7 +2181,7 @@ describe("a factory's saved overview layout", () => {
       // Arrange
       const user = userEvent.setup();
       const answerSave = holdSaves();
-      renderWithOtherFactory();
+      renderAt("/factories/f-core/overview", <OpenDocsFactory />);
       await editLayout(user);
       await user.click(
         within(screen.getByTestId("factory-card-platform:runs")).getByTitle(
@@ -2255,7 +2234,7 @@ describe("a factory's saved overview layout", () => {
       vi.mocked(AutomationService.saveFactoryPage).mockRejectedValue(
         Object.assign(new Error("Conflict"), { status: 409 }),
       );
-      renderWithOtherFactory();
+      renderAt("/factories/f-core/overview", <OpenDocsFactory />);
       await editLayout(user);
       await user.click(saveButton()!);
       await screen.findByTestId("factory-layout-conflict");
