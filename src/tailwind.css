@@ -1544,3 +1544,8 @@ code .token {
 @utility corrective-nudge-icon-offset {
   margin-top: 5px;
 }
+
+/* Keep the managed-agent chooser bounded independently of session count. */
+@utility managed-agent-menu-height {
+  max-height: 40vh;
+}
