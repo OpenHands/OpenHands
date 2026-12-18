@@ -1,127 +1,136 @@
-import { describe, expect, it } from "vitest";
-import { readFactoryCards } from "#/api/factory-cards/factory-cards.api";
-import { FIXTURE_SERIES } from "#/api/factory-cards/fixtures";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  readFactoryCards,
+  streamFactoryCards,
+} from "#/api/factory-cards/factory-cards.api";
+import AutomationService from "#/api/automation-service/automation-service.api";
 import type {
+  MetricCardRead,
   MetricCardReadRequest,
-  MetricResult,
 } from "#/types/factory-cards";
 
-const request = (
-  overrides: Partial<MetricCardReadRequest>,
-): MetricCardReadRequest => ({
-  cardId: "card",
-  key: FIXTURE_SERIES.tokens.key,
+vi.mock("#/api/automation-service/automation-service.api", () => ({
+  default: {
+    readFactoryPageCards: vi.fn(),
+    streamFactoryPageCardReads: vi.fn(),
+  },
+}));
+
+const liveRequest: MetricCardReadRequest = {
+  cardId: "merged-prs",
+  key: { name: "merged_prs", kind: "flow", reporting: "events" },
+  operation: "sum",
+  window: "7d",
+  bucket: null,
+  headline: "window_total",
+};
+
+const sampleRequest: MetricCardReadRequest = {
+  cardId: "sample:tokens-per-day",
+  key: { name: "tokens", kind: "flow", reporting: "periods", grain: "hour" },
   operation: "sum",
   window: "all",
   bucket: "day",
   headline: "last_full_bucket",
-  ...overrides,
-});
+};
 
-async function readOne(overrides: Partial<MetricCardReadRequest>) {
-  const [read] = await readFactoryCards("f-core", [request(overrides)]);
-  if (!("result" in read)) throw new Error(read.error.code);
-  return read.result as MetricResult;
-}
-
-describe("readFactoryCards with fixtures", () => {
-  it("headlines the last full day, leaving out the open one", async () => {
-    // Act
-    const result = await readOne({});
-
-    // Assert
-    expect(result.value).toBe(2.8e9);
-    expect(result.headlineBucket).toBe("2026-10-25T00:00:00.000Z");
-    expect(result.points?.at(-1)?.state).toBe("partial");
+describe("factory card API", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
   });
 
-  it("counts the open day in a window total", async () => {
+  it("reads explicit installed card ids through the automation service", async () => {
+    // Arrange
+    const reads: MetricCardRead[] = [
+      {
+        cardId: "merged-prs",
+        asOf: "2026-12-17T00:00:00Z",
+        result: {
+          value: 1,
+          count: 1,
+          headline: "window_total",
+          window: {
+            label: "7d",
+            since: "2026-12-10T00:00:00Z",
+            until: "2026-12-17T00:00:00Z",
+          },
+          total: 1,
+        },
+      },
+    ];
+    vi.mocked(AutomationService.readFactoryPageCards).mockResolvedValue(reads);
+
     // Act
-    const result = await readOne({ headline: "window_total", window: "7d" });
+    const result = await readFactoryCards("f-core", [liveRequest]);
 
     // Assert
-    expect(result.value).toBeCloseTo(10.09e9);
-    expect(result.window.since).toBe("2026-10-20T00:00:00.000Z");
+    expect(result).toEqual(reads);
+    expect(AutomationService.readFactoryPageCards).toHaveBeenCalledWith(
+      "f-core",
+      [liveRequest],
+    );
   });
 
-  it("says how many hours each day reported", async () => {
+  it("answers sample card ids from local fixtures without calling automation", async () => {
     // Act
-    const result = await readOne({});
+    const result = await readFactoryCards("f-core", [sampleRequest]);
 
     // Assert
-    expect(result.points?.[3]).toMatchObject({
-      state: "complete",
-      reported: 15,
-      expected: 24,
-    });
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({ cardId: "sample:tokens-per-day" });
+    expect(AutomationService.readFactoryPageCards).not.toHaveBeenCalled();
   });
 
-  it("adds days up into weeks that start on Monday", async () => {
+  it("splits mixed sample and installed card reads", async () => {
+    // Arrange
+    const liveReads: MetricCardRead[] = [
+      {
+        cardId: "merged-prs",
+        asOf: "2026-12-17T00:00:00Z",
+        result: {
+          value: 1,
+          count: 1,
+          headline: "window_total",
+          window: { label: "7d", until: "2026-12-17T00:00:00Z" },
+          total: 1,
+        },
+      },
+    ];
+    vi.mocked(AutomationService.readFactoryPageCards).mockResolvedValue(
+      liveReads,
+    );
+
     // Act
-    const result = await readOne({ bucket: "week" });
-
-    // Assert
-    expect(result.points?.map((point) => point.time)).toEqual([
-      "2026-10-19T00:00:00.000Z",
-      "2026-10-26T00:00:00.000Z",
-    ]);
-    expect(result.points?.map((point) => point.state)).toEqual([
-      "complete",
-      "partial",
-    ]);
-  });
-
-  it("reads the latest value of a level key", async () => {
-    // Act
-    const result = await readOne({
-      key: FIXTURE_SERIES.host_occupancy.key,
-      operation: "last",
-      headline: "latest",
-      bucket: null,
-    });
-
-    // Assert
-    expect(result.value).toBe(7.52);
-    expect(result.points).toBeUndefined();
-  });
-
-  it("counts only the latest period's facts behind a latest value", async () => {
-    // Act
-    const result = await readOne({
-      key: FIXTURE_SERIES.pr_merge_seconds_median.key,
-      operation: "last",
-      headline: "latest",
-      bucket: null,
-    });
-
-    // Assert
-    expect(result.count).toBe(20);
-  });
-
-  it("refuses a key the factory does not have, without failing the batch", async () => {
-    // Act
-    const reads = await readFactoryCards("f-core", [
-      request({ cardId: "a" }),
-      request({
-        cardId: "b",
-        key: { name: "nope", kind: "flow", reporting: "events" },
-      }),
+    const result = await readFactoryCards("f-core", [
+      sampleRequest,
+      liveRequest,
     ]);
 
     // Assert
-    expect(reads.map((read) => "error" in read)).toEqual([false, true]);
+    expect(result.map((read) => read.cardId)).toEqual([
+      "sample:tokens-per-day",
+      "merged-prs",
+    ]);
+    expect(AutomationService.readFactoryPageCards).toHaveBeenCalledWith(
+      "f-core",
+      [liveRequest],
+    );
   });
 
-  it("starts a weekly window on the Monday, so the last full week is whole", async () => {
+  it("streams card replacements through the automation service", async () => {
+    // Arrange
+    const onCard = vi.fn();
+    const signal = new AbortController().signal;
+    vi.mocked(AutomationService.streamFactoryPageCardReads).mockResolvedValue();
+
     // Act
-    const result = await readOne({
-      key: FIXTURE_SERIES.merged_prs.key,
-      window: "7d",
-      bucket: "week",
-    });
+    await streamFactoryCards("f-core", [liveRequest], { signal, onCard });
 
     // Assert
-    expect(result.window.since).toBe("2026-10-26T00:00:00.000Z");
-    expect(result.value).toBe(141);
+    expect(AutomationService.streamFactoryPageCardReads).toHaveBeenCalledWith(
+      "f-core",
+      [liveRequest],
+      { signal, onCard },
+    );
   });
 });

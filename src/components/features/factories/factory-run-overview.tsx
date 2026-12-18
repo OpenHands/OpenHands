@@ -7,6 +7,7 @@ import {
   type DragEvent,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { isSampleCardId } from "#/api/factory-cards/fixtures";
 import { ErrorState } from "#/components/features/automations/error-state";
 import { FactoryCardFrame } from "#/components/features/factories/factory-card-frame";
 import { builtinRunReads } from "#/components/features/factories/builtin-run-reads";
@@ -82,9 +83,11 @@ function findDrop(
 
 /** The cards of a factory's Overview, in the order and sizes of its layout. */
 export function FactoryRunOverview({
+  cardsCatalog,
   factoryId,
   layout,
 }: {
+  cardsCatalog: readonly FactoryCard[];
   factoryId: string;
   layout: FactoryLayout;
 }) {
@@ -133,12 +136,12 @@ export function FactoryRunOverview({
   const placed = useMemo(
     () =>
       layout.cards.flatMap(({ id, size, view }) => {
-        const card = findFactoryCard(id);
+        const card = findFactoryCard(id, cardsCatalog);
         return card?.kind === "metric"
           ? [{ card, view: resolveCardView(card, size, view) }]
           : [];
       }),
-    [layout.cards],
+    [cardsCatalog, layout.cards],
   );
   const requests = useMemo(
     () =>
@@ -200,7 +203,7 @@ export function FactoryRunOverview({
         view={view}
         title={title}
         state={stateOf(card)}
-        isSample={card.source === "automation"}
+        isSample={isSampleCardId(card.id)}
         testId={
           card.source === "builtin"
             ? `factory-overview-${card.id.split(":")[1]}`
@@ -249,7 +252,7 @@ export function FactoryRunOverview({
         )}
       >
         {layout.cards.map((entry) => {
-          const card = findFactoryCard(entry.id);
+          const card = findFactoryCard(entry.id, cardsCatalog);
           const { id } = entry;
           return card ? (
             <FactoryCardFrame

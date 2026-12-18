@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { readFactoryCards } from "#/api/factory-cards/factory-cards.api";
+import { readFixtureCards } from "#/api/factory-cards/fixture-reads";
 import { FIXTURE_DECLARATIONS } from "#/api/factory-cards/fixtures";
 import {
   readRequest,
@@ -10,6 +10,7 @@ import { MetricCard } from "#/components/features/factories/metric-card/metric-c
 import { I18nKey } from "#/i18n/declaration";
 import type {
   MetricCardDeclaration,
+  MetricCardRead,
   MetricCardView,
 } from "#/types/factory-cards";
 
@@ -19,13 +20,22 @@ const declaration = (id: string) => {
   return found;
 };
 
+function fixtureRead(
+  card: MetricCardDeclaration,
+  view: MetricCardView,
+): MetricCardRead {
+  const [read] = readFixtureCards("test-factory", [readRequest(card, view)]);
+  if (!read) throw new Error(`No fixture read for ${card.id}`);
+  return read;
+}
+
 async function renderCard(
   card: MetricCardDeclaration,
   saved?: Partial<MetricCardView>,
   isSample = false,
 ) {
   const view = resolveView(card, saved?.size ?? card.view.size, saved);
-  const [read] = await readFactoryCards("f-core", [readRequest(card, view)]);
+  const read = fixtureRead(card, view);
   render(
     <MetricCard
       declaration={card}

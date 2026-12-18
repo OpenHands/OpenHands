@@ -1,10 +1,11 @@
 import { useLocalStorage } from "@uidotdev/usehooks";
 import { useMemo, useState } from "react";
 import {
-  DEFAULT_LAYOUT,
+  defaultLayoutFor,
   placeCard,
   sanitizeLayout,
   type CardSize,
+  type FactoryCard,
   type DropPlace,
   type PlacedCard,
 } from "#/components/features/factories/factory-cards";
@@ -23,17 +24,23 @@ interface Draft {
  * Preview only: the layout is saved in this browser. The shared layout needs the
  * automation service API of OHE-4444.
  */
-export function useFactoryLayout(factoryId: string) {
+export function useFactoryLayout(
+  factoryId: string,
+  cardsCatalog: readonly FactoryCard[],
+) {
   const active = useActiveBackend();
   // No initial value: it would be written to storage and look like a saved layout.
   const [stored, setStored] = useLocalStorage<PlacedCard[] | undefined>(
     `oh:factory-overview-layout:${active.backend.id}:${active.orgId ?? "-"}:${factoryId}`,
   );
-  const saved = useMemo(() => sanitizeLayout(stored), [stored]);
+  const saved = useMemo(() => {
+    const layout = sanitizeLayout(stored, cardsCatalog);
+    return layout?.length || !stored?.length ? layout : null;
+  }, [cardsCatalog, stored]);
   const [anyDraft, setDraft] = useState<Draft | null>(null);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const draft = anyDraft?.factoryId === factoryId ? anyDraft : null;
-  const cards = (draft ? draft.cards : saved) ?? DEFAULT_LAYOUT;
+  const cards = (draft ? draft.cards : saved) ?? defaultLayoutFor(cardsCatalog);
 
   const change = (next: PlacedCard[] | null) =>
     setDraft({ factoryId, cards: next });
@@ -51,16 +58,21 @@ export function useFactoryLayout(factoryId: string) {
     },
     reset: () => change(null),
     place: (id: string, place: DropPlace | null) =>
-      change(placeCard(cards, id, place)),
+      change(placeCard(cards, id, place, cardsCatalog)),
     /** One place earlier (-1) or later (1). */
     move: (id: string, step: -1 | 1) => {
       const neighbour = cards[cards.findIndex((card) => card.id === id) + step];
       if (!neighbour) return;
       change(
-        placeCard(cards, id, {
-          id: neighbour.id,
-          position: step < 0 ? "before" : "after",
-        }),
+        placeCard(
+          cards,
+          id,
+          {
+            id: neighbour.id,
+            position: step < 0 ? "before" : "after",
+          },
+          cardsCatalog,
+        ),
       );
     },
     remove: (id: string) => change(cards.filter((card) => card.id !== id)),

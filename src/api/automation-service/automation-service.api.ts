@@ -55,13 +55,17 @@ import type {
 import { withPresetSources } from "#/utils/automation-preset-sources";
 import { base64ToBytes } from "#/utils/base64";
 import { downloadBlob } from "#/utils/utils";
+import type {
+  MetricCardRead,
+  MetricCardReadRequest,
+} from "#/types/factory-cards";
 import type { Backend, ResolvedActiveBackend } from "../backend-registry/types";
 import {
   getActiveBackend,
   getEffectiveLocalBackend,
 } from "../backend-registry/active-store";
 import { NoBackendAvailableError } from "../agent-server-client-options";
-import { callCloudProxy } from "../cloud/proxy";
+import { callCloudProxy, callCloudProxyStream } from "../cloud/proxy";
 import {
   AGENT_CANVAS_CLIENT_HEADERS,
   OPENHANDS_TELEMETRY_DISTINCT_ID_HEADER,
@@ -69,6 +73,7 @@ import {
 import {
   AUTOMATION_DRAFTS_FEATURE,
   FACTORIES_FEATURE,
+  FACTORY_METRIC_CARD_READS_FEATURE,
   MAX_BUDGET_PER_RUN_FEATURE,
 } from "#/constants/automation-form";
 import { AutomationImportRunBudgetError } from "#/utils/automation-export";
@@ -214,6 +219,91 @@ type AutomationServerInfoResponse = {
 export interface AutomationVersionInfo {
   packageVersion: string | null;
   sdkVersion: string | null;
+}
+
+interface FactoryPageCardReadWireEntry {
+  card_id: string;
+  as_of: string;
+  result?: {
+    type?: string;
+    value: number | null;
+    count?: number | null;
+    window?: { label?: string; since?: string; until?: string };
+  } | null;
+  error?: { code: string; message: string } | null;
+}
+
+interface FactoryPageCardReadWireResponse {
+  cards: FactoryPageCardReadWireEntry[];
+}
+
+function toMetricCardRead(entry: FactoryPageCardReadWireEntry): MetricCardRead {
+  if (entry.error) {
+    return {
+      cardId: entry.card_id,
+      asOf: entry.as_of,
+      error: entry.error,
+    };
+  }
+  const result = entry.result;
+  return {
+    cardId: entry.card_id,
+    asOf: entry.as_of,
+    result: {
+      value: result?.value ?? null,
+      count: result?.count ?? 0,
+      headline: "window_total",
+      window: {
+        label: (result?.window?.label ?? "7d") as "24h" | "7d" | "30d" | "all",
+        ...(result?.window?.since && { since: result.window.since }),
+        until: result?.window?.until ?? entry.as_of,
+      },
+      total: result?.value ?? null,
+    },
+  };
+}
+
+function metricReadRequestBody(requests: readonly MetricCardReadRequest[]) {
+  return {
+    window: requests[0]?.window ?? "7d",
+    cards: requests.map((request) => ({ card_id: request.cardId })),
+  };
+}
+
+async function readFactoryCardStream(
+  response: Response,
+  options: {
+    signal?: AbortSignal;
+    onCard: (card: MetricCardRead) => void;
+  },
+) {
+  if (!response.body) return;
+
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  try {
+    while (!options.signal?.aborted) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += value;
+      const events = buffer.split("\n\n");
+      buffer = events.pop() ?? "";
+      for (const event of events) {
+        const lines = event.split("\n");
+        if (!lines.some((line) => line.trim() === "event: card")) continue;
+        const data = lines
+          .filter((line) => line.startsWith("data:"))
+          .map((line) => line.slice(5).trimStart())
+          .join("\n");
+        if (!data) continue;
+        options.onCard(
+          toMetricCardRead(JSON.parse(data) as FactoryPageCardReadWireEntry),
+        );
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
 }
 
 // Local automation calls go to the automation sidecar that
@@ -1444,6 +1534,15 @@ class AutomationService {
     return Boolean(capabilities?.features?.includes(FACTORIES_FEATURE));
   }
 
+  /** Whether the active deployment can answer factory metric card reads. */
+  static supportsFactoryMetricCardReads(
+    capabilities: DeploymentCapabilities | null | undefined,
+  ): boolean {
+    return Boolean(
+      capabilities?.features?.includes(FACTORY_METRIC_CARD_READS_FEATURE),
+    );
+  }
+
   /**
    * Validate a draft without creating it. An invalid draft is a 200 carrying
    * field-addressed errors; only a malformed envelope is a 4xx.
@@ -1819,6 +1918,82 @@ class AutomationService {
     const { data } =
       await localAutomationAxios.post<GitSyncTriggerResponse>(path);
     return data;
+  }
+
+  static async readFactoryPageCards(
+    factoryId: string,
+    requests: readonly MetricCardReadRequest[],
+  ): Promise<MetricCardRead[]> {
+    const active = getActiveBackend().backend;
+    const path = `${AUTOMATION_BASE_PATH}/v1/factories/${encodeURIComponent(
+      factoryId,
+    )}/pages/default/reads`;
+    const body = metricReadRequestBody(requests);
+
+    if (active.kind === "cloud") {
+      const response = await callCloudProxy<FactoryPageCardReadWireResponse>({
+        backend: active,
+        method: "POST",
+        path,
+        body,
+        headers: await buildAutomationRequestHeaders(),
+      });
+      return response.cards.map(toMetricCardRead);
+    }
+
+    const { data } =
+      await localAutomationAxios.post<FactoryPageCardReadWireResponse>(
+        path,
+        body,
+      );
+    return data.cards.map(toMetricCardRead);
+  }
+
+  static async streamFactoryPageCardReads(
+    factoryId: string,
+    requests: readonly MetricCardReadRequest[],
+    options: {
+      signal?: AbortSignal;
+      onCard: (card: MetricCardRead) => void;
+    },
+  ): Promise<void> {
+    const active = getActiveBackend().backend;
+    const path = `${AUTOMATION_BASE_PATH}/v1/factories/${encodeURIComponent(
+      factoryId,
+    )}/pages/default/reads`;
+    const headers = await buildAutomationRequestHeaders({
+      Accept: "text/event-stream",
+      "Content-Type": "application/json",
+    });
+    const body = metricReadRequestBody(requests);
+
+    if (active.kind === "cloud") {
+      const response = await callCloudProxyStream({
+        backend: active,
+        method: "POST",
+        path,
+        body,
+        headers,
+        signal: options.signal,
+      });
+      await readFactoryCardStream(response, options);
+      return;
+    }
+
+    const backend = getEffectiveLocalBackend();
+    if (!backend) throw new NoBackendAvailableError();
+    const apiKey = backend.apiKey?.trim();
+    if (apiKey) headers["X-Session-API-Key"] = apiKey;
+
+    const response = await fetch(`${backend.host}${path}`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+      signal: options.signal,
+    });
+    if (!response.ok)
+      throw new Error(`Factory card stream failed: ${response.status}`);
+    await readFactoryCardStream(response, options);
   }
 
   static async checkHealth(): Promise<AutomationHealthResponse> {

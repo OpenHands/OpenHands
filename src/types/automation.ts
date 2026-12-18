@@ -381,11 +381,45 @@ export interface AutomationRunExportRow {
 }
 
 /** A named group of automations (`GET /v1/factories`). */
+export interface FactoryInstalledMetricCard {
+  id: string;
+  type: "metric" | string;
+  title: string;
+  description?: string | null;
+  query?: {
+    key?: string | null;
+    stream_name?: string | null;
+    operation?: string | null;
+  } | null;
+  display?: {
+    format?: string | null;
+    unit?: string | null;
+    precision?: number | null;
+    currency?: string | null;
+  } | null;
+  sizes?: string[] | null;
+  default_view?: {
+    size?: string | null;
+    chart?: string | null;
+    window?: string | null;
+    group_by?: string | null;
+    headline?: string | null;
+  } | null;
+}
+
+/** A named group of automations (`GET /v1/factories`). */
 export interface Factory {
   id: string;
   name: string;
   /** Markdown from the factory plugin's FACTORY.md; absent on older services. */
   description?: string | null;
+  /** Ordered installed metric card declarations; absent on older services. */
+  metric_cards?: FactoryInstalledMetricCard[] | null;
+  /** Outcome key registry; used to infer basic card capabilities. */
+  outcome_keys?: Record<
+    string,
+    { kind?: string | null; semantics?: string | null; grain?: string | null }
+  > | null;
   /** Live (not soft-deleted) automations in the factory. */
   automation_count: number;
   created_at: string;

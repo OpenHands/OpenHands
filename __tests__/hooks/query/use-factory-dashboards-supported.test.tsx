@@ -17,6 +17,7 @@ import { FACTORY_DASHBOARDS_EXPERIMENTAL_FEATURE } from "#/constants/factories";
 import {
   useFactoriesSupported,
   useFactoryDashboardsSupported,
+  useFactoryMetricCardReadsSupported,
 } from "#/hooks/query/use-factories";
 import { useDeploymentSwitch } from "#/hooks/query/use-deployment-switch";
 import { callCloudProxy } from "#/api/cloud/proxy";
@@ -147,6 +148,34 @@ afterEach(() => {
   vi.unstubAllEnvs();
   window.localStorage.clear();
   __resetActiveStoreForTests();
+});
+
+describe("useFactoryMetricCardReadsSupported", () => {
+  async function metricReadsSupported(features: string[]) {
+    vi.spyOn(AutomationService, "getCapabilities").mockResolvedValue({
+      ready: true,
+      triggerKinds: [],
+      eventSources: [],
+      eventTypes: [],
+      triggers: {},
+      features,
+    });
+    const rendered = renderHook(() => useFactoryMetricCardReadsSupported(), {
+      wrapper: Wrapper,
+    });
+    await waitFor(() => expect(rendered.result.current.isLoading).toBe(false));
+    return rendered.result.current.isSupported;
+  }
+
+  it("is supported when the automation service advertises metric card reads", async () => {
+    expect(
+      await metricReadsSupported(["factories", "factoryMetricCardReads"]),
+    ).toBe(true);
+  });
+
+  it("stays off when the automation service does not advertise metric card reads", async () => {
+    expect(await metricReadsSupported(["factories"])).toBe(false);
+  });
 });
 
 describe("useFactoryDashboardsSupported on a local backend", () => {

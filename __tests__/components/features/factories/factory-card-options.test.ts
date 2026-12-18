@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { FIXTURE_DECLARATIONS } from "#/api/factory-cards/fixtures";
 import {
   bucketOf,
   choicesFor,
@@ -6,15 +7,29 @@ import {
   resolveCardView,
 } from "#/components/features/factories/factory-card-options";
 import {
+  BUILTIN_CARDS,
   findFactoryCard,
   sanitizeLayout,
   type MetricFactoryCard,
 } from "#/components/features/factories/factory-cards";
 
+const sampleCards: MetricFactoryCard[] = FIXTURE_DECLARATIONS.map(
+  (declaration) => ({
+    id: declaration.id,
+    source: "automation",
+    kind: "metric",
+    title: { text: declaration.display.title },
+    sizes: declaration.sizes,
+    declaration,
+  }),
+);
+
+const testCards = [...BUILTIN_CARDS, ...sampleCards];
+
 const metricCard = (id: string) => {
-  const card = findFactoryCard(id);
+  const card = findFactoryCard(id, testCards);
   if (card?.kind !== "metric") throw new Error(id);
-  return card as MetricFactoryCard;
+  return card;
 };
 
 describe("card view options", () => {
@@ -90,8 +105,10 @@ describe("card view options", () => {
     // Assert
     expect(bucketOf(view)).toBeNull();
     expect(request).toMatchObject({
+      cardId: card.declaration.id,
       key: card.declaration.key,
       operation: "last",
+      window: view.window,
       headline: "latest",
       bucket: null,
     });
@@ -124,13 +141,16 @@ describe("last full bucket in a 24 hour window", () => {
 describe("sanitizeLayout", () => {
   it("keeps saved view options and drops ones that are not strings", () => {
     // Act
-    const layout = sanitizeLayout([
-      {
-        id: "sample:tokens-per-day",
-        size: "large",
-        view: { chart: "sparkline", window: 7, title: "Tokens" },
-      },
-    ]);
+    const layout = sanitizeLayout(
+      [
+        {
+          id: "sample:tokens-per-day",
+          size: "large",
+          view: { chart: "sparkline", window: 7, title: "Tokens" },
+        },
+      ],
+      sampleCards,
+    );
 
     // Assert
     expect(layout).toEqual([

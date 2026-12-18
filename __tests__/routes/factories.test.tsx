@@ -97,8 +97,11 @@ vi.mock("#/api/automation-service/automation-service.api", () => ({
     getCapabilities: vi.fn(),
     supportsAutomationDrafts: vi.fn(),
     supportsFactories: vi.fn(),
+    supportsFactoryMetricCardReads: vi.fn(),
     listFactories: vi.fn(),
     getFactory: vi.fn(),
+    readFactoryPageCards: vi.fn(),
+    streamFactoryPageCardReads: vi.fn(),
     createFactory: vi.fn(),
     renameFactory: vi.fn(),
     deleteFactory: vi.fn(),
@@ -141,6 +144,26 @@ function createAutomation(overrides: Partial<Automation>): Automation {
 }
 
 const coreFactory = createFactory({ id: "f-core", name: "Core SDLC" });
+const metricFactory = createFactory({
+  id: "f-core",
+  name: "Core SDLC",
+  metric_cards: [
+    {
+      id: "merged-prs",
+      type: "metric",
+      title: "Merged PRs",
+      query: {
+        key: "merged_prs",
+        stream_name: "code-review",
+        operation: "last",
+      },
+      display: { format: "number", unit: "PRs" },
+      sizes: ["medium", "full"],
+      default_view: { size: "full", headline: "last", window: "7d" },
+    },
+  ],
+  outcome_keys: { merged_prs: { kind: "level" } },
+});
 const docsFactory = createFactory({
   id: "f-docs",
   name: "Docs",
@@ -225,13 +248,16 @@ beforeEach(() => {
   vi.mocked(AutomationService.checkHealth).mockResolvedValue({ status: "ok" });
   vi.mocked(AutomationService.getCapabilities).mockResolvedValue({
     ready: true,
-    features: ["factories"],
+    features: ["factories", "factoryMetricCardReads"],
     triggerKinds: ["cron"],
     eventSources: [],
     eventTypes: [],
     triggers: {},
   });
   vi.mocked(AutomationService.supportsFactories).mockReturnValue(true);
+  vi.mocked(
+    AutomationService.supportsFactoryMetricCardReads,
+  ).mockReturnValue(true);
   vi.spyOn(
     experimentalFeaturesService,
     "listExperimentalFeatures",
@@ -268,6 +294,26 @@ beforeEach(() => {
     if (!found) throw Object.assign(new Error("Not found"), { status: 404 });
     return found;
   });
+  vi.mocked(AutomationService.readFactoryPageCards).mockResolvedValue([
+    {
+      cardId: "merged-prs",
+      asOf: "2026-12-17T00:00:00Z",
+      result: {
+        value: 1,
+        count: 1,
+        headline: "latest",
+        window: {
+          label: "7d",
+          since: "2026-12-10T00:00:00Z",
+          until: "2026-12-17T00:00:00Z",
+        },
+        total: 1,
+      },
+    },
+  ]);
+  vi.mocked(AutomationService.streamFactoryPageCardReads).mockReturnValue(
+    new Promise(() => {}),
+  );
   vi.mocked(AutomationService.getAutomations).mockImplementation(
     async (_limit, _offset, _runAs, _tag, factoryId, inFactory) => {
       const everything = [
@@ -1610,6 +1656,10 @@ describe("a factory's description", () => {
 });
 
 describe("a factory's overview", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
   afterEach(() => {
     onlineManager.setOnline(true);
     focusManager.setFocused(undefined);
@@ -2029,5 +2079,113 @@ describe("sample cards on a factory's overview", () => {
     expect(
       within(popover).queryByTestId("factory-card-option-chart"),
     ).toBeNull();
+  });
+
+  it("keeps an explicitly empty saved layout empty", async () => {
+    // Arrange
+    window.localStorage.setItem(
+      "oh:factory-overview-layout:local-1:-:f-core",
+      "[]",
+    );
+
+    // Act
+    renderAt("/factories/f-core/overview");
+
+    // Assert
+    expect(await screen.findByTestId("factory-overview-empty")).toBeVisible();
+    expect(screen.queryByTestId("factory-overview-runs")).toBeNull();
+  });
+});
+
+describe("installed metric card on a factory overview", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    vi.mocked(AutomationService.getFactory).mockImplementation(async (id) => {
+      if (id === metricFactory.id) return metricFactory;
+      throw Object.assign(new Error("Not found"), { status: 404 });
+    });
+  });
+
+  it("renders the first installed scalar declaration with its declared window", async () => {
+    // Act
+    renderAt("/factories/f-core/overview");
+
+    // Assert
+    const card = await screen.findByTestId("factory-card-merged-prs");
+    expect(card).toHaveAttribute("data-size", "wide");
+    expect(within(card).getByText("Merged PRs")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        within(card).getByTestId("factory-card-value-merged-prs"),
+      ).toHaveTextContent("1"),
+    );
+    expect(within(card).getByTestId("metric-card-unit")).toHaveTextContent(
+      "PRs",
+    );
+    expect(AutomationService.readFactoryPageCards).toHaveBeenCalledWith(
+      "f-core",
+      [
+        expect.objectContaining({
+          cardId: "merged-prs",
+          window: "7d",
+          key: { name: "merged_prs", kind: "level", reporting: "events" },
+          operation: "last",
+          headline: "latest",
+          bucket: null,
+        }),
+      ],
+    );
+  });
+
+  it("does not request installed card reads when the capability is unavailable", async () => {
+    vi.mocked(
+      AutomationService.supportsFactoryMetricCardReads,
+    ).mockReturnValue(false);
+
+    renderAt("/factories/f-core/overview");
+
+    await screen.findByTestId("factory-overview-runs");
+    expect(screen.queryByTestId("factory-card-merged-prs")).toBeNull();
+    expect(AutomationService.readFactoryPageCards).not.toHaveBeenCalled();
+    expect(AutomationService.streamFactoryPageCardReads).not.toHaveBeenCalled();
+  });
+
+  it("applies live card replacements without reloading", async () => {
+    // Arrange
+    vi.mocked(AutomationService.streamFactoryPageCardReads).mockImplementation(
+      async (_factoryId, _requests, options) => {
+        options.onCard({
+          cardId: "merged-prs",
+          asOf: "2026-12-17T00:01:00Z",
+          result: {
+            value: 2,
+            count: 2,
+            headline: "window_total",
+            window: {
+              label: "7d",
+              since: "2026-12-10T00:00:00Z",
+              until: "2026-12-17T00:01:00Z",
+            },
+            total: 2,
+          },
+        });
+        return new Promise(() => {});
+      },
+    );
+
+    // Act
+    renderAt("/factories/f-core/overview");
+
+    // Assert
+    const card = await screen.findByTestId("factory-card-merged-prs");
+    await waitFor(() =>
+      expect(
+        within(card).getByTestId("factory-card-value-merged-prs"),
+      ).toHaveTextContent("2"),
+    );
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(AutomationService.streamFactoryPageCardReads).toHaveBeenCalledTimes(
+      1,
+    );
   });
 });

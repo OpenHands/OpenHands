@@ -22,6 +22,7 @@ import {
 import { KebabMenu } from "#/components/features/automations/kebab-menu";
 import { AddAutomationsModal } from "#/components/features/factories/add-automations-modal";
 import { FactoryCardPicker } from "#/components/features/factories/factory-card-picker";
+import { factoryCardsFor } from "#/components/features/factories/factory-cards";
 import { FactoryNameModal } from "#/components/features/factories/factory-name-modal";
 import { FactoryRunOverview } from "#/components/features/factories/factory-run-overview";
 import { BrandButton } from "#/components/features/settings/brand-button";
@@ -40,6 +41,7 @@ import {
   useFactory,
   useFactoriesSupported,
   useFactoryDashboardsSupported,
+  useFactoryMetricCardReadsSupported,
   useRenameFactory,
 } from "#/hooks/query/use-factories";
 import { useWorklogsSupported } from "#/hooks/query/use-worklogs";
@@ -76,7 +78,6 @@ export function FactoryPage({
   const { canManage, isLoading: isPermissionsLoading } =
     useAutomationPermissions();
   const { navigate } = useNavigation();
-  const layout = useFactoryLayout(factoryId);
   const renameFactory = useRenameFactory();
   const deleteFactory = useDeleteFactory();
   const [isAddAutomationsOpen, setIsAddAutomationsOpen] = useState(false);
@@ -97,6 +98,18 @@ export function FactoryPage({
 
   const { isLoading: isDashboardsLoading, isSupported: isDashboardsSupported } =
     useFactoryDashboardsSupported();
+  const {
+    isLoading: isMetricCardReadsLoading,
+    isSupported: isMetricCardReadsSupported,
+  } = useFactoryMetricCardReadsSupported();
+  const cardsCatalog = useMemo(
+    () =>
+      factoryCardsFor(factory, {
+        includeInstalledMetricCards: isMetricCardReadsSupported,
+      }),
+    [factory, isMetricCardReadsSupported],
+  );
+  const layout = useFactoryLayout(factoryId, cardsCatalog);
 
   const hasDescription = Boolean(factory?.description?.trim());
 
@@ -160,7 +173,8 @@ export function FactoryPage({
   if (
     isCapabilitiesLoading ||
     (isSupported && isFactoryLoading) ||
-    (section === "overview" && isDashboardsLoading) ||
+    (section === "overview" &&
+      (isDashboardsLoading || isMetricCardReadsLoading)) ||
     (section === "worklogs" && isWorklogsLoading)
   ) {
     return renderPlain(<AutomationCardSkeleton />);
@@ -202,7 +216,11 @@ export function FactoryPage({
   const renderSection = () => {
     if (section === "overview") {
       return isDashboardsSupported ? (
-        <FactoryRunOverview factoryId={factory.id} layout={layout} />
+        <FactoryRunOverview
+          cardsCatalog={cardsCatalog}
+          factoryId={factory.id}
+          layout={layout}
+        />
       ) : (
         <p data-testid="overview-unsupported" className="text-sm text-muted">
           {t(I18nKey.FACTORIES$OVERVIEW_UNSUPPORTED)}
@@ -251,7 +269,9 @@ export function FactoryPage({
       navTestIdBase="factory-navbar"
       items={navItems}
       aside={
-        layout.isEditing ? <FactoryCardPicker layout={layout} /> : undefined
+        layout.isEditing ? (
+          <FactoryCardPicker cardsCatalog={cardsCatalog} layout={layout} />
+        ) : undefined
       }
     >
       {layout.isEditing ? (
