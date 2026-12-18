@@ -73,7 +73,9 @@ import {
 import {
   AUTOMATION_DRAFTS_FEATURE,
   FACTORIES_FEATURE,
+  MAX_BUDGET_PER_RUN_FEATURE,
 } from "#/constants/automation-form";
+import { AutomationImportRunBudgetError } from "#/utils/automation-export";
 import { randomUUID } from "#/utils/random-uuid";
 
 const AUTOMATION_BASE_PATH = "/api/automation";
@@ -559,6 +561,11 @@ function buildCreateAutomationRequest(
       }),
       ...(spec.timeout != null && { timeout: spec.timeout }),
       ...(factoryId && { factory_id: factoryId }),
+      // The placeholder trigger starts fresh conversations, so the service
+      // takes the cap with the record and it is never uncapped.
+      ...(spec.max_budget_per_run != null && {
+        max_budget_per_run: spec.max_budget_per_run,
+      }),
     },
   };
 }
@@ -852,6 +859,22 @@ class AutomationService {
     factoryId?: string,
   ): Promise<Automation> {
     const active = getActiveBackend();
+    const maxBudgetPerRun = spec.max_budget_per_run ?? null;
+    if (maxBudgetPerRun !== null) {
+      // Only a built-in prompt automation on a service that advertises the
+      // budget keeps it. Refuse before writing anything rather than import an
+      // uncapped copy that could later be enabled.
+      const eligible = !spec.script && !spec.plugins?.length;
+      const features = eligible
+        ? await AutomationService.getCapabilities().then(
+            (capabilities) => capabilities.features ?? [],
+            () => [],
+          )
+        : [];
+      if (!features.includes(MAX_BUDGET_PER_RUN_FEATURE)) {
+        throw new AutomationImportRunBudgetError();
+      }
+    }
     if (spec.script) {
       return AutomationService.createScriptAutomation(
         active,
@@ -887,22 +910,31 @@ class AutomationService {
     };
 
     try {
+      let updated: Automation;
       if (active.backend.kind === "cloud") {
-        return await callCloudProxy<Automation>({
+        updated = await callCloudProxy<Automation>({
           backend: active.backend,
           method: "PATCH",
           path: updatePath,
           body: updateBody,
           headers: await buildPinnedCloudHeaders(active),
         });
+      } else {
+        const { data } = await localAutomationAxios.patch<Automation>(
+          updatePath,
+          updateBody,
+          await buildPinnedLocalConfig(active.backend),
+        );
+        updated = data;
       }
-
-      const { data } = await localAutomationAxios.patch<Automation>(
-        updatePath,
-        updateBody,
-        await buildPinnedLocalConfig(active.backend),
-      );
-      return data;
+      // A service that dropped the cap must not leave an uncapped copy.
+      if (
+        maxBudgetPerRun !== null &&
+        updated.max_budget_per_run !== maxBudgetPerRun
+      ) {
+        throw new AutomationImportRunBudgetError();
+      }
+      return updated;
     } catch (updateError) {
       try {
         if (active.backend.kind === "cloud") {

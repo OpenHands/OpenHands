@@ -149,6 +149,7 @@ describe("automation-setup-draft-service", () => {
     agentProfileId: "",
     showTimeout: false,
     timeoutSeconds: "",
+    runBudgetUsd: "",
     kind: "prompt",
   };
 

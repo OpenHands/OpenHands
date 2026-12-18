@@ -1,5 +1,9 @@
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { compile } from "@tailwindcss/node";
+import { parse } from "postcss";
 import React from "react";
-import { screen, render } from "@testing-library/react";
+import { screen, render, fireEvent } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "test-utils";
 import { ChatInputField } from "#/components/features/chat/components/chat-input-field";
@@ -260,5 +264,96 @@ describe("resolve-picker-kind", () => {
     ] as const)("treats %s as started", (field) => {
       expect(hasConversationStarted({ ...empty, [field]: true })).toBe(true);
     });
+  });
+});
+
+describe("ChatInputField shipped CSS", () => {
+  it("keeps fixed input typography and the unlayered pre-wrap cascade", async () => {
+    const { container } = renderWithProviders(<Harness disabled={false} />);
+    const input = screen.getByRole("textbox");
+    const frame = input.parentElement!;
+    const compiler = await compile(
+      await readFile(resolve("src/tailwind.css"), "utf8"),
+      { base: resolve("src"), onDependency: () => {} },
+    );
+    const css = parse(
+      compiler.build(
+        Array.from(container.querySelectorAll("[class]")).flatMap((element) =>
+          Array.from(element.classList),
+        ),
+      ),
+    );
+    for (const element of [frame, input]) {
+      const sizes: string[] = [];
+      css.walkRules((rule) => {
+        if (
+          !Array.from(element.classList).some(
+            (name) => rule.selector === `.${name}`,
+          )
+        )
+          return;
+        rule.walkDecls("font-size", (decl) => {
+          sizes.push(decl.value);
+        });
+      });
+      expect(sizes).toEqual(["16px"]);
+    }
+    // An unlayered shorthand outranks every utility-layer longhand, regardless
+    // of generated utility order. Moving it into @layer would change wrapping.
+    const wrappingRules: string[] = [];
+    css.walkRules((rule) => {
+      if (rule.selector !== ".chat-input") return;
+      let parent = rule.parent;
+      while (parent && parent.type !== "root") {
+        expect(parent.type === "atrule" && parent.name === "layer").toBe(false);
+        parent = parent.parent;
+      }
+      rule.walkDecls((decl) => {
+        if (
+          [
+            "white-space",
+            "text-wrap-mode",
+            "white-space-collapse",
+            "text-overflow",
+          ].includes(decl.prop)
+        ) {
+          wrappingRules.push(`${decl.prop}: ${decl.value}`);
+        }
+      });
+    });
+    expect(wrappingRules).toEqual([
+      "text-overflow: inherit",
+      "white-space: pre-wrap",
+    ]);
+  });
+
+  it("forwards multiline editing, paste, keyboard and focus events", () => {
+    const onInput = vi.fn();
+    const onPaste = vi.fn();
+    const onKeyDown = vi.fn();
+    const onFocus = vi.fn();
+    const onBlur = vi.fn();
+    renderWithProviders(
+      <ChatInputField
+        chatInputRef={React.createRef<HTMLDivElement>()}
+        onInput={onInput}
+        onPaste={onPaste}
+        onKeyDown={onKeyDown}
+        onFocus={onFocus}
+        onBlur={onBlur}
+      />,
+    );
+    const input = screen.getByRole("textbox");
+    input.textContent = "first line\nsecond line";
+    fireEvent.input(input);
+    fireEvent.paste(input);
+    fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+    fireEvent.blur(input);
+    expect(input.textContent).toBe("first line\nsecond line");
+    expect(onInput).toHaveBeenCalledOnce();
+    expect(onPaste).toHaveBeenCalledOnce();
+    expect(onKeyDown.mock.calls[0][0].shiftKey).toBe(true);
+    expect(onFocus).toHaveBeenCalledOnce();
+    expect(onBlur).toHaveBeenCalledOnce();
   });
 });

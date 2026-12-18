@@ -1,10 +1,17 @@
 // Native loader hooks and cross-realm identity assertions require ordinary forks.
 export const FORK_TEST_SUITES = [
+  "src/extensions/canvas-extension-app-view.test.ts",
+
+  "__tests__/components/features/chat/components/chat-input-field.test.tsx",
+  "__tests__/components/onboarding/say-hello-step.test.tsx",
+  "__tests__/components/features/sidebar/mars-session-panel.test.tsx",
+  "__tests__/components/features/conversation-panel/budget-display.test.tsx",
   "__tests__/components/conversation-events/chat/messages-virtualization.test.tsx",
   "__tests__/api/option-service.test.ts",
   "__tests__/themes/heroui-css.test.ts",
   "__tests__/components/backends/backend-form-modal.test.tsx",
   "__tests__/components/automations/automation-setup-panel.test.tsx",
+  "__tests__/components/automations/automation-event-picker.test.tsx",
   "__tests__/components/backends/add-backend-modal.test.tsx",
   "__tests__/components/onboarding/onboarding-modal.test.tsx",
   "__tests__/components/features/chat/change-agent-context-menu.test.tsx",
@@ -18,6 +25,7 @@ export const FORK_TEST_SUITES = [
   "__tests__/api/cloud/settings-service.test.ts",
   // Cloud SDK fetch calls must share MSW's global realm, not a reused VM realm.
   "__tests__/api/cloud/git-service.test.ts",
+  "__tests__/routes/automation-events.test.tsx",
   "__tests__/components/features/skills/extensions-mobile-hub.test.tsx",
   "__tests__/routes/automation-routes-without-interface.test.ts",
   "__tests__/routes/files-tab.test.tsx",
@@ -79,6 +87,8 @@ export const FORK_TEST_SUITES = [
   "__tests__/themes/color-themes.test.tsx",
   "__tests__/themes/tailwind-text-base.test.ts",
   "__tests__/themes/shared-recipes.test.ts",
+  "__tests__/themes/fixed-owner-colors.test.tsx",
+  "__tests__/components/features/chat/message-reactions.test.tsx",
   "__tests__/utils/hover-reveal-classes.test.ts",
   "__tests__/utils/workspace-file-discovery.test.ts",
   "__tests__/vite-config.test.ts",

@@ -4,7 +4,6 @@ import CircleIcon from "#/icons/u-circle.svg?react";
 import CheckCircleIcon from "#/icons/u-check-circle.svg?react";
 import CheckCircleHalfIcon from "#/icons/u-check-circle-half.svg?react";
 import { I18nKey } from "#/i18n/declaration";
-import { cn } from "#/utils/utils";
 import { Typography } from "#/ui/typography";
 
 interface TaskItemProps {
@@ -39,15 +38,13 @@ export function TaskItem({ task }: TaskItemProps) {
       <div className="shrink-0">{icon}</div>
       <div className="flex flex-col items-start justify-center leading-4 text-nowrap whitespace-pre font-normal">
         <Typography.Text
-          className={cn(
-            "text-xs",
-            isDoneStatus ? "text-muted" : "text-contrast",
-          )}
+          size="xs"
+          className={isDoneStatus ? "text-muted" : "text-contrast"}
         >
           {task.title}
         </Typography.Text>
         {task.notes && (
-          <Typography.Text className="text-3xs text-muted">
+          <Typography.Text size="3xs" className="text-muted">
             {t(I18nKey.TASK_TRACKING_OBSERVATION$TASK_NOTES)}: {task.notes}
           </Typography.Text>
         )}

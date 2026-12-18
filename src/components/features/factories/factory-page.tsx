@@ -40,6 +40,7 @@ import {
   useDeleteFactory,
   useFactory,
   useFactoriesSupported,
+  useFactoryDashboardsSupported,
   useRenameFactory,
 } from "#/hooks/query/use-factories";
 import { useWorklogsSupported } from "#/hooks/query/use-worklogs";
@@ -94,6 +95,8 @@ export function FactoryPage({
   const { isLoading: isWorklogsLoading, isSupported: isWorklogsSupported } =
     useWorklogsSupported();
 
+  const { isLoading: isDashboardsLoading, isSupported: isDashboardsSupported } =
+    useFactoryDashboardsSupported();
   const cardsCatalog = useMemo(() => factoryCardsFor(factory), [factory]);
   const layout = useFactoryLayout(factoryId, cardsCatalog);
 
@@ -101,12 +104,16 @@ export function FactoryPage({
 
   const navItems = useMemo<SubPageNavItem[]>(
     () => [
-      {
-        to: factoryOverviewPath(factoryId),
-        label: t(I18nKey.CONVERSATION$OVERVIEW),
-        Icon: LayoutDashboard,
-        testId: "factory-navigation-overview",
-      },
+      ...(isDashboardsSupported
+        ? [
+            {
+              to: factoryOverviewPath(factoryId),
+              label: t(I18nKey.CONVERSATION$OVERVIEW),
+              Icon: LayoutDashboard,
+              testId: "factory-navigation-overview",
+            },
+          ]
+        : []),
       ...(hasDescription
         ? [
             {
@@ -134,7 +141,7 @@ export function FactoryPage({
           ]
         : []),
     ],
-    [factoryId, hasDescription, isWorklogsSupported, t],
+    [factoryId, hasDescription, isDashboardsSupported, isWorklogsSupported, t],
   );
 
   const backLink = (
@@ -155,6 +162,7 @@ export function FactoryPage({
   if (
     isCapabilitiesLoading ||
     (isSupported && isFactoryLoading) ||
+    (section === "overview" && isDashboardsLoading) ||
     (section === "worklogs" && isWorklogsLoading)
   ) {
     return renderPlain(<AutomationCardSkeleton />);
@@ -195,12 +203,16 @@ export function FactoryPage({
 
   const renderSection = () => {
     if (section === "overview") {
-      return (
+      return isDashboardsSupported ? (
         <FactoryRunOverview
           cardsCatalog={cardsCatalog}
           factoryId={factory.id}
           layout={layout}
         />
+      ) : (
+        <p data-testid="overview-unsupported" className="text-sm text-muted">
+          {t(I18nKey.FACTORIES$OVERVIEW_UNSUPPORTED)}
+        </p>
       );
     }
     if (section === "description") {
@@ -289,7 +301,7 @@ export function FactoryPage({
               data-testid="factory-actions"
               className="flex items-center gap-2"
             >
-              {section === "overview" && (
+              {section === "overview" && isDashboardsSupported && (
                 <BrandButton
                   type="button"
                   variant="secondary"

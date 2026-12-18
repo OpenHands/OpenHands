@@ -490,7 +490,14 @@ export function ChatInputAgentModelPicker({
 
   const agentCaptionRow = (
     <div className="flex items-center justify-between gap-2 px-2 py-1">
-      <Typography.Text className="menu-caption-text font-semibold uppercase tracking-wide text-muted leading-4">
+      <Typography.Text
+        size="menuCaption"
+        weight="semibold"
+        casing="uppercase"
+        tracking="wide"
+        leading="4"
+        className="text-muted"
+      >
         {t(I18nKey.CHAT$AGENT_PROFILE_LABEL)}
       </Typography.Text>
       {!canSwitchAgentProfile && (
@@ -575,7 +582,11 @@ export function ChatInputAgentModelPicker({
       </ul>
       {canSwitchAgentProfile && profileState.isInConversation && (
         <div className="px-2 pt-1">
-          <Typography.Text className="menu-caption-text text-text-dim leading-4">
+          <Typography.Text
+            size="menuCaption"
+            leading="4"
+            className="text-text-dim"
+          >
             {t(I18nKey.CHAT$START_NEW_WITH_PROFILE_HINT)}
           </Typography.Text>
         </div>
@@ -605,7 +616,14 @@ export function ChatInputAgentModelPicker({
   const modelCaptionRow = (
     <div className="flex items-center justify-between gap-2 px-2 py-1">
       <span className="inline-flex items-center gap-1.5">
-        <Typography.Text className="menu-caption-text font-semibold uppercase tracking-wide text-muted leading-4">
+        <Typography.Text
+          size="menuCaption"
+          weight="semibold"
+          casing="uppercase"
+          tracking="wide"
+          leading="4"
+          className="text-muted"
+        >
           {pickerKind === "model"
             ? t(I18nKey.CHAT$ACP_MODEL_LABEL)
             : t(I18nKey.CHAT$LLM_PROFILE_LABEL)}
