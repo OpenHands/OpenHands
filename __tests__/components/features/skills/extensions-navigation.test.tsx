@@ -18,6 +18,8 @@ import type { Backend } from "#/api/backend-registry/types";
 import {
   ExtensionsNavigation,
   ExtensionsCompactNavigation,
+  extensionManagementPath,
+  isExtensionPathVisible,
 } from "#/components/features/skills/extensions-navigation";
 
 vi.mock("react-i18next", async (importOriginal) => ({
@@ -25,6 +27,15 @@ vi.mock("react-i18next", async (importOriginal) => ({
   useTranslation: () => ({
     t: (key: string) => (key === "NAV$EXTENSIONS" ? "Apps" : key),
     i18n: { language: "en", exists: () => false },
+  }),
+}));
+
+const marketplace = vi.hoisted(() => ({ isEnabled: true }));
+
+vi.mock("#/hooks/query/use-marketplace-enabled", () => ({
+  useMarketplaceEnabled: () => ({
+    isEnabled: marketplace.isEnabled,
+    isLoading: false,
   }),
 }));
 
@@ -67,6 +78,7 @@ function renderExtensionsNavigation(
 
 describe("ExtensionsNavigation", () => {
   beforeEach(() => {
+    marketplace.isEnabled = false;
     window.localStorage.clear();
     __resetActiveStoreForTests();
   });
@@ -92,15 +104,41 @@ describe("ExtensionsNavigation", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("keeps main's Cloud MCP and Skills links when unified Agent Profiles are off", () => {
+  it("lists the Marketplace first while it is switched on", () => {
+    marketplace.isEnabled = true;
+
+    renderExtensionsNavigation(<ExtensionsNavigation />);
+
+    const nav = screen.getByTestId("extensions-navbar-desktop");
+    expect(
+      within(nav)
+        .getAllByRole("link")
+        .map((link) => link.getAttribute("href")),
+    ).toEqual(["/marketplace", "/plugins", "/apps"]);
+  });
+
+  it("keeps Cloud MCP and Skills links on self-hosted instances when unified Agent Profiles are off", async () => {
     setRegisteredBackends([cloudBackend]);
     setActiveSelection({ backendId: cloudBackend.id });
+    server.use(
+      http.get("*/api/v1/web-client/config", () =>
+        HttpResponse.json({
+          providers_configured: [],
+          feature_flags: {
+            deployment_mode: "self_hosted",
+            enable_agent_profiles_page: false,
+          },
+        }),
+      ),
+    );
     renderExtensionsNavigation(<ExtensionsNavigation />);
     const nav = screen.getByTestId("extensions-navbar-desktop");
 
-    expect(within(nav).getByTestId("sidebar-extensions-/mcp")).toHaveAttribute(
-      "href",
-      "/mcp",
+    await waitFor(() =>
+      expect(within(nav).getByTestId("sidebar-extensions-/mcp")).toHaveAttribute(
+        "href",
+        "/mcp",
+      ),
     );
     expect(
       within(nav).getByTestId("sidebar-extensions-/skills"),
@@ -226,4 +264,43 @@ describe("ExtensionsNavigation", () => {
       expect(screen.queryByRole("button")).not.toBeInTheDocument();
     });
   });
+});
+
+describe("isExtensionPathVisible", () => {
+  const on = {
+    isCloudBackend: false,
+    areAppsSupported: false,
+    isMarketplaceEnabled: true,
+  };
+
+  it.each<[string, Partial<typeof on>, boolean]>([
+    ["/marketplace", {}, true],
+    ["/marketplace", { isMarketplaceEnabled: false }, false],
+    ["/plugins", {}, true],
+    ["/plugins", { isCloudBackend: true }, false],
+    ["/apps", { isCloudBackend: true }, false],
+    ["/apps", { isCloudBackend: true, areAppsSupported: true }, true],
+    ["/mcp", { isCloudBackend: true }, true],
+    ["/skills", { isCloudBackend: true }, true],
+  ])("%s with %j is %s", (path, overrides, expected) => {
+    expect(isExtensionPathVisible(path, { ...on, ...overrides })).toBe(
+      expected,
+    );
+  });
+});
+
+describe("extensionManagementPath", () => {
+  it.each<[string, boolean, string]>([
+    ["/mcp", true, "/agents"],
+    ["/skills", true, "/agents"],
+    ["/plugins", true, "/plugins"],
+    ["/apps", true, "/apps"],
+    ["/mcp", false, "/mcp"],
+    ["/skills", false, "/skills"],
+  ])(
+    "%s with unified agent profiles %s is managed at %s",
+    (to, unified, path) => {
+      expect(extensionManagementPath(to, unified)).toBe(path);
+    },
+  );
 });

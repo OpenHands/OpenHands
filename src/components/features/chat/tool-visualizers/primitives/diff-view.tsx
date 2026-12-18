@@ -88,8 +88,8 @@ const computeLineDiff = (oldText: string, newText: string): DiffRow[] => {
 };
 
 const ROW_STYLE: Record<DiffRow["type"], string> = {
-  add: "bg-status-success-bg text-status-success-text",
-  del: "bg-status-fail-bg text-status-fail-text",
+  add: "bg-tool-success-surface text-tool-success",
+  del: "bg-tool-failure-surface text-tool-failure",
   ctx: "text-muted",
 };
 const ROW_PREFIX: Record<DiffRow["type"], string> = {

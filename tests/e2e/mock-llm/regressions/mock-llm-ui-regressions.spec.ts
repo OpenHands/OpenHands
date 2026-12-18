@@ -1017,7 +1017,9 @@ test.describe("UI regressions", () => {
 
     await page.goto("/conversations", { waitUntil: "domcontentloaded" });
 
+    // The workspace chip opens a menu; "Browse Workspace…" opens the dialog.
     await page.getByTestId("open-workspace-button").click();
+    await page.getByTestId("workspace-option-browse").click();
     await expect(page.getByTestId("open-workspace-dialog-body")).toBeVisible();
 
     const dropdown = page.getByTestId("workspace-dropdown");
@@ -1086,6 +1088,7 @@ test.describe("UI regressions", () => {
     const openButton = page.getByTestId("open-workspace-button");
     await expect(openButton).toBeEnabled({ timeout: 15_000 });
     await openButton.click();
+    await page.getByTestId("workspace-option-browse").click();
     await expect(page.getByTestId("open-workspace-dialog-body")).toBeVisible();
 
     const dropdown = page.getByTestId("workspace-dropdown");
@@ -1119,6 +1122,7 @@ test.describe("UI regressions", () => {
     const reopenButton = page.getByTestId("open-workspace-button");
     await expect(reopenButton).toBeEnabled({ timeout: 15_000 });
     await reopenButton.click();
+    await page.getByTestId("workspace-option-browse").click();
     await expect(page.getByTestId("open-workspace-dialog-body")).toBeVisible();
 
     const restored = page.getByTestId("workspace-dropdown");
@@ -1168,6 +1172,7 @@ test.describe("UI regressions", () => {
     const openButton = page.getByTestId("open-workspace-button");
     await expect(openButton).toBeEnabled({ timeout: 15_000 });
     await openButton.click();
+    await page.getByTestId("workspace-option-browse").click();
     await expect(page.getByTestId("open-workspace-dialog-body")).toBeVisible();
 
     const dropdown = page.getByTestId("workspace-dropdown");

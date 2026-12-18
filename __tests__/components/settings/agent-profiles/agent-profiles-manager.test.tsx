@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -28,6 +28,9 @@ vi.mock("react-i18next", () => ({
         SETTINGS$PROFILE_SET_ACTIVE: "Set as active",
         SETTINGS$PROFILE_DELETE_TITLE: "Delete Profile",
         SETTINGS$AGENT_TYPE_ACP: "ACP",
+        SETTINGS$AGENT_PROFILE_PROJECTS_BADGE: "Projects",
+        SETTINGS$AGENT_PROFILE_PROJECTS_NOT_ACTIVE:
+          "Projects runs its coordinator and workers with this profile",
         SETTINGS$PROFILE_DELETE_CONFIRMATION: params?.name
           ? `Are you sure you want to delete "${params.name}"?`
           : "Are you sure you want to delete this profile?",
@@ -61,6 +64,18 @@ vi.mock("#/contexts/active-backend-context", () => ({
 const canManage = vi.hoisted(() => ({ value: true }));
 vi.mock("#/hooks/use-can-manage-org-profiles", () => ({
   useCanManageOrgProfiles: () => canManage.value,
+}));
+
+const projects = vi.hoisted(() => ({ enabled: false, loaded: true }));
+vi.mock("#/hooks/query/use-experimental-features", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("#/hooks/query/use-experimental-features")
+  >()),
+  useExperimentalFeatures: () => ({
+    data: projects.loaded
+      ? [{ key: "projects", enabled: projects.enabled }]
+      : undefined,
+  }),
 }));
 
 const mockProfiles: AgentProfileSummary[] = [
@@ -99,6 +114,8 @@ describe("AgentProfilesManager", () => {
 
   beforeEach(() => {
     canManage.value = true;
+    projects.enabled = false;
+    projects.loaded = true;
     queryClient = new QueryClient({
       defaultOptions: {
         queries: { retry: false },
@@ -385,6 +402,66 @@ describe("AgentProfilesManager", () => {
     await user.click(screen.getByText("Set as active"));
 
     expect(AgentProfilesService.activateProfile).toHaveBeenCalledWith("id-acp");
+  });
+
+  it.each([
+    ["on", true],
+    ["off", false],
+  ])(
+    "marks a project's profiles and keeps them from being active while Projects is %s",
+    async (_, enabled) => {
+      projects.enabled = enabled;
+      vi.mocked(AgentProfilesService.listProfiles).mockResolvedValue({
+        profiles: [
+          mockProfiles[0],
+          { ...mockProfiles[0], id: "id-coord", name: "project-coordinator" },
+          { ...mockProfiles[0], id: "id-worker", name: "project-worker" },
+        ],
+        active_agent_profile_id: "id-oh",
+      });
+
+      renderManager();
+      await screen.findByText("project-coordinator");
+      expect(
+        screen.queryAllByTestId("agent-profile-projects-badge"),
+      ).toHaveLength(enabled ? 2 : 0);
+
+      const user = userEvent.setup();
+      await user.click(screen.getAllByTestId("agent-profile-menu-trigger")[1]);
+      // Still editable and deletable; only Set active is held back.
+      const menu = within(screen.getByTestId("agent-profile-actions-menu"));
+      expect(screen.getAllByTestId("agent-profile-edit")[1]).toBeEnabled();
+      expect(menu.getByTestId("agent-profile-delete")).toBeEnabled();
+      const setActive = screen.getByTestId("agent-profile-set-active");
+      if (enabled) {
+        expect(setActive).toBeDisabled();
+        // Shown as text too: a disabled item's tooltip is out of keyboard reach.
+        expect(
+          screen.getByTestId("agent-profile-set-active-reason"),
+        ).toHaveTextContent(
+          "Projects runs its coordinator and workers with this profile",
+        );
+      } else {
+        expect(setActive).toBeEnabled();
+      }
+    },
+  );
+
+  it("keeps a project's profile from being activated before the switches load", async () => {
+    projects.loaded = false;
+    vi.mocked(AgentProfilesService.listProfiles).mockResolvedValue({
+      profiles: [
+        mockProfiles[0],
+        { ...mockProfiles[0], id: "id-worker", name: "project-worker" },
+      ],
+      active_agent_profile_id: "id-oh",
+    });
+
+    renderManager();
+    await screen.findByText("project-worker");
+    const user = userEvent.setup();
+    await user.click(screen.getAllByTestId("agent-profile-menu-trigger")[1]);
+    expect(screen.getByTestId("agent-profile-set-active")).toBeDisabled();
   });
 
   it("opens the delete modal from the row menu", async () => {

@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { HttpError } from "@openhands/typescript-client";
 import type { ExperimentalFeature } from "@openhands/typescript-client/clients";
 import { experimentalFeaturesService } from "#/api/experimental-features-service/experimental-features-service.api";
@@ -42,6 +42,19 @@ const listExperimentalFeatures = async (
     if (error instanceof HttpError && error.status === 404) return [];
     throw error;
   }
+};
+
+/** Whether a backend has a switch on, from the shared cache or fetched. */
+export const isExperimentalFeatureOn = async (
+  queryClient: QueryClient,
+  backend: Backend,
+  key: string,
+): Promise<boolean> => {
+  const features = await queryClient.ensureQueryData({
+    queryKey: experimentalFeaturesQueryKey(backend),
+    queryFn: () => listExperimentalFeatures(backend),
+  });
+  return features.some((feature) => feature.key === key && feature.enabled);
 };
 
 export const useIsExperimentalFeatureEnabled = (key: string): boolean => {

@@ -1,9 +1,7 @@
 import { test, expect } from "@playwright/test";
 import {
   seedLocalStorage,
-  routeSessionApiKey,
-  dismissAnalyticsModal,
-  waitForTestId,
+  openAgentProfileEditor,
 } from "../utils/mock-llm-helpers";
 
 test.describe.configure({ mode: "serial" });
@@ -16,12 +14,17 @@ test.describe("provider connection selector", () => {
   test("selects a supported provider in Add provider", async ({ page }) => {
     test.setTimeout(120_000);
 
-    await routeSessionApiKey(page);
-    await page.goto("/settings/llm", { waitUntil: "domcontentloaded" });
-    await dismissAnalyticsModal(page);
-    await waitForTestId(page, "add-provider-connection");
+    // "Add provider connection" is offered while creating a Model Router,
+    // in the Model Router section of an agent profile's editor.
+    await openAgentProfileEditor(page, "default");
+    await page
+      .getByTestId("agent-model-router-section")
+      .locator("summary")
+      .click();
+    await page.getByTestId("add-meta-profile").click();
+    await page.getByTestId("meta-profile-template-custom").click();
 
-    await page.getByTestId("add-provider-connection").click();
+    await page.getByTestId("meta-profile-add-provider-connection").click();
 
     const modal = page.getByTestId("provider-connection-modal");
     await expect(modal).toBeVisible();

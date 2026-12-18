@@ -21,6 +21,7 @@ import {
   getCloudOrganizations,
 } from "#/api/cloud/organization-service.api";
 import { updateCloudConversationPublicFlag } from "#/api/cloud/conversation-service.api";
+import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import { searchCloudSharedConversations } from "#/api/cloud/shared-conversation-service.api";
 import { useConversationPanelPreferencesStore } from "#/stores/conversation-panel-preferences-store";
 
@@ -265,6 +266,97 @@ describe("ConversationPanel shared list", () => {
     const row = await screen.findByRole("link", { name: /Teammate handoff/ });
     expect(
       within(row).queryByTestId("ellipsis-button"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("lets a member share their conversation with the org from the Private list", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    signInAsTeamOrgMember();
+    vi.mocked(updateCloudConversationPublicFlag).mockResolvedValue(
+      createMockConversation({ id: "1", public: true }),
+    );
+    renderCloudPanel(TEAM_ORG_ID);
+    const row = await screen.findByRole("link", { name: /Conversation 1/ });
+
+    // Act
+    await user.click(within(row).getByTestId("ellipsis-button"));
+    await user.click(await screen.findByTestId("toggle-shared-button"));
+
+    // Assert
+    expect(updateCloudConversationPublicFlag).toHaveBeenCalledWith("1", true);
+  });
+
+  it("lets a member stop sharing their conversation from the Private list", async () => {
+    // Arrange — the member's own listing says the conversation is shared.
+    const user = userEvent.setup();
+    signInAsTeamOrgMember();
+    vi.spyOn(
+      AgentServerConversationService,
+      "searchConversations",
+    ).mockResolvedValue({
+      items: [
+        createMockConversation({
+          id: "1",
+          title: "Conversation 1",
+          public: true,
+        }),
+      ],
+      next_page_id: null,
+    });
+    vi.mocked(updateCloudConversationPublicFlag).mockResolvedValue(
+      createMockConversation({ id: "1", public: false }),
+    );
+    renderCloudPanel(TEAM_ORG_ID);
+    const row = await screen.findByRole("link", { name: /Conversation 1/ });
+
+    // Act
+    await user.click(within(row).getByTestId("ellipsis-button"));
+    await user.click(await screen.findByTestId("toggle-shared-button"));
+
+    // Assert
+    expect(updateCloudConversationPublicFlag).toHaveBeenCalledWith("1", false);
+  });
+
+  it("offers sharing from the Private list when an Org Admin turned discovery off", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    signInAsTeamOrgMember();
+    vi.mocked(getCloudOrganizations).mockResolvedValue(
+      teamOrg({ enable_shared_conversation_discovery: false }),
+    );
+    renderCloudPanel(TEAM_ORG_ID);
+    const row = await screen.findByRole("link", { name: /Conversation 1/ });
+
+    // Act
+    await user.click(within(row).getByTestId("ellipsis-button"));
+
+    // Assert
+    expect(
+      await screen.findByTestId("toggle-shared-button"),
+    ).toBeInTheDocument();
+  });
+
+  it("does not offer sharing from the Private list in a personal workspace", async () => {
+    // Arrange — a personal workspace is the org whose id is the user's id.
+    const user = userEvent.setup();
+    vi.mocked(getCloudOrganizationMe).mockResolvedValue({
+      orgId: "org-personal",
+      userId: "org-personal",
+      role: "owner",
+      permissions: null,
+    });
+    renderCloudPanel("org-personal");
+    const row = await screen.findByRole("link", { name: /Conversation 1/ });
+    await waitFor(() => expect(getCloudOrganizationMe).toHaveBeenCalled());
+
+    // Act
+    await user.click(within(row).getByTestId("ellipsis-button"));
+
+    // Assert
+    await screen.findByTestId("delete-button");
+    expect(
+      screen.queryByTestId("toggle-shared-button"),
     ).not.toBeInTheDocument();
   });
 

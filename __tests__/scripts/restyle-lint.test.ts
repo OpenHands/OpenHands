@@ -2,15 +2,8 @@
 import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
-// Use the shipped policy; virtual probes only opt out of type-aware parsing.
-const eslint = new ESLint({
-  overrideConfig: [
-    {
-      languageOptions: { parserOptions: { project: null } },
-      rules: { "@typescript-eslint/prefer-optional-chain": "off" },
-    },
-  ],
-});
+// Exercise the shipped lint policy.
+const eslint = new ESLint();
 
 const probe = `
 import { Divider as Separator } from "#/ui/divider";
@@ -115,6 +108,440 @@ describe("Canvas UI appearance contracts", () => {
       result.messages.filter(
         (message) => message.ruleId === "shadcn/no-restyle",
       ),
+    ).toEqual([]);
+  });
+});
+
+describe("raw colors", () => {
+  const eslint = new ESLint({
+    overrideConfig: [
+      {
+        languageOptions: { parserOptions: { project: null } },
+        rules: { "@typescript-eslint/prefer-optional-chain": "off" },
+      },
+    ],
+  });
+
+  const probe = `
+export function Probe() {
+  return <>
+    <div className="text-red-500" />
+    <div className="text-unregistered-color" />
+    <svg><path fill="#ec4899" /></svg>
+    <div className="text-danger bg-surface text-foreground" />
+    <div className="bg-background text-base" />
+    <div className="bg-surface text-content" />
+    <div className="bg-content9" />
+  </>;
+}
+`;
+
+  describe("Canvas raw color rollout", () => {
+    it.each([
+      "src/components/features/backends/backend-status-dot.tsx",
+      "src/components/features/markdown/blockquote.tsx",
+      "src/components/features/mcp-page/mcp-server-health.tsx",
+    ])("rejects raw palette recipes in migrated owner %s", async (filePath) => {
+      const [result] = await eslint.lintText(
+        `
+const toneClasses = {
+  warning: "text-yellow-500",
+  muted: "text-muted",
+};
+export function Probe({ tone }: { tone: keyof typeof toneClasses }) {
+  return <div className={toneClasses[tone]} />;
+}
+`,
+        { filePath },
+      );
+
+      expect(
+        result.messages.filter(
+          (message) => message.ruleId === "shadcn/no-raw-colors",
+        ),
+      ).toEqual([
+        expect.objectContaining({
+          severity: 2,
+          messageId: expect.stringMatching(/^paletteClass/),
+        }),
+      ]);
+    });
+
+    it("keeps unrelated program tags outside broad string scanning", async () => {
+      const [result] = await eslint.lintText(
+        'export type Variant = "default" | "text-like";',
+        { filePath: "src/components/shared/buttons/modal-button.tsx" },
+      );
+
+      expect(result.fatalErrorCount).toBe(0);
+      expect(
+        result.messages.filter(
+          (message) => message.ruleId === "shadcn/no-raw-colors",
+        ),
+      ).toEqual([]);
+    });
+
+    it("keeps bracketed color literals under the separately staged arbitrary-value rule", async () => {
+      const [result] = await eslint.lintText(
+        'export function Probe() { return <div className="text-[#ec4899]" />; }',
+        { filePath: "src/routes/color-probe.tsx" },
+      );
+      expect(result.fatalErrorCount).toBe(0);
+      expect(
+        result.messages.filter(
+          ({ ruleId }) => ruleId === "shadcn/no-raw-colors",
+        ),
+      ).toEqual([]);
+      expect(
+        result.messages
+          .filter(({ ruleId }) => ruleId === "shadcn/no-arbitrary-values")
+          .map(({ severity }) => severity),
+      ).toEqual([2]);
+    });
+
+    it("accepts SVG classes that disable paint", async () => {
+      const [result] = await eslint.lintText(
+        'export function Probe() { return <svg className="fill-none stroke-none" />; }',
+        { filePath: "src/routes/paint-probe.tsx" },
+      );
+
+      expect(result.fatalErrorCount).toBe(0);
+      expect(
+        result.messages.filter(
+          (message) => message.ruleId === "shadcn/no-raw-colors",
+        ),
+      ).toEqual([]);
+    });
+
+    it.each(["src/routes/color-probe.tsx", "src/ui/color-probe.tsx"])(
+      "rejects raw colors and unknown tokens while accepting verified tokens in %s",
+      async (filePath) => {
+        const [result] = await eslint.lintText(probe, { filePath });
+        expect(result.fatalErrorCount).toBe(0);
+        expect(
+          result.messages
+            .filter((message) => message.ruleId === "shadcn/no-raw-colors")
+            .map(({ line, severity }) => ({ line, severity })),
+        ).toEqual([
+          { line: 4, severity: 2 },
+          { line: 5, severity: 2 },
+          { line: 6, severity: 2 },
+          { line: 10, severity: 2 },
+        ]);
+      },
+    );
+  });
+});
+describe("Owner-scoped selector hooks", () => {
+  it.each([
+    ["src/routes/selector-probe.tsx", [2]],
+    ["src/components/features/conversation/new-diffs-row.tsx", [2]],
+    [
+      "src/components/features/conversation/conversation-overview-diffs-row.tsx",
+      [],
+    ],
+  ])(
+    "allows the non-utility selector marker only in its owner: %s",
+    async (filePath, expected) => {
+      const [result] = await eslint.lintText(
+        'export function Probe() { return <div className="conversation-overview-diffs-git-action" />; }',
+        { filePath },
+      );
+      expect(result.fatalErrorCount).toBe(0);
+      expect(
+        result.messages
+          .filter(({ ruleId }) => ruleId === "shadcn/no-unknown-classes")
+          .map(({ severity }) => severity),
+      ).toEqual(expected);
+    },
+  );
+
+  it("recognizes the animation hook from project CSS without a global exemption", async () => {
+    const [result] = await eslint.lintText(
+      'export function Probe() { return <div className="environment-switch-overlay" />; }',
+      { filePath: "src/routes/animation-hook-probe.tsx" },
+    );
+    expect(result.fatalErrorCount).toBe(0);
+    expect(
+      result.messages.filter(
+        ({ ruleId }) => ruleId === "shadcn/no-unknown-classes",
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe("Pre appearance contract", () => {
+  const cases = [
+    {
+      jsx: '<Code font="mono" size="small" padding="medium" overflow="auto" className="mt-2 border border-border w-full" />',
+      allowed: true,
+    },
+    {
+      jsx: '<Code className="text-xl font-sans leading-none" />',
+      allowed: false,
+    },
+    { jsx: '<Code className="bg-danger text-danger" />', allowed: false },
+    {
+      jsx: '<Parts.Pre className="p-6 rounded-full shadow-none" />',
+      allowed: false,
+    },
+    { jsx: '<div className="text-xl bg-danger" />', allowed: true },
+  ];
+  const source = `import { Pre as Code } from "#/ui/pre";
+import * as Parts from "#/ui/pre";
+export function Probe() { return <>
+${cases.map(({ jsx }) => jsx).join("\n")}
+</>; }`;
+  it("keeps layout and border framing public, and directs appearance to existing variants", async () => {
+    const [result] = await eslint.lintText(source, {
+      filePath: "src/routes/pre-contract-probe.tsx",
+    });
+    expect(result.fatalErrorCount).toBe(0);
+    const messages = result.messages.filter(
+      ({ ruleId }) => ruleId === "shadcn/no-restyle",
+    );
+    expect(
+      new Set(messages.map(({ line }) => line - 4)),
+      JSON.stringify(messages),
+    ).toEqual(
+      new Set(cases.flatMap(({ allowed }, index) => (allowed ? [] : [index]))),
+    );
+    expect(messages.every(({ severity }) => severity === 2)).toBe(true);
+  });
+  it("keeps primitive implementation appearance exempt", async () => {
+    const [result] = await eslint.lintText(source, {
+      filePath: "src/ui/pre-contract-probe.tsx",
+    });
+    expect(
+      result.messages.filter(({ ruleId }) => ruleId === "shadcn/no-restyle"),
+    ).toEqual([]);
+  });
+});
+
+describe("Heading appearance contracts", () => {
+  const headingNames = ["H1", "H2", "H3"];
+  const imports = `import { H1, H2, H3, H1 as Title, H2 as Section, H3 as Subsection, Typography as Type, Text, Paragraph, CodeBlock } from "#/ui/typography";
+import * as Parts from "#/ui/typography";`;
+  const cases = [
+    ...headingNames.flatMap((heading, index) =>
+      [
+        heading,
+        ["Title", "Section", "Subsection"][index],
+        `Type.${heading}`,
+        `Parts.${heading}`,
+        `Parts.Typography.${heading}`,
+      ].map((component, form) => ({
+        jsx: `<${component} className="${["text-2xl", "font-bold", "leading-normal", "tracking-wide", "hover:text-title"][form]}" />`,
+        allowed: false,
+      })),
+    ),
+    {
+      jsx: '<Title size="compact" leading="normal" className="w-full mb-4 text-center text-danger" />',
+      allowed: true,
+    },
+    {
+      jsx: '<Type.H2 className="pr-6 pt-2 text-muted" />',
+      allowed: true,
+    },
+    { jsx: '<Parts.H3 className="mb-2 text-contrast" />', allowed: true },
+    { jsx: '<Title className="bg-danger rounded-full" />', allowed: false },
+    // Body typography and the generic variant API await their own audit.
+    ...[
+      "Text",
+      "Paragraph",
+      "CodeBlock",
+      "Type.Text",
+      "Type.Paragraph",
+      "Type.CodeBlock",
+      "Parts.Text",
+      "Parts.Typography.Text",
+    ].map((component) => ({
+      jsx: `<${component} className="text-xl font-bold leading-normal bg-danger" />`,
+      allowed: true,
+    })),
+    {
+      jsx: '<Type variant="h1" className="text-xl font-bold leading-normal" />',
+      allowed: true,
+    },
+    { jsx: '<h1 className="text-2xl font-bold" />', allowed: true },
+  ];
+  const source = `${imports}
+export function Probe() { return <>
+${cases.map(({ jsx }) => jsx).join("\n")}
+</>; }`;
+
+  it("protects heading members through direct, aliased, attached and namespace imports", async () => {
+    const [result] = await eslint.lintText(source, {
+      filePath: "src/routes/heading-contract-probe.tsx",
+    });
+    expect(result.fatalErrorCount).toBe(0);
+    const findings = result.messages.filter(
+      ({ ruleId }) => ruleId === "shadcn/no-restyle",
+    );
+    expect(new Set(findings.map(({ line }) => line - 4))).toEqual(
+      new Set(cases.flatMap(({ allowed }, index) => (allowed ? [] : [index]))),
+    );
+    expect(findings.every(({ severity }) => severity === 2)).toBe(true);
+  });
+
+  it("leaves primitive implementations responsible for appearance", async () => {
+    const [result] = await eslint.lintText(source, {
+      filePath: "src/ui/heading-contract-probe.tsx",
+    });
+    expect(result.fatalErrorCount).toBe(0);
+    expect(
+      result.messages.filter(({ ruleId }) => ruleId === "shadcn/no-restyle"),
+    ).toEqual([]);
+  });
+});
+
+describe("static classes", () => {
+  const probe = `
+import { Typography as Type } from "#/ui/typography";
+import { ComboboxCaretIcon as Caret } from "#/ui/combobox-caret";
+export function Probe({ color, wide, className }: { color: string; wide: boolean; className?: string }) {
+  return <>
+    <Type.Text className={\`text-\${color}\`} />
+    <Caret className={unresolvedClasses()} />
+    <Type.Text className={wide ? "w-full" : "w-auto"} />
+    <Caret className={className} />
+    <div className="flex-cols" />
+  </>;
+}
+`;
+
+  describe("Canvas static class policy", () => {
+    it("rejects opaque UI classes while permitting static choices and forwarding", async () => {
+      const [result] = await eslint.lintText(probe, {
+        filePath: "src/routes/lint-probe.tsx",
+      });
+      expect(result.fatalErrorCount).toBe(0);
+      const findings = result.messages.filter(
+        (message) => message.ruleId === "shadcn/require-static-classes",
+      );
+      expect(
+        findings.map(({ line, severity }) => ({ line, severity })),
+      ).toEqual([
+        { line: 6, severity: 2 },
+        { line: 7, severity: 2 },
+      ]);
+    });
+
+    it("exempts primitive internals but still rejects unknown utilities there", async () => {
+      const [result] = await eslint.lintText(probe, {
+        filePath: "src/ui/lint-probe.tsx",
+      });
+      expect(result.fatalErrorCount).toBe(0);
+      expect(
+        result.messages.filter(
+          (message) => message.ruleId === "shadcn/require-static-classes",
+        ),
+      ).toEqual([]);
+      expect(
+        result.messages
+          .filter((message) => message.ruleId === "shadcn/no-unknown-classes")
+          .map(({ line, severity }) => ({ line, severity })),
+      ).toEqual([{ line: 10, severity: 2 }]);
+    });
+  });
+});
+
+describe("Unused source suppression guard", () => {
+  const stale =
+    '// eslint-disable-next-line shadcn/no-unknown-classes\nexport function Probe() { return <div className="flex" />; }';
+  it.each(["src/routes/directive-probe.tsx", "src/ui/directive-probe.tsx"])(
+    "rejects a stale suppression in source %s",
+    async (filePath) => {
+      const [result] = await eslint.lintText(stale, { filePath });
+      expect(result.fatalErrorCount).toBe(0);
+      expect(
+        result.messages
+          .filter(({ message }) =>
+            message.startsWith("Unused eslint-disable directive"),
+          )
+          .map(({ severity }) => severity),
+      ).toEqual([2]);
+    },
+  );
+
+  it("keeps an active narrow suppression valid", async () => {
+    const [result] = await eslint.lintText(
+      stale.replace('className="flex"', 'className="flex-cols"'),
+      { filePath: "src/routes/directive-probe.tsx" },
+    );
+    expect(result.fatalErrorCount).toBe(0);
+    expect(
+      result.messages.filter(
+        ({ message, ruleId }) =>
+          ruleId === "shadcn/no-unknown-classes" ||
+          message.startsWith("Unused eslint-disable directive"),
+      ),
+    ).toEqual([]);
+  });
+
+  it("preserves warning severity for tooling outside src", async () => {
+    const [result] = await eslint.lintText(
+      "// eslint-disable-next-line no-debugger\nexport const probe = 1;",
+      { filePath: "scripts/directive-probe.ts" },
+    );
+    expect(result.fatalErrorCount).toBe(0);
+    expect(
+      result.messages
+        .filter(({ message }) =>
+          message.startsWith("Unused eslint-disable directive"),
+        )
+        .map(({ severity }) => severity),
+    ).toEqual([1]);
+  });
+});
+
+describe("Menu and help-link appearance contracts", () => {
+  const cases = [
+    {
+      jsx: '<Menu theme="popover" size="compact" className="fixed top-0 right-0 min-w-40 overflow-visible gap-0" />',
+      allowed: true,
+    },
+    { jsx: '<Menu className="hover:bg-danger" />', allowed: false },
+    {
+      jsx: '<Menu className="rounded-full px-4 shadow-none text-xl" />',
+      allowed: false,
+    },
+    {
+      jsx: '<Links.HelpLink size="settings" linkColor="white" className="mt-2 text-muted" suffixClassName="text-contrast" />',
+      allowed: true,
+    },
+    { jsx: '<Links.HelpLink className="text-xl font-bold" />', allowed: false },
+    { jsx: '<Links.HelpLink linkTextClassName="text-xl" />', allowed: false },
+    { jsx: '<Links.HelpLink className="p-4 bg-danger" />', allowed: false },
+    { jsx: '<div className="p-4 bg-danger" />', allowed: true },
+  ];
+  const source = `import { ContextMenu as Menu } from "#/ui/context-menu";
+import * as Links from "#/ui/help-link";
+export function Probe() { return <>
+${cases.map(({ jsx }) => jsx).join("\n")}
+</>; }`;
+
+  it("keeps placement, scrolling, row gaps and help text colors public while rejecting appearance overrides", async () => {
+    const [result] = await eslint.lintText(source, {
+      filePath: "src/routes/menu-help-probe.tsx",
+    });
+    expect(result.fatalErrorCount).toBe(0);
+    const findings = result.messages.filter(
+      ({ ruleId }) => ruleId === "shadcn/no-restyle",
+    );
+    expect(new Set(findings.map(({ line }) => line - 4))).toEqual(
+      new Set(cases.flatMap(({ allowed }, index) => (allowed ? [] : [index]))),
+    );
+    expect(findings.every(({ severity }) => severity === 2)).toBe(true);
+  });
+
+  it("keeps appearance ownership inside primitive implementations", async () => {
+    const [result] = await eslint.lintText(source, {
+      filePath: "src/ui/menu-help-probe.tsx",
+    });
+    expect(result.fatalErrorCount).toBe(0);
+    expect(
+      result.messages.filter(({ ruleId }) => ruleId === "shadcn/no-restyle"),
     ).toEqual([]);
   });
 });

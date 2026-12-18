@@ -81,8 +81,7 @@ test("automation setup form keeps agent-filled fields after switching conversati
     ]);
     await activateTrajectory(request, "form-return-setup");
     await page.goto("/automations/setup");
-    await setChatInput(page, "Triage my issues every week");
-    await page.getByTestId("submit-button").click();
+    await page.getByTestId("agent-call-to-action-start").click();
     const setupId = await waitForStartedConversation(page);
     conversationIds.push(setupId);
     await waitForNonUserMessageText(page, SETUP_READY_REPLY, 45_000);
