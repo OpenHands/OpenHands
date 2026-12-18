@@ -196,7 +196,22 @@ export function McpUsage({ servers, matches, canEdit }: McpUsageProps) {
                 displayApiErrorToast(error, t(I18nKey.ERROR$GENERIC)),
             })
           }
-        />
+        >
+          {available && (
+            <div className="max-h-56 overflow-y-auto text-sm">
+              <p className="mb-2 font-medium">
+                {t(I18nKey.MARKETPLACES$AGENT_PROFILES)}
+              </p>
+              {profiles.isError ? (
+                t(I18nKey.SETTINGS$PROFILES_LOAD_ERROR)
+              ) : profiles.isPending ? (
+                t(I18nKey.HOME$LOADING)
+              ) : (
+                <ProfileChips names={namesFor(removing)} />
+              )}
+            </div>
+          )}
+        </ConfirmationModal>
       )}
       {canEdit && editing && (
         <CustomServerEditor

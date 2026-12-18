@@ -1,3 +1,4 @@
+import { useMarketplaceInstall } from "#/components/features/marketplaces/use-marketplace-install";
 import { useMarketplaceEntriesWithLocal } from "#/hooks/use-local-marketplace-entries";
 import React from "react";
 import { useTranslation } from "react-i18next";
@@ -10,9 +11,7 @@ import { useNavigation } from "#/context/navigation-context";
 import { useMarketplaceCatalog } from "#/hooks/query/use-marketplaces";
 import { useSettings } from "#/hooks/query/use-settings";
 import { useUnifiedAgentProfilesAvailability } from "#/hooks/use-agent-profile-availability";
-import { useBusyIds } from "#/hooks/use-busy-ids";
 import {
-  useInstallMarketplaceEntry,
   useRefreshMarketplace,
   useRemoveMarketplace,
   useUpdateMarketplace,
@@ -33,7 +32,7 @@ import type {
 } from "#/types/marketplaces";
 import { AddMarketplaceModal } from "./add-marketplace-modal";
 import { CatalogErrors, LoadError } from "./catalog-errors";
-import { catalogEntryPath } from "./catalog-kinds";
+import { catalogEntryPath, isLegacyCustomAutomation } from "./catalog-kinds";
 import { LOCAL_SOURCE, ManageSourcesModal } from "./manage-sources-modal";
 import {
   MarketplaceCatalogView,
@@ -42,14 +41,20 @@ import {
 import { parseMarketplaceSearchParams } from "./marketplace-url-state";
 import { useHiddenMarketplaceSources } from "./use-hidden-marketplace-sources";
 
-/** The MCP servers the MCP page offers, as it filters the integrations. */
-function installableEntries(entries: CatalogEntry[]): CatalogEntry[] {
-  return entries.filter(
-    (entry) =>
+function visibleEntries(
+  entries: CatalogEntry[],
+  defaults: ReadonlySet<string>,
+): CatalogEntry[] {
+  return entries.filter((entry) => {
+    if (isLegacyCustomAutomation(entry, defaults.has(entry.marketplace)))
+      return false;
+    // Apply the same integration availability rules as the MCP page.
+    return (
       entry.kind !== "mcp" ||
       (isIntegrationCatalogEntry(entry.manifest) &&
-        getMcpMarketplaceCatalog([entry.manifest]).length > 0),
-  );
+        getMcpMarketplaceCatalog([entry.manifest]).length > 0)
+    );
+  });
 }
 
 function toCardEntry(entry: CatalogEntry): MarketplaceCardEntry {
@@ -84,12 +89,11 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
   const unifiedAgentProfilesAvailable = useUnifiedAgentProfilesAvailability();
   const { data: settings } = useSettings();
   const catalogQuery = useMarketplaceCatalog();
-  const installEntry = useInstallMarketplaceEntry();
+  const { install, isBusy, confirmation } = useMarketplaceInstall();
   const updateMarketplace = useUpdateMarketplace();
   const refreshMarketplace = useRefreshMarketplace();
   const removeMarketplace = useRemoveMarketplace();
 
-  const { isBusy, run } = useBusyIds();
   const {
     hiddenSources,
     hideSource,
@@ -128,8 +132,11 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
   );
 
   const cards = React.useMemo<MarketplaceCardEntry[]>(
-    () => installableEntries(catalogQuery.data?.entries ?? []).map(toCardEntry),
-    [catalogQuery.data],
+    () =>
+      visibleEntries(catalogQuery.data?.entries ?? [], defaults).map(
+        toCardEntry,
+      ),
+    [catalogQuery.data, defaults],
   );
 
   const allEntries = useMarketplaceEntriesWithLocal(cards);
@@ -198,15 +205,7 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
       }
       return;
     }
-    const { kind } = entry;
-    run(entry.id, () =>
-      installEntry.mutateAsync({
-        marketplace: entry.marketplace,
-        kind,
-        name: entry.name,
-        force: entry.install_state === "other_source",
-      }),
-    );
+    install(entry);
   };
 
   const handleToggleTrusted = (source: MarketplaceSource) => {
@@ -310,8 +309,10 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
         />
       ) : null}
 
+      {confirmation}
       {mcpTarget ? (
         <InstallServerModal
+          allowNaming
           entry={mcpTarget.entry}
           existingServers={mcpServers}
           marketplaceTarget={{

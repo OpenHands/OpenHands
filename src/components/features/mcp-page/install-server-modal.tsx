@@ -42,7 +42,8 @@ import { useSaveFieldsAsSecrets } from "#/hooks/mutation/use-save-fields-as-secr
 import { makeMcpTestErrorMessage } from "#/utils/mcp-test-error-message";
 import { modalTitleLgClassName } from "#/utils/modal-classes";
 import McpService from "#/api/mcp-service/mcp-service.api";
-import { toMcpServerName } from "#/utils/mcp-server-name";
+import { allocateMcpSettingsKey } from "#/utils/mcp-config";
+import { isValidMcpServerName, toMcpServerName } from "#/utils/mcp-server-name";
 
 /**
  * Renders a helperText string as React nodes, converting any `[text](url)`
@@ -78,6 +79,7 @@ function renderHelperText(text: string): React.ReactNode {
 }
 
 interface InstallServerModalProps {
+  allowNaming?: boolean;
   entry: MarketplaceEntry;
   /** Servers installed before this modal opened — guards health seeding. */
   existingServers: MCPServerConfig[];
@@ -189,11 +191,14 @@ export function InstallServerModal({
   onSuccess,
   onInstall,
   mcpOnly = false,
+  allowNaming = false,
   marketplaceTarget,
 }: InstallServerModalProps) {
   const { t } = useTranslation("openhands");
-  const { mutate: addMcpServer, isPending: isAdding } =
-    useAddMcpServer(marketplaceTarget);
+  const { mutate: addMcpServer, isPending: isAdding } = useAddMcpServer(
+    marketplaceTarget,
+    { useExactName: allowNaming },
+  );
   const { mutate: testMcpServer, isPending: isTesting } = useTestMcpServer();
   const saveFieldsAsSecrets = useSaveFieldsAsSecrets();
   const { backend } = useActiveBackend();
@@ -222,6 +227,31 @@ export function InstallServerModal({
   const [isFinalizingInstall, setIsFinalizingInstall] = React.useState(false);
   const [isAuthorizingOAuth, setIsAuthorizingOAuth] = React.useState(false);
   const template = option?.transport;
+  const [customName, setCustomName] = React.useState<string>();
+  const installedKeys = React.useMemo(
+    () =>
+      Object.fromEntries(existingServers.map((server) => [server.id, true])),
+    [existingServers],
+  );
+  const serverName =
+    allowNaming && template
+      ? (customName ??
+        allocateMcpSettingsKey(
+          installedKeys,
+          template.kind === "stdio" ? template.serverName : entry.id,
+          template.kind,
+        ))
+      : undefined;
+  const nameError =
+    serverName === undefined
+      ? undefined
+      : !serverName
+        ? t(I18nKey.SETTINGS$MCP_ERROR_NAME_REQUIRED)
+        : !isValidMcpServerName(serverName)
+          ? t(I18nKey.SETTINGS$MCP_ERROR_NAME_INVALID)
+          : serverName in installedKeys
+            ? t(I18nKey.MARKETPLACES$NAME_IN_USE)
+            : undefined;
   // stdio servers on cloud backends get a synthetic test success (they only
   // run inside the sandbox); never seed card health from it.
   const isSyntheticTest = isCloudBackend && template?.kind === "stdio";
@@ -503,7 +533,7 @@ export function InstallServerModal({
       // get a referenceable, LLM-tool-safe mcp_config key instead of the
       // auto-generated "sse"/"shttp" fallback. Stdio installs already carry
       // serverName from the catalog.
-      name: toMcpServerName(entry.id),
+      name: serverName ?? toMcpServerName(entry.id),
       url,
       ...(auth && { auth }),
       ...(hasFieldHeaders &&
@@ -551,7 +581,7 @@ export function InstallServerModal({
     const payload: MCPServerConfig = {
       id: "",
       type: "stdio",
-      name: stdio.serverName,
+      name: serverName ?? stdio.serverName,
       command: stdio.command,
       args: [...stdio.args, ...extraArgs],
       ...(Object.keys(env).length > 0 && { env }),
@@ -561,6 +591,7 @@ export function InstallServerModal({
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (nameError) return;
     setGlobalError(null);
     if (template?.kind === "shttp" || template?.kind === "sse") {
       return handleHttpServerSubmit();
@@ -884,7 +915,23 @@ export function InstallServerModal({
                 </div>
               )}
 
-              <div className="flex flex-col gap-3">{renderFields()}</div>
+              <div className="flex flex-col gap-3">
+                {serverName !== undefined && (
+                  <SettingsInput
+                    testId="mcp-install-name"
+                    name="server-name"
+                    type="text"
+                    label={t(I18nKey.SETTINGS$MCP_SERVER_NAME)}
+                    value={serverName}
+                    error={nameError}
+                    isDisabled={isPending}
+                    onChange={setCustomName}
+                    required
+                    className="w-full"
+                  />
+                )}
+                {renderFields()}
+              </div>
 
               {/* @spec MCP-006 — Library installs never dead-end */}
               {!option && (
@@ -921,7 +968,7 @@ export function InstallServerModal({
                 <BrandButton
                   type="submit"
                   variant="primary"
-                  isDisabled={isPending || !option}
+                  isDisabled={isPending || !option || !!nameError}
                   testId="mcp-install-submit"
                 >
                   {isTesting || isAuthorizingOAuth

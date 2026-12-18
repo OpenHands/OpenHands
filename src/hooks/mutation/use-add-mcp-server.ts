@@ -31,7 +31,10 @@ export interface McpMarketplaceTarget {
   name: string;
 }
 
-export function useAddMcpServer(target?: McpMarketplaceTarget) {
+export function useAddMcpServer(
+  target?: McpMarketplaceTarget,
+  { useExactName = false } = {},
+) {
   const queryClient = useQueryClient();
   const { data: settings } = useSettings();
 
@@ -44,11 +47,11 @@ export function useAddMcpServer(target?: McpMarketplaceTarget) {
       }
 
       const currentConfig = getSettingsMcpConfig(settings);
-      const settingsKey = allocateMcpSettingsKey(
-        currentConfig,
-        server.name,
-        server.type,
-      );
+      // Marketplace users already reviewed the exact key, including any suffix.
+      const settingsKey =
+        useExactName && server.name
+          ? server.name
+          : allocateMcpSettingsKey(currentConfig, server.name, server.type);
       if (target) {
         await MarketplacesService.installEntry(target.marketplace, {
           kind: "mcp",

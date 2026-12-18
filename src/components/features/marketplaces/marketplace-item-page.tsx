@@ -5,6 +5,7 @@ import {
   isIntegrationCatalogEntry,
 } from "#/utils/mcp-marketplace-utils";
 import { McpUsage, SkillUsage } from "./marketplace-agents-usage";
+import { MarketplaceAppActions } from "./marketplace-app-actions";
 import { MarketplaceUninstall } from "./marketplace-uninstall";
 import type { MCPServerConfig } from "#/types/mcp-server";
 import { LOCAL_MARKETPLACE } from "#/types/marketplaces";
@@ -300,8 +301,8 @@ export function MarketplaceItemPage({
         </div>
 
         {/* Hero Row */}
-        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div className="flex min-w-0 items-start gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex min-w-0 grow basis-80 items-start gap-4">
             <CatalogEntryBadge entry={entry} size="lg" />
             <div className="min-w-0 space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
@@ -344,7 +345,7 @@ export function MarketplaceItemPage({
             </div>
           </div>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="flex max-w-full flex-wrap items-center gap-2">
             {installed ? (
               <span
                 data-testid="marketplace-item-installed-badge"
@@ -357,7 +358,13 @@ export function MarketplaceItemPage({
                 {t(I18nKey.MARKETPLACES$STATUS_INSTALLED)}
               </span>
             ) : null}
-            {installed && !isMcp ? (
+            {installed && entry.kind === "app" ? (
+              <MarketplaceAppActions
+                key={entry.id}
+                entry={entry}
+                backTo={backToCatalogPath}
+              />
+            ) : installed && !isMcp ? (
               <MarketplaceUninstall
                 key={entry.id}
                 entry={entry}

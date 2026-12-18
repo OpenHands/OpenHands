@@ -5,7 +5,6 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpError } from "@openhands/typescript-client";
-import { AUTOMATION_CATALOG } from "@openhands/extensions/automations";
 import { INTEGRATION_CATALOG } from "@openhands/extensions/integrations";
 import MarketplaceScreen from "#/routes/marketplace";
 import SettingsService from "#/api/settings-service/settings-service.api";
@@ -22,7 +21,10 @@ import {
 import type { Backend } from "#/api/backend-registry/types";
 import { MOCK_DEFAULT_USER_SETTINGS } from "#/mocks/handlers";
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
-import { SETUP_REGISTRY } from "#/manifests/manifest-sources";
+import {
+  DISCOVERABLE_AUTOMATION_TEMPLATES,
+  SETUP_REGISTRY,
+} from "#/manifests/manifest-sources";
 import { __resetHiddenMarketplaceSourcesForTests } from "#/components/features/marketplaces/use-hidden-marketplace-sources";
 import type { MarketplaceCatalogEntry } from "@openhands/typescript-client";
 import type {
@@ -53,7 +55,7 @@ const localBackend: Backend = {
 
 const DEFAULT = "openhands-extensions";
 const linear = INTEGRATION_CATALOG.find((entry) => entry.id === "linear")!;
-const withSetup = AUTOMATION_CATALOG.find((automation) =>
+const withSetup = DISCOVERABLE_AUTOMATION_TEMPLATES.find((automation) =>
   SETUP_REGISTRY.findById(automation.id),
 )!;
 
@@ -243,6 +245,39 @@ beforeEach(() => {
 });
 
 describe("MarketplaceScreen: catalog actions", () => {
+  it("excludes only the built-in Custom automation from browsing, counts and search", async () => {
+    const custom = {
+      kind: "automation",
+      name: "custom-automation",
+      title: "Custom automation",
+    } as const;
+    vi.mocked(MarketplacesService.getCatalog).mockResolvedValue({
+      ...CATALOG,
+      entries: [
+        catalogEntry({ ...custom, marketplace: DEFAULT }),
+        catalogEntry({ ...custom, title: "Team workflow" }),
+        catalogEntry({
+          kind: "skill",
+          name: custom.name,
+          marketplace: DEFAULT,
+          title: "Workflow helper",
+        }),
+      ],
+    });
+    renderScreen();
+    expect(await screen.findByText("Team workflow")).toBeVisible();
+    expect(screen.getByText("Workflow helper")).toBeVisible();
+    expect(screen.getByTestId("marketplace-tab-all")).toHaveTextContent("(2)");
+    expect(screen.getByTestId("marketplace-tab-automation")).toHaveTextContent(
+      "(1)",
+    );
+    await userEvent.type(
+      screen.getByTestId("skills-search-input"),
+      "Custom automation",
+    );
+    expect(screen.queryByText("Custom automation")).toBeNull();
+  });
+
   it("includes local discoveries without duplicating public or installed entries", async () => {
     vi.mocked(SkillsService.getSkillCatalog).mockResolvedValue([
       {
@@ -398,6 +433,12 @@ describe("MarketplaceScreen: catalog actions", () => {
       await screen.findByTestId("catalog-entry-action-skill-shared"),
     );
 
+    await userEvent.click(screen.getByTestId("cancel-button"));
+    expect(install).not.toHaveBeenCalled();
+    await userEvent.click(
+      screen.getByTestId("catalog-entry-action-skill-shared"),
+    );
+    await userEvent.click(screen.getByTestId("confirm-button"));
     expect(install).toHaveBeenCalledWith("acme", {
       kind: "skill",
       name: "shared",

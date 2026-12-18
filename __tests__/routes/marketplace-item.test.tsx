@@ -221,6 +221,47 @@ describe("MarketplaceItemScreen (/marketplace/:source/:kind/:name)", () => {
     expect(details).toHaveBeenCalledTimes(2);
   });
 
+  it("requires approval before enabling an app and can disable it again", async () => {
+    const app = {
+      name: KANBAN_ENTRY.name,
+      enabled: false,
+      version: "1",
+      source: "local",
+      installed_at: "",
+      install_path: "",
+    };
+    vi.mocked(CanvasExtensionsService.listInstalled).mockImplementation(
+      async () => [{ ...app }],
+    );
+    const update = vi
+      .spyOn(CanvasExtensionsService, "setEnabled")
+      .mockImplementation(async (_, enabled) => {
+        app.enabled = enabled;
+        return { ...app };
+      });
+    vi.mocked(MarketplacesService.getCatalog).mockResolvedValue({
+      ...CATALOG,
+      entries: [{ ...KANBAN_ENTRY, install_state: "installed" }],
+    });
+    const user = userEvent.setup();
+    renderItemRoute("/marketplace/openhands-extensions/apps/kanban-manager");
+    await user.click(
+      await screen.findByRole("button", { name: "COMMON$ENABLE" }),
+    );
+    expect(update).not.toHaveBeenCalled();
+    await user.click(screen.getByTestId("confirm-button"));
+    await user.click(
+      await screen.findByRole("button", { name: "COMMON$DISABLE" }),
+    );
+    await screen.findByRole("button", { name: "COMMON$ENABLE" });
+    expect(update.mock.calls.map(([name, enabled]) => [name, enabled])).toEqual(
+      [
+        [app.name, true],
+        [app.name, false],
+      ],
+    );
+  });
+
   it("confirms uninstall and refreshes the installed app state", async () => {
     vi.mocked(MarketplacesService.getCatalog).mockResolvedValueOnce({
       ...CATALOG,
@@ -357,57 +398,71 @@ describe("MarketplaceItemScreen (/marketplace/:source/:kind/:name)", () => {
     expect(await screen.findByTestId("mcp-install-modal")).toBeVisible();
   });
 
-  it("submits an additional installation under the next available settings key", async () => {
-    const server = { transport: "http", url: "https://mcp.deepwiki.com/mcp" };
-    vi.mocked(SettingsService.getSettings).mockResolvedValue({
-      ...MOCK_DEFAULT_USER_SETTINGS,
-      agent_settings: { mcp_config: { deepwiki: server, deepwiki_1: server } },
-    });
-    vi.mocked(MarketplacesService.getCatalog).mockResolvedValue({
-      ...CATALOG,
-      entries: [
-        {
-          ...KANBAN_ENTRY,
-          kind: "mcp",
-          name: "deepwiki",
-          title: "DeepWiki",
-          install_state: "installed",
-          manifest: {
-            ...INTEGRATION_CATALOG.find((item) => item.id === "deepwiki"),
-          },
+  it.each(["deepwiki_2", "Work-Wiki__2"])(
+    "installs another MCP server as %s",
+    async (key) => {
+      const server = { transport: "http", url: "https://mcp.deepwiki.com/mcp" };
+      vi.mocked(SettingsService.getSettings).mockResolvedValue({
+        ...MOCK_DEFAULT_USER_SETTINGS,
+        agent_settings: {
+          mcp_config: { deepwiki: server, deepwiki_1: server },
         },
-      ],
-    });
-    vi.spyOn(AgentProfilesService, "listProfiles").mockResolvedValue({
-      profiles: [],
-      active_agent_profile_id: null,
-    });
-    vi.spyOn(McpService, "testServer").mockResolvedValue({
-      ok: true,
-      tools: [],
-    });
-    const install = vi
-      .spyOn(MarketplacesService, "installEntry")
-      .mockResolvedValue();
-    renderItemRoute("/marketplace/openhands-extensions/mcp/deepwiki");
-    const user = userEvent.setup();
-    await user.click(
-      await screen.findByRole("button", {
-        name: "MARKETPLACES$INSTALL_ANOTHER",
-      }),
-    );
-    await user.click(await screen.findByTestId("mcp-install-submit"));
-    await waitFor(() =>
-      expect(install).toHaveBeenCalledWith(
-        "openhands-extensions",
-        expect.objectContaining({
-          kind: "mcp",
-          name: "deepwiki",
-          settings_key: "deepwiki_2",
+      });
+      vi.mocked(MarketplacesService.getCatalog).mockResolvedValue({
+        ...CATALOG,
+        entries: [
+          {
+            ...KANBAN_ENTRY,
+            kind: "mcp",
+            name: "deepwiki",
+            title: "DeepWiki",
+            install_state: "installed",
+            manifest: {
+              ...INTEGRATION_CATALOG.find((item) => item.id === "deepwiki"),
+            },
+          },
+        ],
+      });
+      vi.spyOn(AgentProfilesService, "listProfiles").mockResolvedValue({
+        profiles: [],
+        active_agent_profile_id: null,
+      });
+      vi.spyOn(McpService, "testServer").mockResolvedValue({
+        ok: true,
+        tools: [],
+      });
+      const install = vi
+        .spyOn(MarketplacesService, "installEntry")
+        .mockResolvedValue();
+      renderItemRoute("/marketplace/openhands-extensions/mcp/deepwiki");
+      const user = userEvent.setup();
+      await user.click(
+        await screen.findByRole("button", {
+          name: "MARKETPLACES$INSTALL_ANOTHER",
         }),
-      ),
-    );
-  });
+      );
+      const input = await screen.findByTestId("mcp-install-name");
+      expect(input).toHaveValue("deepwiki_2");
+      if (key === "Work-Wiki__2") {
+        await user.clear(input);
+        await user.type(input, "deepwiki");
+        expect(screen.getByTestId("mcp-install-submit")).toBeDisabled();
+        await user.clear(input);
+        await user.type(input, key);
+      }
+      await user.click(await screen.findByTestId("mcp-install-submit"));
+      await waitFor(() =>
+        expect(install).toHaveBeenCalledWith(
+          "openhands-extensions",
+          expect.objectContaining({
+            kind: "mcp",
+            name: "deepwiki",
+            settings_key: key,
+          }),
+        ),
+      );
+    },
+  );
 
   it("uninstalls only the chosen MCP settings key", async () => {
     const remove = vi
@@ -416,14 +471,14 @@ describe("MarketplaceItemScreen (/marketplace/:source/:kind/:name)", () => {
     renderInstalledLinear();
     const user = userEvent.setup();
     const team = await screen.findByRole("row", { name: /team-linear/ });
-    vi.mocked(AgentProfilesService.listProfiles).mockResolvedValue({
-      profiles: [],
-      active_agent_profile_id: null,
-    });
+    await within(team).findByText("team");
     await user.click(
       within(team).getByRole("button", { name: "SETTINGS$PLUGINS_UNINSTALL" }),
     );
-    await user.click(screen.getByTestId("confirm-button"));
+    const dialog = within(screen.getByTestId("confirmation-modal"));
+    expect(dialog.getByText("team")).toBeVisible();
+    expect(dialog.queryByText("private")).toBeNull();
+    await user.click(dialog.getByTestId("confirm-button"));
     expect(remove).toHaveBeenCalledExactlyOnceWith("team-linear");
   });
 
@@ -448,10 +503,33 @@ describe("MarketplaceItemScreen (/marketplace/:source/:kind/:name)", () => {
     await userEvent.click(
       screen.getByTestId("marketplace-item-primary-action"),
     );
+    expect(install).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByTestId("confirm-button"));
     expect(install).toHaveBeenCalledWith(
       "openhands-extensions",
       expect.objectContaining({ force: true }),
     );
+  });
+
+  it("does not expose the legacy custom template through a Marketplace detail link", async () => {
+    vi.mocked(MarketplacesService.getCatalog).mockResolvedValue({
+      ...CATALOG,
+      entries: [
+        {
+          ...KANBAN_ENTRY,
+          kind: "automation",
+          name: "custom-automation",
+          title: "Custom automation",
+          install_state: null,
+        },
+      ],
+    });
+    renderItemRoute(
+      "/marketplace/openhands-extensions/automations/custom-automation",
+    );
+    expect(
+      await screen.findByTestId("marketplace-item-not-found"),
+    ).toBeVisible();
   });
 
   it("opens the selected template from the full page", async () => {

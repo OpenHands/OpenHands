@@ -441,7 +441,7 @@ export function buildRenameMcpConfigPatch(
 }
 
 export function allocateMcpSettingsKey(
-  config: MCPConfig,
+  config: Readonly<Record<string, unknown>>,
   preferredName: string | undefined,
   fallback: "sse" | "shttp" | "stdio",
 ): string {

@@ -1,3 +1,4 @@
+import { useMarketplaceInstall } from "#/components/features/marketplaces/use-marketplace-install";
 import { useLocalMarketplaceEntries } from "#/hooks/use-local-marketplace-entries";
 import { LOCAL_MARKETPLACE } from "#/types/marketplaces";
 import React from "react";
@@ -9,6 +10,7 @@ import { InstallServerModal } from "#/components/features/mcp-page";
 import { LoadError } from "#/components/features/marketplaces/catalog-errors";
 import {
   catalogActionLabelKey,
+  isLegacyCustomAutomation,
   catalogEntryPath,
 } from "#/components/features/marketplaces/catalog-kinds";
 import { MarketplaceItemPage } from "#/components/features/marketplaces/marketplace-item-page";
@@ -18,7 +20,6 @@ import { useNavigation } from "#/context/navigation-context";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useInstallPlugin } from "#/hooks/mutation/use-install-plugin";
 import { useInstallCanvasExtension } from "#/hooks/mutation/use-manage-canvas-extensions";
-import { useInstallMarketplaceEntry } from "#/hooks/mutation/use-manage-marketplaces";
 import { useMarketplaceEnabled } from "#/hooks/query/use-marketplace-enabled";
 import {
   useMarketplaceCatalog,
@@ -97,8 +98,7 @@ function ServerMarketplaceItem({
   const unifiedAgentProfilesAvailable = useUnifiedAgentProfilesAvailability();
   const { data: settings } = useSettings();
   const catalogQuery = useMarketplaceCatalog();
-  const installEntry = useInstallMarketplaceEntry();
-  const { isBusy, run } = useBusyIds();
+  const { install, isBusy, confirmation } = useMarketplaceInstall();
   const [mcpTarget, setMcpTarget] = React.useState<{
     entry: IntegrationCatalogEntry;
     marketplace: string;
@@ -134,13 +134,15 @@ function ServerMarketplaceItem({
       item.kind === kindParam &&
       item.name === nameParam,
   );
-  if (!rawEntry) {
+  const sourceRecord = marketplaces.find((m) => m.name === sourceParam) ?? null;
+  if (
+    !rawEntry ||
+    isLegacyCustomAutomation(rawEntry, !!sourceRecord?.is_default)
+  ) {
     return <ItemNotFound onBack={() => navigate("/marketplace")} />;
   }
 
   const entry = toServerCardEntry(rawEntry);
-  const sourceRecord =
-    marketplaces.find((m) => m.name === entry.marketplace) ?? null;
 
   let blockedReason: string | undefined;
   if (entry.installed !== true || entry.kind === "mcp") {
@@ -170,15 +172,7 @@ function ServerMarketplaceItem({
       }
       return;
     }
-    const { kind } = entry;
-    run(entry.id, () =>
-      installEntry.mutateAsync({
-        marketplace: entry.marketplace,
-        kind,
-        name: entry.name,
-        force: entry.install_state === "other_source",
-      }),
-    );
+    install(entry);
   };
 
   return (
@@ -192,8 +186,10 @@ function ServerMarketplaceItem({
         blockedReason={blockedReason}
         onAction={handleAction}
       />
+      {confirmation}
       {mcpTarget ? (
         <InstallServerModal
+          allowNaming
           mcpOnly
           entry={mcpTarget.entry}
           existingServers={mcpServers}
@@ -237,7 +233,7 @@ function BundledMarketplaceItem({
     [sourceParam, kindParam, nameParam],
   );
 
-  if (!rawEntry) {
+  if (!rawEntry || isLegacyCustomAutomation(rawEntry, true)) {
     return <ItemNotFound onBack={() => navigate("/marketplace")} />;
   }
 
@@ -299,6 +295,7 @@ function BundledMarketplaceItem({
       />
       {mcpEntry ? (
         <InstallServerModal
+          allowNaming
           mcpOnly
           entry={mcpEntry}
           existingServers={mcpServers}

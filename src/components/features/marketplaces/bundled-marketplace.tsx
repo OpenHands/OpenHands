@@ -19,14 +19,17 @@ import { useMarketplaceInstallState } from "#/hooks/use-marketplace-install-stat
 import { getTemplatesPageSpec } from "#/manifests/automation-interface";
 import { getAutomationAvailability } from "#/utils/automation-catalog";
 import { buildDefaultMarketplaceCatalog } from "#/utils/default-marketplace-catalog";
-import { LEGACY_CUSTOM_AUTOMATION_ID } from "#/manifests/manifest-sources";
 import { isIntegrationCatalogEntry } from "#/utils/mcp-marketplace-utils";
 import type {
   CatalogKind,
   MarketplaceCardEntry,
   MarketplaceSource,
 } from "#/types/marketplaces";
-import { CATALOG_KIND_PAGES, catalogEntryPath } from "./catalog-kinds";
+import {
+  CATALOG_KIND_PAGES,
+  catalogEntryPath,
+  isLegacyCustomAutomation,
+} from "./catalog-kinds";
 import {
   MarketplaceCatalogView,
   MarketplaceHeader,
@@ -103,11 +106,8 @@ export function BundledMarketplace() {
       buildDefaultMarketplaceCatalog().filter(
         (entry) =>
           !hiddenKinds.has(entry.kind) &&
-          !(
-            entry.kind === "automation" &&
-            (hiddenTemplates.has(entry.name) ||
-              entry.name === LEGACY_CUSTOM_AUTOMATION_ID)
-          ),
+          !isLegacyCustomAutomation(entry, true) &&
+          !(entry.kind === "automation" && hiddenTemplates.has(entry.name)),
       ),
     [hiddenKinds, hiddenTemplates],
   );
@@ -176,6 +176,7 @@ export function BundledMarketplace() {
       />
       {mcpEntry ? (
         <InstallServerModal
+          allowNaming
           entry={mcpEntry}
           existingServers={mcpServers}
           onClose={() => setMcpEntry(null)}

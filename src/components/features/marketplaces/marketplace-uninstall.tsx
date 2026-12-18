@@ -18,11 +18,12 @@ import {
 } from "#/types/marketplaces";
 
 interface Props {
+  disabled?: boolean;
   entry: MarketplaceCardEntry;
   backTo: string;
 }
 
-export function MarketplaceUninstall({ entry, backTo }: Props) {
+export function MarketplaceUninstall({ entry, backTo, disabled }: Props) {
   const { t } = useTranslation("openhands");
   const { navigate } = useNavigation();
   const { backend, orgId } = useActiveBackend();
@@ -71,7 +72,7 @@ export function MarketplaceUninstall({ entry, backTo }: Props) {
         variant="secondary"
         startContent={<Trash2 className="size-4" aria-hidden />}
         testId="marketplace-item-uninstall"
-        isDisabled={busy}
+        isDisabled={busy || disabled}
         onClick={() => setConfirming(true)}
       >
         {label}
@@ -86,7 +87,11 @@ export function MarketplaceUninstall({ entry, backTo }: Props) {
           isConfirming={busy}
           onCancel={() => setConfirming(false)}
           onConfirm={uninstall}
-        />
+        >
+          <p className="text-sm text-tertiary-light">
+            {t(I18nKey.MARKETPLACES$REMOVE_FILES, { backend: backend.name })}
+          </p>
+        </ConfirmationModal>
       )}
     </>
   );
