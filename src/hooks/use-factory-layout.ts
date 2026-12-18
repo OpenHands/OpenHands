@@ -37,7 +37,7 @@ export function useFactoryLayout(
   { enabled = true } = {},
 ) {
   const page = useFactoryPage(factoryId, { enabled });
-  const savePage = useSaveFactoryPage(factoryId);
+  const savePage = useSaveFactoryPage();
   const savedPlacements = page.data?.cards;
   const saved = useMemo(
     () =>
@@ -77,18 +77,31 @@ export function useFactoryLayout(
     hasConflict: draft !== null && getErrorStatus(savePage.error) === 409,
     draggedId,
     setDraggedId,
-    edit: () => change(saved),
+    edit: () => {
+      // A save that was refused on another factory says nothing about this one.
+      savePage.reset();
+      change(saved);
+    },
     cancel: stopEditing,
     /** `onError` gets every failure but a conflict, which `hasConflict` reports. */
     save: (onError: (error: unknown) => void) => {
       if (!draft) return;
       savePage.mutate(
         {
+          factoryId,
           cards: draft.cards && placementsFor(draft.cards),
           version: draft.version,
         },
         {
-          onSuccess: () => setDraft(null),
+          onSuccess: (page) =>
+            setDraft((latest) => {
+              if (latest === draft) return null;
+              // A change made while the save was on its way stays, on top of
+              // the page that was saved.
+              return latest?.factoryId === factoryId
+                ? { ...latest, version: page.version }
+                : latest;
+            }),
           onError: (error) => {
             if (getErrorStatus(error) !== 409) onError(error);
           },

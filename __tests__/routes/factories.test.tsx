@@ -2135,6 +2135,145 @@ describe("a factory's saved overview layout", () => {
     await screen.findAllByTestId("factory-navigation-overview");
     expect(AutomationService.getFactoryPage).not.toHaveBeenCalled();
   });
+
+  describe("while a save is on its way, or was refused", () => {
+    const docsPage: FactoryPage = {
+      ...unsavedPage,
+      cards: [{ card_id: "platform:completed", view: { size: "small" } }],
+      version: 5,
+    };
+
+    function OpenDocsFactory() {
+      const navigate = useNavigate();
+      return (
+        <button
+          type="button"
+          onClick={() => navigate("/factories/f-docs/overview")}
+        >
+          open docs
+        </button>
+      );
+    }
+
+    /** The Overview route with a button that goes to the other factory, as the sidebar does. */
+    function renderWithOtherFactory() {
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      return render(
+        <QueryClientProvider client={client}>
+          <ActiveBackendProvider>
+            <MemoryRouter initialEntries={["/factories/f-core/overview"]}>
+              <RouterNavigation>
+                <OpenDocsFactory />
+                <Routes>
+                  <Route
+                    path="/factories/:factoryId/overview"
+                    element={<FactoryOverview />}
+                  />
+                </Routes>
+              </RouterNavigation>
+            </MemoryRouter>
+          </ActiveBackendProvider>
+        </QueryClientProvider>,
+      );
+    }
+
+    /** A save that answers only when the test says so. */
+    function holdSaves() {
+      let answer = () => {};
+      vi.mocked(AutomationService.saveFactoryPage).mockImplementation(
+        (_factoryId, body) =>
+          new Promise((resolve) => {
+            answer = () =>
+              resolve({ ...unsavedPage, cards: body.cards, version: 3 });
+          }),
+      );
+      return () => act(async () => answer());
+    }
+
+    beforeEach(() => {
+      vi.mocked(AutomationService.getFactoryPage).mockImplementation(
+        async (id) => (id === "f-core" ? failedThenRuns : docsPage),
+      );
+    });
+
+    it("keeps a save's answer on the factory it was sent for", async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const answerSave = holdSaves();
+      renderWithOtherFactory();
+      await editLayout(user);
+      await user.click(
+        within(screen.getByTestId("factory-card-platform:runs")).getByTitle(
+          I18nKey.FACTORIES$CARD_SIZE_TALL,
+        ),
+      );
+      await user.click(saveButton()!);
+
+      // Act: the other factory is opened before the save is answered.
+      await user.click(screen.getByRole("button", { name: "open docs" }));
+      await waitFor(() =>
+        expect(shownCards()).toEqual([["platform:completed", "small"]]),
+      );
+      await answerSave();
+
+      // Assert
+      expect(shownCards()).toEqual([["platform:completed", "small"]]);
+    });
+
+    it("keeps a change made after Save was pressed", async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const answerSave = holdSaves();
+      renderAt("/factories/f-core/overview");
+      await editLayout(user);
+      await user.click(
+        within(screen.getByTestId("factory-card-platform:runs")).getByTitle(
+          I18nKey.FACTORIES$CARD_SIZE_TALL,
+        ),
+      );
+      await user.click(saveButton()!);
+
+      // Act
+      await user.click(
+        within(screen.getByTestId("factory-card-platform:failed")).getByRole(
+          "button",
+          { name: I18nKey.FACTORIES$REMOVE_CARD },
+        ),
+      );
+      await answerSave();
+
+      // Assert: the removal is still there, to be saved next.
+      expect(shownCards()).toEqual([["platform:runs", "tall"]]);
+      expect(saveButton()).toBeInTheDocument();
+    });
+
+    it("does not report a refused save on another factory", async () => {
+      // Arrange
+      const user = userEvent.setup();
+      vi.mocked(AutomationService.saveFactoryPage).mockRejectedValue(
+        Object.assign(new Error("Conflict"), { status: 409 }),
+      );
+      renderWithOtherFactory();
+      await editLayout(user);
+      await user.click(saveButton()!);
+      await screen.findByTestId("factory-layout-conflict");
+
+      // Act
+      await user.click(screen.getByRole("button", { name: "open docs" }));
+      await waitFor(() =>
+        expect(shownCards()).toEqual([["platform:completed", "small"]]),
+      );
+      await editLayout(user);
+
+      // Assert
+      expect(saveButton()).toBeInTheDocument();
+      expect(
+        screen.queryByTestId("factory-layout-conflict"),
+      ).not.toBeInTheDocument();
+    });
+  });
 });
 
 describe("installed metric card on a factory overview", () => {

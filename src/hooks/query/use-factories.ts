@@ -87,17 +87,25 @@ export function useFactoryPage(id: string, { enabled = true } = {}) {
   });
 }
 
-export function useSaveFactoryPage(id: string) {
+/**
+ * The factory comes with each save, not with the hook: an answer can arrive
+ * after another factory was opened, and it still belongs to the first one.
+ */
+export function useSaveFactoryPage() {
   const queryClient = useQueryClient();
   const active = useActiveBackend();
   return useMutation({
-    mutationFn: (body: {
+    mutationFn: ({
+      factoryId,
+      ...body
+    }: {
+      factoryId: string;
       cards: FactoryPagePlacement[] | null;
       version: number;
-    }) => AutomationService.saveFactoryPage(id, body),
+    }) => AutomationService.saveFactoryPage(factoryId, body),
     meta: { disableToast: true },
-    onSuccess: (page) =>
-      queryClient.setQueryData(factoryPageQueryKey(id, active), page),
+    onSuccess: (page, { factoryId }) =>
+      queryClient.setQueryData(factoryPageQueryKey(factoryId, active), page),
   });
 }
 
