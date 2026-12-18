@@ -37,7 +37,7 @@
     "axios": "1.22.0",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
-    "downshift": "9.5.0",
+    "downshift": "9.5.3",
     "driver.js": "1.14.0",
     "framer-motion": "15.0.2",
     "httpxy": "0.5.6",
