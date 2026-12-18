@@ -187,6 +187,7 @@ describe("ExtensionsNavigation", () => {
       // Arrange
       setRegisteredBackends([cloudBackend]);
       setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
+      let requestedApps = false;
       server.use(
         http.get("*/api/v1/web-client/config", () =>
           HttpResponse.json({
@@ -197,6 +198,10 @@ describe("ExtensionsNavigation", () => {
             },
           }),
         ),
+        http.get("*/api/organizations/org-1/canvas-extensions/installed", () => {
+          requestedApps = true;
+          return HttpResponse.json({ canvas_extensions: [] });
+        }),
       );
 
       // Act
@@ -207,6 +212,7 @@ describe("ExtensionsNavigation", () => {
       expect(
         await within(nav).findByTestId("sidebar-extensions-/apps"),
       ).toHaveAttribute("href", "/apps");
+      expect(requestedApps).toBe(true);
       expect(
         within(nav).queryByTestId("sidebar-extensions-/plugins"),
       ).not.toBeInTheDocument();
