@@ -206,6 +206,20 @@ describe("Retired legacy color exceptions", () => {
   });
 });
 
+describe("Canvas App DOM palette", () => {
+  it("checks DOM class definitions without widening unrelated program data", async () => {
+    const [result] = await eslint.lintText(
+      'const panel = document.createElement("div"); panel.className = "bg-unregistered-color";',
+      { filePath: "src/extensions/canvas-extension-app-view.ts" },
+    );
+    expect(
+      result.messages
+        .filter(({ ruleId }) => ruleId === "shadcn/no-raw-colors")
+        .map(({ severity }) => severity),
+    ).toEqual([2]);
+  });
+});
+
 describe("DiffView row recipe boundary", () => {
   it.each(["text-red-500", "bg-unregistered-color"])(
     "rejects %s through the actual ROW_STYLE map",

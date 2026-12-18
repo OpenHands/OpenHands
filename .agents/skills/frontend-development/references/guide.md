@@ -678,6 +678,15 @@ changing their existing rendered classes. Aliased and namespace imports use the
 same guard; primitive implementations retain their appearance exemption.
 
 
+## Canvas App DOM colors
+
+Canvas App view actions use `text-on-accent`, retaining the exact public
+`--oh-accent-foreground` binding. `canvas-app-error-panel` preserves the old `bg-surface-card` fixed
+`#0a0a0a` background in all themes; it is not replaced with a theme-varying
+surface. Definition-site arbitrary/color scanning
+covers these DOM class assignments. Keep session validation, trust, iframe
+isolation, retry/revoke and external navigation behavior unchanged.
+
 ## Dropdown trigger appearance
 
 Dropdown callers own dimensions, placement and declared text colors, including

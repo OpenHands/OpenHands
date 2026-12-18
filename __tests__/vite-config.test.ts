@@ -1050,6 +1050,10 @@ describe("vite library build", () => {
       },
     );
 
+    expect(declarations(recipe("bg-canvas-app-error-panel"))).toMatchObject({
+      "background-color": "#0a0a0a",
+    });
+
     expect(declarations(recipe("mobile-sidebar-width"))).toMatchObject({
       width: "min(300px,85vw)",
     });

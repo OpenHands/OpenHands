@@ -536,6 +536,14 @@ export default [
     },
   },
   {
+    // Canvas App views create real DOM nodes rather than JSX class attributes.
+    files: ["src/extensions/canvas-extension-app-view.ts"],
+    rules: {
+      "shadcn/no-arbitrary-values": ["error", { scanAllStrings: true }],
+      "shadcn/no-raw-colors": ["error", { scanAllStrings: true }],
+    },
+  },
+  {
     // Exported recipes can be opaque at their consumers; check their colors here.
     // This naming convention is reserved for shared class recipes, not program tags.
     files: ["src/utils/*-classes.ts"],
