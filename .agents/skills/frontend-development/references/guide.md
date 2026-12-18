@@ -272,6 +272,24 @@ and `scale-y-115` values, equivalent to 1.4 and 1.15. Keep the 100ms transform
 transition, reduced-motion handling, hit targets, status colors and measured
 bar heights unchanged. The sparkline owner rejects new arbitrary classes.
 
+## Loading and activity recipes
+
+Setup fields use `ring-automation-streaming/80` and `shadow-automation-streaming`
+for the existing #D5C76B ring and 24px/24% glow. `ring-offset-base` emitted no
+CSS and is removed without introducing offset paint; keep `ring-offset-2`.
+Managed session ready dots retain their 3px halo, 22% srgb mix of
+`--oh-status-success`, and Tailwind supports fallback through
+`shadow-session-ready`. `bg-automation-pending` keeps the exact -45deg hatch,
+1.5px/3px stops, and `--oh-muted`/`--oh-border` hooks.
+
+The chat loading pattern keeps nine ordered percentage widths through
+`w-chat-skeleton-*`; do not approximate them with root-scaled geometry.
+Keep the existing heights, alignment, animation and helper/consumer logic.
+These four exact definition owners scan all literal strings for arbitrary
+values and raw colors; sibling program-data modules do not. Register shadow,
+background-image and width recipes in `cn` so caller precedence remains normal.
+Rendered consumer CSS and scoped library output have executable contracts.
+
 ## Exact rem layout aliases
 
 Automation popover widths, run-phase limits and conversation hover-action reserves use the existing spacing scale (`min-w-40`, `min-w-64`, `max-w-112`, `max-w-48`, `min-w-15`) instead of equivalent arbitrary rem literals. Preserve each responsive hover/focus variant. Geometry is equivalent on the default spacing scale; explicit host scale overrides follow normal named-token behavior. Do not apply this substitution to fixed pixel geometry: a rem alias would change behavior when the embedding root font size differs.

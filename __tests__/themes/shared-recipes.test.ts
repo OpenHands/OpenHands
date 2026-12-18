@@ -21,6 +21,12 @@ import {
 } from "#/utils/settings-like-page-layout-classes";
 import { cn } from "#/utils/utils";
 import { RiskAlert } from "#/components/shared/risk-alert";
+import {
+  Field,
+  streamingFieldHighlightClassName,
+} from "#/components/features/automations/setup/setup-field";
+import { SessionStatusDot } from "#/components/features/backends/managed-agents/session-status-dot";
+import { ChatMessagesSkeleton } from "#/components/features/chat/chat-messages-skeleton";
 
 let css: string;
 const scrollRecipes = [
@@ -292,4 +298,135 @@ describe("High-risk alert CSS contract", () => {
       ).toBe("");
     },
   );
+});
+
+describe("Loading and activity consumer CSS contracts", () => {
+  const classes = (html: string) => html.match(/class="([^"]*)"/)![1];
+  const compiled = async (className: string) => {
+    const candidates = className.split(/\s+/);
+    const selectors = new Set(
+      candidates.map(
+        (candidate) => `.${candidate.replace(/([^\w-])/g, "\\$1")}`,
+      ),
+    );
+    const compiler = await compile(
+      await readFile(resolve("src/tailwind.css"), "utf8"),
+      { base: resolve("src"), onDependency: () => {} },
+    );
+    const props: Record<string, string[]> = {};
+    parse(compiler.build(candidates)).walkRules((rule) => {
+      if (!selectors.has(rule.selector)) return;
+      rule.walkDecls(({ prop, value }) => {
+        (props[prop] ??= []).push(value);
+      });
+    });
+    return props;
+  };
+
+  it("keeps the active field's ring, unchanged offset default and glow", async () => {
+    const renderField = (isStreaming: boolean) =>
+      renderToStaticMarkup(
+        createElement(Field, {
+          label: "Prompt",
+          isStreaming,
+          children: "Draft",
+        }),
+      );
+    const active = renderField(true);
+    expect(active).toContain('data-streaming-active="true"');
+    expect(await compiled(classes(active))).toMatchObject({
+      "--tw-ring-color": ["color-mix(in oklab, #D5C76B 80%, transparent)"],
+      "--tw-ring-offset-width": ["2px"],
+      "--tw-ring-shadow": [
+        "var(--tw-ring-inset, ) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor)",
+      ],
+      "--tw-shadow": [
+        "0 0 24px var(--tw-shadow-color, rgba(213,199,107,0.24))",
+      ],
+    });
+    expect(
+      (await compiled(classes(active)))["--tw-ring-offset-color"],
+    ).toBeUndefined();
+    expect(await compiled(classes(renderField(false)))).not.toHaveProperty(
+      "--tw-ring-color",
+    );
+    const overridden = await compiled(
+      cn(streamingFieldHighlightClassName, "ring-danger shadow-none"),
+    );
+    expect(overridden["--tw-ring-color"]).toEqual(["var(--oh-color-danger)"]);
+    expect(overridden["--tw-shadow"]).toEqual(["0 0 #0000"]);
+  });
+
+  it("keeps the ready halo's host color, supports fallback and caller precedence", async () => {
+    const renderDot = (phase: "ready" | "paused", className?: string) =>
+      classes(
+        renderToStaticMarkup(
+          createElement(SessionStatusDot, { phase, className }),
+        ),
+      );
+    expect(await compiled(renderDot("ready"))).toMatchObject({
+      "background-color": ["var(--oh-status-success)"],
+      "--tw-shadow": [
+        "0 0 0 3px var(--tw-shadow-color, var(--oh-status-success))",
+        "0 0 0 3px var(--tw-shadow-color, color-mix(in srgb,var(--oh-status-success) 22%,transparent))",
+      ],
+    });
+    expect(await compiled(renderDot("paused"))).not.toHaveProperty(
+      "--tw-shadow",
+    );
+    expect(
+      await compiled(renderDot("ready", "shadow-none bg-danger")),
+    ).toMatchObject({
+      "--tw-shadow": ["0 0 #0000"],
+      "background-color": ["var(--oh-color-danger)"],
+    });
+    expect(await compiled(renderDot("ready", "shadow-danger"))).toHaveProperty(
+      "--tw-shadow-color",
+    );
+  });
+
+  it("keeps all nine rendered skeleton widths, heights and alignment in order", async () => {
+    const i18n = createInstance();
+    await i18n.init({
+      lng: "en",
+      resources: { en: { openhands: {} } },
+      initAsync: false,
+    });
+    const html = renderToStaticMarkup(
+      createElement(
+        I18nextProvider,
+        { i18n },
+        createElement(ChatMessagesSkeleton),
+      ),
+    );
+    const rows = [
+      ...html.matchAll(
+        /<div class="([^"]*)"><div class="([^"]*)"><\/div><\/div>/g,
+      ),
+    ];
+    const geometry = await Promise.all(
+      rows.map(async ([, row, block]) => {
+        const rowProps = await compiled(row);
+        const blockProps = await compiled(block);
+        // These percentage declarations stay independent of host spacing/root size.
+        expect((await compiled(cn(block, "w-full"))).width).toEqual(["100%"]);
+        return [
+          blockProps.width?.at(-1),
+          blockProps.height?.at(-1),
+          rowProps["justify-content"]?.at(-1),
+        ];
+      }),
+    );
+    expect(geometry).toEqual([
+      ["25%", "calc(var(--spacing) * 4)", "flex-end"],
+      ["60%", "calc(var(--spacing) * 4)", "flex-start"],
+      ["45%", "calc(var(--spacing) * 4)", "flex-start"],
+      ["65%", "calc(var(--spacing) * 20)", "flex-start"],
+      ["35%", "calc(var(--spacing) * 4)", "flex-end"],
+      ["50%", "calc(var(--spacing) * 4)", "flex-start"],
+      ["30%", "calc(var(--spacing) * 4)", "flex-end"],
+      ["75%", "calc(var(--spacing) * 4)", "flex-start"],
+      ["55%", "calc(var(--spacing) * 4)", "flex-start"],
+    ]);
+  });
 });

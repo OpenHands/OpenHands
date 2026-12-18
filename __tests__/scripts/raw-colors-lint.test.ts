@@ -48,6 +48,40 @@ export function Probe() {
 
 describe("Canvas raw color rollout", () => {
   it.each([
+    "src/components/features/automations/setup/setup-field.tsx",
+    "src/components/features/backends/managed-agents/managed-agents-labels.ts",
+    "src/components/features/home/featured-automations/automation-run-activity-metrics.ts",
+    "src/components/features/chat/chat-messages-skeleton.tsx",
+  ])(
+    "checks hidden color recipes only at the audited definition %s",
+    async (filePath) => {
+      const source =
+        'export const recipes = { active: "text-yellow-500", pending: "bg-automation-pending" };';
+      const [result] = await eslint.lintText(source, { filePath });
+      expect(result.fatalErrorCount).toBe(0);
+      expect(
+        result.messages.filter(
+          ({ ruleId }) => ruleId === "shadcn/no-raw-colors",
+        ),
+      ).toEqual([
+        expect.objectContaining({
+          severity: 2,
+          messageId: expect.stringMatching(/^paletteClass/),
+        }),
+      ]);
+      const [sibling] = await eslint.lintText(source, {
+        filePath: filePath.replace(/[^/]+$/, "unrelated-program-data.ts"),
+      });
+      expect(sibling.fatalErrorCount).toBe(0);
+      expect(
+        sibling.messages.filter(
+          ({ ruleId }) => ruleId === "shadcn/no-raw-colors",
+        ),
+      ).toEqual([]);
+    },
+  );
+
+  it.each([
     "src/components/features/backends/backend-status-dot.tsx",
     "src/components/features/markdown/blockquote.tsx",
     "src/components/features/mcp-page/mcp-server-health.tsx",
