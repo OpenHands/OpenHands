@@ -102,4 +102,26 @@ describe("automation form session", () => {
 
     expect(getAutomationFormSession("conv-1")?.form?.runAsUserId).toBe("sa-1");
   });
+
+  it("keeps All Hands Mode through form session updates", () => {
+    // Arrange
+    initializeAutomationFormSession("conv-1", {
+      prompt: "Review pull requests.",
+      kind: "prompt",
+      existingAllHandsMode: false,
+      form: { allHandsMode: true },
+    });
+
+    // Act
+    patchAutomationFormSession(
+      "conv-1",
+      { name: "Reviewer" },
+      { source: "user" },
+    );
+
+    // Assert
+    const session = getAutomationFormSession("conv-1");
+    expect(session?.form?.allHandsMode).toBe(true);
+    expect(session?.existingAllHandsMode).toBe(false);
+  });
 });

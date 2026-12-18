@@ -139,6 +139,31 @@ describe("setupDraftFromAutomation", () => {
     expect(draft.existingVisibility).toBeUndefined();
   });
 
+  it("keeps All Hands Mode of an automation that runs as a service account", () => {
+    // Arrange
+    const serviceRun = automation({
+      run_as_kind: "service",
+      all_hands_mode: true,
+    });
+
+    // Act
+    const draft = setupDraftFromAutomation(serviceRun);
+
+    // Assert
+    expect(draft.existingAllHandsMode).toBe(true);
+  });
+
+  it("offers no All Hands Mode for an automation that runs as a person", () => {
+    // Arrange
+    const personal = automation({ run_as_kind: "user", all_hands_mode: false });
+
+    // Act
+    const draft = setupDraftFromAutomation(personal);
+
+    // Assert
+    expect(draft.existingAllHandsMode).toBeUndefined();
+  });
+
   it.each([
     { name: "a plugin spec", preset_metadata: { preset_type: "plugin_spec" } },
     { name: "a custom bundle", preset_metadata: null },

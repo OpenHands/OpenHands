@@ -287,6 +287,12 @@ export interface CloudIntegrationsConfig {
    * (`feature_flags.enable_canvas_apps`).
    */
   isCanvasAppsEnabled?: boolean;
+  /**
+   * Whether a Super Admin turned All Hands Mode on for the instance
+   * (`feature_flags.enable_all_hands_mode`). An organization also has to turn
+   * it on: see `useAllHandsModeEnabled`.
+   */
+  isAllHandsModeEnabled?: boolean;
 }
 
 export async function fetchCloudIntegrationsConfig(): Promise<CloudIntegrationsConfig> {
@@ -308,6 +314,7 @@ export async function fetchCloudIntegrationsConfig(): Promise<CloudIntegrationsC
       enable_marketplace?: boolean;
       enable_unified_agent_profiles?: boolean;
       enable_canvas_apps?: boolean;
+      enable_all_hands_mode?: boolean;
     };
   }>({
     backend,
@@ -334,6 +341,7 @@ export async function fetchCloudIntegrationsConfig(): Promise<CloudIntegrationsC
     isUnifiedAgentProfilesEnabled:
       config.feature_flags?.enable_unified_agent_profiles === true,
     isCanvasAppsEnabled: config.feature_flags?.enable_canvas_apps === true,
+    isAllHandsModeEnabled: config.feature_flags?.enable_all_hands_mode === true,
   };
 }
 
