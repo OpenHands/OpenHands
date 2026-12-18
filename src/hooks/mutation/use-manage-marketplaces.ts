@@ -8,6 +8,7 @@ import {
   PLUGINS_QUERY_KEYS,
   SKILL_CATALOG_QUERY_KEYS,
 } from "#/hooks/query/query-keys";
+import { useActiveBackend } from "#/contexts/active-backend-context";
 import { I18nKey } from "#/i18n/declaration";
 import {
   displayApiErrorToast,
@@ -18,6 +19,19 @@ import type {
   MarketplaceInstallKind,
   UpdateMarketplaceRequest,
 } from "#/types/marketplaces";
+
+/**
+ * Refreshes the active backend's Marketplace catalog after a change made
+ * outside the marketplace mutations (an uninstall, an MCP server edit).
+ */
+export function useInvalidateMarketplaceCatalog() {
+  const queryClient = useQueryClient();
+  const { backend, orgId } = useActiveBackend();
+  return () =>
+    queryClient.invalidateQueries({
+      queryKey: MARKETPLACES_QUERY_KEYS.catalog(backend.id, orgId),
+    });
+}
 
 /** Refreshes the marketplaces after a change and toasts a failure. */
 function useMarketplaceMutation<TVariables, TResult>(

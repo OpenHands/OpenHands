@@ -31,13 +31,14 @@ import {
 } from "./marketplace-filter";
 import { MarketplaceGroupRail } from "./marketplace-group-rail";
 import { MarketplaceKindTabs } from "./marketplace-kind-tabs";
+import { withoutMember } from "./set-utils";
 import {
   MarketplaceKindGroups,
   MarketplaceSourceGroups,
 } from "./marketplace-source-groups";
 import {
   buildMarketplaceItemPath,
-  parseMarketplaceSearchParams,
+  readMarketplaceUrlState,
   serializeMarketplaceSearchParams,
   type MarketplaceGroupBy,
 } from "./marketplace-url-state";
@@ -96,13 +97,8 @@ export function MarketplaceCatalogView({
   const { t } = useTranslation("openhands");
   const { navigate, currentPath, currentSearch } = useNavigation();
 
-  const initialUrlState = React.useMemo(
-    () =>
-      parseMarketplaceSearchParams(
-        currentSearch ??
-          (typeof window !== "undefined" ? window.location.search : ""),
-      ),
-    [],
+  const [initialUrlState] = React.useState(() =>
+    readMarketplaceUrlState(currentSearch),
   );
 
   const [tab, setTab] = React.useState<KindTab>(initialUrlState.tab);
@@ -214,11 +210,7 @@ export function MarketplaceCatalogView({
     (name: string) => {
       onHideSource?.(name);
       if (selectedSources.has(name)) {
-        setSelectedSources((current) => {
-          const next = new Set(current);
-          next.delete(name);
-          return next;
-        });
+        setSelectedSources((current) => withoutMember(current, name));
       }
     },
     [onHideSource, selectedSources, setSelectedSources],

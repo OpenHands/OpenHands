@@ -32,7 +32,8 @@ import {
   MarketplaceHeader,
 } from "./marketplace-catalog-view";
 import { MarketplaceLoading } from "./marketplace-page";
-import { parseMarketplaceSearchParams } from "./marketplace-url-state";
+import { readMarketplaceUrlState } from "./marketplace-url-state";
+import { withoutMember } from "./set-utils";
 import { useHiddenMarketplaceSources } from "./use-hidden-marketplace-sources";
 import { useServerEntryActions } from "./use-marketplace-entry-actions";
 
@@ -79,11 +80,7 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
   } = useHiddenMarketplaceSources();
 
   const [selectedSources, setSelectedSources] = React.useState<Set<string>>(
-    () =>
-      parseMarketplaceSearchParams(
-        currentSearch ??
-          (typeof window !== "undefined" ? window.location.search : ""),
-      ).selectedSources,
+    () => readMarketplaceUrlState(currentSearch).selectedSources,
   );
   const [showAddModal, setShowAddModal] = React.useState(false);
   const [showManageSources, setShowManageSources] = React.useState(false);
@@ -147,11 +144,7 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
     const willHide = !hiddenSources.has(name);
     toggleSourceVisibility(name);
     if (willHide && selectedSources.has(name)) {
-      setSelectedSources((current) => {
-        const next = new Set(current);
-        next.delete(name);
-        return next;
-      });
+      setSelectedSources((current) => withoutMember(current, name));
     }
   };
 
@@ -289,11 +282,9 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
           onConfirm={() =>
             removeMarketplace.mutate(confirmRemoveSource.name, {
               onSuccess: () => {
-                setSelectedSources((current) => {
-                  const next = new Set(current);
-                  next.delete(confirmRemoveSource.name);
-                  return next;
-                });
+                setSelectedSources((current) =>
+                  withoutMember(current, confirmRemoveSource.name),
+                );
               },
               onSettled: () => setConfirmRemoveSource(null),
             })

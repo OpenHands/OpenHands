@@ -1,6 +1,5 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
 import { BrandButton } from "#/components/features/settings/brand-button";
 import { ConfirmationModal } from "#/components/shared/modals/confirmation-modal";
@@ -8,8 +7,10 @@ import { useNavigation } from "#/context/navigation-context";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useUninstallPlugin } from "#/hooks/mutation/use-uninstall-plugin";
 import { useUninstallCanvasExtension } from "#/hooks/mutation/use-manage-canvas-extensions";
-import { useUninstallMarketplaceSkill } from "#/hooks/mutation/use-manage-marketplaces";
-import { MARKETPLACES_QUERY_KEYS } from "#/hooks/query/query-keys";
+import {
+  useInvalidateMarketplaceCatalog,
+  useUninstallMarketplaceSkill,
+} from "#/hooks/mutation/use-manage-marketplaces";
 import { useCanManageCanvasApps } from "#/hooks/use-can-manage-canvas-apps";
 import { I18nKey } from "#/i18n/declaration";
 import {
@@ -26,8 +27,8 @@ interface Props {
 export function MarketplaceUninstall({ entry, backTo, disabled }: Props) {
   const { t } = useTranslation("openhands");
   const { navigate } = useNavigation();
-  const { backend, orgId } = useActiveBackend();
-  const client = useQueryClient();
+  const { backend } = useActiveBackend();
+  const invalidateCatalog = useInvalidateMarketplaceCatalog();
   const canManageApps = useCanManageCanvasApps();
   const app = useUninstallCanvasExtension();
   const plugin = useUninstallPlugin();
@@ -39,9 +40,7 @@ export function MarketplaceUninstall({ entry, backTo, disabled }: Props) {
   if (local && entry.kind !== "app") return null;
 
   const refresh = () => {
-    void client.invalidateQueries({
-      queryKey: MARKETPLACES_QUERY_KEYS.catalog(backend.id, orgId),
-    });
+    void invalidateCatalog();
     if (local) navigate(backTo, { replace: true });
     setConfirming(false);
   };

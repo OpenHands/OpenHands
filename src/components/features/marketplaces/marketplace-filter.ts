@@ -5,6 +5,7 @@ import type {
   CatalogKind,
   MarketplaceCardEntry,
 } from "#/types/marketplaces";
+import { toggleMember } from "./set-utils";
 
 export type KindTab = CatalogKind | "all";
 export type InstallState = "installed" | "not_installed";
@@ -233,27 +234,21 @@ export function toggleFacet(
   groupId: MarketplaceFacetGroupId,
   value: string,
 ): MarketplaceFilterState {
-  const toggle = <T>(set: Set<T>, item: T): Set<T> => {
-    const next = new Set(set);
-    if (next.has(item)) next.delete(item);
-    else next.add(item);
-    return next;
-  };
   switch (groupId) {
     case "status": {
       const status = STATUS_ORDER.find((known) => known === value);
       return status
-        ? { ...filter, statuses: toggle(filter.statuses, status) }
+        ? { ...filter, statuses: toggleMember(filter.statuses, status) }
         : filter;
     }
     case "content": {
       const content = CONTENT_ORDER.find((known) => known === value);
       return content
-        ? { ...filter, contents: toggle(filter.contents, content) }
+        ? { ...filter, contents: toggleMember(filter.contents, content) }
         : filter;
     }
     case "tag":
-      return { ...filter, tags: toggle(filter.tags, value) };
+      return { ...filter, tags: toggleMember(filter.tags, value) };
     default:
       return filter;
   }

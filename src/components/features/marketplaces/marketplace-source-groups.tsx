@@ -18,6 +18,7 @@ import {
 } from "./catalog-kinds";
 import { parseSourceRepository } from "./marketplace-entry-metadata";
 import type { KindTab } from "./marketplace-filter";
+import { toggleMember } from "./set-utils";
 import { SourceScopeBadge } from "./source-scope-badge";
 
 interface SourceGroupBucket {
@@ -85,12 +86,7 @@ export function MarketplaceSourceGroups({
     groups.length > 0 && groups.every((g) => collapsed.has(g.sourceName));
 
   const toggleGroup = (name: string) => {
-    setCollapsed((current) => {
-      const next = new Set(current);
-      if (next.has(name)) next.delete(name);
-      else next.add(name);
-      return next;
-    });
+    setCollapsed((current) => toggleMember(current, name));
   };
 
   const toggleAll = () => {

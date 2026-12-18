@@ -1,4 +1,5 @@
 import React from "react";
+import { toggleMember, withoutMember } from "./set-utils";
 
 const HIDDEN_MARKETPLACE_SOURCES_STORAGE_KEY =
   "openhands-marketplace-hidden-sources";
@@ -93,25 +94,17 @@ export function useHiddenMarketplaceSources() {
   const hideSource = React.useCallback((name: string) => {
     const current = readFromStorage();
     if (current.has(name)) return;
-    const next = new Set(current);
-    next.add(name);
-    writeToStorage(next);
+    writeToStorage(new Set([...current, name]));
   }, []);
 
   const showSource = React.useCallback((name: string) => {
     const current = readFromStorage();
     if (!current.has(name)) return;
-    const next = new Set(current);
-    next.delete(name);
-    writeToStorage(next);
+    writeToStorage(withoutMember(current, name));
   }, []);
 
   const toggleSourceVisibility = React.useCallback((name: string) => {
-    const current = readFromStorage();
-    const next = new Set(current);
-    if (next.has(name)) next.delete(name);
-    else next.add(name);
-    writeToStorage(next);
+    writeToStorage(toggleMember(readFromStorage(), name));
   }, []);
 
   const showAllSources = React.useCallback(() => {

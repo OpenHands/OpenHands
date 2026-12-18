@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQueries, useQueryClient } from "@tanstack/react-query";
+import { useQueries } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import AgentProfilesService, {
   WELL_KNOWN_DEFAULT_AGENT_PROFILE_NAME,
@@ -13,8 +13,8 @@ import { useSkillCatalog } from "#/hooks/query/use-skill-catalog";
 import {
   AGENT_PROFILES_QUERY_KEYS,
   CONFIG_CACHE_OPTIONS,
-  MARKETPLACES_QUERY_KEYS,
 } from "#/hooks/query/query-keys";
+import { useInvalidateMarketplaceCatalog } from "#/hooks/mutation/use-manage-marketplaces";
 import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
 import { I18nKey } from "#/i18n/declaration";
 import type { MarketplaceCardEntry } from "#/types/marketplaces";
@@ -60,8 +60,8 @@ interface McpUsageProps {
 
 export function McpUsage({ servers, matches, canEdit }: McpUsageProps) {
   const { t } = useTranslation("openhands");
-  const { backend, orgId } = useActiveBackend();
-  const client = useQueryClient();
+  const { backend } = useActiveBackend();
+  const refresh = useInvalidateMarketplaceCatalog();
   const settings = useSettings();
   const available = useAgentProfileAvailability();
   const profiles = useAgentProfiles({
@@ -69,10 +69,6 @@ export function McpUsage({ servers, matches, canEdit }: McpUsageProps) {
   });
   const remove = useDeleteMcpServer();
   const [removing, setRemoving] = useState<MCPServerConfig | null>(null);
-  const refresh = () =>
-    client.invalidateQueries({
-      queryKey: MARKETPLACES_QUERY_KEYS.catalog(backend.id, orgId),
-    });
   const [editing, setEditing] = useState<MCPServerConfig | null>(null);
   if (settings.isError)
     return (
@@ -109,6 +105,13 @@ export function McpUsage({ servers, matches, canEdit }: McpUsageProps) {
       .map((profile) => profile.name);
   }
 
+  /** The profiles using a server, or why they are not known yet. */
+  function profileNames(server: MCPServerConfig) {
+    if (profiles.isError) return t(I18nKey.SETTINGS$PROFILES_LOAD_ERROR);
+    if (profiles.isPending) return t(I18nKey.HOME$LOADING);
+    return <ProfileChips names={namesFor(server)} />;
+  }
+
   return (
     <>
       <table className="w-full text-left">
@@ -142,15 +145,7 @@ export function McpUsage({ servers, matches, canEdit }: McpUsageProps) {
                 {server.id}
               </th>
               {available && (
-                <td className="min-w-32 px-4 py-3">
-                  {profiles.isError ? (
-                    t(I18nKey.SETTINGS$PROFILES_LOAD_ERROR)
-                  ) : profiles.isPending ? (
-                    t(I18nKey.HOME$LOADING)
-                  ) : (
-                    <ProfileChips names={namesFor(server)} />
-                  )}
-                </td>
+                <td className="min-w-32 px-4 py-3">{profileNames(server)}</td>
               )}
               {canEdit && (
                 <td className="px-4 py-3">
@@ -202,13 +197,7 @@ export function McpUsage({ servers, matches, canEdit }: McpUsageProps) {
               <p className="mb-2 font-medium">
                 {t(I18nKey.MARKETPLACES$AGENT_PROFILES)}
               </p>
-              {profiles.isError ? (
-                t(I18nKey.SETTINGS$PROFILES_LOAD_ERROR)
-              ) : profiles.isPending ? (
-                t(I18nKey.HOME$LOADING)
-              ) : (
-                <ProfileChips names={namesFor(removing)} />
-              )}
+              {profileNames(removing)}
             </div>
           )}
         </ConfirmationModal>

@@ -82,7 +82,7 @@ function parseListParam(params: URLSearchParams, key: string): string[] {
   return values;
 }
 
-export function parseMarketplaceSearchParams(
+function parseMarketplaceSearchParams(
   search: string | undefined,
 ): ParsedMarketplaceUrlState {
   const params = new URLSearchParams(search ?? "");
@@ -131,6 +131,19 @@ export function parseMarketplaceSearchParams(
       tags,
     },
   };
+}
+
+/**
+ * The catalog state of the page being opened: the router's search, or the
+ * browser's where no router search is known.
+ */
+export function readMarketplaceUrlState(
+  currentSearch: string | null | undefined,
+): ParsedMarketplaceUrlState {
+  return parseMarketplaceSearchParams(
+    currentSearch ??
+      (typeof window !== "undefined" ? window.location.search : ""),
+  );
 }
 
 export function serializeMarketplaceSearchParams(
