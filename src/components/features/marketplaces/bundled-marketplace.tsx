@@ -12,6 +12,7 @@ import {
   DEFAULT_MARKETPLACE,
 } from "#/utils/default-marketplace-catalog";
 import type {
+  CatalogEntry,
   CatalogKind,
   MarketplaceCardEntry,
   MarketplaceSource,
@@ -26,15 +27,14 @@ import { useBundledEntryActions } from "./use-marketplace-entry-actions";
 const BUNDLED_SOURCES: readonly MarketplaceSource[] = [DEFAULT_MARKETPLACE];
 
 /**
- * The OpenHands extensions catalog bundled with Canvas. Entry actions come
- * from useBundledEntryActions.
+ * The bundled catalog this backend offers: a kind where Customize offers its
+ * page, and templates where the Templates page offers them.
  */
-export function BundledMarketplace() {
+export function useBundledCatalog(): CatalogEntry[] {
   const { backend } = useActiveBackend();
   const { isSupported: appsSupported } = useCanvasExtensionsSupported();
   const { deploymentMode, builtInIntegrations } = useNativeGitIntegrations();
   const { data: pluginCatalog } = usePluginsMarketplaceCatalog();
-  const { actionFor, modals, isInstalled } = useBundledEntryActions();
 
   // A kind is offered where Customize offers its page; templates need the
   // automation service's Templates page, which not every deployment serves.
@@ -62,7 +62,7 @@ export function BundledMarketplace() {
     [deploymentMode, builtInIntegrations],
   );
 
-  const catalog = React.useMemo(
+  return React.useMemo(
     () =>
       buildDefaultMarketplaceCatalog().filter(
         (entry) =>
@@ -72,6 +72,16 @@ export function BundledMarketplace() {
       ),
     [hiddenKinds, hiddenTemplates],
   );
+}
+
+/**
+ * The OpenHands extensions catalog bundled with Canvas. Entry actions come
+ * from useBundledEntryActions.
+ */
+export function BundledMarketplace() {
+  const { actionFor, modals, isInstalled } = useBundledEntryActions();
+  const catalog = useBundledCatalog();
+
   const cards = React.useMemo<MarketplaceCardEntry[]>(
     () => catalog.map((entry) => ({ ...entry, installed: isInstalled(entry) })),
     [catalog, isInstalled],

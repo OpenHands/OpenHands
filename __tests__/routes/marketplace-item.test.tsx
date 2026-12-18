@@ -21,7 +21,10 @@ import {
 import type { Backend } from "#/api/backend-registry/types";
 import { MOCK_DEFAULT_USER_SETTINGS } from "#/mocks/handlers";
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
-import type { MarketplaceCatalogEntry } from "@openhands/typescript-client";
+import {
+  HttpError,
+  type MarketplaceCatalogEntry,
+} from "@openhands/typescript-client";
 import type {
   CombinedMarketplaceCatalog,
   MarketplaceSource,
@@ -667,6 +670,41 @@ describe("MarketplaceItemScreen (/marketplace/:source/:kind/:name)", () => {
 
   it("shows a clean not-found state when an item does not exist", async () => {
     renderItemRoute("/marketplace/openhands-extensions/apps/does-not-exist");
+
+    expect(
+      await screen.findByTestId("marketplace-item-not-found"),
+    ).toBeVisible();
+  });
+});
+
+describe("MarketplaceItemScreen: bundled catalog", () => {
+  const PLUGIN_PATH = "/marketplace/openhands-extensions/plugins/pr-review";
+
+  beforeEach(() => {
+    vi.spyOn(MarketplacesService, "list").mockRejectedValue(
+      new HttpError(404, "Not Found", {}, "HTTP request failed (404)"),
+    );
+  });
+
+  it("shows the bundled source's trust like its catalog card does", async () => {
+    vi.spyOn(PluginsService, "getPluginsMarketplaceCatalog").mockResolvedValue({
+      plugins: [],
+      disabled: false,
+    });
+    renderItemRoute(PLUGIN_PATH);
+
+    const source = await screen.findByTestId("marketplace-item-source");
+    expect(
+      within(source).getByText("MARKETPLACES$TRUSTED_BADGE"),
+    ).toBeVisible();
+  });
+
+  it("does not open an entry the bundled catalog hides on this backend", async () => {
+    vi.spyOn(PluginsService, "getPluginsMarketplaceCatalog").mockResolvedValue({
+      plugins: [],
+      disabled: true,
+    });
+    renderItemRoute(PLUGIN_PATH);
 
     expect(
       await screen.findByTestId("marketplace-item-not-found"),

@@ -3,6 +3,7 @@ import { LOCAL_MARKETPLACE } from "#/types/marketplaces";
 import React from "react";
 import { useParams } from "react-router";
 import { useTranslation } from "react-i18next";
+import { useBundledCatalog } from "#/components/features/marketplaces/bundled-marketplace";
 import { LoadError } from "#/components/features/marketplaces/catalog-errors";
 import {
   catalogActionLabelKey,
@@ -27,7 +28,7 @@ import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useMarketplaceCatalog } from "#/hooks/query/use-marketplaces";
 import { useUnifiedAgentProfilesAvailability } from "#/hooks/use-agent-profile-availability";
 import { I18nKey } from "#/i18n/declaration";
-import { buildDefaultMarketplaceCatalog } from "#/utils/default-marketplace-catalog";
+import { DEFAULT_MARKETPLACE } from "#/utils/default-marketplace-catalog";
 import { extensionModuleEmptyStateClassName } from "#/utils/extension-module-card-classes";
 import type {
   CatalogKind,
@@ -148,18 +149,15 @@ function BundledMarketplaceItem({
     { mcpOnly: true },
   );
 
-  const rawEntry = React.useMemo(
-    () =>
-      buildDefaultMarketplaceCatalog().find(
-        (item) =>
-          item.marketplace === sourceParam &&
-          item.kind === kindParam &&
-          item.name === nameParam,
-      ) ?? null,
-    [sourceParam, kindParam, nameParam],
+  // Only what the bundled catalog offers on this backend has a page.
+  const rawEntry = useBundledCatalog().find(
+    (item) =>
+      item.marketplace === sourceParam &&
+      item.kind === kindParam &&
+      item.name === nameParam,
   );
 
-  if (!rawEntry || isLegacyCustomAutomation(rawEntry, true)) {
+  if (!rawEntry) {
     return <ItemNotFound onBack={() => navigate("/marketplace")} />;
   }
 
@@ -174,6 +172,7 @@ function BundledMarketplaceItem({
       <MarketplaceItemPage
         servers={mcpServers}
         entry={entry}
+        sourceRecord={DEFAULT_MARKETPLACE}
         actionLabel={t(catalogActionLabelKey(entry))}
         isBusy={action.isBusy}
         onAction={action.onAction}
