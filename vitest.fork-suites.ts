@@ -1,6 +1,8 @@
 // Native loader hooks and cross-realm identity assertions require ordinary forks.
 export const FORK_TEST_SUITES = [
   "__tests__/components/features/conversation-panel/cloud-new-conversation-menu.test.tsx",
+  "__tests__/components/features/chat/components/chat-input-field.test.tsx",
+  "__tests__/components/onboarding/say-hello-step.test.tsx",
   "__tests__/components/features/sidebar/mars-session-panel.test.tsx",
   "__tests__/components/features/conversation-panel/budget-display.test.tsx",
   "__tests__/components/conversation-events/chat/messages-virtualization.test.tsx",

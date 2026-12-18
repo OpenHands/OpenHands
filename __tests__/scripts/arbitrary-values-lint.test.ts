@@ -64,6 +64,8 @@ describe("Canvas arbitrary-value guard adoption", () => {
     "src/components/features/chat/user-message-body.tsx",
     "src/components/features/chat/change-agent-button.tsx",
     "src/components/features/chat/chat-message.tsx",
+    "src/components/features/chat/components/chat-input-field.tsx",
+    "src/components/features/onboarding/steps/say-hello-step.tsx",
     "src/components/features/chat/components/chat-input-container.tsx",
     "src/components/features/chat/components/chat-input-actions.tsx",
     "src/components/features/chat/components/chat-input-model.tsx",
