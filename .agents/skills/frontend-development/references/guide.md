@@ -660,3 +660,12 @@ through the existing variants. Caller classes retain layout, scrolling and borde
 framing. Skills, hook content and system prompts use these variants without
 changing their existing rendered classes. Aliased and namespace imports use the
 same guard; primitive implementations retain their appearance exemption.
+
+## Automation event list measurement
+
+The event picker's measured max-height crosses into CSS through
+`--automation-event-menu-height`; its class owns the max-height declaration.
+Keep the 288px cap, 120px floor, 16px viewport gutter and open-only resize/scroll
+listeners unchanged. The rendered menu's compiled CSS contract covers the bridge;
+this does not add lint inspection of styles hidden inside prop getters or
+imperative DOM style writes.
