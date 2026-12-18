@@ -16,7 +16,7 @@ export function useAllHandsModeEnabled(): boolean {
   const { data: config } = useCloudIntegrationsConfig();
   const isInstanceEnabled = config?.isAllHandsModeEnabled === true;
 
-  // eslint-disable-next-line @tanstack/query/exhaustive-deps
+  // eslint-disable-next-line query/exhaustive-deps
   const { data } = useQuery({
     queryKey: [
       "all-hands-mode-enabled",
