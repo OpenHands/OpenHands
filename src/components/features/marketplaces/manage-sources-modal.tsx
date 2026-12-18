@@ -30,6 +30,7 @@ import {
   marketplaceSourceLabel,
 } from "./catalog-kinds";
 import { parseSourceRepository } from "./marketplace-entry-metadata";
+import { SourceScopeBadge } from "./source-scope-badge";
 
 const DEFAULT_GIT_REF = "main";
 
@@ -286,11 +287,10 @@ export function ManageSourcesModal({
                       <span className="truncate text-sm font-semibold text-foreground">
                         {marketplaceSourceLabel(source.name, t)}
                       </span>
-                      <span className="shrink-0 rounded-full border border-border-subtle bg-surface-raised px-2 py-0.5 text-2xs text-tertiary-light">
-                        {git?.is_default
-                          ? t(I18nKey.MARKETPLACES$DEFAULT_BADGE)
-                          : t(MARKETPLACE_SCOPE_LABEL_KEYS[source.scope])}
-                      </span>
+                      <SourceScopeBadge
+                        scope={source.scope}
+                        isDefault={git?.is_default}
+                      />
                       {git?.token_secret ? (
                         <span className="shrink-0 rounded-full bg-surface-raised px-2 py-0.5 text-2xs text-tertiary-light">
                           {t(I18nKey.MARKETPLACES$TOKEN_BADGE, {

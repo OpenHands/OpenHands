@@ -14,11 +14,11 @@ import {
 } from "#/types/marketplaces";
 import {
   CATALOG_KIND_LABEL_KEYS,
-  MARKETPLACE_SCOPE_LABEL_KEYS,
   marketplaceSourceLabel,
 } from "./catalog-kinds";
 import { parseSourceRepository } from "./marketplace-entry-metadata";
 import type { KindTab } from "./marketplace-filter";
+import { SourceScopeBadge } from "./source-scope-badge";
 
 interface SourceGroupBucket {
   sourceName: string;
@@ -172,15 +172,10 @@ export function MarketplaceSourceGroups({
                     </button>
                   </h3>
                   {group.sourceRecord ? (
-                    <span className="shrink-0 rounded-full border border-border-subtle bg-surface-raised px-2 py-0.5 text-2xs text-tertiary-light">
-                      {group.sourceRecord.is_default
-                        ? t(I18nKey.MARKETPLACES$DEFAULT_BADGE)
-                        : t(
-                            MARKETPLACE_SCOPE_LABEL_KEYS[
-                              group.sourceRecord.scope
-                            ],
-                          )}
-                    </span>
+                    <SourceScopeBadge
+                      scope={group.sourceRecord.scope}
+                      isDefault={group.sourceRecord.is_default}
+                    />
                   ) : null}
                   <span className="hidden truncate font-mono text-xs text-tertiary-alt sm:inline">
                     {group.sourceName !== LOCAL_MARKETPLACE && group.repoLabel}

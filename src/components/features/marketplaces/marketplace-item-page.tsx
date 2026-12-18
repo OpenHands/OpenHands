@@ -21,6 +21,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   TerminalSquare,
+  type LucideIcon,
 } from "lucide-react";
 import { TabButton } from "#/components/features/conversation-panel/system-message-modal/tab-button";
 import { ThemedSyntaxHighlighter } from "#/components/features/markdown/themed-syntax-highlighter";
@@ -44,9 +45,10 @@ import { CatalogEntryBadge } from "./catalog-entry-badge";
 import {
   CATALOG_KIND_LABEL_KEYS,
   CATALOG_KIND_SINGULAR_KEYS,
-  MARKETPLACE_SCOPE_LABEL_KEYS,
+  catalogActionLabelKey,
   marketplaceSourceLabel,
 } from "./catalog-kinds";
+import { SourceScopeBadge } from "./source-scope-badge";
 import {
   useEntryFiles,
   buildEntryPermissions,
@@ -67,7 +69,6 @@ interface MarketplaceItemPageProps {
   entry: MarketplaceCardEntry;
   sourceRecord?: MarketplaceSource | null;
   servers?: MCPServerConfig[];
-  actionLabel: string;
   isBusy: boolean;
   blockedReason?: string;
   onAction: () => void;
@@ -83,6 +84,77 @@ const PERMISSION_SCOPE_LABEL_KEYS: Record<
   transport: I18nKey.MARKETPLACES$PERM_SCOPE_TRANSPORT,
   token: I18nKey.MARKETPLACES$PERM_SCOPE_TOKEN,
 };
+
+const PERMISSION_LEVEL_TONE_CLASSES: Record<
+  EntryPermissionItem["level"],
+  string
+> = {
+  safe: statusToneBadgeClassName.success,
+  warn: statusToneBadgeClassName.warning,
+  info: statusToneBadgeClassName.info,
+};
+
+const PERMISSION_LEVEL_LABEL_KEYS: Record<
+  EntryPermissionItem["level"],
+  I18nKey
+> = {
+  safe: I18nKey.MARKETPLACES$PERM_LEVEL_SAFE,
+  warn: I18nKey.MARKETPLACES$PERM_LEVEL_REVIEW,
+  info: I18nKey.MARKETPLACES$PERM_LEVEL_INFO,
+};
+
+interface HeroLinkProps {
+  href: string;
+  icon: LucideIcon;
+  testId?: string;
+  children: React.ReactNode;
+}
+
+/** An outbound link in the hero's top-right corner. */
+function HeroLink({ href, icon: Icon, testId, children }: HeroLinkProps) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      data-testid={testId}
+      className="inline-flex items-center gap-1 rounded-md border border-border bg-canvas-base px-2.5 py-1 text-xs text-foreground transition-colors hover:bg-surface-raised"
+    >
+      <span>{children}</span>
+      <Icon className="size-3.5" aria-hidden />
+    </a>
+  );
+}
+
+interface ProvenanceRowProps {
+  label: string;
+  /** Links the value when the repository is browsable. */
+  href?: string | null;
+  children: React.ReactNode;
+}
+
+/** One label/value row of the source rail's Git provenance. */
+function ProvenanceRow({ label, href, children }: ProvenanceRowProps) {
+  const valueClassName =
+    "min-w-0 break-all text-right font-mono text-foreground";
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <span className="text-tertiary-alt">{label}</span>
+      {href ? (
+        <a
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={cn(valueClassName, "hover:underline")}
+        >
+          {children}
+        </a>
+      ) : (
+        <span className={valueClassName}>{children}</span>
+      )}
+    </div>
+  );
+}
 
 function languageForFile(filePath: string): string {
   const lower = filePath.toLowerCase();
@@ -104,7 +176,6 @@ export function MarketplaceItemPage({
   entry,
   sourceRecord,
   servers = [],
-  actionLabel,
   isBusy,
   blockedReason,
   onAction,
@@ -274,27 +345,18 @@ export function MarketplaceItemPage({
 
           <div className="flex flex-wrap gap-2">
             {externalDocsUrl ? (
-              <a
-                href={externalDocsUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-md border border-border bg-canvas-base px-2.5 py-1 text-xs text-foreground transition-colors hover:bg-surface-raised"
-              >
-                <span>{t(I18nKey.MARKETPLACES$EXTERNAL_DOCS)}</span>
-                <ExternalLink className="size-3.5" aria-hidden />
-              </a>
+              <HeroLink href={externalDocsUrl} icon={ExternalLink}>
+                {t(I18nKey.MARKETPLACES$EXTERNAL_DOCS)}
+              </HeroLink>
             ) : null}
             {provenance.browseUrl ? (
-              <a
+              <HeroLink
                 href={provenance.browseUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                data-testid="marketplace-item-github-link"
-                className="inline-flex items-center gap-1 rounded-md border border-border bg-canvas-base px-2.5 py-1 text-xs text-foreground transition-colors hover:bg-surface-raised"
+                icon={ArrowUpRight}
+                testId="marketplace-item-github-link"
               >
-                <span>{t(I18nKey.MARKETPLACES$VIEW_ON_GITHUB)}</span>
-                <ArrowUpRight className="size-3.5" aria-hidden />
-              </a>
+                {t(I18nKey.MARKETPLACES$VIEW_ON_GITHUB)}
+              </HeroLink>
             ) : null}
           </div>
         </div>
@@ -388,7 +450,7 @@ export function MarketplaceItemPage({
               >
                 {isMcp && installed
                   ? t(I18nKey.MARKETPLACES$INSTALL_ANOTHER)
-                  : actionLabel}
+                  : t(catalogActionLabelKey(entry))}
               </BrandButton>
             ) : null}
           </div>
@@ -604,20 +666,10 @@ export function MarketplaceItemPage({
                     <span
                       className={cn(
                         "shrink-0 rounded-full px-2 py-0.5 text-2xs font-medium",
-                        perm.level === "safe"
-                          ? statusToneBadgeClassName.success
-                          : perm.level === "warn"
-                            ? statusToneBadgeClassName.warning
-                            : statusToneBadgeClassName.info,
+                        PERMISSION_LEVEL_TONE_CLASSES[perm.level],
                       )}
                     >
-                      {t(
-                        perm.level === "safe"
-                          ? I18nKey.MARKETPLACES$PERM_LEVEL_SAFE
-                          : perm.level === "warn"
-                            ? I18nKey.MARKETPLACES$PERM_LEVEL_REVIEW
-                            : I18nKey.MARKETPLACES$PERM_LEVEL_INFO,
-                      )}
+                      {t(PERMISSION_LEVEL_LABEL_KEYS[perm.level])}
                     </span>
                   </div>
                 ))}
@@ -655,16 +707,16 @@ export function MarketplaceItemPage({
               <span className="text-2xs font-semibold uppercase tracking-wider text-tertiary-alt">
                 {t(I18nKey.MARKETPLACES$SOURCE_HEADING)}
               </span>
-              <span className="rounded-full border border-border-subtle bg-surface-raised px-2 py-0.5 text-2xs text-tertiary-light">
-                {isLocal
-                  ? t(I18nKey.MARKETPLACES$SCOPE_PERSONAL)
-                  : sourceRecord?.is_default ||
-                      entry.marketplace === DEFAULT_MARKETPLACE_NAME
-                    ? t(I18nKey.MARKETPLACES$DEFAULT_BADGE)
-                    : sourceRecord
-                      ? t(MARKETPLACE_SCOPE_LABEL_KEYS[sourceRecord.scope])
-                      : t(I18nKey.MARKETPLACES$SCOPE_INSTANCE)}
-              </span>
+              <SourceScopeBadge
+                scope={
+                  isLocal ? "personal" : (sourceRecord?.scope ?? "instance")
+                }
+                isDefault={
+                  !isLocal &&
+                  (sourceRecord?.is_default ||
+                    entry.marketplace === DEFAULT_MARKETPLACE_NAME)
+                }
+              />
             </div>
             <div className="text-sm font-semibold text-foreground">
               {sourceLabel}
@@ -692,45 +744,22 @@ export function MarketplaceItemPage({
             ) : null}
             {!isLocal && (
               <div className="flex flex-col gap-2 border-t border-border-subtle pt-2.5 text-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-tertiary-alt">
-                    {t(I18nKey.MARKETPLACES$GIT_REPO_LABEL)}
-                  </span>
-                  {provenance.repoUrl ? (
-                    <a
-                      href={provenance.repoUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="min-w-0 break-all text-right font-mono text-foreground hover:underline"
-                    >
-                      {provenance.repoLabel}
-                    </a>
-                  ) : (
-                    <span className="min-w-0 break-all text-right font-mono text-foreground">
-                      {provenance.repoLabel}
-                    </span>
-                  )}
-                </div>
+                <ProvenanceRow
+                  label={t(I18nKey.MARKETPLACES$GIT_REPO_LABEL)}
+                  href={provenance.repoUrl}
+                >
+                  {provenance.repoLabel}
+                </ProvenanceRow>
                 {provenance.relativePath ? (
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-tertiary-alt">
-                      {t(I18nKey.MARKETPLACES$GIT_PATH_LABEL)}
-                    </span>
-                    <span className="min-w-0 break-all text-right font-mono text-foreground">
-                      {provenance.relativePath}
-                    </span>
-                  </div>
+                  <ProvenanceRow label={t(I18nKey.MARKETPLACES$GIT_PATH_LABEL)}>
+                    {provenance.relativePath}
+                  </ProvenanceRow>
                 ) : null}
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-tertiary-alt">
-                    {t(I18nKey.MARKETPLACES$GIT_REF_LABEL)}
-                  </span>
-                  <span className="min-w-0 break-all text-right font-mono text-foreground">
-                    {[provenance.ref, provenance.shortCommit]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
-                </div>
+                <ProvenanceRow label={t(I18nKey.MARKETPLACES$GIT_REF_LABEL)}>
+                  {[provenance.ref, provenance.shortCommit]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </ProvenanceRow>
               </div>
             )}
             <NavigationLink

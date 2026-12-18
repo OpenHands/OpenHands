@@ -6,7 +6,6 @@ import { useTranslation } from "react-i18next";
 import { useBundledCatalog } from "#/components/features/marketplaces/bundled-marketplace";
 import { LoadError } from "#/components/features/marketplaces/catalog-errors";
 import {
-  catalogActionLabelKey,
   isLegacyCustomAutomation,
   catalogEntryPath,
   toCardEntry,
@@ -80,7 +79,6 @@ function ServerMarketplaceItem({
   kindParam,
   nameParam,
 }: MarketplaceItemContentProps & { marketplaces: MarketplaceSource[] }) {
-  const { t } = useTranslation("openhands");
   const { navigate } = useNavigation();
   const catalogQuery = useMarketplaceCatalog();
   const { actionFor, modals, mcpServers } = useServerEntryActions(
@@ -128,7 +126,6 @@ function ServerMarketplaceItem({
         servers={mcpServers}
         entry={entry}
         sourceRecord={sourceRecord}
-        actionLabel={t(catalogActionLabelKey(entry))}
         isBusy={action.isBusy}
         blockedReason={action.blockedReason}
         onAction={action.onAction}
@@ -143,7 +140,6 @@ function BundledMarketplaceItem({
   kindParam,
   nameParam,
 }: MarketplaceItemContentProps) {
-  const { t } = useTranslation("openhands");
   const { navigate } = useNavigation();
   const { actionFor, modals, mcpServers, isInstalled } = useBundledEntryActions(
     { mcpOnly: true },
@@ -173,7 +169,6 @@ function BundledMarketplaceItem({
         servers={mcpServers}
         entry={entry}
         sourceRecord={DEFAULT_MARKETPLACE}
-        actionLabel={t(catalogActionLabelKey(entry))}
         isBusy={action.isBusy}
         onAction={action.onAction}
       />
@@ -186,7 +181,6 @@ function LocalMarketplaceItem({
   kindParam,
   nameParam,
 }: Pick<MarketplaceItemContentProps, "kindParam" | "nameParam">) {
-  const { t } = useTranslation("openhands");
   const { navigate } = useNavigation();
   const profiles = useUnifiedAgentProfilesAvailability();
   const { entries, query, isLoading } = useLocalMarketplaceEntries(kindParam);
@@ -210,7 +204,6 @@ function LocalMarketplaceItem({
   return (
     <MarketplaceItemPage
       entry={entry}
-      actionLabel={t(catalogActionLabelKey(entry))}
       isBusy={false}
       onAction={() => navigate(path)}
     />
