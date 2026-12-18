@@ -51,16 +51,14 @@ export function useFactoryDashboardsSupported() {
     FACTORY_DASHBOARDS_EXPERIMENTAL_FEATURE,
   );
   const license = useCloudLicenseStatus();
-  const needsLicense = backend.kind === "cloud";
   return {
     isLoading:
-      factories.isLoading ||
-      dashboardsSwitch.isLoading ||
-      (needsLicense && license.isLoading),
+      factories.isLoading || dashboardsSwitch.isLoading || license.isLoading,
     isSupported:
       factories.isSupported &&
       dashboardsSwitch.isOn &&
-      (!needsLicense || license.data?.features?.factory_dashboards === true),
+      (backend.kind === "local" ||
+        license.data?.features?.factory_dashboards === true),
   };
 }
 

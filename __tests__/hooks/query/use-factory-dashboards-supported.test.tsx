@@ -13,7 +13,12 @@ import type { Backend } from "#/api/backend-registry/types";
 import type { LicenseStatus } from "#/api/cloud/license-service.api";
 import { experimentalFeaturesService } from "#/api/experimental-features-service/experimental-features-service.api";
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
-import { useFactoryDashboardsSupported } from "#/hooks/query/use-factories";
+import { FACTORY_DASHBOARDS_EXPERIMENTAL_FEATURE } from "#/constants/factories";
+import {
+  useFactoriesSupported,
+  useFactoryDashboardsSupported,
+} from "#/hooks/query/use-factories";
+import { useDeploymentSwitch } from "#/hooks/query/use-deployment-switch";
 import { callCloudProxy } from "#/api/cloud/proxy";
 
 vi.mock("#/manifests/automation-interface", async (importOriginal) => ({
@@ -106,16 +111,20 @@ function mockEnterprise({
   });
 }
 
+function Wrapper({ children }: { children: React.ReactNode }) {
+  const [queryClient] = React.useState(
+    () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  );
+  return (
+    <QueryClientProvider client={queryClient}>
+      <ActiveBackendProvider>{children}</ActiveBackendProvider>
+    </QueryClientProvider>
+  );
+}
+
 function renderSupported() {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
   return renderHook(() => useFactoryDashboardsSupported(), {
-    wrapper: ({ children }: { children: React.ReactNode }) => (
-      <QueryClientProvider client={queryClient}>
-        <ActiveBackendProvider>{children}</ActiveBackendProvider>
-      </QueryClientProvider>
-    ),
+    wrapper: Wrapper,
   });
 }
 
@@ -237,22 +246,32 @@ describe("useFactoryDashboardsSupported on a cloud backend", () => {
     expect(await settled()).toBe(false);
   });
 
-  it("is loading until the license has answered", () => {
+  it("is loading until the license has answered", async () => {
     mockEnterprise();
-    vi.mocked(callCloudProxy).mockImplementation(({ path }) =>
-      path === "/api/license/status"
+    const answer = vi.mocked(callCloudProxy).getMockImplementation()!;
+    vi.mocked(callCloudProxy).mockImplementation((request) =>
+      request.path === "/api/license/status"
         ? new Promise(() => {})
-        : Promise.resolve({
-            feature_flags: {
-              enable_factories: true,
-              enable_factory_dashboards: true,
-            },
-          }),
+        : answer(request),
     );
 
-    const { result } = renderSupported();
+    const { result } = renderHook(
+      () => ({
+        dashboards: useFactoryDashboardsSupported(),
+        factories: useFactoriesSupported(),
+        flag: useDeploymentSwitch(
+          "isFactoryDashboardsEnabled",
+          FACTORY_DASHBOARDS_EXPERIMENTAL_FEATURE,
+        ),
+      }),
+      { wrapper: Wrapper },
+    );
+    await waitFor(() => {
+      expect(result.current.factories.isLoading).toBe(false);
+      expect(result.current.flag.isLoading).toBe(false);
+    });
 
-    expect(result.current.isLoading).toBe(true);
-    expect(result.current.isSupported).toBe(false);
+    expect(result.current.dashboards.isLoading).toBe(true);
+    expect(result.current.dashboards.isSupported).toBe(false);
   });
 });
