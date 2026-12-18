@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { ESLint } from "eslint";
+import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 
 const eslint = new ESLint();
@@ -139,7 +140,7 @@ export function Probe({ tone }: { tone: keyof typeof toneClasses }) {
   );
 });
 
-describe("Owned legacy color exceptions", () => {
+describe("Retired legacy color exceptions", () => {
   it.each([
     ["src/routes/device-verify.tsx", ["text-primary-foreground"]],
     ["src/components/features/markdown/blockquote.tsx", ["text-content-muted"]],
@@ -156,16 +157,16 @@ describe("Owned legacy color exceptions", () => {
       ["bg-status-fail-bg", "text-status-fail-text"],
     ],
   ] as const)(
-    "keeps only the audited aliases in %s",
+    "rejects retired aliases in the former owner and new siblings: %s",
     async (filePath, tokens) => {
       const source = `export function Probe() { return <div className="${tokens.join(" ")}" />; }`;
       const [owner] = await eslint.lintText(source, { filePath });
       expect(owner.fatalErrorCount).toBe(0);
       expect(
-        owner.messages.filter(
-          ({ ruleId }) => ruleId === "shadcn/no-raw-colors",
-        ),
-      ).toEqual([]);
+        owner.messages
+          .filter(({ ruleId }) => ruleId === "shadcn/no-raw-colors")
+          .map(({ severity }) => severity),
+      ).toEqual(tokens.map(() => 2));
       const [sibling] = await eslint.lintText(source, {
         filePath: filePath.replace(/[^/]+$/, "new-color-owner.tsx"),
       });
@@ -217,4 +218,24 @@ describe("Canvas App DOM palette", () => {
         .map(({ severity }) => severity),
     ).toEqual([2]);
   });
+});
+
+describe("DiffView row recipe boundary", () => {
+  it.each(["text-red-500", "bg-unregistered-color"])(
+    "rejects %s through the actual ROW_STYLE map",
+    async (candidate) => {
+      const filePath =
+        "src/components/features/chat/tool-visualizers/primitives/diff-view.tsx";
+      const source = await readFile(filePath, "utf8");
+      const mutated = source.replace(/(ctx: ")[^"]*(",)/, `$1${candidate}$2`);
+      expect(mutated).not.toBe(source);
+      const [result] = await eslint.lintText(mutated, { filePath });
+      expect(result.fatalErrorCount).toBe(0);
+      expect(
+        result.messages.filter(
+          ({ ruleId }) => ruleId === "shadcn/no-raw-colors",
+        ),
+      ).toEqual([expect.objectContaining({ severity: 2 })]);
+    },
+  );
 });

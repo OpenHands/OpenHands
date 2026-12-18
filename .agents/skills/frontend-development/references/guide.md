@@ -76,12 +76,14 @@ SDK/provider empty-turn nudge; a synthetic user message does not establish it.
 
 `shadcn/no-raw-colors` rejects raw Tailwind palette utilities, undeclared named
 color utilities and raw SVG paint throughout source, including primitive
-implementations. Legacy aliases are confined to five exact owners: device
-verification, Markdown blockquotes, Bash output, diffs and output-pane exit
-badges. Each receives only the aliases it still consumes; new siblings and other
-owners receive none. `bg-background` is recognized natively, and unused
-`bg-content1` is no longer exempt. Backend-status-dot, Markdown blockquote and
-mcp-server-health retain their literal class-recipe scanning behind map/helper lookups;
+implementations. The former device verification, Markdown quote, Bash, diff and
+output-pane legacy alias allowances are retired. Device primary buttons inherit ink (the old
+foreground alias emitted no CSS). Quotes retain fixed #8c8c8c ink through the
+markdown-quote role; tool-failure/tool-success and their surface roles preserve
+fixed result ink and ten-percent fills, independent of theme feedback colors.
+`bg-background` is recognized natively, and unused `bg-content1` is no longer
+exempt. Backend-status-dot, Markdown blockquote, DiffView ROW_STYLE and
+mcp-server-health retain literal class-recipe scanning behind map/helper lookups;
 keep broad scanning away from unrelated program tags. Executable probes use the
 real flat config in `__tests__/scripts/raw-colors-lint.test.ts`.
 

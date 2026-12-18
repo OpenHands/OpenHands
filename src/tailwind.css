@@ -29,6 +29,13 @@
 
 @theme inline {
   --color-canvas-app-error-panel: #0a0a0a;
+  /* Existing quote and tool-result paint is fixed across light/dark themes.
+     Keep these distinct from theme-varying muted/status feedback roles. */
+  --color-markdown-quote: #8c8c8c;
+  --color-tool-failure: #fda4af;
+  --color-tool-failure-surface: rgba(244, 63, 94, 0.1);
+  --color-tool-success: #6ee7b7;
+  --color-tool-success-surface: rgba(16, 185, 129, 0.1);
   /* Preserve the shared extension pill's existing dark-only 4% white overlay. */
   --color-extension-module-pill-overlay: rgba(255, 255, 255, 0.04);
   /* Colour emoji first, for reaction chips: theme fonts can carry plain emoji glyphs. */
