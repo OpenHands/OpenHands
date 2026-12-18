@@ -46,6 +46,7 @@ vi.mock("#/api/automation-service/automation-service.api", () => ({
   default: {
     getCapabilities: vi.fn(),
     supportsFactories: vi.fn(),
+    supportsFactoryMetricCardReads: vi.fn(),
     getFactory: vi.fn(),
     getAutomations: vi.fn(),
     getAutomationRuns: vi.fn(),
@@ -263,13 +264,16 @@ beforeEach(() => {
   );
   vi.mocked(AutomationService.getCapabilities).mockResolvedValue({
     ready: true,
-    features: ["factories"],
+    features: ["factories", "factoryMetricCardReads"],
     triggerKinds: ["cron"],
     eventSources: [],
     eventTypes: [],
     triggers: {},
   });
   vi.mocked(AutomationService.supportsFactories).mockReturnValue(true);
+  vi.mocked(
+    AutomationService.supportsFactoryMetricCardReads,
+  ).mockReturnValue(true);
   vi.mocked(AutomationService.supportsAutomationDrafts).mockReturnValue(false);
   vi.mocked(AutomationService.getFactory).mockResolvedValue(coreFactory);
   setRegisteredBackends([cloudBackend]);

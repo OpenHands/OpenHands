@@ -62,6 +62,18 @@ export function useFactoryDashboardsSupported() {
   };
 }
 
+export function useFactoryMetricCardReadsSupported() {
+  const capabilities = useDeploymentCapabilities({
+    enabled: hasAutomationInterface(),
+  });
+  return {
+    isLoading: capabilities.isLoading,
+    isSupported: AutomationService.supportsFactoryMetricCardReads(
+      capabilities.data,
+    ),
+  };
+}
+
 /**
  * The org's factories, newest first. Factory mutations invalidate this query,
  * so a caller that mounts many times can pass a `staleTime` to reuse the list.

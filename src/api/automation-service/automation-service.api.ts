@@ -73,6 +73,7 @@ import {
 import {
   AUTOMATION_DRAFTS_FEATURE,
   FACTORIES_FEATURE,
+  FACTORY_METRIC_CARD_READS_FEATURE,
   MAX_BUDGET_PER_RUN_FEATURE,
 } from "#/constants/automation-form";
 import { AutomationImportRunBudgetError } from "#/utils/automation-export";
@@ -1531,6 +1532,15 @@ class AutomationService {
     capabilities: DeploymentCapabilities | null | undefined,
   ): boolean {
     return Boolean(capabilities?.features?.includes(FACTORIES_FEATURE));
+  }
+
+  /** Whether the active deployment can answer factory metric card reads. */
+  static supportsFactoryMetricCardReads(
+    capabilities: DeploymentCapabilities | null | undefined,
+  ): boolean {
+    return Boolean(
+      capabilities?.features?.includes(FACTORY_METRIC_CARD_READS_FEATURE),
+    );
   }
 
   /**
