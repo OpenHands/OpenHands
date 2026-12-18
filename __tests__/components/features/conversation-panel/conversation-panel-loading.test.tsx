@@ -398,8 +398,7 @@ describe("ConversationPanel list loading", () => {
     // observe the UI while `isFetching` is true — the exact window in
     // which the buggy `isFetching`-gated code flashed the skeleton.
     let resolveRefetch:
-      | ((value: { items: never[]; next_page_id: null }) => void)
-      | undefined;
+      ((value: { items: never[]; next_page_id: null }) => void) | undefined;
     const searchConversationsSpy = vi.spyOn(
       AgentServerConversationService,
       "searchConversations",
@@ -913,6 +912,299 @@ describe("ConversationPanel list loading", () => {
           "conversation-panel-pinned-view-more",
         ),
       ).toHaveTextContent("CONVERSATION_PANEL$MORE");
+    });
+
+    it("shows a pinned conversation from beyond page 1 on fresh load across age cutoffs and load-more", async () => {
+      const olderIso = new Date(
+        Date.now() - 40 * 24 * 60 * 60 * 1000,
+      ).toISOString();
+      const page1Items = Array.from({ length: 20 }, (_, index) =>
+        createMockConversation({
+          id: `recent-${index + 1}`,
+          title: `Recent ${index + 1}`,
+        }),
+      );
+      const laterPinned = createMockConversation({
+        id: "old-pin",
+        title: "Old Pinned Thread",
+        updated_at: olderIso,
+        created_at: olderIso,
+        tags: { pinned: "true" },
+      });
+
+      useConversationPanelPreferencesStore.setState({
+        showOlderConversations: false,
+        olderConversationCutoff: "1d",
+      });
+
+      vi.spyOn(AgentServerConversationService, "searchConversations")
+        .mockResolvedValueOnce({
+          items: page1Items,
+          next_page_id: "page-2",
+        })
+        .mockResolvedValueOnce({
+          items: [laterPinned],
+          next_page_id: null,
+        });
+      const searchPinnedSpy = vi
+        .spyOn(AgentServerConversationService, "searchPinnedConversations")
+        .mockResolvedValue([laterPinned]);
+
+      const user = userEvent.setup();
+      renderConversationPanel();
+
+      const pinnedSection = await screen.findByTestId(
+        "conversation-panel-pinned-section",
+      );
+      expect(
+        within(pinnedSection).getByText("Old Pinned Thread"),
+      ).toBeInTheDocument();
+      expect(searchPinnedSpy).toHaveBeenCalledWith(
+        "page-2",
+        expect.any(Object),
+      );
+      expect(screen.getAllByText("Old Pinned Thread")).toHaveLength(1);
+
+      // Re-enable older conversations so Load more renders, then fetch page 2:
+      // the pinned row must remain once in Pinned (never duplicated).
+      act(() => {
+        useConversationPanelPreferencesStore.setState({
+          showOlderConversations: true,
+        });
+      });
+      await user.click(await screen.findByTestId("load-more-conversations"));
+
+      await waitFor(() => {
+        expect(
+          screen.queryByTestId("load-more-conversations"),
+        ).not.toBeInTheDocument();
+      });
+      expect(screen.getAllByText("Old Pinned Thread")).toHaveLength(1);
+      expect(
+        within(
+          screen.getByTestId("conversation-panel-pinned-section"),
+        ).getByText("Old Pinned Thread"),
+      ).toBeInTheDocument();
+    });
+
+    it("keeps a pinned missing-runtime conversation visible when Show archived is off without duplicating when enabled", async () => {
+      const items = [
+        createMockConversation({ id: "live", title: "Live Conversation" }),
+        createMockConversation({
+          id: "pinned-missing",
+          title: "Pinned Missing Runtime",
+          sandbox_status: "MISSING",
+          tags: { pinned: "true" },
+        }),
+        createMockConversation({
+          id: "unpinned-missing",
+          title: "Unpinned Missing Runtime",
+          sandbox_status: "MISSING",
+        }),
+      ];
+      vi.spyOn(
+        AgentServerConversationService,
+        "searchConversations",
+      ).mockResolvedValue({ items, next_page_id: null });
+      vi.spyOn(
+        AgentServerConversationService,
+        "updateConversationTagFlags",
+      ).mockImplementation(async (conversationId, currentTags, changes) => {
+        const target = items.find((c) => c.id === conversationId)!;
+        target.tags = withConversationTagFlags(currentTags, changes);
+        return target;
+      });
+
+      const user = userEvent.setup();
+      renderConversationPanel();
+
+      const pinnedSection = await screen.findByTestId(
+        "conversation-panel-pinned-section",
+      );
+      const pinnedCard = within(pinnedSection).getByTestId("conversation-card");
+      expect(
+        within(pinnedCard).getByText("Pinned Missing Runtime"),
+      ).toBeInTheDocument();
+      expect(
+        within(pinnedCard).getByTestId("conversation-card-archived-chip"),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText("Unpinned Missing Runtime"),
+      ).not.toBeInTheDocument();
+
+      // Missing-runtime row keeps its read-only menu affordances (no Archive/Unarchive).
+      await user.click(within(pinnedCard).getByTestId("ellipsis-button"));
+      expect(screen.queryByTestId("archive-button")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("unarchive-button")).not.toBeInTheDocument();
+      await user.keyboard("{Escape}");
+
+      // Turning on "Show archived" exposes the unpinned missing row in the main
+      // list while keeping the pinned missing row once in Pinned.
+      act(() => {
+        useConversationPanelPreferencesStore.setState({
+          showArchivedConversations: true,
+        });
+      });
+      expect(
+        await screen.findByText("Unpinned Missing Runtime"),
+      ).toBeInTheDocument();
+      expect(screen.getAllByText("Pinned Missing Runtime")).toHaveLength(1);
+
+      // Turning "Show archived" back off and unpinning removes it from Pinned
+      // without surfacing it in the default unarchived list.
+      act(() => {
+        useConversationPanelPreferencesStore.setState({
+          showArchivedConversations: false,
+        });
+      });
+      await user.hover(pinnedCard);
+      await user.click(
+        within(pinnedSection).getByTestId(
+          "conversation-pin-toggle-pinned-missing",
+        ),
+      );
+
+      await waitFor(() => {
+        expect(
+          screen.queryByTestId("conversation-panel-pinned-section"),
+        ).not.toBeInTheDocument();
+      });
+      expect(
+        screen.queryByText("Pinned Missing Runtime"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("hides explicitly archived pinned rows until Show archived is enabled and preserves tags when archiving later-page pins", async () => {
+      const laterPin = createMockConversation({
+        id: "later-pin",
+        title: "Later Pin",
+        tags: { pinned: "true", owner: "team" },
+      });
+      const archivedPin = createMockConversation({
+        id: "archived-pin",
+        title: "Explicitly Archived Pin",
+        tags: { pinned: "true", archived: "true" },
+      });
+
+      vi.spyOn(
+        AgentServerConversationService,
+        "searchConversations",
+      ).mockResolvedValue({
+        items: [archivedPin],
+        next_page_id: "page-2",
+      });
+      vi.spyOn(
+        AgentServerConversationService,
+        "searchPinnedConversations",
+      ).mockImplementation(async () =>
+        [laterPin].filter((c) => c.tags?.pinned === "true"),
+      );
+      const tagWriteSpy = vi
+        .spyOn(AgentServerConversationService, "updateConversationTagFlags")
+        .mockImplementation(async (_id, currentTags, changes) => {
+          laterPin.tags = withConversationTagFlags(currentTags, changes);
+          return laterPin;
+        });
+
+      const user = userEvent.setup();
+      renderConversationPanel();
+
+      const pinnedSection = await screen.findByTestId(
+        "conversation-panel-pinned-section",
+      );
+      expect(within(pinnedSection).getByText("Later Pin")).toBeInTheDocument();
+      expect(
+        screen.queryByText("Explicitly Archived Pin"),
+      ).not.toBeInTheDocument();
+
+      // Archiving the later-page pin clears its pin and passes its existing tags.
+      const laterCard = within(pinnedSection).getByTestId("conversation-card");
+      await user.click(within(laterCard).getByTestId("ellipsis-button"));
+      await user.click(screen.getByTestId("archive-button"));
+      await user.click(screen.getByRole("button", { name: /archive/i }));
+
+      await waitFor(() => {
+        expect(tagWriteSpy).toHaveBeenCalledWith(
+          "later-pin",
+          { pinned: "true", owner: "team" },
+          { archived: true, pinned: false },
+        );
+      });
+      await waitFor(() => {
+        expect(screen.queryByText("Later Pin")).not.toBeInTheDocument();
+      });
+
+      // Enabling Show archived reveals the explicitly archived pin once.
+      act(() => {
+        useConversationPanelPreferencesStore.setState({
+          showArchivedConversations: true,
+        });
+      });
+      expect(
+        await screen.findByText("Explicitly Archived Pin"),
+      ).toBeInTheDocument();
+      expect(screen.getAllByText("Explicitly Archived Pin")).toHaveLength(1);
+    });
+
+    it("isolates discovered pinned conversations across Local, Cloud, and Cloud org switches", async () => {
+      const localBackend = {
+        id: SEEDED_DEFAULT_BACKEND_ID,
+        name: "Local",
+        host: "http://127.0.0.1:18000",
+        apiKey: "",
+        kind: "local" as const,
+      };
+      setRegisteredBackends([localBackend, cloudBackend]);
+      setActiveSelection({ backendId: localBackend.id, orgId: null });
+
+      const localPin = createMockConversation({
+        id: "local-pin",
+        title: "Local Pin",
+        tags: { pinned: "true" },
+      });
+      const cloudOrg1Pin = createMockConversation({
+        id: "cloud-org1-pin",
+        title: "Cloud Org 1 Pin",
+        tags: { pinned: "true" },
+      });
+      const cloudOrg2Pin = createMockConversation({
+        id: "cloud-org2-pin",
+        title: "Cloud Org 2 Pin",
+        tags: { pinned: "true" },
+      });
+
+      vi.spyOn(
+        AgentServerConversationService,
+        "searchConversations",
+      ).mockResolvedValue({
+        items: [createMockConversation({ id: "page1", title: "Recent Row" })],
+        next_page_id: "page-2",
+      });
+      vi.spyOn(AgentServerConversationService, "searchPinnedConversations")
+        .mockResolvedValueOnce([localPin])
+        .mockResolvedValueOnce([cloudOrg1Pin])
+        .mockResolvedValueOnce([cloudOrg2Pin]);
+
+      renderWithProviders(
+        <ActiveBackendProvider>
+          <RouterStub />
+        </ActiveBackendProvider>,
+      );
+
+      expect(await screen.findByText("Local Pin")).toBeInTheDocument();
+
+      act(() => {
+        setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
+      });
+      expect(await screen.findByText("Cloud Org 1 Pin")).toBeInTheDocument();
+      expect(screen.queryByText("Local Pin")).not.toBeInTheDocument();
+
+      act(() => {
+        setActiveSelection({ backendId: cloudBackend.id, orgId: "org-2" });
+      });
+      expect(await screen.findByText("Cloud Org 2 Pin")).toBeInTheDocument();
+      expect(screen.queryByText("Cloud Org 1 Pin")).not.toBeInTheDocument();
+      expect(screen.queryByText("Local Pin")).not.toBeInTheDocument();
     });
   });
 
