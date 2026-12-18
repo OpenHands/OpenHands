@@ -2315,6 +2315,32 @@ describe("installed metric card on a factory overview", () => {
     );
   });
 
+  it.each([
+    ["tall", "tall"],
+    // The service takes "full" in a declaration. These cards do not work in it.
+    ["full", "small"],
+  ])(
+    "draws a card declared %s in a size it works in (%s)",
+    async (declared, drawn) => {
+      // Arrange
+      const [card] = metricFactory.metric_cards!;
+      vi.mocked(AutomationService.getFactory).mockResolvedValue({
+        ...metricFactory,
+        metric_cards: [
+          { ...card, default_view: { ...card.default_view, size: declared } },
+        ],
+      });
+
+      // Act
+      renderAt("/factories/f-core/overview");
+
+      // Assert
+      expect(
+        await screen.findByTestId("factory-card-merged-prs"),
+      ).toHaveAttribute("data-size", drawn);
+    },
+  );
+
   it("applies live card replacements without reloading", async () => {
     // Arrange
     vi.mocked(AutomationService.streamFactoryPageCardReads).mockImplementation(

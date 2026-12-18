@@ -125,12 +125,6 @@ const SAMPLE_AUTOMATION_CARDS: FactoryCard[] = FIXTURE_DECLARATIONS.map(
   }),
 );
 
-const isCardSize = (value: unknown): value is CardSize =>
-  value === "small" ||
-  value === "tall" ||
-  value === "large" ||
-  value === "full";
-
 const isMetricFormat = (value: unknown): value is MetricFormat =>
   value === "number" ||
   value === "currency" ||
@@ -167,9 +161,10 @@ function toMetricDeclaration(
   if (card.type !== "metric" || !card.id || !card.title) return null;
   const key = card.query?.key ?? card.id;
   const outcome = factory.outcome_keys?.[key];
-  const size = isCardSize(card.default_view?.size)
-    ? card.default_view.size
-    : "small";
+  const sizes: MetricCardDeclaration["sizes"] = ["small", "tall", "large"];
+  // A declared size these cards do not work in ("full") gives the smallest one.
+  const size =
+    sizes.find((candidate) => candidate === card.default_view?.size) ?? "small";
   const chart = isMetricChart(card.default_view?.chart)
     ? card.default_view.chart
     : "none";
@@ -208,7 +203,7 @@ function toMetricDeclaration(
       }),
       ...(card.display?.currency && { currency: card.display.currency }),
     },
-    sizes: ["small", "tall", "large"],
+    sizes,
     view: {
       size,
       chart,
