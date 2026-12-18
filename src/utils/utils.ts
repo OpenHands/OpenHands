@@ -21,7 +21,7 @@ const mergeTailwindClasses = extendTailwindMerge({
         "facet-control",
         "sparkline-bar",
       ],
-      text: ["4xs", "xs-plus", "sm-plus", "title"],
+      text: ["4xs", "xs-plus", "sm-plus", "title", "composer"],
       tracking: [
         "metadata",
         "label",
