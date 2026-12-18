@@ -1,5 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import {
+  Bot,
+  Cpu,
+  KeyRound,
+  Route,
+  ScrollText,
+  Server,
+  SlidersHorizontal,
+  Sparkles,
+  Wrench,
+  type LucideIcon,
+} from "lucide-react";
 import { Navigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { useSettings } from "#/hooks/query/use-settings";
@@ -25,19 +36,25 @@ import {
   readProfileTools,
   type ProfileToolSpec,
 } from "#/constants/profile-tools";
+import { AgentChoiceCards } from "#/components/features/settings/agent-profiles/agent-choice-cards";
+import { AGENT_SECTION_TITLE_KEYS } from "#/components/features/settings/agent-profiles/agent-section-titles";
 import {
-  ProfileScopeList,
-  type ProfileScopeItem,
-} from "#/components/features/settings/agent-profiles/profile-scope-list";
-import { AgentMcpSetup } from "#/components/features/settings/agent-profiles/agent-mcp-setup";
-import { AgentFormSection } from "#/components/features/settings/agent-profiles/agent-form-section";
+  AGENT_SECTION_IDS,
+  type AgentSectionId,
+} from "#/components/features/settings/agent-profiles/agent-editor-url";
+import {
+  AgentEditorSection,
+  SectionSummary,
+} from "#/components/features/settings/agent-profiles/agent-editor-section";
+import {
+  AgentItemList,
+  type AgentListItem,
+} from "#/components/features/settings/agent-profiles/agent-item-list";
+import { AgentMcpSection } from "#/components/features/settings/agent-profiles/agent-mcp-section";
+import { AgentSecretsSection } from "#/components/features/settings/agent-profiles/agent-secrets-section";
+import { resolveSchemaFieldLabel } from "#/utils/sdk-settings-field-metadata";
 import { MetaLlmSettingsView } from "#/components/features/settings/meta-llm-profiles/meta-llm-settings-view";
 import { ROUTER_FIRST_KEY } from "#/components/features/settings/meta-llm-profiles/router-profiles";
-import { SecretForm } from "#/components/features/settings/secrets-settings/secret-form";
-import { ConfirmationModal } from "#/components/shared/modals/confirmation-modal";
-import { useDeleteSecret } from "#/hooks/mutation/use-delete-secret";
-import { displayErrorToast } from "#/utils/custom-toast-handlers";
-import { getApiErrorMessage } from "#/utils/api-error-message";
 import { AddSkillModal } from "#/components/features/skills/add-skill-modal";
 import { Typography } from "#/ui/typography";
 import { I18nKey } from "#/i18n/declaration";
@@ -120,7 +137,6 @@ type AgentSettingsSnapshot = {
 };
 
 const TOOL_CONCURRENCY_FIELD_KEY = "tool_concurrency_limit";
-const SKILL_SEARCH_MIN_ITEMS = 10;
 const MCP_SERVER_REFS_KEY = "mcp_server_refs";
 const SECRET_REFS_KEY = "secret_refs";
 const CLOUD_SYSTEM_API_KEY_NAME = "OPENHANDS_API_KEY";
@@ -138,6 +154,20 @@ const EMPTY_AGENT_SETTINGS_SNAPSHOT: AgentSettingsSnapshot = {
   acpModel: "",
   isCustomAcpModel: false,
   acpEffort: "",
+};
+
+const NO_SECTIONS: readonly AgentSectionId[] = [];
+
+const SECTION_ICONS: Record<AgentSectionId, LucideIcon> = {
+  identity: Bot,
+  model: Cpu,
+  router: Route,
+  instructions: ScrollText,
+  tools: Wrench,
+  skills: Sparkles,
+  mcp: Server,
+  secrets: KeyRound,
+  advanced: SlidersHorizontal,
 };
 
 function toStringArray(value: unknown): string[] {
@@ -382,8 +412,12 @@ export interface AgentSettingsSaveControl {
   agentType: AgentType;
   /** False when the current form can't be saved (e.g. an empty ACP command). */
   isValid: boolean;
+  /** The section to fix before the form can be saved. */
+  invalidSection: AgentSectionId | null;
   /** True when the form differs from the hydrated snapshot. */
   isDirty: boolean;
+  /** The sections holding those differences. */
+  dirtySections: AgentSectionId[];
   /**
    * Build the variant-specific AgentProfile fields from the live form state.
    * Throws a user-facing Error on invalid input (e.g. a bad concurrency value).
@@ -401,19 +435,25 @@ interface AgentSettingsScreenProps {
   /** `agent_settings`-shaped profile fields the form opens on. */
   agentSettingsOverride?: Record<string, SettingsValue> | null;
   /** Launch-visible MCP servers supplied by Cloud, including inherited org listings. */
-  availableMcpServers?: ProfileScopeItem[];
-  cloudSecretOptions?: ProfileScopeItem[];
+  availableMcpServers?: AgentListItem[];
+  cloudSecretOptions?: AgentListItem[];
   onCloudSecretAdded?: () => void;
   onSaveControlChange: (control: AgentSettingsSaveControl) => void;
   /** `default` shares its MCP servers and skills with the global pages and keeps every secret. */
   isDefaultProfile?: boolean;
-  /** Required profile name, rendered beside the always-visible LLM selector. */
+  isCreatingProfile?: boolean;
+  /** The agent's name, shown while the name section is closed. */
+  profileName?: string;
   profileNameField?: React.ReactNode;
-  /** Shown under the agent type for an OpenHands agent. */
+  /** The Model section of an OpenHands agent. */
   llmPicker?: React.ReactNode;
+  llmSummary?: React.ReactNode;
+  /** Sections the caller's own fields changed. */
+  callerDirtySections?: readonly AgentSectionId[];
   /** Whether saving a new global secret also selects it for this profile. */
   selectAddedSecretOnSave?: boolean;
-  onRouterEditingChange?: (editing: boolean) => void;
+  openSections: readonly AgentSectionId[];
+  onOpenSectionsChange: (sections: AgentSectionId[]) => void;
 }
 
 export function AgentSettingsScreen({
@@ -423,14 +463,17 @@ export function AgentSettingsScreen({
   onCloudSecretAdded,
   onSaveControlChange,
   isDefaultProfile = false,
+  isCreatingProfile = false,
+  profileName,
   profileNameField = null,
   llmPicker = null,
+  llmSummary = null,
+  callerDirtySections = NO_SECTIONS,
   selectAddedSecretOnSave = true,
-  onRouterEditingChange,
+  openSections,
+  onOpenSectionsChange,
 }: AgentSettingsScreenProps) {
   const { t } = useTranslation("openhands");
-  const queryClient = useQueryClient();
-  const deleteSecret = useDeleteSecret();
   const { data: settings, isLoading } = useSettings();
   const { data: schema } = useAgentSettingsSchema(
     settings?.agent_settings_schema,
@@ -454,9 +497,11 @@ export function AgentSettingsScreen({
     const raw = agentSettingsOverride?.[TOOL_CONCURRENCY_FIELD_KEY];
     return normalizeFieldValue(toolConcurrencyField, raw);
   }, [toolConcurrencyField, agentSettingsOverride]);
-  const [toolConcurrency, setToolConcurrency] = useState<string | boolean>(
-    initialToolConcurrency,
-  );
+  // Null until edited, so a late schema never reads as an unsaved change.
+  const [editedToolConcurrency, setEditedToolConcurrency] = useState<
+    string | boolean | null
+  >(null);
+  const toolConcurrency = editedToolConcurrency ?? initialToolConcurrency;
 
   // --- Tools (OpenHands only) ---
   const initialTools = React.useMemo(
@@ -534,7 +579,6 @@ export function AgentSettingsScreen({
   const [selectedMcpServers, setSelectedMcpServers] = useState<string[]>(
     initialMcpRefs.selected,
   );
-  const [addingSecret, setAddingSecret] = useState(false);
   const [showAddSkillHelp, setShowAddSkillHelp] = useState(false);
   const configuredMcpNames = React.useMemo(() => {
     if (availableMcpServers) return availableMcpServers;
@@ -580,16 +624,6 @@ export function AgentSettingsScreen({
     () => publicSkillTest(skillCatalog),
     [skillCatalog],
   );
-  const [skillQuery, setSkillQuery] = useState("");
-  const visibleSkills = React.useMemo(() => {
-    const query = skillQuery.trim().toLowerCase();
-    if (!skillCatalog || !query) return skillCatalog;
-    return skillCatalog.filter((skill) =>
-      [skill.name, skill.description ?? "", ...(skill.triggers ?? [])].some(
-        (text) => text.toLowerCase().includes(query),
-      ),
-    );
-  }, [skillCatalog, skillQuery]);
   const storedPublicSkills = agentSettingsOverride?.public_skills;
   const hasStoredSkillList = Array.isArray(storedPublicSkills);
   const initialSkills = React.useMemo<SkillEnablement | undefined>(() => {
@@ -672,7 +706,6 @@ export function AgentSettingsScreen({
   const [selectedSecrets, setSelectedSecrets] = useState<string[]>(
     initialSecretRefs.selected,
   );
-  const [secretToDelete, setSecretToDelete] = useState<string | null>(null);
   const [deletedSecrets, setDeletedSecrets] = useState<string[]>([]);
   // Scoping is strict server-side — nothing is added back — so an ACP profile
   // that omits its provider credential simply fails to authenticate. Keep the
@@ -766,21 +799,6 @@ export function AgentSettingsScreen({
     [secretCatalog, selectedSecrets],
   );
 
-  const handleConfirmDeleteSecret = async () => {
-    if (!secretToDelete) return;
-    try {
-      await deleteSecret.mutateAsync(secretToDelete);
-      setSelectedSecrets((current) =>
-        current.filter((name) => name !== secretToDelete),
-      );
-      setDeletedSecrets((current) => [...current, secretToDelete]);
-      void queryClient.invalidateQueries({ queryKey: ["secrets"] });
-      setSecretToDelete(null);
-    } catch (error) {
-      displayErrorToast(getApiErrorMessage(error, t(I18nKey.ERROR$GENERIC)));
-    }
-  };
-
   const [loadedSnapshot, setLoadedSnapshot] = useState<AgentSettingsSnapshot>(
     EMPTY_AGENT_SETTINGS_SNAPSHOT,
   );
@@ -834,11 +852,6 @@ export function AgentSettingsScreen({
       setLoadedSnapshot(EMPTY_AGENT_SETTINGS_SNAPSHOT);
     }
   }, [agentSettingsOverride]);
-
-  // Sync the parallel-tool-calls input when settings reload
-  useEffect(() => {
-    setToolConcurrency(initialToolConcurrency);
-  }, [initialToolConcurrency]);
 
   useEffect(() => {
     setSystemPromptMode(initialSystemPrompt.mode);
@@ -979,7 +992,6 @@ export function AgentSettingsScreen({
         : ROUTER_FIRST_KEY;
   }
   const [router, setRouter] = useState<string | null>(initialRouter);
-  const [routerSectionVisited, setRouterSectionVisited] = useState(false);
   useEffect(() => {
     setRouter(initialRouter);
   }, [initialRouter]);
@@ -1038,37 +1050,50 @@ export function AgentSettingsScreen({
     instructionsSupported &&
     systemPromptMode !== "standard" &&
     !systemPromptText.trim();
-  const settingsDirty =
-    agentType !== loadedSnapshot.agentType ||
-    mcpScopeDirty ||
-    secretScopeDirty ||
-    toolSelectionDirty ||
-    (agentType === "acp"
-      ? commandText !== loadedSnapshot.commandText ||
-        acpModel !== loadedSnapshot.acpModel ||
-        isCustomAcpModel !== loadedSnapshot.isCustomAcpModel ||
-        acpEffort !== loadedSnapshot.acpEffort
-      : toolConcurrency !== initialToolConcurrency ||
-        systemPromptDirty ||
-        behaviorDirty ||
-        routerDirty);
   const credentialsDirty = acpCredentialForm.isDirty;
-  const isAnyDirty =
-    settingsDirty ||
-    credentialsDirty ||
-    (agentType === "openhands" && skillsDirty);
+  const acpModelDirty =
+    commandText !== loadedSnapshot.commandText ||
+    acpModel !== loadedSnapshot.acpModel ||
+    isCustomAcpModel !== loadedSnapshot.isCustomAcpModel ||
+    acpEffort !== loadedSnapshot.acpEffort;
+  const isSectionDirty: Record<AgentSectionId, boolean> = {
+    identity: agentType !== loadedSnapshot.agentType,
+    model: credentialsDirty || (agentType === "acp" && acpModelDirty),
+    mcp: mcpScopeDirty,
+    secrets: secretScopeDirty,
+    router: agentType === "openhands" && routerDirty,
+    instructions: agentType === "openhands" && systemPromptDirty,
+    tools: agentType === "openhands" && toolSelectionDirty,
+    skills: agentType === "openhands" && skillsDirty,
+    advanced:
+      agentType === "openhands" &&
+      (toolConcurrency !== initialToolConcurrency || behaviorDirty),
+  };
+  // A string, so the save control is only handed over when the set changes.
+  const dirtySectionList = AGENT_SECTION_IDS.filter(
+    (id) => isSectionDirty[id],
+  ).join(",");
   const customToolsUninitialized =
     toolCatalogLoaded &&
     agentType === "openhands" &&
     toolsMode === "custom" &&
     selectedTools === null;
-  const isFormValid =
-    !acpCommandEmpty && !systemPromptMissing && !customToolsUninitialized;
+  const invalidSection: AgentSectionId | null = acpCommandEmpty
+    ? "model"
+    : systemPromptMissing
+      ? "instructions"
+      : customToolsUninitialized
+        ? "tools"
+        : null;
   useEffect(() => {
     onSaveControlChange({
       agentType,
-      isValid: isFormValid,
-      isDirty: isAnyDirty,
+      isValid: invalidSection === null,
+      invalidSection,
+      isDirty: dirtySectionList !== "",
+      dirtySections: dirtySectionList
+        ? (dirtySectionList.split(",") as AgentSectionId[])
+        : [],
       buildAgentProfileFields: stableBuildFields,
       credentials: {
         isDirty: credentialsDirty,
@@ -1079,8 +1104,8 @@ export function AgentSettingsScreen({
   }, [
     onSaveControlChange,
     agentType,
-    isFormValid,
-    isAnyDirty,
+    invalidSection,
+    dirtySectionList,
     credentialsDirty,
     stableBuildFields,
     stableCredSave,
@@ -1272,667 +1297,491 @@ export function AgentSettingsScreen({
     }
   };
 
-  const agentTypeOptions: { key: AgentType; label: string }[] = [
-    { key: "openhands", label: t(I18nKey.SETTINGS$AGENT_TYPE_OPENHANDS) },
-    { key: "acp", label: t(I18nKey.SETTINGS$AGENT_TYPE_ACP) },
-  ];
+  const configuredServers = flattenMcpConfig(getSettingsMcpConfig(settings));
+  const allMcpNames = mcpCatalog.map(({ name }) => name);
+  const allSecretNames = secretCatalog.map(({ name }) => name);
+  const usedMcpNames =
+    mcpMode === "custom" ? orderedSelectedMcpServers : allMcpNames;
+  const usedSecretNames =
+    secretsMode === "custom" && !sharesGlobalPages
+      ? orderedSelectedSecrets
+      : allSecretNames;
+  const without = (names: string[], name: string) =>
+    names.filter((entry) => entry !== name);
+  // Switching one item while everything is on narrows from everything, so an
+  // open list never shows switches that can't be used.
+  const toggleMcpServer = (name: string, checked: boolean) => {
+    setMcpMode("custom");
+    setSelectedMcpServers(
+      checked ? [...usedMcpNames, name] : without(usedMcpNames, name),
+    );
+  };
+  const toggleSecret = (name: string, checked: boolean) => {
+    setSecretsMode("custom");
+    setSelectedSecrets(
+      checked ? [...usedSecretNames, name] : without(usedSecretNames, name),
+    );
+  };
+  const changeSecretsMode = (mode: ProfileScopeMode) => {
+    setSecretsMode(mode);
+    if (mode === "custom" && isAcp) addProviderSecrets(selectedPreset);
+  };
+  const changeMcpMode = (mode: ProfileScopeMode) => {
+    setMcpMode(mode);
+    // Seed a first switch to custom from the default — every configured
+    // server — so turning the control on narrows from what the agent had
+    // rather than cutting it off from all of them.
+    if (mode === "custom" && selectedMcpServers.length === 0)
+      setSelectedMcpServers(configuredMcpNames.map(({ name }) => name));
+  };
 
-  return (
-    <div data-testid="agent-settings-screen" className="flex flex-col gap-4">
-      <div
-        data-testid="agent-profile-required-section"
-        className="flex flex-col gap-5 rounded-xl border border-border bg-surface-raised p-5"
-      >
-        {profileNameField}
-        {isAcp ? null : llmPicker}
+  const pickableToolNames = new Set(toolPickerCatalog.map(({ name }) => name));
+  const usedToolNames =
+    toolsMode === "custom" ? orderedSelectedTools : (standardToolNames ?? []);
+  const toolItems: AgentListItem[] =
+    toolsMode === "custom"
+      ? toolPickerCatalog
+      : [
+          ...(standardToolNames ?? [])
+            .filter((name) => !pickableToolNames.has(name))
+            .map((name) => ({
+              name,
+              description: toolDescriptions.get(name),
+              isLocked: true,
+              badge: t(I18nKey.SETTINGS$AGENT_EDITOR_ALWAYS_ON),
+            })),
+          ...toolPickerCatalog,
+        ];
+  const toggleTool = (name: string, checked: boolean) => {
+    const from = usedToolNames.filter((entry) => pickableToolNames.has(entry));
+    setToolsMode("custom");
+    setSelectedTools(checked ? [...from, name] : without(from, name));
+  };
 
-        <div className="flex flex-col gap-2.5">
-          <span className="text-sm">{t(I18nKey.SETTINGS$NAV_AGENT)}</span>
-          <div
-            role="radiogroup"
-            aria-label={t(I18nKey.SETTINGS$NAV_AGENT)}
-            data-testid="agent-type-selector"
-            className="grid gap-2 sm:grid-cols-2"
-          >
-            {agentTypeOptions.map((option) => {
-              const isSelected = option.key === agentType;
-              return (
-                <button
-                  key={option.key}
-                  type="button"
-                  role="radio"
-                  aria-checked={isSelected}
-                  data-testid={`agent-type-selector-option-${option.key}`}
-                  onClick={() => handleAgentTypeChange(option.key)}
-                  className={cn(
-                    "rounded-lg border px-3 py-2.5 text-left text-sm transition-colors cursor-pointer",
-                    isSelected
-                      ? "border-contrast bg-interactive-hover text-contrast"
-                      : "border-border bg-surface text-muted hover:border-contrast/40 hover:text-contrast",
-                  )}
-                >
-                  {option.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+  const agentTypeLabel = t(
+    isAcp
+      ? I18nKey.SETTINGS$AGENT_TYPE_ACP
+      : I18nKey.SETTINGS$AGENT_TYPE_OPENHANDS,
+  );
+  const systemPromptLabels: Record<SystemPromptMode, string> = {
+    standard: t(I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_STANDARD),
+    append: t(I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_APPEND),
+    custom: t(I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_CUSTOM),
+  };
+  const acpModelSummary =
+    acpModel.trim() ||
+    (agentDefaultModelLabel
+      ? t(I18nKey.SETTINGS$AGENT_MODEL_AGENT_DEFAULT_IS, {
+          model: agentDefaultModelLabel,
+        })
+      : t(I18nKey.SETTINGS$AGENT_MODEL_AGENT_DEFAULT));
 
-        {isAcp && (
-          <>
-            <SettingsDropdownInput
-              testId="agent-preset-selector"
-              name="agent-preset"
-              label={t(I18nKey.SETTINGS$AGENT_PRESET)}
-              items={[
-                ...acpProviders.map((provider) => ({
-                  key: provider.key,
-                  label: provider.display_name,
-                })),
-                {
-                  key: ACP_CUSTOM_PRESET_KEY,
-                  label: t(I18nKey.SETTINGS$AGENT_PRESET_CUSTOM),
-                },
-              ]}
-              selectedKey={selectedPreset}
-              onSelectionChange={(key) => {
-                if (!key) return;
-                const preset = String(key);
-                const provider = getAcpProvider(preset);
-                if (provider) {
-                  setCommandText(formatCommand(provider.default_command));
-                  setAcpModel(getAcpPreferredDefaultModel(preset) ?? "");
-                  setIsCustomAcpModel(false);
-                  if (secretsMode === "custom" && preset !== selectedPreset) {
-                    addProviderSecrets(preset);
-                  }
-                } else if (preset === ACP_CUSTOM_PRESET_KEY) {
-                  // Clear command + model: the previous provider's default
-                  // command would otherwise make detectPreset(commandText)
-                  // re-match it on the next render and snap the dropdown back
-                  // off "Custom". Clearing model also prevents leaking e.g.
-                  // ``claude-opus-4-7`` into ``acp_model`` for an unrelated
-                  // wrapper.
-                  setCommandText("");
-                  setAcpModel("");
-                  setIsCustomAcpModel(true);
-                }
-              }}
-            />
+  const sections = Object.fromEntries(
+    AGENT_SECTION_IDS.map((id) => [
+      id,
+      {
+        title: t(AGENT_SECTION_TITLE_KEYS[id]),
+        icon: SECTION_ICONS[id],
+        isOptional: isCreatingProfile && id !== "identity" && id !== "model",
+        isOpen: openSections.includes(id),
+        isDirty: isSectionDirty[id] || callerDirtySections.includes(id),
+        onOpenChange: (open: boolean) =>
+          onOpenSectionsChange(
+            AGENT_SECTION_IDS.filter((entry) =>
+              entry === id ? open : openSections.includes(entry),
+            ),
+          ),
+      },
+    ]),
+  ) as Record<
+    AgentSectionId,
+    Pick<
+      React.ComponentProps<typeof AgentEditorSection>,
+      "title" | "icon" | "isOpen" | "isOptional" | "isDirty" | "onOpenChange"
+    >
+  >;
 
-            <div className="flex flex-col gap-2.5">
-              <Typography.Text size="sm">
-                {t(I18nKey.SETTINGS$AGENT_COMMAND)}
-              </Typography.Text>
-              <textarea
-                data-testid="agent-command-input"
-                className="bg-tertiary border border-border-input dark:border-acp-settings-muted rounded-sm p-2 text-sm font-mono text-contrast placeholder:text-text-dim dark:placeholder:text-acp-settings-muted min-h-15 resize-y focus:outline-none focus:border-contrast dark:focus:border-contrast"
-                value={commandText}
-                placeholder={commandPlaceholder}
-                onChange={(e) => {
-                  const nextCommandText = e.target.value;
-                  // Keep the model selector in sync with the command being
-                  // typed. Editing the command into a *different* provider — or
-                  // into a custom command — must drop the previous provider's
-                  // model, or Save would silently persist e.g.
-                  // ``claude-opus-4-7`` against a Codex / custom wrapper. The
-                  // preset dropdown already does this; the textarea is the other
-                  // way a user changes provider, so it needs the same
-                  // reconciliation. Gated on the *detected preset* actually
-                  // changing, so it never clobbers a model the user is editing
-                  // within the same provider.
-                  const prevPreset = detectPreset(commandText, acpProviders);
-                  const nextPreset = detectPreset(
-                    nextCommandText,
-                    acpProviders,
-                  );
-                  if (nextPreset !== prevPreset) {
-                    setAcpModel(getAcpPreferredDefaultModel(nextPreset) ?? "");
-                    setIsCustomAcpModel(false);
-                    if (secretsMode === "custom")
-                      addProviderSecrets(nextPreset);
-                  }
-                  setCommandText(nextCommandText);
-                }}
-              />
-              <Typography.Text
-                size="xs"
-                className="text-text-dim dark:text-acp-settings-muted"
-              >
-                {t(I18nKey.SETTINGS$AGENT_COMMAND_HINT)}
-              </Typography.Text>
-            </div>
-          </>
-        )}
+  const acpModelSection = (
+    <div className="flex flex-col gap-5">
+      <SettingsDropdownInput
+        testId="agent-preset-selector"
+        name="agent-preset"
+        isClearable={false}
+        label={t(I18nKey.SETTINGS$AGENT_PRESET)}
+        items={[
+          ...acpProviders.map((provider) => ({
+            key: provider.key,
+            label: provider.display_name,
+          })),
+          {
+            key: ACP_CUSTOM_PRESET_KEY,
+            label: t(I18nKey.SETTINGS$AGENT_PRESET_CUSTOM),
+          },
+        ]}
+        selectedKey={selectedPreset}
+        onSelectionChange={(key) => {
+          if (!key) return;
+          const preset = String(key);
+          const provider = getAcpProvider(preset);
+          if (provider) {
+            setCommandText(formatCommand(provider.default_command));
+            setAcpModel(getAcpPreferredDefaultModel(preset) ?? "");
+            setIsCustomAcpModel(false);
+            if (secretsMode === "custom" && preset !== selectedPreset) {
+              addProviderSecrets(preset);
+            }
+          } else if (preset === ACP_CUSTOM_PRESET_KEY) {
+            // Clear command + model: the previous provider's default
+            // command would otherwise make detectPreset(commandText)
+            // re-match it on the next render and snap the dropdown back
+            // off "Custom". Clearing model also prevents leaking e.g.
+            // ``claude-opus-4-7`` into ``acp_model`` for an unrelated
+            // wrapper.
+            setCommandText("");
+            setAcpModel("");
+            setIsCustomAcpModel(true);
+          }
+        }}
+      />
 
-        {isAcp && selectedPreset !== ACP_CUSTOM_PRESET_KEY && (
-          <>
-            <hr className="border-divider dark:border-acp-settings-divider" />
-            <AcpCredentialsSection
-              form={acpCredentialForm}
-              providerKey={selectedPreset}
-              loginRejected={
-                liveModels.discovery?.error?.code === "ACPAuthRequired"
-              }
-            />
-            <hr className="border-divider dark:border-acp-settings-divider" />
-          </>
-        )}
-
-        {isAcp && (
-          <div className="flex flex-col gap-1.5">
-            {showModelSelector && (
-              <SettingsDropdownInput
-                testId="agent-model-selector"
-                name="agent-model"
-                label={t(I18nKey.SETTINGS$AGENT_MODEL)}
-                items={[
-                  ...(offersAgentDefault
-                    ? [
-                        {
-                          key: ACP_AGENT_DEFAULT_MODEL_KEY,
-                          label: agentDefaultModelLabel
-                            ? t(I18nKey.SETTINGS$AGENT_MODEL_AGENT_DEFAULT_IS, {
-                                model: agentDefaultModelLabel,
-                              })
-                            : t(I18nKey.SETTINGS$AGENT_MODEL_AGENT_DEFAULT),
-                        },
-                      ]
-                    : []),
-                  ...modelSuggestions.map((model) => ({
-                    key: model.id,
-                    label:
-                      !offersAgentDefault &&
-                      model.id === liveModels.defaultModelId
-                        ? t(I18nKey.SETTINGS$AGENT_MODEL_IS_AGENT_DEFAULT, {
-                            model: model.label,
-                          })
-                        : model.label,
-                  })),
-                  {
-                    key: ACP_CUSTOM_MODEL_KEY,
-                    label: t(I18nKey.SETTINGS$AGENT_PRESET_CUSTOM),
-                  },
-                ]}
-                selectedKey={selectedModelKey}
-                onSelectionChange={(key) => {
-                  if (!key) return;
-                  const modelKey = String(key);
-                  if (modelKey === ACP_CUSTOM_MODEL_KEY) {
-                    setIsCustomAcpModel(true);
-                    setAcpModel("");
-                  } else if (modelKey === ACP_AGENT_DEFAULT_MODEL_KEY) {
-                    setIsCustomAcpModel(false);
-                    setAcpModel("");
-                  } else {
-                    setIsCustomAcpModel(false);
-                    setAcpModel(modelKey);
-                  }
-                }}
-              />
-            )}
-            {effortChoices.length > 0 && (
-              <SettingsDropdownInput
-                testId="agent-effort-selector"
-                name="agent-effort"
-                label={t(I18nKey.SCHEMA$LLM$REASONING_EFFORT$LABEL)}
-                items={[
-                  {
-                    key: ACP_AGENT_DEFAULT_EFFORT_KEY,
-                    label: agentDefaultEffortLabel
-                      ? t(I18nKey.SETTINGS$AGENT_MODEL_AGENT_DEFAULT_IS, {
-                          model: agentDefaultEffortLabel,
-                        })
-                      : t(I18nKey.SETTINGS$AGENT_MODEL_AGENT_DEFAULT),
-                  },
-                  ...effortChoices.map(({ value, label }) => ({
-                    key: value,
-                    label,
-                  })),
-                ]}
-                selectedKey={effortToSave || ACP_AGENT_DEFAULT_EFFORT_KEY}
-                onSelectionChange={(key) => {
-                  if (!key) return;
-                  const effortKey = String(key);
-                  setAcpEffort(
-                    effortKey === ACP_AGENT_DEFAULT_EFFORT_KEY ? "" : effortKey,
-                  );
-                }}
-              />
-            )}
-            {selectedModelKey === ACP_CUSTOM_MODEL_KEY && (
-              <SettingsInput
-                testId="agent-model-input"
-                label={
-                  showModelSelector
-                    ? t(I18nKey.SETTINGS$AGENT_CUSTOM_MODEL)
-                    : t(I18nKey.SETTINGS$AGENT_MODEL)
-                }
-                type="text"
-                className="w-full"
-                value={acpModel}
-                showOptionalTag
-                onChange={(value) => {
-                  setAcpModel(value);
-                }}
-              />
-            )}
-            {liveModels.isDiscovering && selectedProvider && (
-              <Typography.Text
-                testId="agent-model-discovering"
-                size="xs"
-                className="text-text-dim dark:text-acp-settings-muted"
-              >
-                {t(I18nKey.SETTINGS$AGENT_MODEL_DISCOVERING, {
-                  agent: selectedProvider.display_name,
-                })}
-              </Typography.Text>
-            )}
-            {liveModels.discovery?.error?.code === "ACPAuthRequired" &&
-              selectedProvider && (
-                <Typography.Text
-                  testId="agent-model-discovery-needs-auth"
-                  size="xs"
-                  className="text-text-dim dark:text-acp-settings-muted"
-                >
-                  {t(I18nKey.SETTINGS$AGENT_MODEL_DISCOVERY_NEEDS_AUTH, {
-                    agent: selectedProvider.display_name,
-                  })}
-                </Typography.Text>
-              )}
-            {modelListHint && selectedProvider && (
-              <Typography.Text
-                testId={modelListHint.testId}
-                size="xs"
-                className="text-text-dim dark:text-acp-settings-muted"
-              >
-                {t(modelListHint.key, { agent: selectedProvider.display_name })}
-              </Typography.Text>
-            )}
-            <Typography.Text
-              size="xs"
-              className="text-text-dim dark:text-acp-settings-muted"
-            >
-              {t(I18nKey.SETTINGS$AGENT_MODEL_HINT)}
-            </Typography.Text>
-          </div>
-        )}
-      </div>
-
-      {secretRefsSupportedOnProfile && (
-        <AgentFormSection
-          testId="agent-secrets-section"
-          title={t(I18nKey.SETTINGS$AGENT_PROFILE_SECRETS)}
-        >
-          {sharesGlobalPages ? (
-            <div className="flex flex-col gap-2.5 pt-4">
-              <Typography.Text size="sm">
-                {t(I18nKey.SETTINGS$AGENT_PROFILE_SECRETS)}
-              </Typography.Text>
-              <Typography.Text
-                testId="agent-settings-secrets-default-note"
-                size="xs"
-                className="text-tertiary-alt"
-              >
-                {t(I18nKey.SETTINGS$AGENT_PROFILE_DEFAULT_SECRETS_NOTE)}
-              </Typography.Text>
-              {secretCatalog.length > 0 && (
-                <ProfileScopeList
-                  testId="agent-settings-secret"
-                  items={secretCatalog}
-                  selected={secretCatalog.map(({ name }) => name)}
-                  onDelete={setSecretToDelete}
-                  deletableNames={
-                    useLocalSecretCatalog
-                      ? savedSecrets?.map(({ name }) => name)
-                      : undefined
-                  }
-                  isDeleteDisabled={isSaving || deleteSecret.isPending}
-                />
-              )}
-            </div>
-          ) : (
-            <div className="flex flex-col gap-2.5 pt-4">
-              <Typography.Text size="sm">
-                {t(I18nKey.SETTINGS$AGENT_PROFILE_SECRETS)}
-              </Typography.Text>
-              <SettingsDropdownInput
-                testId="agent-settings-secrets-mode"
-                name="agent-secrets-mode"
-                label=""
-                ariaLabel={t(I18nKey.SETTINGS$AGENT_PROFILE_SECRETS)}
-                items={[
-                  {
-                    key: "standard",
-                    label: t(I18nKey.SETTINGS$AGENT_PROFILE_SECRETS_ALL),
-                  },
-                  {
-                    key: "custom",
-                    label: t(I18nKey.SETTINGS$AGENT_PROFILE_SECRETS_CHOOSE),
-                  },
-                ]}
-                selectedKey={secretsMode}
-                isDisabled={isSaving}
-                onSelectionChange={(key) => {
-                  if (!key) return;
-                  const mode = key as ProfileScopeMode;
-                  setSecretsMode(mode);
-                  if (mode === "custom" && isAcp)
-                    addProviderSecrets(selectedPreset);
-                }}
-              />
-              {secretCatalog.length > 0 ? (
-                <ProfileScopeList
-                  testId="agent-settings-secret"
-                  items={secretCatalog}
-                  selected={
-                    secretsMode === "custom"
-                      ? orderedSelectedSecrets
-                      : secretCatalog.map(({ name }) => name)
-                  }
-                  isDisabled={isSaving || secretsMode === "standard"}
-                  onToggle={(name, checked) =>
-                    setSelectedSecrets((prev) =>
-                      checked
-                        ? [...prev, name]
-                        : prev.filter((entry) => entry !== name),
-                    )
-                  }
-                  onDelete={setSecretToDelete}
-                  deletableNames={
-                    useLocalSecretCatalog
-                      ? savedSecrets?.map(({ name }) => name)
-                      : undefined
-                  }
-                  isDeleteDisabled={isSaving || deleteSecret.isPending}
-                />
-              ) : (
-                <Typography.Text size="xs" className="text-tertiary-alt">
-                  {t(I18nKey.SETTINGS$AGENT_PROFILE_SECRETS_NONE)}
-                </Typography.Text>
-              )}
-              <Typography.Text size="xs" className="text-tertiary-alt">
-                {t(
-                  secretsMode === "custom"
-                    ? I18nKey.SETTINGS$AGENT_PROFILE_SECRETS_CHOOSE_HINT
-                    : I18nKey.SETTINGS$AGENT_PROFILE_SECRETS_ALL_HINT,
-                )}
-              </Typography.Text>
-            </div>
-          )}
-          {cloudSystemSecrets.length > 0 && (
-            <ProfileScopeList
-              testId="agent-settings-system-secret"
-              items={cloudSystemSecrets}
-              selected={cloudSystemSecrets.map(({ name }) => name)}
-              isDisabled
-            />
-          )}
-          {!canAddSecret ? null : addingSecret ? (
-            <SecretForm
-              mode="add"
-              selectedSecret={null}
-              reservedNames={
-                cloudSecretOptions === undefined
-                  ? undefined
-                  : [
-                      CLOUD_SYSTEM_API_KEY_NAME,
-                      ...cloudSecretOptions.map(({ name }) => name),
-                    ]
-              }
-              keepOpenOnError
-              onCancel={() => setAddingSecret(false)}
-              onSaved={({ name }) => {
-                onCloudSecretAdded?.();
-                setDeletedSecrets((deleted) =>
-                  deleted.filter((entry) => entry !== name),
-                );
-                if (selectAddedSecretOnSave && secretsMode === "custom") {
-                  setSelectedSecrets((selected) => [
-                    ...new Set([...selected, name]),
-                  ]);
-                }
-              }}
-            />
-          ) : (
-            <BrandButton
-              type="button"
-              variant="secondary"
-              testId="agent-add-secret"
-              onClick={() => setAddingSecret(true)}
-            >
-              {t(I18nKey.SECRETS$ADD_A_SECRET)}
-            </BrandButton>
-          )}
-        </AgentFormSection>
-      )}
-      {secretToDelete && (
-        <ConfirmationModal
-          text={`${t(I18nKey.SECRETS$CONFIRM_DELETE_KEY)} ${t(I18nKey.SETTINGS$SHARED_RESOURCE_DELETE_WARNING)}`}
-          onCancel={() => setSecretToDelete(null)}
-          onConfirm={() => void handleConfirmDeleteSecret()}
-          confirmText={t(I18nKey.BUTTON$DELETE)}
-          isDestructive
-          isConfirming={deleteSecret.isPending}
+      <div className="flex flex-col gap-2.5">
+        <Typography.Text size="sm">
+          {t(I18nKey.SETTINGS$AGENT_COMMAND)}
+        </Typography.Text>
+        <textarea
+          data-testid="agent-command-input"
+          className="bg-tertiary border border-border-input dark:border-acp-settings-muted rounded-sm p-2 text-sm font-mono text-contrast placeholder:text-text-dim dark:placeholder:text-acp-settings-muted min-h-15 resize-y focus:outline-none focus:border-contrast dark:focus:border-contrast"
+          value={commandText}
+          placeholder={commandPlaceholder}
+          onChange={(e) => {
+            const nextCommandText = e.target.value;
+            // Keep the model selector in sync with the command being
+            // typed. Editing the command into a *different* provider — or
+            // into a custom command — must drop the previous provider's
+            // model, or Save would silently persist e.g.
+            // ``claude-opus-4-7`` against a Codex / custom wrapper. The
+            // preset dropdown already does this; the textarea is the other
+            // way a user changes provider, so it needs the same
+            // reconciliation. Gated on the *detected preset* actually
+            // changing, so it never clobbers a model the user is editing
+            // within the same provider.
+            const prevPreset = detectPreset(commandText, acpProviders);
+            const nextPreset = detectPreset(nextCommandText, acpProviders);
+            if (nextPreset !== prevPreset) {
+              setAcpModel(getAcpPreferredDefaultModel(nextPreset) ?? "");
+              setIsCustomAcpModel(false);
+              if (secretsMode === "custom") addProviderSecrets(nextPreset);
+            }
+            setCommandText(nextCommandText);
+          }}
         />
+        <Typography.Text
+          size="xs"
+          className="text-text-dim dark:text-acp-settings-muted"
+        >
+          {t(I18nKey.SETTINGS$AGENT_COMMAND_HINT)}
+        </Typography.Text>
+      </div>
+      {selectedPreset !== ACP_CUSTOM_PRESET_KEY && (
+        <>
+          <hr className="border-divider dark:border-acp-settings-divider" />
+          <AcpCredentialsSection
+            form={acpCredentialForm}
+            providerKey={selectedPreset}
+            loginRejected={
+              liveModels.discovery?.error?.code === "ACPAuthRequired"
+            }
+          />
+          <hr className="border-divider dark:border-acp-settings-divider" />
+        </>
       )}
-
-      <AgentFormSection
-        testId="agent-mcp-section"
-        title={t(I18nKey.SETTINGS$AGENT_PROFILE_MCP)}
-      >
-        <div className="flex flex-col gap-2.5">
-          <Typography.Text size="sm">
-            {t(I18nKey.SETTINGS$AGENT_PROFILE_MCP)}
-          </Typography.Text>
+      <div className="flex flex-col gap-1.5">
+        {showModelSelector && (
           <SettingsDropdownInput
-            testId="agent-settings-mcp-mode"
-            name="agent-mcp-mode"
-            label=""
-            ariaLabel={t(I18nKey.SETTINGS$AGENT_PROFILE_MCP)}
+            testId="agent-model-selector"
+            name="agent-model"
+            isClearable={false}
+            label={t(I18nKey.SETTINGS$AGENT_MODEL)}
             items={[
+              ...(offersAgentDefault
+                ? [
+                    {
+                      key: ACP_AGENT_DEFAULT_MODEL_KEY,
+                      label: agentDefaultModelLabel
+                        ? t(I18nKey.SETTINGS$AGENT_MODEL_AGENT_DEFAULT_IS, {
+                            model: agentDefaultModelLabel,
+                          })
+                        : t(I18nKey.SETTINGS$AGENT_MODEL_AGENT_DEFAULT),
+                    },
+                  ]
+                : []),
+              ...modelSuggestions.map((model) => ({
+                key: model.id,
+                label:
+                  !offersAgentDefault && model.id === liveModels.defaultModelId
+                    ? t(I18nKey.SETTINGS$AGENT_MODEL_IS_AGENT_DEFAULT, {
+                        model: model.label,
+                      })
+                    : model.label,
+              })),
               {
-                key: "standard",
-                label: t(I18nKey.SETTINGS$AGENT_PROFILE_MCP_ALL),
-              },
-              {
-                key: "custom",
-                label: t(I18nKey.SETTINGS$AGENT_PROFILE_MCP_CHOOSE),
+                key: ACP_CUSTOM_MODEL_KEY,
+                label: t(I18nKey.SETTINGS$AGENT_PRESET_CUSTOM),
               },
             ]}
-            selectedKey={mcpMode}
-            isDisabled={isSaving}
+            selectedKey={selectedModelKey}
             onSelectionChange={(key) => {
               if (!key) return;
-              const mode = key as ProfileScopeMode;
-              setMcpMode(mode);
-              // Seed a first switch to custom from the default — every
-              // configured server — so turning the control on narrows from what
-              // the agent had rather than cutting it off from all of them.
-              if (mode === "custom" && selectedMcpServers.length === 0) {
-                setSelectedMcpServers(
-                  configuredMcpNames.map(({ name }) => name),
-                );
+              const modelKey = String(key);
+              if (modelKey === ACP_CUSTOM_MODEL_KEY) {
+                setIsCustomAcpModel(true);
+                setAcpModel("");
+              } else if (modelKey === ACP_AGENT_DEFAULT_MODEL_KEY) {
+                setIsCustomAcpModel(false);
+                setAcpModel("");
+              } else {
+                setIsCustomAcpModel(false);
+                setAcpModel(modelKey);
               }
             }}
           />
-          {mcpCatalog.length > 0 ? (
-            <ProfileScopeList
-              testId="agent-settings-mcp"
-              items={mcpCatalog}
-              selected={
-                mcpMode === "custom"
-                  ? orderedSelectedMcpServers
-                  : mcpCatalog.map(({ name }) => name)
-              }
-              isDisabled={isSaving || mcpMode === "standard"}
-              onToggle={(name, checked) =>
-                setSelectedMcpServers((prev) =>
-                  checked
-                    ? [...prev, name]
-                    : prev.filter((entry) => entry !== name),
-                )
-              }
-            />
-          ) : (
-            <Typography.Text size="xs" className="text-tertiary-alt">
-              {t(I18nKey.SETTINGS$AGENT_PROFILE_MCP_NONE)}
-            </Typography.Text>
-          )}
-          {danglingMcpRefs.length > 0 ? (
+        )}
+        {effortChoices.length > 0 && (
+          <SettingsDropdownInput
+            testId="agent-effort-selector"
+            name="agent-effort"
+            isClearable={false}
+            label={t(I18nKey.SCHEMA$LLM$REASONING_EFFORT$LABEL)}
+            items={[
+              {
+                key: ACP_AGENT_DEFAULT_EFFORT_KEY,
+                label: agentDefaultEffortLabel
+                  ? t(I18nKey.SETTINGS$AGENT_MODEL_AGENT_DEFAULT_IS, {
+                      model: agentDefaultEffortLabel,
+                    })
+                  : t(I18nKey.SETTINGS$AGENT_MODEL_AGENT_DEFAULT),
+              },
+              ...effortChoices.map(({ value, label }) => ({
+                key: value,
+                label,
+              })),
+            ]}
+            selectedKey={effortToSave || ACP_AGENT_DEFAULT_EFFORT_KEY}
+            onSelectionChange={(key) => {
+              if (!key) return;
+              const effortKey = String(key);
+              setAcpEffort(
+                effortKey === ACP_AGENT_DEFAULT_EFFORT_KEY ? "" : effortKey,
+              );
+            }}
+          />
+        )}
+        {selectedModelKey === ACP_CUSTOM_MODEL_KEY && (
+          <SettingsInput
+            testId="agent-model-input"
+            label={
+              showModelSelector
+                ? t(I18nKey.SETTINGS$AGENT_CUSTOM_MODEL)
+                : t(I18nKey.SETTINGS$AGENT_MODEL)
+            }
+            type="text"
+            className="w-full"
+            value={acpModel}
+            showOptionalTag
+            onChange={(value) => {
+              setAcpModel(value);
+            }}
+          />
+        )}
+        {liveModels.isDiscovering && selectedProvider && (
+          <Typography.Text
+            testId="agent-model-discovering"
+            size="xs"
+            className="text-text-dim dark:text-acp-settings-muted"
+          >
+            {t(I18nKey.SETTINGS$AGENT_MODEL_DISCOVERING, {
+              agent: selectedProvider.display_name,
+            })}
+          </Typography.Text>
+        )}
+        {liveModels.discovery?.error?.code === "ACPAuthRequired" &&
+          selectedProvider && (
             <Typography.Text
-              testId="agent-settings-mcp-dangling"
+              testId="agent-model-discovery-needs-auth"
               size="xs"
-              className="text-danger"
+              className="text-text-dim dark:text-acp-settings-muted"
             >
-              {t(I18nKey.SETTINGS$AGENT_PROFILE_MCP_DANGLING, {
-                names: danglingMcpRefs.join(", "),
+              {t(I18nKey.SETTINGS$AGENT_MODEL_DISCOVERY_NEEDS_AUTH, {
+                agent: selectedProvider.display_name,
               })}
             </Typography.Text>
-          ) : null}
+          )}
+        {modelListHint && selectedProvider && (
           <Typography.Text
-            testId={
-              sharesGlobalPages ? "agent-settings-mcp-default-note" : undefined
-            }
+            testId={modelListHint.testId}
             size="xs"
-            className="text-tertiary-alt"
+            className="text-text-dim dark:text-acp-settings-muted"
           >
-            {t(
-              sharesGlobalPages
-                ? I18nKey.SETTINGS$AGENT_PROFILE_DEFAULT_MCP_NOTE
-                : mcpMode === "custom"
-                  ? I18nKey.SETTINGS$AGENT_PROFILE_MCP_CHOOSE_HINT
-                  : I18nKey.SETTINGS$AGENT_PROFILE_MCP_ALL_HINT,
-            )}
+            {t(modelListHint.key, { agent: selectedProvider.display_name })}
           </Typography.Text>
-          <AgentMcpSetup
-            servers={flattenMcpConfig(getSettingsMcpConfig(settings))}
-            onServerDeleted={(serverId) =>
-              setSelectedMcpServers((selected) =>
-                selected.filter((name) => name !== serverId),
-              )
-            }
-          />
-        </div>
-      </AgentFormSection>
-
-      {agentType === "openhands" && skillsSupported ? (
-        <AgentFormSection
-          testId="agent-settings-skills-section"
-          title={t(I18nKey.SETTINGS$AGENT_PROFILE_SKILLS)}
+        )}
+        <Typography.Text
+          size="xs"
+          className="text-text-dim dark:text-acp-settings-muted"
         >
-          <div className="flex flex-col gap-2.5">
-            {skillCatalog && skillCatalog.length > SKILL_SEARCH_MIN_ITEMS ? (
-              <SettingsInput
-                testId="agent-settings-skills-search"
-                label=""
-                type="search"
-                className="w-full"
-                value={skillQuery}
-                placeholder={t(I18nKey.SETTINGS$SKILLS_SEARCH_PLACEHOLDER)}
-                onChange={setSkillQuery}
-              />
-            ) : null}
-            {visibleSkills && currentSkills ? (
-              <div className="max-h-80 overflow-y-auto pr-1">
-                <ProfileScopeList
-                  testId="agent-settings-skills"
-                  items={visibleSkills.map((skill) => ({
-                    name: skill.name,
-                    description: t(
-                      skill.origin === "public"
-                        ? I18nKey.SETTINGS$SKILL_ORIGIN_PUBLIC
-                        : I18nKey.SETTINGS$SKILL_ORIGIN_USER,
-                    ),
-                  }))}
-                  selected={enabledSkillNames}
-                  isDisabled={isSaving}
-                  onToggle={toggleProfileSkill}
-                />
-              </div>
-            ) : null}
-            {skillCatalogFailed ? (
-              <div
-                className="flex items-center gap-2"
-                data-testid="agent-settings-skills-load-failed"
-              >
-                <Typography.Text size="xs" className="text-feedback-error">
-                  {t(I18nKey.SETTINGS$AGENT_PROFILE_SKILLS_LOAD_FAILED)}
-                </Typography.Text>
-                <BrandButton
-                  testId="agent-settings-skills-retry"
-                  type="button"
-                  variant="secondary"
-                  onClick={() => refetchSkillCatalog()}
-                >
-                  {t(I18nKey.SETTINGS$AGENT_PROFILE_TOOLS_RETRY)}
-                </BrandButton>
-              </div>
-            ) : null}
-            <Typography.Text
-              testId={
-                sharesGlobalPages
-                  ? "agent-settings-skills-default-note"
-                  : undefined
-              }
-              size="xs"
-              className="text-tertiary-alt"
-            >
-              {t(
-                sharesGlobalPages
-                  ? I18nKey.SETTINGS$AGENT_PROFILE_DEFAULT_SKILLS_NOTE
-                  : I18nKey.SETTINGS$AGENT_PROFILE_SKILLS_HINT,
-              )}
-            </Typography.Text>
-            <BrandButton
-              type="button"
-              variant="secondary"
-              testId="agent-add-skill-help"
-              onClick={() => setShowAddSkillHelp(true)}
-            >
-              {t(I18nKey.SETTINGS$SKILLS_ADD_MODAL_TITLE)}
-            </BrandButton>
-            {showAddSkillHelp && (
-              <AddSkillModal onClose={() => setShowAddSkillHelp(false)} />
-            )}
-          </div>
-        </AgentFormSection>
-      ) : null}
+          {t(I18nKey.SETTINGS$AGENT_MODEL_HINT)}
+        </Typography.Text>
+      </div>
+    </div>
+  );
 
-      <AgentFormSection
-        testId="agent-behavior-section"
-        title={t(I18nKey.SETTINGS$AGENT_PROFILE_BEHAVIOR)}
-      >
-        {!isAcp && instructionsSupported ? (
+  return (
+    <div
+      data-testid="agent-settings-screen"
+      className="@container flex min-w-0 flex-col gap-4"
+    >
+      <div className="divide-y divide-border overflow-hidden rounded-xl border border-border">
+        <AgentEditorSection
+          {...sections.identity}
+          testId="agent-identity-section"
+          summary={
+            <SectionSummary
+              text={profileName || agentTypeLabel}
+              detail={profileName ? agentTypeLabel : null}
+            />
+          }
+        >
+          {profileNameField}
           <div className="flex flex-col gap-2.5">
-            <Typography.Text size="sm">
-              {t(I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT)}
-            </Typography.Text>
-            <SettingsDropdownInput
-              testId="agent-settings-system-prompt-mode"
-              name="agent-system-prompt-mode"
-              label=""
-              items={[
+            <span className="text-sm">{t(I18nKey.SETTINGS$NAV_AGENT)}</span>
+            <AgentChoiceCards<AgentType>
+              testId="agent-type-selector"
+              optionTestId="agent-type-selector-option"
+              label={t(I18nKey.SETTINGS$NAV_AGENT)}
+              value={agentType}
+              onChange={handleAgentTypeChange}
+              choices={[
                 {
-                  key: "standard",
-                  label: t(
-                    I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_STANDARD,
+                  value: "openhands",
+                  label: t(I18nKey.SETTINGS$AGENT_TYPE_OPENHANDS),
+                },
+                { value: "acp", label: t(I18nKey.SETTINGS$AGENT_TYPE_ACP) },
+              ]}
+            />
+          </div>
+        </AgentEditorSection>
+
+        <AgentEditorSection
+          {...sections.model}
+          testId="agent-model-section"
+          summary={
+            isAcp ? (
+              <SectionSummary
+                text={
+                  selectedProvider?.display_name ??
+                  t(I18nKey.SETTINGS$AGENT_PRESET_CUSTOM)
+                }
+                detail={acpModelSummary}
+              />
+            ) : (
+              llmSummary
+            )
+          }
+        >
+          {isAcp ? acpModelSection : llmPicker}
+        </AgentEditorSection>
+
+        {!isAcp && routerSupported ? (
+          <AgentEditorSection
+            {...sections.router}
+            testId="agent-model-router-section"
+            summary={
+              <SectionSummary
+                text={
+                  router === null
+                    ? t(I18nKey.SETTINGS$AGENT_PROFILE_ROUTER_OFF)
+                    : router === ROUTER_FIRST_KEY
+                      ? t(I18nKey.SETTINGS$AGENT_PROFILE_ROUTER_FIRST)
+                      : router
+                }
+              />
+            }
+          >
+            <div
+              className="flex flex-col gap-4"
+              data-testid="agent-settings-router"
+            >
+              {routerDangling ? (
+                <Typography.Text
+                  testId="agent-settings-router-dangling"
+                  size="sm"
+                  className="text-feedback-error"
+                >
+                  {t(I18nKey.SETTINGS$AGENT_PROFILE_ROUTER_DANGLING, {
+                    name: router,
+                  })}
+                </Typography.Text>
+              ) : null}
+              <Typography.Text size="sm" className="text-tertiary-alt">
+                {t(I18nKey.SETTINGS$AGENT_PROFILE_ROUTER_HINT)}
+              </Typography.Text>
+              <MetaLlmSettingsView
+                embedded
+                selectedRouter={router}
+                showFirstRouter={initialRouter === ROUTER_FIRST_KEY}
+                missingRouter={routerDangling ? router : null}
+                onSelected={setRouter}
+                onCreated={setRouter}
+                onDeleted={(name) =>
+                  setRouter((current) => (current === name ? null : current))
+                }
+              />
+            </div>
+          </AgentEditorSection>
+        ) : null}
+
+        {!isAcp && instructionsSupported ? (
+          <AgentEditorSection
+            {...sections.instructions}
+            testId="agent-instructions-section"
+            summary={
+              <SectionSummary
+                text={systemPromptLabels[systemPromptMode]}
+                detail={
+                  systemPromptMode === "standard" ? null : systemPromptText
+                }
+              />
+            }
+          >
+            <AgentChoiceCards<SystemPromptMode>
+              testId="agent-settings-system-prompt-mode"
+              label={t(I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT)}
+              value={systemPromptMode}
+              isDisabled={isSaving}
+              onChange={setSystemPromptMode}
+              choices={[
+                {
+                  value: "standard",
+                  label: systemPromptLabels.standard,
+                  description: t(
+                    I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_STANDARD_HINT,
                   ),
                 },
                 {
-                  key: "append",
-                  label: t(I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_APPEND),
+                  value: "append",
+                  label: systemPromptLabels.append,
+                  description: t(
+                    I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_APPEND_HINT,
+                  ),
                 },
                 {
-                  key: "custom",
-                  label: t(I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_CUSTOM),
+                  value: "custom",
+                  label: systemPromptLabels.custom,
+                  description: t(
+                    I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_CUSTOM_HINT,
+                  ),
                 },
               ]}
-              selectedKey={systemPromptMode}
-              isDisabled={isSaving}
-              onSelectionChange={(key) => {
-                if (key) setSystemPromptMode(key as SystemPromptMode);
-              }}
             />
             {systemPromptMode !== "standard" ? (
               <textarea
@@ -1957,72 +1806,59 @@ export function AgentSettingsScreen({
             {systemPromptMissing ? (
               <Typography.Text
                 testId="agent-settings-system-prompt-required"
-                size="xs"
-                className="text-danger"
+                size="sm"
+                className="text-feedback-error"
               >
                 {t(I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_REQUIRED)}
               </Typography.Text>
             ) : null}
-            <Typography.Text
-              testId="agent-settings-system-prompt-hint"
-              size="xs"
-              className="text-tertiary-alt"
-            >
-              {t(
-                {
-                  standard:
-                    I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_STANDARD_HINT,
-                  append:
-                    I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_APPEND_HINT,
-                  custom:
-                    I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_CUSTOM_HINT,
-                }[systemPromptMode],
-              )}
-            </Typography.Text>
-          </div>
+          </AgentEditorSection>
         ) : null}
 
-        {!isAcp && toolConcurrencyField ? (
-          <SchemaField
-            field={toolConcurrencyField}
-            value={toolConcurrency}
-            isDisabled={isSaving}
-            onChange={setToolConcurrency}
-          />
-        ) : null}
         {!isAcp && toolsSupported ? (
-          <div className="flex flex-col gap-2.5">
-            <Typography.Text size="sm">
-              {t(I18nKey.SETTINGS$AGENT_PROFILE_TOOLS)}
-            </Typography.Text>
-            <SettingsDropdownInput
+          <AgentEditorSection
+            {...sections.tools}
+            testId="agent-tools-section"
+            summary={
+              <SectionSummary
+                text={
+                  toolsMode === "standard"
+                    ? t(I18nKey.SETTINGS$AGENT_PROFILE_TOOLS_STANDARD)
+                    : undefined
+                }
+                names={usedToolNames}
+              />
+            }
+          >
+            <AgentChoiceCards<ProfileScopeMode>
               testId="agent-settings-tools-mode"
-              name="agent-tools-mode"
-              label=""
-              ariaLabel={t(I18nKey.SETTINGS$AGENT_PROFILE_TOOLS)}
-              items={[
+              label={t(I18nKey.SETTINGS$AGENT_PROFILE_TOOLS)}
+              value={toolsMode}
+              isDisabled={isSaving || standardToolNames === undefined}
+              onChange={setToolsMode}
+              choices={[
                 {
-                  key: "standard",
+                  value: "standard",
                   label: t(I18nKey.SETTINGS$AGENT_PROFILE_TOOLS_STANDARD),
+                  description: t(
+                    I18nKey.SETTINGS$AGENT_PROFILE_TOOLS_STANDARD_HINT,
+                  ),
                 },
                 {
-                  key: "custom",
+                  value: "custom",
                   label: t(I18nKey.SETTINGS$AGENT_PROFILE_TOOLS_CHOOSE),
+                  description: t(
+                    I18nKey.SETTINGS$AGENT_PROFILE_TOOLS_CHOOSE_HINT,
+                  ),
                 },
               ]}
-              selectedKey={toolsMode}
-              isDisabled={isSaving || standardToolNames === undefined}
-              onSelectionChange={(key) => {
-                if (!key) return;
-                setToolsMode(key as ProfileScopeMode);
-              }}
             />
             {toolCatalogFailed && standardToolNames === undefined ? (
               <div
-                className="flex items-center gap-2"
+                className="flex flex-wrap items-center gap-2"
                 data-testid="agent-settings-tools-load-failed"
               >
-                <Typography.Text size="xs" className="text-feedback-error">
+                <Typography.Text size="sm" className="text-feedback-error">
                   {t(I18nKey.SETTINGS$AGENT_PROFILE_TOOLS_LOAD_FAILED)}{" "}
                   {t(I18nKey.SETTINGS$AGENT_PROFILE_TOOLS_KEPT_ON_SAVE)}
                 </Typography.Text>
@@ -2035,50 +1871,232 @@ export function AgentSettingsScreen({
                   {t(I18nKey.SETTINGS$AGENT_PROFILE_TOOLS_RETRY)}
                 </BrandButton>
               </div>
-            ) : toolsMode === "standard" ? (
-              <ProfileScopeList
-                testId="agent-settings-tool"
-                items={(standardToolNames ?? []).map((name) => ({
-                  name,
-                  description: toolDescriptions.get(name),
-                }))}
-                selected={standardToolNames ?? []}
-                isDisabled
-                onToggle={() => {}}
-              />
             ) : (
-              <ProfileScopeList
+              <AgentItemList
                 testId="agent-settings-tool"
-                items={toolPickerCatalog}
-                selected={orderedSelectedTools}
+                searchLabel={t(I18nKey.SETTINGS$AGENT_EDITOR_SEARCH_TOOLS)}
+                items={toolItems}
+                selected={usedToolNames}
                 isDisabled={isSaving || !toolCatalogLoaded}
-                onToggle={(name, checked) =>
-                  setSelectedTools((prev) =>
-                    checked
-                      ? [...(prev ?? []), name]
-                      : (prev ?? []).filter((entry) => entry !== name),
-                  )
-                }
+                onToggle={toggleTool}
               />
             )}
-            <Typography.Text size="xs" className="text-tertiary-alt">
-              {t(
-                toolsMode === "custom"
-                  ? I18nKey.SETTINGS$AGENT_PROFILE_TOOLS_CHOOSE_HINT
-                  : I18nKey.SETTINGS$AGENT_PROFILE_TOOLS_STANDARD_HINT,
-              )}
-            </Typography.Text>
-          </div>
+          </AgentEditorSection>
         ) : null}
 
-        {!isAcp
-          ? PROFILE_BEHAVIOR_BLOCKS.map(({ section, titleKey }) => (
+        {!isAcp && skillsSupported ? (
+          <AgentEditorSection
+            {...sections.skills}
+            testId="agent-settings-skills-section"
+            summary={<SectionSummary names={enabledSkillNames} />}
+          >
+            <Typography.Text
+              testId={
+                sharesGlobalPages
+                  ? "agent-settings-skills-default-note"
+                  : undefined
+              }
+              size="sm"
+              className="text-tertiary-alt"
+            >
+              {t(
+                sharesGlobalPages
+                  ? I18nKey.SETTINGS$AGENT_PROFILE_DEFAULT_SKILLS_NOTE
+                  : I18nKey.SETTINGS$AGENT_PROFILE_SKILLS_HINT,
+              )}
+            </Typography.Text>
+            {skillCatalog && currentSkills && skillCatalog.length > 0 ? (
+              <AgentItemList
+                testId="agent-settings-skills"
+                searchLabel={t(I18nKey.SETTINGS$SKILLS_SEARCH_PLACEHOLDER)}
+                items={skillCatalog.map((skill) => ({
+                  name: skill.name,
+                  description: skill.description,
+                  badge: t(
+                    skill.origin === "public"
+                      ? I18nKey.SETTINGS$SKILL_ORIGIN_PUBLIC
+                      : I18nKey.SETTINGS$SKILL_ORIGIN_USER,
+                  ),
+                  searchText: skill.triggers?.join(" "),
+                }))}
+                selected={enabledSkillNames}
+                isDisabled={isSaving}
+                onToggle={toggleProfileSkill}
+              />
+            ) : null}
+            {skillCatalogFailed ? (
+              <div
+                className="flex flex-wrap items-center gap-2"
+                data-testid="agent-settings-skills-load-failed"
+              >
+                <Typography.Text size="sm" className="text-feedback-error">
+                  {t(I18nKey.SETTINGS$AGENT_PROFILE_SKILLS_LOAD_FAILED)}
+                </Typography.Text>
+                <BrandButton
+                  testId="agent-settings-skills-retry"
+                  type="button"
+                  variant="secondary"
+                  onClick={() => refetchSkillCatalog()}
+                >
+                  {t(I18nKey.SETTINGS$AGENT_PROFILE_TOOLS_RETRY)}
+                </BrandButton>
+              </div>
+            ) : null}
+            <BrandButton
+              type="button"
+              variant="secondary"
+              className="self-start"
+              testId="agent-add-skill-help"
+              onClick={() => setShowAddSkillHelp(true)}
+            >
+              {t(I18nKey.SETTINGS$SKILLS_ADD_MODAL_TITLE)}
+            </BrandButton>
+            {showAddSkillHelp && (
+              <AddSkillModal onClose={() => setShowAddSkillHelp(false)} />
+            )}
+          </AgentEditorSection>
+        ) : null}
+
+        <AgentEditorSection
+          {...sections.mcp}
+          testId="agent-mcp-section"
+          summary={
+            <SectionSummary
+              text={
+                mcpMode === "standard" && allMcpNames.length > 0
+                  ? t(I18nKey.SETTINGS$AGENT_PROFILE_MCP_ALL)
+                  : undefined
+              }
+              names={usedMcpNames}
+            />
+          }
+        >
+          <AgentMcpSection
+            items={mcpCatalog.map((item) => ({
+              ...item,
+              badge: configuredServers.some(
+                ({ id, enabled }) => id === item.name && enabled === false,
+              )
+                ? t(I18nKey.SETTINGS$AGENT_EDITOR_MCP_OFF_IN_SETTINGS)
+                : undefined,
+            }))}
+            servers={configuredServers}
+            mode={mcpMode}
+            selected={usedMcpNames}
+            danglingRefs={danglingMcpRefs}
+            isSharedDefault={sharesGlobalPages}
+            isDisabled={isSaving}
+            onModeChange={changeMcpMode}
+            onToggle={toggleMcpServer}
+            onServerEnabled={(name) =>
+              setSelectedMcpServers((names) =>
+                names.includes(name) ? names : [...names, name],
+              )
+            }
+            onServerDeleted={(name) =>
+              setSelectedMcpServers((names) => without(names, name))
+            }
+            onServerRenamed={(from, to) =>
+              setSelectedMcpServers((names) =>
+                names.map((name) => (name === from ? to : name)),
+              )
+            }
+          />
+        </AgentEditorSection>
+
+        {secretRefsSupportedOnProfile ? (
+          <AgentEditorSection
+            {...sections.secrets}
+            testId="agent-secrets-section"
+            summary={
+              <SectionSummary
+                text={
+                  secretsMode === "standard" || sharesGlobalPages
+                    ? t(I18nKey.SETTINGS$AGENT_PROFILE_SECRETS_ALL)
+                    : undefined
+                }
+                names={usedSecretNames}
+              />
+            }
+          >
+            <AgentSecretsSection
+              items={secretCatalog}
+              systemItems={cloudSystemSecrets}
+              managedNames={
+                useLocalSecretCatalog
+                  ? (savedSecrets ?? []).map(({ name }) => name)
+                  : []
+              }
+              mode={secretsMode}
+              selected={usedSecretNames}
+              isSharedDefault={sharesGlobalPages}
+              isDisabled={isSaving}
+              canAdd={canAddSecret}
+              reservedNames={
+                cloudSecretOptions === undefined
+                  ? undefined
+                  : [
+                      CLOUD_SYSTEM_API_KEY_NAME,
+                      ...cloudSecretOptions.map(({ name }) => name),
+                    ]
+              }
+              onModeChange={changeSecretsMode}
+              onToggle={toggleSecret}
+              onAdded={(name) => {
+                onCloudSecretAdded?.();
+                setDeletedSecrets((deleted) => without(deleted, name));
+                if (selectAddedSecretOnSave && secretsMode === "custom")
+                  setSelectedSecrets((names) => [...new Set([...names, name])]);
+              }}
+              onRenamed={(from, to) => {
+                setDeletedSecrets((deleted) => [...without(deleted, to), from]);
+                setSelectedSecrets((names) =>
+                  names.map((name) => (name === from ? to : name)),
+                );
+              }}
+              onDeleted={(name) => {
+                setSelectedSecrets((names) => without(names, name));
+                setDeletedSecrets((deleted) => [...deleted, name]);
+              }}
+            />
+          </AgentEditorSection>
+        ) : null}
+
+        {!isAcp ? (
+          <AgentEditorSection
+            {...sections.advanced}
+            testId="agent-advanced-section"
+            keepMounted
+            summary={
+              <SectionSummary
+                names={[
+                  ...(toolConcurrencyField
+                    ? [
+                        `${resolveSchemaFieldLabel(t, toolConcurrencyField.key, toolConcurrencyField.label)}: ${toolConcurrency}`,
+                      ]
+                    : []),
+                  ...PROFILE_BEHAVIOR_BLOCKS.map(({ titleKey }) => t(titleKey)),
+                ]}
+              />
+            }
+          >
+            {toolConcurrencyField ? (
+              <SchemaField
+                field={toolConcurrencyField}
+                value={toolConcurrency}
+                isDisabled={isSaving}
+                onChange={setEditedToolConcurrency}
+              />
+            ) : null}
+            {PROFILE_BEHAVIOR_BLOCKS.map(({ section, titleKey }) => (
               <div
                 key={section}
                 className="flex flex-col gap-2.5"
                 data-testid={`agent-settings-${section}`}
               >
-                <Typography.Text size="sm">{t(titleKey)}</Typography.Text>
+                <h4 className="text-sm font-medium text-contrast">
+                  {t(titleKey)}
+                </h4>
                 <SdkSectionPage
                   settingsSources={[
                     {
@@ -2096,52 +2114,18 @@ export function AgentSettingsScreen({
                   testId={`agent-settings-${section}-fields`}
                 />
               </div>
-            ))
-          : null}
-      </AgentFormSection>
-
-      {!isAcp && routerSupported ? (
-        <AgentFormSection
-          testId="agent-model-router-section"
-          title={t(I18nKey.SETTINGS$NAV_META_LLM)}
-          onToggle={(open) => {
-            if (open) setRouterSectionVisited(true);
-          }}
+            ))}
+          </AgentEditorSection>
+        ) : null}
+      </div>
+      {isAcp ? (
+        <Typography.Text
+          testId="agent-acp-note"
+          size="sm"
+          className="text-tertiary-alt"
         >
-          <div
-            className="flex flex-col gap-2.5"
-            data-testid="agent-settings-router"
-          >
-            {routerDangling ? (
-              <Typography.Text
-                testId="agent-settings-router-dangling"
-                size="xs"
-                className="text-danger"
-              >
-                {t(I18nKey.SETTINGS$AGENT_PROFILE_ROUTER_DANGLING, {
-                  name: router,
-                })}
-              </Typography.Text>
-            ) : null}
-            <Typography.Text size="xs" className="text-tertiary-alt">
-              {t(I18nKey.SETTINGS$AGENT_PROFILE_ROUTER_HINT)}
-            </Typography.Text>
-            {routerSectionVisited ? (
-              <MetaLlmSettingsView
-                embedded
-                selectedRouter={router}
-                showFirstRouter={initialRouter === ROUTER_FIRST_KEY}
-                missingRouter={routerDangling ? router : null}
-                onSelected={setRouter}
-                onCreated={setRouter}
-                onDeleted={(name) =>
-                  setRouter((current) => (current === name ? null : current))
-                }
-                onEditingChange={onRouterEditingChange}
-              />
-            ) : null}
-          </div>
-        </AgentFormSection>
+          {t(I18nKey.SETTINGS$AGENT_EDITOR_ACP_NOTE)}
+        </Typography.Text>
       ) : null}
     </div>
   );

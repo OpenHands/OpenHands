@@ -132,8 +132,7 @@ test.describe("active profile deletion + reconciliation", () => {
       page.getByTestId(`agent-profile-llm-choices-edit-${name}`);
     const deleteButton = (name: string) =>
       page.getByTestId(`agent-profile-llm-choices-delete-${name}`);
-    const defaultChoice = (name: string) =>
-      page.getByTestId(`agent-profile-default-llm-${name}`);
+    const defaultLlm = page.getByTestId("agent-profile-default-llm");
 
     // ── Delete is now enabled on the active profile (the #1127 guard was
     //    removed; useEnsureActiveProfile keeps a profile active instead) ──
@@ -149,13 +148,12 @@ test.describe("active profile deletion + reconciliation", () => {
 
       // Edit and the default choice should still be present
       await expect(editButton(ACTIVE_PROFILE)).toBeVisible();
-      await expect(defaultChoice(ACTIVE_PROFILE)).toBeChecked();
+      await expect(defaultLlm).toHaveValue(new RegExp(`^${ACTIVE_PROFILE} `));
     });
 
     // ── Delete is enabled on an inactive profile too ──
     await test.step("inactive profile: delete button is enabled", async () => {
       await expect(deleteButton(INACTIVE_PROFILE)).toBeEnabled();
-      await expect(defaultChoice(INACTIVE_PROFILE)).not.toBeChecked();
     });
 
     // ── Deleting the active profile reconciles to a remaining one ──
@@ -460,7 +458,7 @@ test.describe("OpenHands provider hidden base_url preservation", () => {
 
     await test.step("profile survives page reload", async () => {
       await page.reload({ waitUntil: "domcontentloaded" });
-      await waitForTestId(page, "add-agent-profile");
+      await waitForTestId(page, "agent-settings-screen");
 
       // Re-read via API to confirm persistence is durable
       const config = await getProfileConfig(request, OPENHANDS_PROFILE);

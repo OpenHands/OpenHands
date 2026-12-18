@@ -548,7 +548,7 @@ export function LlmSettingsLocalView({
       )}
 
       {/* Action buttons */}
-      <div className="flex justify-start gap-3 pt-4">
+      <div data-dialog-actions="" className="flex justify-start gap-3 pt-4">
         <BrandButton
           testId="cancel-profile-btn"
           type="button"

@@ -24,6 +24,7 @@ import {
   routeSessionApiKey,
   waitForTestId,
   ensureMockLLMProfile,
+  openAgentMcpLibrary,
   openAgentMcpSection,
 } from "../utils/mock-llm-helpers";
 
@@ -65,7 +66,7 @@ test.describe("MCP GitHub server install flow", () => {
     page,
   }) => {
     await routeSessionApiKey(page);
-    await openAgentMcpSection(page);
+    await openAgentMcpLibrary(page);
 
     // Wait for the marketplace section to render
     await waitForTestId(page, "mcp-marketplace-section");
@@ -84,8 +85,7 @@ test.describe("MCP GitHub server install flow", () => {
     page,
   }) => {
     await routeSessionApiKey(page);
-    await openAgentMcpSection(page);
-    await waitForTestId(page, "mcp-marketplace-grid");
+    await openAgentMcpLibrary(page);
 
     const modal = await openGitHubInstallModal(page);
 
@@ -128,8 +128,7 @@ test.describe("MCP GitHub server install flow", () => {
       });
     });
 
-    await openAgentMcpSection(page);
-    await waitForTestId(page, "mcp-marketplace-grid");
+    await openAgentMcpLibrary(page);
 
     const modal = await openGitHubInstallModal(page);
 
@@ -144,12 +143,9 @@ test.describe("MCP GitHub server install flow", () => {
     await expect(modal).not.toBeVisible({ timeout: 10_000 });
 
     // The GitHub server should now appear in the installed list
-    const installedList = page.getByTestId("mcp-installed-list");
-    await expect(installedList).toBeVisible({ timeout: 10_000 });
-
-    // The installed server card should exist
-    const serverItems = installedList.getByTestId("mcp-server-item");
-    await expect(serverItems.first()).toBeVisible();
+    await expect(
+      page.getByTestId("agent-settings-mcp-edit-github"),
+    ).toBeVisible({ timeout: 10_000 });
 
     // Verify via the settings API that the server was actually persisted
     const settingsResp = await page.request.get(`${BACKEND_URL}/api/settings`, {
@@ -198,13 +194,9 @@ test.describe("MCP GitHub server install flow", () => {
     await openAgentMcpSection(page);
 
     // The installed list should show the github server
-    const installedList = page.getByTestId("mcp-installed-list");
-    await expect(installedList).toBeVisible({ timeout: 10_000 });
-
-    const serverItem = installedList.getByTestId("mcp-server-item").first();
-    await expect(serverItem).toBeVisible();
-
-    await serverItem.click();
+    const editServer = page.getByTestId("agent-settings-mcp-edit-github");
+    await expect(editServer).toBeVisible({ timeout: 10_000 });
+    await editServer.click();
     await expect(page.getByTestId("mcp-custom-editor")).toBeVisible({
       timeout: 5_000,
     });
@@ -215,10 +207,8 @@ test.describe("MCP GitHub server install flow", () => {
     await expect(confirmButton).toBeVisible({ timeout: 5_000 });
     await confirmButton.click();
 
-    // After deletion the installed list should show the empty state
-    await expect(page.getByTestId("mcp-installed-empty")).toBeVisible({
-      timeout: 10_000,
-    });
+    // After deletion the agent has no server left to pick
+    await expect(editServer).toHaveCount(0, { timeout: 10_000 });
 
     // Verify via the settings API that the server was removed
     const settingsResp = await page.request.get(`${BACKEND_URL}/api/settings`, {
@@ -291,13 +281,15 @@ test.describe("MCP GitHub server install flow", () => {
     });
 
     await openAgentMcpSection(page);
-    await expect(page.getByTestId("mcp-installed-list")).toBeVisible({
-      timeout: 10_000,
-    });
+    await expect(
+      page.getByTestId("agent-settings-mcp-edit-github"),
+    ).toBeVisible({ timeout: 10_000 });
 
     const verifyStoredGitHubCredential = async () => {
       const before = mcpTestBodies.length;
-      await page.locator('[data-server-id="github"]').press("Enter");
+      await page
+      .getByTestId("agent-settings-mcp-edit-github")
+      .press("Enter");
       await expect(page.getByTestId("mcp-custom-editor")).toBeVisible();
       await page.getByTestId("mcp-test-connection").click();
       await expect(page.getByTestId("mcp-test-message")).toBeVisible();
@@ -326,14 +318,18 @@ test.describe("MCP GitHub server install flow", () => {
     await page.getByTestId("url-input").fill("https://docs.example/mcp");
     await page.getByTestId("submit-button").click();
     await expect(page.getByTestId("mcp-custom-editor")).not.toBeVisible();
-    await page.locator('[data-server-id="docs"]').press("Enter");
+    await page
+      .getByTestId("agent-settings-mcp-edit-docs")
+      .press("Enter");
     await page.getByTestId("url-input").fill("https://docs.example/v2/mcp");
     await page.getByTestId("submit-button").click();
     await expect(page.getByTestId("mcp-custom-editor")).not.toBeVisible();
-    await page.locator('[data-server-id="docs"]').press("Enter");
+    await page
+      .getByTestId("agent-settings-mcp-edit-docs")
+      .press("Enter");
     await page.getByTestId("mcp-custom-editor-delete").click();
     await page.getByTestId("confirm-button").click();
-    await expect(page.locator('[data-server-id="docs"]')).not.toBeVisible();
+    await expect(page.getByTestId("agent-settings-mcp-edit-docs")).not.toBeVisible();
     expect(mutationRequests.map(({ method, pathname }) => `${method} ${pathname}`)).toEqual([
       "POST /api/settings/mcp/docs",
       "PATCH /api/settings/mcp/docs",

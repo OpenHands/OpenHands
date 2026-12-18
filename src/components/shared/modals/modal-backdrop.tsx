@@ -1,7 +1,9 @@
 import React from "react";
 import { AppearancePortal } from "#/components/shared/appearance-portal";
 import { useEscapeBoundary } from "#/hooks/use-close-on-escape";
+import { cn } from "#/utils/utils";
 import { useModalFocus } from "./use-modal-focus";
+import { PhoneFullDialogContext } from "./phone-full-dialog-context";
 
 interface ModalBackdropProps {
   children: React.ReactNode;
@@ -24,6 +26,8 @@ export function ModalBackdrop({
   "aria-label": ariaLabel,
 }: ModalBackdropProps) {
   const focus = useModalFocus({ elevated });
+  const { isTopmost } = focus;
+  const isFullOnPhone = React.useContext(PhoneFullDialogContext);
   // The dialog is on top: menus and drawers opened before it never take its
   // Escape, whether or not it closes on Escape itself.
   useEscapeBoundary(true);
@@ -53,6 +57,8 @@ export function ModalBackdrop({
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       if (comboboxExpandedAtKeypress) return;
+      // A dialog opened over this one closes first and keeps this one's input.
+      if (!isTopmost()) return;
       onClose?.();
     };
 
@@ -62,7 +68,7 @@ export function ModalBackdrop({
       window.removeEventListener("keydown", recordComboboxState, true);
       window.removeEventListener("keydown", handleEscape);
     };
-  }, [closeOnEscape, onClose]);
+  }, [closeOnEscape, onClose, isTopmost]);
 
   const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!closeOnBackdropClick) return;
@@ -89,9 +95,11 @@ export function ModalBackdrop({
         tabIndex={-1}
         onFocus={focus.onFocus}
         onKeyDown={focus.onKeyDown}
-        className={`fixed inset-0 flex items-center justify-center outline-none ${
-          elevated ? "z-70" : "z-60"
-        }`}
+        className={cn(
+          "fixed inset-0 flex items-center justify-center outline-none",
+          elevated ? "z-70" : "z-60",
+          isFullOnPhone && "phone-full-dialog",
+        )}
       >
         <div
           onClick={handleClick}
