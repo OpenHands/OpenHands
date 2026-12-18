@@ -22,7 +22,6 @@ import { ConfirmArchiveModal } from "./confirm-archive-modal";
 import { ConfirmDeleteModal } from "./confirm-delete-modal";
 import { ConfirmStopModal } from "./confirm-stop-modal";
 import { NavigationLink } from "#/components/shared/navigation-link";
-import { ExitConversationModal } from "./exit-conversation-modal";
 import { useClickOutsideElement } from "#/hooks/use-click-outside-element";
 import {
   SIDEBAR_RAIL_COLLAPSE_MAX_WIDTH,
@@ -147,10 +146,6 @@ export function ConversationPanel({
   const [editTagsModalVisible, setEditTagsModalVisible] = React.useState(false);
   const [confirmStopModalVisible, setConfirmStopModalVisible] =
     React.useState(false);
-  const [
-    confirmExitConversationModalVisible,
-    setConfirmExitConversationModalVisible,
-  ] = React.useState(false);
   const [confirmDeleteAllVisible, setConfirmDeleteAllVisible] =
     React.useState(false);
   const [deleteAllPreparation, setDeleteAllPreparation] = React.useState<
@@ -2024,16 +2019,6 @@ export function ConversationPanel({
             setConfirmStopModalVisible(false);
           }}
           onCancel={() => setConfirmStopModalVisible(false)}
-        />
-      )}
-
-      {confirmExitConversationModalVisible && (
-        <ExitConversationModal
-          onConfirm={() => {
-            onClose?.();
-          }}
-          onClose={() => setConfirmExitConversationModalVisible(false)}
-          onCancel={() => setConfirmExitConversationModalVisible(false)}
         />
       )}
     </div>

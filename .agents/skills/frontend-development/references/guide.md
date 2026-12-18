@@ -44,6 +44,14 @@ size. Keep bundled SVGs, tinted masks, catalog colors and missing-logo behavior
 with their existing branches. The badge rejects new arbitrary values; dynamic
 inline-style policy remains unchanged.
 
+## Retired exit warning modal
+
+ConversationPanel no longer carries the legacy false-only exit-warning state
+or its unreachable modal. Keep reachable new-thread, close, stop, delete and
+archive actions with their existing owners. The retired path has no legacy
+arbitrary-value warning exemption; a reintroduced owner follows the error
+default.
+
 ## Owner-scoped selector hook
 
 The non-utility `conversation-overview-diffs-git-action` selector marker is
