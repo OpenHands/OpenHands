@@ -173,6 +173,9 @@ describe("ExtensionsMobileHub", () => {
             },
           }),
         ),
+        http.get("*/api/organizations/org-1/canvas-extensions/installed", () =>
+          HttpResponse.json({ canvas_extensions: [] }),
+        ),
       );
 
       try {
