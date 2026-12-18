@@ -273,6 +273,11 @@ export interface CloudIntegrationsConfig {
   /** Whether the instance turns Factories on (`feature_flags.enable_factories`). */
   isFactoriesEnabled: boolean;
   /**
+   * Whether the instance turns factory dashboards on
+   * (`feature_flags.enable_factory_dashboards`).
+   */
+  isFactoryDashboardsEnabled?: boolean;
+  /**
    * Whether the instance shows the Marketplace under Customize
    * (`feature_flags.enable_marketplace`).
    */
@@ -305,6 +310,7 @@ export async function fetchCloudIntegrationsConfig(): Promise<CloudIntegrationsC
       enable_oauth_v2_login?: boolean;
       enable_model_router?: boolean;
       enable_factories?: boolean;
+      enable_factory_dashboards?: boolean;
       enable_marketplace?: boolean;
       enable_unified_agent_profiles?: boolean;
       enable_canvas_apps?: boolean;
@@ -330,6 +336,8 @@ export async function fetchCloudIntegrationsConfig(): Promise<CloudIntegrationsC
     isOauthV2LoginEnabled: config.feature_flags?.enable_oauth_v2_login === true,
     isModelRouterEnabled: config.feature_flags?.enable_model_router === true,
     isFactoriesEnabled: config.feature_flags?.enable_factories === true,
+    isFactoryDashboardsEnabled:
+      config.feature_flags?.enable_factory_dashboards === true,
     isMarketplaceEnabled: config.feature_flags?.enable_marketplace === true,
     isUnifiedAgentProfilesEnabled:
       config.feature_flags?.enable_unified_agent_profiles === true,

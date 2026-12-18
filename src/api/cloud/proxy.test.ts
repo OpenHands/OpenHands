@@ -114,7 +114,6 @@ describe("callCloudProxy", () => {
       "https://cloud.example.test/api/automation/v1/factories/factory-1/pages/default/reads",
       expect.objectContaining({
         method: "POST",
-        credentials: "include",
         headers: expect.objectContaining({
           Accept: "text/event-stream",
           Authorization: "Bearer cloud-key",

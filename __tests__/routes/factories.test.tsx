@@ -156,13 +156,14 @@ const metricFactory = createFactory({
       query: {
         key: "merged_prs",
         stream_name: "code-review",
-        operation: "sum",
+        operation: "last",
       },
       display: { format: "number", unit: "PRs" },
-      default_view: { headline: "window_total", window: "7d" },
+      sizes: ["medium", "full"],
+      default_view: { size: "full", headline: "last", window: "7d" },
     },
   ],
-  outcome_keys: { merged_prs: { semantics: "increment" } },
+  outcome_keys: { merged_prs: { kind: "level" } },
 });
 const docsFactory = createFactory({
   id: "f-docs",
@@ -274,6 +275,12 @@ beforeEach(() => {
       description: "Shows Factories in the sidebar.",
       enabled: true,
     },
+    {
+      key: "factory_dashboards",
+      label: "Factory dashboards",
+      description: "Shows a factory's Overview.",
+      enabled: true,
+    },
   ]);
   vi.mocked(AutomationService.supportsAutomationDrafts).mockReturnValue(false);
   vi.mocked(AutomationService.listServerDrafts).mockResolvedValue({
@@ -302,7 +309,7 @@ beforeEach(() => {
       result: {
         value: 1,
         count: 1,
-        headline: "window_total",
+        headline: "latest",
         window: {
           label: "7d",
           since: "2026-12-10T00:00:00Z",
@@ -1831,6 +1838,57 @@ describe("a factory's overview", () => {
   });
 });
 
+describe("a factory's overview when dashboards are off", () => {
+  beforeEach(() => {
+    vi.spyOn(
+      experimentalFeaturesService,
+      "listExperimentalFeatures",
+    ).mockResolvedValue([
+      {
+        key: "factories",
+        label: "Factories",
+        description: "Shows Factories in the sidebar.",
+        enabled: true,
+      },
+      {
+        key: "factory_dashboards",
+        label: "Factory dashboards",
+        description: "Shows a factory's Overview.",
+        enabled: false,
+      },
+    ]);
+  });
+
+  it("leaves the Overview item out of the factory navigation", async () => {
+    renderAt("/factories/f-core");
+    await screen.findByTestId("automation-card-a-reviewer");
+
+    expect(
+      screen.queryByTestId("factory-navigation-overview"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getAllByTestId("factory-navigation-automations").length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("explains why on a deep link and shows no cards or layout editor", async () => {
+    renderAt("/factories/f-core/overview");
+
+    expect(await screen.findByTestId("overview-unsupported")).toBeVisible();
+    expect(
+      screen.queryByTestId("factory-overview-grid"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("factory-overview-runs"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(I18nKey.FACTORIES$EDIT_LAYOUT),
+    ).not.toBeInTheDocument();
+    expect(AutomationService.getFactoryPage).not.toHaveBeenCalled();
+    expect(AutomationService.getAutomationRuns).not.toHaveBeenCalled();
+  });
+});
+
 describe("a factory's saved overview layout", () => {
   const failedThenRuns: FactoryPage = {
     ...unsavedPage,
@@ -2270,6 +2328,7 @@ describe("installed metric card on a factory overview", () => {
 
     // Assert
     const card = await screen.findByTestId("factory-card-merged-prs");
+    expect(card).toHaveAttribute("data-size", "full");
     expect(within(card).getByText("Merged PRs")).toBeInTheDocument();
     await waitFor(() =>
       expect(
@@ -2285,9 +2344,9 @@ describe("installed metric card on a factory overview", () => {
         expect.objectContaining({
           cardId: "merged-prs",
           window: "7d",
-          key: { name: "merged_prs", kind: "flow", reporting: "events" },
-          operation: "sum",
-          headline: "window_total",
+          key: { name: "merged_prs", kind: "level", reporting: "events" },
+          operation: "last",
+          headline: "latest",
           bucket: null,
         }),
       ],
@@ -2295,9 +2354,9 @@ describe("installed metric card on a factory overview", () => {
   });
 
   it.each([
-    ["tall", "tall"],
-    // The service takes "full" in a declaration. These cards do not work in it.
-    ["full", "small"],
+    ["medium", "large"],
+    ["full", "full"],
+    ["tall", "large"],
   ])(
     "draws a card declared %s in a size it works in (%s)",
     async (declared, drawn) => {

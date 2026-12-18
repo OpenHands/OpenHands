@@ -63,7 +63,7 @@ export function ConversationMentionMenu({
               onSelect(item);
             }}
           >
-            <Text className="font-normal truncate block">
+            <Text className="truncate block">
               {item.title || t(I18nKey.CHAT_INTERFACE$UNTITLED_CONVERSATION)}
             </Text>
           </button>

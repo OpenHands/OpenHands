@@ -40,6 +40,7 @@ import {
   useDeleteFactory,
   useFactory,
   useFactoriesSupported,
+  useFactoryDashboardsSupported,
   useRenameFactory,
 } from "#/hooks/query/use-factories";
 import { useWorklogsSupported } from "#/hooks/query/use-worklogs";
@@ -94,21 +95,27 @@ export function FactoryPage({
   const { isLoading: isWorklogsLoading, isSupported: isWorklogsSupported } =
     useWorklogsSupported();
 
+  const { isLoading: isDashboardsLoading, isSupported: isDashboardsSupported } =
+    useFactoryDashboardsSupported();
   const cardsCatalog = useMemo(() => factoryCardsFor(factory), [factory]);
   const layout = useFactoryLayout(factoryId, cardsCatalog, {
-    enabled: isSupported && section === "overview",
+    enabled: isSupported && isDashboardsSupported && section === "overview",
   });
 
   const hasDescription = Boolean(factory?.description?.trim());
 
   const navItems = useMemo<SubPageNavItem[]>(
     () => [
-      {
-        to: factoryOverviewPath(factoryId),
-        label: t(I18nKey.CONVERSATION$OVERVIEW),
-        Icon: LayoutDashboard,
-        testId: "factory-navigation-overview",
-      },
+      ...(isDashboardsSupported
+        ? [
+            {
+              to: factoryOverviewPath(factoryId),
+              label: t(I18nKey.CONVERSATION$OVERVIEW),
+              Icon: LayoutDashboard,
+              testId: "factory-navigation-overview",
+            },
+          ]
+        : []),
       ...(hasDescription
         ? [
             {
@@ -136,7 +143,7 @@ export function FactoryPage({
           ]
         : []),
     ],
-    [factoryId, hasDescription, isWorklogsSupported, t],
+    [factoryId, hasDescription, isDashboardsSupported, isWorklogsSupported, t],
   );
 
   const backLink = (
@@ -157,7 +164,8 @@ export function FactoryPage({
   if (
     isCapabilitiesLoading ||
     (isSupported && isFactoryLoading) ||
-    (section === "overview" && layout.isLoading) ||
+    (section === "overview" &&
+      (isDashboardsLoading || (isDashboardsSupported && layout.isLoading))) ||
     (section === "worklogs" && isWorklogsLoading)
   ) {
     return renderPlain(<AutomationCardSkeleton />);
@@ -198,6 +206,13 @@ export function FactoryPage({
 
   const renderSection = () => {
     if (section === "overview") {
+      if (!isDashboardsSupported) {
+        return (
+          <p data-testid="overview-unsupported" className="text-sm text-muted">
+            {t(I18nKey.FACTORIES$OVERVIEW_UNSUPPORTED)}
+          </p>
+        );
+      }
       return layout.isError ? (
         <ErrorState
           title={t(I18nKey.FACTORIES$LAYOUT_LOAD_ERROR)}
@@ -327,16 +342,18 @@ export function FactoryPage({
               data-testid="factory-actions"
               className="flex items-center gap-2"
             >
-              {section === "overview" && layout.canEdit && (
-                <BrandButton
-                  type="button"
-                  variant="secondary"
-                  onClick={layout.edit}
-                  startContent={<Pencil className="size-4" aria-hidden />}
-                >
-                  {t(I18nKey.FACTORIES$EDIT_LAYOUT)}
-                </BrandButton>
-              )}
+              {section === "overview" &&
+                isDashboardsSupported &&
+                layout.canEdit && (
+                  <BrandButton
+                    type="button"
+                    variant="secondary"
+                    onClick={layout.edit}
+                    startContent={<Pencil className="size-4" aria-hidden />}
+                  >
+                    {t(I18nKey.FACTORIES$EDIT_LAYOUT)}
+                  </BrandButton>
+                )}
               <KebabMenu
                 items={[
                   {

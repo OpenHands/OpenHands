@@ -153,6 +153,14 @@ export interface Automation {
    * does not expose it.
    */
   keep_alive?: boolean | null;
+  /**
+   * Run budget in USD: each run stops once its LLM cost reaches it, so the
+   * last step can cross it. Only a built-in prompt automation whose runs start
+   * a fresh conversation takes one. `null` means none; absent from an
+   * automation service that does not advertise `maxBudgetPerRun`. In a PATCH,
+   * a number sets it, `null` clears it and omitting it keeps it.
+   */
+  max_budget_per_run?: number | null;
 
   created_at: string;
   updated_at: string;
@@ -389,6 +397,7 @@ export interface FactoryInstalledMetricCard {
     precision?: number | null;
     currency?: string | null;
   } | null;
+  sizes?: string[] | null;
   default_view?: {
     size?: string | null;
     chart?: string | null;
@@ -406,14 +415,10 @@ export interface Factory {
   description?: string | null;
   /** Ordered installed metric card declarations; absent on older services. */
   metric_cards?: FactoryInstalledMetricCard[] | null;
-  /** Factory spec metadata; candidate services exposed metrics here first. */
-  spec_metadata?: {
-    metrics?: { cards?: FactoryInstalledMetricCard[] | null } | null;
-  } | null;
   /** Outcome key registry; used to infer basic card capabilities. */
   outcome_keys?: Record<
     string,
-    { semantics?: string | null; grain?: string | null }
+    { kind?: string | null; semantics?: string | null; grain?: string | null }
   > | null;
   /** Live (not soft-deleted) automations in the factory. */
   automation_count: number;
