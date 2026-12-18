@@ -441,7 +441,8 @@ export function BackendSelector({
             }
             loading={someCloudLoading}
             options={options}
-            className="h-10 px-2 py-0 bg-transparent border-transparent hover:bg-surface-raised focus-within:bg-surface-raised focus-within:border-transparent focus-within:ring-0"
+            variant="sidebar"
+            className="h-10"
           />
         </div>
         {!hideTrigger ? (
