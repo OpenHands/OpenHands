@@ -1,3 +1,14 @@
+## Composer input typography
+
+ChatInputField and onboarding SayHelloStep share `text-composer`, an exact 16px
+font role independent of the host root font size. Register it in `cn` as a font
+size so colors and later font-size/leading overrides retain normal precedence.
+The chat wrapper keeps `leading-0`; the editable field keeps `leading-5`.
+The existing unlayered `.chat-input` recipe owns inherited text overflow and
+`white-space: pre-wrap`; the shorthand wins over utility-layer wrap/collapse
+inheritance. Keep multiline editing, focus, disabled state and onboarding
+submission behavior unchanged. Both owners reject new arbitrary values.
+
 ## Arbitrary-value default and remaining backlog
 
 
@@ -674,6 +685,19 @@ Keep the 288px cap, 120px floor, 16px viewport gutter and open-only resize/scrol
 listeners unchanged. The rendered menu's compiled CSS contract covers the bridge;
 this does not add lint inspection of styles hidden inside prop getters or
 imperative DOM style writes.
+
+
+## Dropdown trigger appearance
+
+Dropdown callers own dimensions, placement and declared text colors, including
+text-color hover/focus states. The default trigger keeps its
+shared form-control chrome; the sidebar variant owns the backend selector's
+transparent surface, compact padding, hover fill and focus-within appearance.
+Keep its h-10 dimension with the caller. The appearance guard recognizes aliases
+and namespace imports from #/ui/dropdown/dropdown; primitive definitions retain
+their appearance exemption. Preserve input text-inherit, filtering, selection,
+menu placement and the hidden-trigger path. Caller layout utilities retain cn
+precedence.
 
 ## Heading appearance contracts
 
