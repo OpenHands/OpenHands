@@ -55,6 +55,7 @@ describe("Canvas inline-style default policy", () => {
 
 describe("Canvas inline-style error adoption", () => {
   it.each([
+    "src/components/features/setup-guide/super-admin-setup-guide.tsx",
     "src/ui/divider.tsx",
     "src/components/features/conversation-panel/budget-progress-bar.tsx",
     "src/components/conversation-events/chat/messages.tsx",
@@ -141,7 +142,6 @@ describe("Syntax renderer palette boundary", () => {
 describe("Inline-style default and legacy boundary", () => {
   it.each([
     "src/components/features/conversation-panel/cloud-new-conversation-menu.tsx",
-    "src/components/features/setup-guide/super-admin-setup-guide.tsx",
   ])("retains warnings only in legacy owner %s", async (filePath) => {
     const source =
       "export function Probe() { return <div style={{ width: 123 }} />; }";
