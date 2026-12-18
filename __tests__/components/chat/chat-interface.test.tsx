@@ -1593,6 +1593,77 @@ describe("ChatInterface - Build plan keyboard shortcut", () => {
 
     expect(sentBuildPrompt()).toBe(false);
   });
+
+  it("does not trigger Build on a repeated Ctrl/Cmd+Enter while an attachment upload is pending", async () => {
+    const file = new File(["notes"], "notes.txt", { type: "text/plain" });
+    let finishUpload!: (result: {
+      skipped_files: [];
+      uploaded_files: string[];
+    }) => void;
+    const upload = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          finishUpload = resolve;
+        }),
+    );
+    (
+      useUnifiedUploadFiles as unknown as ReturnType<typeof vi.fn>
+    ).mockReturnValue({
+      mutateAsync: upload,
+      isLoading: false,
+    });
+    act(() => {
+      useConversationStore.getState().clearAllFiles();
+      useConversationStore.getState().addFiles([file]);
+      useConversationStore.setState({
+        conversationMode: "plan",
+        planContent: "# Plan\n\n- step one",
+      });
+    });
+
+    try {
+      renderInterface();
+      const composer = screen.getByTestId("chat-input");
+      Object.defineProperty(composer, "innerText", {
+        configurable: true,
+        get() {
+          return this.textContent ?? "";
+        },
+      });
+      composer.focus();
+      composer.textContent = "Refine step one";
+      fireEvent.input(composer);
+
+      fireEvent.keyDown(composer, { key: "Enter", ctrlKey: true });
+      await waitFor(() => expect(upload).toHaveBeenCalledTimes(1));
+      await waitFor(() =>
+        expect(composer).not.toHaveAttribute("contenteditable", "true"),
+      );
+
+      // Repeated Ctrl/Cmd+Enter while the read-only composer still has focus
+      // must neither trigger Build nor start a second upload.
+      fireEvent.keyDown(composer, { key: "Enter", ctrlKey: true });
+      fireEvent.keyDown(composer, { key: "Enter", metaKey: true });
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      expect(sentBuildPrompt()).toBe(false);
+      expect(upload).toHaveBeenCalledTimes(1);
+      expect(useConversationStore.getState().conversationMode).toBe("plan");
+      expect(composer.textContent).toBe("Refine step one");
+
+      await act(async () => {
+        finishUpload({ skipped_files: [], uploaded_files: [file.name] });
+      });
+      await waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1));
+      expect(sentBuildPrompt()).toBe(false);
+    } finally {
+      act(() => {
+        useConversationStore.getState().clearAllFiles();
+      });
+    }
+  });
 });
 
 describe("ChatInterface - initial attachment recovery", () => {

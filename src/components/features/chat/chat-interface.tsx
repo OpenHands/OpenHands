@@ -84,7 +84,8 @@ import { ComposerDockedProvider } from "#/context/composer-docked-context";
 import { isContentEmpty } from "./utils/chat-input.utils";
 
 // Ctrl/Cmd+Enter in a text field that holds text belongs to that field (the
-// composer sends it); an empty field or any other target builds the plan.
+// composer sends it, or suppresses it while a read-only upload is in flight);
+// an empty field or any other target builds the plan.
 function isTextFieldWithText(target: EventTarget | null): boolean {
   if (
     target instanceof HTMLInputElement ||
@@ -93,7 +94,9 @@ function isTextFieldWithText(target: EventTarget | null): boolean {
     return target.value.trim() !== "";
   }
   if (target instanceof HTMLElement) {
-    const editable = target.closest<HTMLDivElement>("[contenteditable='true']");
+    const editable = target.closest<HTMLDivElement>(
+      "[contenteditable='true'], [data-chat-input='true']",
+    );
     return editable !== null && !isContentEmpty(editable);
   }
   return false;
@@ -584,18 +587,23 @@ export function ChatInterface({
 
     const timestamp = new Date().toISOString();
 
-    const { skipped_files: skippedFiles, uploaded_files: uploadedFiles } =
-      files.length > 0
-        ? await uploadFiles({
+    let skippedFiles: { name: string; reason: string }[] = [];
+    let uploadedFiles: string[] = [];
+    if (files.length > 0) {
+      try {
+        ({ skipped_files: skippedFiles, uploaded_files: uploadedFiles } =
+          await uploadFiles({
             conversationId: conversationId!,
             files,
             onFileProgress: (fileName, percent) =>
               useConversationStore
                 .getState()
                 .setFileUploadProgress(fileName, percent),
-          })
-        : { skipped_files: [], uploaded_files: [] };
-    useConversationStore.getState().clearAllFileUploadProgress();
+          }));
+      } finally {
+        useConversationStore.getState().clearAllFileUploadProgress();
+      }
+    }
 
     if (skippedFiles.length && errorCode === STARTUP_UPLOAD_ERROR_CODE) {
       // Attachments stay in the composer until the upload succeeds, so only

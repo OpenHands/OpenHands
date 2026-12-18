@@ -176,16 +176,16 @@ export function HomeChatLauncher() {
 
   const hasSelection = isLocal ? !!pendingWorkspace : !!repositorySelection;
 
-  const handleSubmit = (message: string) => {
+  const handleSubmit = (message: string): Promise<void> | undefined => {
     const trimmed = message.trim();
     const hasAttachments = images.length > 0 || files.length > 0;
     if ((!trimmed && !hasAttachments) || isCreating || launchInFlight.current)
-      return;
+      return undefined;
 
     // Safety net: the input is disabled when there's no usable LLM, but never
     // create a conversation that can't run (it would fail with a cryptic
     // API-key error on the first turn).
-    if (llmBlocked) return;
+    if (llmBlocked) return undefined;
 
     launchInFlight.current = true;
     const ownsLaunch = () =>
@@ -302,7 +302,7 @@ export function HomeChatLauncher() {
 
     if (clientLaunchId) navigate(`/conversations/${clientLaunchId}`);
 
-    void (async () => {
+    const launchPromise = (async () => {
       let isCreated = false;
       let createdTarget: string | null = null;
       try {
@@ -367,6 +367,7 @@ export function HomeChatLauncher() {
             navigate(`/conversations/${targetConversationId}`);
             return;
           } else {
+            const reportedProgressFiles = new Set<string>();
             try {
               await sendMessageWithAttachments({
                 conversationId: targetConversationId,
@@ -375,11 +376,25 @@ export function HomeChatLauncher() {
                 files: attachmentSnapshot.files,
                 imagesMarkedUploadAsFile,
                 t,
+                onFileProgress: (fileName, percent) => {
+                  if (!ownsLaunch()) return;
+                  reportedProgressFiles.add(fileName);
+                  useConversationStore
+                    .getState()
+                    .setFileUploadProgress(fileName, percent);
+                },
               });
               if (ownsLaunch()) clearAllFiles();
             } catch (error) {
               displayErrorToast(error instanceof Error ? error.message : null);
               return;
+            } finally {
+              if (isMountedRef.current && reportedProgressFiles.size > 0) {
+                const store = useConversationStore.getState();
+                reportedProgressFiles.forEach((fileName) => {
+                  store.clearFileUploadProgress(fileName);
+                });
+              }
             }
           }
         }
@@ -431,12 +446,24 @@ export function HomeChatLauncher() {
         // by whichever composer is mounted, so otherwise the prompt would
         // replay into a conversation.
         if (!isCreated && isMountedRef.current) {
-          restoreMessageToInputIfEmpty(message);
+          if (hasAttachments) {
+            setTimeout(() => {
+              if (ownsLaunch()) restoreMessageToInputIfEmpty(message);
+            }, 0);
+          } else {
+            restoreMessageToInputIfEmpty(message);
+          }
         }
       } finally {
         launchInFlight.current = false;
       }
     })();
+
+    if (isLocal) {
+      return launchPromise;
+    }
+    void launchPromise;
+    return undefined;
   };
 
   // Without this wrapper a `/model NAME` typed here would become the first
@@ -455,7 +482,7 @@ export function HomeChatLauncher() {
         // sessionStorage not available
       }
     }
-    handleModelGuardedSubmit(message);
+    return handleModelGuardedSubmit(message);
   };
 
   return (

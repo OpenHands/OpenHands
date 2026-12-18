@@ -12,7 +12,7 @@ export const useChatSubmission = (
   chatInputRef: React.RefObject<HTMLDivElement | null>,
   fileInputRef: React.RefObject<HTMLInputElement | null>,
   smartResize: () => void,
-  onSubmit: (message: string) => void | Promise<void>,
+  onSubmit: (message: string) => void | Promise<unknown>,
   resetManualResize?: () => void,
 ) => {
   const [isSubmitting, setIsSubmitting] = useState(false);
