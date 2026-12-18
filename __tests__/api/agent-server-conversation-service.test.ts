@@ -1,3 +1,4 @@
+import { HttpError } from "@openhands/typescript-client";
 import {
   ConversationClient,
   FileClient,
@@ -244,7 +245,7 @@ describe("AgentServerConversationService", () => {
     mockSwitchAcpModel.mockReset();
     mockVSCodeGetUrl.mockReset();
     mockVSCodeGetStatus.mockReset();
-    vi.mocked(ConversationClient).mockClear();
+    vi.mocked(ConversationClient).mockReset();
     vi.mocked(FileClient).mockClear();
     vi.mocked(ProfilesClient).mockClear();
     vi.mocked(SettingsClient).mockClear();
@@ -443,6 +444,25 @@ describe("AgentServerConversationService", () => {
           "session-key",
         ),
       ).resolves.toEqual(status);
+      expect(VSCodeClient).toHaveBeenCalledWith(
+        expect.objectContaining({
+          host: "https://runtime.example.test",
+          apiKey: "session-key",
+        }),
+      );
+    });
+
+    it("reads the editor token from the runtime with the session key", async () => {
+      mockVSCodeGetUrl.mockResolvedValue(
+        "http://localhost:60001/?tkn=editor-token&folder=workspace",
+      );
+
+      await expect(
+        AgentServerConversationService.getVSCodeEditorToken(
+          "https://runtime.example.test/api/conversations/conv-1",
+          "session-key",
+        ),
+      ).resolves.toBe("editor-token");
       expect(VSCodeClient).toHaveBeenCalledWith(
         expect.objectContaining({
           host: "https://runtime.example.test",
@@ -1238,6 +1258,27 @@ describe("AgentServerConversationService", () => {
       const [payloadCall] = mockHttpPost.mock.calls;
       expect(payloadCall[1]).toMatchObject({ conversation_runtime: "local" });
     });
+
+    it("does not retry a rejected Home launch without the requested effort", async () => {
+      mockHttpPost.mockRejectedValueOnce(
+        new HttpError(422, "Unprocessable Entity"),
+      );
+
+      await expect(
+        AgentServerConversationService.createConversation({
+          agentProfileId: "profile-1",
+          agentProfileKind: "openhands",
+          selectedReasoningEffort: "medium",
+        }),
+      ).rejects.toMatchObject({ status: 422 });
+
+      expect(mockHttpPost).toHaveBeenCalledExactlyOnceWith(
+        "/api/conversations",
+        expect.objectContaining({
+          agent_launch_additions: { selected_reasoning_effort: "medium" },
+        }),
+      );
+    });
   });
 
   describe("downloadConversation local branch", () => {
@@ -1773,6 +1814,71 @@ describe("AgentServerConversationService", () => {
     });
   });
 
+  describe("switchReasoningEffort", () => {
+    beforeEach(() => {
+      window.localStorage.clear();
+      __resetActiveStoreForTests();
+    });
+
+    afterEach(() => {
+      window.localStorage.clear();
+      __resetActiveStoreForTests();
+    });
+
+    it.each(["local", "cloud"] as const)(
+      "sends switches and explicit resets to the %s SDK runtime",
+      async (kind) => {
+        const backend = kind === "cloud" ? cloudBackend : localBackend;
+        setRegisteredBackends([backend]);
+        setActiveSelection({ backendId: backend.id });
+        const runtime = {
+          conversationUrl: "https://sandbox.example.test",
+          sessionApiKey: "sandbox-key",
+        };
+        const origin =
+          kind === "cloud" ? runtime.conversationUrl : backend.host;
+        const requests: unknown[] = [];
+        server.use(
+          http.post(
+            `${origin}/api/conversations/conv-1/switch_reasoning_effort`,
+            async ({ request }) => {
+              requests.push({
+                body: await request.json(),
+                key: request.headers.get("X-Session-API-Key"),
+              });
+              return HttpResponse.json({ success: true });
+            },
+          ),
+        );
+        const sdk = await vi.importActual<
+          typeof import("@openhands/typescript-client/clients")
+        >("@openhands/typescript-client/clients");
+        vi.mocked(ConversationClient).mockImplementation(function (options) {
+          return new sdk.ConversationClient(options);
+        });
+
+        await AgentServerConversationService.switchReasoningEffort(
+          "conv-1",
+          "low",
+          runtime,
+        );
+        await AgentServerConversationService.switchReasoningEffort(
+          "conv-1",
+          null,
+          runtime,
+        );
+
+        const key = kind === "cloud" ? runtime.sessionApiKey : backend.apiKey;
+        expect(requests).toEqual([
+          { body: { effort: "low" }, key },
+          { body: { effort: null }, key },
+        ]);
+        expect(mockGetProfile).not.toHaveBeenCalled();
+        expect(mockSwitchLLM).not.toHaveBeenCalled();
+      },
+    );
+  });
+
   describe("switchProfile", () => {
     beforeEach(() => {
       window.localStorage.clear();
@@ -1957,6 +2063,162 @@ describe("AgentServerConversationService", () => {
         sandbox_id: "sandbox-9",
         source_conversation_id: "source-conv-1",
         sandbox_workspace: "same",
+      });
+    });
+
+    it("sends launch-only selected_reasoning_effort on cloud OpenHands launches and omits it for ACP", async () => {
+      const requests = captureRequests(["post"], {
+        id: "task-1",
+        status: "WORKING",
+        app_conversation_id: null,
+        agent_server_url: null,
+        request: {},
+        created_at: "2024-01-01",
+        updated_at: "2024-01-01",
+      });
+
+      await AgentServerConversationService.createConversation({
+        metadata: null,
+        agentProfileId: "profile-oh",
+        agentProfileKind: "openhands",
+        llmProfile: "ops55",
+        selectedReasoningEffort: "high",
+      });
+      await AgentServerConversationService.createConversation({
+        metadata: null,
+        agentProfileId: "profile-acp",
+        agentProfileKind: "acp",
+        selectedReasoningEffort: "high",
+      });
+
+      expect(requests).toHaveLength(2);
+      expect(requests[0].body).toMatchObject({
+        llm_profile: "ops55",
+        agent_launch_additions: { selected_reasoning_effort: "high" },
+      });
+      expect(requests[1].body).not.toHaveProperty("agent_launch_additions");
+    });
+
+    describe("GitLab relay opt-in", () => {
+      const gitlabMetadata = {
+        selected_repository: "group/private",
+        selected_branch: "main",
+        git_provider: "gitlab" as const,
+      };
+      const startTask = {
+        id: "task-relay",
+        status: "WORKING",
+        app_conversation_id: null,
+        agent_server_url: null,
+        request: {},
+        created_at: "2024-01-01",
+        updated_at: "2024-01-01",
+      };
+
+      it("omits the relay fields from the default cloud payload", async () => {
+        const requests = captureRequests(["post"], startTask);
+
+        await AgentServerConversationService.createConversation({
+          initialUserMsg: "hi",
+          metadata: gitlabMetadata,
+        });
+
+        expect(requests).toHaveLength(1);
+        expect(requests[0].body).not.toHaveProperty("gitlab_broker");
+        expect(requests[0].body).not.toHaveProperty("git_provider_id");
+      });
+
+      it("sends gitlab_broker and the relay's git_provider_id when opted in", async () => {
+        const requests = captureRequests(["post"], startTask);
+
+        await AgentServerConversationService.createConversation({
+          initialUserMsg: "hi",
+          metadata: gitlabMetadata,
+          gitlabBroker: {
+            project: "group/private",
+            access: "read_write",
+            gitProviderId: 7,
+          },
+        });
+
+        expect(requests).toHaveLength(1);
+        expect(requests[0].body).toMatchObject({
+          selected_repository: "group/private",
+          git_provider: "gitlab",
+          gitlab_broker: { project: "group/private", access: "read_write" },
+          git_provider_id: 7,
+          trigger: "gui",
+        });
+      });
+
+      it("keeps the picked connection when it matches the relay's", async () => {
+        const requests = captureRequests(["post"], startTask);
+
+        await AgentServerConversationService.createConversation({
+          initialUserMsg: "hi",
+          metadata: { ...gitlabMetadata, git_provider_id: 7 },
+          gitlabBroker: {
+            project: "group/private",
+            access: "read",
+            gitProviderId: 7,
+          },
+        });
+
+        expect(requests).toHaveLength(1);
+        expect(requests[0].body).toMatchObject({ git_provider_id: 7 });
+        expect(
+          (requests[0].body as { gitlab_broker?: unknown }).gitlab_broker,
+        ).toEqual({ project: "group/private", access: "read" });
+      });
+
+      it("omits git_provider_id when neither the pick nor the relay has one", async () => {
+        const requests = captureRequests(["post"], startTask);
+
+        await AgentServerConversationService.createConversation({
+          initialUserMsg: "hi",
+          metadata: gitlabMetadata,
+          gitlabBroker: {
+            project: "group/private",
+            access: "read",
+            gitProviderId: null,
+          },
+        });
+
+        expect(requests).toHaveLength(1);
+        expect(
+          (requests[0].body as { gitlab_broker?: unknown }).gitlab_broker,
+        ).toEqual({ project: "group/private", access: "read" });
+        expect(requests[0].body).not.toHaveProperty("git_provider_id");
+      });
+
+      it("refuses a relay selection for a different repository without sending", async () => {
+        const requests = captureRequests(["post"], startTask);
+
+        await expect(
+          AgentServerConversationService.createConversation({
+            initialUserMsg: "hi",
+            metadata: gitlabMetadata,
+            gitlabBroker: { project: "group/other", access: "read" },
+          }),
+        ).rejects.toThrow();
+        expect(requests).toHaveLength(0);
+      });
+
+      it("refuses a relay whose connection differs from the picked one without sending", async () => {
+        const requests = captureRequests(["post"], startTask);
+
+        await expect(
+          AgentServerConversationService.createConversation({
+            initialUserMsg: "hi",
+            metadata: { ...gitlabMetadata, git_provider_id: 9 },
+            gitlabBroker: {
+              project: "group/private",
+              access: "read",
+              gitProviderId: 7,
+            },
+          }),
+        ).rejects.toThrow();
+        expect(requests).toHaveLength(0);
       });
     });
 

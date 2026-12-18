@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { cn } from "#/utils/utils";
 
 interface BudgetProgressBarProps {
@@ -16,13 +17,14 @@ export function BudgetProgressBar({
     <div className="relative mt-1 h-1.5 w-full rounded-full bg-tertiary">
       <div
         className={cn(
-          "absolute inset-y-0 left-0 rounded-full transition-all duration-300",
+          "absolute inset-y-0 left-0 w-(--budget-progress-width) rounded-full transition-all duration-300",
           isNearLimit ? "bg-status-error" : "bg-foreground",
         )}
-        // runtime usage-percentage width
-        style={{
-          width: `${Math.min(100, usagePercentage)}%`,
-        }}
+        style={
+          {
+            "--budget-progress-width": `${Math.min(100, usagePercentage)}%`,
+          } as CSSProperties
+        }
       />
     </div>
   );

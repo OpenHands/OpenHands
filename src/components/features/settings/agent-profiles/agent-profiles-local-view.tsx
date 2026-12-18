@@ -15,7 +15,7 @@ import { ApiKeyModalBase } from "#/components/features/settings/api-key-modal-ba
 import { BrandButton } from "#/components/features/settings/brand-button";
 import { SettingsSwitch } from "#/components/features/settings/settings-switch";
 import { useCanManageOrgProfiles } from "#/hooks/use-can-manage-org-profiles";
-import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
+import { useUnifiedAgentProfilesAvailability } from "#/hooks/use-agent-profile-availability";
 import type { ProfileInfo } from "#/api/profiles-service/profiles-service.api";
 import {
   AgentSettingsScreen,
@@ -30,6 +30,7 @@ import AgentProfilesService, {
 import { useSaveAgentProfile } from "#/hooks/mutation/use-save-agent-profile";
 import { useRenameAgentProfile } from "#/hooks/mutation/use-rename-agent-profile";
 import { useAgentProfiles } from "#/hooks/query/use-agent-profiles";
+import { useAgentProfileLaunchOptions } from "#/hooks/query/use-agent-profile-launch-options";
 import { useLlmProfiles } from "#/hooks/query/use-llm-profiles";
 import { useSettings } from "#/hooks/query/use-settings";
 import {
@@ -116,9 +117,15 @@ function defaultLlmRefForAvailable(
   fallback: string,
   llmProfiles: ProfileInfo[],
 ): string {
-  if (refs === "all") return llmProfiles[0]?.name ?? fallback;
+  if (refs === "all") {
+    return llmProfiles.some((profile) => profile.name === fallback)
+      ? fallback
+      : (llmProfiles[0]?.name ?? fallback);
+  }
   const orderedRefs = orderedLlmProfileRefs(refs, llmProfiles);
-  return orderedRefs[0] ?? fallback;
+  return orderedRefs.includes(fallback)
+    ? fallback
+    : (orderedRefs[0] ?? fallback);
 }
 
 function sameAvailableLlmRefs(
@@ -199,13 +206,14 @@ export function AgentProfilesLocalView() {
   const saveProfile = useSaveAgentProfile();
   const renameProfile = useRenameAgentProfile();
   const { data: profilesData } = useAgentProfiles();
-  const { data: llmProfilesData, isLoading: isLlmProfilesLoading } =
-    useLlmProfiles();
+  const { backend } = useActiveBackend();
+  const isCloud = backend.kind === "cloud";
+  const localLlmProfiles = useLlmProfiles({ enabled: !isCloud });
+  const launchOptions = useAgentProfileLaunchOptions();
   const { data: settings } = useSettings();
   const queryClient = useQueryClient();
-  const { backend } = useActiveBackend();
   const canManageLlmProfiles = useCanManageOrgProfiles();
-  const showToggleLlmSelector = useAgentProfileAvailability();
+  const showToggleLlmSelector = useUnifiedAgentProfilesAvailability();
   // Edits must build on, and land after, the one-time `default` migration.
   const waitForMigration = useCallback(
     () =>
@@ -246,10 +254,25 @@ export function AgentProfilesLocalView() {
     useState<AgentSettingsSaveControl | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
-  const llmProfiles = llmProfilesData?.profiles ?? [];
-  const defaultLlmProfileRef =
-    llmProfilesData?.active_profile ?? llmProfiles[0]?.name ?? "";
+  const cloudLlmProfiles =
+    launchOptions.data?.llm_profiles.map((profile) => ({
+      name: profile.name,
+      model: profile.model ?? null,
+      base_url: profile.base_url ?? null,
+      api_key_set: profile.api_key_set ?? false,
+      provider_connection_id: profile.provider_connection_id ?? null,
+      provider_connection_broken: profile.provider_connection_broken ?? false,
+    })) ?? [];
+  const llmProfiles = isCloud
+    ? cloudLlmProfiles
+    : (localLlmProfiles.data?.profiles ?? []);
+  const isLlmProfilesLoading = isCloud
+    ? launchOptions.isLoading
+    : localLlmProfiles.isLoading;
   const firstLlmProfileRef = llmProfiles[0]?.name ?? "";
+  const defaultLlmProfileRef = isCloud
+    ? firstLlmProfileRef
+    : (localLlmProfiles.data?.active_profile ?? firstLlmProfileRef);
 
   const existingNames = useMemo(
     () => new Set(profilesData?.profiles?.map((p) => p.name) ?? []),
@@ -406,6 +429,14 @@ export function AgentProfilesLocalView() {
     let input: AgentProfileSaveInput;
     try {
       const fields = saveControl.buildAgentProfileFields();
+      // Saving while launch options are unavailable must not widen an allowlist.
+      if (
+        backend.kind === "cloud" &&
+        fields.secret_refs === undefined &&
+        editingProfile?.secret_refs != null
+      ) {
+        fields.secret_refs = editingProfile.secret_refs;
+      }
       if (fields.agent_kind === "openhands") {
         const defaultForSave = showToggleLlmSelector
           ? defaultLlmRefForAvailable(
@@ -414,7 +445,11 @@ export function AgentProfilesLocalView() {
               llmProfiles,
             )
           : llmProfileRef || defaultLlmProfileRef;
-        if (!defaultForSave) {
+        if (
+          !defaultForSave ||
+          (isCloud &&
+            !llmProfiles.some((profile) => profile.name === defaultForSave))
+        ) {
           displayErrorToast(t(I18nKey.SETTINGS$AGENT_PROFILE_LLM_REQUIRED));
           return;
         }
@@ -464,6 +499,9 @@ export function AgentProfilesLocalView() {
           name: originalName,
           newName: trimmedName,
         });
+        setEditingProfile(
+          (profile) => profile && { ...profile, name: trimmedName },
+        );
       }
 
       // Save is a whole-profile overwrite: spread the stored profile under
@@ -499,6 +537,8 @@ export function AgentProfilesLocalView() {
     availableLlmProfileRefs,
     llmProfiles,
     showToggleLlmSelector,
+    backend.kind,
+    isCloud,
     profileName,
     viewMode,
     editingProfile,
@@ -572,15 +612,43 @@ export function AgentProfilesLocalView() {
           isLlmProfilesLoading,
         )
       : [];
+  const effectiveDefaultLlmProfileRef = defaultLlmRefForAvailable(
+    availableLlmProfileRefs,
+    llmProfileRef || defaultLlmProfileRef,
+    llmProfiles,
+  );
+  const loadedDefaultLlmProfileRef =
+    editingProfile?.agent_kind === "openhands"
+      ? defaultLlmRefForAvailable(
+          loadedAvailableLlmRefs,
+          loadedLlmRef || defaultLlmProfileRef,
+          llmProfiles,
+        )
+      : "";
   const availableLlmRefsDirty =
     viewMode === "edit" &&
     isOpenHands &&
     !sameAvailableLlmRefs(availableLlmProfileRefs, loadedAvailableLlmRefs);
+  const llmProfileRefDirty =
+    viewMode === "edit" &&
+    isOpenHands &&
+    effectiveDefaultLlmProfileRef !== loadedDefaultLlmProfileRef;
   const hasUnsavedChanges =
     viewMode === "create" ||
     Boolean(saveControl?.isDirty) ||
     nameDirty ||
-    availableLlmRefsDirty;
+    availableLlmRefsDirty ||
+    llmProfileRefDirty;
+  const saveDisabled =
+    !isNameValid ||
+    isSaving ||
+    llmEditorTarget !== null ||
+    editingRouter ||
+    !saveControl?.isValid ||
+    !hasUnsavedChanges;
+  const saveStatusKey = hasUnsavedChanges
+    ? I18nKey.SETTINGS$AGENT_PROFILE_UNSAVED_CHANGES
+    : I18nKey.SETTINGS$AGENT_PROFILE_NO_CHANGES;
 
   const selectLlmProfileRef = (name: string) => {
     setLlmProfileRef(name);
@@ -595,6 +663,14 @@ export function AgentProfilesLocalView() {
     availableLlmProfileRefs === "all"
       ? llmProfiles.map((profile) => profile.name)
       : availableLlmProfileRefs;
+  const hasMultipleAvailableLlmProfiles = selectedAvailableLlmRefs.length > 1;
+
+  const setAllLlmProfilesAvailable = (checked: boolean) => {
+    setAvailableLlmProfileRefs(
+      checked ? "all" : firstLlmProfileRef ? [firstLlmProfileRef] : [],
+    );
+    if (!checked && firstLlmProfileRef) setLlmProfileRef(firstLlmProfileRef);
+  };
 
   const toggleAvailableLlmProfile = (name: string, checked: boolean) => {
     setAvailableLlmProfileRefs((current) => {
@@ -602,7 +678,11 @@ export function AgentProfilesLocalView() {
       const next = new Set(current);
       if (checked) next.add(name);
       else next.delete(name);
-      return orderedLlmProfileRefs(next, llmProfiles);
+      const ordered = orderedLlmProfileRefs(next, llmProfiles);
+      if (!checked && effectiveDefaultLlmProfileRef === name) {
+        setLlmProfileRef(ordered[0] ?? "");
+      }
+      return ordered;
     });
   };
 
@@ -622,15 +702,7 @@ export function AgentProfilesLocalView() {
                     testId="agent-profile-available-llm-all"
                     name="agent-profile-available-llm-all"
                     isToggled={availableLlmProfileRefs === "all"}
-                    onToggle={(checked) =>
-                      setAvailableLlmProfileRefs(
-                        checked
-                          ? "all"
-                          : firstLlmProfileRef
-                            ? [firstLlmProfileRef]
-                            : [],
-                      )
-                    }
+                    onToggle={setAllLlmProfilesAvailable}
                   >
                     {t(I18nKey.SETTINGS$AGENT_PROFILE_AVAILABLE_LLM_ALL)}
                   </SettingsSwitch>
@@ -679,6 +751,29 @@ export function AgentProfilesLocalView() {
                           </span>
                         </SettingsSwitch>
                       </div>
+                      {hasMultipleAvailableLlmProfiles ? (
+                        <label
+                          className="flex shrink-0 cursor-pointer items-center gap-2 text-xs text-tertiary-alt has-disabled:cursor-not-allowed has-disabled:opacity-50"
+                          title={`${t(I18nKey.SETTINGS$PROFILE_SET_DEFAULT)} ${profile.name}`}
+                        >
+                          <input
+                            type="radio"
+                            name="agent-profile-default-llm"
+                            className="size-4"
+                            checked={
+                              profile.name === effectiveDefaultLlmProfileRef
+                            }
+                            disabled={!isAvailable}
+                            onChange={() => selectLlmProfileRef(profile.name)}
+                            data-testid={`agent-profile-default-llm-${profile.name}`}
+                            aria-label={`${t(I18nKey.SETTINGS$PROFILE_SET_DEFAULT)} ${profile.name}`}
+                          />
+                          {/* Phones keep the radio; the word would squeeze the name column. */}
+                          <span className="max-sm:sr-only">
+                            {t(I18nKey.SETTINGS$PROFILE_DEFAULT)}
+                          </span>
+                        </label>
+                      ) : null}
                       {canManageLlmProfiles ? (
                         <button
                           type="button"
@@ -840,15 +935,65 @@ export function AgentProfilesLocalView() {
 
   return (
     <div className="flex flex-col gap-6">
-      <BackNavButton testId="back-to-agent-profiles" onClick={handleBackToList}>
-        {t(I18nKey.BUTTON$BACK)}
-      </BackNavButton>
+      <header
+        data-testid="agent-profile-editor-actions"
+        className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 bg-background py-2"
+      >
+        <BackNavButton
+          testId="back-to-agent-profiles"
+          onClick={handleBackToList}
+        >
+          {t(I18nKey.BUTTON$BACK)}
+        </BackNavButton>
+        <div className="flex items-center gap-3">
+          <p
+            data-testid="agent-profile-save-status"
+            role="status"
+            className="text-xs text-tertiary-alt"
+          >
+            {t(saveStatusKey)}
+          </p>
+          <BrandButton
+            testId="save-agent-profile-btn"
+            type="button"
+            variant="primary"
+            onClick={handleSave}
+            isDisabled={saveDisabled}
+            aria-busy={isSaving}
+          >
+            {isSaving ? t(I18nKey.SETTINGS$SAVING) : t(I18nKey.BUTTON$SAVE)}
+          </BrandButton>
+        </div>
+      </header>
 
       <AgentSettingsScreen
         key={viewMode === "edit" ? `edit-${editingProfile?.id}` : "new-profile"}
         agentSettingsOverride={override}
+        availableMcpServers={
+          backend.kind === "cloud"
+            ? launchOptions.data?.mcp_servers.map((server) => ({
+                name: server.name,
+                description:
+                  server.scope === "org"
+                    ? `${server.type ?? "MCP"} · ${t(I18nKey.AUTOMATION_SETUP$VISIBILITY_ORGANIZATION)}`
+                    : (server.type ?? "MCP"),
+              }))
+            : undefined
+        }
+        cloudSecretOptions={
+          backend.kind === "cloud" ? launchOptions.data?.secrets : undefined
+        }
+        onCloudSecretAdded={
+          backend.kind === "cloud" &&
+          launchOptions.data?.capabilities?.can_create_personal_secrets
+            ? () => {
+                void launchOptions.refetch();
+              }
+            : undefined
+        }
         onSaveControlChange={setSaveControl}
         onRouterEditingChange={setEditingRouter}
+        selectAddedSecretOnSave={false}
         isDefaultProfile={isEditingDefault}
         profileNameField={
           <div className="flex flex-col gap-5">
@@ -905,7 +1050,7 @@ export function AgentProfilesLocalView() {
         >
           <div
             data-testid="agent-inline-llm-editor"
-            className="max-h-[70vh] overflow-y-auto"
+            className="agent-inline-llm-editor-height overflow-y-auto"
           >
             <LlmSettingsLocalView
               createInAgent
@@ -955,34 +1100,6 @@ export function AgentProfilesLocalView() {
           });
         }}
       />
-
-      <div className="flex justify-start gap-3 pt-4">
-        <BrandButton
-          testId="cancel-agent-profile-btn"
-          type="button"
-          variant="secondary"
-          onClick={handleBackToList}
-        >
-          {t(I18nKey.BUTTON$CANCEL)}
-        </BrandButton>
-        <BrandButton
-          testId="save-agent-profile-btn"
-          type="button"
-          variant="primary"
-          onClick={handleSave}
-          isDisabled={
-            !isNameValid ||
-            isSaving ||
-            llmEditorTarget !== null ||
-            editingRouter ||
-            !saveControl?.isValid ||
-            !hasUnsavedChanges
-          }
-          aria-busy={isSaving}
-        >
-          {isSaving ? t(I18nKey.SETTINGS$SAVING) : t(I18nKey.BUTTON$SAVE)}
-        </BrandButton>
-      </div>
     </div>
   );
 }

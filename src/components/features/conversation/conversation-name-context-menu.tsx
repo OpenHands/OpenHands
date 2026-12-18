@@ -86,7 +86,7 @@ function PublicShareToggle({
           className={cn(
             "block h-2 w-2 shrink-0 rounded-full transition-transform duration-200 ease-in-out",
             isPublic
-              ? "translate-x-[calc(1rem-1px)] bg-base-secondary"
+              ? "conversation-share-toggle-on bg-base-secondary"
               : "translate-x-px bg-tertiary-light",
           )}
         />
@@ -122,7 +122,11 @@ export function ConversationNameContextMenu({
   const ref = useClickOutsideElement<HTMLUListElement>(onClose, anchorRef);
 
   const anchorElement = anchorRef?.current ?? null;
-  const [portalStyle, setPortalStyle] = React.useState<React.CSSProperties>();
+  const [portalStyle, setPortalStyle] = React.useState<{
+    top?: number;
+    bottom?: number;
+    left?: number;
+  }>();
   // The menu's width is only measurable once it is in the portal, so placement
   // runs again right after the first positioned render, still before paint.
   const isMenuMounted = portalStyle !== undefined;
@@ -133,10 +137,7 @@ export function ConversationNameContextMenu({
       const rect = anchorElement.getBoundingClientRect();
       if (!rect) return;
       const gap = 8;
-      const style: React.CSSProperties = {
-        position: "fixed",
-        zIndex: 9999,
-      };
+      const style: { top?: number; bottom?: number; left?: number } = {};
       if (position === "top") {
         style.bottom = window.innerHeight - rect.top + gap;
       } else {
@@ -204,7 +205,9 @@ export function ConversationNameContextMenu({
       className={cn(
         // The mobile offset only applies to the inline, absolutely positioned
         // menu; the portaled menu gets its coordinates from `portalStyle`.
-        !isPortaled && isMobile ? "right-0 translate-x-[34%] left-auto" : "",
+        !isPortaled && isMobile
+          ? "right-0 conversation-name-mobile-offset left-auto"
+          : "",
         portalClassName,
       )}
     >
@@ -398,7 +401,24 @@ export function ConversationNameContextMenu({
     }
     return (
       <AppearancePortal>
-        <div style={portalStyle}>{menu}</div>
+        <div
+          className="fixed z-9999 top-(--name-menu-top) bottom-(--name-menu-bottom) left-(--name-menu-left)"
+          style={
+            {
+              "--name-menu-top":
+                portalStyle.top === undefined
+                  ? undefined
+                  : `${portalStyle.top}px`,
+              "--name-menu-bottom":
+                portalStyle.bottom === undefined
+                  ? undefined
+                  : `${portalStyle.bottom}px`,
+              "--name-menu-left": `${portalStyle.left}px`,
+            } as React.CSSProperties
+          }
+        >
+          {menu}
+        </div>
       </AppearancePortal>
     );
   }

@@ -9,17 +9,12 @@ import { formatAutomationEventKeys } from "#/api/automation-setup-events";
 import {
   type AutomationSetupDraft,
   type AutomationSetupFormPatch,
-  type AutomationSetupFrequency,
   type AutomationSetupKind,
 } from "#/api/automation-setup-types";
 import type { Automation } from "#/types/automation";
 import { formatAutomationRepositories } from "#/utils/automation-repo-sources";
-import {
-  formatTimeOfDay,
-  parseCronSchedule,
-} from "#/utils/automation-schedule";
+import { cronToScheduleFields } from "#/utils/automation-schedule";
 
-const HOURLY_CRON = "0 * * * *";
 // Prompt and plugin presets bake their repositories into a package the
 // service can rebuild; other automations keep them fixed.
 const REPOSITORY_UPDATABLE_PRESET_TYPES = new Set(["prompt", "plugin"]);
@@ -39,14 +34,6 @@ function canUpdateRepositories(automation: Automation): boolean {
   );
 }
 
-/**
- * Map a cron expression onto the setup form's frequency controls.
- *
- * Presets the shared parser already understands (daily, weekdays, weekly)
- * stay presets. Hourly is recognized here because that parser treats
- * `0 * * * *` as custom. Everything else, including one-time dates, stays
- * a raw cron so we do not invent a date the expression does not contain.
- */
 // The setup form edits these event-trigger fields; any other field the service
 // stored (such as `destination`) is carried through an edit unchanged.
 const FORM_EVENT_TRIGGER_FIELDS = new Set(["type", "source", "on", "filter"]);
@@ -66,32 +53,10 @@ function scheduleFields(
   schedule: string | undefined,
   timezone: string | undefined,
 ): AutomationSetupFormPatch {
-  const raw = schedule?.trim() ?? "";
   const zone = timezone?.trim() ?? "";
-  if (raw === HOURLY_CRON) {
-    return {
-      triggerKind: "cron",
-      frequency: "hourly",
-      ...(zone ? { timezone: zone } : {}),
-    };
-  }
-
-  const parsed = parseCronSchedule(raw);
-  if (parsed.kind === "custom") {
-    return {
-      triggerKind: "cron",
-      frequency: "custom",
-      customSchedule: parsed.raw,
-      ...(zone ? { timezone: zone } : {}),
-    };
-  }
-
-  const frequency: AutomationSetupFrequency = parsed.kind;
   return {
     triggerKind: "cron",
-    frequency,
-    time: formatTimeOfDay(parsed.hour, parsed.minute),
-    ...(frequency === "weekly" ? { weekday: String(parsed.weekday ?? 1) } : {}),
+    ...cronToScheduleFields(schedule),
     ...(zone ? { timezone: zone } : {}),
   };
 }

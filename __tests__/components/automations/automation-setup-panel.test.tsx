@@ -1887,6 +1887,29 @@ describe("AutomationSetupPanel", () => {
     clearAutomationFormSession(conversationId);
   });
 
+  it("shows the connections of the template a setup conversation started from", async () => {
+    // Arrange — the template page started this conversation.
+    const conversationId = "conv-from-template";
+    initializeAutomationFormSession(conversationId, {
+      prompt: "",
+      kind: "prompt",
+      templateId: "linear-issue-to-github-pr",
+    });
+
+    // Act
+    renderPanel(getAutomationFormSession(conversationId)!, conversationId);
+
+    // Assert — the same integrations the template page listed.
+    const connections = await screen.findByTestId("setup-prerequisites");
+    expect(
+      within(connections).getByTestId("setup-prerequisite-linear"),
+    ).toBeInTheDocument();
+    expect(
+      within(connections).getByTestId("setup-prerequisite-github"),
+    ).toBeInTheDocument();
+    clearAutomationFormSession(conversationId);
+  });
+
   it("keeps an agent update that lands while a returning panel mounts", () => {
     const conversationId = "conv-update-during-mount";
     initializeAutomationFormSession(conversationId, {
@@ -2017,6 +2040,47 @@ describe("AutomationSetupPanel", () => {
     await user.click(screen.getByTestId("automation-setup-frequency-custom"));
     expect(screen.getByTestId("automation-setup-custom-schedule")).toHaveValue(
       "30 10 * * *",
+    );
+  });
+
+  it("requires an executable prompt before creating from bundle help", async () => {
+    const user = userEvent.setup();
+    renderPanel({ kind: "prompt", prompt: "", templateId: "news-digest" });
+    const create = screen.getByTestId("automation-setup-create");
+    expect(create).toBeDisabled();
+
+    await user.type(
+      screen.getByTestId("automation-setup-prompt"),
+      "Summarize the RSS feed",
+    );
+
+    expect(create).toBeEnabled();
+  });
+
+  it("creates a template preset with the selected checkout ref", async () => {
+    vi.mocked(AutomationService.createAutomationDraft).mockResolvedValue({
+      id: "automation-1",
+    });
+    const user = userEvent.setup();
+    const repo = {
+      url: "acme/app",
+      provider: "github" as const,
+      ref: "release",
+    };
+    renderPanel({
+      kind: "prompt",
+      prompt: "Run QA",
+      form: { repository: repo.url },
+      existingRepositories: [repo],
+    });
+
+    await user.click(screen.getByTestId("automation-setup-create"));
+
+    await waitFor(() =>
+      expect(AutomationService.createAutomationDraft).toHaveBeenCalledWith(
+        expect.objectContaining({ repos: [repo] }),
+        expect.anything(),
+      ),
     );
   });
 
@@ -3012,7 +3076,6 @@ describe("AutomationSetupPanel", () => {
         data: {
           deploymentMode: "self_hosted",
           isAgentProfilesEnabled: false,
-          isUnifiedAgentProfilesEnabled: false,
         },
       });
 

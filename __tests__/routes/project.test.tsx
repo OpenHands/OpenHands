@@ -262,6 +262,37 @@ describe("ProjectPage", () => {
     expect(notes).toHaveLength(1);
     expect(notes[0]).toHaveTextContent(I18nKey.PROJECTS$AUTO_RESOLVED);
   });
+  it("drops the question once a card is resolved, on the board and the coordinator", async () => {
+    setProjectsFeature(true);
+    // The server keeps the last turn's tags when the user resolves.
+    const answered = {
+      turn: "asking" as const,
+      ask: "Which branch?",
+    };
+    vi.spyOn(ProjectsService, "listConversations").mockResolvedValue({
+      project_id: PROJECT_ID,
+      coordinator: member(COORDINATOR_ID, "Coordinator", "resolved", answered),
+      conversations: [
+        member(
+          "01000000000040008000000000000001",
+          "Asks",
+          "resolved",
+          answered,
+        ),
+      ],
+    });
+    renderPage();
+
+    const resolved = await screen.findByTestId("project-group-resolved");
+    expect(
+      within(resolved).getByTestId("project-card-state"),
+    ).toHaveTextContent(I18nKey.PROJECTS$GROUP_RESOLVED);
+    expect(resolved).not.toHaveTextContent("Which branch?");
+    const coordinatorState = screen.getByTestId("project-coordinator-state");
+    expect(coordinatorState).toHaveTextContent(I18nKey.PROJECTS$GROUP_RESOLVED);
+    expect(coordinatorState).not.toHaveTextContent("Which branch?");
+  });
+
   it("says what each card under Needs you wants, in words", async () => {
     setProjectsFeature(true);
     vi.spyOn(ProjectsService, "listConversations").mockResolvedValue({
