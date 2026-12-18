@@ -116,7 +116,7 @@ export default function DeviceVerify() {
               <button
                 type="button"
                 onClick={() => window.location.reload()}
-                className="px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90"
+                className="px-4 py-2 bg-primary rounded-md hover:bg-primary/90"
               >
                 {t(I18nKey.DEVICE$TRY_AGAIN)}
               </button>
@@ -218,7 +218,7 @@ export default function DeviceVerify() {
             </div>
             <button
               type="submit"
-              className="w-full px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90"
+              className="w-full px-4 py-2 bg-primary rounded-md hover:bg-primary/90"
             >
               {t(I18nKey.DEVICE$CONTINUE)}
             </button>
