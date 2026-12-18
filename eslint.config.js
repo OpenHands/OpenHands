@@ -529,7 +529,6 @@ export default [
     files: [
       "src/components/features/conversation-panel/cloud-new-conversation-menu.tsx",
       "src/components/features/sidebar/mars-session-panel.tsx",
-      "src/components/shared/risk-alert.tsx",
     ],
     rules: { "shadcn/no-arbitrary-values": "warn" },
   },

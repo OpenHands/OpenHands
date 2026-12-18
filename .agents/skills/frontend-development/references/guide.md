@@ -289,6 +289,15 @@ colors. Preserve their light status roles, the version copy's existing
 `--oh-text` override, and the update dialog's `dialog-content-height` cap.
 All three owners reject new arbitrary values.
 
+## High-risk alert colors
+
+`dark:border-high-risk-border` (#FF0006) and `dark:bg-high-risk-surface`
+(#4A0709) retain the high-risk alert's exact dark colors independently of
+theme palette overrides. Keep dark white text, light danger/contrast roles,
+high-only severity gating and caller color precedence unchanged. The shared
+risk-alert owner rejects new arbitrary values. Its rendered-class compiled
+CSS contract lives in `__tests__/themes/shared-recipes.test.ts`.
+
 ## Git control borders
 
 The repository button, unlinked branch chip, and Workspace mode button use
