@@ -75,7 +75,7 @@ No card read, no declarations and no pages. Those come with sections 2 and 3. Th
 | 2.8 | Windows `all` `24h` `7d` `30d` `90d` | `24h` `7d` `30d` `all` for M1 |
 | 2.9 | "descriptor" in the title and body | "declaration" |
 | 2.10 | Nothing says a card can carry a target | Add an optional `target` (Open 4) |
-| 2.11 | The sizes are `small` and others | `small` `tall` `large` `full` (Open 1). Say which sizes each card type allows (Open 2). |
+| 2.11 | The sizes are `small` and others | `small` `tall` `large` `full` (decided). Say which sizes each card type allows (Open 2). |
 
 ### [#875](https://github.com/OpenHands/automation/issues/875) Scalar reads, which becomes the page read
 
@@ -119,7 +119,7 @@ No card read, no declarations and no pages. Those come with sections 2 and 3. Th
 
 | # | Ticket | Change |
 | --- | --- | --- |
-| 3.1 | [OHE-4444](https://linear.app/all-hands-ai/issue/OHE-4444) pages and layouts | **Before Vasco builds the layout API.** Store a placement as `{card_id, view?}`, not `{card_id, size}`. In M1 only `view.size` is set. Use `card_id`, not `cardId`. Use the route `GET` and `PUT /factories/{id}/pages/{page_id}`, with `cards: null` until someone saves a layout. Change "hints" to `default_view`. Add `full` to the sizes (Open 1). |
+| 3.1 | [OHE-4444](https://linear.app/all-hands-ai/issue/OHE-4444) pages and layouts | **Before Vasco builds the layout API.** Store a placement as `{card_id, view?}`, not `{card_id, size}`. In M1 only `view.size` is set. Use `card_id`, not `cardId`. Use the route `GET` and `PUT /factories/{id}/pages/{page_id}`, with `cards: null` until someone saves a layout. Change "hints" to `default_view`. Add `full` to the sizes (decided). |
 | 3.2 | [OHE-4472](https://linear.app/all-hands-ai/issue/OHE-4472) library | Return each declaration with its `type` and `default_view.size`. "Descriptor" becomes "declaration". |
 | 3.3 | [OHE-4442](https://linear.app/all-hands-ai/issue/OHE-4442), [OHE-4443](https://linear.app/all-hands-ai/issue/OHE-4443) | "Card descriptor" becomes "card declaration". "Dashboard" becomes page and layout. Point to the page read (2.12) for the one request per page that Vasco and Rohit agreed on, polled every 5 to 10 seconds. |
 
@@ -134,7 +134,7 @@ No card read, no declarations and no pages. Those come with sections 2 and 3. Th
 | 4.3 | `README.md` section 3, `src/build_metric.py` options sheet | Headline mode `latest` | `last` |
 | 4.4 | `src/build_table.py`, `README.md` step 4 | The Table card read is `latest` (`/outcomes/values?limit=1`) | The newest fact. No operation. |
 | 4.5 | `README.md` section 3, the "Plugin declares / Dashboard saves" table | No wire names. "Dashboard saves". | Add the wire names: `default_view` on the left, `view` on the right. "Dashboard saves" becomes "The layout saves". Say that a placed card saves only what the user changed. |
-| 4.6 | `README.md` section 2.1 (step 4), `src/plan.py`, both sheets | The W size, 4 columns × 3 rows | `full`, F on the sheets (Open 1) |
+| 4.6 | `README.md` section 2.1 (step 4), `src/plan.py`, both sheets | The W size, 4 columns × 3 rows | `full`, F on the sheets (decided) |
 | 4.7 | `README.md` | Card types "Metric card" and "Table card" | Keep these labels. Add the wire values `type: metric` and `table`. |
 | 4.8 | `README.md`, where it points to DRAFT 2 for a design | `/metrics/reads`, `ratio`, `previous` and the read spec are called "DRAFT 2's" | Name the glossary row instead, so DRAFT 3 does not need an archived draft to make sense |
 
@@ -163,7 +163,7 @@ DRAFT 3 replaces DRAFT 2. Nothing in DRAFT 2 is renamed. It stays as a record, l
 | 5.3 | `factory-cards.ts`, `PlacedCard {id, size}`, and `sanitizeLayout` | Each placement stores its size, and a bad size falls back to the first allowed size | Placement `{card_id, view?}`. Store only the settings the user changed. Work out the view as `{...defaultView, ...view}`, and drop a setting that is not allowed for the card (glossary section 5). |
 | 5.4 | `factory-cards.ts`, `FactoryCard.sizes` | Allowed sizes, the default first | `defaultView.size` for the default. The allowed list depends on Open 2. |
 | 5.5 | `use-factory-layout.ts`, `useFactoryLayout`, `FactoryLayout`, the localStorage key | One layout per factory | Keep "layout". Store it under the page id `default`, in the shape of the page (`{id, name, cards}`), so the move to the OHE-4444 API changes only where it is stored. Rename the storage key at the same time. No saved layouts need to be kept. |
-| 5.6 | `tailwind.css`, `--grid-auto-rows-factory-card`; the size classes in `factory-card-frame.tsx` | `wide` is 4 columns × 2 rows | Add `full` (4 × 3). Remove `wide` until a design needs it (Open 1). |
+| 5.6 | `tailwind.css`, `--grid-auto-rows-factory-card`; the size classes in `factory-card-frame.tsx` | `wide` is 4 columns × 2 rows | Add `full` (4 × 3). Remove `wide` until a design needs it (decided). |
 | 5.7 | `factory-card-picker.tsx`, i18n `FACTORIES$CARDS_BUILT_IN`, `FACTORIES$CARDS_FROM_AUTOMATIONS` | "Built-in", "From automations" | Group the cards by `origin`. Rename the keys to `FACTORIES$CARDS_ORIGIN_PLATFORM` and `FACTORIES$CARDS_ORIGIN_FACTORY`. The labels can stay. |
 | 5.8 | `factory-card-picker.tsx`, i18n `FACTORIES$ADD_CARDS` | The panel is called "Add cards" | Keep the label. Name the component and the code after the card picker and the library. |
 | 5.9 | `factory-card-size-glyph.tsx`, i18n `FACTORIES$CARD_SIZE_WIDE` | "Wide" | `FACTORIES$CARD_SIZE_FULL`, "Full width" |

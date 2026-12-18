@@ -94,7 +94,7 @@ What a card measures (`query`, `display`) cannot be changed on a placed card. Ho
 | Term | Wire name and values | Means | Status | Do not use |
 | --- | --- | --- | --- | --- |
 | view | `view {size, chart, window, group_by, headline, per, rate_of, compare, max_rows, title, target}` | How one placed card shows its data | Proposed (DRAFT 3) | |
-| size | `size`: `small` `tall` `large` `full`. Design sheets: S, T, L, F. | The card's shape. On the 4-column grid: 1×1, 1×2, 2×2, 4×3. `wide` is kept for a later full-width size two rows high. | Decided for `small` `tall` `large` (OHE-4444); Proposed for `full` | Spans or letters on the wire |
+| size | `size`: `small` `tall` `large` `full`. Design sheets: S, T, L, F. | The card's shape. On the 4-column grid: 1×1, 1×2, 2×2, 4×3. `wide` is kept for a later full-width size two rows high. | Decided (OHE-4444 for `small` `tall` `large`; OHE-4483 and automation#930 for `full`) | Spans or letters on the wire |
 | chart | `chart`: `none` `sparkline` `bars` `share_bar` | What draws the points or the ratio | Proposed (DRAFT 3) | `line`, `bar` |
 | headline mode | `headline`: `window_total` `rate` `last_full_bucket` `last` | Which number the headline shows | Proposed (DRAFT 3) | `latest` |
 | rate unit | `per`: `hour` `day` `week` | The time unit of a rate | Proposed (DRAFT 3) | `unit` for a rate |
@@ -163,7 +163,7 @@ UI labels that differ from the wire name:
 
 ## 8. Open decisions
 
-1. **The `full` size.** Proposed: `full` for 4 columns × 3 rows (DRAFT 3, step 4), with `wide` kept for a later 4 × 2. Vasco to confirm, because `small`, `tall` and `large` are his.
+1. **The `full` size.** Decided: `full` for 4 columns × 3 rows, with `wide` kept for a later 4 × 2. The layout API uses it (OHE-4483, automation#930).
 2. **Which sizes a card can take:** from its card type, or a `sizes` list in each declaration (Vasco's preview has one).
 3. **Where `description` is shown:** as a hint line under the headline, or as a tooltip on the title.
 4. **Who owns `target`:** the plugin, the user (the view), or both.
