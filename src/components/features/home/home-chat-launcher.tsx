@@ -73,11 +73,11 @@ import { useGitLabRelayAvailability } from "#/hooks/query/use-gitlab-relay-avail
 import { PluginPickerModal } from "#/components/features/plugins/plugin-picker-modal";
 import { PluginPickerTrigger } from "#/components/features/plugins/plugin-picker-trigger";
 import { RecommendedAutomationsLauncher } from "#/components/features/automations/recommended-automations-launcher";
+import { Typography } from "#/ui/typography";
 import { useHomeRecommendedAutomationsDismissed } from "./use-home-recommended-automations-dismissed";
 import { writeHomeRecommendedAutomationsDismissed } from "./home-recommended-automations-storage";
 import { PinnedAutomationsDashboard } from "./featured-automations/pinned-automations-dashboard";
 import { RunningAutomationsList } from "./featured-automations/running-automations-list";
-import { HomeHeaderTitle } from "./home-header/home-header-title";
 import {
   HomeLauncherModeToggle,
   type HomeLauncherMode,
@@ -782,7 +782,17 @@ export function HomeChatLauncher() {
         <div
           className={cn("flex w-full justify-center", activeLaunch && "hidden")}
         >
-          <HomeHeaderTitle />
+          <div className="flex w-full flex-col items-center gap-2 py-2">
+            <Typography.H1 className="w-full text-center leading-normal">
+              {t(I18nKey.HOME$WHAT_TO_WORK_ON)}
+            </Typography.H1>
+            <p
+              data-testid="home-header-subtitle"
+              className="text-center text-text-tertiary"
+            >
+              {t(I18nKey.HOME$ENGINEERING_TASKS_SUBHEADER)}
+            </p>
+          </div>
         </div>
 
         <div
