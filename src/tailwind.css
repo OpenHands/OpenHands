@@ -28,6 +28,7 @@
 }
 
 @theme inline {
+  --color-repository-menu-error-dark: #f87171;
   /* Existing quote and tool-result paint is fixed across light/dark themes.
      Keep these distinct from theme-varying muted/status feedback roles. */
   --color-markdown-quote: #8c8c8c;

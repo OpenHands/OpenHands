@@ -15,6 +15,7 @@ const severities = async (source: string, filePath: string) => {
 
 describe("Canvas arbitrary-value guard adoption", () => {
   it.each([
+    "src/components/features/conversation-panel/cloud-new-conversation-menu.tsx",
     "src/components/features/sidebar/mars-session-panel.tsx",
     "src/components/features/conversation/conversation-name-context-menu.tsx",
     "src/components/features/conversation-panel/local-new-conversation-menu.tsx",
@@ -159,15 +160,18 @@ describe("Shared class-recipe arbitrary-value policy", () => {
   });
 });
 
-// The only warning-only paths are current owners with audited remaining debt.
-describe("Arbitrary-value default and legacy boundary", () => {
+// Former legacy owners and their new siblings now share the error default.
+describe("Arbitrary-value default and former legacy siblings", () => {
   it.each([
-    "src/components/features/conversation-panel/cloud-new-conversation-menu.tsx",
-  ])("retains warnings only in legacy owner %s", async (filePath) => {
-    expect(await severities(arbitrary, filePath)).toEqual([1]);
-    const siblingPath = filePath.replace(/[^/]+$/, "new-owner.tsx");
-    expect(await severities(arbitrary, siblingPath)).toEqual([2]);
-  });
+    "src/components/features/conversation-panel/new-owner.tsx",
+    "src/components/features/sidebar/new-owner.tsx",
+    "src/components/shared/new-owner.tsx",
+  ])(
+    "rejects an arbitrary value in former legacy sibling %s",
+    async (filePath) => {
+      expect(await severities(arbitrary, filePath)).toEqual([2]);
+    },
+  );
 
   it("rejects an arbitrary value in an existing clean owner outside the former adoption list", async () => {
     expect(
