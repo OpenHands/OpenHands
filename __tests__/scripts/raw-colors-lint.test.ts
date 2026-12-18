@@ -204,3 +204,17 @@ describe("Owned legacy color exceptions", () => {
     ).toEqual([2]);
   });
 });
+
+describe("Canvas App DOM palette", () => {
+  it("checks DOM class definitions without widening unrelated program data", async () => {
+    const [result] = await eslint.lintText(
+      'const panel = document.createElement("div"); panel.className = "bg-unregistered-color";',
+      { filePath: "src/extensions/canvas-extension-app-view.ts" },
+    );
+    expect(
+      result.messages
+        .filter(({ ruleId }) => ruleId === "shadcn/no-raw-colors")
+        .map(({ severity }) => severity),
+    ).toEqual([2]);
+  });
+});

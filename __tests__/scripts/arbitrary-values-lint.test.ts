@@ -173,3 +173,14 @@ describe("Arbitrary-value default and legacy boundary", () => {
     ).toEqual([2]);
   });
 });
+
+describe("Canvas App DOM class recipes", () => {
+  it("rejects arbitrary classes assigned through DOM APIs at their owner", async () => {
+    expect(
+      await severities(
+        'const button = document.createElement("button"); button.className = "text-[var(--oh-accent-foreground)]";',
+        "src/extensions/canvas-extension-app-view.ts",
+      ),
+    ).toEqual([2]);
+  });
+});
