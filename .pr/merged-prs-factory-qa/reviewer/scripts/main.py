@@ -8,7 +8,7 @@ values = [
 ]
 body = json.dumps({"values": values}).encode()
 url = os.environ["AUTOMATION_OUTCOME_URL"]
-token = os.environ["AUTOMATION_FACTORY_TOKEN"]
+token = os.environ["AUTOMATION_OUTCOME_TOKEN"]
 request = urllib.request.Request(
     url,
     data=body,
