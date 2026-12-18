@@ -232,6 +232,92 @@ export function Probe({ tone }: { tone: keyof typeof toneClasses }) {
     );
   });
 });
+describe("Owner-scoped selector hooks", () => {
+  it.each([
+    ["src/routes/selector-probe.tsx", [2]],
+    ["src/components/features/conversation/new-diffs-row.tsx", [2]],
+    [
+      "src/components/features/conversation/conversation-overview-diffs-row.tsx",
+      [],
+    ],
+  ])(
+    "allows the non-utility selector marker only in its owner: %s",
+    async (filePath, expected) => {
+      const [result] = await eslint.lintText(
+        'export function Probe() { return <div className="conversation-overview-diffs-git-action" />; }',
+        { filePath },
+      );
+      expect(result.fatalErrorCount).toBe(0);
+      expect(
+        result.messages
+          .filter(({ ruleId }) => ruleId === "shadcn/no-unknown-classes")
+          .map(({ severity }) => severity),
+      ).toEqual(expected);
+    },
+  );
+
+  it("recognizes the animation hook from project CSS without a global exemption", async () => {
+    const [result] = await eslint.lintText(
+      'export function Probe() { return <div className="environment-switch-overlay" />; }',
+      { filePath: "src/routes/animation-hook-probe.tsx" },
+    );
+    expect(result.fatalErrorCount).toBe(0);
+    expect(
+      result.messages.filter(
+        ({ ruleId }) => ruleId === "shadcn/no-unknown-classes",
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe("Pre appearance contract", () => {
+  const cases = [
+    {
+      jsx: '<Code font="mono" size="small" padding="medium" overflow="auto" className="mt-2 border border-border w-full" />',
+      allowed: true,
+    },
+    {
+      jsx: '<Code className="text-xl font-sans leading-none" />',
+      allowed: false,
+    },
+    { jsx: '<Code className="bg-danger text-danger" />', allowed: false },
+    {
+      jsx: '<Parts.Pre className="p-6 rounded-full shadow-none" />',
+      allowed: false,
+    },
+    { jsx: '<div className="text-xl bg-danger" />', allowed: true },
+  ];
+  const source = `import { Pre as Code } from "#/ui/pre";
+import * as Parts from "#/ui/pre";
+export function Probe() { return <>
+${cases.map(({ jsx }) => jsx).join("\n")}
+</>; }`;
+  it("keeps layout and border framing public, and directs appearance to existing variants", async () => {
+    const [result] = await eslint.lintText(source, {
+      filePath: "src/routes/pre-contract-probe.tsx",
+    });
+    expect(result.fatalErrorCount).toBe(0);
+    const messages = result.messages.filter(
+      ({ ruleId }) => ruleId === "shadcn/no-restyle",
+    );
+    expect(
+      new Set(messages.map(({ line }) => line - 4)),
+      JSON.stringify(messages),
+    ).toEqual(
+      new Set(cases.flatMap(({ allowed }, index) => (allowed ? [] : [index]))),
+    );
+    expect(messages.every(({ severity }) => severity === 2)).toBe(true);
+  });
+  it("keeps primitive implementation appearance exempt", async () => {
+    const [result] = await eslint.lintText(source, {
+      filePath: "src/ui/pre-contract-probe.tsx",
+    });
+    expect(
+      result.messages.filter(({ ruleId }) => ruleId === "shadcn/no-restyle"),
+    ).toEqual([]);
+  });
+});
+
 describe("static classes", () => {
   const probe = `
 import { Typography as Type } from "#/ui/typography";
@@ -329,5 +415,56 @@ describe("Unused source suppression guard", () => {
         )
         .map(({ severity }) => severity),
     ).toEqual([1]);
+  });
+});
+
+describe("Menu and help-link appearance contracts", () => {
+  const cases = [
+    {
+      jsx: '<Menu theme="popover" size="compact" className="fixed top-0 right-0 min-w-40 overflow-visible gap-0" />',
+      allowed: true,
+    },
+    { jsx: '<Menu className="hover:bg-danger" />', allowed: false },
+    {
+      jsx: '<Menu className="rounded-full px-4 shadow-none text-xl" />',
+      allowed: false,
+    },
+    {
+      jsx: '<Links.HelpLink size="settings" linkColor="white" className="mt-2 text-muted" suffixClassName="text-contrast" />',
+      allowed: true,
+    },
+    { jsx: '<Links.HelpLink className="text-xl font-bold" />', allowed: false },
+    { jsx: '<Links.HelpLink linkTextClassName="text-xl" />', allowed: false },
+    { jsx: '<Links.HelpLink className="p-4 bg-danger" />', allowed: false },
+    { jsx: '<div className="p-4 bg-danger" />', allowed: true },
+  ];
+  const source = `import { ContextMenu as Menu } from "#/ui/context-menu";
+import * as Links from "#/ui/help-link";
+export function Probe() { return <>
+${cases.map(({ jsx }) => jsx).join("\n")}
+</>; }`;
+
+  it("keeps placement, scrolling, row gaps and help text colors public while rejecting appearance overrides", async () => {
+    const [result] = await eslint.lintText(source, {
+      filePath: "src/routes/menu-help-probe.tsx",
+    });
+    expect(result.fatalErrorCount).toBe(0);
+    const findings = result.messages.filter(
+      ({ ruleId }) => ruleId === "shadcn/no-restyle",
+    );
+    expect(new Set(findings.map(({ line }) => line - 4))).toEqual(
+      new Set(cases.flatMap(({ allowed }, index) => (allowed ? [] : [index]))),
+    );
+    expect(findings.every(({ severity }) => severity === 2)).toBe(true);
+  });
+
+  it("keeps appearance ownership inside primitive implementations", async () => {
+    const [result] = await eslint.lintText(source, {
+      filePath: "src/ui/menu-help-probe.tsx",
+    });
+    expect(result.fatalErrorCount).toBe(0);
+    expect(
+      result.messages.filter(({ ruleId }) => ruleId === "shadcn/no-restyle"),
+    ).toEqual([]);
   });
 });

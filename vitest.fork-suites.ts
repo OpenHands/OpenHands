@@ -1,5 +1,6 @@
 // Native loader hooks and cross-realm identity assertions require ordinary forks.
 export const FORK_TEST_SUITES = [
+  "__tests__/components/conversation-events/chat/messages-virtualization.test.tsx",
   "__tests__/api/option-service.test.ts",
   "__tests__/themes/heroui-css.test.ts",
   "__tests__/components/backends/backend-form-modal.test.tsx",
@@ -77,6 +78,7 @@ export const FORK_TEST_SUITES = [
   "__tests__/scripts/vscode-base-path-opt-in.test.ts",
   "__tests__/themes/color-themes.test.tsx",
   "__tests__/themes/tailwind-text-base.test.ts",
+  "__tests__/themes/shared-recipes.test.ts",
   "__tests__/utils/hover-reveal-classes.test.ts",
   "__tests__/utils/workspace-file-discovery.test.ts",
   "__tests__/vite-config.test.ts",

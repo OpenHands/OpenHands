@@ -418,7 +418,7 @@ export default [
 
   // @shadcn/lint — design-system linter for Tailwind v4.
   // Rules: https://github.com/shadcn-ui/lint/blob/main/docs/rules.md
-  // Arbitrary values fail by default; only the six exact remaining owners
+  // Arbitrary values fail by default; only the five exact remaining owners
   // below stay warning-only until their color/layout audit is complete.
   // Class existence does not need component contracts. With no remaining
   // unknown utilities, new findings fail lint; appearance contracts remain opt-in.
@@ -447,14 +447,32 @@ export default [
         "error",
         {
           // Adopt only primitives whose appearance contract is already settled.
-          // Typography, menus, and Pre need a separate design audit.
+          // Typography still needs a separate design audit.
           componentImports: [
-            "^#/ui/(divider|toggle-switch|combobox-caret)$",
+            "^#/ui/(divider|toggle-switch|combobox-caret|context-menu|help-link|pre)$",
             // Match the existing re-export path explicitly too.
             "^#/components/features/automations/toggle-switch$",
           ],
           allow: ["layout"],
           contracts: [
+            {
+              pattern: "^Pre$",
+              allow: ["layout", "border-w", "border-color"],
+              message:
+                "Use Pre variants for typography, surface, padding, radius and shadow; caller classes control layout and border framing.",
+            },
+            {
+              pattern: "^ContextMenu$",
+              allow: ["layout", "gap-*"],
+              message:
+                "Use ContextMenu variants for its surface, shape, padding and text; caller classes control placement, scrolling and row gaps.",
+            },
+            {
+              pattern: "^HelpLink$",
+              allow: ["layout", "text-color"],
+              message:
+                "Use HelpLink size for typography; keep caller classes to layout and text color, including suffix text.",
+            },
             // The button wrapper can express caller-owned disabled/pending state.
             // ToggleSwitchVisual still owns the track/thumb color, shape, and effects.
             { pattern: "^ToggleSwitch$", allow: ["layout", "opacity"] },
@@ -482,17 +500,7 @@ export default [
         "error",
         { componentImports: ["^#/ui(/|$)"] },
       ],
-      "shadcn/no-unknown-classes": [
-        "error",
-        {
-          allow: [
-            // src/index.css owns the overlay animation outside the theme graph.
-            "environment-switch-overlay",
-            // Selector target for has-[.conversation-overview-diffs-git-action:hover].
-            "conversation-overview-diffs-git-action",
-          ],
-        },
-      ],
+      "shadcn/no-unknown-classes": "error",
     },
   },
   {
@@ -504,11 +512,22 @@ export default [
     },
   },
   {
+    // A selector target for this row's :has() relationship, not a CSS utility.
+    files: [
+      "src/components/features/conversation/conversation-overview-diffs-row.tsx",
+    ],
+    rules: {
+      "shadcn/no-unknown-classes": [
+        "error",
+        { allow: ["conversation-overview-diffs-git-action"] },
+      ],
+    },
+  },
+  {
     // Exact audited backlog; new owners (including siblings) use the error default.
     // Remove an owner after migrating its remaining color/geometry values.
     files: [
       "src/components/conversation-events/chat/event-message-components/corrective-nudge-message.tsx",
-      "src/components/features/automations/detail/run-logs-modal.tsx",
       "src/components/features/conversation-panel/cloud-new-conversation-menu.tsx",
       "src/components/features/conversation-panel/exit-conversation-modal.tsx",
       "src/components/features/sidebar/mars-session-panel.tsx",
@@ -518,12 +537,7 @@ export default [
   },
   {
     // Check reusable recipes before consumers hide them behind imported constants.
-    // These two existing owners need their own CSS migrations, not a rule downgrade.
     files: ["src/utils/*-classes.ts"],
-    ignores: [
-      "src/utils/extension-module-card-classes.ts",
-      "src/utils/settings-like-page-layout-classes.ts",
-    ],
     rules: {
       "shadcn/no-arbitrary-values": ["error", { scanAllStrings: true }],
     },
@@ -553,7 +567,6 @@ export default [
     // Exact audited backlog; runtime geometry still needs its owning migration.
     // The embedding API and syntax palette retain their separate boundaries below.
     files: [
-      "src/components/conversation-events/chat/messages.tsx",
       "src/components/features/conversation-panel/budget-progress-bar.tsx",
       "src/components/features/conversation-panel/cloud-new-conversation-menu.tsx",
       "src/components/features/setup-guide/super-admin-setup-guide.tsx",

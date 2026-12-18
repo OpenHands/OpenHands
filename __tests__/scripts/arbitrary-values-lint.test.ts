@@ -34,6 +34,7 @@ describe("Canvas arbitrary-value guard adoption", () => {
     "src/components/features/sidebar/sidebar-projects.tsx",
     "src/components/features/conversation/conversation-name-with-status.tsx",
     "src/components/features/command-menu/command-menu.tsx",
+    "src/components/features/automations/detail/run-logs-modal.tsx",
     "src/components/features/backends/backend-version.tsx",
     "src/components/features/settings/settings-nav-header.tsx",
     "src/utils/settings-list-classes.ts",
@@ -132,6 +133,8 @@ describe("Canvas arbitrary-value guard adoption", () => {
 describe("Shared class-recipe arbitrary-value policy", () => {
   it.each([
     "src/utils/status-tone-classes.ts",
+    "src/utils/extension-module-card-classes.ts",
+    "src/utils/settings-like-page-layout-classes.ts",
     "src/utils/form-control-classes.ts",
     "src/utils/new-recipe-classes.ts",
   ])("rejects off-token values in exported recipes in %s", async (filePath) => {
@@ -148,31 +151,12 @@ describe("Shared class-recipe arbitrary-value policy", () => {
       ),
     ).toEqual([]);
   });
-
-  it.each([
-    "src/utils/extension-module-card-classes.ts",
-    "src/utils/settings-like-page-layout-classes.ts",
-  ])(
-    "keeps ordinary class-site errors active in deferred owner %s",
-    async (filePath) => {
-      expect(
-        await severities('export const recipe = "w-[137px]";', filePath),
-      ).toEqual([]);
-      expect(
-        await severities(
-          'import { cn } from "#/utils/utils"; export const recipe = cn("w-[137px]");',
-          filePath,
-        ),
-      ).toEqual([2]);
-    },
-  );
 });
 
 // The only warning-only paths are current owners with audited remaining debt.
 describe("Arbitrary-value default and legacy boundary", () => {
   it.each([
     "src/components/conversation-events/chat/event-message-components/corrective-nudge-message.tsx",
-    "src/components/features/automations/detail/run-logs-modal.tsx",
     "src/components/features/conversation-panel/cloud-new-conversation-menu.tsx",
     "src/components/features/conversation-panel/exit-conversation-modal.tsx",
     "src/components/features/sidebar/mars-session-panel.tsx",
