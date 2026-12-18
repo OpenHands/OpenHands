@@ -45,6 +45,11 @@ interface SettingsSectionProps {
     isLoading?: boolean;
     onChange?: () => void;
   };
+  /**
+   * The organization has All Hands Mode on. Omitted/false hides the field,
+   * whatever the automation's own setting says.
+   */
+  isAllHandsModeEnabled?: boolean;
 }
 
 /** How the automation runs, rather than what it does or when. */
@@ -54,6 +59,7 @@ export function SettingsSection({
   runsAsServiceAccount = false,
   createdBy,
   factory,
+  isAllHandsModeEnabled = false,
 }: SettingsSectionProps) {
   const { t, i18n } = useTranslation("openhands");
 
@@ -143,8 +149,10 @@ export function SettingsSection({
           </ConfigField>
         ) : null}
 
-        {/* Only an automation that runs as a service account has the setting. */}
-        {automation.run_as_kind === "service" &&
+        {/* Only an automation that runs as a service account has the setting,
+            and only while its organization has All Hands Mode on. */}
+        {isAllHandsModeEnabled &&
+        automation.run_as_kind === "service" &&
         automation.all_hands_mode !== undefined ? (
           <ConfigField
             icon={<Users className="size-3.5" aria-hidden />}
