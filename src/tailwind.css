@@ -1565,3 +1565,8 @@ code .token {
   --folder-drag-image-shadow: 0 8px 24px
     rgba(0, 0, 0, var(--folder-drag-image-shadow-alpha));
 }
+
+/* Keep the managed-agent chooser bounded independently of session count. */
+@utility managed-agent-menu-height {
+  max-height: 40vh;
+}

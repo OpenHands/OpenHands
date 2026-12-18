@@ -22,6 +22,9 @@ content and delayed removal.
 
 ## Arbitrary-value default and remaining backlog
 
+
+The managed-session sidebar header shares `sidebar-section-bleed-width` for its existing `calc(100% + 0.625rem)` width. `managed-agent-menu-height` preserves the chooser list’s `40vh` max-height and overflow scrolling. Keep switching agents, session launch, keyboard dismissal and focus behavior unchanged. This owner rejects arbitrary classes.
+
 `shadcn/no-arbitrary-values` rejects arbitrary classes throughout `src`, including
 new files, routes, helpers and primitive implementations. Named scale values,
 semantic tokens and the existing legitimate recipes remain valid.
