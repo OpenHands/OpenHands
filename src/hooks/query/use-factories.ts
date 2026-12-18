@@ -1,8 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import AutomationService from "#/api/automation-service/automation-service.api";
 import { useActiveBackend } from "#/contexts/active-backend-context";
-import { FACTORIES_EXPERIMENTAL_FEATURE } from "#/constants/factories";
+import {
+  FACTORIES_EXPERIMENTAL_FEATURE,
+  FACTORY_DASHBOARDS_EXPERIMENTAL_FEATURE,
+} from "#/constants/factories";
 import { hasAutomationInterface } from "#/manifests/automation-interface";
+import { useCloudLicenseStatus } from "./use-cloud-license-status";
 import { useDeploymentSwitch } from "./use-deployment-switch";
 import { useDeploymentCapabilities } from "./use-manifest-capabilities";
 
@@ -28,6 +32,33 @@ export function useFactoriesSupported() {
     isLoading: capabilities.isLoading || isSwitchLoading,
     isSupported:
       isTurnedOn && AutomationService.supportsFactories(capabilities.data),
+  };
+}
+
+/**
+ * Whether a factory's Overview applies: factories are supported, the
+ * deployment's `factory_dashboards` switch is on (the agent server's
+ * experimental feature locally, the instance's `enable_factory_dashboards`
+ * flag on a cloud backend), and, on a cloud backend, the license grants
+ * `factory_dashboards`. A license status that is missing, lacks the key or
+ * fails to load counts as not granted. A local backend has no license.
+ */
+export function useFactoryDashboardsSupported() {
+  const { backend } = useActiveBackend();
+  const factories = useFactoriesSupported();
+  const dashboardsSwitch = useDeploymentSwitch(
+    "isFactoryDashboardsEnabled",
+    FACTORY_DASHBOARDS_EXPERIMENTAL_FEATURE,
+  );
+  const license = useCloudLicenseStatus();
+  return {
+    isLoading:
+      factories.isLoading || dashboardsSwitch.isLoading || license.isLoading,
+    isSupported:
+      factories.isSupported &&
+      dashboardsSwitch.isOn &&
+      (backend.kind === "local" ||
+        license.data?.features?.factory_dashboards === true),
   };
 }
 

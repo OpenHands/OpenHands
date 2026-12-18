@@ -49,6 +49,7 @@ export default [
     route("automations/:automationId", "routes/automation-detail.tsx"),
     route("factories", "routes/factories-list.tsx"),
     route("factories/:factoryId", "routes/factory-detail.tsx"),
+    route("factories/:factoryId/overview", "routes/factory-overview.tsx"),
     route("factories/:factoryId/worklogs", "routes/factory-worklogs.tsx"),
     route("factories/:factoryId/description", "routes/factory-description.tsx"),
     route(

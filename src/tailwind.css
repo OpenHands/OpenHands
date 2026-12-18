@@ -71,6 +71,8 @@
   --spacing-code-inline-x: 0.4em;
   --spacing-code-inline-y: 0.2em;
   --spacing-code-block: 1em;
+  /* One row of cards on a factory's Overview. */
+  --grid-auto-rows-factory-card: 10rem;
 
   /* Compact metadata retains its original pixel sizes and inherited leading. */
   --text-2xs: 11px;
@@ -873,6 +875,15 @@ code .token {
     0 66px 40px 0 rgba(0, 0, 0, 0.03),
     0 29px 29px 0 rgba(0, 0, 0, 0.04),
     0 7px 16px 0 rgba(0, 0, 0, 0.05);
+}
+
+/* An open bucket on a factory card's chart: the period has not ended yet. */
+@utility metric-bar-partial {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--oh-color-content-2) 0 2px,
+    transparent 2px 6px
+  );
 }
 
 /* Shine text effect for streaming content */
