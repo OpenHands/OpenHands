@@ -112,6 +112,7 @@ describe("Canvas arbitrary-value guard adoption", () => {
     "src/routes/project.tsx",
     "src/utils/modal-classes.ts",
     "src/components/shared/risk-alert.tsx",
+    "src/components/features/chat/message-reactions.tsx",
   ])("rejects an arbitrary value in migrated owner %s", async (filePath) => {
     const source = filePath.endsWith(".ts")
       ? 'import { cn } from "#/utils/utils"; export const probe = cn("w-[123px]");'

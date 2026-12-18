@@ -27,6 +27,13 @@ property allowances or moving literals merely to silence a warning. Executable
 probes cover the error default, every warning boundary and existing recipes in
 `__tests__/scripts/arbitrary-values-lint.test.ts`.
 
+## Reaction picker position
+
+The reaction picker uses `left-(--picker-shift)` for its measured horizontal
+shift when it opens above a message. Keep the viewport clamp, beside/above
+placement, reaction submission, keyboard dismissal and focus return unchanged.
+This owner uses the existing arbitrary-value error default without a suppression.
+
 ## Run-log tab variable
 
 Run-log tabs use the supported parenthesized CSS-variable utility for the existing
