@@ -25,8 +25,14 @@ import {
 
 import { getAgentServerClientOptions } from "../agent-server-client-options";
 import { artifactMediaType } from "#/utils/project-artifact-kind";
+import { fetchProjectUsage, type ProjectUsage } from "./project-usage.api";
 
 export { projectIdKey };
+export type {
+  ProjectConversationUsage,
+  ProjectSpend,
+  ProjectUsage,
+} from "./project-usage.api";
 export type {
   Project,
   ProjectArtifact,
@@ -147,6 +153,11 @@ class ProjectsService {
   /** The project's memory files, `MEMORY.md` first. */
   static async listMemory(projectId: string): Promise<ProjectMemoryFile[]> {
     return client().listMemory(projectId);
+  }
+
+  /** What the project has cost, summed over its conversations. */
+  static async getUsage(projectId: string): Promise<ProjectUsage> {
+    return fetchProjectUsage(projectIdKey(projectId));
   }
 
   static async readMemory(projectId: string, name: string): Promise<string> {
