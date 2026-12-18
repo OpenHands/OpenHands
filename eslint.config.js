@@ -449,6 +449,7 @@ export default [
           // Adopt only primitives whose appearance contract is already settled.
           componentImports: [
             "^#/ui/(divider|toggle-switch|combobox-caret|context-menu|help-link|pre|typography)$",
+            "^#/ui/dropdown/dropdown$",
             // Match the existing re-export path explicitly too.
             "^#/components/features/automations/toggle-switch$",
           ],
@@ -479,6 +480,12 @@ export default [
               ],
               message:
                 "Use heading variants for font size and leading; caller classes control layout, title padding and text color.",
+            },
+            {
+              pattern: "^Dropdown$",
+              allow: ["layout", "text-color"],
+              message:
+                "Use Dropdown variants for trigger appearance; caller classes control dimensions, placement and text color.",
             },
             {
               pattern: "^Pre$",
