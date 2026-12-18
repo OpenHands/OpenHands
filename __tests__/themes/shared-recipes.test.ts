@@ -20,6 +20,7 @@ import {
   settingsLikeMainScrollClassName,
 } from "#/utils/settings-like-page-layout-classes";
 import { cn } from "#/utils/utils";
+import { RiskAlert } from "#/components/shared/risk-alert";
 
 let css: string;
 const scrollRecipes = [
@@ -194,4 +195,101 @@ describe("Corrective nudge icon pixel offset", () => {
     });
     expect(marginTop).toBe("5px");
   });
+});
+
+describe("High-risk alert CSS contract", () => {
+  const renderAlert = (className?: string) =>
+    renderToStaticMarkup(
+      createElement(RiskAlert, {
+        severity: "high",
+        title: "High risk",
+        content: createElement("strong", null, "Review this action"),
+        icon: createElement("svg", { "aria-label": "Warning" }),
+        className,
+      }),
+    );
+  const compileAlert = async (html: string) => {
+    const candidates =
+      html.match(/<div[^>]*class="([^"]*)"/)?.[1].split(/\s+/) ?? [];
+    expect(candidates.length).toBeGreaterThan(0);
+    const selectors = new Map<string, "light" | "dark">(
+      candidates.map((candidate) => [
+        `.${candidate.replace(/([^a-zA-Z0-9_-])/g, "\\$1")}${candidate.startsWith("dark:") ? ":is(.dark *)" : ""}`,
+        candidate.startsWith("dark:") ? "dark" : "light",
+      ]),
+    );
+    const compiler = await compile(
+      await readFile(resolve("src/tailwind.css"), "utf8"),
+      { base: resolve("src"), onDependency: () => {} },
+    );
+    const props: Record<"light" | "dark", Record<string, string[]>> = {
+      light: {},
+      dark: {},
+    };
+    parse(compiler.build(candidates)).walkRules((rule) => {
+      const mode = selectors.get(rule.selector);
+      if (!mode) return;
+      rule.walkDecls((decl) => {
+        (props[mode][decl.prop] ??= []).push(decl.value);
+      });
+    });
+    return props;
+  };
+
+  it("preserves the light theme hooks and exact dark warning colors", async () => {
+    const html = renderAlert();
+    const props = await compileAlert(html);
+
+    expect(props.light).toMatchObject({
+      "border-color": ["var(--oh-color-danger)"],
+      "background-color": [
+        "var(--oh-color-danger)",
+        "color-mix(in oklab, var(--oh-color-danger) 15%, transparent)",
+      ],
+      color: ["var(--oh-contrast)"],
+    });
+    expect(props.dark).toMatchObject({
+      "border-color": ["#FF0006"],
+      "background-color": ["#4A0709"],
+      color: ["var(--color-white)"],
+    });
+    expect(html).toContain("High risk");
+    expect(html).toContain("<strong>Review this action</strong>");
+    expect(html).toContain('aria-label="Warning"');
+  });
+
+  it("lets callers override colors in each mode without losing border width or type size", async () => {
+    const props = await compileAlert(
+      renderAlert(
+        "bg-surface border-border text-muted dark:bg-surface dark:border-border dark:text-muted",
+      ),
+    );
+
+    for (const mode of ["light", "dark"] as const) {
+      expect(props[mode]).toMatchObject({
+        "border-color": ["var(--oh-border)"],
+        "background-color": ["var(--oh-surface)"],
+        color: ["var(--oh-muted)"],
+      });
+    }
+    expect(props.light).toMatchObject({
+      "border-width": ["1px"],
+      "font-size": ["var(--text-sm)"],
+    });
+  });
+
+  it.each(["medium", "low"] as const)(
+    "keeps %s severity hidden",
+    (severity) => {
+      expect(
+        renderToStaticMarkup(
+          createElement(RiskAlert, {
+            severity,
+            title: "Risk",
+            content: "Review this action",
+          }),
+        ),
+      ).toBe("");
+    },
+  );
 });
