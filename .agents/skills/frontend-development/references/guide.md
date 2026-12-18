@@ -660,3 +660,18 @@ through the existing variants. Caller classes retain layout, scrolling and borde
 framing. Skills, hook content and system prompts use these variants without
 changing their existing rendered classes. Aliased and namespace imports use the
 same guard; primitive implementations retain their appearance exemption.
+
+## Heading appearance contracts
+
+H1, H2 and H3 own their font size, weight, tracking and leading. H1's compact
+size preserves the device-verification title's existing text-2xl metrics; its
+normal leading preserves the Home title's leading-normal treatment. Defaults
+and semantic heading tags stay unchanged. Callers retain layout, text alignment,
+title padding and text color, including modal close-button reserves.
+
+The shipped no-restyle policy recognizes direct and aliased headings, attached
+Typography.H1/H2/H3 and namespace imports. The locked plugin flattens attached
+member names to TypographyH1/H2/H3 for contract matching. Body Typography exports
+and the generic variant API await a separate audit; primitive implementations
+retain their appearance exemption. Rendered headings are checked against the
+shipped scoped library stylesheet in the existing build contract.
