@@ -1,5 +1,8 @@
 ## Arbitrary-value default and remaining backlog
 
+
+The managed-session sidebar header shares `sidebar-section-bleed-width` for its existing `calc(100% + 0.625rem)` width. `managed-agent-menu-height` preserves the chooser list’s `40vh` max-height and overflow scrolling. Keep switching agents, session launch, keyboard dismissal and focus behavior unchanged. This owner rejects arbitrary classes.
+
 `shadcn/no-arbitrary-values` rejects arbitrary classes throughout `src`, including
 new files, routes, helpers and primitive implementations. Named scale values,
 semantic tokens and the existing legitimate recipes remain valid.
@@ -670,3 +673,18 @@ Canvas App view actions use `text-on-accent`, retaining the exact public
 surface. Definition-site arbitrary/color scanning
 covers these DOM class assignments. Keep session validation, trust, iframe
 isolation, retry/revoke and external navigation behavior unchanged.
+
+## Heading appearance contracts
+
+H1, H2 and H3 own their font size, weight, tracking and leading. H1's compact
+size preserves the device-verification title's existing text-2xl metrics; its
+normal leading preserves the Home title's leading-normal treatment. Defaults
+and semantic heading tags stay unchanged. Callers retain layout, text alignment,
+title padding and text color, including modal close-button reserves.
+
+The shipped no-restyle policy recognizes direct and aliased headings, attached
+Typography.H1/H2/H3 and namespace imports. The locked plugin flattens attached
+member names to TypographyH1/H2/H3 for contract matching. Body Typography exports
+and the generic variant API await a separate audit; primitive implementations
+retain their appearance exemption. Rendered headings are checked against the
+shipped scoped library stylesheet in the existing build contract.
