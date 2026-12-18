@@ -296,11 +296,8 @@ function AgentProfileForm({
             />
           </span>
           <div className="flex min-w-0 flex-col gap-0.5">
-            <Typography.H2
-              testId="agent-profile-editor-title"
-              className="truncate"
-            >
-              {title}
+            <Typography.H2 testId="agent-profile-editor-title">
+              <span className="block truncate">{title}</span>
             </Typography.H2>
             <p
               data-testid="agent-profile-editor-description"
