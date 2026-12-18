@@ -553,7 +553,6 @@ export default [
     // Remove an owner after migrating its remaining color/geometry values.
     files: [
       "src/components/features/conversation-panel/cloud-new-conversation-menu.tsx",
-      "src/components/features/sidebar/mars-session-panel.tsx",
     ],
     rules: { "shadcn/no-arbitrary-values": "warn" },
   },

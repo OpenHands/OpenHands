@@ -1002,6 +1002,9 @@ describe("vite library build", () => {
       "new-conversation-menu-height": {
         "max-height": "40vh",
       },
+      "managed-agent-menu-height": {
+        "max-height": "40vh",
+      },
       "menu-detail-text": {
         "font-size": "10px",
       },
