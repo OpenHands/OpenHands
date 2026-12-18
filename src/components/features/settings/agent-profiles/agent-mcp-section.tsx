@@ -42,6 +42,7 @@ interface AgentMcpSectionProps {
   isDisabled: boolean;
   onModeChange: (mode: ProfileScopeMode) => void;
   onToggle: (name: string, checked: boolean) => void;
+  onServerEnabled: (name: string) => void;
   onServerDeleted: (name: string) => void;
   onServerRenamed: (from: string, to: string) => void;
 }
@@ -57,6 +58,7 @@ export function AgentMcpSection({
   isDisabled,
   onModeChange,
   onToggle,
+  onServerEnabled,
   onServerDeleted,
   onServerRenamed,
 }: AgentMcpSectionProps) {
@@ -223,10 +225,18 @@ export function AgentMcpSection({
                   togglePosition="right"
                   isToggled={editedServer.enabled !== false}
                   onToggle={(enabled) =>
-                    updateServer({
-                      serverId: editedServer.id,
-                      server: { ...editedServer, enabled },
-                    })
+                    updateServer(
+                      {
+                        serverId: editedServer.id,
+                        server: { ...editedServer, enabled },
+                      },
+                      {
+                        onSuccess: () => {
+                          if (enabled && mode === "custom")
+                            onServerEnabled(editedServer.id);
+                        },
+                      },
+                    )
                   }
                 >
                   {t(I18nKey.SETTINGS$AGENT_EDITOR_SERVER_ENABLED)}

@@ -340,6 +340,7 @@ function AgentProfileForm({
         }
         onSaveControlChange={setSaveControl}
         selectAddedSecretOnSave={false}
+        isCreatingProfile={isCreating}
         isDefaultProfile={isSharedDefault}
         openSections={openSections}
         onOpenSectionsChange={onOpenSectionsChange}

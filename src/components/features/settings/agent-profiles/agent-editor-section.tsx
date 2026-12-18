@@ -13,6 +13,7 @@ interface AgentEditorSectionProps {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   isDirty?: boolean;
+  isOptional?: boolean;
   /** For content that owns form state, which closing must not throw away. */
   keepMounted?: boolean;
   children: ReactNode;
@@ -27,6 +28,7 @@ export function AgentEditorSection({
   isOpen,
   onOpenChange,
   isDirty = false,
+  isOptional = false,
   keepMounted = false,
   children,
 }: AgentEditorSectionProps) {
@@ -41,7 +43,11 @@ export function AgentEditorSection({
           aria-expanded={isOpen}
           aria-controls={`${id}-panel`}
           aria-labelledby={`${id}-title`}
-          aria-describedby={isOpen ? undefined : `${id}-summary`}
+          aria-describedby={
+            [isOptional && `${id}-optional`, !isOpen && `${id}-summary`]
+              .filter(Boolean)
+              .join(" ") || undefined
+          }
           onClick={() => onOpenChange(!isOpen)}
           className={cn(
             "group flex w-full cursor-pointer items-start gap-4 px-4 py-4 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus",
@@ -51,22 +57,34 @@ export function AgentEditorSection({
           <span className="grid min-w-0 flex-1 gap-2 @2xl:grid-cols-4 @2xl:gap-4">
             <span
               className={cn(
-                "flex min-w-0 items-center gap-2.5 self-start text-sm",
+                "flex min-w-0 items-start gap-2.5 self-start text-sm",
                 isOpen ? "font-medium text-contrast" : "text-text-secondary",
               )}
             >
-              <Icon className="size-4 shrink-0" aria-hidden />
-              <span id={`${id}-title`} className="min-w-0">
-                {title}
+              <Icon className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <span className="flex min-w-0 flex-col">
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <span id={`${id}-title`} className="min-w-0">
+                    {title}
+                  </span>
+                  {isDirty ? (
+                    <span
+                      role="img"
+                      data-testid={`${testId}-dirty`}
+                      aria-label={t(I18nKey.AUTOMATION_SETUP$UNSAVED_CHANGES)}
+                      className="size-1.5 shrink-0 rounded-full bg-contrast"
+                    />
+                  ) : null}
+                </span>
+                {isOptional ? (
+                  <span
+                    id={`${id}-optional`}
+                    className="font-normal text-sm text-tertiary-alt"
+                  >
+                    {t(I18nKey.COMMON$OPTIONAL)}
+                  </span>
+                ) : null}
               </span>
-              {isDirty ? (
-                <span
-                  role="img"
-                  data-testid={`${testId}-dirty`}
-                  aria-label={t(I18nKey.AUTOMATION_SETUP$UNSAVED_CHANGES)}
-                  className="size-1.5 shrink-0 rounded-full bg-contrast"
-                />
-              ) : null}
             </span>
             {isOpen ? null : (
               <span

@@ -441,6 +441,7 @@ interface AgentSettingsScreenProps {
   onSaveControlChange: (control: AgentSettingsSaveControl) => void;
   /** `default` shares its MCP servers and skills with the global pages and keeps every secret. */
   isDefaultProfile?: boolean;
+  isCreatingProfile?: boolean;
   /** The agent's name, shown while the name section is closed. */
   profileName?: string;
   profileNameField?: React.ReactNode;
@@ -462,6 +463,7 @@ export function AgentSettingsScreen({
   onCloudSecretAdded,
   onSaveControlChange,
   isDefaultProfile = false,
+  isCreatingProfile = false,
   profileName,
   profileNameField = null,
   llmPicker = null,
@@ -1380,6 +1382,7 @@ export function AgentSettingsScreen({
       {
         title: t(AGENT_SECTION_TITLE_KEYS[id]),
         icon: SECTION_ICONS[id],
+        isOptional: isCreatingProfile && id !== "identity" && id !== "model",
         isOpen: openSections.includes(id),
         isDirty: isSectionDirty[id] || callerDirtySections.includes(id),
         onOpenChange: (open: boolean) =>
@@ -1394,7 +1397,7 @@ export function AgentSettingsScreen({
     AgentSectionId,
     Pick<
       React.ComponentProps<typeof AgentEditorSection>,
-      "title" | "icon" | "isOpen" | "isDirty" | "onOpenChange"
+      "title" | "icon" | "isOpen" | "isOptional" | "isDirty" | "onOpenChange"
     >
   >;
 
@@ -1962,7 +1965,7 @@ export function AgentSettingsScreen({
               badge: configuredServers.some(
                 ({ id, enabled }) => id === item.name && enabled === false,
               )
-                ? t(I18nKey.SETTINGS$SKILLS_DISABLED)
+                ? t(I18nKey.SETTINGS$AGENT_EDITOR_MCP_OFF_IN_SETTINGS)
                 : undefined,
             }))}
             servers={configuredServers}
@@ -1973,6 +1976,11 @@ export function AgentSettingsScreen({
             isDisabled={isSaving}
             onModeChange={changeMcpMode}
             onToggle={toggleMcpServer}
+            onServerEnabled={(name) =>
+              setSelectedMcpServers((names) =>
+                names.includes(name) ? names : [...names, name],
+              )
+            }
             onServerDeleted={(name) =>
               setSelectedMcpServers((names) => without(names, name))
             }

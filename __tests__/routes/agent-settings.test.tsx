@@ -1246,6 +1246,53 @@ describe("AgentSettingsScreen — MCP server scope", () => {
     });
   });
 
+  it("distinguishes a shared MCP setting from this profile's selection", async () => {
+    seedWithMcp({
+      ...TWO_SERVERS,
+      github: { ...TWO_SERVERS.github, enabled: false },
+    });
+    renderAgentSettingsScreen({
+      agentSettingsOverride: {
+        agent_kind: "openhands",
+        mcp_server_refs: ["github"],
+      },
+    });
+
+    expect(
+      await screen.findByTestId("agent-settings-mcp-github"),
+    ).toBeChecked();
+    expect(
+      screen.getByText("SETTINGS$AGENT_EDITOR_MCP_OFF_IN_SETTINGS"),
+    ).toBeInTheDocument();
+  });
+
+  it("adds a newly enabled shared server to the open profile's selection", async () => {
+    seedWithMcp({
+      ...TWO_SERVERS,
+      github: { ...TWO_SERVERS.github, enabled: false },
+    });
+    vi.spyOn(SettingsService, "patchMcpServer").mockResolvedValue(true);
+    const user = userEvent.setup();
+    const { control } = renderAgentSettingsScreen({
+      agentSettingsOverride: {
+        agent_kind: "openhands",
+        mcp_server_refs: ["postgres"],
+      },
+    });
+
+    await user.click(
+      await screen.findByTestId("agent-settings-mcp-edit-github"),
+    );
+    await user.click(await screen.findByTestId("agent-mcp-server-enabled"));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("agent-settings-mcp-github")).toBeChecked(),
+    );
+    expect(control().buildAgentProfileFields()).toMatchObject({
+      mcp_server_refs: expect.arrayContaining(["postgres", "github"]),
+    });
+  });
+
   it("does not restore a globally deleted MCP server when saving an open agent form", async () => {
     seedWithMcp(TWO_SERVERS);
     const deleteServer = vi
@@ -2041,6 +2088,25 @@ describe("AgentSettingsScreen — skills", () => {
     await user.clear(search);
     await user.type(search, "deploy");
     expect(screen.getByTestId("agent-settings-skills-skill-7")).toBeVisible();
+  });
+
+  it("identifies optional customization sections when creating a profile", async () => {
+    renderAgentSettingsScreen({
+      isCreatingProfile: true,
+      openSections: ["mcp"],
+      agentSettingsOverride: { agent_kind: "openhands" },
+    });
+
+    const mcp = await screen.findByTestId("agent-mcp-section-toggle");
+    expect(mcp).toHaveAccessibleDescription("COMMON$OPTIONAL");
+    expect(
+      screen.getByTestId("agent-advanced-section-toggle"),
+    ).toHaveAccessibleDescription(/COMMON\$OPTIONAL/);
+    for (const section of ["identity", "model"]) {
+      expect(
+        screen.getByTestId(`agent-${section}-section-toggle`),
+      ).not.toHaveAccessibleDescription(/COMMON\$OPTIONAL/);
+    }
   });
 
   it("expands and collapses each section on its own, several at once", async () => {
