@@ -440,5 +440,18 @@ describe("EditConversationTagsModal", () => {
       expect(screen.getByTestId("remove-tag-owner")).toBeEnabled();
       expect(screen.getByTestId("confirm-button")).toBeEnabled();
     });
+
+    it("shows the connection error after a failed offline save", async () => {
+      const save = deferredSave();
+      await startPendingSave(save.onConfirm);
+
+      await act(async () => {
+        save.reject(new TypeError("Failed to fetch"));
+      });
+
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        /Disconnected.*check URL or network/i,
+      );
+    });
   });
 });

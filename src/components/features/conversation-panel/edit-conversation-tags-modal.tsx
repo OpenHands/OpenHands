@@ -15,7 +15,7 @@ import {
   RESERVED_CONVERSATION_TAG_KEYS,
   SERVER_OWNED_PROJECT_TAG_KEYS,
 } from "#/api/agent-server-adapter";
-import { getApiErrorMessage } from "#/utils/api-error-message";
+import { getApiOrConnectionErrorMessage } from "#/utils/api-error-message";
 
 /** Backend rule for tag keys (see `ConversationInfo.tags` in the SDK). */
 export const CONVERSATION_TAG_KEY_PATTERN = /^[a-z0-9]+$/;
@@ -182,7 +182,9 @@ export function EditConversationTagsModal({
         ),
       );
     } catch (error) {
-      setSaveError(getApiErrorMessage(error, t(I18nKey.ERROR$GENERIC)));
+      setSaveError(
+        getApiOrConnectionErrorMessage(error, t(I18nKey.ERROR$GENERIC)),
+      );
     } finally {
       setIsSaving(false);
     }
