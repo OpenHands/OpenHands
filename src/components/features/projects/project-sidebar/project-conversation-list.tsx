@@ -32,6 +32,7 @@ import {
 import { formatTimeDelta } from "#/utils/format-time-delta";
 import { conversationStateLabel } from "#/utils/project-conversation-state";
 import { cn } from "#/utils/utils";
+import { AttentionMark } from "#/components/features/conversation-attention/attention-mark";
 import { ProjectPanelGroup } from "#/components/features/projects/project-panel/project-panel-group";
 import {
   ATTENTION_LABEL,
@@ -45,46 +46,6 @@ import {
   readyPullRequestOf,
   type BoardGroupId,
 } from "#/utils/project-board-group";
-
-type StateMark = BoardGroupId;
-
-/** How much of the circle is filled: none, half, three quarters, or all. */
-const MARK_FILL: Record<StateMark, string | null> = {
-  idle: null,
-  needs_you: "M8 2a6 6 0 0 0 0 12z",
-  working: "M8 2a6 6 0 1 1-6 6h6z",
-  resolved: "M8 2a6 6 0 1 1 0 12A6 6 0 0 1 8 2z",
-};
-
-const MARK_COLOR: Record<StateMark, string> = {
-  needs_you: "text-warning",
-  working: "text-success",
-  idle: "text-foreground",
-  resolved: "text-muted",
-};
-
-/** A small circle whose fill says where the conversation stands. */
-function StateIcon({ mark }: { mark: StateMark }) {
-  const fill = MARK_FILL[mark];
-  return (
-    <svg
-      aria-hidden
-      data-mark={mark}
-      viewBox="0 0 16 16"
-      className={cn("mt-0.5 size-4 shrink-0", MARK_COLOR[mark])}
-    >
-      <circle
-        cx="8"
-        cy="8"
-        r="6.5"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-      />
-      {fill ? <path d={fill} fill="currentColor" /> : null}
-    </svg>
-  );
-}
 
 /**
  * The one muted line under a title: the question it waits on, else the pull
@@ -224,7 +185,7 @@ function ConversationRow({
   statuses,
 }: {
   conversation: ProjectConversation;
-  mark: StateMark;
+  mark: BoardGroupId;
   title: string;
   isCurrent: boolean;
   fileCount: number;
@@ -260,7 +221,7 @@ function ConversationRow({
         title={id}
         className={cn("flex gap-2.5 px-2 pt-1.5", hasMarks ? "pb-1" : "pb-1.5")}
       >
-        <StateIcon mark={mark} />
+        <AttentionMark mark={mark} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex items-baseline gap-2">
             <span className="min-w-0 flex-1 truncate text-sm text-foreground">
