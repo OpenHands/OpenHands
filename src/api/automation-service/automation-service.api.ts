@@ -1882,9 +1882,7 @@ class AutomationService {
 
   static async getFactoryPage(factoryId: string): Promise<FactoryPage> {
     const active = getActiveBackend().backend;
-    const path = `${AUTOMATION_BASE_PATH}/v1/factories/${encodeURIComponent(
-      factoryId,
-    )}/pages/default`;
+    const path = `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("list")}/factories/${encodeURIComponent(factoryId)}/pages/default`;
 
     if (active.kind === "cloud") {
       return callCloudProxy<FactoryPage>({
@@ -1909,9 +1907,7 @@ class AutomationService {
     body: { cards: FactoryPagePlacement[] | null; version: number },
   ): Promise<FactoryPage> {
     const active = getActiveBackend().backend;
-    const path = `${AUTOMATION_BASE_PATH}/v1/factories/${encodeURIComponent(
-      factoryId,
-    )}/pages/default`;
+    const path = `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("list")}/factories/${encodeURIComponent(factoryId)}/pages/default`;
 
     if (active.kind === "cloud") {
       return callCloudProxy<FactoryPage>({

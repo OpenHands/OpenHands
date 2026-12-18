@@ -429,7 +429,7 @@ export interface FactoryListResponse {
 /** One card on a factory page, as the automation service saves it. */
 export interface FactoryPagePlacement {
   card_id: string;
-  view?: { size?: string | null } | null;
+  view?: FactoryInstalledMetricCard["default_view"];
 }
 
 /** A factory page (`GET /v1/factories/{id}/pages/default`). */
