@@ -472,6 +472,14 @@ ${cases.map(({ jsx }) => jsx).join("\n")}
 describe("Dropdown appearance contract", () => {
   const cases = [
     {
+      jsx: '<Picker options={[]} className="text-danger hover:text-contrast focus-within:text-muted" />',
+      allowed: true,
+    },
+    {
+      jsx: '<Pickers.Dropdown options={[]} className="dark:text-white focus-visible:text-danger" />',
+      allowed: true,
+    },
+    {
       jsx: '<Picker options={[]} variant="sidebar" className="h-10 w-full mt-2 overflow-auto" />',
       allowed: true,
     },

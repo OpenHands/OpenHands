@@ -458,9 +458,9 @@ export default [
           contracts: [
             {
               pattern: "^Dropdown$",
-              allow: ["layout"],
+              allow: ["layout", "text-color"],
               message:
-                "Use Dropdown variants for trigger appearance; caller classes control dimensions and placement.",
+                "Use Dropdown variants for trigger appearance; caller classes control dimensions, placement and text color.",
             },
             {
               pattern: "^Pre$",

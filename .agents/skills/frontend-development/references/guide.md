@@ -655,7 +655,8 @@ same guard; primitive implementations retain their appearance exemption.
 
 ## Dropdown trigger appearance
 
-Dropdown callers own dimensions and placement. The default trigger keeps its
+Dropdown callers own dimensions, placement and declared text colors, including
+text-color hover/focus states. The default trigger keeps its
 shared form-control chrome; the sidebar variant owns the backend selector's
 transparent surface, compact padding, hover fill and focus-within appearance.
 Keep its h-10 dimension with the caller. The appearance guard recognizes aliases
