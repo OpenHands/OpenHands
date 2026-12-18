@@ -1,3 +1,21 @@
+## Native folder drag image
+
+The folder drag preview stays a direct child of body with only the exact
+`data-agent-server-ui-drag-image` marker. Its dedicated CSS shell is the sole
+selector preserved outside Canvas roots by strict selector equality; descendants,
+pseudo selectors and similarly named markers stay scoped. Never mark this clone
+as a Canvas root or copy source-root theme values: `--oh-surface-raised` retains
+its existing body-level evaluation. The measured pixel width travels through
+`--folder-drag-image-width`; the stylesheet sets only named shell custom-property
+defaults. The native renderer binds its original inline properties to these values
+with `var()` references, preserving inline cascade against host rules. This explicit
+native-renderer bridge is not a claim that generic DOM style writes are linted.
+Keep the shadow alpha in its separate named CSS custom property: minification
+otherwise quantizes even an opaque rgba() value to 8-bit hex. Browser resolution
+of that alpha token retains the exact 0.35 value. Do not replace inline bindings with normal CSS declarations:
+that changes precedence against host selectors. Preserve grab offsets, cloned
+content and delayed removal.
+
 ## Arbitrary-value default and remaining backlog
 
 `shadcn/no-arbitrary-values` rejects arbitrary classes throughout `src`, including

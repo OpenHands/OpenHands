@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ComponentProps, HTMLAttributes } from "react";
+import type { ComponentProps, CSSProperties, HTMLAttributes } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AppConversation } from "#/api/conversation-service/agent-server-conversation-service.types";
@@ -146,7 +146,7 @@ const renderRow = ({
 
 afterEach(() => {
   document
-    .querySelectorAll<HTMLElement>('body > section[style*="left: -9999px"]')
+    .querySelectorAll<HTMLElement>("body > [data-agent-server-ui-drag-image]")
     .forEach((dragImage) => dragImage.remove());
   vi.useRealTimers();
 });
@@ -349,67 +349,81 @@ describe("conversation group folder interactions", () => {
     expect(callbacks.onDragStart).toHaveBeenCalledOnce();
   });
 
-  it("creates an anchored, styled drag image and removes it after rasterization", () => {
-    vi.useFakeTimers();
-    const { callbacks, group } = renderRow();
-    const section = screen.getByTestId("thread-folder-ws--workspace-alpha");
-    vi.spyOn(section, "getBoundingClientRect").mockReturnValue({
-      x: 10,
-      y: 20,
-      left: 10,
-      top: 20,
-      right: 330,
-      bottom: 68,
-      width: 320,
-      height: 48,
-      toJSON: () => ({}),
-    });
-    const dataTransfer = {
-      effectAllowed: "copy",
-      setData: vi.fn(),
-      setDragImage: vi.fn(),
-    };
+  it.each(["standalone", "multiple embedded"])(
+    "creates an anchored drag image outside %s roots and removes it after rasterization",
+    (mode) => {
+      vi.useFakeTimers();
+      const { callbacks, group, container } = renderRow();
+      container.setAttribute("data-agent-server-ui", "");
+      container.style.setProperty("--oh-surface-raised", "rebeccapurple");
+      if (mode === "multiple embedded") {
+        render(
+          <div
+            data-agent-server-ui
+            style={{ "--oh-surface-raised": "orange" } as CSSProperties}
+          />,
+        );
+      }
+      const section = screen.getByTestId("thread-folder-ws--workspace-alpha");
+      vi.spyOn(section, "getBoundingClientRect").mockReturnValue({
+        x: 10,
+        y: 20,
+        left: 10,
+        top: 20,
+        right: 330,
+        bottom: 68,
+        width: 320,
+        height: 48,
+        toJSON: () => ({}),
+      });
+      const dataTransfer = {
+        effectAllowed: "copy",
+        setData: vi.fn(),
+        setDragImage: vi.fn(),
+      };
 
-    const dragStartEvent = new Event("dragstart", {
-      bubbles: true,
-      cancelable: true,
-    });
-    Object.defineProperties(dragStartEvent, {
-      clientX: { value: 50 },
-      clientY: { value: 80 },
-      dataTransfer: { value: dataTransfer },
-    });
-    fireEvent(
-      screen.getByTestId("thread-folder-drag-ws--workspace-alpha"),
-      dragStartEvent,
-    );
+      const dragStartEvent = new Event("dragstart", {
+        bubbles: true,
+        cancelable: true,
+      });
+      Object.defineProperties(dragStartEvent, {
+        clientX: { value: 50 },
+        clientY: { value: 80 },
+        dataTransfer: { value: dataTransfer },
+      });
+      fireEvent(
+        screen.getByTestId("thread-folder-drag-ws--workspace-alpha"),
+        dragStartEvent,
+      );
 
-    expect(dataTransfer.effectAllowed).toBe("move");
-    expect(dataTransfer.setData).toHaveBeenCalledWith("text/plain", group.id);
-    expect(dataTransfer.setDragImage).toHaveBeenCalledOnce();
-    const [dragImage, offsetX, offsetY] = dataTransfer.setDragImage.mock
-      .calls[0] as [HTMLElement, number, number];
-    expect(offsetX).toBe(40);
-    expect(offsetY).toBe(60);
-    expect(document.body).toContainElement(dragImage);
-    expect(dragImage.style.position).toBe("fixed");
-    expect(dragImage.style.top).toBe("0px");
-    expect(dragImage.style.left).toBe("-9999px");
-    expect(dragImage.style.width).toBe("320px");
-    expect(dragImage.style.margin).toBe("0px");
-    expect(dragImage.style.pointerEvents).toBe("none");
-    expect(dragImage.style.borderRadius).toBe("0.5rem");
-    expect(dragImage.style.padding).toBe("0.25rem");
-    expect(dragImage.style.backgroundColor).toBe("var(--oh-surface-raised)");
-    // jsdom 31 normalizes the shadow to `rgba(...) 0px 8px 24px`; compare the
-    // individual components rather than the serialized shorthand.
-    expect(dragImage.style.boxShadow).toMatch(/rgba\(0, 0, 0, 0\.35\)/);
-    expect(dragImage.style.boxShadow).toMatch(/0px 8px 24px/);
-    expect(callbacks.onDragStart).toHaveBeenCalledOnce();
+      expect(dataTransfer.effectAllowed).toBe("move");
+      expect(dataTransfer.setData).toHaveBeenCalledWith("text/plain", group.id);
+      expect(dataTransfer.setDragImage).toHaveBeenCalledOnce();
+      const [dragImage, offsetX, offsetY] = dataTransfer.setDragImage.mock
+        .calls[0] as [HTMLElement, number, number];
+      expect(offsetX).toBe(40);
+      expect(offsetY).toBe(60);
+      expect(dragImage.parentElement).toBe(document.body);
+      expect(dragImage).toHaveAttribute("data-agent-server-ui-drag-image");
+      expect(dragImage.closest("[data-agent-server-ui]")).toBeNull();
+      expect(dragImage.style.getPropertyValue("--oh-surface-raised")).toBe("");
+      expect(container.style.getPropertyValue("--oh-surface-raised")).toBe(
+        "rebeccapurple",
+      );
+      expect(
+        dragImage.style.getPropertyValue("--folder-drag-image-width"),
+      ).toBe("320px");
+      expect(dragImage.innerHTML).toBe(section.innerHTML);
+      expect(section).not.toHaveAttribute("data-agent-server-ui-drag-image");
+      expect(section.style.getPropertyValue("--folder-drag-image-width")).toBe(
+        "",
+      );
+      expect(callbacks.onDragStart).toHaveBeenCalledOnce();
 
-    act(() => vi.runAllTimers());
-    expect(document.body).not.toContainElement(dragImage);
-  });
+      act(() => vi.runAllTimers());
+      expect(document.body).not.toContainElement(dragImage);
+    },
+  );
 
   it("launches from the group without bubbling or performing a default action", () => {
     const { callbacks, parentEvents } = renderRow();

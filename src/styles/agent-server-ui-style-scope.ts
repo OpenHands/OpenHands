@@ -1,5 +1,10 @@
 export const AGENT_SERVER_UI_SCOPE_ATTRIBUTE = "data-agent-server-ui";
 export const AGENT_SERVER_UI_SCOPE_SELECTOR = `[${AGENT_SERVER_UI_SCOPE_ATTRIBUTE}]`;
+// Only the native drag-image shell is rendered directly under document.body.
+// This marker must never enable root defaults or descendant utility styles.
+export const AGENT_SERVER_UI_DRAG_IMAGE_ATTRIBUTE =
+  "data-agent-server-ui-drag-image";
+const AGENT_SERVER_UI_DRAG_IMAGE_SELECTOR = `[${AGENT_SERVER_UI_DRAG_IMAGE_ATTRIBUTE}]`;
 export const AGENT_SERVER_UI_DEFAULT_THEME = "dark" as const;
 
 export type AgentServerUITheme = "dark" | "light" | "default";
@@ -145,6 +150,10 @@ export function transformAgentServerUISelector(
   selector: string,
   prefixedSelector: string,
 ): string {
+  if (selector === AGENT_SERVER_UI_DRAG_IMAGE_SELECTOR) {
+    return selector;
+  }
+
   if (selector.includes(prefix)) {
     return selector;
   }
