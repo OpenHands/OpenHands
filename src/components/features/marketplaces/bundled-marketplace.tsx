@@ -1,5 +1,6 @@
+import { useMarketplaceEntriesWithLocal } from "#/hooks/use-local-marketplace-entries";
 import React from "react";
-import { useTranslation } from "react-i18next";
+
 import type { IntegrationCatalogEntry } from "@openhands/extensions/integrations";
 import { InstallServerModal } from "#/components/features/mcp-page";
 import { isExtensionPathVisible } from "#/components/features/skills/extensions-navigation";
@@ -18,19 +19,38 @@ import { useMarketplaceInstallState } from "#/hooks/use-marketplace-install-stat
 import { getTemplatesPageSpec } from "#/manifests/automation-interface";
 import { getAutomationAvailability } from "#/utils/automation-catalog";
 import { buildDefaultMarketplaceCatalog } from "#/utils/default-marketplace-catalog";
-import { LEGACY_CUSTOM_AUTOMATION_ID } from "#/manifests/manifest-sources";
-
 import { isIntegrationCatalogEntry } from "#/utils/mcp-marketplace-utils";
-import type { CatalogKind, MarketplaceCardEntry } from "#/types/marketplaces";
+import type {
+  CatalogKind,
+  MarketplaceCardEntry,
+  MarketplaceSource,
+} from "#/types/marketplaces";
 import {
   CATALOG_KIND_PAGES,
-  catalogActionLabelKey,
   catalogEntryPath,
+  isLegacyCustomAutomation,
 } from "./catalog-kinds";
 import {
   MarketplaceCatalogView,
   MarketplaceHeader,
 } from "./marketplace-catalog-view";
+
+const BUNDLED_SOURCES: readonly MarketplaceSource[] = [
+  {
+    name: "openhands-extensions",
+    source: "github:OpenHands/extensions",
+    ref: "main",
+    repo_path: null,
+    scope: "instance",
+    trusted: true,
+    auto_load: false,
+    token_secret: null,
+    is_default: true,
+    resolved_ref: null,
+    last_refreshed_at: null,
+    error_count: 0,
+  },
+];
 
 /**
  * The OpenHands extensions catalog bundled with Canvas. Each kind keeps its
@@ -39,7 +59,6 @@ import {
  * their pages on that entry.
  */
 export function BundledMarketplace() {
-  const { t } = useTranslation("openhands");
   const { navigate } = useNavigation();
   const { backend } = useActiveBackend();
   const { isSupported: appsSupported } = useCanvasExtensionsSupported();
@@ -87,23 +106,19 @@ export function BundledMarketplace() {
       buildDefaultMarketplaceCatalog().filter(
         (entry) =>
           !hiddenKinds.has(entry.kind) &&
-          !(
-            entry.kind === "automation" &&
-            (hiddenTemplates.has(entry.name) ||
-              entry.name === LEGACY_CUSTOM_AUTOMATION_ID)
-          ),
+          !isLegacyCustomAutomation(entry, true) &&
+          !(entry.kind === "automation" && hiddenTemplates.has(entry.name)),
       ),
     [hiddenKinds, hiddenTemplates],
   );
-  const entries = React.useMemo<MarketplaceCardEntry[]>(
+  const cards = React.useMemo<MarketplaceCardEntry[]>(
     () => catalog.map((entry) => ({ ...entry, installed: isInstalled(entry) })),
     [catalog, isInstalled],
   );
 
-  const handleAction = (
-    entry: MarketplaceCardEntry,
-    closePanel: () => void,
-  ) => {
+  const entries = useMarketplaceEntriesWithLocal(cards);
+
+  const handleAction = (entry: MarketplaceCardEntry) => {
     // Skills and templates are not installed here; the rest is installed, or
     // managed elsewhere: an organization's MCP servers live in its settings,
     // and only App managers install Apps on Cloud.
@@ -117,7 +132,6 @@ export function BundledMarketplace() {
     }
     if (entry.kind === "mcp") {
       if (isIntegrationCatalogEntry(entry.manifest)) {
-        closePanel();
         setMcpEntry(entry.manifest);
       }
       return;
@@ -129,22 +143,19 @@ export function BundledMarketplace() {
       );
       const source = served ?? entry.install_source;
       if (source) {
-        run(
-          entry.id,
-          () =>
-            installPlugin.mutateAsync({
-              source: source.source,
-              ref: source.ref,
-              repo_path: source.repo_path,
-            }),
-          closePanel,
+        run(entry.id, () =>
+          installPlugin.mutateAsync({
+            source: source.source,
+            ref: source.ref,
+            repo_path: source.repo_path,
+          }),
         );
       }
       return;
     }
     if (entry.kind === "app" && entry.install_source) {
       const installSource = entry.install_source;
-      run(entry.id, () => installApp.mutateAsync(installSource), closePanel);
+      run(entry.id, () => installApp.mutateAsync(installSource));
     }
   };
 
@@ -153,23 +164,24 @@ export function BundledMarketplace() {
       <MarketplaceHeader />
       <MarketplaceCatalogView
         entries={entries}
+        sources={BUNDLED_SOURCES}
         actionFor={(entry) => ({
-          label: t(catalogActionLabelKey(entry)),
           isBusy:
             isBusy(entry.id) ||
             (entry.installed !== null && !isReady) ||
             // Until the agent-server says whether its catalog is turned off.
             (entry.kind === "plugin" && !pluginCatalog),
-          onAction: (closePanel) => handleAction(entry, closePanel),
+          onAction: () => handleAction(entry),
         })}
       />
-      {mcpEntry && (
+      {mcpEntry ? (
         <InstallServerModal
+          allowNaming
           entry={mcpEntry}
           existingServers={mcpServers}
           onClose={() => setMcpEntry(null)}
         />
-      )}
+      ) : null}
     </>
   );
 }

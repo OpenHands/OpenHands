@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import SkillsService from "#/api/skills-service";
 import MarketplacesService from "#/api/marketplaces-service";
 import {
   CANVAS_EXTENSIONS_QUERY_KEYS,
@@ -93,6 +94,17 @@ export function useInstallMarketplaceEntry() {
         void queryClient.invalidateQueries({ queryKey });
       }
       displaySuccessToast(t(I18nKey.MARKETPLACES$INSTALLED_TOAST));
+    },
+  );
+}
+
+export function useUninstallMarketplaceSkill() {
+  const client = useQueryClient();
+  return useMarketplaceMutation(
+    (name: string) => SkillsService.uninstallSkill(name),
+    () => {
+      void client.invalidateQueries({ queryKey: ["skills"] });
+      void client.invalidateQueries({ queryKey: SKILL_CATALOG_QUERY_KEYS.all });
     },
   );
 }

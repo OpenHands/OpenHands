@@ -79,6 +79,13 @@ function hasStatus(error: unknown, status: number): boolean {
 }
 
 class SkillsService {
+  static async uninstallSkill(name: string) {
+    if (getActiveBackend().backend.kind !== "local") {
+      throw new Error("Uninstalling skills requires a local backend.");
+    }
+    return new SkillsClient(getAgentServerClientOptions()).uninstallSkill(name);
+  }
+
   static async getSkills(projectDir?: string): Promise<SkillInfo[]> {
     if (getActiveBackend().backend.kind === "cloud") {
       return fetchCloudSkills();

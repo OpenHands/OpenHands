@@ -1,6 +1,7 @@
 import { extensionManagementPath } from "#/components/features/skills/extensions-navigation";
 import { SKILL_FILTER_QUERY_PARAM } from "#/components/features/skills/skill-filter";
 import { I18nKey } from "#/i18n/declaration";
+import { LEGACY_CUSTOM_AUTOMATION_ID } from "#/manifests/manifest-sources";
 import { automationTemplatesPath } from "#/manifests/automation-interface";
 import type {
   CatalogEntry,
@@ -8,6 +9,18 @@ import type {
   MarketplaceCardEntry,
   MarketplaceScope,
 } from "#/types/marketplaces";
+
+/** The native editor owns custom setup. Added repositories can reuse the ID. */
+export function isLegacyCustomAutomation(
+  entry: Pick<CatalogEntry, "kind" | "name">,
+  isDefaultSource: boolean,
+) {
+  return (
+    isDefaultSource &&
+    entry.kind === "automation" &&
+    entry.name === LEGACY_CUSTOM_AUTOMATION_ID
+  );
+}
 
 /** Tab label per catalog kind. */
 export const CATALOG_KIND_LABEL_KEYS: Record<CatalogKind, I18nKey> = {

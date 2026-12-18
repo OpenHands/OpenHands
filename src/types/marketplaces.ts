@@ -9,6 +9,9 @@ import type { MarketplaceInstallState } from "@openhands/typescript-client";
  * `GET /api/marketplaces/catalog` entry.
  */
 
+// Virtual source for user discoveries, separate from managed repositories.
+export const LOCAL_MARKETPLACE = "@local";
+
 export type CatalogKind = "mcp" | "skill" | "plugin" | "app" | "automation";
 
 /** The order the kind tabs list them in. */

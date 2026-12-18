@@ -38,6 +38,30 @@ async function openMockPage(page: Page, route: string) {
   await expect(consent).toBeHidden();
 }
 
+test("Customize opens Marketplace after opt-in through Experimental settings", async ({
+  page,
+}) => {
+  await openMockPage(page, "/settings/experimental");
+  const toggle = page.getByTestId("experimental-switch-marketplace");
+  await expect(toggle).not.toBeChecked();
+  await page.getByText("Marketplace", { exact: true }).click();
+  await expect(toggle).toBeChecked();
+
+  // Navigate in-app so the mock server retains the user's experimental settings.
+  await page.getByTestId("sidebar-skills-link").click();
+  await expect(page).toHaveURL(/\/marketplace$/);
+  const search = page.getByRole("searchbox");
+  await expect(search).toBeVisible();
+  expect((await search.boundingBox())!.width).toBeGreaterThan(150);
+  await expect(page.getByTestId("extensions-navbar-desktop")).toHaveCount(0);
+  await expect(page.getByTestId("extensions-compact-navigation")).toHaveCount(
+    0,
+  );
+  await search.fill("GitHub");
+  await page.getByTestId("catalog-entry-mcp-github").click();
+  await expect(page.getByTestId("marketplace-item-page")).toBeVisible();
+});
+
 for (const width of [390, 767, 768, 820, 1023, 1024, 1440]) {
   test(`settings and customization remain usable at ${width}px`, async ({
     page,
@@ -46,26 +70,27 @@ for (const width of [390, 767, 768, 820, 1023, 1024, 1440]) {
     await openMockPage(page, "/customize");
     const compact = width < 1024;
     if (compact) {
-      await expect(page.getByTestId("extensions-mobile-hub")).toBeVisible();
-      // Keyboard navigation out of the hub remains available.
-      await page
-        .getByTestId("extensions-mobile-hub")
-        .getByRole("link", { name: "MCP Servers", exact: true })
-        .press("Enter");
+      const hub = page.getByTestId("extensions-mobile-hub");
+      await expect(hub).toBeVisible();
+      await expect(hub.getByRole("link", { name: "Marketplace" })).toHaveCount(
+        0,
+      );
+      await hub.getByRole("link", { name: "Apps", exact: true }).press("Enter");
     }
-    await expect(page.getByTestId("mcp-add-custom-server")).toBeVisible();
+    await expect(page.getByTestId("canvas-extensions-screen")).toBeVisible();
     const nav = page.getByTestId("extensions-navbar-desktop");
     if (compact) await expect(nav).toBeHidden();
     else await expect(nav).toBeVisible();
-    const search = page.getByPlaceholder("Search MCP servers");
-    await expect(search).toBeVisible();
-    expect((await search.boundingBox())!.width).toBeGreaterThan(150);
-    await search.fill("GitHub");
-    await expect(
-      page.getByRole("heading", { name: "GitHub", exact: true }),
-    ).toBeVisible();
-    await page.getByTestId("mcp-add-custom-server").click();
-    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Marketplace" })).toHaveCount(0);
+
+    // Local MCP setup lives on the agent profile.
+    await openMockPage(page, "/agents");
+    await page
+      .getByRole("button", { name: "Edit default", exact: true })
+      .click();
+    await page.getByTestId("agent-mcp-section").locator("summary").click();
+    await page.getByTestId("agent-mcp-add-custom").click();
+    await expect(page.getByTestId("mcp-custom-editor")).toBeVisible();
     await page.keyboard.press("Escape");
 
     for (const route of ["/skills", "/plugins", "/apps", "/settings/app"]) {

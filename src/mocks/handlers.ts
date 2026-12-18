@@ -1,3 +1,4 @@
+import { http, HttpResponse } from "msw";
 import { FILE_SERVICE_HANDLERS } from "./file-service-handlers";
 import { SECRETS_HANDLERS } from "./secrets-handlers";
 import {
@@ -33,6 +34,8 @@ import {
 import { PROJECTS_HANDLERS, resetMockProjects } from "./projects-handlers";
 
 export const handlers = [
+  // Mock mode has no repository service. Use Canvas's bundled catalog fallback.
+  http.get("*/api/marketplaces", () => new HttpResponse(null, { status: 404 })),
   ...FILE_SERVICE_HANDLERS,
   ...SECRETS_HANDLERS,
   ...AGENT_PROFILES_HANDLERS,

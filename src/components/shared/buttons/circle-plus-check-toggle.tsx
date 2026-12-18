@@ -20,6 +20,9 @@ interface CirclePlusCheckToggleProps {
   removeTooltipKey?: I18nKey;
 }
 
+export const circleBadgeClassName =
+  "inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-raised text-contrast transition-colors hover:bg-interactive-hover";
+
 export function CirclePlusBadge({
   className,
   testId,
@@ -36,10 +39,7 @@ export function CirclePlusBadge({
       <span
         aria-hidden="true"
         data-testid={testId}
-        className={cn(
-          "inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-raised text-contrast transition-colors hover:bg-interactive-hover",
-          className,
-        )}
+        className={cn(circleBadgeClassName, className)}
       >
         <PlusIcon className="size-3" />
       </span>

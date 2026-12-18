@@ -16,6 +16,13 @@ import type { CatalogEntry, CatalogInstallSource } from "#/types/marketplaces";
 const DEFAULT_MARKETPLACE_NAME = "openhands-extensions";
 const DEFAULT_MARKETPLACE_SOURCE = "github:OpenHands/extensions";
 
+// Survives card spreads but cannot arrive in server JSON.
+const bundledKey = Symbol("bundledMarketplaceEntry");
+export function bundledEntryKey(entry: CatalogEntry) {
+  const key = (entry as CatalogEntry & { [bundledKey]?: string })[bundledKey];
+  return key === `${entry.kind}:${entry.name}` ? key : undefined;
+}
+
 type DraftEntry = Omit<CatalogEntry, "id" | "marketplace" | "tags"> & {
   tags: Array<string | undefined>;
 };
@@ -34,12 +41,13 @@ function hasStdioOption(integration: IntegrationCatalogEntry): boolean {
   );
 }
 
-function finish(draft: DraftEntry): CatalogEntry {
+function finish(draft: DraftEntry): CatalogEntry & { [bundledKey]: string } {
   const tags = draft.tags
     .filter((tag): tag is string => typeof tag === "string" && tag.length > 0)
     .map((tag) => tag.toLowerCase());
   return {
     ...draft,
+    [bundledKey]: `${draft.kind}:${draft.name}`,
     id: `${draft.kind}:${draft.name}@${DEFAULT_MARKETPLACE_NAME}`,
     marketplace: DEFAULT_MARKETPLACE_NAME,
     tags: Array.from(new Set(tags)),

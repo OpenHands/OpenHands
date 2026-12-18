@@ -9,10 +9,11 @@ import { PLUGINS_QUERY_KEYS } from "./query-keys";
  * cloud backend yields an empty list. Rendered as the read-only "Local" group on
  * the Plugins page. Mirrors `usePlugins`.
  */
-export const useLocalPlugins = () => {
+export const useLocalPlugins = ({ enabled = true } = {}) => {
   const { backend, orgId } = useActiveBackend();
 
   return useQuery<LocalPlugin[]>({
+    enabled,
     queryKey: [...PLUGINS_QUERY_KEYS.local, backend.id, orgId],
     queryFn: () => PluginsService.getLocalPlugins(),
     staleTime: 1000 * 60 * 10, // 10 minutes

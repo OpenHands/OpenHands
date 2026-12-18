@@ -1,10 +1,5 @@
-import CanvasExtensionsService, {
-  type CanvasAppBackendStatus,
-} from "#/api/canvas-extensions-service";
-import { ProfileScopeList } from "#/components/features/settings/agent-profiles/profile-scope-list";
-import { useSearchSecrets } from "#/hooks/query/use-get-secrets";
+import { EnableCanvasAppModal } from "#/components/features/canvas-extensions/enable-canvas-app-modal";
 import React from "react";
-import { buildAgentCanvasPath } from "#/utils/base-path";
 import { useTranslation } from "react-i18next";
 import { ExternalLink } from "lucide-react";
 import {
@@ -55,64 +50,9 @@ export default function CanvasExtensionsScreen() {
   const [pendingAction, setPendingAction] =
     React.useState<PendingAction | null>(null);
   const query = useCanvasExtensions();
-  const [approval, setApproval] = React.useState<CanvasAppBackendStatus | null>(
-    null,
-  );
-  const [selectedSecrets, setSelectedSecrets] = React.useState<string[]>([]);
-  const [approvalError, setApprovalError] = React.useState(false);
-  const catalog = useSearchSecrets({
-    enabled: pendingAction?.type === "enable",
-  });
   React.useEffect(() => {
     setPendingAction(null);
   }, [backend.id, backend.connectionRevision]);
-  React.useEffect(() => {
-    let active = true;
-    setApproval(null);
-    setSelectedSecrets([]);
-    setApprovalError(false);
-    if (
-      pendingAction?.type === "enable" &&
-      pendingAction.extension.manifest?.backend
-    ) {
-      CanvasExtensionsService.backendStatus(
-        pendingAction.extension.name,
-        backend,
-      )
-        .then((status) => {
-          if (active) {
-            setApproval(status);
-            setSelectedSecrets(
-              status.secret_grant_revision === status.revision
-                ? (status.secret_refs ?? [])
-                : [],
-            );
-          }
-        })
-        .catch(() => {
-          if (active) setApprovalError(true);
-        });
-    }
-    return () => {
-      active = false;
-    };
-  }, [pendingAction, backend]);
-  const requiredSecrets =
-    pendingAction?.extension.manifest?.backend?.secret_refs ?? [];
-  const needsBackend =
-    pendingAction?.type === "enable" &&
-    !!pendingAction.extension.manifest?.backend;
-  const missingSecrets = requiredSecrets.filter(
-    (name) => !catalog.data.some((secret) => secret.name === name),
-  );
-  const consentReady =
-    !needsBackend ||
-    (!!approval?.revision &&
-      !approvalError &&
-      !catalog.isError &&
-      missingSecrets.length === 0 &&
-      requiredSecrets.every((name) => selectedSecrets.includes(name)));
-
   const setEnabled = useSetCanvasExtensionEnabled();
   React.useEffect(() => {
     const refresh = () => {
@@ -131,49 +71,6 @@ export default function CanvasExtensionsScreen() {
     (!support.isSupported || isCanvasExtensionsUnsupportedError(query.error));
   const isBusy =
     setEnabled.isPending || uninstall.isPending || refresh.isPending;
-
-  const currentBackend = React.useRef(backend);
-  currentBackend.current = backend;
-  const confirmAction = () => {
-    if (!pendingAction || !consentReady) return;
-    if (pendingAction.type === "enable") {
-      setEnabled.mutate(
-        {
-          name: pendingAction.extension.name,
-          enabled: true,
-          backend,
-          consent: approval?.revision
-            ? {
-                revision: approval.revision,
-                secret_refs: selectedSecrets,
-              }
-            : undefined,
-        },
-        {
-          onSuccess: () => {
-            if (currentBackend.current === backend) setPendingAction(null);
-          },
-        },
-      );
-    } else {
-      uninstall.mutate(pendingAction.extension.name, {
-        onSuccess: () => setPendingAction(null),
-      });
-    }
-  };
-
-  const pendingDisplayName = pendingAction
-    ? pendingAction.extension.manifest?.display_name ||
-      pendingAction.extension.name
-    : "";
-  const confirmationText =
-    pendingAction?.type === "enable"
-      ? t(I18nKey.SETTINGS$APPS_ENABLE_CONFIRM)
-      : pendingAction?.type === "uninstall"
-        ? t(I18nKey.SETTINGS$APPS_UNINSTALL_CONFIRM, {
-            name: pendingDisplayName,
-          })
-        : "";
 
   return (
     <div
@@ -315,66 +212,26 @@ export default function CanvasExtensionsScreen() {
       {showAddModal ? (
         <AddCanvasExtensionModal onClose={() => setShowAddModal(false)} />
       ) : null}
-      {pendingAction ? (
+      {pendingAction?.type === "enable" ? (
+        <EnableCanvasAppModal
+          extension={pendingAction.extension}
+          onClose={() => setPendingAction(null)}
+        />
+      ) : pendingAction ? (
         <ConfirmationModal
-          text={confirmationText}
+          text={t(I18nKey.SETTINGS$APPS_UNINSTALL_CONFIRM, {
+            name:
+              pendingAction.extension.manifest?.display_name ||
+              pendingAction.extension.name,
+          })}
           onCancel={() => setPendingAction(null)}
-          onConfirm={confirmAction}
-          confirmText={
-            pendingAction.type === "enable"
-              ? t(I18nKey.SETTINGS$APPS_ENABLE_ACTION)
-              : undefined
+          onConfirm={() =>
+            uninstall.mutate(pendingAction.extension.name, {
+              onSuccess: () => setPendingAction(null),
+            })
           }
           isConfirming={isBusy}
-          confirmDisabled={!consentReady}
-        >
-          {needsBackend && (
-            <>
-              <p>{t(I18nKey.SETTINGS$APPS_BACKEND_WARNING)}</p>
-              <ProfileScopeList
-                testId="app-secret"
-                items={requiredSecrets.map((name) => ({
-                  name,
-                  description: catalog.data.find(
-                    (secret) => secret.name === name,
-                  )?.description,
-                }))}
-                selected={selectedSecrets}
-                isDisabled={
-                  isBusy ||
-                  !approval ||
-                  catalog.isLoading ||
-                  missingSecrets.length > 0
-                }
-                onToggle={(name, checked) =>
-                  setSelectedSecrets((previous) =>
-                    checked
-                      ? [...previous, name]
-                      : previous.filter((entry) => entry !== name),
-                  )
-                }
-              />
-              {missingSecrets.length > 0 && (
-                <p role="alert">
-                  {t(I18nKey.SETTINGS$APPS_BACKEND_SECRETS, {
-                    names: missingSecrets.join(", "),
-                  })}{" "}
-                  —{" "}
-                  <a href={buildAgentCanvasPath("/settings/secrets")}>
-                    {t(I18nKey.COMMAND_MENU$SECRETS_SETTINGS_TITLE)}
-                  </a>
-                </p>
-              )}
-              {(approvalError || catalog.isError || setEnabled.isError) && (
-                <p role="alert">
-                  {setEnabled.error instanceof Error
-                    ? setEnabled.error.message
-                    : t(I18nKey.SETTINGS$APPS_BACKEND_ERROR)}
-                </p>
-              )}
-            </>
-          )}
-        </ConfirmationModal>
+        />
       ) : null}
     </div>
   );

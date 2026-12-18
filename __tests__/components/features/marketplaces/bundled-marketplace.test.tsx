@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -120,18 +120,11 @@ function renderScreen() {
   });
 }
 
-/** Opens an entry's details panel and runs its action there. */
-async function runFromPanel(
+async function runCardAction(
   user: ReturnType<typeof userEvent.setup>,
   testId: string,
 ) {
   await user.click(await screen.findByTestId(`catalog-entry-action-${testId}`));
-  const panel = await screen.findByTestId("marketplace-entry-panel");
-  await user.click(within(panel).getByTestId("marketplace-entry-panel-action"));
-}
-
-async function closePanel(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByTestId("marketplace-entry-panel-close"));
 }
 
 const CARD_TEST_ID = /^catalog-entry-(mcp|skill|plugin|app|automation)-[^-]/;
@@ -206,7 +199,7 @@ describe("BundledMarketplace", () => {
     renderScreen();
     const user = await search("pr-review");
 
-    await runFromPanel(user, "plugin-pr-review");
+    await runCardAction(user, "plugin-pr-review");
 
     expect(install).toHaveBeenCalledWith({
       source: "github:OpenHands/extensions",
@@ -219,12 +212,20 @@ describe("BundledMarketplace", () => {
     renderScreen();
     const user = await search("release-notes");
 
-    expect(
-      await screen.findByTestId("catalog-entry-installed-plugin-release-notes"),
-    ).toBeVisible();
-    await runFromPanel(user, "plugin-release-notes");
+    await waitFor(() =>
+      expect(
+        screen.getByTestId("catalog-entry-action-plugin-release-notes"),
+      ).toHaveAccessibleName("MARKETPLACES$ACTION_MANAGE"),
+    );
+    await user.click(
+      await screen.findByTestId("catalog-entry-action-plugin-release-notes"),
+    );
 
-    expect(navigateMock).toHaveBeenCalledWith("/plugins");
+    expect(navigateMock).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "/marketplace/openhands-extensions/plugins/release-notes",
+      ),
+    );
   });
 
   it("installs an App from the extensions repository", async () => {
@@ -234,7 +235,7 @@ describe("BundledMarketplace", () => {
     renderScreen();
     const user = await search("whiteboard");
 
-    await runFromPanel(user, "app-whiteboard");
+    await runCardAction(user, "app-whiteboard");
 
     expect(install).toHaveBeenCalledWith({
       source: "github:OpenHands/extensions",
@@ -250,10 +251,10 @@ describe("BundledMarketplace", () => {
     const install = vi.spyOn(CanvasExtensionsService, "install");
     renderScreen();
     let user = await search("linear");
-    await runFromPanel(user, "mcp-linear");
-    await closePanel(user);
+    await runCardAction(user, "mcp-linear");
+
     user = await search("whiteboard");
-    await runFromPanel(user, "app-whiteboard");
+    await runCardAction(user, "app-whiteboard");
 
     expect(screen.queryByTestId("mcp-install-modal")).not.toBeInTheDocument();
     expect(install).not.toHaveBeenCalled();
@@ -276,38 +277,30 @@ describe("BundledMarketplace", () => {
     renderScreen();
     const user = await search("linear");
 
-    await runFromPanel(user, "mcp-linear");
+    await runCardAction(user, "mcp-linear");
 
     expect(await screen.findByTestId("mcp-install-modal")).toBeVisible();
-    expect(
-      screen.queryByTestId("marketplace-entry-panel"),
-    ).not.toBeInTheDocument();
   });
 
-  it.each([
-    [true, "/agents"],
-    [false, "/skills?q=github"],
-  ])(
-    "with unified agent profiles %s, opens a skill at %s",
-    async (unified, path) => {
-      managed.unifiedAgentProfiles = unified;
-      renderScreen();
-      const user = await search("github");
-
-      await runFromPanel(user, "skill-github");
-
-      expect(navigateMock.mock.calls).toEqual([[path]]);
-    },
-  );
+  it("opens a bundled skill on its full page", async () => {
+    renderScreen();
+    const user = await search("github");
+    await runCardAction(user, "skill-github");
+    expect(navigateMock).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "/marketplace/openhands-extensions/skills/github",
+      ),
+    );
+  });
 
   it("opens every template on Templates, whose launcher runs its setup checks", async () => {
     renderScreen();
     let user = await search("GitHub code review");
     // It ships a setup form; Templates still opens first.
-    await runFromPanel(user, "automation-github-pr-reviewer");
-    await closePanel(user);
+    await runCardAction(user, "automation-github-pr-reviewer");
+
     user = await search("research");
-    await runFromPanel(user, "automation-research-brief-writer");
+    await runCardAction(user, "automation-research-brief-writer");
 
     expect(navigateMock.mock.calls).toEqual([
       ["/automations/templates?q=GitHub+code+review"],
@@ -392,12 +385,18 @@ describe("BundledMarketplace", () => {
       renderScreen();
       const user = await search("linear");
 
-      expect(
-        await screen.findByTestId("catalog-entry-installed-mcp-linear"),
-      ).toBeVisible();
-      await runFromPanel(user, "mcp-linear");
+      await waitFor(() =>
+        expect(
+          screen.getByTestId("catalog-entry-action-mcp-linear"),
+        ).toHaveAccessibleName("MARKETPLACES$ACTION_MANAGE"),
+      );
+      await user.click(
+        await screen.findByTestId("catalog-entry-action-mcp-linear"),
+      );
 
-      expect(navigateMock).toHaveBeenCalledWith("/agents");
+      expect(navigateMock).toHaveBeenCalledWith(
+        expect.stringContaining("/marketplace/openhands-extensions/mcp/linear"),
+      );
       expect(screen.queryByTestId("mcp-install-modal")).not.toBeInTheDocument();
     },
   );
@@ -410,12 +409,20 @@ describe("BundledMarketplace", () => {
     renderScreen();
     const user = await search("whiteboard");
 
-    expect(
-      await screen.findByTestId("catalog-entry-installed-app-whiteboard"),
-    ).toBeVisible();
-    await runFromPanel(user, "app-whiteboard");
+    await waitFor(() =>
+      expect(
+        screen.getByTestId("catalog-entry-action-app-whiteboard"),
+      ).toHaveAccessibleName("MARKETPLACES$ACTION_MANAGE"),
+    );
+    await user.click(
+      await screen.findByTestId("catalog-entry-action-app-whiteboard"),
+    );
 
-    expect(navigateMock).toHaveBeenCalledWith("/apps");
+    expect(navigateMock).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "/marketplace/openhands-extensions/apps/whiteboard",
+      ),
+    );
     expect(install).not.toHaveBeenCalled();
   });
 
@@ -471,7 +478,7 @@ describe("BundledMarketplace", () => {
     renderScreen();
     const user = await search("pr-review");
 
-    await runFromPanel(user, "plugin-pr-review");
+    await runCardAction(user, "plugin-pr-review");
 
     expect(install).toHaveBeenCalledWith({
       source: "github:OpenHands/extensions",
@@ -535,13 +542,9 @@ describe("BundledMarketplace", () => {
       );
     renderScreen();
     const user = await search("pr-review");
-    await user.click(
-      await screen.findByTestId("catalog-entry-action-plugin-pr-review"),
+    const action = await screen.findByTestId(
+      "catalog-entry-action-plugin-pr-review",
     );
-    const action = within(
-      await screen.findByTestId("marketplace-entry-panel"),
-    ).getByTestId("marketplace-entry-panel-action");
-
     await user.click(action);
     await user.click(action);
     expect(action).toBeDisabled();
@@ -550,8 +553,8 @@ describe("BundledMarketplace", () => {
     await waitFor(() => expect(action).toBeEnabled());
     expect(install).toHaveBeenCalledTimes(1);
     expect(
-      screen.queryByTestId("catalog-entry-installed-plugin-pr-review"),
-    ).not.toBeInTheDocument();
+      screen.getByTestId("catalog-entry-action-plugin-pr-review"),
+    ).toHaveAccessibleName("MARKETPLACES$ACTION_INSTALL_NAMED");
   });
 
   it("keeps each card busy until its own install settles", async () => {
@@ -568,9 +571,9 @@ describe("BundledMarketplace", () => {
     const user = userEvent.setup();
     await user.click(await screen.findByTestId("marketplace-tab-plugin"));
 
-    await runFromPanel(user, "plugin-pr-review");
-    await closePanel(user);
-    await runFromPanel(user, "plugin-qa-changes");
+    await runCardAction(user, "plugin-pr-review");
+
+    await runCardAction(user, "plugin-qa-changes");
     const first = screen.getByTestId("catalog-entry-action-plugin-pr-review");
     const second = screen.getByTestId("catalog-entry-action-plugin-qa-changes");
     expect(first).toBeDisabled();
@@ -579,15 +582,9 @@ describe("BundledMarketplace", () => {
 
     await waitFor(() => expect(first).toBeEnabled());
     expect(second).toBeDisabled();
-    // The first install's success does not close the second entry's panel.
-    expect(screen.getByTestId("marketplace-entry-panel")).toBeVisible();
+
     settle[1]();
     await waitFor(() => expect(second).toBeEnabled());
-    await waitFor(() =>
-      expect(
-        screen.queryByTestId("marketplace-entry-panel"),
-      ).not.toBeInTheDocument(),
-    );
   });
 
   it("does not offer Install before it knows what is installed", async () => {
@@ -621,5 +618,44 @@ describe("BundledMarketplace", () => {
       screen.queryByTestId("catalog-entry-skill-github"),
     ).not.toBeInTheDocument();
     expect(screen.getByText("MARKETPLACES$NO_MATCH")).toBeVisible();
+  });
+
+  it("installs directly when clicking a card CTA and opens full page from card link", async () => {
+    const install = vi
+      .spyOn(CanvasExtensionsService, "install")
+      .mockResolvedValue({} as never);
+    renderScreen();
+    const user = await search("whiteboard");
+
+    await user.click(
+      await screen.findByTestId("catalog-entry-action-app-whiteboard"),
+    );
+
+    expect(install).toHaveBeenCalledWith({
+      source: "github:OpenHands/extensions",
+      ref: null,
+      repo_path: "apps/whiteboard",
+    });
+
+    await user.click(
+      screen.getByTestId("catalog-entry-full-page-app-whiteboard"),
+    );
+    expect(navigateMock).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /^\/marketplace\/openhands-extensions\/apps\/whiteboard/,
+      ),
+      { replace: false },
+    );
+  });
+
+  it("preserves search on navigation to a plugin", async () => {
+    renderScreen();
+    const user = await search("city-weather");
+    await user.click(
+      await screen.findByTestId("catalog-entry-plugin-city-weather"),
+    );
+    expect(navigateMock).toHaveBeenCalledWith(
+      expect.stringMatching(/plugins\/city-weather\?from=.*city-weather/),
+    );
   });
 });
