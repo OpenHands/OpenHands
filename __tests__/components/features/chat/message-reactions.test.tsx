@@ -6,6 +6,7 @@ import {
   type ReactionEvent,
 } from "@openhands/typescript-client";
 import userEvent from "@testing-library/user-event";
+import { compiledClassStyle } from "../../../utils/compiled-class-style";
 import {
   ConversationClient,
   SettingsClient,
@@ -199,6 +200,10 @@ describe("MessageReactions", () => {
     );
     // Right edge kept 8px inside the 390px window: 390 - 8 - 164 = 218.
     expect(picker.style.getPropertyValue("--picker-shift")).toBe("-8px");
+    expect(await compiledClassStyle(picker.className)).toMatchObject({
+      left: "var(--picker-shift)",
+      bottom: "100%",
+    });
     rect.mockRestore();
   });
 

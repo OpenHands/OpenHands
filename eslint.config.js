@@ -1,8 +1,8 @@
-// Flat ESLint config (ESLint 9+).
+// Flat ESLint config (ESLint 10).
 //
 // Migration notes (see commit history for full context):
 // - Replaces the legacy `.eslintrc` file, which ESLint 9 deprecated and
-//   ESLint 10 will remove entirely.
+//   ESLint 10 removed entirely.
 // - Drops `eslint-config-airbnb` / `eslint-config-airbnb-typescript`: they
 //   pin ESLint to v7/v8 and `@typescript-eslint/*` to v7, so they block any
 //   future ESLint major bumps. The opinionated airbnb rules the codebase
@@ -418,7 +418,7 @@ export default [
 
   // @shadcn/lint — design-system linter for Tailwind v4.
   // Rules: https://github.com/shadcn-ui/lint/blob/main/docs/rules.md
-  // Arbitrary values fail by default; only the five exact remaining owners
+  // Arbitrary values fail by default; only the exact audited owners
   // below stay warning-only until their color/layout audit is complete.
   // Class existence does not need component contracts. With no remaining
   // unknown utilities, new findings fail lint; appearance contracts remain opt-in.
@@ -426,7 +426,7 @@ export default [
   // require-static-classes is enabled for those consumers; imported class
   // constants remain opaque, so its documented narrow exceptions remain.
   // The raw Tailwind palette and undeclared named color utilities now fail globally.
-  // Keep the remaining legacy aliases confined to their exact owners below.
+  // The former owner-local legacy color aliases have been retired.
   // no-restyle first protects divider/toggle appearances; layout remains public,
   // and ToggleSwitch callers can dim the control for disabled/pending states.
   // Carets expose layout and text color; their padding/shape stay internal.
@@ -536,6 +536,14 @@ export default [
     },
   },
   {
+    // Canvas App views create real DOM nodes rather than JSX class attributes.
+    files: ["src/extensions/canvas-extension-app-view.ts"],
+    rules: {
+      "shadcn/no-arbitrary-values": ["error", { scanAllStrings: true }],
+      "shadcn/no-raw-colors": ["error", { scanAllStrings: true }],
+    },
+  },
+  {
     // Exported recipes can be opaque at their consumers; check their colors here.
     // This naming convention is reserved for shared class recipes, not program tags.
     files: ["src/utils/*-classes.ts"],
@@ -580,6 +588,20 @@ export default [
       "src/components/features/chat/tool-visualizers/primitives/diff-view.tsx",
     ],
     rules: {
+      "shadcn/no-raw-colors": ["error", { scanAllStrings: true }],
+    },
+  },
+  {
+    // These exact owners hide class recipes behind maps or helper returns.
+    // Siblings and program-data modules retain ordinary class-context scanning.
+    files: [
+      "src/components/features/automations/setup/setup-field.tsx",
+      "src/components/features/backends/managed-agents/managed-agents-labels.ts",
+      "src/components/features/home/featured-automations/automation-run-activity-metrics.ts",
+      "src/components/features/chat/chat-messages-skeleton.tsx",
+    ],
+    rules: {
+      "shadcn/no-arbitrary-values": ["error", { scanAllStrings: true }],
       "shadcn/no-raw-colors": ["error", { scanAllStrings: true }],
     },
   },

@@ -331,9 +331,7 @@ export function MessageReactions({
               className={cn(
                 "absolute z-10 flex gap-0.5 rounded-full border border-border bg-base-secondary px-1 py-0.5 shadow-sm",
                 placement.above
-                  ? // A measured shift, so it has no theme-scale value.
-                    // eslint-disable-next-line shadcn/no-arbitrary-values
-                    "bottom-full left-[var(--picker-shift)] mb-1"
+                  ? "bottom-full left-(--picker-shift) mb-1"
                   : "left-7 top-1/2 -translate-y-1/2",
               )}
             >
