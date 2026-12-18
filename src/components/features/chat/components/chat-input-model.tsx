@@ -100,7 +100,14 @@ export function ChatInputModelMenuContent({
               selectable menu item (the label text is still announced). */}
           {!hideSectionLabel && (
             <li role="presentation" className="px-2 pt-1 pb-0.5">
-              <Typography.Text className="text-2xs font-medium text-text-dim uppercase tracking-wide leading-4">
+              <Typography.Text
+                size="2xs"
+                weight="medium"
+                casing="uppercase"
+                tracking="wide"
+                leading="4"
+                className="text-text-dim"
+              >
                 {t(I18nKey.MODEL$AVAILABLE_MODELS)}
               </Typography.Text>
             </li>
@@ -151,7 +158,14 @@ export function ChatInputModelMenuContent({
           )}
           {!hideEffortSection && model.effortChoices.length > 0 && (
             <li role="presentation" className="px-2 pt-2 pb-1">
-              <Typography.Text className="text-2xs font-medium text-text-dim uppercase tracking-wide leading-4">
+              <Typography.Text
+                size="2xs"
+                weight="medium"
+                casing="uppercase"
+                tracking="wide"
+                leading="4"
+                className="text-text-dim"
+              >
                 {t(I18nKey.SCHEMA$LLM$REASONING_EFFORT$LABEL)}
               </Typography.Text>
               <div

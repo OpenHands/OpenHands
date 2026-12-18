@@ -743,7 +743,29 @@ title padding and text color, including modal close-button reserves.
 
 The shipped no-restyle policy recognizes direct and aliased headings, attached
 Typography.H1/H2/H3 and namespace imports. The locked plugin flattens attached
-member names to TypographyH1/H2/H3 for contract matching. Body Typography exports
-and the generic variant API await a separate audit; primitive implementations
-retain their appearance exemption. Rendered headings are checked against the
-shipped scoped library stylesheet in the existing build contract.
+member names to TypographyH1/H2/H3 for contract matching. Primitive
+implementations retain their appearance exemption. Rendered headings are checked
+against the shipped scoped library stylesheet in the existing build contract.
+
+## Body Typography appearance contracts
+
+Text, Paragraph, CodeBlock and generic Typography own size, weight, font family,
+leading, tracking, casing and font style through explicit variants. Caller classes
+retain layout, padding, alignment, wrapping, truncation, text colors and motion.
+The motion boundary deliberately preserves settings navigation's hover translation
+and reduced-motion transition override. Direct, aliased, attached and namespace
+imports share the same guard; primitive implementations keep their exemption.
+
+Keep variant recipes after the existing semantic recipe in cn. Explicit size
+utilities can clear the base leading through normal Tailwind merge precedence;
+even an explicit text-sm caller is not redundant and migrates to size="sm".
+Defaults and variant-derived tags (including existing generic/CodeBlock behavior)
+stay unchanged. Menu caption/detail sizes preserve their original fixed 11px/10px
+utilities and their existing merge behavior. The body/generic contracts explicitly
+deny those custom utilities, including state and important modifiers, independently
+of the locked plugin's custom utility/font-size classification. Keep those denies
+and their probes rather than relying only on standard text-size coverage.
+
+Rendered primitive variants are checked against the shipped scoped library CSS.
+Consumer contracts cover settings headers, task text, menu details and navigation
+motion; semantic and keyboard coverage exercise the real components.

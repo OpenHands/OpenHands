@@ -12,7 +12,15 @@ import { parse, type AnyNode, type AtRule, type Rule } from "postcss";
 import { afterEach, describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { H1, H2, H3 } from "../src/ui/typography";
+import {
+  H1,
+  H2,
+  H3,
+  Text,
+  Paragraph,
+  CodeBlock,
+  Typography,
+} from "../src/ui/typography";
 
 afterEach(() => {
   delete process.env.BUILD_LIB;
@@ -355,6 +363,211 @@ describe("vite library build", () => {
         ...expected,
         "font-weight": "var(--font-weight-medium)",
       });
+    }
+    // Resolve actual body renders against the emitted library CSS, in CSS
+    // source order. Custom menu utilities coexist with text-sm and deliberately
+    // preserve their fixed-pixel font size rather than a host-overridable token.
+    const bodyCases = [
+      [
+        createElement(Text, { children: "Body" }),
+        "span",
+        {
+          "font-size": "var(--text-sm)",
+          "line-height": "calc(var(--spacing) * 5.5)",
+          "font-weight": "var(--font-weight-normal)",
+          color: "var(--oh-contrast)",
+        },
+      ],
+      [
+        createElement(Text, { size: "sm", children: "Explicit size" }),
+        "span",
+        {
+          "font-size": "var(--text-sm)",
+          "line-height": "var(--tw-leading,var(--text-sm--line-height))",
+          "font-weight": "var(--font-weight-normal)",
+        },
+      ],
+      [
+        createElement(Paragraph, { children: "Body" }),
+        "p",
+        {
+          "font-size": "var(--text-sm)",
+          "line-height": "calc(var(--spacing) * 5.5)",
+          "font-weight": "var(--font-weight-normal)",
+          color: "var(--oh-contrast)",
+        },
+      ],
+      [
+        createElement(CodeBlock, { children: "a\n  b" }),
+        "codeBlock",
+        {
+          "font-family": "var(--font-mono)",
+          "font-size": "var(--text-sm)",
+          "line-height": "var(--leading-relaxed)",
+          color: "var(--oh-text-tertiary)",
+          "white-space": "pre-wrap",
+        },
+      ],
+      [
+        createElement(Text, {
+          size: "xs",
+          weight: "medium",
+          family: "mono",
+          leading: "4",
+          tracking: "metadata",
+          casing: "uppercase",
+          fontStyle: "normal",
+          className: "px-2 truncate text-center text-muted",
+          children: "Body",
+        }),
+        "span",
+        {
+          "font-size": "var(--text-xs)",
+          "font-weight": "var(--font-weight-medium)",
+          "font-family": "var(--font-mono)",
+          "line-height": "calc(var(--spacing) * 4)",
+          "letter-spacing": ".11px",
+          "text-transform": "uppercase",
+          "font-style": "normal",
+          "padding-inline": "calc(var(--spacing) * 2)",
+          "text-overflow": "ellipsis",
+          "white-space": "nowrap",
+          overflow: "hidden",
+          "text-align": "center",
+          color: "var(--oh-muted)",
+        },
+      ],
+      [
+        createElement(Paragraph, {
+          size: "xs",
+          leading: "5",
+          className: "text-tertiary-alt",
+          children: "Help",
+        }),
+        "p",
+        {
+          "font-size": "var(--text-xs)",
+          "line-height": "calc(var(--spacing) * 5)",
+          color: "var(--oh-text-dim)",
+        },
+      ],
+      [
+        createElement(Text, {
+          size: "2xs",
+          weight: "medium",
+          leading: "5",
+          tracking: "wide",
+          casing: "uppercase",
+          children: "Section",
+        }),
+        "span",
+        {
+          "font-size": "11px",
+          "line-height": "calc(var(--spacing) * 5)",
+          "letter-spacing": "var(--tracking-wide)",
+          "text-transform": "uppercase",
+          "font-weight": "var(--font-weight-medium)",
+        },
+      ],
+      [
+        createElement(Text, {
+          size: "3xs",
+          weight: "bold",
+          leading: "normal",
+          children: "Notes",
+        }),
+        "span",
+        {
+          "font-size": "10px",
+          "font-weight": "var(--font-weight-bold)",
+          "line-height": "var(--leading-normal)",
+        },
+      ],
+      [
+        createElement(Text, {
+          size: "base",
+          weight: "semibold",
+          leading: "relaxed",
+          tracking: "label",
+          casing: "normal",
+          fontStyle: "italic",
+          children: "Plugin",
+        }),
+        "span",
+        {
+          "font-size": "var(--text-base)",
+          "font-weight": "var(--font-weight-semibold)",
+          "line-height": "var(--leading-relaxed)",
+          "letter-spacing": ".01em",
+          "text-transform": "none",
+          "font-style": "italic",
+        },
+      ],
+      [
+        createElement(Text, {
+          size: "menuCaption",
+          weight: "semibold",
+          leading: "4",
+          casing: "uppercase",
+          tracking: "wide",
+          children: "Model",
+        }),
+        "span",
+        {
+          "font-size": "11px",
+          "font-weight": "var(--font-weight-semibold)",
+          "line-height": "calc(var(--spacing) * 4)",
+          "text-transform": "uppercase",
+          "letter-spacing": "var(--tracking-wide)",
+        },
+      ],
+      [
+        createElement(Text, {
+          size: "menuDetail",
+          weight: "normal",
+          className: "text-muted whitespace-pre-wrap break-words",
+          children: "Description",
+        }),
+        "span",
+        {
+          "font-size": "10px",
+          "font-weight": "var(--font-weight-normal)",
+          "line-height": "calc(var(--spacing) * 5.5)",
+          "white-space": "pre-wrap",
+          "overflow-wrap": "break-word",
+          color: "var(--oh-muted)",
+        },
+      ],
+      [
+        createElement(Typography, {
+          variant: "p",
+          size: "xs",
+          weight: "bold",
+          leading: "4",
+          children: "Generic",
+        }),
+        "p",
+        {
+          "font-size": "var(--text-xs)",
+          "font-weight": "var(--font-weight-bold)",
+          "line-height": "calc(var(--spacing) * 4)",
+        },
+      ],
+    ] as const;
+    for (const [element, tag, expected] of bodyCases) {
+      const markup = renderToStaticMarkup(element);
+      expect(markup).toMatch(new RegExp(`^<${tag} `));
+      const classes = markup.match(/class="([^"]+)"/)?.[1].split(" ") ?? [];
+      expect(classes.length).toBeGreaterThan(0);
+      const selectors = new Set(classes.map((name) => recipe(name).selector));
+      const style: Record<string, string> = {};
+      stylesheet.walkRules((rule) => {
+        if (selectors.has(rule.selector))
+          Object.assign(style, declarations(rule));
+      });
+      if (style["--tw-leading"]) style["line-height"] = style["--tw-leading"];
+      expect(style, markup).toMatchObject(expected);
+      if (tag === "codeBlock") expect(style["font-weight"]).toBeUndefined();
     }
     // These aliases resolve the exact public Canvas variables, including host overrides.
     expect(declarations(recipe("top-(--settings-menu-top)"))).toEqual({

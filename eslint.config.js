@@ -455,12 +455,35 @@ export default [
           ],
           allow: ["layout"],
           contracts: [
-            // Body typography and the generic variant API await a separate audit.
+            // Body/generic typography own metrics. Callers keep text flow and
+            // interaction motion (settings navigation's hover/reduced-motion).
+            // Deny fixed menu-size utilities explicitly rather than depending
+            // on the locked plugin's custom utility/font-size classification.
             // Attached exports are flattened by the locked plugin (TypographyText).
             {
               pattern:
                 "^(Typography(Text|Paragraph|CodeBlock)?|Text|Paragraph|CodeBlock)$",
-              allow: ["*"],
+              allow: [
+                "layout",
+                "text-color",
+                "text-alignment",
+                "text-wrap",
+                "text-overflow",
+                "line-clamp",
+                "motion",
+                "p",
+                "px",
+                "py",
+                "ps",
+                "pe",
+                "pt",
+                "pr",
+                "pb",
+                "pl",
+              ],
+              deny: ["menu-caption-text", "menu-detail-text"],
+              message:
+                "Use Typography variants for size, weight, family, leading, tracking and case; caller classes control layout, text flow, colors and motion.",
             },
             {
               pattern: "^(Typography)?H[123]$",
