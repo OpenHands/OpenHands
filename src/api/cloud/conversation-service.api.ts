@@ -121,9 +121,10 @@ export async function searchCloudConversations(
  */
 export async function batchGetCloudConversations(
   ids: string[],
+  backendOverride?: Backend,
 ): Promise<(AppConversation | null)[]> {
   if (ids.length === 0) return [];
-  const backend = getActiveCloudBackend();
+  const backend = backendOverride ?? getActiveCloudBackend();
   const params = new URLSearchParams();
   for (const id of ids) params.append("ids", id);
   const data = await callCloudProxy<(AppConversation | null)[]>({
