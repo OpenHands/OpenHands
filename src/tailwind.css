@@ -1548,8 +1548,9 @@ code .token {
   margin-top: 5px;
 }
 
-/* Native folder previews stay under body, outside every Canvas root. Only this
-   shell receives defaults. The separate alpha token prevents color minification
+/* Native folder previews stay under body without becoming Canvas roots themselves.
+   Standalone body scoping is preserved; embedded roots do not scope the clone.
+   Only this shell receives defaults. The separate alpha token prevents color minification
    from quantizing .35 to 8-bit hex; inline var() bindings retain renderer cascade. */
 [data-agent-server-ui-drag-image] {
   --folder-drag-image-position: fixed;

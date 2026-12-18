@@ -300,7 +300,7 @@ describe("High-risk alert CSS contract", () => {
 });
 
 describe("compiled native drag-image boundary", () => {
-  it("ships only the shell outside roots, preserving body-level tokens and geometry", async () => {
+  it("ships shell defaults without a root prefix, preserving body-level tokens and geometry", async () => {
     const compiler = await compile(
       await readFile(resolve("src/tailwind.css"), "utf8"),
       { base: resolve("src"), onDependency: () => {} },

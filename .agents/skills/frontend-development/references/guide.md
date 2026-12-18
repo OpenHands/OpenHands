@@ -1,11 +1,15 @@
 ## Native folder drag image
 
-The folder drag preview stays a direct child of body with only the exact
-`data-agent-server-ui-drag-image` marker. Its dedicated CSS shell is the sole
-selector preserved outside Canvas roots by strict selector equality; descendants,
-pseudo selectors and similarly named markers stay scoped. Never mark this clone
-as a Canvas root or copy source-root theme values: `--oh-surface-raised` retains
-its existing body-level evaluation. The measured pixel width travels through
+The folder drag preview stays a direct child of body and is not itself a Canvas
+root: it receives only the exact `data-agent-server-ui-drag-image` marker. The
+standalone app already marks body as a Canvas root, so its existing root styles
+still apply to the clone and descendants. An unmarked embedding host's body leaves
+the clone outside the embedded roots; the drag marker must not activate root
+defaults or descendant utilities there. Strict selector equality preserves only
+the dedicated marker rule without a root prefix; descendant, pseudo and similarly
+named selectors retain normal scoping. Do not copy source-root theme values:
+`--oh-surface-raised` retains its existing body-level evaluation. The measured
+pixel width travels through
 `--folder-drag-image-width`; the stylesheet sets only named shell custom-property
 defaults. The native renderer binds its original inline properties to these values
 with `var()` references, preserving inline cascade against host rules. This explicit

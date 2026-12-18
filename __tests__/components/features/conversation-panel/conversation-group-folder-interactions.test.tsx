@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps, CSSProperties, HTMLAttributes } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { AppConversation } from "#/api/conversation-service/agent-server-conversation-service.types";
 import { ConversationGroupFolderRow } from "#/components/features/conversation-panel/conversation-group-folder-row";
@@ -350,12 +350,40 @@ describe("conversation group folder interactions", () => {
   });
 
   it.each(["standalone", "multiple embedded"])(
-    "creates an anchored drag image outside %s roots and removes it after rasterization",
+    "creates a body-mounted drag image in %s Canvas and removes it after rasterization",
     (mode) => {
       vi.useFakeTimers();
       const { callbacks, group, container } = renderRow();
-      container.setAttribute("data-agent-server-ui", "");
-      container.style.setProperty("--oh-surface-raised", "rebeccapurple");
+      const root = mode === "standalone" ? document.body : container;
+      if (mode === "standalone") {
+        const originalScope = document.body.getAttribute(
+          "data-agent-server-ui",
+        );
+        const originalSurface = document.body.style.getPropertyValue(
+          "--oh-surface-raised",
+        );
+        const originalPriority = document.body.style.getPropertyPriority(
+          "--oh-surface-raised",
+        );
+        onTestFinished(() => {
+          if (originalScope === null) {
+            document.body.removeAttribute("data-agent-server-ui");
+          } else {
+            document.body.setAttribute("data-agent-server-ui", originalScope);
+          }
+          if (originalSurface) {
+            document.body.style.setProperty(
+              "--oh-surface-raised",
+              originalSurface,
+              originalPriority,
+            );
+          } else {
+            document.body.style.removeProperty("--oh-surface-raised");
+          }
+        });
+      }
+      root.setAttribute("data-agent-server-ui", "");
+      root.style.setProperty("--oh-surface-raised", "rebeccapurple");
       if (mode === "multiple embedded") {
         render(
           <div
@@ -405,9 +433,12 @@ describe("conversation group folder interactions", () => {
       expect(offsetY).toBe(60);
       expect(dragImage.parentElement).toBe(document.body);
       expect(dragImage).toHaveAttribute("data-agent-server-ui-drag-image");
-      expect(dragImage.closest("[data-agent-server-ui]")).toBeNull();
+      expect(dragImage).not.toHaveAttribute("data-agent-server-ui");
+      expect(dragImage.closest("[data-agent-server-ui]")).toBe(
+        mode === "standalone" ? document.body : null,
+      );
       expect(dragImage.style.getPropertyValue("--oh-surface-raised")).toBe("");
-      expect(container.style.getPropertyValue("--oh-surface-raised")).toBe(
+      expect(root.style.getPropertyValue("--oh-surface-raised")).toBe(
         "rebeccapurple",
       );
       expect(
