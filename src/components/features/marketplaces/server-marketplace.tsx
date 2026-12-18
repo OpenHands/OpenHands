@@ -189,9 +189,9 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
   };
 
   const runAction = (entry: MarketplaceCardEntry) => {
-    // Templates are set up in the automation service; installed entries are
-    // managed on their own pages.
-    if (entry.kind === "automation" || entry.installed === true) {
+    // Templates are set up in the automation service. The catalog opens
+    // installed entries' pages itself, so only installs reach this.
+    if (entry.kind === "automation") {
       navigate(catalogEntryPath(entry, unifiedAgentProfilesAvailable));
       return;
     }

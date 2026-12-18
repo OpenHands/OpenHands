@@ -273,7 +273,6 @@ export function MarketplaceItemPage({
           </nav>
 
           <div className="flex flex-wrap gap-2">
-            {" "}
             {externalDocsUrl ? (
               <a
                 href={externalDocsUrl}

@@ -9,7 +9,7 @@ import type {
   MarketplaceSource,
 } from "#/types/marketplaces";
 
-export interface NormalizedGitProvenance {
+interface NormalizedGitProvenance {
   /** Clean `owner/repo` or sanitized marketplace identifier; never a host filesystem path. */
   repoLabel: string;
   /** Relative path within the repository (e.g. `apps/kanban-manager`), if known. */
@@ -22,11 +22,9 @@ export interface NormalizedGitProvenance {
   repoUrl: string | null;
   /** Browsable folder/file URL when both repoUrl and relativePath exist. */
   browseUrl: string | null;
-  /** True when the source string was a local path that we intentionally sanitized. */
-  isLocalPath: boolean;
 }
 
-export interface EntryFilePreview {
+interface EntryFilePreview {
   path: string;
   sizeBytes: number;
   content: string | null;
@@ -44,8 +42,8 @@ export interface EntryPermissionItem {
 
 export interface AppTileTheme {
   iconKey: "kanban" | "vscode" | "whiteboard" | "generic";
-  bgToken: string;
-  accentToken: string;
+  /** CSS color for the tile and the item page's hero glow. */
+  colorToken: string;
 }
 
 const DEFAULT_EXTENSIONS_REPO = "OpenHands/extensions";
@@ -53,18 +51,15 @@ const DEFAULT_EXTENSIONS_REPO = "OpenHands/extensions";
 const APP_THEMES: Record<string, AppTileTheme> = {
   "kanban-manager": {
     iconKey: "kanban",
-    bgToken: "var(--oh-marketplace-app-kanban)",
-    accentToken: "var(--oh-marketplace-app-kanban)",
+    colorToken: "var(--oh-marketplace-app-kanban)",
   },
   vscode: {
     iconKey: "vscode",
-    bgToken: "var(--oh-marketplace-app-vscode)",
-    accentToken: "var(--oh-marketplace-app-vscode)",
+    colorToken: "var(--oh-marketplace-app-vscode)",
   },
   whiteboard: {
     iconKey: "whiteboard",
-    bgToken: "var(--oh-marketplace-app-whiteboard)",
-    accentToken: "var(--oh-marketplace-app-whiteboard)",
+    colorToken: "var(--oh-marketplace-app-whiteboard)",
   },
 };
 
@@ -89,11 +84,7 @@ export function getAppTileTheme(name: string): AppTileTheme {
   if (known) return known;
   const token =
     FALLBACK_APP_TOKENS[hashString(name) % FALLBACK_APP_TOKENS.length];
-  return {
-    iconKey: "generic",
-    bgToken: token,
-    accentToken: token,
-  };
+  return { iconKey: "generic", colorToken: token };
 }
 
 /**
@@ -103,7 +94,7 @@ export function getAppTileTheme(name: string): AppTileTheme {
  */
 export function getEntryAccentColor(entry: CatalogEntry): string {
   if (entry.kind === "app") {
-    return getAppTileTheme(entry.name).accentToken;
+    return getAppTileTheme(entry.name).colorToken;
   }
   if (entry.kind === "mcp" && isIntegrationCatalogEntry(entry.manifest)) {
     if (entry.manifest.iconBg) {
@@ -141,7 +132,6 @@ function sanitizeRelativePath(
 interface ParsedRepo {
   repoLabel: string;
   repoUrl: string | null;
-  isLocalPath: boolean;
 }
 
 export function parseSourceRepository(
@@ -159,7 +149,6 @@ export function parseSourceRepository(
         fallbackLabel === "openhands-extensions"
           ? `https://github.com/${DEFAULT_EXTENSIONS_REPO}`
           : null,
-      isLocalPath: false,
     };
   }
 
@@ -169,7 +158,6 @@ export function parseSourceRepository(
     return {
       repoLabel: ghShort[1],
       repoUrl: `https://github.com/${ghShort[1]}`,
-      isLocalPath: false,
     };
   }
 
@@ -181,7 +169,6 @@ export function parseSourceRepository(
     return {
       repoLabel: sshMatch[2],
       repoUrl: `https://${sshMatch[1]}/${sshMatch[2]}`,
-      isLocalPath: false,
     };
   }
 
@@ -196,7 +183,6 @@ export function parseSourceRepository(
       return {
         repoLabel,
         repoUrl: `${parsed.protocol}//${parsed.host}/${repoPath}`,
-        isLocalPath: false,
       };
     } catch {
       // Fall through to sanitization.
@@ -213,14 +199,12 @@ export function parseSourceRepository(
       repoUrl: isDefault
         ? `https://github.com/${DEFAULT_EXTENSIONS_REPO}`
         : null,
-      isLocalPath: true,
     };
   }
 
   return {
     repoLabel: trimmed,
     repoUrl: null,
-    isLocalPath: false,
   };
 }
 
@@ -274,7 +258,6 @@ export function resolveGitProvenance(
     shortCommit,
     repoUrl: parsed.repoUrl,
     browseUrl,
-    isLocalPath: parsed.isLocalPath,
   };
 }
 

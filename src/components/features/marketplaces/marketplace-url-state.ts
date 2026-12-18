@@ -1,5 +1,4 @@
 import type { CatalogEntry, CatalogKind } from "#/types/marketplaces";
-import { isCatalogKind } from "#/types/marketplaces";
 import type {
   ContentFacet,
   InstallState,
@@ -12,7 +11,7 @@ export type MarketplaceGroupBy = "none" | "source" | "kind";
 export type MarketplaceDetailTab = "files" | "security" | "usage";
 
 /** Canonical URL path slugs for each catalog kind. */
-export const CATALOG_KIND_SLUGS: Record<CatalogKind, string> = {
+const CATALOG_KIND_SLUGS: Record<CatalogKind, string> = {
   app: "apps",
   mcp: "mcp",
   skill: "skills",
@@ -46,12 +45,6 @@ export const MARKETPLACE_URL_PARAMS = {
   FROM: "from",
 } as const;
 
-export const MARKETPLACE_DETAIL_TABS: readonly MarketplaceDetailTab[] = [
-  "files",
-  "security",
-  "usage",
-];
-
 export function parseCatalogKindSlug(
   slug: string | undefined,
 ): CatalogKind | null {
@@ -59,7 +52,7 @@ export function parseCatalogKindSlug(
   return SLUG_TO_KIND[slug.toLowerCase()] ?? null;
 }
 
-export function isMarketplaceGroupBy(
+function isMarketplaceGroupBy(
   value: string | null,
 ): value is MarketplaceGroupBy {
   return value === "none" || value === "source" || value === "kind";
@@ -71,7 +64,7 @@ export function isMarketplaceDetailTab(
   return value === "files" || value === "security" || value === "usage";
 }
 
-export interface ParsedMarketplaceUrlState {
+interface ParsedMarketplaceUrlState {
   tab: KindTab;
   groupBy: MarketplaceGroupBy;
   selectedSources: Set<string>;
@@ -94,10 +87,10 @@ export function parseMarketplaceSearchParams(
 ): ParsedMarketplaceUrlState {
   const params = new URLSearchParams(search ?? "");
 
-  const rawKind = params.get(MARKETPLACE_URL_PARAMS.KIND);
-  const parsedKind = rawKind ? parseCatalogKindSlug(rawKind) : null;
   const tab: KindTab =
-    parsedKind ?? (rawKind && isCatalogKind(rawKind) ? rawKind : "all");
+    parseCatalogKindSlug(
+      params.get(MARKETPLACE_URL_PARAMS.KIND) ?? undefined,
+    ) ?? "all";
 
   const rawGroup = params.get(MARKETPLACE_URL_PARAMS.GROUP);
   const groupBy: MarketplaceGroupBy = isMarketplaceGroupBy(rawGroup)
@@ -181,31 +174,16 @@ export function serializeMarketplaceSearchParams(
   return serialized ? `?${serialized}` : "";
 }
 
-export interface MarketplaceItemLinkOptions {
-  tab?: MarketplaceDetailTab;
-  file?: string;
-  returnSearch?: string;
-}
-
+/** The item's full-page path; `returnSearch` is the catalog state to go back to. */
 export function buildMarketplaceItemPath(
   entry: Pick<CatalogEntry, "marketplace" | "kind" | "name">,
-  options?: MarketplaceItemLinkOptions,
+  returnSearch?: string,
 ): string {
   const base = `/marketplace/${encodeURIComponent(entry.marketplace)}/${CATALOG_KIND_SLUGS[entry.kind]}/${encodeURIComponent(entry.name)}`;
   const params = new URLSearchParams();
-  if (options?.tab) {
-    params.set(MARKETPLACE_URL_PARAMS.TAB, options.tab);
-  }
-  if (options?.file) {
-    params.set(MARKETPLACE_URL_PARAMS.FILE, options.file);
-  }
-  if (options?.returnSearch) {
-    const cleaned = options.returnSearch.startsWith("?")
-      ? options.returnSearch.slice(1)
-      : options.returnSearch;
-    if (cleaned) {
-      params.set(MARKETPLACE_URL_PARAMS.FROM, cleaned);
-    }
+  const cleaned = returnSearch?.replace(/^\?/, "");
+  if (cleaned) {
+    params.set(MARKETPLACE_URL_PARAMS.FROM, cleaned);
   }
   const qs = params.toString();
   return qs ? `${base}?${qs}` : base;

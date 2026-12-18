@@ -119,11 +119,12 @@ export function BundledMarketplace() {
   const entries = useMarketplaceEntriesWithLocal(cards);
 
   const handleAction = (entry: MarketplaceCardEntry) => {
-    // Skills and templates are not installed here; the rest is installed, or
-    // managed elsewhere: an organization's MCP servers live in its settings,
-    // and only App managers install Apps on Cloud.
+    // Templates are set up on their page; the catalog opens every other
+    // entry with nothing to install itself. Some installs are managed
+    // elsewhere: an organization's MCP servers live in its settings, and only
+    // App managers install Apps on Cloud.
     if (
-      entry.installed !== false ||
+      entry.kind === "automation" ||
       (entry.kind === "mcp" && orgMcpSettingsUrl) ||
       (entry.kind === "app" && !canManageApps)
     ) {

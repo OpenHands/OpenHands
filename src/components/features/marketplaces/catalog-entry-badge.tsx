@@ -85,8 +85,8 @@ export function CatalogEntryBadge({
         )}
         style={
           {
-            "--marketplace-tile-bg": appTheme.bgToken,
-            "--marketplace-tile-accent": appTheme.accentToken,
+            "--marketplace-tile-bg": appTheme.colorToken,
+            "--marketplace-tile-accent": appTheme.colorToken,
           } as CSSProperties
         }
       >

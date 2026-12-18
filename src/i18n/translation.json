@@ -50543,24 +50543,6 @@
     "uk": "Маркетплейс",
     "id": "Marketplace"
   },
-  "MARKETPLACES$ADD_BUTTON": {
-    "en": "Add marketplace",
-    "ja": "マーケットプレイスを追加",
-    "zh-CN": "添加市场",
-    "zh-TW": "新增市集",
-    "ko-KR": "마켓플레이스 추가",
-    "no": "Legg til markedsplass",
-    "ar": "إضافة سوق",
-    "de": "Marktplatz hinzufügen",
-    "fr": "Ajouter une place de marché",
-    "it": "Aggiungi marketplace",
-    "pt": "Adicionar marketplace",
-    "es": "Añadir marketplace",
-    "ca": "Afegeix un mercat",
-    "tr": "Pazar yeri ekle",
-    "uk": "Додати маркетплейс",
-    "id": "Tambah marketplace"
-  },
   "MARKETPLACES$ADD_MODAL_INTRO": {
     "en": "Point Canvas at a repository laid out like OpenHands/extensions. Its catalog is fetched now and again whenever you refresh it.",
     "ja": "OpenHands/extensions と同じ構成のリポジトリを指定します。カタログは今すぐ取得され、更新するたびに再取得されます。",
@@ -50579,24 +50561,6 @@
     "uk": "Вкажіть Canvas репозиторій, організований як OpenHands/extensions. Його каталог завантажується зараз і при кожному оновленні.",
     "id": "Arahkan Canvas ke repositori yang disusun seperti OpenHands/extensions. Katalognya diambil sekarang dan setiap kali Anda menyegarkannya."
   },
-  "MARKETPLACES$ADD_MODAL_TITLE": {
-    "en": "Add a marketplace",
-    "ja": "マーケットプレイスを追加",
-    "zh-CN": "添加一个市场",
-    "zh-TW": "新增市集",
-    "ko-KR": "마켓플레이스 추가",
-    "no": "Legg til en markedsplass",
-    "ar": "إضافة سوق",
-    "de": "Einen Marktplatz hinzufügen",
-    "fr": "Ajouter une place de marché",
-    "it": "Aggiungi un marketplace",
-    "pt": "Adicionar um marketplace",
-    "es": "Añadir un marketplace",
-    "ca": "Afegeix un mercat",
-    "tr": "Pazar yeri ekle",
-    "uk": "Додати маркетплейс",
-    "id": "Tambahkan marketplace"
-  },
   "MARKETPLACES$ADDING": {
     "en": "Adding…",
     "ja": "追加中…",
@@ -50614,24 +50578,6 @@
     "tr": "Ekleniyor…",
     "uk": "Додавання…",
     "id": "Menambahkan…"
-  },
-  "MARKETPLACES$ALL_MARKETPLACES": {
-    "en": "All marketplaces",
-    "ja": "すべてのマーケットプレイス",
-    "zh-CN": "所有市场",
-    "zh-TW": "所有市集",
-    "ko-KR": "모든 마켓플레이스",
-    "no": "Alle markedsplasser",
-    "ar": "كل الأسواق",
-    "de": "Alle Marktplätze",
-    "fr": "Toutes les marketplaces",
-    "it": "Tutti i marketplace",
-    "pt": "Todos os marketplaces",
-    "es": "Todos los marketplaces",
-    "ca": "Tots els marketplaces",
-    "tr": "Tüm pazar yerleri",
-    "uk": "Усі маркетплейси",
-    "id": "Semua marketplace"
   },
   "MARKETPLACES$DEFAULT_BADGE": {
     "en": "Default",
@@ -50758,24 +50704,6 @@
     "tr": "Boşsa depodan alınır",
     "uk": "Якщо порожньо, береться з репозиторію",
     "id": "Diambil dari repositori jika kosong"
-  },
-  "MARKETPLACES$PICKER_LABEL": {
-    "en": "Marketplace",
-    "ja": "マーケットプレイス",
-    "zh-CN": "市场",
-    "zh-TW": "市集",
-    "ko-KR": "마켓플레이스",
-    "no": "Markedsplass",
-    "ar": "السوق",
-    "de": "Marktplatz",
-    "fr": "Place de marché",
-    "it": "Marketplace",
-    "pt": "Marketplace",
-    "es": "Marketplace",
-    "ca": "Mercat",
-    "tr": "Pazar yeri",
-    "uk": "Маркетплейс",
-    "id": "Marketplace"
   },
   "MARKETPLACES$REF_LABEL": {
     "en": "Branch, tag or commit",

@@ -233,9 +233,7 @@ export function MarketplaceCatalogView({
 
   const renderCard = (entry: MarketplaceCardEntry) => {
     const action = actionFor(entry);
-    const path = buildMarketplaceItemPath(entry, {
-      returnSearch: serializedSearch,
-    });
+    const path = buildMarketplaceItemPath(entry, serializedSearch);
     const open = () => navigate(path);
     return (
       <CatalogEntryCard
