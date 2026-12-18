@@ -447,14 +447,39 @@ export default [
         "error",
         {
           // Adopt only primitives whose appearance contract is already settled.
-          // Typography still needs a separate design audit.
           componentImports: [
-            "^#/ui/(divider|toggle-switch|combobox-caret|context-menu|help-link|pre)$",
+            "^#/ui/(divider|toggle-switch|combobox-caret|context-menu|help-link|pre|typography)$",
             // Match the existing re-export path explicitly too.
             "^#/components/features/automations/toggle-switch$",
           ],
           allow: ["layout"],
           contracts: [
+            // Body typography and the generic variant API await a separate audit.
+            // Attached exports are flattened by the locked plugin (TypographyText).
+            {
+              pattern:
+                "^(Typography(Text|Paragraph|CodeBlock)?|Text|Paragraph|CodeBlock)$",
+              allow: ["*"],
+            },
+            {
+              pattern: "^(Typography)?H[123]$",
+              allow: [
+                "layout",
+                "text-color",
+                "text-alignment",
+                "p",
+                "px",
+                "py",
+                "ps",
+                "pe",
+                "pt",
+                "pr",
+                "pb",
+                "pl",
+              ],
+              message:
+                "Use heading variants for font size and leading; caller classes control layout, title padding and text color.",
+            },
             {
               pattern: "^Pre$",
               allow: ["layout", "border-w", "border-color"],
@@ -529,7 +554,6 @@ export default [
     files: [
       "src/components/features/conversation-panel/cloud-new-conversation-menu.tsx",
       "src/components/features/sidebar/mars-session-panel.tsx",
-      "src/components/shared/risk-alert.tsx",
     ],
     rules: { "shadcn/no-arbitrary-values": "warn" },
   },

@@ -298,6 +298,15 @@ colors. Preserve their light status roles, the version copy's existing
 `--oh-text` override, and the update dialog's `dialog-content-height` cap.
 All three owners reject new arbitrary values.
 
+## High-risk alert colors
+
+`dark:border-high-risk-border` (#FF0006) and `dark:bg-high-risk-surface`
+(#4A0709) retain the high-risk alert's exact dark colors independently of
+theme palette overrides. Keep dark white text, light danger/contrast roles,
+high-only severity gating and caller color precedence unchanged. The shared
+risk-alert owner rejects new arbitrary values. Its rendered-class compiled
+CSS contract lives in `__tests__/themes/shared-recipes.test.ts`.
+
 ## Git control borders
 
 The repository button, unlinked branch chip, and Workspace mode button use
@@ -660,3 +669,18 @@ through the existing variants. Caller classes retain layout, scrolling and borde
 framing. Skills, hook content and system prompts use these variants without
 changing their existing rendered classes. Aliased and namespace imports use the
 same guard; primitive implementations retain their appearance exemption.
+
+## Heading appearance contracts
+
+H1, H2 and H3 own their font size, weight, tracking and leading. H1's compact
+size preserves the device-verification title's existing text-2xl metrics; its
+normal leading preserves the Home title's leading-normal treatment. Defaults
+and semantic heading tags stay unchanged. Callers retain layout, text alignment,
+title padding and text color, including modal close-button reserves.
+
+The shipped no-restyle policy recognizes direct and aliased headings, attached
+Typography.H1/H2/H3 and namespace imports. The locked plugin flattens attached
+member names to TypographyH1/H2/H3 for contract matching. Body Typography exports
+and the generic variant API await a separate audit; primitive implementations
+retain their appearance exemption. Rendered headings are checked against the
+shipped scoped library stylesheet in the existing build contract.
