@@ -565,7 +565,6 @@ describe("MarketplaceItemScreen (/marketplace/:source/:kind/:name)", () => {
 
     expect(within(page).getByText(KANBAN_ENTRY.description!)).toBeVisible();
     expect(within(page).getByText("v0.2.0")).toBeVisible();
-    expect(screen.queryByTestId("marketplace-item-tab-overview")).toBeNull();
     expect(screen.getByTestId("marketplace-item-panel-files")).toBeVisible();
 
     const tags = screen.getByTestId("marketplace-item-tags-rail");

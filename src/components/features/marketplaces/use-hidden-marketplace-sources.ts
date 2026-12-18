@@ -78,21 +78,6 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-export function __resetHiddenMarketplaceSourcesForTests(): void {
-  cachedRaw = undefined;
-  cachedSet = new Set();
-  if (typeof window !== "undefined") {
-    try {
-      window.localStorage.removeItem(HIDDEN_MARKETPLACE_SOURCES_STORAGE_KEY);
-    } catch {
-      // Ignore in non-DOM test environments.
-    }
-  }
-  for (const listener of listeners) {
-    listener();
-  }
-}
-
 /**
  * Persisted catalog visibility for marketplace sources. Hiding a source mutes
  * its entries from the browse catalog without removing the source or

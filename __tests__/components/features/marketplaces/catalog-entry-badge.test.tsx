@@ -1,10 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { AutomationCardIcon } from "#/components/features/automations/recommended-automations-section";
-import {
-  CatalogEntryBadge,
-  type CatalogBadgeSize,
-} from "#/components/features/marketplaces/catalog-entry-badge";
+import { CatalogEntryBadge } from "#/components/features/marketplaces/catalog-entry-badge";
 import { McpLogoBadge } from "#/components/features/mcp-logo-badge";
 import { isRecommendedAutomation } from "#/utils/automation-catalog";
 import { buildDefaultMarketplaceCatalog } from "#/utils/default-marketplace-catalog";
@@ -57,11 +54,11 @@ describe("CatalogEntryBadge", () => {
     );
   });
 
-  it.each<[CatalogBadgeSize, string, string]>([
+  it.each([
     ["sm", "h-8", "w-8"],
     ["md", "h-10", "w-10"],
     ["lg", "h-14", "w-14"],
-  ])(
+  ] as const)(
     "keeps consistent %s dimensions (%s %s) across brand, app, SVG, and fallback icons",
     (size, heightClass, widthClass) => {
       const entries: CatalogEntry[] = [

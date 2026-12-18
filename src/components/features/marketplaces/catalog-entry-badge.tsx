@@ -20,7 +20,7 @@ import {
   type AppTileTheme,
 } from "./marketplace-entry-metadata";
 
-export type CatalogBadgeSize = "sm" | "md" | "lg";
+type CatalogBadgeSize = "sm" | "md" | "lg";
 
 interface CatalogEntryBadgeProps {
   entry: CatalogEntry;

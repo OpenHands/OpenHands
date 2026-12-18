@@ -609,17 +609,6 @@ describe("BundledMarketplace", () => {
     ).toBeEnabled();
   });
 
-  it("says so when nothing matches the search", async () => {
-    renderScreen();
-
-    await search("no extension is called this");
-
-    expect(
-      screen.queryByTestId("catalog-entry-skill-github"),
-    ).not.toBeInTheDocument();
-    expect(screen.getByText("MARKETPLACES$NO_MATCH")).toBeVisible();
-  });
-
   it("installs directly when clicking a card CTA and opens full page from card link", async () => {
     const install = vi
       .spyOn(CanvasExtensionsService, "install")

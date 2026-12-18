@@ -25,7 +25,6 @@ import {
   DISCOVERABLE_AUTOMATION_TEMPLATES,
   SETUP_REGISTRY,
 } from "#/manifests/manifest-sources";
-import { __resetHiddenMarketplaceSourcesForTests } from "#/components/features/marketplaces/use-hidden-marketplace-sources";
 import type { MarketplaceCatalogEntry } from "@openhands/typescript-client";
 import type {
   CombinedMarketplaceCatalog,
@@ -228,7 +227,7 @@ beforeEach(() => {
   mockMarketplaceFeature(true);
   navigateMock.mockReset();
   __resetActiveStoreForTests();
-  __resetHiddenMarketplaceSourcesForTests();
+  window.localStorage.clear();
   if (typeof window !== "undefined") {
     window.history.replaceState(null, "", "/marketplace");
   }
