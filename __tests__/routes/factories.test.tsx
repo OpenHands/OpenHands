@@ -44,6 +44,7 @@ import FactoryDetail from "#/routes/factory-detail";
 import FactoryOverview from "#/routes/factory-overview";
 import type { Backend } from "#/api/backend-registry/types";
 import type { Automation, Factory, FactoryPage } from "#/types/automation";
+import type { MetricCardRead } from "#/types/factory-cards";
 
 vi.mock("#/manifests/manifest-sources", async (importOriginal) => {
   const actual =
@@ -266,9 +267,9 @@ beforeEach(() => {
     triggers: {},
   });
   vi.mocked(AutomationService.supportsFactories).mockReturnValue(true);
-  vi.mocked(
-    AutomationService.supportsFactoryMetricCardReads,
-  ).mockReturnValue(true);
+  vi.mocked(AutomationService.supportsFactoryMetricCardReads).mockReturnValue(
+    true,
+  );
   vi.spyOn(
     experimentalFeaturesService,
     "listExperimentalFeatures",
@@ -2384,9 +2385,9 @@ describe("installed metric card on a factory overview", () => {
   );
 
   it("does not request installed card reads when the capability is unavailable", async () => {
-    vi.mocked(
-      AutomationService.supportsFactoryMetricCardReads,
-    ).mockReturnValue(false);
+    vi.mocked(AutomationService.supportsFactoryMetricCardReads).mockReturnValue(
+      false,
+    );
 
     renderAt("/factories/f-core/overview");
 
@@ -2394,6 +2395,87 @@ describe("installed metric card on a factory overview", () => {
     expect(screen.queryByTestId("factory-card-merged-prs")).toBeNull();
     expect(AutomationService.readFactoryPageCards).not.toHaveBeenCalled();
     expect(AutomationService.streamFactoryPageCardReads).not.toHaveBeenCalled();
+  });
+
+  it("offers every installed card and draws a time series card's buckets", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    vi.mocked(AutomationService.getFactory).mockResolvedValue({
+      ...metricFactory,
+      metric_cards: [
+        ...metricFactory.metric_cards!,
+        {
+          id: "merged-prs-over-time",
+          type: "metric",
+          title: "Merged PRs over time",
+          query: {
+            key: "merged_prs",
+            stream_name: "code-review",
+            operation: "sum",
+          },
+          display: { format: "number", unit: "PRs" },
+          default_view: { chart: "sparkline", window: "7d", group_by: "day" },
+        },
+      ],
+    });
+    vi.mocked(AutomationService.readFactoryPageCards).mockImplementation(
+      async (_factoryId, requests) =>
+        requests.map(({ cardId }): MetricCardRead => ({
+          cardId,
+          asOf: "2026-12-17T10:00:00Z",
+          result: {
+            value: 12,
+            count: 3,
+            headline: "window_total",
+            window: {
+              label: "7d",
+              since: "2026-12-15T00:00:00Z",
+              until: "2026-12-17T10:00:00Z",
+            },
+            total: 12,
+            bucket: { type: "time", unit: "day" },
+            points: [
+              { time: "2026-12-15T00:00:00Z", value: 0, state: "complete" },
+              { time: "2026-12-16T00:00:00Z", value: 5, state: "complete" },
+              { time: "2026-12-17T00:00:00Z", value: 7, state: "partial" },
+            ],
+          },
+        })),
+    );
+    renderAt("/factories/f-core/overview");
+    await screen.findByTestId("factory-card-merged-prs");
+
+    // Act
+    await user.click(
+      await screen.findByRole("button", {
+        name: I18nKey.FACTORIES$EDIT_LAYOUT,
+      }),
+    );
+    const [option] = await screen.findAllByTestId(
+      "factory-card-option-merged-prs-over-time",
+    );
+    await user.click(within(option).getByRole("button"));
+
+    // Assert
+    const card = await screen.findByTestId("factory-card-merged-prs-over-time");
+    await waitFor(() =>
+      expect(
+        within(card).getByTestId("factory-card-value-merged-prs-over-time"),
+      ).toHaveTextContent("12"),
+    );
+    expect(within(card).getByTestId("metric-sparkline")).toBeInTheDocument();
+    expect(
+      within(card).getByTestId("metric-sparkline-open"),
+    ).toBeInTheDocument();
+    expect(AutomationService.readFactoryPageCards).toHaveBeenLastCalledWith(
+      "f-core",
+      expect.arrayContaining([
+        expect.objectContaining({
+          cardId: "merged-prs-over-time",
+          bucket: "day",
+        }),
+      ]),
+    );
   });
 
   it("applies live card replacements without reloading", async () => {
