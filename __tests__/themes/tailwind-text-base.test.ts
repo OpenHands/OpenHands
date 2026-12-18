@@ -36,3 +36,18 @@ describe("Canvas text-base theme contract", () => {
     );
   });
 });
+
+describe("Composer font role composition", () => {
+  it("merges font sizes independently of colors and keeps explicit leading", () => {
+    expect(
+      cn("text-composer text-contrast leading-5", "text-sm text-muted"),
+    ).toBe("text-sm text-muted");
+    expect(
+      cn("text-sm text-muted leading-5", "text-composer text-contrast"),
+    ).toBe("text-composer text-contrast");
+    expect(cn("text-composer leading-5", "text-sm/6")).toBe("text-sm/6");
+    expect(cn("text-sm/6", "text-composer leading-5")).toBe(
+      "text-composer leading-5",
+    );
+  });
+});

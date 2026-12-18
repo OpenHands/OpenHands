@@ -1,3 +1,14 @@
+## Composer input typography
+
+ChatInputField and onboarding SayHelloStep share `text-composer`, an exact 16px
+font role independent of the host root font size. Register it in `cn` as a font
+size so colors and later font-size/leading overrides retain normal precedence.
+The chat wrapper keeps `leading-0`; the editable field keeps `leading-5`.
+The existing unlayered `.chat-input` recipe owns inherited text overflow and
+`white-space: pre-wrap`; the shorthand wins over utility-layer wrap/collapse
+inheritance. Keep multiline editing, focus, disabled state and onboarding
+submission behavior unchanged. Both owners reject new arbitrary values.
+
 ## Arbitrary-value default and remaining backlog
 
 `shadcn/no-arbitrary-values` rejects arbitrary classes throughout `src`, including

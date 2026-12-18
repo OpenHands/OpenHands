@@ -71,6 +71,8 @@
   --text-xs-plus: 13px;
   --text-sm-plus: 15px;
   --text-title: 32px;
+  /* Composer inputs stay 16px even when embedded in a host with a different root size. */
+  --text-composer: 16px;
 
   /* Keep signed letter spacing and its original px/em units. */
   --tracking-metadata: 0.11px;
@@ -587,8 +589,10 @@ h2,
 }
 
 .chat-input {
+  text-overflow: inherit;
   word-break: break-word;
   overflow-wrap: anywhere;
+  /* This unlayered shorthand owns collapse/wrap, overriding utility-layer inheritance. */
   white-space: pre-wrap;
   width: 100%;
   box-sizing: border-box;
