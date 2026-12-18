@@ -16,6 +16,7 @@ import type {
   MarketplaceSource,
 } from "#/types/marketplaces";
 import { CatalogEntryCard } from "./catalog-entry-card";
+import type { CatalogEntryAction } from "./use-marketplace-entry-actions";
 import { marketplaceSourceLabel } from "./catalog-kinds";
 import {
   buildFacetGroups,
@@ -40,14 +41,6 @@ import {
   serializeMarketplaceSearchParams,
   type MarketplaceGroupBy,
 } from "./marketplace-url-state";
-
-/** What an entry's action says and does; the catalog's source decides. */
-interface CatalogEntryAction {
-  isBusy: boolean;
-  /** Why it cannot be installed here; the action is disabled. */
-  blockedReason?: string;
-  onAction: () => void;
-}
 
 interface MarketplaceCatalogViewProps {
   entries: MarketplaceCardEntry[];

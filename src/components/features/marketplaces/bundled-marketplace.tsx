@@ -1,67 +1,40 @@
 import { useMarketplaceEntriesWithLocal } from "#/hooks/use-local-marketplace-entries";
 import React from "react";
-
-import type { IntegrationCatalogEntry } from "@openhands/extensions/integrations";
-import { InstallServerModal } from "#/components/features/mcp-page";
 import { isExtensionPathVisible } from "#/components/features/skills/extensions-navigation";
 import { useActiveBackend } from "#/contexts/active-backend-context";
-import { useNavigation } from "#/context/navigation-context";
 import { useCanvasExtensionsSupported } from "#/hooks/query/use-canvas-extensions";
 import { useNativeGitIntegrations } from "#/hooks/query/use-native-git-integrations";
 import { usePluginsMarketplaceCatalog } from "#/hooks/query/use-plugins-marketplace";
-import { useInstallPlugin } from "#/hooks/mutation/use-install-plugin";
-import { useInstallCanvasExtension } from "#/hooks/mutation/use-manage-canvas-extensions";
-import { useUnifiedAgentProfilesAvailability } from "#/hooks/use-agent-profile-availability";
-import { useBusyIds } from "#/hooks/use-busy-ids";
-import { useCanManageCanvasApps } from "#/hooks/use-can-manage-canvas-apps";
-import { useCloudMcpSettingsUrl } from "#/hooks/use-cloud-mcp-settings-url";
-import { useMarketplaceInstallState } from "#/hooks/use-marketplace-install-state";
 import { getTemplatesPageSpec } from "#/manifests/automation-interface";
 import { getAutomationAvailability } from "#/utils/automation-catalog";
 import {
   buildDefaultMarketplaceCatalog,
   DEFAULT_MARKETPLACE,
 } from "#/utils/default-marketplace-catalog";
-import { isIntegrationCatalogEntry } from "#/utils/mcp-marketplace-utils";
 import type {
   CatalogKind,
   MarketplaceCardEntry,
   MarketplaceSource,
 } from "#/types/marketplaces";
-import {
-  CATALOG_KIND_PAGES,
-  catalogEntryPath,
-  isLegacyCustomAutomation,
-} from "./catalog-kinds";
+import { CATALOG_KIND_PAGES, isLegacyCustomAutomation } from "./catalog-kinds";
 import {
   MarketplaceCatalogView,
   MarketplaceHeader,
 } from "./marketplace-catalog-view";
+import { useBundledEntryActions } from "./use-marketplace-entry-actions";
 
 const BUNDLED_SOURCES: readonly MarketplaceSource[] = [DEFAULT_MARKETPLACE];
 
 /**
- * The OpenHands extensions catalog bundled with Canvas. Each kind keeps its
- * own install and management flow: an MCP server opens the MCP install form
- * here, plugins and Apps install in one click, and skills and templates open
- * their pages on that entry.
+ * The OpenHands extensions catalog bundled with Canvas. Entry actions come
+ * from useBundledEntryActions.
  */
 export function BundledMarketplace() {
-  const { navigate } = useNavigation();
   const { backend } = useActiveBackend();
   const { isSupported: appsSupported } = useCanvasExtensionsSupported();
-  const canManageApps = useCanManageCanvasApps();
-  const { url: orgMcpSettingsUrl } = useCloudMcpSettingsUrl();
   const { deploymentMode, builtInIntegrations } = useNativeGitIntegrations();
-  const { isInstalled, mcpServers, isReady } = useMarketplaceInstallState();
-  const unifiedAgentProfilesAvailable = useUnifiedAgentProfilesAvailability();
   const { data: pluginCatalog } = usePluginsMarketplaceCatalog();
-  const installPlugin = useInstallPlugin();
-  const installApp = useInstallCanvasExtension();
-
-  const [mcpEntry, setMcpEntry] =
-    React.useState<IntegrationCatalogEntry | null>(null);
-  const { isBusy, run } = useBusyIds();
+  const { actionFor, modals, isInstalled } = useBundledEntryActions();
 
   // A kind is offered where Customize offers its page; templates need the
   // automation service's Templates page, which not every deployment serves.
@@ -106,71 +79,15 @@ export function BundledMarketplace() {
 
   const entries = useMarketplaceEntriesWithLocal(cards);
 
-  const handleAction = (entry: MarketplaceCardEntry) => {
-    // Templates are set up on their page; the catalog opens every other
-    // entry with nothing to install itself. Some installs are managed
-    // elsewhere: an organization's MCP servers live in its settings, and only
-    // App managers install Apps on Cloud.
-    if (
-      entry.kind === "automation" ||
-      (entry.kind === "mcp" && orgMcpSettingsUrl) ||
-      (entry.kind === "app" && !canManageApps)
-    ) {
-      navigate(catalogEntryPath(entry, unifiedAgentProfilesAvailable));
-      return;
-    }
-    if (entry.kind === "mcp") {
-      if (isIntegrationCatalogEntry(entry.manifest)) {
-        setMcpEntry(entry.manifest);
-      }
-      return;
-    }
-    if (entry.kind === "plugin") {
-      // The agent-server's catalog has the coordinates it can install from.
-      const served = pluginCatalog?.plugins.find(
-        (plugin) => plugin.name === entry.name,
-      );
-      const source = served ?? entry.install_source;
-      if (source) {
-        run(entry.id, () =>
-          installPlugin.mutateAsync({
-            source: source.source,
-            ref: source.ref,
-            repo_path: source.repo_path,
-          }),
-        );
-      }
-      return;
-    }
-    if (entry.kind === "app" && entry.install_source) {
-      const installSource = entry.install_source;
-      run(entry.id, () => installApp.mutateAsync(installSource));
-    }
-  };
-
   return (
     <>
       <MarketplaceHeader />
       <MarketplaceCatalogView
         entries={entries}
         sources={BUNDLED_SOURCES}
-        actionFor={(entry) => ({
-          isBusy:
-            isBusy(entry.id) ||
-            (entry.installed !== null && !isReady) ||
-            // Until the agent-server says whether its catalog is turned off.
-            (entry.kind === "plugin" && !pluginCatalog),
-          onAction: () => handleAction(entry),
-        })}
+        actionFor={actionFor}
       />
-      {mcpEntry ? (
-        <InstallServerModal
-          allowNaming
-          entry={mcpEntry}
-          existingServers={mcpServers}
-          onClose={() => setMcpEntry(null)}
-        />
-      ) : null}
+      {modals}
     </>
   );
 }

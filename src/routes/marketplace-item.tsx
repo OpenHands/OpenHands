@@ -1,11 +1,8 @@
-import { useMarketplaceInstall } from "#/components/features/marketplaces/use-marketplace-install";
 import { useLocalMarketplaceEntries } from "#/hooks/use-local-marketplace-entries";
 import { LOCAL_MARKETPLACE } from "#/types/marketplaces";
 import React from "react";
 import { useParams } from "react-router";
 import { useTranslation } from "react-i18next";
-import type { IntegrationCatalogEntry } from "@openhands/extensions/integrations";
-import { InstallServerModal } from "#/components/features/mcp-page";
 import { LoadError } from "#/components/features/marketplaces/catalog-errors";
 import {
   catalogActionLabelKey,
@@ -20,25 +17,18 @@ import {
   MarketplacePageShell,
 } from "#/components/features/marketplaces/marketplace-page";
 import { parseCatalogKindSlug } from "#/components/features/marketplaces/marketplace-url-state";
+import {
+  useBundledEntryActions,
+  useServerEntryActions,
+} from "#/components/features/marketplaces/use-marketplace-entry-actions";
 import { BrandButton } from "#/components/features/settings/brand-button";
 import { useNavigation } from "#/context/navigation-context";
 import { useActiveBackend } from "#/contexts/active-backend-context";
-import { useInstallPlugin } from "#/hooks/mutation/use-install-plugin";
-import { useInstallCanvasExtension } from "#/hooks/mutation/use-manage-canvas-extensions";
 import { useMarketplaceCatalog } from "#/hooks/query/use-marketplaces";
-import { usePluginsMarketplaceCatalog } from "#/hooks/query/use-plugins-marketplace";
-import { useSettings } from "#/hooks/query/use-settings";
 import { useUnifiedAgentProfilesAvailability } from "#/hooks/use-agent-profile-availability";
-import { useBusyIds } from "#/hooks/use-busy-ids";
-import { useCanManageCanvasApps } from "#/hooks/use-can-manage-canvas-apps";
-import { useCloudMcpSettingsUrl } from "#/hooks/use-cloud-mcp-settings-url";
-import { useMarketplaceInstallState } from "#/hooks/use-marketplace-install-state";
 import { I18nKey } from "#/i18n/declaration";
 import { buildDefaultMarketplaceCatalog } from "#/utils/default-marketplace-catalog";
 import { extensionModuleEmptyStateClassName } from "#/utils/extension-module-card-classes";
-import { getSettingsMcpConfig } from "#/utils/mcp-config";
-import { flattenMcpConfig } from "#/utils/mcp-installed-servers";
-import { isIntegrationCatalogEntry } from "#/utils/mcp-marketplace-utils";
 import type {
   CatalogKind,
   MarketplaceCardEntry,
@@ -91,19 +81,10 @@ function ServerMarketplaceItem({
 }: MarketplaceItemContentProps & { marketplaces: MarketplaceSource[] }) {
   const { t } = useTranslation("openhands");
   const { navigate } = useNavigation();
-  const unifiedAgentProfilesAvailable = useUnifiedAgentProfilesAvailability();
-  const { data: settings } = useSettings();
   const catalogQuery = useMarketplaceCatalog();
-  const { install, isBusy, confirmation } = useMarketplaceInstall();
-  const [mcpTarget, setMcpTarget] = React.useState<{
-    entry: IntegrationCatalogEntry;
-    marketplace: string;
-    name: string;
-  } | null>(null);
-
-  const mcpServers = React.useMemo(
-    () => flattenMcpConfig(getSettingsMcpConfig(settings)),
-    [settings],
+  const { actionFor, modals, mcpServers } = useServerEntryActions(
+    marketplaces,
+    { mcpOnly: true },
   );
 
   if (catalogQuery.isLoading) {
@@ -134,37 +115,11 @@ function ServerMarketplaceItem({
   }
 
   const entry = toCardEntry(rawEntry);
-
-  let blockedReason: string | undefined;
-  if (entry.installed !== true || entry.kind === "mcp") {
-    if (entry.kind === "automation" && !sourceRecord?.is_default) {
-      blockedReason = t(I18nKey.MARKETPLACES$TEMPLATE_FROM_ADDED_REPO);
-    } else if (entry.kind !== "mcp" && sourceRecord?.token_secret) {
-      blockedReason = t(I18nKey.MARKETPLACES$TOKEN_INSTALL_UNSUPPORTED);
-    } else if (entry.runs_code && !sourceRecord?.trusted) {
-      blockedReason = t(I18nKey.MARKETPLACES$TRUST_REQUIRED);
-    }
-  }
-
-  const managePagePath = catalogEntryPath(entry, unifiedAgentProfilesAvailable);
-
-  const handleAction = () => {
-    if (entry.kind === "automation") {
-      navigate(managePagePath);
-      return;
-    }
-    if (entry.kind === "mcp") {
-      if (isIntegrationCatalogEntry(entry.manifest)) {
-        setMcpTarget({
-          entry: entry.manifest,
-          marketplace: entry.marketplace,
-          name: entry.name,
-        });
-      }
-      return;
-    }
-    install(entry);
-  };
+  // The item page offers another installation of an installed MCP server, so
+  // its action is checked as a new install.
+  const action = actionFor(
+    entry.kind === "mcp" ? { ...entry, installed: false } : entry,
+  );
 
   return (
     <>
@@ -173,24 +128,11 @@ function ServerMarketplaceItem({
         entry={entry}
         sourceRecord={sourceRecord}
         actionLabel={t(catalogActionLabelKey(entry))}
-        isBusy={isBusy(entry.id)}
-        blockedReason={blockedReason}
-        onAction={handleAction}
+        isBusy={action.isBusy}
+        blockedReason={action.blockedReason}
+        onAction={action.onAction}
       />
-      {confirmation}
-      {mcpTarget ? (
-        <InstallServerModal
-          allowNaming
-          mcpOnly
-          entry={mcpTarget.entry}
-          existingServers={mcpServers}
-          marketplaceTarget={{
-            marketplace: mcpTarget.marketplace,
-            name: mcpTarget.name,
-          }}
-          onClose={() => setMcpTarget(null)}
-        />
-      ) : null}
+      {modals}
     </>
   );
 }
@@ -202,16 +144,9 @@ function BundledMarketplaceItem({
 }: MarketplaceItemContentProps) {
   const { t } = useTranslation("openhands");
   const { navigate } = useNavigation();
-  const canManageApps = useCanManageCanvasApps();
-  const { url: orgMcpSettingsUrl } = useCloudMcpSettingsUrl();
-  const { isInstalled, mcpServers, isReady } = useMarketplaceInstallState();
-  const unifiedAgentProfilesAvailable = useUnifiedAgentProfilesAvailability();
-  const { data: pluginCatalog } = usePluginsMarketplaceCatalog();
-  const installPlugin = useInstallPlugin();
-  const installApp = useInstallCanvasExtension();
-  const { isBusy, run } = useBusyIds();
-  const [mcpEntry, setMcpEntry] =
-    React.useState<IntegrationCatalogEntry | null>(null);
+  const { actionFor, modals, mcpServers, isInstalled } = useBundledEntryActions(
+    { mcpOnly: true },
+  );
 
   const rawEntry = React.useMemo(
     () =>
@@ -232,44 +167,7 @@ function BundledMarketplaceItem({
     ...rawEntry,
     installed: isInstalled(rawEntry),
   };
-  const managePagePath = catalogEntryPath(entry, unifiedAgentProfilesAvailable);
-
-  const handleAction = () => {
-    if (
-      entry.kind === "automation" ||
-      (entry.kind === "mcp" && orgMcpSettingsUrl) ||
-      (entry.kind === "app" && !canManageApps)
-    ) {
-      navigate(managePagePath);
-      return;
-    }
-    if (entry.kind === "mcp") {
-      if (isIntegrationCatalogEntry(entry.manifest)) {
-        setMcpEntry(entry.manifest);
-      }
-      return;
-    }
-    if (entry.kind === "plugin") {
-      const served = pluginCatalog?.plugins.find(
-        (plugin) => plugin.name === entry.name,
-      );
-      const source = served ?? entry.install_source;
-      if (source) {
-        run(entry.id, () =>
-          installPlugin.mutateAsync({
-            source: source.source,
-            ref: source.ref,
-            repo_path: source.repo_path,
-          }),
-        );
-      }
-      return;
-    }
-    if (entry.kind === "app" && entry.install_source) {
-      const installSource = entry.install_source;
-      run(entry.id, () => installApp.mutateAsync(installSource));
-    }
-  };
+  const action = actionFor(entry);
 
   return (
     <>
@@ -277,22 +175,10 @@ function BundledMarketplaceItem({
         servers={mcpServers}
         entry={entry}
         actionLabel={t(catalogActionLabelKey(entry))}
-        isBusy={
-          isBusy(entry.id) ||
-          (entry.installed !== null && !isReady) ||
-          (entry.kind === "plugin" && !pluginCatalog)
-        }
-        onAction={handleAction}
+        isBusy={action.isBusy}
+        onAction={action.onAction}
       />
-      {mcpEntry ? (
-        <InstallServerModal
-          allowNaming
-          mcpOnly
-          entry={mcpEntry}
-          existingServers={mcpServers}
-          onClose={() => setMcpEntry(null)}
-        />
-      ) : null}
+      {modals}
     </>
   );
 }

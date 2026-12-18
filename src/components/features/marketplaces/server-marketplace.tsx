@@ -1,24 +1,17 @@
-import { useMarketplaceInstall } from "#/components/features/marketplaces/use-marketplace-install";
 import { useMarketplaceEntriesWithLocal } from "#/hooks/use-local-marketplace-entries";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { Plus } from "lucide-react";
-import type { IntegrationCatalogEntry } from "@openhands/extensions/integrations";
-import { InstallServerModal } from "#/components/features/mcp-page";
 import { BrandButton } from "#/components/features/settings/brand-button";
 import { ConfirmationModal } from "#/components/shared/modals/confirmation-modal";
 import { useNavigation } from "#/context/navigation-context";
 import { useMarketplaceCatalog } from "#/hooks/query/use-marketplaces";
-import { useSettings } from "#/hooks/query/use-settings";
-import { useUnifiedAgentProfilesAvailability } from "#/hooks/use-agent-profile-availability";
 import {
   useRefreshMarketplace,
   useRemoveMarketplace,
   useUpdateMarketplace,
 } from "#/hooks/mutation/use-manage-marketplaces";
 import { I18nKey } from "#/i18n/declaration";
-import { getSettingsMcpConfig } from "#/utils/mcp-config";
-import { flattenMcpConfig } from "#/utils/mcp-installed-servers";
 import {
   getMcpMarketplaceCatalog,
   isIntegrationCatalogEntry,
@@ -32,11 +25,7 @@ import type {
 } from "#/types/marketplaces";
 import { AddMarketplaceModal } from "./add-marketplace-modal";
 import { CatalogErrors, LoadError } from "./catalog-errors";
-import {
-  catalogEntryPath,
-  isLegacyCustomAutomation,
-  toCardEntry,
-} from "./catalog-kinds";
+import { isLegacyCustomAutomation, toCardEntry } from "./catalog-kinds";
 import { LOCAL_SOURCE, ManageSourcesModal } from "./manage-sources-modal";
 import {
   MarketplaceCatalogView,
@@ -45,6 +34,7 @@ import {
 import { MarketplaceLoading } from "./marketplace-page";
 import { parseMarketplaceSearchParams } from "./marketplace-url-state";
 import { useHiddenMarketplaceSources } from "./use-hidden-marketplace-sources";
+import { useServerEntryActions } from "./use-marketplace-entry-actions";
 
 function visibleEntries(
   entries: CatalogEntry[],
@@ -62,12 +52,6 @@ function visibleEntries(
   });
 }
 
-interface McpTarget {
-  entry: IntegrationCatalogEntry;
-  marketplace: string;
-  name: string;
-}
-
 interface ServerMarketplaceProps {
   marketplaces: MarketplaceSource[];
 }
@@ -75,18 +59,13 @@ interface ServerMarketplaceProps {
 /**
  * The marketplaces a local agent-server serves: the OpenHands extensions
  * catalog and the repositories the user added.
- *
- * Every action goes through the agent-server's marketplace install, which
- * refuses code from an untrusted marketplace; an MCP server first collects
- * its credentials, and a template opens its setup in the automation service.
+ * Entry actions come from useServerEntryActions.
  */
 export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
   const { t } = useTranslation("openhands");
-  const { navigate, currentSearch } = useNavigation();
-  const unifiedAgentProfilesAvailable = useUnifiedAgentProfilesAvailability();
-  const { data: settings } = useSettings();
+  const { currentSearch } = useNavigation();
   const catalogQuery = useMarketplaceCatalog();
-  const { install, isBusy, confirmation } = useMarketplaceInstall();
+  const { actionFor, modals } = useServerEntryActions(marketplaces);
   const updateMarketplace = useUpdateMarketplace();
   const refreshMarketplace = useRefreshMarketplace();
   const removeMarketplace = useRemoveMarketplace();
@@ -106,7 +85,6 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
           (typeof window !== "undefined" ? window.location.search : ""),
       ).selectedSources,
   );
-  const [mcpTarget, setMcpTarget] = React.useState<McpTarget | null>(null);
   const [showAddModal, setShowAddModal] = React.useState(false);
   const [showManageSources, setShowManageSources] = React.useState(false);
   const [confirmRemoveSource, setConfirmRemoveSource] =
@@ -114,15 +92,6 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
   const [confirmTrustSource, setConfirmTrustSource] =
     React.useState<MarketplaceSource | null>(null);
 
-  const trusted = React.useMemo(
-    () => new Set(marketplaces.filter((m) => m.trusted).map((m) => m.name)),
-    [marketplaces],
-  );
-  const withToken = React.useMemo(
-    () =>
-      new Set(marketplaces.filter((m) => m.token_secret).map((m) => m.name)),
-    [marketplaces],
-  );
   const defaults = React.useMemo(
     () => new Set(marketplaces.filter((m) => m.is_default).map((m) => m.name)),
     [marketplaces],
@@ -158,52 +127,10 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
     [sources, hiddenSources],
   );
 
-  const mcpServers = React.useMemo(
-    () => flattenMcpConfig(getSettingsMcpConfig(settings)),
-    [settings],
-  );
-
   const isSourceMutationBusy =
     updateMarketplace.isPending ||
     refreshMarketplace.isPending ||
     removeMarketplace.isPending;
-
-  const blockedReason = (entry: MarketplaceCardEntry): string | undefined => {
-    if (entry.installed === true) return undefined;
-    if (entry.kind === "automation") {
-      return defaults.has(entry.marketplace)
-        ? undefined
-        : t(I18nKey.MARKETPLACES$TEMPLATE_FROM_ADDED_REPO);
-    }
-    // The agent-server refuses these for now (install records keep the URL).
-    if (entry.kind !== "mcp" && withToken.has(entry.marketplace)) {
-      return t(I18nKey.MARKETPLACES$TOKEN_INSTALL_UNSUPPORTED);
-    }
-    if (entry.runs_code && !trusted.has(entry.marketplace)) {
-      return t(I18nKey.MARKETPLACES$TRUST_REQUIRED);
-    }
-    return undefined;
-  };
-
-  const runAction = (entry: MarketplaceCardEntry) => {
-    // Templates are set up in the automation service. The catalog opens
-    // installed entries' pages itself, so only installs reach this.
-    if (entry.kind === "automation") {
-      navigate(catalogEntryPath(entry, unifiedAgentProfilesAvailable));
-      return;
-    }
-    if (entry.kind === "mcp") {
-      if (isIntegrationCatalogEntry(entry.manifest)) {
-        setMcpTarget({
-          entry: entry.manifest,
-          marketplace: entry.marketplace,
-          name: entry.name,
-        });
-      }
-      return;
-    }
-    install(entry);
-  };
 
   const handleToggleTrusted = (source: MarketplaceSource) => {
     if (source.trusted) {
@@ -295,27 +222,11 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
           selectedSources={selectedSources}
           onSelectedSourcesChange={setSelectedSources}
           onHideSource={hideSource}
-          actionFor={(entry) => ({
-            isBusy: isBusy(entry.id),
-            blockedReason: blockedReason(entry),
-            onAction: () => runAction(entry),
-          })}
+          actionFor={actionFor}
         />
       ) : null}
 
-      {confirmation}
-      {mcpTarget ? (
-        <InstallServerModal
-          allowNaming
-          entry={mcpTarget.entry}
-          existingServers={mcpServers}
-          marketplaceTarget={{
-            marketplace: mcpTarget.marketplace,
-            name: mcpTarget.name,
-          }}
-          onClose={() => setMcpTarget(null)}
-        />
-      ) : null}
+      {modals}
 
       {showManageSources ? (
         <ManageSourcesModal
