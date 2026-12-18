@@ -82,6 +82,7 @@ export const FORK_TEST_SUITES = [
   "__tests__/themes/color-themes.test.tsx",
   "__tests__/themes/tailwind-text-base.test.ts",
   "__tests__/themes/shared-recipes.test.ts",
+  "__tests__/themes/fixed-owner-colors.test.tsx",
   "__tests__/utils/hover-reveal-classes.test.ts",
   "__tests__/utils/workspace-file-discovery.test.ts",
   "__tests__/vite-config.test.ts",
