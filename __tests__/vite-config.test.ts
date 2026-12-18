@@ -10,6 +10,9 @@ import { join, resolve } from "node:path";
 import { Script } from "node:vm";
 import { parse, type AnyNode, type AtRule, type Rule } from "postcss";
 import { afterEach, describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { H1, H2, H3 } from "../src/ui/typography";
 
 afterEach(() => {
   delete process.env.BUILD_LIB;
@@ -252,6 +255,107 @@ describe("vite library build", () => {
       expect(matches, `Single scoped recipe: ${name}`).toHaveLength(1);
       return matches[0];
     };
+
+    // Read classes from real heading renders, then check their declarations in
+    // the shipped scoped stylesheet. No copied component recipe can pass if a
+    // variant stops reaching the rendered semantic heading or its CSS is lost.
+    for (const [component, props, tag, expected] of [
+      [
+        H1,
+        {},
+        "h1",
+        {
+          "font-size": "32px",
+          "line-height": "calc(var(--spacing) * 5)",
+          color: "var(--oh-contrast)",
+        },
+      ],
+      [
+        H1,
+        { size: "compact", className: "mb-4 text-center" },
+        "h1",
+        {
+          "font-size": "var(--text-2xl)",
+          "line-height": "var(--tw-leading,var(--text-2xl--line-height))",
+          color: "var(--oh-contrast)",
+          "margin-bottom": "calc(var(--spacing) * 4)",
+          "text-align": "center",
+        },
+      ],
+      [
+        H1,
+        { leading: "normal", className: "w-full text-center" },
+        "h1",
+        {
+          "font-size": "32px",
+          "line-height": "var(--leading-normal)",
+          width: "100%",
+          "text-align": "center",
+        },
+      ],
+      [
+        H2,
+        {},
+        "h2",
+        {
+          "font-size": "var(--text-xl)",
+          "line-height": "calc(var(--spacing) * 6)",
+          color: "var(--oh-contrast)",
+          "letter-spacing": "-.02em",
+        },
+      ],
+      [
+        H3,
+        {},
+        "h3",
+        {
+          "font-size": "var(--text-sm)",
+          "line-height": "var(--tw-leading,var(--text-sm--line-height))",
+          color: "var(--oh-text-tertiary)",
+        },
+      ],
+      [
+        H2,
+        { className: "pr-6 text-muted" },
+        "h2",
+        {
+          "font-size": "var(--text-xl)",
+          "line-height": "calc(var(--spacing) * 6)",
+          "padding-right": "calc(var(--spacing) * 6)",
+          color: "var(--oh-muted)",
+          "letter-spacing": "-.02em",
+        },
+      ],
+      [
+        H3,
+        { className: "mb-2 text-contrast" },
+        "h3",
+        {
+          "font-size": "var(--text-sm)",
+          "line-height": "var(--tw-leading,var(--text-sm--line-height))",
+          color: "var(--oh-contrast)",
+        },
+      ],
+    ] as const) {
+      const markup = renderToStaticMarkup(
+        createElement(component, { ...props, children: "Title" }),
+      );
+      expect(markup).toMatch(new RegExp(`^<${tag} `));
+      const renderedClasses = markup.match(/class="([^"]+)"/)?.[1].split(" ");
+      expect(renderedClasses).toBeDefined();
+      const headingStyle = Object.assign(
+        {},
+        ...renderedClasses!.map((name) => declarations(recipe(name))),
+      );
+      // Font-size utilities use --tw-leading when an explicit heading leading
+      // utility is present, regardless of utility/class serialization order.
+      if (headingStyle["--tw-leading"])
+        headingStyle["line-height"] = headingStyle["--tw-leading"];
+      expect(headingStyle).toMatchObject({
+        ...expected,
+        "font-weight": "var(--font-weight-medium)",
+      });
+    }
     // These aliases resolve the exact public Canvas variables, including host overrides.
     expect(declarations(recipe("top-(--settings-menu-top)"))).toEqual({
       top: "var(--settings-menu-top)",

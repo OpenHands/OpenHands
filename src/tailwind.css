@@ -89,6 +89,9 @@
   --color-base-secondary: var(--oh-color-base-secondary);
   --color-danger: var(--oh-color-danger);
   --color-danger-foreground: var(--oh-danger-foreground);
+  /* Preserve the high-risk alert's existing dark warning colors. */
+  --color-high-risk-border: #FF0006;
+  --color-high-risk-surface: #4A0709;
   --color-success: var(--oh-color-success);
   /* @spec MCP-004 — Form feedback follows readable theme text roles */
   --color-feedback-error: var(--oh-feedback-error);
@@ -1539,4 +1542,8 @@ code .token {
 /* Settings and aside-free pages reserve the same gutter as their previous recipe. */
 @utility settings-page-scroll-gutter {
   scrollbar-gutter: stable;
+}
+
+@utility corrective-nudge-icon-offset {
+  margin-top: 5px;
 }
