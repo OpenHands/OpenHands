@@ -165,6 +165,15 @@ describe("setupDraftFromServerDraft", () => {
     expect(draft.form?.runAsUserId).toBe("sa-1");
   });
 
+  it("keeps an explicitly empty event selection when reopening a saved draft", () => {
+    const saved = {
+      ...baseSavedDraft,
+      draft: { trigger: { type: "event", source: "jira_dc", on: [] } },
+    } satisfies AutomationDraftApiResponse;
+
+    expect(setupDraftFromServerDraft(saved).form?.eventKey).toBe("");
+  });
+
   it("keeps the factory a saved draft was started in", () => {
     const saved = {
       ...baseSavedDraft,

@@ -28,6 +28,8 @@
 }
 
 @theme inline {
+  /* Preserve the shared extension pill's existing dark-only 4% white overlay. */
+  --color-extension-module-pill-overlay: rgba(255, 255, 255, 0.04);
   /* Colour emoji first, for reaction chips: theme fonts can carry plain emoji glyphs. */
   --font-emoji:
     "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
@@ -55,6 +57,7 @@
   --radius-composer: 15px;
   --radius-file-action: 7px;
   --radius-facet-control: 3px;
+  --radius-sparkline-bar: 1px;
 
   /* Markdown code padding follows the code's own font size, not the root. */
   --spacing-code-inline-x: 0.4em;
@@ -131,6 +134,9 @@
   --color-git-control: rgba(71, 74, 84, 0.5);
   --color-border-subtle: var(--oh-border-subtle);
   --color-divider: var(--oh-divider);
+  --color-acp-settings-muted: #717888;
+  --color-acp-settings-divider: #3d4046;
+  --color-on-warning: var(--oh-warning-foreground);
   /* The ring and popover bar share a readable track across palettes. */
   --color-context-window-track: color-mix(
     in srgb,
@@ -150,6 +156,15 @@
   --color-interactive-active: var(--oh-interactive-active);
   --color-interactive-selected: var(--oh-interactive-selected);
 
+  /* Below-composer chip state aliases */
+  --color-chip-selected: var(--oh-chip-selected);
+  --color-chip-selected-hover: var(--oh-chip-selected-hover);
+  --color-chip-quiet-hover: var(--oh-chip-quiet-hover);
+  --color-chip-locked: var(--oh-chip-locked);
+  --color-chip-border: var(--oh-chip-border);
+  --color-chip-border-hover: var(--oh-chip-border-hover);
+  --color-chip-open-border: var(--oh-chip-open-border);
+
   /* Status / accent / warning (danger & success already aliased above) */
   --color-semantic-success: var(--oh-success);
   --color-semantic-danger: var(--oh-danger);
@@ -163,6 +178,9 @@
   --color-canvas-update: #3b82f6;
   --color-canvas-update-surface: #1e3a5f;
   --color-canvas-version-copy: var(--oh-text);
+  /* Cloud Plan mode accent used on composer border and quiet Plan pill. */
+  --color-planning-accent: #597ff4;
+  --color-planning-accent-surface: #4a67bd;
 
   /* Status badge / banner pairs (see status-tone-classes.ts) */
   --color-success-soft: var(--oh-success-soft);
@@ -242,6 +260,15 @@
   --oh-interactive-selected: var(
     --cool-grey-600
   ); /* selected within a panel (on 800/925 bg) */
+  /* Below-composer Focus-Forward chips: one token per state so every theme
+     tunes them directly (see composerChip*ClassName in form-control-classes). */
+  --oh-chip-selected: var(--cool-grey-800); /* soft tint: a chosen workspace, environment, or plugins */
+  --oh-chip-selected-hover: color-mix(in srgb, var(--oh-chip-selected) 88%, var(--oh-contrast)); /* selected chip hover, a step toward the ink */
+  --oh-chip-quiet-hover: color-mix(in srgb, var(--oh-contrast) 8%, transparent); /* hover fill for an unselected / empty chip */
+  --oh-chip-locked: color-mix(in srgb, var(--oh-contrast) 8%, transparent); /* read-only fill once a conversation has started */
+  --oh-chip-border: var(--oh-border-subtle); /* outline for unselected, locked, and disabled chips */
+  --oh-chip-border-hover: var(--oh-border);
+  --oh-chip-open-border: color-mix(in srgb, var(--oh-focus) 50%, var(--oh-border)); /* chip whose popover is open */
   --oh-context-window-foreground: var(--oh-foreground);
   --oh-context-window-track-weight: 42%;
   --oh-scrollbar: color-mix(in srgb, var(--cool-grey-400) 30%, transparent);
@@ -829,6 +856,35 @@ code .token {
 }
 
 /* Shine text effect for streaming content */
+/* Important at the call site preserves the former inline animation's precedence
+   over caller styles; unrelated caller layout styles remain untouched. */
+@utility text-shimmer {
+  background-image: repeating-linear-gradient(
+    90deg,
+    var(--oh-muted) 0%,
+    var(--oh-muted) var(--text-shimmer-start),
+    var(--oh-foreground) var(--text-shimmer-center),
+    var(--oh-muted) var(--text-shimmer-end),
+    var(--oh-muted) var(--text-shimmer-period)
+  );
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: oh-text-shimmer var(--text-shimmer-duration) linear infinite;
+}
+
+@keyframes oh-text-shimmer {
+  from {
+    background-position: 16% center;
+  }
+  to {
+    background-position: 0% center;
+  }
+}
+
 @keyframes shine {
   0% {
     background-position: 200% 0%;
@@ -887,6 +943,10 @@ code .token {
   box-shadow:
     0px 4px 6px -4px rgba(0, 0, 0, 0.1),
     0px 10px 15px -3px rgba(0, 0, 0, 0.1);
+}
+
+@utility home-launcher-top-space {
+  padding-top: max(4rem, 28vh);
 }
 
 /* Fixed SVG illustration coordinates stay in pixels in embedded roots. */
@@ -964,6 +1024,14 @@ code .token {
 }
 
 /* Keep extension add/detail dialogs within their existing viewport limits. */
+@utility backend-manager-height {
+  max-height: 70vh;
+}
+
+@utility managed-agents-dialog-height {
+  height: 80vh;
+}
+
 @utility extension-dialog-viewport {
   max-width: 90vw;
   max-height: 85vh;
@@ -1181,7 +1249,19 @@ code .token {
   font-size: 11px;
 }
 
+@utility settings-list-height {
+  max-height: min(70vh, 39rem);
+}
+
+@utility meta-profile-menu-width {
+  width: 160px;
+}
+
 @utility workspace-manager-dialog {
+  max-height: 70vh;
+}
+
+@utility agent-inline-llm-editor-height {
   max-height: 70vh;
 }
 
@@ -1193,6 +1273,17 @@ code .token {
   stroke-width: 1.75;
 }
 
+@utility mcp-logo-mask {
+  mask-image: var(--mcp-logo-mask);
+  mask-size: contain;
+  mask-repeat: no-repeat;
+  mask-position: center;
+}
+
+@utility mcp-logo-image-inset {
+  padding: 22%;
+}
+
 @utility catalog-remove-icon-stroke {
   stroke-width: 2.5;
 }
@@ -1200,6 +1291,10 @@ code .token {
 /* Menu geometry keeps its existing pixel, rem and viewport units. */
 @utility tools-menu-offset {
   left: -16px;
+}
+
+@utility composer-overflow-anchor {
+  transform: translateY(-100%);
 }
 
 @utility tools-submenu-offset {
@@ -1210,8 +1305,36 @@ code .token {
   top: -6px;
 }
 
-@utility profile-menu-height {
-  max-height: 60vh;
+@utility settings-combobox-list-height {
+  max-height: 18rem;
+}
+
+/* Composer focus ring: activates only when the prompt textbox itself has focus,
+   never when clicking toolbar buttons inside the composer. */
+@utility composer-input-focus {
+  &:has(.chat-input:focus) {
+    border-color: color-mix(in srgb, var(--oh-focus) 45%, var(--oh-border));
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--oh-focus) 14%, transparent);
+  }
+}
+
+/* Wide two-column Combined Agent + Model popover with room for 3-wide effort controls. */
+@utility agent-model-popover-width {
+  width: min(35rem, calc(100vw - 2rem));
+}
+
+@utility agent-model-popover-grid {
+  grid-template-columns: minmax(12.5rem, 0.8fr) minmax(18rem, 1.2fr);
+}
+
+/* Compact (one-section-open) Agent + Model popover for narrow composers. */
+@utility agent-model-popover-compact-width {
+  width: var(--compact-picker-width, min(22rem, calc(100vw - 2rem)));
+}
+
+/* Measured room above the composer pill, set inline by the picker. */
+@utility agent-model-popover-max-height {
+  max-height: var(--agent-model-popover-max-height, 60vh);
 }
 
 @utility new-conversation-menu-height {
@@ -1268,6 +1391,22 @@ code .token {
   max-height: min(60vh, calc(100dvh - 5rem));
 }
 
+@utility mobile-sidebar-width {
+  width: min(300px, 85vw);
+}
+
+@utility sidebar-section-bleed-width {
+  width: calc(100% + 0.625rem);
+}
+
+@utility sidebar-backend-popover-offset {
+  bottom: -4px;
+}
+
+@utility conversation-status-dot-inset {
+  margin-left: 3.5px;
+}
+
 @utility file-strip-scrollbar-hidden {
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -1277,12 +1416,21 @@ code .token {
   }
 }
 
+@utility image-lightbox-bounds {
+  max-height: 90vh;
+  max-width: 90vw;
+}
+
 @utility file-discovery-viewport-height {
   max-height: 90vh;
 }
 
 @utility dialog-viewport-width {
   max-width: 90vw;
+}
+
+@utility mcp-editor-viewport-height {
+  max-height: 90vh;
 }
 
 @utility onboarding-viewport-height {
@@ -1307,6 +1455,18 @@ code .token {
 
 @utility automation-import-width {
   width: min(36rem, calc(100vw - 2rem));
+}
+
+@utility btw-messages-height {
+  max-height: 40vh;
+}
+
+@utility overview-mobile-content-height {
+  max-height: min(50vh, 420px);
+}
+
+@utility project-sidebar-height {
+  max-height: 40vh;
 }
 
 @utility dialog-scroll-height {
@@ -1336,6 +1496,34 @@ code .token {
   --oh-scroll-fade-from: var(--oh-color-tertiary);
 }
 
+/* Conversation name menu offsets keep the original relative metrics. */
+@utility conversation-share-toggle-on {
+  --tw-translate-x: calc(1rem - 1px);
+  translate: var(--tw-translate-x) var(--tw-translate-y);
+}
+
+@utility conversation-name-mobile-offset {
+  --tw-translate-x: 34%;
+  translate: var(--tw-translate-x) var(--tw-translate-y);
+}
+
+@utility conversation-tabs-measure-offset {
+  left: -10000px;
+}
+
+@utility conversation-preview-width {
+  max-width: min(280px, 90vw);
+}
+
+/* While resizing tools, preserve reveal animation without interpolating width. */
+@utility transition-panel-reveal {
+  transition-property: opacity, transform;
+}
+
+@utility conversation-overview-value-width {
+  max-width: 45%;
+}
+
 @utility metadata-grid-columns {
   grid-template-columns: auto 1fr;
 }
@@ -1346,4 +1534,9 @@ code .token {
 
 @utility run-log-detail-columns {
   grid-template-columns: 5rem minmax(0, 1fr);
+}
+
+/* Settings and aside-free pages reserve the same gutter as their previous recipe. */
+@utility settings-page-scroll-gutter {
+  scrollbar-gutter: stable;
 }

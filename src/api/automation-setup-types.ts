@@ -66,6 +66,8 @@ export interface AutomationSetupDraft {
   prompt: string;
   kind: AutomationSetupKind;
   plugins?: string[];
+  /** The catalog template this setup started from, for its connections. */
+  templateId?: string;
   editingAutomationId?: string;
   serverDraftId?: string;
   /** Request last saved to `serverDraftId`, to tell unsaved edits apart. */
@@ -93,6 +95,11 @@ export interface AutomationSetupDraft {
    * automation runs as a person and the service reports its visibility.
    */
   existingVisibility?: AutomationVisibility;
+  /**
+   * The form's event key is the GitHub default the setup form generated,
+   * not one a person or the agent chose or a saved event trigger stored.
+   */
+  generatedEventKey?: boolean;
   /**
    * The edited automation's All Hands Mode. Set only when it can be changed:
    * the automation runs as a service account and the service reports it.

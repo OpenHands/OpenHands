@@ -34,6 +34,7 @@ import {
   getAutomationFormSession,
 } from "#/api/automation-form-session";
 import FactoriesList from "#/routes/factories-list";
+import FactoryDescription from "#/routes/factory-description";
 import FactoryDetail from "#/routes/factory-detail";
 import type { Backend } from "#/api/backend-registry/types";
 import type { Automation, Factory } from "#/types/automation";
@@ -187,6 +188,10 @@ function renderAt(path: string) {
             <Routes>
               <Route path="/factories" element={<FactoriesList />} />
               <Route path="/factories/:factoryId" element={<FactoryDetail />} />
+              <Route
+                path="/factories/:factoryId/description"
+                element={<FactoryDescription />}
+              />
               <Route path="/automate" element={<AutomationsDashboard />} />
               <Route
                 path="/automations/setup"
@@ -536,7 +541,10 @@ describe("adding automations to a factory", () => {
   ) => {
     renderAt("/factories/f-core");
     await screen.findByTestId("automation-card-a-reviewer");
-    await openFactoryAction(user, I18nKey.FACTORIES$ADD_AUTOMATIONS);
+    await user.click(screen.getByTestId("automations-add-automation"));
+    await user.click(
+      screen.getByTestId("automations-add-existing-automations"),
+    );
     return screen.findByTestId("add-automations-modal");
   };
 
@@ -1313,10 +1321,33 @@ describe("FactoryDetail", () => {
       screen.getByTestId("automations-add-automation-create"),
     ).toBeInTheDocument();
     expect(
+      screen.getByTestId("automations-add-existing-automations"),
+    ).toBeInTheDocument();
+    expect(
       screen.getByTestId("automations-import-automation"),
     ).toBeInTheDocument();
     expect(
       screen.queryByTestId("automations-git-sync"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps Add automations out of the factory's kebab menu", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    renderAt("/factories/f-core");
+    await screen.findByTestId("automation-card-a-reviewer");
+
+    // Act
+    await user.click(
+      within(screen.getByTestId("factory-actions")).getByLabelText(
+        I18nKey.AUTOMATIONS$ACTIONS_MENU,
+      ),
+    );
+
+    // Assert
+    expect(screen.getByText(I18nKey.FACTORIES$RENAME)).toBeInTheDocument();
+    expect(
+      screen.queryByText(I18nKey.FACTORIES$ADD_AUTOMATIONS),
     ).not.toBeInTheDocument();
   });
 
@@ -1347,6 +1378,9 @@ describe("FactoryDetail", () => {
 
     // Act
     await user.click(screen.getByTestId("automations-add-automation"));
+    expect(
+      screen.queryByTestId("automations-add-existing-automations"),
+    ).not.toBeInTheDocument();
     await user.click(screen.getByTestId("automations-add-automation-create"));
 
     // Assert
@@ -1417,5 +1451,139 @@ describe("FactoryDetail", () => {
     await waitFor(() =>
       expect(screen.getByTestId("factory-not-found")).toBeInTheDocument(),
     );
+  });
+});
+
+describe("a factory's description", () => {
+  const described = createFactory({
+    id: "f-core",
+    name: "Core SDLC",
+    description:
+      "# Core SDLC\n\nReviews and triages **every** pull request.\n\n- [Runbook](https://example.com/runbook)\n\n<script>window.hacked = true</script>",
+  });
+
+  function serveFactory(factory: Factory) {
+    vi.mocked(AutomationService.getFactory).mockResolvedValue(factory);
+  }
+
+  it("offers a Description page that renders the markdown", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    serveFactory(described);
+    renderAt("/factories/f-core");
+
+    // Act
+    const [link] = await screen.findAllByTestId(
+      "factory-navigation-description",
+    );
+    await user.click(link);
+
+    // Assert
+    const description = await screen.findByTestId("factory-description");
+    expect(
+      within(description).getByRole("heading", { name: "Core SDLC" }),
+    ).toBeInTheDocument();
+    expect(within(description).getByText("every").tagName).toBe("STRONG");
+    expect(
+      within(description).getByRole("link", { name: "Runbook" }),
+    ).toHaveAttribute("href", "https://example.com/runbook");
+  });
+
+  it("lists Description before Automations in the navigation", async () => {
+    // Arrange
+    serveFactory(described);
+
+    // Act
+    renderAt("/factories/f-core");
+    await screen.findByTestId("automation-card-a-reviewer");
+
+    // Assert
+    const nav = screen.getByTestId("factory-navbar-desktop");
+    expect(
+      within(nav)
+        .getAllByRole("link")
+        .map((link) => link.getAttribute("data-testid")),
+    ).toEqual([
+      "factory-navigation-description",
+      "factory-navigation-automations",
+    ]);
+  });
+
+  it("scrolls to a heading when a table-of-contents link is clicked", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    serveFactory(
+      createFactory({
+        id: "f-core",
+        name: "Core SDLC",
+        description:
+          "- [Setup](#setup)\n- [How it works](#how-it-works)\n\n## Setup\n\nFirst.\n\n## How it works\n\nSecond.",
+      }),
+    );
+    renderAt("/factories/f-core/description");
+    const description = await screen.findByTestId("factory-description");
+    const target = within(description).getByRole("heading", {
+      name: "How it works",
+    });
+
+    // Act
+    await user.click(
+      within(description).getByRole("link", { name: "How it works" }),
+    );
+
+    // Assert
+    expect(target).toHaveAttribute("id", "user-content-how-it-works");
+    expect(
+      vi.mocked(HTMLElement.prototype.scrollIntoView).mock.contexts,
+    ).toContain(target);
+  });
+
+  it("strips scripts from the description", async () => {
+    // Arrange
+    serveFactory(described);
+
+    // Act
+    renderAt("/factories/f-core/description");
+    const description = await screen.findByTestId("factory-description");
+
+    // Assert
+    expect(description.querySelector("script")).toBeNull();
+    expect((window as unknown as { hacked?: boolean }).hacked).toBeUndefined();
+  });
+
+  it.each([
+    ["has a null description", { description: null }],
+    ["has an empty description", { description: "" }],
+    ["has a blank description", { description: "  \n " }],
+    ["comes from a service that sends no description", {}],
+  ])("hides the Description page when the factory %s", async (_name, patch) => {
+    // Arrange
+    serveFactory(createFactory({ id: "f-core", name: "Core SDLC", ...patch }));
+
+    // Act
+    renderAt("/factories/f-core");
+    await screen.findByTestId("automation-card-a-reviewer");
+
+    // Assert
+    expect(
+      screen.getAllByTestId("factory-navigation-automations").length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.queryByTestId("factory-navigation-description"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("says there is no description when the page is opened directly", async () => {
+    // Arrange
+    serveFactory(createFactory({ id: "f-core", name: "Core SDLC" }));
+
+    // Act
+    renderAt("/factories/f-core/description");
+
+    // Assert
+    expect(
+      await screen.findByTestId("factory-no-description"),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("factory-description")).not.toBeInTheDocument();
   });
 });

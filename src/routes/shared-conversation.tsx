@@ -1,5 +1,5 @@
 import React from "react";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { I18nKey } from "#/i18n/declaration";
 import { useSharedConversation } from "#/hooks/query/use-shared-conversation";
@@ -11,8 +11,15 @@ import { shouldRenderEvent } from "#/components/conversation-events/chat/event-c
 import { LoadingSpinner } from "#/components/shared/loading-spinner";
 import { handleEventForUI } from "#/utils/handle-event-for-ui";
 import { OpenHandsEvent } from "#/types/agent-server/core";
-import OpenHandsLogo from "#/assets/branding/openhands-logo.svg?react";
 import { useInfiniteScroll } from "#/hooks/use-infinite-scroll";
+import {
+  CHAT_BODY_CLASS_NAME,
+  CHAT_COMPOSER_CLASS_NAME,
+  CHAT_SCROLL_BOTTOM_PADDING_CLASS_NAME,
+  CHAT_SCROLL_CLASS_NAME,
+  CHAT_THREAD_CLASS_NAME,
+} from "#/components/features/chat/chat-layout";
+import { cn } from "#/utils/utils";
 import { useAllHandsState } from "#/hooks/query/use-all-hands";
 import { useSendAllHandsMessage } from "#/hooks/mutation/use-send-all-hands-message";
 import { AllHandsAuthorsContext } from "#/components/features/all-hands/all-hands-authors-context";
@@ -164,7 +171,7 @@ function SharedConversationPage({
 
   if (isLoading) {
     return (
-      <div className="flex h-dvh items-center justify-center bg-canvas-base app-shell-safe-area">
+      <div className="flex h-full items-center justify-center bg-canvas-base">
         <LoadingSpinner size="large" />
       </div>
     );
@@ -172,108 +179,109 @@ function SharedConversationPage({
 
   if (error || !conversation) {
     return (
-      <div className="flex h-dvh items-center justify-center bg-canvas-base app-shell-safe-area">
+      <div className="flex h-full items-center justify-center bg-canvas-base">
         <div className="text-contrast">{t(I18nKey.CONVERSATION$NOT_FOUND)}</div>
       </div>
     );
   }
 
   return (
-    <div className="h-dvh bg-canvas-base text-contrast flex flex-col app-shell-safe-area">
-      {/* Header with logo, conversation title and branch info */}
-      <div className="border-b border-border-subtle p-4 flex-shrink-0">
-        <div className="max-w-4xl mx-auto flex items-start gap-4">
-          <Link
-            to="/conversations"
-            className="flex-shrink-0"
-            aria-label={t(I18nKey.BRANDING$OPENHANDS_LOGO)}
+    <div className="flex h-full min-h-0 flex-col bg-canvas-base text-contrast">
+      {/* Same header row as the live chat. It holds the title, and with All
+          Hands Mode who has the conversation open and the audit log. */}
+      <div className="flex h-10 min-h-10 shrink-0 items-center gap-3 px-3">
+        <h1 className="min-w-0 truncate text-base font-normal leading-5">
+          {conversation.title || t(I18nKey.CONVERSATION$SHARED_CONVERSATION)}
+        </h1>
+        {allHandsEnabled && allHands ? (
+          <AllHandsViewers viewers={allHands.viewers} />
+        ) : null}
+        {allHands?.can_view_audit ? (
+          <button
+            type="button"
+            data-testid="all-hands-audit-toggle"
+            aria-expanded={isAuditLogOpen}
+            onClick={() => setIsAuditLogOpen((open) => !open)}
+            className="ml-auto flex-shrink-0 cursor-pointer rounded-md border border-border px-2 py-1 text-sm text-contrast hover:bg-interactive-hover"
           >
-            <OpenHandsLogo
-              width={46}
-              height={30}
-              className="text-contrast [&_path:not([fill=transparent])]:fill-current"
-            />
-          </Link>
-          <div className="flex-1 min-w-0">
-            <h1 className="text-xl font-medium mb-2">
-              {conversation?.title ||
-                t(I18nKey.CONVERSATION$SHARED_CONVERSATION)}
-            </h1>
-            {conversation?.selected_branch && (
-              <div className="text-sm text-muted">
-                {t(I18nKey.CONVERSATION$BRANCH)}: {conversation.selected_branch}
-              </div>
-            )}
-            {conversation?.selected_repository && (
-              <div className="text-sm text-muted">
-                {t(I18nKey.CONVERSATION$REPOSITORY)}:{" "}
-                {conversation.selected_repository}
-              </div>
-            )}
-            {conversation?.llm_model && (
-              <div className="text-sm text-muted">
-                {t(I18nKey.LLM$MODEL)}: {conversation.llm_model}
-              </div>
-            )}
-            {conversation?.created_by_user_id && (
-              <div className="text-sm text-muted">
-                {t(I18nKey.CONVERSATION$CREATED_BY)}:{" "}
-                {active.backend.kind === "cloud" ? (
-                  <SharedConversationCreator
-                    userId={conversation.created_by_user_id}
-                  />
-                ) : (
-                  conversation.created_by_user_id
-                )}
-              </div>
-            )}
-            {allHandsEnabled && allHands ? (
-              <AllHandsViewers viewers={allHands.viewers} />
-            ) : null}
-          </div>
-          {allHands?.can_view_audit ? (
-            <button
-              type="button"
-              data-testid="all-hands-audit-toggle"
-              aria-expanded={isAuditLogOpen}
-              onClick={() => setIsAuditLogOpen((open) => !open)}
-              className="flex-shrink-0 cursor-pointer rounded-md border border-border px-2 py-1 text-sm text-contrast hover:bg-interactive-hover"
-            >
-              {t(I18nKey.ALL_HANDS$AUDIT_LOG)}
-            </button>
-          ) : null}
-        </div>
+            {t(I18nKey.ALL_HANDS$AUDIT_LOG)}
+          </button>
+        ) : null}
       </div>
 
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
-          {/* Chat panel - read-only */}
-          <div
-            ref={scrollContainerRef}
-            className="flex-1 overflow-y-auto custom-scrollbar-always px-4 pt-4 gap-2"
-          >
-            <div className="max-w-4xl mx-auto p-4 pb-8 border border-border-subtle rounded">
-              {renderableEvents.length > 0 ? (
-                <AllHandsAuthorsContext.Provider value={authorOf}>
-                  <Messages
-                    messages={renderableEvents}
-                    allEvents={conversationEvents}
-                    pendingMessages={pendingMessagesNode}
-                    readOnly
-                  />
-                </AllHandsAuthorsContext.Provider>
-              ) : (
-                <div className="flex items-center justify-center h-full">
-                  <div className="text-center text-muted py-8">
-                    {t(I18nKey.CONVERSATION$NO_HISTORY_AVAILABLE)}
+          <div className="flex min-h-0 flex-1 justify-center overflow-hidden">
+            <div className={CHAT_THREAD_CLASS_NAME}>
+              <div className={CHAT_BODY_CLASS_NAME}>
+                <div
+                  ref={scrollContainerRef}
+                  className={cn(
+                    CHAT_SCROLL_CLASS_NAME,
+                    CHAT_SCROLL_BOTTOM_PADDING_CLASS_NAME,
+                  )}
+                >
+                  {renderableEvents.length > 0 ? (
+                    <AllHandsAuthorsContext.Provider value={authorOf}>
+                      <Messages
+                        messages={renderableEvents}
+                        allEvents={conversationEvents}
+                        pendingMessages={pendingMessagesNode}
+                        readOnly
+                      />
+                    </AllHandsAuthorsContext.Provider>
+                  ) : (
+                    <div className="py-8 text-center text-muted">
+                      {t(I18nKey.CONVERSATION$NO_HISTORY_AVAILABLE)}
+                    </div>
+                  )}
+                  {isFetchingNextPage && (
+                    <div className="flex justify-center py-4">
+                      <LoadingSpinner size="small" />
+                    </div>
+                  )}
+                </div>
+
+                {/* A viewer cannot send in the chat: a read-only notice takes
+                    the place of the chat input, as it does for an archived
+                    conversation. All Hands Mode adds its own composer below. */}
+                <div className={CHAT_COMPOSER_CLASS_NAME}>
+                  <div className="mx-1 flex flex-col gap-0.5 rounded-lg border border-border-subtle bg-surface px-4 py-3">
+                    <p className="text-xs font-semibold text-foreground">
+                      {t(I18nKey.CONVERSATION$SHARED_CONVERSATION)}
+                    </p>
+                    {conversation.selected_branch && (
+                      <p className="text-xs text-muted">
+                        {t(I18nKey.CONVERSATION$BRANCH)}:{" "}
+                        {conversation.selected_branch}
+                      </p>
+                    )}
+                    {conversation.selected_repository && (
+                      <p className="text-xs text-muted">
+                        {t(I18nKey.CONVERSATION$REPOSITORY)}:{" "}
+                        {conversation.selected_repository}
+                      </p>
+                    )}
+                    {conversation.llm_model && (
+                      <p className="text-xs text-muted">
+                        {t(I18nKey.LLM$MODEL)}: {conversation.llm_model}
+                      </p>
+                    )}
+                    {conversation.created_by_user_id && (
+                      <p className="text-xs text-muted">
+                        {t(I18nKey.CONVERSATION$CREATED_BY)}:{" "}
+                        {active.backend.kind === "cloud" ? (
+                          <SharedConversationCreator
+                            userId={conversation.created_by_user_id}
+                          />
+                        ) : (
+                          conversation.created_by_user_id
+                        )}
+                      </p>
+                    )}
                   </div>
                 </div>
-              )}
-              {isFetchingNextPage && (
-                <div className="flex justify-center py-4">
-                  <LoadingSpinner size="small" />
-                </div>
-              )}
+              </div>
             </div>
           </div>
           {allHands &&

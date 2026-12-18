@@ -128,6 +128,7 @@ function mockServiceAccountsEnabled(
     isAgentProfilesEnabled: false,
     isServiceAccountsEnabled,
     isOauthV2LoginEnabled: false,
+    isModelRouterEnabled: false,
     isFactoriesEnabled,
     isAllHandsModeEnabled,
   };

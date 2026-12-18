@@ -102,6 +102,10 @@ export function getStatusCode(
     return I18nKey.CHAT_INTERFACE$STOPPED;
   }
 
+  if (executionStatus === ExecutionStatus.DELETING) {
+    return I18nKey.CHAT_INTERFACE$DELETING;
+  }
+
   // Websocket has disconnected...
   if (webSocketConnectionState && webSocketConnectionState !== "OPEN") {
     switch (webSocketConnectionState) {

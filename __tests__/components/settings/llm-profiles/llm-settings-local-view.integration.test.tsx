@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "test-utils";
 import { LlmSettingsLocalView } from "#/components/features/settings/llm-profiles/llm-settings-local-view";
 import SettingsService from "#/api/settings-service/settings-service.api";
+import LLMSubscriptionService from "#/api/llm-subscription-service";
 import ProfilesService from "#/api/profiles-service/profiles-service.api";
 import ProviderConnectionsService from "#/api/provider-connections-service/provider-connections-service.api";
 import { MOCK_DEFAULT_USER_SETTINGS } from "#/mocks/handlers";
@@ -86,6 +87,62 @@ describe("LLM profile creation with the real embedded form", () => {
         },
       },
     }));
+  });
+
+  it("restores each auth mode's model and saves the custom subscription ID", async () => {
+    vi.spyOn(LLMSubscriptionService, "getOpenAIModels").mockResolvedValue([
+      "suggested-model",
+    ]);
+    vi.spyOn(LLMSubscriptionService, "getOpenAIStatus").mockResolvedValue({
+      vendor: "openai",
+      connected: true,
+      accountEmail: null,
+      expiresAt: null,
+    });
+    const save = vi
+      .spyOn(ProfilesService, "saveProfile")
+      .mockResolvedValue({ name: "Custom", message: "Saved" });
+    const user = userEvent.setup();
+    renderWithProviders(<LlmSettingsLocalView />);
+    await user.click(await screen.findByTestId("add-llm-profile"));
+    await user.click(await screen.findByTestId("sdk-section-all-toggle"));
+    const apiModel = screen.getByTestId("llm-custom-model-input");
+    await user.clear(apiModel);
+    await user.type(apiModel, "openai/api-only");
+    const switchAuth = async (label: string) => {
+      await user.click(screen.getByTestId("llm-auth-type-input"));
+      await user.click(await screen.findByRole("option", { name: label }));
+    };
+    await switchAuth("SETTINGS$LLM_AUTH_TYPE_SUBSCRIPTION");
+    const picker = screen.getByTestId("llm-subscription-model-input");
+    await user.click(picker);
+    await user.click(
+      await screen.findByRole("option", { name: "suggested-model" }),
+    );
+    expect(picker).toHaveValue("suggested-model");
+    await user.clear(picker);
+    await user.type(picker, "custom-sub-model");
+    await switchAuth("SETTINGS$LLM_AUTH_TYPE_API_KEY");
+    expect(screen.getByTestId("llm-custom-model-input")).toHaveValue(
+      "openai/api-only",
+    );
+    await switchAuth("SETTINGS$LLM_AUTH_TYPE_SUBSCRIPTION");
+    expect(screen.getByTestId("llm-subscription-model-input")).toHaveValue(
+      "custom-sub-model",
+    );
+    await user.clear(screen.getByTestId("profile-name-input"));
+    await user.type(screen.getByTestId("profile-name-input"), "Custom");
+    await user.click(screen.getByTestId("save-profile-btn"));
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith("Custom", {
+        llm: expect.objectContaining({
+          model: "custom-sub-model",
+          auth_type: "subscription",
+          subscription_vendor: "openai",
+        }),
+        include_secrets: true,
+      }),
+    );
   });
 
   // @spec LLP-001 — New profiles preserve options and credential boundaries.

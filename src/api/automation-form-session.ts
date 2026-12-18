@@ -212,6 +212,8 @@ function normalizeDraft(value: AutomationSetupDraft): AutomationSetupDraft {
       : null;
   const factoryId =
     typeof value.factoryId === "string" ? value.factoryId.trim() : "";
+  const templateId =
+    typeof value.templateId === "string" ? value.templateId.trim() : "";
   const appliedAgentEventIds = Array.isArray(value.appliedAgentEventIds)
     ? [
         ...new Set(
@@ -225,6 +227,7 @@ function normalizeDraft(value: AutomationSetupDraft): AutomationSetupDraft {
     kind,
     ...(normalizedPlugins.length > 0 ? { plugins: normalizedPlugins } : {}),
     form: normalizedForm,
+    ...(templateId ? { templateId } : {}),
     ...(editingAutomationId ? { editingAutomationId } : {}),
     ...(value.existingPluginSpec
       ? { existingPluginSpec: value.existingPluginSpec }
@@ -238,6 +241,7 @@ function normalizeDraft(value: AutomationSetupDraft): AutomationSetupDraft {
     ...(isAutomationVisibility(value.existingVisibility)
       ? { existingVisibility: value.existingVisibility }
       : {}),
+    ...(value.generatedEventKey === true ? { generatedEventKey: true } : {}),
     ...(typeof value.existingAllHandsMode === "boolean"
       ? { existingAllHandsMode: value.existingAllHandsMode }
       : {}),
@@ -324,6 +328,7 @@ export function patchAutomationFormSession(
   options: {
     source: AutomationSetupFieldUpdateSource;
     overwriteUserEdits?: boolean;
+    derivedFields?: readonly AutomationSetupField[];
     eventId?: string | null;
     updatedAt?: string;
   },
@@ -405,11 +410,13 @@ export function patchAutomationFormSession(
     }
 
     (nextForm as Record<string, unknown>)[field] = value;
-    nextMetadata[field] = {
-      updatedBy: options.source,
-      updatedAt,
-      userDirty: options.source === "user" || userDirty,
-    };
+    if (!options.derivedFields?.includes(field)) {
+      nextMetadata[field] = {
+        updatedBy: options.source,
+        updatedAt,
+        userDirty: options.source === "user" || userDirty,
+      };
+    }
     result.applied.push(field);
   }
 

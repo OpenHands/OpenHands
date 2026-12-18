@@ -41,13 +41,15 @@ export function HookMatcherContent({ matcher }: HookMatcherContentProps) {
               {text ? (
                 <Pre
                   size="small"
+                  background="dark"
+                  textColor="light"
                   font="mono"
                   lineHeight="relaxed"
                   padding="medium"
                   borderRadius="medium"
                   maxHeight="small"
                   overflow="auto"
-                  className="border border-border bg-canvas-base text-text-tertiary"
+                  className="border border-border"
                 >
                   {text}
                 </Pre>

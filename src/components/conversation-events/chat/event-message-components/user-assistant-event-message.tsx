@@ -30,6 +30,7 @@ import ConversationService from "#/api/conversation-service/conversation-service
 import { parseProjectMessageHeader } from "#/utils/project-message-header";
 import { ProjectMessageHeaderLine } from "../../../features/chat/project-message-header-line";
 import { useProjectsEnabled } from "#/hooks/query/use-projects";
+import { useUserConversation } from "#/hooks/query/use-user-conversation";
 import { useAllHandsAuthor } from "#/components/features/all-hands/all-hands-authors-context";
 import { AllHandsAuthor } from "#/components/features/all-hands/all-hands-author";
 import { useIsMutating } from "@tanstack/react-query";
@@ -91,6 +92,10 @@ function UserAssistantEventMessageComponent({
   // A message another project conversation sent opens with the Agent
   // Server's header for the agent; show a compact line in its place.
   const projectsEnabled = useProjectsEnabled();
+  // The conversation's own query, not useActiveConversation: that hook also
+  // writes the shared current-conversation singleton the Branch title reads.
+  const { data: conversation } = useUserConversation(conversationId ?? null);
+  const inProject = projectsEnabled && !!conversation?.tags?.project;
   const projectHeader =
     projectsEnabled && event.source === "user"
       ? parseProjectMessageHeader(
@@ -124,8 +129,10 @@ function UserAssistantEventMessageComponent({
 
   // "Branch from here": a user message is "edit message" (excludes the message,
   // restores its text to the composer); an assistant message branches
-  // inclusively. Local agent-server only, inside a conversation.
-  const canBranch = !isCloud && !!conversationId;
+  // inclusively. Local agent-server only, inside a conversation, and not in a
+  // project's conversation: the fork would leave the project but keep the
+  // coordinator's or worker's prompt and project tools.
+  const canBranch = !isCloud && !!conversationId && !inProject;
   const handleBranch = () => {
     if (!conversationId || isForking || forkInFlightRef.current) return;
     forkInFlightRef.current = true;
