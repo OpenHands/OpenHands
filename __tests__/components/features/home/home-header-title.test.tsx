@@ -7,7 +7,9 @@ describe("HomeHeaderTitle", () => {
   it("frames the splash copy around engineering work, not greenfield building", () => {
     renderWithProviders(<HomeHeaderTitle />);
 
-    expect(screen.getByText("HOME$WHAT_TO_WORK_ON")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "HOME$WHAT_TO_WORK_ON" }),
+    ).toBeInTheDocument();
     expect(screen.getByTestId("home-header-subtitle")).toHaveTextContent(
       "HOME$ENGINEERING_TASKS_SUBHEADER",
     );

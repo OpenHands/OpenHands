@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useCombobox } from "downshift";
 import { Check, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -225,13 +225,17 @@ export function AutomationEventPicker({
         />
       </div>
       <ul
+        style={
+          {
+            "--automation-event-menu-height": `${menuHeight}px`,
+          } as CSSProperties
+        }
         {...getMenuProps({
           tabIndex: -1,
           "aria-label": fieldLabel,
           "aria-multiselectable": single ? undefined : true,
-          style: { maxHeight: menuHeight },
           className: cn(
-            "absolute z-50 mt-1 max-h-72 w-full overflow-auto rounded-md bg-tertiary p-1 context-menu-box-shadow",
+            "absolute z-50 mt-1 max-h-(--automation-event-menu-height) w-full overflow-auto rounded-md bg-tertiary p-1 context-menu-box-shadow",
             !isOpen && "hidden",
           ),
         })}
