@@ -1891,5 +1891,9 @@ describe("installed metric card on a factory overview", () => {
         within(card).getByTestId("factory-card-value-merged-prs"),
       ).toHaveTextContent("2"),
     );
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(AutomationService.streamFactoryPageCardReads).toHaveBeenCalledTimes(
+      1,
+    );
   });
 });

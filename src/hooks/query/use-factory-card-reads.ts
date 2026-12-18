@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   readFactoryCards,
@@ -21,13 +21,17 @@ export function useFactoryCardReads(
 ) {
   const active = useActiveBackend();
   const queryClient = useQueryClient();
-  const queryKey = [
-    ...FACTORY_CARD_READS_QUERY_KEY,
-    factoryId,
-    requests,
-    active.backend.id,
-    active.orgId,
-  ] as const;
+  const queryKey = useMemo(
+    () =>
+      [
+        ...FACTORY_CARD_READS_QUERY_KEY,
+        factoryId,
+        requests,
+        active.backend.id,
+        active.orgId,
+      ] as const,
+    [active.backend.id, active.orgId, factoryId, requests],
+  );
   const query = useQuery({
     queryKey,
     queryFn: () => readFactoryCards(factoryId, requests),
