@@ -1,7 +1,10 @@
 import loaders from "virtual:marketplace-files";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { MARKETPLACES_QUERY_KEYS } from "#/hooks/query/query-keys";
-import { bundledEntryKey } from "#/utils/default-marketplace-catalog";
+import {
+  bundledEntryKey,
+  DEFAULT_MARKETPLACE_NAME,
+} from "#/utils/default-marketplace-catalog";
 import { isIntegrationCatalogEntry } from "#/utils/mcp-marketplace-utils";
 import type {
   CatalogEntry,
@@ -142,11 +145,11 @@ export function parseSourceRepository(
   if (!trimmed) {
     return {
       repoLabel:
-        fallbackLabel === "openhands-extensions"
+        fallbackLabel === DEFAULT_MARKETPLACE_NAME
           ? DEFAULT_EXTENSIONS_REPO
           : fallbackLabel,
       repoUrl:
-        fallbackLabel === "openhands-extensions"
+        fallbackLabel === DEFAULT_MARKETPLACE_NAME
           ? `https://github.com/${DEFAULT_EXTENSIONS_REPO}`
           : null,
     };
@@ -192,7 +195,7 @@ export function parseSourceRepository(
   // Never leak local host filesystem paths (e.g. /Users/.../node_modules/...)
   if (LOCAL_HOST_PATH_PATTERN.test(trimmed)) {
     const isDefault =
-      fallbackLabel === "openhands-extensions" ||
+      fallbackLabel === DEFAULT_MARKETPLACE_NAME ||
       trimmed.includes("@openhands/extensions");
     return {
       repoLabel: isDefault ? DEFAULT_EXTENSIONS_REPO : fallbackLabel,

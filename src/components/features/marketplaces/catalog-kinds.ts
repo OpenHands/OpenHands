@@ -3,11 +3,12 @@ import { SKILL_FILTER_QUERY_PARAM } from "#/components/features/skills/skill-fil
 import { I18nKey } from "#/i18n/declaration";
 import { LEGACY_CUSTOM_AUTOMATION_ID } from "#/manifests/manifest-sources";
 import { automationTemplatesPath } from "#/manifests/automation-interface";
-import type {
-  CatalogEntry,
-  CatalogKind,
-  MarketplaceCardEntry,
-  MarketplaceScope,
+import {
+  LOCAL_MARKETPLACE,
+  type CatalogEntry,
+  type CatalogKind,
+  type MarketplaceCardEntry,
+  type MarketplaceScope,
 } from "#/types/marketplaces";
 
 /** The native editor owns custom setup. Added repositories can reuse the ID. */
@@ -20,6 +21,25 @@ export function isLegacyCustomAutomation(
     entry.kind === "automation" &&
     entry.name === LEGACY_CUSTOM_AUTOMATION_ID
   );
+}
+
+/** A server catalog entry as a card: `installed` is null where it has no install. */
+export function toCardEntry(entry: CatalogEntry): MarketplaceCardEntry {
+  return {
+    ...entry,
+    installed:
+      entry.install_state === null ? null : entry.install_state === "installed",
+  };
+}
+
+/** A marketplace's display name: Local discoveries are named, the rest by name. */
+export function marketplaceSourceLabel(
+  name: string,
+  t: (key: I18nKey) => string,
+): string {
+  return name === LOCAL_MARKETPLACE
+    ? t(I18nKey.SETTINGS$PLUGINS_FILTER_LOCAL)
+    : name;
 }
 
 /** Tab label per catalog kind. */

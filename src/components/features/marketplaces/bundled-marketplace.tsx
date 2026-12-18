@@ -18,7 +18,10 @@ import { useCloudMcpSettingsUrl } from "#/hooks/use-cloud-mcp-settings-url";
 import { useMarketplaceInstallState } from "#/hooks/use-marketplace-install-state";
 import { getTemplatesPageSpec } from "#/manifests/automation-interface";
 import { getAutomationAvailability } from "#/utils/automation-catalog";
-import { buildDefaultMarketplaceCatalog } from "#/utils/default-marketplace-catalog";
+import {
+  buildDefaultMarketplaceCatalog,
+  DEFAULT_MARKETPLACE,
+} from "#/utils/default-marketplace-catalog";
 import { isIntegrationCatalogEntry } from "#/utils/mcp-marketplace-utils";
 import type {
   CatalogKind,
@@ -35,22 +38,7 @@ import {
   MarketplaceHeader,
 } from "./marketplace-catalog-view";
 
-const BUNDLED_SOURCES: readonly MarketplaceSource[] = [
-  {
-    name: "openhands-extensions",
-    source: "github:OpenHands/extensions",
-    ref: "main",
-    repo_path: null,
-    scope: "instance",
-    trusted: true,
-    auto_load: false,
-    token_secret: null,
-    is_default: true,
-    resolved_ref: null,
-    last_refreshed_at: null,
-    error_count: 0,
-  },
-];
+const BUNDLED_SOURCES: readonly MarketplaceSource[] = [DEFAULT_MARKETPLACE];
 
 /**
  * The OpenHands extensions catalog bundled with Canvas. Each kind keeps its

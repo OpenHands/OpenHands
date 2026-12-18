@@ -27,6 +27,7 @@ import {
   CATALOG_KIND_LABEL_KEYS,
   CATALOG_KIND_SINGULAR_KEYS,
   MARKETPLACE_SCOPE_LABEL_KEYS,
+  marketplaceSourceLabel,
 } from "./catalog-kinds";
 import { parseSourceRepository } from "./marketplace-entry-metadata";
 
@@ -283,7 +284,7 @@ export function ManageSourcesModal({
                   <div className="flex items-center justify-between gap-4">
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <span className="truncate text-sm font-semibold text-foreground">
-                        {git ? source.name : localLabel}
+                        {marketplaceSourceLabel(source.name, t)}
                       </span>
                       <span className="shrink-0 rounded-full border border-border-subtle bg-surface-raised px-2 py-0.5 text-2xs text-tertiary-light">
                         {git?.is_default

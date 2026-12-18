@@ -11,10 +11,30 @@ import {
   getRequiredIntegrationIds,
 } from "#/utils/automation-catalog";
 import { getMcpMarketplaceCatalog } from "#/utils/mcp-marketplace-utils";
-import type { CatalogEntry, CatalogInstallSource } from "#/types/marketplaces";
+import type {
+  CatalogEntry,
+  CatalogInstallSource,
+  MarketplaceSource,
+} from "#/types/marketplaces";
 
-const DEFAULT_MARKETPLACE_NAME = "openhands-extensions";
+export const DEFAULT_MARKETPLACE_NAME = "openhands-extensions";
 const DEFAULT_MARKETPLACE_SOURCE = "github:OpenHands/extensions";
+
+/** The source record of the catalog bundled with Canvas. */
+export const DEFAULT_MARKETPLACE: MarketplaceSource = {
+  name: DEFAULT_MARKETPLACE_NAME,
+  source: DEFAULT_MARKETPLACE_SOURCE,
+  ref: "main",
+  repo_path: null,
+  scope: "instance",
+  trusted: true,
+  auto_load: false,
+  token_secret: null,
+  is_default: true,
+  resolved_ref: null,
+  last_refreshed_at: null,
+  error_count: 0,
+};
 
 // Survives card spreads but cannot arrive in server JSON.
 const bundledKey = Symbol("bundledMarketplaceEntry");

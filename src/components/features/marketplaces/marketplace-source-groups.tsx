@@ -15,6 +15,7 @@ import {
 import {
   CATALOG_KIND_LABEL_KEYS,
   MARKETPLACE_SCOPE_LABEL_KEYS,
+  marketplaceSourceLabel,
 } from "./catalog-kinds";
 import { parseSourceRepository } from "./marketplace-entry-metadata";
 import type { KindTab } from "./marketplace-filter";
@@ -166,9 +167,7 @@ export function MarketplaceSourceGroups({
                         />
                       )}
                       <span className="truncate">
-                        {group.sourceName === LOCAL_MARKETPLACE
-                          ? t(I18nKey.SETTINGS$PLUGINS_FILTER_LOCAL)
-                          : group.sourceName}
+                        {marketplaceSourceLabel(group.sourceName, t)}
                       </span>
                     </button>
                   </h3>

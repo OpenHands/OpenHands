@@ -12,6 +12,7 @@ import {
   catalogActionLabelKey,
   isLegacyCustomAutomation,
   catalogEntryPath,
+  toCardEntry,
 } from "#/components/features/marketplaces/catalog-kinds";
 import { MarketplaceItemPage } from "#/components/features/marketplaces/marketplace-item-page";
 import { parseCatalogKindSlug } from "#/components/features/marketplaces/marketplace-url-state";
@@ -41,19 +42,10 @@ import { isIntegrationCatalogEntry } from "#/utils/mcp-marketplace-utils";
 import { settingsLikeMainScrollClassName } from "#/utils/settings-like-page-layout-classes";
 import { cn } from "#/utils/utils";
 import type {
-  CatalogEntry,
   CatalogKind,
   MarketplaceCardEntry,
   MarketplaceSource,
 } from "#/types/marketplaces";
-
-function toServerCardEntry(entry: CatalogEntry): MarketplaceCardEntry {
-  return {
-    ...entry,
-    installed:
-      entry.install_state === null ? null : entry.install_state === "installed",
-  };
-}
 
 interface ItemNotFoundProps {
   onBack: () => void;
@@ -142,7 +134,7 @@ function ServerMarketplaceItem({
     return <ItemNotFound onBack={() => navigate("/marketplace")} />;
   }
 
-  const entry = toServerCardEntry(rawEntry);
+  const entry = toCardEntry(rawEntry);
 
   let blockedReason: string | undefined;
   if (entry.installed !== true || entry.kind === "mcp") {

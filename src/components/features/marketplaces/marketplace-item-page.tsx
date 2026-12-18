@@ -34,6 +34,7 @@ import {
   statusToneBadgeClassName,
   statusToneBannerClassName,
 } from "#/utils/status-tone-classes";
+import { DEFAULT_MARKETPLACE_NAME } from "#/utils/default-marketplace-catalog";
 import { cn } from "#/utils/utils";
 import type {
   MarketplaceCardEntry,
@@ -44,6 +45,7 @@ import {
   CATALOG_KIND_LABEL_KEYS,
   CATALOG_KIND_SINGULAR_KEYS,
   MARKETPLACE_SCOPE_LABEL_KEYS,
+  marketplaceSourceLabel,
 } from "./catalog-kinds";
 import {
   useEntryFiles,
@@ -111,9 +113,7 @@ export function MarketplaceItemPage({
   const { currentSearch } = useNavigation();
 
   const isLocal = entry.marketplace === LOCAL_MARKETPLACE;
-  const sourceLabel = isLocal
-    ? t(I18nKey.SETTINGS$PLUGINS_FILTER_LOCAL)
-    : entry.marketplace;
+  const sourceLabel = marketplaceSourceLabel(entry.marketplace, t);
   const initialParams = React.useMemo(
     () => new URLSearchParams(currentSearch ?? ""),
     [currentSearch],
@@ -659,7 +659,7 @@ export function MarketplaceItemPage({
                 {isLocal
                   ? t(I18nKey.MARKETPLACES$SCOPE_PERSONAL)
                   : sourceRecord?.is_default ||
-                      entry.marketplace === "openhands-extensions"
+                      entry.marketplace === DEFAULT_MARKETPLACE_NAME
                     ? t(I18nKey.MARKETPLACES$DEFAULT_BADGE)
                     : sourceRecord
                       ? t(MARKETPLACE_SCOPE_LABEL_KEYS[sourceRecord.scope])

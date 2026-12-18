@@ -1,4 +1,3 @@
-import { LOCAL_MARKETPLACE } from "#/types/marketplaces";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { X } from "lucide-react";
@@ -17,6 +16,7 @@ import type {
   MarketplaceSource,
 } from "#/types/marketplaces";
 import { CatalogEntryCard } from "./catalog-entry-card";
+import { marketplaceSourceLabel } from "./catalog-kinds";
 import {
   buildFacetGroups,
   countActiveFacets,
@@ -295,10 +295,10 @@ export function MarketplaceCatalogView({
                   <span>
                     {selectedSourceNames.length === 1
                       ? t(I18nKey.MARKETPLACES$ENTRY_SOURCE, {
-                          source:
-                            selectedSourceNames[0] === LOCAL_MARKETPLACE
-                              ? t(I18nKey.SETTINGS$PLUGINS_FILTER_LOCAL)
-                              : selectedSourceNames[0],
+                          source: marketplaceSourceLabel(
+                            selectedSourceNames[0],
+                            t,
+                          ),
                         })
                       : t(I18nKey.MARKETPLACES$SOURCES_SELECTED_COUNT, {
                           count: selectedSourceNames.length,

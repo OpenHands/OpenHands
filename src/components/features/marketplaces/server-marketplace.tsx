@@ -32,7 +32,11 @@ import type {
 } from "#/types/marketplaces";
 import { AddMarketplaceModal } from "./add-marketplace-modal";
 import { CatalogErrors, LoadError } from "./catalog-errors";
-import { catalogEntryPath, isLegacyCustomAutomation } from "./catalog-kinds";
+import {
+  catalogEntryPath,
+  isLegacyCustomAutomation,
+  toCardEntry,
+} from "./catalog-kinds";
 import { LOCAL_SOURCE, ManageSourcesModal } from "./manage-sources-modal";
 import {
   MarketplaceCatalogView,
@@ -55,14 +59,6 @@ function visibleEntries(
         getMcpMarketplaceCatalog([entry.manifest]).length > 0)
     );
   });
-}
-
-function toCardEntry(entry: CatalogEntry): MarketplaceCardEntry {
-  return {
-    ...entry,
-    installed:
-      entry.install_state === null ? null : entry.install_state === "installed",
-  };
 }
 
 interface McpTarget {
