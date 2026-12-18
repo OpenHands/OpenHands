@@ -51857,7 +51857,6 @@
     "ca": "Pressupost màxim de raonament",
     "id": "Anggaran penalaran maksimum"
   },
-
   "TEMPLATE_SETUP$EVENT_SET_BY_TEMPLATE": {
     "en": "Set by this template.",
     "ja": "このテンプレートで設定されています。",
@@ -52667,5 +52666,59 @@
     "uk": "{{count}} потребують вас",
     "ca": "{{count}} et necessiten",
     "id": "{{count}} membutuhkan Anda"
+  },
+  "CONVERSATION_PANEL$WAKE_ALL_AGENTS": {
+    "en": "Wake all agents",
+    "ja": "すべてのエージェントを再開",
+    "zh-CN": "唤醒所有智能体",
+    "zh-TW": "喚醒所有智慧體",
+    "ko-KR": "모든 에이전트 깨우기",
+    "no": "Vekk alle agenter",
+    "it": "Riattiva tutti gli agenti",
+    "pt": "Ativar todos os agentes",
+    "es": "Reactivar todos los agentes",
+    "ar": "إيقاظ جميع الوكلاء",
+    "fr": "Réveiller tous les agents",
+    "tr": "Tüm ajanları uyandır",
+    "de": "Alle Agenten aufwecken",
+    "uk": "Пробудити всіх агентів",
+    "ca": "Desperta tots els agents",
+    "id": "Bangunkan semua agen"
+  },
+  "CONVERSATION_PANEL$WAKE_ALL_AGENTS_NONE": {
+    "en": "No paused conversations to wake",
+    "ja": "再開する一時停止中の会話はありません",
+    "zh-CN": "没有可唤醒的暂停会话",
+    "zh-TW": "沒有可喚醒的暫停會話",
+    "ko-KR": "깨울 일시 중지된 대화가 없습니다",
+    "no": "Ingen pausede samtaler å vekke",
+    "it": "Nessuna conversazione in pausa da riattivare",
+    "pt": "Nenhuma conversa pausada para ativar",
+    "es": "No hay conversaciones en pausa para reactivar",
+    "ar": "لا توجد محادثات متوقفة مؤقتًا لإيقاظها",
+    "fr": "Aucune conversation en pause à réveiller",
+    "tr": "Uyandırılacak duraklatılmış konuşma yok",
+    "de": "Keine pausierten Unterhaltungen zum Aufwecken",
+    "uk": "Немає призупинених розмов для пробудження",
+    "ca": "No hi ha converses en pausa per despertar",
+    "id": "Tidak ada percakapan yang dijeda untuk dibangunkan"
+  },
+  "CONVERSATION_PANEL$WAKE_ALL_AGENTS_SUCCESS": {
+    "en": "Woke {{count}} conversation(s)",
+    "ja": "{{count}} 件の会話を再開しました",
+    "zh-CN": "已唤醒 {{count}} 个会话",
+    "zh-TW": "已喚醒 {{count}} 個會話",
+    "ko-KR": "{{count}}개의 대화를 깨웠습니다",
+    "no": "Vekket {{count}} samtale(r)",
+    "it": "Riattivate {{count}} conversazione/i",
+    "pt": "Ativou {{count}} conversa(s)",
+    "es": "Se reactivaron {{count}} conversación(es)",
+    "ar": "تم إيقاظ {{count}} محادثة",
+    "fr": "{{count}} conversation(s) réveillée(s)",
+    "tr": "{{count}} konuşma uyandırıldı",
+    "de": "{{count}} Unterhaltung(en) aufgeweckt",
+    "uk": "Пробуджено розмов: {{count}}",
+    "ca": "S'han despertat {{count}} conversa(es)",
+    "id": "{{count}} percakapan dibangunkan"
   }
 }

@@ -32,6 +32,7 @@ import { Provider } from "#/types/settings";
 import type { LocalWorkspace } from "#/types/workspace";
 import { useUpdateConversation } from "#/hooks/mutation/use-update-conversation";
 import { useUpdateConversationTags } from "#/hooks/mutation/use-update-conversation-tags";
+import { resumeConversation } from "#/hooks/mutation/conversation-mutation-utils";
 import { useUpdateConversationPublicFlag } from "#/hooks/mutation/use-update-conversation-public-flag";
 import { EditConversationTagsModal } from "./edit-conversation-tags-modal";
 import {
@@ -1052,6 +1053,55 @@ export function ConversationPanel({
   const { mutateAsync: updateConversationTags } = useUpdateConversationTags();
   const { mutate: updatePublicFlag } = useUpdateConversationPublicFlag();
 
+  // Conversations that are resumable: shown as paused (local runtime
+  // execution_status === PAUSED, or Cloud sandbox_status === PAUSED) and not
+  // effectively archived. "Wake all agents" only appears when at least one
+  // is visible.
+  const resumableConversations = React.useMemo(
+    () =>
+      allLoadedConversations.filter((c) => {
+        if (isRowArchived(c)) {
+          return false;
+        }
+        if (activeBackend.kind === "cloud") {
+          return c.sandbox_status === "PAUSED";
+        }
+        return c.execution_status === ExecutionStatus.PAUSED;
+      }),
+    [allLoadedConversations, activeBackend.kind, isRowArchived],
+  );
+
+  const showWakeAllButton =
+    !compact && !isLoading && isFetched && resumableConversations.length > 0;
+
+  const handleWakeAllAgents = React.useCallback(async () => {
+    const toWake = resumableConversations.map((c) => c.id);
+    if (toWake.length === 0) {
+      displaySuccessToast(t(I18nKey.CONVERSATION_PANEL$WAKE_ALL_AGENTS_NONE));
+      return;
+    }
+
+    const results = await Promise.allSettled(
+      toWake.map((id) => resumeConversation(id)),
+    );
+
+    const succeeded = results.filter((r) => r.status === "fulfilled").length;
+    const failedCount = results.length - succeeded;
+
+    if (succeeded > 0) {
+      displaySuccessToast(
+        t(I18nKey.CONVERSATION_PANEL$WAKE_ALL_AGENTS_SUCCESS, {
+          count: succeeded,
+        }),
+      );
+    }
+    if (failedCount > 0) {
+      displayErrorToast(
+        `${failedCount} conversation${failedCount === 1 ? "" : "s"} failed to wake up.`,
+      );
+    }
+  }, [resumableConversations, t]);
+
   // The next page of conversations is loaded only via the explicit "Load
   // more" link rendered at the end of the list — there is no scroll-driven
   // pagination, which previously caused the panel to feel like it had stray
@@ -1636,6 +1686,30 @@ export function ConversationPanel({
               </span>
             )}
             <div className="ml-auto flex shrink-0 items-center gap-0.5">
+              {showWakeAllButton && (
+                <button
+                  type="button"
+                  data-testid="wake-all-agents-button"
+                  onClick={() => void handleWakeAllAgents()}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-border bg-surface px-2 py-1 text-xs font-medium text-contrast transition-colors hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-border"
+                  title={t(I18nKey.CONVERSATION_PANEL$WAKE_ALL_AGENTS)}
+                >
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden
+                  >
+                    <path d="M12 5v14M5 12l7 7 7-7" />
+                  </svg>
+                  {t(I18nKey.CONVERSATION_PANEL$WAKE_ALL_AGENTS)}
+                </button>
+              )}
               <ConversationPanelNewThreadPicker
                 backendKind={activeBackend.kind}
               />
