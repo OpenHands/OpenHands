@@ -5,16 +5,12 @@ import type { ReactionEmoji } from "@openhands/typescript-client";
 import { useShallow } from "zustand/react/shallow";
 import { conversationReactionsService } from "#/api/conversation-reactions-service/conversation-reactions-service.api";
 import { useOptionalConversationId } from "#/hooks/use-conversation-id";
-import { useIsExperimentalFeatureEnabled } from "#/hooks/query/use-experimental-features";
 import { useClickOutsideElement } from "#/hooks/use-click-outside-element";
 import { useCloseOnEscape } from "#/hooks/use-close-on-escape";
 import { I18nKey } from "#/i18n/declaration";
 import { useEventStore, type OHEvent } from "#/stores/use-event-store";
 import { cn } from "#/utils/utils";
 import { displayApiErrorToast } from "#/utils/custom-toast-handlers";
-
-export const CONVERSATION_REACTIONS_EXPERIMENTAL_FEATURE =
-  "conversation_reactions";
 
 const EMOJI_GLYPHS: Record<ReactionEmoji, string> = {
   eyes: "👀",
@@ -108,16 +104,9 @@ export function useMessageReactions(
   const key = useEventStore((state) =>
     eventId ? (reactionIndex(state.events).get(eventId) ?? "") : "",
   );
-  const enabled = useIsExperimentalFeatureEnabled(
-    CONVERSATION_REACTIONS_EXPERIMENTAL_FEATURE,
-  );
   const { conversationId } = useOptionalConversationId();
   const canReact =
-    !!eventId &&
-    enabled &&
-    !!conversationId &&
-    author === "agent" &&
-    !isFromPlanningAgent;
+    !!eventId && !!conversationId && author === "agent" && !isFromPlanningAgent;
   return {
     eventId: eventId ?? "",
     author,
@@ -146,7 +135,7 @@ function visibleBounds(element: HTMLElement): { left: number; right: number } {
 /**
  * Emoji reactions under a chat message: the agent's (from its `react` tool)
  * and the user's. On the agent's messages the user can add or take off
- * their own reaction while the "Conversation reactions" feature is on.
+ * their own reaction.
  */
 export function MessageReactions({
   state: { eventId, author, key, canReact, conversationId },
