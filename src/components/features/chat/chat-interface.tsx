@@ -15,10 +15,12 @@ import { useTranslation } from "react-i18next";
 import { convertImageToBase64 } from "#/utils/convert-image-to-base-64";
 import { createChatMessage } from "#/services/chat-service";
 import { BtwMessages } from "./btw-messages";
+import { QueuedMessages } from "./queued-messages";
 import { GoalStatusBanner } from "./goal-status-banner";
 import { ModelMessages } from "./model-messages";
 import { useModelStore } from "#/stores/model-store";
 import { useGoalStore } from "#/stores/goal-store";
+import { useMessageDeliveryStore } from "#/stores/message-delivery-store";
 import { InteractiveChatBox } from "./interactive-chat-box";
 import { AgentState } from "#/types/agent-state";
 import { useFilteredEvents } from "#/hooks/use-filtered-events";
@@ -114,6 +116,7 @@ export function ChatInterface({
   composerPlaceholder?: string;
 } = {}) {
   useAutoRefreshFilesOnEdit();
+  const composerInputRef = React.useRef<HTMLDivElement>(null);
 
   const { trackInitialQuerySubmitted, trackUserMessageSent } = useTracking();
   const { setMessageToSend, conversationMode, planContent } =
@@ -529,6 +532,8 @@ export function ChatInterface({
     originalImages: File[],
     originalFiles: File[],
   ) => {
+    // Read before the first await: the composer clears it right after submit.
+    const delivery = useMessageDeliveryStore.getState().next ?? undefined;
     // Handle /new command for V1 conversations
     if (content.trim() === "/new") {
       if (!conversationId) {
@@ -606,19 +611,26 @@ export function ChatInterface({
     // entry is removed when the WebSocket echoes back the corresponding
     // `UserMessageEvent`. If the API call to send the message fails, the entry
     // is flipped to "error" with a retry link.
-    const pendingId = enqueuePendingMessage({
-      conversationId: conversationId!,
-      // `text` is what the user sees in the bubble; `content` is what we
-      // actually hand to the server (the prompt may include an appended
-      // "Files uploaded: …" block) and is what the echo will be matched
-      // against. They're different when there are file attachments.
-      text: content,
-      content: prompt,
-      draftRevision,
-      imageUrls,
-      fileUrls: uploadedFiles,
-      timestamp,
-    });
+    // A queued message waits in the queue above the composer until the turn
+    // ends, so it gets no "sending" bubble (that one times out after a while).
+    const queueing = delivery === "queue" && isAgentRunning;
+    const pendingId = queueing
+      ? null
+      : enqueuePendingMessage({
+          conversationId: conversationId!,
+          // `text` is what the user sees in the bubble; `content` is what we
+          // actually hand to the server (the prompt may include an appended
+          // "Files uploaded: …" block) and is what the echo will be matched
+          // against. They're different when there are file attachments.
+          text: content,
+          content: prompt,
+          draftRevision,
+          imageUrls,
+          fileUrls: uploadedFiles,
+          timestamp,
+        });
+    // Its echo comes only when its turn starts, so clear its saved draft now.
+    if (queueing) setConversationState(conversationId!, { draftMessage: null });
     // Submitting a new prompt should always pull the chat back to the
     // latest message even if the user had scrolled up. This also re-arms
     // autoScroll so the streamed agent reply auto-follows.
@@ -627,7 +639,13 @@ export function ChatInterface({
 
     try {
       await send(
-        createChatMessage(prompt, imageUrls, uploadedFiles, timestamp),
+        createChatMessage(
+          prompt,
+          imageUrls,
+          uploadedFiles,
+          timestamp,
+          delivery,
+        ),
       );
       const errors = useErrorMessageStore.getState();
       if (errors.errorCode === STARTUP_UPLOAD_ERROR_CODE)
@@ -637,7 +655,8 @@ export function ChatInterface({
         sendError instanceof Error
           ? sendError.message
           : t(I18nKey.CHAT_INTERFACE$FAILED_TO_SEND_MESSAGE);
-      markPendingMessageError(pendingId, sendErrorMessage);
+      if (pendingId) markPendingMessageError(pendingId, sendErrorMessage);
+      else displayErrorToast(sendErrorMessage);
     }
   };
 
@@ -781,6 +800,7 @@ export function ChatInterface({
         minimal={isMinimalComposer}
       >
         <InteractiveChatBox
+          inputRef={composerInputRef}
           onSubmit={(content, images, files) => {
             if (isComposerDocked) onDockedComposerSubmit?.();
             return handleSendMessage(content, images, files);
@@ -910,6 +930,12 @@ export function ChatInterface({
           <div className={CHAT_COMPOSER_CLASS_NAME}>
             <SkillInstallRestartBanner conversationId={conversationId} />
             <BtwMessages conversationId={conversationId} />
+            {!isArchivedConversation && (
+              <QueuedMessages
+                conversationId={conversationId}
+                inputRef={composerInputRef}
+              />
+            )}
             {recoveryAgentState === AgentState.RUNNING &&
               !errorMessage &&
               !isArchivedConversation &&
