@@ -156,6 +156,34 @@ describe("Shared class-recipe arbitrary-value policy", () => {
   });
 });
 
+describe("Loading and activity definition-site policy", () => {
+  it.each([
+    "src/components/features/automations/setup/setup-field.tsx",
+    "src/components/features/backends/managed-agents/managed-agents-labels.ts",
+    "src/components/features/home/featured-automations/automation-run-activity-metrics.ts",
+    "src/components/features/chat/chat-messages-skeleton.tsx",
+  ])("rejects hidden arbitrary recipes in %s", async (filePath) => {
+    expect(
+      await severities(
+        'export const recipes = { active: "shadow-[0_0_24px_black]", widths: ["w-[25%]"] };',
+        filePath,
+      ),
+    ).toEqual([2, 2]);
+    expect(
+      await severities(
+        'export const recipes = { active: "shadow-session-ready", width: "w-chat-skeleton-25", tag: "pending" };',
+        filePath,
+      ),
+    ).toEqual([]);
+    expect(
+      await severities(
+        'export const programData = "w-[25%]";',
+        filePath.replace(/[^/]+$/, "unrelated-program-data.ts"),
+      ),
+    ).toEqual([]);
+  });
+});
+
 // The only warning-only paths are current owners with audited remaining debt.
 describe("Arbitrary-value default and legacy boundary", () => {
   it.each([

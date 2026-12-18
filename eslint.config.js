@@ -552,6 +552,20 @@ export default [
     },
   },
   {
+    // These exact owners hide class recipes behind maps or helper returns.
+    // Siblings and program-data modules retain ordinary class-context scanning.
+    files: [
+      "src/components/features/automations/setup/setup-field.tsx",
+      "src/components/features/backends/managed-agents/managed-agents-labels.ts",
+      "src/components/features/home/featured-automations/automation-run-activity-metrics.ts",
+      "src/components/features/chat/chat-messages-skeleton.tsx",
+    ],
+    rules: {
+      "shadcn/no-arbitrary-values": ["error", { scanAllStrings: true }],
+      "shadcn/no-raw-colors": ["error", { scanAllStrings: true }],
+    },
+  },
+  {
     // Primitive implementations own appearance and variant helpers. Token and
     // unknown-class checks still apply to their definitions.
     files: ["src/ui/**/*.{ts,tsx}"],

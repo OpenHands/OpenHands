@@ -965,6 +965,35 @@ describe("vite library build", () => {
       height: "80vh",
     });
 
+    expect(declarations(recipe("ring-automation-streaming/80"))).toEqual({
+      "--tw-ring-color": "oklab(82.2037% -.0214523 .112672/.8)",
+    });
+    expect(
+      declarations(recipe("shadow-automation-streaming"))["--tw-shadow"],
+    ).toBe("0 0 24px var(--tw-shadow-color,#d5c76b3d)");
+    const readyHalo = recipes("shadow-session-ready").map(declarations);
+    expect(readyHalo).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          "--tw-shadow":
+            "0 0 0 3px var(--tw-shadow-color,var(--oh-status-success))",
+        }),
+        expect.objectContaining({
+          "--tw-shadow":
+            "0 0 0 3px var(--tw-shadow-color,color-mix(in srgb,var(--oh-status-success) 22%,transparent))",
+        }),
+      ]),
+    );
+    expect(declarations(recipe("bg-automation-pending"))).toEqual({
+      "background-image":
+        "repeating-linear-gradient(-45deg,var(--oh-muted) 0 1.5px,var(--oh-border) 1.5px 3px)",
+    });
+    for (const width of [25, 60, 45, 65, 35, 50, 30, 75, 55]) {
+      expect(declarations(recipe(`w-chat-skeleton-${width}`))).toEqual({
+        width: `${width}%`,
+      });
+    }
+
     const dialogContracts = {
       "image-lightbox-bounds": {
         "max-height": "90vh",

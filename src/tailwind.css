@@ -152,6 +152,11 @@
   --shadow-reorder-before: inset 0 2px 0 0 var(--oh-focus);
   --shadow-reorder-after: inset 0 -2px 0 0 var(--oh-focus);
 
+  /* Existing loading/activity decorations retain their exact paint and pixels. */
+  --color-automation-streaming: #D5C76B;
+  --shadow-automation-streaming: 0 0 24px rgba(213,199,107,0.24);
+  --shadow-session-ready: 0 0 0 3px color-mix(in srgb,var(--oh-status-success) 22%,transparent);
+
   /* Focus / interactive state aliases */
   --color-focus: var(--oh-focus);
   --color-interactive-hover: var(--oh-interactive-hover);
@@ -1033,6 +1038,39 @@ code .token {
 
 @utility managed-agents-dialog-height {
   height: 80vh;
+}
+
+@utility bg-automation-pending {
+  background-image: repeating-linear-gradient(-45deg,var(--oh-muted) 0 1.5px,var(--oh-border) 1.5px 3px);
+}
+
+/* Preserve the loading conversation's ordered percentage widths, at any root size. */
+@utility w-chat-skeleton-25 {
+  width: 25%;
+}
+@utility w-chat-skeleton-60 {
+  width: 60%;
+}
+@utility w-chat-skeleton-45 {
+  width: 45%;
+}
+@utility w-chat-skeleton-65 {
+  width: 65%;
+}
+@utility w-chat-skeleton-35 {
+  width: 35%;
+}
+@utility w-chat-skeleton-50 {
+  width: 50%;
+}
+@utility w-chat-skeleton-30 {
+  width: 30%;
+}
+@utility w-chat-skeleton-75 {
+  width: 75%;
+}
+@utility w-chat-skeleton-55 {
+  width: 55%;
 }
 
 @utility extension-dialog-viewport {
