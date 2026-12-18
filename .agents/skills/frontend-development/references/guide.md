@@ -109,8 +109,8 @@ and semantic token references pass; hardcoded variable colors, opaque styles
 and style elements fail. Keep measured values in owner-local custom properties;
 classes or scoped CSS own the declarations that consume them.
 
-Only three exact owners retain warnings: budget-progress-bar,
-cloud-new-conversation-menu and super-admin-setup-guide. The authoritative paths are in `eslint.config.js`; new
+Only two exact owners retain warnings: cloud-new-conversation-menu and
+super-admin-setup-guide. The authoritative paths are in `eslint.config.js`; new
 siblings are errors. Remove an override after its measured styles are migrated.
 `__tests__/scripts/inline-styles-lint.test.ts` exercises these boundaries.
 
@@ -119,6 +119,15 @@ API exception. The separate syntax-theme adapter permits only its audited
 `syntaxTheme` palette identifier and still rejects literal inline appearance.
 Do not broaden either exception or replace renderer-owned objects with static
 classes. These lint boundaries do not change runtime rendering or backend APIs.
+
+## Budget meter width
+
+The budget meter passes its existing capped usage percentage through
+`--budget-progress-width`; a width utility consumes it on the fill itself.
+Keep actual spend text uncapped, the width cap at 100%, and the error color
+threshold strictly above 80%. Missing/unpriced costs and nonpositive caps
+retain the BudgetDisplay empty state. This owner rejects direct inline
+appearance; no budget API or limit behavior changes.
 
 ## Virtual message geometry
 
