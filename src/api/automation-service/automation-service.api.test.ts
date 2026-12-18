@@ -1245,6 +1245,25 @@ describe("AutomationService factories", () => {
       ),
     ).toBe(expected);
   });
+
+  it.each([
+    [["factories", "factoryMetricCardReads"], true],
+    [["factories"], false],
+    [undefined, false],
+  ])(
+    "reads factory metric card read support from capabilities %j",
+    (features, expected) => {
+      const capabilities = features ? { features } : undefined;
+
+      expect(
+        AutomationService.supportsFactoryMetricCardReads(
+          capabilities as Parameters<
+            typeof AutomationService.supportsFactoryMetricCardReads
+          >[0],
+        ),
+      ).toBe(expected);
+    },
+  );
 });
 
 describe("AutomationService key-value store reads", () => {

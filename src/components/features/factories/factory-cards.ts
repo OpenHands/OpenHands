@@ -237,9 +237,13 @@ function toMetricDeclaration(
   };
 }
 
-export function factoryCardsFor(factory: Factory | undefined): FactoryCard[] {
+export function factoryCardsFor(
+  factory: Factory | undefined,
+  { includeInstalledMetricCards = true } = {},
+): FactoryCard[] {
   const automationCards: FactoryCard[] = factory
     ? installedDeclarations(factory)
+        .filter(() => includeInstalledMetricCards)
         .slice(0, 1)
         .flatMap((card) => {
           const declaration = toMetricDeclaration(card, factory);

@@ -97,6 +97,7 @@ vi.mock("#/api/automation-service/automation-service.api", () => ({
     getCapabilities: vi.fn(),
     supportsAutomationDrafts: vi.fn(),
     supportsFactories: vi.fn(),
+    supportsFactoryMetricCardReads: vi.fn(),
     listFactories: vi.fn(),
     getFactory: vi.fn(),
     getFactoryPage: vi.fn(),
@@ -258,13 +259,16 @@ beforeEach(() => {
   vi.mocked(AutomationService.checkHealth).mockResolvedValue({ status: "ok" });
   vi.mocked(AutomationService.getCapabilities).mockResolvedValue({
     ready: true,
-    features: ["factories"],
+    features: ["factories", "factoryMetricCardReads"],
     triggerKinds: ["cron"],
     eventSources: [],
     eventTypes: [],
     triggers: {},
   });
   vi.mocked(AutomationService.supportsFactories).mockReturnValue(true);
+  vi.mocked(
+    AutomationService.supportsFactoryMetricCardReads,
+  ).mockReturnValue(true);
   vi.spyOn(
     experimentalFeaturesService,
     "listExperimentalFeatures",
@@ -2378,6 +2382,19 @@ describe("installed metric card on a factory overview", () => {
       ).toHaveAttribute("data-size", drawn);
     },
   );
+
+  it("does not request installed card reads when the capability is unavailable", async () => {
+    vi.mocked(
+      AutomationService.supportsFactoryMetricCardReads,
+    ).mockReturnValue(false);
+
+    renderAt("/factories/f-core/overview");
+
+    await screen.findByTestId("factory-card-platform:runs");
+    expect(screen.queryByTestId("factory-card-merged-prs")).toBeNull();
+    expect(AutomationService.readFactoryPageCards).not.toHaveBeenCalled();
+    expect(AutomationService.streamFactoryPageCardReads).not.toHaveBeenCalled();
+  });
 
   it("applies live card replacements without reloading", async () => {
     // Arrange

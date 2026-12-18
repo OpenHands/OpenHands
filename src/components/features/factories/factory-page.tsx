@@ -41,6 +41,7 @@ import {
   useFactory,
   useFactoriesSupported,
   useFactoryDashboardsSupported,
+  useFactoryMetricCardReadsSupported,
   useRenameFactory,
 } from "#/hooks/query/use-factories";
 import { useWorklogsSupported } from "#/hooks/query/use-worklogs";
@@ -97,7 +98,17 @@ export function FactoryPage({
 
   const { isLoading: isDashboardsLoading, isSupported: isDashboardsSupported } =
     useFactoryDashboardsSupported();
-  const cardsCatalog = useMemo(() => factoryCardsFor(factory), [factory]);
+  const {
+    isLoading: isMetricCardReadsLoading,
+    isSupported: isMetricCardReadsSupported,
+  } = useFactoryMetricCardReadsSupported();
+  const cardsCatalog = useMemo(
+    () =>
+      factoryCardsFor(factory, {
+        includeInstalledMetricCards: isMetricCardReadsSupported,
+      }),
+    [factory, isMetricCardReadsSupported],
+  );
   const layout = useFactoryLayout(factoryId, cardsCatalog, {
     enabled: isSupported && isDashboardsSupported && section === "overview",
   });
@@ -165,7 +176,9 @@ export function FactoryPage({
     isCapabilitiesLoading ||
     (isSupported && isFactoryLoading) ||
     (section === "overview" &&
-      (isDashboardsLoading || (isDashboardsSupported && layout.isLoading))) ||
+      (isDashboardsLoading ||
+        isMetricCardReadsLoading ||
+        (isDashboardsSupported && layout.isLoading))) ||
     (section === "worklogs" && isWorklogsLoading)
   ) {
     return renderPlain(<AutomationCardSkeleton />);
