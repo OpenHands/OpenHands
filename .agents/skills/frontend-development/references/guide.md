@@ -1,5 +1,8 @@
 ## Arbitrary-value default and remaining backlog
 
+
+The Cloud repository chooser uses local CSS properties for measured fixed top/left/width in pixels. Keep placement measurement, viewport clamping, resize/scroll listeners and the unanchored absolute branch unchanged; classes own fixed positioning. `repository-menu-error-dark` preserves the existing `#f87171` dark error ink while light mode retains danger ink. This owner rejects inline appearance and arbitrary classes.
+
 `shadcn/no-arbitrary-values` rejects arbitrary classes throughout `src`, including
 new files, routes, helpers and primitive implementations. Named scale values,
 semantic tokens and the existing legitimate recipes remain valid.

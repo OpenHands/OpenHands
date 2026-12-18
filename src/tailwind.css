@@ -28,6 +28,7 @@
 }
 
 @theme inline {
+  --color-repository-menu-error-dark: #f87171;
   /* Preserve the shared extension pill's existing dark-only 4% white overlay. */
   --color-extension-module-pill-overlay: rgba(255, 255, 255, 0.04);
   /* Colour emoji first, for reaction chips: theme fonts can carry plain emoji glyphs. */
