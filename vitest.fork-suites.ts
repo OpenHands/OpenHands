@@ -11,6 +11,7 @@ export const FORK_TEST_SUITES = [
   "__tests__/themes/heroui-css.test.ts",
   "__tests__/components/backends/backend-form-modal.test.tsx",
   "__tests__/components/automations/automation-setup-panel.test.tsx",
+  "__tests__/components/automations/automation-event-picker.test.tsx",
   "__tests__/components/backends/add-backend-modal.test.tsx",
   "__tests__/components/onboarding/onboarding-modal.test.tsx",
   "__tests__/components/features/chat/change-agent-context-menu.test.tsx",
