@@ -1445,7 +1445,7 @@ export function AgentSettingsScreen({
       />
 
       <div className="flex flex-col gap-2.5">
-        <Typography.Text className="text-sm">
+        <Typography.Text size="sm">
           {t(I18nKey.SETTINGS$AGENT_COMMAND)}
         </Typography.Text>
         <textarea
@@ -1475,7 +1475,10 @@ export function AgentSettingsScreen({
             setCommandText(nextCommandText);
           }}
         />
-        <Typography.Text className="text-xs text-text-dim dark:text-acp-settings-muted">
+        <Typography.Text
+          size="xs"
+          className="text-text-dim dark:text-acp-settings-muted"
+        >
           {t(I18nKey.SETTINGS$AGENT_COMMAND_HINT)}
         </Typography.Text>
       </div>
@@ -1593,7 +1596,8 @@ export function AgentSettingsScreen({
         {liveModels.isDiscovering && selectedProvider && (
           <Typography.Text
             testId="agent-model-discovering"
-            className="text-xs text-text-dim dark:text-acp-settings-muted"
+            size="xs"
+            className="text-text-dim dark:text-acp-settings-muted"
           >
             {t(I18nKey.SETTINGS$AGENT_MODEL_DISCOVERING, {
               agent: selectedProvider.display_name,
@@ -1604,7 +1608,8 @@ export function AgentSettingsScreen({
           selectedProvider && (
             <Typography.Text
               testId="agent-model-discovery-needs-auth"
-              className="text-xs text-text-dim dark:text-acp-settings-muted"
+              size="xs"
+              className="text-text-dim dark:text-acp-settings-muted"
             >
               {t(I18nKey.SETTINGS$AGENT_MODEL_DISCOVERY_NEEDS_AUTH, {
                 agent: selectedProvider.display_name,
@@ -1614,12 +1619,16 @@ export function AgentSettingsScreen({
         {modelListHint && selectedProvider && (
           <Typography.Text
             testId={modelListHint.testId}
-            className="text-xs text-text-dim dark:text-acp-settings-muted"
+            size="xs"
+            className="text-text-dim dark:text-acp-settings-muted"
           >
             {t(modelListHint.key, { agent: selectedProvider.display_name })}
           </Typography.Text>
         )}
-        <Typography.Text className="text-xs text-text-dim dark:text-acp-settings-muted">
+        <Typography.Text
+          size="xs"
+          className="text-text-dim dark:text-acp-settings-muted"
+        >
           {t(I18nKey.SETTINGS$AGENT_MODEL_HINT)}
         </Typography.Text>
       </div>
@@ -1705,14 +1714,15 @@ export function AgentSettingsScreen({
               {routerDangling ? (
                 <Typography.Text
                   testId="agent-settings-router-dangling"
-                  className="text-sm text-feedback-error"
+                  size="sm"
+                  className="text-feedback-error"
                 >
                   {t(I18nKey.SETTINGS$AGENT_PROFILE_ROUTER_DANGLING, {
                     name: router,
                   })}
                 </Typography.Text>
               ) : null}
-              <Typography.Text className="text-sm text-tertiary-alt">
+              <Typography.Text size="sm" className="text-tertiary-alt">
                 {t(I18nKey.SETTINGS$AGENT_PROFILE_ROUTER_HINT)}
               </Typography.Text>
               <MetaLlmSettingsView
@@ -1796,7 +1806,8 @@ export function AgentSettingsScreen({
             {systemPromptMissing ? (
               <Typography.Text
                 testId="agent-settings-system-prompt-required"
-                className="text-sm text-feedback-error"
+                size="sm"
+                className="text-feedback-error"
               >
                 {t(I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_REQUIRED)}
               </Typography.Text>
@@ -1847,7 +1858,7 @@ export function AgentSettingsScreen({
                 className="flex flex-wrap items-center gap-2"
                 data-testid="agent-settings-tools-load-failed"
               >
-                <Typography.Text className="text-sm text-feedback-error">
+                <Typography.Text size="sm" className="text-feedback-error">
                   {t(I18nKey.SETTINGS$AGENT_PROFILE_TOOLS_LOAD_FAILED)}{" "}
                   {t(I18nKey.SETTINGS$AGENT_PROFILE_TOOLS_KEPT_ON_SAVE)}
                 </Typography.Text>
@@ -1885,7 +1896,8 @@ export function AgentSettingsScreen({
                   ? "agent-settings-skills-default-note"
                   : undefined
               }
-              className="text-sm text-tertiary-alt"
+              size="sm"
+              className="text-tertiary-alt"
             >
               {t(
                 sharesGlobalPages
@@ -1917,7 +1929,7 @@ export function AgentSettingsScreen({
                 className="flex flex-wrap items-center gap-2"
                 data-testid="agent-settings-skills-load-failed"
               >
-                <Typography.Text className="text-sm text-feedback-error">
+                <Typography.Text size="sm" className="text-feedback-error">
                   {t(I18nKey.SETTINGS$AGENT_PROFILE_SKILLS_LOAD_FAILED)}
                 </Typography.Text>
                 <BrandButton
@@ -2109,7 +2121,8 @@ export function AgentSettingsScreen({
       {isAcp ? (
         <Typography.Text
           testId="agent-acp-note"
-          className="text-sm text-tertiary-alt"
+          size="sm"
+          className="text-tertiary-alt"
         >
           {t(I18nKey.SETTINGS$AGENT_EDITOR_ACP_NOTE)}
         </Typography.Text>

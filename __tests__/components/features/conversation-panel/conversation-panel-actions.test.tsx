@@ -1461,6 +1461,113 @@ describe("ConversationPanel conversation actions", () => {
     ).not.toBeInTheDocument();
   });
 
+  describe("Edit tags", () => {
+    const taggedConversation = () =>
+      createMockConversation({
+        id: "tagged",
+        title: "Tagged Conversation",
+        tags: { team: "web", acpserver: "codex" },
+      });
+
+    const openTagEditor = async (conversation: AppConversation) => {
+      vi.spyOn(
+        AgentServerConversationService,
+        "searchConversations",
+      ).mockResolvedValue({ items: [conversation], next_page_id: null });
+      const user = userEvent.setup();
+      renderWithProviders(
+        <ActiveBackendProvider>
+          <RouterStub />
+        </ActiveBackendProvider>,
+      );
+      const [card] = await screen.findAllByTestId("conversation-card");
+      await user.click(within(card).getByTestId("ellipsis-button"));
+      await user.click(screen.getByTestId("edit-tags-button"));
+      expect(
+        screen.getByTestId("edit-conversation-tags-modal"),
+      ).toBeInTheDocument();
+      return user;
+    };
+
+    it("keeps the editor open through Cancel, backdrop and Escape while a save is pending, shows its rejection, and closes after a retry", async () => {
+      let rejectSave: (error: Error) => void = () => {};
+      const saveSpy = vi
+        .spyOn(AgentServerConversationService, "saveConversationTagEdits")
+        .mockImplementationOnce(
+          () =>
+            new Promise<AppConversation>((_resolve, reject) => {
+              rejectSave = reject;
+            }),
+        )
+        .mockResolvedValueOnce(taggedConversation());
+      const user = await openTagEditor(taggedConversation());
+
+      await user.type(screen.getByTestId("new-tag-key-input"), "owner");
+      await user.click(screen.getByTestId("confirm-button"));
+      await waitFor(() => expect(saveSpy).toHaveBeenCalledTimes(1));
+      expect(screen.getByTestId("new-tag-key-input")).toBeDisabled();
+      expect(screen.getByTestId("remove-tag-team")).toBeDisabled();
+
+      fireEvent.click(screen.getByTestId("cancel-button"));
+      await user.click(document.querySelector(".bg-black.opacity-60")!);
+      await user.keyboard("{Escape}");
+
+      expect(
+        screen.getByTestId("edit-conversation-tags-modal"),
+      ).toBeInTheDocument();
+
+      await act(async () => {
+        rejectSave(new Error("Tag key owner is not allowed"));
+      });
+
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Tag key owner is not allowed",
+      );
+      expect(screen.getByTestId("edit-tag-row-owner")).toBeInTheDocument();
+      expect(screen.getByTestId("new-tag-key-input")).toBeEnabled();
+
+      await user.click(screen.getByTestId("confirm-button"));
+
+      await waitFor(() => expect(saveSpy).toHaveBeenCalledTimes(2));
+      await waitFor(() => {
+        expect(
+          screen.queryByTestId("edit-conversation-tags-modal"),
+        ).not.toBeInTheDocument();
+      });
+    });
+
+    it("offers Edit tags on Cloud and saves to the organization the editor opened in", async () => {
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id, orgId: "org-2" });
+      const saveSpy = vi
+        .spyOn(AgentServerConversationService, "saveConversationTagEdits")
+        .mockResolvedValueOnce(taggedConversation());
+      const user = await openTagEditor(taggedConversation());
+
+      await user.click(screen.getByTestId("remove-tag-team"));
+      await user.type(screen.getByTestId("new-tag-key-input"), "team");
+      await user.type(screen.getByTestId("new-tag-value-input"), "core");
+      await user.click(screen.getByTestId("confirm-button"));
+
+      await waitFor(() => {
+        expect(saveSpy).toHaveBeenCalledWith(
+          "tagged",
+          { team: "web", acpserver: "codex" },
+          { acpserver: "codex", team: "core" },
+          expect.objectContaining({
+            backend: expect.objectContaining({ id: cloudBackend.id }),
+            orgId: "org-2",
+          }),
+        );
+      });
+      await waitFor(() => {
+        expect(
+          screen.queryByTestId("edit-conversation-tags-modal"),
+        ).not.toBeInTheDocument();
+      });
+    });
+  });
+
   describe("New Conversation", () => {
     // Sandboxes exist on Cloud backends only; the local adapter never sets a
     // sandbox id, so these rows render against the Cloud backend. The

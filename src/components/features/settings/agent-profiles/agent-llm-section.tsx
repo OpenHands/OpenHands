@@ -141,7 +141,8 @@ export function AgentLlmSection({
             {isSharedDefault ? (
               <Typography.Text
                 testId="agent-profile-llm-default-note"
-                className="text-xs text-tertiary-alt"
+                size="xs"
+                className="text-tertiary-alt"
               >
                 {t(I18nKey.SETTINGS$AGENT_PROFILE_DEFAULT_LLM_NOTE)}
               </Typography.Text>
@@ -151,7 +152,7 @@ export function AgentLlmSection({
             data-testid="agent-profile-llm-choices"
             className="flex flex-col gap-3"
           >
-            <Typography.Text className="text-sm">
+            <Typography.Text size="sm">
               {t(I18nKey.SETTINGS$AGENT_PROFILE_AVAILABLE_LLM_LABEL)}
             </Typography.Text>
             <AgentChoiceCards

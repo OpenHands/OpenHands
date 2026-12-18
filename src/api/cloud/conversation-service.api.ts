@@ -1,3 +1,6 @@
+import { ConversationTagsNotAppliedError } from "@openhands/typescript-client/clients";
+import i18n from "#/i18n";
+import { I18nKey } from "#/i18n/declaration";
 import {
   getActiveBackend,
   getRegisteredBackends,
@@ -12,6 +15,9 @@ import type {
 } from "../conversation-service/agent-server-conversation-service.types";
 import { AGENT_CANVAS_CLIENT_HEADERS } from "../client-source";
 import type { Provider } from "#/types/settings";
+import { isConversationTagPatchApplied } from "../agent-server-adapter";
+import { createCloudClient } from "./client";
+import { recordOrganizationSuspension } from "./organization-suspension-store";
 import { callCloudProxy } from "./proxy";
 
 /**
@@ -91,8 +97,8 @@ export function pickCloudBackendForLaunch(): Backend | null {
 export async function searchCloudConversations(
   limit: number = 20,
   pageId?: string,
+  scope?: { backend: Backend; orgId: string | null },
 ): Promise<AppConversationPage> {
-  const backend = getActiveCloudBackend();
   const params = new URLSearchParams();
   params.set("limit", String(limit));
   if (pageId) params.set("page_id", pageId);
@@ -102,9 +108,10 @@ export async function searchCloudConversations(
     items: AppConversation[];
     next_page_id: string | null;
   }>({
-    backend,
+    backend: scope?.backend ?? getActiveCloudBackend(),
     method: "GET",
     path: `/api/v1/app-conversations/search?${params.toString()}`,
+    ...(scope ? { orgId: scope.orgId } : {}),
   });
 
   return {
@@ -121,15 +128,16 @@ export async function searchCloudConversations(
  */
 export async function batchGetCloudConversations(
   ids: string[],
+  scope?: { backend: Backend; orgId: string | null },
 ): Promise<(AppConversation | null)[]> {
   if (ids.length === 0) return [];
-  const backend = getActiveCloudBackend();
   const params = new URLSearchParams();
   for (const id of ids) params.append("ids", id);
   const data = await callCloudProxy<(AppConversation | null)[]>({
-    backend,
+    backend: scope?.backend ?? getActiveCloudBackend(),
     method: "GET",
     path: `/api/v1/app-conversations?${params.toString()}`,
+    ...(scope ? { orgId: scope.orgId } : {}),
   });
   return (data ?? []).map(overlayStoredRepoSelection);
 }
@@ -241,10 +249,66 @@ export async function updateCloudConversationTags(
   const data = await callCloudProxy<AppConversation>({
     backend,
     method: "PATCH",
-    path: `/api/v1/app-conversations/${conversationId}`,
+    path: `/api/v1/app-conversations/${encodeURIComponent(conversationId)}`,
     body: { tags: patch },
   });
   return overlayStoredRepoSelection(data) as AppConversation;
+}
+
+/**
+ * Saves the tag editor's merge patch with the SDK's
+ * `CloudClient.updateConversationTags`, through a client bound to the backend
+ * and organization in `scope`, so a switch after the user saved cannot
+ * redirect the write.
+ *
+ * Resolves only with a conversation whose tags show the patch. When the
+ * answer has no tag map or does not show it, a read in the same scope
+ * decides: the save stands if the stored tags show it, and otherwise rejects.
+ * An empty patch sends no write and resolves with that read.
+ */
+export async function saveCloudConversationUserTags(
+  conversationId: string,
+  patch: Record<string, string | null>,
+  scope: { backend: Backend; orgId: string | null },
+): Promise<AppConversation> {
+  if (scope.backend.kind !== "cloud") {
+    throw new Error("Cloud conversations call requires a cloud backend.");
+  }
+  const readSaved = async () => {
+    const [saved] = await batchGetCloudConversations([conversationId], scope);
+    return saved ?? null;
+  };
+  const notSaved = () => new Error(i18n.t(I18nKey.CONVERSATION$TAGS_NOT_SAVED));
+
+  if (Object.keys(patch).length === 0) {
+    const current = await readSaved();
+    if (!current) throw notSaved();
+    return current;
+  }
+
+  let saved: AppConversation | null = null;
+  try {
+    saved = (await createCloudClient(
+      scope.backend,
+      scope.orgId,
+    ).updateConversationTags(conversationId, patch)) as AppConversation;
+  } catch (error) {
+    recordOrganizationSuspension(scope.backend.id, scope.orgId, error);
+    if (!(error instanceof ConversationTagsNotAppliedError)) throw error;
+  }
+  // The SDK reads an omitted tag map as empty, which passes a delete-only
+  // patch unseen; a `null` map is a real answer.
+  if (saved?.tags !== undefined) {
+    return overlayStoredRepoSelection(saved) as AppConversation;
+  }
+  const stored = await readSaved();
+  if (
+    stored?.tags === undefined ||
+    !isConversationTagPatchApplied(stored.tags, patch)
+  ) {
+    throw notSaved();
+  }
+  return stored;
 }
 
 /**

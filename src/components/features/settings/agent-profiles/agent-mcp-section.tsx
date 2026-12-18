@@ -81,7 +81,8 @@ export function AgentMcpSection({
       {isSharedDefault ? (
         <Typography.Text
           testId="agent-settings-mcp-default-note"
-          className="text-sm text-tertiary-alt"
+          size="sm"
+          className="text-tertiary-alt"
         >
           {t(I18nKey.SETTINGS$AGENT_PROFILE_DEFAULT_MCP_NOTE)}
         </Typography.Text>
@@ -108,7 +109,8 @@ export function AgentMcpSection({
       {danglingRefs.length > 0 ? (
         <Typography.Text
           testId="agent-settings-mcp-dangling"
-          className="text-sm text-feedback-error"
+          size="sm"
+          className="text-feedback-error"
         >
           {t(I18nKey.SETTINGS$AGENT_PROFILE_MCP_DANGLING, {
             names: danglingRefs.join(", "),
@@ -130,7 +132,7 @@ export function AgentMcpSection({
           }
         />
       ) : (
-        <Typography.Text className="text-sm text-tertiary-alt">
+        <Typography.Text size="sm" className="text-tertiary-alt">
           {t(I18nKey.SETTINGS$AGENT_PROFILE_MCP_NONE)}
         </Typography.Text>
       )}

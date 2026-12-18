@@ -92,7 +92,8 @@ export function AgentSecretsSection({
       {isSharedDefault ? (
         <Typography.Text
           testId="agent-settings-secrets-default-note"
-          className="text-sm text-tertiary-alt"
+          size="sm"
+          className="text-tertiary-alt"
         >
           {t(I18nKey.SETTINGS$AGENT_PROFILE_DEFAULT_SECRETS_NOTE)}
         </Typography.Text>
@@ -131,7 +132,7 @@ export function AgentSecretsSection({
           onDelete={ifManaged(setSecretToDelete)}
         />
       ) : (
-        <Typography.Text className="text-sm text-tertiary-alt">
+        <Typography.Text size="sm" className="text-tertiary-alt">
           {t(I18nKey.SETTINGS$AGENT_PROFILE_SECRETS_NONE)}
         </Typography.Text>
       )}

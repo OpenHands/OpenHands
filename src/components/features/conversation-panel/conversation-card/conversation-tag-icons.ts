@@ -146,6 +146,14 @@ const APP_MODE_VALUE_ICONS: Record<string, ConversationTagIcon> = {
   private: House,
 };
 
+/** Own entries only: a tag named like `constructor` is not an icon. */
+function ownIcon(
+  icons: Record<string, ConversationTagIcon>,
+  key: string,
+): ConversationTagIcon | undefined {
+  return Object.hasOwn(icons, key) ? icons[key] : undefined;
+}
+
 /**
  * Pick an icon that matches a conversation tag. Prefer value-specific icons
  * for source/provider and app-mode keys; otherwise map by key; finally fall
@@ -160,17 +168,19 @@ export function getConversationTagIcon(
 
   if (SOURCE_VALUE_DRIVEN_TAG_KEYS.has(normalizedKey)) {
     return (
-      SOURCE_VALUE_ICONS[normalizedValue] ?? KEY_ICONS[normalizedKey] ?? Tag
+      ownIcon(SOURCE_VALUE_ICONS, normalizedValue) ??
+      ownIcon(KEY_ICONS, normalizedKey) ??
+      Tag
     );
   }
 
   if (APP_MODE_TAG_KEYS.has(normalizedKey)) {
     return (
-      APP_MODE_VALUE_ICONS[normalizedValue] ??
-      KEY_ICONS[normalizedKey] ??
+      ownIcon(APP_MODE_VALUE_ICONS, normalizedValue) ??
+      ownIcon(KEY_ICONS, normalizedKey) ??
       Layers
     );
   }
 
-  return KEY_ICONS[normalizedKey] ?? Tag;
+  return ownIcon(KEY_ICONS, normalizedKey) ?? Tag;
 }
