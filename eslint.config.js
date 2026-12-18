@@ -450,11 +450,18 @@ export default [
           // Typography still needs a separate design audit.
           componentImports: [
             "^#/ui/(divider|toggle-switch|combobox-caret|context-menu|help-link|pre)$",
+            "^#/ui/dropdown/dropdown$",
             // Match the existing re-export path explicitly too.
             "^#/components/features/automations/toggle-switch$",
           ],
           allow: ["layout"],
           contracts: [
+            {
+              pattern: "^Dropdown$",
+              allow: ["layout"],
+              message:
+                "Use Dropdown variants for trigger appearance; caller classes control dimensions and placement.",
+            },
             {
               pattern: "^Pre$",
               allow: ["layout", "border-w", "border-color"],
