@@ -7,6 +7,7 @@ import { SidebarConversationList } from "#/components/features/sidebar/sidebar-c
 import { NavigationProvider } from "#/context/navigation-context";
 import { experimentalFeaturesService } from "#/api/experimental-features-service/experimental-features-service.api";
 import ProjectsService from "#/api/projects-service/projects-service.api";
+import { intelligentUiService } from "#/api/intelligent-ui-service/intelligent-ui-service.api";
 import {
   AUDIT,
   BOARD,
@@ -161,7 +162,84 @@ describe("Sidebar in a project view", () => {
         .closest("li")!
         .querySelector('[data-testid="project-conversation-current-bar"]'),
     ).not.toBeNull();
+    expect(screen.queryByTestId("project-conversation-summary")).toBeNull();
   });
+
+  it.each([
+    ["ready", true],
+    ["paused", false],
+    ["failing", false],
+  ] as const)(
+    "adds the Helper's line on what a conversation last did only while the Helper is ready (%s)",
+    async (status, shown) => {
+      vi.spyOn(
+        experimentalFeaturesService,
+        "listExperimentalFeatures",
+      ).mockResolvedValue([
+        { key: "projects", label: "Projects", description: "", enabled: true },
+        {
+          key: "intelligent_ui",
+          label: "Intelligent interface",
+          description: "",
+          enabled: true,
+        },
+      ] as Awaited<
+        ReturnType<typeof experimentalFeaturesService.listExperimentalFeatures>
+      >);
+      const getSettings = vi
+        .spyOn(intelligentUiService, "getSettings")
+        .mockResolvedValue({
+          helper: {
+            profile: "small",
+            model: "deepseek/deepseek-chat",
+            status,
+            cost_per_use: 0.0003,
+          },
+          daily_limit: 0.25,
+          spend: {
+            today_cost: 0,
+            today_uses: 0,
+            week_cost: 0,
+            week_uses: 0,
+            last_ok_at: null,
+            last_error: null,
+            last_error_at: null,
+          },
+          choices: [],
+        });
+      vi.spyOn(ProjectsService, "listConversations").mockResolvedValue({
+        ...BOARD,
+        coordinator: {
+          ...BOARD.coordinator!,
+          summary: "Started two workers on login retry and rate limits",
+        } as typeof BOARD.coordinator,
+      });
+      renderSidebar();
+      const coordinator = await rowOf("PROJECTS$COORDINATOR");
+      await waitFor(() => expect(getSettings).toHaveBeenCalled());
+      if (shown) {
+        const summary = await within(coordinator).findByTestId(
+          "project-conversation-summary",
+        );
+        expect(summary).toHaveTextContent(
+          "✦Started two workers on login retry and rate limits",
+        );
+        // A stored summary does not say which model wrote it.
+        expect(within(summary).getByTestId("helper-mark")).not.toHaveAttribute(
+          "title",
+          expect.stringContaining("deepseek"),
+        );
+      } else {
+        await new Promise((r) => setTimeout(r, 50));
+        expect(
+          within(coordinator).queryByTestId("project-conversation-summary"),
+        ).toBeNull();
+      }
+      expect(
+        within(coordinator).getByTestId("project-conversation-status"),
+      ).toHaveTextContent(/^PROJECTS\$STATE_IDLE$/);
+    },
+  );
 
   it("drops the question once the user resolves a conversation that asked one", async () => {
     vi.spyOn(ProjectsService, "listConversations").mockResolvedValue({
