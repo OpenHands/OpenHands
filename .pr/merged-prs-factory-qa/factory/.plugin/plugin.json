@@ -1,0 +1,38 @@
+{
+  "name": "merged-prs-factory-qa",
+  "version": "0.1.0",
+  "description": "Factory metric-card QA fixture for merged PR cards.",
+  "factory": {
+    "schema_version": "openhands.factory.plugin.v1",
+    "inputs_schema": {"type": "object", "additionalProperties": false},
+    "automations": [
+      {
+        "id": "reviewer",
+        "plugin": {"repo_path": ".pr/merged-prs-factory-qa/reviewer"},
+        "trigger": {"type": "cron", "schedule": "0 9 * * *"}
+      }
+    ],
+    "metrics": {
+      "cards": [
+        {
+          "id": "merged-prs",
+          "type": "metric",
+          "title": "Merged PRs",
+          "description": "Merged pull requests recorded by the QA fixture.",
+          "query": {"key": "merged_prs", "stream_name": "code-review", "operation": "sum"},
+          "display": {"format": "number", "unit": "PRs"},
+          "default_view": {"headline": "window_total", "window": "7d"}
+        },
+        {
+          "id": "reviewed-prs",
+          "type": "metric",
+          "title": "Reviewed PRs",
+          "description": "Reviewed pull requests recorded by the QA fixture.",
+          "query": {"key": "reviewed_prs", "stream_name": "code-review", "operation": "sum"},
+          "display": {"format": "number", "unit": "reviews"},
+          "default_view": {"headline": "window_total", "window": "7d"}
+        }
+      ]
+    }
+  }
+}
