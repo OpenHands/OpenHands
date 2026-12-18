@@ -545,3 +545,67 @@ ${cases.map(({ jsx }) => jsx).join("\n")}
     ).toEqual([]);
   });
 });
+
+describe("Dropdown appearance contract", () => {
+  const cases = [
+    {
+      jsx: '<Picker options={[]} className="text-danger hover:text-contrast focus-within:text-muted" />',
+      allowed: true,
+    },
+    {
+      jsx: '<Pickers.Dropdown options={[]} className="dark:text-white focus-visible:text-danger" />',
+      allowed: true,
+    },
+    {
+      jsx: '<Picker options={[]} variant="sidebar" className="h-10 w-full mt-2 overflow-auto" />',
+      allowed: true,
+    },
+    {
+      jsx: '<Pickers.Dropdown options={[]} className="min-w-0 absolute bottom-0" />',
+      allowed: true,
+    },
+    { jsx: '<Picker options={[]} className="px-2 py-0" />', allowed: false },
+    {
+      jsx: '<Pickers.Dropdown options={[]} className="bg-transparent border-transparent" />',
+      allowed: false,
+    },
+    {
+      jsx: '<Picker options={[]} className="hover:bg-surface-raised focus-within:ring-0" />',
+      allowed: false,
+    },
+    {
+      jsx: '<Pickers.Dropdown options={[]} className="rounded-full shadow-none text-xl font-bold" />',
+      allowed: false,
+    },
+    { jsx: '<div className="px-2 bg-transparent" />', allowed: true },
+  ];
+  const source = `import { Dropdown as Picker } from "#/ui/dropdown/dropdown";
+import * as Pickers from "#/ui/dropdown/dropdown";
+export function Probe() { return <>
+${cases.map(({ jsx }) => jsx).join("\n")}
+</>; }`;
+
+  it("keeps caller geometry public while protecting trigger appearance through aliases and namespaces", async () => {
+    const [result] = await eslint.lintText(source, {
+      filePath: "src/routes/dropdown-probe.tsx",
+    });
+    expect(result.fatalErrorCount).toBe(0);
+    const findings = result.messages.filter(
+      ({ ruleId }) => ruleId === "shadcn/no-restyle",
+    );
+    expect(new Set(findings.map(({ line }) => line - 4))).toEqual(
+      new Set(cases.flatMap(({ allowed }, index) => (allowed ? [] : [index]))),
+    );
+    expect(findings.every(({ severity }) => severity === 2)).toBe(true);
+  });
+
+  it("keeps primitive appearance definitions exempt", async () => {
+    const [result] = await eslint.lintText(source, {
+      filePath: "src/ui/dropdown/contract-probe.tsx",
+    });
+    expect(result.fatalErrorCount).toBe(0);
+    expect(
+      result.messages.filter(({ ruleId }) => ruleId === "shadcn/no-restyle"),
+    ).toEqual([]);
+  });
+});
