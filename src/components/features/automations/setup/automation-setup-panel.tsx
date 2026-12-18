@@ -2124,6 +2124,9 @@ export function AutomationSetupPanel({
     if (!validateRequiredFields()) return;
     setIsSubmitting(true);
     setSaveState("saving");
+    // Budget text typed while the request is in flight is kept over the
+    // response; untouched text still shows the budget the service holds.
+    const sentRunBudgetText = runBudgetUsd;
     try {
       if (!(await ensureCustomWebhookSource())) return;
       const updated = await AutomationService.updateAutomation(
@@ -2145,15 +2148,17 @@ export function AutomationSetupPanel({
         const savedRunBudgetText = formatRunBudgetInput(
           saved.max_budget_per_run,
         );
-        setForm((previous) => ({
-          ...previous,
-          runBudgetUsd: savedRunBudgetText,
-        }));
+        setForm((previous) =>
+          previous.runBudgetUsd === sentRunBudgetText
+            ? { ...previous, runBudgetUsd: savedRunBudgetText }
+            : previous,
+        );
       }
       if (conversationId) {
         setAutomationFormSessionMaxBudgetPerRun(
           conversationId,
           saved.max_budget_per_run,
+          { untouchedRunBudgetUsd: sentRunBudgetText },
         );
       }
       // The automation's page opens Edit from its cached copy, so replace that

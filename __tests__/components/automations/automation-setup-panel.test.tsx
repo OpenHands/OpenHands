@@ -5676,6 +5676,64 @@ describe("AutomationSetupPanel", () => {
     );
 
     it.each([
+      { change: "a new budget", typed: "2.5", sent: 2.5 },
+      { change: "a cleared budget", typed: "", sent: null },
+    ])(
+      "keeps $change typed while a rename is saving",
+      async ({ typed, sent }) => {
+        // Arrange
+        let finishRename: (saved: Automation) => void = () => {};
+        vi.mocked(AutomationService.updateAutomation)
+          .mockImplementationOnce(
+            () =>
+              new Promise<Automation>((resolve) => {
+                finishRename = resolve;
+              }),
+          )
+          .mockResolvedValueOnce(savedReviewer({ max_budget_per_run: sent }));
+        const user = userEvent.setup();
+        renderOnCloud(
+          setupDraftFromAutomation(savedReviewer({ max_budget_per_run: 5 })),
+        );
+        await user.type(
+          await screen.findByTestId("automation-setup-name"),
+          " v2",
+        );
+        await user.click(screen.getByTestId("automation-setup-save"));
+        await waitFor(() =>
+          expect(AutomationService.updateAutomation).toHaveBeenCalledTimes(1),
+        );
+        const input = screen.getByTestId("automation-setup-run-budget");
+
+        // Act
+        await user.clear(input);
+        if (typed) await user.type(input, typed);
+        await act(async () => {
+          finishRename(
+            savedReviewer({ name: "Reviewer v2", max_budget_per_run: 5 }),
+          );
+        });
+        await waitFor(() =>
+          expect(screen.getByTestId("automation-setup-save")).toBeEnabled(),
+        );
+        expect(input).toHaveValue(typed);
+        expect(getAutomationFormSession("conv-1")?.form?.runBudgetUsd).toBe(
+          typed,
+        );
+        await user.click(screen.getByTestId("automation-setup-save"));
+
+        // Assert
+        expect(patchBody()).not.toHaveProperty("max_budget_per_run");
+        await waitFor(() =>
+          expect(AutomationService.updateAutomation).toHaveBeenCalledTimes(2),
+        );
+        expect(
+          vi.mocked(AutomationService.updateAutomation).mock.calls[1][1],
+        ).toMatchObject({ max_budget_per_run: sent });
+      },
+    );
+
+    it.each([
       {
         name: "the service did not report a budget",
         automation: () => savedReviewer(),

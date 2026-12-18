@@ -127,6 +127,32 @@ describe("automation form session", () => {
     expect(session?.existingMaxBudgetPerRun).toBe(5);
   });
 
+  it("records a saved budget without replacing budget text edited since the save", () => {
+    // Arrange
+    initializeAutomationFormSession("conv-1", {
+      prompt: "Review PRs",
+      kind: "prompt",
+      existingMaxBudgetPerRun: 5,
+      form: { runBudgetUsd: "" },
+    });
+
+    // Act
+    setAutomationFormSessionMaxBudgetPerRun("conv-1", 5, {
+      untouchedRunBudgetUsd: "5",
+    });
+    const edited = getAutomationFormSession("conv-1");
+    setAutomationFormSessionMaxBudgetPerRun("conv-1", 4, {
+      untouchedRunBudgetUsd: "",
+    });
+    const untouched = getAutomationFormSession("conv-1");
+
+    // Assert
+    expect(edited?.form?.runBudgetUsd).toBe("");
+    expect(edited?.existingMaxBudgetPerRun).toBe(5);
+    expect(untouched?.form?.runBudgetUsd).toBe("4");
+    expect(untouched?.existingMaxBudgetPerRun).toBe(4);
+  });
+
   it("keeps a saved budget of none apart from one the service did not report", () => {
     // Arrange
     initializeAutomationFormSession("conv-1", {

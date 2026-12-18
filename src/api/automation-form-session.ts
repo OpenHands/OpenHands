@@ -312,10 +312,16 @@ export function setAutomationFormSessionRepositories(
 export function setAutomationFormSessionMaxBudgetPerRun(
   conversationId: string,
   maxBudgetPerRun: number | null | undefined,
+  options: { untouchedRunBudgetUsd?: string } = {},
 ) {
   const existing = sessions.get(conversationId);
   if (!existing) return;
   const { existingMaxBudgetPerRun: _previous, ...rest } = existing;
+  // With untouchedRunBudgetUsd, the text is reconciled only while it still
+  // reads as it did when the save was sent: an edit since then is kept.
+  const reconcileText =
+    options.untouchedRunBudgetUsd === undefined ||
+    (rest.form?.runBudgetUsd ?? "") === options.untouchedRunBudgetUsd;
   sessions.set(
     conversationId,
     normalizeDraft(
@@ -325,10 +331,14 @@ export function setAutomationFormSessionMaxBudgetPerRun(
             ...rest,
             existingMaxBudgetPerRun: maxBudgetPerRun,
             // The form then compares the next save against what was saved.
-            form: {
-              ...rest.form,
-              runBudgetUsd: formatRunBudgetInput(maxBudgetPerRun),
-            },
+            ...(reconcileText
+              ? {
+                  form: {
+                    ...rest.form,
+                    runBudgetUsd: formatRunBudgetInput(maxBudgetPerRun),
+                  },
+                }
+              : {}),
           },
     ),
   );
