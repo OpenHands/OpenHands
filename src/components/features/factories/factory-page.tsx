@@ -109,7 +109,9 @@ export function FactoryPage({
       }),
     [factory, isMetricCardReadsSupported],
   );
-  const layout = useFactoryLayout(factoryId, cardsCatalog);
+  const layout = useFactoryLayout(factoryId, cardsCatalog, {
+    enabled: isSupported && isDashboardsSupported && section === "overview",
+  });
 
   const hasDescription = Boolean(factory?.description?.trim());
 
@@ -174,7 +176,9 @@ export function FactoryPage({
     isCapabilitiesLoading ||
     (isSupported && isFactoryLoading) ||
     (section === "overview" &&
-      (isDashboardsLoading || isMetricCardReadsLoading)) ||
+      (isDashboardsLoading ||
+        isMetricCardReadsLoading ||
+        (isDashboardsSupported && layout.isLoading))) ||
     (section === "worklogs" && isWorklogsLoading)
   ) {
     return renderPlain(<AutomationCardSkeleton />);
@@ -215,16 +219,24 @@ export function FactoryPage({
 
   const renderSection = () => {
     if (section === "overview") {
-      return isDashboardsSupported ? (
+      if (!isDashboardsSupported) {
+        return (
+          <p data-testid="overview-unsupported" className="text-sm text-muted">
+            {t(I18nKey.FACTORIES$OVERVIEW_UNSUPPORTED)}
+          </p>
+        );
+      }
+      return layout.isError ? (
+        <ErrorState
+          title={t(I18nKey.FACTORIES$LAYOUT_LOAD_ERROR)}
+          onRetry={layout.retry}
+        />
+      ) : (
         <FactoryRunOverview
           cardsCatalog={cardsCatalog}
           factoryId={factory.id}
           layout={layout}
         />
-      ) : (
-        <p data-testid="overview-unsupported" className="text-sm text-muted">
-          {t(I18nKey.FACTORIES$OVERVIEW_UNSUPPORTED)}
-        </p>
       );
     }
     if (section === "description") {
@@ -281,8 +293,24 @@ export function FactoryPage({
               {t(I18nKey.FACTORIES$EDIT_LAYOUT)}
             </h1>
             <p className="mt-1 text-sm text-muted">
-              {t(I18nKey.FACTORIES$EDIT_LAYOUT_PREVIEW_HINT)}
+              {t(I18nKey.FACTORIES$EDIT_LAYOUT_HINT)}
             </p>
+            {layout.hasConflict && (
+              <p
+                role="alert"
+                data-testid="factory-layout-conflict"
+                className="mt-2 flex flex-wrap items-center gap-2 text-sm text-status-error"
+              >
+                {t(I18nKey.FACTORIES$LAYOUT_CONFLICT)}
+                <BrandButton
+                  type="button"
+                  variant="secondary"
+                  onClick={layout.loadLatest}
+                >
+                  {t(I18nKey.FACTORIES$LAYOUT_LOAD_LATEST)}
+                </BrandButton>
+              </p>
+            )}
           </div>
           <div className="flex items-center gap-2">
             <BrandButton
@@ -300,7 +328,21 @@ export function FactoryPage({
             >
               {t(I18nKey.BUTTON$CANCEL)}
             </BrandButton>
-            <BrandButton type="button" variant="primary" onClick={layout.save}>
+            <BrandButton
+              type="button"
+              variant="primary"
+              isDisabled={layout.isSaving}
+              onClick={() =>
+                layout.save((saveError) =>
+                  displayErrorToast(
+                    getApiErrorMessage(
+                      saveError,
+                      t(I18nKey.FACTORIES$LAYOUT_SAVE_ERROR),
+                    ),
+                  ),
+                )
+              }
+            >
               {t(I18nKey.BUTTON$SAVE)}
             </BrandButton>
           </div>
@@ -313,16 +355,18 @@ export function FactoryPage({
               data-testid="factory-actions"
               className="flex items-center gap-2"
             >
-              {section === "overview" && isDashboardsSupported && (
-                <BrandButton
-                  type="button"
-                  variant="secondary"
-                  onClick={layout.edit}
-                  startContent={<Pencil className="size-4" aria-hidden />}
-                >
-                  {t(I18nKey.FACTORIES$EDIT_LAYOUT)}
-                </BrandButton>
-              )}
+              {section === "overview" &&
+                isDashboardsSupported &&
+                layout.canEdit && (
+                  <BrandButton
+                    type="button"
+                    variant="secondary"
+                    onClick={layout.edit}
+                    startContent={<Pencil className="size-4" aria-hidden />}
+                  >
+                    {t(I18nKey.FACTORIES$EDIT_LAYOUT)}
+                  </BrandButton>
+                )}
               <KebabMenu
                 items={[
                   {

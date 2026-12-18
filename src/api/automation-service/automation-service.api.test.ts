@@ -1141,6 +1141,60 @@ describe("AutomationService factories", () => {
     );
   });
 
+  it("loads a factory's page", async () => {
+    const page = { id: "default", name: "Default", cards: null, version: 0 };
+    localAxios.get.mockResolvedValueOnce({ data: page });
+
+    await expect(
+      AutomationService.getFactoryPage("factory-1"),
+    ).resolves.toEqual(page);
+
+    expect(localAxios.get).toHaveBeenCalledWith(
+      "/api/automation/v1/factories/factory-1/pages/default",
+    );
+  });
+
+  it("saves a factory's page with the version it replaces", async () => {
+    const body = {
+      cards: [{ card_id: "platform:runs", view: { size: "tall" } }],
+      version: 2,
+    };
+    const saved = { id: "default", name: "Default", ...body, version: 3 };
+    localAxios.put.mockResolvedValueOnce({ data: saved });
+
+    await expect(
+      AutomationService.saveFactoryPage("factory-1", body),
+    ).resolves.toEqual(saved);
+
+    expect(localAxios.put).toHaveBeenCalledWith(
+      "/api/automation/v1/factories/factory-1/pages/default",
+      body,
+    );
+  });
+
+  it("saves a factory's page through the cloud proxy", async () => {
+    setRegisteredBackends([cloudBackend]);
+    setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
+    const body = { cards: null, version: 4 };
+    callCloudProxy.mockResolvedValueOnce({
+      id: "default",
+      name: "Default",
+      cards: null,
+      version: 5,
+    });
+
+    await AutomationService.saveFactoryPage("factory-1", body);
+
+    expect(callCloudProxy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        backend: cloudBackend,
+        method: "PUT",
+        path: "/api/automation/v1/factories/factory-1/pages/default",
+        body,
+      }),
+    );
+  });
+
   it("deletes a factory", async () => {
     localAxios.delete.mockResolvedValueOnce({ data: undefined });
 

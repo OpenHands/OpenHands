@@ -9,7 +9,8 @@ import {
 import {
   BUILTIN_CARDS,
   findFactoryCard,
-  sanitizeLayout,
+  layoutFromPlacements,
+  placementsFor,
   type MetricFactoryCard,
 } from "#/components/features/factories/factory-cards";
 
@@ -83,7 +84,7 @@ describe("card view options", () => {
 
   it("keeps a built-in run card to the options its run counts can answer", () => {
     // Arrange
-    const card = metricCard("builtin:runs");
+    const card = metricCard("platform:runs");
 
     // Act
     const choices = choicesFor(card.declaration, "small", card.viewChoices);
@@ -138,27 +139,40 @@ describe("last full bucket in a 24 hour window", () => {
   });
 });
 
-describe("sanitizeLayout", () => {
-  it("keeps saved view options and drops ones that are not strings", () => {
+describe("a saved page", () => {
+  it("shows its cards in the saved order and sizes, without unknown and repeated ones", () => {
     // Act
-    const layout = sanitizeLayout(
+    const layout = layoutFromPlacements(
       [
-        {
-          id: "sample:tokens-per-day",
-          size: "large",
-          view: { chart: "sparkline", window: 7, title: "Tokens" },
-        },
+        { card_id: "platform:failed", view: { size: "large" } },
+        { card_id: "removed-card", view: { size: "small" } },
+        { card_id: "platform:runs", view: { size: "full" } },
+        { card_id: "platform:failed", view: { size: "tall" } },
+        { card_id: "platform:completed" },
       ],
-      sampleCards,
+      testCards,
     );
 
-    // Assert
+    // Assert: a run card does not fit `full`, so it has its default size.
     expect(layout).toEqual([
-      {
-        id: "sample:tokens-per-day",
-        size: "large",
-        view: { chart: "sparkline", title: "Tokens" },
-      },
+      { id: "platform:failed", size: "large" },
+      { id: "platform:runs", size: "small" },
+      { id: "platform:completed", size: "small" },
+    ]);
+  });
+
+  it("saves the cards with their sizes, without sample cards and other view options", () => {
+    // Act
+    const placements = placementsFor([
+      { id: "platform:runs", size: "tall", view: { title: "All runs" } },
+      { id: "sample:tokens-per-day", size: "large" },
+      { id: "merged-prs", size: "small" },
+    ]);
+
+    // Assert
+    expect(placements).toEqual([
+      { card_id: "platform:runs", view: { size: "tall" } },
+      { card_id: "merged-prs", view: { size: "small" } },
     ]);
   });
 });

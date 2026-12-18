@@ -109,7 +109,7 @@ export const FIXTURE_DECLARATIONS: MetricCardDeclaration[] = [
     key: FIXTURE_SERIES.merged_prs.key,
     operation: "sum",
     display: { title: "Merged PRs per day", format: "number" },
-    sizes: ["large", "wide", "tall", "small"],
+    sizes: ["large", "full", "tall", "small"],
     view: {
       size: "large",
       chart: "bars",
@@ -126,7 +126,7 @@ export const FIXTURE_DECLARATIONS: MetricCardDeclaration[] = [
     operation: "sum",
     display: { title: "Tokens per day", format: "number" },
     link: { url: "#tokens" },
-    sizes: ["tall", "large", "wide", "small"],
+    sizes: ["tall", "large", "full", "small"],
     view: {
       size: "tall",
       chart: "bars",
