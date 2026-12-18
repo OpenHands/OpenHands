@@ -30,6 +30,7 @@ describe("Canvas arbitrary-value guard adoption", () => {
     "src/components/features/sidebar/sidebar.tsx",
     "src/components/features/sidebar/sidebar-rail-body.tsx",
     "src/components/features/conversation-panel/conversation-panel.tsx",
+    "src/components/features/conversation-panel/exit-conversation-modal.tsx",
     "src/components/features/projects/project-sidebar/project-sidebar.tsx",
     "src/components/features/sidebar/sidebar-projects.tsx",
     "src/components/features/conversation/conversation-name-with-status.tsx",
@@ -54,6 +55,7 @@ describe("Canvas arbitrary-value guard adoption", () => {
     "src/components/features/chat/btw-messages.tsx",
     "src/components/features/conversation/conversation-overview-drawer.tsx",
     "src/ui/pre.tsx",
+    "src/components/conversation-events/chat/event-message-components/corrective-nudge-message.tsx",
     "src/routes/launch.tsx",
     "src/components/features/chat/chat-status-indicator.tsx",
     "src/components/features/chat/components/context-window-ring.tsx",
@@ -156,9 +158,7 @@ describe("Shared class-recipe arbitrary-value policy", () => {
 // The only warning-only paths are current owners with audited remaining debt.
 describe("Arbitrary-value default and legacy boundary", () => {
   it.each([
-    "src/components/conversation-events/chat/event-message-components/corrective-nudge-message.tsx",
     "src/components/features/conversation-panel/cloud-new-conversation-menu.tsx",
-    "src/components/features/conversation-panel/exit-conversation-modal.tsx",
     "src/components/features/sidebar/mars-session-panel.tsx",
     "src/components/shared/risk-alert.tsx",
   ])("retains warnings only in legacy owner %s", async (filePath) => {
