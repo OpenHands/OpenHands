@@ -42,6 +42,7 @@ import {
   MarketplaceCatalogView,
   MarketplaceHeader,
 } from "./marketplace-catalog-view";
+import { MarketplaceLoading } from "./marketplace-page";
 import { parseMarketplaceSearchParams } from "./marketplace-url-state";
 import { useHiddenMarketplaceSources } from "./use-hidden-marketplace-sources";
 
@@ -283,10 +284,7 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
       ) : null}
 
       {catalogQuery.isLoading ? (
-        <div
-          data-testid="marketplace-catalog-loading"
-          className="h-24 animate-pulse rounded-2xl bg-tertiary"
-        />
+        <MarketplaceLoading testId="marketplace-catalog-loading" />
       ) : null}
 
       {catalogQuery.isSuccess ? (

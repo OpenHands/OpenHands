@@ -2,9 +2,8 @@ import { useMarketplaceInstall } from "#/components/features/marketplaces/use-ma
 import { useLocalMarketplaceEntries } from "#/hooks/use-local-marketplace-entries";
 import { LOCAL_MARKETPLACE } from "#/types/marketplaces";
 import React from "react";
-import { Navigate, useParams } from "react-router";
+import { useParams } from "react-router";
 import { useTranslation } from "react-i18next";
-import { HttpError } from "@openhands/typescript-client";
 import type { IntegrationCatalogEntry } from "@openhands/extensions/integrations";
 import { InstallServerModal } from "#/components/features/mcp-page";
 import { LoadError } from "#/components/features/marketplaces/catalog-errors";
@@ -15,17 +14,18 @@ import {
   toCardEntry,
 } from "#/components/features/marketplaces/catalog-kinds";
 import { MarketplaceItemPage } from "#/components/features/marketplaces/marketplace-item-page";
+import {
+  MarketplaceBackendSwitch,
+  MarketplaceLoading,
+  MarketplacePageShell,
+} from "#/components/features/marketplaces/marketplace-page";
 import { parseCatalogKindSlug } from "#/components/features/marketplaces/marketplace-url-state";
 import { BrandButton } from "#/components/features/settings/brand-button";
 import { useNavigation } from "#/context/navigation-context";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useInstallPlugin } from "#/hooks/mutation/use-install-plugin";
 import { useInstallCanvasExtension } from "#/hooks/mutation/use-manage-canvas-extensions";
-import { useMarketplaceEnabled } from "#/hooks/query/use-marketplace-enabled";
-import {
-  useMarketplaceCatalog,
-  useMarketplaces,
-} from "#/hooks/query/use-marketplaces";
+import { useMarketplaceCatalog } from "#/hooks/query/use-marketplaces";
 import { usePluginsMarketplaceCatalog } from "#/hooks/query/use-plugins-marketplace";
 import { useSettings } from "#/hooks/query/use-settings";
 import { useUnifiedAgentProfilesAvailability } from "#/hooks/use-agent-profile-availability";
@@ -39,13 +39,17 @@ import { extensionModuleEmptyStateClassName } from "#/utils/extension-module-car
 import { getSettingsMcpConfig } from "#/utils/mcp-config";
 import { flattenMcpConfig } from "#/utils/mcp-installed-servers";
 import { isIntegrationCatalogEntry } from "#/utils/mcp-marketplace-utils";
-import { settingsLikeMainScrollClassName } from "#/utils/settings-like-page-layout-classes";
-import { cn } from "#/utils/utils";
 import type {
   CatalogKind,
   MarketplaceCardEntry,
   MarketplaceSource,
 } from "#/types/marketplaces";
+
+function ItemLoading() {
+  return (
+    <MarketplaceLoading testId="marketplace-item-loading" className="h-48" />
+  );
+}
 
 interface ItemNotFoundProps {
   onBack: () => void;
@@ -103,12 +107,7 @@ function ServerMarketplaceItem({
   );
 
   if (catalogQuery.isLoading) {
-    return (
-      <div
-        data-testid="marketplace-item-loading"
-        className="h-48 animate-pulse rounded-2xl bg-tertiary"
-      />
-    );
+    return <ItemLoading />;
   }
   if (catalogQuery.isError) {
     return (
@@ -307,12 +306,7 @@ function LocalMarketplaceItem({
   const profiles = useUnifiedAgentProfilesAvailability();
   const { entries, query, isLoading } = useLocalMarketplaceEntries(kindParam);
   if (isLoading) {
-    return (
-      <div
-        data-testid="marketplace-item-loading"
-        className="h-48 animate-pulse rounded-2xl bg-tertiary"
-      />
-    );
+    return <ItemLoading />;
   }
   if (query?.isError) {
     return (
@@ -344,74 +338,45 @@ function MarketplaceItemLoader({
   nameParam,
 }: MarketplaceItemContentProps) {
   const { backend } = useActiveBackend();
-  const marketplacesQuery = useMarketplaces();
 
   if (backend.kind === "local" && sourceParam === LOCAL_MARKETPLACE) {
     return <LocalMarketplaceItem kindParam={kindParam} nameParam={nameParam} />;
   }
-
-  if (marketplacesQuery.data) {
-    return (
-      <ServerMarketplaceItem
-        marketplaces={marketplacesQuery.data}
-        sourceParam={sourceParam}
-        kindParam={kindParam}
-        nameParam={nameParam}
-      />
-    );
-  }
-  if (backend.kind === "local" && marketplacesQuery.isLoading) {
-    return (
-      <div
-        data-testid="marketplace-item-loading"
-        className="h-48 animate-pulse rounded-2xl bg-tertiary"
-      />
-    );
-  }
-  const { error } = marketplacesQuery;
-  if (error && !(error instanceof HttpError && error.status === 404)) {
-    return (
-      <LoadError
-        testId="marketplace-sources-load-error"
-        error={error}
-        onRetry={() => marketplacesQuery.refetch()}
-      />
-    );
-  }
   return (
-    <BundledMarketplaceItem
-      sourceParam={sourceParam}
-      kindParam={kindParam}
-      nameParam={nameParam}
+    <MarketplaceBackendSwitch
+      renderServer={(marketplaces) => (
+        <ServerMarketplaceItem
+          marketplaces={marketplaces}
+          sourceParam={sourceParam}
+          kindParam={kindParam}
+          nameParam={nameParam}
+        />
+      )}
+      renderBundled={() => (
+        <BundledMarketplaceItem
+          sourceParam={sourceParam}
+          kindParam={kindParam}
+          nameParam={nameParam}
+        />
+      )}
+      loading={<ItemLoading />}
     />
   );
 }
 
 export default function MarketplaceItemScreen() {
-  const marketplace = useMarketplaceEnabled();
   const params = useParams<{ source: string; kind: string; name: string }>();
-
-  if (!marketplace.isLoading && !marketplace.isEnabled) {
-    return <Navigate to="/mcp" replace />;
-  }
-
   const sourceParam = params.source ? decodeURIComponent(params.source) : "";
   const kindParam = parseCatalogKindSlug(params.kind);
   const nameParam = params.name ? decodeURIComponent(params.name) : "";
 
   return (
-    <div data-testid="marketplace-item-screen" className="flex h-full lg:pl-10">
-      <main className={cn(settingsLikeMainScrollClassName, "h-full")}>
-        <div className="mx-auto flex w-full min-w-0 max-w-275 flex-col gap-6">
-          {marketplace.isEnabled ? (
-            <MarketplaceItemLoader
-              sourceParam={sourceParam}
-              kindParam={kindParam}
-              nameParam={nameParam}
-            />
-          ) : null}
-        </div>
-      </main>
-    </div>
+    <MarketplacePageShell testId="marketplace-item-screen">
+      <MarketplaceItemLoader
+        sourceParam={sourceParam}
+        kindParam={kindParam}
+        nameParam={nameParam}
+      />
+    </MarketplacePageShell>
   );
 }
