@@ -124,9 +124,9 @@ and semantic token references pass; hardcoded variable colors, opaque styles
 and style elements fail. Keep measured values in owner-local custom properties;
 classes or scoped CSS own the declarations that consume them.
 
-Only two exact owners retain warnings: cloud-new-conversation-menu and
-super-admin-setup-guide. The authoritative paths are in `eslint.config.js`; new
-siblings are errors. Remove an override after its measured styles are migrated.
+Only cloud-new-conversation-menu retains warnings. The authoritative path is
+in `eslint.config.js`; new siblings are errors. Remove an override after its
+measured styles are migrated.
 `__tests__/scripts/inline-styles-lint.test.ts` exercises these boundaries.
 
 The public embedding root retains its caller-owned `style` / `styleOverrides`
@@ -143,6 +143,15 @@ Keep actual spend text uncapped, the width cap at 100%, and the error color
 threshold strictly above 80%. Missing/unpriced costs and nonpositive caps
 retain the BudgetDisplay empty state. This owner rejects direct inline
 appearance; no budget API or limit behavior changes.
+
+## Setup guide progress width
+
+The Super Admin setup guide passes its existing rounded completion percentage
+through `--setup-guide-progress-width` on the fill; a width utility consumes it.
+Keep the `round(completed / total * 100)` calculation, progress ARIA, server-owned
+steps, visibility and tour/navigation behavior unchanged. This owner rejects
+inline appearance properties; the native Tailwind coverage runs in ordinary
+forks and checks the rendered fill's CSS binding.
 
 ## Virtual message geometry
 

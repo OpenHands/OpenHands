@@ -1,4 +1,5 @@
 import {
+  type CSSProperties,
   type MouseEvent,
   type ReactNode,
   useCallback,
@@ -342,8 +343,12 @@ export default function SuperAdminSetupGuide() {
               aria-label={title}
             >
               <div
-                className="h-full rounded-full bg-foreground transition-all duration-300"
-                style={{ width: `${progressPct}%` }}
+                className="h-full w-(--setup-guide-progress-width) rounded-full bg-foreground transition-all duration-300"
+                style={
+                  {
+                    "--setup-guide-progress-width": `${progressPct}%`,
+                  } as CSSProperties
+                }
               />
             </div>
             <span className="shrink-0 text-xs tabular-nums text-muted">
