@@ -11,6 +11,7 @@ import { shouldRenderEvent } from "#/components/conversation-events/chat/event-c
 import { LoadingSpinner } from "#/components/shared/loading-spinner";
 import { handleEventForUI } from "#/utils/handle-event-for-ui";
 import { OpenHandsEvent } from "#/types/agent-server/core";
+import { isUserMessageEvent } from "#/types/agent-server/type-guards";
 import { useInfiniteScroll } from "#/hooks/use-infinite-scroll";
 import {
   CHAT_BODY_CLASS_NAME,
@@ -60,12 +61,15 @@ interface SharedConversationPageProps {
   /** Queues a follow-up message; given whenever `allHands` is. */
   sendAllHandsMessage?: (text: string) => Promise<AllHandsMessage>;
   isSendingAllHandsMessage?: boolean;
+  /** Asks for the All Hands state again; given whenever `allHands` is. */
+  refreshAllHands?: () => void;
 }
 
 function SharedConversationPage({
   allHands,
   sendAllHandsMessage,
   isSendingAllHandsMessage = false,
+  refreshAllHands,
 }: SharedConversationPageProps) {
   const { t } = useTranslation("openhands");
   const { conversationId } = useParams<{ conversationId: string }>();
@@ -116,6 +120,22 @@ function SharedConversationPage({
         .filter(shouldRenderEvent),
     [conversationEvents],
   );
+
+  // The state is asked for less often than the events, so a follow-up's event
+  // can get here before the state says who sent it and that it started. Until
+  // then the message would show twice, once still as queued, and under the
+  // automation's name. A user message that was not here before is the sign to
+  // ask for the state again.
+  const knownUserMessageIds = React.useRef<Set<string> | null>(null);
+  React.useEffect(() => {
+    if (!eventsData) return;
+    const ids = conversationEvents
+      .filter(isUserMessageEvent)
+      .map((event) => event.id);
+    const known = knownUserMessageIds.current;
+    knownUserMessageIds.current = new Set(ids);
+    if (known && ids.some((id) => !known.has(id))) refreshAllHands?.();
+  }, [eventsData, conversationEvents, refreshAllHands]);
 
   // Who sent each user message. Shown once members can follow up here, or
   // ever did; any other conversation renders as it always has.
@@ -315,7 +335,7 @@ function SharedConversationPage({
 /** All Hands Mode is a cloud backend feature: its state is fetched only there. */
 function CloudSharedConversation() {
   const { conversationId } = useParams<{ conversationId: string }>();
-  const { data: allHands } = useAllHandsState(conversationId);
+  const { data: allHands, refetch } = useAllHandsState(conversationId);
   const sendAllHandsMessage = useSendAllHandsMessage(conversationId);
 
   return (
@@ -323,6 +343,7 @@ function CloudSharedConversation() {
       allHands={allHands}
       sendAllHandsMessage={sendAllHandsMessage.mutateAsync}
       isSendingAllHandsMessage={sendAllHandsMessage.isPending}
+      refreshAllHands={allHands ? refetch : undefined}
     />
   );
 }

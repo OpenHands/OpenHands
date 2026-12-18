@@ -4,6 +4,7 @@ import {
   sendAllHandsHeartbeat,
   type AllHandsAuditPage,
 } from "#/api/cloud/all-hands-service.api";
+import { isTransientRequestError } from "#/utils/transient-error-retry";
 
 /** The cloud backend drops a viewer 45 seconds after their last heartbeat. */
 export const ALL_HANDS_HEARTBEAT_INTERVAL_MS = 15_000;
@@ -19,9 +20,11 @@ export const allHandsStateQueryKey = (conversationId?: string) => [
  * whether the caller may send one.
  *
  * Each fetch is also the caller's heartbeat, so it repeats while the
- * conversation is open. It stays without data, and stops repeating, for any
- * other conversation: the backend answers 404 for those, and a backend older
- * than All Hands Mode has no such route. Cloud backends only.
+ * conversation is open, and keeps repeating after a failure that can pass,
+ * such as a server or network error. It stays without data, and stops
+ * repeating, once the answer is final: the backend answers 404 for any other
+ * conversation, and a backend older than All Hands Mode has no such route.
+ * Cloud backends only.
  */
 export const useAllHandsState = (conversationId?: string) =>
   useQuery({
@@ -29,7 +32,10 @@ export const useAllHandsState = (conversationId?: string) =>
     queryFn: () => sendAllHandsHeartbeat(conversationId!),
     enabled: !!conversationId,
     refetchInterval: (query) =>
-      query.state.status === "error" ? false : ALL_HANDS_HEARTBEAT_INTERVAL_MS,
+      query.state.status === "error" &&
+      !isTransientRequestError(query.state.error)
+        ? false
+        : ALL_HANDS_HEARTBEAT_INTERVAL_MS,
     retry: false,
     meta: { disableToast: true },
   });

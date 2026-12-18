@@ -3,7 +3,10 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { SharedConversation as SharedConversationData } from "@openhands/typescript-client";
+import {
+  HttpError,
+  type SharedConversation as SharedConversationData,
+} from "@openhands/typescript-client";
 
 import SharedConversation from "#/routes/shared-conversation";
 import { I18nKey } from "#/i18n/declaration";
@@ -26,6 +29,7 @@ import {
   type AllHandsMessage,
   type AllHandsState,
 } from "#/api/cloud/all-hands-service.api";
+import { ALL_HANDS_HEARTBEAT_INTERVAL_MS } from "#/hooks/query/use-all-hands";
 import type { MessageEvent } from "#/types/agent-server/core";
 
 // The cloud services the shared page depends on. The page, its hooks and the
@@ -230,6 +234,48 @@ describe("shared conversation — All Hands Mode", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("shows a follow-up once, under its sender, as soon as its event arrives", async () => {
+    // Arrange
+    vi.mocked(sendAllHandsHeartbeat).mockResolvedValue(
+      allHandsState({ messages: [followUp()] }),
+    );
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      renderSharedConversation();
+      await screen.findByTestId("all-hands-pending-message");
+      // The message starts between two heartbeats.
+      vi.mocked(searchCloudSharedEvents).mockResolvedValue({
+        items: [
+          userMessage("event-prompt", "Triage the new issues"),
+          userMessage("event-1", "Open a PR for finding 2"),
+        ],
+        next_page_id: null,
+      });
+      vi.mocked(sendAllHandsHeartbeat).mockResolvedValue(
+        allHandsState({
+          messages: [
+            followUp({ status: "started", content: null, event_id: "event-1" }),
+          ],
+        }),
+      );
+
+      // Act: the events are refreshed, well before the next heartbeat is due.
+      await vi.advanceTimersByTimeAsync(5_000);
+
+      // Assert
+      await waitFor(() =>
+        expect(
+          screen.getAllByTestId("all-hands-author").map((el) => el.textContent),
+        ).toEqual([I18nKey.WORKLOGS$AUTHOR_AUTOMATION, "dev@example.com"]),
+      );
+      expect(
+        screen.queryByTestId("all-hands-pending-message"),
+      ).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("lists everyone who has the conversation open", async () => {
     // Arrange
     vi.mocked(sendAllHandsHeartbeat).mockResolvedValue(
@@ -248,6 +294,49 @@ describe("shared conversation — All Hands Mode", () => {
     expect(await screen.findByTestId("all-hands-viewers")).toHaveTextContent(
       "dev@example.com, lead@example.com",
     );
+  });
+
+  it("keeps the heartbeat going after a server error", async () => {
+    // Arrange
+    vi.mocked(sendAllHandsHeartbeat)
+      .mockResolvedValueOnce(allHandsState())
+      .mockRejectedValueOnce(new HttpError(502, "Bad Gateway"));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      renderSharedConversation();
+      await screen.findByTestId("all-hands-composer");
+
+      // Act: the second heartbeat fails, and a third one is due.
+      await vi.advanceTimersByTimeAsync(2 * ALL_HANDS_HEARTBEAT_INTERVAL_MS);
+
+      // Assert
+      await waitFor(() =>
+        expect(sendAllHandsHeartbeat).toHaveBeenCalledTimes(3),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops the heartbeat for a conversation members cannot follow up on", async () => {
+    // Arrange
+    vi.mocked(sendAllHandsHeartbeat).mockRejectedValue(
+      new HttpError(404, "Not Found"),
+    );
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      renderSharedConversation();
+      await screen.findByText("Triage the new issues");
+      await waitFor(() => expect(sendAllHandsHeartbeat).toHaveBeenCalled());
+
+      // Act
+      await vi.advanceTimersByTimeAsync(2 * ALL_HANDS_HEARTBEAT_INTERVAL_MS);
+
+      // Assert
+      expect(sendAllHandsHeartbeat).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it.each([
