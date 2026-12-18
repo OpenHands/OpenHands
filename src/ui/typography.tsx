@@ -18,11 +18,55 @@ const typographyVariants = cva("", {
   },
 });
 
-interface TypographyProps extends VariantProps<typeof typographyVariants> {
+// Empty defaults retain each semantic variant's existing metrics, including
+// CodeBlock's inherited weight and its independent monospace/relaxed defaults.
+const bodyAppearanceVariants = cva("", {
+  variants: {
+    size: {
+      default: "",
+      "3xs": "text-3xs",
+      "2xs": "text-2xs",
+      xs: "text-xs",
+      sm: "text-sm",
+      base: "text-base",
+      menuCaption: "menu-caption-text",
+      menuDetail: "menu-detail-text",
+    },
+    weight: {
+      default: "",
+      normal: "font-normal",
+      medium: "font-medium",
+      semibold: "font-semibold",
+      bold: "font-bold",
+    },
+    family: { default: "", mono: "font-mono" },
+    leading: {
+      default: "",
+      "4": "leading-4",
+      "5": "leading-5",
+      normal: "leading-normal",
+      relaxed: "leading-relaxed",
+    },
+    tracking: {
+      default: "",
+      metadata: "tracking-metadata",
+      label: "tracking-label",
+      wide: "tracking-wide",
+    },
+    casing: { default: "", uppercase: "uppercase", normal: "normal-case" },
+    fontStyle: { default: "", normal: "not-italic", italic: "italic" },
+  },
+});
+
+interface TypographyBaseProps extends VariantProps<typeof typographyVariants> {
   className?: string;
   testId?: string;
   children: React.ReactNode;
 }
+
+type TypographyProps = TypographyBaseProps &
+  VariantProps<typeof bodyAppearanceVariants>;
+type BodyProps = Omit<TypographyProps, "variant">;
 
 const h1AppearanceVariants = cva("", {
   variants: {
@@ -37,7 +81,7 @@ const h1AppearanceVariants = cva("", {
   },
 });
 
-type H1Props = Omit<TypographyProps, "variant"> &
+type H1Props = Omit<TypographyBaseProps, "variant"> &
   VariantProps<typeof h1AppearanceVariants>;
 
 export function Typography({
@@ -45,13 +89,32 @@ export function Typography({
   className,
   testId,
   children,
+  size,
+  weight,
+  family,
+  leading,
+  tracking,
+  casing,
+  fontStyle,
 }: TypographyProps) {
   const Tag = variant as keyof React.JSX.IntrinsicElements;
 
   return (
     <Tag
       data-testid={testId}
-      className={cn(typographyVariants({ variant }), className)}
+      className={cn(
+        typographyVariants({ variant }),
+        bodyAppearanceVariants({
+          size,
+          weight,
+          family,
+          leading,
+          tracking,
+          casing,
+          fontStyle,
+        }),
+        className,
+      )}
     >
       {children}
     </Tag>
@@ -75,7 +138,7 @@ export function H2({
   className,
   testId,
   children,
-}: Omit<TypographyProps, "variant">) {
+}: Omit<TypographyBaseProps, "variant">) {
   return (
     <Typography variant="h2" className={className} testId={testId}>
       {children}
@@ -87,7 +150,7 @@ export function H3({
   className,
   testId,
   children,
-}: Omit<TypographyProps, "variant">) {
+}: Omit<TypographyBaseProps, "variant">) {
   return (
     <Typography variant="h3" className={className} testId={testId}>
       {children}
@@ -99,9 +162,15 @@ export function Text({
   className,
   testId,
   children,
-}: Omit<TypographyProps, "variant">) {
+  ...appearance
+}: BodyProps) {
   return (
-    <Typography variant="span" className={className} testId={testId}>
+    <Typography
+      variant="span"
+      {...appearance}
+      className={className}
+      testId={testId}
+    >
       {children}
     </Typography>
   );
@@ -111,9 +180,15 @@ export function CodeBlock({
   className,
   testId,
   children,
-}: Omit<TypographyProps, "variant">) {
+  ...appearance
+}: BodyProps) {
   return (
-    <Typography variant="codeBlock" className={className} testId={testId}>
+    <Typography
+      variant="codeBlock"
+      {...appearance}
+      className={className}
+      testId={testId}
+    >
       {children}
     </Typography>
   );
@@ -123,9 +198,15 @@ export function Paragraph({
   className,
   testId,
   children,
-}: Omit<TypographyProps, "variant">) {
+  ...appearance
+}: BodyProps) {
   return (
-    <Typography variant="p" className={className} testId={testId}>
+    <Typography
+      variant="p"
+      {...appearance}
+      className={className}
+      testId={testId}
+    >
       {children}
     </Typography>
   );
