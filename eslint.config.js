@@ -527,7 +527,6 @@ export default [
     // Exact audited backlog; new owners (including siblings) use the error default.
     // Remove an owner after migrating its remaining color/geometry values.
     files: [
-      "src/components/conversation-events/chat/event-message-components/corrective-nudge-message.tsx",
       "src/components/features/conversation-panel/cloud-new-conversation-menu.tsx",
       "src/components/features/conversation-panel/exit-conversation-modal.tsx",
       "src/components/features/sidebar/mars-session-panel.tsx",
