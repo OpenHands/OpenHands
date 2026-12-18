@@ -447,14 +447,39 @@ export default [
         "error",
         {
           // Adopt only primitives whose appearance contract is already settled.
-          // Typography still needs a separate design audit.
           componentImports: [
-            "^#/ui/(divider|toggle-switch|combobox-caret|context-menu|help-link|pre)$",
+            "^#/ui/(divider|toggle-switch|combobox-caret|context-menu|help-link|pre|typography)$",
             // Match the existing re-export path explicitly too.
             "^#/components/features/automations/toggle-switch$",
           ],
           allow: ["layout"],
           contracts: [
+            // Body typography and the generic variant API await a separate audit.
+            // Attached exports are flattened by the locked plugin (TypographyText).
+            {
+              pattern:
+                "^(Typography(Text|Paragraph|CodeBlock)?|Text|Paragraph|CodeBlock)$",
+              allow: ["*"],
+            },
+            {
+              pattern: "^(Typography)?H[123]$",
+              allow: [
+                "layout",
+                "text-color",
+                "text-alignment",
+                "p",
+                "px",
+                "py",
+                "ps",
+                "pe",
+                "pt",
+                "pr",
+                "pb",
+                "pl",
+              ],
+              message:
+                "Use heading variants for font size and leading; caller classes control layout, title padding and text color.",
+            },
             {
               pattern: "^Pre$",
               allow: ["layout", "border-w", "border-color"],
@@ -524,15 +549,6 @@ export default [
     },
   },
   {
-    // Exact audited backlog; new owners (including siblings) use the error default.
-    // Remove an owner after migrating its remaining color/geometry values.
-    files: [
-      "src/components/features/sidebar/mars-session-panel.tsx",
-      "src/components/shared/risk-alert.tsx",
-    ],
-    rules: { "shadcn/no-arbitrary-values": "warn" },
-  },
-  {
     // Check reusable recipes before consumers hide them behind imported constants.
     files: ["src/utils/*-classes.ts"],
     rules: {
@@ -546,6 +562,7 @@ export default [
       "src/components/features/backends/backend-status-dot.tsx",
       "src/components/features/markdown/blockquote.tsx",
       "src/components/features/mcp-page/mcp-server-health.tsx",
+      "src/components/features/chat/tool-visualizers/primitives/diff-view.tsx",
     ],
     rules: {
       "shadcn/no-raw-colors": ["error", { scanAllStrings: true }],
@@ -563,9 +580,7 @@ export default [
   {
     // Exact audited backlog; runtime geometry still needs its owning migration.
     // The embedding API and syntax palette retain their separate boundaries below.
-    files: [
-      "src/components/features/setup-guide/super-admin-setup-guide.tsx",
-    ],
+    files: ["src/components/features/setup-guide/super-admin-setup-guide.tsx"],
     rules: { "shadcn/no-inline-styles": "warn" },
   },
   {
@@ -576,43 +591,6 @@ export default [
       "shadcn/no-inline-styles": [
         "error",
         { allowDynamicIdentifiers: ["syntaxTheme"] },
-      ],
-    },
-  },
-  // Retain only the legacy aliases each exact owner still consumes. All other
-  // owners, including new siblings, use the normal error rule without allowances.
-  {
-    files: ["src/routes/device-verify.tsx"],
-    rules: {
-      "shadcn/no-raw-colors": ["error", { allow: ["text-primary-foreground"] }],
-    },
-  },
-  {
-    files: ["src/components/features/markdown/blockquote.tsx"],
-    rules: {
-      "shadcn/no-raw-colors": [
-        "error",
-        { allow: ["text-content-muted"], scanAllStrings: true },
-      ],
-    },
-  },
-  {
-    files: ["src/components/features/chat/tool-visualizers/bash/bash.tsx"],
-    rules: {
-      "shadcn/no-raw-colors": ["error", { allow: ["text-status-fail-text"] }],
-    },
-  },
-  {
-    files: [
-      "src/components/features/chat/tool-visualizers/primitives/diff-view.tsx",
-      "src/components/features/chat/tool-visualizers/primitives/output-pane.tsx",
-    ],
-    rules: {
-      "shadcn/no-raw-colors": [
-        "error",
-        {
-          allow: ["bg-status-fail-bg", "text-status-fail-text"],
-        },
       ],
     },
   },
