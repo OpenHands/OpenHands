@@ -666,6 +666,19 @@ framing. Skills, hook content and system prompts use these variants without
 changing their existing rendered classes. Aliased and namespace imports use the
 same guard; primitive implementations retain their appearance exemption.
 
+
+## Dropdown trigger appearance
+
+Dropdown callers own dimensions, placement and declared text colors, including
+text-color hover/focus states. The default trigger keeps its
+shared form-control chrome; the sidebar variant owns the backend selector's
+transparent surface, compact padding, hover fill and focus-within appearance.
+Keep its h-10 dimension with the caller. The appearance guard recognizes aliases
+and namespace imports from #/ui/dropdown/dropdown; primitive definitions retain
+their appearance exemption. Preserve input text-inherit, filtering, selection,
+menu placement and the hidden-trigger path. Caller layout utilities retain cn
+precedence.
+
 ## Heading appearance contracts
 
 H1, H2 and H3 own their font size, weight, tracking and leading. H1's compact
