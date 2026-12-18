@@ -35,7 +35,7 @@ export function useFactoryLayout(
   );
   const saved = useMemo(() => {
     const layout = sanitizeLayout(stored, cardsCatalog);
-    return layout?.length ? layout : null;
+    return layout?.length || !stored?.length ? layout : null;
   }, [cardsCatalog, stored]);
   const [anyDraft, setDraft] = useState<Draft | null>(null);
   const [draggedId, setDraggedId] = useState<string | null>(null);

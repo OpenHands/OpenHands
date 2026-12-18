@@ -397,6 +397,7 @@ export interface FactoryInstalledMetricCard {
     precision?: number | null;
     currency?: string | null;
   } | null;
+  sizes?: string[] | null;
   default_view?: {
     size?: string | null;
     chart?: string | null;
@@ -414,14 +415,10 @@ export interface Factory {
   description?: string | null;
   /** Ordered installed metric card declarations; absent on older services. */
   metric_cards?: FactoryInstalledMetricCard[] | null;
-  /** Factory spec metadata; candidate services exposed metrics here first. */
-  spec_metadata?: {
-    metrics?: { cards?: FactoryInstalledMetricCard[] | null } | null;
-  } | null;
   /** Outcome key registry; used to infer basic card capabilities. */
   outcome_keys?: Record<
     string,
-    { semantics?: string | null; grain?: string | null }
+    { kind?: string | null; semantics?: string | null; grain?: string | null }
   > | null;
   /** Live (not soft-deleted) automations in the factory. */
   automation_count: number;

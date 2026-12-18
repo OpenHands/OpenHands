@@ -126,7 +126,6 @@ export async function callCloudProxyStream(
           ? JSON.stringify(req.body)
           : undefined,
       signal: req.signal,
-      credentials: "include",
     });
     if (!response.ok) throw await streamError(response);
     return response;

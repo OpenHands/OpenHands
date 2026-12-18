@@ -154,13 +154,14 @@ const metricFactory = createFactory({
       query: {
         key: "merged_prs",
         stream_name: "code-review",
-        operation: "sum",
+        operation: "last",
       },
       display: { format: "number", unit: "PRs" },
-      default_view: { headline: "window_total", window: "7d" },
+      sizes: ["medium", "full"],
+      default_view: { size: "full", headline: "last", window: "7d" },
     },
   ],
-  outcome_keys: { merged_prs: { semantics: "increment" } },
+  outcome_keys: { merged_prs: { kind: "level" } },
 });
 const docsFactory = createFactory({
   id: "f-docs",
@@ -296,7 +297,7 @@ beforeEach(() => {
       result: {
         value: 1,
         count: 1,
-        headline: "window_total",
+        headline: "latest",
         window: {
           label: "7d",
           since: "2026-12-10T00:00:00Z",
@@ -2075,6 +2076,21 @@ describe("sample cards on a factory's overview", () => {
       within(popover).queryByTestId("factory-card-option-chart"),
     ).toBeNull();
   });
+
+  it("keeps an explicitly empty saved layout empty", async () => {
+    // Arrange
+    window.localStorage.setItem(
+      "oh:factory-overview-layout:local-1:-:f-core",
+      "[]",
+    );
+
+    // Act
+    renderAt("/factories/f-core/overview");
+
+    // Assert
+    expect(await screen.findByTestId("factory-overview-empty")).toBeVisible();
+    expect(screen.queryByTestId("factory-overview-runs")).toBeNull();
+  });
 });
 
 describe("installed metric card on a factory overview", () => {
@@ -2092,6 +2108,7 @@ describe("installed metric card on a factory overview", () => {
 
     // Assert
     const card = await screen.findByTestId("factory-card-merged-prs");
+    expect(card).toHaveAttribute("data-size", "wide");
     expect(within(card).getByText("Merged PRs")).toBeInTheDocument();
     await waitFor(() =>
       expect(
@@ -2107,9 +2124,9 @@ describe("installed metric card on a factory overview", () => {
         expect.objectContaining({
           cardId: "merged-prs",
           window: "7d",
-          key: { name: "merged_prs", kind: "flow", reporting: "events" },
-          operation: "sum",
-          headline: "window_total",
+          key: { name: "merged_prs", kind: "level", reporting: "events" },
+          operation: "last",
+          headline: "latest",
           bucket: null,
         }),
       ],
