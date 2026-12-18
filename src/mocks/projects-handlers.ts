@@ -184,16 +184,11 @@ const defaultFeatures = (): Record<string, boolean> => ({
   projects: import.meta.env.MODE !== "test",
   marketplace: import.meta.env.MODE !== "test",
   factories: import.meta.env.MODE !== "test",
-  conversation_reactions: false,
 });
 
 let features = defaultFeatures();
 
 const FEATURE_TEXT: Record<string, { label: string; description: string }> = {
-  conversation_reactions: {
-    label: "Conversation reactions",
-    description: "The agent and you can react to messages with an emoji.",
-  },
   factories: {
     label: "Factories",
     description: "Group automations into factories with an Overview page.",

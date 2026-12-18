@@ -1551,3 +1551,7 @@ code .token {
 @utility settings-page-scroll-gutter {
   scrollbar-gutter: stable;
 }
+
+@utility corrective-nudge-icon-offset {
+  margin-top: 5px;
+}

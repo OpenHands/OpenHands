@@ -527,9 +527,7 @@ export default [
     // Exact audited backlog; new owners (including siblings) use the error default.
     // Remove an owner after migrating its remaining color/geometry values.
     files: [
-      "src/components/conversation-events/chat/event-message-components/corrective-nudge-message.tsx",
       "src/components/features/conversation-panel/cloud-new-conversation-menu.tsx",
-      "src/components/features/conversation-panel/exit-conversation-modal.tsx",
       "src/components/features/sidebar/mars-session-panel.tsx",
       "src/components/shared/risk-alert.tsx",
     ],
@@ -567,7 +565,6 @@ export default [
     // Exact audited backlog; runtime geometry still needs its owning migration.
     // The embedding API and syntax palette retain their separate boundaries below.
     files: [
-      "src/components/features/conversation-panel/budget-progress-bar.tsx",
       "src/components/features/conversation-panel/cloud-new-conversation-menu.tsx",
       "src/components/features/setup-guide/super-admin-setup-guide.tsx",
     ],

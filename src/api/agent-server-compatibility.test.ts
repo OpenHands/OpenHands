@@ -81,27 +81,33 @@ describe("agent-server version compatibility", () => {
     });
   });
 
-  it.each(["0.99.99", "1.27.999", "1.62.0", "1.63.2", "1.69.1", "1.70.0-rc.1"])(
-    "rejects older version %s",
-    (version) => {
-      const error = getThrownError(() =>
-        assertAgentServerVersionIsSupported(serverInfo(version)),
-      );
+  it.each([
+    "0.99.99",
+    "1.27.999",
+    "1.62.0",
+    "1.63.2",
+    "1.69.1",
+    "1.70.0",
+    "1.71.0",
+    "1.71.1-rc.1",
+  ])("rejects older version %s", (version) => {
+    const error = getThrownError(() =>
+      assertAgentServerVersionIsSupported(serverInfo(version)),
+    );
 
-      expect(error).toBeInstanceOf(AgentServerUnsupportedVersionError);
-      expect(error).toMatchObject({
-        actualVersion: version,
-        code: AGENT_SERVER_UNSUPPORTED_VERSION_ERROR_CODE,
-        requiredVersion: MINIMUM_COMPATIBLE_AGENT_SERVER_VERSION,
-      });
-    },
-  );
+    expect(error).toBeInstanceOf(AgentServerUnsupportedVersionError);
+    expect(error).toMatchObject({
+      actualVersion: version,
+      code: AGENT_SERVER_UNSUPPORTED_VERSION_ERROR_CODE,
+      requiredVersion: MINIMUM_COMPATIBLE_AGENT_SERVER_VERSION,
+    });
+  });
 
   it.each([
     MINIMUM_COMPATIBLE_AGENT_SERVER_VERSION,
-    "1.70.1",
+    "1.71.2",
     "2.0.0",
-    " v1.70.0+build.7 ",
+    " v1.71.1+build.7 ",
   ])("accepts compatible version %s", (version) => {
     expect(() =>
       assertAgentServerVersionIsSupported(serverInfo(version)),

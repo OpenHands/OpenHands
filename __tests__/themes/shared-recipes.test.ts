@@ -3,6 +3,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createInstance } from "i18next";
 import { I18nextProvider } from "react-i18next";
+import { CorrectiveNudgeMessage } from "#/components/conversation-events/chat/event-message-components/corrective-nudge-message";
+import type { MessageEvent } from "#/types/agent-server/core";
 import { SkillContent } from "#/components/features/conversation-panel/skill-content";
 import { HookMatcherContent } from "#/components/features/conversation-panel/hook-matcher-content";
 import { SystemMessageContent } from "#/components/features/conversation-panel/system-message-modal/system-message-content";
@@ -154,5 +156,42 @@ describe("Pre consumer CSS contracts", () => {
           overflow: "auto",
         });
     }
+  });
+});
+
+describe("Corrective nudge icon pixel offset", () => {
+  it("compiles the actual note icon margin as exactly five pixels", async () => {
+    const event: MessageEvent = {
+      id: "qa-nudge",
+      timestamp: "2026-12-17T00:00:00Z",
+      source: "environment",
+      llm_message: {
+        role: "user",
+        content: [{ type: "text", text: "QA nudge content" }],
+      },
+      activated_skills: [],
+      extended_content: [],
+    };
+    const html = renderToStaticMarkup(
+      createElement(CorrectiveNudgeMessage, { event }),
+    );
+    const candidates =
+      html.match(/<svg[^>]*class="([^"]*)"/)?.[1].split(/\s+/) ?? [];
+    expect(candidates.length).toBeGreaterThan(0);
+    const selectors = new Set(
+      candidates.map(
+        (candidate) => `.${candidate.replace(/([^a-zA-Z0-9_-])/g, "\\$1")}`,
+      ),
+    );
+    const compiler = await compile(
+      await readFile(resolve("src/tailwind.css"), "utf8"),
+      { base: resolve("src"), onDependency: () => {} },
+    );
+    let marginTop: string | undefined;
+    parse(compiler.build(candidates)).walkDecls("margin-top", (decl) => {
+      if (decl.parent?.type === "rule" && selectors.has(decl.parent.selector))
+        marginTop = decl.value;
+    });
+    expect(marginTop).toBe("5px");
   });
 });
