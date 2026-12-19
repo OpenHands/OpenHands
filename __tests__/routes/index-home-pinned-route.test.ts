@@ -81,6 +81,18 @@ describe("the index route with a pinned home page", () => {
     expect(clientLoader()).toBeNull();
   });
 
+  it("redirects / to the pinned Agent page", () => {
+    // Arrange: /agents has no interface manifest gate.
+    window.localStorage.setItem(PIN_KEY, JSON.stringify("/agents"));
+
+    // Act
+    const result = clientLoader();
+
+    // Assert
+    expect(result).toBeInstanceOf(Response);
+    expect((result as Response).headers.get("Location")).toBe("/agents");
+  });
+
   it("ignores a pin stored for a different backend", () => {
     // Arrange
     window.localStorage.setItem(
