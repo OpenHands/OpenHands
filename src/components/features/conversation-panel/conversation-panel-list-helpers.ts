@@ -9,8 +9,14 @@ import {
   getDisplayConversationTags,
 } from "#/api/agent-server-adapter";
 import {
+  formatConversationTagTooltip,
   getConversationTagLabel,
   getConversationTagValueLabel,
+  getProjectTagValueLabel,
+  humanizeConversationTagKey,
+  isHiddenProjectTag,
+  isProjectTagKey,
+  type ProjectNames,
 } from "./conversation-card/conversation-tag-display";
 import {
   AUTOMATION_SETUP_TAG_KEY,
@@ -301,16 +307,20 @@ export function applyAutomationConversationFilter(
 /**
  * Distinct user-facing `key=value` facets among the given conversations,
  * sorted A–Z for stable menu order. Reserved/internal tag keys are excluded
- * via `getDisplayConversationTags`; unlike the automation filter there is no
+ * via `getDisplayConversationTags`, and Projects board tags while Projects is
+ * off (as their card chips are); unlike the automation filter there is no
  * unnamed bucket — a conversation with no user tags simply yields no facet.
  */
 export function collectTagFacets(
   conversations: readonly AppConversation[],
+  projectsEnabled: boolean,
 ): string[] {
   const facets = new Set<string>();
   for (const conversation of conversations) {
     for (const [key, value] of getDisplayConversationTags(conversation.tags)) {
-      facets.add(`${key}=${value}`);
+      if (!isHiddenProjectTag(key, conversation.tags, projectsEnabled)) {
+        facets.add(`${key}=${value}`);
+      }
     }
   }
   return [...facets].sort((a, b) => a.localeCompare(b));
@@ -318,16 +328,24 @@ export function collectTagFacets(
 
 /**
  * Display form of a stored facet: a bare tag (empty value, stored as `key=`)
- * renders as just the key. Matching keeps the raw `key=value` form — this is
- * label-only.
+ * renders as just the key, and with Projects on a `project=<id>` facet reads
+ * like its card chip, `Project: <name>`. Matching keeps the raw `key=value`
+ * form — this is label-only.
  */
 export function formatTagFacetLabel(
   facet: string,
   t?: (key: I18nKey) => string,
+  projects?: ProjectNames,
 ): string {
   const separatorIndex = facet.indexOf("=");
   const key = separatorIndex === -1 ? facet : facet.slice(0, separatorIndex);
   const value = separatorIndex === -1 ? "" : facet.slice(separatorIndex + 1);
+  if (projects?.enabled && value && isProjectTagKey(key)) {
+    const name = getProjectTagValueLabel(value, projects);
+    return t
+      ? formatConversationTagTooltip(key, name, t)
+      : `${humanizeConversationTagKey(key)}: ${name}`;
+  }
   if (
     key.trim().toLowerCase() === AUTOMATION_SETUP_TAG_KEY &&
     value === AUTOMATION_SETUP_TAG_VALUE
@@ -567,9 +585,10 @@ function getConversationGroupIdentities(
   conversation: AppConversation,
   backendKind: BackendKind,
   groupBy: ConversationGroupBy,
+  projectsEnabled: boolean,
 ): { id: string; label: string }[] {
   if (groupBy === "tag") {
-    const facets = collectTagFacets([conversation]);
+    const facets = collectTagFacets([conversation], projectsEnabled);
     return facets.length > 0
       ? facets.map((facet) => ({
           id: `${TAG_GROUP_ID_PREFIX}${facet}`,
@@ -610,6 +629,8 @@ export function getGroupDiscoveryConversationIds(
   options?: {
     forceIncludeConversationId?: string | null;
     groupBy?: ConversationGroupBy;
+    /** Tag grouping only: whether Projects board tags form folders. */
+    projectsEnabled?: boolean;
   },
 ): Set<string> {
   // Resolve each conversation's folder identities exactly once; both passes
@@ -622,6 +643,7 @@ export function getGroupDiscoveryConversationIds(
       conversation,
       backendKind,
       groupBy,
+      options?.projectsEnabled ?? false,
     ).map((identity) => identity.id),
     page: pageByConversationId.get(conversation.id) ?? 0,
   }));
@@ -703,6 +725,7 @@ export function groupConversations(
       c,
       backendKind,
       "location",
+      false,
     )[0]!;
     if (id === "__none_workspace") {
       const recovered = recoverWorkspaceGroup(c);
@@ -734,12 +757,14 @@ export function groupConversations(
  * Groups conversations into one folder per user-facing `key=value` tag. A
  * conversation carrying several tags is listed under each of them; one with
  * none goes to the "no tag" folder. Folders carry no launch target — a new
- * conversation has no way to inherit the folder's tag.
+ * conversation has no way to inherit the folder's tag. Projects board tags
+ * form folders only while Projects is on.
  */
 export function groupConversationsByTag(
   items: readonly AppConversation[],
   sortField: ConversationSortField,
   labels: { emptyTag: string; formatTag: (facet: string) => string },
+  projectsEnabled: boolean,
 ): ConversationGroup[] {
   const byId = new Map<
     string,
@@ -750,6 +775,7 @@ export function groupConversationsByTag(
       c,
       "local",
       "tag",
+      projectsEnabled,
     )) {
       const bucket = byId.get(id);
       if (bucket) {
