@@ -5,6 +5,7 @@ import type {
   MetricCardDeclaration,
   MetricCardRead,
   MetricCardView,
+  MetricCardReadResult,
   MetricResult,
 } from "#/types/factory-cards";
 import { formatMetric } from "#/utils/factory-cards/format-metric";
@@ -12,6 +13,12 @@ import { cn } from "#/utils/utils";
 import { MetricChart } from "./metric-chart";
 
 const DASH = "\u2014";
+
+function isScalarMetricResult(
+  result: MetricCardReadResult,
+): result is MetricResult {
+  return !("type" in result) || result.type !== "table";
+}
 
 export type MetricCardState =
   { status: "loading" } | { status: "read"; read: MetricCardRead };
@@ -130,6 +137,13 @@ export function MetricCard({
   }
 
   const { result } = read;
+  if (!isScalarMetricResult(result)) {
+    return (
+      <p data-testid="metric-card-error" className="mt-auto text-xs text-muted">
+        {t(I18nKey.FACTORY_CARDS$ERROR, { code: "wrong_result_type" })}
+      </p>
+    );
+  }
   const hasValue = result.value !== null;
   // A card with no footer still says which period its number covers.
   const periodLabel =

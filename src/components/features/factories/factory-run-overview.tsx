@@ -14,22 +14,29 @@ import { builtinRunReads } from "#/components/features/factories/builtin-run-rea
 import {
   readRequest,
   resolveCardView,
+  resolveTableCardView,
 } from "#/components/features/factories/factory-card-options";
 import {
   findFactoryCard,
   type DropPlace,
   type FactoryCard,
   type MetricFactoryCard,
+  type TableFactoryCard,
 } from "#/components/features/factories/factory-cards";
 import {
   MetricCard,
   type MetricCardState,
 } from "#/components/features/factories/metric-card/metric-card";
+import { TableMetricCard } from "#/components/features/factories/metric-card/table-metric-card";
 import { useFactoryCardReads } from "#/hooks/query/use-factory-card-reads";
 import { FactoryRunsPerDay } from "#/components/features/factories/factory-runs-per-day";
 import { useAutomationRunSummaries } from "#/hooks/query/use-automation-run-summaries";
 import { useAutomations } from "#/hooks/query/use-automations";
 import type { FactoryLayout } from "#/hooks/use-factory-layout";
+import type {
+  MetricCardReadRequest,
+  MetricCardView,
+} from "#/types/factory-cards";
 import { I18nKey } from "#/i18n/declaration";
 import { isDraftAutomation } from "#/utils/automation-state";
 import { extensionModuleEmptyStateClassName } from "#/utils/extension-module-card-classes";
@@ -39,6 +46,11 @@ import { cn } from "#/utils/utils";
 const HALF_GAP_PX = 8;
 
 type DropLine = "left" | "right" | "top" | "bottom";
+
+type PlacedMetricLikeCard = {
+  card: MetricFactoryCard | TableFactoryCard;
+  view: MetricCardView;
+};
 
 /** Where a card dropped at the pointer lands: next to the card there, or after the last one. */
 function findDrop(
@@ -133,17 +145,23 @@ export function FactoryRunOverview({
     if (saved) return saved;
     return "key" in card.title ? t(card.title.key) : card.title.text;
   };
-  const placed = useMemo(
+  const placed = useMemo<PlacedMetricLikeCard[]>(
     () =>
-      layout.cards.flatMap(({ id, size, view }) => {
+      layout.cards.flatMap(({ id, size, view }): PlacedMetricLikeCard[] => {
         const card = findFactoryCard(id, cardsCatalog);
-        return card?.kind === "metric"
-          ? [{ card, view: resolveCardView(card, size, view) }]
-          : [];
+        if (card?.kind === "metric") {
+          return [{ card, view: resolveCardView(card, size, view) }];
+        }
+        if (card?.kind === "table") {
+          return [
+            { card, view: resolveTableCardView(card.declaration, size, view) },
+          ];
+        }
+        return [];
       }),
     [cardsCatalog, layout.cards],
   );
-  const requests = useMemo(
+  const requests = useMemo<MetricCardReadRequest[]>(
     () =>
       placed
         .filter(({ card }) => card.source === "automation")
@@ -164,7 +182,9 @@ export function FactoryRunOverview({
     isListLoading || runSummaries.some((state) => state.isLoading);
   const runReads = builtinRunReads(runSummaries);
 
-  const stateOf = (card: MetricFactoryCard): MetricCardState => {
+  const stateOf = (
+    card: MetricFactoryCard | TableFactoryCard,
+  ): MetricCardState => {
     if (card.source === "builtin") {
       const read = runReads.get(card.id);
       return isCounting || !read
@@ -197,6 +217,16 @@ export function FactoryRunOverview({
     }
     const view = placed.find((entry) => entry.card.id === card.id)?.view;
     if (!view) return null;
+    if (card.kind === "table") {
+      return (
+        <TableMetricCard
+          declaration={card.declaration}
+          title={title}
+          state={stateOf(card)}
+          testId={`factory-card-value-${card.id}`}
+        />
+      );
+    }
     return (
       <MetricCard
         declaration={card.declaration}
