@@ -1,4 +1,5 @@
 import { useCallback, useRef } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { CustomChatInput } from "./custom-chat-input";
 import { useBtwInterceptor } from "#/hooks/chat/use-btw-interceptor";
 import { useGoalInterceptor } from "#/hooks/chat/use-goal-interceptor";
@@ -40,7 +41,15 @@ export function InteractiveChatBox({
     imagesMarkedUploadAsFile,
     clearAllFiles,
     subConversationTaskId,
-  } = useConversationStore();
+  } = useConversationStore(
+    useShallow((state) => ({
+      images: state.images,
+      files: state.files,
+      imagesMarkedUploadAsFile: state.imagesMarkedUploadAsFile,
+      clearAllFiles: state.clearAllFiles,
+      subConversationTaskId: state.subConversationTaskId,
+    })),
+  );
   const { curAgentState } = useAgentState();
   const { data: conversation } = useActiveConversation();
   const { conversationId: routeConversationId } = useOptionalConversationId();

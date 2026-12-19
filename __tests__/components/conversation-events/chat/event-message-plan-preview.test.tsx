@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import { EventMessage } from "#/components/conversation-events/chat/event-message";
 import { useConversationStore } from "#/stores/conversation-store";
 import { useAgentState, usePlanningAgentState } from "#/hooks/use-agent-state";
@@ -364,6 +364,29 @@ describe("EventMessage - PlanPreview rendering", () => {
       const planPreview = screen.getByTestId("plan-preview");
       expect(planPreview).toBeInTheDocument();
       expect(planPreview).toHaveAttribute("data-is-streaming", "false");
+    });
+
+    it("does not subscribe non-plan-preview rows to agent state or planContent", () => {
+      const event = createPlanningObservationEvent("plan-obs-1");
+
+      renderWithProviders(
+        <EventMessage
+          event={event}
+          isLastMessage={false}
+          isInLast10Actions={false}
+          showPlanPreview={false}
+        />,
+      );
+
+      expect(useAgentState).not.toHaveBeenCalled();
+      expect(usePlanningAgentState).not.toHaveBeenCalled();
+
+      act(() => {
+        useConversationStore.setState({ planContent: "Updated plan" });
+      });
+
+      expect(useAgentState).not.toHaveBeenCalled();
+      expect(screen.queryByTestId("plan-preview")).not.toBeInTheDocument();
     });
   });
 });
