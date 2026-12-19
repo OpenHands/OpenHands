@@ -17,7 +17,8 @@ import { cn } from "#/utils/utils";
 interface McpServerHealthSectionProps {
   server: MCPServerConfig;
   catalog: MarketplaceEntry | undefined;
-  onEdit: () => void;
+  /** Omit inside the editor itself, which already shows the credentials. */
+  onEdit?: () => void;
 }
 
 const DOT_CLASS_BY_STATUS: Record<McpServerHealth["status"], string> = {
@@ -163,7 +164,7 @@ export function McpServerHealthSection({
         >
           {isFailed ? t(I18nKey.MCP$HEALTH_RETRY) : t(I18nKey.MCP$TEST_BUTTON)}
         </button>
-        {isFailed && health.kind === "credentials" ? (
+        {isFailed && health.kind === "credentials" && onEdit ? (
           <button
             type="button"
             data-testid={`mcp-health-update-credentials-${server.id}`}

@@ -35,6 +35,7 @@ import {
   seedLocalStorage,
   routeSessionApiKey,
   ensureMockLLMProfileViaAPI,
+  openAgentMcpLibrary,
   openAgentMcpSection,
 } from "../utils/mock-llm-helpers";
 
@@ -114,10 +115,7 @@ async function installSlackViaAPI(
 }
 
 async function openSlackInstallModal(page: Page) {
-  await openAgentMcpSection(page);
-  await expect(page.getByTestId("mcp-marketplace-grid")).toBeVisible({
-    timeout: 30_000,
-  });
+  await openAgentMcpLibrary(page);
   const modal = page.getByTestId("mcp-install-modal");
   await expect(async () => {
     await page.getByTestId("mcp-marketplace-toggle-slack").click();
@@ -131,15 +129,12 @@ async function fillSlackCredentials(page: Page, userToken: string) {
   await page.getByTestId("mcp-install-field-api_key").fill(userToken);
 }
 
-/** Open the editor for the first installed server (clicking its title avoids
- *  the delete toggle in the card's top-right corner). */
-async function openInstalledEditor(page: Page) {
+/** Open the editor popup for an installed server. */
+async function openInstalledEditor(page: Page, serverName = "slack") {
   await openAgentMcpSection(page);
-  const list = page.getByTestId("mcp-installed-list");
-  await expect(list).toBeVisible({ timeout: 10_000 });
-  const item = list.getByTestId("mcp-server-item").first();
-  await expect(item).toBeVisible();
-  await item.locator("h3").click();
+  const editServer = page.getByTestId(`agent-settings-mcp-edit-${serverName}`);
+  await expect(editServer).toBeVisible({ timeout: 10_000 });
+  await editServer.click();
   await expect(page.getByTestId("mcp-custom-editor")).toBeVisible({
     timeout: 5_000,
   });
@@ -205,9 +200,9 @@ test.describe("MCP Test Connection credential verification (Slack)", () => {
     await page.getByTestId("mcp-install-submit").click();
 
     await expect(modal).not.toBeVisible({ timeout: 10_000 });
-    await expect(page.getByTestId("mcp-installed-list")).toBeVisible({
-      timeout: 10_000,
-    });
+    await expect(page.getByTestId("agent-settings-mcp-edit-slack")).toBeVisible(
+      { timeout: 10_000 },
+    );
     expect(testRequests[0]?.tool_call).toBeUndefined();
     expect(hasSlackServer(await getSettings(request))).toBe(true);
   });
@@ -296,7 +291,7 @@ test.describe("MCP Test Connection credential verification (Slack)", () => {
       await route.fulfill(jsonRoute({ ok: true, tools: ["search"] }));
     });
 
-    await openInstalledEditor(page);
+    await openInstalledEditor(page, "my_custom");
     await page.getByTestId("mcp-test-connection").click();
 
     const message = page.getByTestId("mcp-test-message");

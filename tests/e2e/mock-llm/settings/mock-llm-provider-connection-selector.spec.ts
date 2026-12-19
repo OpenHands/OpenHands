@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import {
   seedLocalStorage,
   openAgentProfileEditor,
+  openAgentSection,
 } from "../utils/mock-llm-helpers";
 
 test.describe.configure({ mode: "serial" });
@@ -17,10 +18,7 @@ test.describe("provider connection selector", () => {
     // "Add provider connection" is offered while creating a Model Router,
     // in the Model Router section of an agent profile's editor.
     await openAgentProfileEditor(page, "default");
-    await page
-      .getByTestId("agent-model-router-section")
-      .locator("summary")
-      .click();
+    await openAgentSection(page, "agent-model-router-section");
     await page.getByTestId("add-meta-profile").click();
     await page.getByTestId("meta-profile-template-custom").click();
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { HttpError } from "@openhands/typescript-client";
 import { BrandButton } from "#/components/features/settings/brand-button";
@@ -25,6 +25,8 @@ import {
 } from "#/utils/custom-toast-handlers";
 import { I18nKey } from "#/i18n/declaration";
 import { ProfileChoiceList } from "#/components/features/settings/agent-profiles/profile-choice-list";
+import { AgentItemPopup } from "#/components/features/settings/agent-profiles/agent-item-popup";
+import { AffectedAgentsNote } from "#/components/features/settings/agent-profiles/affected-agents-note";
 import { MetaProfileEditor } from "./meta-profile-editor";
 import { MetaProfileRow } from "./meta-profile-row";
 import { DeleteMetaProfileModal } from "./delete-meta-profile-modal";
@@ -64,7 +66,6 @@ interface MetaLlmSettingsViewProps {
   onSelected?: (name: string | null) => void;
   onCreated?: (name: string) => void;
   onDeleted?: (name: string) => void;
-  onEditingChange?: (editing: boolean) => void;
 }
 
 export function MetaLlmSettingsView({
@@ -75,7 +76,6 @@ export function MetaLlmSettingsView({
   onSelected,
   onCreated,
   onDeleted,
-  onEditingChange,
 }: MetaLlmSettingsViewProps = {}) {
   const { t } = useTranslation("openhands");
   const { data, isLoading, error } = useMetaProfiles();
@@ -89,9 +89,6 @@ export function MetaLlmSettingsView({
     useSaveSettings();
 
   const [view, setView] = useState<ViewMode>("list");
-  useEffect(() => {
-    onEditingChange?.(view !== "list");
-  }, [onEditingChange, view]);
   const [editing, setEditing] = useState<EditingMetaProfile | null>(null);
   const [createInitial, setCreateInitial] = useState<EditingMetaProfile | null>(
     null,
@@ -320,10 +317,11 @@ export function MetaLlmSettingsView({
     );
   }
 
-  if (view === "create" || view === "edit") {
-    return (
+  const editor =
+    view === "list" ? null : (
       <MetaProfileEditor
-        mode={view === "edit" ? "edit" : "create"}
+        hideTitle={embedded}
+        mode={view}
         initialName={view === "edit" ? editing?.name : createInitial?.name}
         initialConfig={
           view === "edit" ? editing?.config : createInitial?.config
@@ -340,7 +338,8 @@ export function MetaLlmSettingsView({
         onProviderConnectionCreated={handleProviderConnectionCreated}
       />
     );
-  }
+
+  if (editor && !embedded) return editor;
 
   return (
     <>
@@ -471,7 +470,25 @@ export function MetaLlmSettingsView({
         name={nameToDelete}
         onClose={() => setNameToDelete(null)}
         onDeleted={onDeleted}
-      />
+      >
+        {embedded && nameToDelete ? (
+          <AffectedAgentsNote kind="router" name={nameToDelete} />
+        ) : null}
+      </DeleteMetaProfileModal>
+      {editor ? (
+        <AgentItemPopup
+          testId="agent-router-editor"
+          width="xl"
+          title={t(
+            view === "edit"
+              ? I18nKey.SETTINGS$EDIT_META_PROFILE
+              : I18nKey.SETTINGS$NEW_META_PROFILE,
+          )}
+          onClose={handleCancel}
+        >
+          {editor}
+        </AgentItemPopup>
+      ) : null}
       <ApiKeyModalBase
         isOpen={isTemplateModalOpen}
         title={t(I18nKey.SETTINGS$META_PROFILE_TEMPLATE_TITLE)}

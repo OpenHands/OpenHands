@@ -4,6 +4,13 @@ import type {
   AgentProfileSaveInput,
 } from "#/api/agent-profiles-service/agent-profiles-service.api";
 
+/** Fields both agent kinds store and no form here edits. */
+const SHARED_UNEDITED_FIELDS = [
+  "integration_refs",
+  "sandbox",
+  "sandbox_grouping_strategy",
+] as const;
+
 /**
  * Merge the minimal editor's fields over the stored profile so an edit-save
  * doesn't wipe the fields the editor doesn't model (condenser, verification,
@@ -14,7 +21,8 @@ import type {
  * Kind-aware: when the editor switched `agent_kind`, the stored variant's
  * fields must NOT be carried over — the server's `extra="forbid"` profile
  * union rejects a payload mixing openhands and acp fields — so a kind switch
- * stays a clean variant replacement built from the edited fields alone. A new
+ * stays a clean variant replacement built from the edited fields, plus the
+ * stored {@link SHARED_UNEDITED_FIELDS} that belong to both variants. A new
  * OpenHands variant selects the recommended catalog skills, not the server's
  * default of all of them (OpenHands#16302).
  *
@@ -30,11 +38,17 @@ export function mergeAgentProfileSaveInput(
     const { id, name, revision, ...preserved } = stored;
     return { ...preserved, ...edited } as AgentProfileSaveInput;
   }
+  const shared = Object.fromEntries(
+    SHARED_UNEDITED_FIELDS.flatMap((field) =>
+      stored?.[field] === undefined ? [] : [[field, stored[field]]],
+    ),
+  );
   if (edited.agent_kind === "openhands" && !("public_skills" in edited)) {
     return {
+      ...shared,
       ...edited,
       public_skills: [...DEFAULT_ENABLED_SKILL_NAMES],
     } as AgentProfileSaveInput;
   }
-  return edited;
+  return { ...shared, ...edited } as AgentProfileSaveInput;
 }
