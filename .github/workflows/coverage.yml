@@ -1,0 +1,77 @@
+name: Coverage
+
+# Generates the unit-test coverage report (vite.config.ts `test.coverage`) and
+# publishes it as a job summary plus a downloadable artifact. Informational only:
+# no external service or secret is involved, so it also runs on fork PRs.
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coverage-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+
+jobs:
+  coverage:
+    name: Unit test coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js with npm cache
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+          cache: npm
+
+      - name: Use pinned npm
+        run: npm install --global npm@11.12.1 --ignore-scripts --no-audit --no-fund
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Test failures are reported by CI; they must not hide the coverage report.
+      - name: Run unit tests with coverage
+        id: tests
+        continue-on-error: true
+        run: >-
+          npm run test:coverage --
+          --coverage.reportOnFailure
+          --coverage.reporter=json-summary
+          --coverage.reporter=lcov
+          --coverage.reporter=html
+
+      - name: Publish coverage summary
+        if: always() && hashFiles('coverage/coverage-summary.json') != ''
+        env:
+          TESTS_OUTCOME: ${{ steps.tests.outcome }}
+        run: |
+          {
+            echo "## Unit test coverage"
+            echo
+            if [ "$TESTS_OUTCOME" != "success" ]; then
+              echo "> Some tests failed in this run; coverage was still collected."
+              echo
+            fi
+            echo "| Metric | Covered | Total | % |"
+            echo "| --- | ---: | ---: | ---: |"
+            jq -r '.total | to_entries[] | select(.key | IN("statements", "branches", "functions", "lines")) | "| \(.key) | \(.value.covered) | \(.value.total) | \(.value.pct)% |"' coverage/coverage-summary.json
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-report
+          path: coverage/
+          if-no-files-found: warn
+          retention-days: 14
