@@ -98,14 +98,7 @@ beforeEach(() => {
   vi.spyOn(
     experimentalFeaturesService,
     "listExperimentalFeatures",
-  ).mockResolvedValue([
-    {
-      key: "ask_user",
-      label: "Decision cards",
-      description: "",
-      enabled: true,
-    },
-  ]);
+  ).mockResolvedValue([]);
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -339,21 +332,16 @@ it("ignores relayed messages but settles on the person's chat reply, including h
   expect(await screen.findByText("ASK_USER$ANSWERED_IN_CHAT")).toBeVisible();
 });
 
-it("keeps existing decisions readable with the feature off", async () => {
-  vi.mocked(
-    experimentalFeaturesService.listExperimentalFeatures,
-  ).mockResolvedValue([]);
+it("answers on the card with no experimental switch on the server", async () => {
+  // beforeEach lists no switches at all, as a server after graduation does.
   renderWithProviders(<Transcript />);
   const card = await screen.findByRole("region", {
     name: question.action.question,
   });
-  expect(await within(card).findByText("ASK_USER$DISABLED")).toBeVisible();
-  expect(within(card).getByText("Share data across servers.")).toBeVisible();
-  expect(within(card).getByText("Keep data on this device.")).toBeVisible();
-  expect(
-    within(card).getByText("ASK_USER$RECOMMENDED").parentElement,
-  ).toHaveTextContent("PostgreSQL");
-  expect(within(card).queryByRole("button")).not.toBeInTheDocument();
+  await waitFor(() =>
+    expect(within(card).getByRole("button", { name: /SQLite/ })).toBeEnabled(),
+  );
+  expect(within(card).queryByText("ASK_USER$DISABLED")).not.toBeInTheDocument();
 });
 
 it("keeps the first closure for each decision and ignores planner replies in the main conversation", async () => {
