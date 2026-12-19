@@ -69,3 +69,12 @@ export const NEUTRAL_HEROUI = {
   "--heroui-default-foreground": NEUTRAL_HSL[50],
   "--heroui-default": NEUTRAL_HSL[800],
 };
+
+/**
+ * Semantic overrides shared by the neutral dark themes. `--cool-grey-400`
+ * (#979797) drops below 4.5:1 on the tertiary panel (#313131), so muted body
+ * text takes the same lighter grey the modal description already uses.
+ */
+export const NEUTRAL_TOKENS = {
+  "--oh-muted": "#A3A3A3",
+} as const;
