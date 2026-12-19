@@ -243,6 +243,19 @@ export const Messages: React.FC<MessagesProps> = React.memo(
     const setRowOpen = React.useCallback((key: string, open: boolean) => {
       setOpenRows((prev) => new Map(prev).set(key, open));
     }, []);
+    const handleGroupOpenChange = React.useCallback(
+      (open: boolean, targetKey?: string) => {
+        if (!targetKey) return;
+        if (targetKey.startsWith("session:")) {
+          useSessionActivityStore
+            .getState()
+            .setOpen(sessionKey, targetKey.slice("session:".length), open);
+        } else {
+          setRowOpen(targetKey, open);
+        }
+      },
+      [sessionKey, setRowOpen],
+    );
 
     // EventMessage used to receive the complete allEvents array and the plan
     // Set, so every append changed every historical item's shallow props.
@@ -546,6 +559,11 @@ export const Messages: React.FC<MessagesProps> = React.memo(
         item.events.length === 0 && !item.session
           ? ThinkingContent
           : CollapsibleThinking;
+      const isLiveGroup =
+        isAgentRunning && renderedItemKey(item) === tailItemKey;
+      const groupTargetKey = item.session
+        ? `session:${item.session.id}`
+        : `group:${groupKey}`;
       return (
         <React.Fragment key={`group-${groupKey}`}>
           {pendingSessionId &&
@@ -555,49 +573,48 @@ export const Messages: React.FC<MessagesProps> = React.memo(
             events={item.events}
             session={item.session}
             hasReasoning={!!item.reasoning?.length}
-            allEvents={allEvents}
+            allEvents={isLiveGroup ? allEvents : undefined}
             actionById={actionById}
-            isLive={isAgentRunning && renderedItemKey(item) === tailItemKey}
+            isLive={isLiveGroup}
             open={groupOpen}
-            onOpenChange={(open) => {
-              if (item.session)
-                useSessionActivityStore
-                  .getState()
-                  .setOpen(sessionKey, item.session.id, open);
-              else setRowOpen(`group:${groupKey}`, open);
-            }}
+            groupKey={groupTargetKey}
+            onOpenChange={handleGroupOpenChange}
           >
-            {item.session && (
-              <SessionActivityDetails
-                session={item.session}
-                nested={item.events.length > 0}
-              />
-            )}
-            {[
-              ...item.events.map((event) => ({
-                index: eventIndexes.get(event)!,
-                order: 1,
-                node: renderEventMessage(
-                  event,
-                  eventIndexes.get(event)!,
-                  true,
-                  event === singleTool && showSingleToolDetails,
-                ),
-              })),
-              ...(item.reasoning ?? []).map((reasoning) => ({
-                index: reasoning.index,
-                order: 0,
-                node: (
-                  <Reasoning
-                    key={`reasoning-${reasoning.id}`}
-                    content={reasoning.text}
-                    expansionId={`reasoning-${reasoning.id}`}
+            {groupOpen ? (
+              <>
+                {item.session && (
+                  <SessionActivityDetails
+                    session={item.session}
+                    nested={item.events.length > 0}
                   />
-                ),
-              })),
-            ]
-              .sort((a, b) => a.index - b.index || a.order - b.order)
-              .map((entry) => entry.node)}
+                )}
+                {[
+                  ...item.events.map((event) => ({
+                    index: eventIndexes.get(event)!,
+                    order: 1,
+                    node: renderEventMessage(
+                      event,
+                      eventIndexes.get(event)!,
+                      true,
+                      event === singleTool && showSingleToolDetails,
+                    ),
+                  })),
+                  ...(item.reasoning ?? []).map((reasoning) => ({
+                    index: reasoning.index,
+                    order: 0,
+                    node: (
+                      <Reasoning
+                        key={`reasoning-${reasoning.id}`}
+                        content={reasoning.text}
+                        expansionId={`reasoning-${reasoning.id}`}
+                      />
+                    ),
+                  })),
+                ]
+                  .sort((a, b) => a.index - b.index || a.order - b.order)
+                  .map((entry) => entry.node)}
+              </>
+            ) : null}
           </EventGroup>
           {item.events.map((event) => (
             <React.Fragment key={`model-${event.id}`}>

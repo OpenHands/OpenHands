@@ -1,4 +1,4 @@
-import { type CSSProperties, useState } from "react";
+import { type CSSProperties, memo, useCallback, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 
 import FileIcon from "#/icons/file.svg?react";
@@ -13,7 +13,23 @@ interface TreeNodeProps {
   onSelectFile: (path: string) => void;
 }
 
-export function TreeNode({
+/**
+ * Scope `selectedPath` to the branch that contains it so changing the selected
+ * file only re-renders the previously- and newly-selected paths (O(depth))
+ * instead of every memoized node in the tree.
+ */
+export function getChildSelectedPath(
+  child: FileTreeNode,
+  selectedPath: string | null,
+): string | null {
+  if (!selectedPath) return null;
+  if (child.isDirectory) {
+    return selectedPath.startsWith(`${child.path}/`) ? selectedPath : null;
+  }
+  return selectedPath === child.path ? selectedPath : null;
+}
+
+function TreeNodeComponent({
   node,
   depth,
   selectedPath,
@@ -22,12 +38,20 @@ export function TreeNode({
   const [isOpen, setIsOpen] = useState(false);
   const indentPx = 8 + depth * 12;
 
+  const toggleOpen = useCallback(() => {
+    setIsOpen((prev) => !prev);
+  }, []);
+
+  const handleSelect = useCallback(() => {
+    onSelectFile(node.path);
+  }, [onSelectFile, node.path]);
+
   if (node.isDirectory) {
     return (
       <li>
         <button
           type="button"
-          onClick={() => setIsOpen((prev) => !prev)}
+          onClick={toggleOpen}
           aria-expanded={isOpen}
           data-testid={`file-tree-dir-${node.path}`}
           className={cn(
@@ -57,7 +81,7 @@ export function TreeNode({
                 key={child.path}
                 node={child}
                 depth={depth + 1}
-                selectedPath={selectedPath}
+                selectedPath={getChildSelectedPath(child, selectedPath)}
                 onSelectFile={onSelectFile}
               />
             ))}
@@ -72,7 +96,7 @@ export function TreeNode({
     <li>
       <button
         type="button"
-        onClick={() => onSelectFile(node.path)}
+        onClick={handleSelect}
         data-testid={`file-tree-file-${node.path}`}
         className={cn(
           "flex w-full items-center gap-1.5 py-1 pr-2 pl-(--file-tree-row-indent) text-left text-sm",
@@ -92,3 +116,6 @@ export function TreeNode({
     </li>
   );
 }
+
+export const TreeNode = memo(TreeNodeComponent);
+TreeNode.displayName = "TreeNode";
