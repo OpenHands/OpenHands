@@ -173,7 +173,7 @@
     "eslint-plugin-react-hooks": "7.1.1",
     "globals": "17.15.0",
     "husky": "9.1.7",
-    "jsdom": "31.1.0",
+    "jsdom": "31.2.0",
     "lint-staged": "17.7.0",
     "msw": "3.0.10",
     "oxlint": "1.97.0",
