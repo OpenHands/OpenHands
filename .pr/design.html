@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PR 0 Design Doc — Conversation Performance Benchmark &amp; CI Wiring (#20324)</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --surface: #171a23;
+      --surface-raised: #1e2230;
+      --border: #2b3144;
+      --text: #e6e9f2;
+      --muted: #9aa3b8;
+      --accent: #f59e0b;
+      --accent-soft: rgba(245, 158, 11, 0.14);
+      --green: #34d399;
+      --green-soft: rgba(52, 211, 153, 0.14);
+      --red: #f87171;
+      --red-soft: rgba(248, 113, 113, 0.14);
+      --blue: #60a5fa;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.55;
+      font-size: 14.5px;
+    }
+    a { color: var(--blue); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: var(--mono);
+      font-size: 0.88em;
+      background: var(--surface-raised);
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 260px minmax(0, 1fr);
+      max-width: 1240px;
+      margin: 0 auto;
+      gap: 24px;
+      padding: 28px 24px 64px;
+    }
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+      nav.rail { position: static; }
+    }
+    nav.rail {
+      position: sticky;
+      top: 20px;
+      align-self: start;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    nav.rail h2 {
+      margin: 0 0 10px;
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    nav.rail ul { list-style: none; padding: 0; margin: 0 0 14px; }
+    nav.rail li { margin: 6px 0; font-size: 13px; }
+    .tag {
+      display: inline-block;
+      font-size: 11px;
+      font-family: var(--mono);
+      padding: 1px 6px;
+      border-radius: 999px;
+      margin-right: 4px;
+      vertical-align: middle;
+    }
+    .tag-add { background: var(--green-soft); color: var(--green); }
+    .tag-edit { background: var(--accent-soft); color: var(--accent); }
+    .tag-mech { background: rgba(148, 163, 184, 0.16); color: var(--muted); }
+    main { min-width: 0; }
+    header.hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 22px 24px;
+      margin-bottom: 20px;
+    }
+    header.hero h1 { margin: 0 0 8px; font-size: 22px; }
+    .meta { color: var(--muted); font-size: 13px; margin-bottom: 14px; }
+    .callout {
+      background: var(--accent-soft);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      border-left: 4px solid var(--accent);
+      border-radius: 8px;
+      padding: 12px 14px;
+      margin: 14px 0 0;
+    }
+    .callout strong { color: #fde68a; }
+    section.card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px 22px;
+      margin-bottom: 18px;
+    }
+    section.card h2 { margin: 0 0 6px; font-size: 17px; }
+    section.card h3 { margin: 16px 0 8px; font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .sub { color: var(--muted); margin: 0 0 14px; font-size: 13.5px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      margin: 10px 0 4px;
+    }
+    th, td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    td.num, th.num { text-align: right; font-family: var(--mono); }
+    .svg-wrap {
+      background: #12151f;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      overflow-x: auto;
+      margin: 12px 0;
+    }
+    svg { display: block; width: 100%; height: auto; }
+    .badge-ok { color: var(--green); font-family: var(--mono); font-weight: 600; }
+    .badge-bad { color: var(--red); font-family: var(--mono); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <nav class="rail">
+      <h2>Sections</h2>
+      <ul>
+        <li><a href="#decision">1. Decision &amp; Overview</a></li>
+        <li><a href="#baseline">2. Baseline Numbers (<code>main</code>)</a></li>
+        <li><a href="#tightening">3. Follow-Up PR Tightening Map</a></li>
+        <li><a href="#files">4. Changed Files</a></li>
+      </ul>
+      <h2>Files (5 · +1185 / −5)</h2>
+      <ul>
+        <li><span class="tag tag-add">ADD</span><a href="#file-spec-20324"><code>conversation-files-typing-performance.spec.ts</code></a></li>
+        <li><span class="tag tag-edit">CHG</span><a href="#file-spec-16910"><code>conversation-markdown-render-performance.spec.ts</code></a></li>
+        <li><span class="tag tag-add">ADD</span><a href="#file-summary"><code>render-perf-summary.mjs</code></a></li>
+        <li><span class="tag tag-edit">CHG</span><a href="#file-ci"><code>.github/workflows/ci.yml</code></a></li>
+        <li><span class="tag tag-mech">CFG</span><a href="#file-pw-config"><code>playwright.config.ts</code></a></li>
+      </ul>
+    </nav>
+
+    <main>
+      <header class="hero" id="decision">
+        <h1>PR 0: Conversation Performance Benchmark &amp; CI <code>perf-e2e</code> Wiring</h1>
+        <div class="meta">
+          Part of <a href="https://github.com/OpenHands/OpenHands/issues/20324">#20324</a> ·
+          Merge-base <code>f21a48ed88</code> → Head <code>9a2b40fab9</code> ·
+          Zero production code changes
+        </div>
+        <p>
+          Before landing the 7 conversation performance PRs
+          (<a href="https://github.com/OpenHands/OpenHands/pull/20326">#20326</a>,
+          <a href="https://github.com/OpenHands/OpenHands/pull/20328">#20328</a>,
+          <a href="https://github.com/OpenHands/OpenHands/pull/20329">#20329</a>,
+          <a href="https://github.com/OpenHands/OpenHands/pull/20330">#20330</a>,
+          <a href="https://github.com/OpenHands/OpenHands/pull/20332">#20332</a>,
+          <a href="https://github.com/OpenHands/OpenHands/pull/20333">#20333</a>,
+          <a href="https://github.com/OpenHands/OpenHands/pull/20351">#20351</a>),
+          this PR establishes an automated Chromium Playwright benchmark for the Files-tab large-file + composer-typing scenario in <code>#20324</code> and wires both it and the existing <code>#16910</code> markdown-render benchmark into CI.
+        </p>
+        <div class="callout">
+          <strong>★ Key design decision:</strong> Gate on <em>deterministic structural counts</em> (DOM node count, renderer mode, file-viewer React commit count, <code>localStorage.setItem</code> write counts by key, active <code>document</code> click listeners, right-panel CSS transition/<code>inert</code>/tooltip counts) rather than flaky CI wall-clock latency — while recording wall-clock &amp; heap telemetry in <code>performance-results.json</code> and <code>$GITHUB_STEP_SUMMARY</code>. This PR stays <strong>report-only on <code>main</code></strong>; each follow-up PR tightens its own deterministic assertion.
+        </div>
+
+        <div class="svg-wrap" aria-label="Before and after CI coverage diagram">
+          <svg viewBox="0 0 880 230" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">
+            <rect x="10" y="12" width="415" height="206" rx="10" fill="#171a23" stroke="#2b3144" />
+            <text x="26" y="36" fill="#f87171" font-size="12" font-weight="700">BEFORE (main @ f21a48ed88)</text>
+            <rect x="26" y="50" width="383" height="44" rx="6" fill="#1e2230" stroke="#3b2630" />
+            <text x="38" y="69" fill="#e6e9f2" font-size="12" font-weight="600">ci.yml: test-and-build + live-e2e only</text>
+            <text x="38" y="85" fill="#9aa3b8" font-size="11">No Chromium perf job runs on PRs or pushes to main</text>
+
+            <rect x="26" y="106" width="383" height="48" rx="6" fill="#1e2230" stroke="#3b2630" />
+            <text x="38" y="125" fill="#e6e9f2" font-size="12" font-weight="600">#16910 spec drifted silently</text>
+            <text x="38" y="142" fill="#f87171" font-size="11">onClose→clearStreamingSlots() dropped streaming-4; buffered longtask</text>
+
+            <rect x="26" y="164" width="383" height="40" rx="6" fill="#1e2230" stroke="#3b2630" />
+            <text x="38" y="182" fill="#e6e9f2" font-size="12" font-weight="600">No #20324 Files-tab + typing benchmark</text>
+            <text x="38" y="196" fill="#9aa3b8" font-size="11">Manual Chrome DevTools trace required per PR</text>
+
+            <path d="M430 115 L452 115" stroke="#f59e0b" stroke-width="2.5" />
+            <polygon points="452,110 462,115 452,120" fill="#f59e0b" />
+
+            <rect x="466" y="12" width="404" height="206" rx="10" fill="#171a23" stroke="#f59e0b" stroke-width="1.5" />
+            <text x="482" y="36" fill="#34d399" font-size="12" font-weight="700">AFTER (this PR @ 9a2b40fab9)</text>
+
+            <rect x="482" y="50" width="372" height="44" rx="6" fill="#1e2230" stroke="#f59e0b" />
+            <text x="494" y="69" fill="#e6e9f2" font-size="12" font-weight="600">ci.yml: perf-e2e (Chromium, --workers=1)</text>
+            <text x="494" y="85" fill="#fde68a" font-size="11">Path-gated on PRs (src/, perf specs, ci.yml) + push to main</text>
+
+            <rect x="482" y="106" width="372" height="48" rx="6" fill="#1e2230" stroke="#34d399" />
+            <text x="494" y="125" fill="#e6e9f2" font-size="12" font-weight="600">Runs #20324 + #16910 benchmarks sequentially</text>
+            <text x="494" y="142" fill="#34d399" font-size="11">routeWebSocket holds mock WS open; post-mount longtask window</text>
+
+            <rect x="482" y="164" width="372" height="40" rx="6" fill="#1e2230" stroke="#34d399" />
+            <text x="494" y="182" fill="#e6e9f2" font-size="12" font-weight="600">render-perf-summary.mjs → $GITHUB_STEP_SUMMARY</text>
+            <text x="494" y="196" fill="#9aa3b8" font-size="11">Uploads perf-20324/16910-results.json + HTML report (14d)</text>
+          </svg>
+        </div>
+      </header>
+
+      <section class="card" id="baseline">
+        <h2>2. Verified Baseline Measurements on <code>main</code></h2>
+        <p class="sub">
+          Executed locally via <code>RUN_CONVERSATION_MARKDOWN_PERF=1 PLAYWRIGHT_PORT=3101 npx playwright test --project=chromium --workers=1</code> (both specs passed in <strong>49.3s</strong> total: 31.4s for <code>#20324</code>, 14.0s for <code>#16910</code>).
+        </p>
+
+        <h3>#20324 Files-tab + Typing Benchmark (13,015-line generated <code>package-lock.json</code>, 20 turns, 3 typing bursts)</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Metric</th>
+              <th class="num">Baseline (<code>main</code>)</th>
+              <th>Kind</th>
+              <th>PR That Tightens</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>domNodesWithLargeFileOpen</code></td>
+              <td class="num badge-bad">90,930</td>
+              <td>Deterministic count</td>
+              <td><a href="https://github.com/OpenHands/OpenHands/pull/20328">#20328</a> (<code>&lt; 5,000</code>)</td>
+            </tr>
+            <tr>
+              <td><code>fileViewerRenderer</code></td>
+              <td class="num badge-bad">highlighted</td>
+              <td>Deterministic state</td>
+              <td><a href="https://github.com/OpenHands/OpenHands/pull/20328">#20328</a> (<code>"plain"</code>)</td>
+            </tr>
+            <tr>
+              <td><code>fileViewerBurstsWithRerender</code></td>
+              <td class="num badge-bad">3 / 3</td>
+              <td>Deterministic count</td>
+              <td><a href="https://github.com/OpenHands/OpenHands/pull/20326">#20326</a> (<code>0</code>)</td>
+            </tr>
+            <tr>
+              <td><code>conversationStateWritesDuringTyping</code></td>
+              <td class="num badge-bad">3</td>
+              <td>Deterministic count</td>
+              <td><a href="https://github.com/OpenHands/OpenHands/pull/20326">#20326</a> (<code>0</code>)</td>
+            </tr>
+            <tr>
+              <td><code>draftRevisionWritesDuringTyping</code></td>
+              <td class="num badge-bad">30</td>
+              <td>Deterministic count</td>
+              <td><a href="https://github.com/OpenHands/OpenHands/pull/20333">#20333</a> (<code>&lt;= 3</code>)</td>
+            </tr>
+            <tr>
+              <td><code>localStorageSetItemCallsDuringTyping</code></td>
+              <td class="num badge-bad">33</td>
+              <td>Deterministic count</td>
+              <td><a href="https://github.com/OpenHands/OpenHands/pull/20326">#20326</a> + <a href="https://github.com/OpenHands/OpenHands/pull/20333">#20333</a> (<code>&lt;= 6</code>)</td>
+            </tr>
+            <tr>
+              <td><code>documentClickListenerCount</code></td>
+              <td class="num badge-bad">32</td>
+              <td>Deterministic count</td>
+              <td><a href="https://github.com/OpenHands/OpenHands/pull/20329">#20329</a> (<code>&lt;= 4</code>)</td>
+            </tr>
+            <tr>
+              <td><code>offscreenMeasureTooltipCount</code></td>
+              <td class="num badge-bad">6</td>
+              <td>Deterministic count</td>
+              <td><a href="https://github.com/OpenHands/OpenHands/pull/20330">#20330</a> (<code>0</code>)</td>
+            </tr>
+            <tr>
+              <td><code>rightPanelHasTransitionAllClass</code></td>
+              <td class="num badge-bad">true (all)</td>
+              <td>Deterministic state</td>
+              <td><a href="https://github.com/OpenHands/OpenHands/pull/20330">#20330</a> (<code>false</code>)</td>
+            </tr>
+            <tr>
+              <td><code>rightPanelCollapsedInert</code></td>
+              <td class="num badge-bad">false (contain: none)</td>
+              <td>Deterministic state</td>
+              <td><a href="https://github.com/OpenHands/OpenHands/pull/20330">#20330</a> (<code>true</code>)</td>
+            </tr>
+            <tr>
+              <td><code>usedJSHeapSizeOpenMB</code></td>
+              <td class="num">364 MB</td>
+              <td>Telemetry (non-gating)</td>
+              <td>Reported in summary &amp; JSON</td>
+            </tr>
+            <tr>
+              <td><code>maxLongTaskMs</code> (<code>longTaskCount</code>)</td>
+              <td class="num">5,886 ms (16)</td>
+              <td>Telemetry (non-gating)</td>
+              <td>Reported in summary &amp; JSON</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>#16910 Markdown Render Benchmark (3 fresh Chromium contexts)</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Metric</th>
+              <th class="num">Measured</th>
+              <th class="num">Threshold</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><code>appendRatio</code> (11.3ms → 16.3ms)</td><td class="num badge-ok">1.44x</td><td class="num">&lt;= 2.00x</td></tr>
+            <tr><td><code>streamingRatio</code> (10.8ms → 15.8ms)</td><td class="num badge-ok">1.46x</td><td class="num">&lt;= 2.00x</td></tr>
+            <tr><td><code>longUpdateMaximumMs</code></td><td class="num badge-ok">20.4 ms</td><td class="num">&lt;= 500 ms</td></tr>
+            <tr><td><code>longTaskMaximumMs</code> (post-mount tail window)</td><td class="num badge-ok">0 ms</td><td class="num">&lt;= 500 ms</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="card" id="tightening">
+        <h2>3. Why These Probes Are Deterministic</h2>
+        <p class="sub">
+          During baseline verification, we caught and fixed an important subtlety: a <code>MutationObserver</code> on <code>[data-testid="files-tab-content"]</code> reported <code>0</code> on <code>main</code> even while React spent 3–6 seconds re-tokenizing Prism spans on every draft save, because React reconciled identical <code>&lt;span&gt;</code> trees with zero DOM mutations.
+        </p>
+        <ul>
+          <li><strong>File-viewer React re-renders:</strong> <code>sampleFileViewerRendered()</code> inspects the double-buffered React fiber pair (<code>fiber.memoizedProps</code> + <code>fiber.alternate.memoizedProps</code>) on the mounted file-viewer element across the 3 debounced typing bursts — returning <strong>3/3</strong> on <code>main</code> and <strong>0/3</strong> once <a href="https://github.com/OpenHands/OpenHands/pull/20326">#20326</a> isolates drafts from <code>useConversationStore</code>.</li>
+          <li><strong>Storage writes by key:</strong> Wrapping <code>Storage.prototype.setItem</code> separates <code>conversation-state</code> (<strong>3</strong> on <code>main</code> → <strong>0</strong> in <code>#20326</code>) from <code>conversation-draft-revision</code> (<strong>30</strong> on <code>main</code> → <strong>&lt;= 3</strong> in <code>#20333</code>).</li>
+          <li><strong>Active document click listeners:</strong> Wrapping <code>Document.prototype.addEventListener</code>/<code>removeEventListener</code> with <code>conversation_reactions</code> enabled counts all <strong>32</strong> listeners on <code>main</code> (→ <strong>&lt;= 4</strong> in <code>#20329</code>).</li>
+        </ul>
+      </section>
+
+      <section class="card" id="files">
+        <h2>4. Changed Files</h2>
+
+        <h3 id="file-spec-20324">🟢 <a href="https://github.com/DevinVinson/OpenHands/blob/9a2b40fab99349e2ffb99b0960b00c5baf57debe/tests/e2e/conversation-files-typing-performance.spec.ts">tests/e2e/conversation-files-typing-performance.spec.ts</a> (+764)</h3>
+        <p class="sub">
+          Self-contained Chromium scenario spec running against <code>dev:mock</code> (<code>pagination-local</code>). Uses an <code>addInitScript</code> <code>window.fetch</code> intercept for workspace file listing (<code>/api/bash/execute_bash_command</code>), static file bytes (<code>/api/conversations/*/workspace/package-lock.json</code>), local LLM profile (<code>/api/profiles</code>), and <code>conversation_reactions</code> (<code>/api/settings/experimental</code>) — zero modifications to app or MSW handlers.
+        </p>
+
+        <h3 id="file-spec-16910">✏️ <a href="https://github.com/DevinVinson/OpenHands/blob/9a2b40fab99349e2ffb99b0960b00c5baf57debe/tests/e2e/conversation-markdown-render-performance.spec.ts">tests/e2e/conversation-markdown-render-performance.spec.ts</a> (+14 / −2)</h3>
+        <p class="sub">
+          Restores <code>#16910</code> to green on current <code>main</code> so CI can gate on it: (1) <a href="https://github.com/DevinVinson/OpenHands/blob/9a2b40fab99349e2ffb99b0960b00c5baf57debe/tests/e2e/conversation-markdown-render-performance.spec.ts#L268-L270"><code>page.routeWebSocket(/\/sockets\/session\//, () =&gt; {})</code></a> prevents <code>dev:mock</code> reconnect <code>onClose → clearStreamingSlots()</code> from dropping seeded <code>StreamingDeltaEvent</code>s mid-run; (2) <a href="https://github.com/DevinVinson/OpenHands/blob/9a2b40fab99349e2ffb99b0960b00c5baf57debe/tests/e2e/conversation-markdown-render-performance.spec.ts#L135-L148"><code>entry.startTime &gt;= measureStart</code></a> excludes page-boot and initial 17k-token mount long tasks (~550ms) from the tail-update long-task assertion; (3) accepts Playwright's <code>baseURL</code> fixture.
+        </p>
+
+        <h3 id="file-summary">🟢 <a href="https://github.com/DevinVinson/OpenHands/blob/9a2b40fab99349e2ffb99b0960b00c5baf57debe/tests/e2e/scripts/render-perf-summary.mjs">tests/e2e/scripts/render-perf-summary.mjs</a> (+174)</h3>
+        <p class="sub">
+          Parses Playwright's JSON report, extracts standalone <code>perf-20324-results.json</code> and <code>perf-16910-results.json</code> files for artifact download, and appends Markdown tables to <code>$GITHUB_STEP_SUMMARY</code>.
+        </p>
+
+        <h3 id="file-ci">✏️ <a href="https://github.com/DevinVinson/OpenHands/blob/9a2b40fab99349e2ffb99b0960b00c5baf57debe/.github/workflows/ci.yml">.github/workflows/ci.yml</a> (+132)</h3>
+        <p class="sub">
+          Adds Chromium-only <a href="https://github.com/DevinVinson/OpenHands/blob/9a2b40fab99349e2ffb99b0960b00c5baf57debe/.github/workflows/ci.yml#L97-L228"><code>perf-e2e</code></a> job on <code>ubuntu-24.04</code>. On PRs, inspects <code>git diff --name-only HEAD^1 HEAD</code> before <code>npm ci</code> so docs-only PRs skip in seconds. On frontend/perf PRs and <code>push</code> to <code>main</code>, runs both specs with <code>--workers=1</code>, writes <code>$GITHUB_STEP_SUMMARY</code>, and uploads <code>conversation-perf-e2e</code> artifacts (14-day retention).
+        </p>
+
+        <h3 id="file-pw-config">⚙️ <a href="https://github.com/DevinVinson/OpenHands/blob/9a2b40fab99349e2ffb99b0960b00c5baf57debe/playwright.config.ts">playwright.config.ts</a> (+7 / −3)</h3>
+        <p class="sub">
+          Mechanical config: honors optional <code>PLAYWRIGHT_PORT</code> / <code>PLAYWRIGHT_BASE_URL</code> env vars (defaulting to <code>3001</code> / <code>http://localhost:3001/</code>) so local benchmark runs never collide with a live Canvas server on port 3001.
+        </p>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
