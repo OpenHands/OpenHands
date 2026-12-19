@@ -27,7 +27,7 @@ import {
   useForkConversation,
 } from "#/hooks/mutation/use-fork-conversation";
 import ConversationService from "#/api/conversation-service/conversation-service.api";
-import { parseProjectMessageHeader } from "#/utils/project-message-header";
+import { projectMessageHeader } from "#/utils/project-message-header";
 import { ProjectMessageHeaderLine } from "../../../features/chat/project-message-header-line";
 import { useProjectsEnabled } from "#/hooks/query/use-projects";
 import { useUserConversation } from "#/hooks/query/use-user-conversation";
@@ -96,10 +96,7 @@ function UserAssistantEventMessageComponent({
   const inProject = projectsEnabled && !!conversation?.tags?.project;
   const projectHeader =
     projectsEnabled && event.source === "user"
-      ? parseProjectMessageHeader(
-          message,
-          (event as { sender?: unknown }).sender,
-        )
+      ? projectMessageHeader(event, message)
       : null;
   const displayMessage = projectHeader ? projectHeader.body : message;
   // The finished message replaces its streaming slot outright, so reasoning the
