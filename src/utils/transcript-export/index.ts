@@ -1,5 +1,8 @@
-import { isAskUserAnswerEvent } from "@openhands/typescript-client";
-import { deliveredAnswerIds } from "#/utils/decision-closures";
+import {
+  deliveredAnswerIds,
+  isCardAnswerEvent,
+  readCardAnswer,
+} from "#/utils/decision-closures";
 import type {
   ActionEvent,
   OpenHandsEvent,
@@ -288,9 +291,7 @@ const buildTranscriptEntries = (
   const deliveredAnswers = deliveredAnswerIds(events);
   const renderableEvents = uiEvents.filter(
     (event) =>
-      ("kind" in event &&
-        isAskUserAnswerEvent(event) &&
-        deliveredAnswers.has(event.id ?? "")) ||
+      (isCardAnswerEvent(event) && deliveredAnswers.has(event.id ?? "")) ||
       (isSwitchLLMObservationEvent(event) && !event.observation.is_error) ||
       (isClassifyAndSwitchLLMObservationEvent(event) &&
         !event.observation.is_error) ||
@@ -330,13 +331,14 @@ const buildTranscriptEntries = (
 
     const { event } = item;
     try {
-      if ("kind" in event && isAskUserAnswerEvent(event)) {
+      if (isCardAnswerEvent(event)) {
+        const answer = readCardAnswer(event);
         entries.push({
           kind: "message",
           author: "user",
-          content: [event.option_label, event.text]
-            .filter(Boolean)
-            .join("\n\n"),
+          content: answer.skipped
+            ? i18n.t(I18nKey.ASK_USER$SKIPPED)
+            : [answer.label, answer.words].filter(Boolean).join("\n\n"),
           timestamp: event.timestamp ?? "",
         });
         continue;

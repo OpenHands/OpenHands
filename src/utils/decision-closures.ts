@@ -1,4 +1,9 @@
-import { isAskUserAnswerEvent } from "@openhands/typescript-client";
+import {
+  isAskUserAnswerEvent,
+  isUserInputAnswerEvent,
+  type AskUserAnswerEvent,
+  type UserInputAnswerEvent,
+} from "@openhands/typescript-client";
 import type { OHEvent } from "#/stores/use-event-store";
 import type { MessageEvent } from "#/types/agent-server/core";
 import {
@@ -8,7 +13,7 @@ import {
 
 /**
  * Opening of the user message the server saves after an answer picked on a
- * decision card (`ANSWER_HEADER_PREFIX` in the SDK's event/ask_user.py).
+ * decision card (`ANSWER_HEADER_PREFIX` in the SDK's event/user_input.py).
  */
 export const ASK_USER_ANSWER_PREFIX = "[Answer to your question";
 
@@ -19,6 +24,49 @@ export const isAskUserAnswerMessage = (event: MessageEvent): boolean => {
     : undefined;
   return !!first && first.text.startsWith(ASK_USER_ANSWER_PREFIX);
 };
+
+/**
+ * An answer given on a card. Servers before the input request schema saved
+ * an `AskUserAnswerEvent`; older conversations still hold those.
+ */
+export type CardAnswerEvent = UserInputAnswerEvent | AskUserAnswerEvent;
+
+export const isCardAnswerEvent = (event: OHEvent): event is CardAnswerEvent =>
+  "kind" in event &&
+  (isUserInputAnswerEvent(event) || isAskUserAnswerEvent(event));
+
+/** What a card shows for its answer. */
+export interface CardAnswer {
+  /** The `ask_user` call answered. */
+  requestId: string;
+  /** The picked option's label. */
+  label?: string;
+  /** The user's own words. */
+  words?: string;
+  /** The user skipped the question and left the choice to the agent. */
+  skipped: boolean;
+}
+
+const text = (value: unknown): string | undefined =>
+  typeof value === "string" && value.trim() ? value.trim() : undefined;
+
+export function readCardAnswer(event: CardAnswerEvent): CardAnswer {
+  if (isAskUserAnswerEvent(event)) {
+    return {
+      requestId: event.ask_id,
+      label: event.option_label ?? undefined,
+      words: text(event.text),
+      skipped: false,
+    };
+  }
+  const content = event.answer.content ?? {};
+  return {
+    requestId: event.request_id,
+    label: text(content.choice),
+    words: text(content.words),
+    skipped: event.answer.action !== "accept",
+  };
+}
 
 const isUserOwnMessage = (event: OHEvent): event is MessageEvent =>
   isMessageEvent(event) && event.source === "user" && !event.sender;
@@ -45,13 +93,13 @@ export function indexDecisionClosures(
   // Projects: the user answers a worker's question on the coordinator's
   // card, and the server delivers the answer to the worker with the
   // coordinator as its `sender`. That delivery settles the answer too, as
-  // the Agent Server's `find_pending_ask` reads it; on its own it closes
+  // the Agent Server's `find_pending_user_input` reads it; on its own it closes
   // nothing.
   const relayed = new Map<boolean, MessageEvent>();
   for (let index = events.length - 1; index >= 0; index -= 1) {
     const event = events[index];
     const planner = !!event.isFromPlanningAgent;
-    if ("kind" in event && isAskUserAnswerEvent(event)) {
+    if (isCardAnswerEvent(event)) {
       const later = next.get(planner);
       const delivery = relayed.get(planner);
       if (delivery) {
@@ -92,7 +140,7 @@ export function indexDecisionClosures(
 export function deliveredAnswerIds(events: readonly OHEvent[]): Set<string> {
   const ids = new Set<string>();
   for (const { closing } of indexDecisionClosures(events).values()) {
-    if ("kind" in closing && isAskUserAnswerEvent(closing) && closing.id) {
+    if (isCardAnswerEvent(closing) && closing.id) {
       ids.add(closing.id);
     }
   }
