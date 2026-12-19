@@ -1335,6 +1335,7 @@ export function AgentSettingsScreen({
                 },
               ]}
               selectedKey={selectedPreset}
+              isClearable={false}
               onSelectionChange={(key) => {
                 if (!key) return;
                 const preset = String(key);
@@ -1455,6 +1456,7 @@ export function AgentSettingsScreen({
                   },
                 ]}
                 selectedKey={selectedModelKey}
+                isClearable={false}
                 onSelectionChange={(key) => {
                   if (!key) return;
                   const modelKey = String(key);
@@ -1612,6 +1614,7 @@ export function AgentSettingsScreen({
                   },
                 ]}
                 selectedKey={secretsMode}
+                isClearable={false}
                 isDisabled={isSaving}
                 onSelectionChange={(key) => {
                   if (!key) return;
@@ -1741,6 +1744,8 @@ export function AgentSettingsScreen({
               },
             ]}
             selectedKey={mcpMode}
+            // No empty value: clearing only blanks the input (#20027).
+            isClearable={false}
             isDisabled={isSaving}
             onSelectionChange={(key) => {
               if (!key) return;
@@ -1929,6 +1934,7 @@ export function AgentSettingsScreen({
                 },
               ]}
               selectedKey={systemPromptMode}
+              isClearable={false}
               isDisabled={isSaving}
               onSelectionChange={(key) => {
                 if (key) setSystemPromptMode(key as SystemPromptMode);
@@ -2011,6 +2017,7 @@ export function AgentSettingsScreen({
                 },
               ]}
               selectedKey={toolsMode}
+              isClearable={false}
               isDisabled={isSaving || standardToolNames === undefined}
               onSelectionChange={(key) => {
                 if (!key) return;

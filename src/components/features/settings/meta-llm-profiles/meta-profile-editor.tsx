@@ -223,6 +223,8 @@ export function MetaProfileEditor({
           // profile resets the input to "".
           inputValue={config.classifier_model}
           selectedKey={classifierKey}
+          // Typed text is the value, so a clear would only empty the input.
+          isClearable={false}
           allowsCustomValue
           isDisabled={isSaving}
           onInputChange={(value) =>
