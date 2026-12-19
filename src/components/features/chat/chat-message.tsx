@@ -200,7 +200,7 @@ export function ChatMessage({
     >
       <div
         className={cn(
-          "absolute -top-2.5 -right-2.5 z-10",
+          "absolute -top-2.5 right-0 md:-right-2.5 z-10",
           !isHovering || pendingStatus === "sending" ? "hidden" : "flex",
           "items-center gap-1",
         )}

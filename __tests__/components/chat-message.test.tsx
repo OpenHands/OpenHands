@@ -599,4 +599,13 @@ describe("UserAvatar", () => {
     expect(screen.getByTestId("loading-spinner")).toBeInTheDocument();
     expect(screen.queryByAltText("AVATAR$ALT_TEXT")).not.toBeInTheDocument();
   });
+
+  it("keeps the hover action bar inside the bubble below md and overhangs at md+", () => {
+    render(<ChatMessage type="agent" message="Hello" />);
+    const copyBtn = screen.getByTestId("copy-to-clipboard");
+    const actionBar = copyBtn.parentElement;
+    expect(actionBar).toHaveClass("right-0");
+    expect(actionBar).toHaveClass("md:-right-2.5");
+    expect(actionBar).not.toHaveClass("-right-2.5");
+  });
 });
