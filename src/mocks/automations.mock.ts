@@ -17,6 +17,11 @@ const daysAgo = (days: number) =>
 
 export const MOCK_FACTORY_ID = "f1000000-0000-0000-0000-000000000001";
 
+export const MOCK_METRICS_FACTORY_ID = "f1000000-0000-0000-0000-000000000002";
+
+/** Merged PRs per day, oldest first; the last day is today. */
+export const MOCK_MERGED_PRS_PER_DAY = [0, 5, 3, 0, 4, 6, 2, 7];
+
 export const MOCK_FACTORIES: Factory[] = [
   {
     id: MOCK_FACTORY_ID,
@@ -25,6 +30,61 @@ export const MOCK_FACTORIES: Factory[] = [
     automation_count: 0,
     created_at: daysAgo(90),
     updated_at: now,
+  },
+  {
+    // The installed cards of the merged PRs factory QA plugin
+    // (OpenHands/oss-agent-canvas factory-qa/merged-prs).
+    id: MOCK_METRICS_FACTORY_ID,
+    name: "merged-prs-qa",
+    description: "Records merged and reviewed pull requests.",
+    automation_count: 0,
+    created_at: daysAgo(30),
+    updated_at: now,
+    metric_cards: [
+      {
+        id: "merged-prs",
+        type: "metric",
+        title: "Merged PRs",
+        description: "Merged pull requests recorded by the QA fixture.",
+        query: {
+          key: "merged_prs",
+          stream_name: "code-review",
+          operation: "sum",
+        },
+        display: { format: "number", unit: "PRs" },
+        default_view: { headline: "window_total", window: "7d" },
+      },
+      {
+        id: "merged-prs-over-time",
+        type: "metric",
+        title: "Merged PRs over time",
+        description: "Merged pull requests per day recorded by the QA fixture.",
+        query: {
+          key: "merged_prs",
+          stream_name: "code-review",
+          operation: "sum",
+        },
+        display: { format: "number", unit: "PRs" },
+        default_view: { chart: "sparkline", window: "7d", group_by: "day" },
+      },
+      {
+        id: "reviewed-prs",
+        type: "metric",
+        title: "Reviewed PRs",
+        description: "Reviewed pull requests recorded by the QA fixture.",
+        query: {
+          key: "reviewed_prs",
+          stream_name: "code-review",
+          operation: "sum",
+        },
+        display: { format: "number", unit: "PRs" },
+        default_view: { headline: "window_total", window: "7d" },
+      },
+    ],
+    outcome_keys: {
+      merged_prs: { kind: "flow" },
+      reviewed_prs: { kind: "flow" },
+    },
   },
 ];
 

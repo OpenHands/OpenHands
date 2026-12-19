@@ -244,7 +244,6 @@ export function factoryCardsFor(
   const automationCards: FactoryCard[] = factory
     ? installedDeclarations(factory)
         .filter(() => includeInstalledMetricCards)
-        .slice(0, 1)
         .flatMap((card) => {
           const declaration = toMetricDeclaration(card, factory);
           return declaration
@@ -257,7 +256,7 @@ export function factoryCardsFor(
                   sizes: declaration.sizes,
                   declaration,
                   viewChoices: {
-                    chart: ["none"],
+                    chart: [declaration.view.chart],
                     bucket: ["auto"],
                     headline: [declaration.view.headline],
                     window: [declaration.view.window],
