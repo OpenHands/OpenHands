@@ -162,11 +162,11 @@ export function useDictation({ onTranscript, onError }: UseDictationOptions) {
           new Blob(chunks, { type: recorder.mimeType }),
           target,
         );
-        if (text) onTranscript(text);
+        if (mountedRef.current && text) onTranscript(text);
       } catch (error) {
-        onError(error);
+        if (mountedRef.current) onError(error);
       } finally {
-        setStatus("idle");
+        if (mountedRef.current) setStatus("idle");
       }
     };
 
