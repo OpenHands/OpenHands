@@ -1353,6 +1353,7 @@ describe("static-server.mjs MARS web bridge (Docker arguments)", () => {
     expect(await (await fetch(`${origin}/mars/health`)).json()).toEqual({
       ok: true,
       authRequired: true,
+      canPair: true,
     });
     const page = await (await fetch(`${origin}/`)).text();
     expect(page).not.toContain("docker-key");
