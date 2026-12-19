@@ -708,12 +708,18 @@ function TriggerFields({
 }
 
 function initialSchedule(cron: string): ScheduleFormValues {
+  const fields = cronToScheduleFields(cron);
   return {
     time: DEFAULT_TIME,
     weekday: DEFAULT_WEEKDAY,
     scheduleDateTime: "",
     customSchedule: cron,
-    ...cronToScheduleFields(cron),
+    // Templates do not offer "once" (see TEMPLATE_FREQUENCIES), so a
+    // year-pinned cron keeps its raw expression as a custom schedule
+    // instead of landing on a tab this form does not render.
+    ...(fields.frequency === "once"
+      ? { frequency: "custom" as const, customSchedule: cron }
+      : fields),
   };
 }
 
