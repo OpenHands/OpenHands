@@ -59,6 +59,7 @@ import {
   mapWords,
   unnamedControls,
 } from "./lib/testids.mjs";
+import { runPins } from "./lib/run-pins.mjs";
 import { tmuxPathFor } from "./lib/tmux-path.mjs";
 import { browserCallLimit } from "./lib/call-limit.mjs";
 import { keyDownArguments } from "./lib/held-keys.mjs";
@@ -862,7 +863,7 @@ async function cmdLaunch({ flags }) {
     ports,
     launcherArgs,
     startedAt: new Date().toISOString(),
-    pins: defaults().versions,
+    pins: runPins(defaults().versions, env),
     overrides: Object.fromEntries(
       Object.entries(env).filter(([k]) =>
         /^(OH_(AGENT_SERVER_|AUTOMATION_|CANVAS_ENABLE_VSCODE$)|MARS_WEB$)/.test(
