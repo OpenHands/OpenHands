@@ -113,6 +113,20 @@ def test_fixes_anywhere_in_body():
     assert extract_linked_issue_numbers(body) == [55]
 
 
+def test_issue_reference_quoted_in_a_fence_is_not_linked():
+    body = """## Summary
+Example from the docs:
+
+```text
+Fixes #111
+```
+
+## Issue Number
+Fixes #123
+"""
+    assert extract_linked_issue_numbers(body) == [123]
+
+
 # ---------------------------------------------------------------------------
 # validate_linked_issue_ready — local mode (no API)
 # ---------------------------------------------------------------------------

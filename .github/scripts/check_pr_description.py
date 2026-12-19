@@ -242,8 +242,9 @@ def extract_linked_issue_numbers(body: str) -> list[int]:
     """
     numbers: list[int] = []
     seen: set[int] = set()
+    unquoted = without_fenced_code_blocks(body)
 
-    for match in ISSUE_REF_RE.finditer(body):
+    for match in ISSUE_REF_RE.finditer(unquoted):
         number = int(match.group(1))
         if number not in seen:
             numbers.append(number)
@@ -252,7 +253,7 @@ def extract_linked_issue_numbers(body: str) -> list[int]:
     sections = extract_sections(body)
     issue_section = sections.get("Issue Number", "")
     if visible_text(issue_section):
-        for match in BARE_ISSUE_REF_RE.finditer(issue_section):
+        for match in BARE_ISSUE_REF_RE.finditer(without_fenced_code_blocks(issue_section)):
             number = int(match.group(1))
             if number not in seen:
                 numbers.append(number)
