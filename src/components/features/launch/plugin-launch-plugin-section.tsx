@@ -39,8 +39,13 @@ export function PluginLaunchPluginSection({
   onParameterChange,
 }: PluginLaunchPluginSectionProps) {
   const { t } = useTranslation("openhands");
-  const hasParams =
-    plugin.parameters && Object.keys(plugin.parameters).length > 0;
+  const paramKeys = Array.from(
+    new Set([
+      ...Object.keys(plugin.parameters || {}),
+      ...(schemaFields?.map((f) => f.key) ?? []),
+    ]),
+  );
+  const hasParams = paramKeys.length > 0;
   const expandedRef = useRef<HTMLDivElement>(null);
 
   // Scroll the expanded fields into view when the section auto-expands from
@@ -93,14 +98,14 @@ export function PluginLaunchPluginSection({
             </div>
           )}
           <div className="flex flex-col gap-4">
-            {Object.entries(plugin.parameters || {}).map(([key, value]) => {
+            {paramKeys.map((key) => {
               const field = schemaFields?.find((f) => f.key === key);
               return (
                 <PluginLaunchParameterInput
                   key={key}
                   pluginIndex={originalIndex}
                   paramKey={key}
-                  paramValue={value}
+                  paramValue={plugin.parameters?.[key]}
                   launchValue={launchParameters?.[key]}
                   label={field?.label}
                   options={field?.options}

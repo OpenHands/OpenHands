@@ -141,12 +141,11 @@ export function PluginLaunchModal({
     }
   }, [preflight]);
 
-  const pluginsWithParams = pluginConfigs.filter(
-    (p) => p.parameters && Object.keys(p.parameters).length > 0,
-  );
-  const pluginsWithoutParams = pluginConfigs.filter(
-    (p) => !p.parameters || Object.keys(p.parameters).length === 0,
-  );
+  const hasPluginParams = (p: PluginSpec) =>
+    (p.parameters && Object.keys(p.parameters).length > 0) ||
+    preflightFields.length > 0;
+  const pluginsWithParams = pluginConfigs.filter(hasPluginParams);
+  const pluginsWithoutParams = pluginConfigs.filter((p) => !hasPluginParams(p));
 
   const toggleSection = (index: number) => {
     setExpandedSections((prev) => ({
