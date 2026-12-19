@@ -4,11 +4,13 @@ import { useTranslation } from "react-i18next";
 import {
   choicesFor,
   resolveCardView,
+  resolveTableCardView,
   type ViewOption,
 } from "#/components/features/factories/factory-card-options";
 import type {
   MetricFactoryCard,
   PlacedCard,
+  TableFactoryCard,
 } from "#/components/features/factories/factory-cards";
 import { WINDOW_LABEL } from "#/components/features/factories/metric-card/metric-card";
 import { useClickOutsideElement } from "#/hooks/use-click-outside-element";
@@ -62,7 +64,10 @@ const VALUE_LABEL: Record<ViewOption, Record<string, I18nKey>> = {
 const FIELD_CLASS =
   "w-full rounded-lg border border-border bg-base-secondary px-2 py-1.5 text-sm text-content";
 
-/** The card's view options while the layout is edited. Only choices the card's key allows are offered. */
+/**
+ * The card's view options while the layout is edited. Only choices the card's
+ * key allows are offered; a Table card has its title only.
+ */
 export function FactoryCardOptionsPopover({
   card,
   placed,
@@ -70,7 +75,7 @@ export function FactoryCardOptionsPopover({
   layout,
   controlClassName,
 }: {
-  card: MetricFactoryCard;
+  card: MetricFactoryCard | TableFactoryCard;
   placed: PlacedCard;
   name: string;
   layout: FactoryLayout;
@@ -87,14 +92,22 @@ export function FactoryCardOptionsPopover({
   );
   useCloseOnEscape(isOpen, () => setIsOpen(false), triggerRef);
 
-  const view = resolveCardView(card, placed.size, placed.view);
-  const choices = choicesFor(
-    card.declaration,
-    placed.size,
-    card.viewChoices,
-    view.window,
-  );
-  const options = OPTION_ORDER.filter((option) => choices[option].length > 1);
+  const view =
+    card.kind === "table"
+      ? resolveTableCardView(card.declaration, placed.size, placed.view)
+      : resolveCardView(card, placed.size, placed.view);
+  const choices =
+    card.kind === "table"
+      ? null
+      : choicesFor(
+          card.declaration,
+          placed.size,
+          card.viewChoices,
+          view.window,
+        );
+  const options = choices
+    ? OPTION_ORDER.filter((option) => choices[option].length > 1)
+    : [];
   const label = t(I18nKey.FACTORY_CARDS$CARD_OPTIONS, { name });
 
   const set = <K extends ViewOption>(option: K, value: string) =>
@@ -178,7 +191,7 @@ export function FactoryCardOptionsPopover({
                 onChange={(event) => set(option, event.target.value)}
                 className={FIELD_CLASS}
               >
-                {choices[option].map((value) => (
+                {(choices?.[option] ?? []).map((value) => (
                   <option key={value} value={value}>
                     {t(VALUE_LABEL[option][value])}
                   </option>

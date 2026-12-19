@@ -221,6 +221,7 @@ export function FactoryRunOverview({
       return (
         <TableMetricCard
           declaration={card.declaration}
+          size={view.size}
           title={title}
           state={stateOf(card)}
           testId={`factory-card-value-${card.id}`}
