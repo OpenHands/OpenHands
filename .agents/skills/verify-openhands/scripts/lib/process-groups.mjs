@@ -77,6 +77,26 @@ export function groupAlive(
   }
 }
 
+/**
+ * Signal a whole process group. ESRCH (the group exited after a liveness
+ * check) and EPERM (a member the caller may not signal) are races no caller can
+ * avoid; neither establishes that the rest of the group is dead, so both leave
+ * that verdict to groupAlive(). Any other failure is real and propagates.
+ */
+export function signalGroup(pgid, signal, { kill = process.kill } = {}) {
+  // Unary minus turns 0/null/false into the caller's own group, 1/true into a
+  // user-wide kill(-1), and a negative id into an arbitrary pid. None of those
+  // is a process group this caller owns.
+  if (!Number.isSafeInteger(pgid) || pgid <= 1) return false;
+  try {
+    kill(-pgid, signal);
+    return true;
+  } catch (error) {
+    if (error.code === "ESRCH" || error.code === "EPERM") return false;
+    throw error;
+  }
+}
+
 /** Never delete credentials/state or release a claim while a port remains open. */
 export function privatePurgeAllowed(launcherStopped, ports) {
   const states = Object.values(ports);
