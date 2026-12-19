@@ -166,6 +166,39 @@ const metricFactory = createFactory({
   ],
   outcome_keys: { merged_prs: { kind: "level" } },
 });
+const tableFactory = createFactory({
+  id: "f-table",
+  name: "Table factory",
+  metric_cards: [
+    {
+      id: "active-conversations",
+      type: "table",
+      title: "Active conversations",
+      description: "newest first",
+      query: {
+        key: "active_conversations",
+        stream_name: "factory-metrics",
+        headline_key: "active_conversations_total",
+      },
+      display: { format: "number", unit: "running now" },
+      sizes: ["full"],
+      default_view: { size: "full", max_rows: 2 },
+    },
+  ],
+  outcome_keys: {
+    active_conversations: {
+      type: "json",
+      shape: "table.v1",
+      columns: [
+        { name: "repo", title: "Repo", type: "string" },
+        { name: "issue", title: "Issue", type: "string" },
+        { name: "conv", title: "Conv", type: "string" },
+        { name: "started", title: "Started", type: "number" },
+      ],
+    },
+    active_conversations_total: { type: "number", kind: "level" },
+  },
+});
 const docsFactory = createFactory({
   id: "f-docs",
   name: "Docs",
@@ -266,9 +299,9 @@ beforeEach(() => {
     triggers: {},
   });
   vi.mocked(AutomationService.supportsFactories).mockReturnValue(true);
-  vi.mocked(
-    AutomationService.supportsFactoryMetricCardReads,
-  ).mockReturnValue(true);
+  vi.mocked(AutomationService.supportsFactoryMetricCardReads).mockReturnValue(
+    true,
+  );
   vi.spyOn(
     experimentalFeaturesService,
     "listExperimentalFeatures",
@@ -2383,10 +2416,95 @@ describe("installed metric card on a factory overview", () => {
     },
   );
 
+  it("renders an installed table card and applies streamed row updates", async () => {
+    vi.mocked(AutomationService.getFactory).mockImplementation(async (id) => {
+      if (id === tableFactory.id) return tableFactory;
+      throw Object.assign(new Error("Not found"), { status: 404 });
+    });
+    vi.mocked(AutomationService.readFactoryPageCards).mockResolvedValueOnce([
+      {
+        cardId: "active-conversations",
+        asOf: "2026-12-18T13:10:00Z",
+        result: {
+          type: "table",
+          columns: [
+            { name: "repo", title: "Repo", type: "string" },
+            { name: "issue", title: "Issue", type: "string" },
+            { name: "conv", title: "Conv", type: "string" },
+            { name: "started", title: "Started", type: "number" },
+          ],
+          rows: [
+            [
+              "maven-3",
+              "#812",
+              { v: "a0a1e8f", href: "/conversations/a0a1e8f" },
+              12,
+            ],
+            [
+              "maven-2",
+              "#214",
+              { v: "fd948b1", href: "/conversations/fd948b1" },
+              8,
+            ],
+            ["hidden", "#999", "hidden", 1],
+          ],
+          totalRows: 12,
+          snapshotAt: "2026-12-18T13:10:00Z",
+          headline: 12,
+          window: { label: "7d", until: "2026-12-18T13:10:00Z" },
+        },
+      },
+    ]);
+    vi.mocked(AutomationService.streamFactoryPageCardReads).mockImplementation(
+      async (_factoryId, _requests, options) => {
+        options.onCard({
+          cardId: "active-conversations",
+          asOf: "2026-12-18T13:11:00Z",
+          result: {
+            type: "table",
+            columns: [
+              { name: "repo", title: "Repo", type: "string" },
+              { name: "issue", title: "Issue", type: "string" },
+              { name: "conv", title: "Conv", type: "string" },
+              { name: "started", title: "Started", type: "number" },
+            ],
+            rows: [["maven-4", "#900", "bbbbb", 2]],
+            totalRows: 1,
+            snapshotAt: "2026-12-18T13:11:00Z",
+            headline: 1,
+            window: { label: "7d", until: "2026-12-18T13:11:00Z" },
+          },
+        });
+        return new Promise(() => {});
+      },
+    );
+
+    renderAt("/factories/f-table/overview");
+
+    const card = await screen.findByTestId("factory-card-active-conversations");
+    expect(card).toHaveAttribute("data-size", "full");
+    expect(within(card).getByText("Active conversations")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        within(card).getByTestId("factory-card-value-active-conversations"),
+      ).toHaveTextContent("1"),
+    );
+    expect(within(card).getByText("running now")).toBeInTheDocument();
+    expect(within(card).getByText("Repo")).toBeInTheDocument();
+    expect(within(card).getByText("maven-4")).toBeInTheDocument();
+    expect(within(card).queryByText("hidden")).toBeNull();
+    expect(within(card).getByTestId("metric-card-footer")).toHaveTextContent(
+      I18nKey.FACTORY_CARDS$TABLE_FOOTER,
+    );
+    expect(AutomationService.readFactoryPageCards).toHaveBeenCalledWith(
+      "f-table",
+      [{ cardId: "active-conversations", window: "7d" }],
+    );
+  });
   it("does not request installed card reads when the capability is unavailable", async () => {
-    vi.mocked(
-      AutomationService.supportsFactoryMetricCardReads,
-    ).mockReturnValue(false);
+    vi.mocked(AutomationService.supportsFactoryMetricCardReads).mockReturnValue(
+      false,
+    );
 
     renderAt("/factories/f-core/overview");
 

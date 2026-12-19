@@ -70,7 +70,8 @@ function renderReads(client: QueryClient) {
 }
 
 function readValue(entry: MetricCardRead | undefined) {
-  return entry && "result" in entry ? entry.result.value : undefined;
+  if (!entry || !("result" in entry)) return undefined;
+  return "value" in entry.result ? entry.result.value : undefined;
 }
 
 describe("useFactoryCardReads", () => {

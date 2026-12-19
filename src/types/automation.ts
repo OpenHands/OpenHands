@@ -383,13 +383,14 @@ export interface AutomationRunExportRow {
 /** A named group of automations (`GET /v1/factories`). */
 export interface FactoryInstalledMetricCard {
   id: string;
-  type: "metric" | string;
+  type: "metric" | "table" | string;
   title: string;
   description?: string | null;
   query?: {
     key?: string | null;
     stream_name?: string | null;
     operation?: string | null;
+    headline_key?: string | null;
   } | null;
   display?: {
     format?: string | null;
@@ -404,6 +405,7 @@ export interface FactoryInstalledMetricCard {
     window?: string | null;
     group_by?: string | null;
     headline?: string | null;
+    max_rows?: number | null;
   } | null;
 }
 
@@ -418,7 +420,14 @@ export interface Factory {
   /** Outcome key registry; used to infer basic card capabilities. */
   outcome_keys?: Record<
     string,
-    { kind?: string | null; semantics?: string | null; grain?: string | null }
+    {
+      type?: string | null;
+      kind?: string | null;
+      semantics?: string | null;
+      grain?: string | null;
+      shape?: string | null;
+      columns?: import("#/types/factory-cards").TableColumn[] | null;
+    }
   > | null;
   /** Live (not soft-deleted) automations in the factory. */
   automation_count: number;

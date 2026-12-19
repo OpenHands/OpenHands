@@ -1,9 +1,11 @@
 import type {
   CardSize,
   MetricBucket,
+  FactoryMetricCardDeclaration,
   MetricCardDeclaration,
   MetricCardReadRequest,
   MetricCardView,
+  TableCardDeclaration,
   MetricChart,
   MetricFooter,
   MetricHeadline,
@@ -112,11 +114,26 @@ export function resolveCardView(
   return resolveView(card.declaration, size, allowed);
 }
 
+export function resolveTableCardView(
+  declaration: TableCardDeclaration,
+  size: CardSize,
+  saved: Partial<MetricCardView> | undefined,
+): MetricCardView {
+  return {
+    ...declaration.view,
+    size,
+    ...(saved?.title?.trim() && { title: saved.title.trim() }),
+  };
+}
+
 /** The read a placed card asks the service for. */
 export function readRequest(
-  declaration: MetricCardDeclaration,
+  declaration: FactoryMetricCardDeclaration,
   view: MetricCardView,
 ): MetricCardReadRequest {
+  if (declaration.type === "table") {
+    return { cardId: declaration.id, window: view.window };
+  }
   return {
     cardId: declaration.id,
     key: declaration.key,
