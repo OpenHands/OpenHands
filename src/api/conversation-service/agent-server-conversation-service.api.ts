@@ -9,13 +9,17 @@ import {
 } from "@openhands/typescript-client";
 import {
   ConversationClient,
+  ConversationTagsNotAppliedError,
   FileClient,
   ProfilesClient,
   VSCodeClient,
 } from "@openhands/typescript-client/clients";
+import i18n from "#/i18n";
+import { I18nKey } from "#/i18n/declaration";
 import { randomUUID } from "#/utils/random-uuid";
 import { getEditorToken } from "#/utils/vscode-url-helper";
 import { isOpenHandsProviderModel } from "#/utils/format-model-name";
+import { assertActiveEnvironment } from "#/utils/assert-active-environment";
 import { AgentKind, Provider } from "#/types/settings";
 import type { ConversationRuntimeContext } from "#/api/conversation-file-upload.api";
 import { getAgentServerWorkingDir } from "../agent-server-config";
@@ -24,7 +28,7 @@ import {
   resolveNewConversationWorkspace,
 } from "../conversation-workspace";
 import HooksService from "../hooks-service";
-import type { Backend } from "../backend-registry/types";
+import type { Backend, ResolvedActiveBackend } from "../backend-registry/types";
 import {
   getActiveBackend,
   getEffectiveLocalBackend,
@@ -43,6 +47,7 @@ import {
   downloadCloudConversation,
   getCloudAppConversationStartTask,
   readCloudConversationFile,
+  saveCloudConversationUserTags,
   searchCloudConversations,
   updateCloudConversationPublicFlag,
   updateCloudConversationRepository,
@@ -58,6 +63,7 @@ import {
   GIT_PROVIDER_TAG_KEY,
   REPOSITORY_TAG_KEY,
   SELECTED_BRANCH_TAG_KEY,
+  buildConversationTagEditPatch,
   buildRouterAtStartSystemSuffix,
   buildStartConversationRequestWithEncryptedSettings,
   buildStartPlanningConversationRequestWithEncryptedSettings,
@@ -1453,16 +1459,27 @@ class AgentServerConversationService {
     ).condenseConversation(conversationId);
   }
 
+  /**
+   * One page of the conversation list. With `scope`, the page is read from
+   * that backend and organization whatever is active, so every page of a
+   * cached list comes from the scope its cache key names.
+   */
   static async searchConversations(
     limit: number = 20,
     pageId?: string,
+    scope?: ResolvedActiveBackend,
   ): Promise<AppConversationPage> {
-    if (getActiveBackend().backend.kind === "cloud") {
-      return searchCloudConversations(limit, pageId);
+    const backend = scope?.backend ?? getActiveBackend().backend;
+    if (backend.kind === "cloud") {
+      return searchCloudConversations(limit, pageId, scope);
     }
 
     const data = await new ConversationClient(
-      getAgentServerClientOptions(),
+      // A pinned page uses only the captured backend's host and key: an
+      // empty key stays empty rather than falling back to the active one.
+      getAgentServerClientOptions(
+        scope ? { host: backend.host, apiKey: backend.apiKey ?? "" } : {},
+      ),
     ).searchConversations({
       limit,
       page_id: pageId,
@@ -1573,6 +1590,44 @@ class AgentServerConversationService {
       conversationId,
     ]);
     return requireAppConversation(conversation, conversationId);
+  }
+
+  /**
+   * Saves a tag-editor result to the backend and organization in `scope`.
+   * `nextTags` is the complete map the editor confirmed (user edits plus the
+   * keys it preserves) and `currentTags` the map it was opened with; only the
+   * editable keys the user changed between them are written, as a patch, so
+   * reserved, provenance and server-owned keys, and tags written since the
+   * editor opened, stay as the server has them. Both backends save the patch
+   * with the SDK's `updateConversationTags`. Locally, one client bound to
+   * `scope` while it is still active makes every read and write, so a backend
+   * switch while it runs cannot redirect any of them.
+   */
+  static async saveConversationTagEdits(
+    conversationId: string,
+    currentTags: Record<string, string> | null | undefined,
+    nextTags: Record<string, string>,
+    scope: ResolvedActiveBackend,
+  ): Promise<AppConversation> {
+    const patch = buildConversationTagEditPatch(currentTags, nextTags);
+    if (scope.backend.kind === "cloud") {
+      return saveCloudConversationUserTags(conversationId, patch, scope);
+    }
+
+    assertActiveEnvironment(scope);
+    const client = new ConversationClient(getAgentServerClientOptions());
+    try {
+      return toAppConversation(
+        requireDirectConversationInfo(
+          await client.updateConversationTags(conversationId, patch),
+        ),
+      );
+    } catch (error) {
+      if (error instanceof ConversationTagsNotAppliedError) {
+        throw new Error(i18n.t(I18nKey.CONVERSATION$TAGS_NOT_SAVED));
+      }
+      throw error;
+    }
   }
 
   /**

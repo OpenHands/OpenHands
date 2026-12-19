@@ -1,0 +1,221 @@
+import { ChevronRight } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { I18nKey } from "#/i18n/declaration";
+import type {
+  MetricCardDeclaration,
+  MetricCardRead,
+  MetricCardView,
+  MetricResult,
+} from "#/types/factory-cards";
+import { formatMetric } from "#/utils/factory-cards/format-metric";
+import { cn } from "#/utils/utils";
+import { MetricChart } from "./metric-chart";
+
+const DASH = "\u2014";
+
+export type MetricCardState =
+  { status: "loading" } | { status: "read"; read: MetricCardRead };
+
+function useLabels(declaration: MetricCardDeclaration, view: MetricCardView) {
+  const { t, i18n } = useTranslation("openhands");
+  const locale = i18n.language;
+  const { display } = declaration;
+
+  const windowLabel = (result: MetricResult) => {
+    if (result.headline === "last_full_bucket" && result.headlineBucket) {
+      const date = new Date(result.headlineBucket).toLocaleDateString(locale, {
+        month: "short",
+        day: "numeric",
+        timeZone: "UTC",
+      });
+      return result.bucket?.unit === "week"
+        ? t(I18nKey.FACTORY_CARDS$HEADLINE_LAST_FULL_WEEK, { date })
+        : t(I18nKey.FACTORY_CARDS$HEADLINE_LAST_FULL_DAY, { date });
+    }
+    return null;
+  };
+
+  const footer = (result: MetricResult, asOf: string) => {
+    if (view.footer === "none") return null;
+    if (view.footer === "as_of") {
+      return t(I18nKey.FACTORY_CARDS$FOOTER_AS_OF, {
+        time: new Date(asOf).toLocaleTimeString(locale, {
+          hour: "2-digit",
+          minute: "2-digit",
+          hourCycle: "h23",
+          timeZone: "UTC",
+        }),
+      });
+    }
+    if (view.footer === "total") {
+      return t(I18nKey.FACTORY_CARDS$FOOTER_TOTAL, {
+        total: formatMetric(result.total, display, locale),
+        window: t(WINDOW_LABEL[result.window.label]),
+      });
+    }
+    const count = result.count.toLocaleString(locale);
+    return [
+      display.countUnit
+        ? `${count} ${display.countUnit}`
+        : t(I18nKey.FACTORY_CARDS$FOOTER_COUNT, { count }),
+      t(WINDOW_LABEL[result.window.label]),
+    ].join(" · ");
+  };
+
+  return { windowLabel, footer };
+}
+
+export const WINDOW_LABEL: Record<MetricResult["window"]["label"], I18nKey> = {
+  "24h": I18nKey.FACTORY_CARDS$WINDOW_24H,
+  "7d": I18nKey.FACTORY_CARDS$WINDOW_7D,
+  "30d": I18nKey.FACTORY_CARDS$WINDOW_30D,
+  all: I18nKey.FACTORY_CARDS$WINDOW_ALL,
+};
+
+/**
+ * One Metric card's body, below the frame's title: headline, unit or window
+ * label, link, description, chart and footer (sheet 01 of the Metric card sheet).
+ */
+export function MetricCard({
+  declaration,
+  view,
+  title,
+  state,
+  testId,
+  isSample = false,
+}: {
+  declaration: MetricCardDeclaration;
+  view: MetricCardView;
+  title: string;
+  state: MetricCardState;
+  /** The headline's test id. */
+  testId?: string;
+  /** The numbers are invented, not read from a factory. */
+  isSample?: boolean;
+}) {
+  const { t, i18n } = useTranslation("openhands");
+  const { display } = declaration;
+  const { windowLabel, footer } = useLabels(declaration, view);
+
+  if (state.status === "loading") {
+    return (
+      <p
+        data-testid={testId}
+        className="mt-auto text-3xl font-semibold text-content"
+      >
+        …
+      </p>
+    );
+  }
+
+  const { read } = state;
+  if ("error" in read) {
+    return (
+      <div className="mt-auto flex flex-col gap-1">
+        <p
+          data-testid={testId}
+          className="text-3xl font-semibold text-text-dim"
+        >
+          {DASH}
+        </p>
+        <p
+          data-testid="metric-card-error"
+          title={read.error.message}
+          className="truncate font-mono text-xs text-muted"
+        >
+          {t(I18nKey.FACTORY_CARDS$ERROR, { code: read.error.code })}
+        </p>
+      </div>
+    );
+  }
+
+  const { result } = read;
+  const hasValue = result.value !== null;
+  // A card with no footer still says which period its number covers.
+  const periodLabel =
+    view.footer === "none"
+      ? t(
+          result.window.label === "all"
+            ? I18nKey.FACTORIES$OVERVIEW_ALL_TIME
+            : WINDOW_LABEL[result.window.label],
+        )
+      : undefined;
+  const unit =
+    windowLabel(result) ??
+    (hasValue ? (display.unit ?? periodLabel) : undefined);
+  const footerText = hasValue ? footer(result, read.asOf) : null;
+  const footnote = hasValue ? display.footnote : undefined;
+  const points = result.points ?? [];
+  const showChart = view.chart !== "none" && points.length > 0;
+
+  return (
+    <>
+      <div className="mt-1 flex min-w-0 items-baseline gap-2">
+        <span
+          data-testid={testId}
+          className={cn(
+            "shrink-0 text-3xl font-semibold",
+            hasValue ? "text-content" : "text-text-dim",
+          )}
+        >
+          {formatMetric(result.value, display, i18n.language)}
+        </span>
+        {unit ? (
+          <span
+            data-testid="metric-card-unit"
+            className="min-w-0 truncate text-sm text-muted"
+          >
+            {unit}
+          </span>
+        ) : null}
+        {declaration.link ? (
+          <ChevronRight
+            aria-hidden
+            className="ml-auto size-4 shrink-0 self-center text-muted"
+          />
+        ) : null}
+      </div>
+      {hasValue ? (
+        display.description ? (
+          <p className="mt-1 truncate text-xs text-muted">
+            {display.description}
+          </p>
+        ) : null
+      ) : (
+        <p className="mt-1 text-xs text-text-dim">
+          {t(I18nKey.FACTORY_CARDS$NO_DATA)}
+        </p>
+      )}
+      {showChart && view.chart !== "none" ? (
+        <MetricChart
+          chart={view.chart}
+          points={points}
+          display={display}
+          asOf={read.asOf}
+          title={title}
+        />
+      ) : (
+        <div className="flex-1" />
+      )}
+      {isSample ? (
+        <p
+          data-testid="metric-card-sample"
+          className="mt-2 text-right text-xs font-medium text-muted"
+        >
+          {t(I18nKey.FACTORIES$CARD_SAMPLE)}
+        </p>
+      ) : null}
+      {footerText || footnote ? (
+        <p
+          data-testid="metric-card-footer"
+          className={cn(
+            "truncate text-right text-xs text-muted",
+            isSample ? "mt-0.5" : "mt-2",
+          )}
+        >
+          {[footnote, footerText].filter(Boolean).join(" · ")}
+        </p>
+      ) : null}
+    </>
+  );
+}
