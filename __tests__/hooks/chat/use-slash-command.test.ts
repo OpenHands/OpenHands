@@ -19,14 +19,6 @@ const mockSkills = vi.hoisted(() => ({
   isLoading: false,
 }));
 
-const mockConversation = vi.hoisted(() => ({
-  data: undefined as { conversation_version?: "V0" | "V1" } | undefined,
-}));
-
-vi.mock("#/hooks/query/use-skills", () => ({
-  useSkills: () => mockSkills,
-}));
-
 const mockLlmProfiles = vi.hoisted(() => ({
   data: undefined as
     | {
@@ -48,10 +40,6 @@ vi.mock("#/hooks/query/use-conversation-skills", () => ({
 
 vi.mock("#/hooks/query/use-llm-profiles", () => ({
   useLlmProfiles: () => mockLlmProfiles,
-}));
-
-vi.mock("#/hooks/query/use-active-conversation", () => ({
-  useActiveConversation: () => mockConversation,
 }));
 
 function makeSkill(
@@ -100,9 +88,10 @@ function setInputText(
   selection?.addRange(range);
 }
 
-function makeKeyboardEvent(key: string) {
+function makeKeyboardEvent(key: string, isComposing = false) {
   return {
     key,
+    nativeEvent: { isComposing },
     preventDefault: vi.fn(),
   } as unknown as React.KeyboardEvent;
 }
@@ -138,32 +127,40 @@ describe("useSlashCommand", () => {
     mockSkills.isLoading = false;
     mockLlmProfiles.data = undefined;
     mockLlmProfiles.isLoading = false;
-    mockConversation.data = undefined;
     document.body.innerHTML = "";
     window.localStorage.clear?.();
     __resetActiveStoreForTests();
   });
 
-  it("excludes /new from the built-in commands on a local backend", () => {
+  it("includes /new and the CLI parity commands on a local backend", () => {
     // Arrange — default active backend is the bundled local one.
-    mockConversation.data = { conversation_version: "V1" };
     mockSkills.data = [makeSkill("code-search", ["/code-search"])];
 
     // Act
     const ref = makeChatInputRef();
+    setInputText(ref.current, "/");
     const { result } = renderHook(() => useSlashCommand(ref));
+    act(() => result.current.updateSlashMenu());
 
     // Assert
+    expect(result.current.isMenuOpen).toBe(true);
     const commands = result.current.filteredItems.map((i) => i.command);
-    expect(commands).not.toContain("/new");
-    expect(commands).toEqual(expect.arrayContaining(["/btw", "/code-search"]));
+    expect(commands).toEqual(
+      expect.arrayContaining([
+        "/new",
+        "/help",
+        "/condense",
+        "/skills",
+        "/feedback",
+        "/code-search",
+      ]),
+    );
   });
 
   it("includes /new in the built-in commands on a cloud backend", () => {
     // Arrange
     setRegisteredBackends([cloudBackend]);
     setActiveSelection({ backendId: cloudBackend.id });
-    mockConversation.data = { conversation_version: "V1" };
     mockSkills.data = [];
 
     const wrapper = ({ children }: { children: React.ReactNode }) =>
@@ -171,9 +168,12 @@ describe("useSlashCommand", () => {
 
     // Act
     const ref = makeChatInputRef();
+    setInputText(ref.current, "/new");
     const { result } = renderHook(() => useSlashCommand(ref), { wrapper });
+    act(() => result.current.updateSlashMenu());
 
     // Assert
+    expect(result.current.isMenuOpen).toBe(true);
     const commands = result.current.filteredItems.map((i) => i.command);
     expect(commands).toContain("/new");
   });
@@ -249,25 +249,19 @@ describe("useSlashCommand", () => {
     const ref = makeChatInputRef();
     const { result, rerender } = renderHook(() => useSlashCommand(ref));
 
-    expect(result.current.filteredItems.map((item) => item.command)).toEqual([
-      "/btw",
-      "/model",
-      "/goal",
-      "/plan",
-      "/code",
-    ]);
+    const whileLoading = result.current.filteredItems.map(
+      (item) => item.command,
+    );
+    expect(whileLoading).toContain("/new");
+    expect(whileLoading).not.toContain("/hidden");
 
     mockSkills.isLoading = false;
     mockSkills.data = undefined;
     rerender();
 
-    expect(result.current.filteredItems.map((item) => item.command)).toEqual([
-      "/btw",
-      "/model",
-      "/goal",
-      "/plan",
-      "/code",
-    ]);
+    expect(result.current.filteredItems.map((item) => item.command)).toEqual(
+      whileLoading,
+    );
   });
 
   it("adds newly loaded skills after the hook has rendered", () => {
@@ -293,23 +287,34 @@ describe("useSlashCommand", () => {
       { ...makeSkill("missing-triggers"), triggers: undefined },
       makeSkill("knowledge-hidden", [], "knowledge"),
       makeSkill("knowledge-explicit", ["/reference"], "knowledge"),
+      makeSkill("conflicting", ["/help", "/alias"]),
     ];
 
     const ref = makeChatInputRef();
     const { result } = renderHook(() => useSlashCommand(ref));
 
-    expect(result.current.filteredItems.map((item) => item.command)).toEqual([
-      "/btw",
-      "/model",
-      "/goal",
-      "/plan",
-      "/code",
-      "/explicit",
-      "/alias",
-      "/derived",
-      "/missing-triggers",
-      "/reference",
-    ]);
+    const commands = result.current.filteredItems.map((item) => item.command);
+    expect(commands).toEqual(
+      expect.arrayContaining([
+        "/explicit",
+        "/alias",
+        "/derived",
+        "/missing-triggers",
+        "/reference",
+      ]),
+    );
+    expect(commands).not.toContain("/knowledge-hidden");
+    expect(commands).not.toContain("/task");
+    expect(
+      result.current.filteredItems
+        .filter((item) => item.command === "/help")
+        .map((item) => item.skill.name),
+    ).toEqual(["help"]);
+    expect(
+      result.current.filteredItems
+        .filter((item) => item.command === "/alias")
+        .map((item) => item.skill.name),
+    ).toEqual(["explicit"]);
   });
 
   it("describes a profile without a model and filters it by name", () => {
@@ -399,7 +404,7 @@ describe("useSlashCommand", () => {
   it("ignores repeated trailing newlines while detecting and replacing a command", () => {
     mockSkills.data = [makeSkill("hello", ["/hello"])];
     const ref = makeChatInputRef();
-    setInputText(ref.current, "/hel\n\r");
+    setInputText(ref.current, "/hell\n\r");
     const { result } = renderHook(() => useSlashCommand(ref));
 
     act(() => result.current.updateSlashMenu());
@@ -414,7 +419,7 @@ describe("useSlashCommand", () => {
   it("removes generated trailing newlines that sit after the cursor", () => {
     mockSkills.data = [makeSkill("hello", ["/hello"])];
     const ref = makeChatInputRef();
-    setInputText(ref.current, "/hel\n\r", "/hel".length);
+    setInputText(ref.current, "/hell\n\r", "/hell".length);
     const { result } = renderHook(() => useSlashCommand(ref));
 
     act(() => result.current.updateSlashMenu());
@@ -428,6 +433,7 @@ describe("useSlashCommand", () => {
     const ref = makeChatInputRef();
     setInputText(ref.current, "/dep");
     const { result } = renderHook(() => useSlashCommand(ref));
+    const unfilteredItems = result.current.filteredItems;
 
     act(() => result.current.updateSlashMenu());
     expect(result.current.isMenuOpen).toBe(true);
@@ -436,14 +442,7 @@ describe("useSlashCommand", () => {
     act(() => result.current.updateSlashMenu());
 
     expect(result.current.isMenuOpen).toBe(false);
-    expect(result.current.filteredItems.map((item) => item.command)).toEqual([
-      "/btw",
-      "/model",
-      "/goal",
-      "/plan",
-      "/code",
-      "/deploy",
-    ]);
+    expect(result.current.filteredItems).toEqual(unfilteredItems);
   });
 
   it("does not open without a chat input or a cursor selection", () => {
@@ -473,6 +472,7 @@ describe("useSlashCommand", () => {
     const ref = makeChatInputRef();
     setInputText(ref.current, "/model");
     const { result, rerender } = renderHook(() => useSlashCommand(ref));
+    const commandItems = result.current.filteredItems;
 
     act(() => result.current.updateSlashMenu());
     expect(result.current.isMenuOpen).toBe(true);
@@ -483,13 +483,7 @@ describe("useSlashCommand", () => {
     act(() => result.current.updateSlashMenu());
 
     expect(result.current.isMenuOpen).toBe(false);
-    expect(result.current.filteredItems.map((item) => item.command)).toEqual([
-      "/btw",
-      "/model",
-      "/goal",
-      "/plan",
-      "/code",
-    ]);
+    expect(result.current.filteredItems).toEqual(commandItems);
   });
 
   it("does not treat extra model arguments as a profile completion", () => {
@@ -542,13 +536,6 @@ describe("useSlashCommand", () => {
     expect(getSelectedCharacterOffset(ref.current)).toBe("/fallback ".length);
     expect(result.current.isMenuOpen).toBe(false);
     expect(result.current.selectedIndex).toBe(0);
-    expect(result.current.filteredItems.map((item) => item.command)).toEqual([
-      "/btw",
-      "/model",
-      "/goal",
-      "/plan",
-      "/code",
-    ]);
   });
 
   it("supports selecting a command from an empty editor", () => {
@@ -587,8 +574,8 @@ describe("useSlashCommand", () => {
   it("replaces only the slash word when the cursor is in its middle", () => {
     mockSkills.data = [makeSkill("hello", ["/hello"])];
     const ref = makeChatInputRef();
-    const input = "prefix\n/helXYZ suffix";
-    setInputText(ref.current, input, input.indexOf("/hel") + 4);
+    const input = "prefix\n/hellXYZ suffix";
+    setInputText(ref.current, input, input.indexOf("/hell") + "/hell".length);
     const inputListener = vi.fn();
     ref.current.addEventListener("input", inputListener);
     const focus = vi.spyOn(ref.current, "focus").mockImplementation(() => {});
@@ -724,37 +711,64 @@ describe("useSlashCommand", () => {
     const { result } = renderHook(() => useSlashCommand(ref));
     act(() => result.current.updateSlashMenu());
 
-    for (const expected of [1, 2, 3, 4, 0]) {
-      const event = makeKeyboardEvent("ArrowDown");
-      act(() => expect(result.current.handleSlashKeyDown(event)).toBe(true));
-      expect(event.preventDefault).toHaveBeenCalledOnce();
-      expect(result.current.selectedIndex).toBe(expected);
-    }
-
-    for (const expected of [4, 3]) {
-      const event = makeKeyboardEvent("ArrowUp");
+    const last = result.current.filteredItems.length - 1;
+    expect(last).toBeGreaterThan(1);
+    for (const [key, expected] of [
+      ["ArrowUp", last],
+      ["ArrowUp", last - 1],
+      ["ArrowDown", last],
+      ["ArrowDown", 0],
+      ["ArrowDown", 1],
+    ] as const) {
+      const event = makeKeyboardEvent(key);
       act(() => expect(result.current.handleSlashKeyDown(event)).toBe(true));
       expect(event.preventDefault).toHaveBeenCalledOnce();
       expect(result.current.selectedIndex).toBe(expected);
     }
   });
 
-  it.each([
-    ["Enter", "/btw "],
-    ["Tab", "/btw "],
-  ])("selects the highlighted command with %s", (key, replacement) => {
-    const ref = makeChatInputRef();
-    setInputText(ref.current, "/");
-    const { result } = renderHook(() => useSlashCommand(ref));
-    act(() => result.current.updateSlashMenu());
-    const event = makeKeyboardEvent(key);
+  it.each(["Enter", "Tab"])(
+    "selects the highlighted command with %s",
+    (key) => {
+      mockSkills.data = [makeSkill("hello", ["/hello"])];
+      const ref = makeChatInputRef();
+      setInputText(ref.current, "/hel");
+      const { result } = renderHook(() => useSlashCommand(ref));
+      act(() => result.current.updateSlashMenu());
+      expect(result.current.filteredItems.map((item) => item.command)).toEqual([
+        "/help",
+        "/hello",
+      ]);
+      act(() =>
+        result.current.handleSlashKeyDown(makeKeyboardEvent("ArrowDown")),
+      );
+      const event = makeKeyboardEvent(key);
 
-    act(() => expect(result.current.handleSlashKeyDown(event)).toBe(true));
+      act(() => expect(result.current.handleSlashKeyDown(event)).toBe(true));
 
-    expect(event.preventDefault).toHaveBeenCalledOnce();
-    expect(ref.current.textContent).toBe(replacement);
-    expect(result.current.isMenuOpen).toBe(false);
-  });
+      expect(event.preventDefault).toHaveBeenCalledOnce();
+      expect(ref.current.textContent).toBe("/hello ");
+      expect(result.current.isMenuOpen).toBe(false);
+    },
+  );
+
+  it.each(["Enter", "ArrowDown"])(
+    "lets the input method handle %s while composing",
+    (key) => {
+      const ref = makeChatInputRef();
+      setInputText(ref.current, "/");
+      const { result } = renderHook(() => useSlashCommand(ref));
+      act(() => result.current.updateSlashMenu());
+      const event = makeKeyboardEvent(key, true);
+
+      act(() => expect(result.current.handleSlashKeyDown(event)).toBe(false));
+
+      expect(event.preventDefault).not.toHaveBeenCalled();
+      expect(ref.current.textContent).toBe("/");
+      expect(result.current.selectedIndex).toBe(0);
+      expect(result.current.isMenuOpen).toBe(true);
+    },
+  );
 
   it("does not consume selection when a changing profile list invalidates the index", () => {
     mockLlmProfiles.data = {
