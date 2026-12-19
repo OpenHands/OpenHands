@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -85,4 +86,73 @@ export function privatePurgeAllowed(launcherStopped, ports) {
     states.length > 0 &&
     states.every((state) => state === "closed")
   );
+}
+
+/**
+ * Signal a whole process group without relying on permissions that exclude the
+ * caller's own child processes.
+ *
+ * `kill(-pgid)` fails with EPERM whenever any member of the group runs under a
+ * different uid: the macOS browser is a Chromium helper with its own uid
+ * sandbox, so stopping a run whose service groups include the browser raised
+ * EPERM and aborted the restart. A member that already went away between the
+ * liveness check and the signal raises ESRCH the same way. Both mean "this call
+ * could not signal the group", so members are signalled individually where the
+ * caller may, and then the group is checked again. Windows has no process
+ * groups for the caller's own children, so it falls back to taskkill.
+ */
+export function signalGroup(
+  pgid,
+  signal,
+  {
+    signalProcess = process.kill,
+    readDirectory = readdirSync,
+    readStat = (path) => readFileSync(path, "utf8"),
+    platform = process.platform,
+    killTree = (pid) =>
+      spawnSync("taskkill", ["/T", "/F", "/PID", String(pid)], {
+        stdio: "ignore",
+      }),
+  } = {},
+) {
+  if (!Number.isSafeInteger(pgid) || pgid <= 0 || signal === 0) return;
+  try {
+    signalProcess(-pgid, signal);
+    return;
+  } catch (error) {
+    if (error.code !== "EPERM" && error.code !== "ESRCH") throw error;
+  }
+  if (platform === "win32") {
+    try {
+      killTree(pgid);
+    } catch {
+      // taskkill is best effort: the liveness loop reports what is left.
+    }
+    return;
+  }
+  if (platform !== "linux" && platform !== "darwin") return;
+  for (const name of readDirectory("/proc")) {
+    if (!/^\d+$/.test(name)) continue;
+    let stat;
+    try {
+      stat = readStat(`/proc/${name}/stat`);
+    } catch {
+      continue;
+    }
+    const close = stat.lastIndexOf(")");
+    if (close < 0) continue;
+    const processGroup = Number(
+      stat
+        .slice(close + 2)
+        .trim()
+        .split(/\s+/)[2],
+    );
+    if (processGroup !== pgid) continue;
+    try {
+      signalProcess(Number(name), signal);
+    } catch {
+      // Another member's failure (permissions, or it just exited) must not
+      // stop the rest of the group from being signalled.
+    }
+  }
 }

@@ -10,7 +10,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "vitest";
-import { groupAlive, privatePurgeAllowed } from "./lib/process-groups.mjs";
+import {
+  groupAlive,
+  privatePurgeAllowed,
+  signalGroup,
+} from "./lib/process-groups.mjs";
 
 function fixture(rows) {
   const root = mkdtempSync(join(tmpdir(), "oh-process-groups-"));
@@ -280,4 +284,42 @@ test("private purge and claim release require a stopped group and every port clo
     false,
   );
   assert.equal(privatePurgeAllowed(true, {}), false);
+});
+
+test("a permission-denied group signal still signals the members it can", () => {
+  const root = mkdtempSync(join(tmpdir(), "oh-process-signal-"));
+  mkdirSync(join(root, "301"));
+  writeFileSync(join(root, "301", "stat"), "301 (helper) S 1 77 0");
+  mkdirSync(join(root, "302"));
+  writeFileSync(join(root, "302", "stat"), "302 (other) S 1 88 0");
+  const signalled = [];
+  try {
+    // The browser's renderer makes kill(-pgid) answer EPERM; a member that
+    // exits between the liveness check and the signal answers ESRCH.
+    signalGroup(77, "SIGTERM", {
+      platform: "linux",
+      readDirectory: () => readdirSync(root),
+      readStat: (path) => readFileSync(path.replace("/proc", root), "utf8"),
+      signalProcess: (target, name) => {
+        if (target < 0) throw Object.assign(new Error(), { code: "EPERM" });
+        if (target === 302) throw Object.assign(new Error(), { code: "ESRCH" });
+        signalled.push([target, name]);
+      },
+    });
+    assert.deepEqual(signalled, [[301, "SIGTERM"]]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a group signal on Windows falls back to taskkill", () => {
+  const killed = [];
+  signalGroup(77, "SIGTERM", {
+    platform: "win32",
+    signalProcess: () => {
+      throw Object.assign(new Error(), { code: "EPERM" });
+    },
+    killTree: (pid) => killed.push(pid),
+  });
+  assert.deepEqual(killed, [77]);
 });
