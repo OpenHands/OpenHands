@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PR Design Doc — Composer Typing Reflows &amp; Draft Revision Writes (#20324)</title>
+    <style>
+      :root {
+        --bg: #0d1117;
+        --panel: #161b22;
+        --panel-2: #1c222b;
+        --border: #30363d;
+        --text: #e6edf3;
+        --muted: #8b949e;
+        --accent: #58a6ff;
+        --good: #3fb950;
+        --bad: #f85149;
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          --bg: #ffffff;
+          --panel: #f6f8fa;
+          --panel-2: #eef2f6;
+          --border: #d0d7de;
+          --text: #1f2328;
+          --muted: #59636e;
+          --accent: #0969da;
+          --good: #1a7f37;
+          --bad: #cf222e;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.55;
+      }
+      .wrap { max-width: 1020px; margin: 0 auto; padding: 28px 20px 64px; }
+      h1 { font-size: 1.65rem; margin: 0 0 8px; }
+      h2 { font-size: 1.15rem; margin: 28px 0 12px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+      .muted { color: var(--muted); }
+      .meta { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+      .pill {
+        font-size: 0.78rem;
+        padding: 3px 10px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: var(--panel);
+        color: var(--muted);
+      }
+      .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+      .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+      .card.bad { border-left: 3px solid var(--bad); }
+      .card.good { border-left: 3px solid var(--good); }
+      .tag { display: inline-block; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px; }
+      .tag.bad { color: var(--bad); }
+      .tag.good { color: var(--good); }
+      code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85em; background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }
+      table { width: 100%; border-collapse: collapse; font-size: 0.9rem; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+      th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+      th { background: var(--panel-2); font-weight: 600; }
+      tr:last-child td { border-bottom: 0; }
+      svg { width: 100%; height: auto; display: block; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>Eliminate Per-Keystroke Composer Reflows &amp; Redundant Draft Revision Writes</h1>
+      <div class="meta">
+        <span class="pill">Part of #20324</span>
+        <span class="pill">PR 6 of 7</span>
+        <span class="pill">Branch: perf/20324-composer-typing-reflows</span>
+      </div>
+      <p class="muted">
+        Removes synchronous layout thrashing and per-character <code>localStorage.setItem</code> calls
+        on the composer <code>onInput</code> hot path, improving typing responsiveness (INP) during
+        long conversations with large DOM trees.
+      </p>
+
+      <h2>1. Per-Keystroke Pipeline: Before vs. After</h2>
+      <div class="grid-2">
+        <div class="card bad">
+          <div class="tag bad">Before (every character typed)</div>
+          <ol>
+            <li><code>syncCanSubmit()</code> read <code>element.innerText</code> → forced layout #1.</li>
+            <li><code>clearEmptyContent()</code> called <code>isContentEmpty()</code> reading <code>element.innerText</code> → forced layout #2.</li>
+            <li><code>ensureCursorVisible()</code> called <code>range.getBoundingClientRect()</code> + <code>element.getBoundingClientRect()</code> even when non-scrollable → forced layouts #3 &amp; #4.</li>
+            <li><code>saveDraft()</code> called <code>markConversationDraftEdited()</code> → synchronous <code>localStorage.setItem</code> on every keystroke.</li>
+            <li><code>useAutoResize</code> wrote <code>height: auto</code> → read <code>scrollHeight</code> → restored old height → immediately overwrote with final height &amp; <code>overflowY</code>.</li>
+          </ol>
+        </div>
+        <div class="card good">
+          <div class="tag good">After (continuous typing burst)</div>
+          <ol>
+            <li><code>syncCanSubmit()</code> and <code>isContentEmpty()</code> read <code>element.textContent</code> (zero layout cost; <code>getTextContent()</code> still uses <code>innerText</code> on submit/debounced save to preserve line breaks).</li>
+            <li><code>ensureCursorVisible()</code> bails immediately while <code>element.style.overflowY === "hidden"</code>, and runs once when <code>useAutoResize</code> transitions to <code>overflowY: "auto"</code>.</li>
+            <li><code>markConversationDraftEdited(id, reusableRevision)</code> writes once at the start of an edit burst and reuses that unobserved revision across subsequent characters until a submission observes it via <code>getConversationDraftRevision()</code>.</li>
+            <li><code>useAutoResize</code> writes the resolved height once without an intermediate restore write and skips no-op style assignments.</li>
+          </ol>
+        </div>
+      </div>
+
+      <h2>2. Safe Draft Revision Reuse State Machine</h2>
+      <div class="card">
+        <svg viewBox="0 0 900 185" role="img" aria-label="Draft revision reuse state machine">
+          <defs>
+            <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#58a6ff" />
+            </marker>
+          </defs>
+          <rect x="20" y="34" width="240" height="106" rx="8" fill="#1c222b" stroke="#3fb950" stroke-width="1.5" />
+          <text x="140" y="62" text-anchor="middle" fill="#e6edf3" font-size="13" font-weight="600">Keystroke #1 (burst start)</text>
+          <text x="140" y="86" text-anchor="middle" fill="#8b949e" font-size="11">pendingDraftRef is null</text>
+          <text x="140" y="106" text-anchor="middle" fill="#3fb950" font-size="11">Mints R1 · 1× localStorage.setItem</text>
+          <text x="140" y="126" text-anchor="middle" fill="#8b949e" font-size="11">observedDraftRevisions cleared</text>
+
+          <rect x="330" y="34" width="240" height="106" rx="8" fill="#1c222b" stroke="#58a6ff" stroke-width="1.5" />
+          <text x="450" y="62" text-anchor="middle" fill="#e6edf3" font-size="13" font-weight="600">Keystrokes #2..N (&lt;500ms)</text>
+          <text x="450" y="86" text-anchor="middle" fill="#8b949e" font-size="11">R1 === latest &amp;&amp; R1 !== observed</text>
+          <text x="450" y="106" text-anchor="middle" fill="#58a6ff" font-size="11">Reuses R1 · 0 storage writes</text>
+          <text x="450" y="126" text-anchor="middle" fill="#8b949e" font-size="11">Resets 500ms text debounce</text>
+
+          <rect x="640" y="34" width="240" height="106" rx="8" fill="#1c222b" stroke="#d29922" stroke-width="1.5" />
+          <text x="760" y="62" text-anchor="middle" fill="#e6edf3" font-size="13" font-weight="600">Submit / Observe (Enter)</text>
+          <text x="760" y="86" text-anchor="middle" fill="#8b949e" font-size="11">getConversationDraftRevision() → R1</text>
+          <text x="760" y="106" text-anchor="middle" fill="#e6edf3" font-size="11">Marks R1 as observed</text>
+          <text x="760" y="126" text-anchor="middle" fill="#3fb950" font-size="11">Next keystroke mints fresh R2</text>
+
+          <line x1="260" y1="87" x2="328" y2="87" stroke="#58a6ff" stroke-width="1.5" marker-end="url(#arr)" />
+          <line x1="570" y1="87" x2="638" y2="87" stroke="#58a6ff" stroke-width="1.5" marker-end="url(#arr)" />
+        </svg>
+      </div>
+
+      <h2>3. Changed Files</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>File</th>
+            <th>Change</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>src/components/features/chat/utils/chat-input.utils.ts</code></td>
+            <td>Switched <code>isContentEmpty</code> to <code>textContent</code>; gated <code>ensureCursorVisible</code> when <code>overflowY === "hidden"</code>.</td>
+          </tr>
+          <tr>
+            <td><code>src/components/features/chat/custom-chat-input.tsx</code></td>
+            <td>Switched <code>syncCanSubmit</code> to <code>!isContentEmpty(chatInputRef.current)</code>.</td>
+          </tr>
+          <tr>
+            <td><code>src/hooks/use-auto-resize.ts</code></td>
+            <td>Removed redundant intermediate restore write, guarded style writes against unchanged values, and ensured cursor visibility when transitioning to scrollable <code>overflowY: "auto"</code>.</td>
+          </tr>
+          <tr>
+            <td><code>src/utils/conversation-local-storage.ts</code> &amp; <code>src/hooks/chat/use-draft-persistence.ts</code></td>
+            <td>Added optional <code>reusableRevision</code> parameter to <code>markConversationDraftEdited</code> with external observation tracking in <code>getConversationDraftRevision</code>.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2>4. Verification</h2>
+      <div class="card">
+        <ul>
+          <li><code>chat-input.utils.test.ts</code> (27/27), <code>use-auto-resize.test.tsx</code> (28/28), <code>use-draft-persistence.test.tsx</code> (49/49), <code>conversation-local-storage.test.ts</code> (45/45), <code>use-chat-input-events.test.tsx</code> (15/15), and <code>chat-interface.test.tsx</code> (55/55 + 1 pre-existing todo) all pass.</li>
+          <li>Added unit tests verifying zero <code>innerText</code> reads in <code>isContentEmpty</code>, zero layout queries in <code>ensureCursorVisible</code> while <code>overflowY === "hidden"</code>, zero redundant style writes in <code>useAutoResize</code>, and single-write revision reuse with post-observation rotation.</li>
+          <li><code>npx tsc --noEmit</code> and ESLint pass with 0 errors and 0 warnings.</li>
+        </ul>
+      </div>
+    </div>
+  </body>
+</html>
