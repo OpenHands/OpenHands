@@ -27,6 +27,7 @@ import {
   useForkConversation,
 } from "#/hooks/mutation/use-fork-conversation";
 import ConversationService from "#/api/conversation-service/conversation-service.api";
+import { projectIdKey } from "#/api/projects-service/projects-service.api";
 import { parseProjectMessageHeader } from "#/utils/project-message-header";
 import { ProjectMessageHeaderLine } from "../../../features/chat/project-message-header-line";
 import { useProjectsEnabled } from "#/hooks/query/use-projects";
@@ -133,10 +134,14 @@ function UserAssistantEventMessageComponent({
 
     // Distinct title so the fork doesn't read identically to its source.
     // getCurrentConversation() is a shared singleton — match the id in case it
-    // still holds the previously-viewed conversation.
+    // still holds the previously-viewed conversation. Compare without dashes
+    // or case: the stored id is the dashed UUID, while Projects links and
+    // conversation mentions route by the plain hex form.
     const source = ConversationService.getCurrentConversation();
     const sourceTitle =
-      source?.id === conversationId ? source.title : undefined;
+      source && projectIdKey(source.id) === projectIdKey(conversationId)
+        ? source.title
+        : undefined;
     const branchTitle = sourceTitle ? `${sourceTitle} (branch)` : undefined;
 
     // Only edit when there's text: an image-only message parses to "", so
