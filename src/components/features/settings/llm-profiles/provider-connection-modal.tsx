@@ -21,6 +21,7 @@ import { mapProvider } from "#/utils/map-provider";
 import { formControlSettingsFieldClassName } from "#/utils/form-control-classes";
 import { cn } from "#/utils/utils";
 import { heroUiAutocompleteSelectorButtonClassName } from "#/ui/combobox-caret";
+import { ComboBoxListBox } from "#/ui/combobox-list-box";
 
 const DEFAULT_PROVIDER = "custom";
 
@@ -228,7 +229,7 @@ export function ProviderConnectionModal({
               />
             </ComboBox.InputGroup>
             <ComboBox.Popover className="rounded-xl border border-border">
-              <ListBox>
+              <ComboBoxListBox>
                 <ListBox.Section>
                   <Header className="text-muted">
                     {t(I18nKey.MODEL_SELECTOR$VERIFIED)}
@@ -260,7 +261,7 @@ export function ProviderConnectionModal({
                     ))}
                   </ListBox.Section>
                 ) : null}
-              </ListBox>
+              </ComboBoxListBox>
             </ComboBox.Popover>
           </ComboBox>
         </fieldset>
