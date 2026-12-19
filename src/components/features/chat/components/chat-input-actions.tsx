@@ -34,6 +34,7 @@ import { useChatInputModelState } from "#/hooks/use-chat-input-model-state";
 import { useChatInputLlmProfileState } from "#/hooks/use-chat-input-llm-profile-state";
 import { getLockedCloudHost } from "#/api/agent-server-config";
 import { useConversationStore } from "#/stores/conversation-store";
+import { useErrorMessageStore } from "#/stores/error-message-store";
 import { useAgentState } from "#/hooks/use-agent-state";
 import { AgentState } from "#/types/agent-state";
 import { useUnifiedWebSocketStatus } from "#/hooks/use-unified-websocket-status";
@@ -91,6 +92,10 @@ export function ChatInputActions({
   const unifiedPauseMutation = useUnifiedPauseConversation();
   const pauseConversationMutation = usePauseConversation();
   const resumeConversationMutation = useResumeConversation();
+  const removeErrorMessage = useErrorMessageStore(
+    (state) => state.removeErrorMessage,
+  );
+  const errorType = useErrorMessageStore((state) => state.errorType);
   const { conversationId } = useOptionalConversationId();
   const { data: conversation } = useActiveConversation();
   const { backend } = useActiveBackend();
@@ -229,6 +234,17 @@ export function ChatInputActions({
 
   const handleResumeAgentClick = () => {
     if (!conversationId) return;
+    resumeConversationMutation.mutate({ conversationId });
+  };
+
+  const handleRetryAgentClick = () => {
+    if (!conversationId) return;
+    // Only a mid-turn retry clears the sticky conversation error. Paused or
+    // stopped resumes leave an existing banner untouched, and a connection
+    // error is not the error this retry is recovering from.
+    if (errorType === "conversation") {
+      removeErrorMessage();
+    }
     resumeConversationMutation.mutate({ conversationId });
   };
 
@@ -619,8 +635,10 @@ export function ChatInputActions({
             compact={!showAgentStatusLabel}
             handleStop={handlePauseAgent}
             handleResumeAgent={handleResumeAgentClick}
+            handleRetryAgent={handleRetryAgentClick}
             disabled={disabled}
             isPausing={isPausing}
+            isResuming={resumeConversationMutation.isPending}
           />
         )}
         <ContextWindowMeter />
