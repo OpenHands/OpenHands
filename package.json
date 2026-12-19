@@ -20,7 +20,7 @@
     "node": ">=24"
   },
   "dependencies": {
-    "@heroui/react": "3.2.8",
+    "@heroui/react": "3.2.9",
     "@heroui/styles": "3.2.9",
     "@microlink/react-json-view": "1.31.56",
     "@monaco-editor/react": "4.7.0",
