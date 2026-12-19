@@ -101,4 +101,35 @@ describe("SchemaField", () => {
       screen.queryByText("Server schema description should be replaced."),
     ).not.toBeInTheDocument();
   });
+
+  it("treats max_iterations as required without an Optional tag and displays field errors", () => {
+    render(
+      <SchemaField
+        field={buildField({
+          key: "max_iterations",
+          label: "Max iterations",
+          section: "general",
+          section_label: "General",
+          value_type: "integer",
+          default: 500,
+          required: false,
+        })}
+        value=""
+        isDisabled={false}
+        error="This field is required"
+        onChange={() => {}}
+      />,
+    );
+
+    const input = screen.getByTestId("sdk-settings-max_iterations");
+
+    expect(input).toBeRequired();
+    expect(input).toHaveAttribute("min", "1");
+    expect(input).toHaveAttribute("step", "1");
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(screen.queryByText("COMMON$OPTIONAL")).not.toBeInTheDocument();
+    expect(
+      screen.getByTestId("sdk-settings-max_iterations-error"),
+    ).toHaveTextContent("This field is required");
+  });
 });
