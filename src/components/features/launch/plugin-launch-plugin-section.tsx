@@ -67,7 +67,7 @@ export function PluginLaunchPluginSection({
         className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-interactive-hover rounded-t-lg cursor-pointer"
         data-testid={`plugin-section-${originalIndex}`}
       >
-        <Typography.Text className="text-base font-normal">
+        <Typography.Text size="base">
           {getPluginDisplayName(plugin)}
         </Typography.Text>
         {isExpanded ? (

@@ -12,7 +12,11 @@ export function SkillContent({ content }: SkillContentProps) {
 
   return (
     <div className="mt-2">
-      <Typography.Text className="text-sm font-semibold text-text-tertiary mb-2">
+      <Typography.Text
+        size="sm"
+        weight="semibold"
+        className="text-text-tertiary mb-2"
+      >
         {t(I18nKey.COMMON$CONTENT)}
       </Typography.Text>
       <Pre

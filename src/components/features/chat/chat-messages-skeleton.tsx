@@ -3,15 +3,15 @@ import { cn } from "#/utils/utils";
 import { I18nKey } from "#/i18n/declaration";
 
 const SKELETON_PATTERN = [
-  { width: "w-[25%]", height: "h-4", align: "justify-end" },
-  { width: "w-[60%]", height: "h-4", align: "justify-start" },
-  { width: "w-[45%]", height: "h-4", align: "justify-start" },
-  { width: "w-[65%]", height: "h-20", align: "justify-start" },
-  { width: "w-[35%]", height: "h-4", align: "justify-end" },
-  { width: "w-[50%]", height: "h-4", align: "justify-start" },
-  { width: "w-[30%]", height: "h-4", align: "justify-end" },
-  { width: "w-[75%]", height: "h-4", align: "justify-start" },
-  { width: "w-[55%]", height: "h-4", align: "justify-start" },
+  { width: "w-chat-skeleton-25", height: "h-4", align: "justify-end" },
+  { width: "w-chat-skeleton-60", height: "h-4", align: "justify-start" },
+  { width: "w-chat-skeleton-45", height: "h-4", align: "justify-start" },
+  { width: "w-chat-skeleton-65", height: "h-20", align: "justify-start" },
+  { width: "w-chat-skeleton-35", height: "h-4", align: "justify-end" },
+  { width: "w-chat-skeleton-50", height: "h-4", align: "justify-start" },
+  { width: "w-chat-skeleton-30", height: "h-4", align: "justify-end" },
+  { width: "w-chat-skeleton-75", height: "h-4", align: "justify-start" },
+  { width: "w-chat-skeleton-55", height: "h-4", align: "justify-start" },
 ];
 
 function SkeletonBlock({ width, height }: { width: string; height: string }) {

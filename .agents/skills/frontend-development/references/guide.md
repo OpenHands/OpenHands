@@ -1,4 +1,18 @@
+## Composer input typography
+
+ChatInputField and onboarding SayHelloStep share `text-composer`, an exact 16px
+font role independent of the host root font size. Register it in `cn` as a font
+size so colors and later font-size/leading overrides retain normal precedence.
+The chat wrapper keeps `leading-0`; the editable field keeps `leading-5`.
+The existing unlayered `.chat-input` recipe owns inherited text overflow and
+`white-space: pre-wrap`; the shorthand wins over utility-layer wrap/collapse
+inheritance. Keep multiline editing, focus, disabled state and onboarding
+submission behavior unchanged. Both owners reject new arbitrary values.
+
 ## Arbitrary-value default and remaining backlog
+
+
+The managed-session sidebar header shares `sidebar-section-bleed-width` for its existing `calc(100% + 0.625rem)` width. `managed-agent-menu-height` preserves the chooser list’s `40vh` max-height and overflow scrolling. Keep switching agents, session launch, keyboard dismissal and focus behavior unchanged. This owner rejects arbitrary classes.
 
 `shadcn/no-arbitrary-values` rejects arbitrary classes throughout `src`, including
 new files, routes, helpers and primitive implementations. Named scale values,
@@ -12,6 +26,13 @@ measured geometry and theme colors with their owners rather than adding broad
 property allowances or moving literals merely to silence a warning. Executable
 probes cover the error default, every warning boundary and existing recipes in
 `__tests__/scripts/arbitrary-values-lint.test.ts`.
+
+## Reaction picker position
+
+The reaction picker uses `left-(--picker-shift)` for its measured horizontal
+shift when it opens above a message. Keep the viewport clamp, beside/above
+placement, reaction submission, keyboard dismissal and focus return unchanged.
+This owner uses the existing arbitrary-value error default without a suppression.
 
 ## Run-log tab variable
 
@@ -73,12 +94,14 @@ SDK/provider empty-turn nudge; a synthetic user message does not establish it.
 
 `shadcn/no-raw-colors` rejects raw Tailwind palette utilities, undeclared named
 color utilities and raw SVG paint throughout source, including primitive
-implementations. Legacy aliases are confined to five exact owners: device
-verification, Markdown blockquotes, Bash output, diffs and output-pane exit
-badges. Each receives only the aliases it still consumes; new siblings and other
-owners receive none. `bg-background` is recognized natively, and unused
-`bg-content1` is no longer exempt. Backend-status-dot, Markdown blockquote and
-mcp-server-health retain their literal class-recipe scanning behind map/helper lookups;
+implementations. The former device verification, Markdown quote, Bash, diff and
+output-pane legacy alias allowances are retired. Device primary buttons inherit ink (the old
+foreground alias emitted no CSS). Quotes retain fixed #8c8c8c ink through the
+markdown-quote role; tool-failure/tool-success and their surface roles preserve
+fixed result ink and ten-percent fills, independent of theme feedback colors.
+`bg-background` is recognized natively, and unused `bg-content1` is no longer
+exempt. Backend-status-dot, Markdown blockquote, DiffView ROW_STYLE and
+mcp-server-health retain literal class-recipe scanning behind map/helper lookups;
 keep broad scanning away from unrelated program tags. Executable probes use the
 real flat config in `__tests__/scripts/raw-colors-lint.test.ts`.
 
@@ -248,6 +271,24 @@ their tooltip markers. Hover and focus-visible use the standard `scale-x-140`
 and `scale-y-115` values, equivalent to 1.4 and 1.15. Keep the 100ms transform
 transition, reduced-motion handling, hit targets, status colors and measured
 bar heights unchanged. The sparkline owner rejects new arbitrary classes.
+
+## Loading and activity recipes
+
+Setup fields use `ring-automation-streaming/80` and `shadow-automation-streaming`
+for the existing #D5C76B ring and 24px/24% glow. `ring-offset-base` emitted no
+CSS and is removed without introducing offset paint; keep `ring-offset-2`.
+Managed session ready dots retain their 3px halo, 22% srgb mix of
+`--oh-status-success`, and Tailwind supports fallback through
+`shadow-session-ready`. `bg-automation-pending` keeps the exact -45deg hatch,
+1.5px/3px stops, and `--oh-muted`/`--oh-border` hooks.
+
+The chat loading pattern keeps nine ordered percentage widths through
+`w-chat-skeleton-*`; do not approximate them with root-scaled geometry.
+Keep the existing heights, alignment, animation and helper/consumer logic.
+These four exact definition owners scan all literal strings for arbitrary
+values and raw colors; sibling program-data modules do not. Register shadow,
+background-image and width recipes in `cn` so caller precedence remains normal.
+Rendered consumer CSS and scoped library output have executable contracts.
 
 ## Exact rem layout aliases
 
@@ -567,7 +608,7 @@ When adding code that needs a new string, decide up front which rule it falls un
   - The terminal tab (`components/features/terminal/terminal.tsx`) is `React.lazy`'d in `conversation-tab-content.tsx` alongside the other tabs, so xterm + addon-fit + xterm.css don't enter the conversation route's eager graph (they ship as a separate `terminal-*.js` chunk now).
   - `components/conversation-events/chat/` and `components/features/command-menu/` deliberately have no barrel `index.ts`. Import deep paths (`./messages`, `./event-message-components/<name>`, `./event-content-helpers/should-render-event`, `command-menu/command-menu`) so Vite dev doesn't fan out a barrel.
 
-- ESLint config (flat, ESLint 9): the project uses `eslint.config.js` (not `.eslintrc`) and runs on `eslint@9.x`, not 10. The constraint pinning us below 10 is `eslint-plugin-react@7.37.x`, which still calls `context.getFilename()` at rule-load time — that API was removed in ESLint 10 and `@eslint/compat`'s `fixupPluginRules` does NOT shim it. Don't try to bump eslint past 9 until eslint-plugin-react ships a v10-compatible release. Import rules come from `eslint-plugin-import-x` (the maintained fork of `eslint-plugin-import`) but are registered under both `import-x/` and `import/` prefixes via `plugins: { import: importXPlugin, ... }` so existing `// eslint-disable-next-line import/...` directives keep working. `linterOptions.reportUnusedDisableDirectives` is `"error"` for `src/**/*.{ts,tsx}` and remains `"warn"` for tooling outside source. Remove obsolete suppressions; still-needed narrow directives remain valid. The TS-overrides block has an `ignores: ["src/hooks/query/query-keys.ts"]` so the `no-restricted-syntax` rule banning raw `["settings", ...]` query keys doesn't fire on the file that defines the helpers themselves. No `.npmrc` / `legacy-peer-deps` flag is needed — all our plugins declare ESLint 9 peer compatibility.
+- ESLint config (flat, ESLint 10): the project uses `eslint.config.js` (not `.eslintrc`) and runs on the pinned ESLint 10 version. `eslint-plugin-react@7.37.5` and `eslint-plugin-jsx-a11y@6.10.2` still declare peer ranges that exclude 10; targeted `package.json` overrides widen those ranges. The config supplies React's version explicitly instead of `"detect"` to avoid the React plugin's removed `context.getFilename()` call. Import rules come from `eslint-plugin-import-x` (the maintained fork of `eslint-plugin-import`) but are registered under both `import-x/` and `import/` prefixes via `plugins: { import: importXPlugin, ... }` so existing `// eslint-disable-next-line import/...` directives keep working. `linterOptions.reportUnusedDisableDirectives` is `"error"` for `src/**/*.{ts,tsx}` and remains `"warn"` for tooling outside source. Remove obsolete suppressions; still-needed narrow directives remain valid. The TS-overrides block has an `ignores: ["src/hooks/query/query-keys.ts"]` so the `no-restricted-syntax` rule banning raw `["settings", ...]` query keys doesn't fire on the file that defines the helpers themselves.
 
 ## Letter-spacing recipes
 
@@ -640,7 +681,7 @@ Unused ESLint disable directives fail lint in `src/**/*.{ts,tsx}`. Keep a narrow
 suppression only while it actually suppresses a finding; removing a stale
 comment must not change the control or its caller-owned props. Tooling outside
 `src` retains warning severity during its separate cleanup. The shipped-config
-probes in `__tests__/scripts/static-classes-lint.test.ts` exercise stale source
+probes in `__tests__/scripts/restyle-lint.test.ts` exercise stale source
 directives, a still-active narrow suppression and the tooling boundary.
 
 ## Menu and help-link appearance contracts
@@ -661,6 +702,37 @@ framing. Skills, hook content and system prompts use these variants without
 changing their existing rendered classes. Aliased and namespace imports use the
 same guard; primitive implementations retain their appearance exemption.
 
+## Automation event list measurement
+
+The event picker's measured max-height crosses into CSS through
+`--automation-event-menu-height`; its class owns the max-height declaration.
+Keep the 288px cap, 120px floor, 16px viewport gutter and open-only resize/scroll
+listeners unchanged. The rendered menu's compiled CSS contract covers the bridge;
+this does not add lint inspection of styles hidden inside prop getters or
+imperative DOM style writes.
+
+
+## Canvas App DOM colors
+
+Canvas App view actions use `text-on-accent`, retaining the exact public
+`--oh-accent-foreground` binding. `canvas-app-error-panel` preserves the old `bg-surface-card` fixed
+`#0a0a0a` background in all themes; it is not replaced with a theme-varying
+surface. Definition-site arbitrary/color scanning
+covers these DOM class assignments. Keep session validation, trust, iframe
+isolation, retry/revoke and external navigation behavior unchanged.
+
+## Dropdown trigger appearance
+
+Dropdown callers own dimensions, placement and declared text colors, including
+text-color hover/focus states. The default trigger keeps its
+shared form-control chrome; the sidebar variant owns the backend selector's
+transparent surface, compact padding, hover fill and focus-within appearance.
+Keep its h-10 dimension with the caller. The appearance guard recognizes aliases
+and namespace imports from #/ui/dropdown/dropdown; primitive definitions retain
+their appearance exemption. Preserve input text-inherit, filtering, selection,
+menu placement and the hidden-trigger path. Caller layout utilities retain cn
+precedence.
+
 ## Heading appearance contracts
 
 H1, H2 and H3 own their font size, weight, tracking and leading. H1's compact
@@ -671,7 +743,29 @@ title padding and text color, including modal close-button reserves.
 
 The shipped no-restyle policy recognizes direct and aliased headings, attached
 Typography.H1/H2/H3 and namespace imports. The locked plugin flattens attached
-member names to TypographyH1/H2/H3 for contract matching. Body Typography exports
-and the generic variant API await a separate audit; primitive implementations
-retain their appearance exemption. Rendered headings are checked against the
-shipped scoped library stylesheet in the existing build contract.
+member names to TypographyH1/H2/H3 for contract matching. Primitive
+implementations retain their appearance exemption. Rendered headings are checked
+against the shipped scoped library stylesheet in the existing build contract.
+
+## Body Typography appearance contracts
+
+Text, Paragraph, CodeBlock and generic Typography own size, weight, font family,
+leading, tracking, casing and font style through explicit variants. Caller classes
+retain layout, padding, alignment, wrapping, truncation, text colors and motion.
+The motion boundary deliberately preserves settings navigation's hover translation
+and reduced-motion transition override. Direct, aliased, attached and namespace
+imports share the same guard; primitive implementations keep their exemption.
+
+Keep variant recipes after the existing semantic recipe in cn. Explicit size
+utilities can clear the base leading through normal Tailwind merge precedence;
+even an explicit text-sm caller is not redundant and migrates to size="sm".
+Defaults and variant-derived tags (including existing generic/CodeBlock behavior)
+stay unchanged. Menu caption/detail sizes preserve their original fixed 11px/10px
+utilities and their existing merge behavior. The body/generic contracts explicitly
+deny those custom utilities, including state and important modifiers, independently
+of the locked plugin's custom utility/font-size classification. Keep those denies
+and their probes rather than relying only on standard text-size coverage.
+
+Rendered primitive variants are checked against the shipped scoped library CSS.
+Consumer contracts cover settings headers, task text, menu details and navigation
+motion; semantic and keyboard coverage exercise the real components.

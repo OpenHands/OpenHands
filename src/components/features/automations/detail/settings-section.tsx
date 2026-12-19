@@ -1,4 +1,4 @@
-import { Factory } from "lucide-react";
+import { CircleDollarSign, Factory } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { I18nKey } from "#/i18n/declaration";
 import type { Automation } from "#/types/automation";
@@ -12,6 +12,7 @@ import { formatCompactDuration } from "#/manifests/automation-insights";
 import { NavigationLink } from "#/components/shared/navigation-link";
 import { factoryPath } from "#/constants/factories";
 import { formatDate } from "#/utils/format-relative-time";
+import { formatRunBudgetUsd } from "#/utils/automation-run-budget";
 import { SectionCard } from "./section-card";
 import { ConfigField } from "./config-field";
 
@@ -149,6 +150,15 @@ export function SettingsSection({
             label={t(I18nKey.AUTOMATIONS$DETAIL$TIMEOUT)}
           >
             {formatCompactDuration(automation.timeout * 1000)}
+          </ConfigField>
+        ) : null}
+
+        {typeof automation.max_budget_per_run === "number" ? (
+          <ConfigField
+            icon={<CircleDollarSign className="size-3.5" aria-hidden />}
+            label={t(I18nKey.AUTOMATIONS$DETAIL$RUN_BUDGET)}
+          >
+            {formatRunBudgetUsd(automation.max_budget_per_run)}
           </ConfigField>
         ) : null}
 

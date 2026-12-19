@@ -39,7 +39,7 @@ export function PluginPickerModal({
         <ModalCloseButton onClose={onClose} testId="plugin-picker-close" />
         <div className="pr-6">
           <Typography.H2>{t(I18nKey.PLUGINS$PICKER_TITLE)}</Typography.H2>
-          <Typography.Text className="mt-1 block text-sm text-tertiary-light">
+          <Typography.Text size="sm" className="mt-1 block text-tertiary-light">
             {t(I18nKey.PLUGINS$PICKER_SUBTITLE)}
           </Typography.Text>
         </div>
@@ -49,7 +49,7 @@ export function PluginPickerModal({
         </div>
 
         <div className="flex items-center justify-between border-t border-border-subtle pt-4">
-          <Typography.Text className="text-sm text-tertiary-light">
+          <Typography.Text size="sm" className="text-tertiary-light">
             {t(I18nKey.PLUGINS$PICKER_SELECTED_COUNT, {
               count: selected.length,
             })}

@@ -55,14 +55,11 @@ export function ChatInputField({
       className="box-border content-stretch flex flex-row items-center justify-start min-h-6 p-0 relative shrink-0 flex-1"
       data-name="Text & caret"
     >
-      {/* Keep a fixed 16px input size; text-base scales with the host root font size. */}
-      {/* eslint-disable-next-line shadcn/no-arbitrary-values */}
-      <div className="basis-0 flex flex-col font-normal grow justify-center leading-[0] min-h-px min-w-px overflow-ellipsis overflow-hidden relative shrink-0 text-text-tertiary text-[16px] text-left">
+      <div className="basis-0 flex flex-col font-normal grow justify-center leading-0 min-h-px min-w-px overflow-ellipsis overflow-hidden relative shrink-0 text-text-tertiary text-composer text-left">
         <div
           ref={chatInputRef}
           className={cn(
-            // eslint-disable-next-line shadcn/no-arbitrary-values
-            "chat-input bg-transparent text-contrast text-[16px] font-normal leading-5 outline-none resize-none custom-scrollbar min-h-5 max-h-100 [text-overflow:inherit] [text-wrap-mode:inherit] [white-space-collapse:inherit] block whitespace-pre-wrap",
+            "chat-input bg-transparent text-contrast text-composer font-normal leading-5 outline-none resize-none custom-scrollbar min-h-5 max-h-100 block whitespace-pre-wrap",
             disabled && "cursor-not-allowed opacity-50",
           )}
           aria-disabled={disabled || undefined}
