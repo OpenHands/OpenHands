@@ -1,0 +1,16 @@
+{
+  "label": "after",
+  "target": "http://127.0.0.1:3001/automations/00000000-0000-0000-0000-000000000404",
+  "first404AtMs": 34266,
+  "notFoundVisibleAtMs": 34494,
+  "firstResponseToTitleMs": 228,
+  "detailRequestCount": 1,
+  "calls": [
+    {
+      "t": 34266,
+      "status": 404
+    }
+  ],
+  "finalUrl": "http://127.0.0.1:3001/automations/00000000-0000-0000-0000-000000000404",
+  "pageErrors": []
+}

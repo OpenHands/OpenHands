@@ -5,6 +5,7 @@ import {
   AutomationRunStatus,
   type AutomationRunsResponse,
 } from "#/types/automation";
+import { retryTransientRequest } from "#/utils/transient-error-retry";
 
 export const AUTOMATION_DETAIL_QUERY_KEY = ["automation-detail"] as const;
 export const AUTOMATION_RUNS_QUERY_KEY = ["automation-runs"] as const;
@@ -27,6 +28,9 @@ export function useAutomationDetail(options: UseAutomationDetailOptions) {
     queryFn: () => AutomationService.getAutomation(id),
     staleTime: 5 * 60 * 1000,
     enabled: !!id && enabled,
+    // A missing automation is a 404: retrying it four times before showing
+    // "not found" only delays the honest answer (#17948).
+    retry: retryTransientRequest,
   });
 }
 
