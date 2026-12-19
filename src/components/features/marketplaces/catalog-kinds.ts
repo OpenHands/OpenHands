@@ -2,6 +2,7 @@ import { extensionManagementPath } from "#/components/features/skills/extensions
 import { SKILL_FILTER_QUERY_PARAM } from "#/components/features/skills/skill-filter";
 import { I18nKey } from "#/i18n/declaration";
 import { automationTemplatesPath } from "#/manifests/automation-interface";
+import { LEGACY_CUSTOM_AUTOMATION_ID } from "#/manifests/manifest-sources";
 import type {
   CatalogEntry,
   CatalogKind,
@@ -40,6 +41,19 @@ export const CATALOG_KIND_PAGES: Record<CatalogKind, string> = {
   app: "/apps",
   automation: automationTemplatesPath(),
 };
+
+/**
+ * Whether every Marketplace source offers this entry. The native automation
+ * editor replaces the Custom automation template, which the Templates page no
+ * longer lists, so a card for it would set up nothing.
+ */
+export function isOfferedCatalogEntry(
+  entry: Pick<CatalogEntry, "kind" | "name">,
+): boolean {
+  return !(
+    entry.kind === "automation" && entry.name === LEGACY_CUSTOM_AUTOMATION_ID
+  );
+}
 
 /**
  * Where an entry is set up or managed: the page that manages its kind, opened
