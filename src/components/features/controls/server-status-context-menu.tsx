@@ -21,6 +21,8 @@ interface ServerStatusContextMenuProps {
   position?: "top" | "bottom";
   className?: string;
   isPausing?: boolean;
+  /** The runtime is missing and cannot be resumed: no Stop or Start. */
+  isArchived?: boolean;
   ignoreOutsideClickRef?: RefObject<HTMLElement | null>;
 }
 
@@ -32,6 +34,7 @@ export function ServerStatusContextMenu({
   position = "top",
   className = "",
   isPausing = false,
+  isArchived = false,
   ignoreOutsideClickRef,
 }: ServerStatusContextMenuProps) {
   const { t } = useTranslation("openhands");
@@ -43,8 +46,8 @@ export function ServerStatusContextMenu({
 
   // The caller decides whether the runtime can be stopped: a cloud sandbox
   // can still be running after the agent is paused.
-  const canStop = Boolean(onStopServer);
-  const isPaused = isExecutionPaused(executionStatus);
+  const canStop = !isArchived && Boolean(onStopServer);
+  const isPaused = !isArchived && isExecutionPaused(executionStatus);
   const shouldActionShown = canStop || isPaused;
 
   return (
@@ -59,6 +62,7 @@ export function ServerStatusContextMenu({
       <ServerStatus
         executionStatus={executionStatus}
         isPausing={isPausing}
+        isArchived={isArchived}
         className="pl-0 pr-2 py-1"
       />
 
