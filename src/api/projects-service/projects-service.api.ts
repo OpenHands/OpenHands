@@ -8,6 +8,7 @@
  * `projects` experimental feature is off, and on servers without Projects.
  */
 import {
+  AgentServerClient,
   ProjectsClient,
   projectIdKey,
   type CreateProjectRequest,
@@ -53,11 +54,30 @@ export type CreateProjectInput = Omit<CreateProjectRequest, "coordinator"> & {
   };
 };
 
+/** Wire fields from the Agent Server's project summaries endpoint. */
+export interface ProjectSummary {
+  project_id: string;
+  needs_you: number;
+  working: number;
+  last_active_at: string;
+}
+
 const client = () => new ProjectsClient(getAgentServerClientOptions());
 
 class ProjectsService {
   static async listProjects(): Promise<Project[]> {
     return client().listProjects();
+  }
+
+  static async listSummaries(): Promise<ProjectSummary[]> {
+    // The pinned SDK predates ProjectsClient.listSummaries().
+    const response = await new AgentServerClient(
+      getAgentServerClientOptions(),
+    ).request<{ summaries: ProjectSummary[] }>({
+      method: "GET",
+      path: "/api/projects/summaries",
+    });
+    return response.summaries;
   }
 
   static async getProject(projectId: string): Promise<Project> {
