@@ -90,6 +90,9 @@ interface ConversationActions {
   clearAllLoading: () => void;
   setMessageToSend: (text: string, target?: MessageToSendTarget) => void;
   clearMessageToSend: () => void;
+  /** The composer's current text, synced on every input so menu actions can keep the draft. */
+  composerDraftText: string;
+  setComposerDraftText: (text: string) => void;
   restoreMessageToInputIfEmpty: (text: string) => void;
   clearMessageRestoreIfEmpty: () => void;
   setSubmittedMessage: (message: string | null) => void;
@@ -152,6 +155,7 @@ export const useConversationStore = create<ConversationStore>()(
       loadingFiles: [],
       loadingImages: [],
       messageToSend: null,
+      composerDraftText: "",
       messageRestoreIfEmpty: null,
       shouldShownAgentLoading: false,
       submittedMessage: null,
@@ -346,6 +350,9 @@ export const useConversationStore = create<ConversationStore>()(
           false,
           "setMessageToSend",
         ),
+
+      setComposerDraftText: (text) =>
+        set({ composerDraftText: text }, false, "setComposerDraftText"),
 
       // One-shot consume: clear after the composer applies it, so a never-sent
       // value can't replay into another conversation's composer on remount.
