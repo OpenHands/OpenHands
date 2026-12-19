@@ -233,9 +233,10 @@ export function AgentProfilesLocalView() {
   const [viewMode, setViewMode] = useState<ViewMode>("list");
   const [profileName, setProfileName] = useState("");
   const [nameTouched, setNameTouched] = useState(false);
-  const [editingProfile, setEditingProfile] = useState<AgentProfile | null>(
-    null,
-  );
+  const [editingProfile, setEditingProfile] = useState<
+    | Awaited<ReturnType<typeof AgentProfilesService.getProfile>>["profile"]
+    | null
+  >(null);
   const [seedProfile, setSeedProfile] = useState<AgentProfile | null>(null);
   const [override, setOverride] = useState<Record<
     string,
@@ -266,8 +267,9 @@ export function AgentProfilesLocalView() {
   const llmProfiles = isCloud
     ? cloudLlmProfiles
     : (localLlmProfiles.data?.profiles ?? []);
+  const hasCloudLaunchOptions = launchOptions.data !== undefined;
   const isLlmProfilesLoading = isCloud
-    ? launchOptions.isLoading
+    ? !hasCloudLaunchOptions
     : localLlmProfiles.isLoading;
   const firstLlmProfileRef = llmProfiles[0]?.name ?? "";
   const defaultLlmProfileRef = isCloud
@@ -437,7 +439,19 @@ export function AgentProfilesLocalView() {
       ) {
         fields.secret_refs = editingProfile.secret_refs;
       }
-      if (fields.agent_kind === "openhands") {
+      if (
+        isCloud &&
+        !hasCloudLaunchOptions &&
+        fields.agent_kind === "openhands" &&
+        editingProfile?.agent_kind === "openhands"
+      ) {
+        // Without launch options we can't validate a new LLM selection. Keep
+        // the stored LLM fields through the overwrite instead.
+        input = {
+          ...fields,
+          llm_profile_ref: editingProfile.llm_profile_ref,
+        } as AgentProfileSaveInput;
+      } else if (fields.agent_kind === "openhands") {
         const defaultForSave = showToggleLlmSelector
           ? defaultLlmRefForAvailable(
               availableLlmProfileRefs,
@@ -539,6 +553,7 @@ export function AgentProfilesLocalView() {
     showToggleLlmSelector,
     backend.kind,
     isCloud,
+    hasCloudLaunchOptions,
     profileName,
     viewMode,
     editingProfile,
@@ -986,9 +1001,27 @@ export function AgentProfilesLocalView() {
               }))
             : undefined
         }
-        cloudSecretOptions={
-          backend.kind === "cloud" ? launchOptions.data?.secrets : undefined
+        cloudSecretOptions={isCloud ? launchOptions.data?.secrets : undefined}
+        cloudSkillCatalog={
+          isCloud
+            ? {
+                canSelect:
+                  launchOptions.data?.capabilities?.can_select_skills === true,
+                options: launchOptions.data?.skills,
+                isLoading: launchOptions.isFetching,
+                isError: launchOptions.isError,
+                onRetry: () => {
+                  void launchOptions.refetch();
+                },
+              }
+            : undefined
         }
+        initialCloudSkillRefs={
+          isCloud && editingProfile?.agent_kind === "openhands"
+            ? editingProfile.skill_refs
+            : undefined
+        }
+        isProfileSaving={isSaving}
         onCloudSecretAdded={
           backend.kind === "cloud" &&
           launchOptions.data?.capabilities?.can_create_personal_secrets
