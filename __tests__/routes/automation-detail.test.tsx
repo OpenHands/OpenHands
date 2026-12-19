@@ -1575,6 +1575,66 @@ describe("AutomationDetail — disabled reason banner", () => {
 });
 
 describe("AutomationDetail — script automations", () => {
+  // The whole route renders before a section does.
+  const LOAD = { timeout: 5000 };
+
+  it("shows the script automation's settings above its script", async () => {
+    // Arrange
+    vi.mocked(AutomationService.getAutomation).mockResolvedValue({
+      ...automation,
+      prompt: null,
+      entrypoint: "python main.py",
+    });
+    vi.mocked(AutomationService.fetchTarballBytes).mockResolvedValue(
+      new Uint8Array(
+        await packTarGzip([{ name: "main.py", content: "print('hi')\n" }]),
+      ),
+    );
+
+    // Act
+    renderDetail();
+
+    // Assert: the settings card is reached before any script file. A
+    // FOLLOWING position only holds for cards later in document order.
+    const settings = await screen.findByTestId(
+      "automation-settings-section",
+      {},
+      LOAD,
+    );
+    const script = await screen.findByTestId(
+      "automation-action-section",
+      {},
+      LOAD,
+    );
+    expect(
+      settings.compareDocumentPosition(script) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("keeps a prompt automation's action card above its settings", async () => {
+    // Arrange — the default automation runs a prompt.
+    renderDetail();
+
+    // Act
+    const action = await screen.findByTestId(
+      "automation-action-section",
+      {},
+      LOAD,
+    );
+    const settings = await screen.findByTestId(
+      "automation-settings-section",
+      {},
+      LOAD,
+    );
+
+    // Assert
+    expect(
+      action.compareDocumentPosition(settings) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it("shows the bundle's script in place of the prompt for an automation without a prompt", async () => {
     // Arrange
     setRegisteredBackends([localBackend]);

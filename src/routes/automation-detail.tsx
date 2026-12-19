@@ -434,11 +434,15 @@ export default function AutomationDetail() {
             />
           )}
           {/* Same order as the setup form: what starts it, what it does,
-              how it runs, then what it has done. */}
+              how it runs, then what it has done. A script automation's
+              action card lists a whole bundle, so its settings come first
+              and its scripts last to stay short to scroll through. */}
           <div className="flex flex-col">
             <TriggerSection automation={automation} />
             <SectionConnector />
-            <ActionSection automation={automation} />
+            {automation.prompt ? (
+              <ActionSection automation={automation} />
+            ) : null}
           </div>
           <SettingsSection
             automation={automation}
@@ -458,6 +462,7 @@ export default function AutomationDetail() {
                 : undefined
             }
           />
+          {automation.prompt ? null : <ActionSection automation={automation} />}
           <ActivityLogSection
             automation={automation}
             highlightedRunId={highlightedRunId}

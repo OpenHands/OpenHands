@@ -69,15 +69,19 @@ export function ActionSection({ automation }: { automation: Automation }) {
   const repositories = automation.repositories ?? [];
   const plugins = automation.plugins ?? [];
 
+  // A script automation's action is the bundle it runs: title the card for
+  // the files rather than the generic "Action".
   return (
     <SectionCard
       testId="automation-action-section"
       icon={<TerminalIcon className="size-4" />}
-      title={t(I18nKey.AUTOMATIONS$SECTION$ACTION)}
-      meta={
+      title={t(
         automation.prompt
-          ? t(I18nKey.AUTOMATIONS$DETAIL$PROMPT)
-          : t(I18nKey.AUTOMATIONS$DETAIL$SCRIPT)
+          ? I18nKey.AUTOMATIONS$SECTION$ACTION
+          : I18nKey.AUTOMATIONS$DETAIL$SCRIPTS,
+      )}
+      meta={
+        automation.prompt ? t(I18nKey.AUTOMATIONS$DETAIL$PROMPT) : undefined
       }
     >
       {automation.prompt ? (
