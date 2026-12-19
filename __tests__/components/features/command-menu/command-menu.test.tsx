@@ -525,6 +525,7 @@ describe("CommandMenu", () => {
     const searchInput = screen.getByRole("combobox", {
       name: SEARCH_LABEL_KEY,
     });
+    const optionCount = screen.getAllByRole("option").length;
 
     await user.type(searchInput, "secrets");
     await user.keyboard("{Escape}");
@@ -538,7 +539,7 @@ describe("CommandMenu", () => {
       name: SEARCH_LABEL_KEY,
     });
     expect(reopenedInput).toHaveValue("");
-    expect(screen.getAllByRole("option")).toHaveLength(12);
+    expect(screen.getAllByRole("option")).toHaveLength(optionCount);
     expect(screen.getAllByRole("option")[0]).toHaveAttribute(
       "aria-selected",
       "true",

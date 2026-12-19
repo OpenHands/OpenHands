@@ -126,11 +126,13 @@ export const createCommandMenuItems = ({
   includeDesktopSidebarToggle,
   turnIntoProject,
   agentProfilesAvailable,
+  providerConnectionsAvailable = true,
 }: {
   toggleSidebar: () => void;
   backendKind: BackendKind;
   includeDesktopSidebarToggle: boolean;
   agentProfilesAvailable: boolean;
+  providerConnectionsAvailable?: boolean;
   /** The open conversation's Turn into project command, while Projects is on. */
   turnIntoProject?: TurnIntoProjectCommand;
 }): CommandMenuItemDefinition[] => {
@@ -312,6 +314,8 @@ export const createCommandMenuItems = ({
           item.to !== COMMAND_MENU_ROUTE.metaLlmSettings)) &&
       (agentProfilesAvailable ||
         item.to !== COMMAND_MENU_ROUTE.agentSettings) &&
+      (providerConnectionsAvailable ||
+        item.id !== "provider-connections-settings") &&
       // Experimental features live on a local agent server.
       (!isCloud || item.to !== COMMAND_MENU_ROUTE.experimentalSettings) &&
       (!isLockedToCloud ||
