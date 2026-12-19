@@ -96,6 +96,26 @@ export function applySchemaDefaults(
 ): Record<string, unknown> {
   const merged: Record<string, unknown> = { ...parameters };
   for (const field of fields) {
+    // Normalize link values against the schema type: a number input cannot
+    // display a non-numeric string, so seeding one would hide it from the
+    // user while the install request still sent it (#20831). A numeric
+    // string becomes a real number so the request matches the schema.
+    if (
+      (field.type === "integer" || field.type === "number") &&
+      typeof merged[field.key] === "string"
+    ) {
+      const raw = (merged[field.key] as string).trim();
+      const parsed = Number(raw);
+      const valid =
+        raw !== "" &&
+        Number.isFinite(parsed) &&
+        (field.type === "number" || Number.isInteger(parsed));
+      if (valid) {
+        merged[field.key] = parsed;
+      } else {
+        delete merged[field.key];
+      }
+    }
     if (merged[field.key] !== undefined) continue;
     if (field.defaultValue !== undefined) {
       merged[field.key] = field.defaultValue;
