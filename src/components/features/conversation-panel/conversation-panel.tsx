@@ -675,7 +675,12 @@ export function ConversationPanel({
           // Keep legacy entries intact when persistence fails.
         });
     }
-    if (legacyPinnedIds.length > 0) {
+    // Drop legacy pins the backend no longer has. While another page is
+    // still unloaded, a pin can simply live past the loaded window (a pin is
+    // not a conversation the list keeps fetching for), so pruning waits until
+    // pagination is exhausted; otherwise the next reload would silently
+    // forget it before its migration ran.
+    if (legacyPinnedIds.length > 0 && !hasNextPage) {
       pruneMissingPinnedConversations(
         backendId,
         allLoadedConversations.map((conversation) => conversation.id),
@@ -684,6 +689,7 @@ export function ConversationPanel({
   }, [
     activeBackend.id,
     allLoadedConversations,
+    hasNextPage,
     isFetched,
     legacyArchivedIds,
     legacyPinnedIds,
