@@ -6,10 +6,7 @@ import { useUnifiedGetGitChanges } from "#/hooks/query/use-unified-get-git-chang
 import { useConversationId } from "#/hooks/use-conversation-id";
 import { useRuntimeIsReady } from "#/hooks/use-runtime-is-ready";
 import { getGitPath } from "#/utils/get-git-path";
-import {
-  countGitChangeDiffStats,
-  sumGitDiffLineStats,
-} from "#/utils/git-diff-stats";
+import { countGitChangesDiffStats } from "#/utils/git-diff-stats";
 
 export function useConversationOverviewGitDiffStats() {
   const { conversationId } = useConversationId();
@@ -33,13 +30,10 @@ export function useConversationOverviewGitDiffStats() {
     [conversation?.selected_repository, conversation?.workspace?.working_dir],
   );
 
-  const diffCandidates = useMemo(
-    () => (gitChanges ?? []).filter((change) => change.status !== "D"),
-    [gitChanges],
-  );
+  const diffChanges = useMemo(() => gitChanges ?? [], [gitChanges]);
 
   const diffQueries = useQueries({
-    queries: diffCandidates.map((change) => ({
+    queries: diffChanges.map((change) => ({
       queryKey: [
         "conversation_overview_file_diff",
         conversationId,
@@ -65,10 +59,11 @@ export function useConversationOverviewGitDiffStats() {
   });
 
   const isLoadingDiffs = diffQueries.some((query) => query.isLoading);
-  const totals = sumGitDiffLineStats(
-    diffQueries.flatMap((query) =>
-      query.data ? [countGitChangeDiffStats(query.data)] : [],
-    ),
+  const totals = countGitChangesDiffStats(
+    diffChanges.map((change, index) => ({
+      status: change.status,
+      diff: diffQueries[index]?.data,
+    })),
   );
 
   return {
