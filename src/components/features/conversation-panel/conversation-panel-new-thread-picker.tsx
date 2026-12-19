@@ -3,6 +3,7 @@ import { FolderPlus } from "lucide-react";
 import { I18nKey } from "#/i18n/declaration";
 import type { BackendKind } from "#/api/backend-registry/types";
 import { cn } from "#/utils/utils";
+import { useIsReadMember } from "#/hooks/query/use-member-sign-in";
 import { LocalNewConversationMenu } from "./local-new-conversation-menu";
 import { CloudNewConversationMenu } from "./cloud-new-conversation-menu";
 
@@ -26,6 +27,9 @@ export function ConversationPanelNewThreadPicker({
 }) {
   const { t } = useTranslation("openhands");
   const ariaLabel = t(I18nKey.CONVERSATION_PANEL$NEW_THREAD_FOLDER_ARIA);
+  // A reader cannot start a conversation or save a workspace.
+  const isReadMember = useIsReadMember();
+  if (isReadMember) return null;
 
   const triggerIcon = (
     <FolderPlus className="h-4 w-4 shrink-0" aria-hidden strokeWidth={2} />

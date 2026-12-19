@@ -11,6 +11,7 @@ import { I18nKey } from "#/i18n/declaration";
 import { useEventStore, type OHEvent } from "#/stores/use-event-store";
 import { cn } from "#/utils/utils";
 import { displayApiErrorToast } from "#/utils/custom-toast-handlers";
+import { useIsReadMember } from "#/hooks/query/use-member-sign-in";
 
 const EMOJI_GLYPHS: Record<ReactionEmoji, string> = {
   eyes: "👀",
@@ -105,8 +106,14 @@ export function useMessageReactions(
     eventId ? (reactionIndex(state.events).get(eventId) ?? "") : "",
   );
   const { conversationId } = useOptionalConversationId();
+  // A read member (Guest included) sees reactions but cannot add one.
+  const readOnly = useIsReadMember();
   const canReact =
-    !!eventId && !!conversationId && author === "agent" && !isFromPlanningAgent;
+    !!eventId &&
+    !!conversationId &&
+    author === "agent" &&
+    !isFromPlanningAgent &&
+    !readOnly;
   return {
     eventId: eventId ?? "",
     author,
