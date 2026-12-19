@@ -4,17 +4,34 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
+import { isNoBackend } from "#/api/backend-registry/active-store";
 import type { ProjectPullRequest } from "#/api/projects-service/projects-service.api";
 import {
   getPullRequestStatus,
   type PullRequestStatus,
 } from "#/api/git-service/pull-request-status.api";
 import { useActiveBackend } from "#/contexts/active-backend-context";
+import type { Provider } from "#/types/settings";
 import { isUserIdle, watchUserActivity } from "#/utils/user-activity";
 
 /** `owner/repo#number`, the key a pull request goes by in Canvas. */
 export const pullRequestRef = (pr: ProjectPullRequest) =>
   `${pr.owner}/${pr.repo}#${pr.number}`;
+
+/**
+ * Pull request `number` of `repository` (`owner/repo`), for a caller that
+ * holds a repository rather than a project's pull request. `null` when its
+ * state cannot be read: the Agent Server reads GitHub pull requests only.
+ */
+export function githubPullRequest(
+  repository: string,
+  provider: Provider,
+  number: number,
+): ProjectPullRequest | null {
+  const [owner, repo, ...rest] = repository.split("/");
+  if (provider !== "github" || !owner || !repo || rest.length > 0) return null;
+  return { owner, repo, number };
+}
 
 const PULL_REQUEST_STATUS = "pull-request-status";
 
@@ -68,17 +85,25 @@ function keepPullRequestStatusesFresh(queryClient: QueryClient): () => void {
  * {@link PULL_REQUEST_STATUS_FRESH_MS} and not while the user is away. A pull
  * request whose state cannot be read (no provider token, rate limit) is
  * missing from the map.
+ *
+ * States are read from a local backend only: the route belongs to the local
+ * Agent Server, and no client can be built for a Cloud backend or for none.
  */
 export function usePullRequestStatuses(
   pullRequests: ProjectPullRequest[],
 ): Map<string, PullRequestStatus> {
   const { backend } = useActiveBackend();
   const queryClient = useQueryClient();
+  const canRead = backend.kind === "local" && !isNoBackend(backend);
   useEffect(() => keepPullRequestStatusesFresh(queryClient), [queryClient]);
   return useQueries({
     queries: pullRequests.map((pr) => ({
       queryKey: [PULL_REQUEST_STATUS, backend.id, pullRequestRef(pr)],
-      queryFn: () => getPullRequestStatus(pr.owner, pr.repo, pr.number),
+      // Taking `signal` lets React Query drop a read still waiting its turn
+      // once nothing on screen shows the pull request.
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        getPullRequestStatus(pr.owner, pr.repo, pr.number, signal),
+      enabled: canRead,
       staleTime: PULL_REQUEST_STATUS_FRESH_MS,
       refetchOnWindowFocus: false,
       retry: false,
