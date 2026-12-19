@@ -90,6 +90,7 @@
     "build:mock": "npm run make-i18n && cross-env VITE_MOCK_API=true react-router build",
     "start": "npx sirv-cli build/ --single",
     "test": "npm run make-i18n && vitest run",
+    "test:windows": "vitest run --reporter=verbose __tests__/utils/workspace-file-discovery.test.ts __tests__/utils/path-utils.test.ts __tests__/utils/desktop-shell.test.ts __tests__/api/workspace-upload-path.test.ts __tests__/electron/lib/bundled-runtime-dir.test.ts __tests__/scripts/dev-process-utils.test.ts __tests__/scripts/download-uv.test.ts __tests__/scripts/download-arch-utils.test.ts",
     "test:e2e": "playwright test --pass-with-no-tests",
     "test:e2e:live": "node --env-file-if-exists=.env tests/e2e/live/scripts/run-live-e2e.mjs",
     "test:e2e:mock-llm": "playwright test --config=playwright.mock-llm.config.ts",
