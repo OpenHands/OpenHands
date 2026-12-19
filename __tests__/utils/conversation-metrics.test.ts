@@ -52,6 +52,7 @@ describe("combineUsageMetrics", () => {
       {
         modelName: "gpt-4o",
         accumulatedCost: 1.25,
+        hasUnpricedUsage: false,
         usage: {
           prompt_tokens: 100,
           completion_tokens: 50,
@@ -62,6 +63,7 @@ describe("combineUsageMetrics", () => {
       {
         modelName: "gpt-4o-mini",
         accumulatedCost: 0.5,
+        hasUnpricedUsage: false,
         usage: {
           prompt_tokens: 20,
           completion_tokens: 50,
@@ -98,6 +100,29 @@ describe("buildUsageBreakdown", () => {
     expect(result).toHaveLength(1);
     expect(result[0].accumulatedCost).toBe(1.25);
     expect(result[0].usage.prompt_tokens).toBe(140);
+  });
+
+  it("keeps an unpriced usage id visible when it shares a model with a priced one", () => {
+    const tokens = usage({ prompt_tokens: 100, completion_tokens: 10 });
+    const result = buildUsageBreakdown({
+      agent: metrics("gpt-4o", 0.02, tokens),
+      condenser: metrics("gpt-4o", 0, tokens),
+    });
+    expect(result).toHaveLength(1);
+    expect(result[0].accumulatedCost).toBe(0.02);
+    expect(result[0].hasUnpricedUsage).toBe(true);
+  });
+
+  it("does not flag a zero-cost usage id that spent no tokens", () => {
+    const result = buildUsageBreakdown({
+      agent: metrics("gpt-4o", 0.02),
+      condenser: metrics(
+        "gpt-4o",
+        0,
+        usage({ prompt_tokens: 0, completion_tokens: 0 }),
+      ),
+    });
+    expect(result[0].hasUnpricedUsage).toBe(false);
   });
 
   it("drops usage ids that never ran and keeps unpriced ones that did", () => {
