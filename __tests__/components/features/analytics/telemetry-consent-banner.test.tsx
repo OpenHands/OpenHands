@@ -16,7 +16,10 @@ const mocks = vi.hoisted(() => ({
   backend: null as Backend | null,
   lockedCloudHost: null as string | null,
   health: {} as Record<string, { isConnected: boolean }>,
-  settings: null as { user_consents_to_analytics: boolean | null } | null,
+  settings: null as {
+    user_consents_to_analytics: boolean | null;
+    settings_unavailable?: boolean;
+  } | null,
   hasLoadedSettings: true,
   isSavingSettings: false,
   saveSettings: vi.fn<(args: unknown) => Promise<void>>(),
@@ -164,6 +167,15 @@ describe("telemetry consent banner", () => {
       () => {
         mocks.hasLoadedSettings = true;
         mocks.settings = null;
+      },
+    ],
+    [
+      "the settings are defaults served while the backend was unreachable",
+      () => {
+        mocks.settings = {
+          user_consents_to_analytics: null,
+          settings_unavailable: true,
+        };
       },
     ],
     [

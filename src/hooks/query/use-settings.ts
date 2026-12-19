@@ -118,6 +118,10 @@ const normalizeSettingsResponse = (settings: Partial<Settings>): Settings => {
   };
 };
 
+const SETTINGS_STALE_TIME_MS = 1000 * 60 * 5;
+/** How often fallback settings are retried while the backend is unreachable. */
+export const SETTINGS_UNAVAILABLE_REFETCH_MS = 5000;
+
 export const getSettingsQueryFn = async (
   scope: SettingsScope = "personal",
 ): Promise<Settings> => {
@@ -145,7 +149,15 @@ export const useSettings = (scope: SettingsScope = "personal") => {
     retry: (_, error) => getErrorStatus(error) !== 404,
     enabled: hasBackend,
     refetchOnWindowFocus: false,
-    staleTime: 1000 * 60 * 5,
+    // Defaults served while the backend was unreachable are replaced as soon
+    // as it answers again, rather than standing in for the stored settings
+    // for the whole stale window.
+    staleTime: (q) =>
+      q.state.data?.settings_unavailable ? 0 : SETTINGS_STALE_TIME_MS,
+    refetchInterval: (q) =>
+      q.state.data?.settings_unavailable
+        ? SETTINGS_UNAVAILABLE_REFETCH_MS
+        : false,
     gcTime: 1000 * 60 * 15,
     meta: {
       disableToast: true,
