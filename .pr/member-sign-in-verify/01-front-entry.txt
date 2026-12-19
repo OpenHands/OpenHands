@@ -1,0 +1,36 @@
+$ ps -eo args | grep -E "front/server.mjs|static-server.mjs|agent-server|ingress.mjs|automation" | grep -v grep | cut -c1-220
+/root/.local/bin/uv tool uvx --python >=3.12,<3.15 --reinstall --from /home/user/software-agent-sdk/openhands-agent-server --with-editable /home/user/software-agent-sdk/openhands-sdk --with-editable /home/user/software-a
+/root/.cache/uv/archive-v0/eg0HFv63hr7A7ayR/bin/python /root/.cache/uv/archive-v0/eg0HFv63hr7A7ayR/bin/agent-server --import-modules canvas_ui_tool --host 127.0.0.1 --port 18801
+node /tmp/oh-verify/scripts/static-server.mjs --dir /tmp/oh-verify/build --port 18803 --host 127.0.0.1 --auth-required --runtime-services-info {"mode":"agent-canvas","agent_host_alias":"localhost","services":{"agent_serv
+node /tmp/oh-verify/front/server.mjs --port 18800 --host 127.0.0.1 --runtime-services-info {"mode":"agent-canvas","agent_host_alias":"localhost","services":{"agent_server":{"description":"The OpenHands Agent Server this 
+
+$ grep -a -E "Front|listening|/api ->|Sign in \(one use\)" $OH_VERIFY_RUN/private/stack.log | sed -E "s/link=[A-Za-z0-9_-]+/link=<redacted>/" | head -12
+12:19:16 [static] Static-server + proxy listening on http://127.0.0.1:18803/
+12:19:16 [static] /api -> http://127.0.0.1:18801
+12:19:18 [ingress] Front (member sign-in) listening on http://127.0.0.1:18800/
+12:19:18 [ingress] /api -> http://127.0.0.1:18801 (agent-server, member token)
+Sign in (one use): http://127.0.0.1:18800/auth/local?link=<redacted>
+
+$ curl -s -o /dev/null -w "%{http_code}\n" $B/api/conversations/count; curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:18801/api/conversations/count
+401
+401
+
+$ curl -s $B/api/automation/v1; echo; curl -s $B/auth/config; echo
+{"error":{"code":"not_found","message":"Automation is not running here."}}
+{"providers":[],"guest":false,"issuer":"http://127.0.0.1:18800","audiences":["agent-server"]}
+
+$ curl -s $B/auth/sign-in | grep -c __AGENT_CANVAS_SESSION_API_KEY__
+0
+
+$ node bin/agent-canvas.mjs --members --public --port 18890 2>&1 | grep -i -m1 "members"
+Fatal error: --members runs the whole stack behind its sign-in: it cannot be used with --frontend-only, --backend-only or --public
+
+$ node front/server.mjs --route /api=http://agent.example:1 --default http://127.0.0.1:2 2>&1 | head -2; echo "exit=${PIPESTATUS[0]}"
+The front forwards only to this machine: /api=http://agent.example:1 must be a loopback HTTP(S) upstream without userinfo or a fragment.
+exit=1
+
+$ PID=$(pgrep -f "bin/agent-serve[r] .*--port 18801"); tr "\0" "\n" < /proc/$PID/environ | grep -E "^OH_AUTH_PUBLIC_KEYS_0_(ISSUER|AUDIENCE)=|^OH_SESSION_API_KEYS_0=" | sed -E "s/(KEYS_0=).*/\1<set: the session key stays>/"
+OH_SESSION_API_KEYS_0=<set: the session key stays>
+OH_AUTH_PUBLIC_KEYS_0_ISSUER=http://127.0.0.1:18800
+OH_AUTH_PUBLIC_KEYS_0_AUDIENCE=agent-server
+

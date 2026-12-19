@@ -1,0 +1,11 @@
+$ control-openhands map check
+{"ok":true,"files":35,"ids":1002,"problems":[]}
+$ control-openhands map coverage (routes.unmapped)
+{"ok":false,"unmapped":["/factories/:factoryId/description"],"dirsUnmapped":[]}
+$ control-openhands map testids (unresolved ids cited by F34/F35)
+{"ok":true,"f34f35":[]}
+$ node --check scripts
+ok
+$ npx vitest run .agents/skills/verify-openhands
+ Test Files  7 passed (7)
+      Tests  133 passed (133)

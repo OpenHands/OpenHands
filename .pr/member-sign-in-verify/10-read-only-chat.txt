@@ -1,0 +1,49 @@
+$ control-openhands llm preset deepseek 2>&1 | jq -c '{ok,active:(.active // .profiles)}' | cut -c1-200
+{"ok":true,"active":"deepseek-flash"}
+
+$ signin qa-writer; control-openhands conversation start --prompt 'Reply with the single word: ready. Do not run any tools.' --wait 2>&1 | jq -c '{ok,id,status}'
+{"ok":true,"url":"http://127.0.0.1:18800/settings/members"}
+{"ok":true,"id":"d3eeafb8-2597-4d6b-a543-738c2e9ced90","status":"finished"}
+
+$ control-openhands browser goto /conversations/$CID >/dev/null; sleep 3; control-openhands browser count 'testid=chat-input' | jq .count; control-openhands browser count 'testid=read-only-member-banner' | jq .count
+1
+0
+
+$ curl -s -X PATCH -H "Cookie: $WC" -H 'X-OH-Auth: 1' -H "Origin: $B" -H 'Content-Type: application/json' -d '{"status":"active"}' $B/auth/members/guest | jq -c '.member|{display_name,role,status}'
+{"display_name":null,"role":null,"status":null}
+
+$ control-openhands browser eval "fetch('/auth/sign-out',{method:'POST',headers:{'X-OH-Auth':'1'}}).then(r=>r.status)" | jq .value; control-openhands browser goto /conversations/$CID | jq -r .url; control-openhands browser click 'role=button[name="Look around as guest"]' --expect-url 'conversations/' | jq -c '{ok,url}'; sleep 4; control-openhands browser eval "fetch('/auth/me').then(r=>r.json()).then(j=>j.member.display_name+':'+j.member.role)" | jq -r .value
+204
+http://127.0.0.1:18800/auth/sign-in?return_to=%2Fconversations%2Fd3eeafb8-2597-4d6b-a543-738c2e9ced90
+{"ok":false,"url":"http://127.0.0.1:18800/auth/sign-in?return_to=%2Fconversations%2Fd3eeafb8-2597-4d6b-a543-738c2e9ced90"}
+null
+
+$ control-openhands browser count 'testid=chat-input' | jq .count; control-openhands browser text 'testid=read-only-member-banner' --timeout 10000 | jq -r .text; control-openhands browser text body | jq -r .text | grep -c -i 'ready'
+0
+null
+0
+
+$ control-openhands browser screenshot --feature F34.read-only-chat --name guest-conversation | jq -r .path
+/tmp/oh-verify-runs/members-1/evidence/F34.read-only-chat/guest-conversation.png
+
+$ echo '(the PATCH above used a stale second-device cookie: lowering QA Writer earlier ended all its sessions, F35.role-change. New session:)'; node $SI session qa-writer
+(the PATCH above used a stale second-device cookie: lowering QA Writer earlier ended all its sessions, F35.role-change. New session:)
+{"ok":true,"as":"qa-writer","status":302}
+
+$ curl -s -X PATCH -H "Cookie: $WC" -H 'X-OH-Auth: 1' -H "Origin: $B" -H 'Content-Type: application/json' -d '{"status":"active"}' $B/auth/members/guest | jq -c '.member|{display_name,role,status}'; curl -s $B/auth/config | jq .guest
+{"display_name":"Guest","role":"read","status":"active"}
+true
+
+$ control-openhands browser reload >/dev/null; control-openhands browser click 'role=button[name="Look around as guest"]' --expect-url 'conversations/' | jq -c '{ok,url}'; sleep 5; control-openhands browser eval "fetch('/auth/me').then(r=>r.json()).then(j=>j.member.display_name+':'+j.member.role)" | jq -r .value
+{"ok":true,"url":"http://127.0.0.1:18800/conversations/d3eeafb8-2597-4d6b-a543-738c2e9ced90"}
+Guest:read
+
+$ control-openhands browser count 'testid=chat-input' | jq .count; control-openhands browser text 'testid=read-only-member-banner' --timeout 10000 | jq -r .text
+0
+Read access
+
+You can read this conversation. Sending messages needs write access.
+
+$ control-openhands browser screenshot --feature F34.read-only-chat --name guest-conversation | jq -r .path
+/tmp/oh-verify-runs/members-1/evidence/F34.read-only-chat/guest-conversation-2.png
+

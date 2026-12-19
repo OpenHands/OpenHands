@@ -1,0 +1,41 @@
+$ control-openhands browser goto /settings/members >/dev/null; control-openhands browser wait 'testid=members-read-only-note' | jq .ok; control-openhands browser text 'testid=member-item >> has-text=You' --timeout 10000 | jq -r .text
+true
+Guest
+You
+	Read
+
+$ control-openhands browser goto /conversations >/dev/null; control-openhands browser click 'testid=backend-selector' --timeout 10000 | jq .ok; control-openhands browser click 'testid=manage-backends-menu-item' --timeout 10000 | jq .ok; control-openhands browser wait 'testid=manage-backends-row-Local' | jq .ok; control-openhands browser count 'testid=manage-backends-edit-Local' | jq .count; control-openhands browser count 'testid=manage-backends-remove-Local' | jq .count; control-openhands browser screenshot --feature F34.member-backend-key --name guest-desktop | jq -r .path; control-openhands browser press Escape >/dev/null
+true
+true
+true
+0
+0
+/tmp/oh-verify-runs/members-1/evidence/F34.member-backend-key/guest-desktop.png
+
+$ control-openhands browser eval "fetch('/auth/sign-out',{method:'POST',headers:{'X-OH-Auth':'1'}}).then(r=>r.status)" | jq .value; control-openhands browser goto /settings/members >/dev/null; node $SI as qa-writer >/dev/null; control-openhands browser click 'role=button[name="Sign in with GitHub"]' --expect-url 'settings/members' | jq .ok; sleep 2; control-openhands browser testids | jq -c '[.testids[].testid]|map(select(test("onboarding|telemetry")))'
+204
+true
+["sidebar-onboarding-checklist","sidebar-onboarding-checklist-toggle","sidebar-onboarding-checklist-chevron","sidebar-onboarding-checklist-item-configure-llm","sidebar-onboarding-checklist-item-configure-subscription-agent","sidebar-onboarding-checklist-item-start-conversation","sidebar-onboarding-checklist-item-schedule-task","sidebar-onboarding-checklist-item-customize-agent","sidebar-onboarding-checklist-item-connect-mcp","sidebar-onboarding-checklist-item-join-slack"]
+
+$ control-openhands browser goto /conversations >/dev/null; control-openhands browser click 'testid=backend-selector' --timeout 10000 | jq .ok; control-openhands browser click 'testid=manage-backends-menu-item' --timeout 10000 | jq .ok; control-openhands browser click 'testid=manage-backends-edit-Local' --timeout 10000 | jq .ok; sleep 1; control-openhands browser count 'testid=edit-backend-api-key' | jq .count; control-openhands browser count 'testid=edit-backend-name' | jq .count; control-openhands browser text 'testid=edit-backend-status' --timeout 10000 | jq -r .text; control-openhands browser screenshot --feature F34.member-backend-key --name writer-desktop | jq -r .path
+true
+true
+true
+0
+1
+Connected
+·
+Local
+v1.72.0
+/tmp/oh-verify-runs/members-1/evidence/F34.member-backend-key/writer-desktop.png
+
+$ control-openhands browser fill 'testid=edit-backend-name' 'QA Local' | jq .ok; control-openhands browser click 'testid=edit-backend-submit' | jq .ok; control-openhands browser wait 'testid=edit-backend-modal' --state detached | jq .ok; control-openhands browser eval "localStorage.getItem('openhands-backends')" | jq -r .value
+true
+true
+true
+[{"id":"default-local","name":"QA Local","host":"http://127.0.0.1:18800","apiKey":"","kind":"local"}]
+
+$ echo '(name restored)'; control-openhands browser eval "JSON.parse(localStorage.getItem('openhands-backends'))[0].name" | jq -r .value
+(name restored)
+Local
+

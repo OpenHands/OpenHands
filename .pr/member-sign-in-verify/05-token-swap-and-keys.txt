@@ -1,0 +1,57 @@
+$ node $SI session qa-writer
+{"ok":true,"as":"qa-writer","status":302}
+
+$ code -H "Cookie: $WC" $B/api/settings; code $B/api/settings; code -H "Cookie: $WC" -H "X-Session-API-Key: wrong" $B/api/settings
+200
+401
+401
+
+$ echo "session key (X-Session-API-Key, no cookie):"; code -H "X-Session-API-Key: $SK" $B/api/settings; echo "session key in the deprecated query:"; code "$B/api/settings?session_api_key=$SK"
+session key (X-Session-API-Key, no cookie):
+200
+session key in the deprecated query:
+401
+
+$ code -X POST -H "Cookie: $WC" -H "Origin: $B" $B/api/auth/workspace-session
+204
+
+$ curl -s -o /dev/null -w "%{http_code}\n" -X PATCH -H "Cookie: $WC" -H "Origin: $B" -H "Content-Type: application/json" -d "{\"enabled\":true}" $B/api/settings/experimental/projects; tail -n 1 $OH_VERIFY_RUN/private/auth_log.jsonl | jq -c "{credential,name,method,route,params,subject}"; grep -c agent_server.write $OH_VERIFY_RUN/private/state/audit.jsonl
+200
+{"credential":"jwt","name":"QA Writer","method":"PATCH","route":"/settings/experimental/{key}","params":{"key":"projects"},"subject":"member:a97c50d1-67e7-4b01-a7b6-934bfa7ee005"}
+0
+
+$ node $SI key write; node $SI key read; ls -l $OH_VERIFY_RUN/private/sign-in-standin/ | grep agent-key | cut -c1-10,40-
+{"ok":true,"role":"write","id":"agent:861f16db-2180-49e4-b7a9-7af30464bfe1","name":"verify harness (write)"}
+{"ok":true,"role":"read","id":"agent:e4b65a95-4fbb-4b3e-8c21-b25309c27a77","name":"verify harness (read)"}
+-rw-------2 agent-key-read
+-rw-------2 agent-key-write
+
+$ code -H "Authorization: Bearer $W" $B/api/settings; curl -s -w " %{http_code}\n" -H "X-Session-API-Key: $W" $B/api/settings; curl -s -w " %{http_code}\n" -H "Authorization: Bearer abc" $B/api/settings
+200
+{"detail":"Unauthorized"} 401
+{"error":{"code":"unauthenticated","message":"This key or token is not valid here. Agents use keys a write member makes on the Members page."}} 401
+
+$ code -H "Authorization: Bearer $RK" $B/api/conversations/count; curl -s -w " %{http_code}\n" -X PATCH -H "Authorization: Bearer $RK" -H "Content-Type: application/json" -d "{\"enabled\":true}" $B/api/settings/experimental/projects
+200
+{"detail":"This needs write access"} 403
+
+$ N=$(wc -l < $OH_VERIFY_RUN/private/auth_log.jsonl); code -X PATCH -H "Authorization: Bearer $W" -H "Content-Type: application/json" -d "{\"enabled\":true}" $B/api/settings/experimental/projects; tail -n 1 $OH_VERIFY_RUN/private/auth_log.jsonl | jq -c "{credential,subject,name}"; echo "lines before=$N after=$(wc -l < $OH_VERIFY_RUN/private/auth_log.jsonl)"
+200
+{"credential":"jwt","subject":"member:agent:861f16db-2180-49e4-b7a9-7af30464bfe1","name":"verify harness (write)"}
+lines before=12 after=13
+
+$ curl -s -X POST -H "Authorization: Bearer $W" -H "Origin: $B" -H "X-OH-Auth: 1" $B/auth/agents; echo; curl -s -X POST -H "Authorization: Bearer $W" -H "Origin: $B" -H "X-OH-Auth: 1" -H "Content-Type: application/json" -d "{\"audience\":\"agent-server\"}" $B/auth/token; echo
+{"error":{"code":"unauthenticated","message":"Sign in first."}}
+{"error":{"code":"unauthenticated","message":"Sign in first."}}
+
+$ curl -s -H "Cookie: $WC" $B/auth/members | jq -c "[.members[]|select(.is_agent)|{display_name,role,is_agent}]"
+[{"display_name":"verify harness (read)","role":"read","is_agent":true},{"display_name":"verify harness (write)","role":"write","is_agent":true}]
+
+$ N=$(wc -l < $OH_VERIFY_RUN/private/auth_log.jsonl); code -X PATCH -H "X-Session-API-Key: $SK" -H "Content-Type: application/json" -d "{\"enabled\":true}" $B/api/settings/experimental/projects; echo "lines before=$N after=$(wc -l < $OH_VERIFY_RUN/private/auth_log.jsonl)"; tail -n 1 $OH_VERIFY_RUN/private/auth_log.jsonl | jq -c "{credential,subject,name,method}"
+200
+lines before=13 after=14
+{"credential":"session_api_key","subject":null,"name":null,"method":"PATCH"}
+
+$ node $SI session qa-reader
+{"ok":false,"as":"qa-reader","status":403}
+

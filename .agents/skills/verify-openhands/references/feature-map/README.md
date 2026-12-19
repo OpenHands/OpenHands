@@ -263,8 +263,10 @@ How to write and prove new entries: [../mapping.md](../mapping.md).
 | F31 | [Factories](F31-factories.md) | Factories list and factory pages, create and rename, the dashboard limited to one factory, moving an automation out of a factory, the experimental switch | sidebar **Factories**, `/factories`, `/factories/<id>`, an automation's actions menu | local backend with Agent Server 1.63.1 or newer and an automation service with factories; Cloud and Enterprise flag and member view: blocked | 14 |
 | F32 | [Projects (default view)](F32-projects.md) | flag gate, projects in the sidebar, New project with a server-started coordinator, board grouped by what needs you, Resolve/Reopen, membership, files (preview, download, delete), attach to a message, badge and compact headers | rail Projects (New project), sidebar Projects section and its +, `/projects/<id>`, project badge | `projects` experimental flag; Agent Server with #6602 (73513fdee+); real LLM for coordinator branches | 19 |
 | F33 | [Marketplace](F33-marketplace.md) | the experimental Marketplace switch, one catalog of MCP servers, skills, plugins, Apps and templates: kind tabs, search, facets, details panel, install/manage/set up/replace, adding marketplaces from other repositories, trust, refresh, remove, catalog errors | **Customize** with the switch on, `/marketplace` | Settings → Experimental → Marketplace; github.com for added repositories | 15 |
+| F34 | [Member sign-in](F34-member-sign-in.md) | opt-in `--members`: the front on the public port (no automation), one-time local sign-in link, host sign-in page and gate, seeded and refused sign-in, keyless members (no key field in Edit backend), readers skip setup, writers onboard only for the first setup, agent-server token swap beside the session key, agent keys on the API and in an agent's browser, agent-server write log, origin rule, member sockets, refusal screen, keyring-only secrets, invite redemption, guest, read-only chat and launcher, sign-out and sessions, access tokens, write guard | any page of a `--members` Canvas; the launcher's one-time link (`control-openhands login`); `/auth/sign-in`; invite links | `launch --members` with an agent-server that takes member tokens (software-agent-sdk#7628); `fixtures/sign-in-standin.mjs` (GitHub/Google stand-in, run keyring, agent keys); real providers blocked | 25 |
+| F35 | [Members](F35-members.md) | member list, access changes, last write member, disable/enable, Guest on/off, sign out everywhere, GitHub and Google invites, pending invites, agent keys, read and guest views, session lost elsewhere, key-only Canvas | Settings → **Members**, command menu, `/settings/members` | F34's stand-in run; signed-in member | 16 |
 
-33 families, 961 sub-features. `control-openhands map ids` lists every ID with its file.
+35 families, 1002 sub-features. `control-openhands map ids` lists every ID with its file.
 
 ### Neighbouring families
 
@@ -277,6 +279,7 @@ Several pages are shared. Each behavior has one owner; the others reference its 
 - Factories: the Factories pages, the experimental switch for them and Change factory are F31; the dashboard a factory page shows is F21's, limited to the factory.
 - Customize: MCP F17, skills F18, plugins F19, apps F20, Marketplace F33; the hub and its navigation are in F17. Installs started from the Marketplace end on the kind's own page, which owns what happens there.
 - Backends: adding and switching backends is F25; launcher flags that create them are F26.
+- Member sign-in (`--members`): the host's sign-in page, sessions, tokens and the read-only views are F34; the Members settings page, and the invites and agent keys it makes, are F35 (redeeming an invite is F34). Members pass no API-key screen (F34.keyless-member), readers no first-run setup (F34.read-member-no-setup); the API-key screen itself is F01, and the launcher's other flags are F26.
 
 ## Not mapped
 
