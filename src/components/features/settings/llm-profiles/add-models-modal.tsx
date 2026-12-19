@@ -480,8 +480,13 @@ export function AddModelsModal({
                 const disabled = submitting || row.status === "saved";
                 // Show the model name without the provider prefix — the
                 // prefix is implied by the selected connection and just adds
-                // visual noise to every row.
-                const shortName = row.model.split("/").pop() ?? row.model;
+                // visual noise to every row. Preserve any nested slashes in
+                // the model id itself (e.g. Ollama `hf.co/org/model:quant`).
+                const shortName =
+                  selectedProvider &&
+                  row.model.startsWith(`${selectedProvider}/`)
+                    ? row.model.slice(selectedProvider.length + 1)
+                    : (row.model.split("/").pop() ?? row.model);
                 return (
                   <li
                     key={row.model}

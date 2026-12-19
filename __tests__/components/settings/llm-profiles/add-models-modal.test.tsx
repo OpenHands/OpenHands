@@ -641,4 +641,28 @@ describe("AddModelsModal", () => {
     // And the rows are re-selected (preselect intent carries across the reopen).
     expect(screen.getByTestId("add-models-submit")).not.toBeDisabled();
   });
+
+  it("preserves nested model namespaces after stripping the selected provider prefix", async () => {
+    vi.mocked(ConfigService.searchModels).mockResolvedValue({
+      items: [
+        model("ollama", "ornith-quality:latest", false),
+        model("ollama", "hf.co/bartowski/UI-Venus-2-9B-GGUF:Q4_K_M", false),
+      ],
+      next_page_id: null,
+    });
+    const ollamaConnection = makeConnection({
+      id: "conn-ollama",
+      display_name: "Local Ollama",
+      provider: "ollama",
+      base_url: "http://127.0.0.1:11434",
+    });
+
+    renderModal(ollamaConnection, []);
+
+    await screen.findByTestId("add-models-row-ollama/ornith-quality:latest");
+    expect(screen.getByText("ornith-quality:latest")).toBeInTheDocument();
+    expect(
+      screen.getByText("hf.co/bartowski/UI-Venus-2-9B-GGUF:Q4_K_M"),
+    ).toBeInTheDocument();
+  });
 });
