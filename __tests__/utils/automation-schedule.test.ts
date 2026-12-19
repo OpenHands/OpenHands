@@ -77,6 +77,51 @@ describe("automation-schedule", () => {
       },
     );
 
+    it("round-trips a one-time schedule through a year-pinned cron", () => {
+      // Arrange — a Once pick whose year a five-field cron would drop,
+      // turning it into a yearly schedule.
+      const once = {
+        frequency: "once",
+        scheduleDateTime: "2027-03-05T10:00",
+      } as const;
+
+      // Act
+      const written = scheduleToCron({ ...base, ...once });
+      const read = cronToScheduleFields(written);
+
+      // Assert — the saved expression names the year, and reopening it
+      // lands back on Once with the same date instead of Custom.
+      expect(written).toBe("0 10 5 3 * 0 2027");
+      expect(read).toEqual(once);
+      expect(parseCronSchedule(written)).toEqual({
+        kind: "once",
+        hour: 10,
+        minute: 0,
+        day: 5,
+        month: 3,
+        year: 2027,
+      });
+    });
+
+    it("does not reinterpret a legacy five-field date cron as one-time", () => {
+      // Arrange — saved before Once kept its year, this is
+      // indistinguishable from an intentional yearly custom schedule.
+      const read = cronToScheduleFields("0 10 5 3 *");
+
+      // Assert
+      expect(read).toEqual({
+        frequency: "custom",
+        customSchedule: "0 10 5 3 *",
+      });
+    });
+
+    it("keeps a year-pinned cron for a date that does not exist as custom", () => {
+      expect(cronToScheduleFields("0 10 30 2 * 0 2027")).toEqual({
+        frequency: "custom",
+        customSchedule: "0 10 30 2 * 0 2027",
+      });
+    });
+
     it("keeps a cron the tabs cannot name as a custom expression", () => {
       // Act
       const read = cronToScheduleFields("*/15 * * * *");

@@ -58,6 +58,17 @@ function describeCron(
   if (parsed.kind === "custom") return describeSubDailyCron(cron, t);
 
   const time = formatClockTime(parsed.hour, parsed.minute, locale);
+  if (parsed.kind === "once") {
+    const date = new Date(
+      Date.UTC(parsed.year, parsed.month - 1, parsed.day),
+    ).toLocaleDateString(locale, {
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+      timeZone: "UTC",
+    });
+    return t(I18nKey.AUTOMATIONS$SCHEDULE$ONCE_ON, { date, time });
+  }
   if (parsed.kind === "daily") {
     return t(I18nKey.AUTOMATIONS$SCHEDULE$DAILY_AT, { time });
   }
