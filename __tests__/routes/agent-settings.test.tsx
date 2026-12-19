@@ -2149,7 +2149,7 @@ describe("AgentSettingsScreen — condenser and verification", () => {
   const STORED = {
     agent_kind: "openhands",
     mcp_server_refs: null,
-    condenser: { enable_default_condenser: true, condenser_max_size: 100 },
+    condenser: { enable_default_condenser: true, max_size: 100 },
     verification: {
       critic_enabled: true,
       critic_mode: "finish_and_message",
@@ -2178,7 +2178,7 @@ describe("AgentSettingsScreen — condenser and verification", () => {
       agentSettingsOverride: STORED,
     });
     const maxSize = await screen.findByTestId(
-      "sdk-settings-condenser.condenser_max_size",
+      "sdk-settings-condenser.max_size",
     );
     expect(maxSize).toHaveValue(100);
     expect(control().isDirty).toBe(false);
@@ -2190,7 +2190,7 @@ describe("AgentSettingsScreen — condenser and verification", () => {
 
     await waitFor(() => expect(control().isDirty).toBe(true));
     expect(control().buildAgentProfileFields()).toMatchObject({
-      condenser: { enable_default_condenser: true, condenser_max_size: 120 },
+      condenser: { enable_default_condenser: true, max_size: 120 },
     });
     expect(control().buildAgentProfileFields()).not.toHaveProperty(
       "verification",
