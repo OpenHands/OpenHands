@@ -73,11 +73,19 @@ type OverviewPanelBlock =
     }
   | { kind: "git"; key: "git" };
 
+const OVERVIEW_PANEL_LOCAL_STORAGE_KEYS = [
+  "unpinnedOverviewSections",
+  "unpinnedOverviewGitParts",
+] as const;
+
 export function ConversationOverviewPanel() {
   const { t } = useTranslation("openhands");
   const stats = useConversationOverviewStats();
   const { conversationId } = useConversationId();
-  const { state } = useConversationLocalStorageState(conversationId);
+  const { state } = useConversationLocalStorageState(
+    conversationId,
+    OVERVIEW_PANEL_LOCAL_STORAGE_KEYS,
+  );
   const { isConnected: isGitConnected } = useConversationPrimaryRepository();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const menuAnchorRef = useRef<HTMLButtonElement>(null);

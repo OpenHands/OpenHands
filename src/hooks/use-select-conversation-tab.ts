@@ -1,4 +1,4 @@
-import { useConversationLocalStorageState } from "#/utils/conversation-local-storage";
+import { setConversationState } from "#/utils/conversation-local-storage";
 import {
   useConversationStore,
   type ConversationTab,
@@ -26,18 +26,19 @@ export function useSelectConversationTab() {
     setCommitsAutoExpandSection,
   } = useConversationStore();
 
-  const { setSelectedTab: setPersistedSelectedTab, setRightPanelShown } =
-    useConversationLocalStorageState(conversationId ?? "");
-
   const setPanelOpen = (open: boolean) => {
     setHasRightPanelToggled(open);
     setIsRightPanelShown(open);
-    setRightPanelShown?.(open);
+    if (conversationId) {
+      setConversationState(conversationId, { rightPanelShown: open });
+    }
   };
 
   const onTabChange = (value: ConversationTab | null) => {
     setSelectedTab(value);
-    setPersistedSelectedTab(value);
+    if (conversationId) {
+      setConversationState(conversationId, { selectedTab: value });
+    }
   };
 
   /**
