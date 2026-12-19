@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { I18nKey } from "#/i18n/declaration";
 import { useNavigation } from "#/context/navigation-context";
 import { useActiveBackend } from "#/contexts/active-backend-context";
+import type { ResolvedActiveBackend } from "#/api/backend-registry/types";
 import { useAutomationPermissions } from "#/hooks/use-automation-permissions";
 import { useSharedConversationDiscovery } from "#/hooks/query/use-shared-conversation-discovery";
 import { useBackendScopedPath } from "#/hooks/use-backend-scoped-path";
@@ -22,7 +23,6 @@ import { ConfirmArchiveModal } from "./confirm-archive-modal";
 import { ConfirmDeleteModal } from "./confirm-delete-modal";
 import { ConfirmStopModal } from "./confirm-stop-modal";
 import { NavigationLink } from "#/components/shared/navigation-link";
-import { ExitConversationModal } from "./exit-conversation-modal";
 import { useClickOutsideElement } from "#/hooks/use-click-outside-element";
 import {
   SIDEBAR_RAIL_COLLAPSE_MAX_WIDTH,
@@ -32,6 +32,7 @@ import { Provider } from "#/types/settings";
 import type { LocalWorkspace } from "#/types/workspace";
 import { useUpdateConversation } from "#/hooks/mutation/use-update-conversation";
 import { useUpdateConversationTags } from "#/hooks/mutation/use-update-conversation-tags";
+import { useUpdateConversationPublicFlag } from "#/hooks/mutation/use-update-conversation-public-flag";
 import { EditConversationTagsModal } from "./edit-conversation-tags-modal";
 import {
   displayErrorToast,
@@ -55,6 +56,7 @@ import { ConversationPanelNewThreadPicker } from "./conversation-panel-new-threa
 import { ConversationGroupFolderList } from "./conversation-group-folder-list";
 import { ConversationPanelPinnedSection } from "./conversation-panel-pinned-section";
 import { SharedConversationList } from "./shared-conversation-list";
+import { SharedConversationLayoutsMenu } from "./shared-conversation-layouts-menu";
 import { SegmentedToggle } from "#/components/features/files-tab/segmented-toggle";
 import { ConversationSubConversationGroup } from "./conversation-sub-conversation-group";
 import {
@@ -90,7 +92,11 @@ import {
 import { uniqueById } from "#/utils/unique-by-id";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import { isEffectivelyArchivedConversation } from "#/utils/conversation-archive-status";
-import type { SandboxStatus } from "#/api/conversation-service/agent-server-conversation-service.types";
+import type {
+  SandboxStatus,
+  SandboxWorkspace,
+} from "#/api/conversation-service/agent-server-conversation-service.types";
+import { useTurnIntoProjectCommands } from "#/hooks/mutation/use-turn-into-project";
 
 interface ConversationPanelProps {
   onClose?: () => void;
@@ -117,14 +123,11 @@ export function ConversationPanel({
   const isSharedConversationDiscoveryEnabled = useSharedConversationDiscovery();
   // Members share conversations with a cloud team workspace only: a personal
   // one's org id is the user id, and it has no other members to list for.
+  const isTeamOrg =
+    activeBackend.kind === "cloud" && !!orgId && !!userId && orgId !== userId;
   // An Org Admin can also hide the list from the org's members.
   const canShowSharedList =
-    !compact &&
-    activeBackend.kind === "cloud" &&
-    !!orgId &&
-    !!userId &&
-    orgId !== userId &&
-    isSharedConversationDiscoveryEnabled;
+    !compact && isTeamOrg && isSharedConversationDiscoveryEnabled;
   const [listScope, setListScope] = React.useState<"private" | "shared">(
     "private",
   );
@@ -141,13 +144,15 @@ export function ConversationPanel({
     React.useState(false);
   const [confirmArchiveModalVisible, setConfirmArchiveModalVisible] =
     React.useState(false);
-  const [editTagsModalVisible, setEditTagsModalVisible] = React.useState(false);
+  // The tag editor's target, read when it opens: the tags it starts from and
+  // the backend and organization its save must go to.
+  const [editTagsTarget, setEditTagsTarget] = React.useState<{
+    conversationId: string;
+    tags: Record<string, string> | null | undefined;
+    scope: ResolvedActiveBackend;
+  } | null>(null);
   const [confirmStopModalVisible, setConfirmStopModalVisible] =
     React.useState(false);
-  const [
-    confirmExitConversationModalVisible,
-    setConfirmExitConversationModalVisible,
-  ] = React.useState(false);
   const [confirmDeleteAllVisible, setConfirmDeleteAllVisible] =
     React.useState(false);
   const [deleteAllPreparation, setDeleteAllPreparation] = React.useState<
@@ -1044,7 +1049,8 @@ export function ConversationPanel({
     useDeleteConversation();
   const { mutate: pauseConversation } = useUnifiedPauseConversation();
   const { mutate: updateConversation } = useUpdateConversation();
-  const { mutate: updateConversationTags } = useUpdateConversationTags();
+  const { mutateAsync: updateConversationTags } = useUpdateConversationTags();
+  const { mutate: updatePublicFlag } = useUpdateConversationPublicFlag();
 
   // The next page of conversations is loaded only via the explicit "Load
   // more" link rendered at the end of the list — there is no scroll-driven
@@ -1088,15 +1094,22 @@ export function ConversationPanel({
     [createConversation, isCreatingConversationFlow, navigate],
   );
 
-  // Mirrors the `/new` command: the new conversation reuses the row's sandbox
-  // and nothing else. No parent id, so it shows up in this list; no
-  // repository, so the backend doesn't touch the shared working tree's branch.
+  // Starts a conversation from the row's conversation, in its sandbox: in a
+  // workspace of its own or in the same workspace. No parent id, so it shows
+  // up in this list; no repository, because the backend takes the
+  // repositories from the source conversation.
   const handleNewConversationInSandbox = React.useCallback(
-    (sandboxId: string) => {
+    (
+      sandboxId: string,
+      sourceConversationId: string,
+      sandboxWorkspace: SandboxWorkspace,
+    ) => {
       if (isCreatingConversationRef.current) return;
       createConversation(
         {
           sandboxId,
+          sourceConversationId,
+          sandboxWorkspace,
           entryPoint: "sidebar_new_conversation_in_sandbox",
         },
         {
@@ -1127,29 +1140,47 @@ export function ConversationPanel({
     [],
   );
 
-  // Editing tags is a local agent-server affordance: Cloud conversations
-  // don't carry server-side tags (`tags` stays null), so the card leaves
-  // `onEditTags` undefined on Cloud and the menu item never appears there.
-  const handleEditTags = React.useCallback((conversationId: string) => {
-    setEditTagsModalVisible(true);
-    setSelectedConversationId(conversationId);
-  }, []);
+  const turnIntoProjectCommand = useTurnIntoProjectCommands();
 
-  const handleConfirmEditTags = React.useCallback(
-    (mergedTags: Record<string, string>) => {
-      if (!selectedConversationId) {
-        return;
-      }
-      updateConversationTags(
-        { conversationId: selectedConversationId, tags: mergedTags },
-        {
-          onSuccess: () => {
-            displaySuccessToast(t(I18nKey.CONVERSATION$TAGS_UPDATED));
-          },
-        },
-      );
+  // Read through a ref so opening the editor snapshots the row's tags without
+  // re-creating every row's handler on each list update.
+  const allLoadedConversationsRef = React.useRef(allLoadedConversations);
+  React.useLayoutEffect(() => {
+    allLoadedConversationsRef.current = allLoadedConversations;
+  }, [allLoadedConversations]);
+
+  // Tags are edited on both backends: the local agent-server stores them on
+  // the conversation, Cloud in the app conversation's metadata.
+  const handleEditTags = React.useCallback(
+    (conversationId: string) => {
+      setEditTagsTarget({
+        conversationId,
+        tags: allLoadedConversationsRef.current.find(
+          (conversation) => conversation.id === conversationId,
+        )?.tags,
+        scope: { backend: activeBackend, orgId },
+      });
     },
-    [selectedConversationId, t, updateConversationTags],
+    [activeBackend, orgId],
+  );
+
+  // Resolves once saved, closing the editor; a rejection reaches the editor,
+  // which keeps the draft and shows the error. Only the editor that saved is
+  // closed: the user may have closed it and opened another meanwhile.
+  const handleConfirmEditTags = React.useCallback(
+    async (mergedTags: Record<string, string>) => {
+      const target = editTagsTarget;
+      if (!target) return;
+      await updateConversationTags({
+        conversationId: target.conversationId,
+        currentTags: target.tags,
+        tags: mergedTags,
+        scope: target.scope,
+      });
+      setEditTagsTarget((current) => (current === target ? null : current));
+      displaySuccessToast(t(I18nKey.CONVERSATION$TAGS_UPDATED));
+    },
+    [editTagsTarget, t, updateConversationTags],
   );
 
   // Unarchiving needs no confirmation: it restores a row the user can archive
@@ -1193,6 +1224,13 @@ export function ConversationPanel({
       unpinConversation(activeBackend.id, conversation.id);
     },
     [activeBackend.id, unpinConversation, updateConversationTagFlags],
+  );
+
+  const handleToggleShared = React.useCallback(
+    (conversationId: string, isShared: boolean) => {
+      updatePublicFlag({ conversationId, isPublic: isShared });
+    },
+    [updatePublicFlag],
   );
 
   const handleStopConversation = React.useCallback((conversationId: string) => {
@@ -1388,7 +1426,7 @@ export function ConversationPanel({
       // runtime cannot be restored from this menu, so such a row offers neither
       // "Archive" nor "Unarchive", even when a stored archive flag is set.
       const explicitlyArchived = archivedIdSet.has(conversation.id);
-      // "New Conversation in Sandbox" needs a sandbox the backend can start a
+      // "New Conversation" needs a sandbox the backend can start a
       // conversation in: Cloud rows only (the local adapter carries no sandbox
       // id), and not one whose runtime is MISSING or ERROR, which the start
       // task rejects. A PAUSED sandbox is resumed by the backend.
@@ -1444,7 +1482,8 @@ export function ConversationPanel({
           contextMenuId={contextMenuId}
           isInMobileDrawer={isInMobileDrawer}
           inPinnedSection={!!options?.inPinnedSection}
-          allowEditTags={activeBackend.kind === "local"}
+          allowEditTags
+          allowShareWithOrg={isTeamOrg}
           showHoverMetadata={showHoverMetadata}
           showRepoBranchMetadata={showRepoBranchMetadata}
           showLlmProfiles={showLlmProfiles}
@@ -1464,8 +1503,10 @@ export function ConversationPanel({
           handleStopConversation={handleStopConversation}
           handleNewConversationInSandbox={handleNewConversationInSandbox}
           handleEditTags={handleEditTags}
+          turnIntoProjectCommand={turnIntoProjectCommand}
           handleConversationTitleChange={handleConversationTitleChange}
           handleTogglePin={handleTogglePin}
+          handleToggleShared={handleToggleShared}
           setOpenContextMenuId={setOpenContextMenuId}
         />
       );
@@ -1486,10 +1527,13 @@ export function ConversationPanel({
       handleDeleteProject,
       handleEditTags,
       handleNewConversationInSandbox,
+      turnIntoProjectCommand,
       handleStopConversation,
       handleTogglePin,
+      handleToggleShared,
       handleUnarchiveProject,
       isRowArchived,
+      isTeamOrg,
       onClose,
       openContextMenuId,
       pinnedIds,
@@ -1595,8 +1639,16 @@ export function ConversationPanel({
               <ConversationPanelNewThreadPicker
                 backendKind={activeBackend.kind}
               />
-              {/* Its filters and "Delete all" act on the private list only. */}
-              {!showSharedList && (
+              {/* The View settings apply to whichever list shows. The shared
+                  list's menu offers that list's facets and no "Delete all". */}
+              {showSharedList ? (
+                <SharedConversationLayoutsMenu
+                  menuOpen={filterMenuOpen}
+                  setMenuOpen={setFilterMenuOpen}
+                  menuRef={filterMenuRef}
+                  backendKind={activeBackend.kind}
+                />
+              ) : (
                 <ConversationLayoutsMenu
                   menuOpen={filterMenuOpen}
                   setMenuOpen={setFilterMenuOpen}
@@ -1638,7 +1690,7 @@ export function ConversationPanel({
 
       {/* Sits above the list, not inside the scroll container: a filter that
           scrolls out of view is a filter the user can't see. */}
-      {!compact && !showSharedList && (
+      {!compact && (
         <ConversationActiveTagFilters
           selectedFacets={selectedTagFacets}
           onToggleFacet={toggleTagFacet}
@@ -1941,21 +1993,14 @@ export function ConversationPanel({
         />
       )}
 
-      {editTagsModalVisible && (
+      {editTagsTarget && (
         <EditConversationTagsModal
-          // Read the complete map (including reserved/internal keys) so the
-          // modal can merge user edits without dropping them; look it up in
-          // the unfiltered loaded set so archived rows still resolve.
-          tags={
-            allLoadedConversations.find(
-              (conversation) => conversation.id === selectedConversationId,
-            )?.tags
-          }
-          onConfirm={(mergedTags) => {
-            handleConfirmEditTags(mergedTags);
-            setEditTagsModalVisible(false);
-          }}
-          onCancel={() => setEditTagsModalVisible(false)}
+          // The complete map (including reserved/internal keys) read from the
+          // unfiltered loaded set when the editor opened, so archived rows
+          // resolve and the modal merges user edits without dropping them.
+          tags={editTagsTarget.tags}
+          onConfirm={handleConfirmEditTags}
+          onCancel={() => setEditTagsTarget(null)}
         />
       )}
 
@@ -1990,16 +2035,6 @@ export function ConversationPanel({
             setConfirmStopModalVisible(false);
           }}
           onCancel={() => setConfirmStopModalVisible(false)}
-        />
-      )}
-
-      {confirmExitConversationModalVisible && (
-        <ExitConversationModal
-          onConfirm={() => {
-            onClose?.();
-          }}
-          onClose={() => setConfirmExitConversationModalVisible(false)}
-          onCancel={() => setConfirmExitConversationModalVisible(false)}
         />
       )}
     </div>

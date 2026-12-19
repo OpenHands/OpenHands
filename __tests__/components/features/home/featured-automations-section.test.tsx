@@ -638,6 +638,42 @@ describe("home automations composer layout", () => {
     expect(AutomationService.getAutomationRuns).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps a pinned automation on the dashboard when more than 20 newer automations are enabled", async () => {
+    // Arrange: 21 enabled automations, newest first; the pin is the 21st,
+    // outside the 20 the recent-activity list fetches runs for.
+    const automations = Array.from({ length: 21 }, (_, index) =>
+      makeAutomation({
+        id: `auto-${index + 1}`,
+        name: `Automation ${index + 1}`,
+      }),
+    );
+    vi.mocked(AutomationService.getAutomations).mockResolvedValue({
+      automations,
+      total: automations.length,
+    });
+    vi.mocked(SettingsService.getSettings).mockResolvedValue({
+      ...DEFAULT_SETTINGS,
+      home_pinned_automations: ["auto-21"],
+    });
+
+    // Act
+    renderHomeAutomations(<PinnedAutomationsDashboard />);
+
+    // Assert: the card renders with its run state.
+    const dashboard = await screen.findByTestId("pinned-automations-dashboard");
+    const pinnedCard = within(dashboard).getByTestId(
+      "pinned-automation-card-auto-21",
+    );
+    expect(
+      await within(pinnedCard).findByTestId("automation-run-stats"),
+    ).toBeInTheDocument();
+    expect(AutomationService.getAutomationRuns).toHaveBeenCalledWith(
+      "auto-21",
+      expect.anything(),
+      expect.anything(),
+    );
+  });
+
   it("shows an error toast when turning an automation off fails", async () => {
     vi.mocked(AutomationService.toggleAutomation).mockRejectedValue(
       new Error("backend unavailable"),

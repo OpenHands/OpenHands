@@ -2,14 +2,7 @@
 import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
-const eslint = new ESLint({
-  overrideConfig: [
-    {
-      languageOptions: { parserOptions: { project: null } },
-      rules: { "@typescript-eslint/prefer-optional-chain": "off" },
-    },
-  ],
-});
+const eslint = new ESLint();
 const arbitrary =
   'export function Probe() { return <div className="w-[123px]" />; }';
 const severities = async (source: string, filePath: string) => {
@@ -22,6 +15,14 @@ const severities = async (source: string, filePath: string) => {
 
 describe("Canvas arbitrary-value guard adoption", () => {
   it.each([
+    "src/components/features/sidebar/mars-session-panel.tsx",
+    "src/components/features/conversation/conversation-name-context-menu.tsx",
+    "src/components/features/conversation-panel/local-new-conversation-menu.tsx",
+    "src/components/features/conversation/conversation-git-actions-menu.tsx",
+    "src/components/features/conversation/conversation-overview-context-menu.tsx",
+    "src/components/features/conversation/conversation-tabs/conversation-tabs-context-menu.tsx",
+    "src/components/features/conversation/conversation-overview-toggle.tsx",
+    "src/components/features/conversation/conversation-tabs/conversation-tabs.tsx",
     "src/components/shared/modals/modal-backdrop.tsx",
     "src/components/features/backends/environment-switch-overlay.tsx",
     "src/components/features/backends/manage-backends-modal.tsx",
@@ -30,9 +31,12 @@ describe("Canvas arbitrary-value guard adoption", () => {
     "src/components/features/sidebar/sidebar.tsx",
     "src/components/features/sidebar/sidebar-rail-body.tsx",
     "src/components/features/conversation-panel/conversation-panel.tsx",
+    "src/components/features/conversation-panel/exit-conversation-modal.tsx",
     "src/components/features/projects/project-sidebar/project-sidebar.tsx",
+    "src/components/features/sidebar/sidebar-projects.tsx",
     "src/components/features/conversation/conversation-name-with-status.tsx",
     "src/components/features/command-menu/command-menu.tsx",
+    "src/components/features/automations/detail/run-logs-modal.tsx",
     "src/components/features/backends/backend-version.tsx",
     "src/components/features/settings/settings-nav-header.tsx",
     "src/utils/settings-list-classes.ts",
@@ -52,13 +56,18 @@ describe("Canvas arbitrary-value guard adoption", () => {
     "src/components/features/chat/btw-messages.tsx",
     "src/components/features/conversation/conversation-overview-drawer.tsx",
     "src/ui/pre.tsx",
+    "src/components/conversation-events/chat/event-message-components/corrective-nudge-message.tsx",
     "src/routes/launch.tsx",
     "src/components/features/chat/chat-status-indicator.tsx",
     "src/components/features/chat/components/context-window-ring.tsx",
     "src/components/features/chat/user-message-body.tsx",
     "src/components/features/chat/change-agent-button.tsx",
     "src/components/features/chat/chat-message.tsx",
+    "src/components/features/chat/components/chat-input-field.tsx",
+    "src/components/features/onboarding/steps/say-hello-step.tsx",
     "src/components/features/chat/components/chat-input-container.tsx",
+    "src/components/features/chat/components/chat-input-actions.tsx",
+    "src/components/features/chat/components/chat-input-model.tsx",
     "src/components/features/chat/plan-preview.tsx",
     "src/components/features/conversation/conversation-main/conversation-main.tsx",
     "src/components/features/chat/drag-over.tsx",
@@ -90,6 +99,8 @@ describe("Canvas arbitrary-value guard adoption", () => {
     "src/components/features/home/featured-automations/pinned-automation-card.tsx",
     "src/components/features/home/featured-automations/automation-run-activity-sparkline.tsx",
     "src/components/features/home/home-chat-launcher.tsx",
+    "src/components/features/chat/components/chat-input-llm-profile-picker.tsx",
+    "src/components/features/settings/agent-profiles/agent-profiles-local-view.tsx",
     "src/components/features/markdown/headings.tsx",
     "src/components/features/mcp-page/mcp-logo-stack-badge.tsx",
     "src/components/features/mcp-logo-badge.tsx",
@@ -100,6 +111,8 @@ describe("Canvas arbitrary-value guard adoption", () => {
     "src/routes/device-verify.tsx",
     "src/routes/project.tsx",
     "src/utils/modal-classes.ts",
+    "src/components/shared/risk-alert.tsx",
+    "src/components/features/chat/message-reactions.tsx",
   ])("rejects an arbitrary value in migrated owner %s", async (filePath) => {
     const source = filePath.endsWith(".ts")
       ? 'import { cn } from "#/utils/utils"; export const probe = cn("w-[123px]");'
@@ -108,9 +121,9 @@ describe("Canvas arbitrary-value guard adoption", () => {
   });
 
   it.each(["src/routes/geometry-probe.tsx", "src/ui/geometry-probe.tsx"])(
-    "retains warnings in unadopted owner %s",
+    "rejects arbitrary values in a new route or primitive %s",
     async (filePath) => {
-      expect(await severities(arbitrary, filePath)).toEqual([1]);
+      expect(await severities(arbitrary, filePath)).toEqual([2]);
     },
   );
 
@@ -121,5 +134,84 @@ describe("Canvas arbitrary-value guard adoption", () => {
         "src/components/features/command-menu/command-menu.tsx",
       ),
     ).toEqual([]);
+  });
+});
+
+describe("Shared class-recipe arbitrary-value policy", () => {
+  it.each([
+    "src/utils/status-tone-classes.ts",
+    "src/utils/extension-module-card-classes.ts",
+    "src/utils/settings-like-page-layout-classes.ts",
+    "src/utils/form-control-classes.ts",
+    "src/utils/new-recipe-classes.ts",
+  ])("rejects off-token values in exported recipes in %s", async (filePath) => {
+    expect(
+      await severities(
+        'export const recipe = "w-[137px] bg-[#123456] [scrollbar-gutter:stable]";',
+        filePath,
+      ),
+    ).toEqual([2, 2, 2]);
+    expect(
+      await severities(
+        'export const recipe = "w-full bg-surface data-[state=open]:w-full @min-[600px]:grid-cols-2";',
+        filePath,
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe("Loading and activity definition-site policy", () => {
+  it.each([
+    "src/components/features/automations/setup/setup-field.tsx",
+    "src/components/features/backends/managed-agents/managed-agents-labels.ts",
+    "src/components/features/home/featured-automations/automation-run-activity-metrics.ts",
+    "src/components/features/chat/chat-messages-skeleton.tsx",
+  ])("rejects hidden arbitrary recipes in %s", async (filePath) => {
+    expect(
+      await severities(
+        'export const recipes = { active: "shadow-[0_0_24px_black]", widths: ["w-[25%]"] };',
+        filePath,
+      ),
+    ).toEqual([2, 2]);
+    expect(
+      await severities(
+        'export const recipes = { active: "shadow-session-ready", width: "w-chat-skeleton-25", tag: "pending" };',
+        filePath,
+      ),
+    ).toEqual([]);
+    expect(
+      await severities(
+        'export const programData = "w-[25%]";',
+        filePath.replace(/[^/]+$/, "unrelated-program-data.ts"),
+      ),
+    ).toEqual([]);
+  });
+});
+
+// The only warning-only paths are current owners with audited remaining debt.
+describe("Arbitrary-value default and legacy boundary", () => {
+  it.each([
+    "src/components/features/conversation-panel/cloud-new-conversation-menu.tsx",
+  ])("retains warnings only in legacy owner %s", async (filePath) => {
+    expect(await severities(arbitrary, filePath)).toEqual([1]);
+    const siblingPath = filePath.replace(/[^/]+$/, "new-owner.tsx");
+    expect(await severities(arbitrary, siblingPath)).toEqual([2]);
+  });
+
+  it("rejects an arbitrary value in an existing clean owner outside the former adoption list", async () => {
+    expect(
+      await severities(arbitrary, "src/components/shared/navigation-link.tsx"),
+    ).toEqual([2]);
+  });
+});
+
+describe("Canvas App DOM class recipes", () => {
+  it("rejects arbitrary classes assigned through DOM APIs at their owner", async () => {
+    expect(
+      await severities(
+        'const button = document.createElement("button"); button.className = "text-[var(--oh-accent-foreground)]";',
+        "src/extensions/canvas-extension-app-view.ts",
+      ),
+    ).toEqual([2]);
   });
 });

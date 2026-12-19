@@ -1,33 +1,21 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { useChatInputLlmProfileState } from "#/hooks/use-chat-input-llm-profile-state";
-import { ComboboxCaretInline } from "#/ui/combobox-caret";
+import { useChatInputProfileState } from "#/hooks/use-chat-input-profile-state";
 import SettingsGearIcon from "#/icons/settings-gear.svg?react";
 import CheckIcon from "#/icons/checkmark.svg?react";
 import { Sparkles } from "lucide-react";
-import { useClickOutsideElement } from "#/hooks/use-click-outside-element";
-import { useCloseOnEscape } from "#/hooks/use-close-on-escape";
 import { NavigationLink } from "#/components/shared/navigation-link";
-import { ContextMenu } from "#/ui/context-menu";
 import { ContextMenuListItem } from "#/components/features/context-menu/context-menu-list-item";
 import { Divider } from "#/ui/divider";
 import { Typography } from "#/ui/typography";
 import { I18nKey } from "#/i18n/declaration";
 import { cn } from "#/utils/utils";
 import { getLockedCloudHost } from "#/api/agent-server-config";
-import { chatInputPillButtonClassName } from "#/utils/form-control-classes";
 import { useFreeModels } from "#/hooks/query/use-free-models";
 import { formatModelPillLabel } from "#/utils/format-model-name";
 import { useModelCatalogWarning } from "#/hooks/use-model-catalog-warning";
 import { ModelCatalogWarning } from "#/components/shared/model-catalog-warning";
-
-const PROFILE_LABEL_MAX_CHARS = 18;
-
-function truncateLabel(label: string): string {
-  return label.length <= PROFILE_LABEL_MAX_CHARS
-    ? label
-    : `${label.slice(0, PROFILE_LABEL_MAX_CHARS)}…`;
-}
 
 interface ChatInputLlmProfileMenuContentProps {
   onClose: () => void;
@@ -35,13 +23,18 @@ interface ChatInputLlmProfileMenuContentProps {
   settingsLinkClassName?: string;
   settingsIconClassName?: string;
   onAddProfileToConversation?: () => void;
+  filterQuery?: string;
+  hideSectionLabel?: boolean;
+  hideFooter?: boolean;
+  /** Rendered at the end of the active row, before its checkmark. */
+  currentRowAccessory?: React.ReactNode;
 }
 
 /**
  * The in-conversation OpenHands LLM-profile switcher list. Selecting a profile
  * live-swaps the running conversation's LLM via `/switch_profile` (the ACP
- * analog is {@link ChatInputModelMenuContent}). Shared by the inline pill and
- * the chat-input overflow submenu.
+ * analog is {@link ChatInputModelMenuContent}). Shared by the combined
+ * agent/model picker and the chat-input overflow submenu.
  */
 export function ChatInputLlmProfileMenuContent({
   onClose,
@@ -49,6 +42,10 @@ export function ChatInputLlmProfileMenuContent({
   settingsLinkClassName,
   settingsIconClassName,
   onAddProfileToConversation,
+  filterQuery,
+  hideSectionLabel = false,
+  hideFooter = false,
+  currentRowAccessory,
 }: ChatInputLlmProfileMenuContentProps) {
   const { t } = useTranslation("openhands");
   const freeModels = useFreeModels();
@@ -66,8 +63,20 @@ export function ChatInputLlmProfileMenuContent({
   const showProfileList = canSwitchProfile && profiles.length > 0;
   const readOnlyProfileName = canSwitchProfile ? null : currentProfileName;
   // Locked-to-Cloud blocks the Canvas LLM page this links to (OHE-3457).
+  const agentProfileState = useChatInputProfileState();
   const showSettingsLink =
-    getLockedCloudHost() === null && !onAddProfileToConversation;
+    !hideFooter &&
+    agentProfileState.isAvailable &&
+    getLockedCloudHost() === null &&
+    !onAddProfileToConversation;
+  const normalizedFilter = filterQuery?.trim().toLowerCase() ?? "";
+  const filteredProfiles = normalizedFilter
+    ? profiles.filter(
+        (profile) =>
+          profile.name.toLowerCase().includes(normalizedFilter) ||
+          (profile.model?.toLowerCase().includes(normalizedFilter) ?? false),
+      )
+    : profiles;
 
   const handleSelect = (profileName: string) => {
     selectProfile(profileName);
@@ -80,60 +89,80 @@ export function ChatInputLlmProfileMenuContent({
         <>
           {/* role="presentation" keeps this a valid <li> child of the
               ContextMenu <ul> without exposing the label as a menu item. */}
-          <li role="presentation" className="px-2 pt-1 pb-0.5">
-            <Typography.Text className="menu-caption-text font-medium text-text-dim uppercase tracking-wide leading-4">
-              {t(I18nKey.SETTINGS$AVAILABLE_PROFILES)}
-            </Typography.Text>
-          </li>
-          {profiles.map((profile) => {
-            const isCurrent = profile.name === currentProfileName;
-            const displayModel = formatModelPillLabel(
-              profile.model,
-              freeModels,
-            );
-            return (
-              <ContextMenuListItem
-                key={profile.name}
-                testId={`chat-input-llm-profile-option-${profile.name}`}
-                onClick={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  if (isCurrent) {
-                    onClose();
-                    return;
-                  }
-                  handleSelect(profile.name);
-                }}
-                className={cn(
-                  "flex flex-col items-stretch gap-0.5",
-                  isCurrent && "bg-interactive-hover",
-                )}
+          {!hideSectionLabel && (
+            <li role="presentation" className="px-2 pt-1 pb-0.5">
+              <Typography.Text
+                size="menuCaption"
+                weight="medium"
+                casing="uppercase"
+                tracking="wide"
+                leading="4"
+                className="text-text-dim"
               >
-                <span className="flex items-center gap-2">
-                  <span
-                    className="flex-1 truncate text-sm leading-5"
-                    title={profile.model ?? profile.name}
-                  >
-                    {profile.name}
-                  </span>
-                  {isCurrent && (
-                    <CheckIcon
-                      width={14}
-                      height={14}
-                      className="shrink-0"
-                      aria-hidden
-                    />
+                {t(I18nKey.SETTINGS$AVAILABLE_PROFILES)}
+              </Typography.Text>
+            </li>
+          )}
+          {filteredProfiles.length === 0 ? (
+            <li
+              role="presentation"
+              data-testid="chat-input-llm-profile-empty"
+              className="px-2 py-4 text-center text-xs text-muted"
+            >
+              {t(I18nKey.CHAT$NO_MATCHING_PROFILES)}
+            </li>
+          ) : (
+            filteredProfiles.map((profile) => {
+              const isCurrent = profile.name === currentProfileName;
+              const displayModel = formatModelPillLabel(
+                profile.model,
+                freeModels,
+              );
+              return (
+                <ContextMenuListItem
+                  key={profile.name}
+                  testId={`chat-input-llm-profile-option-${profile.name}`}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (isCurrent) {
+                      onClose();
+                      return;
+                    }
+                    handleSelect(profile.name);
+                  }}
+                  className={cn(
+                    "flex flex-col items-stretch gap-0.5",
+                    isCurrent && "bg-interactive-hover",
                   )}
-                </span>
-                {displayModel && (
-                  <span className="block truncate text-xs leading-4 text-muted">
-                    {displayModel}
+                >
+                  <span className="flex items-center gap-2">
+                    <span
+                      className="flex-1 truncate text-sm leading-5"
+                      title={profile.model ?? profile.name}
+                    >
+                      {profile.name}
+                    </span>
+                    {isCurrent && currentRowAccessory}
+                    {isCurrent && (
+                      <CheckIcon
+                        width={14}
+                        height={14}
+                        className="shrink-0"
+                        aria-hidden
+                      />
+                    )}
                   </span>
-                )}
-                {isModelUnlisted(profile.model) && <ModelCatalogWarning />}
-              </ContextMenuListItem>
-            );
-          })}
+                  {displayModel && (
+                    <span className="block truncate text-xs leading-4 text-muted">
+                      {displayModel}
+                    </span>
+                  )}
+                  {isModelUnlisted(profile.model) && <ModelCatalogWarning />}
+                </ContextMenuListItem>
+              );
+            })
+          )}
         </>
       )}
       {readOnlyProfileName && (
@@ -151,11 +180,12 @@ export function ChatInputLlmProfileMenuContent({
           </div>
         </li>
       )}
-      {onAddProfileToConversation &&
+      {!hideFooter &&
+        onAddProfileToConversation &&
         (showProfileList || readOnlyProfileName) && (
           <Divider inset={dividerInset} />
         )}
-      {onAddProfileToConversation && (
+      {!hideFooter && onAddProfileToConversation && (
         <li className="text-sm">
           <ContextMenuListItem
             testId="chat-input-add-llm-profile-to-conversation"
@@ -180,7 +210,7 @@ export function ChatInputLlmProfileMenuContent({
       {showSettingsLink && (
         <li className="text-sm">
           <NavigationLink
-            to="/settings/llm"
+            to="/agents"
             onClick={onClose}
             className={cn(
               "flex h-7.5 items-center gap-2 rounded p-2 leading-5 text-foreground hover:bg-interactive-hover transition-colors",
@@ -193,121 +223,10 @@ export function ChatInputLlmProfileMenuContent({
               className={cn("shrink-0", settingsIconClassName)}
               aria-hidden
             />
-            <span>{t(I18nKey.SETTINGS$LLM_PROFILES)}</span>
+            <span>{t(I18nKey.DO_AGENTS$MANAGE)}</span>
           </NavigationLink>
         </li>
       )}
     </>
-  );
-}
-
-interface ChatInputLlmProfilePickerProps {
-  onAddProfileToConversation?: () => void;
-}
-
-export function ChatInputLlmProfilePicker({
-  onAddProfileToConversation,
-}: ChatInputLlmProfilePickerProps = {}) {
-  const { t } = useTranslation("openhands");
-  const {
-    profiles,
-    currentProfileName,
-    currentProfileModel,
-    isLoading,
-    isSwitching,
-  } = useChatInputLlmProfileState();
-  const isModelUnlisted = useModelCatalogWarning();
-  const [isPopoverOpen, setIsPopoverOpen] = React.useState(false);
-  const triggerRef = React.useRef<HTMLButtonElement>(null);
-  const [popoverMaxHeight, setPopoverMaxHeight] = React.useState<number>();
-  const popoverRef = useClickOutsideElement<HTMLUListElement>(
-    () => setIsPopoverOpen(false),
-    triggerRef,
-  );
-  useCloseOnEscape(isPopoverOpen, () => setIsPopoverOpen(false), triggerRef);
-
-  React.useLayoutEffect(() => {
-    if (!isPopoverOpen) return undefined;
-    const measureAvailableSpace = () => {
-      const trigger = triggerRef.current;
-      if (!trigger) return;
-      // Leave room for the menu margin and an 8px viewport gutter.
-      setPopoverMaxHeight(
-        Math.max(
-          0,
-          Math.min(
-            window.innerHeight * 0.6,
-            trigger.getBoundingClientRect().top - 16,
-          ),
-        ),
-      );
-    };
-    measureAvailableSpace();
-    window.addEventListener("resize", measureAvailableSpace);
-    window.addEventListener("scroll", measureAvailableSpace, true);
-    return () => {
-      window.removeEventListener("resize", measureAvailableSpace);
-      window.removeEventListener("scroll", measureAvailableSpace, true);
-    };
-  }, [isPopoverOpen]);
-
-  // No LLM profiles yet (or the agent-server lacks the surface): stay out of
-  // the way unless this conversation can add profiles through its router.
-  if (isLoading || (profiles.length === 0 && !onAddProfileToConversation)) {
-    return null;
-  }
-
-  const label = currentProfileName ?? t(I18nKey.LLM$SELECT_MODEL_PLACEHOLDER);
-
-  return (
-    <div className="relative min-w-0">
-      <button
-        ref={triggerRef}
-        type="button"
-        className={cn(chatInputPillButtonClassName, "max-w-50")}
-        title={currentProfileName ?? undefined}
-        data-testid="chat-input-llm-profile"
-        aria-expanded={isPopoverOpen}
-        aria-haspopup="dialog"
-        // Disabled mid-switch so re-opening can't fire a second /switch_profile.
-        disabled={isSwitching}
-        aria-busy={isSwitching}
-        onClick={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          setIsPopoverOpen((open) => !open);
-        }}
-      >
-        <span className="truncate">{truncateLabel(label)}</span>
-        {isModelUnlisted(currentProfileModel) && (
-          <ModelCatalogWarning compact />
-        )}
-        <ComboboxCaretInline isOpen={isPopoverOpen} />
-      </button>
-
-      {isPopoverOpen && (
-        <ContextMenu
-          ref={popoverRef}
-          testId="chat-input-llm-profile-popover"
-          style={
-            {
-              "--llm-profile-menu-max-height":
-                popoverMaxHeight === undefined
-                  ? undefined
-                  : `${popoverMaxHeight}px`,
-            } as React.CSSProperties
-          }
-          position="top"
-          alignment="left"
-          spacing="none"
-          className="z-60 mb-2 min-w-50 max-w-80 llm-profile-menu-height overflow-y-auto"
-        >
-          <ChatInputLlmProfileMenuContent
-            onClose={() => setIsPopoverOpen(false)}
-            onAddProfileToConversation={onAddProfileToConversation}
-          />
-        </ContextMenu>
-      )}
-    </div>
   );
 }
