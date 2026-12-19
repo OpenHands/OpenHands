@@ -514,6 +514,93 @@ describe("home automations composer layout", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("keeps a run's task summary beside its conversation title on the pinned card", async () => {
+    // Arrange — a run that both produced a conversation and reported a
+    // summary, which is the normal prompt-automation case.
+    vi.mocked(AutomationService.getAutomations).mockResolvedValue({
+      automations: [makeAutomation({ id: "auto-1", name: "Daily digest" })],
+      total: 1,
+    });
+    vi.mocked(AutomationService.getAutomationRuns).mockResolvedValue({
+      runs: [
+        makeRun({
+          id: "run-1",
+          status: AutomationRunStatus.FAILED,
+          conversation_id: "conv-1",
+          error_detail: "QA blocked on purpose",
+        }),
+      ],
+      total: 1,
+    });
+    vi.mocked(
+      AgentServerConversationService.batchGetAppConversations,
+    ).mockResolvedValue([
+      makeConversation("conv-1", "Reviewed the release PR"),
+    ]);
+
+    // Act
+    const user = userEvent.setup();
+    renderHomeAutomations(
+      <>
+        <PinnedAutomationsDashboard />
+        <RunningAutomationsList />
+      </>,
+    );
+    await screen.findByTestId("running-automations-list");
+    await user.click(screen.getByTestId("running-automation-menu-auto-1"));
+    await user.click(screen.getByTestId("running-automation-pin-auto-1"));
+
+    const dashboard = await screen.findByTestId("pinned-automations-dashboard");
+    const summary = await within(dashboard).findByText("QA blocked on purpose");
+
+    // Assert — the summary holds real width next to the conversation link
+    // (non-zero basis) and is capped so the link stays visible and clickable.
+    expect(summary).toHaveClass("basis-12", "grow", "max-w-3/5");
+    expect(summary).not.toHaveClass("flex-1");
+    expect(
+      within(dashboard).getByRole("link", { name: "Reviewed the release PR" }),
+    ).toBeVisible();
+  });
+
+  it("lets a conversation-less run's summary use the whole status strip", async () => {
+    // Arrange — a terminal run without a conversation renders no link, so
+    // nothing needs to be reserved and the summary must not be capped.
+    vi.mocked(AutomationService.getAutomations).mockResolvedValue({
+      automations: [makeAutomation({ id: "auto-1", name: "Daily digest" })],
+      total: 1,
+    });
+    vi.mocked(AutomationService.getAutomationRuns).mockResolvedValue({
+      runs: [
+        makeRun({
+          id: "run-1",
+          status: AutomationRunStatus.FAILED,
+          conversation_id: null,
+          error_detail: "QA blocked on purpose",
+        }),
+      ],
+      total: 1,
+    });
+
+    // Act
+    const user = userEvent.setup();
+    renderHomeAutomations(
+      <>
+        <PinnedAutomationsDashboard />
+        <RunningAutomationsList />
+      </>,
+    );
+    await screen.findByTestId("running-automations-list");
+    await user.click(screen.getByTestId("running-automation-menu-auto-1"));
+    await user.click(screen.getByTestId("running-automation-pin-auto-1"));
+
+    const dashboard = await screen.findByTestId("pinned-automations-dashboard");
+    const summary = await within(dashboard).findByText("QA blocked on purpose");
+
+    // Assert — unchanged from before the fix on the width-bound axis.
+    expect(summary).toHaveClass("basis-12", "grow");
+    expect(summary).not.toHaveClass("max-w-3/5");
+  });
+
   it("shows the pinned card's active-run phase using only the shared latest-run fetch, no extra request (home surface)", async () => {
     // Arrange: a single automation with a RUNNING run that has a phase.
     // `getAutomationRuns` is the one query both the row and the pinned
