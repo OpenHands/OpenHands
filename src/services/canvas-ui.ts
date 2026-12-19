@@ -4,6 +4,7 @@ import {
   useConversationStore,
 } from "#/stores/conversation-store";
 import { useFilesTabStore } from "#/stores/files-tab-store";
+import { useWorkspaceMutationCounter } from "#/stores/use-workspace-mutation-counter";
 import type { CanvasUIAction } from "#/types/agent-server/core";
 import { setConversationState } from "#/utils/conversation-local-storage";
 import { toFilesTabPath } from "#/utils/path-utils";
@@ -67,12 +68,15 @@ function isValidTab(value: string): value is ConversationTab {
 /**
  * Chat path click → same as agent `navigate_to_file`.
  * Optional `conversationId` tags the selection so FilesTab accepts it.
+ * Bumps the workspace mutation counter so opening a file after a shell or
+ * editor rewrite fetches fresh bytes rather than a stale cached body.
  */
 export function openWorkspaceFile(
   path: string,
   conversationId?: string | null,
 ): void {
   const conversation = ConversationService.getCurrentConversation();
+  useWorkspaceMutationCounter.getState().bump();
   handleCanvasUIAction(
     {
       kind: "CanvasUIAction",
@@ -93,8 +97,11 @@ export function handleCanvasUIAction(
       navigateToTab("files", conversationId);
       if (!action.path) return;
 
+      const currentConversation = ConversationService.getCurrentConversation();
       const workingDir =
-        ConversationService.getCurrentConversation()?.workspace?.working_dir;
+        !conversationId || currentConversation?.id === conversationId
+          ? currentConversation?.workspace?.working_dir
+          : undefined;
       const path = toFilesTabPath(action.path, workingDir);
       if (!path) return;
 
