@@ -500,4 +500,60 @@ describe("useAutoRefreshFilesOnEdit", () => {
     rerender();
     expect(spy.mock.calls.length).toBe(callsAfterFirst);
   });
+
+  it("deduplicates concurrent mounts on the same QueryClient and hands off leadership on unmount", () => {
+    const client = new QueryClient();
+    const spy = vi.spyOn(client, "invalidateQueries");
+    const wrapper = makeWrapper(client);
+
+    let standbyRenders = 0;
+    const leader = renderHook(() => useAutoRefreshFilesOnEdit(), { wrapper });
+    const standby = renderHook(
+      () => {
+        standbyRenders += 1;
+        useAutoRefreshFilesOnEdit();
+      },
+      { wrapper },
+    );
+
+    const standbyRendersAfterMount = standbyRenders;
+
+    act(() => {
+      useEventStore
+        .getState()
+        .addEvent(makeObservationEvent("1", "FileEditorObservation", "create"));
+    });
+
+    // Only one invalidation batch and one counter bump across both mounts.
+    const workspaceFileRefreshes = () =>
+      spy.mock.calls.filter(
+        (call) =>
+          (call[0] as { queryKey: unknown[] }).queryKey[0] ===
+          "workspace-files",
+      ).length;
+    expect(workspaceFileRefreshes()).toBe(1);
+    expect(useWorkspaceMutationCounter.getState().count).toBe(1);
+    // Standby mount did not subscribe to event-store updates or re-render.
+    expect(standbyRenders).toBe(standbyRendersAfterMount);
+
+    // Unmounting the leader promotes the standby mount without re-processing
+    // previously handled events.
+    leader.unmount();
+    expect(workspaceFileRefreshes()).toBe(1);
+    expect(useWorkspaceMutationCounter.getState().count).toBe(1);
+
+    advancePastRefreshThrottle();
+    act(() => {
+      useEventStore
+        .getState()
+        .addEvent(
+          makeObservationEvent("2", "FileEditorObservation", "str_replace"),
+        );
+    });
+
+    expect(workspaceFileRefreshes()).toBe(2);
+    expect(useWorkspaceMutationCounter.getState().count).toBe(2);
+
+    standby.unmount();
+  });
 });
