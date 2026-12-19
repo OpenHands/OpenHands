@@ -207,6 +207,85 @@ prevent the frontend from serving Canvas. The launcher logs the reason on a
 The policy controls which actions Canvas displays. Agent Server access and
 authentication follow the deployment's existing configuration.
 
+### Host folders with the Docker conversation runtime
+
+`OH_CONVERSATION_RUNTIME=docker` runs each conversation in its own container.
+That mode also turns **host folder selection off** unless you opt back in:
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `OH_CONVERSATION_RUNTIME` | `local` | `docker` sends each new conversation to its own container. |
+| `OH_CONVERSATION_RUNTIME_SELECTABLE` | unset (off) | Whether the backend also offers the `local` runtime. |
+
+With the Docker runtime and `OH_CONVERSATION_RUNTIME_SELECTABLE` unset, the
+Agent Server answers `/server_info` with `available_conversation_runtimes: []`.
+Canvas reads a Docker runtime without `local` as **isolated**: the workspace
+picker becomes read-only, host folders and projects cannot be attached, and
+starting a conversation with a host path fails with the isolated-workspace
+notice.
+
+Canvas forwards `OH_CONVERSATION_RUNTIME_SELECTABLE` to the Agent Server. Set it
+to `true` and the server reports `available_conversation_runtimes: ["local",
+"docker"]` again, so the picker lists host folders and the notice disappears:
+
+```bash
+export LOCAL_BACKEND_API_KEY=$(openssl rand -base64 32)
+OH_CONVERSATION_RUNTIME=docker \
+OH_CONVERSATION_RUNTIME_SELECTABLE=true \
+  npx @openhands/agent-canvas --public
+```
+
+Choosing a host folder only decides where a conversation's files live; the
+agent still executes inside that conversation's container.
+
+> [!NOTE]
+> The development launchers (`npm run dev`) default to the `0.0.0.0` bind host
+> when `OH_CONVERSATION_RUNTIME=docker` or `OH_CONVERSATION_RUNTIME_SELECTABLE=1`
+> is set. That pulls in the session-key policy below. Pass `--host 127.0.0.1`
+> to keep the loopback default.
+
+### Browser auth when the listener is not loopback
+
+Canvas injects the session API key into the HTML it serves, so a browser that
+can reach the listener is already authenticated. That is only safe on a
+loopback listener, so `applySessionKeyPolicy()` in `scripts/bind-host.mjs`
+refuses to inject it for any other bind host:
+
+- `window.__AGENT_CANVAS_SESSION_API_KEY__` is absent and
+  `__AGENT_CANVAS_AUTH_REQUIRED__` is `true`, so every browser — including one
+  on the same machine — starts at the API key entry screen, exactly as with
+  `--public`.
+- Browser state (backends, workspaces, agent profiles, the onboarding flag) is
+  scoped to that session, so a page load without the key looks like a fresh
+  install until the key is entered again.
+- The only explanation is a
+  `WARNING: bind host <host> is not loopback; refusing to inject the session API key into HTML.`
+  line in the launcher or container logs.
+
+This is the normal outcome for the Docker image, which binds `0.0.0.0` inside
+the container so port publishing works. The README quickstart keeps that safe by
+publishing the port on `127.0.0.1` only and setting
+`AGENT_CANVAS_ALLOW_LAN_SESSION_KEY=true`; leave that variable unset and users
+enter the key instead.
+
+Supported patterns:
+
+1. **Keep the listener loopback-only (recommended).** Publish on `127.0.0.1`
+   and let nginx, Caddy, or the ingress proxy terminate TLS and forward to it
+   (step 4). Browsers reach the proxy, the key stays injected, and the network
+   boundary is what protects the listener.
+2. **Deliberately opt in on a LAN.** Set
+   `AGENT_CANVAS_ALLOW_LAN_SESSION_KEY=true` (or pass
+   `--allow-lan-session-key`) and set `LOCAL_BACKEND_API_KEY` to a strong value.
+   Anyone who can reach the port then gets a working session without entering
+   anything, so only do this behind a network you control.
+
+> [!WARNING]
+> Opting in moves the whole trust boundary to the network. The session key
+> grants the same agent access described at the top of this page — filesystem,
+> shell, and network on the host — so a LAN opt-in is only appropriate when
+> every device on that network is trusted as much as the host itself.
+
 ## 4. (Optional) Get a domain and put nginx + Let's Encrypt in front
 
 If you want to reach the UI from a browser without an SSH tunnel — for
