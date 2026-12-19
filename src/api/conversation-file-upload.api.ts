@@ -1,11 +1,14 @@
 import { assertActiveEnvironment } from "#/utils/assert-active-environment";
-import { RemoteWorkspace } from "@openhands/typescript-client/workspace/remote-workspace";
-import { ConversationClient } from "@openhands/typescript-client/clients";
+import {
+  ServerClient,
+  ConversationClient,
+} from "@openhands/typescript-client/clients";
 import { getAgentServerClientOptions } from "#/api/agent-server-client-options";
 import { getActiveBackend } from "#/api/backend-registry/active-store";
 import { batchGetCloudConversations } from "#/api/cloud/conversation-service.api";
 import type { AppConversation } from "#/api/conversation-service/agent-server-conversation-service.types";
 import type { FileUploadSuccessResponse } from "#/api/open-hands.types";
+import { uploadFileWithProgress } from "#/utils/upload-file-with-progress";
 import {
   buildWorkspaceUploadPath,
   getSafeUploadFileName,
@@ -13,6 +16,16 @@ import {
 } from "#/api/workspace-upload-path";
 
 const FILE_UPLOAD_CONCURRENCY = 5;
+
+/** Progress callback invoked with a 0-100 percentage while a file is uploading. */
+export type FileUploadProgressHandler = (
+  fileName: string,
+  percent: number,
+) => void;
+
+export interface UploadFilesOptions {
+  onFileProgress?: FileUploadProgressHandler;
+}
 
 export interface ConversationRuntimeContext {
   conversationUrl: string | null;
@@ -75,6 +88,7 @@ export async function uploadFilesToConversation(
   conversationId: string,
   files: File[],
   currentConversation?: AppConversation | null,
+  options: UploadFilesOptions = {},
 ): Promise<FileUploadSuccessResponse> {
   const environment = getActiveBackend();
   const runtime = await resolveConversationRuntime(
@@ -118,6 +132,7 @@ export async function uploadFilesToConversation(
       workingDir: workspace.working_dir,
       conversationUrl: cloudRuntime.conversationUrl,
       sessionApiKey: cloudRuntime.sessionApiKey,
+      options,
     });
   }
 
@@ -132,6 +147,7 @@ export async function uploadFilesToConversation(
     workingDir,
     conversationUrl,
     sessionApiKey,
+    options,
   });
 }
 
@@ -141,17 +157,47 @@ async function uploadFilesToRuntime(options: {
   workingDir: string;
   conversationUrl: string | null;
   sessionApiKey: string | null;
+  options?: UploadFilesOptions;
 }): Promise<FileUploadSuccessResponse> {
   const { files, workingDir, conversationUrl, sessionApiKey } = options;
+  const onFileProgress = options.options?.onFileProgress;
   const environment = getActiveBackend();
-  const workspace = new RemoteWorkspace(
-    getAgentServerClientOptions({
-      conversationId: options.conversationId,
-      conversationUrl,
-      sessionApiKey,
-      workingDir,
-    }),
-  );
+  const clientOptions = getAgentServerClientOptions({
+    conversationId: options.conversationId,
+    conversationUrl,
+    sessionApiKey,
+    workingDir,
+  });
+
+  // Match the SDK transport: modern servers rewrite runtime routes under
+  // /api/conversations/{id}/..., older ones fall back to the `cid` query param.
+  let supportsRuntimeRoutesV1 = false;
+  try {
+    const serverClient = new ServerClient({
+      host: clientOptions.host,
+      ...(clientOptions.apiKey ? { apiKey: clientOptions.apiKey } : {}),
+    });
+    const serverInfo = await serverClient.getServerInfo();
+    supportsRuntimeRoutesV1 =
+      serverInfo.capabilities?.includes("conversation_runtime_routes_v1") ??
+      false;
+  } catch (error) {
+    // Match the pinned SDK: only a missing `/server_info` (404) means the
+    // server predates the capability. Other lookup failures must surface
+    // instead of silently falling back to the server-wide upload route, which
+    // bypasses the conversation runtime's workspace validation.
+    const status = (error as { status?: number })?.status;
+    if (status === 404) {
+      supportsRuntimeRoutesV1 = false;
+    } else {
+      const reason =
+        error instanceof Error ? error.message : "File upload failed";
+      return {
+        uploaded_files: [],
+        skipped_files: files.map((file) => ({ name: file.name, reason })),
+      };
+    }
+  }
 
   const uploadFile = async (file: File) => {
     try {
@@ -167,7 +213,15 @@ async function uploadFilesToRuntime(options: {
         sessionApiKey,
       });
       assertActiveEnvironment(environment);
-      await workspace.fileUpload(file, uploadPath);
+      await uploadFileWithProgress({
+        host: clientOptions.host,
+        conversationId: options.conversationId,
+        apiKey: clientOptions.apiKey,
+        file,
+        destinationPath: uploadPath,
+        supportsRuntimeRoutesV1,
+        onProgress: (percent) => onFileProgress?.(file.name, percent),
+      });
       return { uploadedFile: safeName, skippedFile: null };
     } catch (error) {
       return {

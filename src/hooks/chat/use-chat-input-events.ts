@@ -62,7 +62,12 @@ export const useChatInputEvents = (
 
   // Handle key events
   const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent, disabled: boolean, handleSubmit: () => void) => {
+    (
+      e: React.KeyboardEvent,
+      disabled: boolean,
+      handleSubmit: () => void,
+      isReadOnly = false,
+    ) => {
       if (e.key !== "Enter") {
         return;
       }
@@ -79,11 +84,20 @@ export const useChatInputEvents = (
         return;
       }
 
-      // Submit on Enter for everything except phones/tablets (where Enter
-      // inserts a newline and the user taps the send button). We gate on the
-      // user agent rather than touch capability so a desktop OS with a
-      // touchscreen (e.g. a Windows 2-in-1) still submits on Enter.
-      if (!isMobileUserAgent() && !e.shiftKey && !disabled) {
+      if (isMobileUserAgent() || e.shiftKey) {
+        return;
+      }
+
+      // A locked editor (attachment upload in flight) must swallow Enter so it
+      // cannot insert a newline and bump the saved draft revision.
+      if (isReadOnly) {
+        e.preventDefault();
+        return;
+      }
+
+      // Submission blocked for another reason (e.g. awaiting confirmation) but
+      // the editor is still editable: preserve the browser's default newline.
+      if (!disabled) {
         e.preventDefault();
         handleSubmit();
       }

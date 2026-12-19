@@ -19,6 +19,8 @@ interface ChatInputContainerProps {
   canSubmit: boolean;
   hasStartedConversation?: boolean;
   isNewConversationPending?: boolean;
+  /** Submission is in flight: the editor is read-only until it settles. */
+  isReadOnly?: boolean;
   showButton: boolean;
   showModelSelector: boolean;
   buttonClassName: string;
@@ -52,6 +54,7 @@ export function ChatInputContainer({
   canSubmit,
   hasStartedConversation,
   isNewConversationPending = false,
+  isReadOnly = false,
   showButton,
   showModelSelector,
   buttonClassName,
@@ -118,6 +121,7 @@ export function ChatInputContainer({
         <ChatInputRow
           chatInputRef={chatInputRef}
           isNewConversationPending={isNewConversationPending}
+          isReadOnly={isReadOnly}
           placeholder={placeholder}
           onInput={onInput}
           onPaste={onPaste}

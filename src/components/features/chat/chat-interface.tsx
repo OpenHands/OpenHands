@@ -64,6 +64,7 @@ import { PendingUserMessages } from "./pending-user-messages";
 import { useUnifiedUploadFiles } from "#/hooks/mutation/use-unified-upload-files";
 import { validateFiles } from "#/utils/file-validation";
 import { useConversationStore } from "#/stores/conversation-store";
+import { isFileImage } from "#/utils/is-file-image";
 import ConfirmationModeEnabled from "./confirmation-mode-enabled";
 import { useTaskPolling } from "#/hooks/query/use-task-polling";
 import { matchesPendingConversationId } from "#/utils/pending-task-message-link";
@@ -83,7 +84,8 @@ import { ComposerDockedProvider } from "#/context/composer-docked-context";
 import { isContentEmpty } from "./utils/chat-input.utils";
 
 // Ctrl/Cmd+Enter in a text field that holds text belongs to that field (the
-// composer sends it); an empty field or any other target builds the plan.
+// composer sends it, or suppresses it while a read-only upload is in flight);
+// an empty field or any other target builds the plan.
 function isTextFieldWithText(target: EventTarget | null): boolean {
   if (
     target instanceof HTMLInputElement ||
@@ -92,7 +94,9 @@ function isTextFieldWithText(target: EventTarget | null): boolean {
     return target.value.trim() !== "";
   }
   if (target instanceof HTMLElement) {
-    const editable = target.closest<HTMLDivElement>("[contenteditable='true']");
+    const editable = target.closest<HTMLDivElement>(
+      "[contenteditable='true'], [data-chat-input='true']",
+    );
     return editable !== null && !isContentEmpty(editable);
   }
   return false;
@@ -583,16 +587,33 @@ export function ChatInterface({
 
     const timestamp = new Date().toISOString();
 
-    const { skipped_files: skippedFiles, uploaded_files: uploadedFiles } =
-      files.length > 0
-        ? await uploadFiles({ conversationId: conversationId!, files })
-        : { skipped_files: [], uploaded_files: [] };
+    let skippedFiles: { name: string; reason: string }[] = [];
+    let uploadedFiles: string[] = [];
+    if (files.length > 0) {
+      try {
+        ({ skipped_files: skippedFiles, uploaded_files: uploadedFiles } =
+          await uploadFiles({
+            conversationId: conversationId!,
+            files,
+            onFileProgress: (fileName, percent) =>
+              useConversationStore
+                .getState()
+                .setFileUploadProgress(fileName, percent),
+          }));
+      } finally {
+        useConversationStore.getState().clearAllFileUploadProgress();
+      }
+    }
 
     if (skippedFiles.length && errorCode === STARTUP_UPLOAD_ERROR_CODE) {
-      const composer = useConversationStore.getState();
-      composer.addImages(originalImages);
-      composer.addFiles(originalFiles);
-      composer.setMessageToSend(content, "conversation");
+      // Attachments stay in the composer until the upload succeeds, so only
+      // restore the draft text here — after the submit hook clears the editor —
+      // while the files are already present for retry.
+      setTimeout(() => {
+        useConversationStore
+          .getState()
+          .setMessageToSend(content, "conversation");
+      }, 0);
       return;
     }
     skippedFiles.forEach((f) => displayErrorToast(f.reason));
@@ -629,6 +650,17 @@ export function ChatInterface({
       await send(
         createChatMessage(prompt, imageUrls, uploadedFiles, timestamp),
       );
+      // The message (with its uploaded file references) is handed off: drop
+      // only the attachments this submission consumed. Attachments the user
+      // added while the send was in flight must stay in the composer.
+      // "Upload as file" images travel through the files argument but live in
+      // the images list; remove entries from both lists.
+      const submittedImagesAsFiles = originalFiles.filter(isFileImage);
+      const submittedImages = [...originalImages, ...submittedImagesAsFiles];
+      const submittedFiles = originalFiles.filter((file) => !isFileImage(file));
+      const composer = useConversationStore.getState();
+      if (submittedImages.length > 0) composer.removeImages(submittedImages);
+      if (submittedFiles.length > 0) composer.removeFiles(submittedFiles);
       const errors = useErrorMessageStore.getState();
       if (errors.errorCode === STARTUP_UPLOAD_ERROR_CODE)
         errors.removeErrorMessage();

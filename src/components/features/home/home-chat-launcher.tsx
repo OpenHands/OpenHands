@@ -341,17 +341,27 @@ export function HomeChatLauncher() {
     displayErrorToast(t(I18nKey.HOME$GITLAB_RELAY_SELECTION_INVALID));
   };
 
-  const handleSubmit = (message: string) => {
+  const handleSubmit = (message: string): Promise<void> | undefined => {
     const trimmed = message.trim();
     const hasAttachments = images.length > 0 || files.length > 0;
     if ((!trimmed && !hasAttachments) || isCreating || launchInFlight.current)
-      return;
+      return undefined;
+
+    const ownsLaunch = () =>
+      isMountedRef.current && currentOwner.current === ownerKey;
 
     // The composer cleared itself on submit. A guard below that stops the
     // send before anything is launched hands the typed prompt back (only into
     // an empty composer); attachments stay in the store untouched.
     const restoreDraft = () => {
-      if (trimmed) restoreMessageToInputIfEmpty(message);
+      if (!trimmed) return;
+      if (hasAttachments) {
+        setTimeout(() => {
+          if (ownsLaunch()) restoreMessageToInputIfEmpty(message);
+        }, 0);
+      } else {
+        restoreMessageToInputIfEmpty(message);
+      }
     };
 
     // Safety net: the input is disabled when there's no usable LLM, but never
@@ -359,7 +369,7 @@ export function HomeChatLauncher() {
     // API-key error on the first turn).
     if (llmBlocked) {
       restoreDraft();
-      return;
+      return undefined;
     }
 
     // Once the user chose the relay, the launch must go through it. If the
@@ -371,12 +381,12 @@ export function HomeChatLauncher() {
       if (relayChoice.blocked) {
         restoreDraft();
         displayErrorToast(t(I18nKey.HOME$GITLAB_RELAY_SELECTION_INVALID));
-        return;
+        return undefined;
       }
       if (gitLabRelay.isPending) {
         // The probe has not answered yet; neither send direct nor flag it.
         restoreDraft();
-        return;
+        return undefined;
       }
       if (
         !relayRepository ||
@@ -385,7 +395,7 @@ export function HomeChatLauncher() {
       ) {
         restoreDraft();
         invalidateGitLabRelaySelection(relayChoice);
-        return;
+        return undefined;
       }
       gitlabBroker = {
         project: relayRepository.full_name,
@@ -409,8 +419,6 @@ export function HomeChatLauncher() {
     useGitLabRelayHandoffStore.getState().clear();
 
     launchInFlight.current = true;
-    const ownsLaunch = () =>
-      isMountedRef.current && currentOwner.current === ownerKey;
     const clientLaunchId = !isLocal
       ? useConversationLaunchStore.getState().begin({
           backendId: backend.id,
@@ -541,7 +549,7 @@ export function HomeChatLauncher() {
 
     if (clientLaunchId) navigate(`/conversations/${clientLaunchId}`);
 
-    void (async () => {
+    const launchPromise = (async () => {
       let isCreated = false;
       let createdTarget: string | null = null;
       try {
@@ -607,6 +615,7 @@ export function HomeChatLauncher() {
             navigate(`/conversations/${targetConversationId}`);
             return;
           } else {
+            const reportedProgressFiles = new Set<string>();
             try {
               await sendMessageWithAttachments({
                 conversationId: targetConversationId,
@@ -615,11 +624,25 @@ export function HomeChatLauncher() {
                 files: attachmentSnapshot.files,
                 imagesMarkedUploadAsFile,
                 t,
+                onFileProgress: (fileName, percent) => {
+                  if (!ownsLaunch()) return;
+                  reportedProgressFiles.add(fileName);
+                  useConversationStore
+                    .getState()
+                    .setFileUploadProgress(fileName, percent);
+                },
               });
               if (ownsLaunch()) clearAllFiles();
             } catch (error) {
               displayErrorToast(error instanceof Error ? error.message : null);
               return;
+            } finally {
+              if (isMountedRef.current && reportedProgressFiles.size > 0) {
+                const store = useConversationStore.getState();
+                reportedProgressFiles.forEach((fileName) => {
+                  store.clearFileUploadProgress(fileName);
+                });
+              }
             }
           }
         }
@@ -697,12 +720,24 @@ export function HomeChatLauncher() {
         // by whichever composer is mounted, so otherwise the prompt would
         // replay into a conversation.
         if (!isCreated && isMountedRef.current) {
-          restoreMessageToInputIfEmpty(message);
+          if (hasAttachments) {
+            setTimeout(() => {
+              if (ownsLaunch()) restoreMessageToInputIfEmpty(message);
+            }, 0);
+          } else {
+            restoreMessageToInputIfEmpty(message);
+          }
         }
       } finally {
         launchInFlight.current = false;
       }
     })();
+
+    if (isLocal) {
+      return launchPromise;
+    }
+    void launchPromise;
+    return undefined;
   };
 
   // Without this wrapper a `/model NAME` typed here would become the first
@@ -721,7 +756,7 @@ export function HomeChatLauncher() {
         // sessionStorage not available
       }
     }
-    handleModelGuardedSubmit(message);
+    return handleModelGuardedSubmit(message);
   };
 
   return (

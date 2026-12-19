@@ -4,6 +4,7 @@ import { ChatInputField } from "./chat-input-field";
 interface ChatInputRowProps {
   chatInputRef: React.RefObject<HTMLDivElement | null>;
   isNewConversationPending?: boolean;
+  isReadOnly?: boolean;
   placeholder?: string;
   onInput: () => void;
   onPaste: (e: React.ClipboardEvent) => void;
@@ -15,6 +16,7 @@ interface ChatInputRowProps {
 export function ChatInputRow({
   chatInputRef,
   isNewConversationPending = false,
+  isReadOnly = false,
   placeholder,
   onInput,
   onPaste,
@@ -27,7 +29,7 @@ export function ChatInputRow({
       <div className="basis-0 box-border content-stretch flex flex-row gap-4 grow items-end justify-start min-h-px min-w-px p-0 relative shrink-0">
         <ChatInputField
           chatInputRef={chatInputRef}
-          disabled={isNewConversationPending}
+          disabled={isNewConversationPending || isReadOnly}
           placeholder={placeholder}
           onInput={onInput}
           onPaste={onPaste}
