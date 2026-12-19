@@ -1,3 +1,4 @@
+import { HttpError } from "@openhands/typescript-client";
 import type {
   AutomationUpdate,
   Automation,
@@ -6,7 +7,14 @@ import type {
   AutomationScriptBundle,
   AutomationSpec,
   AutomationTagCount,
+  AutomationKvBatchResponse,
+  AutomationKvEntry,
+  AutomationKvKeysResponse,
   AutomationTrigger,
+  Factory,
+  FactoryListResponse,
+  FactoryPage,
+  FactoryPagePlacement,
   AutomationsResponse,
   AutomationRunsResponse,
   ChangeRunAsRequest,
@@ -49,20 +57,32 @@ import type {
 import { withPresetSources } from "#/utils/automation-preset-sources";
 import { base64ToBytes } from "#/utils/base64";
 import { downloadBlob } from "#/utils/utils";
+import type {
+  MetricCardRead,
+  MetricCardReadRequest,
+} from "#/types/factory-cards";
 import type { Backend, ResolvedActiveBackend } from "../backend-registry/types";
 import {
   getActiveBackend,
   getEffectiveLocalBackend,
 } from "../backend-registry/active-store";
 import { NoBackendAvailableError } from "../agent-server-client-options";
-import { callCloudProxy } from "../cloud/proxy";
+import { callCloudProxy, callCloudProxyStream } from "../cloud/proxy";
 import {
   AGENT_CANVAS_CLIENT_HEADERS,
   OPENHANDS_TELEMETRY_DISTINCT_ID_HEADER,
 } from "../client-source";
-import { AUTOMATION_DRAFTS_FEATURE } from "#/constants/automation-form";
+import {
+  AUTOMATION_DRAFTS_FEATURE,
+  FACTORIES_FEATURE,
+  FACTORY_METRIC_CARD_READS_FEATURE,
+  MAX_BUDGET_PER_RUN_FEATURE,
+} from "#/constants/automation-form";
+import { AutomationImportRunBudgetError } from "#/utils/automation-export";
+import { randomUUID } from "#/utils/random-uuid";
 
 const AUTOMATION_BASE_PATH = "/api/automation";
+const AUTOMATION_KV_PATH = `${AUTOMATION_BASE_PATH}/v1/kv`;
 
 type AutomationDraftCreateTarget = SetupEntry | "prompt" | "plugin" | "custom";
 
@@ -88,6 +108,13 @@ export interface CustomWebhook {
   created_at: string;
   updated_at: string;
 }
+
+export type CustomWebhookUpdateRequest = Partial<
+  Pick<
+    CustomWebhook,
+    "name" | "event_key_expr" | "signature_header" | "enabled"
+  >
+>;
 
 export interface CustomWebhookListResponse {
   webhooks: CustomWebhook[];
@@ -140,6 +167,8 @@ export interface CreatePluginSpecAutomationRequest {
   trigger?: unknown;
   timeout?: number;
   enabled?: boolean;
+  /** Factory to create the automation in (OpenHands/automation#751). */
+  factory_id?: string;
   template?: {
     id: string;
     version?: number | string;
@@ -183,6 +212,101 @@ type AutomationSdkVersionResponse =
       sdk_version?: unknown;
       version?: unknown;
     };
+
+type AutomationServerInfoResponse = {
+  package_version?: unknown;
+  sdk_version?: unknown;
+};
+
+export interface AutomationVersionInfo {
+  packageVersion: string | null;
+  sdkVersion: string | null;
+}
+
+interface FactoryPageCardReadWireEntry {
+  card_id: string;
+  as_of: string;
+  result?: {
+    type?: string;
+    value: number | null;
+    count?: number | null;
+    window?: { label?: string; since?: string; until?: string };
+  } | null;
+  error?: { code: string; message: string } | null;
+}
+
+interface FactoryPageCardReadWireResponse {
+  cards: FactoryPageCardReadWireEntry[];
+}
+
+function toMetricCardRead(entry: FactoryPageCardReadWireEntry): MetricCardRead {
+  if (entry.error) {
+    return {
+      cardId: entry.card_id,
+      asOf: entry.as_of,
+      error: entry.error,
+    };
+  }
+  const result = entry.result;
+  return {
+    cardId: entry.card_id,
+    asOf: entry.as_of,
+    result: {
+      value: result?.value ?? null,
+      count: result?.count ?? 0,
+      headline: "window_total",
+      window: {
+        label: (result?.window?.label ?? "7d") as "24h" | "7d" | "30d" | "all",
+        ...(result?.window?.since && { since: result.window.since }),
+        until: result?.window?.until ?? entry.as_of,
+      },
+      total: result?.value ?? null,
+    },
+  };
+}
+
+function metricReadRequestBody(requests: readonly MetricCardReadRequest[]) {
+  return {
+    window: requests[0]?.window ?? "7d",
+    cards: requests.map((request) => ({ card_id: request.cardId })),
+  };
+}
+
+async function readFactoryCardStream(
+  response: Response,
+  options: {
+    signal?: AbortSignal;
+    onCard: (card: MetricCardRead) => void;
+  },
+) {
+  if (!response.body) return;
+
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  try {
+    while (!options.signal?.aborted) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += value;
+      const events = buffer.split("\n\n");
+      buffer = events.pop() ?? "";
+      for (const event of events) {
+        const lines = event.split("\n");
+        if (!lines.some((line) => line.trim() === "event: card")) continue;
+        const data = lines
+          .filter((line) => line.startsWith("data:"))
+          .map((line) => line.slice(5).trimStart())
+          .join("\n");
+        if (!data) continue;
+        options.onCard(
+          toMetricCardRead(JSON.parse(data) as FactoryPageCardReadWireEntry),
+        );
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
 
 // Local automation calls go to the automation sidecar that
 // `scripts/dev-with-automation.mjs` mounts behind the local agent-server.
@@ -236,7 +360,7 @@ localAutomationAxios.interceptors.request.use(async (config) => {
 function normalizeAutomationSdkVersion(version: unknown): string | null {
   if (typeof version !== "string") return null;
   const trimmed = version.trim();
-  return trimmed || null;
+  return trimmed && trimmed.toLowerCase() !== "unknown" ? trimmed : null;
 }
 
 function getAutomationSdkVersionFromResponse(
@@ -248,6 +372,21 @@ function getAutomationSdkVersionFromResponse(
   return (
     normalizeAutomationSdkVersion(response.sdk_version) ??
     normalizeAutomationSdkVersion(response.version)
+  );
+}
+
+function isNotFoundError(error: unknown): boolean {
+  if (error instanceof HttpError) return error.status === 404;
+  if (typeof error !== "object" || error === null || !("response" in error)) {
+    return false;
+  }
+
+  const { response } = error;
+  return (
+    typeof response === "object" &&
+    response !== null &&
+    "status" in response &&
+    response.status === 404
   );
 }
 
@@ -378,16 +517,13 @@ function buildImportedTrigger(spec: AutomationSpec): AutomationTrigger {
 }
 
 function generatePendingImportEvent(): string {
-  if (
-    typeof crypto !== "undefined" &&
-    typeof crypto.randomUUID === "function"
-  ) {
-    return `pending.${crypto.randomUUID()}`;
-  }
-  return `pending.${Date.now()}.${Math.random().toString(36).slice(2, 10)}`;
+  return `pending.${randomUUID()}`;
 }
 
-function buildCreateAutomationRequest(spec: AutomationSpec) {
+function buildCreateAutomationRequest(
+  spec: AutomationSpec,
+  factoryId?: string,
+) {
   if (!spec.prompt) {
     throw new Error("An automation prompt is required for import.");
   }
@@ -427,6 +563,12 @@ function buildCreateAutomationRequest(spec: AutomationSpec) {
         plugins: spec.plugins.map((source) => ({ source })),
       }),
       ...(spec.timeout != null && { timeout: spec.timeout }),
+      ...(factoryId && { factory_id: factoryId }),
+      // The placeholder trigger starts fresh conversations, so the service
+      // takes the cap with the record and it is never uncapped.
+      ...(spec.max_budget_per_run != null && {
+        max_budget_per_run: spec.max_budget_per_run,
+      }),
     },
   };
 }
@@ -440,6 +582,7 @@ function buildCreateScriptAutomationBody(
   spec: AutomationSpec,
   script: AutomationScriptBundle,
   tarballPath: string,
+  factoryId?: string,
 ) {
   return {
     name: spec.name,
@@ -452,6 +595,7 @@ function buildCreateScriptAutomationBody(
     }),
     ...(spec.model && { model: spec.model }),
     ...(spec.timeout != null && { timeout: spec.timeout }),
+    ...(factoryId && { factory_id: factoryId }),
   };
 }
 
@@ -492,8 +636,9 @@ class AutomationService {
     }
   }
 
-  static async getSdkVersion(): Promise<string | null> {
-    const active = getActiveBackend();
+  static async getSdkVersion(
+    active: ResolvedActiveBackend = getActiveBackend(),
+  ): Promise<string | null> {
     const path = `${AUTOMATION_BASE_PATH}/sdk-version`;
 
     try {
@@ -504,11 +649,13 @@ class AutomationService {
           method: "GET",
           path,
           headers: await buildPinnedCloudHeaders(active),
+          orgId: active.orgId,
           timeoutSeconds: 5,
         });
       } else {
         const { data } =
           await localAutomationAxios.get<AutomationSdkVersionResponse>(path, {
+            ...(await buildPinnedLocalConfig(active.backend)),
             timeout: 5000,
           });
         response = data;
@@ -520,6 +667,45 @@ class AutomationService {
     }
   }
 
+  static async getVersionInfo(
+    active: ResolvedActiveBackend = getActiveBackend(),
+  ): Promise<AutomationVersionInfo | null> {
+    const path = `${AUTOMATION_BASE_PATH}/server_info`;
+
+    try {
+      let response: AutomationServerInfoResponse;
+      if (active.backend.kind === "cloud") {
+        response = await callCloudProxy<AutomationServerInfoResponse>({
+          backend: active.backend,
+          method: "GET",
+          path,
+          headers: await buildPinnedCloudHeaders(active),
+          orgId: active.orgId,
+          timeoutSeconds: 5,
+        });
+      } else {
+        const { data } =
+          await localAutomationAxios.get<AutomationServerInfoResponse>(path, {
+            ...(await buildPinnedLocalConfig(active.backend)),
+            timeout: 5000,
+          });
+        response = data;
+      }
+
+      const versionInfo = {
+        packageVersion: normalizeAutomationSdkVersion(response.package_version),
+        sdkVersion: normalizeAutomationSdkVersion(response.sdk_version),
+      };
+      return versionInfo.packageVersion || versionInfo.sdkVersion
+        ? versionInfo
+        : null;
+    } catch (error) {
+      if (!isNotFoundError(error)) return null;
+      const sdkVersion = await AutomationService.getSdkVersion(active);
+      return sdkVersion ? { packageVersion: null, sdkVersion } : null;
+    }
+  }
+
   static async listAutomations(
     params: {
       limit?: number;
@@ -528,9 +714,16 @@ class AutomationService {
       runAs?: AutomationRunAsFilter;
       /** Only automations carrying this tag. */
       tag?: string;
+      /** Only automations in this factory. */
+      factoryId?: string;
+      /**
+       * `false` keeps only automations in no factory and `true` only those in
+       * one. A service that predates the param ignores it.
+       */
+      inFactory?: boolean;
     } = {},
   ): Promise<AutomationsResponse> {
-    const { limit = 50, offset = 0, runAs, tag } = params;
+    const { limit = 50, offset = 0, runAs, tag, factoryId, inFactory } = params;
     const active = getActiveBackend().backend;
 
     let response: AutomationsResponse;
@@ -538,13 +731,31 @@ class AutomationService {
       response = await callCloudProxy<AutomationsResponse>({
         backend: active,
         method: "GET",
-        path: `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("list")}?${buildListQuery(limit, offset, { run_as: runAs, tag })}`,
+        path: `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("list")}?${buildListQuery(
+          limit,
+          offset,
+          {
+            run_as: runAs,
+            tag,
+            factory_id: factoryId,
+            in_factory: inFactory?.toString(),
+          },
+        )}`,
         headers: await buildAutomationRequestHeaders(),
       });
     } else {
       const { data } = await localAutomationAxios.get<AutomationsResponse>(
         `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("list")}`,
-        { params: { limit, offset, run_as: runAs, tag } },
+        {
+          params: {
+            limit,
+            offset,
+            run_as: runAs,
+            tag,
+            factory_id: factoryId,
+            in_factory: inFactory,
+          },
+        },
       );
       response = data;
     }
@@ -564,8 +775,44 @@ class AutomationService {
     offset = 0,
     runAs?: AutomationRunAsFilter,
     tag?: string,
+    factoryId?: string,
+    inFactory?: boolean,
   ): Promise<AutomationsResponse> {
-    return AutomationService.listAutomations({ limit, offset, runAs, tag });
+    return AutomationService.listAutomations({
+      limit,
+      offset,
+      runAs,
+      tag,
+      factoryId,
+      inFactory,
+    });
+  }
+
+  /**
+   * The org's factories, newest first. Factories live under the automation
+   * list path (`/v1/factories`), so they follow it rather than adding a
+   * manifest endpoint of their own.
+   */
+  static async listFactories(
+    params: { limit?: number; offset?: number } = {},
+  ): Promise<FactoryListResponse> {
+    const { limit = 100, offset = 0 } = params;
+    const active = getActiveBackend().backend;
+    const path = `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("list")}/factories`;
+
+    if (active.kind === "cloud") {
+      return callCloudProxy<FactoryListResponse>({
+        backend: active,
+        method: "GET",
+        path: `${path}?${buildListQuery(limit, offset)}`,
+        headers: await buildAutomationRequestHeaders(),
+      });
+    }
+
+    const { data } = await localAutomationAxios.get<FactoryListResponse>(path, {
+      params: { limit, offset },
+    });
+    return data;
   }
 
   /** The org's tags, each with how many live automations carry it. */
@@ -609,16 +856,37 @@ class AutomationService {
     return withPresetSources(automation);
   }
 
-  static async createAutomation(spec: AutomationSpec): Promise<Automation> {
+  static async createAutomation(
+    spec: AutomationSpec,
+    /** Create the automation in this factory (OpenHands/automation#751). */
+    factoryId?: string,
+  ): Promise<Automation> {
     const active = getActiveBackend();
+    const maxBudgetPerRun = spec.max_budget_per_run ?? null;
+    if (maxBudgetPerRun !== null) {
+      // Only a built-in prompt automation on a service that advertises the
+      // budget keeps it. Refuse before writing anything rather than import an
+      // uncapped copy that could later be enabled.
+      const eligible = !spec.script && !spec.plugins?.length;
+      const features = eligible
+        ? await AutomationService.getCapabilities().then(
+            (capabilities) => capabilities.features ?? [],
+            () => [],
+          )
+        : [];
+      if (!features.includes(MAX_BUDGET_PER_RUN_FEATURE)) {
+        throw new AutomationImportRunBudgetError();
+      }
+    }
     if (spec.script) {
       return AutomationService.createScriptAutomation(
         active,
         spec,
         spec.script,
+        factoryId,
       );
     }
-    const { path, body } = buildCreateAutomationRequest(spec);
+    const { path, body } = buildCreateAutomationRequest(spec, factoryId);
 
     let created: Automation;
     if (active.backend.kind === "cloud") {
@@ -645,22 +913,31 @@ class AutomationService {
     };
 
     try {
+      let updated: Automation;
       if (active.backend.kind === "cloud") {
-        return await callCloudProxy<Automation>({
+        updated = await callCloudProxy<Automation>({
           backend: active.backend,
           method: "PATCH",
           path: updatePath,
           body: updateBody,
           headers: await buildPinnedCloudHeaders(active),
         });
+      } else {
+        const { data } = await localAutomationAxios.patch<Automation>(
+          updatePath,
+          updateBody,
+          await buildPinnedLocalConfig(active.backend),
+        );
+        updated = data;
       }
-
-      const { data } = await localAutomationAxios.patch<Automation>(
-        updatePath,
-        updateBody,
-        await buildPinnedLocalConfig(active.backend),
-      );
-      return data;
+      // A service that dropped the cap must not leave an uncapped copy.
+      if (
+        maxBudgetPerRun !== null &&
+        updated.max_budget_per_run !== maxBudgetPerRun
+      ) {
+        throw new AutomationImportRunBudgetError();
+      }
+      return updated;
     } catch (updateError) {
       try {
         if (active.backend.kind === "cloud") {
@@ -695,6 +972,7 @@ class AutomationService {
     active: ResolvedActiveBackend,
     spec: AutomationSpec,
     script: AutomationScriptBundle,
+    factoryId?: string,
   ): Promise<Automation> {
     // Resolve the endpoint before uploading, so a deployment without bundle
     // support fails without leaving an upload behind.
@@ -703,7 +981,12 @@ class AutomationService {
       spec.name.slice(0, 255),
       base64ToBytes(script.tarball_base64),
     );
-    const body = buildCreateScriptAutomationBody(spec, script, tarballPath);
+    const body = buildCreateScriptAutomationBody(
+      spec,
+      script,
+      tarballPath,
+      factoryId,
+    );
 
     if (active.backend.kind === "cloud") {
       return callCloudProxy<Automation>({
@@ -957,6 +1240,88 @@ class AutomationService {
     return new Uint8Array(data);
   }
 
+  private static async getKv<T>(
+    path: string,
+    params: Record<string, string | number | boolean>,
+  ): Promise<T> {
+    const active = getActiveBackend().backend;
+
+    if (active.kind === "cloud") {
+      const query = new URLSearchParams(
+        Object.entries(params).map(([name, value]) => [name, String(value)]),
+      );
+      return callCloudProxy<T>({
+        backend: active,
+        method: "GET",
+        path: `${path}?${query}`,
+        headers: await buildAutomationRequestHeaders(),
+      });
+    }
+
+    const { data } = await localAutomationAxios.get<T>(path, { params });
+    return data;
+  }
+
+  static async listKvKeys(
+    automationId: string,
+    { limit, offset = 0 }: { limit: number; offset?: number },
+  ): Promise<AutomationKvKeysResponse> {
+    return AutomationService.getKv<AutomationKvKeysResponse>(
+      AUTOMATION_KV_PATH,
+      { automation_id: automationId, limit, offset },
+    );
+  }
+
+  static async getKvEntry(
+    automationId: string,
+    key: string,
+  ): Promise<AutomationKvEntry> {
+    return AutomationService.getKv<AutomationKvEntry>(
+      `${AUTOMATION_KV_PATH}/${encodeURIComponent(key)}`,
+      { automation_id: automationId, meta: true },
+    );
+  }
+
+  /**
+   * Overwrite existing keys in one transaction: every key is written or none
+   * is. The write is rejected with 409 when the store's version is no longer
+   * `ifVersion`, so a value a run stored meanwhile is not overwritten blindly.
+   */
+  static async setKvEntries(
+    automationId: string,
+    entries: Array<{ key: string; value: unknown }>,
+    ifVersion: number,
+  ): Promise<AutomationKvBatchResponse> {
+    const active = getActiveBackend().backend;
+    const path = `${AUTOMATION_KV_PATH}/batch`;
+    const body = {
+      if_version: ifVersion,
+      operations: entries.map(({ key, value }) => ({
+        op: "set",
+        key,
+        value,
+        xx: true,
+      })),
+    };
+
+    if (active.kind === "cloud") {
+      return callCloudProxy<AutomationKvBatchResponse>({
+        backend: active,
+        method: "POST",
+        path: `${path}?${new URLSearchParams({ automation_id: automationId })}`,
+        body,
+        headers: await buildAutomationRequestHeaders(),
+      });
+    }
+
+    const { data } = await localAutomationAxios.post<AutomationKvBatchResponse>(
+      path,
+      body,
+      { params: { automation_id: automationId } },
+    );
+    return data;
+  }
+
   static async downloadTarball(id: string, name: string): Promise<void> {
     const bytes = await AutomationService.fetchTarballBytes(id);
     downloadBlob(
@@ -1031,6 +1396,51 @@ class AutomationService {
     return data;
   }
 
+  static async updateCustomWebhook(
+    id: string,
+    body: CustomWebhookUpdateRequest,
+    active: ResolvedActiveBackend = getActiveBackend(),
+  ): Promise<CustomWebhook> {
+    const path = `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("webhooks") || "/v1/webhooks"}/${encodeURIComponent(id)}`;
+    if (active.backend.kind === "cloud") {
+      return callCloudProxy<CustomWebhook>({
+        backend: active.backend,
+        orgId: active.orgId,
+        method: "PATCH",
+        path,
+        body,
+        headers: await buildAutomationRequestHeaders(),
+      });
+    }
+    const { data } = await localAutomationAxios.patch<CustomWebhook>(
+      path,
+      body,
+      await buildPinnedLocalConfig(active.backend),
+    );
+    return data;
+  }
+
+  static async deleteCustomWebhook(
+    id: string,
+    active: ResolvedActiveBackend = getActiveBackend(),
+  ): Promise<void> {
+    const path = `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("webhooks") || "/v1/webhooks"}/${encodeURIComponent(id)}`;
+    if (active.backend.kind === "cloud") {
+      await callCloudProxy<void>({
+        backend: active.backend,
+        orgId: active.orgId,
+        method: "DELETE",
+        path,
+        headers: await buildAutomationRequestHeaders(),
+      });
+      return;
+    }
+    await localAutomationAxios.delete(
+      path,
+      await buildPinnedLocalConfig(active.backend),
+    );
+  }
+
   /**
    * Whether the active deployment advertises server-backed automation drafts
    * (the `automationDrafts` feature from `OpenHands/automation` PR #417). The
@@ -1041,6 +1451,98 @@ class AutomationService {
     capabilities: DeploymentCapabilities | null | undefined,
   ): boolean {
     return Boolean(capabilities?.features?.includes(AUTOMATION_DRAFTS_FEATURE));
+  }
+
+  static async getFactory(id: string): Promise<Factory> {
+    const active = getActiveBackend().backend;
+    const path = `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("list")}/factories/${encodeURIComponent(id)}`;
+
+    if (active.kind === "cloud") {
+      return callCloudProxy<Factory>({
+        backend: active,
+        method: "GET",
+        path,
+        headers: await buildAutomationRequestHeaders(),
+      });
+    }
+
+    const { data } = await localAutomationAxios.get<Factory>(path);
+    return data;
+  }
+
+  /** Create a factory. Needs `manage_automations`. */
+  static async createFactory(name: string): Promise<Factory> {
+    const active = getActiveBackend().backend;
+    const path = `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("list")}/factories`;
+
+    if (active.kind === "cloud") {
+      return callCloudProxy<Factory>({
+        backend: active,
+        method: "POST",
+        path,
+        body: { name },
+        headers: await buildAutomationRequestHeaders(),
+      });
+    }
+
+    const { data } = await localAutomationAxios.post<Factory>(path, { name });
+    return data;
+  }
+
+  /** Rename a factory. Needs `manage_automations`. */
+  static async renameFactory(id: string, name: string): Promise<Factory> {
+    const active = getActiveBackend().backend;
+    const path = `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("list")}/factories/${encodeURIComponent(id)}`;
+
+    if (active.kind === "cloud") {
+      return callCloudProxy<Factory>({
+        backend: active,
+        method: "PATCH",
+        path,
+        body: { name },
+        headers: await buildAutomationRequestHeaders(),
+      });
+    }
+
+    const { data } = await localAutomationAxios.patch<Factory>(path, { name });
+    return data;
+  }
+
+  /**
+   * Delete a factory. Needs `manage_automations`. The service answers 409
+   * while a live automation still belongs to the factory.
+   */
+  static async deleteFactory(id: string): Promise<void> {
+    const active = getActiveBackend().backend;
+    const path = `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("list")}/factories/${encodeURIComponent(id)}`;
+
+    if (active.kind === "cloud") {
+      await callCloudProxy<unknown>({
+        backend: active,
+        method: "DELETE",
+        path,
+        headers: await buildAutomationRequestHeaders(),
+      });
+      return;
+    }
+
+    await localAutomationAxios.delete(path);
+  }
+
+  /** Whether the active deployment advertises factories. */
+  static supportsFactories(
+    capabilities: DeploymentCapabilities | null | undefined,
+  ): boolean {
+    return Boolean(capabilities?.features?.includes(FACTORIES_FEATURE));
+  }
+
+  /** Whether the active deployment can answer factory metric card reads. */
+  static supportsFactoryMetricCardReads(
+    capabilities: DeploymentCapabilities | null | undefined,
+  ): boolean {
+    return Boolean(
+      capabilities?.features?.includes(FACTORY_METRIC_CARD_READS_FEATURE),
+    );
   }
 
   /**
@@ -1418,6 +1920,125 @@ class AutomationService {
     const { data } =
       await localAutomationAxios.post<GitSyncTriggerResponse>(path);
     return data;
+  }
+
+  static async getFactoryPage(factoryId: string): Promise<FactoryPage> {
+    const active = getActiveBackend().backend;
+    const path = `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("list")}/factories/${encodeURIComponent(factoryId)}/pages/default`;
+
+    if (active.kind === "cloud") {
+      return callCloudProxy<FactoryPage>({
+        backend: active,
+        method: "GET",
+        path,
+        headers: await buildAutomationRequestHeaders(),
+      });
+    }
+
+    const { data } = await localAutomationAxios.get<FactoryPage>(path);
+    return data;
+  }
+
+  /**
+   * Save a factory page's cards. Needs `manage_automations`. Null cards go
+   * back to the default layout. The service answers 409 when `version` is not
+   * the page's current one.
+   */
+  static async saveFactoryPage(
+    factoryId: string,
+    body: { cards: FactoryPagePlacement[] | null; version: number },
+  ): Promise<FactoryPage> {
+    const active = getActiveBackend().backend;
+    const path = `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("list")}/factories/${encodeURIComponent(factoryId)}/pages/default`;
+
+    if (active.kind === "cloud") {
+      return callCloudProxy<FactoryPage>({
+        backend: active,
+        method: "PUT",
+        path,
+        body,
+        headers: await buildAutomationRequestHeaders(),
+      });
+    }
+
+    const { data } = await localAutomationAxios.put<FactoryPage>(path, body);
+    return data;
+  }
+
+  static async readFactoryPageCards(
+    factoryId: string,
+    requests: readonly MetricCardReadRequest[],
+  ): Promise<MetricCardRead[]> {
+    const active = getActiveBackend().backend;
+    const path = `${AUTOMATION_BASE_PATH}/v1/factories/${encodeURIComponent(
+      factoryId,
+    )}/pages/default/reads`;
+    const body = metricReadRequestBody(requests);
+
+    if (active.kind === "cloud") {
+      const response = await callCloudProxy<FactoryPageCardReadWireResponse>({
+        backend: active,
+        method: "POST",
+        path,
+        body,
+        headers: await buildAutomationRequestHeaders(),
+      });
+      return response.cards.map(toMetricCardRead);
+    }
+
+    const { data } =
+      await localAutomationAxios.post<FactoryPageCardReadWireResponse>(
+        path,
+        body,
+      );
+    return data.cards.map(toMetricCardRead);
+  }
+
+  static async streamFactoryPageCardReads(
+    factoryId: string,
+    requests: readonly MetricCardReadRequest[],
+    options: {
+      signal?: AbortSignal;
+      onCard: (card: MetricCardRead) => void;
+    },
+  ): Promise<void> {
+    const active = getActiveBackend().backend;
+    const path = `${AUTOMATION_BASE_PATH}/v1/factories/${encodeURIComponent(
+      factoryId,
+    )}/pages/default/reads`;
+    const headers = await buildAutomationRequestHeaders({
+      Accept: "text/event-stream",
+      "Content-Type": "application/json",
+    });
+    const body = metricReadRequestBody(requests);
+
+    if (active.kind === "cloud") {
+      const response = await callCloudProxyStream({
+        backend: active,
+        method: "POST",
+        path,
+        body,
+        headers,
+        signal: options.signal,
+      });
+      await readFactoryCardStream(response, options);
+      return;
+    }
+
+    const backend = getEffectiveLocalBackend();
+    if (!backend) throw new NoBackendAvailableError();
+    const apiKey = backend.apiKey?.trim();
+    if (apiKey) headers["X-Session-API-Key"] = apiKey;
+
+    const response = await fetch(`${backend.host}${path}`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+      signal: options.signal,
+    });
+    if (!response.ok)
+      throw new Error(`Factory card stream failed: ${response.status}`);
+    await readFactoryCardStream(response, options);
   }
 
   static async checkHealth(): Promise<AutomationHealthResponse> {

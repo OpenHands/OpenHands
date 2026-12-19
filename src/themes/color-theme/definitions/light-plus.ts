@@ -89,6 +89,7 @@ export const LIGHT_PLUS_TOKENS: Partial<
   "--oh-overlay": "#FFFFFF",
   "--oh-overlay-foreground": "#1F1F1F",
   "--oh-modal-title-foreground": "#1F1F1F",
+  "--oh-modal-description-foreground": "#616161",
   // Muted details also appear on the darker interactive-hover surface.
   "--oh-muted": "#595959",
   "--oh-text-secondary": "#424242",
@@ -99,6 +100,9 @@ export const LIGHT_PLUS_TOKENS: Partial<
   "--oh-interactive-hover-low": "#E3E3E3",
   "--oh-interactive-active": "#DCDCDC",
   "--oh-interactive-selected": "#D6E9F8",
+  "--oh-chip-selected": "#E5EEF7",
+  "--oh-chip-quiet-hover": "var(--oh-bg-neutral-muted)",
+  "--oh-chip-locked": "var(--oh-bg-neutral-muted)",
   "--oh-context-window-foreground": "#1F1F1F",
   "--oh-context-window-track-weight": "52%",
   "--oh-scrollbar": "rgba(31, 31, 31, 0.24)",

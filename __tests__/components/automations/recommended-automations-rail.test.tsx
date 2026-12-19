@@ -65,7 +65,7 @@ describe("RecommendedAutomationsRail", () => {
       );
 
     expect(cardIds).toEqual([
-      "custom-automation",
+      "cve-remediation-factory",
       "github-issue-to-pr",
       "slack-channel-monitor",
       "github-agents-md-maintainer",
@@ -124,6 +124,7 @@ describe("RecommendedAutomationsRail", () => {
     const { container } = render(
       <RecommendedAutomationsRail
         installedAutomations={[
+          { name: "GitHub CVE Remediation Factory" },
           { name: "GitHub code review" },
           { name: "GitHub issue to PR" },
           { name: "Custom automation" },

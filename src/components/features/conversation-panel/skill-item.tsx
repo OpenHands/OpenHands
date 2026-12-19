@@ -28,7 +28,7 @@ export function SkillItem({ skill, isExpanded, onToggle }: SkillItemProps) {
         className="w-full py-3 px-3 text-left flex items-center justify-between hover:bg-tertiary transition-colors"
       >
         <div className="flex items-center">
-          <Typography.Text className="font-bold text-content-2">
+          <Typography.Text weight="bold" className="text-content-2">
             {skill.name}
           </Typography.Text>
         </div>

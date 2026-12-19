@@ -30,6 +30,14 @@ const freeModelBadgeClassName = cn(
   statusToneBadgeClassName.warning,
 );
 
+const comboBoxPopoverClassName = "rounded-xl border border-border";
+const comboBoxListBoxClassName =
+  "settings-combobox-list-height overflow-y-auto overscroll-contain";
+
+const stopWheelPropagation: React.WheelEventHandler<HTMLElement> = (event) => {
+  event.stopPropagation();
+};
+
 interface ModelSelectorProps {
   isDisabled?: boolean;
   currentModel?: string;
@@ -216,8 +224,11 @@ export function ModelSelector({
               className={heroUiAutocompleteSelectorButtonClassName}
             />
           </ComboBox.InputGroup>
-          <ComboBox.Popover className="rounded-xl border border-border">
-            <ListBox>
+          <ComboBox.Popover
+            className={comboBoxPopoverClassName}
+            onWheel={stopWheelPropagation}
+          >
+            <ListBox className={comboBoxListBoxClassName}>
               <ListBox.Section>
                 <Header className="text-muted">
                   {t(I18nKey.MODEL_SELECTOR$VERIFIED)}
@@ -304,8 +315,11 @@ export function ModelSelector({
                 className={heroUiAutocompleteSelectorButtonClassName}
               />
             </ComboBox.InputGroup>
-            <ComboBox.Popover className="rounded-xl border border-border">
-              <ListBox>
+            <ComboBox.Popover
+              className={comboBoxPopoverClassName}
+              onWheel={stopWheelPropagation}
+            >
+              <ListBox className={comboBoxListBoxClassName}>
                 <ListBox.Section>
                   <Header className="text-muted">
                     {t(I18nKey.MODEL_SELECTOR$VERIFIED)}
@@ -360,11 +374,13 @@ export function ModelSelector({
                 data-testid="selected-free-model-badge"
                 className={cn(
                   freeModelBadgeClassName,
-                  "pointer-events-none absolute top-1/2 z-10 -translate-y-1/2",
+                  "pointer-events-none absolute top-1/2 z-10 -translate-y-1/2 left-(--selected-model-badge-left)",
                 )}
-                style={{
-                  left: `calc(0.75rem + ${selectedModelTextWidth}px + 0.5rem)`,
-                }}
+                style={
+                  {
+                    "--selected-model-badge-left": `calc(0.75rem + ${selectedModelTextWidth}px + 0.5rem)`,
+                  } as React.CSSProperties
+                }
               >
                 {FREE_MODEL_BADGE_LABEL}
               </span>

@@ -34,7 +34,10 @@ export function ContextMenuIconTextWithDescription({
         iconClassName={iconClassName}
         isActive={isActive}
       />
-      <Typography.Text className="text-muted menu-detail-text font-normal whitespace-pre-wrap break-words">
+      <Typography.Text
+        size="menuDetail"
+        className="text-muted whitespace-pre-wrap break-words"
+      >
         {description}
       </Typography.Text>
     </div>

@@ -1,7 +1,9 @@
 import {
+  ACP_PROVIDERS as CLIENT_ACP_PROVIDERS,
   getAcpProvider as getClientAcpProvider,
   type ACPEffortOption,
   type ACPModelInfo,
+  type AgentProfile,
 } from "@openhands/typescript-client";
 import type { BackendKind } from "#/api/backend-registry/types";
 import { I18nKey } from "#/i18n/declaration";
@@ -94,11 +96,9 @@ export interface ACPProviderConfig {
   default_command: string[];
   /**
    * i18n key for the one-line provider description rendered under the
-   * onboarding tile. Stored on the registry so adding a new ACP
-   * provider only requires editing this file (not the onboarding tile
-   * list separately).
+   * onboarding tile, when Canvas defines custom copy for this provider.
    */
-  description_key: I18nKey;
+  description_key?: I18nKey;
   /**
    * Serializable icon key used by UI surfaces that render provider
    * choices. Kept as a string so the SDK mirror check can continue to
@@ -116,12 +116,12 @@ export interface ACPModelOption {
   label: string;
 }
 
-// Canvas-only UI metadata per built-in provider, keyed by the ACP registry
-// key. The display name and launch command come from the typescript-client
-// registry below; models come from the agent itself. Adding a provider
-// happens upstream in the SDK; Canvas only owns the brand icon and the
-// onboarding-tile description here. Its keys are the harnesses Canvas
-// offers — see {@link SURFACED_ACP_PROVIDERS}.
+// Optional Canvas-only UI metadata per built-in provider, keyed by the ACP
+// registry key. The display name and launch command come from the
+// typescript-client registry below; models come from the agent itself.
+// Providers absent here are still surfaced on local backends with the fallback
+// CLI icon and default to local-only so Cloud only offers harnesses installed
+// in the Cloud sandbox image.
 const ACP_PROVIDER_UI: Record<
   string,
   { icon: ACPProviderIcon; description_key: I18nKey; local_only?: boolean }
@@ -150,31 +150,29 @@ const ACP_PROVIDER_UI: Record<
   },
 };
 
-/**
- * The ACP harnesses Canvas surfaces — its own declaration of what it offers,
- * independent of what the SDK registry happens to contain. Registering a
- * harness upstream is a no-op here: nothing in Canvas enumerates the registry,
- * so there is no list to keep in step with it.
- */
-export const SURFACED_ACP_PROVIDERS: readonly string[] =
-  Object.keys(ACP_PROVIDER_UI);
+const orderedProviderKeys = [
+  ...Object.keys(ACP_PROVIDER_UI).filter((key) => key in CLIENT_ACP_PROVIDERS),
+  ...Object.keys(CLIENT_ACP_PROVIDERS).filter(
+    (key) => !(key in ACP_PROVIDER_UI),
+  ),
+];
 
-// Built-in ACP providers Canvas surfaces, built by enriching each upstream
-// registry record (``@openhands/typescript-client`` → Python SDK) with the
-// Canvas UI metadata above.
-export const ACP_PROVIDERS: ACPProviderConfig[] = Object.entries(
-  ACP_PROVIDER_UI,
-).map(([key, ui]) => {
-  const info = getClientAcpProvider(key);
-  return {
-    key,
-    display_name: info?.display_name ?? key,
-    default_command: info ? [...info.default_command] : [],
-    description_key: ui.description_key,
-    icon: ui.icon,
-    local_only: ui.local_only,
-  };
-});
+// Built-in ACP providers from ``@openhands/typescript-client`` (Python SDK
+// mirror), enriched with optional Canvas UI metadata above.
+export const ACP_PROVIDERS: ACPProviderConfig[] = orderedProviderKeys.map(
+  (key) => {
+    const info = getClientAcpProvider(key);
+    const ui = ACP_PROVIDER_UI[key];
+    return {
+      key,
+      display_name: info?.display_name ?? key,
+      default_command: info ? [...info.default_command] : [],
+      description_key: ui?.description_key,
+      icon: ui?.icon ?? ACP_PROVIDER_FALLBACK_ICON,
+      local_only: ui ? ui.local_only : true,
+    };
+  },
+);
 
 /** The built-in ACP providers a backend of ``kind`` can launch. */
 export function getAcpProvidersForBackend(
@@ -582,5 +580,29 @@ export function buildAcpAgentSettingsDiff(
     acp_command: [],
     acp_args: [],
     acp_model: getAcpPreferredDefaultModel(providerKey) ?? null,
+  };
+}
+
+/**
+ * Build the ``agent_settings_diff`` payload that keeps the global
+ * ``agent_kind`` in step with a stored agent profile (#18883). Onboarding
+ * writes the same field through {@link buildAcpAgentSettingsDiff}; this
+ * variant sources the ACP fields from the profile itself instead of a
+ * preset, so activating an ACP profile re-states its provider config rather
+ * than leaving the kind flip to reset the base to server defaults.
+ */
+export function buildAgentSettingsDiffForProfile(
+  profile: AgentProfile,
+): Record<string, unknown> {
+  if (profile.agent_kind === "openhands") {
+    return { agent_kind: "openhands" };
+  }
+
+  return {
+    agent_kind: "acp",
+    acp_server: profile.acp_server,
+    acp_command: profile.acp_command ?? [],
+    acp_args: profile.acp_args ?? [],
+    acp_model: profile.acp_model ?? null,
   };
 }

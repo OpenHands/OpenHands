@@ -114,6 +114,31 @@ describe("setupDraftFromAutomation", () => {
     expect(draft.form?.repository).toBe("acme/legacy");
   });
 
+  it("keeps the visibility of an automation that runs as a person", () => {
+    // Arrange
+    const personal = automation({ run_as_kind: "user", visibility: "private" });
+
+    // Act
+    const draft = setupDraftFromAutomation(personal);
+
+    // Assert
+    expect(draft.existingVisibility).toBe("private");
+  });
+
+  it("offers no visibility for an automation that runs as a service account", () => {
+    // Arrange
+    const serviceRun = automation({
+      run_as_kind: "service",
+      visibility: "organization",
+    });
+
+    // Act
+    const draft = setupDraftFromAutomation(serviceRun);
+
+    // Assert
+    expect(draft.existingVisibility).toBeUndefined();
+  });
+
   it.each([
     { name: "a plugin spec", preset_metadata: { preset_type: "plugin_spec" } },
     { name: "a custom bundle", preset_metadata: null },
@@ -122,5 +147,30 @@ describe("setupDraftFromAutomation", () => {
       setupDraftFromAutomation(automation({ preset_metadata }))
         .canUpdateRepositories,
     ).toBe(false);
+  });
+
+  it.each([
+    { stored: 2.5, text: "2.5" },
+    { stored: 1e-7, text: "0.0000001" },
+    { stored: 1e21, text: "1000000000000000000000" },
+    { stored: null, text: "" },
+  ])(
+    "fills the run budget with $stored and keeps the saved value",
+    ({ stored, text }) => {
+      // Act
+      const draft = setupDraftFromAutomation(
+        automation({ max_budget_per_run: stored }),
+      );
+
+      // Assert
+      expect(draft.form?.runBudgetUsd).toBe(text);
+      expect(draft.existingMaxBudgetPerRun).toBe(stored);
+    },
+  );
+
+  it("records no saved run budget when the service does not report one", () => {
+    expect(setupDraftFromAutomation(automation())).not.toHaveProperty(
+      "existingMaxBudgetPerRun",
+    );
   });
 });

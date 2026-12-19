@@ -50,6 +50,25 @@ describe("SettingsSection", () => {
     expect(screen.getByText("jdoe@acme.com")).toBeInTheDocument();
   });
 
+  it.each([
+    { visibility: "private" as const, shown: true },
+    { visibility: "organization" as const, shown: false },
+  ])(
+    "says an automation is private only when it is ($visibility)",
+    ({ visibility, shown }) => {
+      // Arrange
+      const subject = { ...automation, visibility };
+
+      // Act
+      render(<SettingsSection automation={subject} />);
+
+      // Assert
+      expect(
+        screen.queryByText("AUTOMATION_SETUP$VISIBILITY_PRIVATE") !== null,
+      ).toBe(shown);
+    },
+  );
+
   it("leaves out runs-as and timeout when there is nothing to show", () => {
     // Local backends and in-flight lookups pass no identity.
     render(<SettingsSection automation={{ ...automation, timeout: null }} />);
@@ -61,4 +80,25 @@ describe("SettingsSection", () => {
       screen.queryByText("AUTOMATIONS$DETAIL$TIMEOUT"),
     ).not.toBeInTheDocument();
   });
+
+  it.each([
+    { max_budget_per_run: 2.5, shown: "$2.50" },
+    { max_budget_per_run: 1e-7, shown: "$0.0000001" },
+    { max_budget_per_run: null, shown: null },
+    { max_budget_per_run: undefined, shown: null },
+  ])(
+    "shows the run budget only when one is saved ($max_budget_per_run)",
+    ({ max_budget_per_run, shown }) => {
+      // Act
+      render(
+        <SettingsSection automation={{ ...automation, max_budget_per_run }} />,
+      );
+
+      // Assert
+      expect(
+        screen.queryByText("AUTOMATIONS$DETAIL$RUN_BUDGET") !== null,
+      ).toBe(shown !== null);
+      if (shown) expect(screen.getByText(shown)).toBeInTheDocument();
+    },
+  );
 });

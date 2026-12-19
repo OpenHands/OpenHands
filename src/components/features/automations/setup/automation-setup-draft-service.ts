@@ -1,3 +1,4 @@
+import { formatAutomationEventKeys } from "#/api/automation-setup-events";
 import { isSdkHttpError } from "#/api/agent-server-compatibility";
 import type {
   AutomationSetupDraft,
@@ -14,6 +15,7 @@ import type {
 } from "#/manifests/types";
 import { I18nKey } from "#/i18n/declaration";
 import { getApiErrorBody } from "#/utils/api-error-message";
+import { formatRunBudgetInput } from "#/utils/automation-run-budget";
 import type { AutomationRun } from "#/types/automation";
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -28,6 +30,14 @@ function getStringField(
 ): string | undefined {
   const field = value[key];
   return typeof field === "string" ? field : undefined;
+}
+
+function getNumberField(
+  value: Record<string, unknown>,
+  key: string,
+): number | undefined {
+  const field = value[key];
+  return typeof field === "number" ? field : undefined;
 }
 
 function getObjectArray(
@@ -51,19 +61,6 @@ function getRepositoryField(
     .filter((repo): repo is string => !!repo);
   if (repositories.length > 0) return repositories.join(", ");
   return typeof value.repository === "string" ? value.repository : undefined;
-}
-
-function getEventKeyField(
-  trigger: Record<string, unknown>,
-): string | undefined {
-  const eventKey = trigger.on;
-  if (typeof eventKey === "string") return eventKey;
-  if (!Array.isArray(eventKey)) return undefined;
-  const eventKeys = eventKey
-    .filter((item): item is string => typeof item === "string")
-    .map((item) => item.trim())
-    .filter(Boolean);
-  return eventKeys.length > 0 ? eventKeys.join(",") : undefined;
 }
 
 function getPluginEntries(
@@ -104,6 +101,10 @@ export function setupDraftFromServerDraft(
   if (savedName !== undefined) form.name = savedName;
   const savedRunAsUserId = getStringField(body, "run_as_user_id");
   if (savedRunAsUserId !== undefined) form.runAsUserId = savedRunAsUserId;
+  const savedFactoryId = getStringField(body, "factory_id");
+  if (savedFactoryId !== undefined) form.factoryId = savedFactoryId;
+  // The form sends `visibility` only for a private automation.
+  if (body.visibility === "private") form.visibility = "private";
   const savedPrompt = getStringField(body, "prompt");
   if (savedPrompt !== undefined) form.prompt = savedPrompt;
   const savedRepository = getRepositoryField(body);
@@ -131,7 +132,7 @@ export function setupDraftFromServerDraft(
     if (savedTimezone !== undefined) form.timezone = savedTimezone;
     const savedEventSource = getStringField(trigger, "source");
     if (savedEventSource !== undefined) form.eventSource = savedEventSource;
-    const savedEventKey = getEventKeyField(trigger);
+    const savedEventKey = formatAutomationEventKeys(trigger.on);
     if (savedEventKey !== undefined) form.eventKey = savedEventKey;
     const savedEventFilter = getStringField(trigger, "filter");
     if (savedEventFilter !== undefined) form.eventFilter = savedEventFilter;
@@ -146,6 +147,10 @@ export function setupDraftFromServerDraft(
     form.showTimeout = true;
     form.timeoutSeconds = String(body.timeout);
   }
+  const savedRunBudget = getNumberField(body, "max_budget_per_run");
+  if (savedRunBudget !== undefined) {
+    form.runBudgetUsd = formatRunBudgetInput(savedRunBudget);
+  }
 
   const prompt = form.prompt ?? "";
   return {
@@ -157,6 +162,7 @@ export function setupDraftFromServerDraft(
     form,
     serverDraftId: saved.id,
     materializedAutomationId: saved.materializedAutomationId,
+    ...(savedFactoryId ? { factoryId: savedFactoryId } : {}),
   };
 }
 
@@ -183,6 +189,10 @@ export function formFromServerDraft(
     kind: endpointKind,
     name: saved.name ?? getStringField(body, "name") ?? base.name,
     runAsUserId: getStringField(body, "run_as_user_id") ?? "",
+    factoryId: getStringField(body, "factory_id") ?? "",
+    // Sent only for a private automation, so a draft without it keeps the
+    // form's value: an edited automation's own visibility, or the default.
+    visibility: body.visibility === "private" ? "private" : base.visibility,
     prompt: getStringField(body, "prompt") ?? base.prompt,
     repository: getRepositoryField(body) ?? base.repository,
     pluginSource: savedPlugins[0]?.source ?? "",
@@ -204,7 +214,7 @@ export function formFromServerDraft(
     timezone: getStringField(trigger ?? {}, "timezone") ?? base.timezone,
     eventSource: getStringField(trigger ?? {}, "source") ?? base.eventSource,
     eventKey: trigger
-      ? (getEventKeyField(trigger) ?? base.eventKey)
+      ? (formatAutomationEventKeys(trigger.on) ?? base.eventKey)
       : base.eventKey,
     eventFilter: getStringField(trigger ?? {}, "filter") ?? base.eventFilter,
     model: getStringField(body, "model") ?? base.model,
@@ -215,6 +225,11 @@ export function formFromServerDraft(
       typeof body.timeout === "number"
         ? String(body.timeout)
         : base.timeoutSeconds,
+    // A draft saved without a budget has none; the form's value does not
+    // carry over the way it does for fields every draft holds.
+    runBudgetUsd: formatRunBudgetInput(
+      getNumberField(body, "max_budget_per_run"),
+    ),
   };
 }
 

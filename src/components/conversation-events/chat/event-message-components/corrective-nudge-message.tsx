@@ -11,12 +11,12 @@ export function CorrectiveNudgeMessage({ event }: CorrectiveNudgeMessageProps) {
     <div
       role="note"
       data-testid="corrective-nudge-message"
-      className="mt-6 flex w-full items-start gap-1.5 text-sm italic text-muted last:mb-4"
+      className="mt-6 flex w-full items-start gap-1.5 text-sm italic text-muted"
     >
       <InfoCircleIcon
         width={14}
         height={14}
-        className="mt-[5px] shrink-0"
+        className="corrective-nudge-icon-offset shrink-0"
         aria-hidden
       />
       <span className="leading-6 message-word-break">
