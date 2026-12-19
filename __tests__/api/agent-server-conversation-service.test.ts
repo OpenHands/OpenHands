@@ -210,6 +210,9 @@ function captureRequests(
   const recorded: RecordedRequest[] = [];
   const handlers = methods.map((method) =>
     http[method]("*", async ({ request }) => {
+      // i18next loads locale files lazily; under load that GET can land in
+      // whichever test registered a catch-all handler first.
+      if (new URL(request.url).pathname.startsWith("/locales/")) return;
       recorded.push({
         method: request.method,
         url: request.url,
@@ -309,6 +312,16 @@ describe("AgentServerConversationService", () => {
     mockSettingsClient.mockReturnValue({
       listSecrets: vi.fn().mockResolvedValue({ secrets: [] }),
     });
+  });
+
+  it("does not record i18n locale loads as backend requests", async () => {
+    const requests = captureRequests(["get"]);
+
+    await fetch("http://localhost:3000/locales/en/openhands.json").catch(
+      () => undefined,
+    );
+
+    expect(requests).toHaveLength(0);
   });
 
   describe("remaining public conversation contracts", () => {
