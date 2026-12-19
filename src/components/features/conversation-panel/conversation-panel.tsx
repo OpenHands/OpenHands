@@ -675,7 +675,10 @@ export function ConversationPanel({
           // Keep legacy entries intact when persistence fails.
         });
     }
-    if (legacyPinnedIds.length > 0) {
+    if (legacyPinnedIds.length > 0 && !hasNextPage) {
+      // Prune only once every page has loaded. While another page exists a
+      // pinned conversation outside the loaded window looks deleted, so its
+      // persisted pin would be dropped on the next reload.
       pruneMissingPinnedConversations(
         backendId,
         allLoadedConversations.map((conversation) => conversation.id),
@@ -684,6 +687,7 @@ export function ConversationPanel({
   }, [
     activeBackend.id,
     allLoadedConversations,
+    hasNextPage,
     isFetched,
     legacyArchivedIds,
     legacyPinnedIds,
