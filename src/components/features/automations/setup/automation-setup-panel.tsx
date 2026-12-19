@@ -2358,7 +2358,7 @@ export function AutomationSetupPanel({
         <div
           className={cn(
             "automation-setup-scroll-gutter custom-scrollbar-always min-h-0 flex-1 overflow-y-auto px-5 pt-5",
-            reserveComposerSpace ? "pb-52" : "pb-5",
+            reserveComposerSpace ? "automation-setup-dock-reserve" : "pb-5",
           )}
         >
           <div className="automation-setup-content mx-auto flex w-full min-w-0 flex-col gap-6">
