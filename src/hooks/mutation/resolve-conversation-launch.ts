@@ -23,6 +23,7 @@ import {
   SETUP_QUERY_KEYS,
 } from "#/hooks/query/query-keys";
 import type { DeploymentCapabilities } from "#/manifests/types";
+import { ensureAgentHostTools } from "#/hooks/mutation/ensure-agent-host-tools";
 import { ensureDefaultAgentProfileMigrated } from "#/hooks/use-migrate-default-agent-profile";
 import { isExperimentalFeatureOn } from "#/hooks/query/use-experimental-features";
 import { PROJECTS_FEATURE_KEY } from "#/hooks/query/use-projects";
@@ -162,6 +163,12 @@ export async function resolveConversationLaunch(
         .catch(() => null)
     : null;
   const stored = detail?.profile;
+
+  // The server hosts same-backend child launches but never offers its tool to
+  // the user, so the launch attaches it. ACP agents run their own tools.
+  if (profile?.agent_kind === "openhands") {
+    await ensureAgentHostTools(queryClient, profile.name).catch(() => false);
+  }
 
   return {
     agentProfileId: requestedAgentProfileId,
