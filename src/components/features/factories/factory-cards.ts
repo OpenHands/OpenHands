@@ -244,7 +244,6 @@ export function factoryCardsFor(
   const automationCards: FactoryCard[] = factory
     ? installedDeclarations(factory)
         .filter(() => includeInstalledMetricCards)
-        .slice(0, 1)
         .flatMap((card) => {
           const declaration = toMetricDeclaration(card, factory);
           return declaration
@@ -275,14 +274,20 @@ export const FACTORY_CARDS: FactoryCard[] = factoryCardsFor(undefined);
 const defaultSize = (card: FactoryCard) =>
   card.kind === "metric" ? card.declaration.view.size : card.sizes[0];
 
+/**
+ * The cards of a page nobody has arranged: every installed card, in the order
+ * the factory declares them, or the built-in cards when none is installed.
+ */
 export function defaultLayoutFor(cards: readonly FactoryCard[]): PlacedCard[] {
-  const installedCard = cards.find(
+  const installedCards = cards.filter(
     (card) => card.source === "automation" && !isSampleCardId(card.id),
   );
-  return (installedCard ? [installedCard] : BUILTIN_CARDS).map((card) => ({
-    id: card.id,
-    size: defaultSize(card),
-  }));
+  return (installedCards.length ? installedCards : BUILTIN_CARDS).map(
+    (card) => ({
+      id: card.id,
+      size: defaultSize(card),
+    }),
+  );
 }
 
 export const findFactoryCard = (
