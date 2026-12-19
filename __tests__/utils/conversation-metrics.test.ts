@@ -126,3 +126,37 @@ describe("formatUsageCost", () => {
     expect(formatUsageCost(cost, tokens)).toBe(expected);
   });
 });
+
+describe("combineUsageMetrics per_turn_token", () => {
+  it("reports the live profile entry after a profile switch, not the frozen default", () => {
+    // Reported on Agent Canvas 1.51.0 against a real conversation: after a
+    // profile switch `default` stays frozen at its pre-switch size (322064)
+    // across 243 consecutive stats events while the `profile:...` entry grows
+    // from 19399 to 68642, and the condenser holds a larger read of the
+    // pre-compaction history. The context fill is the live entry's 68642.
+    const result = snapshotFrom({
+      default: metrics("gpt-4o", 1.25, usage({ per_turn_token: 322064 })),
+      condenser: metrics("gpt-4o-mini", 0.1, usage({ per_turn_token: 400000 })),
+      "profile:deepseek-abliterated": metrics(
+        "gpt-4o",
+        0.5,
+        usage({ per_turn_token: 68642 }),
+      ),
+    });
+
+    expect(result.accumulated_token_usage?.per_turn_token).toBe(68642);
+  });
+
+  it("falls back to the largest entry when every usage id is a condenser", () => {
+    const result = snapshotFrom({
+      condenser: metrics("gpt-4o-mini", 0.1, usage({ per_turn_token: 8000 })),
+      planning_condenser: metrics(
+        "gpt-4o-mini",
+        0.1,
+        usage({ per_turn_token: 9000 }),
+      ),
+    });
+
+    expect(result.accumulated_token_usage?.per_turn_token).toBe(9000);
+  });
+});
