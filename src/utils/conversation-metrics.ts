@@ -7,9 +7,9 @@ import type {
 } from "#/api/conversation-service/agent-server-conversation-service.types";
 
 interface UsageMetricsLike {
-  model_name: string;
-  accumulated_cost: number;
-  accumulated_token_usage: UsageBreakdownEntry["usage"] | null;
+  model_name?: string;
+  accumulated_cost?: number;
+  accumulated_token_usage?: Partial<UsageBreakdownEntry["usage"]> | null;
 }
 
 /**
@@ -49,13 +49,13 @@ export function buildUsageBreakdown(
         cache_write_tokens: 0,
       },
     };
-    entry.accumulatedCost += metrics.accumulated_cost;
+    entry.accumulatedCost += metrics.accumulated_cost ?? 0;
     const tokens = metrics.accumulated_token_usage;
     if (tokens) {
-      entry.usage.prompt_tokens += tokens.prompt_tokens;
-      entry.usage.completion_tokens += tokens.completion_tokens;
-      entry.usage.cache_read_tokens += tokens.cache_read_tokens;
-      entry.usage.cache_write_tokens += tokens.cache_write_tokens;
+      entry.usage.prompt_tokens += tokens.prompt_tokens ?? 0;
+      entry.usage.completion_tokens += tokens.completion_tokens ?? 0;
+      entry.usage.cache_read_tokens += tokens.cache_read_tokens ?? 0;
+      entry.usage.cache_write_tokens += tokens.cache_write_tokens ?? 0;
     }
     byModel.set(modelName, entry);
   }

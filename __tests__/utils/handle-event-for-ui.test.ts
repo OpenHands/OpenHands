@@ -158,6 +158,7 @@ describe("handleEventForUI", () => {
   const makeRejection = (action: ActionEvent): UserRejectObservation => ({
     id: `rejection-${action.id}`,
     timestamp: Date.now().toString(),
+    kind: "UserRejectObservation",
     source: "environment",
     tool_name: action.tool_name,
     tool_call_id: action.tool_call_id,
@@ -172,6 +173,23 @@ describe("handleEventForUI", () => {
     const result = handleEventForUI(rejection, initialUiEvents);
 
     expect(result).toEqual([mockMessageEvent, rejection]);
+  });
+
+  it("should replace corresponding action when canonical UserRejectObservation omits optional rejection_reason", () => {
+    const wireRejection = {
+      id: `rejection-wire-${mockActionEvent.id}`,
+      kind: "UserRejectObservation",
+      timestamp: Date.now().toString(),
+      source: "environment",
+      tool_name: mockActionEvent.tool_name,
+      tool_call_id: mockActionEvent.tool_call_id,
+      action_id: mockActionEvent.id,
+    } as unknown as UserRejectObservation;
+    const initialUiEvents = [mockMessageEvent, mockActionEvent];
+
+    const result = handleEventForUI(wireRejection, initialUiEvents);
+
+    expect(result).toEqual([mockMessageEvent, wireRejection]);
   });
 
   it("should NOT replace FinishAction with its UserRejectObservation", () => {

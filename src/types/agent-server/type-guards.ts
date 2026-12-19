@@ -60,6 +60,9 @@ function isEventSource(value: string): value is SourceType {
   return Object.hasOwn(EVENT_SOURCES, value);
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+
 /**
  * Type guard to check if an unknown value is a valid BaseEvent
  * @param value - The value to check
@@ -101,9 +104,14 @@ export const isObservationEvent = (
 export const isUserRejectObservation = (
   event: OpenHandsEvent,
 ): event is UserRejectObservation =>
-  event.source === "environment" &&
-  "action_id" in event &&
-  "rejection_reason" in event;
+  ("kind" in event &&
+    event.kind === "UserRejectObservation" &&
+    "action_id" in event &&
+    typeof event.action_id === "string") ||
+  (event.source === "environment" &&
+    "action_id" in event &&
+    typeof event.action_id === "string" &&
+    "rejection_reason" in event);
 
 /**
  * Type guard function to check if an event is an agent error event
@@ -273,20 +281,26 @@ export const isConversationStateUpdateEvent = (
 
 export const isFullStateConversationStateUpdateEvent = (
   event: ConversationStateUpdateEvent,
-): event is ConversationStateUpdateEventFullState => event.key === "full_state";
+): event is ConversationStateUpdateEventFullState =>
+  event.key === "full_state" && isRecord(event.value);
 
 export const isAgentStatusConversationStateUpdateEvent = (
   event: ConversationStateUpdateEvent,
 ): event is ConversationStateUpdateEventAgentStatus =>
-  event.key === "execution_status";
+  event.key === "execution_status" && typeof event.value === "string";
 
 export const isStatsConversationStateUpdateEvent = (
   event: ConversationStateUpdateEvent,
-): event is ConversationStateUpdateEventStats => event.key === "stats";
+): event is ConversationStateUpdateEventStats =>
+  event.key === "stats" && isRecord(event.value);
 
 export const isGoalConversationStateUpdateEvent = (
   event: ConversationStateUpdateEvent,
-): event is ConversationStateUpdateEventGoal => event.key === "goal";
+): event is ConversationStateUpdateEventGoal =>
+  event.key === "goal" &&
+  isRecord(event.value) &&
+  typeof event.value.active === "boolean" &&
+  typeof event.value.status === "string";
 
 /**
  * Type guard function to check if an event is a conversation error event

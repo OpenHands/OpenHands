@@ -359,7 +359,7 @@ export const getEventContent = (
         getActionContent(correspondingAction);
     } else {
       title = event.tool_name;
-      details = event.rejection_reason;
+      details = event.rejection_reason ?? "";
     }
   } else if (isACPToolCallEvent(event)) {
     // ACP sub-agent tool calls reuse the same card shape as observations:

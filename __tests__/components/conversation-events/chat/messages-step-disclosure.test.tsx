@@ -502,6 +502,7 @@ it("keeps rejection visible when the single command is collapsed", () => {
   const a1 = action("rejected", "ls");
   const rejected = {
     id: "rejection",
+    kind: "UserRejectObservation" as const,
     timestamp: new Date().toISOString(),
     source: "environment" as const,
     tool_name: a1.tool_name,
