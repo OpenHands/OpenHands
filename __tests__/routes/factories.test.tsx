@@ -92,6 +92,7 @@ vi.mock("#/api/automation-service/automation-service.api", () => ({
   default: {
     getAutomations: vi.fn(),
     getAutomationRuns: vi.fn(),
+    listAutomationRuns: vi.fn(),
     listAutomationTags: vi.fn(),
     listServerDrafts: vi.fn(),
     getCapabilities: vi.fn(),
@@ -266,9 +267,9 @@ beforeEach(() => {
     triggers: {},
   });
   vi.mocked(AutomationService.supportsFactories).mockReturnValue(true);
-  vi.mocked(
-    AutomationService.supportsFactoryMetricCardReads,
-  ).mockReturnValue(true);
+  vi.mocked(AutomationService.supportsFactoryMetricCardReads).mockReturnValue(
+    true,
+  );
   vi.spyOn(
     experimentalFeaturesService,
     "listExperimentalFeatures",
@@ -1998,6 +1999,59 @@ describe("a factory's saved overview layout", () => {
     expect(shownCards()).toEqual([["platform:runs", "tall"]]);
   });
 
+  it("offers the runs per day card every size the other cards have, and resizes it", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    vi.mocked(AutomationService.getFactoryPage).mockResolvedValue({
+      ...unsavedPage,
+      cards: [{ card_id: "platform:runs-per-day", view: { size: "large" } }],
+      version: 2,
+    });
+    renderAt("/factories/f-core/overview");
+    await editLayout(user);
+    const card = screen.getByTestId("factory-card-platform:runs-per-day");
+
+    // Act
+    await user.click(
+      within(card).getByTitle(I18nKey.FACTORIES$CARD_SIZE_SMALL),
+    );
+
+    // Assert
+    expect(
+      [
+        I18nKey.FACTORIES$CARD_SIZE_SMALL,
+        I18nKey.FACTORIES$CARD_SIZE_TALL,
+        I18nKey.FACTORIES$CARD_SIZE_LARGE,
+        I18nKey.FACTORIES$CARD_SIZE_FULL,
+      ].map((size) => within(card).queryByTitle(size)),
+    ).not.toContain(null);
+    expect(card).toHaveAttribute("data-size", "small");
+  });
+
+  it("draws the runs per day card without color", async () => {
+    // Arrange
+    vi.mocked(AutomationService.getFactoryPage).mockResolvedValue({
+      ...unsavedPage,
+      cards: [{ card_id: "platform:runs-per-day", view: { size: "large" } }],
+      version: 2,
+    });
+
+    vi.mocked(AutomationService.listAutomationRuns).mockResolvedValue({
+      runs: [],
+      total: 0,
+    });
+
+    // Act
+    renderAt("/factories/f-core/overview");
+    await waitFor(() =>
+      expect(screen.getAllByTestId("runs-per-day-bar")).toHaveLength(7),
+    );
+
+    // Assert
+    const card = screen.getByTestId("factory-card-platform:runs-per-day");
+    expect(card.innerHTML).not.toMatch(/\b(bg|text|border)-(info|danger)\b/);
+  });
+
   it("does not save over a layout that changed after the editing started", async () => {
     // Arrange
     const user = userEvent.setup();
@@ -2384,9 +2438,9 @@ describe("installed metric card on a factory overview", () => {
   );
 
   it("does not request installed card reads when the capability is unavailable", async () => {
-    vi.mocked(
-      AutomationService.supportsFactoryMetricCardReads,
-    ).mockReturnValue(false);
+    vi.mocked(AutomationService.supportsFactoryMetricCardReads).mockReturnValue(
+      false,
+    );
 
     renderAt("/factories/f-core/overview");
 

@@ -109,7 +109,7 @@ export const BUILTIN_CARDS: FactoryCard[] = [
     source: "builtin",
     kind: "runs-per-day",
     title: { key: I18nKey.FACTORIES$OVERVIEW_RUNS_PER_DAY },
-    sizes: ["full", "large"],
+    sizes: ["full", "large", "tall", "small"],
   },
 ];
 
