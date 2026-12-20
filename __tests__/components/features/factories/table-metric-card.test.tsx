@@ -1,5 +1,13 @@
 import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
+import {
+  __resetActiveStoreForTests,
+  setActiveSelection,
+  setRegisteredBackends,
+} from "#/api/backend-registry/active-store";
+import type { Backend } from "#/api/backend-registry/types";
+import { BACKEND_QUERY_PARAM } from "#/api/backend-registry/url-selection";
+import { ActiveBackendProvider } from "#/contexts/active-backend-context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFixtureCards } from "#/api/factory-cards/fixture-reads";
 import { FIXTURE_DECLARATIONS } from "#/api/factory-cards/fixtures";
@@ -102,7 +110,18 @@ function stubLayout(boxHeight: number) {
   return () => observed;
 }
 
+const cloudBackend: Backend = {
+  id: "prod",
+  name: "Production",
+  host: "https://app.all-hands.dev",
+  apiKey: "bearer-key",
+  kind: "cloud",
+};
+
 afterEach(() => {
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+  __resetActiveStoreForTests();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -290,6 +309,41 @@ describe("TableMetricCard states and links", () => {
     expect(headline.querySelector("svg")).toBeNull();
   });
 
+  it("pins the active backend onto a path link, as other conversation links do", () => {
+    // Arrange
+    setRegisteredBackends([cloudBackend]);
+    setActiveSelection({ backendId: cloudBackend.id, orgId: "org-3" });
+
+    // Act
+    render(
+      <ActiveBackendProvider>
+        <MemoryRouter basename="/canvas" initialEntries={["/canvas/factories"]}>
+          <TableMetricCard
+            declaration={declaration}
+            size="full"
+            title="Open PRs"
+            state={{
+              status: "read",
+              read: tableRead({
+                rowCount: 1,
+                shownRows: [
+                  [{ v: "a0a1e8f", href: "/conversations/a0a1e8f" }, 1],
+                ],
+              }),
+            }}
+            testId="value"
+          />
+        </MemoryRouter>
+      </ActiveBackendProvider>,
+    );
+
+    // Assert
+    expect(screen.getByRole("link", { name: "a0a1e8f" })).toHaveAttribute(
+      "href",
+      `/canvas/conversations/a0a1e8f?${BACKEND_QUERY_PARAM}=prod&org=org-3`,
+    );
+  });
+
   it("opens a path inside Canvas and an https link in a new tab", () => {
     // Act
     renderTable(
@@ -304,10 +358,9 @@ describe("TableMetricCard states and links", () => {
     );
 
     // Assert
-    expect(screen.getByRole("link", { name: "a0a1e8f" })).toHaveAttribute(
-      "href",
-      "/canvas/conversations/a0a1e8f",
-    );
+    expect(
+      screen.getByRole("link", { name: "a0a1e8f" }).getAttribute("href"),
+    ).toMatch(/^\/canvas\/conversations\/a0a1e8f(\?|$)/);
     const external = screen.getByRole("link", { name: "docs" });
     expect(external).toHaveAttribute("target", "_blank");
     expect(external).toHaveAttribute("rel", "noopener noreferrer");

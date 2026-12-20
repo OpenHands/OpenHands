@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
+import { useBackendScopedPath } from "#/hooks/use-backend-scoped-path";
 import { I18nKey } from "#/i18n/declaration";
 import type {
   CardSize,
@@ -116,6 +117,8 @@ export function TableMetricCard({
   testId?: string;
 }) {
   const { t, i18n } = useTranslation("openhands");
+  // A row link can open in a new tab, so it carries the active backend like other conversation links.
+  const backendScopedPath = useBackendScopedPath();
   const read = state.status === "read" ? state.read : null;
   const allowedRows =
     read && "result" in read && isTableResult(read.result)
@@ -307,7 +310,10 @@ export function TableMetricCard({
                       >
                         {href?.startsWith("/") ? (
                           // A path is a Canvas route, so the router adds the app's base path.
-                          <Link className={LINK_CLASS} to={href}>
+                          <Link
+                            className={LINK_CLASS}
+                            to={backendScopedPath(href)}
+                          >
                             {label}
                           </Link>
                         ) : href ? (
