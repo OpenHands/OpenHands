@@ -24,6 +24,7 @@ import { useOptimisticUserMessageStore } from "#/stores/optimistic-user-message-
 import { useConversationStore } from "#/stores/conversation-store";
 import { useErrorMessageStore } from "#/stores/error-message-store";
 import { displayErrorToast } from "#/utils/custom-toast-handlers";
+import { I18nKey } from "#/i18n/declaration";
 
 // Mock the underlying service the conversation queries depend on.
 vi.mock(
@@ -389,6 +390,13 @@ describe("conversation route — cloud sandbox resume", () => {
           .getState()
           .pendingMessages.find((m) => m.id === id)?.status,
       ).toBe("error"),
+    );
+    const pending = useOptimisticUserMessageStore
+      .getState()
+      .pendingMessages.find((m) => m.id === id);
+    expect(pending?.errorMessage).toBe("CONVERSATION$FAILED_TO_RESUME_SANDBOX");
+    expect(pending?.errorLabelKey).toBe(
+      I18nKey.CONVERSATION$FAILED_TO_RESUME_SANDBOX,
     );
     expect(displayErrorToast).not.toHaveBeenCalled();
 

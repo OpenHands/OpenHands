@@ -3,6 +3,7 @@ import { useEventStore } from "#/stores/use-event-store";
 import { parseDateAsUTC } from "#/utils/format-time-delta";
 import { matchesPendingConversationId } from "#/utils/pending-task-message-link";
 import type { BaseEvent } from "#/types/agent-server/core/base/event";
+import type { I18nKey } from "#/i18n/declaration";
 
 export type PendingUserMessageStatus = "sending" | "error";
 
@@ -46,6 +47,7 @@ export interface PendingUserMessage {
   draftRevision?: string | null;
   afterTimestamp?: number;
   errorMessage?: string;
+  errorLabelKey?: I18nKey;
   /**
    * Set for a cloud start-task message (enqueued under `task-{uuid}`). The
    * server already has it when its conversation opens, so history that
@@ -84,7 +86,11 @@ interface OptimisticUserMessageActions {
    */
   enqueuePendingMessage: (payload: EnqueuePendingMessagePayload) => string;
   /** Mark a pending message as failed (the API rejected it). */
-  markPendingMessageError: (id: string, errorMessage?: string) => void;
+  markPendingMessageError: (
+    id: string,
+    errorMessage?: string,
+    errorLabelKey?: I18nKey,
+  ) => void;
   /** Mark a pending message as sending again (used when retrying). */
   markPendingMessageSending: (id: string) => void;
   /** Drop a pending message from the queue (e.g., after success/cancellation). */
@@ -201,11 +207,11 @@ export const useOptimisticUserMessageStore = create<OptimisticUserMessageStore>(
       return id;
     },
 
-    markPendingMessageError: (id, errorMessage) =>
+    markPendingMessageError: (id, errorMessage, errorLabelKey) =>
       set((state) => ({
         pendingMessages: state.pendingMessages.map((message) =>
           message.id === id
-            ? { ...message, status: "error", errorMessage }
+            ? { ...message, status: "error", errorMessage, errorLabelKey }
             : message,
         ),
       })),
@@ -218,6 +224,7 @@ export const useOptimisticUserMessageStore = create<OptimisticUserMessageStore>(
                 ...message,
                 status: "sending",
                 errorMessage: undefined,
+                errorLabelKey: undefined,
                 afterTimestamp: latestServerTimestamp(message.conversationId),
                 // A retry is a new send that needs its own echo.
                 isStartTaskMessage: undefined,

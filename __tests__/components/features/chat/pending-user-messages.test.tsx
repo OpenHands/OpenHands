@@ -342,4 +342,57 @@ describe("PendingUserMessages", () => {
       expect(entry.errorMessage).toBe("still broken");
     });
   });
+
+  it("renders a dedicated errorLabelKey when provided and clears it on retry", async () => {
+    mockSend.mockResolvedValueOnce({ queued: false });
+    const id = useOptimisticUserMessageStore.getState().enqueuePendingMessage({
+      conversationId: ACTIVE_CONVO,
+      text: "resume failed",
+    });
+    useOptimisticUserMessageStore
+      .getState()
+      .markPendingMessageError(
+        id,
+        I18nKey.CONVERSATION$FAILED_TO_RESUME_SANDBOX,
+        I18nKey.CONVERSATION$FAILED_TO_RESUME_SANDBOX,
+      );
+
+    renderWithProviders(<PendingUserMessages />);
+
+    expect(screen.getByTestId("chat-message-error")).toHaveTextContent(
+      I18nKey.CONVERSATION$FAILED_TO_RESUME_SANDBOX,
+    );
+    expect(screen.getByTestId("chat-message-error")).not.toHaveTextContent(
+      I18nKey.CHAT_INTERFACE$MESSAGE_SEND_FAILED,
+    );
+
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("chat-message-retry"));
+
+    await waitFor(() => {
+      const [entry] = useOptimisticUserMessageStore.getState().pendingMessages;
+      expect(entry.status).toBe("sending");
+      expect(entry.errorMessage).toBeUndefined();
+      expect(entry.errorLabelKey).toBeUndefined();
+    });
+  });
+
+  it("keeps rendering the generic send-failed copy when errorLabelKey is omitted", () => {
+    const id = useOptimisticUserMessageStore.getState().enqueuePendingMessage({
+      conversationId: ACTIVE_CONVO,
+      text: "generic failure",
+    });
+    useOptimisticUserMessageStore
+      .getState()
+      .markPendingMessageError(id, "Server unavailable");
+
+    renderWithProviders(<PendingUserMessages />);
+
+    expect(screen.getByTestId("chat-message-error")).toHaveTextContent(
+      I18nKey.CHAT_INTERFACE$MESSAGE_SEND_FAILED,
+    );
+    expect(screen.getByTestId("chat-message-error")).not.toHaveTextContent(
+      "Server unavailable",
+    );
+  });
 });

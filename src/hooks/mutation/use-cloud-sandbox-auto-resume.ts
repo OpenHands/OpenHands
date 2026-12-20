@@ -104,7 +104,7 @@ export function useCloudSandboxAutoResume({
     onError: (_error, { attempt }) => {
       if (activeResumeKeyRef.current !== attempt.key) return;
       useSessionActivityStore.getState().observe(activityKey, "ERROR");
-      const message = t(I18nKey.CONVERSATION$FAILED_TO_START_FROM_TASK);
+      const message = t(I18nKey.CONVERSATION$FAILED_TO_RESUME_SANDBOX);
       const store = useOptimisticUserMessageStore.getState();
       const pending = store.pendingMessages.filter(
         (pending) =>
@@ -112,7 +112,11 @@ export function useCloudSandboxAutoResume({
           pending.status === "sending",
       );
       pending.forEach((entry) =>
-        store.markPendingMessageError(entry.id, message),
+        store.markPendingMessageError(
+          entry.id,
+          message,
+          I18nKey.CONVERSATION$FAILED_TO_RESUME_SANDBOX,
+        ),
       );
     },
     retryDelay: () => CLOUD_RESUME_RETRY_DELAY_MS,
