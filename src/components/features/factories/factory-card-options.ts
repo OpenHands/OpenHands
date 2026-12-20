@@ -10,6 +10,7 @@ import type {
   MetricFooter,
   MetricHeadline,
   MetricWindow,
+  TableCardView,
 } from "#/types/factory-cards";
 
 export type ViewOption = Exclude<keyof MetricCardView, "size" | "title">;
@@ -118,7 +119,7 @@ export function resolveTableCardView(
   declaration: TableCardDeclaration,
   size: CardSize,
   saved: Partial<MetricCardView> | undefined,
-): MetricCardView {
+): TableCardView {
   return {
     ...declaration.view,
     size,
@@ -129,10 +130,13 @@ export function resolveTableCardView(
 /** The read a placed card asks the service for. */
 export function readRequest(
   declaration: FactoryMetricCardDeclaration,
-  view: MetricCardView,
+  view: MetricCardView | TableCardView,
 ): MetricCardReadRequest {
   if (declaration.type === "table") {
     return { cardId: declaration.id, window: view.window };
+  }
+  if (!("headline" in view)) {
+    throw new Error(`Metric card ${declaration.id} has a table view`);
   }
   return {
     cardId: declaration.id,

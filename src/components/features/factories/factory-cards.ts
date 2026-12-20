@@ -244,12 +244,6 @@ function toMetricDeclaration(
   };
 }
 
-function maxRows(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value) && value > 0
-    ? Math.floor(value)
-    : undefined;
-}
-
 const TABLE_CARD_SIZES: [CardSize, ...CardSize[]] = [
   "small",
   "tall",
@@ -292,17 +286,8 @@ function toTableDeclaration(
     },
     columns: outcome.columns ?? [],
     sizes: TABLE_CARD_SIZES,
-    view: {
-      size,
-      chart: "none",
-      window: "7d",
-      bucket: "auto",
-      headline: "latest",
-      footer: "as_of",
-    },
-    ...(maxRows(card.default_view?.max_rows) && {
-      maxRows: maxRows(card.default_view?.max_rows),
-    }),
+    // The service applies max_rows; the card shows the rows it returns.
+    view: { size, window: "7d" },
   };
 }
 

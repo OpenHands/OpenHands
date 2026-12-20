@@ -100,6 +100,9 @@ export type TableCell =
   | TableCellValue
   | { v: TableCellValue; f?: string | null; href?: string | null };
 
+/** What a Table card's view holds: a table has no operation, so no headline mode, chart, bucket or footer. */
+export type TableCardView = Pick<MetricCardView, "size" | "window" | "title">;
+
 export interface TableCardDeclaration {
   id: string;
   type: "table";
@@ -114,8 +117,7 @@ export interface TableCardDeclaration {
   >;
   columns: TableColumn[];
   sizes: [CardSize, ...CardSize[]];
-  view: MetricCardView;
-  maxRows?: number;
+  view: TableCardView;
 }
 
 export type FactoryMetricCardDeclaration =

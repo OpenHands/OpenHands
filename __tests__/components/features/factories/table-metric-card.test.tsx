@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFixtureCards } from "#/api/factory-cards/fixture-reads";
 import { FIXTURE_DECLARATIONS } from "#/api/factory-cards/fixtures";
@@ -33,15 +34,7 @@ const declaration: TableCardDeclaration = {
   },
   columns,
   sizes: ["small", "tall", "large", "full"],
-  view: {
-    size: "full",
-    chart: "none",
-    window: "7d",
-    bucket: "auto",
-    headline: "latest",
-    footer: "as_of",
-  },
-  maxRows: 5,
+  view: { size: "full", window: "7d" },
 };
 
 const rows = (count: number): TableCell[][] =>
@@ -51,14 +44,16 @@ function tableRead({
   rowCount = 7,
   snapshotAt = "2026-12-18T13:10:00Z" as string | null,
   headline = 7 as number | null,
+  shownRows = rows(Math.min(rowCount, 5)),
 } = {}): MetricCardRead {
+  // The service has already cut the rows to max_rows (5 here).
   return {
     cardId: declaration.id,
     asOf: "2026-12-19T09:00:00Z",
     result: {
       type: "table",
       columns,
-      rows: rows(Math.min(rowCount, 5)),
+      rows: shownRows,
       totalRows: rowCount,
       ...(snapshotAt && { snapshotAt }),
       headline,
@@ -69,13 +64,15 @@ function tableRead({
 
 function renderTable(size: CardSize, read: MetricCardRead = tableRead()) {
   render(
-    <TableMetricCard
-      declaration={declaration}
-      size={size}
-      title="Open PRs"
-      state={{ status: "read", read }}
-      testId="value"
-    />,
+    <MemoryRouter basename="/canvas" initialEntries={["/canvas/factories"]}>
+      <TableMetricCard
+        declaration={declaration}
+        size={size}
+        title="Open PRs"
+        state={{ status: "read", read }}
+        testId="value"
+      />
+    </MemoryRouter>,
   );
 }
 
@@ -218,7 +215,7 @@ describe("TableMetricCard", () => {
     );
   });
 
-  it("shows up to max_rows when the card has no layout to measure", () => {
+  it("shows every row the service returned when the card has no layout to measure", () => {
     // Act
     renderTable("full");
 
@@ -228,6 +225,68 @@ describe("TableMetricCard", () => {
         .getAllByRole("row")
         .slice(1),
     ).toHaveLength(5);
+  });
+});
+
+describe("TableMetricCard states and links", () => {
+  it("shows the read error with no rows or footer", () => {
+    // Act
+    renderTable("full", {
+      cardId: declaration.id,
+      asOf: "2026-12-19T09:00:00Z",
+      error: { code: "snapshot_invalid", message: "Columns changed" },
+    });
+
+    // Assert
+    expect(screen.getByTestId("metric-card-error")).toHaveTextContent(
+      I18nKey.FACTORY_CARDS$ERROR,
+    );
+    expect(screen.queryByTestId("table-metric-card-table")).toBeNull();
+    expect(screen.queryByTestId("metric-card-footer")).toBeNull();
+  });
+
+  it("says No rows for a snapshot with no rows, and keeps its headline", () => {
+    // Act
+    renderTable("full", tableRead({ rowCount: 0, headline: 0 }));
+
+    // Assert
+    expect(screen.getByTestId("table-metric-card-empty")).toHaveTextContent(
+      I18nKey.FACTORY_CARDS$TABLE_NO_ROWS,
+    );
+    expect(screen.getByTestId("value")).toHaveTextContent("0");
+    expect(screen.getByTestId("metric-card-footer")).toBeInTheDocument();
+  });
+
+  it("draws no link mark, because a table card has no link", () => {
+    // Act
+    renderTable("full");
+
+    // Assert
+    const headline = screen.getByTestId("value").parentElement as HTMLElement;
+    expect(headline.querySelector("svg")).toBeNull();
+  });
+
+  it("opens a path inside Canvas and an https link in a new tab", () => {
+    // Act
+    renderTable(
+      "full",
+      tableRead({
+        rowCount: 2,
+        shownRows: [
+          [{ v: "a0a1e8f", href: "/conversations/a0a1e8f" }, 1],
+          [{ v: "docs", href: "https://example.com/docs" }, 2],
+        ],
+      }),
+    );
+
+    // Assert
+    expect(screen.getByRole("link", { name: "a0a1e8f" })).toHaveAttribute(
+      "href",
+      "/canvas/conversations/a0a1e8f",
+    );
+    const external = screen.getByRole("link", { name: "docs" });
+    expect(external).toHaveAttribute("target", "_blank");
+    expect(external).toHaveAttribute("rel", "noopener noreferrer");
   });
 });
 

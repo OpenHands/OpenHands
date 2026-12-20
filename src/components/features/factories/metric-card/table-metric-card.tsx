@@ -1,6 +1,6 @@
-import { ChevronRight } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 import { I18nKey } from "#/i18n/declaration";
 import type {
   CardSize,
@@ -15,6 +15,7 @@ import { formatMetric } from "#/utils/factory-cards/format-metric";
 import { cn } from "#/utils/utils";
 
 const DASH = "\u2014";
+const LINK_CLASS = "underline underline-offset-2 hover:text-contrast";
 
 export type TableMetricCardState =
   { status: "loading" } | { status: "read"; read: MetricCardRead };
@@ -118,7 +119,7 @@ export function TableMetricCard({
   const read = state.status === "read" ? state.read : null;
   const allowedRows =
     read && "result" in read && isTableResult(read.result)
-      ? (declaration.maxRows ?? read.result.rows.length)
+      ? read.result.rows.length
       : 0;
   const { boxRef, fit } = useRowsThatFit(allowedRows);
 
@@ -208,10 +209,6 @@ export function TableMetricCard({
               {description}
             </span>
           ) : null}
-          <ChevronRight
-            aria-hidden
-            className="ml-auto size-4 shrink-0 self-center text-muted"
-          />
         </div>
       ) : null}
       {!descriptionInline && description ? (
@@ -268,10 +265,17 @@ export function TableMetricCard({
                         )}
                         title={label}
                       >
-                        {href ? (
+                        {href?.startsWith("/") ? (
+                          // A path is a Canvas route, so the router adds the app's base path.
+                          <Link className={LINK_CLASS} to={href}>
+                            {label}
+                          </Link>
+                        ) : href ? (
                           <a
-                            className="underline underline-offset-2 hover:text-contrast"
+                            className={LINK_CLASS}
                             href={href}
+                            target="_blank"
+                            rel="noopener noreferrer"
                           >
                             {label}
                           </a>
@@ -290,7 +294,12 @@ export function TableMetricCard({
             data-testid="table-metric-card-empty"
             className="text-xs text-text-dim"
           >
-            {t(I18nKey.FACTORY_CARDS$NO_DATA)}
+            {/* A snapshot with no rows is an empty table, not missing data. */}
+            {t(
+              result.snapshotAt
+                ? I18nKey.FACTORY_CARDS$TABLE_NO_ROWS
+                : I18nKey.FACTORY_CARDS$NO_DATA,
+            )}
           </p>
         )}
       </div>

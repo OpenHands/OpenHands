@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import {
   choicesFor,
   resolveCardView,
-  resolveTableCardView,
   type ViewOption,
 } from "#/components/features/factories/factory-card-options";
 import type {
@@ -92,25 +91,27 @@ export function FactoryCardOptionsPopover({
   );
   useCloseOnEscape(isOpen, () => setIsOpen(false), triggerRef);
 
-  const view =
-    card.kind === "table"
-      ? resolveTableCardView(card.declaration, placed.size, placed.view)
-      : resolveCardView(card, placed.size, placed.view);
+  // A Table card has no view choices: its only option is the title.
+  const metricView =
+    card.kind === "metric"
+      ? resolveCardView(card, placed.size, placed.view)
+      : null;
   const choices =
-    card.kind === "table"
-      ? null
-      : choicesFor(
+    card.kind === "metric" && metricView
+      ? choicesFor(
           card.declaration,
           placed.size,
           card.viewChoices,
-          view.window,
-        );
+          metricView.window,
+        )
+      : null;
   const options = choices
     ? OPTION_ORDER.filter((option) => choices[option].length > 1)
     : [];
   const label = t(I18nKey.FACTORY_CARDS$CARD_OPTIONS, { name });
 
   const set = <K extends ViewOption>(option: K, value: string) =>
+    card.kind === "metric" &&
     layout.setView(
       card.id,
       option,
@@ -187,7 +188,7 @@ export function FactoryCardOptionsPopover({
               </span>
               <select
                 data-testid={`factory-card-option-${option}`}
-                value={view[option]}
+                value={metricView?.[option]}
                 onChange={(event) => set(option, event.target.value)}
                 className={FIELD_CLASS}
               >

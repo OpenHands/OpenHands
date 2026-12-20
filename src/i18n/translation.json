@@ -53387,6 +53387,24 @@
     "ca": "Encara no hi ha dades",
     "id": "Belum ada data"
   },
+  "FACTORY_CARDS$TABLE_NO_ROWS": {
+    "en": "No rows",
+    "zh-CN": "无数据行",
+    "zh-TW": "無資料列",
+    "de": "Keine Zeilen",
+    "ko-KR": "행 없음",
+    "no": "Ingen rader",
+    "it": "Nessuna riga",
+    "pt": "Nenhuma linha",
+    "es": "Sin filas",
+    "ar": "لا توجد صفوف",
+    "fr": "Aucune ligne",
+    "tr": "Satır yok",
+    "ja": "行がありません",
+    "uk": "Немає рядків",
+    "ca": "Cap fila",
+    "id": "Tidak ada baris"
+  },
   "FACTORY_CARDS$BUCKET_PARTIAL": {
     "en": "in progress, as of {{time}}",
     "zh-CN": "进行中，截至 {{time}}",

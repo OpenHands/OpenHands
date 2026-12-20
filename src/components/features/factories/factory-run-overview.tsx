@@ -36,6 +36,7 @@ import type { FactoryLayout } from "#/hooks/use-factory-layout";
 import type {
   MetricCardReadRequest,
   MetricCardView,
+  TableCardView,
 } from "#/types/factory-cards";
 import { I18nKey } from "#/i18n/declaration";
 import { isDraftAutomation } from "#/utils/automation-state";
@@ -47,10 +48,9 @@ const HALF_GAP_PX = 8;
 
 type DropLine = "left" | "right" | "top" | "bottom";
 
-type PlacedMetricLikeCard = {
-  card: MetricFactoryCard | TableFactoryCard;
-  view: MetricCardView;
-};
+type PlacedMetricLikeCard =
+  | { kind: "metric"; card: MetricFactoryCard; view: MetricCardView }
+  | { kind: "table"; card: TableFactoryCard; view: TableCardView };
 
 /** Where a card dropped at the pointer lands: next to the card there, or after the last one. */
 function findDrop(
@@ -150,11 +150,17 @@ export function FactoryRunOverview({
       layout.cards.flatMap(({ id, size, view }): PlacedMetricLikeCard[] => {
         const card = findFactoryCard(id, cardsCatalog);
         if (card?.kind === "metric") {
-          return [{ card, view: resolveCardView(card, size, view) }];
+          return [
+            { kind: "metric", card, view: resolveCardView(card, size, view) },
+          ];
         }
         if (card?.kind === "table") {
           return [
-            { card, view: resolveTableCardView(card.declaration, size, view) },
+            {
+              kind: "table",
+              card,
+              view: resolveTableCardView(card.declaration, size, view),
+            },
           ];
         }
         return [];
@@ -215,13 +221,13 @@ export function FactoryRunOverview({
         />
       );
     }
-    const view = placed.find((entry) => entry.card.id === card.id)?.view;
-    if (!view) return null;
-    if (card.kind === "table") {
+    const entry = placed.find((candidate) => candidate.card.id === card.id);
+    if (!entry) return null;
+    if (entry.kind === "table") {
       return (
         <TableMetricCard
-          declaration={card.declaration}
-          size={view.size}
+          declaration={entry.card.declaration}
+          size={entry.view.size}
           title={title}
           state={stateOf(card)}
           testId={`factory-card-value-${card.id}`}
@@ -230,8 +236,8 @@ export function FactoryRunOverview({
     }
     return (
       <MetricCard
-        declaration={card.declaration}
-        view={view}
+        declaration={entry.card.declaration}
+        view={entry.view}
         title={title}
         state={stateOf(card)}
         isSample={isSampleCardId(card.id)}
