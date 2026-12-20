@@ -2655,6 +2655,7 @@ describe("AgentServerConversationService", () => {
         const requests = captureRequests(
           ["patch", "get"],
           [{ id: "conv-cloud-1" }],
+          `${cloudBackend.host}/api/v1/app-conversations*`,
         );
 
         await AgentServerConversationService.updateConversationRepository(
@@ -2676,7 +2677,11 @@ describe("AgentServerConversationService", () => {
       });
 
       it("keeps the connection on the stored selection and replaces it with the next repository", async () => {
-        captureRequests(["patch", "get"], [{ id: "conv-cloud-1" }]);
+        captureRequests(
+          ["patch", "get"],
+          [{ id: "conv-cloud-1" }],
+          `${cloudBackend.host}/api/v1/app-conversations*`,
+        );
 
         await AgentServerConversationService.updateConversationRepository(
           "conv-cloud-1",
@@ -2760,7 +2765,11 @@ describe("AgentServerConversationService", () => {
         ["patch"],
         HttpResponse.json({ detail: "invalid" }, { status: 500 }),
       );
-      captureRequests(["get"], [{ id: "conv-cloud-1" }]);
+      captureRequests(
+        ["get"],
+        [{ id: "conv-cloud-1" }],
+        `${cloudBackend.host}/api/v1/app-conversations`,
+      );
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
       try {
@@ -3148,7 +3157,11 @@ describe("AgentServerConversationService", () => {
         created_at: "2026-07-01T12:00:00.000Z",
         updated_at: "2026-07-01T12:01:00.000Z",
       };
-      const requests = captureRequests(["get"], [task]);
+      const requests = captureRequests(
+        ["get"],
+        [task],
+        `${cloudBackend.host}/api/v1/app-conversations/start-tasks`,
+      );
 
       await expect(
         AgentServerConversationService.getStartTask("task-1"),
@@ -3244,7 +3257,11 @@ describe("AgentServerConversationService", () => {
         id: "conv-cloud",
         title: "Cloud conversation",
       };
-      const requests = captureRequests(["get"], [conversation]);
+      const requests = captureRequests(
+        ["get"],
+        [conversation],
+        `${cloudBackend.host}/api/v1/app-conversations`,
+      );
 
       await expect(
         AgentServerConversationService.batchGetAppConversations(["conv-cloud"]),
@@ -3451,10 +3468,11 @@ describe("AgentServerConversationService", () => {
         };
         setRegisteredBackends([held, localBackend]);
         setActiveSelection({ backendId: held.id, orgId: "org-b" });
-        const requests = captureRequests(["get"], {
-          items: [],
-          next_page_id: null,
-        });
+        const requests = captureRequests(
+          ["get"],
+          { items: [], next_page_id: null },
+          `${held.host}/api/v1/app-conversations/search`,
+        );
         // The user has since switched to another backend.
         setActiveSelection({ backendId: localBackend.id });
 
@@ -3534,10 +3552,11 @@ describe("AgentServerConversationService", () => {
     it("routes conversation search through the cloud backend", async () => {
       setRegisteredBackends([cloudBackend]);
       setActiveSelection({ backendId: cloudBackend.id });
-      const requests = captureRequests(["get"], {
-        items: [],
-        next_page_id: "cloud-next",
-      });
+      const requests = captureRequests(
+        ["get"],
+        { items: [], next_page_id: "cloud-next" },
+        `${cloudBackend.host}/api/v1/app-conversations/search`,
+      );
 
       const result = await AgentServerConversationService.searchConversations(
         7,
@@ -4596,7 +4615,11 @@ describe("AgentServerConversationService", () => {
     it("rejects traversal above root even when the remaining cloud path points into the workspace", async () => {
       setRegisteredBackends([cloudBackend]);
       setActiveSelection({ backendId: cloudBackend.id });
-      const requests = captureRequests(["get"], "");
+      const requests = captureRequests(
+        ["get"],
+        "",
+        `${cloudBackend.host}/api/v1/app-conversations/conv-cloud/file`,
+      );
 
       await expect(
         AgentServerConversationService.readConversationFile(
