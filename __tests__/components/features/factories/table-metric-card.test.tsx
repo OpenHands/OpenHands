@@ -123,7 +123,7 @@ describe("TableMetricCard", () => {
     },
   );
 
-  it.each<CardSize>(["small", "tall"])(
+  it.each<CardSize>(["tall"])(
     "puts the description under the headline of a %s card",
     (size) => {
       // Act
@@ -164,12 +164,36 @@ describe("TableMetricCard", () => {
     expect(screen.queryByTestId("metric-card-footer")).toBeNull();
   });
 
+  it("shows the headline and row count, without the table, on a small card", () => {
+    // Act
+    renderTable("small");
+
+    // Assert
+    expect(screen.getByTestId("value")).toHaveTextContent("7");
+    expect(screen.getByTestId("table-metric-card-count")).toHaveTextContent(
+      I18nKey.FACTORY_CARDS$TABLE_ROW_COUNT,
+    );
+    expect(screen.queryByTestId("table-metric-card-table")).toBeNull();
+    expect(screen.queryByTestId("metric-card-description")).toBeNull();
+    expect(screen.queryByTestId("metric-card-footer")).toBeNull();
+  });
+
+  it("says No data yet on a small card before the first snapshot", () => {
+    // Act
+    renderTable("small", tableRead({ rowCount: 0, snapshotAt: null }));
+
+    // Assert
+    expect(screen.getByTestId("table-metric-card-count")).toHaveTextContent(
+      I18nKey.FACTORY_CARDS$NO_DATA,
+    );
+  });
+
   it("keeps the header and shows no rows when none fits", () => {
     // Arrange: a 30px box holds the 20px header but no 24px row.
     stubLayout(30);
 
     // Act
-    renderTable("small");
+    renderTable("tall");
 
     // Assert
     const table = screen.getByTestId("table-metric-card-table");

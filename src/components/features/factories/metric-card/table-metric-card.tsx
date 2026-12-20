@@ -186,6 +186,46 @@ export function TableMetricCard({
   const hasHeadline = result.headline !== null && result.headline !== undefined;
   const descriptionInline = hasHeadline && hasInlineDescription(size);
 
+  // A small card has room for the headline only, so it shows the row count instead of the table.
+  if (size === "small") {
+    return (
+      <div className="mt-auto flex min-w-0 flex-col gap-1">
+        {hasHeadline ? (
+          <p className="flex min-w-0 items-baseline gap-2">
+            <span
+              data-testid={testId}
+              className="shrink-0 text-3xl font-semibold text-content"
+            >
+              {formatMetric(
+                result.headline ?? null,
+                declaration.display,
+                i18n.language,
+              )}
+            </span>
+            {declaration.display.unit ? (
+              <span className="shrink-0 text-sm text-muted">
+                {declaration.display.unit}
+              </span>
+            ) : null}
+          </p>
+        ) : null}
+        <p
+          data-testid="table-metric-card-count"
+          className="truncate text-xs text-muted"
+        >
+          {result.snapshotAt
+            ? t(I18nKey.FACTORY_CARDS$TABLE_ROW_COUNT, {
+                total: totalRows.toLocaleString(i18n.language),
+                asOf: t(I18nKey.FACTORY_CARDS$FOOTER_AS_OF, {
+                  time: formatAsOf(result.snapshotAt, i18n.language),
+                }),
+              })
+            : t(I18nKey.FACTORY_CARDS$NO_DATA)}
+        </p>
+      </div>
+    );
+  }
+
   return (
     <>
       {result.headline !== null && result.headline !== undefined ? (
