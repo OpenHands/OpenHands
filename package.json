@@ -76,7 +76,7 @@
     "vite": "8.4.2",
     "winston": "3.19.0",
     "winston-daily-rotate-file": "5.0.0",
-    "ws": "8.23.1",
+    "ws": "8.23.2",
     "zustand": "5.1.0"
   },
   "scripts": {
