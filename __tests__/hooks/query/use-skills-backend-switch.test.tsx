@@ -78,7 +78,9 @@ describe("useSkills — active backend", () => {
     setActiveSelection({ backendId: backendA.id });
     vi.spyOn(SkillsService, "getSkills").mockResolvedValueOnce([skillFromA]);
 
-    const { result } = renderHook(() => useSkills(), { wrapper: makeWrapper() });
+    const { result } = renderHook(() => useSkills(), {
+      wrapper: makeWrapper(),
+    });
     await waitFor(() => expect(result.current.data).toEqual([skillFromA]));
 
     // Act — switch to backend B, which serves a different list.
