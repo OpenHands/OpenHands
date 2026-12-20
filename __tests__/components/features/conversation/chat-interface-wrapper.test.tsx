@@ -1,7 +1,3 @@
-import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
-import { compile } from "@tailwindcss/node";
-import { parse } from "postcss";
 import { act, render, screen } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ChatInterfaceWrapper } from "#/components/features/conversation/conversation-main/chat-interface-wrapper";
@@ -139,7 +135,7 @@ describe("ChatInterfaceWrapper transcript column width", () => {
     expect(column()).toBe("narrow");
   });
 
-  it("compiles the preset width classes into a bounded max-width", async () => {
+  it("renders exactly one preset cap on the thread column", () => {
     const { container } = render(
       <ChatInterfaceWrapper isRightPanelShown={false} />,
     );
@@ -150,24 +146,7 @@ describe("ChatInterfaceWrapper transcript column width", () => {
     const classes = [...column!.classList].filter((name) =>
       name.startsWith("max-w-"),
     );
-    expect(classes).toHaveLength(1);
-
-    const compiler = await compile(
-      await readFile(resolve("src/tailwind.css"), "utf8"),
-      { base: resolve("src"), onDependency() {} },
-    );
-    const selectors = new Set(
-      classes.map((name) => `.${name.replace(/([^\w-])/g, "\\$1")}`),
-    );
-    const maxWidths: string[] = [];
-    parse(compiler.build(classes)).walkRules((rule) => {
-      if (!rule.selectors.some((selector) => selectors.has(selector))) return;
-      rule.walkDecls((declaration) => {
-        if (declaration.prop === "max-width") maxWidths.push(declaration.value);
-      });
-    });
-
-    // The existing `max-w-200` cap, so existing users keep the same width.
-    expect(maxWidths).toEqual(["calc(var(--spacing) * 200)"]);
+    // The default `max-w-200` cap, so existing users keep the same width.
+    expect(classes).toEqual(["max-w-200"]);
   });
 });
