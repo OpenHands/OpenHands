@@ -27,6 +27,22 @@ describe("useSwitchLlmProfileAndLog", () => {
     });
   });
 
+  it("passes runtime context through for conversation-scoped profiles", () => {
+    const runtime = {
+      conversationUrl: "https://runtime.example/api/conversations/conv-1",
+      sessionApiKey: "runtime-key",
+    };
+    const { result } = renderHook(() => useSwitchLlmProfileAndLog());
+
+    result.current.switchAndLog("conv-1", "glm-5.2", runtime);
+
+    expect(switchMutateMock).toHaveBeenCalledWith({
+      conversationId: "conv-1",
+      profileName: "glm-5.2",
+      runtime,
+    });
+  });
+
   it("passes a null conversationId through for the home-page activate path", () => {
     const { result } = renderHook(() => useSwitchLlmProfileAndLog());
     result.current.switchAndLog(null, "claude-sonnet-4.6");

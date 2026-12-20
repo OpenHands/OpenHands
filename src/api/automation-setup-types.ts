@@ -15,6 +15,8 @@ export interface AutomationSetupFormValues {
   name: string;
   /** Service account id selected for a new automation; empty means the caller. */
   runAsUserId: string;
+  /** Factory a new automation is created in; empty means none. */
+  factoryId: string;
   /** Who can see the automation; absent means the whole organization. */
   visibility?: AutomationVisibility;
   prompt: string;
@@ -41,6 +43,8 @@ export interface AutomationSetupFormValues {
   agentProfileId: string;
   showTimeout: boolean;
   timeoutSeconds: string;
+  /** Run budget in USD as typed; empty means none. */
+  runBudgetUsd: string;
 }
 
 export type AutomationSetupField = keyof AutomationSetupFormValues;
@@ -62,12 +66,18 @@ export interface AutomationSetupDraft {
   prompt: string;
   kind: AutomationSetupKind;
   plugins?: string[];
+  /** The catalog template this setup started from, for its connections. */
+  templateId?: string;
   editingAutomationId?: string;
   serverDraftId?: string;
   /** Request last saved to `serverDraftId`, to tell unsaved edits apart. */
   savedDraftRequestKey?: string;
   materializedAutomationId?: string | null;
-  /** The factory a new automation is created in, when the form was opened from one. */
+  /**
+   * The factory the form was opened from. It is the form's starting factory
+   * and where Back returns to; the form's own `factoryId` decides where a new
+   * automation is created.
+   */
   factoryId?: string;
   existingCustomTarballPath?: string;
   existingPluginSpec?: AutomationPluginSpec;
@@ -85,6 +95,16 @@ export interface AutomationSetupDraft {
    * automation runs as a person and the service reports its visibility.
    */
   existingVisibility?: AutomationVisibility;
+  /**
+   * The edited automation's saved run budget: `null` for none. Absent when the
+   * service did not report one, so the form neither shows nor sends it.
+   */
+  existingMaxBudgetPerRun?: number | null;
+  /**
+   * The form's event key is the GitHub default the setup form generated,
+   * not one a person or the agent chose or a saved event trigger stored.
+   */
+  generatedEventKey?: boolean;
   form?: AutomationSetupFormPatch;
   fieldMetadata?: Partial<
     Record<AutomationSetupField, AutomationSetupFieldMetadata>

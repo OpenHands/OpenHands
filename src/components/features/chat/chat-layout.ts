@@ -1,3 +1,8 @@
+// The centered column a chat thread reads in, shared by the live chat and the
+// read-only view of a shared conversation.
+export const CHAT_THREAD_CLASS_NAME =
+  "w-full min-w-0 max-w-200 h-full flex flex-col min-h-0";
+
 export const CHAT_BODY_CLASS_NAME =
   "relative flex h-full min-h-0 flex-col justify-between px-4";
 

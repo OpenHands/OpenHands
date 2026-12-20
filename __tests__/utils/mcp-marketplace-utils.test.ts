@@ -13,6 +13,7 @@ import {
   getMcpMarketplaceCatalog,
   getMcpOAuthAuthenticationConfig,
   installedServerMatchesQuery,
+  isIntegrationCatalogEntry,
   marketplaceEntryMatchesQuery,
   urlsMatch,
 } from "#/utils/mcp-marketplace-utils";
@@ -23,30 +24,22 @@ const slackEntry = mcpMarketplace.find((e) => e.id === "slack")!;
 const tavilyEntry = mcpMarketplace.find((e) => e.id === "tavily")!;
 const linearEntry = mcpMarketplace.find((e) => e.id === "linear")!;
 
-function optionTransport(entry: typeof slackEntry, optionId = "api") {
-  const transport = entry.connectionOptions.find(
-    (option) => option.id === optionId,
-  )?.transport;
-  if (!transport) throw new Error(`Missing ${optionId} transport`);
-  return transport;
-}
-
 describe("findInstalledMatch", () => {
   it("matches stdio servers by command and args", () => {
-    const result = findInstalledMatch(optionTransport(slackEntry), [
+    const result = findInstalledMatch(getDefaultMcpTransport(tavilyEntry)!, [
       {
         id: "stdio-0",
         type: "stdio",
-        name: "slack",
+        name: "tavily",
         command: "npx",
-        args: ["-y", "@zencoderai/slack-mcp-server"],
+        args: ["-y", "tavily-mcp"],
       },
     ]);
     expect(result).toEqual(expect.objectContaining({ id: "stdio-0" }));
   });
 
   it("does not match a stdio server running a different package", () => {
-    const result = findInstalledMatch(optionTransport(slackEntry), [
+    const result = findInstalledMatch(getDefaultMcpTransport(tavilyEntry)!, [
       {
         id: "stdio-0",
         type: "stdio",
@@ -97,11 +90,14 @@ describe("findInstalledMatch", () => {
 });
 
 describe("getInstallableMcpConnectionOption", () => {
-  it("prefers Slack's API fallback over the default OAuth option", () => {
+  it("uses Slack's hosted user-token option instead of provider OAuth", () => {
     const option = getInstallableMcpConnectionOption(slackEntry);
-    expect(option?.id).toBe("api");
-    expect(option?.auth.strategy).toBe("api_key");
-    expect(option?.transport.kind).toBe("stdio");
+    expect(option?.id).toBe("user-token");
+    expect(option?.auth.strategy).toBe("bearer");
+    expect(option?.transport).toMatchObject({
+      kind: "shttp",
+      url: "https://mcp.slack.com/mcp",
+    });
   });
 
   // @spec MCP-006 — Library installs never dead-end
@@ -223,7 +219,7 @@ describe("getInstallableMcpConnectionOptions", () => {
   it("keeps a single option for entries with one installable option", () => {
     expect(
       getInstallableMcpConnectionOptions(slackEntry).map((o) => o.id),
-    ).toEqual(["api"]);
+    ).toEqual(["user-token"]);
   });
 
   it("offers one OAuth fallback when no option is directly installable", () => {
@@ -383,14 +379,13 @@ describe("installedServerMatchesQuery", () => {
 });
 
 describe("findCatalogEntryForServer", () => {
-  it("finds the Slack catalog entry for an installed Slack stdio server", () => {
+  it("finds the Slack catalog entry for its hosted MCP server", () => {
     const match = findCatalogEntryForServer(
       {
-        id: "stdio-0",
-        type: "stdio",
+        id: "shttp-0",
+        type: "shttp",
         name: "slack",
-        command: "npx",
-        args: ["-y", "@zencoderai/slack-mcp-server"],
+        url: "https://mcp.slack.com/mcp",
       },
       mcpMarketplace,
     );
@@ -825,5 +820,124 @@ describe("marketplace catalog ordering and lookup", () => {
     const entry = { ...slackEntry, keywords: undefined };
     expect(marketplaceEntryMatchesQuery(entry, entry.id)).toBe(true);
     expect(marketplaceEntryMatchesQuery(entry, "Stryker was here")).toBe(false);
+  });
+});
+
+describe("isIntegrationCatalogEntry", () => {
+  it("accepts every entry of the bundled catalog", () => {
+    expect(MCP_MARKETPLACE.every(isIntegrationCatalogEntry)).toBe(true);
+  });
+
+  const valid = {
+    id: "x",
+    name: "X",
+    connectionOptions: [
+      {
+        provider: "mcp",
+        transport: { kind: "shttp", url: "https://mcp.example.com" },
+        auth: { strategy: "none" },
+      },
+    ],
+  };
+
+  it.each<[string, unknown]>([
+    ["null", null],
+    ["a string", "github"],
+    ["an array", [valid]],
+    ["no id", { ...valid, id: undefined }],
+    ["a numeric name", { ...valid, name: 1 }],
+    ["no connectionOptions", { id: "x", name: "X" }],
+    ["connectionOptions as an object", { ...valid, connectionOptions: {} }],
+    ["a null option", { ...valid, connectionOptions: [null] }],
+    ["an option without provider", { ...valid, connectionOptions: [{}] }],
+    [
+      "a transport without kind",
+      { ...valid, connectionOptions: [{ provider: "mcp", transport: {} }] },
+    ],
+    [
+      "a string transport",
+      { ...valid, connectionOptions: [{ provider: "mcp", transport: "http" }] },
+    ],
+    [
+      "an unknown transport kind",
+      {
+        ...valid,
+        connectionOptions: [{ provider: "mcp", transport: { kind: "http" } }],
+      },
+    ],
+    [
+      "an HTTP transport without url",
+      {
+        ...valid,
+        connectionOptions: [{ provider: "mcp", transport: { kind: "shttp" } }],
+      },
+    ],
+    [
+      "a stdio transport without args",
+      {
+        ...valid,
+        connectionOptions: [
+          { provider: "mcp", transport: { kind: "stdio", command: "npx" } },
+        ],
+      },
+    ],
+    [
+      "stdio args that are not strings",
+      {
+        ...valid,
+        connectionOptions: [
+          {
+            provider: "mcp",
+            transport: { kind: "stdio", command: "npx", args: [1] },
+          },
+        ],
+      },
+    ],
+    [
+      "env fields without keys",
+      {
+        ...valid,
+        connectionOptions: [
+          {
+            provider: "mcp",
+            transport: {
+              kind: "stdio",
+              command: "npx",
+              args: [],
+              envFields: [{}],
+            },
+          },
+        ],
+      },
+    ],
+    [
+      "a string auth",
+      { ...valid, connectionOptions: [{ provider: "mcp", auth: "oauth2" }] },
+    ],
+    [
+      "an MCP option without auth",
+      {
+        ...valid,
+        connectionOptions: [{ ...valid.connectionOptions[0], auth: undefined }],
+      },
+    ],
+    [
+      "an MCP auth without a strategy",
+      {
+        ...valid,
+        connectionOptions: [{ ...valid.connectionOptions[0], auth: {} }],
+      },
+    ],
+  ])("rejects %s from an added marketplace", (_label, value) => {
+    expect(isIntegrationCatalogEntry(value)).toBe(false);
+  });
+
+  it("accepts options without transport or auth", () => {
+    expect(
+      isIntegrationCatalogEntry({
+        ...valid,
+        connectionOptions: [{ provider: "http" }],
+      }),
+    ).toBe(true);
   });
 });

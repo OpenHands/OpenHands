@@ -1,4 +1,24 @@
+import { parseDelimitedList } from "#/utils/parse-delimited-list";
 import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
+import { EventSourceControl } from "./event-source-control";
+import {
+  CustomWebhookFields,
+  DEFAULT_CUSTOM_WEBHOOK_EVENT_KEY_EXPR,
+  DEFAULT_CUSTOM_WEBHOOK_SIGNATURE_HEADER,
+  DEFAULT_CUSTOM_WEBHOOK_SIGNATURE_SCHEME,
+  type CustomWebhookSettings,
+} from "./custom-webhook-fields";
+import { AutomationEventPicker } from "./automation-event-picker";
+import type {
+  AutomationEventOption,
+  AutomationDraftApiResponse,
+  SetupRequestBody,
+} from "#/manifests/types";
+import {
+  buildAutomationEventTrigger,
+  formatAutomationEventKeys,
+  parseAutomationEventKeys,
+} from "#/api/automation-setup-events";
 import type {
   AutomationUpdate,
   Automation,
@@ -28,7 +48,6 @@ import {
   ChevronDown,
   Code2,
   FileText,
-  Globe2,
   Info,
   X,
   Zap,
@@ -36,9 +55,9 @@ import {
 import CalendarIcon from "#/icons/calendar.svg?react";
 import CogIcon from "#/icons/cog.svg?react";
 import TerminalIcon from "#/icons/terminal.svg?react";
+import { TemplateConnectionsById } from "#/components/features/manifest/template-connections";
 import { SectionCard } from "#/components/features/automations/detail/section-card";
 import { SectionConnector } from "#/components/features/automations/detail/section-connector";
-import { describeSchedule } from "#/utils/automation-trigger-description";
 import AutomationService, {
   type CustomWebhookCreateResponse,
 } from "#/api/automation-service/automation-service.api";
@@ -49,6 +68,7 @@ import {
   initializeAutomationFormSession,
   isPendingAutomationSetupId,
   patchAutomationFormSession,
+  setAutomationFormSessionMaxBudgetPerRun,
   setAutomationFormSessionSavedDraftRequestKey,
   setAutomationFormSessionRepositories,
   subscribeAutomationFormSession,
@@ -82,24 +102,15 @@ import {
   SetupModelPill,
   SetupProfilePickers,
 } from "#/components/features/automations/setup/automation-setup-prompt-stack";
-import { ContextMenuListItem } from "#/components/features/context-menu/context-menu-list-item";
-import { formatTriggerSourceLabel } from "#/components/features/home/featured-automations/automation-run-health";
-import { useClickOutsideElement } from "#/hooks/use-click-outside-element";
-import { useCloseOnEscape } from "#/hooks/use-close-on-escape";
 import { useSettings } from "#/hooks/query/use-settings";
 import { usePromptTextareaResize } from "#/hooks/use-prompt-textarea-resize";
 import { useSendMessage } from "#/hooks/use-send-message";
 import {
-  formControlBorderClassName,
   formControlFieldClassName,
-  formControlFocusWithinClassName,
   formControlHeightClassName,
   formControlMultilineFieldClassName,
-  formControlRadiusClassName,
-  formControlSurfaceClassName,
   formControlTransitionClassName,
 } from "#/utils/form-control-classes";
-import { Divider } from "#/ui/divider";
 import { cn } from "#/utils/utils";
 import { useDeploymentCapabilities } from "#/hooks/query/use-manifest-capabilities";
 import {
@@ -107,6 +118,10 @@ import {
   useServiceAccounts,
 } from "#/hooks/query/use-service-accounts";
 import { useAutomationPermissions } from "#/hooks/use-automation-permissions";
+import {
+  useFactories,
+  useFactoriesSupported,
+} from "#/hooks/query/use-factories";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { AUTOMATION_DETAIL_QUERY_KEY } from "#/hooks/query/use-automation-detail";
 import {
@@ -122,11 +137,6 @@ import { getApiErrorMessage } from "#/utils/api-error-message";
 import { useNavigation } from "#/context/navigation-context";
 import { factoryPath, withFactoryContext } from "#/constants/factories";
 import { useFactoryContext } from "#/hooks/use-factory-context";
-import type {
-  AutomationDraftApiResponse,
-  DeploymentCapabilities,
-  SetupRequestBody,
-} from "#/manifests/types";
 import { formatRelativeTime } from "#/utils/format-relative-time";
 import { ActivityLogItem } from "../detail/activity-log-item";
 import { requestAutomationSetupAgent } from "./automation-setup-agent-request";
@@ -152,15 +162,34 @@ import {
 import { setupDraftFromAutomation } from "#/utils/automation-edit-draft";
 import { withPresetSources } from "#/utils/automation-preset-sources";
 import {
+  formatRunBudgetInput,
+  parseRunBudgetUsd,
+} from "#/utils/automation-run-budget";
+import { CONTINUE_CONVERSATION_DESTINATION } from "#/utils/automation-state";
+import { MAX_BUDGET_PER_RUN_FEATURE } from "#/constants/automation-form";
+import {
   automationCloneProviders,
   automationRepositoriesChanged,
   buildAutomationRepoSources,
 } from "#/utils/automation-repo-sources";
-import { EVENT_SOURCE_GUIDES } from "#/utils/automation-event-sources";
+import {
+  BUILT_IN_EVENT_SOURCES,
+  EVENT_SOURCE_GUIDES,
+  reportedEventKeys,
+  reportedEventOptions,
+} from "#/utils/automation-event-sources";
+import {
+  DEFAULT_CUSTOM_SCHEDULE,
+  scheduleToCron,
+} from "#/utils/automation-schedule";
+import { Field, streamingHighlightClassName, TriggerCard } from "./setup-field";
+import {
+  defaultScheduleDateTimeLocal,
+  ScheduleFields,
+} from "./schedule-fields";
 
 const DEFAULT_TIMEZONE = "America/New_York";
 const DEFAULT_TIME = "09:00";
-const DEFAULT_CUSTOM_SCHEDULE = "0 9 * * *";
 const DEFAULT_EVENT_SOURCE = "github";
 // Capability feature: preset repositories can be changed with PATCH.
 const REPO_UPDATE_FEATURE = "repoUpdate";
@@ -170,16 +199,11 @@ const PRESET_AGENT_PROFILES_FEATURE = "presetAgentProfiles";
 // Capability feature: an automation that runs as a person can be private.
 const AUTOMATION_VISIBILITY_FEATURE = "automationVisibility";
 /**
- * Used when the deployment has not advertised its event sources yet. These are
- * the automation service's built-in providers, which it reserves as source
- * names, so a custom webhook is never offered under one of them.
+ * Used when the deployment has not advertised its event sources yet. The
+ * built-in providers are reserved source names, so a custom webhook is never
+ * offered under one of them.
  */
-const FALLBACK_EVENT_SOURCES = [
-  "github",
-  "azure_devops",
-  "bitbucket_data_center",
-  "jira_dc",
-];
+const FALLBACK_EVENT_SOURCES = [...BUILT_IN_EVENT_SOURCES];
 const DEFAULT_EVENT_KEY = "issue_comment.created";
 const DEFAULT_CUSTOM_ENTRYPOINT = "python3 main.py";
 const MAIN_PY_FILENAME = "main.py";
@@ -197,33 +221,11 @@ const PREFLIGHT_TARBALL_PATH =
 export const AGENT_FIELD_STREAM_CHARACTER_DELAY_MS = 12;
 export const AGENT_FIELD_STREAM_SETTLE_DELAY_MS = 160;
 
-const FREQUENCIES = [
-  "once",
-  "hourly",
-  "daily",
-  "weekdays",
-  "weekly",
-  "custom",
-] as const;
-const TIMEZONE_OPTIONS = [
-  "America/New_York",
-  "America/Chicago",
-  "America/Denver",
-  "America/Los_Angeles",
-  "America/Sao_Paulo",
-  "Europe/London",
-  "Europe/Paris",
-  "Europe/Berlin",
-  "Asia/Tokyo",
-  "Asia/Shanghai",
-  "Asia/Kolkata",
-  "Australia/Sydney",
-  "UTC",
-] as const;
 const AUTOMATION_SETUP_FIELD_RENDER_ORDER: AutomationSetupField[] = [
   "kind",
   "name",
   "runAsUserId",
+  "factoryId",
   "prompt",
   "pluginSource",
   "pluginRef",
@@ -248,29 +250,19 @@ const AUTOMATION_SETUP_FIELD_RENDER_ORDER: AutomationSetupField[] = [
   "agentProfileId",
   "showTimeout",
   "timeoutSeconds",
+  "runBudgetUsd",
 ];
 
-type CustomWebhookSignatureScheme =
-  "hmac_sha256_hex" | "standard_webhooks" | "slack_v0";
-
-interface CustomWebhookFormState {
+interface CustomWebhookFormState extends CustomWebhookSettings {
   enabled: boolean;
-  name: string;
-  eventKeyExpr: string;
-  signatureHeader: string;
-  signatureScheme: CustomWebhookSignatureScheme;
-  webhookSecret: string;
 }
-
-const DEFAULT_CUSTOM_WEBHOOK_EVENT_KEY_EXPR = "type";
-const DEFAULT_CUSTOM_WEBHOOK_SIGNATURE_HEADER = "X-Signature-256";
-const DEFAULT_CUSTOM_WEBHOOK_SIGNATURE_SCHEME: CustomWebhookSignatureScheme =
-  "hmac_sha256_hex";
 
 const NON_CHARACTER_STREAM_FIELDS = new Set<AutomationSetupField>([
   "kind",
   "runAsUserId",
+  "factoryId",
   "triggerKind",
+  "eventKey",
   "frequency",
   "weekday",
   "model",
@@ -280,22 +272,7 @@ const NON_CHARACTER_STREAM_FIELDS = new Set<AutomationSetupField>([
   "pluginList",
   "pluginConfig",
 ]);
-const streamingFieldHighlightClassName =
-  "rounded-xl ring-2 ring-[#D5C76B]/80 ring-offset-2 ring-offset-base shadow-[0_0_24px_rgba(213,199,107,0.24)]";
 
-export function parseAutomationSetupRepositories(value: string): string[] {
-  const seen = new Set<string>();
-  return value
-    .split(/[\n,]+/)
-    .map((entry) => entry.trim())
-    .filter((entry) => {
-      if (!entry || seen.has(entry)) return false;
-      seen.add(entry);
-      return true;
-    });
-}
-
-type Frequency = (typeof FREQUENCIES)[number];
 type StatusMessage = { kind: "success" | "error"; text: string } | null;
 
 interface AutomationSetupPanelProps {
@@ -329,63 +306,6 @@ function deriveName(prompt: string): string {
     .trim();
   const name = titleCase(withoutLead || prompt);
   return name || "New Automation";
-}
-
-function defaultScheduleDateTimeLocal(): string {
-  const date = new Date();
-  date.setSeconds(0, 0);
-  date.setMinutes(0);
-  date.setHours(date.getHours() + 1);
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  const hour = String(date.getHours()).padStart(2, "0");
-  const minute = String(date.getMinutes()).padStart(2, "0");
-  return `${date.getFullYear()}-${month}-${day}T${hour}:${minute}`;
-}
-
-function onceCron(scheduleDateTime: string): string {
-  const match = scheduleDateTime.match(
-    /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/,
-  );
-  if (!match) return DEFAULT_CUSTOM_SCHEDULE;
-  const minute = Number(match[5]);
-  const hour = Number(match[4]);
-  const day = Number(match[3]);
-  const month = Number(match[2]);
-  return `${minute} ${hour} ${day} ${month} *`;
-}
-
-function eventKeyPayload(value: string): string | string[] {
-  const keys = value
-    .split(",")
-    .map((key) => key.trim())
-    .filter(Boolean);
-  if (keys.length <= 1) return keys[0] ?? DEFAULT_EVENT_KEY;
-  return keys;
-}
-
-function cronWeekday(weekday: string): number {
-  const value = Number(weekday);
-  if (!Number.isInteger(value) || value < 0 || value > 6) return 1;
-  return value;
-}
-
-function toCron(
-  time: string,
-  frequency: Frequency,
-  customSchedule: string,
-  scheduleDateTime: string,
-  weekday: string,
-): string {
-  if (frequency === "custom") return customSchedule || DEFAULT_CUSTOM_SCHEDULE;
-  if (frequency === "once") return onceCron(scheduleDateTime);
-  if (frequency === "hourly") return "0 * * * *";
-
-  const [hour = "9", minute = "0"] = time.split(":");
-  const cronTime = `${Number(minute)} ${Number(hour)}`;
-  if (frequency === "weekdays") return `${cronTime} * * 1-5`;
-  if (frequency === "weekly") return `${cronTime} * * ${cronWeekday(weekday)}`;
-  return `${cronTime} * * *`;
 }
 
 function buildStarterPython(prompt: string): string {
@@ -433,35 +353,9 @@ function shouldCharacterStreamField(
   return typeof value === "string" && !NON_CHARACTER_STREAM_FIELDS.has(field);
 }
 
-function streamingHighlightClassName(isStreaming: boolean) {
-  return isStreaming ? streamingFieldHighlightClassName : undefined;
-}
-
-/**
- * The event types the service offers for a source. A service without
- * `eventTypesBySource` lists GitHub's only, in `eventTypes`.
- */
-function eventTypeOptionsForSource(
-  capabilities: DeploymentCapabilities | undefined,
-  eventSource: string,
-): string[] {
-  if (capabilities?.eventTypesBySource) {
-    return capabilities.eventTypesBySource[eventSource] ?? [];
-  }
-  return eventSource === DEFAULT_EVENT_SOURCE
-    ? (capabilities?.eventTypes ?? [])
-    : [];
-}
-
-function eventTypeMatches(pattern: string, eventKey: string): boolean {
-  return pattern.endsWith(".*")
-    ? eventKey.startsWith(pattern.slice(0, -1))
-    : pattern === eventKey;
-}
-
 function buildDefaultEventTestPayload(
   eventSource: string = DEFAULT_EVENT_SOURCE,
-  eventKey: string = DEFAULT_EVENT_KEY,
+  eventKey?: string,
 ): string {
   // A source Canvas knows gets a payload shaped like its webhook.
   const sample = EVENT_SOURCE_GUIDES[eventSource]?.samplePayload;
@@ -470,7 +364,7 @@ function buildDefaultEventTestPayload(
       ? sample(eventKey)
       : {
           source: eventSource || DEFAULT_EVENT_SOURCE,
-          event: eventKey || DEFAULT_EVENT_KEY,
+          event: eventKey,
           action: "test",
         },
     null,
@@ -503,6 +397,7 @@ function buildInitialForm(
     kind,
     name: form.name ?? deriveName(prompt),
     runAsUserId: form.runAsUserId ?? "",
+    factoryId: form.factoryId ?? draft.factoryId ?? "",
     visibility: form.visibility ?? draft.existingVisibility ?? "organization",
     prompt,
     repository: form.repository ?? "",
@@ -531,6 +426,7 @@ function buildInitialForm(
     agentProfileId: form.agentProfileId ?? "",
     showTimeout: form.showTimeout ?? false,
     timeoutSeconds: form.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS,
+    runBudgetUsd: form.runBudgetUsd ?? "",
   };
 }
 
@@ -734,23 +630,6 @@ function DraftRunsPage({
   );
 }
 
-function frequencyLabelKey(frequency: Frequency): I18nKey {
-  switch (frequency) {
-    case "once":
-      return I18nKey.AUTOMATION_SETUP$FREQUENCY_ONCE;
-    case "hourly":
-      return I18nKey.AUTOMATION_SETUP$FREQUENCY_HOURLY;
-    case "daily":
-      return I18nKey.AUTOMATIONS$FREQUENCY_DAILY;
-    case "weekdays":
-      return I18nKey.AUTOMATION_SETUP$FREQUENCY_WEEKDAYS;
-    case "weekly":
-      return I18nKey.AUTOMATION_SETUP$FREQUENCY_WEEKLY;
-    case "custom":
-      return I18nKey.AUTOMATION_SETUP$TYPE_CUSTOM;
-  }
-}
-
 /** Marks a field the agent filled in. */
 const AGENT_FILLED_MARK = "✦";
 
@@ -785,9 +664,12 @@ const ACTION_SECTION_FIELDS: readonly AutomationSetupField[] = [
 const SETTINGS_SECTION_FIELDS: readonly AutomationSetupField[] = [
   "name",
   "runAsUserId",
+  "factoryId",
   "showTimeout",
   "timeoutSeconds",
+  "runBudgetUsd",
 ];
+const RUN_BUDGET_HELP_ID = "automation-setup-run-budget-help";
 
 export function AutomationSetupPanel({
   draft,
@@ -814,10 +696,17 @@ export function AutomationSetupPanel({
     ? (getAutomationFormSession(conversationId) ?? draft)
     : draft;
   const [form, setForm] = useState(() => buildInitialForm(initialDraft));
+  // Whether the event key is still the GitHub default the form generated,
+  // not one a person or the agent chose or a saved event trigger stored.
+  // Leaving GitHub clears only a generated key.
+  const generatedEventKeyRef = useRef(
+    initialDraft.generatedEventKey === true ||
+      initialDraft.form?.eventKey === undefined,
+  );
   const serviceAccountRunAsEnabled = useServiceAccountRunAsEnabled();
   const serviceAccounts = useServiceAccounts().data;
   const { backend, orgId } = useActiveBackend();
-  const { userId } = useAutomationPermissions();
+  const { userId, canManage } = useAutomationPermissions();
   // There is someone to hide an automation from only in a cloud team
   // workspace (a personal one's org id is the user id), and only a service
   // that advertises the feature stores a visibility.
@@ -907,6 +796,13 @@ export function AutomationSetupPanel({
     getAutomationEditIdFromTags(conversationTags) ||
     "";
   const isEditingExisting = editingAutomationId.length > 0;
+  // Putting an automation in a factory needs manage_automations, and only a
+  // new automation is placed: an existing one uses Change factory.
+  const { isSupported: isFactoriesSupported } = useFactoriesSupported();
+  const showFactoryPicker =
+    isFactoriesSupported && canManage && !isEditingExisting;
+  const factoriesQuery = useFactories({ enabled: showFactoryPicker });
+  const factories = factoriesQuery.data;
   const [existingPluginSpec, setExistingPluginSpec] = useState(
     draft.existingPluginSpec,
   );
@@ -921,6 +817,9 @@ export function AutomationSetupPanel({
   );
   const [existingEventTrigger, setExistingEventTrigger] = useState(
     draft.existingEventTrigger,
+  );
+  const [existingMaxBudgetPerRun, setExistingMaxBudgetPerRun] = useState(
+    draft.existingMaxBudgetPerRun,
   );
   const [canUpdateRepositories, setCanUpdateRepositories] = useState(
     draft.canUpdateRepositories ?? false,
@@ -963,10 +862,12 @@ export function AutomationSetupPanel({
     setExistingRepositories(draft.existingRepositories ?? []);
     setCanUpdateRepositories(draft.canUpdateRepositories ?? false);
     setExistingEventTrigger(draft.existingEventTrigger);
+    setExistingMaxBudgetPerRun(draft.existingMaxBudgetPerRun);
   }, [
     draft.existingRepositories,
     draft.canUpdateRepositories,
     draft.existingEventTrigger,
+    draft.existingMaxBudgetPerRun,
   ]);
 
   const updateConversationTags = useCallback(
@@ -1027,6 +928,10 @@ export function AutomationSetupPanel({
       saved: AutomationDraftApiResponse,
       nextForm: AutomationSetupFormValues,
     ) => {
+      const savedTrigger = (saved.draft as { trigger?: { on?: unknown } })
+        .trigger;
+      generatedEventKeyRef.current =
+        formatAutomationEventKeys(savedTrigger?.on) === undefined;
       if (!conversationId) return;
       initializeAutomationFormSession(conversationId, {
         ...draft,
@@ -1034,6 +939,7 @@ export function AutomationSetupPanel({
         kind: nextForm.kind ?? draft.kind,
         form: nextForm,
         fieldMetadata,
+        generatedEventKey: generatedEventKeyRef.current,
         serverDraftId: saved.id,
         ...(saved.materializedAutomationId
           ? { materializedAutomationId: saved.materializedAutomationId }
@@ -1064,11 +970,13 @@ export function AutomationSetupPanel({
         if (cancelled) return;
         const next = setupDraftFromAutomation(automation);
         const nextForm = buildInitialForm(next);
+        generatedEventKeyRef.current = next.form?.eventKey === undefined;
         initializeAutomationFormSession(conversationId, next);
         setExistingCustomTarballPath(next.existingCustomTarballPath ?? "");
         setExistingRepositories(next.existingRepositories ?? []);
         setCanUpdateRepositories(next.canUpdateRepositories ?? false);
         setExistingEventTrigger(next.existingEventTrigger);
+        setExistingMaxBudgetPerRun(next.existingMaxBudgetPerRun);
         setExistingPluginSpec(next.existingPluginSpec);
         setForm(nextForm);
       })
@@ -1140,6 +1048,7 @@ export function AutomationSetupPanel({
     kind,
     name,
     runAsUserId,
+    factoryId,
     visibility = "organization",
     prompt,
     repository,
@@ -1164,11 +1073,12 @@ export function AutomationSetupPanel({
     agentProfileId,
     showTimeout,
     timeoutSeconds,
+    runBudgetUsd,
   } = form;
-  const eventTypeOptions = eventTypeOptionsForSource(
-    deploymentCapabilities.data,
-    eventSource,
-  );
+  const isEventSelectionMissing =
+    triggerKind === "event" && parseAutomationEventKeys(eventKey).length === 0;
+  const eventTypeOptions =
+    reportedEventKeys(deploymentCapabilities.data, eventSource) ?? [];
   const hasExistingCustomBundle = Boolean(
     isEditingExisting && kind === "custom" && existingCustomTarballPath.trim(),
   );
@@ -1187,7 +1097,12 @@ export function AutomationSetupPanel({
 
   useEffect(() => {
     if (isEventTestPayloadDirty) return;
-    setEventTestPayload(buildDefaultEventTestPayload(eventSource, eventKey));
+    setEventTestPayload(
+      buildDefaultEventTestPayload(
+        eventSource,
+        parseAutomationEventKeys(eventKey)[0],
+      ),
+    );
   }, [eventSource, eventKey, isEventTestPayloadDirty]);
 
   const clearQueuedStreams = useCallback(() => {
@@ -1313,6 +1228,7 @@ export function AutomationSetupPanel({
         ...draft,
         form,
         fieldMetadata,
+        generatedEventKey: generatedEventKeyRef.current,
       });
     }
     // Keep a conversation's form for when the user comes back to it; only the
@@ -1381,20 +1297,41 @@ export function AutomationSetupPanel({
     );
   }, [clearQueuedStreams, conversationId, streamingField]);
 
-  const updateField = <FieldName extends AutomationSetupField>(
-    field: FieldName,
-    value: AutomationSetupFormValues[FieldName],
+  const updateFields = (
+    patch: AutomationSetupFormPatch,
+    derivedFields?: readonly AutomationSetupField[],
   ) => {
     clearQueuedStreams();
     setStatusMessage(null);
     setSaveState("idle");
-    setForm((previous) => ({ ...previous, [field]: value }));
+    setForm((previous) => ({ ...previous, ...patch }));
     if (!conversationId) return;
-    patchAutomationFormSession(
-      conversationId,
-      { [field]: value } as AutomationSetupFormPatch,
-      { source: "user" },
-    );
+    patchAutomationFormSession(conversationId, patch, {
+      source: "user",
+      derivedFields,
+    });
+  };
+
+  const updateField = <FieldName extends AutomationSetupField>(
+    field: FieldName,
+    value: AutomationSetupFormValues[FieldName],
+  ) => {
+    if (field === "eventKey") generatedEventKeyRef.current = false;
+    updateFields({ [field]: value } as AutomationSetupFormPatch);
+  };
+
+  const updateEventSource = (source: string) => {
+    const leavingUntouchedDefault =
+      eventSource === DEFAULT_EVENT_SOURCE &&
+      source.trim().toLowerCase() !== DEFAULT_EVENT_SOURCE &&
+      eventKey === DEFAULT_EVENT_KEY &&
+      generatedEventKeyRef.current &&
+      !fieldMetadata.eventKey;
+    if (leavingUntouchedDefault) {
+      updateFields({ eventSource: source, eventKey: "" }, ["eventKey"]);
+    } else {
+      updateField("eventSource", source);
+    }
   };
 
   const pluginEntries = useMemo(
@@ -1466,24 +1403,21 @@ export function AutomationSetupPanel({
   const normalizedName = () => name.trim() || deriveName(prompt);
   const buildTrigger = () =>
     triggerKind === "event"
-      ? {
-          // Fields the form does not edit, such as `destination`, keep the
-          // values the edited automation already has.
-          ...(isEditingExisting ? existingEventTrigger : {}),
-          type: "event",
-          source: eventSource.trim() || DEFAULT_EVENT_SOURCE,
-          on: eventKeyPayload(eventKey),
-          ...(eventFilter.trim() ? { filter: eventFilter.trim() } : {}),
-        }
+      ? buildAutomationEventTrigger(
+          eventSource.trim() || DEFAULT_EVENT_SOURCE,
+          eventKey,
+          eventFilter,
+          isEditingExisting ? existingEventTrigger : undefined,
+        )
       : {
           type: "cron",
-          schedule: toCron(
+          schedule: scheduleToCron({
             time,
             frequency,
-            customSchedule.trim(),
+            customSchedule: customSchedule.trim(),
             scheduleDateTime,
             weekday,
-          ),
+          }),
           timezone: timezone.trim() || DEFAULT_TIMEZONE,
         };
   // Only a new automation picks who it runs as; an existing one uses Change Runs As.
@@ -1500,9 +1434,70 @@ export function AutomationSetupPanel({
   // Only the final create runs enabled: drafts and preflight validation must
   // stay inert, so the flag travels with the caller's intent.
   // Only a new automation is placed in a factory; an edit leaves it where it is.
-  const newAutomationFactoryId = isEditingExisting
-    ? ""
-    : (draft.factoryId?.trim() ?? "");
+  const newAutomationFactoryId = showFactoryPicker ? factoryId.trim() : "";
+  // A run budget is enforced only by a service, Local or Cloud, that
+  // advertises it, and only on built-in prompt automations. An edit also needs
+  // the service to have reported the saved value, or a PATCH carrying it would
+  // be refused.
+  const capabilityFeatures = deploymentCapabilities.data?.features;
+  let runBudgetCapability: "supported" | "unsupported" | "pending" | "failed";
+  if (capabilityFeatures?.includes(MAX_BUDGET_PER_RUN_FEATURE)) {
+    runBudgetCapability = "supported";
+  } else if (capabilityFeatures) {
+    runBudgetCapability = "unsupported";
+  } else if (deploymentCapabilities.isError) {
+    runBudgetCapability = "failed";
+  } else {
+    runBudgetCapability = "pending";
+  }
+  const runBudgetSupported =
+    runBudgetCapability === "supported" &&
+    (!isEditingExisting || existingMaxBudgetPerRun !== undefined) &&
+    !existingPluginSpec &&
+    presetKindForEndpoint(kind, pluginEndpointSource) === "prompt";
+  // Only the event trigger an edit carries over can resume a conversation,
+  // and a budget limits only runs that start a fresh one.
+  const resumesConversation =
+    isEditingExisting &&
+    triggerKind === "event" &&
+    existingEventTrigger?.destination === CONTINUE_CONVERSATION_DESTINATION;
+  const runBudgetApplies = runBudgetSupported && !resumesConversation;
+  // The service refuses to keep a cap on a trigger that resumes a
+  // conversation. A saved cap stays on screen until the person clears it, so
+  // a save never drops it without their say.
+  const runBudgetConflict =
+    runBudgetSupported &&
+    resumesConversation &&
+    existingMaxBudgetPerRun != null;
+  const showRunBudget = runBudgetApplies || runBudgetConflict;
+  const runBudget = parseRunBudgetUsd(runBudgetUsd);
+  // What the service holds now (none for anything not saved yet) and what the
+  // form asks for; undefined when the text is not an amount.
+  const savedRunBudget = existingMaxBudgetPerRun ?? null;
+  let formRunBudget: number | null | undefined;
+  if (runBudget.kind === "valid") formRunBudget = runBudget.value;
+  else if (runBudget.kind === "empty") formRunBudget = null;
+  const runBudgetChanged = formRunBudget !== savedRunBudget;
+  // A budget the form holds (a restored draft, say) that this save could not
+  // send: hiding it would drop the cap. Every save, test and create waits for
+  // the service to confirm support, or for the person to clear it.
+  const runBudgetBlocked = !showRunBudget && runBudgetChanged;
+  let runBudgetNotice: string | undefined;
+  if (runBudgetBlocked) {
+    if (runBudgetCapability === "pending") {
+      runBudgetNotice = t(I18nKey.AUTOMATION_SETUP$RUN_BUDGET_PENDING);
+    } else if (runBudgetCapability === "failed") {
+      runBudgetNotice = t(I18nKey.AUTOMATION_SETUP$RUN_BUDGET_CHECK_FAILED);
+    } else {
+      runBudgetNotice = t(I18nKey.AUTOMATION_SETUP$RUN_BUDGET_UNSUPPORTED);
+    }
+  }
+  let runBudgetError: string | undefined;
+  if (showRunBudget && runBudget.kind === "invalid") {
+    runBudgetError = t(I18nKey.AUTOMATION_SETUP$RUN_BUDGET_INVALID);
+  } else if (runBudgetConflict && runBudget.kind !== "empty") {
+    runBudgetError = t(I18nKey.AUTOMATION_SETUP$RUN_BUDGET_CONFLICT);
+  }
   const buildPresetBody = (enabled: boolean): SetupRequestBody => {
     const trimmedPrompt = prompt.trim();
     const body: SetupRequestBody = {
@@ -1511,11 +1506,11 @@ export function AutomationSetupPanel({
       trigger: buildTrigger(),
       enabled,
     } as SetupRequestBody;
-    const repositories = parseAutomationSetupRepositories(repository);
+    const repositories = parseDelimitedList(repository, /[\n,]+/);
     if (repositories.length > 0) {
       body.repos = buildAutomationRepoSources(
         repositories,
-        [],
+        existingRepositories,
         providerHosts,
         cloneProviders,
       );
@@ -1531,6 +1526,10 @@ export function AutomationSetupPanel({
     if (newAutomationRunAsId) body.run_as_user_id = newAutomationRunAsId;
     if (newAutomationFactoryId) body.factory_id = newAutomationFactoryId;
     if (newAutomationIsPrivate) body.visibility = "private";
+    // An empty budget is left out: a new automation has none by default.
+    if (runBudgetApplies && runBudget.kind === "valid") {
+      body.max_budget_per_run = runBudget.value;
+    }
     return body;
   };
   const buildCustomBody = (
@@ -1638,6 +1637,8 @@ export function AutomationSetupPanel({
       timeoutSeconds,
       newAutomationRunAsId,
       newAutomationIsPrivate,
+      runBudgetUsd,
+      runBudgetApplies,
     ],
   );
   const isDraftDirty = savedDraftRequestKey
@@ -1789,6 +1790,12 @@ export function AutomationSetupPanel({
     });
   };
   const validateRequiredFields = (): boolean => {
+    if (isEventSelectionMissing) return false;
+    const runBudgetProblem = runBudgetError ?? runBudgetNotice;
+    if (runBudgetProblem) {
+      setStatusMessage({ kind: "error", text: runBudgetProblem });
+      return false;
+    }
     if (existingPluginSpec)
       return (
         pluginConfigEditable && parsePluginConfig(form.pluginConfig) !== null
@@ -1845,6 +1852,7 @@ export function AutomationSetupPanel({
     return true;
   };
   const handleSaveDraft = async () => {
+    if (isEventSelectionMissing || runBudgetError || runBudgetBlocked) return;
     setIsSubmitting(true);
     setSaveState("saving");
     try {
@@ -1985,7 +1993,16 @@ export function AutomationSetupPanel({
         );
       }
       setSaveState("saved");
-      toast.success(t(I18nKey.AUTOMATION_SETUP$CREATED));
+      const createdFactory = factories?.find(
+        (factory) => factory.id === newAutomationFactoryId,
+      );
+      toast.success(
+        createdFactory
+          ? t(I18nKey.AUTOMATION_SETUP$CREATED_IN_FACTORY, {
+              factory: createdFactory.name,
+            })
+          : t(I18nKey.AUTOMATION_SETUP$CREATED),
+      );
       invalidateAutomationLists(queryClient);
       // The draft has been finalized into a real automation; drop the
       // persisted draft row so it does not linger as an incomplete setup.
@@ -2003,7 +2020,10 @@ export function AutomationSetupPanel({
       }
       if (typeof created.id === "string")
         navigate(
-          withFactoryContext(automationDetailPath(created.id), factoryContext),
+          withFactoryContext(
+            automationDetailPath(created.id),
+            newAutomationFactoryId,
+          ),
         );
     } catch (error) {
       displayErrorToast(
@@ -2079,7 +2099,13 @@ export function AutomationSetupPanel({
       if (selectedAgentProfileId) body.model = null;
     }
     if (kind !== "custom") body.prompt = prompt.trim();
-    const repositories = parseAutomationSetupRepositories(repository);
+    // Only a changed budget is sent: a number sets it and null clears it.
+    // Leaving it out keeps the stored value, so an unrelated edit never
+    // overwrites a budget someone else set since this editor opened.
+    if (showRunBudget && runBudgetChanged && formRunBudget !== undefined) {
+      body.max_budget_per_run = formRunBudget;
+    }
+    const repositories = parseDelimitedList(repository, /[\n,]+/);
     if (
       repositoriesEditable &&
       automationRepositoriesChanged(repositories, existingRepositories)
@@ -2098,6 +2124,9 @@ export function AutomationSetupPanel({
     if (!validateRequiredFields()) return;
     setIsSubmitting(true);
     setSaveState("saving");
+    // Budget text typed while the request is in flight is kept over the
+    // response; untouched text still shows the budget the service holds.
+    const sentRunBudgetText = runBudgetUsd;
     try {
       if (!(await ensureCustomWebhookSource())) return;
       const updated = await AutomationService.updateAutomation(
@@ -2112,6 +2141,26 @@ export function AutomationSetupPanel({
         setAutomationFormSessionRepositories(conversationId, savedRepositories);
       }
       setExistingRepositories(savedRepositories);
+      setExistingMaxBudgetPerRun(saved.max_budget_per_run);
+      // Show the budget the service now holds: an edit that left it out keeps
+      // one someone else set, and the next save compares against it.
+      if (saved.max_budget_per_run !== undefined) {
+        const savedRunBudgetText = formatRunBudgetInput(
+          saved.max_budget_per_run,
+        );
+        setForm((previous) =>
+          previous.runBudgetUsd === sentRunBudgetText
+            ? { ...previous, runBudgetUsd: savedRunBudgetText }
+            : previous,
+        );
+      }
+      if (conversationId) {
+        setAutomationFormSessionMaxBudgetPerRun(
+          conversationId,
+          saved.max_budget_per_run,
+          { untouchedRunBudgetUsd: sentRunBudgetText },
+        );
+      }
       // The automation's page opens Edit from its cached copy, so replace that
       // copy with the saved automation before anything can reopen it.
       const detailKey = [...AUTOMATION_DETAIL_QUERY_KEY, editingAutomationId];
@@ -2180,7 +2229,9 @@ export function AutomationSetupPanel({
   // Server drafts have to be saved before a test can run. Until then the
   // toolbar button stays visible and inactive.
   const canTestDraft =
-    !draftsSupported || (serverDraft !== null && !isDraftDirty);
+    !isEventSelectionMissing &&
+    !runBudgetBlocked &&
+    (!draftsSupported || (serverDraft !== null && !isDraftDirty));
 
   const renderToolbarActions = () => (
     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -2212,6 +2263,8 @@ export function AutomationSetupPanel({
             className={compactToolbarButtonClassName}
             isDisabled={
               isSubmitting ||
+              isEventSelectionMissing ||
+              runBudgetBlocked ||
               (!!existingPluginSpec &&
                 (!pluginConfigEditable ||
                   parsePluginConfig(form.pluginConfig) === null))
@@ -2238,7 +2291,9 @@ export function AutomationSetupPanel({
             variant="secondary"
             testId="automation-setup-save-draft"
             className={compactToolbarButtonClassName}
-            isDisabled={isSubmitting}
+            isDisabled={
+              isSubmitting || isEventSelectionMissing || runBudgetBlocked
+            }
             onClick={handleSaveDraft}
           >
             {t(I18nKey.AUTOMATION_SETUP$SAVE_DRAFT)}
@@ -2262,7 +2317,12 @@ export function AutomationSetupPanel({
             variant="primary"
             testId="automation-setup-create"
             className={compactToolbarButtonClassName}
-            isDisabled={isSubmitting}
+            isDisabled={
+              isSubmitting ||
+              isEventSelectionMissing ||
+              runBudgetBlocked ||
+              (!!initialDraft.templateId && kind === "prompt" && !prompt.trim())
+            }
             aria-busy={isSubmitting}
             onClick={handleCreate}
           >
@@ -2361,6 +2421,8 @@ export function AutomationSetupPanel({
                 </p>
               ) : null}
 
+              <TemplateConnectionsById templateId={initialDraft.templateId} />
+
               <div className="flex flex-col">
                 <SectionCard
                   testId="automation-setup-trigger-group"
@@ -2430,14 +2492,15 @@ export function AutomationSetupPanel({
                             // Start Custom from the preset the user configured.
                             updateField(
                               "customSchedule",
-                              toCron(
+                              scheduleToCron({
                                 time,
                                 frequency,
                                 customSchedule,
-                                scheduleDateTime ||
+                                scheduleDateTime:
+                                  scheduleDateTime ||
                                   defaultScheduleDateTimeLocal(),
                                 weekday,
-                              ),
+                              }),
                             );
                           }
                           updateField("frequency", value);
@@ -2466,6 +2529,10 @@ export function AutomationSetupPanel({
                         eventTestPayload={eventTestPayload}
                         eventSourceOptions={eventSourceOptions}
                         eventTypeOptions={eventTypeOptions}
+                        eventOptions={reportedEventOptions(
+                          deploymentCapabilities.data,
+                          eventSource,
+                        )}
                         customWebhook={customWebhook}
                         customWebhookRegistration={customWebhookRegistration}
                         usesExistingAutomationTestPayload={isEditingExisting}
@@ -2475,23 +2542,7 @@ export function AutomationSetupPanel({
                           eventFilter: agentUpdatedSuffix("eventFilter"),
                         }}
                         streamingField={streamingField}
-                        setEventSource={(value) => {
-                          updateField("eventSource", value);
-                          // Keep the key when the new source delivers it; otherwise
-                          // start from the new source's first event type.
-                          const options = eventTypeOptionsForSource(
-                            deploymentCapabilities.data,
-                            value,
-                          );
-                          if (
-                            options.length > 0 &&
-                            !options.some((option) =>
-                              eventTypeMatches(option, eventKey),
-                            )
-                          ) {
-                            updateField("eventKey", options[0]);
-                          }
-                        }}
+                        setEventSource={updateEventSource}
                         setEventKey={(value) => updateField("eventKey", value)}
                         setEventFilter={(value) =>
                           updateField("eventFilter", value)
@@ -2939,6 +2990,54 @@ export function AutomationSetupPanel({
                       </div>
                     </Field>
                   ) : null}
+                  {showFactoryPicker ? (
+                    <Field
+                      label={t(I18nKey.AUTOMATIONS$CHANGE_FACTORY_TARGET)}
+                      errorText={fieldError("factory_id")}
+                    >
+                      <div className="relative">
+                        <select
+                          data-testid="automation-setup-factory"
+                          value={factoryId}
+                          disabled={factoriesQuery.isLoading}
+                          onChange={(event) =>
+                            updateField("factoryId", event.target.value)
+                          }
+                          className={cn(
+                            formControlFieldClassName,
+                            "appearance-none pr-8",
+                          )}
+                        >
+                          <option value="">
+                            {t(I18nKey.AUTOMATIONS$CHANGE_FACTORY_NONE)}
+                          </option>
+                          {/* The factory a draft was opened with stays selected while
+                              the list loads, and if it was deleted since. */}
+                          {factoryId &&
+                          !(factories ?? []).some(
+                            (factory) => factory.id === factoryId,
+                          ) ? (
+                            <option value={factoryId}>
+                              {t(
+                                factoriesQuery.isLoading
+                                  ? I18nKey.HOME$LOADING
+                                  : I18nKey.AUTOMATION_SETUP$FACTORY_UNKNOWN,
+                              )}
+                            </option>
+                          ) : null}
+                          {(factories ?? []).map((factory) => (
+                            <option key={factory.id} value={factory.id}>
+                              {factory.name}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown
+                          className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+                          aria-hidden
+                        />
+                      </div>
+                    </Field>
+                  ) : null}
                   {showVisibility ? (
                     <Field label={t(I18nKey.AUTOMATION_SETUP$VISIBILITY)}>
                       <div className="relative">
@@ -3032,6 +3131,89 @@ export function AutomationSetupPanel({
                       </button>
                     </div>
                   )}
+                  {showRunBudget ? (
+                    <div className="flex flex-col gap-2">
+                      {/* Only the input sits in the Field's label, so its
+                          name is the label (and any error), not the help
+                          text or the Clear button. */}
+                      <Field
+                        label={t(I18nKey.AUTOMATION_SETUP$RUN_BUDGET_USD)}
+                        errorText={
+                          runBudgetError ?? fieldError("max_budget_per_run")
+                        }
+                      >
+                        {/* Text, not a number input: a browser reports
+                            unparsable number text as empty, which would read
+                            as clearing the budget. No decimal keypad either:
+                            some show only the locale's "," separator. */}
+                        <input
+                          data-testid="automation-setup-run-budget"
+                          type="text"
+                          name="max_budget_per_run"
+                          autoComplete="off"
+                          spellCheck={false}
+                          value={runBudgetUsd}
+                          aria-invalid={runBudgetError ? true : undefined}
+                          aria-describedby={RUN_BUDGET_HELP_ID}
+                          onChange={(event) =>
+                            updateField("runBudgetUsd", event.target.value)
+                          }
+                          className={formControlFieldClassName}
+                        />
+                      </Field>
+                      <div className="flex items-start gap-2">
+                        <span
+                          id={RUN_BUDGET_HELP_ID}
+                          className="min-w-0 flex-1 text-xs text-muted"
+                        >
+                          {t(I18nKey.AUTOMATION_SETUP$RUN_BUDGET_HELP)}
+                        </span>
+                        {runBudgetConflict && runBudget.kind !== "empty" ? (
+                          <button
+                            type="button"
+                            data-testid="automation-setup-run-budget-clear"
+                            onClick={() => updateField("runBudgetUsd", "")}
+                            className={addOptionButtonClassName}
+                          >
+                            {t(I18nKey.AUTOMATION_SETUP$RUN_BUDGET_CLEAR)}
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                  ) : null}
+                  {runBudgetNotice ? (
+                    <div
+                      data-testid="automation-setup-run-budget-notice"
+                      role="status"
+                      className="flex items-start gap-2"
+                    >
+                      <span className="min-w-0 flex-1 text-xs text-muted">
+                        {runBudgetNotice}
+                      </span>
+                      {runBudgetCapability === "failed" ? (
+                        <button
+                          type="button"
+                          data-testid="automation-setup-run-budget-retry"
+                          onClick={() => {
+                            void deploymentCapabilities.refetch();
+                          }}
+                          className={addOptionButtonClassName}
+                        >
+                          {t(I18nKey.BUTTON$RETRY)}
+                        </button>
+                      ) : null}
+                      {savedRunBudget === null ? (
+                        <button
+                          type="button"
+                          data-testid="automation-setup-run-budget-clear"
+                          onClick={() => updateField("runBudgetUsd", "")}
+                          className={addOptionButtonClassName}
+                        >
+                          {t(I18nKey.AUTOMATION_SETUP$RUN_BUDGET_CLEAR)}
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
               </SectionCard>
             </div>
@@ -3344,463 +3526,8 @@ function CustomDetailsReveal({
   );
 }
 
-function frequencyTabClassName(selected: boolean) {
-  return cn(
-    "inline-flex h-8 shrink-0 items-center rounded-md px-1.5 text-sm",
-    formControlTransitionClassName,
-    selected
-      ? cn(
-          formControlBorderClassName,
-          formControlSurfaceClassName,
-          "border-interactive-hover text-content",
-        )
-      : "border border-transparent text-muted hover:text-content",
-  );
-}
-
-const WEEKDAY_KEYS: I18nKey[] = [
-  I18nKey.AUTOMATIONS$WEEKDAY_SUN,
-  I18nKey.AUTOMATIONS$WEEKDAY_MON,
-  I18nKey.AUTOMATIONS$WEEKDAY_TUE,
-  I18nKey.AUTOMATIONS$WEEKDAY_WED,
-  I18nKey.AUTOMATIONS$WEEKDAY_THU,
-  I18nKey.AUTOMATIONS$WEEKDAY_FRI,
-  I18nKey.AUTOMATIONS$WEEKDAY_SAT,
-];
-
-function ScheduleFields({
-  frequency,
-  time,
-  weekday,
-  scheduleDateTime,
-  timezone,
-  customSchedule,
-  updatedSuffixes,
-  streamingField,
-  setFrequency,
-  setTime,
-  setWeekday,
-  setScheduleDateTime,
-  setTimezone,
-  setCustomSchedule,
-}: {
-  frequency: Frequency;
-  time: string;
-  weekday: string;
-  scheduleDateTime: string;
-  timezone: string;
-  customSchedule: string;
-  updatedSuffixes: Partial<
-    Record<
-      "frequency" | "time" | "scheduleDateTime" | "timezone" | "customSchedule",
-      string | undefined
-    >
-  >;
-  streamingField: AutomationSetupField | null;
-  setFrequency: (value: Frequency) => void;
-  setTime: (value: string) => void;
-  setWeekday: (value: string) => void;
-  setScheduleDateTime: (value: string) => void;
-  setTimezone: (value: string) => void;
-  setCustomSchedule: (value: string) => void;
-}) {
-  const { t, i18n } = useTranslation("openhands");
-  // The detail page and list card word this cron the same way. A cron with
-  // no plainer wording falls back to itself, which the input already shows.
-  const describedCustomSchedule =
-    frequency === "custom"
-      ? describeSchedule(
-          { type: "cron", schedule: customSchedule },
-          t,
-          i18n.language,
-        )
-      : null;
-  const customSchedulePreview =
-    describedCustomSchedule !== customSchedule.trim()
-      ? describedCustomSchedule
-      : null;
-  const atUpdatedSuffix =
-    updatedSuffixes.time ??
-    updatedSuffixes.scheduleDateTime ??
-    updatedSuffixes.timezone;
-  const showTime =
-    frequency === "daily" || frequency === "weekdays" || frequency === "weekly";
-  const timezoneChoices = TIMEZONE_OPTIONS.includes(
-    timezone as (typeof TIMEZONE_OPTIONS)[number],
-  )
-    ? TIMEZONE_OPTIONS
-    : [timezone, ...TIMEZONE_OPTIONS];
-
-  return (
-    <section className="flex flex-col gap-2.5">
-      {/* Both rows wrap rather than scroll: the tabs drop under the label,
-          and the time, day and timezone controls drop onto their own lines. */}
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <span className="flex shrink-0 items-center gap-2 text-sm">
-          <span>{t(I18nKey.AUTOMATION_SETUP$FREQUENCY)}</span>
-          {updatedSuffixes.frequency && (
-            <span className="text-xs font-normal text-muted">
-              {updatedSuffixes.frequency}
-            </span>
-          )}
-        </span>
-        <div
-          role="radiogroup"
-          aria-label={t(I18nKey.AUTOMATION_SETUP$FREQUENCY)}
-          className={cn(
-            formControlRadiusClassName,
-            "inline-flex min-h-9 max-w-full min-w-0 flex-wrap items-center gap-0.5 bg-surface-raised p-0.5",
-            streamingHighlightClassName(streamingField === "frequency"),
-          )}
-        >
-          {FREQUENCIES.map((item) => (
-            <button
-              key={item}
-              type="button"
-              role="radio"
-              data-testid={`automation-setup-frequency-${item}`}
-              aria-checked={frequency === item}
-              onClick={() => setFrequency(item)}
-              className={frequencyTabClassName(frequency === item)}
-            >
-              {t(frequencyLabelKey(item))}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div
-        data-testid="automation-setup-at-row"
-        className="automation-setup-schedule-row flex w-full min-w-0 flex-wrap items-center gap-x-4 gap-y-2.5"
-      >
-        {frequency === "custom" ? (
-          <label className="flex min-w-0 max-w-full items-center gap-2.5">
-            <span className="shrink-0 text-sm text-content">
-              {t(I18nKey.AUTOMATION_SETUP$TYPE_CUSTOM)}
-            </span>
-            <input
-              data-testid="automation-setup-custom-schedule"
-              value={customSchedule}
-              onChange={(event) => setCustomSchedule(event.target.value)}
-              className={cn(
-                formControlFieldClassName,
-                "w-(--automation-setup-cron-width) min-w-0 max-w-full",
-              )}
-            />
-          </label>
-        ) : null}
-        {frequency === "once" ? (
-          <div className="flex min-w-0 max-w-full items-center gap-2.5">
-            <span className="shrink-0 text-sm text-content">
-              {t(I18nKey.AUTOMATION_SETUP$AT)}
-            </span>
-            <input
-              aria-label={t(I18nKey.AUTOMATION_SETUP$AT)}
-              data-testid="automation-setup-datetime"
-              type="datetime-local"
-              value={scheduleDateTime || defaultScheduleDateTimeLocal()}
-              onChange={(event) => setScheduleDateTime(event.target.value)}
-              className={cn(
-                formControlFieldClassName,
-                "w-(--automation-setup-datetime-width) min-w-0 max-w-full",
-              )}
-            />
-          </div>
-        ) : null}
-        {/* Weekly reads "Friday at 5:00 PM", so the day comes first. */}
-        {frequency === "weekly" ? (
-          <div
-            className={cn(
-              "relative w-fit shrink-0",
-              streamingHighlightClassName(streamingField === "weekday"),
-            )}
-          >
-            <select
-              aria-label={t(I18nKey.AUTOMATIONS$WEEKDAY)}
-              data-testid="automation-setup-weekday"
-              value={weekday}
-              onChange={(event) => setWeekday(event.target.value)}
-              className={cn(
-                formControlFieldClassName,
-                "w-auto appearance-none pr-8",
-              )}
-            >
-              {WEEKDAY_KEYS.map((key, index) => (
-                <option key={key} value={String(index)}>
-                  {t(key)}
-                </option>
-              ))}
-            </select>
-            <ChevronDown
-              className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted"
-              aria-hidden
-            />
-          </div>
-        ) : null}
-        {showTime ? (
-          <div className="flex min-w-0 max-w-full items-center gap-2.5">
-            <span
-              className={cn(
-                "shrink-0 text-sm text-content",
-                frequency === "weekly" && "lowercase",
-              )}
-            >
-              {t(I18nKey.AUTOMATION_SETUP$AT)}
-            </span>
-            <input
-              aria-label={t(I18nKey.AUTOMATION_SETUP$AT)}
-              data-testid="automation-setup-time"
-              type="time"
-              value={time}
-              onChange={(event) => setTime(event.target.value)}
-              className={cn(
-                formControlFieldClassName,
-                "w-(--automation-setup-time-width) min-w-0 max-w-full",
-              )}
-            />
-          </div>
-        ) : null}
-        <div
-          data-streaming-active={
-            streamingField === "timezone" ? "true" : undefined
-          }
-          className={cn(
-            "relative w-(--automation-setup-timezone-width) min-w-0 max-w-full",
-            streamingHighlightClassName(streamingField === "timezone"),
-          )}
-        >
-          <Globe2
-            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
-            aria-hidden
-          />
-          <select
-            aria-label={t(I18nKey.AUTOMATIONS$TIMEZONE)}
-            data-testid="automation-setup-timezone"
-            value={timezone}
-            onChange={(event) => setTimezone(event.target.value)}
-            className={cn(
-              formControlFieldClassName,
-              "appearance-none pl-9 pr-8",
-            )}
-          >
-            {timezoneChoices.map((option) => (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            ))}
-          </select>
-          <ChevronDown
-            className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted"
-            aria-hidden
-          />
-        </div>
-        {atUpdatedSuffix && (
-          <span className="shrink-0 text-xs font-normal text-muted">
-            {atUpdatedSuffix}
-          </span>
-        )}
-      </div>
-      {customSchedulePreview ? (
-        <p
-          data-testid="automation-setup-custom-schedule-preview"
-          className="text-xs text-muted"
-        >
-          {customSchedulePreview}
-        </p>
-      ) : null}
-    </section>
-  );
-}
-
 function knownEventSources(options: string[]) {
   return options.length > 0 ? options : FALLBACK_EVENT_SOURCES;
-}
-
-function eventSourceInputValue(value: string, knownSources: string[]) {
-  const match = knownSources.find(
-    (source) => source.toLowerCase() === value.trim().toLowerCase(),
-  );
-  return match ? formatTriggerSourceLabel(match) : value;
-}
-
-function commitEventSourceInput(typed: string, knownSources: string[]) {
-  const normalized = typed.trim().toLowerCase();
-  const match = knownSources.find((source) => {
-    return (
-      source.toLowerCase() === normalized ||
-      formatTriggerSourceLabel(source).toLowerCase() === normalized
-    );
-  });
-  return match ?? typed;
-}
-
-function EventSourceControl({
-  value,
-  options,
-  onChange,
-  onSelectCustom,
-}: {
-  value: string;
-  options: string[];
-  onChange: (value: string) => void;
-  onSelectCustom: () => void;
-}) {
-  const { t } = useTranslation("openhands");
-  const knownSources = knownEventSources(options);
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useClickOutsideElement<HTMLDivElement>(
-    () => setIsMenuOpen(false),
-    triggerRef,
-  );
-  useCloseOnEscape(isMenuOpen, () => setIsMenuOpen(false), triggerRef);
-
-  return (
-    <div className="relative">
-      <input
-        ref={inputRef}
-        data-testid="automation-setup-event-source"
-        value={eventSourceInputValue(value, knownSources)}
-        placeholder={t(
-          I18nKey.AUTOMATION_SETUP$EVENT_SOURCE_CUSTOM_PLACEHOLDER,
-        )}
-        onChange={(event) =>
-          onChange(commitEventSourceInput(event.target.value, knownSources))
-        }
-        className={cn(formControlFieldClassName, "pr-9")}
-      />
-      <button
-        ref={triggerRef}
-        type="button"
-        data-testid="automation-setup-event-source-toggle"
-        aria-label={t(I18nKey.AUTOMATION_SETUP$EVENT_SOURCE)}
-        aria-haspopup="menu"
-        aria-expanded={isMenuOpen}
-        className="absolute top-1/2 right-2 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-muted hover:bg-white/10 hover:text-white"
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => setIsMenuOpen((open) => !open)}
-      >
-        <ChevronDown className="size-4 shrink-0" aria-hidden />
-      </button>
-      {isMenuOpen ? (
-        <div
-          ref={menuRef}
-          role="menu"
-          data-testid="automation-setup-event-source-menu"
-          className="absolute top-full left-0 z-60 mt-1 flex max-h-72 w-full flex-col overflow-hidden rounded-md border border-border-subtle bg-tertiary py-1 shadow-lg"
-        >
-          <div className="min-h-0 flex-1 overflow-y-auto px-1">
-            {knownSources.map((source) => (
-              <ContextMenuListItem
-                key={source}
-                testId={`automation-setup-event-source-option-${source}`}
-                onClick={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  onChange(source);
-                  setIsMenuOpen(false);
-                }}
-                className="flex w-full items-center"
-              >
-                <span className="truncate">
-                  {formatTriggerSourceLabel(source)}
-                </span>
-              </ContextMenuListItem>
-            ))}
-          </div>
-          <Divider inset="menu" />
-          <div className="shrink-0 px-1">
-            <ContextMenuListItem
-              testId="automation-setup-event-source-custom"
-              onClick={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                onSelectCustom();
-                setIsMenuOpen(false);
-                queueMicrotask(() => inputRef.current?.focus());
-              }}
-              className="flex w-full items-center"
-            >
-              <span className="truncate">
-                {t(I18nKey.AUTOMATION_SETUP$TYPE_CUSTOM)}
-              </span>
-            </ContextMenuListItem>
-          </div>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-function EventKeyControl({
-  value,
-  options,
-  onChange,
-}: {
-  value: string;
-  options: string[];
-  onChange: (value: string) => void;
-}) {
-  const { t } = useTranslation("openhands");
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useClickOutsideElement<HTMLDivElement>(
-    () => setIsMenuOpen(false),
-    triggerRef,
-  );
-  useCloseOnEscape(isMenuOpen, () => setIsMenuOpen(false), triggerRef);
-
-  return (
-    <div className="relative flex min-w-0 flex-1">
-      <input
-        id="automation-setup-event-key"
-        data-testid="automation-setup-event-key"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={cn(
-          "min-w-0 w-full border-0 bg-transparent px-3 text-sm text-contrast outline-none",
-          options.length > 0 && "pr-9",
-        )}
-      />
-      {options.length > 0 && (
-        <button
-          ref={triggerRef}
-          type="button"
-          data-testid="automation-setup-event-key-toggle"
-          aria-label={t(I18nKey.AUTOMATION_SETUP$EVENT_KEY)}
-          aria-haspopup="menu"
-          aria-expanded={isMenuOpen}
-          className="absolute top-1/2 right-2 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-muted hover:bg-interactive-hover hover:text-contrast"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => setIsMenuOpen((open) => !open)}
-        >
-          <ChevronDown className="size-4 shrink-0" aria-hidden />
-        </button>
-      )}
-      {isMenuOpen && options.length > 0 && (
-        <div
-          ref={menuRef}
-          role="menu"
-          data-testid="automation-setup-event-key-menu"
-          className="absolute top-full left-0 z-60 mt-1 flex max-h-72 w-full flex-col overflow-y-auto rounded-md border border-border-subtle bg-tertiary p-1 shadow-lg"
-        >
-          {options.map((option) => (
-            <ContextMenuListItem
-              key={option}
-              onClick={() => {
-                onChange(option);
-                setIsMenuOpen(false);
-                triggerRef.current?.focus();
-              }}
-              className="flex w-full min-w-0 items-center"
-            >
-              <span className="truncate">{option}</span>
-            </ContextMenuListItem>
-          ))}
-        </div>
-      )}
-    </div>
-  );
 }
 
 function EventFields({
@@ -3810,6 +3537,7 @@ function EventFields({
   eventTestPayload,
   eventSourceOptions,
   eventTypeOptions,
+  eventOptions,
   customWebhook,
   customWebhookRegistration,
   usesExistingAutomationTestPayload,
@@ -3828,6 +3556,7 @@ function EventFields({
   eventTestPayload: string;
   eventSourceOptions: string[];
   eventTypeOptions: string[];
+  eventOptions: AutomationEventOption[];
   customWebhook: CustomWebhookFormState;
   customWebhookRegistration: CustomWebhookCreateResponse | null;
   usesExistingAutomationTestPayload: boolean;
@@ -3860,6 +3589,12 @@ function EventFields({
     knownSources.some(
       (option) => option.toLowerCase() === source.trim().toLowerCase(),
     );
+  const pickerOptions: AutomationEventOption[] = [
+    ...eventOptions,
+    ...eventTypeOptions
+      .filter((key) => !eventOptions.some((option) => option.key === key))
+      .map((key) => ({ key, label: key, group: "", kind: "event" as const })),
+  ];
   const handleEventSourceChange = (value: string) => {
     const leavingKnownSource =
       sourceIsKnown(eventSource) && !sourceIsKnown(value);
@@ -3882,7 +3617,7 @@ function EventFields({
           >
             <EventSourceControl
               value={eventSource}
-              options={eventSourceOptions}
+              options={knownEventSources(eventSourceOptions)}
               onChange={handleEventSourceChange}
               onSelectCustom={selectCustomEventSource}
             />
@@ -3896,10 +3631,10 @@ function EventFields({
             {t(I18nKey.AUTOMATION_SETUP$EVENT_PUBLIC_URL_NOTICE)}
           </p>
         </div>
-        <div className="flex min-w-0 flex-wrap items-end gap-2 self-start">
+        <div className="flex min-w-0 flex-col gap-2 self-start">
           <div
             className={cn(
-              "flex min-w-48 flex-1 flex-col gap-2",
+              "flex min-w-0 flex-col gap-2",
               streamingHighlightClassName(streamingField === "eventKey"),
             )}
           >
@@ -3914,59 +3649,52 @@ function EventFields({
                 </span>
               ) : null}
             </label>
-            <div
-              className={cn(
-                "flex w-full min-w-0",
-                formControlHeightClassName,
-                formControlRadiusClassName,
-                formControlBorderClassName,
-                formControlSurfaceClassName,
-                formControlTransitionClassName,
-                formControlFocusWithinClassName,
-                streamingHighlightClassName(streamingField === "eventFilter"),
-              )}
-            >
-              <EventKeyControl
+            <div className="flex min-w-0 items-start gap-2">
+              <AutomationEventPicker
                 value={eventKey}
-                options={eventTypeOptions}
+                options={pickerOptions}
                 onChange={setEventKey}
               />
-              {showEventFilter ? null : (
-                <button
-                  type="button"
-                  data-testid="automation-setup-add-event-filter"
-                  onClick={() => setIsEventFilterOpen(true)}
-                  className="inline-flex shrink-0 items-center border-l border-border bg-tertiary px-3 text-sm text-content hover:bg-interactive-hover"
-                >
-                  {t(I18nKey.AUTOMATION_SETUP$ADD_FILTER)}
-                </button>
-              )}
             </div>
           </div>
-          <button
-            type="button"
-            data-testid="automation-setup-ask-agent"
-            className={cn(addOptionButtonClassName, "h-9 gap-1.5")}
-            onClick={() => {
-              const prompt = t(I18nKey.AUTOMATION_SETUP$ASK_AGENT_EVENT_PROMPT);
-              // Outside a setup conversation there is nothing to send into:
-              // start one with the prompt instead of dropping the click.
-              if (onAskAgent) {
-                onAskAgent(prompt);
-                return;
-              }
-              requestAutomationSetupAgent();
-              void send({
-                action: "message",
-                args: {
-                  content: prompt,
-                },
-              });
-            }}
-          >
-            <SparkleIcon className="size-3.5 shrink-0" aria-hidden />
-            {t(I18nKey.AUTOMATION_SETUP$ASK_AGENT)}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            {showEventFilter ? null : (
+              <button
+                type="button"
+                data-testid="automation-setup-add-event-filter"
+                onClick={() => setIsEventFilterOpen(true)}
+                className={cn(addOptionButtonClassName, "h-9")}
+              >
+                {t(I18nKey.AUTOMATION_SETUP$ADD_FILTER)}
+              </button>
+            )}
+            <button
+              type="button"
+              data-testid="automation-setup-ask-agent"
+              className={cn(addOptionButtonClassName, "h-9 gap-1.5")}
+              onClick={() => {
+                const prompt = t(
+                  I18nKey.AUTOMATION_SETUP$ASK_AGENT_EVENT_PROMPT,
+                );
+                // Outside a setup conversation there is nothing to send into:
+                // start one with the prompt instead of dropping the click.
+                if (onAskAgent) {
+                  onAskAgent(prompt);
+                  return;
+                }
+                requestAutomationSetupAgent();
+                void send({
+                  action: "message",
+                  args: {
+                    content: prompt,
+                  },
+                });
+              }}
+            >
+              <SparkleIcon className="size-3.5 shrink-0" aria-hidden />
+              {t(I18nKey.AUTOMATION_SETUP$ASK_AGENT)}
+            </button>
+          </div>
         </div>
         {showEventFilter ? (
           <div className="@min-[640px]:col-span-2">
@@ -4032,140 +3760,13 @@ function EventFields({
                 </label>
               </div>
               {customWebhook.enabled && (
-                <div className="mt-3 grid gap-3 md:grid-cols-2">
-                  <Field
-                    label={t(I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_NAME)}
-                  >
-                    <input
-                      data-testid="automation-setup-custom-webhook-name"
-                      value={customWebhook.name}
-                      onChange={(event) =>
-                        setCustomWebhookField("name", event.target.value)
-                      }
-                      className={formControlFieldClassName}
-                      placeholder={t(
-                        I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_NAME_PLACEHOLDER,
-                      )}
-                    />
-                  </Field>
-                  <Field
-                    label={t(
-                      I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_EVENT_KEY_EXPR,
-                    )}
-                  >
-                    <input
-                      data-testid="automation-setup-custom-webhook-event-key-expr"
-                      value={customWebhook.eventKeyExpr}
-                      onChange={(event) =>
-                        setCustomWebhookField(
-                          "eventKeyExpr",
-                          event.target.value,
-                        )
-                      }
-                      className={formControlFieldClassName}
-                    />
-                  </Field>
-                  <Field
-                    label={t(
-                      I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SIGNATURE_HEADER,
-                    )}
-                  >
-                    <input
-                      data-testid="automation-setup-custom-webhook-signature-header"
-                      value={customWebhook.signatureHeader}
-                      onChange={(event) =>
-                        setCustomWebhookField(
-                          "signatureHeader",
-                          event.target.value,
-                        )
-                      }
-                      className={formControlFieldClassName}
-                    />
-                  </Field>
-                  <Field
-                    label={t(
-                      I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SIGNATURE_SCHEME,
-                    )}
-                  >
-                    <select
-                      data-testid="automation-setup-custom-webhook-signature-scheme"
-                      value={customWebhook.signatureScheme}
-                      onChange={(event) =>
-                        setCustomWebhookField(
-                          "signatureScheme",
-                          event.target.value as CustomWebhookSignatureScheme,
-                        )
-                      }
-                      className={formControlFieldClassName}
-                    >
-                      <option value="hmac_sha256_hex">
-                        {t(
-                          I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SIGNATURE_SCHEME_HMAC,
-                        )}
-                      </option>
-                      <option value="standard_webhooks">
-                        {t(
-                          I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SIGNATURE_SCHEME_STANDARD,
-                        )}
-                      </option>
-                      <option value="slack_v0">
-                        {t(
-                          I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SIGNATURE_SCHEME_SLACK,
-                        )}
-                      </option>
-                    </select>
-                  </Field>
-                  <div className="md:col-span-2">
-                    <Field
-                      label={t(I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SECRET)}
-                      suffix={t(I18nKey.COMMON$OPTIONAL)}
-                    >
-                      <input
-                        data-testid="automation-setup-custom-webhook-secret"
-                        type="password"
-                        value={customWebhook.webhookSecret}
-                        onChange={(event) =>
-                          setCustomWebhookField(
-                            "webhookSecret",
-                            event.target.value,
-                          )
-                        }
-                        className={formControlFieldClassName}
-                        placeholder={t(
-                          I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SECRET_PLACEHOLDER,
-                        )}
-                      />
-                    </Field>
-                    <p className="mt-2 text-xs leading-5 text-muted">
-                      {t(I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SECRET_HELP)}
-                    </p>
-                  </div>
-                  {customWebhookRegistration && (
-                    <div
-                      data-testid="automation-setup-custom-webhook-result"
-                      className="md:col-span-2 rounded-lg border border-semantic-success/40 bg-semantic-success/10 p-3 text-xs leading-5 text-white"
-                    >
-                      <p className="font-medium">
-                        {t(I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_CREATED)}
-                      </p>
-                      <p className="break-all">
-                        {t(I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_URL, {
-                          url: customWebhookRegistration.webhook_url,
-                        })}
-                      </p>
-                      {customWebhookRegistration.webhook_secret && (
-                        <p className="break-all">
-                          {t(
-                            I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_GENERATED_SECRET,
-                            {
-                              secret: customWebhookRegistration.webhook_secret,
-                            },
-                          )}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </div>
+                <CustomWebhookFields
+                  value={customWebhook}
+                  onChange={(field, value) =>
+                    setCustomWebhookField(field, value)
+                  }
+                  registration={customWebhookRegistration}
+                />
               )}
             </section>
           </div>
@@ -4228,101 +3829,5 @@ function EventFields({
         </div>
       </section>
     </div>
-  );
-}
-
-function Field({
-  label,
-  showLabel = true,
-  labelClassName,
-  suffix,
-  horizontal = false,
-  isStreaming = false,
-  errorText,
-  children,
-}: {
-  label: string;
-  showLabel?: boolean;
-  labelClassName?: string;
-  suffix?: string;
-  horizontal?: boolean;
-  isStreaming?: boolean;
-  errorText?: string;
-  children: ReactNode;
-}) {
-  return (
-    <label
-      data-streaming-active={isStreaming ? "true" : undefined}
-      className={cn(
-        "flex gap-2",
-        horizontal ? "items-center" : "flex-col",
-        streamingHighlightClassName(isStreaming),
-      )}
-    >
-      {showLabel ? (
-        <span
-          className={cn(
-            "flex shrink-0 items-center gap-2 text-sm",
-            labelClassName,
-          )}
-        >
-          <span>{label}</span>
-          {suffix && (
-            <span
-              data-testid="automation-setup-field-suffix"
-              className="font-normal text-muted"
-            >
-              {suffix}
-            </span>
-          )}
-        </span>
-      ) : null}
-      <div className="min-w-0 flex-1">{children}</div>
-      {errorText ? (
-        <span role="alert" className="text-xs leading-5 text-warning">
-          {errorText}
-        </span>
-      ) : null}
-    </label>
-  );
-}
-
-function TriggerCard({
-  icon,
-  title,
-  description,
-  selected,
-  onClick,
-}: {
-  icon: ReactNode;
-  title: string;
-  description: string;
-  selected: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={selected}
-      onClick={onClick}
-      className={cn(
-        "rounded-lg border px-3 py-2.5 text-left",
-        formControlTransitionClassName,
-        selected
-          ? "border-interactive-hover bg-surface-raised text-content"
-          : "border-border bg-transparent text-content hover:border-interactive-hover hover:bg-surface-raised",
-      )}
-    >
-      <span className="flex items-start gap-2">
-        <span className="mt-0.5 text-muted">{icon}</span>
-        <span className="min-w-0">
-          <span className="block text-sm font-medium">{title}</span>
-          <span className="mt-1 block text-xs text-text-tertiary">
-            {description}
-          </span>
-        </span>
-      </span>
-    </button>
   );
 }
