@@ -153,6 +153,14 @@ export interface Automation {
    * does not expose it.
    */
   keep_alive?: boolean | null;
+  /**
+   * Run budget in USD: each run stops once its LLM cost reaches it, so the
+   * last step can cross it. Only a built-in prompt automation whose runs start
+   * a fresh conversation takes one. `null` means none; absent from an
+   * automation service that does not advertise `maxBudgetPerRun`. In a PATCH,
+   * a number sets it, `null` clears it and omitting it keeps it.
+   */
+  max_budget_per_run?: number | null;
 
   created_at: string;
   updated_at: string;
@@ -328,6 +336,7 @@ export interface AutomationRun {
    * service older than phase reporting.
    */
   current_phase?: string | null;
+  created_at?: string;
   started_at: string;
   completed_at: string | null;
 }
@@ -372,11 +381,45 @@ export interface AutomationRunExportRow {
 }
 
 /** A named group of automations (`GET /v1/factories`). */
+export interface FactoryInstalledMetricCard {
+  id: string;
+  type: "metric" | string;
+  title: string;
+  description?: string | null;
+  query?: {
+    key?: string | null;
+    stream_name?: string | null;
+    operation?: string | null;
+  } | null;
+  display?: {
+    format?: string | null;
+    unit?: string | null;
+    precision?: number | null;
+    currency?: string | null;
+  } | null;
+  sizes?: string[] | null;
+  default_view?: {
+    size?: string | null;
+    chart?: string | null;
+    window?: string | null;
+    group_by?: string | null;
+    headline?: string | null;
+  } | null;
+}
+
+/** A named group of automations (`GET /v1/factories`). */
 export interface Factory {
   id: string;
   name: string;
   /** Markdown from the factory plugin's FACTORY.md; absent on older services. */
   description?: string | null;
+  /** Ordered installed metric card declarations; absent on older services. */
+  metric_cards?: FactoryInstalledMetricCard[] | null;
+  /** Outcome key registry; used to infer basic card capabilities. */
+  outcome_keys?: Record<
+    string,
+    { kind?: string | null; semantics?: string | null; grain?: string | null }
+  > | null;
   /** Live (not soft-deleted) automations in the factory. */
   automation_count: number;
   created_at: string;
@@ -386,6 +429,22 @@ export interface Factory {
 export interface FactoryListResponse {
   factories: Factory[];
   total: number;
+}
+
+/** One card on a factory page, as the automation service saves it. */
+export interface FactoryPagePlacement {
+  card_id: string;
+  view?: FactoryInstalledMetricCard["default_view"];
+}
+
+/** A factory page (`GET /v1/factories/{id}/pages/default`). */
+export interface FactoryPage {
+  id: string;
+  name: string;
+  /** Null until someone arranges the page; an empty list is a page with no cards. */
+  cards: FactoryPagePlacement[] | null;
+  /** Sent back with a save, so that a save over someone else's change is refused. */
+  version: number;
 }
 
 /** One page of an automation's key-value store keys. */
