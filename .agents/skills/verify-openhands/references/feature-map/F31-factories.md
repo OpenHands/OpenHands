@@ -124,6 +124,7 @@ Bullets:
       control-openhands browser wait "testid=experimental-switch-$key" --state attached
       control-openhands browser click "testid=experimental-switch-$key" --force
       for attempt in $(seq 20); do [ "$(enabled "$key")" = True ] && break; done
+      [ "$(enabled "$key")" = True ]
     fi
   done
   control-openhands browser goto "/factories/$FID/overview"
