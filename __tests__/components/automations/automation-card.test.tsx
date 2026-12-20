@@ -447,6 +447,8 @@ describe("AutomationCard", () => {
             summary: {
               total: 1,
               completedTotal: 0,
+              failedTotal: 0,
+              pendingTotal: 0,
               latestRun,
               recentRuns: [latestRun],
               recentSuccessRate: 0,
