@@ -198,18 +198,20 @@ async function readJsonBody(request: Request): Promise<unknown> {
 }
 
 /**
- * Register MSW handlers for the given HTTP methods on any URL and record every
- * intercepted request. Each handler responds with `response` (JSON by default,
- * or the raw value when it is a `Blob`/`HttpResponse`). Returns the mutable
+ * Register MSW handlers for the given HTTP methods on the specified URL (any
+ * URL by default) and record every intercepted request. Each handler responds
+ * with `response` (JSON by default, or the raw value when it is a
+ * `Blob`/`HttpResponse`). Returns the mutable
  * array of recorded requests so tests can assert on the real wire calls.
  */
 function captureRequests(
   methods: Array<"get" | "post" | "patch" | "delete" | "put">,
   response: unknown = {},
+  url = "*",
 ): RecordedRequest[] {
   const recorded: RecordedRequest[] = [];
   const handlers = methods.map((method) =>
-    http[method]("*", async ({ request }) => {
+    http[method](url, async ({ request }) => {
       recorded.push({
         method: request.method,
         url: request.url,
@@ -2784,7 +2786,11 @@ describe("AgentServerConversationService", () => {
     });
 
     it("routes readConversationFile to the cloud file endpoint with the file_path query param", async () => {
-      const requests = captureRequests(["get"], "# PLAN content");
+      const requests = captureRequests(
+        ["get"],
+        "# PLAN content",
+        `${cloudBackend.host}/api/v1/app-conversations/conv-cloud-1/file`,
+      );
 
       const content =
         await AgentServerConversationService.readConversationFile(
