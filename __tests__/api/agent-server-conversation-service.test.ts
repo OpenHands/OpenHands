@@ -1,6 +1,7 @@
 import { HttpError } from "@openhands/typescript-client";
 import {
   ConversationClient,
+  ConversationTagsNotAppliedError,
   FileClient,
   ProfilesClient,
   SettingsClient,
@@ -12,6 +13,7 @@ import { server } from "#/mocks/node";
 import { WORKSPACE_TAG_KEY } from "#/api/agent-server-adapter";
 import {
   __resetActiveStoreForTests,
+  getActiveBackend,
   setActiveSelection,
   setRegisteredBackends,
 } from "#/api/backend-registry/active-store";
@@ -42,6 +44,7 @@ const {
   mockGetConversation,
   mockSearchConversations,
   mockUpdateConversation,
+  mockUpdateConversationTags,
   mockForkConversation,
   mockGetEvent,
   mockSwitchAcpModel,
@@ -69,6 +72,7 @@ const {
   mockGetConversation: vi.fn(),
   mockSearchConversations: vi.fn(),
   mockUpdateConversation: vi.fn(),
+  mockUpdateConversationTags: vi.fn(),
   mockForkConversation: vi.fn(),
   mockGetEvent: vi.fn(),
   mockSwitchAcpModel: vi.fn(),
@@ -240,6 +244,7 @@ describe("AgentServerConversationService", () => {
     mockGetConversation.mockReset();
     mockSearchConversations.mockReset();
     mockUpdateConversation.mockReset();
+    mockUpdateConversationTags.mockReset();
     mockForkConversation.mockReset();
     mockGetEvent.mockReset();
     mockSwitchAcpModel.mockReset();
@@ -272,6 +277,7 @@ describe("AgentServerConversationService", () => {
       getConversation: mockGetConversation,
       sendEvent: mockSendEvent,
       updateConversation: mockUpdateConversation,
+      updateConversationTags: mockUpdateConversationTags,
       forkConversation: mockForkConversation,
       getEvent: mockGetEvent,
       switchAcpModel: mockSwitchAcpModel,
@@ -433,6 +439,258 @@ describe("AgentServerConversationService", () => {
         }),
       ]);
       expect(mockUpdateConversation).not.toHaveBeenCalled();
+    });
+
+    it("saves local tag edits as a patch through one client bound to the saved backend", async () => {
+      const otherLocal: Backend = {
+        ...localBackend,
+        id: "other-local",
+        host: "http://localhost:60000",
+      };
+      setRegisteredBackends([localBackend, otherLocal]);
+      setActiveSelection({ backendId: localBackend.id });
+      const scope = getActiveBackend();
+      const savedTags = { acpserver: "codex", team: "core", priority: "high" };
+      mockUpdateConversationTags.mockImplementationOnce(async () => {
+        // The user selects another backend while the save is running.
+        setActiveSelection({ backendId: otherLocal.id });
+        return makeDirectConversation({ tags: savedTags });
+      });
+
+      const result =
+        await AgentServerConversationService.saveConversationTagEdits(
+          "conv-1",
+          { team: "web", owner: "alice", acpserver: "codex" },
+          // The editor's merged map: `team` edited, `owner` removed and
+          // `priority` added.
+          { acpserver: "codex", team: "core", priority: "high" },
+          scope,
+        );
+
+      // Only the edited keys are sent; the SDK merges them into the freshest
+      // stored tags, keeping reserved keys and tags written by others.
+      expect(mockUpdateConversationTags).toHaveBeenCalledWith("conv-1", {
+        team: "core",
+        priority: "high",
+        owner: null,
+      });
+      expect(result.tags).toEqual(savedTags);
+      expect(mockUpdateConversation).not.toHaveBeenCalled();
+      expect(vi.mocked(ConversationClient)).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(ConversationClient)).toHaveBeenCalledWith(
+        expect.objectContaining({ host: localBackend.host }),
+      );
+    });
+
+    it("reports a local tag save the server did not apply as not saved", async () => {
+      setRegisteredBackends([localBackend]);
+      setActiveSelection({ backendId: localBackend.id });
+      const notApplied = new ConversationTagsNotAppliedError(["team"], {});
+      mockUpdateConversationTags.mockRejectedValueOnce(notApplied);
+
+      const save = AgentServerConversationService.saveConversationTagEdits(
+        "conv-1",
+        { team: "web" },
+        { team: "core" },
+        getActiveBackend(),
+      );
+
+      await expect(save).rejects.toThrow();
+      await expect(save).rejects.not.toBe(notApplied);
+    });
+
+    it("saves Cloud tag edits as a patch of the edited keys to the saved scope", async () => {
+      const otherCloud: Backend = {
+        ...cloudBackend,
+        id: "staging",
+        host: "https://staging.all-hands.dev",
+      };
+      setRegisteredBackends([cloudBackend, otherCloud]);
+      // The user has since switched elsewhere; the save keeps its own scope.
+      setActiveSelection({ backendId: otherCloud.id, orgId: "org-b" });
+      const updated = makeDirectConversation({
+        tags: { team: "core", priority: "high", other: "concurrent" },
+      });
+      const requests = captureRequests(["patch"], updated);
+
+      await expect(
+        AgentServerConversationService.saveConversationTagEdits(
+          "conv/1",
+          {
+            team: "web",
+            owner: "alice",
+            acpserver: "codex",
+            agentprofileid: "profile-1",
+            project: "p1",
+            turn: "user",
+          },
+          // The editor's merged map: `team` edited, `owner` removed,
+          // `priority` added, reserved keys kept, server-owned keys dropped.
+          {
+            team: "core",
+            priority: "high",
+            acpserver: "codex",
+            agentprofileid: "profile-1",
+          },
+          { backend: cloudBackend, orgId: "org-a" },
+        ),
+      ).resolves.toMatchObject({ tags: updated.tags });
+
+      // Reserved, provenance and server-owned keys are never sent, so the app
+      // server keeps them and any tag written concurrently by someone else.
+      expect(requests).toEqual([
+        expect.objectContaining({
+          method: "PATCH",
+          url: `${cloudBackend.host}/api/v1/app-conversations/conv%2F1`,
+          body: { tags: { team: "core", priority: "high", owner: null } },
+        }),
+      ]);
+      expect(requests[0].headers["x-org-id"]).toBe("org-a");
+      expect(requests[0].headers.authorization).toBe(
+        `Bearer ${cloudBackend.apiKey}`,
+      );
+      expect(mockUpdateConversation).not.toHaveBeenCalled();
+    });
+
+    describe("Cloud tag save acknowledgement", () => {
+      const scope = { backend: cloudBackend, orgId: "org-a" };
+      const recordCloud = (
+        patchResponse: unknown,
+        storedConversation: unknown,
+      ): RecordedRequest[] => {
+        const recorded: RecordedRequest[] = [];
+        const record = async (request: Request) => {
+          recorded.push({
+            method: request.method,
+            url: request.url,
+            headers: Object.fromEntries(request.headers.entries()),
+            body: await readJsonBody(request),
+          });
+        };
+        server.use(
+          http.patch("*", async ({ request }) => {
+            await record(request);
+            return HttpResponse.json(patchResponse as never);
+          }),
+          http.get("*", async ({ request }) => {
+            await record(request);
+            return HttpResponse.json([storedConversation] as never);
+          }),
+        );
+        return recorded;
+      };
+
+      beforeEach(() => {
+        setRegisteredBackends([cloudBackend]);
+        setActiveSelection({ backendId: cloudBackend.id, orgId: "org-a" });
+      });
+
+      it.each([
+        {
+          change: "an edit",
+          openedWith: { team: "web", owner: "alice" },
+          sent: { team: "core", owner: null },
+        },
+        {
+          change: "a deletion only",
+          openedWith: { team: "core", owner: "alice" },
+          sent: { owner: null },
+        },
+      ])(
+        "checks an answer without a tag map to $change against a read in the same scope",
+        async ({ openedWith, sent }) => {
+          const stored = makeDirectConversation({
+            tags: { team: "core", other: "kept" },
+          });
+          const requests = recordCloud(makeDirectConversation(), stored);
+
+          await expect(
+            AgentServerConversationService.saveConversationTagEdits(
+              "conv-1",
+              openedWith,
+              { team: "core" },
+              scope,
+            ),
+          ).resolves.toMatchObject({ tags: { team: "core", other: "kept" } });
+
+          expect(requests.map(({ method }) => method)).toEqual([
+            "PATCH",
+            "GET",
+          ]);
+          expect(requests[0].body).toEqual({ tags: sent });
+          expect(requests[1].url).toBe(
+            `${cloudBackend.host}/api/v1/app-conversations?ids=conv-1`,
+          );
+          expect(requests[1].headers["x-org-id"]).toBe("org-a");
+        },
+      );
+
+      it("sends a removed tag named like a built-in property as a deletion", async () => {
+        const requests = recordCloud(
+          makeDirectConversation({ tags: { team: "web" } }),
+          null,
+        );
+
+        await expect(
+          AgentServerConversationService.saveConversationTagEdits(
+            "conv-1",
+            { constructor: "x", team: "web" },
+            { team: "web" },
+            scope,
+          ),
+        ).resolves.toMatchObject({ tags: { team: "web" } });
+        expect(requests.map(({ body }) => body)).toEqual([
+          { tags: { constructor: null } },
+        ]);
+      });
+
+      it("rejects an acknowledged save whose tags do not show the edits", async () => {
+        recordCloud(
+          makeDirectConversation({ tags: { team: "web", owner: "alice" } }),
+          null,
+        );
+
+        await expect(
+          AgentServerConversationService.saveConversationTagEdits(
+            "conv-1",
+            { team: "web", owner: "alice" },
+            { team: "core" },
+            scope,
+          ),
+        ).rejects.toThrow();
+      });
+
+      it("accepts a null tag map as the result of deleting the last tags", async () => {
+        const requests = recordCloud(
+          makeDirectConversation({ tags: null }),
+          null,
+        );
+
+        await expect(
+          AgentServerConversationService.saveConversationTagEdits(
+            "conv-1",
+            { owner: "alice", acpserver: "codex" },
+            { acpserver: "codex" },
+            scope,
+          ),
+        ).resolves.toMatchObject({ tags: null });
+        expect(requests.map(({ method }) => method)).toEqual(["PATCH"]);
+      });
+
+      it("sends no write for an unchanged editor and answers from a read", async () => {
+        const stored = makeDirectConversation({ tags: { team: "web" } });
+        const requests = recordCloud(makeDirectConversation(), stored);
+
+        await expect(
+          AgentServerConversationService.saveConversationTagEdits(
+            "conv-1",
+            { team: "web", acpserver: "codex" },
+            { team: "web", acpserver: "codex" },
+            scope,
+          ),
+        ).resolves.toMatchObject({ tags: { team: "web" } });
+        expect(requests.map(({ method }) => method)).toEqual(["GET"]);
+      });
     });
 
     it("preserves disabled editor capability and explicit runtime credentials", async () => {
@@ -3150,6 +3408,65 @@ describe("AgentServerConversationService", () => {
         sort_order: "UPDATED_AT_DESC",
       });
     });
+
+    it("reads a scoped local search page with only the captured backend's host and key", async () => {
+      // The held backend has no key; the active one has one it must not lend.
+      const held: Backend = {
+        ...localBackend,
+        id: "held-local",
+        host: "http://localhost:60000",
+        apiKey: "",
+      };
+      setRegisteredBackends([held, localBackend]);
+      setActiveSelection({ backendId: localBackend.id });
+      mockSearchConversations.mockResolvedValue({
+        items: [],
+        next_page_id: null,
+      });
+
+      await AgentServerConversationService.searchConversations(20, "p2", {
+        backend: held,
+        orgId: null,
+      });
+
+      const options = vi.mocked(ConversationClient).mock.calls.at(-1)?.[0];
+      expect(options).toMatchObject({ host: held.host });
+      expect(options).not.toHaveProperty("apiKey");
+    });
+
+    it.each(["org-a", null])(
+      "reads a scoped Cloud search page from the captured backend and organization %s",
+      async (orgId) => {
+        const held: Backend = {
+          ...cloudBackend,
+          id: "held-cloud",
+          host: "https://held.example.test",
+          apiKey: "held-token",
+        };
+        setRegisteredBackends([held, localBackend]);
+        setActiveSelection({ backendId: held.id, orgId: "org-b" });
+        const requests = captureRequests(["get"], {
+          items: [],
+          next_page_id: null,
+        });
+        // The user has since switched to another backend.
+        setActiveSelection({ backendId: localBackend.id });
+
+        await AgentServerConversationService.searchConversations(20, "p2", {
+          backend: held,
+          orgId,
+        });
+
+        expect(requests).toEqual([
+          expect.objectContaining({
+            method: "GET",
+            url: `${held.host}/api/v1/app-conversations/search?limit=20&page_id=p2&sort_order=UPDATED_AT_DESC`,
+          }),
+        ]);
+        expect(requests[0].headers.authorization).toBe("Bearer held-token");
+        expect(requests[0].headers["x-org-id"]).toBe(orgId ?? undefined);
+      },
+    );
 
     it("keeps healthy and identifiable broken rows when another row is malformed", async () => {
       mockSearchConversations.mockResolvedValue({

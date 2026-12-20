@@ -76,6 +76,7 @@ import type {
   AutomationSpec,
 } from "#/types/automation";
 import {
+  AutomationImportRunBudgetError,
   getAutomationExportFilename,
   parseAutomationFile,
   serializeAutomation,
@@ -722,7 +723,9 @@ export function AutomationsDashboard({
         },
         onError: (error) => {
           displayErrorToast(
-            getApiErrorMessage(error, t(I18nKey.ERROR$GENERIC)),
+            error instanceof AutomationImportRunBudgetError
+              ? t(I18nKey.AUTOMATIONS$IMPORT_RUN_BUDGET_UNSUPPORTED)
+              : getApiErrorMessage(error, t(I18nKey.ERROR$GENERIC)),
           );
         },
       },

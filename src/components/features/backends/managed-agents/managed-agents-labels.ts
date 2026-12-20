@@ -12,8 +12,7 @@ import { I18nKey } from "#/i18n/declaration";
 const SHORT_ID_LENGTH = 8;
 
 export const PHASE_DOT_CLASS: Record<MarsSessionPhase, string> = {
-  ready:
-    "bg-status-success shadow-[0_0_0_3px_color-mix(in_srgb,var(--oh-status-success)_22%,transparent)]",
+  ready: "bg-status-success shadow-session-ready",
   paused: "bg-warning",
   starting: "bg-interactive-selected animate-pulse",
   failed: "bg-status-error",

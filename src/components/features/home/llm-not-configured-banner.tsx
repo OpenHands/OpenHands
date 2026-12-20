@@ -37,7 +37,7 @@ export function LlmNotConfiguredBanner() {
         <div className="flex-shrink-0">
           <FaTriangleExclamation className="align-middle text-feedback-warning" />
         </div>
-        <Typography.Text className="ml-3 text-sm font-medium">
+        <Typography.Text size="sm" weight="medium" className="ml-3">
           {t(I18nKey.HOME$LLM_NOT_CONFIGURED_MESSAGE)}
         </Typography.Text>
       </div>

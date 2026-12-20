@@ -13,6 +13,7 @@ import {
 } from "#/api/automation-setup-types";
 import type { Automation } from "#/types/automation";
 import { formatAutomationRepositories } from "#/utils/automation-repo-sources";
+import { formatRunBudgetInput } from "#/utils/automation-run-budget";
 import { cronToScheduleFields } from "#/utils/automation-schedule";
 
 // Prompt and plugin presets bake their repositories into a package the
@@ -85,6 +86,7 @@ export function setupDraftFromAutomation(
       : {}),
     entrypoint: automation.entrypoint ?? "",
     setupScriptPath: automation.setup_script_path ?? "",
+    runBudgetUsd: formatRunBudgetInput(automation.max_budget_per_run),
     ...(trigger.type === "event"
       ? {
           triggerKind: "event" as const,
@@ -126,6 +128,11 @@ export function setupDraftFromAutomation(
     ...(automation.all_hands_mode !== undefined &&
     automation.run_as_kind === "service"
       ? { existingAllHandsMode: automation.all_hands_mode }
+      : {}),
+    // The stored budget, apart from the form's text: it tells whether the
+    // service reports one and whether a save would leave a cap in place.
+    ...(automation.max_budget_per_run !== undefined
+      ? { existingMaxBudgetPerRun: automation.max_budget_per_run }
       : {}),
     ...(kind === "custom" && automation.tarball_path
       ? { existingCustomTarballPath: automation.tarball_path }

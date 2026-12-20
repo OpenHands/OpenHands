@@ -28,6 +28,14 @@
 }
 
 @theme inline {
+  --color-canvas-app-error-panel: #0a0a0a;
+  /* Existing quote and tool-result paint is fixed across light/dark themes.
+     Keep these distinct from theme-varying muted/status feedback roles. */
+  --color-markdown-quote: #8c8c8c;
+  --color-tool-failure: #fda4af;
+  --color-tool-failure-surface: rgba(244, 63, 94, 0.1);
+  --color-tool-success: #6ee7b7;
+  --color-tool-success-surface: rgba(16, 185, 129, 0.1);
   /* Preserve the shared extension pill's existing dark-only 4% white overlay. */
   --color-extension-module-pill-overlay: rgba(255, 255, 255, 0.04);
   /* Colour emoji first, for reaction chips: theme fonts can carry plain emoji glyphs. */
@@ -63,6 +71,8 @@
   --spacing-code-inline-x: 0.4em;
   --spacing-code-inline-y: 0.2em;
   --spacing-code-block: 1em;
+  /* One row of cards on a factory's Overview. */
+  --grid-auto-rows-factory-card: 10rem;
 
   /* Compact metadata retains its original pixel sizes and inherited leading. */
   --text-2xs: 11px;
@@ -71,6 +81,8 @@
   --text-xs-plus: 13px;
   --text-sm-plus: 15px;
   --text-title: 32px;
+  /* Composer inputs stay 16px even when embedded in a host with a different root size. */
+  --text-composer: 16px;
 
   /* Keep signed letter spacing and its original px/em units. */
   --tracking-metadata: 0.11px;
@@ -89,6 +101,9 @@
   --color-base-secondary: var(--oh-color-base-secondary);
   --color-danger: var(--oh-color-danger);
   --color-danger-foreground: var(--oh-danger-foreground);
+  /* Preserve the high-risk alert's existing dark warning colors. */
+  --color-high-risk-border: #FF0006;
+  --color-high-risk-surface: #4A0709;
   --color-success: var(--oh-color-success);
   /* @spec MCP-004 — Form feedback follows readable theme text roles */
   --color-feedback-error: var(--oh-feedback-error);
@@ -148,6 +163,11 @@
   --shadow-badge-inset: inset 0 1px 0 color-mix(in srgb, var(--oh-contrast) 18%, transparent);
   --shadow-reorder-before: inset 0 2px 0 0 var(--oh-focus);
   --shadow-reorder-after: inset 0 -2px 0 0 var(--oh-focus);
+
+  /* Existing loading/activity decorations retain their exact paint and pixels. */
+  --color-automation-streaming: #D5C76B;
+  --shadow-automation-streaming: 0 0 24px rgba(213,199,107,0.24);
+  --shadow-session-ready: 0 0 0 3px color-mix(in srgb,var(--oh-status-success) 22%,transparent);
 
   /* Focus / interactive state aliases */
   --color-focus: var(--oh-focus);
@@ -584,8 +604,10 @@ h2,
 }
 
 .chat-input {
+  text-overflow: inherit;
   word-break: break-word;
   overflow-wrap: anywhere;
+  /* This unlayered shorthand owns collapse/wrap, overriding utility-layer inheritance. */
   white-space: pre-wrap;
   width: 100%;
   box-sizing: border-box;
@@ -855,6 +877,15 @@ code .token {
     0 7px 16px 0 rgba(0, 0, 0, 0.05);
 }
 
+/* An open bucket on a factory card's chart: the period has not ended yet. */
+@utility metric-bar-partial {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--oh-color-content-2) 0 2px,
+    transparent 2px 6px
+  );
+}
+
 /* Shine text effect for streaming content */
 /* Important at the call site preserves the former inline animation's precedence
    over caller styles; unrelated caller layout styles remain untouched. */
@@ -1030,6 +1061,39 @@ code .token {
 
 @utility managed-agents-dialog-height {
   height: 80vh;
+}
+
+@utility bg-automation-pending {
+  background-image: repeating-linear-gradient(-45deg,var(--oh-muted) 0 1.5px,var(--oh-border) 1.5px 3px);
+}
+
+/* Preserve the loading conversation's ordered percentage widths, at any root size. */
+@utility w-chat-skeleton-25 {
+  width: 25%;
+}
+@utility w-chat-skeleton-60 {
+  width: 60%;
+}
+@utility w-chat-skeleton-45 {
+  width: 45%;
+}
+@utility w-chat-skeleton-65 {
+  width: 65%;
+}
+@utility w-chat-skeleton-35 {
+  width: 35%;
+}
+@utility w-chat-skeleton-50 {
+  width: 50%;
+}
+@utility w-chat-skeleton-30 {
+  width: 30%;
+}
+@utility w-chat-skeleton-75 {
+  width: 75%;
+}
+@utility w-chat-skeleton-55 {
+  width: 55%;
 }
 
 @utility extension-dialog-viewport {
@@ -1539,4 +1603,13 @@ code .token {
 /* Settings and aside-free pages reserve the same gutter as their previous recipe. */
 @utility settings-page-scroll-gutter {
   scrollbar-gutter: stable;
+}
+
+@utility corrective-nudge-icon-offset {
+  margin-top: 5px;
+}
+
+/* Keep the managed-agent chooser bounded independently of session count. */
+@utility managed-agent-menu-height {
+  max-height: 40vh;
 }

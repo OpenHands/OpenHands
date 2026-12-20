@@ -1,5 +1,11 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { FileText, Pencil, ScrollText, Trash2 } from "lucide-react";
+import {
+  FileText,
+  LayoutDashboard,
+  Pencil,
+  ScrollText,
+  Trash2,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useParams } from "react-router";
 import { useNavigation } from "#/context/navigation-context";
@@ -15,13 +21,18 @@ import {
 } from "#/components/features/manifest/manifest-subpage-layout";
 import { KebabMenu } from "#/components/features/automations/kebab-menu";
 import { AddAutomationsModal } from "#/components/features/factories/add-automations-modal";
+import { FactoryCardPicker } from "#/components/features/factories/factory-card-picker";
+import { factoryCardsFor } from "#/components/features/factories/factory-cards";
 import { FactoryNameModal } from "#/components/features/factories/factory-name-modal";
+import { FactoryRunOverview } from "#/components/features/factories/factory-run-overview";
+import { BrandButton } from "#/components/features/settings/brand-button";
 import { BackNavButton } from "#/components/shared/buttons/back-nav-button";
 import { MarkdownRenderer } from "#/components/features/markdown/markdown-renderer";
 import { WorklogPanel } from "#/components/features/factories/worklog/worklog-panel";
 import {
   FACTORIES_PATH,
   factoryDescriptionPath,
+  factoryOverviewPath,
   factoryPath,
   factoryWorklogsPath,
 } from "#/constants/factories";
@@ -29,9 +40,12 @@ import {
   useDeleteFactory,
   useFactory,
   useFactoriesSupported,
+  useFactoryDashboardsSupported,
+  useFactoryMetricCardReadsSupported,
   useRenameFactory,
 } from "#/hooks/query/use-factories";
 import { useWorklogsSupported } from "#/hooks/query/use-worklogs";
+import { useFactoryLayout } from "#/hooks/use-factory-layout";
 import { useAutomationPermissions } from "#/hooks/use-automation-permissions";
 import { getApiErrorMessage } from "#/utils/api-error-message";
 import { displayErrorToast } from "#/utils/custom-toast-handlers";
@@ -46,7 +60,8 @@ export function requireAutomationInterface() {
   return null;
 }
 
-export type FactorySection = "automations" | "worklogs" | "description";
+export type FactorySection =
+  "overview" | "automations" | "worklogs" | "description";
 
 /**
  * A factory's page: the sub-page navigation around one section. The routes
@@ -81,10 +96,37 @@ export function FactoryPage({
   const { isLoading: isWorklogsLoading, isSupported: isWorklogsSupported } =
     useWorklogsSupported();
 
+  const { isLoading: isDashboardsLoading, isSupported: isDashboardsSupported } =
+    useFactoryDashboardsSupported();
+  const {
+    isLoading: isMetricCardReadsLoading,
+    isSupported: isMetricCardReadsSupported,
+  } = useFactoryMetricCardReadsSupported();
+  const cardsCatalog = useMemo(
+    () =>
+      factoryCardsFor(factory, {
+        includeInstalledMetricCards: isMetricCardReadsSupported,
+      }),
+    [factory, isMetricCardReadsSupported],
+  );
+  const layout = useFactoryLayout(factoryId, cardsCatalog, {
+    enabled: isSupported && isDashboardsSupported && section === "overview",
+  });
+
   const hasDescription = Boolean(factory?.description?.trim());
 
   const navItems = useMemo<SubPageNavItem[]>(
     () => [
+      ...(isDashboardsSupported
+        ? [
+            {
+              to: factoryOverviewPath(factoryId),
+              label: t(I18nKey.CONVERSATION$OVERVIEW),
+              Icon: LayoutDashboard,
+              testId: "factory-navigation-overview",
+            },
+          ]
+        : []),
       ...(hasDescription
         ? [
             {
@@ -112,7 +154,7 @@ export function FactoryPage({
           ]
         : []),
     ],
-    [factoryId, hasDescription, isWorklogsSupported, t],
+    [factoryId, hasDescription, isDashboardsSupported, isWorklogsSupported, t],
   );
 
   const backLink = (
@@ -133,6 +175,10 @@ export function FactoryPage({
   if (
     isCapabilitiesLoading ||
     (isSupported && isFactoryLoading) ||
+    (section === "overview" &&
+      (isDashboardsLoading ||
+        isMetricCardReadsLoading ||
+        (isDashboardsSupported && layout.isLoading))) ||
     (section === "worklogs" && isWorklogsLoading)
   ) {
     return renderPlain(<AutomationCardSkeleton />);
@@ -172,6 +218,27 @@ export function FactoryPage({
     });
 
   const renderSection = () => {
+    if (section === "overview") {
+      if (!isDashboardsSupported) {
+        return (
+          <p data-testid="overview-unsupported" className="text-sm text-muted">
+            {t(I18nKey.FACTORIES$OVERVIEW_UNSUPPORTED)}
+          </p>
+        );
+      }
+      return layout.isError ? (
+        <ErrorState
+          title={t(I18nKey.FACTORIES$LAYOUT_LOAD_ERROR)}
+          onRetry={layout.retry}
+        />
+      ) : (
+        <FactoryRunOverview
+          cardsCatalog={cardsCatalog}
+          factoryId={factory.id}
+          layout={layout}
+        />
+      );
+    }
     if (section === "description") {
       return hasDescription ? (
         <div
@@ -213,28 +280,111 @@ export function FactoryPage({
       heading={factory.name}
       navTestIdBase="factory-navbar"
       items={navItems}
+      aside={
+        layout.isEditing ? (
+          <FactoryCardPicker cardsCatalog={cardsCatalog} layout={layout} />
+        ) : undefined
+      }
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        {backLink}
-        {canManage && !isPermissionsLoading && (
-          <div data-testid="factory-actions">
-            <KebabMenu
-              items={[
-                {
-                  label: t(I18nKey.FACTORIES$RENAME),
-                  icon: <Pencil className="size-4" aria-hidden />,
-                  onClick: () => setIsRenameOpen(true),
-                },
-                {
-                  label: t(I18nKey.AUTOMATIONS$DELETE),
-                  icon: <Trash2 className="size-4" aria-hidden />,
-                  onClick: () => setIsDeleteOpen(true),
-                },
-              ]}
-            />
+      {layout.isEditing ? (
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h1 className="text-xl font-semibold text-contrast">
+              {t(I18nKey.FACTORIES$EDIT_LAYOUT)}
+            </h1>
+            <p className="mt-1 text-sm text-muted">
+              {t(I18nKey.FACTORIES$EDIT_LAYOUT_HINT)}
+            </p>
+            {layout.hasConflict && (
+              <p
+                role="alert"
+                data-testid="factory-layout-conflict"
+                className="mt-2 flex flex-wrap items-center gap-2 text-sm text-status-error"
+              >
+                {t(I18nKey.FACTORIES$LAYOUT_CONFLICT)}
+                <BrandButton
+                  type="button"
+                  variant="secondary"
+                  onClick={layout.loadLatest}
+                >
+                  {t(I18nKey.FACTORIES$LAYOUT_LOAD_LATEST)}
+                </BrandButton>
+              </p>
+            )}
           </div>
-        )}
-      </div>
+          <div className="flex items-center gap-2">
+            <BrandButton
+              type="button"
+              variant="secondary"
+              onClick={layout.reset}
+              className="border-transparent bg-transparent text-muted dark:border-transparent"
+            >
+              {t(I18nKey.FACTORIES$RESET_LAYOUT)}
+            </BrandButton>
+            <BrandButton
+              type="button"
+              variant="secondary"
+              onClick={layout.cancel}
+            >
+              {t(I18nKey.BUTTON$CANCEL)}
+            </BrandButton>
+            <BrandButton
+              type="button"
+              variant="primary"
+              isDisabled={layout.isSaving}
+              onClick={() =>
+                layout.save((saveError) =>
+                  displayErrorToast(
+                    getApiErrorMessage(
+                      saveError,
+                      t(I18nKey.FACTORIES$LAYOUT_SAVE_ERROR),
+                    ),
+                  ),
+                )
+              }
+            >
+              {t(I18nKey.BUTTON$SAVE)}
+            </BrandButton>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {backLink}
+          {canManage && !isPermissionsLoading && (
+            <div
+              data-testid="factory-actions"
+              className="flex items-center gap-2"
+            >
+              {section === "overview" &&
+                isDashboardsSupported &&
+                layout.canEdit && (
+                  <BrandButton
+                    type="button"
+                    variant="secondary"
+                    onClick={layout.edit}
+                    startContent={<Pencil className="size-4" aria-hidden />}
+                  >
+                    {t(I18nKey.FACTORIES$EDIT_LAYOUT)}
+                  </BrandButton>
+                )}
+              <KebabMenu
+                items={[
+                  {
+                    label: t(I18nKey.FACTORIES$RENAME),
+                    icon: <Pencil className="size-4" aria-hidden />,
+                    onClick: () => setIsRenameOpen(true),
+                  },
+                  {
+                    label: t(I18nKey.AUTOMATIONS$DELETE),
+                    icon: <Trash2 className="size-4" aria-hidden />,
+                    onClick: () => setIsDeleteOpen(true),
+                  },
+                ]}
+              />
+            </div>
+          )}
+        </div>
+      )}
       <AddAutomationsModal
         factory={factory}
         isOpen={isAddAutomationsOpen}

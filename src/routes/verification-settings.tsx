@@ -83,7 +83,8 @@ function GlobalVerificationSettingsScreen() {
     <div className="flex flex-col gap-4">
       <Typography.Text
         testId="verification-critic-per-profile-note"
-        className="text-xs text-tertiary-alt"
+        size="xs"
+        className="text-tertiary-alt"
       >
         {t(I18nKey.SETTINGS$VERIFICATION_CRITIC_PER_PROFILE)}
       </Typography.Text>

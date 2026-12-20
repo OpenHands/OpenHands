@@ -318,6 +318,83 @@ ${cases.map(({ jsx }) => jsx).join("\n")}
   });
 });
 
+describe("Heading appearance contracts", () => {
+  const headingNames = ["H1", "H2", "H3"];
+  const imports = `import { H1, H2, H3, H1 as Title, H2 as Section, H3 as Subsection, Typography as Type, Text, Paragraph, CodeBlock } from "#/ui/typography";
+import * as Parts from "#/ui/typography";`;
+  const cases = [
+    ...headingNames.flatMap((heading, index) =>
+      [
+        heading,
+        ["Title", "Section", "Subsection"][index],
+        `Type.${heading}`,
+        `Parts.${heading}`,
+        `Parts.Typography.${heading}`,
+      ].map((component, form) => ({
+        jsx: `<${component} className="${["text-2xl", "font-bold", "leading-normal", "tracking-wide", "hover:text-title"][form]}" />`,
+        allowed: false,
+      })),
+    ),
+    {
+      jsx: '<Title size="compact" leading="normal" className="w-full mb-4 text-center text-danger" />',
+      allowed: true,
+    },
+    {
+      jsx: '<Type.H2 className="pr-6 pt-2 text-muted" />',
+      allowed: true,
+    },
+    { jsx: '<Parts.H3 className="mb-2 text-contrast" />', allowed: true },
+    { jsx: '<Title className="bg-danger rounded-full" />', allowed: false },
+    // Body typography and the generic variant API use the same guarded boundary.
+    ...[
+      "Text",
+      "Paragraph",
+      "CodeBlock",
+      "Type.Text",
+      "Type.Paragraph",
+      "Type.CodeBlock",
+      "Parts.Text",
+      "Parts.Typography.Text",
+    ].map((component) => ({
+      jsx: `<${component} className="text-xl font-bold leading-normal bg-danger" />`,
+      allowed: false,
+    })),
+    {
+      jsx: '<Type variant="h1" className="text-xl font-bold leading-normal" />',
+      allowed: false,
+    },
+    { jsx: '<h1 className="text-2xl font-bold" />', allowed: true },
+  ];
+  const source = `${imports}
+export function Probe() { return <>
+${cases.map(({ jsx }) => jsx).join("\n")}
+</>; }`;
+
+  it("protects heading members through direct, aliased, attached and namespace imports", async () => {
+    const [result] = await eslint.lintText(source, {
+      filePath: "src/routes/heading-contract-probe.tsx",
+    });
+    expect(result.fatalErrorCount).toBe(0);
+    const findings = result.messages.filter(
+      ({ ruleId }) => ruleId === "shadcn/no-restyle",
+    );
+    expect(new Set(findings.map(({ line }) => line - 4))).toEqual(
+      new Set(cases.flatMap(({ allowed }, index) => (allowed ? [] : [index]))),
+    );
+    expect(findings.every(({ severity }) => severity === 2)).toBe(true);
+  });
+
+  it("leaves primitive implementations responsible for appearance", async () => {
+    const [result] = await eslint.lintText(source, {
+      filePath: "src/ui/heading-contract-probe.tsx",
+    });
+    expect(result.fatalErrorCount).toBe(0);
+    expect(
+      result.messages.filter(({ ruleId }) => ruleId === "shadcn/no-restyle"),
+    ).toEqual([]);
+  });
+});
+
 describe("static classes", () => {
   const probe = `
 import { Typography as Type } from "#/ui/typography";
@@ -461,6 +538,148 @@ ${cases.map(({ jsx }) => jsx).join("\n")}
   it("keeps appearance ownership inside primitive implementations", async () => {
     const [result] = await eslint.lintText(source, {
       filePath: "src/ui/menu-help-probe.tsx",
+    });
+    expect(result.fatalErrorCount).toBe(0);
+    expect(
+      result.messages.filter(({ ruleId }) => ruleId === "shadcn/no-restyle"),
+    ).toEqual([]);
+  });
+});
+
+describe("Body Typography appearance contracts", () => {
+  const imports = `import { Text, Paragraph, CodeBlock, Text as Copy, Paragraph as Body, CodeBlock as Code, Typography as Type } from "#/ui/typography";
+import * as Parts from "#/ui/typography";`;
+  const cases = [
+    ...["Text", "Paragraph", "CodeBlock"].flatMap((name, index) =>
+      [
+        name,
+        ["Copy", "Body", "Code"][index],
+        `Type.${name}`,
+        `Parts.${name}`,
+        `Parts.Typography.${name}`,
+      ].flatMap((component) =>
+        [
+          "text-xs",
+          "font-bold",
+          "font-mono",
+          "leading-4",
+          "tracking-wide",
+          "uppercase",
+          "hover:text-xl",
+          "menu-caption-text",
+          "menu-detail-text",
+          "hover:menu-caption-text",
+          "menu-detail-text!",
+        ].map((classes) => ({
+          jsx: `<${component} className="${classes}" />`,
+          allowed: false,
+        })),
+      ),
+    ),
+    ...["Type", "Parts.Typography"].flatMap((component) =>
+      ["span", "p", "codeBlock", "h1", "h2", "h3"].map((variant) => ({
+        jsx: `<${component} variant="${variant}" className="text-xs font-bold" />`,
+        allowed: false,
+      })),
+    ),
+    {
+      jsx: '<Copy size="xs" weight="medium" family="mono" leading="4" tracking="metadata" casing="uppercase" className="block w-full mt-2 px-2 text-center text-muted hover:text-contrast truncate whitespace-pre-wrap break-words text-nowrap line-clamp-2" />',
+      allowed: true,
+    },
+    {
+      jsx: '<Body className="transition-transform duration-300 motion-reduce:transition-none group-hover:translate-x-1" />',
+      allowed: true,
+    },
+    { jsx: '<Code className="overflow-auto text-danger" />', allowed: true },
+    { jsx: '<Copy className="bg-danger rounded-full" />', allowed: false },
+    { jsx: '<span className="text-xs font-bold" />', allowed: true },
+  ];
+  const source = `${imports}
+export function Probe() { return <>
+${cases.map(({ jsx }) => jsx).join("\n")}
+</>; }`;
+
+  it("guards all body import forms and generic variants without blocking caller layout, colors or motion", async () => {
+    const [result] = await eslint.lintText(source, {
+      filePath: "src/routes/body-typography-probe.tsx",
+    });
+    expect(result.fatalErrorCount).toBe(0);
+    const findings = result.messages.filter(
+      ({ ruleId }) => ruleId === "shadcn/no-restyle",
+    );
+    expect(new Set(findings.map(({ line }) => line - 4))).toEqual(
+      new Set(cases.flatMap(({ allowed }, index) => (allowed ? [] : [index]))),
+    );
+    expect(findings.every(({ severity }) => severity === 2)).toBe(true);
+  });
+
+  it("keeps body primitive implementations responsible for appearance", async () => {
+    const [result] = await eslint.lintText(source, {
+      filePath: "src/ui/body-typography-probe.tsx",
+    });
+    expect(result.fatalErrorCount).toBe(0);
+    expect(
+      result.messages.filter(({ ruleId }) => ruleId === "shadcn/no-restyle"),
+    ).toEqual([]);
+  });
+});
+
+describe("Dropdown appearance contract", () => {
+  const cases = [
+    {
+      jsx: '<Picker options={[]} className="text-danger hover:text-contrast focus-within:text-muted" />',
+      allowed: true,
+    },
+    {
+      jsx: '<Pickers.Dropdown options={[]} className="dark:text-white focus-visible:text-danger" />',
+      allowed: true,
+    },
+    {
+      jsx: '<Picker options={[]} variant="sidebar" className="h-10 w-full mt-2 overflow-auto" />',
+      allowed: true,
+    },
+    {
+      jsx: '<Pickers.Dropdown options={[]} className="min-w-0 absolute bottom-0" />',
+      allowed: true,
+    },
+    { jsx: '<Picker options={[]} className="px-2 py-0" />', allowed: false },
+    {
+      jsx: '<Pickers.Dropdown options={[]} className="bg-transparent border-transparent" />',
+      allowed: false,
+    },
+    {
+      jsx: '<Picker options={[]} className="hover:bg-surface-raised focus-within:ring-0" />',
+      allowed: false,
+    },
+    {
+      jsx: '<Pickers.Dropdown options={[]} className="rounded-full shadow-none text-xl font-bold" />',
+      allowed: false,
+    },
+    { jsx: '<div className="px-2 bg-transparent" />', allowed: true },
+  ];
+  const source = `import { Dropdown as Picker } from "#/ui/dropdown/dropdown";
+import * as Pickers from "#/ui/dropdown/dropdown";
+export function Probe() { return <>
+${cases.map(({ jsx }) => jsx).join("\n")}
+</>; }`;
+
+  it("keeps caller geometry public while protecting trigger appearance through aliases and namespaces", async () => {
+    const [result] = await eslint.lintText(source, {
+      filePath: "src/routes/dropdown-probe.tsx",
+    });
+    expect(result.fatalErrorCount).toBe(0);
+    const findings = result.messages.filter(
+      ({ ruleId }) => ruleId === "shadcn/no-restyle",
+    );
+    expect(new Set(findings.map(({ line }) => line - 4))).toEqual(
+      new Set(cases.flatMap(({ allowed }, index) => (allowed ? [] : [index]))),
+    );
+    expect(findings.every(({ severity }) => severity === 2)).toBe(true);
+  });
+
+  it("keeps primitive appearance definitions exempt", async () => {
+    const [result] = await eslint.lintText(source, {
+      filePath: "src/ui/dropdown/contract-probe.tsx",
     });
     expect(result.fatalErrorCount).toBe(0);
     expect(

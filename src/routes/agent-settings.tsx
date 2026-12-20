@@ -1361,7 +1361,7 @@ export function AgentSettingsScreen({
             />
 
             <div className="flex flex-col gap-2.5">
-              <Typography.Text className="text-sm">
+              <Typography.Text size="sm">
                 {t(I18nKey.SETTINGS$AGENT_COMMAND)}
               </Typography.Text>
               <textarea
@@ -1395,7 +1395,10 @@ export function AgentSettingsScreen({
                   setCommandText(nextCommandText);
                 }}
               />
-              <Typography.Text className="text-xs text-text-dim dark:text-acp-settings-muted">
+              <Typography.Text
+                size="xs"
+                className="text-text-dim dark:text-acp-settings-muted"
+              >
                 {t(I18nKey.SETTINGS$AGENT_COMMAND_HINT)}
               </Typography.Text>
             </div>
@@ -1517,7 +1520,8 @@ export function AgentSettingsScreen({
             {liveModels.isDiscovering && selectedProvider && (
               <Typography.Text
                 testId="agent-model-discovering"
-                className="text-xs text-text-dim dark:text-acp-settings-muted"
+                size="xs"
+                className="text-text-dim dark:text-acp-settings-muted"
               >
                 {t(I18nKey.SETTINGS$AGENT_MODEL_DISCOVERING, {
                   agent: selectedProvider.display_name,
@@ -1528,7 +1532,8 @@ export function AgentSettingsScreen({
               selectedProvider && (
                 <Typography.Text
                   testId="agent-model-discovery-needs-auth"
-                  className="text-xs text-text-dim dark:text-acp-settings-muted"
+                  size="xs"
+                  className="text-text-dim dark:text-acp-settings-muted"
                 >
                   {t(I18nKey.SETTINGS$AGENT_MODEL_DISCOVERY_NEEDS_AUTH, {
                     agent: selectedProvider.display_name,
@@ -1538,12 +1543,16 @@ export function AgentSettingsScreen({
             {modelListHint && selectedProvider && (
               <Typography.Text
                 testId={modelListHint.testId}
-                className="text-xs text-text-dim dark:text-acp-settings-muted"
+                size="xs"
+                className="text-text-dim dark:text-acp-settings-muted"
               >
                 {t(modelListHint.key, { agent: selectedProvider.display_name })}
               </Typography.Text>
             )}
-            <Typography.Text className="text-xs text-text-dim dark:text-acp-settings-muted">
+            <Typography.Text
+              size="xs"
+              className="text-text-dim dark:text-acp-settings-muted"
+            >
               {t(I18nKey.SETTINGS$AGENT_MODEL_HINT)}
             </Typography.Text>
           </div>
@@ -1557,12 +1566,13 @@ export function AgentSettingsScreen({
         >
           {sharesGlobalPages ? (
             <div className="flex flex-col gap-2.5 pt-4">
-              <Typography.Text className="text-sm">
+              <Typography.Text size="sm">
                 {t(I18nKey.SETTINGS$AGENT_PROFILE_SECRETS)}
               </Typography.Text>
               <Typography.Text
                 testId="agent-settings-secrets-default-note"
-                className="text-xs text-tertiary-alt"
+                size="xs"
+                className="text-tertiary-alt"
               >
                 {t(I18nKey.SETTINGS$AGENT_PROFILE_DEFAULT_SECRETS_NOTE)}
               </Typography.Text>
@@ -1583,7 +1593,7 @@ export function AgentSettingsScreen({
             </div>
           ) : (
             <div className="flex flex-col gap-2.5 pt-4">
-              <Typography.Text className="text-sm">
+              <Typography.Text size="sm">
                 {t(I18nKey.SETTINGS$AGENT_PROFILE_SECRETS)}
               </Typography.Text>
               <SettingsDropdownInput
@@ -1637,11 +1647,11 @@ export function AgentSettingsScreen({
                   isDeleteDisabled={isSaving || deleteSecret.isPending}
                 />
               ) : (
-                <Typography.Text className="text-xs text-tertiary-alt">
+                <Typography.Text size="xs" className="text-tertiary-alt">
                   {t(I18nKey.SETTINGS$AGENT_PROFILE_SECRETS_NONE)}
                 </Typography.Text>
               )}
-              <Typography.Text className="text-xs text-tertiary-alt">
+              <Typography.Text size="xs" className="text-tertiary-alt">
                 {t(
                   secretsMode === "custom"
                     ? I18nKey.SETTINGS$AGENT_PROFILE_SECRETS_CHOOSE_HINT
@@ -1712,7 +1722,7 @@ export function AgentSettingsScreen({
         title={t(I18nKey.SETTINGS$AGENT_PROFILE_MCP)}
       >
         <div className="flex flex-col gap-2.5">
-          <Typography.Text className="text-sm">
+          <Typography.Text size="sm">
             {t(I18nKey.SETTINGS$AGENT_PROFILE_MCP)}
           </Typography.Text>
           <SettingsDropdownInput
@@ -1765,14 +1775,15 @@ export function AgentSettingsScreen({
               }
             />
           ) : (
-            <Typography.Text className="text-xs text-tertiary-alt">
+            <Typography.Text size="xs" className="text-tertiary-alt">
               {t(I18nKey.SETTINGS$AGENT_PROFILE_MCP_NONE)}
             </Typography.Text>
           )}
           {danglingMcpRefs.length > 0 ? (
             <Typography.Text
               testId="agent-settings-mcp-dangling"
-              className="text-xs text-danger"
+              size="xs"
+              className="text-danger"
             >
               {t(I18nKey.SETTINGS$AGENT_PROFILE_MCP_DANGLING, {
                 names: danglingMcpRefs.join(", "),
@@ -1783,7 +1794,8 @@ export function AgentSettingsScreen({
             testId={
               sharesGlobalPages ? "agent-settings-mcp-default-note" : undefined
             }
-            className="text-xs text-tertiary-alt"
+            size="xs"
+            className="text-tertiary-alt"
           >
             {t(
               sharesGlobalPages
@@ -1844,7 +1856,7 @@ export function AgentSettingsScreen({
                 className="flex items-center gap-2"
                 data-testid="agent-settings-skills-load-failed"
               >
-                <Typography.Text className="text-xs text-feedback-error">
+                <Typography.Text size="xs" className="text-feedback-error">
                   {t(I18nKey.SETTINGS$AGENT_PROFILE_SKILLS_LOAD_FAILED)}
                 </Typography.Text>
                 <BrandButton
@@ -1863,7 +1875,8 @@ export function AgentSettingsScreen({
                   ? "agent-settings-skills-default-note"
                   : undefined
               }
-              className="text-xs text-tertiary-alt"
+              size="xs"
+              className="text-tertiary-alt"
             >
               {t(
                 sharesGlobalPages
@@ -1892,7 +1905,7 @@ export function AgentSettingsScreen({
       >
         {!isAcp && instructionsSupported ? (
           <div className="flex flex-col gap-2.5">
-            <Typography.Text className="text-sm">
+            <Typography.Text size="sm">
               {t(I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT)}
             </Typography.Text>
             <SettingsDropdownInput
@@ -1944,14 +1957,16 @@ export function AgentSettingsScreen({
             {systemPromptMissing ? (
               <Typography.Text
                 testId="agent-settings-system-prompt-required"
-                className="text-xs text-danger"
+                size="xs"
+                className="text-danger"
               >
                 {t(I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_REQUIRED)}
               </Typography.Text>
             ) : null}
             <Typography.Text
               testId="agent-settings-system-prompt-hint"
-              className="text-xs text-tertiary-alt"
+              size="xs"
+              className="text-tertiary-alt"
             >
               {t(
                 {
@@ -1977,7 +1992,7 @@ export function AgentSettingsScreen({
         ) : null}
         {!isAcp && toolsSupported ? (
           <div className="flex flex-col gap-2.5">
-            <Typography.Text className="text-sm">
+            <Typography.Text size="sm">
               {t(I18nKey.SETTINGS$AGENT_PROFILE_TOOLS)}
             </Typography.Text>
             <SettingsDropdownInput
@@ -2007,7 +2022,7 @@ export function AgentSettingsScreen({
                 className="flex items-center gap-2"
                 data-testid="agent-settings-tools-load-failed"
               >
-                <Typography.Text className="text-xs text-feedback-error">
+                <Typography.Text size="xs" className="text-feedback-error">
                   {t(I18nKey.SETTINGS$AGENT_PROFILE_TOOLS_LOAD_FAILED)}{" "}
                   {t(I18nKey.SETTINGS$AGENT_PROFILE_TOOLS_KEPT_ON_SAVE)}
                 </Typography.Text>
@@ -2046,7 +2061,7 @@ export function AgentSettingsScreen({
                 }
               />
             )}
-            <Typography.Text className="text-xs text-tertiary-alt">
+            <Typography.Text size="xs" className="text-tertiary-alt">
               {t(
                 toolsMode === "custom"
                   ? I18nKey.SETTINGS$AGENT_PROFILE_TOOLS_CHOOSE_HINT
@@ -2063,9 +2078,7 @@ export function AgentSettingsScreen({
                 className="flex flex-col gap-2.5"
                 data-testid={`agent-settings-${section}`}
               >
-                <Typography.Text className="text-sm">
-                  {t(titleKey)}
-                </Typography.Text>
+                <Typography.Text size="sm">{t(titleKey)}</Typography.Text>
                 <SdkSectionPage
                   settingsSources={[
                     {
@@ -2102,14 +2115,15 @@ export function AgentSettingsScreen({
             {routerDangling ? (
               <Typography.Text
                 testId="agent-settings-router-dangling"
-                className="text-xs text-danger"
+                size="xs"
+                className="text-danger"
               >
                 {t(I18nKey.SETTINGS$AGENT_PROFILE_ROUTER_DANGLING, {
                   name: router,
                 })}
               </Typography.Text>
             ) : null}
-            <Typography.Text className="text-xs text-tertiary-alt">
+            <Typography.Text size="xs" className="text-tertiary-alt">
               {t(I18nKey.SETTINGS$AGENT_PROFILE_ROUTER_HINT)}
             </Typography.Text>
             {routerSectionVisited ? (

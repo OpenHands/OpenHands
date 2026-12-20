@@ -87,6 +87,7 @@ describe("Automation MSW Handlers", () => {
             ...(capabilitiesFixture.responses.supported.body.features ?? []),
             "automationDrafts",
             "repoUpdate",
+            "factories",
           ],
           // Newer than the pinned fixture as well: the providers whose
           // repositories a run clones.
