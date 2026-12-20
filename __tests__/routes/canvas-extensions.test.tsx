@@ -152,7 +152,7 @@ describe("CanvasExtensionsScreen", () => {
     );
   });
 
-  it("links missing managed-App secrets to the mounted Canvas settings", async () => {
+  it("links missing managed-App secrets to the mounted Agent page", async () => {
     const user = userEvent.setup();
     vi.stubEnv("VITE_BASE_PATH", "/canvas");
     vi.spyOn(SecretsService, "getSecrets").mockResolvedValue([]);
@@ -181,8 +181,10 @@ describe("CanvasExtensionsScreen", () => {
       expect(alert).toHaveTextContent("Required server secrets: MISSING_KEY");
       expect(alert.textContent).not.toContain("{{names}}");
       expect(
-        screen.getByRole("link", { name: "Secrets settings" }),
-      ).toHaveAttribute("href", "/canvas/settings/secrets");
+        screen.getByRole("link", {
+          name: translations.SETTINGS$APPS_BACKEND_SECRETS_LINK.en,
+        }),
+      ).toHaveAttribute("href", "/canvas/agents");
     } finally {
       vi.unstubAllEnvs();
     }
