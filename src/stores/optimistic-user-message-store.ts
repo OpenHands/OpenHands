@@ -46,7 +46,9 @@ export interface PendingUserMessage {
   /** Composer edit submitted by this attempt; absent for non-composer sends. */
   draftRevision?: string | null;
   afterTimestamp?: number;
+  /** Diagnostic error text for this failed attempt; not rendered directly in the chat alert. */
   errorMessage?: string;
+  /** Optional i18n key overriding the default `CHAT_INTERFACE$MESSAGE_SEND_FAILED` alert copy. */
   errorLabelKey?: I18nKey;
   /**
    * Set for a cloud start-task message (enqueued under `task-{uuid}`). The

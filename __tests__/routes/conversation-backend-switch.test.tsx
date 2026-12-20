@@ -394,7 +394,9 @@ describe("conversation route — cloud sandbox resume", () => {
     const pending = useOptimisticUserMessageStore
       .getState()
       .pendingMessages.find((m) => m.id === id);
-    expect(pending?.errorMessage).toBe("CONVERSATION$FAILED_TO_RESUME_SANDBOX");
+    expect(pending?.errorMessage).toBe(
+      I18nKey.CONVERSATION$FAILED_TO_RESUME_SANDBOX,
+    );
     expect(pending?.errorLabelKey).toBe(
       I18nKey.CONVERSATION$FAILED_TO_RESUME_SANDBOX,
     );
