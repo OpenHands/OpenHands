@@ -15,14 +15,15 @@ export function handleAutomationFormUpdateAction(
     return { applied: [], skipped: [], duplicate: false };
   }
 
-  return patchAutomationFormSession(
-    conversationId,
-    action.fields as AutomationSetupFormPatch,
-    {
-      source: "agent",
-      overwriteUserEdits: action.overwrite_user_edits === true,
-      eventId,
-      updatedAt: timestamp,
-    },
-  );
+  // The agent may propose how an automation runs, but not what a run may
+  // spend: only the person sets a run budget.
+  const { runBudgetUsd: _runBudgetUsd, ...fields } =
+    action.fields as AutomationSetupFormPatch;
+
+  return patchAutomationFormSession(conversationId, fields, {
+    source: "agent",
+    overwriteUserEdits: action.overwrite_user_edits === true,
+    eventId,
+    updatedAt: timestamp,
+  });
 }

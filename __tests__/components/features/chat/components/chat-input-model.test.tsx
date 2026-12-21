@@ -1,4 +1,3 @@
-import React from "react";
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderWithProviders } from "test-utils";
@@ -68,13 +67,31 @@ const CLAUDE_MODELS = [
   { id: "sonnet", label: "Claude Sonnet" },
 ];
 
-import { ChatInputModel } from "#/components/features/chat/components/chat-input-model";
+import { ChatInputModelMenuContent } from "#/components/features/chat/components/chat-input-model";
+import { useChatInputModelState } from "#/hooks/use-chat-input-model-state";
 import {
   clearPendingHomeModelPick,
   hasPendingHomeModelPick,
 } from "#/hooks/use-chat-input-llm-profile-state";
 
-describe("ChatInputModel", () => {
+const onClose = vi.fn();
+
+// The composer feeds the menu from this hook and names the model beside it.
+function ModelMenu() {
+  const model = useChatInputModelState();
+  return (
+    <>
+      <p data-testid="display-model">{model.displayModel}</p>
+      <ul>
+        <ChatInputModelMenuContent model={model} onClose={onClose} />
+      </ul>
+    </>
+  );
+}
+
+const displayModel = () => screen.getByTestId("display-model").textContent;
+
+describe("ChatInputModelMenuContent", () => {
   beforeEach(() => {
     useActiveConversationMock.mockReset();
     useSettingsMock.mockReset();
@@ -88,6 +105,7 @@ describe("ChatInputModel", () => {
     });
     switchAcpModelMutate.mockReset();
     switchAcpEffortMutate.mockReset();
+    onClose.mockReset();
     sessionModelsMock.mockReturnValue([]);
     discoveryMock.mockReturnValue({ models: [], defaultModelId: null });
     clearPendingHomeModelPick("local-1", null);
@@ -101,35 +119,24 @@ describe("ChatInputModel", () => {
       },
     });
 
-    renderWithProviders(<ChatInputModel />);
+    renderWithProviders(<ModelMenu />);
 
-    const model = screen.getByTestId("chat-input-llm-model");
-    expect(model).toBeInTheDocument();
-    expect(model).toHaveTextContent("openai/gpt…");
-    expect(model).toHaveAttribute("title", "openai/gpt-4o");
-    expect(
-      screen.queryByTestId("chat-input-llm-model-popover"),
-    ).not.toBeInTheDocument();
-
-    fireEvent.click(model);
-    const popover = screen.getByTestId("chat-input-llm-model-popover");
-    expect(popover).toHaveTextContent("openai/gpt-4o");
-    const llmSettingsLink = screen.getByRole("link", {
-      name: /LLM Profiles|SETTINGS\$LLM_PROFILES|LLM Settings|SETTINGS\$LLM_SETTINGS/,
+    expect(displayModel()).toBe("openai/gpt-4o");
+    expect(screen.getByRole("list")).toHaveTextContent("openai/gpt-4o");
+    const agentSettingsLink = screen.getByRole("link", {
+      name: /Agent|SETTINGS\$NAV_AGENT/,
     });
-    expect(llmSettingsLink).toHaveAttribute("href", "/settings/llm");
+    expect(agentSettingsLink).toHaveAttribute("href", "/agents");
   });
 
-  it("renders nothing when llm_model is missing", () => {
+  it("names no model when llm_model is missing", () => {
     useActiveConversationMock.mockReturnValue({
       data: { conversation_id: "test-conversation-id" },
     });
 
-    renderWithProviders(<ChatInputModel />);
+    renderWithProviders(<ModelMenu />);
 
-    expect(
-      screen.queryByTestId("chat-input-llm-model"),
-    ).not.toBeInTheDocument();
+    expect(displayModel()).toBe("");
   });
 
   it("renders an ACP conversation model and links to Agent settings", () => {
@@ -143,16 +150,11 @@ describe("ChatInputModel", () => {
       },
     });
 
-    renderWithProviders(<ChatInputModel />);
+    renderWithProviders(<ModelMenu />);
 
-    const model = screen.getByTestId("chat-input-llm-model");
     // ACP surfaces show the label the session gave the model.
-    expect(model).toHaveAttribute("title", "Claude Sonnet");
-    fireEvent.click(model);
-    expect(screen.getByRole("link")).toHaveAttribute(
-      "href",
-      "/settings/agents",
-    );
+    expect(displayModel()).toBe("Claude Sonnet");
+    expect(screen.getByRole("link")).toHaveAttribute("href", "/agents");
   });
 
   it("does not fall back to the OpenHands settings model for active ACP conversations", () => {
@@ -167,11 +169,9 @@ describe("ChatInputModel", () => {
       data: { llm_model: "openai/gpt-4o" },
     });
 
-    renderWithProviders(<ChatInputModel />);
+    renderWithProviders(<ModelMenu />);
 
-    expect(
-      screen.queryByTestId("chat-input-llm-model"),
-    ).not.toBeInTheDocument();
+    expect(displayModel()).toBe("");
   });
 
   it("does not show another provider's saved model before an ACP conversation reports its own", () => {
@@ -193,11 +193,9 @@ describe("ChatInputModel", () => {
       },
     });
 
-    renderWithProviders(<ChatInputModel />);
+    renderWithProviders(<ModelMenu />);
 
-    expect(
-      screen.queryByTestId("chat-input-llm-model"),
-    ).not.toBeInTheDocument();
+    expect(displayModel()).toBe("");
   });
 
   it("falls back to the user's default model from settings when there is no active conversation", () => {
@@ -208,14 +206,9 @@ describe("ChatInputModel", () => {
       data: { llm_model: "anthropic/claude-sonnet-4-20250514" },
     });
 
-    renderWithProviders(<ChatInputModel />);
+    renderWithProviders(<ModelMenu />);
 
-    const model = screen.getByTestId("chat-input-llm-model");
-    expect(model).toHaveTextContent("anthropic/…");
-    expect(model).toHaveAttribute(
-      "title",
-      "anthropic/claude-sonnet-4-20250514",
-    );
+    expect(displayModel()).toBe("anthropic/claude-sonnet-4-20250514");
   });
 
   it("uses the ACP settings model on the home page when ACP is active", () => {
@@ -230,29 +223,22 @@ describe("ChatInputModel", () => {
       },
     });
 
-    renderWithProviders(<ChatInputModel />);
+    renderWithProviders(<ModelMenu />);
 
-    const model = screen.getByTestId("chat-input-llm-model");
-    expect(model).toHaveAttribute("title", "gemini-2.5-pro");
-    fireEvent.click(model);
-    expect(screen.getByRole("link")).toHaveAttribute(
-      "href",
-      "/settings/agents",
-    );
+    expect(displayModel()).toBe("gemini-2.5-pro");
+    expect(screen.getByRole("link")).toHaveAttribute("href", "/agents");
   });
 
-  it("renders nothing when neither the conversation nor settings provide an llm_model", () => {
+  it("names no model when neither the conversation nor settings provide an llm_model", () => {
     useActiveConversationMock.mockReturnValue({ data: undefined });
     useSettingsMock.mockReturnValue({ data: undefined });
 
-    renderWithProviders(<ChatInputModel />);
+    renderWithProviders(<ModelMenu />);
 
-    expect(
-      screen.queryByTestId("chat-input-llm-model"),
-    ).not.toBeInTheDocument();
+    expect(displayModel()).toBe("");
   });
 
-  it("renders nothing for ACP conversations and does NOT fall back to settings.llm_model", () => {
+  it("names no model for ACP conversations and does NOT fall back to settings.llm_model", () => {
     // The ACP subprocess owns its model (via ``acp_model``); ``llm_model``
     // is null on the conversation by design. The previous fallback to
     // ``settings.llm_model`` would have resurrected the user's *default*
@@ -270,11 +256,9 @@ describe("ChatInputModel", () => {
       data: { llm_model: "anthropic/claude-sonnet-4-20250514" },
     });
 
-    renderWithProviders(<ChatInputModel />);
+    renderWithProviders(<ModelMenu />);
 
-    expect(
-      screen.queryByTestId("chat-input-llm-model"),
-    ).not.toBeInTheDocument();
+    expect(displayModel()).toBe("");
   });
 
   it("shows the agent's own default on the home page when no model is saved", () => {
@@ -295,15 +279,10 @@ describe("ChatInputModel", () => {
       },
     });
 
-    renderWithProviders(<ChatInputModel />);
+    renderWithProviders(<ModelMenu />);
 
-    const model = screen.getByTestId("chat-input-llm-model");
-    expect(model).toHaveAttribute("title", "Claude Opus (1M)");
-    fireEvent.click(model);
-    expect(screen.getByRole("link")).toHaveAttribute(
-      "href",
-      "/settings/agents",
-    );
+    expect(displayModel()).toBe("Claude Opus (1M)");
+    expect(screen.getByRole("link")).toHaveAttribute("href", "/agents");
   });
 
   it("renders the session's models as selectable rows for an ACP conversation", () => {
@@ -317,9 +296,7 @@ describe("ChatInputModel", () => {
       },
     });
 
-    renderWithProviders(<ChatInputModel />);
-
-    fireEvent.click(screen.getByTestId("chat-input-llm-model"));
+    renderWithProviders(<ModelMenu />);
 
     // Every model the session reported is a row, and the running one
     // (sonnet) is marked selected.
@@ -344,9 +321,8 @@ describe("ChatInputModel", () => {
       },
     });
 
-    renderWithProviders(<ChatInputModel />);
+    renderWithProviders(<ModelMenu />);
 
-    fireEvent.click(screen.getByTestId("chat-input-llm-model"));
     fireEvent.click(screen.getByTestId("chat-input-acp-model-option-opus[1m]"));
 
     // Active conversation → live switch keyed by the conversation id from the
@@ -355,10 +331,8 @@ describe("ChatInputModel", () => {
       conversationId: "test-conversation-id",
       model: "opus[1m]",
     });
-    // Popover closes after a selection.
-    expect(
-      screen.queryByTestId("chat-input-llm-model-popover"),
-    ).not.toBeInTheDocument();
+    // The menu closes after a selection.
+    expect(onClose).toHaveBeenCalled();
   });
 
   it("persists the choice as the default (conversationId null) in the home ACP case", () => {
@@ -374,9 +348,8 @@ describe("ChatInputModel", () => {
       },
     });
 
-    renderWithProviders(<ChatInputModel />);
+    renderWithProviders(<ModelMenu />);
 
-    fireEvent.click(screen.getByTestId("chat-input-llm-model"));
     fireEvent.click(screen.getByTestId("chat-input-acp-model-option-sonnet"));
 
     // Home / no session → null conversationId routes the hook to the
@@ -403,9 +376,8 @@ describe("ChatInputModel", () => {
       },
     });
 
-    renderWithProviders(<ChatInputModel />);
+    renderWithProviders(<ModelMenu />);
 
-    fireEvent.click(screen.getByTestId("chat-input-llm-model"));
     const agentDefault = screen.getByTestId(
       "chat-input-acp-model-option-agent-default",
     );
@@ -432,9 +404,8 @@ describe("ChatInputModel", () => {
       },
     });
 
-    renderWithProviders(<ChatInputModel />);
+    renderWithProviders(<ModelMenu />);
 
-    fireEvent.click(screen.getByTestId("chat-input-llm-model"));
     const agentDefault = screen.getByTestId(
       "chat-input-acp-model-option-agent-default",
     );
@@ -466,11 +437,9 @@ describe("ChatInputModel", () => {
       },
     });
 
-    renderWithProviders(<ChatInputModel />);
+    renderWithProviders(<ModelMenu />);
 
-    const trigger = screen.getByTestId("chat-input-llm-model");
-    expect(trigger).toHaveAttribute("title", "Claude Opus (1M) · High");
-    fireEvent.click(trigger);
+    expect(displayModel()).toBe("Claude Opus (1M) · High");
     expect(
       screen.getByTestId("chat-input-acp-effort-option-high"),
     ).toHaveAttribute("aria-pressed", "true");
@@ -506,8 +475,7 @@ describe("ChatInputModel", () => {
         },
       });
 
-      renderWithProviders(<ChatInputModel />);
-      fireEvent.click(screen.getByTestId("chat-input-llm-model"));
+      renderWithProviders(<ModelMenu />);
 
       expect(
         screen.queryByTestId("chat-input-acp-effort-option-low"),
@@ -533,8 +501,7 @@ describe("ChatInputModel", () => {
       },
     });
 
-    const { unmount } = renderWithProviders(<ChatInputModel />);
-    fireEvent.click(screen.getByTestId("chat-input-llm-model"));
+    const { unmount } = renderWithProviders(<ModelMenu />);
     const agentDefault = screen.getByTestId(
       "chat-input-acp-effort-option-agent-default",
     );
@@ -560,11 +527,8 @@ describe("ChatInputModel", () => {
         },
       },
     });
-    renderWithProviders(<ChatInputModel />);
-    expect(screen.getByTestId("chat-input-llm-model")).not.toHaveTextContent(
-      "High",
-    );
-    fireEvent.click(screen.getByTestId("chat-input-llm-model"));
+    renderWithProviders(<ModelMenu />);
+    expect(displayModel()).toBe("Claude Sonnet");
     expect(screen.queryByTestId("chat-input-acp-effort-option-low")).toBeNull();
   });
 
@@ -579,9 +543,8 @@ describe("ChatInputModel", () => {
       },
     });
 
-    renderWithProviders(<ChatInputModel />);
+    renderWithProviders(<ModelMenu />);
 
-    fireEvent.click(screen.getByTestId("chat-input-llm-model"));
     expect(
       screen.getByTestId("chat-input-acp-model-option-sonnet"),
     ).toBeInTheDocument();
@@ -600,9 +563,8 @@ describe("ChatInputModel", () => {
       data: { agent_settings: { agent_kind: "acp", acp_server: "gemini-cli" } },
     });
 
-    renderWithProviders(<ChatInputModel />);
+    renderWithProviders(<ModelMenu />);
 
-    fireEvent.click(screen.getByTestId("chat-input-llm-model"));
     expect(
       screen.getByTestId("chat-input-acp-model-option-gemini-2.5-pro"),
     ).toBeInTheDocument();
@@ -623,9 +585,7 @@ describe("ChatInputModel", () => {
       },
     });
 
-    renderWithProviders(<ChatInputModel />);
-
-    fireEvent.click(screen.getByTestId("chat-input-llm-model"));
+    renderWithProviders(<ModelMenu />);
 
     // Cloud ACP conversations support mid-conversation model switching,
     // so selectable model rows are shown.
@@ -637,12 +597,7 @@ describe("ChatInputModel", () => {
     expect(
       screen.getByTestId("chat-input-acp-model-option-opus[1m]"),
     ).toBeInTheDocument();
-    const popover = screen.getByTestId("chat-input-llm-model-popover");
-    expect(popover).toHaveTextContent("Claude Sonnet");
-    expect(screen.getByRole("link")).toHaveAttribute(
-      "href",
-      "/settings/agents",
-    );
+    expect(screen.getByRole("link")).toHaveAttribute("href", "/agents");
   });
 
   it("does not mark a home LLM pick when selecting an ACP model or Agent default on the home page (#19138)", () => {
@@ -661,13 +616,11 @@ describe("ChatInputModel", () => {
       },
     });
 
-    renderWithProviders(<ChatInputModel />);
+    renderWithProviders(<ModelMenu />);
 
-    fireEvent.click(screen.getByTestId("chat-input-llm-model"));
     fireEvent.click(screen.getByTestId("chat-input-acp-model-option-sonnet"));
     expect(hasPendingHomeModelPick("local-1", null)).toBe(false);
 
-    fireEvent.click(screen.getByTestId("chat-input-llm-model"));
     fireEvent.click(
       screen.getByTestId("chat-input-acp-model-option-agent-default"),
     );

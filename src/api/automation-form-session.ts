@@ -18,6 +18,7 @@ import type {
   AutomationVisibility,
 } from "#/types/automation";
 import { readAutomationRepositories } from "#/utils/automation-preset-sources";
+import { formatRunBudgetInput } from "#/utils/automation-run-budget";
 
 const AUTOMATION_FORM_SESSION_CHANGED_EVENT =
   "openhands:automation-form-session-changed";
@@ -71,6 +72,7 @@ const STRING_FIELDS = [
   "model",
   "agentProfileId",
   "timeoutSeconds",
+  "runBudgetUsd",
 ] as const satisfies readonly AutomationSetupField[];
 
 const sessions = new Map<string, AutomationSetupDraft>();
@@ -84,6 +86,13 @@ function isAutomationSetupKind(value: unknown): value is AutomationSetupKind {
 
 function isAutomationVisibility(value: unknown): value is AutomationVisibility {
   return value === "organization" || value === "private";
+}
+
+function isStoredRunBudget(value: unknown): value is number | null {
+  return (
+    value === null ||
+    (typeof value === "number" && Number.isFinite(value) && value > 0)
+  );
 }
 
 function normalizeString(value: unknown): string | null {
@@ -123,6 +132,9 @@ function normalizeFormPatch(value: unknown): AutomationSetupFormPatch {
   }
   if (isAutomationVisibility(source.visibility)) {
     form.visibility = source.visibility;
+  }
+  if (typeof source.allHandsMode === "boolean") {
+    form.allHandsMode = source.allHandsMode;
   }
   return form;
 }
@@ -209,6 +221,8 @@ function normalizeDraft(value: AutomationSetupDraft): AutomationSetupDraft {
       : null;
   const factoryId =
     typeof value.factoryId === "string" ? value.factoryId.trim() : "";
+  const templateId =
+    typeof value.templateId === "string" ? value.templateId.trim() : "";
   const appliedAgentEventIds = Array.isArray(value.appliedAgentEventIds)
     ? [
         ...new Set(
@@ -222,6 +236,7 @@ function normalizeDraft(value: AutomationSetupDraft): AutomationSetupDraft {
     kind,
     ...(normalizedPlugins.length > 0 ? { plugins: normalizedPlugins } : {}),
     form: normalizedForm,
+    ...(templateId ? { templateId } : {}),
     ...(editingAutomationId ? { editingAutomationId } : {}),
     ...(value.existingPluginSpec
       ? { existingPluginSpec: value.existingPluginSpec }
@@ -234,6 +249,13 @@ function normalizeDraft(value: AutomationSetupDraft): AutomationSetupDraft {
     ...(existingEventTrigger ? { existingEventTrigger } : {}),
     ...(isAutomationVisibility(value.existingVisibility)
       ? { existingVisibility: value.existingVisibility }
+      : {}),
+    ...(isStoredRunBudget(value.existingMaxBudgetPerRun)
+      ? { existingMaxBudgetPerRun: value.existingMaxBudgetPerRun }
+      : {}),
+    ...(value.generatedEventKey === true ? { generatedEventKey: true } : {}),
+    ...(typeof value.existingAllHandsMode === "boolean"
+      ? { existingAllHandsMode: value.existingAllHandsMode }
       : {}),
     ...(serverDraftId ? { serverDraftId } : {}),
     ...(savedDraftRequestKey ? { savedDraftRequestKey } : {}),
@@ -292,6 +314,42 @@ export function setAutomationFormSessionRepositories(
   );
 }
 
+/** Record an edited automation's run budget after a save. */
+export function setAutomationFormSessionMaxBudgetPerRun(
+  conversationId: string,
+  maxBudgetPerRun: number | null | undefined,
+  options: { untouchedRunBudgetUsd?: string } = {},
+) {
+  const existing = sessions.get(conversationId);
+  if (!existing) return;
+  const { existingMaxBudgetPerRun: _previous, ...rest } = existing;
+  // With untouchedRunBudgetUsd, the text is reconciled only while it still
+  // reads as it did when the save was sent: an edit since then is kept.
+  const reconcileText =
+    options.untouchedRunBudgetUsd === undefined ||
+    (rest.form?.runBudgetUsd ?? "") === options.untouchedRunBudgetUsd;
+  sessions.set(
+    conversationId,
+    normalizeDraft(
+      maxBudgetPerRun === undefined
+        ? rest
+        : {
+            ...rest,
+            existingMaxBudgetPerRun: maxBudgetPerRun,
+            // The form then compares the next save against what was saved.
+            ...(reconcileText
+              ? {
+                  form: {
+                    ...rest.form,
+                    runBudgetUsd: formatRunBudgetInput(maxBudgetPerRun),
+                  },
+                }
+              : {}),
+          },
+    ),
+  );
+}
+
 /** Record the request last saved to the session's server draft. */
 export function setAutomationFormSessionSavedDraftRequestKey(
   conversationId: string,
@@ -318,6 +376,7 @@ export function patchAutomationFormSession(
   options: {
     source: AutomationSetupFieldUpdateSource;
     overwriteUserEdits?: boolean;
+    derivedFields?: readonly AutomationSetupField[];
     eventId?: string | null;
     updatedAt?: string;
   },
@@ -399,11 +458,13 @@ export function patchAutomationFormSession(
     }
 
     (nextForm as Record<string, unknown>)[field] = value;
-    nextMetadata[field] = {
-      updatedBy: options.source,
-      updatedAt,
-      userDirty: options.source === "user" || userDirty,
-    };
+    if (!options.derivedFields?.includes(field)) {
+      nextMetadata[field] = {
+        updatedBy: options.source,
+        updatedAt,
+        userDirty: options.source === "user" || userDirty,
+      };
+    }
     result.applied.push(field);
   }
 

@@ -6,8 +6,8 @@ const CONTEXT_WINDOW_RING_STROKE = 2;
 
 const TONE_STROKE = {
   neutral: "var(--oh-context-window-foreground)",
-  warning: "#f59e0b", // amber-500
-  danger: "#ef4444", // red-500
+  warning: "var(--oh-feedback-warning)",
+  danger: "var(--oh-status-error)",
 } as const;
 
 interface ContextWindowRingProps {
