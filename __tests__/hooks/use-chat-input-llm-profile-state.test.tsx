@@ -915,6 +915,31 @@ describe("useChatInputLlmProfileState", () => {
     expect(result.current.currentProfileName).not.toBe("Smart");
   });
 
+  it("marks a model-only placeholder for a vanished profile as missing", async () => {
+    // The running model matches no listed profile, so the hook synthesizes a
+    // placeholder named after the stamped profile. It must not become a
+    // selectable choice that pretends the backend still offers it.
+    useActiveConversationMock.mockReturnValue({
+      data: { active_profile: "Deleted", llm_model: "vendor/unique-model" },
+    });
+    getModelRouterMock.mockResolvedValue({
+      enabled: false,
+      routes: [],
+      selection: null,
+      last_route_name: null,
+    });
+
+    const { result } = renderState();
+
+    await waitFor(() =>
+      expect(result.current.profileSources.Deleted).toMatchObject({
+        missing: true,
+        model: "vendor/unique-model",
+      }),
+    );
+    expect(result.current.currentProfileName).toBe("Deleted");
+  });
+
   it("identifies each choice's provider and connection source", () => {
     const connections = [
       {

@@ -391,7 +391,8 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     if (!backendProfiles) return null;
     const stamped = conversation?.active_profile;
     if (!stamped) return null;
-    if (backendProfiles.some((profile) => profile.name === stamped)) return null;
+    if (backendProfiles.some((profile) => profile.name === stamped))
+      return null;
     return { name: stamped, model: conversation?.llm_model ?? null };
   }, [
     conversationProfilesQuery.data?.profiles,

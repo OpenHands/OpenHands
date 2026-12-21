@@ -36,7 +36,10 @@ import {
 } from "#/utils/form-control-classes";
 import { resolvePickerKind } from "./resolve-picker-kind";
 import { ChatInputLlmProfileMenuContent } from "./chat-input-llm-profile-picker";
-import { MissingSourceBadge, formatProfileSourceLabel } from "./llm-profile-source";
+import {
+  MissingSourceBadge,
+  formatProfileSourceLabel,
+} from "./llm-profile-source";
 import { ChatInputModelMenuContent } from "./chat-input-model";
 import {
   ChatInputEffortFlyout,

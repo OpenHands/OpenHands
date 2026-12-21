@@ -16,10 +16,7 @@ import { useFreeModels } from "#/hooks/query/use-free-models";
 import { formatModelPillLabel } from "#/utils/format-model-name";
 import { useModelCatalogWarning } from "#/hooks/use-model-catalog-warning";
 import { ModelCatalogWarning } from "#/components/shared/model-catalog-warning";
-import {
-  LlmProfileSourceMeta,
-  MissingSourceBadge,
-} from "./llm-profile-source";
+import { LlmProfileSourceMeta, MissingSourceBadge } from "./llm-profile-source";
 
 interface ChatInputLlmProfileMenuContentProps {
   onClose: () => void;
@@ -115,7 +112,10 @@ export function ChatInputLlmProfileMenuContent({
         >
           <div className="flex flex-col gap-0.5 p-2 leading-5 text-foreground">
             <span className="flex min-w-0 items-center gap-2">
-              <span className="truncate" title={missingCurrentName ?? undefined}>
+              <span
+                className="truncate"
+                title={missingCurrentName ?? undefined}
+              >
                 {missingCurrentName}
               </span>
               <MissingSourceBadge />
@@ -242,7 +242,7 @@ export function ChatInputLlmProfileMenuContent({
       )}
       {!hideFooter &&
         onAddProfileToConversation &&
-        (showProfileList || readOnlyProfileName) && (
+        (showProfileList || readOnlyProfileName || showMissingCurrent) && (
           <Divider inset={dividerInset} />
         )}
       {!hideFooter && onAddProfileToConversation && (
