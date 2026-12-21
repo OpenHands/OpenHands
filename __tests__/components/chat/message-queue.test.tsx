@@ -22,6 +22,8 @@ import { ExecutionStatus } from "#/types/agent-server/core/base/common";
 import { hasOpenQuestion } from "#/utils/decision-closures";
 import {
   addQueuedDraft,
+  CLAIM_SETTLE_MS,
+  claimExclusively,
   claimQueuedDraft,
   takeQueuedDraft,
   type QueuedDraft,
@@ -100,6 +102,25 @@ describe("queued drafts in local storage", () => {
     // A message being sent cannot be taken out from under its sender.
     expect(takeQueuedDraft(CONV, first.id)).toBeUndefined();
     expect(queuedTexts()).toEqual(["first", "second"]);
+  });
+
+  it("gives up a claim another tab overwrote while it settled", async () => {
+    addQueuedDraft(CONV, draft("first"));
+    const claim = claimExclusively(CONV, () => claimQueuedDraft(CONV, null));
+    // Another tab, without Web Locks, wrote its own claim at the same moment.
+    const [entry] = getConversationState(CONV).queuedMessages!;
+    localStorage.setItem(
+      `conversation-state-${CONV}`,
+      JSON.stringify({
+        queuedMessages: [
+          {
+            ...entry,
+            sending: { at: Date.now(), after: null, by: "other-tab" },
+          },
+        ],
+      }),
+    );
+    expect(await claim).toBeUndefined();
   });
 
   it("reports a queued message the browser refused to store", () => {
@@ -190,6 +211,13 @@ describe("<ChatSendControl />", () => {
   });
 });
 
+const settleClaim = () =>
+  act(async () => {
+    await new Promise((resolve) => {
+      setTimeout(resolve, CLAIM_SETTLE_MS + 20);
+    });
+  });
+
 function renderQueue(
   onSendNow = vi.fn<DeliverQueuedDraft>(async () => ({ ok: true })),
 ) {
@@ -247,6 +275,7 @@ describe("<QueuedMessages />", () => {
     expect(queuedTexts()).toEqual(["second", "third"]);
 
     await user.click(button(0, "send-now"));
+    await settleClaim();
     expect(onSendNow).toHaveBeenCalledWith(
       expect.objectContaining({ id: second.id, text: "second" }),
     );
@@ -268,11 +297,40 @@ describe("<QueuedMessages />", () => {
       vi.fn<DeliverQueuedDraft>(async () => ({ ok: false, error: "offline" })),
     );
     await user.click(screen.getByTestId("queued-message-send-now"));
+    await settleClaim();
     expect(queuedTexts()).toEqual(["first"]);
     expect(screen.getByTestId("queued-messages-status")).toHaveTextContent(
       I18nKey.CHAT_INTERFACE$QUEUED_FAILED,
     );
     expect(screen.getByTestId("queued-message-send-now")).toBeEnabled();
+  });
+
+  it("offers Send now and Remove for a send it could not confirm", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(
+      `conversation-state-${CONV}`,
+      JSON.stringify({
+        queuedMessages: [
+          {
+            id: "q1",
+            ...draft("first"),
+            sending: { at: 1, after: null, by: "closed-tab", lost: true },
+          },
+        ],
+      }),
+    );
+    const { onSendNow } = renderQueue();
+    expect(screen.getByTestId("queued-messages-status")).toHaveTextContent(
+      I18nKey.CHAT_INTERFACE$QUEUED_UNCONFIRMED,
+    );
+    expect(screen.getByTestId("queued-message")).not.toHaveAttribute(
+      "data-sending",
+    );
+    await user.click(screen.getByTestId("queued-message-send-now"));
+    await settleClaim();
+    expect(onSendNow).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "q1" }),
+    );
   });
 
   it("still lists queued messages with the switch off, and says they wait", () => {
@@ -403,7 +461,8 @@ describe("useSendQueuedMessages", () => {
     );
   const setEvents = (events: OHEvent[]) =>
     act(() => useEventStore.setState({ events }));
-  const flush = () => act(async () => {});
+  // Lets a claim settle (CLAIM_SETTLE_MS) and the send that follows run.
+  const flush = settleClaim;
   const mount = (
     deliver = vi.fn<DeliverQueuedDraft>(async () => ({ ok: true })),
   ) => {
@@ -458,23 +517,36 @@ describe("useSendQueuedMessages", () => {
     expect([...one.sent(), ...two.sent()]).toEqual(["first"]);
   });
 
-  it("sends again a message whose sending tab went away before it arrived", async () => {
+  it("holds, never re-sends, a message whose arrival was not confirmed in time", async () => {
     const stale = Date.now() - 31_000;
     localStorage.setItem(
       `conversation-state-${CONV}`,
       JSON.stringify({
         queuedMessages: [
-          { id: "q1", ...draft("first"), sending: { at: stale, after: null } },
+          {
+            id: "q1",
+            ...draft("first"),
+            sending: { at: stale, after: "a0", by: "closed-tab" },
+          },
           { id: "q2", ...draft("second") },
         ],
       }),
     );
+    useEventStore.setState({ events: [agentMessage("a0")] });
     setStatus(ExecutionStatus.FINISHED);
     const { sent } = mount();
     await flush();
+    expect(sent()).toEqual([]);
+    expect(
+      getConversationState(CONV).queuedMessages?.[0].sending,
+    ).toMatchObject({ lost: true });
+
+    // The late original arrives after all: it settles, and the next one goes.
+    setEvents([agentMessage("a0"), userMessage("first"), agentMessage("a1")]);
     await flush();
-    expect(sent()).toEqual(["first"]);
-    expect(queuedTexts()).toEqual(["first", "second"]);
+    await flush();
+    expect(queuedTexts()).toEqual(["second"]);
+    expect(sent()).toEqual(["second"]);
   });
 
   it("does not send again a message that arrived before a reload", async () => {

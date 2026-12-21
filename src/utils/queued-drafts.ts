@@ -36,11 +36,16 @@ export function addQueuedDraft(
   return stored ? queued : undefined;
 }
 
+// Identifies this tab's claims in the shared queue.
+const TAB_ID = newQueuedDraftId();
+
 /**
- * Mark a queued message as being sent, so no other tab sends it or the next
- * one meanwhile. Without `id`, claims the oldest message, and only when no
- * message is being sent and the oldest has not failed. Reads and writes the
- * stored queue in one go; returns the claimed message, or undefined.
+ * Mark a queued message as being sent by this tab, so no other tab sends it
+ * or the next one meanwhile. Without `id`, claims the oldest message, and
+ * only when no message is being sent and the oldest has not failed. With
+ * `id` (Send now), also takes over a send whose delivery is unconfirmed.
+ * Returns the claimed message, or undefined. Use `claimExclusively` to make
+ * sure no other tab claimed at the same moment.
  */
 export function claimQueuedDraft(
   conversationId: string,
@@ -54,19 +59,44 @@ export function claimQueuedDraft(
     [target] = queue;
     if (target?.failed) return undefined;
   } else {
-    target = queue.find((q) => q.id === id && !q.sending);
+    target = queue.find((q) => q.id === id && (!q.sending || q.sending.lost));
   }
   if (!target) return undefined;
   const claimed: QueuedDraft = {
     ...target,
     failed: undefined,
-    sending: { at: Date.now(), after },
+    sending: { at: Date.now(), after, by: TAB_ID },
   };
   const stored = writeQueue(
     conversationId,
     queue.map((q) => (q.id === target.id ? claimed : q)),
   );
   return stored ? claimed : undefined;
+}
+
+/** Whether this tab's claim on a message still stands in the stored queue. */
+function claimStands(conversationId: string, claimed: QueuedDraft): boolean {
+  const stored = queuedDrafts(conversationId).find((q) => q.id === claimed.id);
+  return (
+    stored?.sending?.by === TAB_ID && stored.sending.at === claimed.sending?.at
+  );
+}
+
+/**
+ * Mark a sent message whose echo did not come in time as unconfirmed: it
+ * stays, and keeps blocking the queue, until its echo arrives or the user
+ * sends it again or removes it.
+ */
+export function markSendLost(conversationId: string, id: string) {
+  const queue = queuedDrafts(conversationId);
+  writeQueue(
+    conversationId,
+    queue.map((q) =>
+      q.id === id && q.sending
+        ? { ...q, sending: { ...q.sending, lost: true } }
+        : q,
+    ),
+  );
 }
 
 /**
@@ -87,15 +117,18 @@ export function releaseQueuedDraft(
 }
 
 /**
- * Take a waiting message out of the queue and return it (Edit, Remove).
- * A message being sent stays: another tab may have claimed it meanwhile.
+ * Take a waiting or unconfirmed message out of the queue and return it
+ * (Edit, Remove). A message being sent stays: another tab may have claimed
+ * it meanwhile.
  */
 export function takeQueuedDraft(
   conversationId: string,
   id: string,
 ): QueuedDraft | undefined {
   const queue = queuedDrafts(conversationId);
-  const taken = queue.find((q) => q.id === id && !q.sending);
+  const taken = queue.find(
+    (q) => q.id === id && (!q.sending || q.sending.lost),
+  );
   if (
     taken &&
     writeQueue(
@@ -136,21 +169,35 @@ type LockManagerLike = {
 };
 
 /**
- * Run `claim` while holding the conversation's queue lock, so two tabs never
- * claim at once. Browsers without Web Locks (Canvas over plain HTTP) run it
- * directly; the stored `sending` mark still keeps a later tab from sending.
+ * How long a tab waits after writing a claim before trusting it. Two tabs
+ * that claim at the same moment both write; the later write wins, and after
+ * this wait both read the same winner, so only one of them sends.
  */
-export async function withQueueLock<T>(
+export const CLAIM_SETTLE_MS = 250;
+
+/**
+ * Claim a message for this tab alone. Holds the conversation's Web Lock
+ * where the browser has one, so tabs claim one at a time; then, with or
+ * without the lock, waits briefly and gives the claim up if another tab's
+ * claim replaced it.
+ */
+export async function claimExclusively(
   conversationId: string,
-  claim: () => T,
-): Promise<T | undefined> {
+  claim: () => QueuedDraft | undefined,
+): Promise<QueuedDraft | undefined> {
   const locks = (
     globalThis.navigator as { locks?: LockManagerLike } | undefined
   )?.locks;
-  if (!locks?.request) return claim();
-  return locks.request(
-    `openhands-message-queue-${conversationId}`,
-    { ifAvailable: true },
-    (lock) => (lock ? claim() : undefined),
-  );
+  const claimed = locks?.request
+    ? await locks.request(
+        `openhands-message-queue-${conversationId}`,
+        { ifAvailable: true },
+        (lock) => (lock ? claim() : undefined),
+      )
+    : claim();
+  if (!claimed) return undefined;
+  await new Promise((resolve) => {
+    setTimeout(resolve, CLAIM_SETTLE_MS);
+  });
+  return claimStands(conversationId, claimed) ? claimed : undefined;
 }

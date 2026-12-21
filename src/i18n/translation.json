@@ -54394,5 +54394,23 @@
     "uk": "Браузер не зміг зберегти повідомлення в черзі. Воно досі в полі повідомлення.",
     "ca": "Aquest navegador no ha pogut desar el missatge a la cua. Encara és al quadre de missatge.",
     "id": "Browser ini tidak dapat menyimpan pesan antrean. Pesan masih ada di kotak pesan."
+  },
+  "CHAT_INTERFACE$QUEUED_UNCONFIRMED": {
+    "en": "Canvas could not confirm that the first message reached the agent, so it will not send it again on its own. Send it now or remove it; if it arrives, it leaves the queue.",
+    "zh-CN": "Canvas 无法确认第一条消息已送达智能体，因此不会自动重发。请立即发送或移除；若它已送达，会自动离开队列。",
+    "de": "Canvas konnte nicht bestätigen, dass die erste Nachricht beim Agenten ankam, und sendet sie daher nicht von selbst erneut. Sende sie jetzt oder entferne sie; kommt sie an, verlässt sie die Warteschlange.",
+    "ko-KR": "Canvas가 첫 메시지가 에이전트에 도착했는지 확인하지 못해 자동으로 다시 보내지 않습니다. 지금 보내거나 제거하세요. 도착하면 대기열에서 사라집니다.",
+    "no": "Canvas kunne ikke bekrefte at den første meldingen nådde agenten, så den sendes ikke på nytt av seg selv. Send den nå eller fjern den; kommer den fram, forsvinner den fra køen.",
+    "zh-TW": "Canvas 無法確認第一則訊息已送達代理，因此不會自動重送。請立即傳送或移除；若已送達，會自動離開佇列。",
+    "it": "Canvas non ha potuto confermare che il primo messaggio sia arrivato all'agente, quindi non lo reinvierà da solo. Invialo ora o rimuovilo; se arriva, esce dalla coda.",
+    "pt": "O Canvas não conseguiu confirmar que a primeira mensagem chegou ao agente, então não a reenviará sozinho. Envie-a agora ou remova-a; se chegar, ela sai da fila.",
+    "es": "Canvas no pudo confirmar que el primer mensaje llegó al agente, así que no lo reenviará por su cuenta. Envíalo ahora o quítalo; si llega, sale de la cola.",
+    "ar": "لم يتمكن Canvas من التأكد من وصول الرسالة الأولى إلى الوكيل، لذا لن يعيد إرسالها تلقائيًا. أرسلها الآن أو أزلها؛ وإن وصلت فستخرج من قائمة الانتظار.",
+    "fr": "Canvas n'a pas pu confirmer que le premier message est arrivé à l'agent ; il ne le renverra donc pas de lui-même. Envoyez-le maintenant ou supprimez-le ; s'il arrive, il quitte la file.",
+    "tr": "Canvas ilk mesajın ajana ulaştığını doğrulayamadı, bu yüzden kendiliğinden yeniden göndermeyecek. Şimdi gönderin veya kaldırın; ulaşırsa kuyruktan çıkar.",
+    "ja": "Canvas は最初のメッセージがエージェントに届いたことを確認できなかったため、自動では再送しません。今すぐ送信するか削除してください。届いた場合はキューから外れます。",
+    "uk": "Canvas не зміг підтвердити, що перше повідомлення дійшло до агента, тому не надсилатиме його повторно сам. Надішліть його зараз або видаліть; якщо воно дійде, то зникне з черги.",
+    "ca": "Canvas no ha pogut confirmar que el primer missatge arribés a l'agent, així que no el tornarà a enviar pel seu compte. Envia'l ara o elimina'l; si arriba, surt de la cua.",
+    "id": "Canvas tidak dapat memastikan pesan pertama sampai ke agen, jadi tidak akan mengirimnya ulang sendiri. Kirim sekarang atau hapus; jika sampai, pesan keluar dari antrean."
   }
 }

@@ -13,7 +13,8 @@ import {
   releaseQueuedDraft,
   dropSentDraft,
   useQueuedDrafts,
-  withQueueLock,
+  claimExclusively,
+  markSendLost,
   type QueuedDraft,
 } from "#/utils/queued-drafts";
 
@@ -25,8 +26,10 @@ const TURN_OVER = new Set<ExecutionStatus>([
 
 /**
  * How long a send may go without its message appearing in the conversation
- * before Canvas counts it as lost (the tab that sent it closed or reloaded
- * mid-request) and queues the message again.
+ * before Canvas stops waiting for it (the tab that sent it closed or reloaded
+ * mid-request). It may still arrive late, and the server cannot tell a second
+ * copy from the first, so Canvas never sends it again on its own: it holds
+ * the queue and asks the user to send it now or remove it.
  */
 export const QUEUED_SEND_ARRIVAL_MS = 30_000;
 
@@ -118,7 +121,7 @@ export async function sendQueuedDraftNow(
   deliver: DeliverQueuedDraft,
 ) {
   const after = newestEventId(useEventStore.getState().events);
-  const claimed = await withQueueLock(conversationId, () =>
+  const claimed = await claimExclusively(conversationId, () =>
     claimQueuedDraft(conversationId, after, id),
   );
   if (claimed) await sendClaimed(conversationId, claimed, deliver);
@@ -131,8 +134,8 @@ export async function sendQueuedDraftNow(
  * A message stays in the stored queue, marked as sending, until the
  * conversation shows that it arrived and the agent took it up; that mark is
  * what keeps other tabs (and this one after a reload) from sending it twice
- * or sending the next one early. A send that never arrives goes back in the
- * queue; one that failed waits for Send now.
+ * or sending the next one early. A send whose arrival cannot be confirmed in
+ * time, and one that failed, wait for Send now or Remove.
  *
  * Messages stay held while the switch is off, the agent is paused, failed,
  * waits for approval or for an answer to its question, while Canvas has no
@@ -177,9 +180,13 @@ export function useSendQueuedMessages(
           dropSentDraft(conversationId, draft.id);
           return undefined;
         }
-        if (progress === "missing" && !inFlight.has(draft.id)) {
+        if (
+          progress === "missing" &&
+          !draft.sending.lost &&
+          !inFlight.has(draft.id)
+        ) {
           if (age >= QUEUED_SEND_ARRIVAL_MS) {
-            releaseQueuedDraft(conversationId, draft.id);
+            markSendLost(conversationId, draft.id);
             return undefined;
           }
           const due = draft.sending.at + QUEUED_SEND_ARRIVAL_MS;
@@ -210,7 +217,7 @@ export function useSendQueuedMessages(
       return undefined;
     }
     const after = newestEventId(events);
-    void withQueueLock(conversationId, () =>
+    void claimExclusively(conversationId, () =>
       claimQueuedDraft(conversationId, after),
     ).then((claimed) => {
       if (claimed) {

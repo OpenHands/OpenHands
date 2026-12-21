@@ -77,11 +77,14 @@ export function QueuedMessages({
     void sendQueuedDraftNow(conversationId, queued.id, onSendNow);
 
   const failed = queue.find((q) => q.failed && !q.sending)?.failed;
+  const inTransit = (q: QueuedDraft) => !!q.sending && !q.sending.lost;
   let status = t(I18nKey.CHAT_INTERFACE$QUEUED_HELD);
   if (!enabled) status = t(I18nKey.CHAT_INTERFACE$QUEUED_SWITCH_OFF);
+  else if (queue.some((q) => q.sending?.lost))
+    status = t(I18nKey.CHAT_INTERFACE$QUEUED_UNCONFIRMED);
   else if (failed)
     status = t(I18nKey.CHAT_INTERFACE$QUEUED_FAILED, { error: failed });
-  else if (isWorking || queue.some((q) => q.sending))
+  else if (isWorking || queue.some(inTransit))
     status = t(I18nKey.CHAT_INTERFACE$QUEUED_TITLE);
 
   const edit = (queued: QueuedDraft) => {
@@ -149,18 +152,18 @@ export function QueuedMessages({
           <li
             key={queued.id}
             data-testid="queued-message"
-            data-sending={queued.sending ? "true" : undefined}
+            data-sending={inTransit(queued) ? "true" : undefined}
             className="group flex items-center gap-2 rounded-md py-0.5"
           >
             <span
               className={cn(
                 "min-w-0 flex-1 truncate text-sm text-foreground",
-                queued.sending && "opacity-60",
+                inTransit(queued) && "opacity-60",
               )}
             >
               {queued.text}
             </span>
-            {queued.sending && (
+            {inTransit(queued) && (
               <span className="shrink-0 text-xs text-muted">
                 {t(I18nKey.CHAT_INTERFACE$MESSAGE_SENDING)}
               </span>
@@ -169,7 +172,7 @@ export function QueuedMessages({
               type="button"
               className={iconButton}
               data-testid="queued-message-edit"
-              disabled={!!queued.sending}
+              disabled={inTransit(queued)}
               aria-label={t(I18nKey.CHAT_INTERFACE$QUEUED_EDIT)}
               title={t(I18nKey.CHAT_INTERFACE$QUEUED_EDIT)}
               onClick={() => edit(queued)}
@@ -180,7 +183,7 @@ export function QueuedMessages({
               type="button"
               className={iconButton}
               data-testid="queued-message-send-now"
-              disabled={!!queued.sending}
+              disabled={inTransit(queued)}
               aria-label={t(I18nKey.CHAT_INTERFACE$QUEUED_SEND_NOW)}
               title={t(I18nKey.CHAT_INTERFACE$QUEUED_SEND_NOW)}
               onClick={() => sendNow(queued)}
@@ -191,7 +194,7 @@ export function QueuedMessages({
               type="button"
               className={iconButton}
               data-testid="queued-message-remove"
-              disabled={!!queued.sending}
+              disabled={inTransit(queued)}
               aria-label={t(I18nKey.CHAT_INTERFACE$QUEUED_REMOVE)}
               title={t(I18nKey.CHAT_INTERFACE$QUEUED_REMOVE)}
               onClick={() => remove(queued)}

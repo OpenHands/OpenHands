@@ -630,8 +630,16 @@ export function ChatInterface({
         displayErrorToast(t(I18nKey.CHAT_INTERFACE$QUEUE_SAVE_FAILED));
         return;
       }
-      setConversationState(conversationId, { draftMessage: null });
-      setMessageToSend("");
+      // Uploads may have taken a while: clear the composer and its saved
+      // draft only if they still hold what was submitted, not a newer draft.
+      if (getConversationDraftRevision(conversationId) === draftRevision) {
+        setConversationState(
+          conversationId,
+          { draftMessage: null },
+          draftRevision ?? undefined,
+        );
+        setMessageToSend("");
+      }
       return;
     }
 

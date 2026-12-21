@@ -61,6 +61,14 @@ export interface QueuedDraftSending {
   at: number;
   /** The newest event Canvas had when the send started; the echo comes after it. */
   after: string | null;
+  /** The tab that claimed it; a claim another tab overwrote is given up. */
+  by?: string;
+  /**
+   * No echo by the deadline, and the tab that sent it is gone. It may still
+   * arrive, so it is not sent again on its own: it waits for Send now or
+   * Remove, and leaves the queue if its echo turns up.
+   */
+  lost?: boolean;
 }
 
 export interface ConversationState {
@@ -148,7 +156,9 @@ const isSending = (value: unknown): value is QueuedDraftSending => {
   const sending = value as Record<string, unknown>;
   return (
     typeof sending.at === "number" &&
-    (sending.after === null || typeof sending.after === "string")
+    (sending.after === null || typeof sending.after === "string") &&
+    (sending.by === undefined || typeof sending.by === "string") &&
+    (sending.lost === undefined || typeof sending.lost === "boolean")
   );
 };
 
