@@ -11,6 +11,7 @@ import {
   enabledMcpServerRefs,
   sharedDefaultProfileFields,
   llmProfileMirrored,
+  llmProfileMovedOff,
   mcpServerRemoved,
   mcpServerRenamed,
   routerDetached,
@@ -143,7 +144,61 @@ describe("profile changes", () => {
     expect(llmProfileMirrored("fast")(openHands("default") as never)).toEqual({
       llm_profile_ref: "fast",
     });
-    expect(llmProfileMirrored("llm")(openHands("default") as never)).toBeNull();
+    expect(
+      llmProfileMirrored("fast")(
+        openHands("default", {
+          available_llm_profile_refs: ["llm", "deep"],
+        }) as never,
+      ),
+    ).toEqual({
+      llm_profile_ref: "fast",
+      available_llm_profile_refs: ["llm", "deep", "fast"],
+    });
+    expect(
+      llmProfileMirrored("fast")(
+        openHands("default", { available_llm_profile_refs: "all" }) as never,
+      ),
+    ).toEqual({ llm_profile_ref: "fast" });
+    expect(
+      llmProfileMirrored("llm")(
+        openHands("default", {
+          available_llm_profile_refs: ["llm", "deep"],
+        }) as never,
+      ),
+    ).toBeNull();
+  });
+
+  it("moves agent profiles off a deleted LLM profile", () => {
+    expect(
+      llmProfileMovedOff(
+        "llm",
+        "fast",
+      )(
+        openHands("default", {
+          available_llm_profile_refs: ["llm", "deep"],
+        }) as never,
+      ),
+    ).toEqual({
+      llm_profile_ref: "fast",
+      available_llm_profile_refs: ["fast", "deep"],
+    });
+    expect(
+      llmProfileMovedOff(
+        "llm",
+        "fast",
+      )(
+        openHands("default", {
+          llm_profile_ref: "deep",
+          available_llm_profile_refs: ["llm", "deep"],
+        }) as never,
+      ),
+    ).toEqual({ available_llm_profile_refs: ["fast", "deep"] });
+    expect(
+      llmProfileMovedOff(
+        "llm",
+        "fast",
+      )(openHands("default", { available_llm_profile_refs: "all" }) as never),
+    ).toEqual({ llm_profile_ref: "fast" });
   });
 
   it("reads the servers switched on, or null when all are", () => {

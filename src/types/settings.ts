@@ -112,6 +112,8 @@ export type Settings = {
   workspace_file_discovery?: Record<string, WorkspaceFileDiscovery | null>;
   /** Ordered ids of automations pinned to the home dashboard (local only). */
   home_pinned_automations?: string[];
+  /** Whether the local Agent Server's Getting Started checklist is dismissed. */
+  getting_started_checklist_dismissed?: boolean;
   llm_model: string;
   llm_base_url: string;
   agent: string;

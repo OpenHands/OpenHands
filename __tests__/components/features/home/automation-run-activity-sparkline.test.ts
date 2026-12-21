@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { compile } from "@tailwindcss/node";
+import { parse } from "postcss";
 import { createElement } from "react";
 import { act, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
@@ -17,6 +18,7 @@ import {
   getAutomationRunDurationMs,
 } from "#/components/features/home/featured-automations/automation-run-activity-metrics";
 import { AutomationRunStatus, type AutomationRun } from "#/types/automation";
+import { cn } from "#/utils/utils";
 
 function makeRun(overrides: Partial<AutomationRun> = {}): AutomationRun {
   return {
@@ -122,13 +124,6 @@ describe("barColorClassForStatus", () => {
     expect(classes).toContain("animate-pulse");
   });
 
-  it("uses a grey diagonal hatch for pending bars", () => {
-    const classes = barColorClassForStatus(AutomationRunStatus.PENDING);
-    expect(classes).toContain("repeating-linear-gradient");
-    expect(classes).toContain("var(--oh-muted)");
-    expect(classes).toContain("var(--oh-border)");
-  });
-
   it("uses warning color for blocked task outcomes", () => {
     expect(barColorClassForStatus("blocked")).toContain("bg-warning");
   });
@@ -140,6 +135,49 @@ describe("barColorClassForStatus", () => {
 });
 
 describe("AutomationRunActivitySparkline", () => {
+  it("renders pending bars with the exact host-colored hatch and preserves background-image precedence", async () => {
+    const compiler = await compile(
+      await readFile(resolve("src/tailwind.css"), "utf8"),
+      { base: resolve("src"), onDependency: () => {} },
+    );
+    renderWithProviders(
+      createElement(AutomationRunActivitySparkline, {
+        automationId: "automation-1",
+        runs: [
+          makeRun({
+            status: AutomationRunStatus.PENDING,
+            started_at: undefined,
+            completed_at: null,
+          }),
+        ],
+      }),
+    );
+    const bar = screen.getByRole("link").firstElementChild as HTMLElement;
+    const backgroundImages = (className: string) => {
+      const candidates = className.split(/\s+/);
+      const selectors = new Set(
+        candidates.map(
+          (candidate) => `.${candidate.replace(/([^\w-])/g, "\\$1")}`,
+        ),
+      );
+      const values: string[] = [];
+      parse(compiler.build(candidates)).walkRules((rule) => {
+        if (selectors.has(rule.selector))
+          rule.walkDecls("background-image", (decl) => {
+            values.push(decl.value);
+          });
+      });
+      return values;
+    };
+    expect(backgroundImages(bar.className)).toEqual([
+      "repeating-linear-gradient(-45deg,var(--oh-muted) 0 1.5px,var(--oh-border) 1.5px 3px)",
+    ]);
+    expect(backgroundImages(cn(bar.className, "bg-none"))).toEqual(["none"]);
+    expect(backgroundImages(cn(bar.className, "bg-danger"))).toEqual(
+      backgroundImages(bar.className),
+    );
+  });
+
   it("builds short, long and unknown bar heights from their rendered CSS properties", async () => {
     // Arrange: different durations use the shared metrics without prescribing
     // the utility spelling or repeating the property's name.

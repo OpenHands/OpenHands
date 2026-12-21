@@ -85,7 +85,7 @@ export function barColorClassForStatus(
       return "bg-status-success animate-pulse motion-reduce:animate-none";
     case AutomationRunStatus.PENDING:
       // Grey hatch so pending reads as queued, distinct from solid cancelled/skipped.
-      return "bg-[repeating-linear-gradient(-45deg,var(--oh-muted)_0_1.5px,var(--oh-border)_1.5px_3px)]";
+      return "bg-automation-pending";
     case AutomationRunStatus.CANCELLED:
       return "bg-muted";
     default:

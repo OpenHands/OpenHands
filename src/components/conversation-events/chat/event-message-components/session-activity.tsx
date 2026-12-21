@@ -50,10 +50,18 @@ const newSandboxLabels = {
   detail: I18nKey.EVENT_GROUP$NEW_SANDBOX_STARTUP,
 };
 
+// The user asked for a workspace in a running sandbox and there was none.
+const reuseFallbackLabels = {
+  live: I18nKey.EVENT_GROUP$NO_SANDBOX_TO_REUSE,
+  detail: I18nKey.EVENT_GROUP$NO_SANDBOX_TO_REUSE_STARTUP,
+};
+
 function phaseLabel(
   session: SessionActivity,
   status: AppConversationStartTaskStatus,
 ) {
+  if (status === "WAITING_FOR_SANDBOX" && session.sandboxReuseFallback)
+    return reuseFallbackLabels;
   if (status === "WAITING_FOR_SANDBOX" && session.sandboxFromWarmPool != null)
     return session.sandboxFromWarmPool ? warmSandboxLabels : newSandboxLabels;
   return phaseLabels[status];

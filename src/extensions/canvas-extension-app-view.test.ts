@@ -1,3 +1,7 @@
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { compile } from "@tailwindcss/node";
+import { parse } from "postcss";
 import { fireEvent } from "@testing-library/dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -185,6 +189,7 @@ describe("mountCanvasExtensionAppView", () => {
 
     await vi.waitFor(() => expect(createSession).toHaveBeenCalledTimes(2));
     expect(createSession.mock.calls[1][0].signal.aborted).toBe(false);
+    mounted.dispose();
   });
 
   it("aborts a pending mount and revokes a late session on disposal", async () => {
@@ -255,4 +260,42 @@ describe("mountCanvasExtensionAppView", () => {
     expect(createSession).toHaveBeenCalledTimes(1);
     expect(container).toBeEmptyDOMElement();
   });
+});
+
+it("preserves actual error-panel paint and the action's public foreground hook", async () => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  mountCanvasExtensionAppView({
+    container,
+    labels,
+    createSession: vi.fn().mockRejectedValue(new Error("unavailable")),
+  });
+  await vi.waitFor(() =>
+    expect(container).toHaveTextContent(labels.unavailable),
+  );
+  const panel = container.querySelector('[role="alert"]')!;
+  const button = panel.querySelector("button")!;
+  const compiler = await compile(
+    await readFile(resolve("src/tailwind.css"), "utf8"),
+    { base: resolve("src"), onDependency: () => {} },
+  );
+  function declarations(element: Element) {
+    const candidates = [...element.classList];
+    const selectors = new Set(
+      candidates.map(
+        (candidate) => `.${candidate.replace(/([^a-zA-Z0-9_-])/g, "\\$1")}`,
+      ),
+    );
+    const values: Record<string, string> = {};
+    parse(compiler.build(candidates)).walkRules((rule) => {
+      if (!selectors.has(rule.selector)) return;
+      rule.walkDecls((decl) => {
+        values[decl.prop] = decl.value;
+      });
+    });
+    return values;
+  }
+  expect(declarations(panel)["background-color"]).toBe("#0a0a0a");
+  expect(declarations(button).color).toBe("var(--oh-accent-foreground)");
+  expect(button).toHaveTextContent(labels.retry);
 });
