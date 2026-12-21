@@ -244,11 +244,12 @@ function toMetricDeclaration(
   };
 }
 
-function maxRows(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value) && value > 0
-    ? Math.floor(value)
-    : undefined;
-}
+const TABLE_CARD_SIZES: [CardSize, ...CardSize[]] = [
+  "small",
+  "tall",
+  "large",
+  "full",
+];
 
 function toTableDeclaration(
   card: FactoryInstalledMetricCard,
@@ -259,11 +260,9 @@ function toTableDeclaration(
   if (!key) return null;
   const outcome = factory.outcome_keys?.[key];
   if (outcome?.type !== "json" || outcome.shape !== "table.v1") return null;
-  const sizes = [
-    ...new Set((card.sizes ?? []).flatMap((value) => cardSize(value) ?? [])),
-  ];
-  const declaredSize = cardSize(card.default_view?.size);
-  const size = declaredSize ?? sizes[0] ?? "tall";
+  // A table reads best wide, so it starts full width unless the spec picks a
+  // size; every size stays selectable, as for other cards.
+  const size = cardSize(card.default_view?.size) ?? "full";
   const format = isMetricFormat(card.display?.format)
     ? card.display.format
     : "number";
@@ -286,18 +285,9 @@ function toTableDeclaration(
       ...(card.display?.currency && { currency: card.display.currency }),
     },
     columns: outcome.columns ?? [],
-    sizes: (sizes.length ? sizes : [size]) as [CardSize, ...CardSize[]],
-    view: {
-      size,
-      chart: "none",
-      window: "7d",
-      bucket: "auto",
-      headline: "latest",
-      footer: "as_of",
-    },
-    ...(maxRows(card.default_view?.max_rows) && {
-      maxRows: maxRows(card.default_view?.max_rows),
-    }),
+    sizes: TABLE_CARD_SIZES,
+    // The service applies max_rows; the card shows the rows it returns.
+    view: { size, window: "7d" },
   };
 }
 

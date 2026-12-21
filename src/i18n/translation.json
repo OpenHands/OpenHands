@@ -53513,6 +53513,24 @@
     "ca": "{{shown}} de {{total}} files · {{asOf}}",
     "id": "{{shown}} dari {{total}} baris · {{asOf}}"
   },
+  "FACTORY_CARDS$TABLE_ROW_COUNT": {
+    "en": "{{total}} rows · {{asOf}}",
+    "zh-CN": "{{total}} 行 · {{asOf}}",
+    "zh-TW": "{{total}} 列 · {{asOf}}",
+    "de": "{{total}} Zeilen · {{asOf}}",
+    "ko-KR": "{{total}}행 · {{asOf}}",
+    "no": "{{total}} rader · {{asOf}}",
+    "it": "{{total}} righe · {{asOf}}",
+    "pt": "{{total}} linhas · {{asOf}}",
+    "es": "{{total}} filas · {{asOf}}",
+    "ar": "{{total}} صفوف · {{asOf}}",
+    "fr": "{{total}} lignes · {{asOf}}",
+    "tr": "{{total}} satır · {{asOf}}",
+    "ja": "{{total}} 行 · {{asOf}}",
+    "uk": "{{total}} рядків · {{asOf}}",
+    "ca": "{{total}} files · {{asOf}}",
+    "id": "{{total}} baris · {{asOf}}"
+  },
   "FACTORY_CARDS$FOOTER_TOTAL": {
     "en": "{{total}} total · {{window}}",
     "zh-CN": "共 {{total}} · {{window}}",
@@ -53656,6 +53674,24 @@
     "uk": "Даних ще немає",
     "ca": "Encara no hi ha dades",
     "id": "Belum ada data"
+  },
+  "FACTORY_CARDS$TABLE_NO_ROWS": {
+    "en": "No rows",
+    "zh-CN": "无数据行",
+    "zh-TW": "無資料列",
+    "de": "Keine Zeilen",
+    "ko-KR": "행 없음",
+    "no": "Ingen rader",
+    "it": "Nessuna riga",
+    "pt": "Nenhuma linha",
+    "es": "Sin filas",
+    "ar": "لا توجد صفوف",
+    "fr": "Aucune ligne",
+    "tr": "Satır yok",
+    "ja": "行がありません",
+    "uk": "Немає рядків",
+    "ca": "Cap fila",
+    "id": "Tidak ada baris"
   },
   "FACTORY_CARDS$BUCKET_PARTIAL": {
     "en": "in progress, as of {{time}}",

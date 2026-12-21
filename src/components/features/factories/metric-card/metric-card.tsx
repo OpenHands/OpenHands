@@ -11,6 +11,7 @@ import type {
 import { formatMetric } from "#/utils/factory-cards/format-metric";
 import { cn } from "#/utils/utils";
 import { MetricChart } from "./metric-chart";
+import { hasInlineDescription } from "./table-metric-card";
 
 const DASH = "\u2014";
 
@@ -159,6 +160,8 @@ export function MetricCard({
     (hasValue ? (display.unit ?? periodLabel) : undefined);
   const footerText = hasValue ? footer(result, read.asOf) : null;
   const footnote = hasValue ? display.footnote : undefined;
+  const descriptionInline =
+    hasValue && !!display.description && hasInlineDescription(view.size);
   const points = result.points ?? [];
   const showChart = view.chart !== "none" && points.length > 0;
 
@@ -177,9 +180,20 @@ export function MetricCard({
         {unit ? (
           <span
             data-testid="metric-card-unit"
-            className="min-w-0 truncate text-sm text-muted"
+            className={cn(
+              "text-sm text-muted",
+              descriptionInline ? "shrink-0" : "min-w-0 truncate",
+            )}
           >
             {unit}
+          </span>
+        ) : null}
+        {descriptionInline ? (
+          <span
+            data-testid="metric-card-description"
+            className="ml-8 min-w-0 truncate text-xs text-muted"
+          >
+            {display.description}
           </span>
         ) : null}
         {declaration.link ? (
@@ -190,8 +204,11 @@ export function MetricCard({
         ) : null}
       </div>
       {hasValue ? (
-        display.description ? (
-          <p className="mt-1 truncate text-xs text-muted">
+        display.description && !descriptionInline ? (
+          <p
+            data-testid="metric-card-description"
+            className="mt-1 truncate text-xs text-muted"
+          >
             {display.description}
           </p>
         ) : null

@@ -2501,6 +2501,77 @@ describe("installed metric card on a factory overview", () => {
       [{ cardId: "active-conversations", window: "7d" }],
     );
   });
+
+  it("starts a table card full width and offers every size and its options", async () => {
+    // Arrange: a spec that names no size and offers only one.
+    const [tableCard] = tableFactory.metric_cards ?? [];
+    const unsized = {
+      ...tableFactory,
+      metric_cards: [
+        { ...tableCard, sizes: ["tall"], default_view: { max_rows: 2 } },
+      ],
+    } as typeof tableFactory;
+    vi.mocked(AutomationService.getFactory).mockImplementation(async (id) => {
+      if (id === unsized.id) return unsized;
+      throw Object.assign(new Error("Not found"), { status: 404 });
+    });
+    vi.mocked(AutomationService.readFactoryPageCards).mockResolvedValue([]);
+    vi.mocked(AutomationService.streamFactoryPageCardReads).mockImplementation(
+      async () => new Promise(() => {}),
+    );
+    const user = userEvent.setup();
+
+    // Act
+    renderAt("/factories/f-table/overview");
+    const card = await screen.findByTestId("factory-card-active-conversations");
+    await user.click(
+      await screen.findByRole("button", {
+        name: I18nKey.FACTORIES$EDIT_LAYOUT,
+      }),
+    );
+
+    // Assert
+    expect(card).toHaveAttribute("data-size", "full");
+    for (const size of [
+      I18nKey.FACTORIES$CARD_SIZE_SMALL,
+      I18nKey.FACTORIES$CARD_SIZE_TALL,
+      I18nKey.FACTORIES$CARD_SIZE_LARGE,
+      I18nKey.FACTORIES$CARD_SIZE_FULL,
+    ]) {
+      expect(
+        within(card).getByRole("button", {
+          name: `Active conversations: ${size}`,
+        }),
+      ).toBeInTheDocument();
+    }
+
+    // Act: resize, then rename through the card's options.
+    await user.click(
+      within(card).getByRole("button", {
+        name: `Active conversations: ${I18nKey.FACTORIES$CARD_SIZE_LARGE}`,
+      }),
+    );
+    await user.click(
+      within(card).getByTestId("factory-card-options-active-conversations"),
+    );
+    const popover = await screen.findByTestId("factory-card-options-popover");
+    await user.type(
+      within(popover).getByTestId("factory-card-option-title"),
+      "Busy",
+    );
+
+    // Assert: a table card offers its title only.
+    expect(
+      screen.getByTestId("factory-card-active-conversations"),
+    ).toHaveAttribute("data-size", "large");
+    expect(within(popover).queryAllByRole("combobox")).toHaveLength(0);
+    expect(
+      within(screen.getByTestId("factory-card-active-conversations")).getByText(
+        "Busy",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("does not request installed card reads when the capability is unavailable", async () => {
     vi.mocked(AutomationService.supportsFactoryMetricCardReads).mockReturnValue(
       false,

@@ -1,7 +1,10 @@
-import { ChevronRight } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
+import { useBackendScopedPath } from "#/hooks/use-backend-scoped-path";
 import { I18nKey } from "#/i18n/declaration";
 import type {
+  CardSize,
   MetricCardRead,
   MetricCardReadResult,
   TableCardDeclaration,
@@ -13,6 +16,7 @@ import { formatMetric } from "#/utils/factory-cards/format-metric";
 import { cn } from "#/utils/utils";
 
 const DASH = "\u2014";
+const LINK_CLASS = "underline underline-offset-2 hover:text-contrast";
 
 export type TableMetricCardState =
   { status: "loading" } | { status: "read"; read: MetricCardRead };
@@ -49,6 +53,47 @@ function isNumericColumn(column: TableColumn) {
   return column.type === "number" || column.type === "integer";
 }
 
+/** Large and full cards have room for the description on the headline line. */
+export function hasInlineDescription(size: CardSize) {
+  return size === "large" || size === "full";
+}
+
+/**
+ * How many body rows fit the table's box, so a row is never cut off and the
+ * footer counts only rows the reader can see. Null until measured (and in
+ * test DOMs that have no layout), which shows every row.
+ */
+function useRowsThatFit(rowCount: number) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  // Kept across renders: when no row fits there is no row left to measure.
+  const rowHeightRef = useRef(0);
+  const [fit, setFit] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    if (!box || typeof ResizeObserver === "undefined") return undefined;
+    const measure = () => {
+      const head = box.querySelector("thead")?.getBoundingClientRect().height;
+      const row = box.querySelector("tbody tr")?.getBoundingClientRect().height;
+      if (row) rowHeightRef.current = row;
+      if (!head || !rowHeightRef.current) {
+        setFit(null);
+        return;
+      }
+      setFit(
+        Math.max(
+          0,
+          Math.floor((box.clientHeight - head) / rowHeightRef.current),
+        ),
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [rowCount]);
+  return { boxRef, fit };
+}
+
 function formatAsOf(value: string, locale: string) {
   return new Date(value).toLocaleTimeString(locale, {
     hour: "2-digit",
@@ -60,18 +105,28 @@ function formatAsOf(value: string, locale: string) {
 
 export function TableMetricCard({
   declaration,
+  size,
   title,
   state,
   testId,
 }: {
   declaration: TableCardDeclaration;
+  size: CardSize;
   title: string;
   state: TableMetricCardState;
   testId?: string;
 }) {
   const { t, i18n } = useTranslation("openhands");
+  // A row link can open in a new tab, so it carries the active backend like other conversation links.
+  const backendScopedPath = useBackendScopedPath();
+  const read = state.status === "read" ? state.read : null;
+  const allowedRows =
+    read && "result" in read && isTableResult(read.result)
+      ? read.result.rows.length
+      : 0;
+  const { boxRef, fit } = useRowsThatFit(allowedRows);
 
-  if (state.status === "loading") {
+  if (state.status === "loading" || !read) {
     return (
       <p
         data-testid={testId}
@@ -82,7 +137,6 @@ export function TableMetricCard({
     );
   }
 
-  const { read } = state;
   if ("error" in read) {
     return (
       <div className="mt-auto flex flex-col gap-1">
@@ -114,19 +168,66 @@ export function TableMetricCard({
   const { result } = read;
   const columns =
     result.columns.length > 0 ? result.columns : declaration.columns;
-  const visibleRows = declaration.maxRows
-    ? result.rows.slice(0, declaration.maxRows)
-    : result.rows;
+  const visibleRows = result.rows.slice(
+    0,
+    Math.min(allowedRows, fit ?? allowedRows),
+  );
   const totalRows = result.totalRows;
-  const hasRows = visibleRows.length > 0;
-  const asOf = result.snapshotAt ?? read.asOf;
-  const footer = t(I18nKey.FACTORY_CARDS$TABLE_FOOTER, {
-    shown: visibleRows.length.toLocaleString(i18n.language),
-    total: totalRows.toLocaleString(i18n.language),
-    asOf: t(I18nKey.FACTORY_CARDS$FOOTER_AS_OF, {
-      time: formatAsOf(asOf, i18n.language),
-    }),
-  });
+  // A table with rows keeps its header even when the card has room for none.
+  const hasRows = result.rows.length > 0 && allowedRows > 0;
+  // With no snapshot yet there is nothing to count or date.
+  const footer = result.snapshotAt
+    ? t(I18nKey.FACTORY_CARDS$TABLE_FOOTER, {
+        shown: visibleRows.length.toLocaleString(i18n.language),
+        total: totalRows.toLocaleString(i18n.language),
+        asOf: t(I18nKey.FACTORY_CARDS$FOOTER_AS_OF, {
+          time: formatAsOf(result.snapshotAt, i18n.language),
+        }),
+      })
+    : null;
+  const { description } = declaration.display;
+  const hasHeadline = result.headline !== null && result.headline !== undefined;
+  const descriptionInline = hasHeadline && hasInlineDescription(size);
+
+  // A small card has room for the headline only, so it shows the row count instead of the table.
+  if (size === "small") {
+    return (
+      <div className="mt-auto flex min-w-0 flex-col gap-1">
+        {hasHeadline ? (
+          <p className="flex min-w-0 items-baseline gap-2">
+            <span
+              data-testid={testId}
+              className="shrink-0 text-3xl font-semibold text-content"
+            >
+              {formatMetric(
+                result.headline ?? null,
+                declaration.display,
+                i18n.language,
+              )}
+            </span>
+            {declaration.display.unit ? (
+              <span className="shrink-0 text-sm text-muted">
+                {declaration.display.unit}
+              </span>
+            ) : null}
+          </p>
+        ) : null}
+        <p
+          data-testid="table-metric-card-count"
+          className="truncate text-xs text-muted"
+        >
+          {result.snapshotAt
+            ? t(I18nKey.FACTORY_CARDS$TABLE_ROW_COUNT, {
+                total: totalRows.toLocaleString(i18n.language),
+                asOf: t(I18nKey.FACTORY_CARDS$FOOTER_AS_OF, {
+                  time: formatAsOf(result.snapshotAt, i18n.language),
+                }),
+              })
+            : t(I18nKey.FACTORY_CARDS$NO_DATA)}
+        </p>
+      </div>
+    );
+  }
 
   return (
     <>
@@ -139,22 +240,32 @@ export function TableMetricCard({
             {formatMetric(result.headline, declaration.display, i18n.language)}
           </span>
           {declaration.display.unit ? (
-            <span className="min-w-0 truncate text-sm text-muted">
+            <span className="shrink-0 text-sm text-muted">
               {declaration.display.unit}
             </span>
           ) : null}
-          <ChevronRight
-            aria-hidden
-            className="ml-auto size-4 shrink-0 self-center text-muted"
-          />
+          {descriptionInline && description ? (
+            <span
+              data-testid="metric-card-description"
+              className="ml-8 min-w-0 truncate text-xs text-muted"
+            >
+              {description}
+            </span>
+          ) : null}
         </div>
       ) : null}
-      {declaration.display.description ? (
-        <p className="mt-1 truncate text-xs text-muted">
-          {declaration.display.description}
+      {!descriptionInline && description ? (
+        <p
+          data-testid="metric-card-description"
+          className="mt-1 truncate text-xs text-muted"
+        >
+          {description}
         </p>
       ) : null}
-      <div className="mt-3 min-h-0 flex-1 overflow-x-auto">
+      <div
+        ref={boxRef}
+        className="mt-3 min-h-0 flex-1 overflow-x-auto overflow-y-hidden"
+      >
         {hasRows ? (
           <table
             aria-label={title}
@@ -197,10 +308,20 @@ export function TableMetricCard({
                         )}
                         title={label}
                       >
-                        {href ? (
+                        {href?.startsWith("/") ? (
+                          // A path is a Canvas route, so the router adds the app's base path.
+                          <Link
+                            className={LINK_CLASS}
+                            to={backendScopedPath(href)}
+                          >
+                            {label}
+                          </Link>
+                        ) : href ? (
                           <a
-                            className="underline underline-offset-2 hover:text-contrast"
+                            className={LINK_CLASS}
                             href={href}
+                            target="_blank"
+                            rel="noopener noreferrer"
                           >
                             {label}
                           </a>
@@ -219,16 +340,23 @@ export function TableMetricCard({
             data-testid="table-metric-card-empty"
             className="text-xs text-text-dim"
           >
-            {t(I18nKey.FACTORY_CARDS$NO_DATA)}
+            {/* A snapshot with no rows is an empty table, not missing data. */}
+            {t(
+              result.snapshotAt
+                ? I18nKey.FACTORY_CARDS$TABLE_NO_ROWS
+                : I18nKey.FACTORY_CARDS$NO_DATA,
+            )}
           </p>
         )}
       </div>
-      <p
-        data-testid="metric-card-footer"
-        className="mt-2 truncate text-right text-xs text-muted"
-      >
-        {footer}
-      </p>
+      {footer ? (
+        <p
+          data-testid="metric-card-footer"
+          className="mt-2 truncate text-right text-xs text-muted"
+        >
+          {footer}
+        </p>
+      ) : null}
     </>
   );
 }
