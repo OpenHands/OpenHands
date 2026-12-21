@@ -76,7 +76,7 @@ import {
   AUTOMATION_DRAFTS_FEATURE,
   FACTORIES_FEATURE,
   FACTORY_METRIC_CARD_READS_FEATURE,
-  FACTORY_PAGE_CARD_TITLES_FEATURE,
+  FACTORY_PAGE_CARD_DISPLAY_FEATURE,
   MAX_BUDGET_PER_RUN_FEATURE,
 } from "#/constants/automation-form";
 import { AutomationImportRunBudgetError } from "#/utils/automation-export";
@@ -1546,12 +1546,12 @@ class AutomationService {
     );
   }
 
-  /** Whether the active deployment saves card titles with a factory page. */
-  static supportsFactoryPageCardTitles(
+  /** Whether the active deployment saves card titles and footers with a factory page. */
+  static supportsFactoryPageCardDisplay(
     capabilities: DeploymentCapabilities | null | undefined,
   ): boolean {
     return Boolean(
-      capabilities?.features?.includes(FACTORY_PAGE_CARD_TITLES_FEATURE),
+      capabilities?.features?.includes(FACTORY_PAGE_CARD_DISPLAY_FEATURE),
     );
   }
 

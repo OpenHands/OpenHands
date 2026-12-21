@@ -11,7 +11,7 @@ import {
 } from "#/components/features/factories/factory-cards";
 import {
   useFactoryPage,
-  useFactoryPageCardTitlesSupported,
+  useFactoryPageCardDisplaySupported,
   useSaveFactoryPage,
 } from "#/hooks/query/use-factories";
 import { getErrorStatus } from "#/hooks/query/use-settings";
@@ -30,8 +30,8 @@ interface Draft {
  *
  * The automation service keeps the layout, so everyone sees the same page. It
  * keeps the cards, their order, their sizes and, on a service that saves
- * them, their titles: the other view options and sample cards last only until
- * the changes are saved or cancelled.
+ * them, their titles and footers: the other view options and sample cards last
+ * only until the changes are saved or cancelled.
  */
 export function useFactoryLayout(
   factoryId: string,
@@ -40,7 +40,7 @@ export function useFactoryLayout(
 ) {
   const page = useFactoryPage(factoryId, { enabled });
   const savePage = useSaveFactoryPage();
-  const savesTitles = useFactoryPageCardTitlesSupported();
+  const savesDisplay = useFactoryPageCardDisplaySupported();
   const savedPlacements = page.data?.cards;
   const saved = useMemo(
     () =>
@@ -93,7 +93,8 @@ export function useFactoryLayout(
         {
           factoryId,
           cards:
-            draft.cards && placementsFor(draft.cards, { titles: savesTitles }),
+            draft.cards &&
+            placementsFor(draft.cards, { display: savesDisplay }),
           version: draft.version,
         },
         {

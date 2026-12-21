@@ -162,17 +162,22 @@ describe("a saved page", () => {
   });
 
   it.each([
-    { name: "a title", title: "All runs", view: { title: "All runs" } },
     {
-      name: "a trimmed title",
-      title: "  All runs ",
+      name: "a title",
+      sent: { title: "All runs" },
       view: { title: "All runs" },
     },
-    { name: "no blank title", title: "   ", view: undefined },
-  ])("shows $name saved with a card", ({ title, view }) => {
+    {
+      name: "a trimmed title",
+      sent: { title: "  All runs " },
+      view: { title: "All runs" },
+    },
+    { name: "no blank title", sent: { title: "   " }, view: undefined },
+    { name: "a footer", sent: { footer: "none" }, view: { footer: "none" } },
+  ] as const)("shows $name saved with a card", ({ sent, view }) => {
     // Act
     const [card] = layoutFromPlacements(
-      [{ card_id: "platform:runs", view: { size: "small", title } }],
+      [{ card_id: "platform:runs", view: { size: "small", ...sent } }],
       testCards,
     );
 
@@ -186,23 +191,28 @@ describe("a saved page", () => {
 
   it.each([
     {
-      name: "a trimmed title",
-      titles: true,
-      title: "  All runs ",
-      saved: { title: "All runs" },
+      name: "a trimmed title and a footer",
+      display: true,
+      view: { title: "  All runs ", footer: "as_of" },
+      saved: { title: "All runs", footer: "as_of" },
     },
-    { name: "no blank title", titles: true, title: "   ", saved: {} },
     {
-      name: "no title to a service without titles",
-      titles: false,
-      title: "All runs",
+      name: "a footer without a blank title",
+      display: true,
+      view: { title: "   ", footer: "none" },
+      saved: { footer: "none" },
+    },
+    {
+      name: "no title or footer to a service without them",
+      display: false,
+      view: { title: "All runs", footer: "none" },
       saved: {},
     },
-  ])("saves $name", ({ titles, title, saved }) => {
+  ] as const)("saves $name", ({ display, view, saved }) => {
     // Act
     const placements = placementsFor(
-      [{ id: "platform:runs", size: "tall", view: { title, window: "24h" } }],
-      { titles },
+      [{ id: "platform:runs", size: "tall", view: { ...view, window: "24h" } }],
+      { display },
     );
 
     // Assert: the service has no other view option of the dashboard.

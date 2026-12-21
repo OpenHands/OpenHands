@@ -37,9 +37,9 @@ export const FACTORY_METRIC_CARD_READS_FEATURE = "factoryMetricCardReads";
 
 /**
  * The capabilities feature flag the automation service advertises when a card
- * placed on a factory page can be saved with its own title.
+ * placed on a factory page can be saved with its own title and footer.
  */
-export const FACTORY_PAGE_CARD_TITLES_FEATURE = "factoryPageCardTitles";
+export const FACTORY_PAGE_CARD_DISPLAY_FEATURE = "factoryPageCardDisplay";
 
 /**
  * The capabilities feature flag the automation service advertises when it

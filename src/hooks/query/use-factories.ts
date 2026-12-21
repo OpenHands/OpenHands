@@ -76,12 +76,12 @@ export function useFactoryMetricCardReadsSupported() {
   };
 }
 
-/** Whether a saved page keeps the card titles chosen on it. */
-export function useFactoryPageCardTitlesSupported() {
+/** Whether a saved page keeps the card titles and footers chosen on it. */
+export function useFactoryPageCardDisplaySupported() {
   const capabilities = useDeploymentCapabilities({
     enabled: hasAutomationInterface(),
   });
-  return AutomationService.supportsFactoryPageCardTitles(capabilities.data);
+  return AutomationService.supportsFactoryPageCardDisplay(capabilities.data);
 }
 
 /**

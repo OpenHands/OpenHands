@@ -306,10 +306,12 @@ export function layoutFromPlacements(
         (candidate) => candidate === placement.view?.size,
       );
       const title = placement.view?.title?.trim();
+      const footer = placement.view?.footer;
+      const view = { ...(title && { title }), ...(footer && { footer }) };
       layout.push({
         id: card.id,
         size: size ?? defaultSize(card),
-        ...(title && { view: { title } }),
+        ...(Object.keys(view).length > 0 && { view }),
       });
     }
   }
@@ -321,18 +323,23 @@ export const CARD_TITLE_MAX_LENGTH = 80;
 
 /**
  * What the service saves of a layout: the cards, in order, with their sizes,
- * and their titles when the service saves titles. It has no fields for the
- * other view options and does not know sample cards.
+ * and their titles and footers when the service saves them. It has no fields
+ * for the other view options and does not know sample cards.
  */
 export function placementsFor(
   layout: readonly PlacedCard[],
-  { titles = false }: { titles?: boolean } = {},
+  { display = false }: { display?: boolean } = {},
 ): FactoryPagePlacement[] {
   return layout
     .filter(({ id }) => !isSampleCardId(id))
     .map(({ id, size, view }) => {
-      const title = titles ? view?.title?.trim() : undefined;
-      return { card_id: id, view: { size, ...(title && { title }) } };
+      if (!display) return { card_id: id, view: { size } };
+      const title = view?.title?.trim();
+      const footer = view?.footer;
+      return {
+        card_id: id,
+        view: { size, ...(title && { title }), ...(footer && { footer }) },
+      };
     });
 }
 
