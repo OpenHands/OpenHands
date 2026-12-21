@@ -8,6 +8,7 @@ export function HeadlineRow({
   testId,
   unitTestId,
   valueClassName = "text-content",
+  inlineDescription,
   children,
 }: {
   value: ReactNode;
@@ -15,6 +16,8 @@ export function HeadlineRow({
   testId?: string;
   unitTestId?: string;
   valueClassName?: string;
+  /** Description set beside the unit instead of under the number. */
+  inlineDescription?: ReactNode;
   /** Trailing content, for example a link arrow. */
   children?: ReactNode;
 }) {
@@ -29,9 +32,20 @@ export function HeadlineRow({
       {unit ? (
         <span
           data-testid={unitTestId}
-          className="min-w-0 truncate text-sm text-muted"
+          className={cn(
+            "text-sm text-muted",
+            inlineDescription ? "shrink-0" : "min-w-0 truncate",
+          )}
         >
           {unit}
+        </span>
+      ) : null}
+      {inlineDescription ? (
+        <span
+          data-testid="metric-card-description"
+          className="ml-8 min-w-0 truncate text-xs text-muted"
+        >
+          {inlineDescription}
         </span>
       ) : null}
       {children}

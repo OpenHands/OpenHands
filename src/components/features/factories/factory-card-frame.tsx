@@ -131,7 +131,7 @@ export function FactoryCardFrame({
               <FactoryCardSizeGlyph size={option} />
             </button>
           ))}
-          {card.kind === "metric" ? (
+          {card.kind === "metric" || card.kind === "table" ? (
             <FactoryCardOptionsPopover
               card={card}
               placed={placed}

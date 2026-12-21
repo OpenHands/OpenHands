@@ -5,14 +5,22 @@ import type {
   MetricCardDeclaration,
   MetricCardRead,
   MetricCardView,
+  MetricCardReadResult,
   MetricResult,
 } from "#/types/factory-cards";
 import { formatMetric } from "#/utils/factory-cards/format-metric";
 import { cn } from "#/utils/utils";
 import { HeadlineLoading, HeadlineRow } from "./headline-row";
 import { MetricChart } from "./metric-chart";
+import { hasInlineDescription } from "./table-metric-card";
 
 const DASH = "\u2014";
+
+function isScalarMetricResult(
+  result: MetricCardReadResult,
+): result is MetricResult {
+  return !("type" in result) || result.type !== "table";
+}
 
 export type MetricCardState =
   { status: "loading" } | { status: "read"; read: MetricCardRead };
@@ -124,6 +132,13 @@ export function MetricCard({
   }
 
   const { result } = read;
+  if (!isScalarMetricResult(result)) {
+    return (
+      <p data-testid="metric-card-error" className="mt-auto text-xs text-muted">
+        {t(I18nKey.FACTORY_CARDS$ERROR, { code: "wrong_result_type" })}
+      </p>
+    );
+  }
   const hasValue = result.value !== null;
   // A card with no footer still says which period its number covers.
   const periodLabel =
@@ -139,6 +154,8 @@ export function MetricCard({
     (hasValue ? (display.unit ?? periodLabel) : undefined);
   const footerText = hasValue ? footer(result, read.asOf) : null;
   const footnote = hasValue ? display.footnote : undefined;
+  const descriptionInline =
+    hasValue && !!display.description && hasInlineDescription(view.size);
   const points = result.points ?? [];
   const showChart = view.chart !== "none" && points.length > 0;
 
@@ -150,6 +167,7 @@ export function MetricCard({
         testId={testId}
         unitTestId="metric-card-unit"
         valueClassName={hasValue ? "text-content" : "text-text-dim"}
+        inlineDescription={descriptionInline ? display.description : undefined}
       >
         {declaration.link ? (
           <ChevronRight
@@ -159,8 +177,11 @@ export function MetricCard({
         ) : null}
       </HeadlineRow>
       {hasValue ? (
-        display.description ? (
-          <p className="mt-1 truncate text-xs text-muted">
+        display.description && !descriptionInline ? (
+          <p
+            data-testid="metric-card-description"
+            className="mt-1 truncate text-xs text-muted"
+          >
             {display.description}
           </p>
         ) : null
