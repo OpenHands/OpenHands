@@ -1,3 +1,4 @@
+import { supportsProviderConnections } from "#/hooks/use-provider-connection-availability";
 import { useQuery } from "@tanstack/react-query";
 import ProviderConnectionsService from "#/api/provider-connections-service/provider-connections-service.api";
 import { useActiveBackend } from "#/contexts/active-backend-context";
@@ -18,15 +19,11 @@ export { PROVIDER_CONNECTIONS_QUERY_KEYS };
  */
 export function useProviderConnections() {
   const { backend, orgId } = useActiveBackend();
-  const isLocal = backend.kind === "local";
-  const isCloudWithOrg = backend.kind === "cloud" && !!orgId;
-  const enabled = isLocal || isCloudWithOrg;
-
   return useQuery({
     queryKey: [...PROVIDER_CONNECTIONS_QUERY_KEYS.all, backend.id, orgId],
     queryFn: ProviderConnectionsService.list,
     ...CONFIG_CACHE_OPTIONS,
-    enabled,
+    enabled: supportsProviderConnections(backend.kind, orgId),
     meta: { disableToast: true },
   });
 }
