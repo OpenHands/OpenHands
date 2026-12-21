@@ -6,10 +6,11 @@ import {
   resolveCardView,
   type ViewOption,
 } from "#/components/features/factories/factory-card-options";
-import type {
-  MetricFactoryCard,
-  PlacedCard,
-  TableFactoryCard,
+import {
+  CARD_TITLE_MAX_LENGTH,
+  type MetricFactoryCard,
+  type PlacedCard,
+  type TableFactoryCard,
 } from "#/components/features/factories/factory-cards";
 import { WINDOW_LABEL } from "#/components/features/factories/metric-card/metric-card";
 import { useClickOutsideElement } from "#/hooks/use-click-outside-element";
@@ -170,6 +171,7 @@ export function FactoryCardOptionsPopover({
               type="text"
               data-testid="factory-card-option-title"
               value={placed.view?.title ?? ""}
+              maxLength={CARD_TITLE_MAX_LENGTH}
               placeholder={name}
               onChange={(event) =>
                 layout.setView(

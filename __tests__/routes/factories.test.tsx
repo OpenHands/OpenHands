@@ -100,6 +100,7 @@ vi.mock("#/api/automation-service/automation-service.api", () => ({
     supportsAutomationDrafts: vi.fn(),
     supportsFactories: vi.fn(),
     supportsFactoryMetricCardReads: vi.fn(),
+    supportsFactoryPageCardDisplay: vi.fn(),
     listFactories: vi.fn(),
     getFactory: vi.fn(),
     getFactoryPage: vi.fn(),
@@ -2033,6 +2034,65 @@ describe("a factory's saved overview layout", () => {
     expect(shownCards()).toEqual([["platform:runs", "tall"]]);
   });
 
+  it.each([
+    {
+      service: "saves them",
+      display: true,
+      saved: { title: "All runs", footer: "as_of" },
+    },
+    // An older service refuses either field, which would refuse the whole save.
+    { service: "does not save them", display: false, saved: {} },
+  ])(
+    "saves a card's new title and footer when the service $service",
+    async ({ display, saved }) => {
+      // Arrange
+      const user = userEvent.setup();
+      vi.mocked(
+        AutomationService.supportsFactoryPageCardDisplay,
+      ).mockReturnValue(display);
+      vi.mocked(AutomationService.getFactoryPage).mockResolvedValue(
+        failedThenRuns,
+      );
+      vi.mocked(AutomationService.saveFactoryPage).mockImplementation(
+        async (_factoryId, body) => ({
+          ...unsavedPage,
+          cards: body.cards,
+          version: 3,
+        }),
+      );
+      renderAt("/factories/f-core/overview");
+      await editLayout(user);
+
+      // Act
+      await user.click(
+        screen.getByTestId("factory-card-options-platform:runs"),
+      );
+      await user.type(
+        screen.getByTestId("factory-card-option-title"),
+        "  All runs ",
+      );
+      await user.selectOptions(
+        screen.getByTestId("factory-card-option-footer"),
+        "as_of",
+      );
+      await user.click(saveButton()!);
+
+      // Assert
+      await waitFor(() => expect(saveButton()).not.toBeInTheDocument());
+      expect(AutomationService.saveFactoryPage).toHaveBeenCalledWith("f-core", {
+        cards: [
+          { card_id: "platform:failed", view: { size: "large" } },
+          { card_id: "platform:runs", view: { size: "small", ...saved } },
+        ],
+        version: 2,
+      });
+      expect(
+        within(screen.getByTestId("factory-card-platform:runs")).queryByText(
+          "All runs",
+        ) !== null,
+      ).toBe(display);
+    },
+  );
   it("offers the runs per day card every size, small to full like the other cards, and resizes it", async () => {
     // Arrange
     const user = userEvent.setup();

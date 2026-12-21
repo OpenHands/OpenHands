@@ -75,6 +75,8 @@ const CAPABILITIES: DeploymentCapabilities = {
     "repoUpdate",
     "factories",
     "factoryMetricCardReads",
+    // The page saves card titles and footers (OpenHands/automation PR #952).
+    "factoryPageCardDisplay",
   ],
   repoProviders: ["bitbucket", "github", "gitlab"],
   eventSources: [
