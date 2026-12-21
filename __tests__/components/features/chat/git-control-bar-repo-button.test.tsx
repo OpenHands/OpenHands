@@ -26,7 +26,9 @@ vi.mock("#/components/features/chat/git-external-link-icon", () => ({
 
 // Mock RepoForkedIcon
 vi.mock("#/icons/repo-forked.svg?react", () => ({
-  default: () => <span data-testid="repo-forked-icon">forked</span>,
+  default: (props: Record<string, unknown>) => (
+    <span data-testid={props["data-testid"] ?? "repo-forked-icon"}>forked</span>
+  ),
 }));
 
 vi.mock("#/hooks/query/use-settings", () => ({
@@ -75,6 +77,17 @@ describe("GitControlBarRepoButton", () => {
       expect(screen.getByTestId("git-external-link-icon")).toBeInTheDocument();
     });
 
+    it("should mark the repository as locked for the conversation", () => {
+      render(
+        <GitControlBarRepoButton
+          selectedRepository="owner/repo"
+          gitProvider="github"
+        />,
+      );
+
+      expect(screen.getByTestId("git-chip-lock-icon")).toBeInTheDocument();
+    });
+
     it("should not show repo forked icon", () => {
       render(
         <GitControlBarRepoButton
@@ -101,6 +114,21 @@ describe("GitControlBarRepoButton", () => {
     });
   });
 
+  describe("when an inert workspace name is provided", () => {
+    it("should mark the workspace as locked for the conversation", () => {
+      render(
+        <GitControlBarRepoButton
+          selectedRepository={null}
+          gitProvider={null}
+          workspaceName="my-project"
+          disabled
+        />,
+      );
+
+      expect(screen.getByTestId("git-chip-lock-icon")).toBeInTheDocument();
+    });
+  });
+
   describe("when no repository is connected", () => {
     it("should render as a button with 'Connect Repo' i18n key", () => {
       render(
@@ -115,7 +143,7 @@ describe("GitControlBarRepoButton", () => {
       expect(screen.getByText("COMMON$CONNECT_REPO")).toBeInTheDocument();
     });
 
-    it("should show folder-open icon for connect-repo CTA", () => {
+    it("should show repo-forked icon for connect-repo CTA", () => {
       render(
         <GitControlBarRepoButton
           selectedRepository={null}
@@ -126,7 +154,20 @@ describe("GitControlBarRepoButton", () => {
       expect(
         screen.getByTestId("git-control-bar-connect-repo-icon"),
       ).toBeInTheDocument();
-      expect(screen.queryByTestId("repo-forked-icon")).not.toBeInTheDocument();
+    });
+
+    it("should keep the connect-repo CTA unlocked", () => {
+      render(
+        <GitControlBarRepoButton
+          selectedRepository={null}
+          gitProvider={null}
+          disabled
+        />,
+      );
+
+      expect(
+        screen.queryByTestId("git-chip-lock-icon"),
+      ).not.toBeInTheDocument();
     });
 
     it("should not show external link icon", () => {

@@ -1,0 +1,163 @@
+import { GripVertical, X } from "lucide-react";
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import {
+  CARD_SIZE_LABEL,
+  FactoryCardSizeGlyph,
+} from "#/components/features/factories/factory-card-size-glyph";
+import { FactoryCardOptionsPopover } from "#/components/features/factories/factory-card-options-popover";
+import type {
+  CardSize,
+  FactoryCard,
+  PlacedCard,
+} from "#/components/features/factories/factory-cards";
+import type { FactoryLayout } from "#/hooks/use-factory-layout";
+import { I18nKey } from "#/i18n/declaration";
+import { extensionModuleCardSurfaceClassName } from "#/utils/extension-module-card-classes";
+import { cn } from "#/utils/utils";
+
+const SIZE_CLASS: Record<CardSize, string> = {
+  small: "",
+  tall: "row-span-2",
+  large: "row-span-2 @sm:col-span-2",
+  full: "row-span-3 @sm:col-span-2 @2xl:col-span-4",
+};
+
+const CONTROL_CLASS =
+  "flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-interactive-hover hover:text-content focus:outline-none focus-visible:ring-1 focus-visible:ring-focus";
+
+const STEP_BY_KEY: Record<string, -1 | 1 | undefined> = {
+  ArrowLeft: -1,
+  ArrowUp: -1,
+  ArrowRight: 1,
+  ArrowDown: 1,
+};
+
+/** One card on the page: its size, its title and, while editing, the controls that move, resize and remove it. */
+export function FactoryCardFrame({
+  card,
+  placed,
+  title,
+  layout,
+  onMoveWithKeyboard,
+  dropLine,
+  children,
+}: {
+  card: FactoryCard;
+  placed: PlacedCard;
+  /** The saved title override, else the card's own. */
+  title: string;
+  layout: FactoryLayout;
+  onMoveWithKeyboard: (id: string, step: -1 | 1) => void;
+  /** Where the dragged card would land, drawn on this edge. */
+  dropLine: "left" | "right" | "top" | "bottom" | null;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation("openhands");
+  const { size } = placed;
+  const name = title;
+
+  return (
+    <li
+      data-card={card.id}
+      data-size={size}
+      data-testid={`factory-card-${card.id}`}
+      className={cn(
+        extensionModuleCardSurfaceClassName,
+        "relative flex min-w-0 flex-col p-4",
+        SIZE_CLASS[size],
+        layout.isEditing && "inset-ring inset-ring-border",
+        layout.draggedId === card.id && "opacity-40",
+      )}
+    >
+      {dropLine ? (
+        <span
+          aria-hidden="true"
+          data-testid="factory-card-drop-line"
+          className={cn(
+            "absolute rounded-full bg-focus",
+            dropLine === "left" && "inset-y-3 left-0 w-1",
+            dropLine === "right" && "inset-y-3 right-0 w-1",
+            dropLine === "top" && "inset-x-3 top-0 h-1",
+            dropLine === "bottom" && "inset-x-3 bottom-0 h-1",
+          )}
+        />
+      ) : null}
+      {layout.isEditing ? (
+        <div className="-mx-1 -mt-1 mb-1 flex items-center">
+          {/* Not a <button>: Firefox does not start a drag on one. */}
+          <div
+            role="button"
+            tabIndex={0}
+            draggable
+            data-card-handle={card.id}
+            aria-label={t(I18nKey.FACTORIES$MOVE_CARD, { name })}
+            onDragStart={(event) => {
+              const { dataTransfer, currentTarget } = event;
+              dataTransfer.effectAllowed = "move";
+              dataTransfer.setData("text/plain", card.id);
+              const frame = currentTarget.closest("li");
+              if (frame) dataTransfer.setDragImage(frame, 24, 24);
+              layout.setDraggedId(card.id);
+            }}
+            onDragEnd={() => layout.setDraggedId(null)}
+            onKeyDown={(event) => {
+              const step = STEP_BY_KEY[event.key];
+              if (!step) return;
+              event.preventDefault();
+              onMoveWithKeyboard(card.id, step);
+            }}
+            className={cn(
+              CONTROL_CLASS,
+              "mr-auto cursor-grab active:cursor-grabbing",
+            )}
+          >
+            <GripVertical className="size-4" aria-hidden />
+          </div>
+          {card.sizes.map((option) => (
+            <button
+              key={option}
+              type="button"
+              aria-label={`${name}: ${t(CARD_SIZE_LABEL[option])}`}
+              title={t(CARD_SIZE_LABEL[option])}
+              aria-pressed={option === size}
+              onClick={() => layout.resize(card.id, option)}
+              className={cn(
+                CONTROL_CLASS,
+                option === size && "bg-surface-raised text-content",
+              )}
+            >
+              <FactoryCardSizeGlyph size={option} />
+            </button>
+          ))}
+          {card.kind === "metric" ? (
+            <FactoryCardOptionsPopover
+              card={card}
+              placed={placed}
+              name={name}
+              layout={layout}
+              controlClassName={cn(CONTROL_CLASS, "ml-1")}
+            />
+          ) : null}
+          <button
+            type="button"
+            aria-label={t(I18nKey.FACTORIES$REMOVE_CARD, { name })}
+            onClick={() => layout.remove(card.id)}
+            className={cn(CONTROL_CLASS, "ml-1")}
+          >
+            <X className="size-4" aria-hidden />
+          </button>
+        </div>
+      ) : null}
+      <h3 className="truncate text-sm text-muted">{name}</h3>
+      <div
+        className={cn(
+          "flex min-h-0 flex-1 flex-col",
+          layout.isEditing && "pointer-events-none",
+        )}
+      >
+        {children}
+      </div>
+    </li>
+  );
+}

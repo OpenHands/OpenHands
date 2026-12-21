@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { HttpError } from "@openhands/typescript-client";
 import {
   setActiveSelection,
   setRegisteredBackends,
@@ -6,12 +7,14 @@ import {
 import type { Backend } from "#/api/backend-registry/types";
 import type { Automation, AutomationSpec } from "#/types/automation";
 import type { GitSyncStatus } from "#/types/git-sync";
+import { AutomationImportRunBudgetError } from "#/utils/automation-export";
 import { bytesToBase64 } from "#/utils/base64";
 import AutomationService from "./automation-service.api";
 
 const {
   localAxios,
   callCloudProxy,
+  callCloudProxyStream,
   clearPendingLocalTelemetryRevocation,
   getTelemetryConsent,
   getTelemetryDistinctId,
@@ -26,6 +29,7 @@ const {
     delete: vi.fn(),
   },
   callCloudProxy: vi.fn(),
+  callCloudProxyStream: vi.fn(),
   clearPendingLocalTelemetryRevocation: vi.fn(),
   getTelemetryConsent: vi.fn(),
   getTelemetryDistinctId: vi.fn(),
@@ -41,6 +45,7 @@ vi.mock("axios", () => ({
 
 vi.mock("#/api/cloud/proxy", () => ({
   callCloudProxy,
+  callCloudProxyStream,
 }));
 
 vi.mock("#/services/telemetry", () => ({
@@ -110,9 +115,16 @@ describe("AutomationService.getSdkVersion", () => {
 
     await expect(AutomationService.getSdkVersion()).resolves.toBe("1.36.1");
 
-    expect(localAxios.get).toHaveBeenCalledWith("/api/automation/sdk-version", {
-      timeout: 5000,
-    });
+    expect(localAxios.get).toHaveBeenCalledWith(
+      "/api/automation/sdk-version",
+      expect.objectContaining({
+        baseURL: localBackend.host,
+        headers: expect.objectContaining({
+          "X-Session-API-Key": localBackend.apiKey,
+        }),
+        timeout: 5000,
+      }),
+    );
   });
 
   it("fetches the cloud automation SDK version through the cloud proxy", async () => {
@@ -128,6 +140,7 @@ describe("AutomationService.getSdkVersion", () => {
         method: "GET",
         path: "/api/automation/sdk-version",
         headers: expect.objectContaining({ "X-Org-Id": "org-1" }),
+        orgId: "org-1",
         timeoutSeconds: 5,
       }),
     );
@@ -137,6 +150,172 @@ describe("AutomationService.getSdkVersion", () => {
     localAxios.get.mockRejectedValueOnce(new Error("not running"));
 
     await expect(AutomationService.getSdkVersion()).resolves.toBeNull();
+  });
+});
+
+describe("AutomationService.getVersionInfo", () => {
+  beforeEach(() => {
+    setRegisteredBackends([localBackend]);
+    setActiveSelection({ backendId: localBackend.id });
+  });
+
+  afterEach(() => {
+    setActiveSelection(null);
+    setRegisteredBackends([]);
+    vi.clearAllMocks();
+  });
+
+  it("returns the running automation and SDK package versions locally", async () => {
+    localAxios.get.mockResolvedValueOnce({
+      data: { package_version: "1.32.1", sdk_version: "1.62.0" },
+    });
+
+    await expect(AutomationService.getVersionInfo()).resolves.toEqual({
+      packageVersion: "1.32.1",
+      sdkVersion: "1.62.0",
+    });
+
+    expect(localAxios.get).toHaveBeenCalledWith(
+      "/api/automation/server_info",
+      expect.objectContaining({
+        baseURL: localBackend.host,
+        headers: expect.objectContaining({
+          "X-Session-API-Key": localBackend.apiKey,
+        }),
+        timeout: 5000,
+      }),
+    );
+  });
+
+  it("uses the backend captured by the request when local selection changes", async () => {
+    const capturedBackend = {
+      ...localBackend,
+      id: "local-a",
+      host: "http://local-a",
+      apiKey: "key-a",
+    };
+    const switchedBackend = {
+      ...localBackend,
+      id: "local-b",
+      host: "http://local-b",
+      apiKey: "key-b",
+    };
+    setRegisteredBackends([capturedBackend, switchedBackend]);
+    setActiveSelection({ backendId: capturedBackend.id });
+    localAxios.get.mockResolvedValueOnce({
+      data: { package_version: "1.32.1", sdk_version: "1.62.0" },
+    });
+
+    const request = AutomationService.getVersionInfo({
+      backend: capturedBackend,
+      orgId: null,
+    });
+    setActiveSelection({ backendId: switchedBackend.id });
+    await request;
+
+    expect(localAxios.get).toHaveBeenCalledWith(
+      "/api/automation/server_info",
+      expect.objectContaining({
+        baseURL: capturedBackend.host,
+        headers: expect.objectContaining({
+          "X-Session-API-Key": capturedBackend.apiKey,
+        }),
+      }),
+    );
+  });
+
+  it("fetches Cloud automation versions through the scoped Cloud API", async () => {
+    setRegisteredBackends([cloudBackend]);
+    setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
+    const capturedActive = { backend: cloudBackend, orgId: "org-1" };
+    setActiveSelection({ backendId: cloudBackend.id, orgId: "org-2" });
+    callCloudProxy.mockResolvedValueOnce({
+      package_version: "1.33.0",
+      sdk_version: "1.62.0",
+    });
+
+    await expect(
+      AutomationService.getVersionInfo(capturedActive),
+    ).resolves.toEqual({
+      packageVersion: "1.33.0",
+      sdkVersion: "1.62.0",
+    });
+
+    expect(callCloudProxy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        backend: cloudBackend,
+        method: "GET",
+        path: "/api/automation/server_info",
+        headers: expect.objectContaining({ "X-Org-Id": "org-1" }),
+        orgId: "org-1",
+        timeoutSeconds: 5,
+      }),
+    );
+  });
+
+  it("returns null when the server-info endpoint is unavailable", async () => {
+    localAxios.get.mockRejectedValueOnce(new Error("not running"));
+
+    await expect(AutomationService.getVersionInfo()).resolves.toBeNull();
+  });
+
+  it("reads the SDK version from older automation services without server info", async () => {
+    localAxios.get.mockRejectedValueOnce(
+      Object.assign(new Error("not found"), { response: { status: 404 } }),
+    );
+    localAxios.get.mockResolvedValueOnce({
+      data: { sdk_version: "1.36.1" },
+    });
+
+    await expect(AutomationService.getVersionInfo()).resolves.toEqual({
+      packageVersion: null,
+      sdkVersion: "1.36.1",
+    });
+
+    expect(localAxios.get).toHaveBeenNthCalledWith(
+      2,
+      "/api/automation/sdk-version",
+      expect.objectContaining({ baseURL: localBackend.host }),
+    );
+  });
+
+  it("keeps the legacy Cloud SDK fallback pinned to the captured organization", async () => {
+    setRegisteredBackends([cloudBackend]);
+    setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
+    const capturedActive = { backend: cloudBackend, orgId: "org-1" };
+    setActiveSelection({ backendId: cloudBackend.id, orgId: "org-2" });
+    callCloudProxy
+      .mockRejectedValueOnce(new HttpError(404, "Not Found"))
+      .mockResolvedValueOnce({ sdk_version: "1.36.2" });
+
+    await expect(
+      AutomationService.getVersionInfo(capturedActive),
+    ).resolves.toEqual({ packageVersion: null, sdkVersion: "1.36.2" });
+
+    expect(callCloudProxy).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        path: "/api/automation/server_info",
+        headers: expect.objectContaining({ "X-Org-Id": "org-1" }),
+        orgId: "org-1",
+      }),
+    );
+    expect(callCloudProxy).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        path: "/api/automation/sdk-version",
+        headers: expect.objectContaining({ "X-Org-Id": "org-1" }),
+        orgId: "org-1",
+      }),
+    );
+  });
+
+  it("does not report unknown version sentinels as installed packages", async () => {
+    localAxios.get.mockResolvedValueOnce({
+      data: { package_version: "unknown", sdk_version: "unknown" },
+    });
+
+    await expect(AutomationService.getVersionInfo()).resolves.toBeNull();
   });
 });
 
@@ -452,6 +631,87 @@ describe("AutomationService.createAutomation", () => {
     );
     expect(localAxios.patch).not.toHaveBeenCalled();
     expect(created).toEqual(createdAutomation);
+  });
+
+  describe("with a run budget", () => {
+    const cappedSpec: AutomationSpec = {
+      ...spec,
+      plugins: undefined,
+      enabled: false,
+      max_budget_per_run: 0.025,
+    };
+    const advertiseFeatures = (features: string[]) =>
+      localAxios.get.mockResolvedValue({ data: { features } });
+
+    it("creates the disabled copy with its budget", async () => {
+      advertiseFeatures(["maxBudgetPerRun"]);
+      localAxios.patch.mockResolvedValueOnce({
+        data: {
+          ...createdAutomation,
+          enabled: false,
+          max_budget_per_run: 0.025,
+        },
+      });
+
+      const created = await AutomationService.createAutomation(cappedSpec);
+
+      expect(localAxios.post).toHaveBeenCalledWith(
+        "/api/automation/v1/preset/prompt",
+        expect.objectContaining({ max_budget_per_run: 0.025 }),
+        expect.any(Object),
+      );
+      expect(created).toMatchObject({
+        enabled: false,
+        max_budget_per_run: 0.025,
+      });
+    });
+
+    it.each([
+      {
+        name: "the service does not advertise budgets",
+        arrange: () => advertiseFeatures([]),
+        importedSpec: cappedSpec,
+      },
+      {
+        name: "capability discovery fails",
+        arrange: () => localAxios.get.mockRejectedValue(new Error("down")),
+        importedSpec: cappedSpec,
+      },
+      {
+        name: "the automation runs plugins",
+        arrange: () => advertiseFeatures(["maxBudgetPerRun"]),
+        importedSpec: { ...cappedSpec, plugins: spec.plugins },
+      },
+    ])(
+      "refuses before writing anything when $name",
+      async ({ arrange, importedSpec }) => {
+        arrange();
+
+        const result = AutomationService.createAutomation(importedSpec);
+
+        await expect(result).rejects.toBeInstanceOf(
+          AutomationImportRunBudgetError,
+        );
+
+        expect(localAxios.post).not.toHaveBeenCalled();
+        expect(localAxios.patch).not.toHaveBeenCalled();
+      },
+    );
+
+    it("removes the copy when the service drops its budget", async () => {
+      advertiseFeatures(["maxBudgetPerRun"]);
+
+      const result = AutomationService.createAutomation(cappedSpec);
+
+      await expect(result).rejects.toBeInstanceOf(
+        AutomationImportRunBudgetError,
+      );
+
+      expect(localAxios.delete).toHaveBeenCalledWith(
+        "/api/automation/v1/created-automation",
+        expect.any(Object),
+      );
+    });
   });
 });
 
@@ -788,6 +1048,63 @@ describe("AutomationService factories", () => {
     );
   });
 
+  it("streams factory card updates through the cloud proxy", async () => {
+    setRegisteredBackends([cloudBackend]);
+    setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
+    const onCard = vi.fn();
+    const signal = new AbortController().signal;
+    const event = {
+      card_id: "merged-prs",
+      as_of: "2026-12-18T00:00:00Z",
+      result: {
+        type: "scalar",
+        value: 7,
+        count: 1,
+        window: { label: "7d", until: "2026-12-18T00:00:00Z" },
+      },
+    };
+    callCloudProxyStream.mockResolvedValueOnce(
+      new Response(`event: card\ndata: ${JSON.stringify(event)}\n\n`, {
+        headers: { "content-type": "text/event-stream" },
+      }),
+    );
+
+    await AutomationService.streamFactoryPageCardReads(
+      "factory-1",
+      [
+        {
+          cardId: "merged-prs",
+          key: { name: "merged_prs", kind: "flow", reporting: "events" },
+          operation: "sum",
+          window: "7d",
+          bucket: null,
+          headline: "window_total",
+        },
+      ],
+      { signal, onCard },
+    );
+
+    expect(callCloudProxyStream).toHaveBeenCalledWith(
+      expect.objectContaining({
+        backend: cloudBackend,
+        method: "POST",
+        path: "/api/automation/v1/factories/factory-1/pages/default/reads",
+        body: {
+          window: "7d",
+          cards: [{ card_id: "merged-prs" }],
+        },
+        headers: expect.objectContaining({ Accept: "text/event-stream" }),
+        signal,
+      }),
+    );
+    expect(onCard).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cardId: "merged-prs",
+        result: expect.objectContaining({ value: 7, count: 1 }),
+      }),
+    );
+  });
+
   it("gets one factory by id", async () => {
     localAxios.get.mockResolvedValueOnce({ data: factory });
 
@@ -821,6 +1138,60 @@ describe("AutomationService factories", () => {
     expect(localAxios.patch).toHaveBeenCalledWith(
       "/api/automation/v1/factories/factory-1",
       { name: "Renamed" },
+    );
+  });
+
+  it("loads a factory's page", async () => {
+    const page = { id: "default", name: "Default", cards: null, version: 0 };
+    localAxios.get.mockResolvedValueOnce({ data: page });
+
+    await expect(
+      AutomationService.getFactoryPage("factory-1"),
+    ).resolves.toEqual(page);
+
+    expect(localAxios.get).toHaveBeenCalledWith(
+      "/api/automation/v1/factories/factory-1/pages/default",
+    );
+  });
+
+  it("saves a factory's page with the version it replaces", async () => {
+    const body = {
+      cards: [{ card_id: "platform:runs", view: { size: "tall" } }],
+      version: 2,
+    };
+    const saved = { id: "default", name: "Default", ...body, version: 3 };
+    localAxios.put.mockResolvedValueOnce({ data: saved });
+
+    await expect(
+      AutomationService.saveFactoryPage("factory-1", body),
+    ).resolves.toEqual(saved);
+
+    expect(localAxios.put).toHaveBeenCalledWith(
+      "/api/automation/v1/factories/factory-1/pages/default",
+      body,
+    );
+  });
+
+  it("saves a factory's page through the cloud proxy", async () => {
+    setRegisteredBackends([cloudBackend]);
+    setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
+    const body = { cards: null, version: 4 };
+    callCloudProxy.mockResolvedValueOnce({
+      id: "default",
+      name: "Default",
+      cards: null,
+      version: 5,
+    });
+
+    await AutomationService.saveFactoryPage("factory-1", body);
+
+    expect(callCloudProxy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        backend: cloudBackend,
+        method: "PUT",
+        path: "/api/automation/v1/factories/factory-1/pages/default",
+        body,
+      }),
     );
   });
 
@@ -874,6 +1245,25 @@ describe("AutomationService factories", () => {
       ),
     ).toBe(expected);
   });
+
+  it.each([
+    [["factories", "factoryMetricCardReads"], true],
+    [["factories"], false],
+    [undefined, false],
+  ])(
+    "reads factory metric card read support from capabilities %j",
+    (features, expected) => {
+      const capabilities = features ? { features } : undefined;
+
+      expect(
+        AutomationService.supportsFactoryMetricCardReads(
+          capabilities as Parameters<
+            typeof AutomationService.supportsFactoryMetricCardReads
+          >[0],
+        ),
+      ).toBe(expected);
+    },
+  );
 });
 
 describe("AutomationService key-value store reads", () => {
