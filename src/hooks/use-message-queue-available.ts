@@ -7,9 +7,9 @@ import { AgentState } from "#/types/agent-state";
 export const MESSAGE_QUEUE_FEATURE_KEY = "message_queue";
 
 /**
- * Whether the composer offers "Send when it finishes" and "Stop and send":
- * the switch is on and the agent is working on a turn. Plan mode sends to the
- * planner, whose queue the composer does not show, so it keeps plain Send.
+ * Whether the composer offers "Send when it finishes": the switch is on and
+ * the agent is working on a turn. Plan mode sends to the planner, whose turns
+ * the queue does not follow, so it keeps plain Send.
  */
 export function useMessageQueueAvailable(): boolean {
   const enabled = useIsExperimentalFeatureEnabled(MESSAGE_QUEUE_FEATURE_KEY);
