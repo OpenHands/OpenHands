@@ -14,6 +14,10 @@ const EMPTY: QueuedDraft[] = [];
 const newQueuedDraftId = (): string =>
   `queued-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
+// Waiting, or sent without a confirmed arrival: the user may act on it.
+const isClaimable = (q: QueuedDraft): boolean =>
+  q.sending ? q.sending.lost === true : true;
+
 const queuedDrafts = (conversationId: string): QueuedDraft[] =>
   getConversationState(conversationId).queuedMessages ?? EMPTY;
 
@@ -59,7 +63,7 @@ export function claimQueuedDraft(
     [target] = queue;
     if (target?.failed) return undefined;
   } else {
-    target = queue.find((q) => q.id === id && (!q.sending || q.sending.lost));
+    target = queue.find((q) => q.id === id && isClaimable(q));
   }
   if (!target) return undefined;
   const claimed: QueuedDraft = {
@@ -126,9 +130,7 @@ export function takeQueuedDraft(
   id: string,
 ): QueuedDraft | undefined {
   const queue = queuedDrafts(conversationId);
-  const taken = queue.find(
-    (q) => q.id === id && (!q.sending || q.sending.lost),
-  );
+  const taken = queue.find((q) => q.id === id && isClaimable(q));
   if (
     taken &&
     writeQueue(
