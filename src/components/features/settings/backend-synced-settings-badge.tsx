@@ -37,7 +37,12 @@ export function BackendSyncedSettingsBadge() {
       data-testid="backend-synced-settings-badge"
       className="flex items-center"
     >
-      <Typography.Text className="text-2xs font-medium text-text-secondary leading-5">
+      <Typography.Text
+        size="2xs"
+        weight="medium"
+        leading="5"
+        className="text-text-secondary"
+      >
         {t(I18nKey.SETTINGS$BACKEND_SYNCED_BADGE, {
           name,
           host: active.backend.host,

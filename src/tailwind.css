@@ -29,6 +29,7 @@
 
 @theme inline {
   --color-repository-menu-error-dark: #f87171;
+  --color-canvas-app-error-panel: #0a0a0a;
   /* Existing quote and tool-result paint is fixed across light/dark themes.
      Keep these distinct from theme-varying muted/status feedback roles. */
   --color-markdown-quote: #8c8c8c;
@@ -71,6 +72,8 @@
   --spacing-code-inline-x: 0.4em;
   --spacing-code-inline-y: 0.2em;
   --spacing-code-block: 1em;
+  /* One row of cards on a factory's Overview. */
+  --grid-auto-rows-factory-card: 10rem;
 
   /* Compact metadata retains its original pixel sizes and inherited leading. */
   --text-2xs: 11px;
@@ -161,6 +164,11 @@
   --shadow-badge-inset: inset 0 1px 0 color-mix(in srgb, var(--oh-contrast) 18%, transparent);
   --shadow-reorder-before: inset 0 2px 0 0 var(--oh-focus);
   --shadow-reorder-after: inset 0 -2px 0 0 var(--oh-focus);
+
+  /* Existing loading/activity decorations retain their exact paint and pixels. */
+  --color-automation-streaming: #D5C76B;
+  --shadow-automation-streaming: 0 0 24px rgba(213,199,107,0.24);
+  --shadow-session-ready: 0 0 0 3px color-mix(in srgb,var(--oh-status-success) 22%,transparent);
 
   /* Focus / interactive state aliases */
   --color-focus: var(--oh-focus);
@@ -870,6 +878,15 @@ code .token {
     0 7px 16px 0 rgba(0, 0, 0, 0.05);
 }
 
+/* An open bucket on a factory card's chart: the period has not ended yet. */
+@utility metric-bar-partial {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--oh-color-content-2) 0 2px,
+    transparent 2px 6px
+  );
+}
+
 /* Shine text effect for streaming content */
 /* Important at the call site preserves the former inline animation's precedence
    over caller styles; unrelated caller layout styles remain untouched. */
@@ -1045,6 +1062,39 @@ code .token {
 
 @utility managed-agents-dialog-height {
   height: 80vh;
+}
+
+@utility bg-automation-pending {
+  background-image: repeating-linear-gradient(-45deg,var(--oh-muted) 0 1.5px,var(--oh-border) 1.5px 3px);
+}
+
+/* Preserve the loading conversation's ordered percentage widths, at any root size. */
+@utility w-chat-skeleton-25 {
+  width: 25%;
+}
+@utility w-chat-skeleton-60 {
+  width: 60%;
+}
+@utility w-chat-skeleton-45 {
+  width: 45%;
+}
+@utility w-chat-skeleton-65 {
+  width: 65%;
+}
+@utility w-chat-skeleton-35 {
+  width: 35%;
+}
+@utility w-chat-skeleton-50 {
+  width: 50%;
+}
+@utility w-chat-skeleton-30 {
+  width: 30%;
+}
+@utility w-chat-skeleton-75 {
+  width: 75%;
+}
+@utility w-chat-skeleton-55 {
+  width: 55%;
 }
 
 @utility extension-dialog-viewport {

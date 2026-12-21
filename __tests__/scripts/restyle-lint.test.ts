@@ -345,7 +345,7 @@ import * as Parts from "#/ui/typography";`;
     },
     { jsx: '<Parts.H3 className="mb-2 text-contrast" />', allowed: true },
     { jsx: '<Title className="bg-danger rounded-full" />', allowed: false },
-    // Body typography and the generic variant API await their own audit.
+    // Body typography and the generic variant API use the same guarded boundary.
     ...[
       "Text",
       "Paragraph",
@@ -357,11 +357,11 @@ import * as Parts from "#/ui/typography";`;
       "Parts.Typography.Text",
     ].map((component) => ({
       jsx: `<${component} className="text-xl font-bold leading-normal bg-danger" />`,
-      allowed: true,
+      allowed: false,
     })),
     {
       jsx: '<Type variant="h1" className="text-xl font-bold leading-normal" />',
-      allowed: true,
+      allowed: false,
     },
     { jsx: '<h1 className="text-2xl font-bold" />', allowed: true },
   ];
@@ -538,6 +538,84 @@ ${cases.map(({ jsx }) => jsx).join("\n")}
   it("keeps appearance ownership inside primitive implementations", async () => {
     const [result] = await eslint.lintText(source, {
       filePath: "src/ui/menu-help-probe.tsx",
+    });
+    expect(result.fatalErrorCount).toBe(0);
+    expect(
+      result.messages.filter(({ ruleId }) => ruleId === "shadcn/no-restyle"),
+    ).toEqual([]);
+  });
+});
+
+describe("Body Typography appearance contracts", () => {
+  const imports = `import { Text, Paragraph, CodeBlock, Text as Copy, Paragraph as Body, CodeBlock as Code, Typography as Type } from "#/ui/typography";
+import * as Parts from "#/ui/typography";`;
+  const cases = [
+    ...["Text", "Paragraph", "CodeBlock"].flatMap((name, index) =>
+      [
+        name,
+        ["Copy", "Body", "Code"][index],
+        `Type.${name}`,
+        `Parts.${name}`,
+        `Parts.Typography.${name}`,
+      ].flatMap((component) =>
+        [
+          "text-xs",
+          "font-bold",
+          "font-mono",
+          "leading-4",
+          "tracking-wide",
+          "uppercase",
+          "hover:text-xl",
+          "menu-caption-text",
+          "menu-detail-text",
+          "hover:menu-caption-text",
+          "menu-detail-text!",
+        ].map((classes) => ({
+          jsx: `<${component} className="${classes}" />`,
+          allowed: false,
+        })),
+      ),
+    ),
+    ...["Type", "Parts.Typography"].flatMap((component) =>
+      ["span", "p", "codeBlock", "h1", "h2", "h3"].map((variant) => ({
+        jsx: `<${component} variant="${variant}" className="text-xs font-bold" />`,
+        allowed: false,
+      })),
+    ),
+    {
+      jsx: '<Copy size="xs" weight="medium" family="mono" leading="4" tracking="metadata" casing="uppercase" className="block w-full mt-2 px-2 text-center text-muted hover:text-contrast truncate whitespace-pre-wrap break-words text-nowrap line-clamp-2" />',
+      allowed: true,
+    },
+    {
+      jsx: '<Body className="transition-transform duration-300 motion-reduce:transition-none group-hover:translate-x-1" />',
+      allowed: true,
+    },
+    { jsx: '<Code className="overflow-auto text-danger" />', allowed: true },
+    { jsx: '<Copy className="bg-danger rounded-full" />', allowed: false },
+    { jsx: '<span className="text-xs font-bold" />', allowed: true },
+  ];
+  const source = `${imports}
+export function Probe() { return <>
+${cases.map(({ jsx }) => jsx).join("\n")}
+</>; }`;
+
+  it("guards all body import forms and generic variants without blocking caller layout, colors or motion", async () => {
+    const [result] = await eslint.lintText(source, {
+      filePath: "src/routes/body-typography-probe.tsx",
+    });
+    expect(result.fatalErrorCount).toBe(0);
+    const findings = result.messages.filter(
+      ({ ruleId }) => ruleId === "shadcn/no-restyle",
+    );
+    expect(new Set(findings.map(({ line }) => line - 4))).toEqual(
+      new Set(cases.flatMap(({ allowed }, index) => (allowed ? [] : [index]))),
+    );
+    expect(findings.every(({ severity }) => severity === 2)).toBe(true);
+  });
+
+  it("keeps body primitive implementations responsible for appearance", async () => {
+    const [result] = await eslint.lintText(source, {
+      filePath: "src/ui/body-typography-probe.tsx",
     });
     expect(result.fatalErrorCount).toBe(0);
     expect(
