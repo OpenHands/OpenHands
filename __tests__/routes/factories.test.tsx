@@ -2359,7 +2359,7 @@ describe("installed metric card on a factory overview", () => {
     });
   });
 
-  it("renders the first installed scalar declaration with its declared window", async () => {
+  it("renders an installed scalar declaration with its declared window", async () => {
     // Act
     renderAt("/factories/f-core/overview");
 
@@ -2570,6 +2570,113 @@ describe("installed metric card on a factory overview", () => {
         "Busy",
       ),
     ).toBeInTheDocument();
+  });
+
+  describe("with more than one installed declaration", () => {
+    const [mergedPrs] = metricFactory.metric_cards!;
+    const twoCardFactory: Factory = {
+      ...metricFactory,
+      metric_cards: [
+        {
+          ...mergedPrs,
+          id: "open-issues",
+          title: "Open issues",
+          query: { ...mergedPrs.query, key: "open_issues" },
+          sizes: ["small", "full"],
+          default_view: { ...mergedPrs.default_view, size: "small" },
+        },
+        mergedPrs,
+      ],
+      outcome_keys: {
+        ...metricFactory.outcome_keys,
+        open_issues: { kind: "level" },
+      },
+    };
+
+    beforeEach(() => {
+      vi.mocked(AutomationService.getFactory).mockResolvedValue(twoCardFactory);
+    });
+
+    it("places every installed card, in declared order, on a page nobody has arranged", async () => {
+      // Act
+      renderAt("/factories/f-core/overview");
+
+      // Assert
+      await screen.findByTestId("factory-card-merged-prs");
+      expect(
+        [
+          ...screen
+            .getByTestId("factory-overview-grid")
+            .querySelectorAll("[data-card]"),
+        ].map((card) => [
+          card.getAttribute("data-card"),
+          card.getAttribute("data-size"),
+        ]),
+      ).toEqual([
+        ["open-issues", "small"],
+        ["merged-prs", "full"],
+      ]);
+      await waitFor(() =>
+        expect(AutomationService.readFactoryPageCards).toHaveBeenCalledWith(
+          "f-core",
+          [
+            expect.objectContaining({ cardId: "open-issues" }),
+            expect.objectContaining({ cardId: "merged-prs" }),
+          ],
+        ),
+      );
+    });
+
+    it("offers every installed card that is not on the page in Add cards", async () => {
+      // Arrange
+      const user = userEvent.setup();
+      vi.mocked(AutomationService.getFactoryPage).mockResolvedValue({
+        ...unsavedPage,
+        cards: [{ card_id: "platform:runs" }],
+        version: 1,
+      });
+      renderAt("/factories/f-core/overview");
+
+      // Act
+      await user.click(
+        await screen.findByRole("button", {
+          name: I18nKey.FACTORIES$EDIT_LAYOUT,
+        }),
+      );
+
+      // Assert
+      const [picker] = await screen.findAllByTestId("factory-card-picker");
+      expect(
+        within(picker).getByTestId("factory-card-option-open-issues"),
+      ).toBeInTheDocument();
+      expect(
+        within(picker).getByTestId("factory-card-option-merged-prs"),
+      ).toBeInTheDocument();
+    });
+
+    it("still shows the installed cards when the first declaration cannot be converted", async () => {
+      // Arrange
+      vi.mocked(AutomationService.getFactory).mockResolvedValue({
+        ...twoCardFactory,
+        metric_cards: [
+          { ...mergedPrs, id: "untitled", title: "" },
+          ...twoCardFactory.metric_cards!,
+        ],
+      });
+
+      // Act
+      renderAt("/factories/f-core/overview");
+
+      // Assert
+      await screen.findByTestId("factory-card-merged-prs");
+      expect(
+        [
+          ...screen
+            .getByTestId("factory-overview-grid")
+            .querySelectorAll("[data-card]"),
+        ].map((card) => card.getAttribute("data-card")),
+      ).toEqual(["open-issues", "merged-prs"]);
+    });
   });
 
   it("does not request installed card reads when the capability is unavailable", async () => {
