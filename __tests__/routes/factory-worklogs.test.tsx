@@ -272,9 +272,9 @@ beforeEach(() => {
     triggers: {},
   });
   vi.mocked(AutomationService.supportsFactories).mockReturnValue(true);
-  vi.mocked(
-    AutomationService.supportsFactoryMetricCardReads,
-  ).mockReturnValue(true);
+  vi.mocked(AutomationService.supportsFactoryMetricCardReads).mockReturnValue(
+    true,
+  );
   vi.mocked(AutomationService.supportsAutomationDrafts).mockReturnValue(false);
   vi.mocked(AutomationService.getFactory).mockResolvedValue(coreFactory);
   setRegisteredBackends([cloudBackend]);

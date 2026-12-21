@@ -60,6 +60,8 @@ import { downloadBlob } from "#/utils/utils";
 import type {
   MetricCardRead,
   MetricCardReadRequest,
+  TableCell,
+  TableColumn,
 } from "#/types/factory-cards";
 import type { Backend, ResolvedActiveBackend } from "../backend-registry/types";
 import {
@@ -227,12 +229,23 @@ export interface AutomationVersionInfo {
 interface FactoryPageCardReadWireEntry {
   card_id: string;
   as_of: string;
-  result?: {
-    type?: string;
-    value: number | null;
-    count?: number | null;
-    window?: { label?: string; since?: string; until?: string };
-  } | null;
+  result?:
+    | {
+        type?: "scalar";
+        value: number | null;
+        count?: number | null;
+        window?: { label?: string; since?: string; until?: string };
+      }
+    | {
+        type: "table";
+        columns?: TableColumn[] | null;
+        rows?: TableCell[][] | null;
+        total_rows?: number | null;
+        snapshot_at?: string | null;
+        headline?: number | null;
+        window?: { label?: string; since?: string; until?: string };
+      }
+    | null;
   error?: { code: string; message: string } | null;
 }
 
@@ -249,6 +262,26 @@ function toMetricCardRead(entry: FactoryPageCardReadWireEntry): MetricCardRead {
     };
   }
   const result = entry.result;
+  const window = {
+    label: (result?.window?.label ?? "7d") as "24h" | "7d" | "30d" | "all",
+    ...(result?.window?.since && { since: result.window.since }),
+    until: result?.window?.until ?? entry.as_of,
+  };
+  if (result?.type === "table") {
+    return {
+      cardId: entry.card_id,
+      asOf: entry.as_of,
+      result: {
+        type: "table",
+        columns: result.columns ?? [],
+        rows: result.rows ?? [],
+        totalRows: result.total_rows ?? result.rows?.length ?? 0,
+        ...(result.snapshot_at && { snapshotAt: result.snapshot_at }),
+        headline: result.headline ?? null,
+        window,
+      },
+    };
+  }
   return {
     cardId: entry.card_id,
     asOf: entry.as_of,
@@ -256,11 +289,7 @@ function toMetricCardRead(entry: FactoryPageCardReadWireEntry): MetricCardRead {
       value: result?.value ?? null,
       count: result?.count ?? 0,
       headline: "window_total",
-      window: {
-        label: (result?.window?.label ?? "7d") as "24h" | "7d" | "30d" | "all",
-        ...(result?.window?.since && { since: result.window.since }),
-        until: result?.window?.until ?? entry.as_of,
-      },
+      window,
       total: result?.value ?? null,
     },
   };
