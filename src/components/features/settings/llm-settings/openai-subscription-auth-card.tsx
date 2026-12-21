@@ -162,7 +162,11 @@ export function OpenAISubscriptionAuthCard({
         <Typography.H3>
           {t(I18nKey.SETTINGS$SUBSCRIPTION_CARD_TITLE)}
         </Typography.H3>
-        <Typography.Paragraph className="text-tertiary-alt text-sm leading-5">
+        <Typography.Paragraph
+          size="sm"
+          leading="5"
+          className="text-tertiary-alt"
+        >
           {t(I18nKey.SETTINGS$SUBSCRIPTION_CARD_DESCRIPTION)}
         </Typography.Paragraph>
       </div>

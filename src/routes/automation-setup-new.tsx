@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { AppearancePortal } from "#/components/shared/appearance-portal";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
 import AutomationService from "#/api/automation-service/automation-service.api";
@@ -12,8 +11,7 @@ import {
 import type { AutomationSetupDraft } from "#/api/automation-setup-types";
 import { setupDraftFromServerDraft } from "#/components/features/automations/setup/automation-setup-draft-service";
 import { AutomationSetupPanel } from "#/components/features/automations/setup/automation-setup-panel";
-import { InteractiveChatBox } from "#/components/features/chat/interactive-chat-box";
-import { ComposerDockedProvider } from "#/context/composer-docked-context";
+import { AgentCallToAction } from "#/components/features/automations/setup/agent-call-to-action";
 import { useStartAutomationSetup } from "#/hooks/use-start-automation-setup";
 import { I18nKey } from "#/i18n/declaration";
 import {
@@ -32,8 +30,8 @@ const BLANK_DRAFT: AutomationSetupDraft = { prompt: "", kind: "prompt" };
 /**
  * New automation form before any conversation exists.
  *
- * The agent drawer stays hidden. Sending the docked prompt is what creates
- * the conversation and reveals the agent.
+ * The agent drawer stays hidden. Asking the docked call to action for help is
+ * what creates the conversation and reveals the agent.
  */
 export default function AutomationSetupNew() {
   const { t } = useTranslation("openhands");
@@ -43,9 +41,6 @@ export default function AutomationSetupNew() {
   const draftId = searchParams.get("draftId")?.trim() ?? "";
   const { startConversationFromPrompt, isPending } = useStartAutomationSetup();
   const [toolbarElement, setToolbarElement] = useState<HTMLDivElement | null>(
-    null,
-  );
-  const [composerTarget, setComposerTarget] = useState<HTMLDivElement | null>(
     null,
   );
   const [draft, setDraft] = useState<AutomationSetupDraft | null>(() => {
@@ -154,27 +149,24 @@ export default function AutomationSetupNew() {
         <div className="automation-setup-scroll-gutter custom-scrollbar-always pointer-events-none absolute inset-0 z-20 overflow-y-scroll px-5 [&::-webkit-scrollbar-thumb]:bg-transparent">
           <div className="automation-setup-content relative mx-auto h-full w-full min-w-0">
             <div
-              ref={setComposerTarget}
               data-testid="automation-setup-docked-composer"
-              className="automation-setup-composer-dock pointer-events-auto absolute inset-x-0 bottom-5 overflow-visible"
-            />
+              className="automation-setup-composer-dock pointer-events-auto absolute inset-x-0 bottom-5"
+            >
+              {draft ? (
+                <AgentCallToAction
+                  state="help"
+                  isDisabled={isPending}
+                  isPending={isPending}
+                  onStart={() =>
+                    startConversationFromPrompt(
+                      t(I18nKey.TEMPLATE_SETUP$AGENT_HELP_MESSAGE),
+                    )
+                  }
+                />
+              ) : null}
+            </div>
           </div>
         </div>
-        {composerTarget ? (
-          <AppearancePortal container={composerTarget}>
-            <ComposerDockedProvider enabled minimal>
-              <InteractiveChatBox
-                onSubmit={(content) => startConversationFromPrompt(content)}
-                disabled={isPending || !draft}
-                persistDraft={false}
-                showGitControlBar={false}
-                placeholder={t(
-                  I18nKey.AUTOMATION_SETUP$DOCKED_COMPOSER_PLACEHOLDER,
-                )}
-              />
-            </ComposerDockedProvider>
-          </AppearancePortal>
-        ) : null}
       </div>
     </div>
   );

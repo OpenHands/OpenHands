@@ -9,6 +9,7 @@ import {
 } from "#/hooks/mutation/sync-agent-profiles";
 import { useAgentProfiles } from "#/hooks/query/use-agent-profiles";
 import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
+import { useIsJudgeLlmProfile } from "#/hooks/use-project-profiles";
 import type { ProfileInfo } from "@openhands/typescript-client";
 import { useOptionalConversationId } from "#/hooks/use-conversation-id";
 import { useActiveConversation } from "#/hooks/query/use-active-conversation";
@@ -94,6 +95,8 @@ function profileForRoute(
 
 function profileForActiveLlm(
   allProfiles: ProfileInfo[],
+  /** The profiles a conversation may be named after by its model alone. */
+  namedByModel: ProfileInfo[],
   activeProfileName: string | null | undefined,
   model: string | null | undefined,
   fallbackProfileName: string | null | undefined,
@@ -106,7 +109,7 @@ function profileForActiveLlm(
   }
   if (model) {
     return (
-      allProfiles.find((profile) => profile.model === model) ?? {
+      namedByModel.find((profile) => profile.model === model) ?? {
         name: activeProfileName || model,
         model,
         base_url: null,
@@ -118,6 +121,38 @@ function profileForActiveLlm(
     ? (allProfiles.find((profile) => profile.name === fallbackProfileName) ??
         null)
     : null;
+}
+
+function filterProfilesForAgentAccess(
+  allProfiles: ProfileInfo[],
+  activeAgentProfile:
+    | {
+        agent_kind: string;
+        llm_profile_ref: string | null;
+        available_llm_profile_refs?: string[] | "all" | null;
+      }
+    | null
+    | undefined,
+): ProfileInfo[] {
+  if (activeAgentProfile?.agent_kind !== "openhands") {
+    return allProfiles;
+  }
+  if (
+    activeAgentProfile.available_llm_profile_refs == null ||
+    activeAgentProfile.available_llm_profile_refs === "all"
+  ) {
+    return allProfiles;
+  }
+  const allowed = new Set<string>();
+  if (Array.isArray(activeAgentProfile.available_llm_profile_refs)) {
+    activeAgentProfile.available_llm_profile_refs.forEach((ref) =>
+      allowed.add(ref),
+    );
+  }
+  if (activeAgentProfile.llm_profile_ref) {
+    allowed.add(activeAgentProfile.llm_profile_ref);
+  }
+  return allProfiles.filter((profile) => allowed.has(profile.name));
 }
 
 export interface ChatInputLlmProfileState {
@@ -138,7 +173,8 @@ export interface ChatInputLlmProfileState {
    * Switch the LLM profile: live via `/switch_profile` inside a conversation.
    * On the home page it becomes the active agent profile's LLM, which for a
    * local `default` means activating it (see {@link useSwitchLlmProfile}). A
-   * cloud member's home pick is held for the next home launch instead.
+   * cloud member's home pick, and any cloud pick that would activate, is held
+   * for the next home launch instead.
    */
   selectProfile: (profileName: string) => void;
 }
@@ -175,7 +211,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
       conversationId,
     ]);
   // The runtime URL changes with the session key; keep session API keys out of the cache key.
-  // eslint-disable-next-line @tanstack/query/exhaustive-deps
+  // eslint-disable-next-line query/exhaustive-deps
   const conversationProfilesQuery = useQuery({
     queryKey: conversationId
       ? CONVERSATION_CONFIGURATION_QUERY_KEYS.llmProfiles(
@@ -195,7 +231,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     meta: { disableToast: true },
   });
   // The model-router status names the active manual route; keep session API keys out of the cache key.
-  // eslint-disable-next-line @tanstack/query/exhaustive-deps
+  // eslint-disable-next-line query/exhaustive-deps
   const modelRouterQuery = useQuery({
     queryKey: conversationId
       ? CONVERSATION_CONFIGURATION_QUERY_KEYS.modelRouter(
@@ -230,7 +266,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     : globalProfilesQuery.isLoading;
   const queryClient = useQueryClient();
   const { data: agentProfiles } = useAgentProfiles({
-    enabled: !conversationId,
+    enabled: !conversationId || backend.kind === "cloud",
   });
   const agentProfilesAvailable = useAgentProfileAvailability();
   const canManageOrgProfiles = useCanManageOrgProfiles();
@@ -248,11 +284,48 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   );
   const homeLlmProfile = useModelStore((s) => s.homeLlmProfile);
   const setHomeLlmProfile = useModelStore((s) => s.setHomeLlmProfile);
+  const setHomeReasoningSelection = useModelStore(
+    (s) => s.setHomeReasoningSelection,
+  );
+
+  // A cloud conversation carries no stamped profile. The agent profile it
+  // launched from names its LLM profile, which a model match cannot tell from
+  // another profile on the same model. Local keeps its stamp: `default` there
+  // launches with the active LLM profile, not its own.
+  const launchedAgentProfileId =
+    conversation?.launched_agent_profile?.agent_profile_id;
+  const launchedAgentProfile =
+    backend.kind === "cloud" && launchedAgentProfileId
+      ? agentProfiles?.profiles?.find(
+          (profile) => profile.id === launchedAgentProfileId,
+        )
+      : undefined;
+  const launchedLlmProfile =
+    launchedAgentProfile?.agent_kind === "openhands"
+      ? launchedAgentProfile.llm_profile_ref
+      : null;
 
   const allProfiles = data?.profiles ?? [];
+  // Projects' judge runs a copy of a conversation's LLM, so a conversation
+  // with no saved profile name would otherwise be named after the judge.
+  const isJudgeLlmProfile = useIsJudgeLlmProfile();
+  const namedByModel = useMemo(
+    () =>
+      (data?.profiles ?? []).filter((profile) => !isJudgeLlmProfile(profile)),
+    [data?.profiles, isJudgeLlmProfile],
+  );
+  // An instance with Agent Profiles off launches without the activated
+  // profile, so that profile neither names nor takes the home pick.
+  const activeAgentProfile = agentProfilesAvailable
+    ? agentProfiles?.profiles?.find(
+        (profile) =>
+          profile.id != null &&
+          profile.id === agentProfiles.active_agent_profile_id,
+      )
+    : undefined;
   const profiles = useMemo(() => {
     if (!useConversationProfiles) {
-      return allProfiles;
+      return filterProfilesForAgentAccess(allProfiles, activeAgentProfile);
     }
     if (modelRouterStatus?.enabled) {
       const routedProfiles: ProfileInfo[] = [];
@@ -268,16 +341,20 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
 
     const activeProfile = profileForActiveLlm(
       allProfiles,
-      conversation?.active_profile,
+      namedByModel,
+      conversation?.active_profile ?? launchedLlmProfile,
       conversation?.llm_model,
       data?.active_profile,
     );
     return activeProfile ? [activeProfile] : [];
   }, [
     allProfiles,
+    namedByModel,
+    activeAgentProfile,
     conversation?.active_profile,
     conversation?.llm_model,
     data?.active_profile,
+    launchedLlmProfile,
     modelRouterStatus,
     useConversationProfiles,
   ]);
@@ -315,7 +392,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   // fetch is not in flight.
   const conversationModelConfirmed =
     conversationModel !== null && !isConversationFetching;
-  // A cloud member's home pick names the profile the home launch (and its
+  // A held home pick names the profile the home launch (and its
   // start-task route) runs, until that profile is gone.
   const homePick =
     (!conversationId || isTaskRoute) &&
@@ -355,7 +432,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   //      browser stamp whose model disagrees with backend llm_model falls through
   //      to model matching.
   //   3. Profile whose model matches the running llm_model.
-  //   4. Before the first message, a cloud member's home pick, else the
+  //   4. Before the first message, a held home pick, else the
   //      active agent profile's own LLM, which the launch runs, else the
   //      user-level active_profile.
   const stampedProfile = conversation?.active_profile ?? null;
@@ -385,8 +462,10 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
         allProfiles.find((p) => p.name === stampedProfile);
       if (stamped && stamped.model !== conversationModel) {
         const repaired =
-          profiles.find((p) => p.model === conversationModel)?.name ??
-          allProfiles.find((p) => p.model === conversationModel)?.name ??
+          profiles.find(
+            (p) => p.model === conversationModel && !isJudgeLlmProfile(p),
+          )?.name ??
+          namedByModel.find((p) => p.model === conversationModel)?.name ??
           null;
         mergeStoredConversationMetadata(conversationId, {
           active_profile: repaired,
@@ -413,18 +492,11 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     stampedProfile,
     profiles,
     allProfiles,
+    namedByModel,
+    isJudgeLlmProfile,
     isSwitching,
   ]);
 
-  // An instance with Agent Profiles off launches without the activated
-  // profile, so that profile neither names nor takes the home pick.
-  const activeAgentProfile = agentProfilesAvailable
-    ? agentProfiles?.profiles?.find(
-        (profile) =>
-          profile.id != null &&
-          profile.id === agentProfiles.active_agent_profile_id,
-      )
-    : undefined;
   const agentLlmProfile =
     activeAgentProfile?.agent_kind === "openhands" &&
     profiles.some((p) => p.name === activeAgentProfile.llm_profile_ref)
@@ -444,7 +516,13 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     routerActiveProfile ??
     conversationProfile ??
     (conversationModel
-      ? (profiles.find((p) => p.model === conversationModel)?.name ?? null)
+      ? (profiles.find(
+          (p) => p.model === conversationModel && !isJudgeLlmProfile(p),
+        )?.name ??
+        // If the judge is the only match, the model is all we know.
+        (profiles.some((p) => p.model === conversationModel)
+          ? conversationModel
+          : null))
       : (homePick ?? agentLlmProfile ?? data?.active_profile ?? null));
   const currentProfileModel =
     profiles.find((p) => p.name === currentProfileName)?.model ??
@@ -471,6 +549,9 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
         return;
       }
       if (!conversationId) {
+        // Switching LLM profile on Home clears any launch-only reasoning effort
+        // override chosen for the previous profile so it cannot carry over.
+        setHomeReasoningSelection(null);
         // A home-page LLM profile pick is an explicit model choice made before
         // the first message: mark it for this (backend, org) so the next home
         // launch from `HomeChatLauncher` passes `suppressRouterAtStart: true`
@@ -480,8 +561,12 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
         // A home pick edits the org's agent profile or activates the LLM
         // profile org-wide, both of which a cloud member can only 403 on.
         // Hold a member's pick for the next home launch (sent as
-        // `llm_profile`).
-        if (!canManageOrgProfiles) {
+        // `llm_profile`). On cloud, hold any pick that would activate too:
+        // activating moves the default LLM profile of every org member.
+        if (
+          !canManageOrgProfiles ||
+          (backend.kind === "cloud" && !(ownsHomeLlm && activeAgentProfile))
+        ) {
           setHomeLlmProfile(profileName);
           return;
         }
@@ -503,6 +588,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     },
     [
       backend.id,
+      backend.kind,
       orgId,
       canManageOrgProfiles,
       canSwitchProfile,
@@ -511,6 +597,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
       currentProfileName,
       profiles,
       setHomeLlmProfile,
+      setHomeReasoningSelection,
       switchAndLog,
       ownsHomeLlm,
       activeAgentProfile,
