@@ -69,7 +69,7 @@ export function ProfileScopeList({
             )}
           </div>
           {description ? (
-            <Typography.Text className="text-xs text-tertiary-alt pl-11">
+            <Typography.Text size="xs" className="text-tertiary-alt pl-11">
               {description}
             </Typography.Text>
           ) : null}

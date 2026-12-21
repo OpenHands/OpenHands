@@ -212,6 +212,7 @@ describe("AutomationListRow", () => {
             summary: {
               total: 4,
               completedTotal: 4,
+              failedTotal: 0,
               pendingTotal: 0,
               latestRun,
               recentRuns: [latestRun],
@@ -253,6 +254,7 @@ describe("AutomationListRow", () => {
             summary: {
               total: 9,
               completedTotal: 5,
+              failedTotal: 0,
               pendingTotal: 3,
               latestRun,
               recentRuns: [latestRun],
@@ -295,6 +297,7 @@ describe("AutomationListRow", () => {
             summary: {
               total: 5,
               completedTotal: 4,
+              failedTotal: 0,
               pendingTotal: 0,
               latestRun,
               recentRuns: [latestRun],

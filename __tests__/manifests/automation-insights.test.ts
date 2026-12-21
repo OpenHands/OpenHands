@@ -49,6 +49,7 @@ function settled(summary: Partial<AutomationRunSummary>): RunSummaryState {
     summary: {
       total: 0,
       completedTotal: null,
+      failedTotal: null,
       pendingTotal: null,
       latestRun: null,
       recentRuns: [],
@@ -200,6 +201,7 @@ describe("summarizeAutomationRuns", () => {
     expect(summary).toEqual({
       total: 40,
       completedTotal: null,
+      failedTotal: null,
       pendingTotal: null,
       latestRun: runs[0],
       recentRuns: runs,
@@ -224,7 +226,7 @@ describe("summarizeAutomationRuns", () => {
     }).toEqual({ rate: null, duration: null });
   });
 
-  it("takes the lifetime completed count from status_counts", () => {
+  it("takes the lifetime completed and failed counts from status_counts", () => {
     // Arrange — the service's counts outrank anything the sample suggests.
     const runs = [createRun({ status: AutomationRunStatus.FAILED })];
 
@@ -237,6 +239,7 @@ describe("summarizeAutomationRuns", () => {
 
     // Assert
     expect(summary.completedTotal).toBe(70);
+    expect(summary.failedTotal).toBe(10);
   });
 
   it("treats a missing COMPLETED key as zero when status_counts is present", () => {
@@ -326,6 +329,7 @@ describe("summarizeAutomationRuns", () => {
 
     // Assert
     expect(summary.completedTotal).toBe(1);
+    expect(summary.failedTotal).toBe(1);
   });
 });
 

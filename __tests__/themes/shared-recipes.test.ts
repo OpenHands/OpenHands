@@ -25,7 +25,18 @@ import {
   settingsLikeMainScrollClassName,
 } from "#/utils/settings-like-page-layout-classes";
 import { cn } from "#/utils/utils";
+import { SettingsNavLink } from "#/components/features/settings/settings-nav-link";
+import { SettingsNavHeader } from "#/components/features/settings/settings-nav-header";
+import { ContextMenuIconTextWithDescription } from "#/components/features/context-menu/context-menu-icon-text-with-description";
+import { TaskItem } from "#/components/features/chat/task-tracking/task-item";
+import { I18nKey } from "#/i18n/declaration";
 import { RiskAlert } from "#/components/shared/risk-alert";
+import {
+  Field,
+  streamingFieldHighlightClassName,
+} from "#/components/features/automations/setup/setup-field";
+import { SessionStatusDot } from "#/components/features/backends/managed-agents/session-status-dot";
+import { ChatMessagesSkeleton } from "#/components/features/chat/chat-messages-skeleton";
 
 let css: string;
 const scrollRecipes = [
@@ -202,6 +213,188 @@ describe("Corrective nudge icon pixel offset", () => {
   });
 });
 
+describe("Body Typography consumer CSS contracts", () => {
+  it("keeps settings headers, task notes and menu details on their original metrics and text flow", async () => {
+    const i18n = createInstance();
+    await i18n.init({
+      lng: "en",
+      resources: { en: { openhands: {} } },
+      initAsync: false,
+    });
+    const compiler = await compile(
+      await readFile(resolve("src/tailwind.css"), "utf8"),
+      { base: resolve("src"), onDependency: () => {} },
+    );
+    const cases = [
+      {
+        element: createElement(SettingsNavHeader, {
+          text: I18nKey.SETTINGS$NAV_APPLICATION,
+        }),
+        text: "SETTINGS$NAV_APPLICATION",
+        expected: {
+          "font-size": "11px",
+          "font-weight": "var(--font-weight-medium)",
+          "line-height": "calc(var(--spacing) * 5)",
+          "letter-spacing": "var(--tracking-wide)",
+          "text-transform": "uppercase",
+          color: "var(--oh-text-dim)",
+        },
+      },
+      {
+        element: createElement(TaskItem, {
+          task: {
+            id: "qa-task",
+            title: "Task title",
+            status: "done",
+            notes: "Keep the note",
+          },
+        }),
+        text: "Task title",
+        expected: {
+          "font-size": "var(--text-xs)",
+          "font-weight": "var(--font-weight-normal)",
+          "line-height": "var(--tw-leading, var(--text-xs--line-height))",
+          color: "var(--oh-muted)",
+        },
+      },
+      {
+        element: createElement(TaskItem, {
+          task: {
+            id: "qa-task",
+            title: "Task title",
+            status: "todo",
+            notes: "Keep the note",
+          },
+        }),
+        text: "TASK_TRACKING_OBSERVATION$TASK_NOTES: Keep the note",
+        expected: {
+          "font-size": "10px",
+          color: "var(--oh-muted)",
+        },
+      },
+      {
+        element: createElement(ContextMenuIconTextWithDescription, {
+          icon: () => createElement("svg"),
+          title: "Menu action",
+          description: "First line\nlongword",
+        }),
+        text: "First line\nlongword",
+        expected: {
+          "font-size": "10px",
+          "font-weight": "var(--font-weight-normal)",
+          "line-height": "calc(var(--spacing) * 5.5)",
+          color: "var(--oh-muted)",
+          "white-space": "pre-wrap",
+          "overflow-wrap": "break-word",
+        },
+      },
+    ];
+    for (const { element, text, expected } of cases) {
+      const html = renderToStaticMarkup(
+        createElement(I18nextProvider, { i18n }, element),
+      );
+      const match = [
+        ...html.matchAll(/<span[^>]*class="([^"]*)"[^>]*>([^<]*)<\/span>/g),
+      ].find((entry) => entry[2] === text);
+      expect(match, html).toBeDefined();
+      const candidates = match![1].split(/\s+/);
+      const selectors = new Set(
+        candidates.map(
+          (candidate) => `.${candidate.replace(/([^a-zA-Z0-9_-])/g, "\\$1")}`,
+        ),
+      );
+      const props: Record<string, string> = {};
+      parse(compiler.build(candidates)).walkRules((rule) => {
+        if (!selectors.has(rule.selector)) return;
+        rule.walkDecls((decl) => {
+          props[decl.prop] = decl.value;
+        });
+      });
+      if (props["--tw-leading"]) props["line-height"] = props["--tw-leading"];
+      expect(props, html).toMatchObject(expected);
+    }
+  });
+
+  it("retains the settings label's hover translation, 300ms transition and reduced-motion override", async () => {
+    const i18n = createInstance();
+    await i18n.init({
+      lng: "en",
+      resources: { en: { openhands: {} } },
+      initAsync: false,
+    });
+    const html = renderToStaticMarkup(
+      createElement(
+        I18nextProvider,
+        { i18n },
+        createElement(SettingsNavLink, {
+          item: {
+            to: "/settings",
+            text: I18nKey.SETTINGS$NAV_APPLICATION,
+            subtitle: "",
+            icon: createElement("svg"),
+          },
+          onClick: () => {},
+        }),
+      ),
+    );
+    const label = [
+      ...html.matchAll(/<span[^>]*class="([^"]*)"[^>]*>([^<]*)<\/span>/g),
+    ].find((entry) => entry[2] === I18nKey.SETTINGS$NAV_APPLICATION);
+    expect(label).toBeDefined();
+    const candidates = label![1].split(/\s+/);
+    const compiler = await compile(
+      await readFile(resolve("src/tailwind.css"), "utf8"),
+      { base: resolve("src"), onDependency: () => {} },
+    );
+    const stylesheet = parse(compiler.build(candidates));
+    const candidateSelectors = candidates.map(
+      (candidate) => `.${candidate.replace(/([^a-zA-Z0-9_-])/g, "\\$1")}`,
+    );
+    const motion: { property: string; value: string; media?: string }[] = [];
+    stylesheet.walkRules((rule) => {
+      if (
+        !candidateSelectors.some((selector) => rule.selector.includes(selector))
+      )
+        return;
+      const media =
+        rule.parent?.type === "atrule" && rule.parent.name === "media"
+          ? rule.parent.params
+          : undefined;
+      rule.walkDecls((decl) => {
+        motion.push({ property: decl.prop, value: decl.value, media });
+      });
+    });
+    expect(motion).toEqual(
+      expect.arrayContaining([
+        {
+          property: "transition-property",
+          value: "transform, translate, scale, rotate",
+          media: undefined,
+        },
+        { property: "--tw-duration", value: "300ms", media: undefined },
+        {
+          property: "--tw-translate-x",
+          value: "var(--spacing)",
+          media: "(hover: hover)",
+        },
+        {
+          property: "translate",
+          value: "var(--tw-translate-x) var(--tw-translate-y)",
+          media: "(hover: hover)",
+        },
+        {
+          property: "transition-property",
+          value: "none",
+          media: "(prefers-reduced-motion: reduce)",
+        },
+      ]),
+    );
+    expect(html.match(/<a[^>]*class="([^"]*)"/)?.[1].split(/\s+/)).toContain(
+      "group",
+    );
+  });
+});
+
 describe("High-risk alert CSS contract", () => {
   const renderAlert = (className?: string) =>
     renderToStaticMarkup(
@@ -297,6 +490,137 @@ describe("High-risk alert CSS contract", () => {
       ).toBe("");
     },
   );
+});
+
+describe("Loading and activity consumer CSS contracts", () => {
+  const classes = (html: string) => html.match(/class="([^"]*)"/)![1];
+  const compiled = async (className: string) => {
+    const candidates = className.split(/\s+/);
+    const selectors = new Set(
+      candidates.map(
+        (candidate) => `.${candidate.replace(/([^\w-])/g, "\\$1")}`,
+      ),
+    );
+    const compiler = await compile(
+      await readFile(resolve("src/tailwind.css"), "utf8"),
+      { base: resolve("src"), onDependency: () => {} },
+    );
+    const props: Record<string, string[]> = {};
+    parse(compiler.build(candidates)).walkRules((rule) => {
+      if (!selectors.has(rule.selector)) return;
+      rule.walkDecls(({ prop, value }) => {
+        (props[prop] ??= []).push(value);
+      });
+    });
+    return props;
+  };
+
+  it("keeps the active field's ring, unchanged offset default and glow", async () => {
+    const renderField = (isStreaming: boolean) =>
+      renderToStaticMarkup(
+        createElement(Field, {
+          label: "Prompt",
+          isStreaming,
+          children: "Draft",
+        }),
+      );
+    const active = renderField(true);
+    expect(active).toContain('data-streaming-active="true"');
+    expect(await compiled(classes(active))).toMatchObject({
+      "--tw-ring-color": ["color-mix(in oklab, #D5C76B 80%, transparent)"],
+      "--tw-ring-offset-width": ["2px"],
+      "--tw-ring-shadow": [
+        "var(--tw-ring-inset, ) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor)",
+      ],
+      "--tw-shadow": [
+        "0 0 24px var(--tw-shadow-color, rgba(213,199,107,0.24))",
+      ],
+    });
+    expect(
+      (await compiled(classes(active)))["--tw-ring-offset-color"],
+    ).toBeUndefined();
+    expect(await compiled(classes(renderField(false)))).not.toHaveProperty(
+      "--tw-ring-color",
+    );
+    const overridden = await compiled(
+      cn(streamingFieldHighlightClassName, "ring-danger shadow-none"),
+    );
+    expect(overridden["--tw-ring-color"]).toEqual(["var(--oh-color-danger)"]);
+    expect(overridden["--tw-shadow"]).toEqual(["0 0 #0000"]);
+  });
+
+  it("keeps the ready halo's host color, supports fallback and caller precedence", async () => {
+    const renderDot = (phase: "ready" | "paused", className?: string) =>
+      classes(
+        renderToStaticMarkup(
+          createElement(SessionStatusDot, { phase, className }),
+        ),
+      );
+    expect(await compiled(renderDot("ready"))).toMatchObject({
+      "background-color": ["var(--oh-status-success)"],
+      "--tw-shadow": [
+        "0 0 0 3px var(--tw-shadow-color, var(--oh-status-success))",
+        "0 0 0 3px var(--tw-shadow-color, color-mix(in srgb,var(--oh-status-success) 22%,transparent))",
+      ],
+    });
+    expect(await compiled(renderDot("paused"))).not.toHaveProperty(
+      "--tw-shadow",
+    );
+    expect(
+      await compiled(renderDot("ready", "shadow-none bg-danger")),
+    ).toMatchObject({
+      "--tw-shadow": ["0 0 #0000"],
+      "background-color": ["var(--oh-color-danger)"],
+    });
+    expect(await compiled(renderDot("ready", "shadow-danger"))).toHaveProperty(
+      "--tw-shadow-color",
+    );
+  });
+
+  it("keeps all nine rendered skeleton widths, heights and alignment in order", async () => {
+    const i18n = createInstance();
+    await i18n.init({
+      lng: "en",
+      resources: { en: { openhands: {} } },
+      initAsync: false,
+    });
+    const html = renderToStaticMarkup(
+      createElement(
+        I18nextProvider,
+        { i18n },
+        createElement(ChatMessagesSkeleton),
+      ),
+    );
+    const rows = [
+      ...html.matchAll(
+        /<div class="([^"]*)"><div class="([^"]*)"><\/div><\/div>/g,
+      ),
+    ];
+    const geometry = await Promise.all(
+      rows.map(async ([, row, block]) => {
+        const rowProps = await compiled(row);
+        const blockProps = await compiled(block);
+        // These percentage declarations stay independent of host spacing/root size.
+        expect((await compiled(cn(block, "w-full"))).width).toEqual(["100%"]);
+        return [
+          blockProps.width?.at(-1),
+          blockProps.height?.at(-1),
+          rowProps["justify-content"]?.at(-1),
+        ];
+      }),
+    );
+    expect(geometry).toEqual([
+      ["25%", "calc(var(--spacing) * 4)", "flex-end"],
+      ["60%", "calc(var(--spacing) * 4)", "flex-start"],
+      ["45%", "calc(var(--spacing) * 4)", "flex-start"],
+      ["65%", "calc(var(--spacing) * 20)", "flex-start"],
+      ["35%", "calc(var(--spacing) * 4)", "flex-end"],
+      ["50%", "calc(var(--spacing) * 4)", "flex-start"],
+      ["30%", "calc(var(--spacing) * 4)", "flex-end"],
+      ["75%", "calc(var(--spacing) * 4)", "flex-start"],
+      ["55%", "calc(var(--spacing) * 4)", "flex-start"],
+    ]);
+  });
 });
 
 describe("compiled native drag-image boundary", () => {

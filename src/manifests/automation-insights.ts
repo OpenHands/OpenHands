@@ -42,6 +42,8 @@ export interface AutomationRunSummary {
    * and the count is null — unknowable, never guessed — otherwise.
    */
   completedTotal: number | null;
+  /** Lifetime FAILED-run count, known exactly when `completedTotal` is. */
+  failedTotal: number | null;
   /**
    * Lifetime PENDING (queued, not yet dispatched) run count, with the same
    * provenance as {@link completedTotal}: from `status_counts` when the
@@ -97,17 +99,21 @@ export function summarizeAutomationRuns(
   const completed = terminal.filter(isTaskSuccessful).length;
 
   let completedTotal: number | null;
+  let failedTotal: number | null;
   let pendingTotal: number | null;
   if (response.status_counts) {
     completedTotal = response.status_counts[AutomationRunStatus.COMPLETED] ?? 0;
+    failedTotal = response.status_counts[AutomationRunStatus.FAILED] ?? 0;
     pendingTotal = response.status_counts[AutomationRunStatus.PENDING] ?? 0;
   } else if (response.total <= response.runs.length) {
     completedTotal = completed;
+    failedTotal = terminal.length - completed;
     pendingTotal = response.runs.filter(
       (run) => run.status === AutomationRunStatus.PENDING,
     ).length;
   } else {
     completedTotal = null;
+    failedTotal = null;
     pendingTotal = null;
   }
 
@@ -121,6 +127,7 @@ export function summarizeAutomationRuns(
   return {
     total: response.total,
     completedTotal,
+    failedTotal,
     pendingTotal,
     latestRun: response.runs[0] ?? null,
     recentRuns: response.runs,
