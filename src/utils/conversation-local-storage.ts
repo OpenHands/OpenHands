@@ -47,6 +47,20 @@ export interface QueuedDraft {
   imageUrls: string[];
   /** Paths of files already uploaded to the workspace. */
   fileUrls: string[];
+  /**
+   * Set while a tab sends it: the message stays queued, and blocks the next
+   * one, until the conversation shows it arrived and the agent took it up.
+   */
+  sending?: QueuedDraftSending;
+  /** Why the last send failed; a failed message waits for Send now. */
+  failed?: string;
+}
+
+export interface QueuedDraftSending {
+  /** When the send started (epoch ms). */
+  at: number;
+  /** The newest event Canvas had when the send started; the echo comes after it. */
+  after: string | null;
 }
 
 export interface ConversationState {
@@ -129,6 +143,15 @@ const VALID_VIEW_MODES: ReadonlySet<ViewMode> = new Set(["rich", "plain"]);
 const isStringArray = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((item) => typeof item === "string");
 
+const isSending = (value: unknown): value is QueuedDraftSending => {
+  if (typeof value !== "object" || value === null) return false;
+  const sending = value as Record<string, unknown>;
+  return (
+    typeof sending.at === "number" &&
+    (sending.after === null || typeof sending.after === "string")
+  );
+};
+
 const isQueuedDraft = (value: unknown): value is QueuedDraft => {
   if (typeof value !== "object" || value === null) return false;
   const draft = value as Record<string, unknown>;
@@ -137,7 +160,9 @@ const isQueuedDraft = (value: unknown): value is QueuedDraft => {
     typeof draft.text === "string" &&
     typeof draft.prompt === "string" &&
     isStringArray(draft.imageUrls) &&
-    isStringArray(draft.fileUrls)
+    isStringArray(draft.fileUrls) &&
+    (draft.failed === undefined || typeof draft.failed === "string") &&
+    (draft.sending === undefined || isSending(draft.sending))
   );
 };
 
@@ -332,14 +357,16 @@ export function markConversationDraftEdited(conversationId: string): string {
 
 /**
  * Set the conversation state in localStorage, merging with existing state.
+ * Returns whether the update was stored (false when storage refused it, for
+ * example over its quota, or the update was skipped).
  */
 export function setConversationState(
   conversationId: string,
   updates: Partial<ConversationState>,
   draftRevision?: string,
-): void {
+): boolean {
   if (shouldSkipPersistence(conversationId)) {
-    return;
+    return false;
   }
   try {
     // An older debounce/flush must not overwrite a newer edit or a confirmed clear.
@@ -348,7 +375,7 @@ export function setConversationState(
       draftRevision !== undefined &&
       getConversationDraftRevision(conversationId) !== draftRevision
     )
-      return;
+      return false;
     const key = `${LOCAL_STORAGE_KEYS.CONVERSATION_STATE}-${conversationId}`;
     const currentState = getConversationState(conversationId);
     const newState = { ...currentState, ...updates };
@@ -364,8 +391,10 @@ export function setConversationState(
         ),
       );
     }
+    return true;
   } catch (err) {
     console.warn("Failed to set conversation localStorage", err);
+    return false;
   }
 }
 

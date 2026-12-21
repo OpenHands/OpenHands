@@ -7,6 +7,12 @@ import { useConversationStore } from "#/stores/conversation-store";
 import { useAgentState } from "#/hooks/use-agent-state";
 import { AgentState } from "#/types/agent-state";
 import { displayWarningToast } from "#/utils/custom-toast-handlers";
+import { useIsExperimentalFeatureEnabled } from "#/hooks/query/use-experimental-features";
+import { MESSAGE_QUEUE_FEATURE_KEY } from "#/hooks/use-message-queue-available";
+import {
+  sendQueuedDraftNow,
+  type DeliverQueuedDraft,
+} from "#/hooks/chat/use-send-queued-messages";
 import {
   takeQueuedDraft,
   useQueuedDrafts,
@@ -20,7 +26,7 @@ export interface QueuedMessagesProps {
   inputRef: React.RefObject<HTMLDivElement | null>;
   conversationId: string | null | undefined;
   /** Send a queued message now, into the running turn (steer). */
-  onSendNow: (draft: QueuedDraft) => Promise<void>;
+  onSendNow: DeliverQueuedDraft;
 }
 
 // Edit puts the text and images back into the composer. Files were already
@@ -44,9 +50,11 @@ function composerImages(draft: QueuedDraft): File[] | null {
 /**
  * Messages waiting for the agent's turn to end, oldest first, above the
  * composer. They are held in this browser only. Each can be edited (back
- * into the composer), sent now into the running turn, or removed. When the
- * agent stopped without finishing (paused, error, a question for the user)
- * they wait, and the header says so.
+ * into the composer), sent now into the running turn, or removed, except
+ * while it is being sent. When the agent stopped without finishing (paused,
+ * error, a question for the user), a send failed, or the switch is off, they
+ * wait, and the header says so. The stack shows even with the switch off, so
+ * messages queued before it was turned off can still be sent or removed.
  */
 export function QueuedMessages({
   conversationId,
@@ -56,6 +64,7 @@ export function QueuedMessages({
   const { t } = useTranslation("openhands");
   const queue = useQueuedDrafts(conversationId);
   const { curAgentState } = useAgentState();
+  const enabled = useIsExperimentalFeatureEnabled(MESSAGE_QUEUE_FEATURE_KEY);
 
   if (!conversationId || queue.length === 0) return null;
 
@@ -64,10 +73,16 @@ export function QueuedMessages({
   const remove = (queued: QueuedDraft) =>
     takeQueuedDraft(conversationId, queued.id);
 
-  const sendNow = (queued: QueuedDraft) => {
-    const taken = takeQueuedDraft(conversationId, queued.id);
-    if (taken) void onSendNow(taken);
-  };
+  const sendNow = (queued: QueuedDraft) =>
+    void sendQueuedDraftNow(conversationId, queued.id, onSendNow);
+
+  const failed = queue.find((q) => q.failed && !q.sending)?.failed;
+  let status = t(I18nKey.CHAT_INTERFACE$QUEUED_HELD);
+  if (!enabled) status = t(I18nKey.CHAT_INTERFACE$QUEUED_SWITCH_OFF);
+  else if (failed)
+    status = t(I18nKey.CHAT_INTERFACE$QUEUED_FAILED, { error: failed });
+  else if (isWorking || queue.some((q) => q.sending))
+    status = t(I18nKey.CHAT_INTERFACE$QUEUED_TITLE);
 
   const edit = (queued: QueuedDraft) => {
     const input = inputRef.current;
@@ -127,24 +142,34 @@ export function QueuedMessages({
         className="mb-1 flex items-center gap-1.5 text-xs text-muted"
       >
         <ListEnd className="size-3.5 shrink-0" aria-hidden />
-        {isWorking
-          ? t(I18nKey.CHAT_INTERFACE$QUEUED_TITLE)
-          : t(I18nKey.CHAT_INTERFACE$QUEUED_HELD)}
+        {status}
       </p>
       <ol className="flex max-h-40 flex-col gap-0.5 overflow-y-auto">
         {queue.map((queued) => (
           <li
             key={queued.id}
             data-testid="queued-message"
+            data-sending={queued.sending ? "true" : undefined}
             className="group flex items-center gap-2 rounded-md py-0.5"
           >
-            <span className="min-w-0 flex-1 truncate text-sm text-foreground">
+            <span
+              className={cn(
+                "min-w-0 flex-1 truncate text-sm text-foreground",
+                queued.sending && "opacity-60",
+              )}
+            >
               {queued.text}
             </span>
+            {queued.sending && (
+              <span className="shrink-0 text-xs text-muted">
+                {t(I18nKey.CHAT_INTERFACE$MESSAGE_SENDING)}
+              </span>
+            )}
             <button
               type="button"
               className={iconButton}
               data-testid="queued-message-edit"
+              disabled={!!queued.sending}
               aria-label={t(I18nKey.CHAT_INTERFACE$QUEUED_EDIT)}
               title={t(I18nKey.CHAT_INTERFACE$QUEUED_EDIT)}
               onClick={() => edit(queued)}
@@ -155,6 +180,7 @@ export function QueuedMessages({
               type="button"
               className={iconButton}
               data-testid="queued-message-send-now"
+              disabled={!!queued.sending}
               aria-label={t(I18nKey.CHAT_INTERFACE$QUEUED_SEND_NOW)}
               title={t(I18nKey.CHAT_INTERFACE$QUEUED_SEND_NOW)}
               onClick={() => sendNow(queued)}
@@ -165,6 +191,7 @@ export function QueuedMessages({
               type="button"
               className={iconButton}
               data-testid="queued-message-remove"
+              disabled={!!queued.sending}
               aria-label={t(I18nKey.CHAT_INTERFACE$QUEUED_REMOVE)}
               title={t(I18nKey.CHAT_INTERFACE$QUEUED_REMOVE)}
               onClick={() => remove(queued)}

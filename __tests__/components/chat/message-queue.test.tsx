@@ -7,7 +7,10 @@ import { I18nKey } from "#/i18n/declaration";
 import { AgentState } from "#/types/agent-state";
 import { ChatSendControl } from "#/components/features/chat/chat-send-control";
 import { QueuedMessages } from "#/components/features/chat/queued-messages";
-import { useSendQueuedMessages } from "#/hooks/chat/use-send-queued-messages";
+import {
+  useSendQueuedMessages,
+  type DeliverQueuedDraft,
+} from "#/hooks/chat/use-send-queued-messages";
 import {
   submitQueued,
   useMessageDeliveryStore,
@@ -19,6 +22,7 @@ import { ExecutionStatus } from "#/types/agent-server/core/base/common";
 import { hasOpenQuestion } from "#/utils/decision-closures";
 import {
   addQueuedDraft,
+  claimQueuedDraft,
   takeQueuedDraft,
   type QueuedDraft,
 } from "#/utils/queued-drafts";
@@ -73,15 +77,40 @@ beforeEach(() => {
 });
 
 describe("queued drafts in local storage", () => {
-  it("keeps them in order and takes the oldest or a named one", () => {
+  it("keeps them in order and takes a named waiting one", () => {
     addQueuedDraft(CONV, draft("first"));
-    const second = addQueuedDraft(CONV, draft("second"));
+    const second = addQueuedDraft(CONV, draft("second"))!;
     addQueuedDraft(CONV, draft("third"));
 
     expect(takeQueuedDraft(CONV, second.id)?.text).toBe("second");
-    expect(takeQueuedDraft(CONV)?.text).toBe("first");
-    expect(queuedTexts()).toEqual(["third"]);
+    expect(queuedTexts()).toEqual(["first", "third"]);
     expect(takeQueuedDraft(CONV, second.id)).toBeUndefined();
+  });
+
+  it("claims the oldest only when nothing is being sent and it has not failed", () => {
+    const first = addQueuedDraft(CONV, draft("first"))!;
+    addQueuedDraft(CONV, draft("second"));
+
+    const claimed = claimQueuedDraft(CONV, "evt-9");
+    expect(claimed).toMatchObject({
+      id: first.id,
+      sending: { after: "evt-9" },
+    });
+    expect(claimQueuedDraft(CONV, null)).toBeUndefined();
+    // A message being sent cannot be taken out from under its sender.
+    expect(takeQueuedDraft(CONV, first.id)).toBeUndefined();
+    expect(queuedTexts()).toEqual(["first", "second"]);
+  });
+
+  it("reports a queued message the browser refused to store", () => {
+    const setItem = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new DOMException("full", "QuotaExceededError");
+      });
+    expect(addQueuedDraft(CONV, draft("too big"))).toBeUndefined();
+    setItem.mockRestore();
+    expect(queuedTexts()).toEqual([]);
   });
 
   it("drops stored entries that are not queued messages", () => {
@@ -91,6 +120,7 @@ describe("queued drafts in local storage", () => {
         queuedMessages: [
           { id: "q1", ...draft("kept") },
           { id: "q2", text: "no prompt" },
+          { id: "q3", ...draft("bad mark"), sending: { at: "soon" } },
           "junk",
         ],
       }),
@@ -160,7 +190,9 @@ describe("<ChatSendControl />", () => {
   });
 });
 
-function renderQueue(onSendNow = vi.fn(async () => {})) {
+function renderQueue(
+  onSendNow = vi.fn<DeliverQueuedDraft>(async () => ({ ok: true })),
+) {
   const inputRef = createRef<HTMLDivElement>();
   render(
     <>
@@ -204,26 +236,53 @@ describe("<QueuedMessages />", () => {
   it("removes, sends now, and edits a queued message", async () => {
     const user = userEvent.setup();
     addQueuedDraft(CONV, draft("first"));
-    const second = addQueuedDraft(CONV, draft("second"));
+    const second = addQueuedDraft(CONV, draft("second"))!;
     addQueuedDraft(CONV, draft("third"));
     const { composer, onSendNow } = renderQueue();
 
     const rows = () => screen.getAllByTestId("queued-message");
-    await user.click(
-      rows()[0].querySelector('[data-testid="queued-message-remove"]')!,
-    );
+    const button = (row: number, id: string) =>
+      rows()[row].querySelector(`[data-testid="queued-message-${id}"]`)!;
+    await user.click(button(0, "remove"));
     expect(queuedTexts()).toEqual(["second", "third"]);
 
-    await user.click(
-      rows()[0].querySelector('[data-testid="queued-message-send-now"]')!,
+    await user.click(button(0, "send-now"));
+    expect(onSendNow).toHaveBeenCalledWith(
+      expect.objectContaining({ id: second.id, text: "second" }),
     );
-    expect(onSendNow).toHaveBeenCalledWith(second);
-    expect(queuedTexts()).toEqual(["third"]);
+    // It stays, marked as sending, until the conversation shows it arrived.
+    expect(rows()[0]).toHaveAttribute("data-sending", "true");
+    expect(button(0, "remove")).toBeDisabled();
+    expect(button(0, "edit")).toBeDisabled();
 
-    await user.click(screen.getByTestId("queued-message-edit"));
+    await user.click(button(1, "edit"));
     expect(composer.textContent).toBe("third");
     expect(composer).toHaveFocus();
-    expect(queuedTexts()).toEqual([]);
+    expect(queuedTexts()).toEqual(["second"]);
+  });
+
+  it("keeps a message whose send failed and says why", async () => {
+    const user = userEvent.setup();
+    addQueuedDraft(CONV, draft("first"));
+    renderQueue(
+      vi.fn<DeliverQueuedDraft>(async () => ({ ok: false, error: "offline" })),
+    );
+    await user.click(screen.getByTestId("queued-message-send-now"));
+    expect(queuedTexts()).toEqual(["first"]);
+    expect(screen.getByTestId("queued-messages-status")).toHaveTextContent(
+      I18nKey.CHAT_INTERFACE$QUEUED_FAILED,
+    );
+    expect(screen.getByTestId("queued-message-send-now")).toBeEnabled();
+  });
+
+  it("still lists queued messages with the switch off, and says they wait", () => {
+    state.queueOn = false;
+    addQueuedDraft(CONV, draft("first"));
+    renderQueue();
+    expect(screen.getByTestId("queued-messages-status")).toHaveTextContent(
+      I18nKey.CHAT_INTERFACE$QUEUED_SWITCH_OFF,
+    );
+    expect(screen.getByTestId("queued-message-remove")).toBeEnabled();
   });
 
   it("restores exact text and embedded image bytes", async () => {
@@ -282,27 +341,56 @@ describe("<QueuedMessages />", () => {
   );
 });
 
-describe("hasOpenQuestion", () => {
-  const question = (isError = false) =>
-    ({
-      id: "obs",
-      kind: "ObservationEvent",
-      source: "environment",
-      action_id: "act",
-      observation: { kind: "AskUserObservation", is_error: isError },
-    }) as unknown as OHEvent;
-  const userMessage = {
-    id: "msg",
+const question = (id = "obs", isError = false) =>
+  ({
+    id,
+    kind: "ObservationEvent",
+    source: "environment",
+    action_id: "act",
+    observation: { kind: "AskUserObservation", is_error: isError },
+  }) as unknown as OHEvent;
+const userMessage = (
+  text: string,
+  id = `msg-${text}`,
+  extra: Record<string, unknown> = {},
+) =>
+  ({
+    id,
     kind: "MessageEvent",
     source: "user",
-    llm_message: { role: "user", content: [{ type: "text", text: "hi" }] },
-  } as unknown as OHEvent;
+    llm_message: { role: "user", content: [{ type: "text", text }] },
+    ...extra,
+  }) as unknown as OHEvent;
+const agentMessage = (id: string) =>
+  ({
+    id,
+    kind: "MessageEvent",
+    source: "agent",
+    llm_message: { role: "assistant", content: [{ type: "text", text: "ok" }] },
+  }) as unknown as OHEvent;
 
+describe("hasOpenQuestion", () => {
   it("is open until the user's own message follows the question", () => {
-    expect(hasOpenQuestion([userMessage, question()])).toBe(true);
-    expect(hasOpenQuestion([question(), userMessage])).toBe(false);
-    expect(hasOpenQuestion([userMessage, question(true)])).toBe(false);
+    expect(hasOpenQuestion([userMessage("hi"), question()])).toBe(true);
+    expect(hasOpenQuestion([question(), userMessage("hi")])).toBe(false);
+    expect(hasOpenQuestion([userMessage("hi"), question("e", true)])).toBe(
+      false,
+    );
     expect(hasOpenQuestion([])).toBe(false);
+  });
+
+  it("stays open after a relayed message or an undelivered answer", () => {
+    const relayed = userMessage("from the coordinator", "relay", {
+      sender: "coordinator-1",
+    });
+    const answer = {
+      id: "answer",
+      kind: "AskUserAnswerEvent",
+      source: "user",
+      observation_id: "obs",
+    } as unknown as OHEvent;
+    expect(hasOpenQuestion([question(), relayed])).toBe(true);
+    expect(hasOpenQuestion([question(), answer])).toBe(true);
   });
 });
 
@@ -313,31 +401,123 @@ describe("useSendQueuedMessages", () => {
         executionStatusByConversation: { [CONV]: status },
       }),
     );
-  const mount = () => {
-    const deliver = vi.fn(async (_queued: QueuedDraft) => {});
+  const setEvents = (events: OHEvent[]) =>
+    act(() => useEventStore.setState({ events }));
+  const flush = () => act(async () => {});
+  const mount = (
+    deliver = vi.fn<DeliverQueuedDraft>(async () => ({ ok: true })),
+  ) => {
     renderHook(() => useSendQueuedMessages(CONV, deliver));
     const sent = () => deliver.mock.calls.map(([q]) => q.text);
-    return { sent };
+    return { sent, deliver };
   };
 
-  it("sends one queued message per finished turn, oldest first", () => {
+  it("sends one queued message per turn, oldest first", async () => {
     addQueuedDraft(CONV, draft("first"));
     addQueuedDraft(CONV, draft("second"));
     setStatus(ExecutionStatus.RUNNING);
     const { sent } = mount();
+    await flush();
     expect(sent()).toEqual([]);
 
     setStatus(ExecutionStatus.FINISHED);
-    expect(sent()).toEqual(["first"]);
-    expect(queuedTexts()).toEqual(["second"]);
-
-    // Still the old turn's status: the next waits for the run it starts.
-    act(() => addQueuedDraft(CONV, draft("third")));
+    await flush();
     expect(sent()).toEqual(["first"]);
 
+    // Sent but not arrived yet: it stays queued and blocks the next one.
+    act(() => {
+      addQueuedDraft(CONV, draft("third"));
+    });
+    await flush();
+    expect(sent()).toEqual(["first"]);
+    expect(queuedTexts()).toEqual(["first", "second", "third"]);
+
+    // Arrived and taken up by the agent (the socket reports the run before
+    // the agent's events): it leaves the queue.
+    setEvents([userMessage("first")]);
+    await flush();
+    expect(queuedTexts()).toEqual(["first", "second", "third"]);
+    setStatus(ExecutionStatus.RUNNING);
+    setEvents([userMessage("first"), agentMessage("a1")]);
+    await flush();
+    expect(queuedTexts()).toEqual(["second", "third"]);
+    expect(sent()).toEqual(["first"]);
+
+    setStatus(ExecutionStatus.FINISHED);
+    await flush();
+    expect(sent()).toEqual(["first", "second"]);
+  });
+
+  it("sends each message once with two tabs open", async () => {
+    addQueuedDraft(CONV, draft("first"));
+    addQueuedDraft(CONV, draft("second"));
+    setStatus(ExecutionStatus.FINISHED);
+    const one = mount();
+    const two = mount();
+    await flush();
+    expect([...one.sent(), ...two.sent()]).toEqual(["first"]);
+  });
+
+  it("sends again a message whose sending tab went away before it arrived", async () => {
+    const stale = Date.now() - 31_000;
+    localStorage.setItem(
+      `conversation-state-${CONV}`,
+      JSON.stringify({
+        queuedMessages: [
+          { id: "q1", ...draft("first"), sending: { at: stale, after: null } },
+          { id: "q2", ...draft("second") },
+        ],
+      }),
+    );
+    setStatus(ExecutionStatus.FINISHED);
+    const { sent } = mount();
+    await flush();
+    await flush();
+    expect(sent()).toEqual(["first"]);
+    expect(queuedTexts()).toEqual(["first", "second"]);
+  });
+
+  it("does not send again a message that arrived before a reload", async () => {
+    localStorage.setItem(
+      `conversation-state-${CONV}`,
+      JSON.stringify({
+        queuedMessages: [
+          {
+            id: "q1",
+            ...draft("first"),
+            sending: { at: Date.now() - 31_000, after: "a0" },
+          },
+          { id: "q2", ...draft("second") },
+        ],
+      }),
+    );
+    useEventStore.setState({
+      events: [agentMessage("a0"), userMessage("first"), agentMessage("a1")],
+    });
+    setStatus(ExecutionStatus.FINISHED);
+    const { sent } = mount();
+    await flush();
+    await flush();
+    expect(sent()).toEqual(["second"]);
+  });
+
+  it("keeps a message whose send failed until Send now", async () => {
+    addQueuedDraft(CONV, draft("first"));
+    setStatus(ExecutionStatus.FINISHED);
+    const { sent } = mount(
+      vi.fn<DeliverQueuedDraft>(async () => ({ ok: false, error: "offline" })),
+    );
+    await flush();
+    await flush();
+    expect(sent()).toEqual(["first"]);
+    expect(getConversationState(CONV).queuedMessages?.[0]).toMatchObject({
+      text: "first",
+      failed: "offline",
+    });
     setStatus(ExecutionStatus.RUNNING);
     setStatus(ExecutionStatus.FINISHED);
-    expect(sent()).toEqual(["first", "second"]);
+    await flush();
+    expect(sent()).toEqual(["first"]);
   });
 
   it.each([
@@ -345,41 +525,46 @@ describe("useSendQueuedMessages", () => {
     ExecutionStatus.ERROR,
     ExecutionStatus.WAITING_FOR_CONFIRMATION,
     ExecutionStatus.STUCK,
-  ])("holds the queue while the agent is %s", (status) => {
+  ])("holds the queue while the agent is %s", async (status) => {
     addQueuedDraft(CONV, draft("later"));
     setStatus(status);
     const { sent } = mount();
+    await flush();
     expect(sent()).toEqual([]);
     expect(queuedTexts()).toEqual(["later"]);
   });
 
-  it("holds the queue while a question to the user is open", () => {
-    useEventStore.setState({
-      events: [
-        {
-          id: "obs",
-          kind: "ObservationEvent",
-          source: "environment",
-          action_id: "act",
-          observation: { kind: "AskUserObservation", is_error: false },
-        } as unknown as OHEvent,
-      ],
-    });
+  it("holds the queue while the switch is off", async () => {
+    state.queueOn = false;
     addQueuedDraft(CONV, draft("later"));
     setStatus(ExecutionStatus.FINISHED);
     const { sent } = mount();
+    await flush();
     expect(sent()).toEqual([]);
   });
 
-  it("holds the queue until the history has loaded and in plan mode", () => {
+  it("holds the queue while a question to the user is open", async () => {
+    useEventStore.setState({ events: [question()] });
+    addQueuedDraft(CONV, draft("later"));
+    setStatus(ExecutionStatus.FINISHED);
+    const { sent } = mount();
+    await flush();
+    expect(sent()).toEqual([]);
+  });
+
+  it("holds the queue until the history has loaded and in plan mode", async () => {
     addQueuedDraft(CONV, draft("later"));
     setStatus(ExecutionStatus.FINISHED);
     state.historyReady = false;
-    expect(mount().sent()).toEqual([]);
+    const first = mount();
+    await flush();
+    expect(first.sent()).toEqual([]);
 
     state.historyReady = true;
     useConversationStore.setState({ conversationMode: "plan" });
-    expect(mount().sent()).toEqual([]);
+    const second = mount();
+    await flush();
+    expect(second.sent()).toEqual([]);
     expect(queuedTexts()).toEqual(["later"]);
   });
 });

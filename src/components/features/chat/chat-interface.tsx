@@ -21,8 +21,11 @@ import { ModelMessages } from "./model-messages";
 import { useModelStore } from "#/stores/model-store";
 import { useGoalStore } from "#/stores/goal-store";
 import { useMessageDeliveryStore } from "#/stores/message-delivery-store";
-import { addQueuedDraft } from "#/utils/queued-drafts";
-import { useSendQueuedMessages } from "#/hooks/chat/use-send-queued-messages";
+import { addQueuedDraft, type QueuedDraft } from "#/utils/queued-drafts";
+import {
+  useSendQueuedMessages,
+  type QueuedDeliveryResult,
+} from "#/hooks/chat/use-send-queued-messages";
 import { InteractiveChatBox } from "./interactive-chat-box";
 import { AgentState } from "#/types/agent-state";
 import { useFilteredEvents } from "#/hooks/use-filtered-events";
@@ -151,6 +154,9 @@ export function ChatInterface({
   );
   const markPendingMessageError = useOptimisticUserMessageStore(
     (state) => state.markPendingMessageError,
+  );
+  const removePendingMessage = useOptimisticUserMessageStore(
+    (state) => state.removePendingMessage,
   );
   const pendingMessages = useOptimisticUserMessageStore(
     (state) => state.pendingMessages,
@@ -609,12 +615,21 @@ export function ChatInterface({
     if (queueNext && isAgentRunning && conversationId) {
       // Held in this browser until the agent finishes its turn; the queue
       // above the composer shows it, and useSendQueuedMessages sends it.
-      addQueuedDraft(conversationId, {
+      const queued = addQueuedDraft(conversationId, {
         text: content,
         prompt,
         imageUrls,
         fileUrls: uploadedFiles,
       });
+      if (!queued) {
+        // Not stored: give the message back to the composer.
+        const composer = useConversationStore.getState();
+        composer.addImages(originalImages);
+        composer.addFiles(originalFiles);
+        composer.setMessageToSend(content, "conversation");
+        displayErrorToast(t(I18nKey.CHAT_INTERFACE$QUEUE_SAVE_FAILED));
+        return;
+      }
       setConversationState(conversationId, { draftMessage: null });
       setMessageToSend("");
       return;
@@ -631,7 +646,9 @@ export function ChatInterface({
 
   /**
    * Send a prepared message: a "sending" bubble at once, then the request.
-   * Used for messages sent now and for queued ones whose turn has come.
+   * Used for messages sent now and for queued ones whose turn has come. A
+   * queued one leaves the composer alone (the user may be typing) and, when
+   * the request fails, drops its bubble: the queue keeps it and shows why.
    */
   const deliverMessage = async ({
     text,
@@ -639,13 +656,15 @@ export function ChatInterface({
     imageUrls,
     fileUrls,
     draftRevision,
+    fromQueue = false,
   }: {
     text: string;
     prompt: string;
     imageUrls: string[];
     fileUrls: string[];
     draftRevision?: string | null;
-  }) => {
+    fromQueue?: boolean;
+  }): Promise<QueuedDeliveryResult> => {
     const timestamp = new Date().toISOString();
     // Enqueue the message into the local pending queue with status "sending"
     // so the user immediately sees it in the chat with a faded treatment. The
@@ -669,23 +688,31 @@ export function ChatInterface({
     // latest message even if the user had scrolled up. This also re-arms
     // autoScroll so the streamed agent reply auto-follows.
     scrollDomToBottom();
-    setMessageToSend("");
+    if (!fromQueue) setMessageToSend("");
 
     try {
-      await send(createChatMessage(prompt, imageUrls, fileUrls, timestamp));
+      const result = await send(
+        createChatMessage(prompt, imageUrls, fileUrls, timestamp),
+      );
       const errors = useErrorMessageStore.getState();
       if (errors.errorCode === STARTUP_UPLOAD_ERROR_CODE)
         errors.removeErrorMessage();
+      return { ok: true, held: result.queued };
     } catch (sendError) {
       const sendErrorMessage =
         sendError instanceof Error
           ? sendError.message
           : t(I18nKey.CHAT_INTERFACE$FAILED_TO_SEND_MESSAGE);
-      markPendingMessageError(pendingId, sendErrorMessage);
+      if (fromQueue) removePendingMessage(pendingId);
+      else markPendingMessageError(pendingId, sendErrorMessage);
+      return { ok: false, error: sendErrorMessage };
     }
   };
 
-  useSendQueuedMessages(conversationId, deliverMessage);
+  const deliverQueuedDraft = (draft: QueuedDraft) =>
+    deliverMessage({ ...draft, fromQueue: true });
+
+  useSendQueuedMessages(conversationId, deliverQueuedDraft);
 
   // Auto-scroll to bottom when new messages arrive — but only if the user is
   // already pinned to the bottom. Scrolling up to load older events also
@@ -961,7 +988,7 @@ export function ChatInterface({
               <QueuedMessages
                 conversationId={conversationId}
                 inputRef={composerInputRef}
-                onSendNow={deliverMessage}
+                onSendNow={deliverQueuedDraft}
               />
             )}
             {recoveryAgentState === AgentState.RUNNING &&
