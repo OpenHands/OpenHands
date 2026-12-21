@@ -3,6 +3,7 @@ import { DragOver } from "../drag-over";
 import { UploadedFiles } from "../uploaded-files";
 import { ChatInputRow } from "./chat-input-row";
 import { ChatInputActions } from "./chat-input-actions";
+import type { ChatPlusMenuAction } from "../chat-add-file-button";
 import { SlashCommandMenu } from "./slash-command-menu";
 import { ConversationMentionMenu } from "./conversation-mention-menu";
 import { useConversationStore } from "#/stores/conversation-store";
@@ -41,6 +42,7 @@ interface ChatInputContainerProps {
   mentionItems?: ConversationMentionItem[];
   mentionSelectedIndex?: number;
   onMentionSelect?: (item: ConversationMentionItem) => void;
+  plusMenuActions?: ChatPlusMenuAction[];
 }
 
 export function ChatInputContainer({
@@ -73,6 +75,7 @@ export function ChatInputContainer({
   mentionItems = [],
   mentionSelectedIndex = 0,
   onMentionSelect,
+  plusMenuActions,
 }: ChatInputContainerProps) {
   const conversationMode = useConversationStore(
     (state) => state.conversationMode,
@@ -82,8 +85,8 @@ export function ChatInputContainer({
     <div
       ref={chatContainerRef}
       className={cn(
-        "bg-surface box-border content-stretch flex flex-col items-start justify-center p-4 relative rounded-composer w-full",
-        conversationMode === "plan" && "border border-planning-accent",
+        "bg-surface border border-border-subtle composer-input-focus box-border content-stretch flex flex-col items-start justify-center px-3 pt-2.5 pb-2 relative rounded-composer w-full transition-control-shell duration-150",
+        conversationMode === "plan" && "border-planning-accent",
       )}
       onDragOver={(e) => onDragOver(e, disabled)}
       onDragLeave={(e) => onDragLeave(e, disabled)}
@@ -137,6 +140,7 @@ export function ChatInputContainer({
           insertTextAtCaret(chatInputRef.current, text)
         }
         isDictationDisabled={isNewConversationPending}
+        plusMenuActions={plusMenuActions}
       />
     </div>
   );

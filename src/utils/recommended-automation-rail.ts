@@ -1,10 +1,7 @@
-import {
-  AUTOMATION_CATALOG,
-  type RecommendedAutomation,
-} from "@openhands/extensions/automations";
+import type { RecommendedAutomation } from "@openhands/extensions/automations";
+import { DISCOVERABLE_AUTOMATION_TEMPLATES } from "#/manifests/manifest-sources";
 import { getFeaturedAutomationIds } from "#/manifests/automation-interface";
 import { splitBySuggestion } from "#/utils/automation-catalog";
-import { SETUP_REGISTRY } from "#/manifests/manifest-sources";
 import type { Automation } from "#/types/automation";
 
 export function getAutomationsByPopularity(
@@ -58,11 +55,14 @@ function isProvenAutomation(entry: RecommendedAutomation): boolean {
   return getFeaturedAutomationIds().includes(entry.id);
 }
 
-/** Catalog cards that launch a conversation instead of a host setup form. */
+/**
+ * Catalog cards set up only through a conversation: they publish no setup
+ * form, so their setup page hands the skill's command to an agent.
+ */
 export function isConversationLaunchAutomation(
   entry: RecommendedAutomation,
 ): boolean {
-  return SETUP_REGISTRY.findById(entry.id) == null;
+  return entry.setup === undefined;
 }
 
 export interface RecommendedRailGroups {
@@ -87,7 +87,9 @@ export function getRecommendedRailGroups(
   // Every catalog entry is offerable: one that declares no integration needs
   // nothing connected, and one that names an integration this host cannot
   // resolve stays visible so the drift is actionable rather than hidden.
-  const available = getAutomationsByPopularity(AUTOMATION_CATALOG).filter(
+  const available = getAutomationsByPopularity(
+    DISCOVERABLE_AUTOMATION_TEMPLATES,
+  ).filter(
     (entry) =>
       !hiddenAutomationIds?.has(entry.id) &&
       !isCatalogAutomationAdded(entry, installed),

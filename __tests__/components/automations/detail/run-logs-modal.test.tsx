@@ -41,12 +41,7 @@ function baseResult() {
     isPending: false,
     isResolvingConversation: false,
     sandboxIssue: null as
-      | null
-      | "missing"
-      | "paused"
-      | "starting"
-      | "errored"
-      | "unreachable",
+      null | "missing" | "paused" | "starting" | "errored" | "unreachable",
     conversationMissing: false,
   };
 }
@@ -557,5 +552,52 @@ describe("RunLogsModal — Debug with OpenHands button", () => {
     expect(
       screen.queryByTestId("debug-automation-button-stub"),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("Run log tab CSS variable contract", () => {
+  it("keeps the active tab border on the existing host variable after switching streams", async () => {
+    useBashCommandLogsMock.mockReturnValue(makeHookResult({ data: [] }));
+    render(
+      <RunLogsModal
+        conversationId="qa-conversation"
+        bashCommandId="qa-command"
+        isOpen
+        onClose={() => {}}
+      />,
+    );
+    const output = screen.getByRole("tab", {
+      name: I18nKey.AUTOMATIONS$DETAIL$LOGS_TAB_OUTPUT,
+    });
+    const error = screen.getByRole("tab", {
+      name: I18nKey.AUTOMATIONS$DETAIL$LOGS_TAB_ERROR,
+    });
+    const compiler = await compile(
+      await readFile(resolve("src/tailwind.css"), "utf8"),
+      { base: resolve("src"), onDependency: () => {} },
+    );
+    const borderColor = (element: HTMLElement) => {
+      let value: string | undefined;
+      const selectors = new Set(
+        [...element.classList].map(
+          (candidate) => `.${candidate.replace(/([^a-zA-Z0-9_-])/g, "\\$1")}`,
+        ),
+      );
+      parse(compiler.build([...element.classList])).walkDecls(
+        "border-color",
+        (decl) => {
+          if (
+            decl.parent?.type === "rule" &&
+            selectors.has(decl.parent.selector)
+          )
+            value = decl.value;
+        },
+      );
+      return value;
+    };
+    expect(borderColor(output)).toBe("var(--oh-primary)");
+    fireEvent.click(error);
+    expect(borderColor(error)).toBe("var(--oh-primary)");
+    expect(output.getAttribute("aria-selected")).not.toBe("true");
   });
 });

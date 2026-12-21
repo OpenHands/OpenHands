@@ -14,6 +14,13 @@ export const QUERY_KEYS = {
 
 export const CONVERSATION_CONFIGURATION_QUERY_KEYS = {
   modelRouterAll: ["conversation-configuration-model-router"] as const,
+  llmSessionRuntimeAll: ["conversation-llm-session-runtime"] as const,
+  llmSessionRuntime: (conversationId: string, runtimeUrl: string | null) =>
+    [
+      ...CONVERSATION_CONFIGURATION_QUERY_KEYS.llmSessionRuntimeAll,
+      conversationId,
+      runtimeUrl,
+    ] as const,
   cloudCapability: (backendId: string, revision?: number) =>
     [
       "conversation-configuration-cloud-capability",
@@ -67,6 +74,15 @@ export const SETTINGS_QUERY_KEYS = {
 
 export const LLM_PROFILES_QUERY_KEYS = {
   all: ["llm-profiles"] as const,
+  // Nested under `all` so profile mutations invalidate cached details too.
+  detail: (backendId: string, orgId: string | null | undefined, name: string) =>
+    ["llm-profiles", backendId, orgId ?? null, "detail", name] as const,
+} as const;
+
+export const AGENT_PROFILE_LAUNCH_OPTIONS_QUERY_KEYS = {
+  all: ["agent-profile-launch-options"] as const,
+  byBackend: (backendId: string, orgId: string | null | undefined) =>
+    ["agent-profile-launch-options", backendId, orgId] as const,
 } as const;
 
 export const META_PROFILES_QUERY_KEYS = {
@@ -183,6 +199,12 @@ export const SETUP_QUERY_KEYS = {
 export const AUTOMATION_WEBHOOK_QUERY_KEYS = {
   forScope: (backendId: string, orgId: string | null, revision: number) =>
     ["automation-webhooks", backendId, orgId, revision] as const,
+  /** One page of sources, under the scope key so registering one refreshes it. */
+  sources: (backendId: string, orgId: string | null, revision: number) =>
+    [
+      ...AUTOMATION_WEBHOOK_QUERY_KEYS.forScope(backendId, orgId, revision),
+      "sources",
+    ] as const,
 } as const;
 
 export const MARS_QUERY_KEYS = {
@@ -195,6 +217,8 @@ export const MARS_QUERY_KEYS = {
     ["mars", "agents", connectionId] as const,
   /** DigitalOcean's sandbox size catalog; the same for every team. */
   sandboxSizes: ["mars", "sandbox-sizes"] as const,
+  /** A one-time link for another device; each attempt is a new link. */
+  pairingLink: (attempt: number) => ["mars", "pairing-link", attempt] as const,
 } as const;
 
 export const APP_UPDATE_QUERY_KEYS = {

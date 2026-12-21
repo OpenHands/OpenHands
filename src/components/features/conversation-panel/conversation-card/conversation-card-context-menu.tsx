@@ -64,7 +64,7 @@ interface ConversationCardContextMenuProps {
    * Fixed coordinates for a portaled menu (conversation list overflow
    * stacking). When set, theme/position switch to non-absolute layout.
    */
-  floatingStyle?: React.CSSProperties;
+  floatingPosition?: { top: number; right: number };
   ignoreOutsideClickRef?: React.RefObject<HTMLElement | null>;
 }
 
@@ -87,7 +87,7 @@ export function ConversationCardContextMenu({
   isShared = false,
   onToggleShared,
   position = "bottom",
-  floatingStyle,
+  floatingPosition,
   ignoreOutsideClickRef,
 }: ConversationCardContextMenuProps) {
   const { t } = useTranslation("openhands");
@@ -123,13 +123,20 @@ export function ConversationCardContextMenu({
     [],
   );
 
-  const isPortaled = floatingStyle != null;
+  const isPortaled = floatingPosition != null;
 
   return (
     <ContextMenu
       ref={ref}
       testId="context-menu"
-      style={isPortaled ? floatingStyle : undefined}
+      style={
+        floatingPosition
+          ? ({
+              "--conversation-card-menu-top": `${floatingPosition.top}px`,
+              "--conversation-card-menu-right": `${floatingPosition.right}px`,
+            } as React.CSSProperties)
+          : undefined
+      }
       theme={isPortaled ? "popover" : "default"}
       position={isPortaled ? "none" : position}
       alignment={isPortaled ? "none" : "right"}
@@ -138,7 +145,7 @@ export function ConversationCardContextMenu({
         // Visible overflow lets the New Conversation options open beside it.
         "overflow-visible",
         isPortaled
-          ? "mt-0 min-w-50 w-max conversation-card-menu-width"
+          ? "fixed top-(--conversation-card-menu-top) right-(--conversation-card-menu-right) z-100000 mt-0 min-w-50 w-max conversation-card-menu-width"
           : "z-200 mt-0",
       )}
     >
