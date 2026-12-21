@@ -285,6 +285,7 @@ export function PluginLaunchModal({
                 <PluginLaunchPluginSection
                   key={`plugin-${index}`}
                   plugin={plugin}
+                  launchParameters={plugins[index]?.parameters}
                   originalIndex={index}
                   isExpanded={!!expandedSections[index]}
                   onToggle={() => toggleSection(index)}

@@ -5,7 +5,7 @@
 // Run `control-openhands --help` or `control-openhands <command> --help`.
 
 import { spawn, spawnSync, execFileSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   appendFileSync,
   existsSync,
@@ -575,6 +575,20 @@ function checkNewRunId(runId) {
   }
 }
 
+// The Agent Server derives its Fernet key as standard base64 of
+// sha256(OH_SECRET_KEY). Fernet accepts only URL-safe base64 since
+// cryptography 51, so a key whose digest encodes to '+' or '/' fails every
+// secret write with HTTP 500 (OpenHands/software-agent-sdk#7243). Draw keys
+// until the derived encoding has neither character; both encodings decode to
+// the same bytes, so the key stays valid once the SDK derives URL-safe keys.
+function sdkCompatibleSecretKey() {
+  for (;;) {
+    const key = randomBytes(32).toString("hex");
+    const derived = createHash("sha256").update(key).digest("base64");
+    if (!/[+/]/.test(derived)) return key;
+  }
+}
+
 async function cmdLaunch({ flags }) {
   // A named run must be new: reusing its directory would overwrite the keys
   // and run.json of a run that may still be live. `restart` reuses a run.
@@ -728,7 +742,7 @@ async function cmdLaunch({ flags }) {
   writeFileSync(join(priv, "session-key"), randomBytes(32).toString("hex"), {
     mode: 0o600,
   });
-  writeFileSync(join(priv, "encryption-key"), randomBytes(32).toString("hex"), {
+  writeFileSync(join(priv, "encryption-key"), sdkCompatibleSecretKey(), {
     mode: 0o600,
   });
 
@@ -3120,6 +3134,7 @@ async function cmdBrowser({ positional, flags }) {
     case "forward":
     case "url":
     case "tabs":
+    case "controls":
       result = await browserCall(run, verb);
       break;
     case "downloads": {
@@ -4418,6 +4433,7 @@ const BROWSER_VERBS = new Set([
   "attr",
   "snapshot",
   "testids",
+  "controls",
   "screenshot",
   "record",
   "viewport",
@@ -5221,7 +5237,7 @@ Essential pathways (driven through the real UI)
   conversation  start --prompt "..." [--wait] [--workspace PATH] | send | wait | status | list | events | pause
 
 Drive and observe
-  browser       goto/click/fill/press/wait/text/snapshot/testids/screenshot/viewport/errors/...
+  browser       goto/click/fill/press/wait/text/controls/snapshot/testids/screenshot/viewport/errors/...
 
 Evidence and map
   evidence      add | list | report — the run's pass/fail/blocked/not-run ledger
@@ -5452,6 +5468,8 @@ Verbs
   text|value|count|visible|enabled|bbox <sel> | attr <sel> <name>
         (password values are masked in value, snapshot and testids; value --reveal shows one)
   snapshot [<sel>] [--max-lines N] [--feature ID --name N]   ARIA tree (saved as evidence)
+  controls                              list controls in the current dialog or page, with keyboard focus and states
+        (pass a selector to click/fill/press --selector; rediscover after a snapshot or page change)
   testids [<sel>] [--hidden] [--filter part]                 discover on-screen data-testid handles (--hidden adds hidden/off-screen)
   screenshot [<sel>] --feature ID --name N [--full-page]     PNG under evidence/<ID>/
   record start --feature ID --name N [--fps 10] [--max-seconds 600]   video of the active tab
