@@ -27,6 +27,7 @@ import { NavigationProvider } from "#/context/navigation-context";
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
 import { WORKLOG_POLL_INTERVAL_MS } from "#/hooks/query/use-worklogs";
 import FactoryDetail from "#/routes/factory-detail";
+import FactoryOverview from "#/routes/factory-overview";
 import FactoryWorklogs from "#/routes/factory-worklogs";
 import type { Factory } from "#/types/automation";
 
@@ -45,6 +46,7 @@ vi.mock("#/api/automation-service/automation-service.api", () => ({
   default: {
     getCapabilities: vi.fn(),
     supportsFactories: vi.fn(),
+    supportsFactoryMetricCardReads: vi.fn(),
     getFactory: vi.fn(),
     getAutomations: vi.fn(),
     getAutomationRuns: vi.fn(),
@@ -88,6 +90,7 @@ let worklogsById: Record<string, FakeWorklog>;
 let nextEntryId: number;
 let licenseFeatures: LicenseStatus["features"];
 let worklogsStatus: number | null;
+let dashboardsFlag: boolean;
 
 function makeWorklog(slug: string, name: string, isDefault = false) {
   return {
@@ -132,7 +135,12 @@ function fakeEnterprise({ path }: { path: string }): unknown {
   const params = new URLSearchParams(search);
 
   if (pathname === "/api/v1/web-client/config") {
-    return { feature_flags: { enable_factories: true } };
+    return {
+      feature_flags: {
+        enable_factories: true,
+        enable_factory_dashboards: dashboardsFlag,
+      },
+    };
   }
   if (pathname === "/api/license/status") {
     return {
@@ -218,6 +226,10 @@ function renderAt(path: string) {
             <Routes>
               <Route path="/factories/:factoryId" element={<FactoryDetail />} />
               <Route
+                path="/factories/:factoryId/overview"
+                element={<FactoryOverview />}
+              />
+              <Route
                 path="/factories/:factoryId/worklogs"
                 element={<FactoryWorklogs />}
               />
@@ -244,20 +256,24 @@ beforeEach(() => {
     default: { worklog: makeWorklog("default", "Default", true), entries: [] },
   };
   nextEntryId = 1;
-  licenseFeatures = { sso: false, worklogs: true };
+  licenseFeatures = { sso: false, worklogs: true, factory_dashboards: true };
+  dashboardsFlag = true;
   worklogsStatus = null;
   vi.mocked(callCloudProxy).mockImplementation(async (req) =>
     fakeEnterprise(req),
   );
   vi.mocked(AutomationService.getCapabilities).mockResolvedValue({
     ready: true,
-    features: ["factories"],
+    features: ["factories", "factoryMetricCardReads"],
     triggerKinds: ["cron"],
     eventSources: [],
     eventTypes: [],
     triggers: {},
   });
   vi.mocked(AutomationService.supportsFactories).mockReturnValue(true);
+  vi.mocked(
+    AutomationService.supportsFactoryMetricCardReads,
+  ).mockReturnValue(true);
   vi.mocked(AutomationService.supportsAutomationDrafts).mockReturnValue(false);
   vi.mocked(AutomationService.getFactory).mockResolvedValue(coreFactory);
   setRegisteredBackends([cloudBackend]);
@@ -270,6 +286,52 @@ afterEach(() => {
   vi.clearAllMocks();
   __resetActiveStoreForTests();
   window.localStorage.clear();
+});
+
+describe("Factory overview on an Enterprise instance", () => {
+  const OVERVIEW_PATH = `/factories/${FACTORY_ID}/overview`;
+
+  it("adds an Overview item when the instance flag is on and the license grants dashboards", async () => {
+    renderAt(`/factories/${FACTORY_ID}`);
+
+    const links = await screen.findAllByTestId("factory-navigation-overview");
+    expect(links[0]).toHaveAttribute("href", OVERVIEW_PATH);
+  });
+
+  it.each([
+    ["the license lacks dashboards", () => (licenseFeatures = { sso: false })],
+    [
+      "the license denies dashboards",
+      () => (licenseFeatures = { factory_dashboards: false }),
+    ],
+    ["the instance flag is off", () => (dashboardsFlag = false)],
+  ])(
+    "leaves the Overview item out and explains why on a deep link when %s",
+    async (_label, withdraw) => {
+      withdraw();
+
+      renderAt(OVERVIEW_PATH);
+
+      expect(await screen.findByTestId("overview-unsupported")).toBeVisible();
+      expect(
+        screen.queryByTestId("factory-navigation-overview"),
+      ).not.toBeInTheDocument();
+      expect(AutomationService.getAutomationRuns).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps Worklogs when only dashboards are withdrawn", async () => {
+    licenseFeatures = { worklogs: true };
+
+    renderAt(`/factories/${FACTORY_ID}`);
+
+    expect(
+      (await screen.findAllByTestId("factory-navigation-worklogs")).length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.queryByTestId("factory-navigation-overview"),
+    ).not.toBeInTheDocument();
+  });
 });
 
 describe("Factory worklogs", () => {

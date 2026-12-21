@@ -18,6 +18,7 @@ import {
   QueryClientProvider,
 } from "@tanstack/react-query";
 import { forkConversationMutationKey } from "#/hooks/mutation/use-fork-conversation";
+import { getActiveBackend } from "#/api/backend-registry/active-store";
 
 // Capture the filters the row passes to `useIsMutating` (while still running the
 // real hook), so a test can assert the row never subscribes to a shared key.
@@ -71,6 +72,13 @@ vi.mock("#/context/navigation-context", async (importActual) => ({
     currentPath: navigationState.currentPath,
     getCurrentPath: navigationState.getCurrentPath,
   }),
+}));
+
+const projectsFlag = vi.hoisted(() => ({ enabled: false }));
+
+vi.mock("#/hooks/query/use-projects", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("#/hooks/query/use-projects")>()),
+  useProjectsEnabled: () => projectsFlag.enabled,
 }));
 
 // test-utils re-inits i18n with empty resources, so `t()` returns the key —
@@ -141,6 +149,7 @@ describe("UserAssistantEventMessage — branch action", () => {
     });
 
     ConversationService.setCurrentConversation(null);
+    projectsFlag.enabled = false;
 
     forkSpy = vi
       .spyOn(AgentServerConversationService, "forkConversation")
@@ -478,5 +487,46 @@ describe("UserAssistantEventMessage — branch action", () => {
     for (const filters of isMutatingFilters) {
       expect(filters).not.toHaveProperty("mutationKey");
     }
+  });
+
+  describe("in a project's conversation", () => {
+    const projectConversation = {
+      id: CONVERSATION_ID,
+      title: "Coordinator",
+      tags: { project: "0123456789abcdef0123456789abcdef" },
+    } as unknown as AppConversation;
+
+    beforeEach(() => {
+      // The conversation query only runs for the backend that is really active.
+      useActiveBackendMock.mockReturnValue(getActiveBackend());
+      vi.spyOn(
+        AgentServerConversationService,
+        "batchGetAppConversations",
+      ).mockResolvedValue([projectConversation]);
+    });
+
+    it("hides Branch while Projects is on", async () => {
+      projectsFlag.enabled = true;
+      renderMessage(makeEvent("agent", "evt-agent"));
+      fireEvent.mouseEnter(screen.getByTestId("agent-message"));
+
+      await waitFor(() =>
+        expect(
+          AgentServerConversationService.batchGetAppConversations,
+        ).toHaveBeenCalled(),
+      );
+      await waitFor(() =>
+        expect(screen.queryByRole("button", { name: BRANCH_LABEL })).toBeNull(),
+      );
+    });
+
+    it("keeps Branch while Projects is off", async () => {
+      renderMessage(makeEvent("agent", "evt-agent"));
+      fireEvent.mouseEnter(screen.getByTestId("agent-message"));
+
+      expect(
+        screen.getByRole("button", { name: BRANCH_LABEL }),
+      ).toBeInTheDocument();
+    });
   });
 });

@@ -118,8 +118,15 @@ export async function seedLocalStorage(page: Page) {
   );
 }
 
+const pagesWithSessionApiKeyRoute = new WeakSet<Page>();
+
 /** Inject session API key header into requests targeting the backend. */
 export async function routeSessionApiKey(page: Page) {
+  // Register once per page. Playwright runs the newest matching route first
+  // and this one `continue()`s every backend request, so a repeat call from a
+  // helper would shadow an endpoint the spec has stubbed in between.
+  if (pagesWithSessionApiKeyRoute.has(page)) return;
+  pagesWithSessionApiKeyRoute.add(page);
   const origin = new URL(BACKEND_URL).origin;
   const escaped = origin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   await page.route(new RegExp(`^${escaped}(?:/|$)`), async (route) => {
@@ -460,15 +467,41 @@ export async function ensureMockLLMProfileViaAPI(
 }
 
 // ═══════════════════════════════════════════════════════════════════════
-// LLM profile setup via the Settings UI
+// LLM profile setup via the Agents page
 // ═══════════════════════════════════════════════════════════════════════
+//
+// LLM profiles are managed inside an agent profile's editor on /agents
+// (#19129): the editor lists every saved LLM profile with edit and delete
+// buttons, "Add LLM Profile" opens the profile form in a dialog, and saving
+// the `default` agent makes the LLM profile it uses the active one.
+
+/** The saved LLM profile names and the active one, read from the API. */
+export async function listLlmProfiles(
+  request: APIRequestContext,
+): Promise<{ names: string[]; active: string | null }> {
+  const resp = await retryOnTransient(
+    request,
+    "GET",
+    `${BACKEND_URL}/api/profiles`,
+    { headers: { "X-Session-API-Key": SESSION_API_KEY } },
+  );
+  expect(resp.ok(), `GET /api/profiles: ${resp.status()}`).toBe(true);
+  const body = (await resp.json()) as {
+    profiles?: { name: string }[];
+    active_profile?: string | null;
+  };
+  return {
+    names: (body.profiles ?? []).map((profile) => profile.name),
+    active: body.active_profile ?? null,
+  };
+}
 
 /**
- * Create (or overwrite) an LLM profile and activate it through the Settings
- * UI — the same flow a real user follows.
+ * Create (or overwrite) an LLM profile and activate it through the Agents
+ * page — the same flow a real user follows.
  *
  * Exercises the full frontend save path (including `include_secrets`) so the
- * api_key is persisted correctly.
+ * api_key is persisted correctly. Leaves the page on the Agents list.
  */
 export async function ensureMockLLMProfile(
   page: Page,
@@ -485,15 +518,18 @@ export async function ensureMockLLMProfile(
   } = {},
 ) {
   await routeSessionApiKey(page);
-  try {
-    await ensureMockLLMAgentProfile(page.request, profileName);
-  } catch {
-    // The target LLM profile may not exist yet on clean state. In that case the
-    // default agent is already OpenHands, so the LLM settings route stays usable.
+  // Keep `default` an OpenHands agent on the active LLM profile, as the app
+  // itself does. An ACP `default` (left by the ACP specs) hides the LLM
+  // profile list, and a `default` that names another LLM profile than the
+  // active one makes its editor treat picking that profile as "no change",
+  // so the activation below would have nothing to save.
+  const { names: savedNames, active } = await listLlmProfiles(page.request);
+  if (active && savedNames.includes(active)) {
+    await ensureMockLLMAgentProfile(page.request, active);
   }
-  await page.goto("/settings/llm", { waitUntil: "domcontentloaded" });
-  await dismissAnalyticsModal(page);
-  await waitForTestId(page, "add-llm-profile");
+  // With no active LLM profile (clean state) the default agent is already
+  // OpenHands, so its editor offers "Add LLM Profile".
+  await openAgentProfileEditor(page, "default");
 
   // ── Create the profile, or edit it in place if it already exists ────
   // Edit rather than delete-and-recreate: once the active agent profile
@@ -506,12 +542,9 @@ export async function ensureMockLLMProfile(
   // may have left a same-named profile configured for a *different* model
   // (e.g. image-upload's vision-capable override), so skipping the write
   // whenever the profile already exists silently keeps the wrong config.
-  const exists =
-    (await page
-      .getByTestId("profile-row")
-      .filter({ has: page.locator(`span[title="${profileName}"]`) })
-      .count()) > 0;
-  if (exists) {
+  // Whether it exists comes from the API list read above: the editor can open
+  // before its own LLM profile list has loaded.
+  if (savedNames.includes(profileName)) {
     await editProfileViaUI(page, { profileName, model, apiKey, baseUrl });
   } else {
     await createProfileViaUI(page, { profileName, model, apiKey, baseUrl });
@@ -523,9 +556,10 @@ export async function ensureMockLLMProfile(
   // ── Point the active agent profile at this LLM profile ──────────────
   // Conversations launch from the active AGENT profile (#1571), and the home
   // composer's "LLM ready" gate follows that profile's `llm_profile_ref` — not
-  // the active LLM profile. The seeded "default" agent profile references a
-  // keyless LLM, so activating an LLM profile alone leaves the composer
-  // blocked. Mirror onboarding: wire the "default" agent profile to this key.
+  // the active LLM profile. Saving the "default" agent above already wires it
+  // to this key; write it once more through the API so it also carries the
+  // harness's own fields (see ensureMockLLMAgentProfile): no secret refs, and
+  // no list of LLM profiles the agent may switch between.
   await ensureMockLLMAgentProfile(page.request, profileName);
 }
 
@@ -594,16 +628,9 @@ export async function ensureMockLLMAgentProfile(
 }
 
 /**
- * Create a new LLM profile through the Settings UI.
- *
- * Assumes the page is already on /settings/llm with profiles loaded
- * (the "add-llm-profile" button is visible).  Does NOT activate the
- * profile — call `activateProfileViaUI` separately if needed.
- */
-/**
- * Fill the LLM profile editor's fields and save. Shared by the create flow
- * ("Add LLM Profile") and the edit flow ("Edit" on an existing row) — both
- * land on the same editor form/testids.
+ * Fill the LLM profile dialog's fields and save. Shared by the create flow
+ * ("Add LLM Profile") and the edit flow (the pencil on an LLM profile's row)
+ * — both open the same form/testids in the agent editor's dialog.
  */
 async function fillLlmProfileEditorAndSave(
   page: Page,
@@ -619,40 +646,52 @@ async function fillLlmProfileEditorAndSave(
     baseUrl?: string;
   },
 ) {
-  await waitForTestId(page, "profile-editor-title");
-
-  const nameInput = page.getByTestId("profile-name-input");
+  const editor = page.getByTestId("agent-inline-llm-editor");
+  const nameInput = editor.getByTestId("profile-name-input");
+  await expect(nameInput).toBeVisible({ timeout: 30_000 });
   await nameInput.click();
   await nameInput.fill(profileName);
 
   // Switch to "All" view so base_url is visible
-  await page.getByTestId("sdk-section-all-toggle").click();
+  await editor.getByTestId("sdk-section-all-toggle").click();
   await waitForTestId(page, "llm-settings-form-advanced");
 
-  const modelInput = page.getByTestId("llm-custom-model-input");
+  const modelInput = editor.getByTestId("llm-custom-model-input");
   await modelInput.click();
   await modelInput.fill(model);
 
-  const baseUrlInput = page.getByTestId("base-url-input");
+  const baseUrlInput = editor.getByTestId("base-url-input");
   await baseUrlInput.click();
   await baseUrlInput.fill(baseUrl);
 
-  const apiKeyInput = page.getByTestId("llm-api-key-input");
+  const apiKeyInput = editor.getByTestId("llm-api-key-input");
   await apiKeyInput.click();
   await apiKeyInput.fill(apiKey);
 
-  const saveButton = page.getByTestId("save-profile-btn");
+  const saveButton = editor.getByTestId("save-profile-btn");
   if (await saveButton.isEnabled()) {
     await saveButton.click();
   } else {
-    await page.getByTestId("back-to-profiles").click();
+    await editor.getByTestId("cancel-profile-btn").click();
   }
-  await waitForTestId(page, "add-llm-profile");
+  // A save validates the profile with a completion before the dialog closes.
+  await expect(editor).toBeHidden({ timeout: 45_000 });
+  await expect(llmProfileEditButton(page, profileName)).toBeVisible({
+    timeout: 15_000,
+  });
+}
+
+/** The pencil on an LLM profile's row in the agent editor. */
+function llmProfileEditButton(page: Page, profileName: string) {
+  return page.getByTestId(`agent-profile-llm-choices-edit-${profileName}`);
 }
 
 /**
- * Create a new LLM profile and activate it through the Settings UI.
- * Assumes the page is already on /settings/llm with profiles loaded.
+ * Create a new LLM profile through the agent editor's "Add LLM Profile"
+ * dialog. Assumes an agent profile's editor is open (see
+ * `openAgentProfileEditor`). The profile is saved when the dialog closes; the
+ * agent's own form is left unsaved — call `activateProfileViaUI` to make the
+ * profile the active one.
  */
 export async function createProfileViaUI(
   page: Page,
@@ -663,14 +702,14 @@ export async function createProfileViaUI(
     baseUrl?: string;
   },
 ) {
-  await page.getByTestId("add-llm-profile").click();
+  await page.getByTestId("agent-profile-add-llm").click();
   await fillLlmProfileEditorAndSave(page, options);
 }
 
 /**
  * Edit an existing LLM profile's config (model/apiKey/baseUrl) through the
- * Settings UI. Assumes the page is already on /settings/llm with profiles
- * loaded and a profile named `options.profileName` exists.
+ * agent editor. Assumes an agent profile's editor is open and a profile named
+ * `options.profileName` exists.
  */
 export async function editProfileViaUI(
   page: Page,
@@ -681,94 +720,76 @@ export async function editProfileViaUI(
     baseUrl?: string;
   },
 ) {
-  const row = page
-    .getByTestId("profile-row")
-    .filter({ has: page.locator(`span[title="${options.profileName}"]`) })
-    .first();
-  await row.getByTestId("profile-menu-trigger").click();
-  await waitForTestId(page, "profile-actions-menu");
-  await page.getByTestId("profile-edit").click();
+  await llmProfileEditButton(page, options.profileName).click();
   await fillLlmProfileEditorAndSave(page, options);
 }
 
 /**
- * Delete a profile by name through the Settings UI if it exists.
- * Assumes the page is already on /settings/llm with profiles loaded.
+ * Delete an LLM profile by name through the agent editor if it exists.
+ * Assumes an agent profile's editor is open.
  */
 export async function deleteProfileIfExists(page: Page, profileName: string) {
-  // Use the profile name span's `title` attribute for exact matching
-  // to avoid substring collisions (e.g. "mock-llm" vs "mock-llm-e2e").
-  const row = page
-    .getByTestId("profile-row")
-    .filter({ has: page.locator(`span[title="${profileName}"]`) })
-    .first();
-  if ((await row.count()) === 0) return;
+  // Ask the API: the editor can open before its LLM profile list has loaded.
+  const { names } = await listLlmProfiles(page.request);
+  if (!names.includes(profileName)) return;
 
-  await row.getByTestId("profile-menu-trigger").click();
-  await waitForTestId(page, "profile-actions-menu");
-  const deleteBtn = page.getByTestId("profile-delete");
-  if (await deleteBtn.isVisible()) {
-    await deleteBtn.click();
-    // Confirm the deletion dialog (test ID: delete-profile-confirm)
-    const confirmBtn = page.getByTestId("delete-profile-confirm");
-    await confirmBtn.waitFor({ state: "visible", timeout: 5_000 });
-    await confirmBtn.click();
-    // The profile list remains visible behind the modal, so merely waiting for
-    // `add-llm-profile` does not prove the delete mutation has finished. Wait
-    // for both the modal and the exact row to disappear before a caller tries
-    // to delete or create another profile.
-    await expect(confirmBtn).toBeHidden({ timeout: 30_000 });
-    await expect(row).toHaveCount(0, { timeout: 30_000 });
-    await waitForTestId(page, "add-llm-profile");
-  } else {
-    await page.keyboard.press("Escape");
-  }
+  // The test id carries the whole name, so "mock-llm" never matches
+  // "mock-llm-e2e".
+  const deleteBtn = page.getByTestId(
+    `agent-profile-llm-choices-delete-${profileName}`,
+  );
+  await deleteBtn.click();
+  // Confirm the deletion dialog (test ID: delete-profile-confirm)
+  const confirmBtn = page.getByTestId("delete-profile-confirm");
+  await confirmBtn.waitFor({ state: "visible", timeout: 5_000 });
+  await confirmBtn.click();
+  // Wait for both the modal and the profile's row to disappear before a
+  // caller tries to delete or create another profile.
+  await expect(confirmBtn).toBeHidden({ timeout: 30_000 });
+  await expect(deleteBtn).toHaveCount(0, { timeout: 30_000 });
 }
 
 /**
- * Activate a profile by name through the Settings UI.
- * Assumes the page is already on /settings/llm with profiles loaded.
- * Retries the "Set active" gesture until the "Active" badge appears on the row.
+ * Activate an LLM profile by name: make it the `default` agent's LLM profile
+ * and save that agent, which is what makes an LLM profile the active one.
+ * Assumes the `default` agent's editor is open; leaves the page on the Agents
+ * list.
  */
 export async function activateProfileViaUI(page: Page, profileName: string) {
-  const row = page
-    .getByTestId("profile-row")
-    .filter({ has: page.locator(`span[title="${profileName}"]`) })
-    .first();
+  // The agent only offers the LLM profiles that are switched on for it.
+  const available = page.getByTestId(
+    `agent-profile-available-llm-${profileName}`,
+  );
+  await expect(available).toBeAttached({ timeout: 15_000 });
+  // The switch's input is visually hidden, so act on it without a hit test.
+  if (!(await available.isChecked())) await available.check({ force: true });
 
-  // `createProfileViaUI` only waits for the editor to close, not for the new
-  // row to render in the list, so wait for the row explicitly before acting
-  // on it. Skipping this is what let the old poll dead-end: if the row was not
-  // yet in the DOM, the activation gesture below was never attempted.
-  await expect(row).toBeVisible({ timeout: 15_000 });
+  // The "Default" choice renders once the agent may use more than one LLM
+  // profile; a single profile is the default without it.
+  const availableCount = await page
+    .locator(
+      'input[data-testid^="agent-profile-available-llm-"]:not([data-testid="agent-profile-available-llm-all"]):checked',
+    )
+    .count();
+  if (availableCount > 1) {
+    await page.getByTestId(`agent-profile-default-llm-${profileName}`).check();
+  }
 
-  const activeBadge = row.getByTestId("profile-active-badge");
+  // Save is disabled when this profile already was the agent's LLM profile.
+  const saveButton = page.getByTestId("save-agent-profile-btn");
+  if (await saveButton.isEnabled()) {
+    await saveButton.click();
+  } else {
+    await page.getByTestId("back-to-agent-profiles").click();
+  }
+  await waitForTestId(page, "add-agent-profile");
 
-  // Retry the open-menu → "Set active" gesture until the badge shows. The badge
-  // updates reactively — `useActivateLlmProfile` invalidates the profiles query
-  // on success, which refetches `active_profile` and re-renders the row — so no
-  // page reload is needed and a dropped click self-heals on the next attempt.
-  //
-  // Every wait inside the block is capped well below the `.toPass` budget: the
-  // failure this heals is a menu that didn't open (dropped click / not-yet-
-  // loaded menu), and `waitForTestId`'s 30s default — plus `click`'s unbounded
-  // `actionTimeout` — would otherwise swallow the whole 30s window in a single
-  // tick, leaving no room to retry the very gesture that flaked.
-  await expect(async () => {
-    if (await activeBadge.isVisible()) return; // already active
-
-    // The menu trigger toggles, so reset any menu left open by a prior attempt
-    // before re-opening — otherwise a retry would close the menu it just opened.
-    await page.keyboard.press("Escape");
-    await row.getByTestId("profile-menu-trigger").click({ timeout: 5_000 });
-    await waitForTestId(page, "profile-actions-menu", 5_000);
-    const setActive = page.getByTestId("profile-set-active");
-    if (await setActive.isEnabled()) {
-      await setActive.click({ timeout: 5_000 });
-    }
-
-    await expect(activeBadge).toBeVisible({ timeout: 5_000 });
-  }).toPass({ timeout: 30_000, intervals: [500, 1_000, 2_000] });
+  await expect
+    .poll(async () => (await listLlmProfiles(page.request)).active, {
+      message: `LLM profile "${profileName}" should be the active one`,
+      timeout: 15_000,
+    })
+    .toBe(profileName);
 }
 
 /**
@@ -794,51 +815,48 @@ export async function selectDropdownOption(
 }
 
 /**
- * Open the Settings → Agent profiles editor for a named profile.
+ * Open the Agents page editor for a named agent profile.
  * Assumes the page can navigate freely (not already mid-flow elsewhere).
  *
- * Settings → Agent is now the Agent Profile library (#1571): the standalone
- * `/settings/agent` form was retired in favor of `/settings/agents`, whose
- * editor reuses the same embedded `agent-settings-screen` form. Locates the
- * row by the profile-name span's `title` attribute (mirrors `exactRow` in
- * `activateProfileViaUI` below) to avoid substring collisions between
- * profile names.
+ * The Agents page (`/agents`, #19129) is the agent profile library and the
+ * home of everything an agent is set up with: its editor holds the embedded
+ * `agent-settings-screen` form, the LLM profiles, and the collapsed Secrets,
+ * MCP servers and Skills sections. Locates the row by the profile-name
+ * span's `title` attribute to avoid substring collisions between profile
+ * names.
  */
 export async function openAgentProfileEditor(page: Page, profileName: string) {
   await routeSessionApiKey(page);
-  await page.goto("/settings/agents", { waitUntil: "domcontentloaded" });
+  await page.goto("/agents", { waitUntil: "domcontentloaded" });
   await dismissAnalyticsModal(page);
 
   const row = page
     .getByTestId("agent-profile-row")
     .filter({ has: page.locator(`span[title="${profileName}"]`) })
     .first();
-  await expect(row).toBeVisible({ timeout: 10_000 });
-  await row.getByTestId("agent-profile-menu-trigger").click();
-  await waitForTestId(page, "agent-profile-actions-menu");
-  await page.getByTestId("agent-profile-edit").click();
+  await expect(row).toBeVisible({ timeout: 30_000 });
+  await row.getByTestId("agent-profile-edit").click();
   await waitForTestId(page, "agent-settings-screen");
 }
 
 /**
- * Reset agent type back to OpenHands through the Settings → Agent profiles UI.
+ * Open the MCP servers section of the `default` agent's editor, which holds
+ * the installed servers and the MCP marketplace.
+ */
+export async function openAgentMcpSection(page: Page) {
+  await openAgentProfileEditor(page, "default");
+  await page.getByTestId("agent-mcp-section").locator("summary").click();
+  await waitForTestId(page, "agent-mcp-setup");
+}
+
+/**
+ * Reset agent type back to OpenHands through the Agents page.
  * Used in afterAll cleanup to restore the default agent for subsequent tests.
  */
 export async function resetToOpenHandsAgentViaUI(page: Page) {
   await openAgentProfileEditor(page, "default");
 
-  await selectDropdownOption(page, /Agent/, /OpenHands/);
-
-  // The LLM-profile selector only appears for openhands-kind profiles, and
-  // is required to save — pick one if the switch left it unset.
-  const llmSelector = page.getByRole("combobox", { name: /LLM/ });
-  if (await llmSelector.isVisible().catch(() => false)) {
-    const value = await llmSelector.inputValue().catch(() => "");
-    if (!value) {
-      await llmSelector.click();
-      await page.getByRole("option").first().click();
-    }
-  }
+  await page.getByTestId("agent-type-selector-option-openhands").click();
 
   const saveBtn = page.getByTestId("save-agent-profile-btn");
   await expect(saveBtn).toBeEnabled({ timeout: 5_000 });

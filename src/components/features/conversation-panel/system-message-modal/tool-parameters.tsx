@@ -13,7 +13,11 @@ export function ToolParameters({ parameters }: ToolParametersProps) {
 
   return (
     <div className="mt-2" data-testid="tool-parameters">
-      <Typography.Text className="text-sm font-semibold text-text-tertiary">
+      <Typography.Text
+        size="sm"
+        weight="semibold"
+        className="text-text-tertiary"
+      >
         {t(I18nKey.SYSTEM_MESSAGE_MODAL$PARAMETERS)}
       </Typography.Text>
       <div className="text-sm mt-2 p-3 bg-canvas-base rounded-md overflow-auto text-text-tertiary max-h-100 border border-border">

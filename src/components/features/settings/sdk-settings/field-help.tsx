@@ -49,7 +49,11 @@ export function FieldHelp({ field }: { field: SettingsFieldSchema }) {
   return (
     <>
       {description && !helpLink?.hideDescription ? (
-        <Typography.Paragraph className="text-tertiary-alt text-xs leading-5">
+        <Typography.Paragraph
+          size="xs"
+          leading="5"
+          className="text-tertiary-alt"
+        >
           {description}
         </Typography.Paragraph>
       ) : null}

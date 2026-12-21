@@ -1,4 +1,3 @@
-import React from "react";
 import type { TFunction } from "i18next";
 import { I18nKey } from "#/i18n/declaration";
 import type { SkillInfo } from "#/types/settings";
