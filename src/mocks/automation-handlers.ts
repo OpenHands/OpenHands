@@ -70,6 +70,8 @@ const CAPABILITIES: DeploymentCapabilities = {
     // Changing a preset's repositories with PATCH is newer than the fixture too.
     "repoUpdate",
     "factories",
+    // The page saves card titles (OpenHands/automation PR #952).
+    "factoryPageCardTitles",
   ],
   repoProviders: ["bitbucket", "github", "gitlab"],
   eventSources: [

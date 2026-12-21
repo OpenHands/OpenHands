@@ -441,7 +441,12 @@ export interface FactoryListResponse {
 /** One card on a factory page, as the automation service saves it. */
 export interface FactoryPagePlacement {
   card_id: string;
-  view?: FactoryInstalledMetricCard["default_view"];
+  /** A declared view's fields, plus a title on services that save titles. */
+  view?:
+    | (NonNullable<FactoryInstalledMetricCard["default_view"]> & {
+        title?: string | null;
+      })
+    | null;
 }
 
 /** A factory page (`GET /v1/factories/{id}/pages/default`). */

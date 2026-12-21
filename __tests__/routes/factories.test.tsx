@@ -98,6 +98,7 @@ vi.mock("#/api/automation-service/automation-service.api", () => ({
     supportsAutomationDrafts: vi.fn(),
     supportsFactories: vi.fn(),
     supportsFactoryMetricCardReads: vi.fn(),
+    supportsFactoryPageCardTitles: vi.fn(),
     listFactories: vi.fn(),
     getFactory: vi.fn(),
     getFactoryPage: vi.fn(),
@@ -266,9 +267,9 @@ beforeEach(() => {
     triggers: {},
   });
   vi.mocked(AutomationService.supportsFactories).mockReturnValue(true);
-  vi.mocked(
-    AutomationService.supportsFactoryMetricCardReads,
-  ).mockReturnValue(true);
+  vi.mocked(AutomationService.supportsFactoryMetricCardReads).mockReturnValue(
+    true,
+  );
   vi.spyOn(
     experimentalFeaturesService,
     "listExperimentalFeatures",
@@ -1998,6 +1999,58 @@ describe("a factory's saved overview layout", () => {
     expect(shownCards()).toEqual([["platform:runs", "tall"]]);
   });
 
+  it.each([
+    { service: "saves titles", titles: true, saved: { title: "All runs" } },
+    // An older service refuses a title, which would refuse the whole save.
+    { service: "saves no titles", titles: false, saved: {} },
+  ])(
+    "saves a card's new title when the service $service",
+    async ({ titles, saved }) => {
+      // Arrange
+      const user = userEvent.setup();
+      vi.mocked(
+        AutomationService.supportsFactoryPageCardTitles,
+      ).mockReturnValue(titles);
+      vi.mocked(AutomationService.getFactoryPage).mockResolvedValue(
+        failedThenRuns,
+      );
+      vi.mocked(AutomationService.saveFactoryPage).mockImplementation(
+        async (_factoryId, body) => ({
+          ...unsavedPage,
+          cards: body.cards,
+          version: 3,
+        }),
+      );
+      renderAt("/factories/f-core/overview");
+      await editLayout(user);
+
+      // Act
+      await user.click(
+        screen.getByTestId("factory-card-options-platform:runs"),
+      );
+      await user.type(
+        screen.getByTestId("factory-card-option-title"),
+        "  All runs ",
+      );
+      await user.click(saveButton()!);
+
+      // Assert
+      await waitFor(() => expect(saveButton()).not.toBeInTheDocument());
+      expect(AutomationService.saveFactoryPage).toHaveBeenCalledWith("f-core", {
+        cards: [
+          { card_id: "platform:failed", view: { size: "large" } },
+          { card_id: "platform:runs", view: { size: "small", ...saved } },
+        ],
+        version: 2,
+      });
+      expect(
+        within(screen.getByTestId("factory-card-platform:runs")).queryByText(
+          "All runs",
+        ) !== null,
+      ).toBe(titles);
+    },
+  );
+
   it("does not save over a layout that changed after the editing started", async () => {
     // Arrange
     const user = userEvent.setup();
@@ -2384,9 +2437,9 @@ describe("installed metric card on a factory overview", () => {
   );
 
   it("does not request installed card reads when the capability is unavailable", async () => {
-    vi.mocked(
-      AutomationService.supportsFactoryMetricCardReads,
-    ).mockReturnValue(false);
+    vi.mocked(AutomationService.supportsFactoryMetricCardReads).mockReturnValue(
+      false,
+    );
 
     renderAt("/factories/f-core/overview");
 

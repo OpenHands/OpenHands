@@ -305,22 +305,35 @@ export function layoutFromPlacements(
       const size = card.sizes.find(
         (candidate) => candidate === placement.view?.size,
       );
-      layout.push({ id: card.id, size: size ?? defaultSize(card) });
+      const title = placement.view?.title?.trim();
+      layout.push({
+        id: card.id,
+        size: size ?? defaultSize(card),
+        ...(title && { view: { title } }),
+      });
     }
   }
   return layout;
 }
 
+/** The longest card title the automation service saves. */
+export const CARD_TITLE_MAX_LENGTH = 80;
+
 /**
- * What the service saves of a layout: the cards, in order, with their sizes.
- * It has no fields for the other view options and does not know sample cards.
+ * What the service saves of a layout: the cards, in order, with their sizes,
+ * and their titles when the service saves titles. It has no fields for the
+ * other view options and does not know sample cards.
  */
 export function placementsFor(
   layout: readonly PlacedCard[],
+  { titles = false }: { titles?: boolean } = {},
 ): FactoryPagePlacement[] {
   return layout
     .filter(({ id }) => !isSampleCardId(id))
-    .map(({ id, size }) => ({ card_id: id, view: { size } }));
+    .map(({ id, size, view }) => {
+      const title = titles ? view?.title?.trim() : undefined;
+      return { card_id: id, view: { size, ...(title && { title }) } };
+    });
 }
 
 export interface DropPlace {
