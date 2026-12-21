@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { cva, type VariantProps } from "class-variance-authority";
 import { useCombobox } from "downshift";
 import { cn } from "#/utils/utils";
 import { DropdownOption } from "./types";
@@ -9,7 +10,18 @@ import { ToggleButton } from "./toggle-button";
 import { DropdownMenu } from "./dropdown-menu";
 import { DropdownInput } from "./dropdown-input";
 
-interface DropdownProps {
+const dropdownTriggerVariants = cva(dropdownTriggerShellClassName, {
+  variants: {
+    variant: {
+      default: "",
+      sidebar:
+        "px-2 py-0 bg-transparent border-transparent hover:bg-surface-raised focus-within:bg-surface-raised focus-within:border-transparent focus-within:ring-0",
+    },
+  },
+  defaultVariants: { variant: "default" },
+});
+
+interface DropdownProps extends VariantProps<typeof dropdownTriggerVariants> {
   options: DropdownOption[];
   emptyMessage?: string;
   clearable?: boolean;
@@ -54,6 +66,7 @@ export function Dropdown({
   onChange,
   testId,
   className,
+  variant,
   footer,
   openUpward = false,
   hideTrigger = false,
@@ -189,7 +202,7 @@ export function Dropdown({
       {!hideTrigger ? (
         <div
           className={cn(
-            dropdownTriggerShellClassName,
+            dropdownTriggerVariants({ variant }),
             fitContent ? "w-auto" : "w-full",
             isDisabled && "cursor-not-allowed opacity-60",
             className,
