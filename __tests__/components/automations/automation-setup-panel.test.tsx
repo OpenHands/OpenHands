@@ -55,7 +55,12 @@ import { ActiveBackendProvider } from "#/contexts/active-backend-context";
 import { server } from "#/mocks/node";
 import { http, HttpResponse } from "msw";
 import type { AutomationDraftApiResponse } from "#/manifests/types";
-import type { Automation } from "#/types/automation";
+import {
+  AutomationRunStatus,
+  type Automation,
+  type AutomationRun,
+  type AutomationRunsResponse,
+} from "#/types/automation";
 import type { Provider } from "#/types/settings";
 
 const mockInstanceConfig = vi.hoisted(() => vi.fn());
@@ -3791,6 +3796,121 @@ describe("AutomationSetupPanel", () => {
       expect(
         screen.queryByTestId("automation-setup-draft-runs-page"),
       ).not.toBeInTheDocument();
+    });
+
+    const pending: AutomationRun = {
+      id: "new-run",
+      status: AutomationRunStatus.PENDING,
+      conversation_id: null,
+      bash_command_id: null,
+      error_detail: null,
+      started_at: "2026-01-01T00:00:00.000Z",
+      completed_at: null,
+    };
+
+    it("refreshes the dispatched run despite delayed history and stops at completion", async () => {
+      mockSavedDraftEcho({ materializedAutomationId: "automation-1" });
+      const finished = { ...pending, status: AutomationRunStatus.COMPLETED };
+      vi.mocked(AutomationService.dispatchServerDraft).mockResolvedValueOnce(
+        pending,
+      );
+      let resolveHistory!: (response: AutomationRunsResponse) => void;
+      const history = new Promise<AutomationRunsResponse>((resolve) => {
+        resolveHistory = resolve;
+      });
+      const list = vi
+        .mocked(AutomationService.listAutomationRuns)
+        .mockReturnValueOnce(history)
+        .mockResolvedValueOnce({
+          runs: [{ ...pending, status: AutomationRunStatus.RUNNING }],
+          total: 1,
+        })
+        .mockResolvedValueOnce({ runs: [finished], total: 1 });
+      const user = userEvent.setup();
+      renderPanel();
+      await saveDraftAndWaitForTest(user);
+      expect(list).toHaveBeenCalledTimes(1);
+
+      vi.useFakeTimers();
+      await act(async () => {
+        fireEvent.click(screen.getByTestId("automation-setup-test"));
+      });
+      await act(async () => {
+        resolveHistory({ runs: [{ ...finished, id: "older-run" }], total: 1 });
+      });
+      const row = () => screen.getByTestId("automation-setup-draft-run");
+      expect(row()).toHaveTextContent("AUTOMATIONS$DETAIL$PENDING");
+      await act(() => vi.advanceTimersByTimeAsync(3000));
+      expect(row()).toHaveTextContent("AUTOMATIONS$DETAIL$RUNNING");
+      await act(() => vi.advanceTimersByTimeAsync(3000));
+      expect(row()).toHaveTextContent("AUTOMATIONS$DETAIL$SUCCESSFUL");
+      await act(() => vi.advanceTimersByTimeAsync(9000));
+      expect(list).toHaveBeenCalledTimes(3);
+      expect(AutomationService.dispatchServerDraft).toHaveBeenCalledTimes(1);
+    });
+
+    it("retries a transient history error and shows the draft run failure", async () => {
+      const running = { ...pending, status: AutomationRunStatus.RUNNING };
+      mockSavedDraftEcho({ materializedAutomationId: "automation-1" });
+      const list = vi
+        .mocked(AutomationService.listAutomationRuns)
+        .mockResolvedValueOnce({ runs: [running], total: 1 })
+        .mockRejectedValueOnce(new Error("temporary outage"))
+        .mockResolvedValueOnce({
+          runs: [
+            {
+              ...running,
+              status: AutomationRunStatus.FAILED,
+              error_detail: "Script failed",
+            },
+          ],
+          total: 1,
+        });
+      renderPanel();
+      vi.useFakeTimers();
+      await act(async () => {
+        fireEvent.click(screen.getByTestId("automation-setup-save-draft"));
+      });
+      fireEvent.click(screen.getByTestId("automation-setup-view-test-runs"));
+      const row = () => screen.getByTestId("automation-setup-draft-run");
+      expect(row()).toHaveTextContent("AUTOMATIONS$DETAIL$RUNNING");
+
+      await act(() => vi.advanceTimersByTimeAsync(3000));
+      expect(row()).toHaveTextContent("AUTOMATIONS$DETAIL$RUNNING");
+      await act(() => vi.advanceTimersByTimeAsync(3000));
+      expect(row()).toHaveTextContent("AUTOMATIONS$DETAIL$FAILED");
+      await act(() => vi.advanceTimersByTimeAsync(6000));
+      expect(list).toHaveBeenCalledTimes(3);
+      expect(AutomationService.dispatchServerDraft).not.toHaveBeenCalled();
+    });
+
+    it("loads the new automation's history after a save replaces the old one", async () => {
+      mockSavedDraftEcho({ materializedAutomationId: "automation-1" });
+      vi.mocked(AutomationService.listAutomationRuns)
+        .mockResolvedValueOnce({
+          runs: [{ ...pending, status: AutomationRunStatus.COMPLETED }],
+          total: 1,
+        })
+        .mockResolvedValueOnce({ runs: [], total: 0 });
+      const user = userEvent.setup();
+      renderPanel();
+      await saveDraftAndWaitForTest(user);
+      await user.click(screen.getByTestId("automation-setup-view-test-runs"));
+      expect(
+        screen.getByTestId("automation-setup-draft-run"),
+      ).toHaveTextContent("AUTOMATIONS$DETAIL$SUCCESSFUL");
+
+      await user.click(screen.getByTestId("automation-setup-draft-runs-back"));
+      mockSavedDraftEcho({ materializedAutomationId: "automation-2" });
+      await saveDraftAndWaitForTest(user);
+      await user.click(screen.getByTestId("automation-setup-view-test-runs"));
+      expect(AutomationService.listAutomationRuns).toHaveBeenLastCalledWith(
+        "automation-2",
+        { limit: 10, offset: 0 },
+      );
+      expect(
+        screen.getByTestId("automation-setup-draft-runs-empty"),
+      ).toBeInTheDocument();
     });
 
     it("shows draft and test errors on the test runs page", async () => {

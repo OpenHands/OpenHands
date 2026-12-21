@@ -19,11 +19,12 @@ import {
   formatAutomationEventKeys,
   parseAutomationEventKeys,
 } from "#/api/automation-setup-events";
-import type {
-  AutomationUpdate,
-  Automation,
-  AutomationRun,
-  AutomationVisibility,
+import {
+  AutomationRunStatus,
+  type AutomationUpdate,
+  type Automation,
+  type AutomationRun,
+  type AutomationVisibility,
 } from "#/types/automation";
 import {
   statusToneBadgeClassName,
@@ -223,6 +224,7 @@ const addOptionButtonClassName = cn(
 const DEFAULT_TIMEOUT_SECONDS = "600";
 const PREFLIGHT_TARBALL_PATH =
   "oh-internal://uploads/00000000-0000-0000-0000-000000000000";
+const DRAFT_RUN_POLL_MS = 3000;
 export const AGENT_FIELD_STREAM_CHARACTER_DELAY_MS = 12;
 export const AGENT_FIELD_STREAM_SETTLE_DELAY_MS = 160;
 
@@ -1038,6 +1040,7 @@ export function AutomationSetupPanel({
         if (cancelled) return;
         if (getResponseStatus(error) === 404) {
           setServerDraft(null);
+          setDraftRuns([]);
           setIsTaggedDraftMissing(true);
           return;
         }
@@ -1774,6 +1777,11 @@ export function AutomationSetupPanel({
       ? await AutomationService.updateServerDraft(serverDraftId, request)
       : await AutomationService.createServerDraft(request);
     setServerDraft(saved);
+    if (
+      saved.materializedAutomationId !== serverDraft?.materializedAutomationId
+    ) {
+      setDraftRuns([]);
+    }
     saveDraftInFormSession(saved, form);
     const savedRequestKey = draftRequestKey(
       request.endpoint,
@@ -1969,10 +1977,11 @@ export function AutomationSetupPanel({
         materializedAutomationId,
         lastTestRunId: run.id,
       });
-      setDraftRuns((previous) => [
-        run,
-        ...previous.filter((existing) => existing.id !== run.id),
-      ]);
+      setDraftRuns((previous) =>
+        materializedAutomationId === saved.materializedAutomationId
+          ? [run, ...previous.filter((existing) => existing.id !== run.id)]
+          : [run],
+      );
       setStatusMessage({
         kind: "success",
         text: t(I18nKey.AUTOMATION_SETUP$TEST_DISPATCHED),
@@ -2062,24 +2071,49 @@ export function AutomationSetupPanel({
 
   useEffect(() => {
     const automationId = serverDraft?.materializedAutomationId;
-    if (!automationId) {
-      setDraftRuns([]);
-      return undefined;
-    }
+    if (!automationId) return undefined;
+
+    const inFlight = draftRuns.some(
+      ({ status }) =>
+        status === AutomationRunStatus.PENDING ||
+        status === AutomationRunStatus.RUNNING,
+    );
+    if (draftRuns.length && !inFlight) return undefined;
 
     let cancelled = false;
-    AutomationService.listAutomationRuns(automationId, { limit: 10, offset: 0 })
-      .then((response) => {
-        if (!cancelled && response.runs.length > 0) setDraftRuns(response.runs);
-      })
-      .catch(() => {
-        if (!cancelled) setDraftRuns((previous) => previous);
-      });
+    let timer: ReturnType<typeof setTimeout>;
+    const refresh = async () => {
+      try {
+        const { runs } = await AutomationService.listAutomationRuns(
+          automationId,
+          {
+            limit: 10,
+            offset: 0,
+          },
+        );
+        if (runs.length) {
+          if (!cancelled) {
+            setDraftRuns((current) => (current === draftRuns ? runs : current));
+          }
+          return;
+        }
+      } catch {
+        // Keep the current row while the service is unavailable.
+      }
+      if (!cancelled && inFlight)
+        timer = setTimeout(refresh, DRAFT_RUN_POLL_MS);
+    };
 
+    if (inFlight) timer = setTimeout(refresh, DRAFT_RUN_POLL_MS);
+    else void refresh();
+
+    // A dispatch replaces draftRuns even when the automation ID stays the
+    // same. Its new row must survive a late response for the previous list.
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
-  }, [serverDraft?.materializedAutomationId]);
+  }, [serverDraft?.materializedAutomationId, draftRuns]);
 
   const saveStateLabel = () => {
     if (saveState === "saving") return t(I18nKey.AUTOMATION_SETUP$SAVING);
