@@ -202,11 +202,15 @@ function defaultProfileOverride(
  * settings form (embedded) plus a profile name and — for OpenHands profiles —
  * an LLM-profile picker.
  */
-export function AgentProfilesLocalView() {
+export function AgentProfilesLocalView({
+  scrollToConnections = false,
+}: {
+  scrollToConnections?: boolean;
+}) {
   const { t } = useTranslation("openhands");
   const saveProfile = useSaveAgentProfile();
   const renameProfile = useRenameAgentProfile();
-  const { data: profilesData } = useAgentProfiles();
+  const { data: profilesData, isLoading: loadingAgents } = useAgentProfiles();
   const { backend } = useActiveBackend();
   const isCloud = backend.kind === "cloud";
   const localLlmProfiles = useLlmProfiles({ enabled: !isCloud });
@@ -581,7 +585,9 @@ export function AgentProfilesLocalView() {
           onAddProfile={handleAddProfile}
           onEditProfile={handleEditProfile}
         />
-        <ProviderConnectionsSection />
+        <ProviderConnectionsSection
+          scrollToSection={scrollToConnections && !loadingAgents}
+        />
       </div>
     );
   }

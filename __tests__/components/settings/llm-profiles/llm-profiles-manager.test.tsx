@@ -23,9 +23,9 @@ vi.mock("react-i18next", () => ({
       if (namespace !== "openhands") return key;
       const translations: Record<string, string> = {
         SETTINGS$PROFILES_UNGROUPED: "Not linked",
-        SETTINGS$PROVIDER_CONNECTIONS_TITLE: "Provider connections",
+        SETTINGS$PROVIDER_CONNECTIONS_TITLE: "Provider Connections",
         SETTINGS$PROVIDER_CONNECTIONS_SUBLINE:
-          "Share one API key across multiple models.",
+          "Save a named connection to share one API key across multiple models. Select it when you add or update models for your agents.",
         SETTINGS$PROVIDER_CONNECTIONS_EMPTY: "No provider connections yet.",
         SETTINGS$PROVIDER_CONNECTIONS_LOAD_ERROR:
           "Failed to load provider connections.",
@@ -255,7 +255,7 @@ describe("LlmProfilesManager", () => {
     await waitFor(() => {
       expect(ProviderConnectionsService.list).toHaveBeenCalled();
     });
-    expect(screen.queryByText("Provider connections")).not.toBeInTheDocument();
+    expect(screen.queryByText("Provider Connections")).not.toBeInTheDocument();
     expect(
       screen.queryByTestId("add-provider-connection"),
     ).not.toBeInTheDocument();
@@ -278,7 +278,7 @@ describe("LlmProfilesManager", () => {
 
     renderManager({}, { connections: [makeConnection()] });
 
-    expect(await screen.findByText("Provider connections")).toBeInTheDocument();
+    expect(await screen.findByText("Provider Connections")).toBeInTheDocument();
     expect(screen.getByTestId("add-provider-connection")).toBeInTheDocument();
     const row = await screen.findByTestId("provider-connection-row");
     // Edit/delete/bulk-add live behind the three-dots menu, so a manager sees
@@ -348,7 +348,7 @@ describe("LlmProfilesManager", () => {
     );
 
     await screen.findByText("gpt-4-profile");
-    expect(screen.queryByText("Provider connections")).not.toBeInTheDocument();
+    expect(screen.queryByText("Provider Connections")).not.toBeInTheDocument();
     expect(
       screen.queryByTestId("add-provider-connection"),
     ).not.toBeInTheDocument();
@@ -369,7 +369,7 @@ describe("LlmProfilesManager", () => {
       },
     );
 
-    expect(await screen.findByText("Provider connections")).toBeInTheDocument();
+    expect(await screen.findByText("Provider Connections")).toBeInTheDocument();
     expect(screen.getByTestId("add-provider-connection")).toBeInTheDocument();
   });
 
