@@ -267,9 +267,9 @@ beforeEach(() => {
     triggers: {},
   });
   vi.mocked(AutomationService.supportsFactories).mockReturnValue(true);
-  vi.mocked(AutomationService.supportsFactoryMetricCardReads).mockReturnValue(
-    true,
-  );
+  vi.mocked(
+    AutomationService.supportsFactoryMetricCardReads,
+  ).mockReturnValue(true);
   vi.spyOn(
     experimentalFeaturesService,
     "listExperimentalFeatures",
@@ -2437,9 +2437,9 @@ describe("installed metric card on a factory overview", () => {
   );
 
   it("does not request installed card reads when the capability is unavailable", async () => {
-    vi.mocked(AutomationService.supportsFactoryMetricCardReads).mockReturnValue(
-      false,
-    );
+    vi.mocked(
+      AutomationService.supportsFactoryMetricCardReads,
+    ).mockReturnValue(false);
 
     renderAt("/factories/f-core/overview");
 

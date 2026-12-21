@@ -34,6 +34,11 @@ export const FACTORIES_FEATURE = "factories";
  * answer the factory metric card reads endpoint.
  */
 export const FACTORY_METRIC_CARD_READS_FEATURE = "factoryMetricCardReads";
+
+/**
+ * The capabilities feature flag the automation service advertises when a card
+ * placed on a factory page can be saved with its own title.
+ */
 export const FACTORY_PAGE_CARD_TITLES_FEATURE = "factoryPageCardTitles";
 
 /**
