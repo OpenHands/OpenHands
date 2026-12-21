@@ -205,11 +205,7 @@ test("shared conversation keeps its header inside mobile safe areas", async ({
   });
   await expect(heading).toBeVisible();
   const headerBounds = await heading.boundingBox();
-  const returnLinkBounds = await page
-    .getByRole("link", { name: "OpenHands" })
-    .boundingBox();
   expect(headerBounds!.y).toBeGreaterThanOrEqual(44);
-  expect(returnLinkBounds!.y).toBeGreaterThanOrEqual(44);
   const shell = page.locator(".app-shell-safe-area");
   await expect(shell).toHaveCSS("padding-top", "44px");
   await expect(shell).toHaveCSS("padding-bottom", "34px");

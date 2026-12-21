@@ -157,7 +157,7 @@ export function ConversationCardPreview({
   return (
     <div
       data-testid="conversation-card-preview"
-      className="flex w-70 max-w-[min(280px,90vw)] flex-col gap-3 overflow-visible p-3"
+      className="flex w-70 conversation-preview-width flex-col gap-3 overflow-visible p-3"
     >
       <div className="flex items-start gap-2">
         {executionStatus !== undefined ? (

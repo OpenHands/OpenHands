@@ -57,6 +57,27 @@ describe("ConversationTagChips", () => {
     });
   }
 
+  it("renders tags named like built-in object properties", async () => {
+    renderWithProviders(
+      <ConversationTagChips
+        tags={[
+          ["constructor", "x"],
+          ["origin", "constructor"],
+        ]}
+      />,
+    );
+
+    stubWidths(400, 40);
+
+    await waitFor(() => {
+      expect(
+        screen
+          .getAllByTestId("conversation-card-tag-chip")
+          .map((chip) => chip.textContent),
+      ).toEqual(["Constructor: x", "Origin: constructor"]);
+    });
+  });
+
   it("folds chips that do not fit into a +N popover with friendly labels", async () => {
     const user = userEvent.setup();
     renderWithProviders(

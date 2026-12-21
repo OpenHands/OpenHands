@@ -22,7 +22,6 @@ import {
   useDefaultModelReady,
 } from "#/hooks/query/use-free-models";
 import { LLM_PROFILES_QUERY_KEYS } from "#/hooks/query/use-llm-profiles";
-import { useOpenAISubscriptionModels } from "#/hooks/query/use-llm-subscription-models";
 import { useSettings } from "#/hooks/query/use-settings";
 import { useAgentSettingsSchema } from "#/hooks/query/use-agent-settings-schema";
 import { useBackendsHealth } from "#/hooks/query/use-backends-health";
@@ -36,11 +35,6 @@ import ProfilesService, {
 } from "#/api/profiles-service/profiles-service.api";
 import { displayErrorToast } from "#/utils/custom-toast-handlers";
 import type { SettingsFormValues } from "#/utils/sdk-settings-schema";
-import {
-  LLM_AUTH_TYPE_KEY,
-  LLM_AUTH_TYPE_SUBSCRIPTION,
-  resolveLlmAuthType,
-} from "#/constants/llm-subscription";
 
 interface SetupLlmStepProps {
   onBack: () => void;
@@ -250,14 +244,6 @@ export function SetupLlmStep({ onBack, onNext }: SetupLlmStepProps) {
   const [saveControl, setSaveControl] =
     React.useState<SdkSectionSaveControl | null>(null);
   const [isFinalizing, setIsFinalizing] = React.useState(false);
-  const isSubscriptionAuth =
-    resolveLlmAuthType(saveControl?.values[LLM_AUTH_TYPE_KEY]) ===
-    LLM_AUTH_TYPE_SUBSCRIPTION;
-  // Shares the form's query, so this reads the list its picker shows.
-  const { data: subscriptionModels } = useOpenAISubscriptionModels({
-    enabled: isLocalBackend && isSubscriptionAuth,
-  });
-
   // An existing profile keeps its own model; only a fresh one gets the
   // onboarding default, so the form never pairs the default model with
   // another profile's key and endpoint.
@@ -322,10 +308,6 @@ export function SetupLlmStep({ onBack, onNext }: SetupLlmStepProps) {
     if (!Object.prototype.hasOwnProperty.call(dirtyLlm, "model")) {
       dirtyLlm.model = String(saveControl.values["llm.model"] ?? "");
     }
-    if (isSubscriptionAuth && !subscriptionModels?.length) {
-      displayErrorToast(t(I18nKey.SETTINGS$SUBSCRIPTION_MODELS_NOT_LOADED));
-      return;
-    }
     const { llmConfig } = buildProfileLlmConfig({
       baseConfig: profileSeed.baseConfig,
       dirtyLlm,
@@ -333,7 +315,6 @@ export function SetupLlmStep({ onBack, onNext }: SetupLlmStepProps) {
       view: saveControl.view,
       supportsConnections: true,
       isCloud: false,
-      subscriptionModels,
     });
     const model = typeof llmConfig.model === "string" ? llmConfig.model : "";
     if (!model) {
@@ -362,15 +343,7 @@ export function SetupLlmStep({ onBack, onNext }: SetupLlmStepProps) {
     } finally {
       setIsFinalizing(false);
     }
-  }, [
-    saveControl,
-    profileSeed,
-    isSubscriptionAuth,
-    subscriptionModels,
-    saveProfile,
-    activateForOnboarding,
-    t,
-  ]);
+  }, [saveControl, profileSeed, saveProfile, activateForOnboarding, t]);
 
   const handleNext = () => {
     if (isLocalBackend) {

@@ -22,10 +22,11 @@ export function ChatSendButton({
     <button
       type="button"
       className={cn(
-        "flex items-center justify-center rounded-full border border-contrast size-8",
+        "flex items-center justify-center rounded-full size-7 transition-control-shell duration-75",
+        "focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/60",
         disabled
-          ? "cursor-not-allowed border-muted"
-          : "cursor-pointer hover:bg-contrast/10",
+          ? "cursor-not-allowed bg-contrast/10 text-muted"
+          : "cursor-pointer bg-contrast text-contrast-foreground hover:opacity-85",
         buttonClassName,
       )}
       data-name="arrow-up-circle-fill"
@@ -38,13 +39,14 @@ export function ChatSendButton({
       {isPending ? (
         <Loader2
           data-testid="submit-button-pending-icon"
-          className="size-4 animate-spin text-muted"
+          className="size-4 animate-spin text-current"
           aria-hidden
         />
       ) : (
         <ArrowUp
-          className="w-4 h-4"
-          color={disabled ? "var(--oh-muted)" : "var(--oh-contrast)"}
+          className="size-4 text-current"
+          strokeWidth={2.2}
+          aria-hidden
         />
       )}
     </button>
