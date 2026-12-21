@@ -20,6 +20,12 @@ export interface CloudOrganization {
    * An app-server that predates the setting omits it, which means "on".
    */
   enable_shared_conversation_discovery?: boolean;
+  /**
+   * Whether an Org Admin turned All Hands Mode on for the org, on Settings >
+   * Organization. Off by default, and an app-server that predates the setting
+   * omits it, which also means "off".
+   */
+  enable_all_hands_mode?: boolean;
 }
 
 export interface CloudOrganizationsResponse {

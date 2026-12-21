@@ -1,4 +1,4 @@
-import type { AutomationsResponse } from "#/types/automation";
+import type { AutomationsResponse, Factory } from "#/types/automation";
 
 /**
  * Mock automations data matching the AutomationResponse schema from the backend.
@@ -15,10 +15,24 @@ const now = new Date().toISOString();
 const daysAgo = (days: number) =>
   new Date(Date.now() - days * 86_400_000).toISOString();
 
+export const MOCK_FACTORY_ID = "f1000000-0000-0000-0000-000000000001";
+
+export const MOCK_FACTORIES: Factory[] = [
+  {
+    id: MOCK_FACTORY_ID,
+    name: "maven-2",
+    description: "Triages and reviews pull requests for acme/frontend-app.",
+    automation_count: 0,
+    created_at: daysAgo(90),
+    updated_at: now,
+  },
+];
+
 export const MOCK_AUTOMATIONS_RESPONSE: AutomationsResponse = {
   automations: [
     {
       id: "a1000000-0000-0000-0000-000000000001",
+      factory_id: MOCK_FACTORY_ID,
       name: "PR Triage Digest",
       tags: ["software-factory"],
       trigger: {
@@ -132,6 +146,7 @@ export const MOCK_AUTOMATIONS_RESPONSE: AutomationsResponse = {
     },
     {
       id: "a1000000-0000-0000-0000-000000000006",
+      factory_id: MOCK_FACTORY_ID,
       name: "PR Review on Open",
       tags: ["software-factory", "code-review"],
       trigger: {

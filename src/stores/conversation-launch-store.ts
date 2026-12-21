@@ -5,6 +5,7 @@ import {
 import type { PendingTaskAttachments } from "./pending-task-attachments-store";
 import { create } from "zustand";
 import type { AutomationSetupDraft } from "#/api/automation-setup-types";
+import type { GitLabRelayLaunchIntent } from "./gitlab-relay-handoff-store";
 import { randomUUID } from "#/utils/random-uuid";
 
 export const CONVERSATION_LAUNCH_PREFIX = "launch-";
@@ -18,6 +19,8 @@ export interface ConversationLaunch {
   files: File[];
   attachments?: PendingTaskAttachments;
   automationSetupDraft?: AutomationSetupDraft;
+  /** GitLab relay choice this launch was made with (Edit hands it back). */
+  gitlabRelay?: GitLabRelayLaunchIntent;
   targetId?: string;
   conversationId?: string;
   listed?: boolean;
@@ -32,7 +35,7 @@ interface LaunchState {
     update: Partial<
       Pick<
         ConversationLaunch,
-        "targetId" | "error" | "conversationId" | "listed"
+        "targetId" | "error" | "conversationId" | "listed" | "gitlabRelay"
       >
     >,
   ) => void;
@@ -96,6 +99,7 @@ export const useConversationLaunchStore = create<LaunchState>((set, get) => ({
                       files: [],
                       attachments: undefined,
                       automationSetupDraft: undefined,
+                      gitlabRelay: undefined,
                     }
                   : {}),
               },

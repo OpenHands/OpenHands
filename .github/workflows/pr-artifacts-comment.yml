@@ -1,0 +1,113 @@
+name: PR Artifacts comment
+
+# Posts or updates the `.pr/` notice after a `PR Artifacts` run.
+#
+# `PR Artifacts` runs on plain pull_request (GitHub blocks pull_request_target
+# in public repositories by default since 2026-12-02), where fork PRs get a
+# read-only token. workflow_run runs this file from main, in the base
+# repository, with a writable token, so every PR (fork or not) gets the comment.
+# Safe because it never checks out or runs PR code and reads only GitHub's API.
+on:
+  workflow_run:
+    workflows: [PR Artifacts]
+    types: [completed]
+
+jobs:
+  comment:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Post or update PR artifacts comment
+        uses: actions/github-script@v9
+        with:
+          script: |
+            // Find the open PR whose head is the triggering run's commit. Everything
+            // below reads GitHub's API; nothing comes from the triggering run.
+            const run = context.payload.workflow_run;
+            const { data: pulls } = await github.rest.pulls.list({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              head: `${run.head_repository.owner.login}:${run.head_branch}`,
+              per_page: 100,
+            });
+            const pr = pulls.find((pull) => pull.head.sha === run.head_sha);
+            if (!pr) {
+              core.info(`No open PR at ${run.head_sha}; nothing to do.`);
+              return;
+            }
+            const number = pr.number;
+
+            const marker = '<!-- pr-artifacts-notice -->';
+            // Merged .pr/ files stay on main until the next release PR, so only this
+            // PR's own added, modified, or renamed-in files count. listFiles returns
+            // at most 3,000 files.
+            const files = await github.paginate(
+              github.rest.pulls.listFiles,
+              {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                pull_number: number,
+                per_page: 100,
+              },
+            );
+            const exists = files.some(
+              (file) => file.status !== 'removed' && file.filename.startsWith('.pr/'),
+            );
+
+            const comments = await github.paginate(
+              github.rest.issues.listComments,
+              {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: number,
+                per_page: 100,
+              },
+            );
+            const existing = comments.find((comment) => comment.body.includes(marker));
+            const writeNotice = async (body) => {
+              try {
+                if (existing) {
+                  await github.rest.issues.updateComment({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    comment_id: existing.id,
+                    body,
+                  });
+                } else {
+                  await github.rest.issues.createComment({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    issue_number: number,
+                    body,
+                  });
+                }
+              } catch (error) {
+                if (error.status !== 403) throw error;
+                core.warning('Could not comment: this run\'s token is read-only.');
+              }
+            };
+
+            if (!exists) {
+              if (existing) {
+                await writeNotice([
+                  marker,
+                  '**PR Artifacts Cleaned Up**',
+                  '',
+                  'This PR no longer adds or changes files under `.pr/`.',
+                  '',
+                ].join('\n'));
+              }
+              return;
+            }
+
+            await writeNotice([
+              marker,
+              '**PR Artifacts Notice**',
+              '',
+              'This PR adds or changes temporary PR-specific documents under `.pr/`. They stay on this branch for review. After this PR merges, the **next release PR removes them from `main`**.',
+              '',
+            ].join('\n'));

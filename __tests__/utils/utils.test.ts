@@ -429,8 +429,23 @@ describe("compact font-size composition", () => {
   );
 });
 
+describe("Pre max-height composition", () => {
+  it("lets the large variant and caller max-height override each other", () => {
+    expect(cn("max-h-100", "dialog-scroll-height")).toBe(
+      "dialog-scroll-height",
+    );
+    expect(cn("dialog-scroll-height", "max-h-none")).toBe("max-h-none");
+  });
+});
+
 describe("named radius composition", () => {
-  it.each(["pill", "composer", "file-action", "facet-control"])(
+  it.each([
+    "pill",
+    "composer",
+    "file-action",
+    "facet-control",
+    "sparkline-bar",
+  ])(
     "lets callers override the %s radius while preserving directional overrides",
     (name) => {
       const radius = `rounded-${name}`;

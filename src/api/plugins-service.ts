@@ -30,6 +30,12 @@ export interface MarketplacePlugin {
   files?: string[] | null;
 }
 
+/** The plugins marketplace catalog and whether instance policy disables it. */
+export interface PluginsMarketplaceCatalog {
+  plugins: MarketplacePlugin[];
+  disabled: boolean;
+}
+
 /**
  * A locally-discovered ("ambient") plugin reported by the agent-server — one
  * found in the user's local plugin directories (e.g. `~/.agents/plugins`).
@@ -74,19 +80,31 @@ class PluginsService {
    * cloud plugins-marketplace endpoint yet (tracked as a follow-up ticket).
    */
   static async getPluginsMarketplace(): Promise<MarketplacePlugin[]> {
+    return (await PluginsService.getPluginsMarketplaceCatalog()).plugins;
+  }
+
+  /**
+   * The catalog above, plus whether instance policy disables the public
+   * catalog (`OH_PUBLIC_CATALOG_ENABLED=false`), in which case it is empty.
+   */
+  static async getPluginsMarketplaceCatalog(): Promise<PluginsMarketplaceCatalog> {
     if (getActiveBackend().backend.kind === "cloud") {
-      return [];
+      return { plugins: [], disabled: false };
     }
 
     try {
       const response = await new PluginsClient(
         getAgentServerClientOptions(),
       ).getPluginsMarketplace();
-      return (response.plugins ?? []) as MarketplacePlugin[];
+      return {
+        plugins: (response.plugins ?? []) as MarketplacePlugin[],
+        // The agent-server sends it; the client's hand-written type omits it.
+        disabled: (response as { disabled?: unknown }).disabled === true,
+      };
     } catch {
       // Agent-server may not support the plugins endpoint or be unreachable;
       // surface an empty catalog rather than throwing.
-      return [];
+      return { plugins: [], disabled: false };
     }
   }
 
