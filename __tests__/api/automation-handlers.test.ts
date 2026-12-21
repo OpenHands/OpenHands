@@ -88,6 +88,7 @@ describe("Automation MSW Handlers", () => {
             "automationDrafts",
             "repoUpdate",
             "factories",
+            "factoryPageCardDisplay",
           ],
           // Newer than the pinned fixture as well: the providers whose
           // repositories a run clones.

@@ -385,22 +385,42 @@ export function layoutFromPlacements(
       const size = card.sizes.find(
         (candidate) => candidate === placement.view?.size,
       );
-      layout.push({ id: card.id, size: size ?? defaultSize(card) });
+      const title = placement.view?.title?.trim();
+      const footer = placement.view?.footer;
+      const view = { ...(title && { title }), ...(footer && { footer }) };
+      layout.push({
+        id: card.id,
+        size: size ?? defaultSize(card),
+        ...(Object.keys(view).length > 0 && { view }),
+      });
     }
   }
   return layout;
 }
 
+/** The longest card title the automation service saves. */
+export const CARD_TITLE_MAX_LENGTH = 80;
+
 /**
- * What the service saves of a layout: the cards, in order, with their sizes.
- * It has no fields for the other view options and does not know sample cards.
+ * What the service saves of a layout: the cards, in order, with their sizes,
+ * and their titles and footers when the service saves them. It has no fields
+ * for the other view options and does not know sample cards.
  */
 export function placementsFor(
   layout: readonly PlacedCard[],
+  { display = false }: { display?: boolean } = {},
 ): FactoryPagePlacement[] {
   return layout
     .filter(({ id }) => !isSampleCardId(id))
-    .map(({ id, size }) => ({ card_id: id, view: { size } }));
+    .map(({ id, size, view }) => {
+      if (!display) return { card_id: id, view: { size } };
+      const title = view?.title?.trim();
+      const footer = view?.footer;
+      return {
+        card_id: id,
+        view: { size, ...(title && { title }), ...(footer && { footer }) },
+      };
+    });
 }
 
 export interface DropPlace {

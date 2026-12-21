@@ -161,6 +161,66 @@ describe("a saved page", () => {
     ]);
   });
 
+  it.each([
+    {
+      name: "a title",
+      sent: { title: "All runs" },
+      view: { title: "All runs" },
+    },
+    {
+      name: "a trimmed title",
+      sent: { title: "  All runs " },
+      view: { title: "All runs" },
+    },
+    { name: "no blank title", sent: { title: "   " }, view: undefined },
+    { name: "a footer", sent: { footer: "none" }, view: { footer: "none" } },
+  ] as const)("shows $name saved with a card", ({ sent, view }) => {
+    // Act
+    const [card] = layoutFromPlacements(
+      [{ card_id: "platform:runs", view: { size: "small", ...sent } }],
+      testCards,
+    );
+
+    // Assert
+    expect(card).toEqual({
+      id: "platform:runs",
+      size: "small",
+      ...(view && { view }),
+    });
+  });
+
+  it.each([
+    {
+      name: "a trimmed title and a footer",
+      display: true,
+      view: { title: "  All runs ", footer: "as_of" },
+      saved: { title: "All runs", footer: "as_of" },
+    },
+    {
+      name: "a footer without a blank title",
+      display: true,
+      view: { title: "   ", footer: "none" },
+      saved: { footer: "none" },
+    },
+    {
+      name: "no title or footer to a service without them",
+      display: false,
+      view: { title: "All runs", footer: "none" },
+      saved: {},
+    },
+  ] as const)("saves $name", ({ display, view, saved }) => {
+    // Act
+    const placements = placementsFor(
+      [{ id: "platform:runs", size: "tall", view: { ...view, window: "24h" } }],
+      { display },
+    );
+
+    // Assert: the service has no other view option of the dashboard.
+    expect(placements).toEqual([
+      { card_id: "platform:runs", view: { size: "tall", ...saved } },
+    ]);
+  });
+
   it("saves the cards with their sizes, without sample cards and other view options", () => {
     // Act
     const placements = placementsFor([

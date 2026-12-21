@@ -76,6 +76,14 @@ export function useFactoryMetricCardReadsSupported() {
   };
 }
 
+/** Whether a saved page keeps the card titles and footers chosen on it. */
+export function useFactoryPageCardDisplaySupported() {
+  const capabilities = useDeploymentCapabilities({
+    enabled: hasAutomationInterface(),
+  });
+  return AutomationService.supportsFactoryPageCardDisplay(capabilities.data);
+}
+
 /**
  * The org's factories, newest first. Factory mutations invalidate this query,
  * so a caller that mounts many times can pass a `staleTime` to reuse the list.
