@@ -1,3 +1,4 @@
+import type { LlmReasoningEffort } from "#/api/conversation-service/agent-server-conversation-service.types";
 import {
   sessionActivityKey,
   useSessionActivityStore,
@@ -60,8 +61,10 @@ export interface CreateConversationVariables {
   // active AgentProfile (if any) is used so home-composed conversations
   // launch from the user's selected profile (#3727).
   agentProfileId?: string;
-  // Cloud: run on this LLM profile (a member's home pick) without activating it.
+  // Cloud: run on this LLM profile (a held home pick) without activating it.
   llmProfile?: string;
+  // Home launcher only: launch-only reasoning effort override for OpenHands profiles.
+  selectedReasoningEffort?: LlmReasoningEffort;
   // Home launcher only: a home-page LLM profile pick was made before the first
   // message, so suppress "Run on first message" routing for this single launch.
   // Non-home callers omit it so they route as usual.
@@ -133,6 +136,7 @@ export const useCreateConversation = ({
         agentProfileId,
         gitlabBroker,
         llmProfile,
+        selectedReasoningEffort,
         sandboxId,
         sourceConversationId,
         sandboxWorkspace,
@@ -176,6 +180,7 @@ export const useCreateConversation = ({
           parentConversationId,
           agentType,
           ...(llmProfile ? { llmProfile } : {}),
+          ...(selectedReasoningEffort ? { selectedReasoningEffort } : {}),
           ...(sandboxId ? { sandboxId } : {}),
           ...(sourceConversationId && sandboxWorkspace
             ? { sourceConversationId, sandboxWorkspace }

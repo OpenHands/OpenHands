@@ -25,7 +25,10 @@ import {
   readProfileTools,
   type ProfileToolSpec,
 } from "#/constants/profile-tools";
-import { ProfileScopeList } from "#/components/features/settings/agent-profiles/profile-scope-list";
+import {
+  ProfileScopeList,
+  type ProfileScopeItem,
+} from "#/components/features/settings/agent-profiles/profile-scope-list";
 import { AgentMcpSetup } from "#/components/features/settings/agent-profiles/agent-mcp-setup";
 import { AgentFormSection } from "#/components/features/settings/agent-profiles/agent-form-section";
 import { MetaLlmSettingsView } from "#/components/features/settings/meta-llm-profiles/meta-llm-settings-view";
@@ -120,6 +123,7 @@ const TOOL_CONCURRENCY_FIELD_KEY = "tool_concurrency_limit";
 const SKILL_SEARCH_MIN_ITEMS = 10;
 const MCP_SERVER_REFS_KEY = "mcp_server_refs";
 const SECRET_REFS_KEY = "secret_refs";
+const CLOUD_SYSTEM_API_KEY_NAME = "OPENHANDS_API_KEY";
 const TOOLS_KEY = "tools";
 const PERSONA_KEY = "persona";
 const SYSTEM_MESSAGE_SUFFIX_KEY = "system_message_suffix";
@@ -396,6 +400,10 @@ export interface AgentSettingsSaveControl {
 interface AgentSettingsScreenProps {
   /** `agent_settings`-shaped profile fields the form opens on. */
   agentSettingsOverride?: Record<string, SettingsValue> | null;
+  /** Launch-visible MCP servers supplied by Cloud, including inherited org listings. */
+  availableMcpServers?: ProfileScopeItem[];
+  cloudSecretOptions?: ProfileScopeItem[];
+  onCloudSecretAdded?: () => void;
   onSaveControlChange: (control: AgentSettingsSaveControl) => void;
   /** `default` shares its MCP servers and skills with the global pages and keeps every secret. */
   isDefaultProfile?: boolean;
@@ -403,15 +411,21 @@ interface AgentSettingsScreenProps {
   profileNameField?: React.ReactNode;
   /** Shown under the agent type for an OpenHands agent. */
   llmPicker?: React.ReactNode;
+  /** Whether saving a new global secret also selects it for this profile. */
+  selectAddedSecretOnSave?: boolean;
   onRouterEditingChange?: (editing: boolean) => void;
 }
 
 export function AgentSettingsScreen({
   agentSettingsOverride = null,
+  availableMcpServers,
+  cloudSecretOptions,
+  onCloudSecretAdded,
   onSaveControlChange,
   isDefaultProfile = false,
   profileNameField = null,
   llmPicker = null,
+  selectAddedSecretOnSave = true,
   onRouterEditingChange,
 }: AgentSettingsScreenProps) {
   const { t } = useTranslation("openhands");
@@ -522,8 +536,9 @@ export function AgentSettingsScreen({
   );
   const [addingSecret, setAddingSecret] = useState(false);
   const [showAddSkillHelp, setShowAddSkillHelp] = useState(false);
-  const configuredMcpNames = React.useMemo(
-    () =>
+  const configuredMcpNames = React.useMemo(() => {
+    if (availableMcpServers) return availableMcpServers;
+    return (
       flattenMcpConfig(getSettingsMcpConfig(settings))
         // `name` is optional on the shared type; flattenMcpConfig always sets
         // it from the config key, so narrow rather than assert.
@@ -531,9 +546,9 @@ export function AgentSettingsScreen({
           (server): server is typeof server & { name: string } =>
             typeof server.name === "string",
         )
-        .map((server) => ({ name: server.name, description: server.type })),
-    [settings],
-  );
+        .map((server) => ({ name: server.name, description: server.type }))
+    );
+  }, [availableMcpServers, settings]);
   const mcpCatalog = React.useMemo(() => {
     const configured = configuredMcpNames;
     // A stored ref whose server is gone rides along so the user can clear it:
@@ -631,10 +646,22 @@ export function AgentSettingsScreen({
     !sameSkillSelection(editedSkills, initialSkills);
 
   // --- Secret scope (both variants; a base-model field) ---
-  const secretRefsSupportedOnProfile = agentProfileSupportsSecretRefs();
+  const useLocalSecretCatalog =
+    cloudSecretOptions === undefined && agentProfileSupportsSecretRefs();
+  const secretRefsSupportedOnProfile =
+    useLocalSecretCatalog || cloudSecretOptions !== undefined;
   const { data: savedSecrets } = useSearchSecrets({
     enabled: secretRefsSupportedOnProfile,
   });
+  const availableSecrets = cloudSecretOptions ?? savedSecrets;
+  const cloudSystemSecrets = React.useMemo(
+    () =>
+      cloudSecretOptions === undefined
+        ? []
+        : (savedSecrets ?? []).filter((secret) => secret.system_managed),
+    [cloudSecretOptions, savedSecrets],
+  );
+  const canAddSecret = useLocalSecretCatalog || Boolean(onCloudSecretAdded);
   const initialSecretRefs = React.useMemo(
     () => readProfileScope(agentSettingsOverride?.[SECRET_REFS_KEY]),
     [agentSettingsOverride],
@@ -699,13 +726,18 @@ export function AgentSettingsScreen({
   // Available provider credentials must remain visible when deselected, even
   // before their values are saved. Stored references also survive deletion.
   const secretCatalog = React.useMemo(() => {
-    const saved = (savedSecrets ?? [])
-      .filter((secret) => !deletedSecrets.includes(secret.name))
-      .map((secret) => ({
-        name: secret.name,
-        description: secret.description ?? null,
+    const known = new Set(cloudSystemSecrets.map(({ name }) => name));
+    const saved = (availableSecrets ?? [])
+      .filter(({ name }) => {
+        // Profile references are name-based, even when Cloud lists both scopes.
+        if (known.has(name) || deletedSecrets.includes(name)) return false;
+        known.add(name);
+        return true;
+      })
+      .map(({ name, description }) => ({
+        name,
+        description: description ?? null,
       }));
-    const known = new Set(saved.map((secret) => secret.name));
     return [
       ...saved,
       ...[
@@ -719,7 +751,8 @@ export function AgentSettingsScreen({
         .map((name) => ({ name, description: null as string | null })),
     ];
   }, [
-    savedSecrets,
+    availableSecrets,
+    cloudSystemSecrets,
     initialSecretRefs,
     selectedSecrets,
     deletedSecrets,
@@ -1075,15 +1108,42 @@ export function AgentSettingsScreen({
   const isDefaultProviderCommand =
     !!selectedProvider &&
     commandTokens.join(" ") === selectedProvider.default_command.join(" ");
-  const liveModels = useAcpModelDiscovery(
-    isAcp && isDefaultProviderCommand ? selectedPreset : null,
-    {
-      secretRefs:
-        secretRefsSupportedOnProfile && secretsMode === "custom"
-          ? selectedSecrets
-          : null,
-    },
-  );
+  const [settledCommandText, setSettledCommandText] = useState(commandText);
+  const needsCommandDebounce =
+    isAcp &&
+    !isDefaultProviderCommand &&
+    commandText !== loadedSnapshot.commandText;
+  useEffect(() => {
+    if (!needsCommandDebounce) {
+      setSettledCommandText(commandText);
+      return undefined;
+    }
+    const timer = window.setTimeout(
+      () => setSettledCommandText(commandText),
+      400,
+    );
+    return () => window.clearTimeout(timer);
+  }, [commandText, needsCommandDebounce]);
+  const isCustomCommandSettled =
+    !needsCommandDebounce || settledCommandText === commandText;
+  const discoveryCommand =
+    !isDefaultProviderCommand && isCustomCommandSettled && commandTokens.length
+      ? commandTokens
+      : undefined;
+  const discoveryProviderKey = !isAcp
+    ? null
+    : isDefaultProviderCommand
+      ? selectedPreset
+      : discoveryCommand
+        ? selectedPreset
+        : null;
+  const liveModels = useAcpModelDiscovery(discoveryProviderKey, {
+    secretRefs:
+      secretRefsSupportedOnProfile && secretsMode === "custom"
+        ? selectedSecrets
+        : null,
+    ...(discoveryCommand ? { command: discoveryCommand } : {}),
+  });
 
   if (isLoading) return null;
 
@@ -1097,7 +1157,10 @@ export function AgentSettingsScreen({
   );
   // Without a preferred model the agent picks its own, so name that choice.
   const offersAgentDefault =
-    !!selectedProvider && !getAcpPreferredDefaultModel(selectedPreset);
+    (!!selectedProvider ||
+      (!!discoveryCommand &&
+        (liveModels.models.length > 0 || !!liveModels.defaultModelId))) &&
+    !getAcpPreferredDefaultModel(selectedPreset);
   const showModelSelector = offersAgentDefault || modelSuggestions.length > 0;
   const modelListHint = (() => {
     if (!selectedProvider || liveModels.isDiscovering) return null;
@@ -1299,7 +1362,7 @@ export function AgentSettingsScreen({
             />
 
             <div className="flex flex-col gap-2.5">
-              <Typography.Text className="text-sm">
+              <Typography.Text size="sm">
                 {t(I18nKey.SETTINGS$AGENT_COMMAND)}
               </Typography.Text>
               <textarea
@@ -1333,7 +1396,10 @@ export function AgentSettingsScreen({
                   setCommandText(nextCommandText);
                 }}
               />
-              <Typography.Text className="text-xs text-text-dim dark:text-acp-settings-muted">
+              <Typography.Text
+                size="xs"
+                className="text-text-dim dark:text-acp-settings-muted"
+              >
                 {t(I18nKey.SETTINGS$AGENT_COMMAND_HINT)}
               </Typography.Text>
             </div>
@@ -1456,7 +1522,8 @@ export function AgentSettingsScreen({
             {liveModels.isDiscovering && selectedProvider && (
               <Typography.Text
                 testId="agent-model-discovering"
-                className="text-xs text-text-dim dark:text-acp-settings-muted"
+                size="xs"
+                className="text-text-dim dark:text-acp-settings-muted"
               >
                 {t(I18nKey.SETTINGS$AGENT_MODEL_DISCOVERING, {
                   agent: selectedProvider.display_name,
@@ -1467,7 +1534,8 @@ export function AgentSettingsScreen({
               selectedProvider && (
                 <Typography.Text
                   testId="agent-model-discovery-needs-auth"
-                  className="text-xs text-text-dim dark:text-acp-settings-muted"
+                  size="xs"
+                  className="text-text-dim dark:text-acp-settings-muted"
                 >
                   {t(I18nKey.SETTINGS$AGENT_MODEL_DISCOVERY_NEEDS_AUTH, {
                     agent: selectedProvider.display_name,
@@ -1477,12 +1545,16 @@ export function AgentSettingsScreen({
             {modelListHint && selectedProvider && (
               <Typography.Text
                 testId={modelListHint.testId}
-                className="text-xs text-text-dim dark:text-acp-settings-muted"
+                size="xs"
+                className="text-text-dim dark:text-acp-settings-muted"
               >
                 {t(modelListHint.key, { agent: selectedProvider.display_name })}
               </Typography.Text>
             )}
-            <Typography.Text className="text-xs text-text-dim dark:text-acp-settings-muted">
+            <Typography.Text
+              size="xs"
+              className="text-text-dim dark:text-acp-settings-muted"
+            >
               {t(I18nKey.SETTINGS$AGENT_MODEL_HINT)}
             </Typography.Text>
           </div>
@@ -1496,12 +1568,13 @@ export function AgentSettingsScreen({
         >
           {sharesGlobalPages ? (
             <div className="flex flex-col gap-2.5 pt-4">
-              <Typography.Text className="text-sm">
+              <Typography.Text size="sm">
                 {t(I18nKey.SETTINGS$AGENT_PROFILE_SECRETS)}
               </Typography.Text>
               <Typography.Text
                 testId="agent-settings-secrets-default-note"
-                className="text-xs text-tertiary-alt"
+                size="xs"
+                className="text-tertiary-alt"
               >
                 {t(I18nKey.SETTINGS$AGENT_PROFILE_DEFAULT_SECRETS_NOTE)}
               </Typography.Text>
@@ -1511,14 +1584,18 @@ export function AgentSettingsScreen({
                   items={secretCatalog}
                   selected={secretCatalog.map(({ name }) => name)}
                   onDelete={setSecretToDelete}
-                  deletableNames={savedSecrets?.map(({ name }) => name)}
+                  deletableNames={
+                    useLocalSecretCatalog
+                      ? savedSecrets?.map(({ name }) => name)
+                      : undefined
+                  }
                   isDeleteDisabled={isSaving || deleteSecret.isPending}
                 />
               )}
             </div>
           ) : (
             <div className="flex flex-col gap-2.5 pt-4">
-              <Typography.Text className="text-sm">
+              <Typography.Text size="sm">
                 {t(I18nKey.SETTINGS$AGENT_PROFILE_SECRETS)}
               </Typography.Text>
               <SettingsDropdownInput
@@ -1565,15 +1642,19 @@ export function AgentSettingsScreen({
                     )
                   }
                   onDelete={setSecretToDelete}
-                  deletableNames={savedSecrets?.map(({ name }) => name)}
+                  deletableNames={
+                    useLocalSecretCatalog
+                      ? savedSecrets?.map(({ name }) => name)
+                      : undefined
+                  }
                   isDeleteDisabled={isSaving || deleteSecret.isPending}
                 />
               ) : (
-                <Typography.Text className="text-xs text-tertiary-alt">
+                <Typography.Text size="xs" className="text-tertiary-alt">
                   {t(I18nKey.SETTINGS$AGENT_PROFILE_SECRETS_NONE)}
                 </Typography.Text>
               )}
-              <Typography.Text className="text-xs text-tertiary-alt">
+              <Typography.Text size="xs" className="text-tertiary-alt">
                 {t(
                   secretsMode === "custom"
                     ? I18nKey.SETTINGS$AGENT_PROFILE_SECRETS_CHOOSE_HINT
@@ -1582,17 +1663,34 @@ export function AgentSettingsScreen({
               </Typography.Text>
             </div>
           )}
-          {addingSecret ? (
+          {cloudSystemSecrets.length > 0 && (
+            <ProfileScopeList
+              testId="agent-settings-system-secret"
+              items={cloudSystemSecrets}
+              selected={cloudSystemSecrets.map(({ name }) => name)}
+              isDisabled
+            />
+          )}
+          {!canAddSecret ? null : addingSecret ? (
             <SecretForm
               mode="add"
               selectedSecret={null}
+              reservedNames={
+                cloudSecretOptions === undefined
+                  ? undefined
+                  : [
+                      CLOUD_SYSTEM_API_KEY_NAME,
+                      ...cloudSecretOptions.map(({ name }) => name),
+                    ]
+              }
               keepOpenOnError
               onCancel={() => setAddingSecret(false)}
               onSaved={({ name }) => {
+                onCloudSecretAdded?.();
                 setDeletedSecrets((deleted) =>
                   deleted.filter((entry) => entry !== name),
                 );
-                if (secretsMode === "custom") {
+                if (selectAddedSecretOnSave && secretsMode === "custom") {
                   setSelectedSecrets((selected) => [
                     ...new Set([...selected, name]),
                   ]);
@@ -1627,7 +1725,7 @@ export function AgentSettingsScreen({
         title={t(I18nKey.SETTINGS$AGENT_PROFILE_MCP)}
       >
         <div className="flex flex-col gap-2.5">
-          <Typography.Text className="text-sm">
+          <Typography.Text size="sm">
             {t(I18nKey.SETTINGS$AGENT_PROFILE_MCP)}
           </Typography.Text>
           <SettingsDropdownInput
@@ -1682,14 +1780,15 @@ export function AgentSettingsScreen({
               }
             />
           ) : (
-            <Typography.Text className="text-xs text-tertiary-alt">
+            <Typography.Text size="xs" className="text-tertiary-alt">
               {t(I18nKey.SETTINGS$AGENT_PROFILE_MCP_NONE)}
             </Typography.Text>
           )}
           {danglingMcpRefs.length > 0 ? (
             <Typography.Text
               testId="agent-settings-mcp-dangling"
-              className="text-xs text-danger"
+              size="xs"
+              className="text-danger"
             >
               {t(I18nKey.SETTINGS$AGENT_PROFILE_MCP_DANGLING, {
                 names: danglingMcpRefs.join(", "),
@@ -1700,7 +1799,8 @@ export function AgentSettingsScreen({
             testId={
               sharesGlobalPages ? "agent-settings-mcp-default-note" : undefined
             }
-            className="text-xs text-tertiary-alt"
+            size="xs"
+            className="text-tertiary-alt"
           >
             {t(
               sharesGlobalPages
@@ -1761,7 +1861,7 @@ export function AgentSettingsScreen({
                 className="flex items-center gap-2"
                 data-testid="agent-settings-skills-load-failed"
               >
-                <Typography.Text className="text-xs text-feedback-error">
+                <Typography.Text size="xs" className="text-feedback-error">
                   {t(I18nKey.SETTINGS$AGENT_PROFILE_SKILLS_LOAD_FAILED)}
                 </Typography.Text>
                 <BrandButton
@@ -1780,7 +1880,8 @@ export function AgentSettingsScreen({
                   ? "agent-settings-skills-default-note"
                   : undefined
               }
-              className="text-xs text-tertiary-alt"
+              size="xs"
+              className="text-tertiary-alt"
             >
               {t(
                 sharesGlobalPages
@@ -1809,7 +1910,7 @@ export function AgentSettingsScreen({
       >
         {!isAcp && instructionsSupported ? (
           <div className="flex flex-col gap-2.5">
-            <Typography.Text className="text-sm">
+            <Typography.Text size="sm">
               {t(I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT)}
             </Typography.Text>
             <SettingsDropdownInput
@@ -1862,14 +1963,16 @@ export function AgentSettingsScreen({
             {systemPromptMissing ? (
               <Typography.Text
                 testId="agent-settings-system-prompt-required"
-                className="text-xs text-danger"
+                size="xs"
+                className="text-danger"
               >
                 {t(I18nKey.SETTINGS$AGENT_PROFILE_SYSTEM_PROMPT_REQUIRED)}
               </Typography.Text>
             ) : null}
             <Typography.Text
               testId="agent-settings-system-prompt-hint"
-              className="text-xs text-tertiary-alt"
+              size="xs"
+              className="text-tertiary-alt"
             >
               {t(
                 {
@@ -1895,7 +1998,7 @@ export function AgentSettingsScreen({
         ) : null}
         {!isAcp && toolsSupported ? (
           <div className="flex flex-col gap-2.5">
-            <Typography.Text className="text-sm">
+            <Typography.Text size="sm">
               {t(I18nKey.SETTINGS$AGENT_PROFILE_TOOLS)}
             </Typography.Text>
             <SettingsDropdownInput
@@ -1926,7 +2029,7 @@ export function AgentSettingsScreen({
                 className="flex items-center gap-2"
                 data-testid="agent-settings-tools-load-failed"
               >
-                <Typography.Text className="text-xs text-feedback-error">
+                <Typography.Text size="xs" className="text-feedback-error">
                   {t(I18nKey.SETTINGS$AGENT_PROFILE_TOOLS_LOAD_FAILED)}{" "}
                   {t(I18nKey.SETTINGS$AGENT_PROFILE_TOOLS_KEPT_ON_SAVE)}
                 </Typography.Text>
@@ -1965,7 +2068,7 @@ export function AgentSettingsScreen({
                 }
               />
             )}
-            <Typography.Text className="text-xs text-tertiary-alt">
+            <Typography.Text size="xs" className="text-tertiary-alt">
               {t(
                 toolsMode === "custom"
                   ? I18nKey.SETTINGS$AGENT_PROFILE_TOOLS_CHOOSE_HINT
@@ -1982,9 +2085,7 @@ export function AgentSettingsScreen({
                 className="flex flex-col gap-2.5"
                 data-testid={`agent-settings-${section}`}
               >
-                <Typography.Text className="text-sm">
-                  {t(titleKey)}
-                </Typography.Text>
+                <Typography.Text size="sm">{t(titleKey)}</Typography.Text>
                 <SdkSectionPage
                   settingsSources={[
                     {
@@ -2021,14 +2122,15 @@ export function AgentSettingsScreen({
             {routerDangling ? (
               <Typography.Text
                 testId="agent-settings-router-dangling"
-                className="text-xs text-danger"
+                size="xs"
+                className="text-danger"
               >
                 {t(I18nKey.SETTINGS$AGENT_PROFILE_ROUTER_DANGLING, {
                   name: router,
                 })}
               </Typography.Text>
             ) : null}
-            <Typography.Text className="text-xs text-tertiary-alt">
+            <Typography.Text size="xs" className="text-tertiary-alt">
               {t(I18nKey.SETTINGS$AGENT_PROFILE_ROUTER_HINT)}
             </Typography.Text>
             {routerSectionVisited ? (

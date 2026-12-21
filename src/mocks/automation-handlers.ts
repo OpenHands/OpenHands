@@ -1,4 +1,5 @@
-import { http, HttpResponse, delay } from "msw";
+import { networkDelay } from "./network-delay";
+import { http, HttpResponse } from "msw";
 import capabilitiesFixture from "@openhands/extensions/testing/automations/capabilities.json";
 import type {
   AutomationDraftApiResponse,
@@ -14,9 +15,11 @@ import type {
   AutomationsResponse,
   AutomationRun,
   AutomationRunsResponse,
+  Factory,
+  FactoryPage,
 } from "#/types/automation";
 import { AutomationRunStatus } from "#/types/automation";
-import { MOCK_AUTOMATIONS_RESPONSE } from "./automations.mock";
+import { MOCK_AUTOMATIONS_RESPONSE, MOCK_FACTORIES } from "./automations.mock";
 import { MOCK_AUTOMATION_RUNS } from "./automation-runs.mock";
 import { randomUUID } from "#/utils/random-uuid";
 
@@ -66,6 +69,7 @@ const CAPABILITIES: DeploymentCapabilities = {
     "automationDrafts",
     // Changing a preset's repositories with PATCH is newer than the fixture too.
     "repoUpdate",
+    "factories",
   ],
   repoProviders: ["bitbucket", "github", "gitlab"],
   eventSources: [
@@ -251,6 +255,13 @@ const automations = new Map<string, Automation>(
   MOCK_AUTOMATIONS_RESPONSE.automations.map((a) => [a.id, { ...a }]),
 );
 
+const withAutomationCount = (factory: Factory): Factory => ({
+  ...factory,
+  automation_count: Array.from(automations.values()).filter(
+    (a) => a.factory_id === factory.id,
+  ).length,
+});
+
 // Server-backed automation drafts (OpenHands/automation PR #417). Held in
 // memory for the mock session; the service treats the draft row as the source
 // of truth while editing and materializes it on dispatch.
@@ -269,6 +280,16 @@ interface MockDraft {
 }
 
 const drafts = new Map<string, MockDraft>();
+
+/** Saved factory pages by factory id. A factory without one has the default layout. */
+const factoryPages = new Map<string, FactoryPage>();
+const factoryPageOf = (factoryId: string): FactoryPage =>
+  factoryPages.get(factoryId) ?? {
+    id: "default",
+    name: "Default",
+    cards: null,
+    version: 0,
+  };
 
 function toDraftResponse(draft: MockDraft): AutomationDraftApiResponse {
   return {
@@ -326,21 +347,24 @@ export const resetAutomationMockData = () => {
 export const AUTOMATION_HANDLERS = [
   // GET /api/automation/health — Health check
   http.get("*/api/automation/health", async () => {
-    await delay(100);
+    await networkDelay(100);
     return HttpResponse.json({ status: "ok" });
   }),
 
   // GET /api/automation/v1 — List automations
   http.get("*/api/automation/v1", async ({ request }) => {
-    await delay(300);
+    await networkDelay(300);
 
     const url = new URL(request.url);
     const limit = Number(url.searchParams.get("limit") ?? "50");
     const offset = Number(url.searchParams.get("offset") ?? "0");
 
     const tag = url.searchParams.get("tag");
+    const factoryId = url.searchParams.get("factory_id");
     const all = Array.from(automations.values()).filter(
-      (automation) => !tag || automation.tags?.includes(tag),
+      (automation) =>
+        (!tag || automation.tags?.includes(tag)) &&
+        (!factoryId || automation.factory_id === factoryId),
     );
     const page = all.slice(offset, offset + limit);
 
@@ -352,10 +376,44 @@ export const AUTOMATION_HANDLERS = [
     return HttpResponse.json(response);
   }),
 
+  // Registered before /v1/:id so "factories" is not read as an automation id.
+  http.get("*/api/automation/v1/factories", () =>
+    HttpResponse.json({
+      factories: MOCK_FACTORIES.map(withAutomationCount),
+      total: MOCK_FACTORIES.length,
+    }),
+  ),
+
+  http.get("*/api/automation/v1/factories/:id", ({ params }) => {
+    const found = MOCK_FACTORIES.find((f) => f.id === params.id);
+    return found
+      ? HttpResponse.json(withAutomationCount(found))
+      : HttpResponse.json({ detail: "Factory not found" }, { status: 404 });
+  }),
+
+  // GET /api/automation/v1/factories/:id/pages/default — The saved layout
+  http.get("*/api/automation/v1/factories/:id/pages/default", ({ params }) =>
+    HttpResponse.json(factoryPageOf(String(params.id))),
+  ),
+
+  // PUT /api/automation/v1/factories/:id/pages/default — Save the layout.
+  // No version check: nobody else can save in this tab's memory.
+  http.put(
+    "*/api/automation/v1/factories/:id/pages/default",
+    async ({ params, request }) => {
+      const factoryId = String(params.id);
+      const { cards } = (await request.json()) as Pick<FactoryPage, "cards">;
+      const current = factoryPageOf(factoryId);
+      const saved = { ...current, cards, version: current.version + 1 };
+      factoryPages.set(factoryId, saved);
+      return HttpResponse.json(saved);
+    },
+  ),
+
   // GET /api/automation/v1/tags — The org's tags with counts. Registered
   // before /v1/:id so "tags" is not read as an automation id.
   http.get("*/api/automation/v1/tags", async () => {
-    await delay(100);
+    await networkDelay(100);
     const counts = new Map<string, number>();
     automations.forEach((automation) =>
       automation.tags?.forEach((tag) =>
@@ -369,13 +427,13 @@ export const AUTOMATION_HANDLERS = [
 
   // GET /api/automation/v1/capabilities — What this deployment supports
   http.get("*/api/automation/v1/capabilities", async () => {
-    await delay(200);
+    await networkDelay(200);
     return HttpResponse.json(CAPABILITIES);
   }),
 
   // POST /api/automation/v1/validate — Preflight a draft without creating it
   http.post("*/api/automation/v1/validate", async ({ request }) => {
-    await delay(200);
+    await networkDelay(200);
 
     const body = (await request.clone().json()) as {
       automationId?: string;
@@ -394,7 +452,7 @@ export const AUTOMATION_HANDLERS = [
 
   // POST /api/automation/v1/uploads — Upload custom automation tarball
   http.post("*/api/automation/v1/uploads", async ({ request }) => {
-    await delay(200);
+    await networkDelay(200);
     const url = new URL(request.url);
     const name = url.searchParams.get("name") || "automation";
     return HttpResponse.json({
@@ -404,7 +462,7 @@ export const AUTOMATION_HANDLERS = [
 
   // POST /api/automation/v1 — Create an automation from uploaded tarball
   http.post("*/api/automation/v1", async ({ request }) => {
-    await delay(200);
+    await networkDelay(200);
 
     const body = (await request.clone().json()) as {
       name: string;
@@ -440,7 +498,7 @@ export const AUTOMATION_HANDLERS = [
 
   // POST /api/automation/v1/drafts — Create a persisted draft
   http.post("*/api/automation/v1/drafts", async ({ request }) => {
-    await delay(200);
+    await networkDelay(200);
     const body = (await request.clone().json()) as {
       endpoint?: string;
       draft?: Record<string, unknown>;
@@ -470,7 +528,7 @@ export const AUTOMATION_HANDLERS = [
 
   // GET /api/automation/v1/drafts — List persisted drafts
   http.get("*/api/automation/v1/drafts", async ({ request }) => {
-    await delay(200);
+    await networkDelay(200);
     const url = new URL(request.url);
     const limit = Number(url.searchParams.get("limit") ?? "50");
     const offset = Number(url.searchParams.get("offset") ?? "0");
@@ -487,7 +545,7 @@ export const AUTOMATION_HANDLERS = [
 
   // GET /api/automation/v1/drafts/{id} — Get a draft
   http.get("*/api/automation/v1/drafts/:id", async ({ params }) => {
-    await delay(200);
+    await networkDelay(200);
     const draft = drafts.get(params.id as string);
     if (!draft) {
       return HttpResponse.json(
@@ -500,7 +558,7 @@ export const AUTOMATION_HANDLERS = [
 
   // PATCH /api/automation/v1/drafts/{id} — Update a draft
   http.patch("*/api/automation/v1/drafts/:id", async ({ params, request }) => {
-    await delay(200);
+    await networkDelay(200);
     const draft = drafts.get(params.id as string);
     if (!draft) {
       return HttpResponse.json(
@@ -525,7 +583,7 @@ export const AUTOMATION_HANDLERS = [
 
   // DELETE /api/automation/v1/drafts/{id} — Delete a draft
   http.delete("*/api/automation/v1/drafts/:id", async ({ params }) => {
-    await delay(200);
+    await networkDelay(200);
     const existed = drafts.delete(params.id as string);
     if (!existed) {
       return HttpResponse.json(
@@ -538,7 +596,7 @@ export const AUTOMATION_HANDLERS = [
 
   // POST /api/automation/v1/drafts/{id}/dispatch — Test-dispatch a draft
   http.post("*/api/automation/v1/drafts/:id/dispatch", async ({ params }) => {
-    await delay(200);
+    await networkDelay(200);
     const draft = drafts.get(params.id as string);
     if (!draft) {
       return HttpResponse.json(
@@ -573,7 +631,7 @@ export const AUTOMATION_HANDLERS = [
 
   // POST /api/automation/v1/preset/:kind — Create a prompt/plugin automation
   http.post("*/api/automation/v1/preset/:kind", async ({ params, request }) => {
-    await delay(200);
+    await networkDelay(200);
 
     const body = (await request.clone().json()) as {
       name: string;
@@ -624,7 +682,7 @@ export const AUTOMATION_HANDLERS = [
 
   // GET /api/automation/v1/:id/runs — List automation runs
   http.get("*/api/automation/v1/:id/runs", async ({ params, request }) => {
-    await delay(200);
+    await networkDelay(200);
 
     const id = params.id as string;
     if (!automations.has(id)) {
@@ -655,7 +713,7 @@ export const AUTOMATION_HANDLERS = [
 
   // GET /api/automation/v1/:id — Get automation detail
   http.get("*/api/automation/v1/:id", async ({ params }) => {
-    await delay(200);
+    await networkDelay(200);
 
     const automation = automations.get(params.id as string);
     if (!automation) {
@@ -670,7 +728,7 @@ export const AUTOMATION_HANDLERS = [
 
   // PATCH /api/automation/v1/:id — Update automation (toggle enabled)
   http.patch("*/api/automation/v1/:id", async ({ params, request }) => {
-    await delay(200);
+    await networkDelay(200);
 
     const id = params.id as string;
     // Clone the request before reading the body to avoid "Body has already been read" errors
@@ -705,7 +763,7 @@ export const AUTOMATION_HANDLERS = [
 
   // POST /api/automation/v1/:id/dispatch — Manually trigger a run
   http.post("*/api/automation/v1/:id/dispatch", async ({ params }) => {
-    await delay(200);
+    await networkDelay(200);
 
     const id = params.id as string;
     const automation = automations.get(id);
@@ -734,7 +792,7 @@ export const AUTOMATION_HANDLERS = [
 
   // DELETE /api/automation/v1/:id — Delete automation
   http.delete("*/api/automation/v1/:id", async ({ params }) => {
-    await delay(200);
+    await networkDelay(200);
 
     const id = params.id as string;
     if (!automations.has(id)) {
