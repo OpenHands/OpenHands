@@ -1105,6 +1105,54 @@ describe("AutomationService factories", () => {
     );
   });
 
+  it("maps table factory card reads", async () => {
+    localAxios.post.mockResolvedValueOnce({
+      data: {
+        cards: [
+          {
+            card_id: "active-conversations",
+            as_of: "2026-12-18T13:10:00Z",
+            result: {
+              type: "table",
+              columns: [
+                { name: "repo", title: "Repo", type: "string" },
+                { name: "started", title: "Started", type: "number" },
+              ],
+              rows: [["OpenHands", 12]],
+              total_rows: 4,
+              snapshot_at: "2026-12-18T13:09:00Z",
+              headline: 12,
+              window: { label: "7d", until: "2026-12-18T13:10:00Z" },
+            },
+          },
+        ],
+      },
+    });
+
+    await expect(
+      AutomationService.readFactoryPageCards("factory-1", [
+        { cardId: "active-conversations", window: "7d" },
+      ]),
+    ).resolves.toEqual([
+      {
+        cardId: "active-conversations",
+        asOf: "2026-12-18T13:10:00Z",
+        result: {
+          type: "table",
+          columns: [
+            { name: "repo", title: "Repo", type: "string" },
+            { name: "started", title: "Started", type: "number" },
+          ],
+          rows: [["OpenHands", 12]],
+          totalRows: 4,
+          snapshotAt: "2026-12-18T13:09:00Z",
+          headline: 12,
+          window: { label: "7d", until: "2026-12-18T13:10:00Z" },
+        },
+      },
+    ]);
+  });
+
   it("gets one factory by id", async () => {
     localAxios.get.mockResolvedValueOnce({ data: factory });
 

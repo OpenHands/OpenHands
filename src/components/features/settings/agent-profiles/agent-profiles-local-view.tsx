@@ -13,6 +13,7 @@ import {
 } from "./agent-editor-url";
 import { AgentProfileEditor } from "./agent-profile-editor";
 import { AgentProfilesManager } from "./agent-profiles-manager";
+import { ProviderConnectionsSection } from "./provider-connections-section";
 
 /**
  * The user's agent profiles: the list, or the editor for the one named in the
@@ -88,6 +89,7 @@ export function AgentProfilesLocalView({
         onAddProfile={() => openEditor({ mode: "create" })}
         onEditProfile={({ name }) => openEditor({ mode: "edit", name })}
       />
+      <ProviderConnectionsSection />
     </div>
   );
 }
