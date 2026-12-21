@@ -23,6 +23,12 @@ import type { ViewOption } from "./factory-card-options";
 
 export type { CardSize };
 
+/** The order the resize buttons are shown in, whatever order a card lists its sizes. */
+const SIZE_ORDER: readonly CardSize[] = ["small", "tall", "large", "full"];
+
+export const sizesInOrder = (card: Pick<FactoryCard, "sizes">): CardSize[] =>
+  SIZE_ORDER.filter((size) => card.sizes.includes(size));
+
 interface CardBase {
   /** Built-in ids have a prefix, so an id from an automation cannot clash with them. */
   id: string;
