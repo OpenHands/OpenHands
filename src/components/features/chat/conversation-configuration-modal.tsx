@@ -78,6 +78,7 @@ import {
 } from "#/utils/sdk-settings-schema";
 import { useSearchSecrets } from "#/hooks/query/use-get-secrets";
 import { useActiveConversation } from "#/hooks/query/use-active-conversation";
+import { useAgentProfileLaunchOptions } from "#/hooks/query/use-agent-profile-launch-options";
 import { useLlmProfiles } from "#/hooks/query/use-llm-profiles";
 import { useUserConversation } from "#/hooks/query/use-user-conversation";
 
@@ -171,6 +172,19 @@ function isProfileAlreadyAdded(
   );
 }
 
+function ScopePill({ organization }: { organization: boolean }) {
+  const { t } = useTranslation("openhands");
+  return (
+    <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-xs text-tertiary-light">
+      {t(
+        organization
+          ? I18nKey.CHAT$CONVERSATION_CONFIGURATION_SCOPE_ORGANIZATION
+          : I18nKey.CHAT$CONVERSATION_CONFIGURATION_SCOPE_PERSONAL,
+      )}
+    </span>
+  );
+}
+
 function SavedSecretsSection({
   onAttach,
   pending,
@@ -233,7 +247,7 @@ function SavedSecretsSection({
         <p className="text-sm text-muted">{t(I18nKey.SECRETS$EMPTY)}</p>
       ) : (
         <>
-          <ul className="max-h-44 space-y-2 overflow-y-auto">
+          <ul className="max-h-96 space-y-2 overflow-y-auto">
             {displayedSecrets.map((secret) => {
               const secretAttached = isAttached(secret.name);
               return (
@@ -268,6 +282,11 @@ function SavedSecretsSection({
                         </span>
                       ) : null}
                     </span>
+                    {secret.scope ? (
+                      <ScopePill
+                        organization={secret.scope === "organization"}
+                      />
+                    ) : null}
                     {secretAttached ? (
                       <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-xs text-tertiary-light">
                         {t(
@@ -305,15 +324,44 @@ function SavedMcpSection({
   attached: Set<string>;
 }) {
   const { t } = useTranslation("openhands");
+  const { backend } = useActiveBackend();
   const { data: settings, isLoading, isError, refetch } = useSettings();
+  const launchOptions = useAgentProfileLaunchOptions();
   const [selected, setSelected] = React.useState(() => new Set<string>());
   const catalog = React.useMemo(
     () => getMcpMarketplaceCatalog(INTEGRATION_CATALOG),
     [],
   );
-  const servers = flattenMcpConfig(settings?.mcp_config ?? {}).filter(
-    (server) => server.enabled !== false && server.type !== "sse",
-  );
+  const mcpConfig = settings?.mcp_config ?? {};
+  const servers = [
+    ...flattenMcpConfig(mcpConfig)
+      .filter((server) => server.enabled !== false && server.type !== "sse")
+      .map((server) => {
+        const entry = findCatalogEntryForServer(server, catalog);
+        return {
+          id: server.id,
+          entry,
+          title: getInstalledServerTitle(server, entry),
+          organization: false,
+        };
+      }),
+    // The organization's servers this member can launch with. A personal
+    // server keeps its name over an organization one, as it does at launch.
+    ...(launchOptions.data?.mcp_servers ?? [])
+      .filter(
+        (server) =>
+          server.scope === "org" &&
+          server.connected !== false &&
+          server.type !== "sse" &&
+          !Object.hasOwn(mcpConfig, server.name),
+      )
+      .map((server) => ({
+        id: server.name,
+        entry: undefined,
+        title: server.name,
+        organization: true,
+      })),
+  ];
   const pendingRefs = servers
     .filter((server) => selected.has(server.id) && !attached.has(server.id))
     .map((server) => server.id);
@@ -335,7 +383,7 @@ function SavedMcpSection({
       <h3 className="text-sm font-semibold text-contrast">
         {t(I18nKey.MCP$INSTALLED_TITLE)}
       </h3>
-      {isLoading ? (
+      {isLoading || launchOptions.isLoading ? (
         <p className="text-sm text-muted">{t(I18nKey.HOME$LOADING)}</p>
       ) : isError ? (
         <BrandButton
@@ -353,8 +401,7 @@ function SavedMcpSection({
         <>
           <ul className="max-h-44 space-y-2 overflow-y-auto">
             {servers.map((server) => {
-              const entry = findCatalogEntryForServer(server, catalog);
-              const title = getInstalledServerTitle(server, entry);
+              const { entry, title } = server;
               const isAttached = attached.has(server.id);
               return (
                 <li
@@ -385,6 +432,9 @@ function SavedMcpSection({
                     >
                       {title}
                     </span>
+                    {backend.kind === "cloud" ? (
+                      <ScopePill organization={server.organization} />
+                    ) : null}
                     {isAttached ? (
                       <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-xs text-tertiary-light">
                         {t(
