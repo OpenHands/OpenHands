@@ -23,6 +23,7 @@ import {
   CanvasUIAction,
   LaunchChildConversationAction,
   RequestSecretAction,
+  SourceType,
 } from "./core";
 import {
   AgentErrorEvent,
@@ -45,6 +46,20 @@ import { StreamingDeltaEvent } from "./core/events/streaming-delta-event";
 import { SystemPromptEvent } from "./core/events/system-event";
 import { CondensationEvent } from "./core/events/condensation-event";
 
+// Every event source the typescript-client contract allows. `satisfies`
+// keeps this list in step with the client's EventSource union.
+const EVENT_SOURCES = {
+  agent: true,
+  user: true,
+  environment: true,
+  system: true,
+  hook: true,
+} as const satisfies Record<SourceType, true>;
+
+function isEventSource(value: string): value is SourceType {
+  return Object.hasOwn(EVENT_SOURCES, value);
+}
+
 /**
  * Type guard to check if an unknown value is a valid BaseEvent
  * @param value - The value to check
@@ -62,10 +77,7 @@ export function isBaseEvent(value: unknown): value is BaseEvent {
     typeof value.timestamp === "string" &&
     value.timestamp.length > 0 &&
     typeof value.source === "string" &&
-    (value.source === "agent" ||
-      value.source === "user" ||
-      value.source === "environment" ||
-      value.source === "hook")
+    isEventSource(value.source)
   );
 }
 

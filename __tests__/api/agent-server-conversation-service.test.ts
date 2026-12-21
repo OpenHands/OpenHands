@@ -1,5 +1,7 @@
+import { HttpError } from "@openhands/typescript-client";
 import {
   ConversationClient,
+  ConversationTagsNotAppliedError,
   FileClient,
   ProfilesClient,
   SettingsClient,
@@ -11,6 +13,7 @@ import { server } from "#/mocks/node";
 import { WORKSPACE_TAG_KEY } from "#/api/agent-server-adapter";
 import {
   __resetActiveStoreForTests,
+  getActiveBackend,
   setActiveSelection,
   setRegisteredBackends,
 } from "#/api/backend-registry/active-store";
@@ -41,6 +44,7 @@ const {
   mockGetConversation,
   mockSearchConversations,
   mockUpdateConversation,
+  mockUpdateConversationTags,
   mockForkConversation,
   mockGetEvent,
   mockSwitchAcpModel,
@@ -68,6 +72,7 @@ const {
   mockGetConversation: vi.fn(),
   mockSearchConversations: vi.fn(),
   mockUpdateConversation: vi.fn(),
+  mockUpdateConversationTags: vi.fn(),
   mockForkConversation: vi.fn(),
   mockGetEvent: vi.fn(),
   mockSwitchAcpModel: vi.fn(),
@@ -193,18 +198,20 @@ async function readJsonBody(request: Request): Promise<unknown> {
 }
 
 /**
- * Register MSW handlers for the given HTTP methods on any URL and record every
- * intercepted request. Each handler responds with `response` (JSON by default,
- * or the raw value when it is a `Blob`/`HttpResponse`). Returns the mutable
+ * Register MSW handlers for the given HTTP methods on the specified URL (any
+ * URL by default) and record every intercepted request. Each handler responds
+ * with `response` (JSON by default, or the raw value when it is a
+ * `Blob`/`HttpResponse`). Returns the mutable
  * array of recorded requests so tests can assert on the real wire calls.
  */
 function captureRequests(
   methods: Array<"get" | "post" | "patch" | "delete" | "put">,
   response: unknown = {},
+  url = "*",
 ): RecordedRequest[] {
   const recorded: RecordedRequest[] = [];
   const handlers = methods.map((method) =>
-    http[method]("*", async ({ request }) => {
+    http[method](url, async ({ request }) => {
       recorded.push({
         method: request.method,
         url: request.url,
@@ -239,12 +246,13 @@ describe("AgentServerConversationService", () => {
     mockGetConversation.mockReset();
     mockSearchConversations.mockReset();
     mockUpdateConversation.mockReset();
+    mockUpdateConversationTags.mockReset();
     mockForkConversation.mockReset();
     mockGetEvent.mockReset();
     mockSwitchAcpModel.mockReset();
     mockVSCodeGetUrl.mockReset();
     mockVSCodeGetStatus.mockReset();
-    vi.mocked(ConversationClient).mockClear();
+    vi.mocked(ConversationClient).mockReset();
     vi.mocked(FileClient).mockClear();
     vi.mocked(ProfilesClient).mockClear();
     vi.mocked(SettingsClient).mockClear();
@@ -271,6 +279,7 @@ describe("AgentServerConversationService", () => {
       getConversation: mockGetConversation,
       sendEvent: mockSendEvent,
       updateConversation: mockUpdateConversation,
+      updateConversationTags: mockUpdateConversationTags,
       forkConversation: mockForkConversation,
       getEvent: mockGetEvent,
       switchAcpModel: mockSwitchAcpModel,
@@ -434,6 +443,258 @@ describe("AgentServerConversationService", () => {
       expect(mockUpdateConversation).not.toHaveBeenCalled();
     });
 
+    it("saves local tag edits as a patch through one client bound to the saved backend", async () => {
+      const otherLocal: Backend = {
+        ...localBackend,
+        id: "other-local",
+        host: "http://localhost:60000",
+      };
+      setRegisteredBackends([localBackend, otherLocal]);
+      setActiveSelection({ backendId: localBackend.id });
+      const scope = getActiveBackend();
+      const savedTags = { acpserver: "codex", team: "core", priority: "high" };
+      mockUpdateConversationTags.mockImplementationOnce(async () => {
+        // The user selects another backend while the save is running.
+        setActiveSelection({ backendId: otherLocal.id });
+        return makeDirectConversation({ tags: savedTags });
+      });
+
+      const result =
+        await AgentServerConversationService.saveConversationTagEdits(
+          "conv-1",
+          { team: "web", owner: "alice", acpserver: "codex" },
+          // The editor's merged map: `team` edited, `owner` removed and
+          // `priority` added.
+          { acpserver: "codex", team: "core", priority: "high" },
+          scope,
+        );
+
+      // Only the edited keys are sent; the SDK merges them into the freshest
+      // stored tags, keeping reserved keys and tags written by others.
+      expect(mockUpdateConversationTags).toHaveBeenCalledWith("conv-1", {
+        team: "core",
+        priority: "high",
+        owner: null,
+      });
+      expect(result.tags).toEqual(savedTags);
+      expect(mockUpdateConversation).not.toHaveBeenCalled();
+      expect(vi.mocked(ConversationClient)).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(ConversationClient)).toHaveBeenCalledWith(
+        expect.objectContaining({ host: localBackend.host }),
+      );
+    });
+
+    it("reports a local tag save the server did not apply as not saved", async () => {
+      setRegisteredBackends([localBackend]);
+      setActiveSelection({ backendId: localBackend.id });
+      const notApplied = new ConversationTagsNotAppliedError(["team"], {});
+      mockUpdateConversationTags.mockRejectedValueOnce(notApplied);
+
+      const save = AgentServerConversationService.saveConversationTagEdits(
+        "conv-1",
+        { team: "web" },
+        { team: "core" },
+        getActiveBackend(),
+      );
+
+      await expect(save).rejects.toThrow();
+      await expect(save).rejects.not.toBe(notApplied);
+    });
+
+    it("saves Cloud tag edits as a patch of the edited keys to the saved scope", async () => {
+      const otherCloud: Backend = {
+        ...cloudBackend,
+        id: "staging",
+        host: "https://staging.all-hands.dev",
+      };
+      setRegisteredBackends([cloudBackend, otherCloud]);
+      // The user has since switched elsewhere; the save keeps its own scope.
+      setActiveSelection({ backendId: otherCloud.id, orgId: "org-b" });
+      const updated = makeDirectConversation({
+        tags: { team: "core", priority: "high", other: "concurrent" },
+      });
+      const requests = captureRequests(["patch"], updated);
+
+      await expect(
+        AgentServerConversationService.saveConversationTagEdits(
+          "conv/1",
+          {
+            team: "web",
+            owner: "alice",
+            acpserver: "codex",
+            agentprofileid: "profile-1",
+            project: "p1",
+            turn: "user",
+          },
+          // The editor's merged map: `team` edited, `owner` removed,
+          // `priority` added, reserved keys kept, server-owned keys dropped.
+          {
+            team: "core",
+            priority: "high",
+            acpserver: "codex",
+            agentprofileid: "profile-1",
+          },
+          { backend: cloudBackend, orgId: "org-a" },
+        ),
+      ).resolves.toMatchObject({ tags: updated.tags });
+
+      // Reserved, provenance and server-owned keys are never sent, so the app
+      // server keeps them and any tag written concurrently by someone else.
+      expect(requests).toEqual([
+        expect.objectContaining({
+          method: "PATCH",
+          url: `${cloudBackend.host}/api/v1/app-conversations/conv%2F1`,
+          body: { tags: { team: "core", priority: "high", owner: null } },
+        }),
+      ]);
+      expect(requests[0].headers["x-org-id"]).toBe("org-a");
+      expect(requests[0].headers.authorization).toBe(
+        `Bearer ${cloudBackend.apiKey}`,
+      );
+      expect(mockUpdateConversation).not.toHaveBeenCalled();
+    });
+
+    describe("Cloud tag save acknowledgement", () => {
+      const scope = { backend: cloudBackend, orgId: "org-a" };
+      const recordCloud = (
+        patchResponse: unknown,
+        storedConversation: unknown,
+      ): RecordedRequest[] => {
+        const recorded: RecordedRequest[] = [];
+        const record = async (request: Request) => {
+          recorded.push({
+            method: request.method,
+            url: request.url,
+            headers: Object.fromEntries(request.headers.entries()),
+            body: await readJsonBody(request),
+          });
+        };
+        server.use(
+          http.patch("*", async ({ request }) => {
+            await record(request);
+            return HttpResponse.json(patchResponse as never);
+          }),
+          http.get("*", async ({ request }) => {
+            await record(request);
+            return HttpResponse.json([storedConversation] as never);
+          }),
+        );
+        return recorded;
+      };
+
+      beforeEach(() => {
+        setRegisteredBackends([cloudBackend]);
+        setActiveSelection({ backendId: cloudBackend.id, orgId: "org-a" });
+      });
+
+      it.each([
+        {
+          change: "an edit",
+          openedWith: { team: "web", owner: "alice" },
+          sent: { team: "core", owner: null },
+        },
+        {
+          change: "a deletion only",
+          openedWith: { team: "core", owner: "alice" },
+          sent: { owner: null },
+        },
+      ])(
+        "checks an answer without a tag map to $change against a read in the same scope",
+        async ({ openedWith, sent }) => {
+          const stored = makeDirectConversation({
+            tags: { team: "core", other: "kept" },
+          });
+          const requests = recordCloud(makeDirectConversation(), stored);
+
+          await expect(
+            AgentServerConversationService.saveConversationTagEdits(
+              "conv-1",
+              openedWith,
+              { team: "core" },
+              scope,
+            ),
+          ).resolves.toMatchObject({ tags: { team: "core", other: "kept" } });
+
+          expect(requests.map(({ method }) => method)).toEqual([
+            "PATCH",
+            "GET",
+          ]);
+          expect(requests[0].body).toEqual({ tags: sent });
+          expect(requests[1].url).toBe(
+            `${cloudBackend.host}/api/v1/app-conversations?ids=conv-1`,
+          );
+          expect(requests[1].headers["x-org-id"]).toBe("org-a");
+        },
+      );
+
+      it("sends a removed tag named like a built-in property as a deletion", async () => {
+        const requests = recordCloud(
+          makeDirectConversation({ tags: { team: "web" } }),
+          null,
+        );
+
+        await expect(
+          AgentServerConversationService.saveConversationTagEdits(
+            "conv-1",
+            { constructor: "x", team: "web" },
+            { team: "web" },
+            scope,
+          ),
+        ).resolves.toMatchObject({ tags: { team: "web" } });
+        expect(requests.map(({ body }) => body)).toEqual([
+          { tags: { constructor: null } },
+        ]);
+      });
+
+      it("rejects an acknowledged save whose tags do not show the edits", async () => {
+        recordCloud(
+          makeDirectConversation({ tags: { team: "web", owner: "alice" } }),
+          null,
+        );
+
+        await expect(
+          AgentServerConversationService.saveConversationTagEdits(
+            "conv-1",
+            { team: "web", owner: "alice" },
+            { team: "core" },
+            scope,
+          ),
+        ).rejects.toThrow();
+      });
+
+      it("accepts a null tag map as the result of deleting the last tags", async () => {
+        const requests = recordCloud(
+          makeDirectConversation({ tags: null }),
+          null,
+        );
+
+        await expect(
+          AgentServerConversationService.saveConversationTagEdits(
+            "conv-1",
+            { owner: "alice", acpserver: "codex" },
+            { acpserver: "codex" },
+            scope,
+          ),
+        ).resolves.toMatchObject({ tags: null });
+        expect(requests.map(({ method }) => method)).toEqual(["PATCH"]);
+      });
+
+      it("sends no write for an unchanged editor and answers from a read", async () => {
+        const stored = makeDirectConversation({ tags: { team: "web" } });
+        const requests = recordCloud(makeDirectConversation(), stored);
+
+        await expect(
+          AgentServerConversationService.saveConversationTagEdits(
+            "conv-1",
+            { team: "web", acpserver: "codex" },
+            { team: "web", acpserver: "codex" },
+            scope,
+          ),
+        ).resolves.toMatchObject({ tags: { team: "web" } });
+        expect(requests.map(({ method }) => method)).toEqual(["GET"]);
+      });
+    });
+
     it("preserves disabled editor capability and explicit runtime credentials", async () => {
       const status = { enabled: false, running: false };
       mockVSCodeGetStatus.mockResolvedValue(status);
@@ -443,6 +704,25 @@ describe("AgentServerConversationService", () => {
           "session-key",
         ),
       ).resolves.toEqual(status);
+      expect(VSCodeClient).toHaveBeenCalledWith(
+        expect.objectContaining({
+          host: "https://runtime.example.test",
+          apiKey: "session-key",
+        }),
+      );
+    });
+
+    it("reads the editor token from the runtime with the session key", async () => {
+      mockVSCodeGetUrl.mockResolvedValue(
+        "http://localhost:60001/?tkn=editor-token&folder=workspace",
+      );
+
+      await expect(
+        AgentServerConversationService.getVSCodeEditorToken(
+          "https://runtime.example.test/api/conversations/conv-1",
+          "session-key",
+        ),
+      ).resolves.toBe("editor-token");
       expect(VSCodeClient).toHaveBeenCalledWith(
         expect.objectContaining({
           host: "https://runtime.example.test",
@@ -1238,6 +1518,27 @@ describe("AgentServerConversationService", () => {
       const [payloadCall] = mockHttpPost.mock.calls;
       expect(payloadCall[1]).toMatchObject({ conversation_runtime: "local" });
     });
+
+    it("does not retry a rejected Home launch without the requested effort", async () => {
+      mockHttpPost.mockRejectedValueOnce(
+        new HttpError(422, "Unprocessable Entity"),
+      );
+
+      await expect(
+        AgentServerConversationService.createConversation({
+          agentProfileId: "profile-1",
+          agentProfileKind: "openhands",
+          selectedReasoningEffort: "medium",
+        }),
+      ).rejects.toMatchObject({ status: 422 });
+
+      expect(mockHttpPost).toHaveBeenCalledExactlyOnceWith(
+        "/api/conversations",
+        expect.objectContaining({
+          agent_launch_additions: { selected_reasoning_effort: "medium" },
+        }),
+      );
+    });
   });
 
   describe("downloadConversation local branch", () => {
@@ -1773,6 +2074,71 @@ describe("AgentServerConversationService", () => {
     });
   });
 
+  describe("switchReasoningEffort", () => {
+    beforeEach(() => {
+      window.localStorage.clear();
+      __resetActiveStoreForTests();
+    });
+
+    afterEach(() => {
+      window.localStorage.clear();
+      __resetActiveStoreForTests();
+    });
+
+    it.each(["local", "cloud"] as const)(
+      "sends switches and explicit resets to the %s SDK runtime",
+      async (kind) => {
+        const backend = kind === "cloud" ? cloudBackend : localBackend;
+        setRegisteredBackends([backend]);
+        setActiveSelection({ backendId: backend.id });
+        const runtime = {
+          conversationUrl: "https://sandbox.example.test",
+          sessionApiKey: "sandbox-key",
+        };
+        const origin =
+          kind === "cloud" ? runtime.conversationUrl : backend.host;
+        const requests: unknown[] = [];
+        server.use(
+          http.post(
+            `${origin}/api/conversations/conv-1/switch_reasoning_effort`,
+            async ({ request }) => {
+              requests.push({
+                body: await request.json(),
+                key: request.headers.get("X-Session-API-Key"),
+              });
+              return HttpResponse.json({ success: true });
+            },
+          ),
+        );
+        const sdk = await vi.importActual<
+          typeof import("@openhands/typescript-client/clients")
+        >("@openhands/typescript-client/clients");
+        vi.mocked(ConversationClient).mockImplementation(function (options) {
+          return new sdk.ConversationClient(options);
+        });
+
+        await AgentServerConversationService.switchReasoningEffort(
+          "conv-1",
+          "low",
+          runtime,
+        );
+        await AgentServerConversationService.switchReasoningEffort(
+          "conv-1",
+          null,
+          runtime,
+        );
+
+        const key = kind === "cloud" ? runtime.sessionApiKey : backend.apiKey;
+        expect(requests).toEqual([
+          { body: { effort: "low" }, key },
+          { body: { effort: null }, key },
+        ]);
+        expect(mockGetProfile).not.toHaveBeenCalled();
+        expect(mockSwitchLLM).not.toHaveBeenCalled();
+      },
+    );
+  });
+
   describe("switchProfile", () => {
     beforeEach(() => {
       window.localStorage.clear();
@@ -1929,6 +2295,190 @@ describe("AgentServerConversationService", () => {
         parent_conversation_id: "parent-conv-1",
         agent_type: "plan",
         sandbox_id: "sandbox-9",
+      });
+    });
+
+    it("names the source conversation and its workspace choice on the cloud start request", async () => {
+      // Arrange
+      const requests = captureRequests(["post"], {
+        id: "task-1",
+        status: "WORKING",
+        app_conversation_id: null,
+        agent_server_url: null,
+        request: {},
+        created_at: "2024-01-01",
+        updated_at: "2024-01-01",
+      });
+
+      // Act
+      await AgentServerConversationService.createConversation({
+        metadata: null,
+        sandboxId: "sandbox-9",
+        sourceConversationId: "source-conv-1",
+        sandboxWorkspace: "same",
+      });
+
+      // Assert
+      expect(requests[0].body).toMatchObject({
+        sandbox_id: "sandbox-9",
+        source_conversation_id: "source-conv-1",
+        sandbox_workspace: "same",
+      });
+    });
+
+    it("sends launch-only selected_reasoning_effort on cloud OpenHands launches and omits it for ACP", async () => {
+      const requests = captureRequests(["post"], {
+        id: "task-1",
+        status: "WORKING",
+        app_conversation_id: null,
+        agent_server_url: null,
+        request: {},
+        created_at: "2024-01-01",
+        updated_at: "2024-01-01",
+      });
+
+      await AgentServerConversationService.createConversation({
+        metadata: null,
+        agentProfileId: "profile-oh",
+        agentProfileKind: "openhands",
+        llmProfile: "ops55",
+        selectedReasoningEffort: "high",
+      });
+      await AgentServerConversationService.createConversation({
+        metadata: null,
+        agentProfileId: "profile-acp",
+        agentProfileKind: "acp",
+        selectedReasoningEffort: "high",
+      });
+
+      expect(requests).toHaveLength(2);
+      expect(requests[0].body).toMatchObject({
+        llm_profile: "ops55",
+        agent_launch_additions: { selected_reasoning_effort: "high" },
+      });
+      expect(requests[1].body).not.toHaveProperty("agent_launch_additions");
+    });
+
+    describe("GitLab relay opt-in", () => {
+      const gitlabMetadata = {
+        selected_repository: "group/private",
+        selected_branch: "main",
+        git_provider: "gitlab" as const,
+      };
+      const startTask = {
+        id: "task-relay",
+        status: "WORKING",
+        app_conversation_id: null,
+        agent_server_url: null,
+        request: {},
+        created_at: "2024-01-01",
+        updated_at: "2024-01-01",
+      };
+
+      it("omits the relay fields from the default cloud payload", async () => {
+        const requests = captureRequests(["post"], startTask);
+
+        await AgentServerConversationService.createConversation({
+          initialUserMsg: "hi",
+          metadata: gitlabMetadata,
+        });
+
+        expect(requests).toHaveLength(1);
+        expect(requests[0].body).not.toHaveProperty("gitlab_broker");
+        expect(requests[0].body).not.toHaveProperty("git_provider_id");
+      });
+
+      it("sends gitlab_broker and the relay's git_provider_id when opted in", async () => {
+        const requests = captureRequests(["post"], startTask);
+
+        await AgentServerConversationService.createConversation({
+          initialUserMsg: "hi",
+          metadata: gitlabMetadata,
+          gitlabBroker: {
+            project: "group/private",
+            access: "read_write",
+            gitProviderId: 7,
+          },
+        });
+
+        expect(requests).toHaveLength(1);
+        expect(requests[0].body).toMatchObject({
+          selected_repository: "group/private",
+          git_provider: "gitlab",
+          gitlab_broker: { project: "group/private", access: "read_write" },
+          git_provider_id: 7,
+          trigger: "gui",
+        });
+      });
+
+      it("keeps the picked connection when it matches the relay's", async () => {
+        const requests = captureRequests(["post"], startTask);
+
+        await AgentServerConversationService.createConversation({
+          initialUserMsg: "hi",
+          metadata: { ...gitlabMetadata, git_provider_id: 7 },
+          gitlabBroker: {
+            project: "group/private",
+            access: "read",
+            gitProviderId: 7,
+          },
+        });
+
+        expect(requests).toHaveLength(1);
+        expect(requests[0].body).toMatchObject({ git_provider_id: 7 });
+        expect(
+          (requests[0].body as { gitlab_broker?: unknown }).gitlab_broker,
+        ).toEqual({ project: "group/private", access: "read" });
+      });
+
+      it("omits git_provider_id when neither the pick nor the relay has one", async () => {
+        const requests = captureRequests(["post"], startTask);
+
+        await AgentServerConversationService.createConversation({
+          initialUserMsg: "hi",
+          metadata: gitlabMetadata,
+          gitlabBroker: {
+            project: "group/private",
+            access: "read",
+            gitProviderId: null,
+          },
+        });
+
+        expect(requests).toHaveLength(1);
+        expect(
+          (requests[0].body as { gitlab_broker?: unknown }).gitlab_broker,
+        ).toEqual({ project: "group/private", access: "read" });
+        expect(requests[0].body).not.toHaveProperty("git_provider_id");
+      });
+
+      it("refuses a relay selection for a different repository without sending", async () => {
+        const requests = captureRequests(["post"], startTask);
+
+        await expect(
+          AgentServerConversationService.createConversation({
+            initialUserMsg: "hi",
+            metadata: gitlabMetadata,
+            gitlabBroker: { project: "group/other", access: "read" },
+          }),
+        ).rejects.toThrow();
+        expect(requests).toHaveLength(0);
+      });
+
+      it("refuses a relay whose connection differs from the picked one without sending", async () => {
+        const requests = captureRequests(["post"], startTask);
+
+        await expect(
+          AgentServerConversationService.createConversation({
+            initialUserMsg: "hi",
+            metadata: { ...gitlabMetadata, git_provider_id: 9 },
+            gitlabBroker: {
+              project: "group/private",
+              access: "read",
+              gitProviderId: 7,
+            },
+          }),
+        ).rejects.toThrow();
+        expect(requests).toHaveLength(0);
       });
     });
 
@@ -2105,6 +2655,7 @@ describe("AgentServerConversationService", () => {
         const requests = captureRequests(
           ["patch", "get"],
           [{ id: "conv-cloud-1" }],
+          `${cloudBackend.host}/api/v1/app-conversations*`,
         );
 
         await AgentServerConversationService.updateConversationRepository(
@@ -2126,7 +2677,11 @@ describe("AgentServerConversationService", () => {
       });
 
       it("keeps the connection on the stored selection and replaces it with the next repository", async () => {
-        captureRequests(["patch", "get"], [{ id: "conv-cloud-1" }]);
+        captureRequests(
+          ["patch", "get"],
+          [{ id: "conv-cloud-1" }],
+          `${cloudBackend.host}/api/v1/app-conversations*`,
+        );
 
         await AgentServerConversationService.updateConversationRepository(
           "conv-cloud-1",
@@ -2210,7 +2765,11 @@ describe("AgentServerConversationService", () => {
         ["patch"],
         HttpResponse.json({ detail: "invalid" }, { status: 500 }),
       );
-      captureRequests(["get"], [{ id: "conv-cloud-1" }]);
+      captureRequests(
+        ["get"],
+        [{ id: "conv-cloud-1" }],
+        `${cloudBackend.host}/api/v1/app-conversations`,
+      );
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
       try {
@@ -2236,7 +2795,11 @@ describe("AgentServerConversationService", () => {
     });
 
     it("routes readConversationFile to the cloud file endpoint with the file_path query param", async () => {
-      const requests = captureRequests(["get"], "# PLAN content");
+      const requests = captureRequests(
+        ["get"],
+        "# PLAN content",
+        `${cloudBackend.host}/api/v1/app-conversations/conv-cloud-1/file`,
+      );
 
       const content =
         await AgentServerConversationService.readConversationFile(
@@ -2594,7 +3157,11 @@ describe("AgentServerConversationService", () => {
         created_at: "2026-07-01T12:00:00.000Z",
         updated_at: "2026-07-01T12:01:00.000Z",
       };
-      const requests = captureRequests(["get"], [task]);
+      const requests = captureRequests(
+        ["get"],
+        [task],
+        `${cloudBackend.host}/api/v1/app-conversations/start-tasks`,
+      );
 
       await expect(
         AgentServerConversationService.getStartTask("task-1"),
@@ -2690,7 +3257,11 @@ describe("AgentServerConversationService", () => {
         id: "conv-cloud",
         title: "Cloud conversation",
       };
-      const requests = captureRequests(["get"], [conversation]);
+      const requests = captureRequests(
+        ["get"],
+        [conversation],
+        `${cloudBackend.host}/api/v1/app-conversations`,
+      );
 
       await expect(
         AgentServerConversationService.batchGetAppConversations(["conv-cloud"]),
@@ -2861,6 +3432,66 @@ describe("AgentServerConversationService", () => {
       });
     });
 
+    it("reads a scoped local search page with only the captured backend's host and key", async () => {
+      // The held backend has no key; the active one has one it must not lend.
+      const held: Backend = {
+        ...localBackend,
+        id: "held-local",
+        host: "http://localhost:60000",
+        apiKey: "",
+      };
+      setRegisteredBackends([held, localBackend]);
+      setActiveSelection({ backendId: localBackend.id });
+      mockSearchConversations.mockResolvedValue({
+        items: [],
+        next_page_id: null,
+      });
+
+      await AgentServerConversationService.searchConversations(20, "p2", {
+        backend: held,
+        orgId: null,
+      });
+
+      const options = vi.mocked(ConversationClient).mock.calls.at(-1)?.[0];
+      expect(options).toMatchObject({ host: held.host });
+      expect(options).not.toHaveProperty("apiKey");
+    });
+
+    it.each(["org-a", null])(
+      "reads a scoped Cloud search page from the captured backend and organization %s",
+      async (orgId) => {
+        const held: Backend = {
+          ...cloudBackend,
+          id: "held-cloud",
+          host: "https://held.example.test",
+          apiKey: "held-token",
+        };
+        setRegisteredBackends([held, localBackend]);
+        setActiveSelection({ backendId: held.id, orgId: "org-b" });
+        const requests = captureRequests(
+          ["get"],
+          { items: [], next_page_id: null },
+          `${held.host}/api/v1/app-conversations/search`,
+        );
+        // The user has since switched to another backend.
+        setActiveSelection({ backendId: localBackend.id });
+
+        await AgentServerConversationService.searchConversations(20, "p2", {
+          backend: held,
+          orgId,
+        });
+
+        expect(requests).toEqual([
+          expect.objectContaining({
+            method: "GET",
+            url: `${held.host}/api/v1/app-conversations/search?limit=20&page_id=p2&sort_order=UPDATED_AT_DESC`,
+          }),
+        ]);
+        expect(requests[0].headers.authorization).toBe("Bearer held-token");
+        expect(requests[0].headers["x-org-id"]).toBe(orgId ?? undefined);
+      },
+    );
+
     it("keeps healthy and identifiable broken rows when another row is malformed", async () => {
       mockSearchConversations.mockResolvedValue({
         items: [
@@ -2921,10 +3552,11 @@ describe("AgentServerConversationService", () => {
     it("routes conversation search through the cloud backend", async () => {
       setRegisteredBackends([cloudBackend]);
       setActiveSelection({ backendId: cloudBackend.id });
-      const requests = captureRequests(["get"], {
-        items: [],
-        next_page_id: "cloud-next",
-      });
+      const requests = captureRequests(
+        ["get"],
+        { items: [], next_page_id: "cloud-next" },
+        `${cloudBackend.host}/api/v1/app-conversations/search`,
+      );
 
       const result = await AgentServerConversationService.searchConversations(
         7,
@@ -3983,7 +4615,11 @@ describe("AgentServerConversationService", () => {
     it("rejects traversal above root even when the remaining cloud path points into the workspace", async () => {
       setRegisteredBackends([cloudBackend]);
       setActiveSelection({ backendId: cloudBackend.id });
-      const requests = captureRequests(["get"], "");
+      const requests = captureRequests(
+        ["get"],
+        "",
+        `${cloudBackend.host}/api/v1/app-conversations/conv-cloud/file`,
+      );
 
       await expect(
         AgentServerConversationService.readConversationFile(
