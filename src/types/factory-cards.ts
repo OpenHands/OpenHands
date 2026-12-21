@@ -28,8 +28,7 @@ export type MetricOperation = "sum" | "count" | "avg" | "min" | "max" | "last";
 
 export type MetricWindow = "24h" | "7d" | "30d" | "all";
 
-/** The hour bucket is build step 5. */
-export type MetricBucket = "day" | "week";
+export type MetricBucket = "hour" | "day" | "week";
 
 export type MetricChart = "none" | "sparkline" | "bars";
 

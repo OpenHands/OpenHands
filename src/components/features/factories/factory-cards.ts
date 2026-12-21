@@ -10,6 +10,7 @@ import type {
 } from "#/types/automation";
 import type {
   CardSize,
+  MetricBucket,
   MetricCardDeclaration,
   MetricCardView,
   TableCardDeclaration,
@@ -181,6 +182,13 @@ const isMetricOperation = (value: unknown): value is MetricOperation =>
   value === "max" ||
   value === "last";
 
+const metricBucket = (value: unknown): MetricBucket | null => {
+  if (value === "hour" || value === "day" || value === "week") {
+    return value;
+  }
+  return null;
+};
+
 function installedDeclarations(factory: Factory | undefined) {
   return factory?.metric_cards ?? [];
 }
@@ -211,6 +219,7 @@ function toMetricDeclaration(
   const operation = isMetricOperation(card.query?.operation)
     ? card.query.operation
     : "sum";
+  const bucket = metricBucket(card.default_view?.group_by) ?? "auto";
   const format = isMetricFormat(card.display?.format)
     ? card.display.format
     : "number";
@@ -243,7 +252,7 @@ function toMetricDeclaration(
       size,
       chart,
       window,
-      bucket: "auto",
+      bucket,
       headline,
       footer,
     },
@@ -330,8 +339,8 @@ export function factoryCardsFor(
               sizes: declaration.sizes,
               declaration,
               viewChoices: {
-                chart: ["none"],
-                bucket: ["auto"],
+                chart: [declaration.view.chart],
+                bucket: [declaration.view.bucket],
                 headline: [declaration.view.headline],
                 window: [declaration.view.window],
               },

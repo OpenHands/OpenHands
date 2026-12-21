@@ -53441,6 +53441,24 @@
     "ca": "{{count}} et necessiten",
     "id": "{{count}} membutuhkan Anda"
   },
+  "FACTORY_CARDS$HEADLINE_LAST_FULL_HOUR": {
+    "en": "{{date}} {{hour}} UTC · last full hour",
+    "zh-CN": "{{date}} {{hour}} UTC · 最近完整一小时",
+    "zh-TW": "{{date}} {{hour}} UTC · 最近完整一小時",
+    "de": "{{date}} {{hour}} UTC · letzte volle Stunde",
+    "ko-KR": "{{date}} {{hour}} UTC · 마지막 전체 시간",
+    "no": "{{date}} {{hour}} UTC · siste hele time",
+    "it": "{{date}} {{hour}} UTC · ultima ora completa",
+    "pt": "{{date}} {{hour}} UTC · última hora completa",
+    "es": "{{date}} {{hour}} UTC · última hora completa",
+    "ar": "{{date}} {{hour}} UTC · آخر ساعة كاملة",
+    "fr": "{{date}} {{hour}} UTC · dernière heure complète",
+    "tr": "{{date}} {{hour}} UTC · son tam saat",
+    "ja": "{{date}} {{hour}} UTC · 直近の完全な時間",
+    "uk": "{{date}} {{hour}} UTC · остання повна година",
+    "ca": "{{date}} {{hour}} UTC · última hora completa",
+    "id": "{{date}} {{hour}} UTC · jam penuh terakhir"
+  },
   "FACTORY_CARDS$HEADLINE_LAST_FULL_DAY": {
     "en": "{{date}} · last full day",
     "zh-CN": "{{date}} · 最近完整一天",
@@ -53980,6 +53998,24 @@
     "uk": "За періодом",
     "ca": "Segons l'interval",
     "id": "Dari rentang"
+  },
+  "FACTORY_CARDS$BUCKET_HOUR": {
+    "en": "Hour",
+    "zh-CN": "小时",
+    "zh-TW": "小時",
+    "de": "Stunde",
+    "ko-KR": "시간",
+    "no": "Time",
+    "it": "Ora",
+    "pt": "Hora",
+    "es": "Hora",
+    "ar": "ساعة",
+    "fr": "Heure",
+    "tr": "Saat",
+    "ja": "時間",
+    "uk": "Година",
+    "ca": "Hora",
+    "id": "Jam"
   },
   "FACTORY_CARDS$BUCKET_DAY": {
     "en": "Day",

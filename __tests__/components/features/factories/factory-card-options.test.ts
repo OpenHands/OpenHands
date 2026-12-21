@@ -95,6 +95,33 @@ describe("card view options", () => {
     expect(view.window).toBe("all");
   });
 
+  it("preserves an installed hourly bucket choice", () => {
+    // Arrange
+    const card = metricCard("sample:tokens-per-day");
+    const declaration = {
+      ...card.declaration,
+      view: {
+        ...card.declaration.view,
+        chart: "sparkline" as const,
+        bucket: "hour" as const,
+      },
+    };
+
+    // Act
+    const choices = choicesFor(declaration, "tall", { bucket: ["hour"] });
+    const view = resolveCardView(
+      { ...card, declaration, viewChoices: { bucket: ["hour"] } },
+      "tall",
+      undefined,
+    );
+    const request = readRequest(declaration, view);
+
+    // Assert
+    expect(choices.bucket).toEqual(["hour"]);
+    expect(view.bucket).toBe("hour");
+    expect(request).toMatchObject({ cardId: declaration.id, bucket: "hour" });
+  });
+
   it("asks for no buckets when the card has no chart and no bucket headline", () => {
     // Arrange
     const card = metricCard("sample:pr-merge-median");

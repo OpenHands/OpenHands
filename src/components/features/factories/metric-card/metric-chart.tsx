@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { I18nKey } from "#/i18n/declaration";
 import type {
+  MetricBucket,
   MetricCardDisplay,
   MetricChart as MetricChartType,
   MetricPoint,
@@ -20,15 +21,31 @@ const isUnderReported = (point: MetricPoint) =>
   point.reported < point.expected;
 
 /** The lines a bucket's tooltip and label say, state included. */
-function usePointText(display: MetricCardDisplay, asOf: string) {
+function usePointText(
+  display: MetricCardDisplay,
+  asOf: string,
+  bucketUnit?: MetricBucket,
+) {
   const { t, i18n } = useTranslation("openhands");
   const locale = i18n.language;
-  const date = (point: MetricPoint) =>
-    new Date(point.time).toLocaleDateString(locale, {
+  const date = (point: MetricPoint) => {
+    const at = new Date(point.time);
+    if (bucketUnit === "hour") {
+      return at.toLocaleString(locale, {
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23",
+        timeZone: "UTC",
+      });
+    }
+    return at.toLocaleDateString(locale, {
       month: "short",
       day: "numeric",
       timeZone: "UTC",
     });
+  };
   const describe = (point: MetricPoint) => {
     const lines = [
       `${date(point)} · ${formatMetric(point.value, display, locale)}`,
@@ -62,12 +79,14 @@ function Bars({
   points,
   display,
   asOf,
+  bucketUnit,
 }: {
   points: MetricPoint[];
   display: MetricCardDisplay;
   asOf: string;
+  bucketUnit?: MetricBucket;
 }) {
-  const { date, describe } = usePointText(display, asOf);
+  const { date, describe } = usePointText(display, asOf, bucketUnit);
   const first = points[0];
   const last = points.at(-1);
   if (!first || !last) return null;
@@ -189,16 +208,25 @@ export function MetricChart({
   display,
   asOf,
   title,
+  bucketUnit,
 }: {
   chart: Exclude<MetricChartType, "none">;
   points: MetricPoint[];
   display: MetricCardDisplay;
   asOf: string;
   title: string;
+  bucketUnit?: MetricBucket;
 }) {
-  const { describe } = usePointText(display, asOf);
+  const { describe } = usePointText(display, asOf, bucketUnit);
   if (chart === "bars") {
-    return <Bars points={points} display={display} asOf={asOf} />;
+    return (
+      <Bars
+        points={points}
+        display={display}
+        asOf={asOf}
+        bucketUnit={bucketUnit}
+      />
+    );
   }
   const label = `${title}: ${points
     .map((point) => describe(point).join(", "))

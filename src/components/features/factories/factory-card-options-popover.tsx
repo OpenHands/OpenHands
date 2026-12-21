@@ -45,6 +45,7 @@ const VALUE_LABEL: Record<ViewOption, Record<string, I18nKey>> = {
   window: WINDOW_LABEL,
   bucket: {
     auto: I18nKey.FACTORY_CARDS$BUCKET_AUTO,
+    hour: I18nKey.FACTORY_CARDS$BUCKET_HOUR,
     day: I18nKey.FACTORY_CARDS$BUCKET_DAY,
     week: I18nKey.FACTORY_CARDS$BUCKET_WEEK,
   },
