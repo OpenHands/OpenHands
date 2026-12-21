@@ -10,6 +10,7 @@ import type {
 } from "#/types/factory-cards";
 import { formatMetric } from "#/utils/factory-cards/format-metric";
 import { cn } from "#/utils/utils";
+import { HeadlineLoading, HeadlineRow } from "./headline-row";
 import { MetricChart } from "./metric-chart";
 import { hasInlineDescription } from "./table-metric-card";
 
@@ -106,14 +107,7 @@ export function MetricCard({
   const { windowLabel, footer } = useLabels(declaration, view);
 
   if (state.status === "loading") {
-    return (
-      <p
-        data-testid={testId}
-        className="mt-auto text-3xl font-semibold text-content"
-      >
-        …
-      </p>
-    );
+    return <HeadlineLoading testId={testId} />;
   }
 
   const { read } = state;
@@ -167,42 +161,21 @@ export function MetricCard({
 
   return (
     <>
-      <div className="mt-1 flex min-w-0 items-baseline gap-2">
-        <span
-          data-testid={testId}
-          className={cn(
-            "shrink-0 text-3xl font-semibold",
-            hasValue ? "text-content" : "text-text-dim",
-          )}
-        >
-          {formatMetric(result.value, display, i18n.language)}
-        </span>
-        {unit ? (
-          <span
-            data-testid="metric-card-unit"
-            className={cn(
-              "text-sm text-muted",
-              descriptionInline ? "shrink-0" : "min-w-0 truncate",
-            )}
-          >
-            {unit}
-          </span>
-        ) : null}
-        {descriptionInline ? (
-          <span
-            data-testid="metric-card-description"
-            className="ml-8 min-w-0 truncate text-xs text-muted"
-          >
-            {display.description}
-          </span>
-        ) : null}
+      <HeadlineRow
+        value={formatMetric(result.value, display, i18n.language)}
+        unit={unit}
+        testId={testId}
+        unitTestId="metric-card-unit"
+        valueClassName={hasValue ? "text-content" : "text-text-dim"}
+        inlineDescription={descriptionInline ? display.description : undefined}
+      >
         {declaration.link ? (
           <ChevronRight
             aria-hidden
             className="ml-auto size-4 shrink-0 self-center text-muted"
           />
         ) : null}
-      </div>
+      </HeadlineRow>
       {hasValue ? (
         display.description && !descriptionInline ? (
           <p
