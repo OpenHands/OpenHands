@@ -1,13 +1,16 @@
 import type {
   CardSize,
   MetricBucket,
+  FactoryMetricCardDeclaration,
   MetricCardDeclaration,
   MetricCardReadRequest,
   MetricCardView,
+  TableCardDeclaration,
   MetricChart,
   MetricFooter,
   MetricHeadline,
   MetricWindow,
+  TableCardView,
 } from "#/types/factory-cards";
 
 export type ViewOption = Exclude<keyof MetricCardView, "size" | "title">;
@@ -112,11 +115,29 @@ export function resolveCardView(
   return resolveView(card.declaration, size, allowed);
 }
 
+export function resolveTableCardView(
+  declaration: TableCardDeclaration,
+  size: CardSize,
+  saved: Partial<MetricCardView> | undefined,
+): TableCardView {
+  return {
+    ...declaration.view,
+    size,
+    ...(saved?.title?.trim() && { title: saved.title.trim() }),
+  };
+}
+
 /** The read a placed card asks the service for. */
 export function readRequest(
-  declaration: MetricCardDeclaration,
-  view: MetricCardView,
+  declaration: FactoryMetricCardDeclaration,
+  view: MetricCardView | TableCardView,
 ): MetricCardReadRequest {
+  if (declaration.type === "table") {
+    return { cardId: declaration.id, window: view.window };
+  }
+  if (!("headline" in view)) {
+    throw new Error(`Metric card ${declaration.id} has a table view`);
+  }
   return {
     cardId: declaration.id,
     key: declaration.key,

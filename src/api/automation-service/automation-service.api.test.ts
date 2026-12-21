@@ -6,7 +6,7 @@ import {
 } from "#/api/backend-registry/active-store";
 import type { Backend } from "#/api/backend-registry/types";
 import type { Automation, AutomationSpec } from "#/types/automation";
-import type { MetricCardReadRequest } from "#/types/factory-cards";
+import type { ScalarMetricCardReadRequest } from "#/types/factory-cards";
 import type { GitSyncStatus } from "#/types/git-sync";
 import { AutomationImportRunBudgetError } from "#/utils/automation-export";
 import { bytesToBase64 } from "#/utils/base64";
@@ -1108,8 +1108,8 @@ describe("AutomationService factories", () => {
 
   describe("time series card reads", () => {
     const seriesRequest = (
-      overrides: Partial<MetricCardReadRequest> = {},
-    ): MetricCardReadRequest => ({
+      overrides: Partial<ScalarMetricCardReadRequest> = {},
+    ): ScalarMetricCardReadRequest => ({
       cardId: "merged-prs-over-time",
       key: { name: "merged_prs", kind: "flow", reporting: "events" },
       operation: "sum",
@@ -1306,6 +1306,54 @@ describe("AutomationService factories", () => {
         }),
       );
     });
+  });
+
+  it("maps table factory card reads", async () => {
+    localAxios.post.mockResolvedValueOnce({
+      data: {
+        cards: [
+          {
+            card_id: "active-conversations",
+            as_of: "2026-12-18T13:10:00Z",
+            result: {
+              type: "table",
+              columns: [
+                { name: "repo", title: "Repo", type: "string" },
+                { name: "started", title: "Started", type: "number" },
+              ],
+              rows: [["OpenHands", 12]],
+              total_rows: 4,
+              snapshot_at: "2026-12-18T13:09:00Z",
+              headline: 12,
+              window: { label: "7d", until: "2026-12-18T13:10:00Z" },
+            },
+          },
+        ],
+      },
+    });
+
+    await expect(
+      AutomationService.readFactoryPageCards("factory-1", [
+        { cardId: "active-conversations", window: "7d" },
+      ]),
+    ).resolves.toEqual([
+      {
+        cardId: "active-conversations",
+        asOf: "2026-12-18T13:10:00Z",
+        result: {
+          type: "table",
+          columns: [
+            { name: "repo", title: "Repo", type: "string" },
+            { name: "started", title: "Started", type: "number" },
+          ],
+          rows: [["OpenHands", 12]],
+          totalRows: 4,
+          snapshotAt: "2026-12-18T13:09:00Z",
+          headline: 12,
+          window: { label: "7d", until: "2026-12-18T13:10:00Z" },
+        },
+      },
+    ]);
   });
 
   it("gets one factory by id", async () => {

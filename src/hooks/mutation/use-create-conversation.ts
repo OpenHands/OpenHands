@@ -61,7 +61,7 @@ export interface CreateConversationVariables {
   // active AgentProfile (if any) is used so home-composed conversations
   // launch from the user's selected profile (#3727).
   agentProfileId?: string;
-  // Cloud: run on this LLM profile (a member's home pick) without activating it.
+  // Cloud: run on this LLM profile (a held home pick) without activating it.
   llmProfile?: string;
   // Home launcher only: launch-only reasoning effort override for OpenHands profiles.
   selectedReasoningEffort?: LlmReasoningEffort;

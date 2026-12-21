@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="680" viewBox="0 0 1200 680" role="img" aria-label="Factory table metric card rendering evidence">
+  <rect width="1200" height="680" fill="#101010"/>
+  <rect x="88" y="70" width="1024" height="540" rx="18" fill="#202020" stroke="#404040"/>
+  <text x="120" y="120" fill="#bebebe" font-family="ui-sans-serif, system-ui" font-size="24">Active conversations</text>
+  <text x="120" y="184" fill="#f7f7f7" font-family="ui-sans-serif, system-ui" font-size="72" font-weight="700">12</text>
+  <text x="215" y="176" fill="#979797" font-family="ui-sans-serif, system-ui" font-size="24">running now</text>
+  <text x="120" y="220" fill="#979797" font-family="ui-sans-serif, system-ui" font-size="20">newest first</text>
+  <rect x="120" y="250" width="960" height="284" rx="10" fill="#181818" stroke="#313131"/>
+  <rect x="120" y="250" width="960" height="48" rx="10" fill="#282828"/>
+  <g font-family="ui-sans-serif, system-ui" font-size="16" fill="#bebebe" font-weight="700">
+    <text x="146" y="281">Repo</text><text x="310" y="281">Issue</text><text x="450" y="281">Conv</text><text x="975" y="281" text-anchor="end">Started</text>
+  </g>
+  <g font-family="ui-sans-serif, system-ui" font-size="18" fill="#ececec">
+    <text x="146" y="334">maven-3</text><text x="310" y="334">#812</text><text x="450" y="334" fill="#dcdcdc" text-decoration="underline">a0a1e8f</text><text x="975" y="334" text-anchor="end">12</text>
+    <line x1="120" y1="358" x2="1080" y2="358" stroke="#313131"/>
+    <text x="146" y="402">maven-2</text><text x="310" y="402">#214</text><text x="450" y="402" fill="#dcdcdc" text-decoration="underline">fd948b1</text><text x="975" y="402" text-anchor="end">8</text>
+    <line x1="120" y1="426" x2="1080" y2="426" stroke="#313131"/>
+    <text x="146" y="470">maven-4</text><text x="310" y="470">#900</text><text x="450" y="470">bbbbb</text><text x="975" y="470" text-anchor="end">2</text>
+  </g>
+  <text x="1080" y="574" text-anchor="end" fill="#979797" font-family="ui-sans-serif, system-ui" font-size="18">3 of 12 rows · as of 13:11 UTC</text>
+</svg>

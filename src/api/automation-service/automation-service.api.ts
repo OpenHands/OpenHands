@@ -65,6 +65,9 @@ import type {
   MetricOperation,
   MetricResult,
   MetricWindow,
+  ScalarMetricCardReadRequest,
+  TableCell,
+  TableColumn,
 } from "#/types/factory-cards";
 import type { Backend, ResolvedActiveBackend } from "../backend-registry/types";
 import {
@@ -240,14 +243,29 @@ interface FactoryPageCardReadWirePoint {
 interface FactoryPageCardReadWireEntry {
   card_id: string;
   as_of: string;
-  result?: {
-    type?: string;
-    value?: number | null;
-    count?: number | null;
-    group_by?: string;
-    points?: FactoryPageCardReadWirePoint[];
-    window?: { label?: string; since?: string; until?: string };
-  } | null;
+  result?:
+    | {
+        type?: "scalar";
+        value: number | null;
+        count?: number | null;
+        window?: { label?: string; since?: string; until?: string };
+      }
+    | {
+        type: "time_series";
+        group_by?: string;
+        points?: FactoryPageCardReadWirePoint[];
+        window?: { label?: string; since?: string; until?: string };
+      }
+    | {
+        type: "table";
+        columns?: TableColumn[] | null;
+        rows?: TableCell[][] | null;
+        total_rows?: number | null;
+        snapshot_at?: string | null;
+        headline?: number | null;
+        window?: { label?: string; since?: string; until?: string };
+      }
+    | null;
   error?: { code: string; message: string } | null;
 }
 
@@ -286,7 +304,7 @@ function combineBuckets(
 /** A time series has no headline of its own, so the card's headline is read from its buckets. */
 function seriesResult(
   points: readonly FactoryPageCardReadWirePoint[],
-  request: MetricCardReadRequest | undefined,
+  request: ScalarMetricCardReadRequest | undefined,
 ): Pick<
   MetricResult,
   "value" | "count" | "headline" | "headlineBucket" | "total"
@@ -346,10 +364,13 @@ function toMetricCardRead(
       cardId: entry.card_id,
       asOf: entry.as_of,
       result: {
-        ...seriesResult(points, request),
+        ...seriesResult(
+          points,
+          request && "headline" in request ? request : undefined,
+        ),
         window,
         ...(isMetricBucket(result.group_by) && {
-          bucket: { type: "time", unit: result.group_by },
+          bucket: { type: "time" as const, unit: result.group_by },
         }),
         points: points.map(({ time, value, state, reported, expected }) => ({
           time,
@@ -358,6 +379,21 @@ function toMetricCardRead(
           ...(typeof reported === "number" && { reported }),
           ...(typeof expected === "number" && { expected }),
         })),
+      },
+    };
+  }
+  if (result?.type === "table") {
+    return {
+      cardId: entry.card_id,
+      asOf: entry.as_of,
+      result: {
+        type: "table",
+        columns: result.columns ?? [],
+        rows: result.rows ?? [],
+        totalRows: result.total_rows ?? result.rows?.length ?? 0,
+        ...(result.snapshot_at && { snapshotAt: result.snapshot_at }),
+        headline: result.headline ?? null,
+        window,
       },
     };
   }
