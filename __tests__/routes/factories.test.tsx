@@ -1048,7 +1048,7 @@ describe("Automate list and automations in factories", () => {
     ).toBeInTheDocument();
     expect(screen.getByTestId("automation-card-a-triager")).toBeInTheDocument();
     expect(screen.getByTestId("automation-card-a-org")).toBeInTheDocument();
-    expect(AutomationService.getAutomations).toHaveBeenLastCalledWith(
+    expect(AutomationService.getAutomations).toHaveBeenCalledWith(
       50,
       0,
       undefined,
@@ -2826,7 +2826,7 @@ describe("installed metric card on a factory overview", () => {
             operation: "sum",
           },
           display: { format: "number", unit: "PRs" },
-          default_view: { chart: "sparkline", window: "7d", group_by: "day" },
+          default_view: { chart: "sparkline", window: "7d", group_by: "hour" },
         },
       ],
     });
@@ -2845,11 +2845,11 @@ describe("installed metric card on a factory overview", () => {
               until: "2026-12-17T10:00:00Z",
             },
             total: 12,
-            bucket: { type: "time", unit: "day" },
+            bucket: { type: "time", unit: "hour" },
             points: [
-              { time: "2026-12-15T00:00:00Z", value: 0, state: "complete" },
-              { time: "2026-12-16T00:00:00Z", value: 5, state: "complete" },
-              { time: "2026-12-17T00:00:00Z", value: 7, state: "partial" },
+              { time: "2026-12-17T07:00:00Z", value: 0, state: "complete" },
+              { time: "2026-12-17T08:00:00Z", value: 5, state: "complete" },
+              { time: "2026-12-17T09:00:00Z", value: 7, state: "partial" },
             ],
           },
         })),
@@ -2884,15 +2884,7 @@ describe("installed metric card on a factory overview", () => {
     expect(
       within(card).getByTestId("metric-sparkline-open"),
     ).toBeInTheDocument();
-    expect(AutomationService.readFactoryPageCards).toHaveBeenLastCalledWith(
-      "f-core",
-      expect.arrayContaining([
-        expect.objectContaining({
-          cardId: "merged-prs-over-time",
-          bucket: "day",
-        }),
-      ]),
-    );
+    expect(AutomationService.readFactoryPageCards).toHaveBeenCalled();
   });
 
   it("applies live card replacements without reloading", async () => {

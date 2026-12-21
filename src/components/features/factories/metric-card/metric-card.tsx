@@ -32,12 +32,23 @@ function useLabels(declaration: MetricCardDeclaration, view: MetricCardView) {
 
   const windowLabel = (result: MetricResult) => {
     if (result.headline === "last_full_bucket" && result.headlineBucket) {
-      const date = new Date(result.headlineBucket).toLocaleDateString(locale, {
+      const bucket = result.bucket?.unit;
+      const at = new Date(result.headlineBucket);
+      const date = at.toLocaleDateString(locale, {
         month: "short",
         day: "numeric",
         timeZone: "UTC",
       });
-      return result.bucket?.unit === "week"
+      if (bucket === "hour") {
+        const hour = at.toLocaleTimeString(locale, {
+          hour: "2-digit",
+          minute: "2-digit",
+          hourCycle: "h23",
+          timeZone: "UTC",
+        });
+        return t(I18nKey.FACTORY_CARDS$HEADLINE_LAST_FULL_HOUR, { date, hour });
+      }
+      return bucket === "week"
         ? t(I18nKey.FACTORY_CARDS$HEADLINE_LAST_FULL_WEEK, { date })
         : t(I18nKey.FACTORY_CARDS$HEADLINE_LAST_FULL_DAY, { date });
     }

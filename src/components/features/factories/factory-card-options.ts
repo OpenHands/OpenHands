@@ -48,9 +48,9 @@ export function choicesFor(
     footer: FOOTERS,
   };
   for (const option of Object.keys(limits ?? {}) as ViewOption[]) {
-    choices[option] = choices[option].filter((value) =>
-      limits?.[option]?.includes(value),
-    );
+    const allowed = limits?.[option] ?? [];
+    const filtered = choices[option].filter((value) => allowed.includes(value));
+    choices[option] = filtered.length > 0 ? filtered : allowed;
   }
   return choices;
 }
@@ -63,8 +63,9 @@ export function resolveView(
   declaration: MetricCardDeclaration,
   size: CardSize,
   saved: Partial<MetricCardView> | undefined,
+  limits?: Partial<Record<ViewOption, readonly string[]>>,
 ): MetricCardView {
-  const choices = choicesFor(declaration, size);
+  const choices = choicesFor(declaration, size, limits);
   const pick = <K extends ViewOption>(
     option: K,
     from: readonly string[] = choices[option],
@@ -82,7 +83,7 @@ export function resolveView(
     bucket: pick("bucket"),
     headline: pick(
       "headline",
-      choicesFor(declaration, size, undefined, window).headline,
+      choicesFor(declaration, size, limits, window).headline,
     ),
     footer: pick("footer"),
     ...(saved?.title?.trim() && { title: saved.title.trim() }),
@@ -112,7 +113,7 @@ export function resolveCardView(
       return !limit || limit.includes(value as string);
     }),
   ) as Partial<MetricCardView>;
-  return resolveView(card.declaration, size, allowed);
+  return resolveView(card.declaration, size, allowed, card.viewChoices);
 }
 
 export function resolveTableCardView(

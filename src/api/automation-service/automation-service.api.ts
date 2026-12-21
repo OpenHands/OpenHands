@@ -275,7 +275,7 @@ interface FactoryPageCardReadWireResponse {
 }
 
 const isMetricBucket = (value: unknown): value is MetricBucket =>
-  value === "day" || value === "week";
+  value === "hour" || value === "day" || value === "week";
 
 /** Combines bucket values the way the card's operation combines facts. */
 function combineBuckets(
@@ -290,6 +290,7 @@ function combineBuckets(
   if (operation === "avg") {
     // A bucket's average stands for `count` facts.
     const facts = points.reduce((a, point) => a + point.count, 0);
+    if (facts === 0) return null;
     return (
       points.reduce(
         (a, point) => a + (point.value as number) * point.count,
@@ -299,7 +300,7 @@ function combineBuckets(
   }
   if (operation === "min") return Math.min(...values);
   if (operation === "max") return Math.max(...values);
-  return values[values.length - 1];
+  return null;
 }
 
 /** A time series has no headline of its own, so the card's headline is read from its buckets. */
@@ -311,10 +312,14 @@ function seriesResult(
   "value" | "count" | "headline" | "headlineBucket" | "total"
 > {
   const headline = request?.headline ?? "window_total";
+  const operation = request?.operation ?? "sum";
   const reported = points.filter(
     (point) => point.value !== null && point.count > 0,
   );
-  const total = combineBuckets("sum", reported);
+  const total =
+    operation === "sum" || operation === "count"
+      ? combineBuckets("sum", reported)
+      : null;
   if (headline === "last_full_bucket") {
     const full = points.filter((point) => point.state === "complete").at(-1);
     return {
@@ -335,7 +340,7 @@ function seriesResult(
     };
   }
   return {
-    value: combineBuckets(request?.operation ?? "sum", reported),
+    value: combineBuckets(operation, reported),
     count: reported.reduce((a, point) => a + point.count, 0),
     headline,
     total,
