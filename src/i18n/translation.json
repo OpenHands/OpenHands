@@ -53477,24 +53477,6 @@
     "ca": "Envia quan acabi",
     "id": "Kirim setelah selesai"
   },
-  "CHAT_INTERFACE$STOP_AND_SEND": {
-    "en": "Stop and send",
-    "zh-CN": "停止并发送",
-    "de": "Stoppen und senden",
-    "ko-KR": "중지하고 보내기",
-    "no": "Stopp og send",
-    "zh-TW": "停止並傳送",
-    "it": "Interrompi e invia",
-    "pt": "Parar e enviar",
-    "es": "Detener y enviar",
-    "ar": "أوقف وأرسل",
-    "fr": "Arrêter et envoyer",
-    "tr": "Durdur ve gönder",
-    "ja": "停止して送信",
-    "uk": "Зупинити й надіслати",
-    "ca": "Atura i envia",
-    "id": "Hentikan dan kirim"
-  },
   "CHAT_INTERFACE$QUEUED_TITLE": {
     "en": "Sends when the agent finishes",
     "zh-CN": "代理完成后发送",

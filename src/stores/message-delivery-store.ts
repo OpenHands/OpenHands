@@ -1,34 +1,30 @@
 import { create } from "zustand";
-import type { MessageDelivery } from "#/api/conversation-service/agent-server-conversation-service.types";
 
 interface MessageDeliveryStore {
   /**
-   * How the message being submitted right now should be delivered. The
-   * composer sets it just before it submits (Alt+Enter, or a choice in the
-   * Send menu) and clears it right after; the send handler reads it before
-   * its first await. `null` means the default, steer.
+   * Whether the message being submitted right now waits for the agent to
+   * finish its turn. The composer sets it just before it submits (Alt+Enter,
+   * or "Send when it finishes" in the Send menu) and clears it right after;
+   * the send handler reads it before its first await.
    */
-  next: MessageDelivery | null;
-  setNext: (delivery: MessageDelivery | null) => void;
+  queueNext: boolean;
+  setQueueNext: (queueNext: boolean) => void;
 }
 
 export const useMessageDeliveryStore = create<MessageDeliveryStore>()(
   (set) => ({
-    next: null,
-    setNext: (next) => set({ next }),
+    queueNext: false,
+    setQueueNext: (queueNext) => set({ queueNext }),
   }),
 );
 
-/** Submit once with a delivery other than the default. */
-export const submitWithDelivery = (
-  delivery: MessageDelivery,
-  submit: () => void,
-) => {
-  const { setNext } = useMessageDeliveryStore.getState();
-  setNext(delivery);
+/** Submit once, holding the message until the agent finishes its turn. */
+export const submitQueued = (submit: () => void) => {
+  const { setQueueNext } = useMessageDeliveryStore.getState();
+  setQueueNext(true);
   try {
     submit();
   } finally {
-    setNext(null);
+    setQueueNext(false);
   }
 };

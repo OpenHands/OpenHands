@@ -4,10 +4,7 @@ import {
   useSessionActivityStore,
 } from "#/stores/session-activity-store";
 import { QueryClient } from "@tanstack/react-query";
-import {
-  AgentServerClient,
-  ConversationClient,
-} from "@openhands/typescript-client/clients";
+import { ConversationClient } from "@openhands/typescript-client/clients";
 import type { StartGoalRequest } from "@openhands/typescript-client";
 import { getActiveBackend } from "#/api/backend-registry/active-store";
 import {
@@ -59,48 +56,6 @@ export const interruptConversation = async (conversationId: string) => {
   return new ConversationClient(
     getAgentServerClientOptions({ conversationUrl, sessionApiKey }),
   ).interruptConversation(conversationId);
-};
-
-// TODO: use ConversationClient.removeQueuedMessage / sendQueuedMessageNow
-// once an agent server release with queued messages
-// (OpenHands/software-agent-sdk#7596) is out.
-const queuedMessagePath = (conversationId: string, queuedMessageId: string) =>
-  `/api/conversations/${encodeURIComponent(conversationId)}/queued_messages/${encodeURIComponent(queuedMessageId)}`;
-
-/** Take a queued message back before its turn comes. */
-export const removeQueuedMessage = async (
-  conversationId: string,
-  queuedMessageId: string,
-) => {
-  const { conversationUrl, sessionApiKey } =
-    await fetchConversationData(conversationId);
-  const client = new AgentServerClient(
-    getAgentServerClientOptions({ conversationUrl, sessionApiKey }),
-  );
-  try {
-    await client.delete(queuedMessagePath(conversationId, queuedMessageId));
-  } finally {
-    client.close();
-  }
-};
-
-/** Send a queued message into the running turn now (steer). */
-export const sendQueuedMessageNow = async (
-  conversationId: string,
-  queuedMessageId: string,
-) => {
-  const { conversationUrl, sessionApiKey } =
-    await fetchConversationData(conversationId);
-  const client = new AgentServerClient(
-    getAgentServerClientOptions({ conversationUrl, sessionApiKey }),
-  );
-  try {
-    await client.post(
-      `${queuedMessagePath(conversationId, queuedMessageId)}/send_now`,
-    );
-  } finally {
-    client.close();
-  }
 };
 
 /**

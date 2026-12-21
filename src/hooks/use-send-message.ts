@@ -1,10 +1,7 @@
 import { useCallback } from "react";
 import { useConversationWebSocket } from "#/contexts/conversation-websocket-context";
 import { useOptionalConversationId } from "#/hooks/use-conversation-id";
-import type {
-  MessageContent,
-  MessageDelivery,
-} from "#/api/conversation-service/agent-server-conversation-service.types";
+import { MessageContent } from "#/api/conversation-service/agent-server-conversation-service.types";
 
 interface SendResult {
   queued: boolean; // true if message was queued for later delivery
@@ -33,7 +30,6 @@ export function useSendMessage() {
             image_urls?: string[];
             file_urls?: string[];
             timestamp?: string;
-            delivery?: MessageDelivery;
           };
         };
 
@@ -58,7 +54,6 @@ export function useSendMessage() {
           const result = await conversationContext.sendMessage({
             role: "user",
             content,
-            ...(args.delivery ? { delivery: args.delivery } : {}),
           });
           return result;
         }

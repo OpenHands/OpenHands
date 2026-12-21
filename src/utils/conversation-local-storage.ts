@@ -36,6 +36,19 @@ type ConversationStateUpdatedDetail = {
  * builds wrote a `rightPanelShown` field into this blob; we accept and
  * silently ignore that field on read so we don't churn old localStorage.
  */
+/** A message held in the browser until the agent finishes its turn. */
+export interface QueuedDraft {
+  id: string;
+  /** What the user typed, shown in the queue and restored by Edit. */
+  text: string;
+  /** What reaches the agent: `text` plus the paths of uploaded files. */
+  prompt: string;
+  /** Attached images as data URLs. */
+  imageUrls: string[];
+  /** Paths of files already uploaded to the workspace. */
+  fileUrls: string[];
+}
+
 export interface ConversationState {
   selectedTab: ConversationTab | null;
   unpinnedTabs: string[];
@@ -44,6 +57,12 @@ export interface ConversationState {
   conversationMode: ConversationMode;
   subConversationTaskId: string | null;
   draftMessage: string | null;
+  /**
+   * Messages the user queued to send once the agent finishes its turn
+   * (experimental `message_queue`), oldest first. They live only in this
+   * browser, like the draft.
+   */
+  queuedMessages?: QueuedDraft[];
   rightPanelShown?: boolean;
   /**
    * Legacy Files-tab Diff/Files toggle preference. Kept for blob
@@ -69,6 +88,7 @@ const DEFAULT_CONVERSATION_STATE: ConversationState = {
   conversationMode: "code",
   subConversationTaskId: null,
   draftMessage: null,
+  queuedMessages: [],
   rightPanelShown: false,
   filesTabDiffView: null,
   filesTabContentViewMode: "rich",
@@ -105,6 +125,21 @@ const REMOVED_CONVERSATION_TABS: ReadonlySet<string> = new Set([
 ]);
 
 const VALID_VIEW_MODES: ReadonlySet<ViewMode> = new Set(["rich", "plain"]);
+
+const isStringArray = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === "string");
+
+const isQueuedDraft = (value: unknown): value is QueuedDraft => {
+  if (typeof value !== "object" || value === null) return false;
+  const draft = value as Record<string, unknown>;
+  return (
+    typeof draft.id === "string" &&
+    typeof draft.text === "string" &&
+    typeof draft.prompt === "string" &&
+    isStringArray(draft.imageUrls) &&
+    isStringArray(draft.fileUrls)
+  );
+};
 
 function sanitizeStoredState(
   stored: Record<string, unknown>,
@@ -205,6 +240,14 @@ function sanitizeStoredState(
   ) {
     result = { ...result };
     delete result.filesTabSelectedPath;
+  }
+
+  if (result.queuedMessages !== undefined) {
+    const queued: unknown = result.queuedMessages;
+    const valid = Array.isArray(queued) ? queued.filter(isQueuedDraft) : [];
+    if (!Array.isArray(queued) || valid.length !== queued.length) {
+      result = { ...result, queuedMessages: valid };
+    }
   }
 
   return result;

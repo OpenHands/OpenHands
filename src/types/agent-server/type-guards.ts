@@ -37,7 +37,6 @@ import {
   ConversationStateUpdateEventFullState,
   ConversationStateUpdateEventStats,
   ConversationStateUpdateEventGoal,
-  ConversationStateUpdateEventQueuedMessages,
   ConversationErrorEvent,
   ServerErrorEvent,
 } from "./core/events/conversation-state-event";
@@ -288,11 +287,6 @@ export const isStatsConversationStateUpdateEvent = (
 export const isGoalConversationStateUpdateEvent = (
   event: ConversationStateUpdateEvent,
 ): event is ConversationStateUpdateEventGoal => event.key === "goal";
-
-export const isQueuedMessagesConversationStateUpdateEvent = (
-  event: ConversationStateUpdateEvent,
-): event is ConversationStateUpdateEventQueuedMessages =>
-  event.key === "queued_messages";
 
 /**
  * Type guard function to check if an event is a conversation error event

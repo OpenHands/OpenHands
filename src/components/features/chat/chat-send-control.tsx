@@ -1,6 +1,6 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronUp, ListEnd, Square } from "lucide-react";
+import { ChevronUp, ListEnd } from "lucide-react";
 import { I18nKey } from "#/i18n/declaration";
 import { cn } from "#/utils/utils";
 import { ContextMenu } from "#/ui/context-menu";
@@ -8,17 +8,17 @@ import { useClickOutsideElement } from "#/hooks/use-click-outside-element";
 import { useCloseOnEscape } from "#/hooks/use-close-on-escape";
 import { useMessageQueueAvailable } from "#/hooks/use-message-queue-available";
 import { useActiveConversation } from "#/hooks/query/use-active-conversation";
-import { submitWithDelivery } from "#/stores/message-delivery-store";
+import { submitQueued } from "#/stores/message-delivery-store";
 import { ContextMenuListItem } from "../context-menu/context-menu-list-item";
 import { ToolsContextMenuIconText } from "../controls/tools-context-menu-icon-text";
 import { ChatSendButton, type ChatSendButtonProps } from "./chat-send-button";
 
 /**
- * Send, plus a menu of other ways to deliver a message while the agent works:
- * "Send when it finishes" (queue; also Alt+Enter) and "Stop and send"
- * (interrupt). Plain Send steers: the agent reads the message after its
- * current step. ACP agents cannot take a message mid-turn, so for them plain
- * Send already stops the agent, and the menu offers only the queue.
+ * Send, plus "Send when it finishes" (also Alt+Enter) while the agent works:
+ * Canvas holds that message and sends it once the agent's turn is over.
+ * Plain Send steers: the agent reads the message after its current step. ACP
+ * agents cannot take a message mid-turn, so for them plain Send stops the
+ * agent. To stop and send, use Stop, then Send.
  */
 export function ChatSendControl(props: ChatSendButtonProps) {
   const { handleSubmit, disabled } = props;
@@ -38,9 +38,9 @@ export function ChatSendControl(props: ChatSendButtonProps) {
 
   if (!available) return <ChatSendButton {...props} />;
 
-  const sendWith = (delivery: "queue" | "interrupt") => {
+  const sendWhenFinished = () => {
     close();
-    submitWithDelivery(delivery, handleSubmit);
+    submitQueued(handleSubmit);
   };
 
   return (
@@ -81,7 +81,7 @@ export function ChatSendControl(props: ChatSendButtonProps) {
         >
           <ContextMenuListItem
             testId="send-when-finished"
-            onClick={() => sendWith("queue")}
+            onClick={sendWhenFinished}
           >
             <ToolsContextMenuIconText
               icon={<ListEnd className="size-3.5" aria-hidden />}
@@ -95,17 +95,6 @@ export function ChatSendControl(props: ChatSendButtonProps) {
               }
             />
           </ContextMenuListItem>
-          {!isAcp && (
-            <ContextMenuListItem
-              testId="stop-and-send"
-              onClick={() => sendWith("interrupt")}
-            >
-              <ToolsContextMenuIconText
-                icon={<Square className="size-3" aria-hidden />}
-                text={t(I18nKey.CHAT_INTERFACE$STOP_AND_SEND)}
-              />
-            </ContextMenuListItem>
-          )}
         </ContextMenu>
       )}
     </div>

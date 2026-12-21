@@ -12,7 +12,7 @@ import { HiddenFileInput } from "./components/hidden-file-input";
 import { useConversationStore } from "#/stores/conversation-store";
 import { cn } from "#/utils/utils";
 import { useMessageQueueAvailable } from "#/hooks/use-message-queue-available";
-import { submitWithDelivery } from "#/stores/message-delivery-store";
+import { submitQueued } from "#/stores/message-delivery-store";
 import type { ChatPlusMenuAction } from "./chat-add-file-button";
 
 export interface CustomChatInputProps {
@@ -238,7 +238,7 @@ export function CustomChatInput({
               queueAvailable &&
               !e.nativeEvent.isComposing
             ) {
-              submitWithDelivery("queue", () =>
+              submitQueued(() =>
                 handleKeyDown(e, isDisabled, handleSubmitAndSync),
               );
               return;
