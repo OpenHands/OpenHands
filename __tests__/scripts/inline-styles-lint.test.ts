@@ -56,6 +56,7 @@ describe("Canvas inline-style default policy", () => {
 describe("Canvas inline-style error adoption", () => {
   it.each([
     "src/components/features/setup-guide/super-admin-setup-guide.tsx",
+    "src/components/features/automations/setup/automation-event-picker.tsx",
     "src/ui/divider.tsx",
     "src/components/features/conversation-panel/budget-progress-bar.tsx",
     "src/components/conversation-events/chat/messages.tsx",

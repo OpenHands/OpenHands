@@ -91,7 +91,14 @@ export function ChatInputLlmProfileMenuContent({
               ContextMenu <ul> without exposing the label as a menu item. */}
           {!hideSectionLabel && (
             <li role="presentation" className="px-2 pt-1 pb-0.5">
-              <Typography.Text className="menu-caption-text font-medium text-text-dim uppercase tracking-wide leading-4">
+              <Typography.Text
+                size="menuCaption"
+                weight="medium"
+                casing="uppercase"
+                tracking="wide"
+                leading="4"
+                className="text-text-dim"
+              >
                 {t(I18nKey.SETTINGS$AVAILABLE_PROFILES)}
               </Typography.Text>
             </li>
