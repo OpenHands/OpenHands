@@ -1999,7 +1999,7 @@ describe("a factory's saved overview layout", () => {
     expect(shownCards()).toEqual([["platform:runs", "tall"]]);
   });
 
-  it("offers the runs per day card every size the other cards have, and resizes it", async () => {
+  it("offers the runs per day card every size, small to full like the other cards, and resizes it", async () => {
     // Arrange
     const user = userEvent.setup();
     vi.mocked(AutomationService.getFactoryPage).mockResolvedValue({
@@ -2018,13 +2018,15 @@ describe("a factory's saved overview layout", () => {
 
     // Assert
     expect(
-      [
-        I18nKey.FACTORIES$CARD_SIZE_SMALL,
-        I18nKey.FACTORIES$CARD_SIZE_TALL,
-        I18nKey.FACTORIES$CARD_SIZE_LARGE,
-        I18nKey.FACTORIES$CARD_SIZE_FULL,
-      ].map((size) => within(card).queryByTitle(size)),
-    ).not.toContain(null);
+      [...card.querySelectorAll("button[aria-pressed]")].map((button) =>
+        button.getAttribute("title"),
+      ),
+    ).toEqual([
+      I18nKey.FACTORIES$CARD_SIZE_SMALL,
+      I18nKey.FACTORIES$CARD_SIZE_TALL,
+      I18nKey.FACTORIES$CARD_SIZE_LARGE,
+      I18nKey.FACTORIES$CARD_SIZE_FULL,
+    ]);
     expect(card).toHaveAttribute("data-size", "small");
   });
 
