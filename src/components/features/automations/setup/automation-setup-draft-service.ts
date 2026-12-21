@@ -15,6 +15,7 @@ import type {
 } from "#/manifests/types";
 import { I18nKey } from "#/i18n/declaration";
 import { getApiErrorBody } from "#/utils/api-error-message";
+import { formatRunBudgetInput } from "#/utils/automation-run-budget";
 import type { AutomationRun } from "#/types/automation";
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -29,6 +30,14 @@ function getStringField(
 ): string | undefined {
   const field = value[key];
   return typeof field === "string" ? field : undefined;
+}
+
+function getNumberField(
+  value: Record<string, unknown>,
+  key: string,
+): number | undefined {
+  const field = value[key];
+  return typeof field === "number" ? field : undefined;
 }
 
 function getObjectArray(
@@ -96,6 +105,8 @@ export function setupDraftFromServerDraft(
   if (savedFactoryId !== undefined) form.factoryId = savedFactoryId;
   // The form sends `visibility` only for a private automation.
   if (body.visibility === "private") form.visibility = "private";
+  // The form sends `all_hands_mode` only when it is on.
+  if (body.all_hands_mode === true) form.allHandsMode = true;
   const savedPrompt = getStringField(body, "prompt");
   if (savedPrompt !== undefined) form.prompt = savedPrompt;
   const savedRepository = getRepositoryField(body);
@@ -137,6 +148,10 @@ export function setupDraftFromServerDraft(
   if (typeof body.timeout === "number") {
     form.showTimeout = true;
     form.timeoutSeconds = String(body.timeout);
+  }
+  const savedRunBudget = getNumberField(body, "max_budget_per_run");
+  if (savedRunBudget !== undefined) {
+    form.runBudgetUsd = formatRunBudgetInput(savedRunBudget);
   }
 
   const prompt = form.prompt ?? "";
@@ -180,6 +195,8 @@ export function formFromServerDraft(
     // Sent only for a private automation, so a draft without it keeps the
     // form's value: an edited automation's own visibility, or the default.
     visibility: body.visibility === "private" ? "private" : base.visibility,
+    // Sent only when it is on, like `visibility` above.
+    allHandsMode: body.all_hands_mode === true ? true : base.allHandsMode,
     prompt: getStringField(body, "prompt") ?? base.prompt,
     repository: getRepositoryField(body) ?? base.repository,
     pluginSource: savedPlugins[0]?.source ?? "",
@@ -212,6 +229,11 @@ export function formFromServerDraft(
       typeof body.timeout === "number"
         ? String(body.timeout)
         : base.timeoutSeconds,
+    // A draft saved without a budget has none; the form's value does not
+    // carry over the way it does for fields every draft holds.
+    runBudgetUsd: formatRunBudgetInput(
+      getNumberField(body, "max_budget_per_run"),
+    ),
   };
 }
 

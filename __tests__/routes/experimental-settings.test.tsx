@@ -19,10 +19,10 @@ vi.mock("#/contexts/active-backend-context", () => ({
   }),
 }));
 
-const reactions = (enabled: boolean) => ({
-  key: "conversation_reactions",
-  label: "Conversation reactions",
-  description: "The agent can put an emoji reaction on your messages.",
+const messageEdits = (enabled: boolean) => ({
+  key: "message_edits",
+  label: "Message edits",
+  description: "The agent can edit its earlier messages.",
   enabled,
 });
 
@@ -42,21 +42,21 @@ describe("Features settings", () => {
     // The server's list before and after the switch (read again to reconcile).
     const list = vi
       .spyOn(experimentalFeaturesService, "listExperimentalFeatures")
-      .mockResolvedValueOnce([reactions(false), anotherFeature])
-      .mockResolvedValue([reactions(true), anotherFeature]);
+      .mockResolvedValueOnce([messageEdits(false), anotherFeature])
+      .mockResolvedValue([messageEdits(true), anotherFeature]);
     const update = vi
       .spyOn(experimentalFeaturesService, "updateExperimentalFeature")
-      .mockResolvedValue(reactions(true));
+      .mockResolvedValue(messageEdits(true));
     const user = userEvent.setup();
 
     renderWithProviders(<ExperimentalSettingsScreen />);
 
     const toggle = await screen.findByTestId(
-      "experimental-switch-conversation_reactions",
+      "experimental-switch-message_edits",
     );
-    expect(screen.getByText("Conversation reactions")).toBeInTheDocument();
+    expect(screen.getByText("Message edits")).toBeInTheDocument();
     expect(
-      screen.getByText("The agent can put an emoji reaction on your messages."),
+      screen.getByText("The agent can edit its earlier messages."),
     ).toBeInTheDocument();
     expect(toggle).not.toBeChecked();
     expect(
@@ -71,7 +71,7 @@ describe("Features settings", () => {
     expect(update).toHaveBeenCalledWith(
       expect.objectContaining({
         backend: expect.objectContaining({ id: "local-1" }),
-        key: "conversation_reactions",
+        key: "message_edits",
         enabled: true,
       }),
       expect.anything(),
@@ -82,7 +82,7 @@ describe("Features settings", () => {
     ).toBeChecked();
 
     list.mockResolvedValue([
-      reactions(true),
+      messageEdits(true),
       { ...anotherFeature, enabled: false },
     ]);
     update.mockResolvedValue({ ...anotherFeature, enabled: false });
@@ -181,7 +181,8 @@ describe("Features settings", () => {
     };
 
     it("turns on the related features the server lists when Projects is turned on", async () => {
-      // Mentions graduated: leave an older server's legacy switch alone.
+      // Mentions and reactions graduated: an older server still lists their
+      // switches, and Projects leaves them alone.
       const update = fakeServer([
         feature("conversation_mentions", false),
         feature("conversation_reactions", false),
@@ -198,11 +199,7 @@ describe("Features settings", () => {
       );
 
       await waitFor(() => {
-        for (const key of [
-          "projects",
-          "conversation_reactions",
-          "message_edits",
-        ]) {
+        for (const key of ["projects", "message_edits"]) {
           expect(
             screen.getByTestId(`experimental-switch-${key}`),
           ).toBeChecked();
@@ -213,10 +210,12 @@ describe("Features settings", () => {
         screen.getByTestId("experimental-switch-conversation_mentions"),
       ).not.toBeChecked();
       expect(
+        screen.getByTestId("experimental-switch-conversation_reactions"),
+      ).not.toBeChecked();
+      expect(
         screen.getByTestId("experimental-switch-factories"),
       ).not.toBeChecked();
       expect(update.mock.calls.map(([change]) => change.key).sort()).toEqual([
-        "conversation_reactions",
         "message_edits",
         "projects",
       ]);
@@ -225,7 +224,7 @@ describe("Features settings", () => {
 
     it("leaves the related features alone when Projects is turned off", async () => {
       const update = fakeServer([
-        feature("conversation_reactions", true),
+        feature("ask_user", true),
         feature("message_edits", true),
         feature("projects", true),
       ]);
@@ -242,9 +241,7 @@ describe("Features settings", () => {
         ).not.toBeChecked(),
       );
       expect(update).toHaveBeenCalledTimes(1);
-      expect(
-        screen.getByTestId("experimental-switch-conversation_reactions"),
-      ).toBeChecked();
+      expect(screen.getByTestId("experimental-switch-ask_user")).toBeChecked();
       expect(
         screen.getByTestId("experimental-switch-message_edits"),
       ).toBeChecked();

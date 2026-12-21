@@ -398,8 +398,7 @@ describe("ConversationPanel list loading", () => {
     // observe the UI while `isFetching` is true — the exact window in
     // which the buggy `isFetching`-gated code flashed the skeleton.
     let resolveRefetch:
-      | ((value: { items: never[]; next_page_id: null }) => void)
-      | undefined;
+      ((value: { items: never[]; next_page_id: null }) => void) | undefined;
     const searchConversationsSpy = vi.spyOn(
       AgentServerConversationService,
       "searchConversations",
@@ -706,7 +705,10 @@ describe("ConversationPanel list loading", () => {
     await user.click(screen.getByTestId("load-more-conversations"));
 
     await waitFor(() => {
-      expect(searchConversationsSpy).toHaveBeenCalledWith(20, "page-2");
+      expect(searchConversationsSpy).toHaveBeenCalledWith(20, "page-2", {
+        backend: expect.objectContaining({ id: SEEDED_DEFAULT_BACKEND_ID }),
+        orgId: null,
+      });
     });
     expect(await screen.findByText("Paged Conversation")).toBeInTheDocument();
   });

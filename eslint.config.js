@@ -1,8 +1,8 @@
-// Flat ESLint config (ESLint 9+).
+// Flat ESLint config (ESLint 10).
 //
 // Migration notes (see commit history for full context):
 // - Replaces the legacy `.eslintrc` file, which ESLint 9 deprecated and
-//   ESLint 10 will remove entirely.
+//   ESLint 10 removed entirely.
 // - Drops `eslint-config-airbnb` / `eslint-config-airbnb-typescript`: they
 //   pin ESLint to v7/v8 and `@typescript-eslint/*` to v7, so they block any
 //   future ESLint major bumps. The opinionated airbnb rules the codebase
@@ -418,7 +418,7 @@ export default [
 
   // @shadcn/lint — design-system linter for Tailwind v4.
   // Rules: https://github.com/shadcn-ui/lint/blob/main/docs/rules.md
-  // Arbitrary values fail by default; only the six exact remaining owners
+  // Arbitrary values fail by default; only the exact audited owners
   // below stay warning-only until their color/layout audit is complete.
   // Class existence does not need component contracts. With no remaining
   // unknown utilities, new findings fail lint; appearance contracts remain opt-in.
@@ -426,7 +426,7 @@ export default [
   // require-static-classes is enabled for those consumers; imported class
   // constants remain opaque, so its documented narrow exceptions remain.
   // The raw Tailwind palette and undeclared named color utilities now fail globally.
-  // Keep the remaining legacy aliases confined to their exact owners below.
+  // The former owner-local legacy color aliases have been retired.
   // no-restyle first protects divider/toggle appearances; layout remains public,
   // and ToggleSwitch callers can dim the control for disabled/pending states.
   // Carets expose layout and text color; their padding/shape stay internal.
@@ -447,14 +447,87 @@ export default [
         "error",
         {
           // Adopt only primitives whose appearance contract is already settled.
-          // Typography, menus, and Pre need a separate design audit.
           componentImports: [
-            "^#/ui/(divider|toggle-switch|combobox-caret)$",
+            "^#/ui/(divider|toggle-switch|combobox-caret|context-menu|help-link|pre|typography)$",
+            "^#/ui/dropdown/dropdown$",
             // Match the existing re-export path explicitly too.
             "^#/components/features/automations/toggle-switch$",
           ],
           allow: ["layout"],
           contracts: [
+            // Body/generic typography own metrics. Callers keep text flow and
+            // interaction motion (settings navigation's hover/reduced-motion).
+            // Deny fixed menu-size utilities explicitly rather than depending
+            // on the locked plugin's custom utility/font-size classification.
+            // Attached exports are flattened by the locked plugin (TypographyText).
+            {
+              pattern:
+                "^(Typography(Text|Paragraph|CodeBlock)?|Text|Paragraph|CodeBlock)$",
+              allow: [
+                "layout",
+                "text-color",
+                "text-alignment",
+                "text-wrap",
+                "text-overflow",
+                "line-clamp",
+                "motion",
+                "p",
+                "px",
+                "py",
+                "ps",
+                "pe",
+                "pt",
+                "pr",
+                "pb",
+                "pl",
+              ],
+              deny: ["menu-caption-text", "menu-detail-text"],
+              message:
+                "Use Typography variants for size, weight, family, leading, tracking and case; caller classes control layout, text flow, colors and motion.",
+            },
+            {
+              pattern: "^(Typography)?H[123]$",
+              allow: [
+                "layout",
+                "text-color",
+                "text-alignment",
+                "p",
+                "px",
+                "py",
+                "ps",
+                "pe",
+                "pt",
+                "pr",
+                "pb",
+                "pl",
+              ],
+              message:
+                "Use heading variants for font size and leading; caller classes control layout, title padding and text color.",
+            },
+            {
+              pattern: "^Dropdown$",
+              allow: ["layout", "text-color"],
+              message:
+                "Use Dropdown variants for trigger appearance; caller classes control dimensions, placement and text color.",
+            },
+            {
+              pattern: "^Pre$",
+              allow: ["layout", "border-w", "border-color"],
+              message:
+                "Use Pre variants for typography, surface, padding, radius and shadow; caller classes control layout and border framing.",
+            },
+            {
+              pattern: "^ContextMenu$",
+              allow: ["layout", "gap-*"],
+              message:
+                "Use ContextMenu variants for its surface, shape, padding and text; caller classes control placement, scrolling and row gaps.",
+            },
+            {
+              pattern: "^HelpLink$",
+              allow: ["layout", "text-color"],
+              message:
+                "Use HelpLink size for typography; keep caller classes to layout and text color, including suffix text.",
+            },
             // The button wrapper can express caller-owned disabled/pending state.
             // ToggleSwitchVisual still owns the track/thumb color, shape, and effects.
             { pattern: "^ToggleSwitch$", allow: ["layout", "opacity"] },
@@ -482,17 +555,15 @@ export default [
         "error",
         { componentImports: ["^#/ui(/|$)"] },
       ],
-      "shadcn/no-unknown-classes": [
-        "error",
-        {
-          allow: [
-            // src/index.css owns the overlay animation outside the theme graph.
-            "environment-switch-overlay",
-            // Selector target for has-[.conversation-overview-diffs-git-action:hover].
-            "conversation-overview-diffs-git-action",
-          ],
-        },
-      ],
+      "shadcn/no-unknown-classes": "error",
+    },
+  },
+  {
+    // Canvas App views create real DOM nodes rather than JSX class attributes.
+    files: ["src/extensions/canvas-extension-app-view.ts"],
+    rules: {
+      "shadcn/no-arbitrary-values": ["error", { scanAllStrings: true }],
+      "shadcn/no-raw-colors": ["error", { scanAllStrings: true }],
     },
   },
   {
@@ -504,26 +575,28 @@ export default [
     },
   },
   {
+    // A selector target for this row's :has() relationship, not a CSS utility.
+    files: [
+      "src/components/features/conversation/conversation-overview-diffs-row.tsx",
+    ],
+    rules: {
+      "shadcn/no-unknown-classes": [
+        "error",
+        { allow: ["conversation-overview-diffs-git-action"] },
+      ],
+    },
+  },
+  {
     // Exact audited backlog; new owners (including siblings) use the error default.
     // Remove an owner after migrating its remaining color/geometry values.
     files: [
-      "src/components/conversation-events/chat/event-message-components/corrective-nudge-message.tsx",
-      "src/components/features/automations/detail/run-logs-modal.tsx",
       "src/components/features/conversation-panel/cloud-new-conversation-menu.tsx",
-      "src/components/features/conversation-panel/exit-conversation-modal.tsx",
-      "src/components/features/sidebar/mars-session-panel.tsx",
-      "src/components/shared/risk-alert.tsx",
     ],
     rules: { "shadcn/no-arbitrary-values": "warn" },
   },
   {
     // Check reusable recipes before consumers hide them behind imported constants.
-    // These two existing owners need their own CSS migrations, not a rule downgrade.
     files: ["src/utils/*-classes.ts"],
-    ignores: [
-      "src/utils/extension-module-card-classes.ts",
-      "src/utils/settings-like-page-layout-classes.ts",
-    ],
     rules: {
       "shadcn/no-arbitrary-values": ["error", { scanAllStrings: true }],
     },
@@ -535,8 +608,23 @@ export default [
       "src/components/features/backends/backend-status-dot.tsx",
       "src/components/features/markdown/blockquote.tsx",
       "src/components/features/mcp-page/mcp-server-health.tsx",
+      "src/components/features/chat/tool-visualizers/primitives/diff-view.tsx",
     ],
     rules: {
+      "shadcn/no-raw-colors": ["error", { scanAllStrings: true }],
+    },
+  },
+  {
+    // These exact owners hide class recipes behind maps or helper returns.
+    // Siblings and program-data modules retain ordinary class-context scanning.
+    files: [
+      "src/components/features/automations/setup/setup-field.tsx",
+      "src/components/features/backends/managed-agents/managed-agents-labels.ts",
+      "src/components/features/home/featured-automations/automation-run-activity-metrics.ts",
+      "src/components/features/chat/chat-messages-skeleton.tsx",
+    ],
+    rules: {
+      "shadcn/no-arbitrary-values": ["error", { scanAllStrings: true }],
       "shadcn/no-raw-colors": ["error", { scanAllStrings: true }],
     },
   },
@@ -553,8 +641,6 @@ export default [
     // Exact audited backlog; runtime geometry still needs its owning migration.
     // The embedding API and syntax palette retain their separate boundaries below.
     files: [
-      "src/components/conversation-events/chat/messages.tsx",
-      "src/components/features/conversation-panel/budget-progress-bar.tsx",
       "src/components/features/conversation-panel/cloud-new-conversation-menu.tsx",
       "src/components/features/setup-guide/super-admin-setup-guide.tsx",
     ],
@@ -568,43 +654,6 @@ export default [
       "shadcn/no-inline-styles": [
         "error",
         { allowDynamicIdentifiers: ["syntaxTheme"] },
-      ],
-    },
-  },
-  // Retain only the legacy aliases each exact owner still consumes. All other
-  // owners, including new siblings, use the normal error rule without allowances.
-  {
-    files: ["src/routes/device-verify.tsx"],
-    rules: {
-      "shadcn/no-raw-colors": ["error", { allow: ["text-primary-foreground"] }],
-    },
-  },
-  {
-    files: ["src/components/features/markdown/blockquote.tsx"],
-    rules: {
-      "shadcn/no-raw-colors": [
-        "error",
-        { allow: ["text-content-muted"], scanAllStrings: true },
-      ],
-    },
-  },
-  {
-    files: ["src/components/features/chat/tool-visualizers/bash/bash.tsx"],
-    rules: {
-      "shadcn/no-raw-colors": ["error", { allow: ["text-status-fail-text"] }],
-    },
-  },
-  {
-    files: [
-      "src/components/features/chat/tool-visualizers/primitives/diff-view.tsx",
-      "src/components/features/chat/tool-visualizers/primitives/output-pane.tsx",
-    ],
-    rules: {
-      "shadcn/no-raw-colors": [
-        "error",
-        {
-          allow: ["bg-status-fail-bg", "text-status-fail-text"],
-        },
       ],
     },
   },

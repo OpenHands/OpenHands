@@ -10,6 +10,17 @@ import { join, resolve } from "node:path";
 import { Script } from "node:vm";
 import { parse, type AnyNode, type AtRule, type Rule } from "postcss";
 import { afterEach, describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import {
+  H1,
+  H2,
+  H3,
+  Text,
+  Paragraph,
+  CodeBlock,
+  Typography,
+} from "../src/ui/typography";
 
 afterEach(() => {
   delete process.env.BUILD_LIB;
@@ -252,6 +263,312 @@ describe("vite library build", () => {
       expect(matches, `Single scoped recipe: ${name}`).toHaveLength(1);
       return matches[0];
     };
+
+    // Read classes from real heading renders, then check their declarations in
+    // the shipped scoped stylesheet. No copied component recipe can pass if a
+    // variant stops reaching the rendered semantic heading or its CSS is lost.
+    for (const [component, props, tag, expected] of [
+      [
+        H1,
+        {},
+        "h1",
+        {
+          "font-size": "32px",
+          "line-height": "calc(var(--spacing) * 5)",
+          color: "var(--oh-contrast)",
+        },
+      ],
+      [
+        H1,
+        { size: "compact", className: "mb-4 text-center" },
+        "h1",
+        {
+          "font-size": "var(--text-2xl)",
+          "line-height": "var(--tw-leading,var(--text-2xl--line-height))",
+          color: "var(--oh-contrast)",
+          "margin-bottom": "calc(var(--spacing) * 4)",
+          "text-align": "center",
+        },
+      ],
+      [
+        H1,
+        { leading: "normal", className: "w-full text-center" },
+        "h1",
+        {
+          "font-size": "32px",
+          "line-height": "var(--leading-normal)",
+          width: "100%",
+          "text-align": "center",
+        },
+      ],
+      [
+        H2,
+        {},
+        "h2",
+        {
+          "font-size": "var(--text-xl)",
+          "line-height": "calc(var(--spacing) * 6)",
+          color: "var(--oh-contrast)",
+          "letter-spacing": "-.02em",
+        },
+      ],
+      [
+        H3,
+        {},
+        "h3",
+        {
+          "font-size": "var(--text-sm)",
+          "line-height": "var(--tw-leading,var(--text-sm--line-height))",
+          color: "var(--oh-text-tertiary)",
+        },
+      ],
+      [
+        H2,
+        { className: "pr-6 text-muted" },
+        "h2",
+        {
+          "font-size": "var(--text-xl)",
+          "line-height": "calc(var(--spacing) * 6)",
+          "padding-right": "calc(var(--spacing) * 6)",
+          color: "var(--oh-muted)",
+          "letter-spacing": "-.02em",
+        },
+      ],
+      [
+        H3,
+        { className: "mb-2 text-contrast" },
+        "h3",
+        {
+          "font-size": "var(--text-sm)",
+          "line-height": "var(--tw-leading,var(--text-sm--line-height))",
+          color: "var(--oh-contrast)",
+        },
+      ],
+    ] as const) {
+      const markup = renderToStaticMarkup(
+        createElement(component, { ...props, children: "Title" }),
+      );
+      expect(markup).toMatch(new RegExp(`^<${tag} `));
+      const renderedClasses = markup.match(/class="([^"]+)"/)?.[1].split(" ");
+      expect(renderedClasses).toBeDefined();
+      const headingStyle = Object.assign(
+        {},
+        ...renderedClasses!.map((name) => declarations(recipe(name))),
+      );
+      // Font-size utilities use --tw-leading when an explicit heading leading
+      // utility is present, regardless of utility/class serialization order.
+      if (headingStyle["--tw-leading"])
+        headingStyle["line-height"] = headingStyle["--tw-leading"];
+      expect(headingStyle).toMatchObject({
+        ...expected,
+        "font-weight": "var(--font-weight-medium)",
+      });
+    }
+    // Resolve actual body renders against the emitted library CSS, in CSS
+    // source order. Custom menu utilities coexist with text-sm and deliberately
+    // preserve their fixed-pixel font size rather than a host-overridable token.
+    const bodyCases = [
+      [
+        createElement(Text, { children: "Body" }),
+        "span",
+        {
+          "font-size": "var(--text-sm)",
+          "line-height": "calc(var(--spacing) * 5.5)",
+          "font-weight": "var(--font-weight-normal)",
+          color: "var(--oh-contrast)",
+        },
+      ],
+      [
+        createElement(Text, { size: "sm", children: "Explicit size" }),
+        "span",
+        {
+          "font-size": "var(--text-sm)",
+          "line-height": "var(--tw-leading,var(--text-sm--line-height))",
+          "font-weight": "var(--font-weight-normal)",
+        },
+      ],
+      [
+        createElement(Paragraph, { children: "Body" }),
+        "p",
+        {
+          "font-size": "var(--text-sm)",
+          "line-height": "calc(var(--spacing) * 5.5)",
+          "font-weight": "var(--font-weight-normal)",
+          color: "var(--oh-contrast)",
+        },
+      ],
+      [
+        createElement(CodeBlock, { children: "a\n  b" }),
+        "codeBlock",
+        {
+          "font-family": "var(--font-mono)",
+          "font-size": "var(--text-sm)",
+          "line-height": "var(--leading-relaxed)",
+          color: "var(--oh-text-tertiary)",
+          "white-space": "pre-wrap",
+        },
+      ],
+      [
+        createElement(Text, {
+          size: "xs",
+          weight: "medium",
+          family: "mono",
+          leading: "4",
+          tracking: "metadata",
+          casing: "uppercase",
+          fontStyle: "normal",
+          className: "px-2 truncate text-center text-muted",
+          children: "Body",
+        }),
+        "span",
+        {
+          "font-size": "var(--text-xs)",
+          "font-weight": "var(--font-weight-medium)",
+          "font-family": "var(--font-mono)",
+          "line-height": "calc(var(--spacing) * 4)",
+          "letter-spacing": ".11px",
+          "text-transform": "uppercase",
+          "font-style": "normal",
+          "padding-inline": "calc(var(--spacing) * 2)",
+          "text-overflow": "ellipsis",
+          "white-space": "nowrap",
+          overflow: "hidden",
+          "text-align": "center",
+          color: "var(--oh-muted)",
+        },
+      ],
+      [
+        createElement(Paragraph, {
+          size: "xs",
+          leading: "5",
+          className: "text-tertiary-alt",
+          children: "Help",
+        }),
+        "p",
+        {
+          "font-size": "var(--text-xs)",
+          "line-height": "calc(var(--spacing) * 5)",
+          color: "var(--oh-text-dim)",
+        },
+      ],
+      [
+        createElement(Text, {
+          size: "2xs",
+          weight: "medium",
+          leading: "5",
+          tracking: "wide",
+          casing: "uppercase",
+          children: "Section",
+        }),
+        "span",
+        {
+          "font-size": "11px",
+          "line-height": "calc(var(--spacing) * 5)",
+          "letter-spacing": "var(--tracking-wide)",
+          "text-transform": "uppercase",
+          "font-weight": "var(--font-weight-medium)",
+        },
+      ],
+      [
+        createElement(Text, {
+          size: "3xs",
+          weight: "bold",
+          leading: "normal",
+          children: "Notes",
+        }),
+        "span",
+        {
+          "font-size": "10px",
+          "font-weight": "var(--font-weight-bold)",
+          "line-height": "var(--leading-normal)",
+        },
+      ],
+      [
+        createElement(Text, {
+          size: "base",
+          weight: "semibold",
+          leading: "relaxed",
+          tracking: "label",
+          casing: "normal",
+          fontStyle: "italic",
+          children: "Plugin",
+        }),
+        "span",
+        {
+          "font-size": "var(--text-base)",
+          "font-weight": "var(--font-weight-semibold)",
+          "line-height": "var(--leading-relaxed)",
+          "letter-spacing": ".01em",
+          "text-transform": "none",
+          "font-style": "italic",
+        },
+      ],
+      [
+        createElement(Text, {
+          size: "menuCaption",
+          weight: "semibold",
+          leading: "4",
+          casing: "uppercase",
+          tracking: "wide",
+          children: "Model",
+        }),
+        "span",
+        {
+          "font-size": "11px",
+          "font-weight": "var(--font-weight-semibold)",
+          "line-height": "calc(var(--spacing) * 4)",
+          "text-transform": "uppercase",
+          "letter-spacing": "var(--tracking-wide)",
+        },
+      ],
+      [
+        createElement(Text, {
+          size: "menuDetail",
+          weight: "normal",
+          className: "text-muted whitespace-pre-wrap break-words",
+          children: "Description",
+        }),
+        "span",
+        {
+          "font-size": "10px",
+          "font-weight": "var(--font-weight-normal)",
+          "line-height": "calc(var(--spacing) * 5.5)",
+          "white-space": "pre-wrap",
+          "overflow-wrap": "break-word",
+          color: "var(--oh-muted)",
+        },
+      ],
+      [
+        createElement(Typography, {
+          variant: "p",
+          size: "xs",
+          weight: "bold",
+          leading: "4",
+          children: "Generic",
+        }),
+        "p",
+        {
+          "font-size": "var(--text-xs)",
+          "font-weight": "var(--font-weight-bold)",
+          "line-height": "calc(var(--spacing) * 4)",
+        },
+      ],
+    ] as const;
+    for (const [element, tag, expected] of bodyCases) {
+      const markup = renderToStaticMarkup(element);
+      expect(markup).toMatch(new RegExp(`^<${tag} `));
+      const classes = markup.match(/class="([^"]+)"/)?.[1].split(" ") ?? [];
+      expect(classes.length).toBeGreaterThan(0);
+      const selectors = new Set(classes.map((name) => recipe(name).selector));
+      const style: Record<string, string> = {};
+      stylesheet.walkRules((rule) => {
+        if (selectors.has(rule.selector))
+          Object.assign(style, declarations(rule));
+      });
+      if (style["--tw-leading"]) style["line-height"] = style["--tw-leading"];
+      expect(style, markup).toMatchObject(expected);
+      if (tag === "codeBlock") expect(style["font-weight"]).toBeUndefined();
+    }
     // These aliases resolve the exact public Canvas variables, including host overrides.
     expect(declarations(recipe("top-(--settings-menu-top)"))).toEqual({
       top: "var(--settings-menu-top)",
@@ -898,6 +1215,9 @@ describe("vite library build", () => {
       "new-conversation-menu-height": {
         "max-height": "40vh",
       },
+      "managed-agent-menu-height": {
+        "max-height": "40vh",
+      },
       "menu-detail-text": {
         "font-size": "10px",
       },
@@ -943,6 +1263,10 @@ describe("vite library build", () => {
       },
     );
 
+    expect(declarations(recipe("bg-canvas-app-error-panel"))).toMatchObject({
+      "background-color": "#0a0a0a",
+    });
+
     expect(declarations(recipe("mobile-sidebar-width"))).toMatchObject({
       width: "min(300px,85vw)",
     });
@@ -964,6 +1288,35 @@ describe("vite library build", () => {
     expect(declarations(recipe("managed-agents-dialog-height"))).toMatchObject({
       height: "80vh",
     });
+
+    expect(declarations(recipe("ring-automation-streaming/80"))).toEqual({
+      "--tw-ring-color": "oklab(82.2037% -.0214523 .112672/.8)",
+    });
+    expect(
+      declarations(recipe("shadow-automation-streaming"))["--tw-shadow"],
+    ).toBe("0 0 24px var(--tw-shadow-color,#d5c76b3d)");
+    const readyHalo = recipes("shadow-session-ready").map(declarations);
+    expect(readyHalo).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          "--tw-shadow":
+            "0 0 0 3px var(--tw-shadow-color,var(--oh-status-success))",
+        }),
+        expect.objectContaining({
+          "--tw-shadow":
+            "0 0 0 3px var(--tw-shadow-color,color-mix(in srgb,var(--oh-status-success) 22%,transparent))",
+        }),
+      ]),
+    );
+    expect(declarations(recipe("bg-automation-pending"))).toEqual({
+      "background-image":
+        "repeating-linear-gradient(-45deg,var(--oh-muted) 0 1.5px,var(--oh-border) 1.5px 3px)",
+    });
+    for (const width of [25, 60, 45, 65, 35, 50, 30, 75, 55]) {
+      expect(declarations(recipe(`w-chat-skeleton-${width}`))).toEqual({
+        width: `${width}%`,
+      });
+    }
 
     const dialogContracts = {
       "image-lightbox-bounds": {
