@@ -133,6 +133,9 @@ function normalizeFormPatch(value: unknown): AutomationSetupFormPatch {
   if (isAutomationVisibility(source.visibility)) {
     form.visibility = source.visibility;
   }
+  if (typeof source.allHandsMode === "boolean") {
+    form.allHandsMode = source.allHandsMode;
+  }
   return form;
 }
 
@@ -251,6 +254,9 @@ function normalizeDraft(value: AutomationSetupDraft): AutomationSetupDraft {
       ? { existingMaxBudgetPerRun: value.existingMaxBudgetPerRun }
       : {}),
     ...(value.generatedEventKey === true ? { generatedEventKey: true } : {}),
+    ...(typeof value.existingAllHandsMode === "boolean"
+      ? { existingAllHandsMode: value.existingAllHandsMode }
+      : {}),
     ...(serverDraftId ? { serverDraftId } : {}),
     ...(savedDraftRequestKey ? { savedDraftRequestKey } : {}),
     ...(materializedAutomationId ? { materializedAutomationId } : {}),
