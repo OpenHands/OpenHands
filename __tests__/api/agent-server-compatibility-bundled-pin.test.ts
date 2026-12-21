@@ -341,6 +341,33 @@ describe("local backend validation", () => {
       );
     },
   );
+  it("does not borrow the active local backend's API key when validating a keyless backend", async () => {
+    // Arrange
+    setRegisteredBackends([{ ...localBackend, apiKey: "active-secret-key" }]);
+    setActiveSelection({ backendId: localBackend.id });
+    const keylessBackend = { host: "http://other.example.test", apiKey: "" };
+
+    // Act
+    await expect(validateLocalBackend(keylessBackend, 1234)).resolves.toBe(
+      MINIMUM_COMPATIBLE_AGENT_SERVER_VERSION,
+    );
+
+    // Assert
+    expect(vi.mocked(SettingsClient).mock.calls[0][0]).toMatchObject({
+      host: keylessBackend.host,
+      timeout: 1234,
+    });
+    expect(vi.mocked(SettingsClient).mock.calls[0][0]).not.toHaveProperty(
+      "apiKey",
+    );
+    expect(vi.mocked(ServerClient).mock.calls[0][0]).toMatchObject({
+      host: keylessBackend.host,
+      timeout: 1234,
+    });
+    expect(vi.mocked(ServerClient).mock.calls[0][0]).not.toHaveProperty(
+      "apiKey",
+    );
+  });
   it("translates an authentication failure and does not probe the server", async () => {
     expect(INVALID_BACKEND_API_KEY_ERROR).toBe("Invalid API key");
     getSettingsMock.mockRejectedValue(httpError(401));
