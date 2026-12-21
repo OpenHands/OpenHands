@@ -124,6 +124,11 @@ export function setupDraftFromAutomation(
     ...(automation.visibility && automation.run_as_kind !== "service"
       ? { existingVisibility: automation.visibility }
       : {}),
+    // Only an automation that runs as a service account has All Hands Mode.
+    ...(automation.all_hands_mode !== undefined &&
+    automation.run_as_kind === "service"
+      ? { existingAllHandsMode: automation.all_hands_mode }
+      : {}),
     // The stored budget, apart from the form's text: it tells whether the
     // service reports one and whether a save would leave a cap in place.
     ...(automation.max_budget_per_run !== undefined
