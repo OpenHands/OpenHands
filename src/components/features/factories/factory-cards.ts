@@ -12,6 +12,7 @@ import type {
   CardSize,
   MetricCardDeclaration,
   MetricCardView,
+  TableCardDeclaration,
   MetricChart,
   MetricFooter,
   MetricFormat,
@@ -40,12 +41,18 @@ export interface MetricFactoryCard extends CardBase {
   viewChoices?: Partial<Record<ViewOption, readonly string[]>>;
 }
 
+export interface TableFactoryCard extends CardBase {
+  kind: "table";
+  declaration: TableCardDeclaration;
+}
+
 /** Completed and failed runs per day, stacked. Not a DRAFT 3 card type. */
 export interface RunsPerDayFactoryCard extends CardBase {
   kind: "runs-per-day";
 }
 
-export type FactoryCard = MetricFactoryCard | RunsPerDayFactoryCard;
+export type FactoryCard =
+  MetricFactoryCard | TableFactoryCard | RunsPerDayFactoryCard;
 
 export interface PlacedCard {
   id: string;
@@ -237,6 +244,63 @@ function toMetricDeclaration(
   };
 }
 
+function maxRows(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? Math.floor(value)
+    : undefined;
+}
+
+function toTableDeclaration(
+  card: FactoryInstalledMetricCard,
+  factory: Factory,
+): TableCardDeclaration | null {
+  if (card.type !== "table" || !card.id || !card.title) return null;
+  const key = card.query?.key;
+  if (!key) return null;
+  const outcome = factory.outcome_keys?.[key];
+  if (outcome?.type !== "json" || outcome.shape !== "table.v1") return null;
+  const sizes = [
+    ...new Set((card.sizes ?? []).flatMap((value) => cardSize(value) ?? [])),
+  ];
+  const declaredSize = cardSize(card.default_view?.size);
+  const size = declaredSize ?? sizes[0] ?? "tall";
+  const format = isMetricFormat(card.display?.format)
+    ? card.display.format
+    : "number";
+  return {
+    id: card.id,
+    type: "table",
+    query: {
+      key,
+      ...(card.query?.stream_name && { streamName: card.query.stream_name }),
+      ...(card.query?.headline_key && { headlineKey: card.query.headline_key }),
+    },
+    display: {
+      title: card.title,
+      ...(card.description && { description: card.description }),
+      format,
+      ...(card.display?.unit && { unit: card.display.unit }),
+      ...(typeof card.display?.precision === "number" && {
+        precision: card.display.precision,
+      }),
+      ...(card.display?.currency && { currency: card.display.currency }),
+    },
+    columns: outcome.columns ?? [],
+    sizes: (sizes.length ? sizes : [size]) as [CardSize, ...CardSize[]],
+    view: {
+      size,
+      chart: "none",
+      window: "7d",
+      bucket: "auto",
+      headline: "latest",
+      footer: "as_of",
+    },
+    ...(maxRows(card.default_view?.max_rows) && {
+      maxRows: maxRows(card.default_view?.max_rows),
+    }),
+  };
+}
+
 export function factoryCardsFor(
   factory: Factory | undefined,
   { includeInstalledMetricCards = true } = {},
@@ -245,26 +309,39 @@ export function factoryCardsFor(
     ? installedDeclarations(factory)
         .filter(() => includeInstalledMetricCards)
         .slice(0, 1)
-        .flatMap((card) => {
-          const declaration = toMetricDeclaration(card, factory);
-          return declaration
-            ? [
-                {
-                  id: declaration.id,
-                  source: "automation" as const,
-                  kind: "metric" as const,
-                  title: { text: declaration.display.title },
-                  sizes: declaration.sizes,
-                  declaration,
-                  viewChoices: {
-                    chart: ["none"],
-                    bucket: ["auto"],
-                    headline: [declaration.view.headline],
-                    window: [declaration.view.window],
-                  },
-                },
-              ]
-            : [];
+        .flatMap((card): FactoryCard[] => {
+          const declaration =
+            toMetricDeclaration(card, factory) ??
+            toTableDeclaration(card, factory);
+          if (!declaration) return [];
+          if (declaration.type === "table") {
+            return [
+              {
+                id: declaration.id,
+                source: "automation" as const,
+                kind: "table" as const,
+                title: { text: declaration.display.title },
+                sizes: declaration.sizes,
+                declaration,
+              },
+            ];
+          }
+          return [
+            {
+              id: declaration.id,
+              source: "automation" as const,
+              kind: "metric" as const,
+              title: { text: declaration.display.title },
+              sizes: declaration.sizes,
+              declaration,
+              viewChoices: {
+                chart: ["none"],
+                bucket: ["auto"],
+                headline: [declaration.view.headline],
+                window: [declaration.view.window],
+              },
+            },
+          ];
         })
     : [];
   return [...BUILTIN_CARDS, ...SAMPLE_AUTOMATION_CARDS, ...automationCards];
@@ -273,7 +350,9 @@ export function factoryCardsFor(
 export const FACTORY_CARDS: FactoryCard[] = factoryCardsFor(undefined);
 
 const defaultSize = (card: FactoryCard) =>
-  card.kind === "metric" ? card.declaration.view.size : card.sizes[0];
+  card.kind === "metric" || card.kind === "table"
+    ? card.declaration.view.size
+    : card.sizes[0];
 
 export function defaultLayoutFor(cards: readonly FactoryCard[]): PlacedCard[] {
   const installedCard = cards.find(

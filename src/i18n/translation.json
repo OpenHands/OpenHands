@@ -53495,6 +53495,24 @@
     "ca": "a les {{time}} UTC",
     "id": "per {{time}} UTC"
   },
+  "FACTORY_CARDS$TABLE_FOOTER": {
+    "en": "{{shown}} of {{total}} rows · {{asOf}}",
+    "zh-CN": "{{shown}} / {{total}} 行 · {{asOf}}",
+    "zh-TW": "{{shown}} / {{total}} 列 · {{asOf}}",
+    "de": "{{shown}} von {{total}} Zeilen · {{asOf}}",
+    "ko-KR": "{{shown}}/{{total}}행 · {{asOf}}",
+    "no": "{{shown}} av {{total}} rader · {{asOf}}",
+    "it": "{{shown}} di {{total}} righe · {{asOf}}",
+    "pt": "{{shown}} de {{total}} linhas · {{asOf}}",
+    "es": "{{shown}} de {{total}} filas · {{asOf}}",
+    "ar": "{{shown}} من {{total}} صفوف · {{asOf}}",
+    "fr": "{{shown}} lignes sur {{total}} · {{asOf}}",
+    "tr": "{{shown}} / {{total}} satır · {{asOf}}",
+    "ja": "{{shown}} / {{total}} 行 · {{asOf}}",
+    "uk": "{{shown}} із {{total}} рядків · {{asOf}}",
+    "ca": "{{shown}} de {{total}} files · {{asOf}}",
+    "id": "{{shown}} dari {{total}} baris · {{asOf}}"
+  },
   "FACTORY_CARDS$FOOTER_TOTAL": {
     "en": "{{total}} total · {{window}}",
     "zh-CN": "共 {{total}} · {{window}}",
