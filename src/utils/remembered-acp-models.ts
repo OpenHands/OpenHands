@@ -33,11 +33,31 @@ function parseLists(raw: string | null): RememberedLists {
   }
 }
 
-/** The scope a list is remembered under: the secrets the agent could use. */
+/** Non-cryptographic FNV-1a 32-bit hex digest so custom argv stays out of localStorage in clear text. */
+function hashLaunchTokens(tokens: readonly string[]): string {
+  const input = JSON.stringify(tokens);
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
+
+/**
+ * The scope a list is remembered under: the secrets the agent could use, plus
+ * a fingerprint of the launch argv when a custom/overridden command is used so
+ * two different commands never reuse each other's catalog.
+ */
 export function acpModelScope(
   secretRefs: readonly string[] | null | undefined,
+  launchTokens?: readonly string[] | null,
 ): string {
-  return secretRefs ? JSON.stringify([...new Set(secretRefs)].sort()) : "*";
+  const secretPart = secretRefs
+    ? JSON.stringify([...new Set(secretRefs)].sort())
+    : "*";
+  if (!launchTokens?.length) return secretPart;
+  return `${secretPart}@${hashLaunchTokens(launchTokens)}`;
 }
 
 /** The stored JSON for {@link readRememberedAcpModels}, or null. */

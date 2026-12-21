@@ -14,6 +14,9 @@ import {
   BACKENDS_STORAGE_KEY,
 } from "#/api/backend-registry/storage";
 import type { Backend } from "#/api/backend-registry/types";
+import CanvasExtensionsService from "#/api/canvas-extensions-service";
+import { CanvasExtensionsRuntimeProvider } from "#/components/features/canvas-extensions/canvas-extensions-runtime";
+import type { CanvasExtensionHost } from "#/types/canvas-extension";
 
 const TASK_CONVERSATION_ID = "task-ec03fb2ab8604517b24af632b058c2fd";
 const REAL_CONVERSATION_ID = "conv-abc123";
@@ -125,6 +128,79 @@ const setActiveTabState = (tab: "files" | "planner" | "usage") => {
     hasRightPanelToggled: true,
   });
 };
+
+describe("ConversationTabs with an App panel", () => {
+  const APP_TAB = "app:game-studio:play";
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.resetAllMocks();
+    mockConversationId = REAL_CONVERSATION_ID;
+    mockHasTaskList = false;
+    mockProjectId = undefined;
+    seedActiveBackend({
+      id: "local",
+      name: "Local",
+      host: "http://127.0.0.1:8000",
+      apiKey: "",
+      kind: "local",
+    });
+    useConversationStore.setState({
+      selectedTab: null,
+      isRightPanelShown: false,
+      hasRightPanelToggled: false,
+    });
+    vi.spyOn(CanvasExtensionsService, "listInstalled").mockResolvedValue([
+      {
+        name: "game-studio",
+        version: "0.1.0",
+        enabled: true,
+        source: "github:example/apps",
+        installed_at: "2026-12-01T00:00:00Z",
+        install_path: "/tmp/game-studio",
+      },
+    ]);
+    vi.spyOn(CanvasExtensionsService, "fetchBundle").mockResolvedValue(
+      "fixture source",
+    );
+    vi.spyOn(
+      CanvasExtensionsService,
+      "createAppBackendViewClient",
+    ).mockResolvedValue(null);
+  });
+
+  it("adds the panel after the conversation's own tabs and opens it", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const moduleLoader = vi.fn().mockResolvedValue({
+      activate: (host: CanvasExtensionHost) => {
+        host.registerConversationPanel({
+          id: "play",
+          title: "Play",
+          mount: () => undefined,
+        });
+      },
+    });
+    const Wrapper = createWrapper(REAL_CONVERSATION_ID);
+    render(
+      <Wrapper>
+        <CanvasExtensionsRuntimeProvider moduleLoader={moduleLoader}>
+          <ConversationTabs />
+        </CanvasExtensionsRuntimeProvider>
+      </Wrapper>,
+    );
+    const appTab = await screen.findByTestId(`conversation-tab-${APP_TAB}`);
+
+    // Act
+    await user.click(appTab);
+
+    // Assert
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs.at(-1)).toHaveAccessibleName("Play");
+    expect(useConversationStore.getState().selectedTab).toBe(APP_TAB);
+    expect(useConversationStore.getState().isRightPanelShown).toBe(true);
+  });
+});
 
 describe("ConversationTabs localStorage behavior", () => {
   beforeEach(() => {

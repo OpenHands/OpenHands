@@ -121,9 +121,9 @@ test.describe("mock-LLM ACP credentials-configured banner (#1244)", () => {
   test("Claude credential in the store surfaces a 'configured' banner, never 'signed in'", async ({
     page,
   }) => {
-    // #1571 turned Settings → Agent into a profile library: the form is reached
-    // via /settings/agents (plural) by opening a profile editor, not the old
-    // standalone /settings/agent route.
+    // #1571 turned Settings → Agent into a profile library, which now lives
+    // on the Agents page: the form is reached by opening a profile editor
+    // there, not the old standalone /settings/agent route.
     await openAgentProfileEditor(page, "default");
 
     const configuredBanner = page.getByTestId("settings-acp-auth-configured");
@@ -149,7 +149,7 @@ test.describe("mock-LLM ACP credentials-configured banner (#1244)", () => {
       .catch(() => null);
 
     // ── Select ACP → Claude Code ─────────────────────────────────────────
-    await selectDropdownOption(page, /Agent/, /ACP/);
+    await page.getByTestId("agent-type-selector-option-acp").click();
     await selectDropdownOption(
       page,
       /Preset/,

@@ -26,6 +26,7 @@ import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useNavigation } from "#/context/navigation-context";
 import { factoryPath, withFactoryContext } from "#/constants/factories";
 import { useFactory, useFactoriesSupported } from "#/hooks/query/use-factories";
+import { useAllHandsModeEnabled } from "#/hooks/query/use-all-hands-mode-enabled";
 import { useFactoryContext } from "#/hooks/use-factory-context";
 import {
   automationDetailPath,
@@ -156,6 +157,7 @@ export default function AutomationDetail() {
   const keepAliveMutation = useUpdateAutomationKeepAlive();
   const changeRunAsMutation = useChangeRunAs();
   const { isSupported: isFactoriesSupported } = useFactoriesSupported();
+  const isAllHandsModeEnabled = useAllHandsModeEnabled();
   const factoryQuery = useFactory(automation?.factory_id ?? "", {
     enabled: isFactoriesSupported,
   });
@@ -457,6 +459,7 @@ export default function AutomationDetail() {
                   }
                 : undefined
             }
+            isAllHandsModeEnabled={isAllHandsModeEnabled}
           />
           <ActivityLogSection
             automation={automation}

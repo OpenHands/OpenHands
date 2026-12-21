@@ -42,7 +42,11 @@ export function AutomationViewToggle({
 }: AutomationViewToggleProps) {
   const { t } = useTranslation("openhands");
   const [open, setOpen] = useState(false);
-  const [portalStyle, setPortalStyle] = useState<React.CSSProperties>();
+  const [portalPosition, setPortalPosition] = useState<{
+    top?: number;
+    bottom?: number;
+    right: number;
+  }>();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLUListElement>(null);
 
@@ -58,9 +62,7 @@ export function AutomationViewToggle({
       if (!rect) return;
 
       const gap = 4;
-      setPortalStyle({
-        position: "fixed",
-        zIndex: 9999,
+      setPortalPosition({
         top: rect.bottom + gap,
         right: window.innerWidth - rect.right,
       });
@@ -104,7 +106,7 @@ export function AutomationViewToggle({
   }, [open]);
 
   const menu =
-    open && portalStyle ? (
+    open && portalPosition ? (
       <ContextMenu ref={menuRef} theme="popover" className="min-w-40">
         {VIEW_OPTIONS.map((option) => (
           <li key={option.value}>
@@ -150,9 +152,26 @@ export function AutomationViewToggle({
         <ActiveIcon className="size-4" aria-hidden />
       </button>
 
-      {open && portalStyle && typeof document !== "undefined" ? (
+      {open && portalPosition && typeof document !== "undefined" ? (
         <AppearancePortal>
-          <div style={portalStyle}>{menu}</div>
+          <div
+            className="fixed z-9999 top-(--automation-menu-top) bottom-(--automation-menu-bottom) right-(--automation-menu-right)"
+            style={
+              {
+                "--automation-menu-top":
+                  portalPosition.top === undefined
+                    ? undefined
+                    : `${portalPosition.top}px`,
+                "--automation-menu-bottom":
+                  portalPosition.bottom === undefined
+                    ? undefined
+                    : `${portalPosition.bottom}px`,
+                "--automation-menu-right": `${portalPosition.right}px`,
+              } as React.CSSProperties
+            }
+          >
+            {menu}
+          </div>
         </AppearancePortal>
       ) : null}
     </>
