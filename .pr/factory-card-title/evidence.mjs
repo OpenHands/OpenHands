@@ -1,6 +1,7 @@
-// Renames the "Runs" card on the mock factory's Overview, saves, and takes a
-// screenshot of the saved page. Run against `VITE_MOCK_API=true npx react-router
-// dev --port 5199 --strictPort`:  node .pr/factory-card-title/evidence.mjs <out.png>
+// Renames the "Runs" card on the mock factory's Overview, picks its "as of"
+// footer, saves, and takes a screenshot of the saved page. Run against
+// `VITE_MOCK_API=true npx react-router dev --port 5199 --strictPort`:
+//   node .pr/factory-card-title/evidence.mjs <out.png>
 import { chromium } from "playwright";
 
 const BASE = "http://127.0.0.1:5199";
@@ -38,6 +39,7 @@ await confirm
 await page.getByRole("button", { name: "Edit layout" }).click();
 await page.getByTestId("factory-card-options-platform:runs").click();
 await page.getByTestId("factory-card-option-title").fill("All runs");
+await page.getByTestId("factory-card-option-footer").selectOption("as_of");
 await page.keyboard.press("Escape");
 await page.getByRole("button", { name: "Save" }).click();
 await page.getByRole("button", { name: "Edit layout" }).waitFor();
