@@ -2653,6 +2653,30 @@ describe("installed metric card on a factory overview", () => {
         within(picker).getByTestId("factory-card-option-merged-prs"),
       ).toBeInTheDocument();
     });
+
+    it("still shows the installed cards when the first declaration cannot be converted", async () => {
+      // Arrange
+      vi.mocked(AutomationService.getFactory).mockResolvedValue({
+        ...twoCardFactory,
+        metric_cards: [
+          { ...mergedPrs, id: "untitled", title: "" },
+          ...twoCardFactory.metric_cards!,
+        ],
+      });
+
+      // Act
+      renderAt("/factories/f-core/overview");
+
+      // Assert
+      await screen.findByTestId("factory-card-merged-prs");
+      expect(
+        [
+          ...screen
+            .getByTestId("factory-overview-grid")
+            .querySelectorAll("[data-card]"),
+        ].map((card) => card.getAttribute("data-card")),
+      ).toEqual(["open-issues", "merged-prs"]);
+    });
   });
 
   it("does not request installed card reads when the capability is unavailable", async () => {
