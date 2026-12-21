@@ -435,6 +435,7 @@ describe("AutomationSetupPanel", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    __resetActiveStoreForTests();
   });
 
   it("preserves fixed card edges and root-scaled schedule fields in compiled CSS", async () => {
@@ -886,70 +887,46 @@ describe("AutomationSetupPanel", () => {
     expect(repositoryTrigger).toHaveFocus();
   });
 
-  it("opens the full event catalog for a nonmatching key and keeps custom entry editable", async () => {
-    vi.mocked(useDeploymentCapabilities).mockReturnValue({
-      data: {
-        ready: true,
-        features: [],
-        triggerKinds: ["cron", "event"],
-        eventSources: ["github"],
-        eventTypes: ["issues.*", "push"],
-        triggers: {},
-      },
-      isLoading: false,
-    } as never);
+  it("requires an event selection to save a draft or create an event automation", async () => {
     const user = userEvent.setup();
     renderPanel();
     await user.click(screen.getByText("AUTOMATIONS$DETAIL$TRIGGER_EVENT"));
-    const input = screen.getByTestId("automation-setup-event-key");
-    await user.clear(input);
-    await user.type(input, "issues.opened");
-    const toggle = screen.getByTestId("automation-setup-event-key-toggle");
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    const menu = screen.getByTestId("automation-setup-event-key-menu");
-    expect(
-      within(menu).getByRole("button", { name: "issues.*" }),
-    ).toBeVisible();
-    expect(within(menu).getByRole("button", { name: "push" })).toBeVisible();
-    expect(input).toHaveValue("issues.opened");
-    await user.keyboard("{Escape}");
-    expect(
-      screen.queryByTestId("automation-setup-event-key-menu"),
-    ).not.toBeInTheDocument();
-    expect(toggle).toHaveFocus();
-    await user.click(toggle);
+    const save = screen.getByTestId("automation-setup-save-draft");
+    const create = screen.getByTestId("automation-setup-create");
+    const picker = screen.getByRole("combobox", {
+      name: "AUTOMATION_SETUP$EVENT_KEY",
+    });
+
     await user.click(
-      within(screen.getByTestId("automation-setup-event-key-menu")).getByRole(
-        "button",
-        { name: "push" },
-      ),
+      screen.getByRole("button", { name: /REMOVE.*issue_comment.created/ }),
     );
-    expect(input).toHaveValue("push");
-    expect(
-      screen.queryByTestId("automation-setup-event-key-menu"),
-    ).not.toBeInTheDocument();
-    await user.clear(input);
-    await user.type(input, "custom.event, issues.opened");
-    expect(input).toHaveValue("custom.event, issues.opened");
-    await user.click(toggle);
-    await user.click(screen.getByTestId("automation-setup-settings-group"));
-    expect(
-      screen.queryByTestId("automation-setup-event-key-menu"),
-    ).not.toBeInTheDocument();
+    expect(save).toBeDisabled();
+    expect(create).toBeDisabled();
+    expect(picker).toBeInvalid();
+    expect(picker).toHaveAccessibleDescription(
+      "AUTOMATION_SETUP$MULTIPLE_EVENTS_HINT",
+    );
+
+    await user.type(picker, "custom.event");
+    expect(save).toBeDisabled();
+    await user.click(screen.getByRole("option", { name: /custom.event/ }));
+    expect(save).toBeEnabled();
+    expect(create).toBeEnabled();
   });
 
-  it("keeps the event key editable without a dropdown when no catalog is reported", async () => {
+  it("lets users explicitly select a custom event without a reported catalog", async () => {
     const user = userEvent.setup();
     renderPanel();
     await user.click(screen.getByText("AUTOMATIONS$DETAIL$TRIGGER_EVENT"));
-    expect(
-      screen.queryByTestId("automation-setup-event-key-toggle"),
-    ).not.toBeInTheDocument();
-    const input = screen.getByTestId("automation-setup-event-key");
-    await user.clear(input);
-    await user.type(input, "custom.*");
-    expect(input).toHaveValue("custom.*");
+    await user.type(
+      screen.getByTestId("automation-setup-event-key"),
+      "custom.*",
+    );
+    await user.click(screen.getByRole("option", { name: /custom\.\*/ }));
+
+    expect(screen.getByTestId("automation-event-picker")).toHaveTextContent(
+      "custom.*",
+    );
   });
 
   it("closes the event source menu on Escape and returns focus to its toggle", async () => {
@@ -1596,6 +1573,183 @@ describe("AutomationSetupPanel", () => {
     );
   });
 
+  it("shows all agent-filled event chips in one update", async () => {
+    vi.useFakeTimers();
+    const conversationId = "conv-agent-events";
+    const draft: AutomationSetupDraft = {
+      prompt: "Watch issues",
+      kind: "prompt",
+      form: { triggerKind: "event" },
+    };
+    initializeAutomationFormSession(conversationId, draft);
+    renderPanel(draft, conversationId);
+
+    await act(async () => {
+      handleAutomationFormUpdateAction(
+        {
+          kind: AUTOMATION_FORM_UPDATE_ACTION_KIND,
+          fields: { eventKey: "issues.opened, issues.closed" },
+        },
+        conversationId,
+        "agent-event-1",
+        "2026-01-01T00:00:00.000Z",
+      );
+    });
+
+    const picker = within(screen.getByTestId("automation-event-picker"));
+    expect(
+      picker.getByRole("button", { name: /REMOVE.*issues.opened/ }),
+    ).toBeVisible();
+    expect(
+      picker.getByRole("button", { name: /REMOVE.*issues.closed/ }),
+    ).toBeVisible();
+    expect(
+      picker.queryByRole("button", { name: /REMOVE.*issue_comment.created/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("allows agent fill after an automatic event reset, but protects manual removal", async () => {
+    vi.mocked(useDeploymentCapabilities).mockReturnValue({
+      data: { eventSources: ["github", "jira_dc"] },
+      isLoading: false,
+    } as never);
+    const conversationId = "conv-event-source-change";
+    initializeAutomationFormSession(conversationId, {
+      prompt: "Watch issues",
+      kind: "prompt",
+      form: { triggerKind: "event" },
+    });
+    renderSessionBoundPanel(conversationId);
+    const user = userEvent.setup();
+    const picker = within(screen.getByTestId("automation-event-picker"));
+    const fillEvent = (eventKey: string) => {
+      act(() => {
+        handleAutomationFormUpdateAction(
+          { kind: AUTOMATION_FORM_UPDATE_ACTION_KIND, fields: { eventKey } },
+          conversationId,
+        );
+      });
+    };
+
+    await user.click(
+      screen.getByTestId("automation-setup-event-source-toggle"),
+    );
+    await user.click(
+      screen.getByTestId("automation-setup-event-source-option-jira_dc"),
+    );
+    expect(
+      picker.queryByRole("button", { name: /REMOVE.*issue_comment.created/ }),
+    ).not.toBeInTheDocument();
+    fillEvent("jira:issue_created");
+    const chip = await picker.findByRole("button", {
+      name: /REMOVE.*jira:issue_created/,
+    });
+
+    await user.click(chip);
+    fillEvent("jira:issue_updated");
+    expect(getAutomationFormSession(conversationId)?.form?.eventKey).toBe("");
+  });
+
+  it.each([
+    {
+      name: "clears the generated key when a saved cron automation",
+      draft: {
+        editingAutomationId: "auto-1",
+        form: { triggerKind: "cron" as const },
+      },
+      remount: false,
+      keepsKey: false,
+    },
+    {
+      name: "clears the generated key when a handed-off form",
+      draft: { form: { triggerKind: "event" as const } },
+      remount: true,
+      keepsKey: false,
+    },
+    {
+      name: "keeps the saved key when a GitHub event automation",
+      draft: {
+        editingAutomationId: "auto-1",
+        form: {
+          triggerKind: "event" as const,
+          eventSource: "github",
+          eventKey: "issue_comment.created",
+        },
+      },
+      remount: false,
+      keepsKey: true,
+    },
+  ])("$name moves to Jira", async ({ draft, remount, keepsKey }) => {
+    vi.mocked(useDeploymentCapabilities).mockReturnValue({
+      data: { eventSources: ["github", "jira_dc"] },
+      isLoading: false,
+    } as never);
+    const conversationId = "conv-event-source-switch";
+    initializeAutomationFormSession(conversationId, {
+      prompt: "Watch issues",
+      kind: "prompt",
+      ...draft,
+    });
+    const { unmount } = renderSessionBoundPanel(conversationId);
+    if (remount) {
+      unmount();
+      renderSessionBoundPanel(conversationId);
+    }
+    const user = userEvent.setup();
+
+    if (draft.form.triggerKind === "cron") {
+      await user.click(screen.getByText("AUTOMATIONS$DETAIL$TRIGGER_EVENT"));
+    }
+    await user.click(
+      screen.getByTestId("automation-setup-event-source-toggle"),
+    );
+    await user.click(
+      screen.getByTestId("automation-setup-event-source-option-jira_dc"),
+    );
+
+    expect(getAutomationFormSession(conversationId)?.form?.eventKey).toBe(
+      keepsKey ? "issue_comment.created" : "",
+    );
+  });
+
+  it("edits an automation whose custom source shares a name with an object property", () => {
+    vi.mocked(useDeploymentCapabilities).mockReturnValue({
+      data: {
+        eventSources: ["github"],
+        eventTypesBySource: { github: ["issues.*"] },
+        eventOptionsBySource: {
+          github: [
+            {
+              key: "issues.opened",
+              label: "Issue opened",
+              group: "Issues",
+              kind: "event",
+            },
+          ],
+        },
+      },
+      isLoading: false,
+    } as never);
+
+    renderPanel({
+      prompt: "Watch alerts",
+      kind: "prompt",
+      editingAutomationId: "auto-1",
+      form: {
+        triggerKind: "event",
+        eventSource: "constructor",
+        eventKey: "alert.fired",
+      },
+    });
+
+    expect(
+      within(screen.getByTestId("automation-event-picker")).getByRole(
+        "button",
+        { name: /REMOVE.*alert.fired/ },
+      ),
+    ).toBeVisible();
+  });
+
   it("streams agent form updates field by field without overwriting user edits", async () => {
     vi.useFakeTimers();
     const conversationId = "conv-agent-updates";
@@ -1733,6 +1887,29 @@ describe("AutomationSetupPanel", () => {
     clearAutomationFormSession(conversationId);
   });
 
+  it("shows the connections of the template a setup conversation started from", async () => {
+    // Arrange — the template page started this conversation.
+    const conversationId = "conv-from-template";
+    initializeAutomationFormSession(conversationId, {
+      prompt: "",
+      kind: "prompt",
+      templateId: "linear-issue-to-github-pr",
+    });
+
+    // Act
+    renderPanel(getAutomationFormSession(conversationId)!, conversationId);
+
+    // Assert — the same integrations the template page listed.
+    const connections = await screen.findByTestId("setup-prerequisites");
+    expect(
+      within(connections).getByTestId("setup-prerequisite-linear"),
+    ).toBeInTheDocument();
+    expect(
+      within(connections).getByTestId("setup-prerequisite-github"),
+    ).toBeInTheDocument();
+    clearAutomationFormSession(conversationId);
+  });
+
   it("keeps an agent update that lands while a returning panel mounts", () => {
     const conversationId = "conv-update-during-mount";
     initializeAutomationFormSession(conversationId, {
@@ -1863,6 +2040,47 @@ describe("AutomationSetupPanel", () => {
     await user.click(screen.getByTestId("automation-setup-frequency-custom"));
     expect(screen.getByTestId("automation-setup-custom-schedule")).toHaveValue(
       "30 10 * * *",
+    );
+  });
+
+  it("requires an executable prompt before creating from bundle help", async () => {
+    const user = userEvent.setup();
+    renderPanel({ kind: "prompt", prompt: "", templateId: "news-digest" });
+    const create = screen.getByTestId("automation-setup-create");
+    expect(create).toBeDisabled();
+
+    await user.type(
+      screen.getByTestId("automation-setup-prompt"),
+      "Summarize the RSS feed",
+    );
+
+    expect(create).toBeEnabled();
+  });
+
+  it("creates a template preset with the selected checkout ref", async () => {
+    vi.mocked(AutomationService.createAutomationDraft).mockResolvedValue({
+      id: "automation-1",
+    });
+    const user = userEvent.setup();
+    const repo = {
+      url: "acme/app",
+      provider: "github" as const,
+      ref: "release",
+    };
+    renderPanel({
+      kind: "prompt",
+      prompt: "Run QA",
+      form: { repository: repo.url },
+      existingRepositories: [repo],
+    });
+
+    await user.click(screen.getByTestId("automation-setup-create"));
+
+    await waitFor(() =>
+      expect(AutomationService.createAutomationDraft).toHaveBeenCalledWith(
+        expect.objectContaining({ repos: [repo] }),
+        expect.anything(),
+      ),
     );
   });
 
@@ -2567,6 +2785,203 @@ describe("AutomationSetupPanel", () => {
     });
   });
 
+  describe("All Hands Mode", () => {
+    const teamBackend: Backend = {
+      id: "cloud-1",
+      name: "Enterprise",
+      host: "https://app.example.test",
+      apiKey: "bearer-token",
+      kind: "cloud",
+    };
+
+    // Counts the reads of the org list, which holds the org's setting.
+    const organizationsRead = vi.fn();
+
+    /**
+     * Renders the panel for an admin of the team org `org-1`, on an automation
+     * service that stores All Hands Mode and can run as a service account.
+     * `allHands` is what the Super Admin turned on for the instance and the
+     * Org Admin for the org: both on unless a test says otherwise.
+     */
+    function renderForAdmin(
+      draft: AutomationSetupDraft = {
+        prompt: "Triage new issues",
+        kind: "prompt",
+      },
+      allHands: { instance?: boolean; organization?: boolean } = {},
+    ) {
+      serviceAccountMocks.enabled = true;
+      mockInstanceConfig.mockReturnValue({
+        data: { isAllHandsModeEnabled: allHands.instance ?? true },
+      });
+      setRegisteredBackends([teamBackend]);
+      setActiveSelection({ backendId: teamBackend.id, orgId: "org-1" });
+      server.use(
+        http.get(`${teamBackend.host}/api/organizations/org-1/me`, () =>
+          HttpResponse.json({
+            org_id: "org-1",
+            user_id: "user-1",
+            role: "admin",
+            permissions: ["view_automations", "manage_automations"],
+          }),
+        ),
+        http.get(`${teamBackend.host}/api/organizations`, () => {
+          organizationsRead();
+          return HttpResponse.json({
+            items: [
+              {
+                id: "org-1",
+                name: "Acme",
+                enable_all_hands_mode: allHands.organization ?? true,
+              },
+            ],
+            current_org_id: "org-1",
+          });
+        }),
+      );
+      vi.mocked(useDeploymentCapabilities).mockReturnValue({
+        data: { features: ["allHandsMode"] },
+        isLoading: false,
+      } as never);
+      const navigation: NavigationContextValue = {
+        currentPath: "/conversations/conv-1",
+        conversationId: "conv-1",
+        isNavigating: false,
+        navigate: mockNavigate,
+      };
+
+      return render(
+        <QueryClientProvider
+          client={
+            new QueryClient({ defaultOptions: { queries: { retry: false } } })
+          }
+        >
+          <ActiveBackendProvider>
+            <NavigationProvider value={navigation}>
+              <AutomationSetupPanel
+                draft={draft}
+                conversationId="conv-1"
+                conversationTags={null}
+              />
+            </NavigationProvider>
+          </ActiveBackendProvider>
+        </QueryClientProvider>,
+      );
+    }
+
+    afterEach(() => {
+      window.localStorage.clear();
+      __resetActiveStoreForTests();
+    });
+
+    it("creates a service account automation with All Hands Mode on", async () => {
+      // Arrange
+      vi.mocked(AutomationService.createAutomationDraft).mockResolvedValue({
+        id: "automation-1",
+      });
+      const user = userEvent.setup();
+      renderForAdmin();
+      await user.selectOptions(
+        await screen.findByTestId("automation-setup-run-as"),
+        "sa-1",
+      );
+
+      // Act
+      await user.click(
+        await screen.findByTestId("automation-setup-all-hands-mode"),
+      );
+      await user.click(screen.getByTestId("automation-setup-create"));
+
+      // Assert
+      await waitFor(() =>
+        expect(AutomationService.createAutomationDraft).toHaveBeenCalledWith(
+          expect.objectContaining({
+            run_as_user_id: "sa-1",
+            all_hands_mode: true,
+          }),
+          expect.anything(),
+        ),
+      );
+    });
+
+    it("offers no All Hands Mode for an automation that runs as the caller", async () => {
+      // Arrange
+      renderForAdmin();
+
+      // Act
+      const runAs = await screen.findByTestId("automation-setup-run-as");
+
+      // Assert
+      expect(runAs).toHaveValue("");
+      expect(
+        screen.queryByTestId("automation-setup-all-hands-mode"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("offers no All Hands Mode while the organization has it off", async () => {
+      // Arrange
+      const user = userEvent.setup();
+      renderForAdmin(undefined, { organization: false });
+
+      // Act
+      await user.selectOptions(
+        await screen.findByTestId("automation-setup-run-as"),
+        "sa-1",
+      );
+      await waitFor(() => expect(organizationsRead).toHaveBeenCalled());
+
+      // Assert
+      expect(
+        screen.queryByTestId("automation-setup-all-hands-mode"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("offers no All Hands Mode while the Super Admin has it off for the instance", async () => {
+      // Arrange
+      const user = userEvent.setup();
+      renderForAdmin(undefined, { instance: false });
+
+      // Act
+      await user.selectOptions(
+        await screen.findByTestId("automation-setup-run-as"),
+        "sa-1",
+      );
+
+      // Assert
+      expect(
+        screen.queryByTestId("automation-setup-all-hands-mode"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("saves All Hands Mode turned on for an existing service account automation", async () => {
+      // Arrange
+      const serviceRun = savedReviewer({
+        user_id: "sa-1",
+        run_as_kind: "service",
+        all_hands_mode: false,
+      });
+      vi.mocked(AutomationService.updateAutomation).mockResolvedValue(
+        serviceRun,
+      );
+      const user = userEvent.setup();
+      renderForAdmin(setupDraftFromAutomation(serviceRun));
+
+      // Act
+      await user.click(
+        await screen.findByTestId("automation-setup-all-hands-mode"),
+      );
+      await user.click(screen.getByTestId("automation-setup-save"));
+
+      // Assert
+      await waitFor(() =>
+        expect(AutomationService.updateAutomation).toHaveBeenCalledWith(
+          "auto-1",
+          expect.objectContaining({ all_hands_mode: true }),
+        ),
+      );
+    });
+  });
+
   it("hides the event filter until Add Event Filter is clicked", async () => {
     const user = userEvent.setup();
     renderPanel();
@@ -2575,10 +2990,6 @@ describe("AutomationSetupPanel", () => {
     expect(
       screen.queryByTestId("automation-setup-event-filter"),
     ).not.toBeInTheDocument();
-    expect(
-      screen.getByTestId("automation-setup-event-key").parentElement
-        ?.parentElement,
-    ).toContainElement(screen.getByTestId("automation-setup-add-event-filter"));
     expect(
       screen.getByTestId("automation-setup-add-event-filter"),
     ).toHaveTextContent("AUTOMATION_SETUP$ADD_FILTER");
@@ -2848,11 +3259,50 @@ describe("AutomationSetupPanel", () => {
     });
 
     it("hides profile selection when the backend disables it despite automation support", () => {
+      const cloudBackend: Backend = {
+        id: "cloud-1",
+        name: "Enterprise",
+        host: "https://app.example.test",
+        apiKey: "bearer-token",
+        kind: "cloud",
+      };
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id });
       withCapabilities(["agentProfiles", "presetAgentProfiles"]);
       mockInstanceConfig.mockReturnValue({
-        data: { deploymentMode: "self_hosted", isAgentProfilesEnabled: false },
+        data: {
+          deploymentMode: "self_hosted",
+          isAgentProfilesEnabled: false,
+        },
       });
-      renderPanel({ prompt: "Run a custom security check", kind: "custom" });
+
+      const navigation: NavigationContextValue = {
+        currentPath: "/conversations/conv-1",
+        conversationId: "conv-1",
+        isNavigating: false,
+        navigate: mockNavigate,
+      };
+      render(
+        <QueryClientProvider
+          client={
+            new QueryClient({ defaultOptions: { queries: { retry: false } } })
+          }
+        >
+          <ActiveBackendProvider>
+            <NavigationProvider value={navigation}>
+              <AutomationSetupPanel
+                draft={{
+                  prompt: "Run a custom security check",
+                  kind: "custom",
+                }}
+                conversationId="conv-1"
+                conversationTags={null}
+              />
+            </NavigationProvider>
+          </ActiveBackendProvider>
+        </QueryClientProvider>,
+      );
+
       expect(
         screen.queryByTestId("automation-setup-agent-profile"),
       ).not.toBeInTheDocument();
@@ -4148,20 +4598,7 @@ describe("AutomationSetupPanel", () => {
           .getByTestId("automation-setup-event-source-option-github")
           .compareDocumentPosition(custom) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
-      await user.click(screen.getByTestId("automation-setup-event-key-toggle"));
-      expect(
-        within(screen.getByTestId("automation-setup-event-key-menu")).getByRole(
-          "button",
-          { name: "issues.*" },
-        ),
-      ).toBeVisible();
-      await user.keyboard("{Escape}");
-      await user.click(
-        screen.getByTestId("automation-setup-event-source-toggle"),
-      );
-      await user.click(
-        screen.getByTestId("automation-setup-event-source-custom"),
-      );
+      await user.click(custom);
       const sourceInput = screen.getByTestId("automation-setup-event-source");
       expect(sourceInput).toHaveValue("");
       expect(sourceInput).toHaveAttribute(
@@ -4195,6 +4632,13 @@ describe("AutomationSetupPanel", () => {
       fireEvent.change(
         screen.getByTestId("automation-setup-custom-webhook-signature-header"),
         { target: { value: "X-Incident-Signature" } },
+      );
+      await user.type(
+        screen.getByTestId("automation-setup-event-key"),
+        "incident.created",
+      );
+      await user.click(
+        screen.getByRole("option", { name: /incident.created/ }),
       );
       await saveDraftAndWaitForTest(user);
       await user.click(screen.getByTestId("automation-setup-test"));
@@ -4238,19 +4682,18 @@ describe("AutomationSetupPanel", () => {
         isLoading: false,
       } as never);
       mockSavedDraftEcho();
-      const eventTypeOptions = async (
+      const selectKey = async (
         user: ReturnType<typeof userEvent.setup>,
+        key: string,
       ) => {
+        const input = screen.getByTestId("automation-setup-event-key");
+        await user.type(input, key);
         await user.click(
-          screen.getByTestId("automation-setup-event-key-toggle"),
+          screen.getByRole("option", {
+            name: `${key}${key}`,
+          }),
         );
-        const options = within(
-          screen.getByTestId("automation-setup-event-key-menu"),
-        )
-          .getAllByRole("button")
-          .map((option) => option.textContent);
         await user.keyboard("{Escape}");
-        return options;
       };
       const pickSource = async (
         user: ReturnType<typeof userEvent.setup>,
@@ -4267,26 +4710,21 @@ describe("AutomationSetupPanel", () => {
       const user = userEvent.setup();
       renderPanel();
       await user.click(screen.getByText("AUTOMATIONS$DETAIL$TRIGGER_EVENT"));
-      expect(await eventTypeOptions(user)).toEqual([
-        "issues.*",
-        "issue_comment.*",
-      ]);
-      // GitHub's default key still matches a GitHub pattern.
-      expect(screen.getByTestId("automation-setup-event-key")).toHaveValue(
+      expect(screen.getByTestId("automation-event-picker")).toHaveTextContent(
         "issue_comment.created",
       );
-
       await pickSource(user, "jira_dc");
-      expect(await eventTypeOptions(user)).toEqual([
-        "comment_created",
-        "jira:issue_created",
-      ]);
-      expect(screen.getByTestId("automation-setup-event-key")).toHaveValue(
-        "comment_created",
-      );
+      expect(
+        screen.queryByRole("button", { name: /REMOVE.*issue_comment.created/ }),
+      ).not.toBeInTheDocument();
       await user.click(
         screen.getByTestId("automation-setup-event-test-payload-toggle"),
       );
+      const sample = screen.getByTestId(
+        "automation-setup-event-test-payload",
+      ) as HTMLTextAreaElement;
+      expect(JSON.parse(sample.value)).not.toHaveProperty("webhookEvent");
+      await selectKey(user, "comment_created");
       expect(
         JSON.parse(
           (
@@ -4298,17 +4736,10 @@ describe("AutomationSetupPanel", () => {
       ).toMatchObject({ webhookEvent: "comment_created" });
 
       await pickSource(user, "bitbucket_data_center");
-      expect(await eventTypeOptions(user)).toEqual([
-        "pr:comment:added",
-        "pr:opened",
-      ]);
-      await user.click(screen.getByTestId("automation-setup-event-key-toggle"));
       await user.click(
-        within(screen.getByTestId("automation-setup-event-key-menu")).getByRole(
-          "button",
-          { name: "pr:opened" },
-        ),
+        screen.getByRole("button", { name: /REMOVE.*comment_created/ }),
       );
+      await selectKey(user, "pr:opened");
       expect(
         JSON.parse(
           (
@@ -4731,7 +5162,7 @@ describe("AutomationSetupPanel", () => {
     );
   });
 
-  it("keeps an event trigger's destination when saving an existing automation", async () => {
+  it("removes a cleared event filter while preserving the existing destination", async () => {
     vi.mocked(AutomationService.updateAutomation).mockResolvedValue({
       id: "auto-1",
     } as never);
@@ -4749,11 +5180,15 @@ describe("AutomationSetupPanel", () => {
           type: "event",
           source: "github",
           on: "issues.opened",
+          filter: "repository.full_name == 'acme/app'",
           destination: "continue_conversation",
         },
       }),
     );
 
+    await user.click(
+      screen.getByTestId("automation-setup-event-filter-remove"),
+    );
     await user.click(screen.getByTestId("automation-setup-save"));
 
     await waitFor(() =>
@@ -5146,5 +5581,608 @@ describe("AutomationSetupPanel", () => {
     ).not.toEqual(
       expect.objectContaining({ setup_script_path: expect.anything() }),
     );
+  });
+
+  describe("run budget", () => {
+    const enterpriseBackend: Backend = {
+      id: "cloud-1",
+      name: "Enterprise",
+      host: "https://app.example.test",
+      apiKey: "bearer-token",
+      kind: "cloud",
+    };
+    const resumingTrigger = {
+      type: "event",
+      source: "github",
+      on: "issue_comment.created",
+      destination: "continue_conversation",
+    };
+
+    /** Renders the panel on a cloud deployment that may enforce budgets. */
+    function renderOnCloud(
+      draft: AutomationSetupDraft = {
+        prompt: "Review every pull request",
+        kind: "prompt",
+      },
+      features: string[] = ["maxBudgetPerRun"],
+    ) {
+      setRegisteredBackends([enterpriseBackend]);
+      setActiveSelection({ backendId: enterpriseBackend.id, orgId: "org-1" });
+      server.use(
+        http.get(`${enterpriseBackend.host}/api/organizations/org-1/me`, () =>
+          HttpResponse.json({
+            org_id: "org-1",
+            user_id: "user-1",
+            role: "member",
+            permissions: ["view_automations"],
+          }),
+        ),
+      );
+      vi.mocked(useDeploymentCapabilities).mockReturnValue({
+        data: { features },
+        isLoading: false,
+      } as never);
+      initializeAutomationFormSession("conv-1", draft);
+      const navigation: NavigationContextValue = {
+        currentPath: "/conversations/conv-1",
+        conversationId: "conv-1",
+        isNavigating: false,
+        navigate: mockNavigate,
+      };
+
+      return render(
+        <QueryClientProvider
+          client={
+            new QueryClient({ defaultOptions: { queries: { retry: false } } })
+          }
+        >
+          <ActiveBackendProvider>
+            <NavigationProvider value={navigation}>
+              <AutomationSetupPanel
+                draft={draft}
+                conversationId="conv-1"
+                conversationTags={null}
+              />
+            </NavigationProvider>
+          </ActiveBackendProvider>
+        </QueryClientProvider>,
+      );
+    }
+
+    const createBody = () =>
+      vi.mocked(AutomationService.createAutomationDraft).mock.calls[0][0];
+    const patchBody = () =>
+      vi.mocked(AutomationService.updateAutomation).mock.calls[0][1];
+
+    afterEach(() => {
+      clearAutomationFormSession("conv-1");
+      window.localStorage.clear();
+      __resetActiveStoreForTests();
+    });
+
+    it.each([
+      { typed: "2.50", body: { max_budget_per_run: 2.5 } },
+      { typed: "", body: {} },
+    ])(
+      "creates a prompt automation with budget $typed",
+      async ({ typed, body }) => {
+        // Arrange
+        vi.mocked(AutomationService.createAutomationDraft).mockResolvedValue({
+          id: "automation-1",
+        });
+        const user = userEvent.setup();
+        renderOnCloud();
+        const input = await screen.findByTestId("automation-setup-run-budget");
+
+        // Act
+        if (typed) await user.type(input, typed);
+        await user.click(screen.getByTestId("automation-setup-create"));
+
+        // Assert
+        await waitFor(() =>
+          expect(AutomationService.createAutomationDraft).toHaveBeenCalled(),
+        );
+        expect(createBody()).toMatchObject(body);
+        if (!typed) {
+          expect(createBody()).not.toHaveProperty("max_budget_per_run");
+        }
+      },
+    );
+
+    it("names the budget input by its label and describes it by its help", async () => {
+      // Arrange
+      renderOnCloud();
+
+      // Act
+      const input = await screen.findByRole("textbox", {
+        name: I18nKey.AUTOMATION_SETUP$RUN_BUDGET_USD,
+      });
+
+      // Assert
+      expect(input).toHaveAttribute(
+        "data-testid",
+        "automation-setup-run-budget",
+      );
+      expect(input).toHaveAccessibleDescription(
+        I18nKey.AUTOMATION_SETUP$RUN_BUDGET_HELP,
+      );
+    });
+
+    it("saves a server draft with the typed budget", async () => {
+      // Arrange
+      vi.mocked(AutomationService.supportsAutomationDrafts).mockReturnValue(
+        true,
+      );
+      vi.mocked(AutomationService.createServerDraft).mockResolvedValue({
+        id: "draft-1",
+        endpoint: "/v1/preset/prompt",
+        name: "Review every pull request",
+        draft: { prompt: "Review every pull request", max_budget_per_run: 3 },
+        validationErrors: null,
+        dispatchable: true,
+        sourceAutomationId: null,
+        materializedAutomationId: null,
+        lastTestRunId: null,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      });
+      const user = userEvent.setup();
+      renderOnCloud();
+
+      // Act
+      await user.type(
+        await screen.findByTestId("automation-setup-run-budget"),
+        "3",
+      );
+      await user.click(screen.getByTestId("automation-setup-save-draft"));
+
+      // Assert
+      await waitFor(() =>
+        expect(AutomationService.createServerDraft).toHaveBeenCalledWith(
+          expect.objectContaining({
+            draft: expect.objectContaining({ max_budget_per_run: 3 }),
+          }),
+        ),
+      );
+    });
+
+    it("refuses an invalid budget before anything is sent", async () => {
+      // Arrange
+      vi.mocked(AutomationService.supportsAutomationDrafts).mockReturnValue(
+        true,
+      );
+      const user = userEvent.setup();
+      renderOnCloud();
+
+      // Act
+      await user.type(
+        await screen.findByTestId("automation-setup-run-budget"),
+        "0",
+      );
+      await user.click(screen.getByTestId("automation-setup-save-draft"));
+      await user.click(screen.getByTestId("automation-setup-create"));
+
+      // Assert
+      expect(
+        screen.getAllByText(I18nKey.AUTOMATION_SETUP$RUN_BUDGET_INVALID),
+      ).not.toHaveLength(0);
+      expect(AutomationService.createServerDraft).not.toHaveBeenCalled();
+      expect(AutomationService.createAutomationDraft).not.toHaveBeenCalled();
+    });
+
+    it("offers and sends no budget on a deployment without the feature", async () => {
+      // Arrange
+      vi.mocked(AutomationService.createAutomationDraft).mockResolvedValue({
+        id: "automation-1",
+      });
+      const user = userEvent.setup();
+      renderOnCloud(undefined, []);
+
+      // Act
+      await user.click(screen.getByTestId("automation-setup-create"));
+
+      // Assert
+      await waitFor(() =>
+        expect(AutomationService.createAutomationDraft).toHaveBeenCalled(),
+      );
+      expect(
+        screen.queryByTestId("automation-setup-run-budget"),
+      ).not.toBeInTheDocument();
+      expect(createBody()).not.toHaveProperty("max_budget_per_run");
+    });
+
+    it.each([
+      { typed: "7.5", sent: 7.5 },
+      { typed: "", sent: null },
+    ])(
+      "saves an edited budget of $typed as $sent",
+      async ({ typed, sent }) => {
+        // Arrange
+        vi.mocked(AutomationService.updateAutomation).mockResolvedValue(
+          savedReviewer({ max_budget_per_run: sent }),
+        );
+        const user = userEvent.setup();
+        renderOnCloud(
+          setupDraftFromAutomation(savedReviewer({ max_budget_per_run: 5 })),
+        );
+        const input = await screen.findByTestId("automation-setup-run-budget");
+        expect(input).toHaveValue("5");
+
+        // Act
+        await user.clear(input);
+        if (typed) await user.type(input, typed);
+        await user.click(screen.getByTestId("automation-setup-save"));
+
+        // Assert
+        await waitFor(() =>
+          expect(AutomationService.updateAutomation).toHaveBeenCalledWith(
+            "auto-1",
+            expect.objectContaining({ max_budget_per_run: sent }),
+          ),
+        );
+        expect(
+          getAutomationFormSession("conv-1")?.existingMaxBudgetPerRun,
+        ).toBe(sent);
+      },
+    );
+
+    // An unrelated edit leaves the budget out, so it keeps whatever the
+    // service holds now, even a cap someone else set since the editor opened.
+    it.each([null, 1e-7, 1e21])(
+      "leaves an unchanged budget of %s out of a rename",
+      async (stored) => {
+        // Arrange
+        vi.mocked(AutomationService.updateAutomation).mockResolvedValue(
+          savedReviewer({ max_budget_per_run: 1 }),
+        );
+        const user = userEvent.setup();
+        renderOnCloud(
+          setupDraftFromAutomation(
+            savedReviewer({ max_budget_per_run: stored }),
+          ),
+        );
+
+        // Act
+        await user.type(
+          await screen.findByTestId("automation-setup-name"),
+          " v2",
+        );
+        await user.click(screen.getByTestId("automation-setup-save"));
+
+        // Assert
+        await waitFor(() =>
+          expect(AutomationService.updateAutomation).toHaveBeenCalledWith(
+            "auto-1",
+            expect.objectContaining({ name: "Reviewer v2" }),
+          ),
+        );
+        expect(patchBody()).not.toHaveProperty("max_budget_per_run");
+        expect(
+          screen.queryByText(I18nKey.AUTOMATION_SETUP$RUN_BUDGET_INVALID),
+        ).not.toBeInTheDocument();
+        // The editor now shows the budget the service holds.
+        await waitFor(() =>
+          expect(
+            screen.getByTestId("automation-setup-run-budget"),
+          ).toHaveValue("1"),
+        );
+        expect(getAutomationFormSession("conv-1")?.form?.runBudgetUsd).toBe(
+          "1",
+        );
+      },
+    );
+
+    it.each([
+      { change: "a new budget", typed: "2.5", sent: 2.5 },
+      { change: "a cleared budget", typed: "", sent: null },
+    ])(
+      "keeps $change typed while a rename is saving",
+      async ({ typed, sent }) => {
+        // Arrange
+        let finishRename: (saved: Automation) => void = () => {};
+        vi.mocked(AutomationService.updateAutomation)
+          .mockImplementationOnce(
+            () =>
+              new Promise<Automation>((resolve) => {
+                finishRename = resolve;
+              }),
+          )
+          .mockResolvedValueOnce(savedReviewer({ max_budget_per_run: sent }));
+        const user = userEvent.setup();
+        renderOnCloud(
+          setupDraftFromAutomation(savedReviewer({ max_budget_per_run: 5 })),
+        );
+        await user.type(
+          await screen.findByTestId("automation-setup-name"),
+          " v2",
+        );
+        await user.click(screen.getByTestId("automation-setup-save"));
+        await waitFor(() =>
+          expect(AutomationService.updateAutomation).toHaveBeenCalledTimes(1),
+        );
+        const input = screen.getByTestId("automation-setup-run-budget");
+
+        // Act
+        await user.clear(input);
+        if (typed) await user.type(input, typed);
+        await act(async () => {
+          finishRename(
+            savedReviewer({ name: "Reviewer v2", max_budget_per_run: 5 }),
+          );
+        });
+        await waitFor(() =>
+          expect(screen.getByTestId("automation-setup-save")).toBeEnabled(),
+        );
+        expect(input).toHaveValue(typed);
+        expect(getAutomationFormSession("conv-1")?.form?.runBudgetUsd).toBe(
+          typed,
+        );
+        await user.click(screen.getByTestId("automation-setup-save"));
+
+        // Assert
+        expect(patchBody()).not.toHaveProperty("max_budget_per_run");
+        await waitFor(() =>
+          expect(AutomationService.updateAutomation).toHaveBeenCalledTimes(2),
+        );
+        expect(
+          vi.mocked(AutomationService.updateAutomation).mock.calls[1][1],
+        ).toMatchObject({ max_budget_per_run: sent });
+      },
+    );
+
+    it.each([
+      {
+        name: "the service did not report a budget",
+        automation: () => savedReviewer(),
+      },
+      {
+        name: "it runs plugins",
+        automation: () =>
+          savedReviewer({
+            plugins: ["github:OpenHands/extensions/plugins/pr-review"],
+            max_budget_per_run: null,
+          }),
+      },
+      {
+        name: "it resumes a conversation without a saved budget",
+        automation: () =>
+          savedReviewer({ trigger: resumingTrigger, max_budget_per_run: null }),
+      },
+    ])(
+      "leaves the budget out of an edit when $name",
+      async ({ automation }) => {
+        // Arrange
+        vi.mocked(AutomationService.updateAutomation).mockResolvedValue(
+          automation(),
+        );
+        const user = userEvent.setup();
+        renderOnCloud(setupDraftFromAutomation(automation()));
+
+        // Act
+        await user.click(await screen.findByTestId("automation-setup-save"));
+
+        // Assert
+        await waitFor(() =>
+          expect(AutomationService.updateAutomation).toHaveBeenCalled(),
+        );
+        expect(
+          screen.queryByTestId("automation-setup-run-budget"),
+        ).not.toBeInTheDocument();
+        expect(patchBody()).not.toHaveProperty("max_budget_per_run");
+      },
+    );
+
+    it("keeps a saved budget on a resuming trigger until it is cleared", async () => {
+      // Arrange
+      vi.mocked(AutomationService.updateAutomation).mockResolvedValue(
+        savedReviewer({ trigger: resumingTrigger, max_budget_per_run: null }),
+      );
+      const user = userEvent.setup();
+      renderOnCloud(
+        setupDraftFromAutomation(
+          savedReviewer({ trigger: resumingTrigger, max_budget_per_run: 5 }),
+        ),
+      );
+      const input = await screen.findByTestId("automation-setup-run-budget");
+
+      // Act: a save is refused while the budget stays.
+      await user.click(screen.getByTestId("automation-setup-save"));
+
+      // Assert
+      expect(input).toHaveValue("5");
+      expect(
+        screen.getAllByText(I18nKey.AUTOMATION_SETUP$RUN_BUDGET_CONFLICT),
+      ).not.toHaveLength(0);
+      expect(AutomationService.updateAutomation).not.toHaveBeenCalled();
+
+      // Act: clearing it lets the same save keep the trigger.
+      await user.click(screen.getByTestId("automation-setup-run-budget-clear"));
+      await user.click(screen.getByTestId("automation-setup-save"));
+
+      // Assert
+      await waitFor(() =>
+        expect(AutomationService.updateAutomation).toHaveBeenCalledWith(
+          "auto-1",
+          expect.objectContaining({
+            max_budget_per_run: null,
+            trigger: expect.objectContaining({
+              destination: "continue_conversation",
+            }),
+          }),
+        ),
+      );
+      await waitFor(() =>
+        expect(
+          screen.queryByTestId("automation-setup-run-budget"),
+        ).not.toBeInTheDocument(),
+      );
+    });
+
+    describe("restored server draft", () => {
+      const restoredDraft = (
+        draft: Record<string, unknown>,
+      ): AutomationDraftApiResponse => ({
+        id: "draft-1",
+        endpoint: "/v1/preset/prompt",
+        name: "Budget Reviewer",
+        draft: draft as never,
+        validationErrors: null,
+        dispatchable: true,
+        sourceAutomationId: null,
+        materializedAutomationId: null,
+        lastTestRunId: null,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      });
+      const savedDraftBody = () =>
+        vi.mocked(AutomationService.updateServerDraft).mock.calls[0][1].draft;
+
+      /** Reopens draft-1 on the default Local backend. */
+      function renderRestoredDraft(
+        capabilities: Record<string, unknown>,
+        draft: Record<string, unknown> = {
+          prompt: "Review every pull request",
+          max_budget_per_run: 0.025,
+        },
+      ) {
+        vi.mocked(AutomationService.supportsAutomationDrafts).mockReturnValue(
+          true,
+        );
+        vi.mocked(AutomationService.getServerDraft).mockResolvedValue(
+          restoredDraft(draft),
+        );
+        vi.mocked(AutomationService.updateServerDraft).mockImplementation(
+          async (_id, request) =>
+            restoredDraft(request.draft as Record<string, unknown>),
+        );
+        vi.mocked(useDeploymentCapabilities).mockReturnValue(
+          capabilities as never,
+        );
+        return renderPanel({ prompt: "", kind: "prompt" }, "conv-1", {
+          automationdraftid: "draft-1",
+        });
+      }
+
+      afterEach(() => {
+        clearAutomationFormSession("conv-1");
+      });
+
+      it("keeps a Local draft's budget through a rename and drops it once cleared", async () => {
+        // Arrange
+        const user = userEvent.setup();
+        renderRestoredDraft({
+          data: { features: ["maxBudgetPerRun"] },
+          isLoading: false,
+        });
+        const input = await screen.findByTestId("automation-setup-run-budget");
+        await waitFor(() => expect(input).toHaveValue("0.025"));
+
+        // Act
+        await user.type(screen.getByTestId("automation-setup-name"), " v2");
+        await user.click(screen.getByTestId("automation-setup-save-draft"));
+
+        // Assert
+        await waitFor(() =>
+          expect(AutomationService.updateServerDraft).toHaveBeenCalledTimes(1),
+        );
+        expect(savedDraftBody()).toMatchObject({ max_budget_per_run: 0.025 });
+
+        // Act: an explicit clear saves a draft without one.
+        await user.clear(input);
+        await user.click(screen.getByTestId("automation-setup-save-draft"));
+
+        // Assert
+        await waitFor(() =>
+          expect(AutomationService.updateServerDraft).toHaveBeenCalledTimes(2),
+        );
+        expect(
+          vi.mocked(AutomationService.updateServerDraft).mock.calls[1][1].draft,
+        ).not.toHaveProperty("max_budget_per_run");
+      });
+
+      it.each([
+        {
+          state: "pending",
+          capabilities: { data: undefined, isLoading: true },
+          notice: I18nKey.AUTOMATION_SETUP$RUN_BUDGET_PENDING,
+        },
+        {
+          state: "failed",
+          capabilities: { data: undefined, isLoading: false, isError: true },
+          notice: I18nKey.AUTOMATION_SETUP$RUN_BUDGET_CHECK_FAILED,
+        },
+        {
+          state: "unsupported",
+          capabilities: { data: { features: [] }, isLoading: false },
+          notice: I18nKey.AUTOMATION_SETUP$RUN_BUDGET_UNSUPPORTED,
+        },
+      ])(
+        "holds a capped draft while support is $state until it is cleared",
+        async ({ capabilities, notice }) => {
+          // Arrange
+          const refetch = vi.fn();
+          const user = userEvent.setup();
+          renderRestoredDraft({ ...capabilities, refetch });
+
+          // Assert: nothing can write the draft without its cap.
+          expect(
+            await screen.findByTestId("automation-setup-run-budget-notice"),
+          ).toHaveTextContent(notice);
+          for (const action of ["save-draft", "test", "create"]) {
+            expect(
+              screen.getByTestId(`automation-setup-${action}`),
+            ).toBeDisabled();
+          }
+          if (notice === I18nKey.AUTOMATION_SETUP$RUN_BUDGET_CHECK_FAILED) {
+            await user.click(
+              screen.getByTestId("automation-setup-run-budget-retry"),
+            );
+            expect(refetch).toHaveBeenCalledTimes(1);
+          }
+
+          // Act
+          await user.click(
+            screen.getByTestId("automation-setup-run-budget-clear"),
+          );
+          await user.click(screen.getByTestId("automation-setup-save-draft"));
+
+          // Assert: the same draft is saved without a cap, not replaced.
+          await waitFor(() =>
+            expect(AutomationService.updateServerDraft).toHaveBeenCalledWith(
+              "draft-1",
+              expect.anything(),
+            ),
+          );
+          expect(savedDraftBody()).not.toHaveProperty("max_budget_per_run");
+          expect(
+            AutomationService.createAutomationDraft,
+          ).not.toHaveBeenCalled();
+          expect(AutomationService.deleteServerDraft).not.toHaveBeenCalled();
+        },
+      );
+
+      it("leaves an uncapped draft alone while support is unknown", async () => {
+        // Arrange
+        const user = userEvent.setup();
+        renderRestoredDraft(
+          { data: undefined, isLoading: true },
+          { prompt: "Review every pull request" },
+        );
+        await waitFor(() =>
+          expect(AutomationService.getServerDraft).toHaveBeenCalled(),
+        );
+
+        // Act
+        await user.click(screen.getByTestId("automation-setup-save-draft"));
+
+        // Assert
+        await waitFor(() =>
+          expect(AutomationService.updateServerDraft).toHaveBeenCalled(),
+        );
+        expect(
+          screen.queryByTestId("automation-setup-run-budget-notice"),
+        ).not.toBeInTheDocument();
+      });
+    });
   });
 });

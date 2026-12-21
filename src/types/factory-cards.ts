@@ -1,0 +1,140 @@
+/**
+ * Factory Overview cards, DRAFT 3 (`.pr/factory-metrics-m1/README.md` in PR #20068).
+ *
+ * The plugin declares what a card measures ({@link MetricCardDeclaration}).
+ * The dashboard saves how the card shows it ({@link MetricCardView}).
+ * The service answers one read per card ({@link MetricCardRead}).
+ *
+ * Only build step 1 (card basics and time chart) is modelled here.
+ */
+
+/** Columns by rows: 1×1, 1×2, 2×2 and 4×3. */
+export type CardSize = "small" | "tall" | "large" | "full";
+
+export type OutcomeKind = "flow" | "level";
+export type OutcomeReporting = "events" | "periods";
+export type OutcomeGrain = "hour" | "day";
+
+export interface OutcomeKeyRef {
+  name: string;
+  kind: OutcomeKind;
+  reporting: OutcomeReporting;
+  /** Only for a key reported by period. */
+  grain?: OutcomeGrain;
+}
+
+/** `last` reads the newest value, for example a median the automation writes. */
+export type MetricOperation = "sum" | "count" | "avg" | "min" | "max" | "last";
+
+export type MetricWindow = "24h" | "7d" | "30d" | "all";
+
+/** The hour bucket is build step 5. */
+export type MetricBucket = "day" | "week";
+
+export type MetricChart = "none" | "sparkline" | "bars";
+
+export type MetricHeadline = "window_total" | "last_full_bucket" | "latest";
+
+export type MetricFooter = "count" | "total" | "as_of" | "none";
+
+export type MetricFormat = "number" | "currency" | "percent" | "duration";
+
+export type MetricDirection = "up_is_good" | "down_is_good" | "neutral";
+
+export interface MetricCardDisplay {
+  title: string;
+  /** Plugin text under the headline. */
+  description?: string;
+  /** Plugin text in the footer, before the footer stat. */
+  footnote?: string;
+  format: MetricFormat;
+  /** Noun after the headline, for example "tok". */
+  unit?: string;
+  /** Noun after the count in the footer, for example "ticks". Default: "n = …". */
+  countUnit?: string;
+  precision?: number;
+  /** ISO 4217 code for `currency`. */
+  currency?: string;
+  direction?: MetricDirection;
+}
+
+/** How the dashboard shows a card. Saved per card in the layout. */
+export interface MetricCardView {
+  size: CardSize;
+  chart: MetricChart;
+  /** "Follow the dashboard" waits for a dashboard window control. */
+  window: MetricWindow;
+  /** `auto`: from the window. */
+  bucket: MetricBucket | "auto";
+  headline: MetricHeadline;
+  footer: MetricFooter;
+  /** Overrides the declared title. */
+  title?: string;
+}
+
+export interface MetricCardDeclaration {
+  id: string;
+  type: "metric";
+  key: OutcomeKeyRef;
+  operation: MetricOperation;
+  display: MetricCardDisplay;
+  link?: { url: string };
+  /** Sizes the card works in. */
+  sizes: [CardSize, ...CardSize[]];
+  /** Suggested view: defaults for every view option. */
+  view: MetricCardView;
+}
+
+export interface MetricResolvedWindow {
+  label: MetricWindow;
+  /** Absent for `all`. */
+  since?: string;
+  until: string;
+}
+
+export type BucketState = "complete" | "partial" | "missing";
+
+export interface MetricPoint {
+  /** Bucket start, UTC. */
+  time: string;
+  /** null when `missing`. */
+  value: number | null;
+  state: BucketState;
+  /** Periods reported in the bucket, for a key reported by period. */
+  reported?: number;
+  expected?: number;
+}
+
+export interface MetricResult {
+  /** null: no facts in the window. */
+  value: number | null;
+  count: number;
+  headline: MetricHeadline;
+  /** For `last_full_bucket`: the bucket the headline is. */
+  headlineBucket?: string;
+  window: MetricResolvedWindow;
+  /** The window total, for the `total` footer. */
+  total: number | null;
+  bucket?: { type: "time"; unit: MetricBucket };
+  points?: MetricPoint[];
+}
+
+export interface MetricCardError {
+  code: string;
+  message: string;
+}
+
+/** One card of `POST /metrics/reads`. A refused card does not fail the batch. */
+export type MetricCardRead =
+  | { cardId: string; asOf: string; result: MetricResult }
+  | { cardId: string; asOf: string; error: MetricCardError };
+
+/** What the page asks the service for, one per placed card. */
+export interface MetricCardReadRequest {
+  cardId: string;
+  key: OutcomeKeyRef;
+  operation: MetricOperation;
+  window: MetricWindow;
+  bucket: MetricBucket | null;
+  headline: MetricHeadline;
+}

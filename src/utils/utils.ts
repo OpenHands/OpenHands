@@ -14,8 +14,14 @@ const mergeTailwindClasses = extendTailwindMerge({
   extend: {
     theme: {
       spacing: ["code-inline-x", "code-inline-y", "code-block"],
-      radius: ["pill", "composer", "file-action", "facet-control"],
-      text: ["4xs", "xs-plus", "sm-plus", "title"],
+      radius: [
+        "pill",
+        "composer",
+        "file-action",
+        "facet-control",
+        "sparkline-bar",
+      ],
+      text: ["4xs", "xs-plus", "sm-plus", "title", "composer"],
       tracking: [
         "metadata",
         "label",
@@ -33,11 +39,30 @@ const mergeTailwindClasses = extendTailwindMerge({
         "transition-panel-width",
         "transition-sidebar-width",
       ],
+      "max-h": ["dialog-scroll-height"],
       animate: ["animate-chat-status-pulse"],
       shadow: [
         "shadow-badge-inset",
         "shadow-reorder-before",
         "shadow-reorder-after",
+        "shadow-automation-streaming",
+        "shadow-session-ready",
+      ],
+      "bg-image": ["bg-automation-pending"],
+      w: [
+        {
+          "w-chat-skeleton": [
+            "25",
+            "60",
+            "45",
+            "65",
+            "35",
+            "50",
+            "30",
+            "75",
+            "55",
+          ],
+        },
       ],
     },
   },
