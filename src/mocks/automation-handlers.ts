@@ -15,9 +15,11 @@ import type {
   AutomationsResponse,
   AutomationRun,
   AutomationRunsResponse,
+  Factory,
+  FactoryPage,
 } from "#/types/automation";
 import { AutomationRunStatus } from "#/types/automation";
-import { MOCK_AUTOMATIONS_RESPONSE } from "./automations.mock";
+import { MOCK_AUTOMATIONS_RESPONSE, MOCK_FACTORIES } from "./automations.mock";
 import { MOCK_AUTOMATION_RUNS } from "./automation-runs.mock";
 import { randomUUID } from "#/utils/random-uuid";
 
@@ -67,6 +69,7 @@ const CAPABILITIES: DeploymentCapabilities = {
     "automationDrafts",
     // Changing a preset's repositories with PATCH is newer than the fixture too.
     "repoUpdate",
+    "factories",
   ],
   repoProviders: ["bitbucket", "github", "gitlab"],
   eventSources: [
@@ -252,6 +255,13 @@ const automations = new Map<string, Automation>(
   MOCK_AUTOMATIONS_RESPONSE.automations.map((a) => [a.id, { ...a }]),
 );
 
+const withAutomationCount = (factory: Factory): Factory => ({
+  ...factory,
+  automation_count: Array.from(automations.values()).filter(
+    (a) => a.factory_id === factory.id,
+  ).length,
+});
+
 // Server-backed automation drafts (OpenHands/automation PR #417). Held in
 // memory for the mock session; the service treats the draft row as the source
 // of truth while editing and materializes it on dispatch.
@@ -270,6 +280,16 @@ interface MockDraft {
 }
 
 const drafts = new Map<string, MockDraft>();
+
+/** Saved factory pages by factory id. A factory without one has the default layout. */
+const factoryPages = new Map<string, FactoryPage>();
+const factoryPageOf = (factoryId: string): FactoryPage =>
+  factoryPages.get(factoryId) ?? {
+    id: "default",
+    name: "Default",
+    cards: null,
+    version: 0,
+  };
 
 function toDraftResponse(draft: MockDraft): AutomationDraftApiResponse {
   return {
@@ -340,8 +360,11 @@ export const AUTOMATION_HANDLERS = [
     const offset = Number(url.searchParams.get("offset") ?? "0");
 
     const tag = url.searchParams.get("tag");
+    const factoryId = url.searchParams.get("factory_id");
     const all = Array.from(automations.values()).filter(
-      (automation) => !tag || automation.tags?.includes(tag),
+      (automation) =>
+        (!tag || automation.tags?.includes(tag)) &&
+        (!factoryId || automation.factory_id === factoryId),
     );
     const page = all.slice(offset, offset + limit);
 
@@ -352,6 +375,40 @@ export const AUTOMATION_HANDLERS = [
 
     return HttpResponse.json(response);
   }),
+
+  // Registered before /v1/:id so "factories" is not read as an automation id.
+  http.get("*/api/automation/v1/factories", () =>
+    HttpResponse.json({
+      factories: MOCK_FACTORIES.map(withAutomationCount),
+      total: MOCK_FACTORIES.length,
+    }),
+  ),
+
+  http.get("*/api/automation/v1/factories/:id", ({ params }) => {
+    const found = MOCK_FACTORIES.find((f) => f.id === params.id);
+    return found
+      ? HttpResponse.json(withAutomationCount(found))
+      : HttpResponse.json({ detail: "Factory not found" }, { status: 404 });
+  }),
+
+  // GET /api/automation/v1/factories/:id/pages/default — The saved layout
+  http.get("*/api/automation/v1/factories/:id/pages/default", ({ params }) =>
+    HttpResponse.json(factoryPageOf(String(params.id))),
+  ),
+
+  // PUT /api/automation/v1/factories/:id/pages/default — Save the layout.
+  // No version check: nobody else can save in this tab's memory.
+  http.put(
+    "*/api/automation/v1/factories/:id/pages/default",
+    async ({ params, request }) => {
+      const factoryId = String(params.id);
+      const { cards } = (await request.json()) as Pick<FactoryPage, "cards">;
+      const current = factoryPageOf(factoryId);
+      const saved = { ...current, cards, version: current.version + 1 };
+      factoryPages.set(factoryId, saved);
+      return HttpResponse.json(saved);
+    },
+  ),
 
   // GET /api/automation/v1/tags — The org's tags with counts. Registered
   // before /v1/:id so "tags" is not read as an automation id.

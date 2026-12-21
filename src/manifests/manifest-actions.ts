@@ -29,6 +29,7 @@ import {
 import { packBundle } from "./manifest-bundle";
 import type {
   SetupEntry,
+  SetupFormFields,
   SetupFormValue,
   SetupFormValues,
   SetupRequestBody,
@@ -77,35 +78,42 @@ async function uploadedTarballBytes(
  * templates finish setup this way, and the template page asks for help
  * through it.
  */
-export function useStartSetupConversation() {
+export function useStartSetupConversation(visibleFields: SetupFormFields) {
   const createConversation = useCreateConversation();
 
   return useCallback(
     async (
       message: string,
-      templateId?: string,
+      draft: AutomationSetupDraft,
+      values: SetupFormValues,
     ): Promise<SetupActionResult> => {
-      const draft: AutomationSetupDraft = {
-        kind: "prompt",
-        prompt: "",
-        ...(templateId ? { templateId } : {}),
-      };
+      // Only active, visible answers belong in the first turn. Uploads stay local.
+      const templateAnswers = Object.fromEntries(
+        Object.keys(visibleFields).flatMap((name) => {
+          const value = values[name];
+          if (value === undefined || isFileValue(value)) return [];
+          return [[name, value] as const];
+        }),
+      );
       const conversation = await createConversation.mutateAsync({
         query: message,
         automationSetup: true,
-        automationSetupContext: buildAutomationSetupContext(draft),
+        automationSetupContext: buildAutomationSetupContext(
+          draft,
+          templateAnswers,
+        ),
         entryPoint: "automation_template",
       });
       initializeAutomationFormSession(conversation.conversation_id, draft);
       markAutomationSetupHandoff(conversation.conversation_id);
       return { response: { ...conversation } };
     },
-    [createConversation],
+    [createConversation, visibleFields],
   );
 }
 
-export function useSetupAction() {
-  const startConversation = useStartSetupConversation();
+export function useSetupAction(visibleFields: SetupFormFields) {
+  const startConversation = useStartSetupConversation(visibleFields);
 
   // The last archive uploaded, and what the service called it. An upload that
   // is followed by a create the service rejects cannot be taken back - the
@@ -125,7 +133,15 @@ export function useSetupAction() {
       selectedAction?: string | null,
     ): Promise<SetupActionResult> => {
       if (!payload) {
-        return startConversation(buildAssistedMessage(entry, values), entry.id);
+        return startConversation(
+          buildAssistedMessage(entry, values),
+          {
+            kind: "prompt",
+            prompt: "",
+            templateId: entry.id,
+          },
+          values,
+        );
       }
 
       // A bundle entry ships a script rather than a prompt, so what it creates

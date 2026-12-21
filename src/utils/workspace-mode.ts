@@ -6,12 +6,6 @@ export const DEFAULT_WORKSPACE_MODE: WorkspaceMode = "local_repo";
 
 const HOST_WORKSPACE_MODES: WorkspaceMode[] = ["local_repo", "new_worktree"];
 
-export const ALL_LOCAL_WORKSPACE_MODES: WorkspaceMode[] = [
-  "local_repo",
-  "new_worktree",
-  "docker_container",
-];
-
 /** Display form factor for the Environment chip alongside the Workspace chip. */
 export type EnvironmentChipDisplay = "chip" | "icon-only";
 

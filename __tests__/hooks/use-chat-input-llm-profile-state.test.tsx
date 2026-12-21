@@ -184,7 +184,6 @@ describe("useChatInputLlmProfileState", () => {
     fetchCloudIntegrationsConfigMock.mockResolvedValue({
       deploymentMode: "cloud",
       isAgentProfilesEnabled: false,
-      isUnifiedAgentProfilesEnabled: true,
     });
     backendKind.id = "b1";
     backendKind.kind = "local";
@@ -315,7 +314,6 @@ describe("useChatInputLlmProfileState", () => {
       fetchCloudIntegrationsConfigMock.mockResolvedValue({
         deploymentMode: "self_hosted",
         isAgentProfilesEnabled: false,
-        isUnifiedAgentProfilesEnabled: false,
       });
       // Activated before the feature was turned off.
       activeAgent("reviewer", "Smart");
@@ -329,7 +327,7 @@ describe("useChatInputLlmProfileState", () => {
       );
     });
 
-    it("activates a home pick instead of editing the activated agent profile", async () => {
+    it("holds an owner's home pick for the next launch instead of activating it org-wide", async () => {
       const { result } = renderState();
       // Until the instance config arrives the pill still names "Smart".
       await waitFor(() =>
@@ -338,7 +336,8 @@ describe("useChatInputLlmProfileState", () => {
 
       result.current.selectProfile("Smart");
 
-      expect(switchAndLog).toHaveBeenCalledWith(null, "Smart");
+      expect(setHomeLlmProfile).toHaveBeenCalledWith("Smart");
+      expect(switchAndLog).not.toHaveBeenCalled();
       expect(updateAgentProfileMock).not.toHaveBeenCalled();
     });
   });

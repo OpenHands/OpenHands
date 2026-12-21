@@ -89,14 +89,26 @@ describe("ExtensionsMobileHub", () => {
     );
   });
 
-  it("keeps main's Cloud MCP and Skills links when unified Agent Profiles are off", () => {
+  it("keeps Cloud MCP and Skills links on self-hosted instances when unified Agent Profiles are off", async () => {
     setRegisteredBackends([cloudBackend]);
     setActiveSelection({ backendId: cloudBackend.id });
+    server.use(
+      http.get("*/api/v1/web-client/config", () =>
+        HttpResponse.json({
+          providers_configured: [],
+          feature_flags: {
+            deployment_mode: "self_hosted",
+            enable_agent_profiles_page: false,
+          },
+        }),
+      ),
+    );
     renderMobileHub(<ExtensionsMobileHub />);
     const hub = screen.getByTestId("extensions-mobile-hub");
-    expect(within(hub).getByTestId("sidebar-extensions-/mcp")).toHaveAttribute(
-      "href",
-      "/mcp",
+    await waitFor(() =>
+      expect(
+        within(hub).getByTestId("sidebar-extensions-/mcp"),
+      ).toHaveAttribute("href", "/mcp"),
     );
     expect(
       within(hub).getByTestId("sidebar-extensions-/skills"),
@@ -136,10 +148,22 @@ describe("ExtensionsMobileHub", () => {
     });
 
     it("shows the Apps item on an instance that serves organization-approved Apps", async () => {
+      const unhandledApps = vi.fn();
+      const observeUnhandledApps = ({ request }: { request: Request }) => {
+        if (
+          new URL(request.url).pathname.endsWith("/canvas-extensions/installed")
+        ) {
+          unhandledApps();
+        }
+      };
+      server.events.on("request:unhandled", observeUnhandledApps);
       // Arrange
       setRegisteredBackends([cloudBackend]);
       setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
       server.use(
+        http.get("*/api/organizations/org-1/canvas-extensions/installed", () =>
+          HttpResponse.json({ canvas_extensions: [] }),
+        ),
         http.get("*/api/v1/web-client/config", () =>
           HttpResponse.json({
             providers_configured: [],
@@ -151,17 +175,22 @@ describe("ExtensionsMobileHub", () => {
         ),
       );
 
-      // Act
-      renderMobileHub(<ExtensionsMobileHub />);
+      try {
+        // Act
+        renderMobileHub(<ExtensionsMobileHub />);
 
-      // Assert
-      const hub = screen.getByTestId("extensions-mobile-hub");
-      expect(
-        await within(hub).findByTestId("sidebar-extensions-/apps"),
-      ).toHaveAttribute("href", "/apps");
-      expect(
-        within(hub).queryByTestId("sidebar-extensions-/plugins"),
-      ).not.toBeInTheDocument();
+        // Assert
+        const hub = screen.getByTestId("extensions-mobile-hub");
+        expect(
+          await within(hub).findByTestId("sidebar-extensions-/apps"),
+        ).toHaveAttribute("href", "/apps");
+        expect(
+          within(hub).queryByTestId("sidebar-extensions-/plugins"),
+        ).not.toBeInTheDocument();
+        expect(unhandledApps).not.toHaveBeenCalled();
+      } finally {
+        server.events.removeListener("request:unhandled", observeUnhandledApps);
+      }
     });
   });
 });

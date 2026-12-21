@@ -117,15 +117,27 @@ describe("ExtensionsNavigation", () => {
     ).toEqual(["/marketplace", "/plugins", "/apps"]);
   });
 
-  it("keeps main's Cloud MCP and Skills links when unified Agent Profiles are off", () => {
+  it("keeps Cloud MCP and Skills links on self-hosted instances when unified Agent Profiles are off", async () => {
     setRegisteredBackends([cloudBackend]);
     setActiveSelection({ backendId: cloudBackend.id });
+    server.use(
+      http.get("*/api/v1/web-client/config", () =>
+        HttpResponse.json({
+          providers_configured: [],
+          feature_flags: {
+            deployment_mode: "self_hosted",
+            enable_agent_profiles_page: false,
+          },
+        }),
+      ),
+    );
     renderExtensionsNavigation(<ExtensionsNavigation />);
     const nav = screen.getByTestId("extensions-navbar-desktop");
 
-    expect(within(nav).getByTestId("sidebar-extensions-/mcp")).toHaveAttribute(
-      "href",
-      "/mcp",
+    await waitFor(() =>
+      expect(
+        within(nav).getByTestId("sidebar-extensions-/mcp"),
+      ).toHaveAttribute("href", "/mcp"),
     );
     expect(
       within(nav).getByTestId("sidebar-extensions-/skills"),
@@ -171,10 +183,22 @@ describe("ExtensionsNavigation", () => {
     });
 
     it("shows the Apps item on an instance that serves organization-approved Apps", async () => {
+      const unhandledApps = vi.fn();
+      const observeUnhandledApps = ({ request }: { request: Request }) => {
+        if (
+          new URL(request.url).pathname.endsWith("/canvas-extensions/installed")
+        ) {
+          unhandledApps();
+        }
+      };
+      server.events.on("request:unhandled", observeUnhandledApps);
       // Arrange
       setRegisteredBackends([cloudBackend]);
       setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
       server.use(
+        http.get("*/api/organizations/org-1/canvas-extensions/installed", () =>
+          HttpResponse.json({ canvas_extensions: [] }),
+        ),
         http.get("*/api/v1/web-client/config", () =>
           HttpResponse.json({
             providers_configured: [],
@@ -186,17 +210,22 @@ describe("ExtensionsNavigation", () => {
         ),
       );
 
-      // Act
-      renderExtensionsNavigation(<ExtensionsNavigation />);
+      try {
+        // Act
+        renderExtensionsNavigation(<ExtensionsNavigation />);
 
-      // Assert
-      const nav = screen.getByTestId("extensions-navbar-desktop");
-      expect(
-        await within(nav).findByTestId("sidebar-extensions-/apps"),
-      ).toHaveAttribute("href", "/apps");
-      expect(
-        within(nav).queryByTestId("sidebar-extensions-/plugins"),
-      ).not.toBeInTheDocument();
+        // Assert
+        const nav = screen.getByTestId("extensions-navbar-desktop");
+        expect(
+          await within(nav).findByTestId("sidebar-extensions-/apps"),
+        ).toHaveAttribute("href", "/apps");
+        expect(
+          within(nav).queryByTestId("sidebar-extensions-/plugins"),
+        ).not.toBeInTheDocument();
+        expect(unhandledApps).not.toHaveBeenCalled();
+      } finally {
+        server.events.removeListener("request:unhandled", observeUnhandledApps);
+      }
     });
   });
 
