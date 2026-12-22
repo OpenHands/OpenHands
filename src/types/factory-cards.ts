@@ -23,8 +23,13 @@ export interface OutcomeKeyRef {
   grain?: OutcomeGrain;
 }
 
-/** `last` reads the newest value, for example a median the automation writes. */
-export type MetricOperation = "sum" | "count" | "avg" | "min" | "max" | "last";
+/**
+ * `last` reads the newest value, for example a median the automation writes.
+ * `ratio` divides one aggregate by another; the service does the division, so
+ * a ratio cannot be rebuilt by adding up its buckets.
+ */
+export type MetricOperation =
+  "sum" | "count" | "avg" | "min" | "max" | "last" | "ratio";
 
 export type MetricWindow = "24h" | "7d" | "30d" | "all";
 

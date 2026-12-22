@@ -1211,6 +1211,56 @@ describe("AutomationService factories", () => {
       });
     });
 
+    it("does not add up the buckets of a ratio, which the service alone can divide", async () => {
+      // Arrange
+      localAxios.post.mockResolvedValueOnce({
+        data: {
+          cards: [
+            seriesEntry([
+              point(16, 0.6, 10),
+              point(17, 0.4, 10),
+              point(18, 0.5, 10),
+            ]),
+          ],
+        },
+      });
+
+      // Act
+      const [read] = await AutomationService.readFactoryPageCards("factory-1", [
+        seriesRequest({ operation: "ratio" }),
+      ]);
+
+      // Assert
+      expect(read).toMatchObject({
+        result: { value: null, headline: "window_total" },
+      });
+    });
+
+    it("reads the newest complete bucket of a ratio as its last full bucket", async () => {
+      // Arrange
+      localAxios.post.mockResolvedValueOnce({
+        data: {
+          cards: [
+            seriesEntry([
+              point(16, 0.6, 10),
+              point(17, 0.4, 10),
+              point(18, 0.5, 10, "partial"),
+            ]),
+          ],
+        },
+      });
+
+      // Act
+      const [read] = await AutomationService.readFactoryPageCards("factory-1", [
+        seriesRequest({ operation: "ratio", headline: "last_full_bucket" }),
+      ]);
+
+      // Assert
+      expect(read).toMatchObject({
+        result: { value: 0.4, headline: "last_full_bucket" },
+      });
+    });
+
     it("weights bucket averages by their facts and skips missing buckets", async () => {
       // Arrange
       localAxios.post.mockResolvedValueOnce({
