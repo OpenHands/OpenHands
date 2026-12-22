@@ -4,7 +4,8 @@ import {
   setActiveSelection,
   setRegisteredBackends,
 } from "#/api/backend-registry/active-store";
-import { callCloudProxy } from "#/api/cloud/proxy";
+import { HttpError } from "@openhands/typescript-client";
+import { callCloudProxy, callCloudProxyStream } from "#/api/cloud/proxy";
 import { getOrganizationSuspension } from "#/api/cloud/organization-suspension-store";
 import type { Backend } from "#/api/backend-registry/types";
 
@@ -322,5 +323,116 @@ describe("callCloudProxy organization suspension", () => {
       "organization",
     );
     expect(getOrganizationSuspension(cookieCloud.id, "org-next")).toBe(null);
+  });
+
+  it("throws HttpError with parsed JSON body and records organization suspension on 403 stream errors", async () => {
+    // Arrange
+    setRegisteredBackends([cookieCloud]);
+    setActiveSelection({
+      backendId: cookieCloud.id,
+      orgId: "org-stream-suspended",
+    });
+    fetchMock.mockResolvedValueOnce(
+      mockJsonResponse({ detail: "Organization is suspended" }, 403),
+    );
+
+    // Act
+    const rejection = callCloudProxyStream({
+      backend: cookieCloud,
+      method: "POST",
+      path: "/api/automation/v1/factories/factory-1/pages/default/reads",
+      body: { cards: [] },
+    });
+
+    // Assert
+    await expect(rejection).rejects.toBeInstanceOf(HttpError);
+    await expect(rejection).rejects.toMatchObject({
+      status: 403,
+      response: { detail: "Organization is suspended" },
+    });
+    expect(
+      getOrganizationSuspension(cookieCloud.id, "org-stream-suspended"),
+    ).toBe("organization");
+  });
+
+  it("records membership suspension and preserves raw/empty bodies and non-HttpError behavior on callCloudProxyStream", async () => {
+    // Arrange
+    setRegisteredBackends([cookieCloud]);
+    setActiveSelection({
+      backendId: cookieCloud.id,
+      orgId: "org-stream-member",
+    });
+    fetchMock
+      .mockResolvedValueOnce(
+        mockJsonResponse({ detail: "User membership is suspended" }, 403),
+      )
+      .mockResolvedValueOnce(
+        new Response("plain gateway error", {
+          status: 502,
+          statusText: "Bad Gateway",
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response("", { status: 500, statusText: "Internal Server Error" }),
+      )
+      .mockRejectedValueOnce(new DOMException("Aborted", "AbortError"));
+
+    // Act & Assert — 403 membership suspension
+    await expect(
+      callCloudProxyStream({
+        backend: cookieCloud,
+        method: "POST",
+        path: "/api/automation/v1/factories/factory-1/pages/default/reads",
+        body: { cards: [] },
+      }),
+    ).rejects.toBeInstanceOf(HttpError);
+    expect(getOrganizationSuspension(cookieCloud.id, "org-stream-member")).toBe(
+      "membership",
+    );
+
+    // Non-JSON text body
+    await expect(
+      callCloudProxyStream({
+        backend: cookieCloud,
+        method: "GET",
+        path: "/api/stream",
+      }),
+    ).rejects.toMatchObject({
+      status: 502,
+      statusText: "Bad Gateway",
+      response: "plain gateway error",
+      message:
+        "Cloud proxy stream failed (502 Bad Gateway): plain gateway error",
+    });
+
+    // Empty body -> response is "" and message omits ": <body>"
+    await expect(
+      callCloudProxyStream({
+        backend: cookieCloud,
+        method: "GET",
+        path: "/api/stream",
+      }),
+    ).rejects.toMatchObject({
+      status: 500,
+      statusText: "Internal Server Error",
+      response: "",
+      message: "Cloud proxy stream failed (500 Internal Server Error)",
+    });
+
+    // Non-HttpError (aborted fetch) leaves suspension store unchanged
+    setActiveSelection({
+      backendId: cookieCloud.id,
+      orgId: "org-stream-abort",
+    });
+    await expect(
+      callCloudProxyStream({
+        backend: cookieCloud,
+        method: "GET",
+        path: "/api/stream",
+      }),
+    ).rejects.toThrow("Aborted");
+    expect(getOrganizationSuspension(cookieCloud.id, "org-stream-abort")).toBe(
+      null,
+    );
   });
 });
