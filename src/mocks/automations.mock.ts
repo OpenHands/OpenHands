@@ -22,6 +22,13 @@ export const MOCK_METRICS_FACTORY_ID = "f1000000-0000-0000-0000-000000000002";
 /** Merged PRs per day, oldest first; the last day is today. */
 export const MOCK_MERGED_PRS_PER_DAY = [0, 5, 3, 0, 4, 6, 2, 7];
 
+/** The newest snapshot of the merged PRs factory's Open PRs table card. */
+export const MOCK_OPEN_PRS_ROWS = [
+  ["#101", 12],
+  ["#102", 7],
+  ["#103", 3],
+];
+
 export const MOCK_FACTORIES: Factory[] = [
   {
     id: MOCK_FACTORY_ID,
@@ -80,10 +87,31 @@ export const MOCK_FACTORIES: Factory[] = [
         display: { format: "number", unit: "PRs" },
         default_view: { headline: "window_total", window: "7d" },
       },
+      {
+        id: "open-prs",
+        type: "table",
+        title: "Open PRs",
+        description: "Oldest open pull requests recorded by the QA fixture.",
+        query: {
+          key: "open_prs",
+          stream_name: "code-review",
+          headline_key: "open_prs_count",
+        },
+        display: { unit: "open" },
+      },
     ],
     outcome_keys: {
       merged_prs: { kind: "flow" },
       reviewed_prs: { kind: "flow" },
+      open_prs: {
+        type: "json",
+        shape: "table.v1",
+        columns: [
+          { name: "pr", title: "PR", type: "string" },
+          { name: "age_days", title: "Age (days)", type: "integer" },
+        ],
+      },
+      open_prs_count: { type: "number", kind: "level" },
     },
   },
 ];
