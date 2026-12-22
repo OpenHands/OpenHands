@@ -5,7 +5,7 @@ of Agent Canvas. Read this index before driving the app, then open the matching
 feature file and run its recipe with `control-openhands`. The map is not a claim
 that every row passes today; the run's evidence ledger is.
 
-Maintenance baseline: main@e0e833d08c8694f62eed11fe80cf8715852c5023 (2026-12-21). The next maintenance pass starts from this commit; a pass proposes the next baseline in its PR, and merging that PR accepts it.
+Maintenance baseline: main@c83a461affe84c22852783265fc6dfb25c32b9da (2026-12-22). The next maintenance pass starts from this commit; a pass proposes the next baseline in its PR, and merging that PR accepts it.
 
 ## Baseline preconditions
 
@@ -236,11 +236,11 @@ How to write and prove new entries: [../mapping.md](../mapping.md).
 | F04 | [Conversation list and folders](F04-conversation-list.md) | sidebar list, View presets, workspace folders, tags, rename/pin/archive/delete, load more | sidebar on every page | several conversations; fixture repos | 51 |
 | F05 | [Composer, slash commands and plan mode](F05-composer.md) | send, drafts, attachments, model pill, slash commands, `/goal`, plan mode, dictation | home and conversation composer | LLM | 32 |
 | F06 | [Agent activity](F06-agent-activity.md) | messages, tool events, thinking, empty state, confirmation mode, stop/resume, errors, branching | `/conversations/<id>` | LLM | 47 |
-| F07 | [Conversation page, header and menu](F07-conversation-page.md) | title rename, status menu, ⋯ menu (skills, hooks, tools, export, download, cost, stop, delete), git bar, overview | sidebar row, URL, `/panel` | LLM; fixture repo; Cloud items blocked | 26 |
-| F08 | [Workspace drawer: files and changes](F08-workspace-files-and-changes.md) | Files tab, Commits and uncommitted changes, diff viewer, file links in chat | panel toggle, file links | LLM; fixture repo | 35 |
+| F07 | [Conversation page, header and menu](F07-conversation-page.md) | title rename, status menu, ⋯ menu (skills, hooks, tools, export, download, cost, stop, delete), git bar, overview | sidebar row, URL, `/panel` | LLM; fixture repo; Cloud items blocked | 27 |
+| F08 | [Workspace drawer: files and changes](F08-workspace-files-and-changes.md) | Files tab, Commits and uncommitted changes, diff viewer, file links in chat | panel toggle, file links | LLM; fixture repo | 36 |
 | F09 | [Settings shell and navigation](F09-settings-shell.md) | settings navigation, phone hub, deep links, update card, backend note | gear, command menu, URLs | baseline; deep links before `llm preset` | 26 |
 | F10 | [LLM profiles](F10-llm-profiles.md) | the agent form's LLM card and Add/Edit LLM Profile modal: create, edit, rename, delete, default, advanced fields, validation | `/agents` agent form (`/settings/llm` redirects there) | fresh run; DeepSeek key | 25 |
-| F11 | [Provider connections](F11-provider-connections.md) | Add connection in the Model Router editor; profiles linked to a connection (no UI to edit, rotate or delete, #20493) | `/agents` agent form, Model Router card | fresh run; DeepSeek key | 7 |
+| F11 | [Provider connections](F11-provider-connections.md) | the Agent page's Provider connections section: list, add, edit, rotate key, bulk-add models, delete (refused while linked); command-menu entry; Add connection in the Model Router editor; profiles linked to a connection | `/agents` (section below the profile list), command menu **Provider connections**, agent form Model Router card | fresh run; dummy `QA_` keys; DeepSeek key for the linked-profile run | 18 |
 | F12 | [Model router](F12-model-router.md) | routers in the agent form: templates, create, edit, delete, run on first message, routing effect; Cloud router page | `/agents` agent form (local `/settings/meta-llm` redirects); Cloud `/settings/meta-llm` | LLM profiles | 26 |
 | F13 | [Agent profiles](F13-agent-profiles.md) | the Agent page: OpenHands and ACP profiles, agent form and optional cards, duplicate, name rules, active profile, LLM, MCP and secret scoping | sidebar **Agents**, `/agents` (`/settings/agents` redirects) | fresh run; LLM | 32 |
 | F14 | [Secrets](F14-secrets.md) | the agent form's Secrets card: list, add, include, reveal, delete, agent access and requests | `/agents` agent form (`/settings/secrets` redirects) | LLM for agent access | 10 |
@@ -260,11 +260,11 @@ How to write and prove new entries: [../mapping.md](../mapping.md).
 | F28 | [Automation setup page](F28-automation-setup-page.md) | blank form, kind toggle, schedule presets, event fields, timeout, draft save and validation, draft Test, Create | **Add Automation → Create Automation**, `/automations/setup`, draft Resume, kebab Edit | automation service; no LLM | 29 |
 | F29 | [ACP agent sessions](F29-acp-sessions.md) | an ACP (Codex) conversation: narration order, tool cards, edits and Changes, follow-up, model switch, Stop, reload and restart, usage | Home composer with an ACP profile active (F13) | approved Codex login (`CODEX_AUTH_JSON`); fixture repo | 13 |
 | F30 | [Experimental features and reactions](F30-experimental-features.md) | Experimental settings page, flag switches, notice; agent and user emoji reactions, picker placement | `/settings/experimental`, settings navigation, command menu; reactions under messages | LLM; local backend (Cloud hides it) | 9 |
-| F31 | [Factories](F31-factories.md) | Factories list and factory pages, a factory's Description, create and rename, the dashboard limited to one factory, moving an automation out of a factory, the experimental switch | sidebar **Factories**, `/factories`, `/factories/<id>`, an automation's actions menu | local backend with Agent Server 1.63.1 or newer and an automation service with factories; Cloud and Enterprise flag and member view: blocked | 24 |
+| F31 | [Factories](F31-factories.md) | Factories list and factory pages, a factory's Description, create and rename, the dashboard limited to one factory, moving an automation out of a factory, the experimental switch | sidebar **Factories**, `/factories`, `/factories/<id>`, an automation's actions menu | local backend with Agent Server 1.63.1 or newer and an automation service with factories; Cloud and Enterprise flag and member view: blocked | 26 |
 | F32 | [Projects (default view)](F32-projects.md) | flag gate, projects in the sidebar, New project with a server-started coordinator, board grouped by what needs you, Resolve/Reopen, membership, files (preview, download, delete), attach to a message, badge and compact headers | rail Projects (New project), sidebar Projects section and its +, `/projects/<id>`, project badge | `projects` experimental flag; Agent Server with #6602 (73513fdee+); real LLM for coordinator branches | 21 |
 | F33 | [Marketplace](F33-marketplace.md) | the experimental Marketplace switch, one catalog of MCP servers, skills, plugins, Apps and templates: kind tabs, search, facets, details panel, install/manage/set up/replace, adding marketplaces from other repositories, trust, refresh, remove, catalog errors | **Customize** with the switch on, `/marketplace` | Settings → Experimental → Marketplace; github.com for added repositories | 15 |
 
-33 families, 995 sub-features. `control-openhands map ids` lists every ID with its file.
+33 families, 1010 sub-features. `control-openhands map ids` lists every ID with its file.
 
 ### Neighbouring families
 
