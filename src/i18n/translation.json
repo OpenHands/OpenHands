@@ -48959,6 +48959,24 @@
     "ca": "Tothom veu la disposició que deses: les targetes, el seu ordre i les seves mides. Les altres opcions de les targetes i les targetes d'exemple encara no es desen.",
     "id": "Semua orang melihat tata letak yang Anda simpan: kartu, urutan, dan ukurannya. Opsi kartu lainnya dan kartu contoh belum disimpan."
   },
+  "FACTORIES$EDIT_LAYOUT_HINT_CARD_OPTIONS": {
+    "en": "Everyone sees the layout you save: the cards, their order, their sizes and each card's options. Sample cards are not saved.",
+    "zh-CN": "所有人都会看到您保存的布局：卡片、顺序、大小以及每张卡片的选项。示例卡片不会保存。",
+    "zh-TW": "所有人都會看到您儲存的版面配置：卡片、順序、大小以及每張卡片的選項。範例卡片不會儲存。",
+    "de": "Alle sehen das Layout, das du speicherst: die Karten, ihre Reihenfolge, ihre Größen und die Optionen jeder Karte. Beispielkarten werden nicht gespeichert.",
+    "ko-KR": "저장한 레이아웃은 모두에게 표시됩니다: 카드, 순서, 크기, 각 카드의 옵션. 샘플 카드는 저장되지 않습니다.",
+    "no": "Alle ser oppsettet du lagrer: kortene, rekkefølgen, størrelsene og valgene for hvert kort. Eksempelkort lagres ikke.",
+    "it": "Tutti vedono il layout che salvi: le schede, il loro ordine, le loro dimensioni e le opzioni di ogni scheda. Le schede di esempio non vengono salvate.",
+    "pt": "Todos veem o layout que você salva: os cartões, a ordem, os tamanhos e as opções de cada cartão. Os cartões de exemplo não são salvos.",
+    "es": "Todos ven el diseño que guardas: las tarjetas, su orden, sus tamaños y las opciones de cada tarjeta. Las tarjetas de ejemplo no se guardan.",
+    "ar": "يرى الجميع التخطيط الذي تحفظه: البطاقات وترتيبها وأحجامها وخيارات كل بطاقة. البطاقات النموذجية لا تُحفظ.",
+    "fr": "Tout le monde voit la disposition que vous enregistrez : les cartes, leur ordre, leurs tailles et les options de chaque carte. Les cartes d'exemple ne sont pas enregistrées.",
+    "tr": "Kaydettiğiniz düzeni herkes görür: kartlar, sıraları, boyutları ve her kartın seçenekleri. Örnek kartlar kaydedilmez.",
+    "ja": "保存したレイアウトは全員に表示されます：カード、その順序とサイズ、各カードのオプション。サンプルカードは保存されません。",
+    "uk": "Усі бачать макет, який ви зберігаєте: картки, їхній порядок, розміри та параметри кожної картки. Зразкові картки не зберігаються.",
+    "ca": "Tothom veu la disposició que deses: les targetes, el seu ordre, les seves mides i les opcions de cada targeta. Les targetes d'exemple no es desen.",
+    "id": "Semua orang melihat tata letak yang Anda simpan: kartu, urutan, ukuran, dan opsi setiap kartu. Kartu contoh tidak disimpan."
+  },
   "FACTORIES$LAYOUT_CONFLICT": {
     "en": "Someone else changed this layout while you were editing. Loading the latest version drops your changes.",
     "zh-CN": "在您编辑期间，其他人更改了此布局。加载最新版本会丢弃您的更改。",
@@ -53890,6 +53908,24 @@
     "uk": "Використати типові",
     "ca": "Usa els valors per defecte",
     "id": "Gunakan bawaan"
+  },
+  "FACTORY_CARDS$OPTIONS_SAVE_ERROR": {
+    "en": "This card's options were not saved.",
+    "zh-CN": "此卡片的选项未保存。",
+    "zh-TW": "此卡片的選項未儲存。",
+    "de": "Die Optionen dieser Karte wurden nicht gespeichert.",
+    "ko-KR": "이 카드의 옵션이 저장되지 않았습니다.",
+    "no": "Valgene for dette kortet ble ikke lagret.",
+    "it": "Le opzioni di questa scheda non sono state salvate.",
+    "pt": "As opções deste cartão não foram salvas.",
+    "es": "Las opciones de esta tarjeta no se guardaron.",
+    "ar": "لم تُحفظ خيارات هذه البطاقة.",
+    "fr": "Les options de cette carte n'ont pas été enregistrées.",
+    "tr": "Bu kartın seçenekleri kaydedilmedi.",
+    "ja": "このカードのオプションは保存されませんでした。",
+    "uk": "Параметри цієї картки не збережено.",
+    "ca": "Les opcions d'aquesta targeta no s'han desat.",
+    "id": "Opsi kartu ini tidak disimpan."
   },
   "FACTORY_CARDS$OPTIONS_DONE": {
     "en": "Done",

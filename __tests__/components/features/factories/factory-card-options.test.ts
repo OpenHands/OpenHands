@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FIXTURE_DECLARATIONS } from "#/api/factory-cards/fixtures";
+import type { FactoryPagePlacement } from "#/types/automation";
 import {
   bucketOf,
   choicesFor,
@@ -9,11 +10,15 @@ import {
 import {
   BUILTIN_CARDS,
   addCard,
+  cardOptionChanges,
   findFactoryCard,
+  layoutChanges,
   layoutFromPlacements,
   moveCard,
   placementsFor,
+  withCardOptions,
   type MetricFactoryCard,
+  type PlacedCard,
 } from "#/components/features/factories/factory-cards";
 
 const sampleCards: MetricFactoryCard[] = FIXTURE_DECLARATIONS.map(
@@ -477,5 +482,161 @@ describe("placing a card more than once", () => {
       "platform:failed",
       "platform:runs",
     ]);
+  });
+});
+
+describe("card options saved per placement", () => {
+  const runs: PlacedCard = {
+    id: "platform:runs",
+    placementId: "platform:runs",
+    size: "small",
+  };
+  const runsAgain: PlacedCard = { ...runs, placementId: "platform:runs-2" };
+
+  it("shows each placement's saved options over the layout, the layout's title until it has its own", () => {
+    // Arrange
+    const layout = layoutFromPlacements(
+      [
+        { card_id: "platform:runs", view: { size: "small", title: "Old" } },
+        {
+          card_id: "platform:runs",
+          placement_id: "platform:runs-2",
+          view: { size: "tall", title: "Old", footer: "count" },
+        },
+      ],
+      testCards,
+    );
+
+    // Act
+    const shown = withCardOptions(layout, [
+      {
+        placement_id: "platform:runs-2",
+        card_id: "platform:runs",
+        options: { title: "Merged this week", window: "30d", group_by: "x" },
+      },
+      // Options saved for another card under this id are not this placement's.
+      {
+        placement_id: "platform:runs",
+        card_id: "platform:failed",
+        options: { title: "Failed" },
+      },
+    ]);
+
+    // Assert
+    expect(shown).toEqual([
+      { ...runs, view: { title: "Old" } },
+      {
+        ...runsAgain,
+        size: "tall",
+        view: { title: "Merged this week", footer: "count", window: "30d" },
+      },
+    ]);
+  });
+
+  it("sends only the fields this edit changed, null for one set back to its declaration", () => {
+    // Arrange
+    const saved = [
+      {
+        placement_id: "platform:runs",
+        card_id: "platform:runs",
+        options: { title: "Runs", footer: "total" as const, per: "day" },
+      },
+    ];
+
+    // Act
+    const changes = cardOptionChanges(
+      [
+        { ...runs, view: { title: "All runs" } },
+        { ...runsAgain, view: { footer: "as_of", window: "24h" } },
+        {
+          id: "sample:tokens-per-day",
+          placementId: "s",
+          size: "large",
+          view: { title: "x" },
+        },
+      ],
+      saved,
+    );
+
+    // Assert: `per`, which Canvas does not show, is left alone.
+    expect(changes).toEqual([
+      {
+        placementId: "platform:runs",
+        options: { title: "All runs", footer: null },
+      },
+      {
+        placementId: "platform:runs-2",
+        options: { footer: "as_of", window: "24h" },
+      },
+    ]);
+  });
+
+  it("resets a placement left with no option, and sends nothing for one that did not change", () => {
+    // Act
+    const changes = cardOptionChanges(
+      [runs, { ...runsAgain, view: { title: "Today" } }],
+      [
+        {
+          placement_id: "platform:runs",
+          card_id: "platform:runs",
+          options: { title: "Runs", footer: "none" },
+        },
+        {
+          placement_id: "platform:runs-2",
+          card_id: "platform:runs",
+          options: { title: "Today" },
+        },
+      ],
+    );
+
+    // Assert
+    expect(changes).toEqual([{ placementId: "platform:runs", options: null }]);
+  });
+
+  it("keeps the layout as it is when only card options changed", () => {
+    // Arrange
+    const saved = [
+      { card_id: "platform:runs", view: { size: "small" } },
+      {
+        card_id: "platform:runs",
+        placement_id: "platform:runs-2",
+        view: { size: "small" },
+      },
+    ];
+
+    // Act / Assert
+    expect(
+      layoutChanges(
+        [{ ...runs, view: { title: "A", window: "24h" } }, runsAgain],
+        saved,
+        testCards,
+      ),
+    ).toBe(false);
+    expect(layoutChanges([runsAgain, runs], saved, testCards)).toBe(true);
+    expect(
+      layoutChanges([runs, { ...runsAgain, size: "tall" }], saved, testCards),
+    ).toBe(true);
+    expect(layoutChanges(null, null, testCards)).toBe(false);
+    expect(layoutChanges(null, saved, testCards)).toBe(true);
+  });
+
+  it("leaves a title or footer the saved layout shows to the card options", () => {
+    // Arrange
+    const saved: FactoryPagePlacement[] = [
+      {
+        card_id: "platform:runs",
+        view: { size: "small", title: "Runs", footer: "count" },
+      },
+    ];
+
+    // Act / Assert
+    expect(
+      layoutChanges(
+        [{ ...runs, view: { title: "New", footer: "none" } }],
+        saved,
+        testCards,
+      ),
+    ).toBe(false);
+    expect(layoutChanges([runs], saved, testCards)).toBe(false);
   });
 });

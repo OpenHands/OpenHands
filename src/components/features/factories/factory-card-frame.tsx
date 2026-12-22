@@ -14,6 +14,7 @@ import {
 } from "#/components/features/factories/factory-cards";
 import type { FactoryLayout } from "#/hooks/use-factory-layout";
 import { I18nKey } from "#/i18n/declaration";
+import { getApiErrorMessage } from "#/utils/api-error-message";
 import { extensionModuleCardSurfaceClassName } from "#/utils/extension-module-card-classes";
 import { cn } from "#/utils/utils";
 
@@ -57,6 +58,7 @@ export function FactoryCardFrame({
   const { t } = useTranslation("openhands");
   const { size } = placed;
   const name = title;
+  const optionError = layout.optionErrors.get(placed.placementId);
 
   return (
     <li
@@ -154,6 +156,16 @@ export function FactoryCardFrame({
             <X className="size-4" aria-hidden />
           </button>
         </div>
+      ) : null}
+      {optionError !== undefined ? (
+        <p
+          role="alert"
+          data-testid={`factory-card-options-error-${placed.placementId}`}
+          className="mb-1 text-xs text-status-error"
+        >
+          {t(I18nKey.FACTORY_CARDS$OPTIONS_SAVE_ERROR)}{" "}
+          {getApiErrorMessage(optionError, "")}
+        </p>
       ) : null}
       <h3 className="truncate text-sm text-muted">{name}</h3>
       <div

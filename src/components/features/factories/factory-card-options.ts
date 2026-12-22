@@ -148,5 +148,8 @@ export function readRequest(
     window: view.window,
     bucket: bucketOf(view),
     headline: view.headline,
+    ...(view.window !== declaration.view.window && {
+      previewWindow: view.window,
+    }),
   };
 }
