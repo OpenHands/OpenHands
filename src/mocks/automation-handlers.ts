@@ -19,7 +19,11 @@ import type {
   FactoryPage,
 } from "#/types/automation";
 import { AutomationRunStatus } from "#/types/automation";
-import { MOCK_AUTOMATIONS_RESPONSE, MOCK_FACTORIES } from "./automations.mock";
+import {
+  MOCK_AUTOMATIONS_RESPONSE,
+  MOCK_FACTORIES,
+  MOCK_MERGED_PRS_PER_DAY,
+} from "./automations.mock";
 import { MOCK_AUTOMATION_RUNS } from "./automation-runs.mock";
 import { randomUUID } from "#/utils/random-uuid";
 
@@ -70,6 +74,9 @@ const CAPABILITIES: DeploymentCapabilities = {
     // Changing a preset's repositories with PATCH is newer than the fixture too.
     "repoUpdate",
     "factories",
+    "factoryMetricCardReads",
+    // The page saves card titles and footers (OpenHands/automation PR #952).
+    "factoryPageCardDisplay",
   ],
   repoProviders: ["bitbucket", "github", "gitlab"],
   eventSources: [
@@ -281,6 +288,72 @@ interface MockDraft {
 
 const drafts = new Map<string, MockDraft>();
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The service's answer for one installed card (`POST .../pages/default/reads`).
+ * Cards with `default_view.group_by` answer a day series ending today.
+ */
+function mockFactoryCardRead(factory: Factory, cardId: string, asOf: Date) {
+  const card = factory.metric_cards?.find(({ id }) => id === cardId);
+  const asOfIso = asOf.toISOString();
+  const until = asOf.getTime();
+  if (!card) {
+    return {
+      card_id: cardId,
+      as_of: asOfIso,
+      result: null,
+      error: { code: "card_not_found", message: `No card ${cardId}` },
+    };
+  }
+  if (card.default_view?.group_by === "day") {
+    const today = until - (until % DAY_MS);
+    const first = today - (MOCK_MERGED_PRS_PER_DAY.length - 1) * DAY_MS;
+    return {
+      card_id: cardId,
+      as_of: asOfIso,
+      result: {
+        type: "time_series",
+        group_by: "day",
+        window: {
+          label: "7d",
+          since: new Date(first).toISOString(),
+          until: asOfIso,
+        },
+        points: MOCK_MERGED_PRS_PER_DAY.map((value, index) => ({
+          time: new Date(first + index * DAY_MS).toISOString(),
+          value,
+          count: value > 0 ? 1 : 0,
+          state:
+            index === MOCK_MERGED_PRS_PER_DAY.length - 1
+              ? "partial"
+              : "complete",
+        })),
+      },
+      error: null,
+    };
+  }
+  const value =
+    card.query?.key === "merged_prs"
+      ? MOCK_MERGED_PRS_PER_DAY.reduce((a, b) => a + b, 0)
+      : 12;
+  return {
+    card_id: cardId,
+    as_of: asOfIso,
+    result: {
+      type: "scalar",
+      value,
+      count: 6,
+      window: {
+        label: "7d",
+        since: new Date(until - 7 * DAY_MS).toISOString(),
+        until: asOfIso,
+      },
+    },
+    error: null,
+  };
+}
+
 /** Saved factory pages by factory id. A factory without one has the default layout. */
 const factoryPages = new Map<string, FactoryPage>();
 const factoryPageOf = (factoryId: string): FactoryPage =>
@@ -407,6 +480,42 @@ export const AUTOMATION_HANDLERS = [
       const saved = { ...current, cards, version: current.version + 1 };
       factoryPages.set(factoryId, saved);
       return HttpResponse.json(saved);
+    },
+  ),
+
+  // POST /api/automation/v1/factories/:id/pages/default/reads — Card values,
+  // as JSON or as a stream of `card` events that stays open.
+  http.post(
+    "*/api/automation/v1/factories/:id/pages/default/reads",
+    async ({ params, request }) => {
+      const factory = MOCK_FACTORIES.find(({ id }) => id === params.id);
+      if (!factory) {
+        return HttpResponse.json(
+          { detail: "Factory not found" },
+          { status: 404 },
+        );
+      }
+      const body = (await request.json()) as { cards: { card_id: string }[] };
+      const asOf = new Date();
+      const cards = body.cards.map(({ card_id: cardId }) =>
+        mockFactoryCardRead(factory, cardId, asOf),
+      );
+      if (!request.headers.get("accept")?.includes("text/event-stream")) {
+        return HttpResponse.json({ cards });
+      }
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream({
+        start(controller) {
+          for (const card of cards) {
+            controller.enqueue(
+              encoder.encode(`event: card\ndata: ${JSON.stringify(card)}\n\n`),
+            );
+          }
+        },
+      });
+      return new HttpResponse(stream, {
+        headers: { "Content-Type": "text/event-stream" },
+      });
     },
   ),
 

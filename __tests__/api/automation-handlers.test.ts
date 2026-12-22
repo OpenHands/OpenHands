@@ -8,7 +8,10 @@ import {
   AUTOMATION_HANDLERS,
   resetAutomationMockData,
 } from "#/mocks/automation-handlers";
-import { MOCK_AUTOMATIONS_RESPONSE } from "#/mocks/automations.mock";
+import {
+  MOCK_AUTOMATIONS_RESPONSE,
+  MOCK_METRICS_FACTORY_ID,
+} from "#/mocks/automations.mock";
 
 interface PreflightExchange {
   request: { method: string; path: string; body: unknown };
@@ -88,6 +91,8 @@ describe("Automation MSW Handlers", () => {
             "automationDrafts",
             "repoUpdate",
             "factories",
+            "factoryMetricCardReads",
+            "factoryPageCardDisplay",
           ],
           // Newer than the pinned fixture as well: the providers whose
           // repositories a run clones.
@@ -124,6 +129,43 @@ describe("Automation MSW Handlers", () => {
           },
         },
       });
+    });
+  });
+
+  describe("POST /api/automation/v1/factories/:id/pages/default/reads", () => {
+    it("answers a day series for a card with group_by and a scalar otherwise", async () => {
+      // Act
+      const res = await fetch(
+        `/api/automation/v1/factories/${MOCK_METRICS_FACTORY_ID}/pages/default/reads`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            window: "7d",
+            cards: [
+              { card_id: "merged-prs" },
+              { card_id: "merged-prs-over-time" },
+            ],
+          }),
+        },
+      );
+      const { cards } = await res.json();
+
+      // Assert
+      expect(res.status).toBe(200);
+      expect(cards[0].result).toMatchObject({ type: "scalar", value: 27 });
+      const series = cards[1].result;
+      expect(series).toMatchObject({ type: "time_series", group_by: "day" });
+      expect(series.points).toHaveLength(8);
+      expect(series.points.at(-1)).toMatchObject({
+        value: 7,
+        state: "partial",
+      });
+      expect(
+        series.points
+          .slice(0, -1)
+          .every((point: { state: string }) => point.state === "complete"),
+      ).toBe(true);
     });
   });
 

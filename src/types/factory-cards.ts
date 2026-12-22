@@ -28,8 +28,7 @@ export type MetricOperation = "sum" | "count" | "avg" | "min" | "max" | "last";
 
 export type MetricWindow = "24h" | "7d" | "30d" | "all";
 
-/** The hour bucket is build step 5. */
-export type MetricBucket = "day" | "week";
+export type MetricBucket = "hour" | "day" | "week";
 
 export type MetricChart = "none" | "sparkline" | "bars";
 
@@ -85,6 +84,44 @@ export interface MetricCardDeclaration {
   view: MetricCardView;
 }
 
+export type TableColumnType =
+  "string" | "number" | "integer" | "boolean" | "datetime";
+
+export interface TableColumn {
+  name: string;
+  title?: string | null;
+  type: TableColumnType;
+}
+
+export type TableCellValue = string | number | boolean | null;
+
+export type TableCell =
+  | TableCellValue
+  | { v: TableCellValue; f?: string | null; href?: string | null };
+
+/** What a Table card's view holds: a table has no operation, so no headline mode, chart, bucket or footer. */
+export type TableCardView = Pick<MetricCardView, "size" | "window" | "title">;
+
+export interface TableCardDeclaration {
+  id: string;
+  type: "table";
+  query: {
+    key: string;
+    streamName?: string;
+    headlineKey?: string;
+  };
+  display: Pick<
+    MetricCardDisplay,
+    "title" | "description" | "format" | "unit" | "precision" | "currency"
+  >;
+  columns: TableColumn[];
+  sizes: [CardSize, ...CardSize[]];
+  view: TableCardView;
+}
+
+export type FactoryMetricCardDeclaration =
+  MetricCardDeclaration | TableCardDeclaration;
+
 export interface MetricResolvedWindow {
   label: MetricWindow;
   /** Absent for `all`. */
@@ -119,18 +156,39 @@ export interface MetricResult {
   points?: MetricPoint[];
 }
 
+export interface TableMetricResult {
+  type: "table";
+  columns: TableColumn[];
+  rows: TableCell[][];
+  totalRows: number;
+  snapshotAt?: string;
+  headline?: number | null;
+  window: MetricResolvedWindow;
+}
+
 export interface MetricCardError {
   code: string;
   message: string;
 }
 
-/** One card of `POST /metrics/reads`. A refused card does not fail the batch. */
-export type MetricCardRead =
-  | { cardId: string; asOf: string; result: MetricResult }
-  | { cardId: string; asOf: string; error: MetricCardError };
+export type MetricCardReadResult = MetricResult | TableMetricResult;
 
-/** What the page asks the service for, one per placed card. */
-export interface MetricCardReadRequest {
+export interface MetricCardReadSuccess {
+  cardId: string;
+  asOf: string;
+  result: MetricCardReadResult;
+}
+
+export interface MetricCardReadFailure {
+  cardId: string;
+  asOf: string;
+  error: MetricCardError;
+}
+
+/** One card of `POST /metrics/reads`. A refused card does not fail the batch. */
+export type MetricCardRead = MetricCardReadSuccess | MetricCardReadFailure;
+
+export interface ScalarMetricCardReadRequest {
   cardId: string;
   key: OutcomeKeyRef;
   operation: MetricOperation;
@@ -138,3 +196,12 @@ export interface MetricCardReadRequest {
   bucket: MetricBucket | null;
   headline: MetricHeadline;
 }
+
+export interface TableMetricCardReadRequest {
+  cardId: string;
+  window: MetricWindow;
+}
+
+/** What the page asks the service for, one per placed card. */
+export type MetricCardReadRequest =
+  ScalarMetricCardReadRequest | TableMetricCardReadRequest;

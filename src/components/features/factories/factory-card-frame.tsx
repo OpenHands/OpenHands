@@ -6,10 +6,11 @@ import {
   FactoryCardSizeGlyph,
 } from "#/components/features/factories/factory-card-size-glyph";
 import { FactoryCardOptionsPopover } from "#/components/features/factories/factory-card-options-popover";
-import type {
-  CardSize,
-  FactoryCard,
-  PlacedCard,
+import {
+  sizesInOrder,
+  type CardSize,
+  type FactoryCard,
+  type PlacedCard,
 } from "#/components/features/factories/factory-cards";
 import type { FactoryLayout } from "#/hooks/use-factory-layout";
 import { I18nKey } from "#/i18n/declaration";
@@ -114,7 +115,7 @@ export function FactoryCardFrame({
           >
             <GripVertical className="size-4" aria-hidden />
           </div>
-          {card.sizes.map((option) => (
+          {sizesInOrder(card).map((option) => (
             <button
               key={option}
               type="button"
@@ -130,7 +131,7 @@ export function FactoryCardFrame({
               <FactoryCardSizeGlyph size={option} />
             </button>
           ))}
-          {card.kind === "metric" ? (
+          {card.kind === "metric" || card.kind === "table" ? (
             <FactoryCardOptionsPopover
               card={card}
               placed={placed}

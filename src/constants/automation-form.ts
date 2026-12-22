@@ -36,6 +36,12 @@ export const FACTORIES_FEATURE = "factories";
 export const FACTORY_METRIC_CARD_READS_FEATURE = "factoryMetricCardReads";
 
 /**
+ * The capabilities feature flag the automation service advertises when a card
+ * placed on a factory page can be saved with its own title and footer.
+ */
+export const FACTORY_PAGE_CARD_DISPLAY_FEATURE = "factoryPageCardDisplay";
+
+/**
  * The capabilities feature flag the automation service advertises when it
  * enforces `max_budget_per_run` on built-in prompt automations whose runs
  * start a fresh conversation.

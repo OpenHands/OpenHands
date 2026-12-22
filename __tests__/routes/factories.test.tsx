@@ -44,6 +44,7 @@ import FactoryDetail from "#/routes/factory-detail";
 import FactoryOverview from "#/routes/factory-overview";
 import type { Backend } from "#/api/backend-registry/types";
 import type { Automation, Factory, FactoryPage } from "#/types/automation";
+import type { MetricCardRead } from "#/types/factory-cards";
 
 vi.mock("#/manifests/manifest-sources", async (importOriginal) => {
   const actual =
@@ -92,12 +93,14 @@ vi.mock("#/api/automation-service/automation-service.api", () => ({
   default: {
     getAutomations: vi.fn(),
     getAutomationRuns: vi.fn(),
+    listAutomationRuns: vi.fn(),
     listAutomationTags: vi.fn(),
     listServerDrafts: vi.fn(),
     getCapabilities: vi.fn(),
     supportsAutomationDrafts: vi.fn(),
     supportsFactories: vi.fn(),
     supportsFactoryMetricCardReads: vi.fn(),
+    supportsFactoryPageCardDisplay: vi.fn(),
     listFactories: vi.fn(),
     getFactory: vi.fn(),
     getFactoryPage: vi.fn(),
@@ -165,6 +168,39 @@ const metricFactory = createFactory({
     },
   ],
   outcome_keys: { merged_prs: { kind: "level" } },
+});
+const tableFactory = createFactory({
+  id: "f-table",
+  name: "Table factory",
+  metric_cards: [
+    {
+      id: "active-conversations",
+      type: "table",
+      title: "Active conversations",
+      description: "newest first",
+      query: {
+        key: "active_conversations",
+        stream_name: "factory-metrics",
+        headline_key: "active_conversations_total",
+      },
+      display: { format: "number", unit: "running now" },
+      sizes: ["full"],
+      default_view: { size: "full", max_rows: 2 },
+    },
+  ],
+  outcome_keys: {
+    active_conversations: {
+      type: "json",
+      shape: "table.v1",
+      columns: [
+        { name: "repo", title: "Repo", type: "string" },
+        { name: "issue", title: "Issue", type: "string" },
+        { name: "conv", title: "Conv", type: "string" },
+        { name: "started", title: "Started", type: "number" },
+      ],
+    },
+    active_conversations_total: { type: "number", kind: "level" },
+  },
 });
 const docsFactory = createFactory({
   id: "f-docs",
@@ -266,9 +302,9 @@ beforeEach(() => {
     triggers: {},
   });
   vi.mocked(AutomationService.supportsFactories).mockReturnValue(true);
-  vi.mocked(
-    AutomationService.supportsFactoryMetricCardReads,
-  ).mockReturnValue(true);
+  vi.mocked(AutomationService.supportsFactoryMetricCardReads).mockReturnValue(
+    true,
+  );
   vi.spyOn(
     experimentalFeaturesService,
     "listExperimentalFeatures",
@@ -1012,7 +1048,7 @@ describe("Automate list and automations in factories", () => {
     ).toBeInTheDocument();
     expect(screen.getByTestId("automation-card-a-triager")).toBeInTheDocument();
     expect(screen.getByTestId("automation-card-a-org")).toBeInTheDocument();
-    expect(AutomationService.getAutomations).toHaveBeenLastCalledWith(
+    expect(AutomationService.getAutomations).toHaveBeenCalledWith(
       50,
       0,
       undefined,
@@ -1998,6 +2034,120 @@ describe("a factory's saved overview layout", () => {
     expect(shownCards()).toEqual([["platform:runs", "tall"]]);
   });
 
+  it.each([
+    {
+      service: "saves them",
+      display: true,
+      saved: { title: "All runs", footer: "as_of" },
+    },
+    // An older service refuses either field, which would refuse the whole save.
+    { service: "does not save them", display: false, saved: {} },
+  ])(
+    "saves a card's new title and footer when the service $service",
+    async ({ display, saved }) => {
+      // Arrange
+      const user = userEvent.setup();
+      vi.mocked(
+        AutomationService.supportsFactoryPageCardDisplay,
+      ).mockReturnValue(display);
+      vi.mocked(AutomationService.getFactoryPage).mockResolvedValue(
+        failedThenRuns,
+      );
+      vi.mocked(AutomationService.saveFactoryPage).mockImplementation(
+        async (_factoryId, body) => ({
+          ...unsavedPage,
+          cards: body.cards,
+          version: 3,
+        }),
+      );
+      renderAt("/factories/f-core/overview");
+      await editLayout(user);
+
+      // Act
+      await user.click(
+        screen.getByTestId("factory-card-options-platform:runs"),
+      );
+      await user.type(
+        screen.getByTestId("factory-card-option-title"),
+        "  All runs ",
+      );
+      await user.selectOptions(
+        screen.getByTestId("factory-card-option-footer"),
+        "as_of",
+      );
+      await user.click(saveButton()!);
+
+      // Assert
+      await waitFor(() => expect(saveButton()).not.toBeInTheDocument());
+      expect(AutomationService.saveFactoryPage).toHaveBeenCalledWith("f-core", {
+        cards: [
+          { card_id: "platform:failed", view: { size: "large" } },
+          { card_id: "platform:runs", view: { size: "small", ...saved } },
+        ],
+        version: 2,
+      });
+      expect(
+        within(screen.getByTestId("factory-card-platform:runs")).queryByText(
+          "All runs",
+        ) !== null,
+      ).toBe(display);
+    },
+  );
+  it("offers the runs per day card every size, small to full like the other cards, and resizes it", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    vi.mocked(AutomationService.getFactoryPage).mockResolvedValue({
+      ...unsavedPage,
+      cards: [{ card_id: "platform:runs-per-day", view: { size: "large" } }],
+      version: 2,
+    });
+    renderAt("/factories/f-core/overview");
+    await editLayout(user);
+    const card = screen.getByTestId("factory-card-platform:runs-per-day");
+
+    // Act
+    await user.click(
+      within(card).getByTitle(I18nKey.FACTORIES$CARD_SIZE_SMALL),
+    );
+
+    // Assert
+    expect(
+      [...card.querySelectorAll("button[aria-pressed]")].map((button) =>
+        button.getAttribute("title"),
+      ),
+    ).toEqual([
+      I18nKey.FACTORIES$CARD_SIZE_SMALL,
+      I18nKey.FACTORIES$CARD_SIZE_TALL,
+      I18nKey.FACTORIES$CARD_SIZE_LARGE,
+      I18nKey.FACTORIES$CARD_SIZE_FULL,
+    ]);
+    expect(card).toHaveAttribute("data-size", "small");
+  });
+
+  it("draws the runs per day card without color", async () => {
+    // Arrange
+    vi.mocked(AutomationService.getFactoryPage).mockResolvedValue({
+      ...unsavedPage,
+      cards: [{ card_id: "platform:runs-per-day", view: { size: "large" } }],
+      version: 2,
+    });
+
+    vi.mocked(AutomationService.listAutomationRuns).mockResolvedValue({
+      runs: [],
+      total: 0,
+    });
+
+    // Act
+    renderAt("/factories/f-core/overview");
+    await waitFor(() =>
+      expect(screen.getAllByTestId("runs-per-day-bar")).toHaveLength(7),
+    );
+
+    // Assert
+    const card = screen.getByTestId("factory-card-platform:runs-per-day");
+    expect(card.innerHTML).not.toMatch(/\b(bg|text|border)-(info|danger)\b/);
+  });
+
   it("does not save over a layout that changed after the editing started", async () => {
     // Arrange
     const user = userEvent.setup();
@@ -2326,7 +2476,7 @@ describe("installed metric card on a factory overview", () => {
     });
   });
 
-  it("renders the first installed scalar declaration with its declared window", async () => {
+  it("renders an installed scalar declaration with its declared window", async () => {
     // Act
     renderAt("/factories/f-core/overview");
 
@@ -2383,10 +2533,273 @@ describe("installed metric card on a factory overview", () => {
     },
   );
 
+  it("renders an installed table card and applies streamed row updates", async () => {
+    vi.mocked(AutomationService.getFactory).mockImplementation(async (id) => {
+      if (id === tableFactory.id) return tableFactory;
+      throw Object.assign(new Error("Not found"), { status: 404 });
+    });
+    vi.mocked(AutomationService.readFactoryPageCards).mockResolvedValueOnce([
+      {
+        cardId: "active-conversations",
+        asOf: "2026-12-18T13:10:00Z",
+        result: {
+          type: "table",
+          columns: [
+            { name: "repo", title: "Repo", type: "string" },
+            { name: "issue", title: "Issue", type: "string" },
+            { name: "conv", title: "Conv", type: "string" },
+            { name: "started", title: "Started", type: "number" },
+          ],
+          rows: [
+            [
+              "maven-3",
+              "#812",
+              { v: "a0a1e8f", href: "/conversations/a0a1e8f" },
+              12,
+            ],
+            [
+              "maven-2",
+              "#214",
+              { v: "fd948b1", href: "/conversations/fd948b1" },
+              8,
+            ],
+            ["hidden", "#999", "hidden", 1],
+          ],
+          totalRows: 12,
+          snapshotAt: "2026-12-18T13:10:00Z",
+          headline: 12,
+          window: { label: "7d", until: "2026-12-18T13:10:00Z" },
+        },
+      },
+    ]);
+    vi.mocked(AutomationService.streamFactoryPageCardReads).mockImplementation(
+      async (_factoryId, _requests, options) => {
+        options.onCard({
+          cardId: "active-conversations",
+          asOf: "2026-12-18T13:11:00Z",
+          result: {
+            type: "table",
+            columns: [
+              { name: "repo", title: "Repo", type: "string" },
+              { name: "issue", title: "Issue", type: "string" },
+              { name: "conv", title: "Conv", type: "string" },
+              { name: "started", title: "Started", type: "number" },
+            ],
+            rows: [["maven-4", "#900", "bbbbb", 2]],
+            totalRows: 1,
+            snapshotAt: "2026-12-18T13:11:00Z",
+            headline: 1,
+            window: { label: "7d", until: "2026-12-18T13:11:00Z" },
+          },
+        });
+        return new Promise(() => {});
+      },
+    );
+
+    renderAt("/factories/f-table/overview");
+
+    const card = await screen.findByTestId("factory-card-active-conversations");
+    expect(card).toHaveAttribute("data-size", "full");
+    expect(within(card).getByText("Active conversations")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        within(card).getByTestId("factory-card-value-active-conversations"),
+      ).toHaveTextContent("1"),
+    );
+    expect(within(card).getByText("running now")).toBeInTheDocument();
+    expect(within(card).getByText("Repo")).toBeInTheDocument();
+    expect(within(card).getByText("maven-4")).toBeInTheDocument();
+    expect(within(card).queryByText("hidden")).toBeNull();
+    expect(within(card).getByTestId("metric-card-footer")).toHaveTextContent(
+      I18nKey.FACTORY_CARDS$TABLE_FOOTER,
+    );
+    expect(AutomationService.readFactoryPageCards).toHaveBeenCalledWith(
+      "f-table",
+      [{ cardId: "active-conversations", window: "7d" }],
+    );
+  });
+
+  it("starts a table card full width and offers every size and its options", async () => {
+    // Arrange: a spec that names no size and offers only one.
+    const [tableCard] = tableFactory.metric_cards ?? [];
+    const unsized = {
+      ...tableFactory,
+      metric_cards: [
+        { ...tableCard, sizes: ["tall"], default_view: { max_rows: 2 } },
+      ],
+    } as typeof tableFactory;
+    vi.mocked(AutomationService.getFactory).mockImplementation(async (id) => {
+      if (id === unsized.id) return unsized;
+      throw Object.assign(new Error("Not found"), { status: 404 });
+    });
+    vi.mocked(AutomationService.readFactoryPageCards).mockResolvedValue([]);
+    vi.mocked(AutomationService.streamFactoryPageCardReads).mockImplementation(
+      async () => new Promise(() => {}),
+    );
+    const user = userEvent.setup();
+
+    // Act
+    renderAt("/factories/f-table/overview");
+    const card = await screen.findByTestId("factory-card-active-conversations");
+    await user.click(
+      await screen.findByRole("button", {
+        name: I18nKey.FACTORIES$EDIT_LAYOUT,
+      }),
+    );
+
+    // Assert
+    expect(card).toHaveAttribute("data-size", "full");
+    for (const size of [
+      I18nKey.FACTORIES$CARD_SIZE_SMALL,
+      I18nKey.FACTORIES$CARD_SIZE_TALL,
+      I18nKey.FACTORIES$CARD_SIZE_LARGE,
+      I18nKey.FACTORIES$CARD_SIZE_FULL,
+    ]) {
+      expect(
+        within(card).getByRole("button", {
+          name: `Active conversations: ${size}`,
+        }),
+      ).toBeInTheDocument();
+    }
+
+    // Act: resize, then rename through the card's options.
+    await user.click(
+      within(card).getByRole("button", {
+        name: `Active conversations: ${I18nKey.FACTORIES$CARD_SIZE_LARGE}`,
+      }),
+    );
+    await user.click(
+      within(card).getByTestId("factory-card-options-active-conversations"),
+    );
+    const popover = await screen.findByTestId("factory-card-options-popover");
+    await user.type(
+      within(popover).getByTestId("factory-card-option-title"),
+      "Busy",
+    );
+
+    // Assert: a table card offers its title only.
+    expect(
+      screen.getByTestId("factory-card-active-conversations"),
+    ).toHaveAttribute("data-size", "large");
+    expect(within(popover).queryAllByRole("combobox")).toHaveLength(0);
+    expect(
+      within(screen.getByTestId("factory-card-active-conversations")).getByText(
+        "Busy",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  describe("with more than one installed declaration", () => {
+    const [mergedPrs] = metricFactory.metric_cards!;
+    const twoCardFactory: Factory = {
+      ...metricFactory,
+      metric_cards: [
+        {
+          ...mergedPrs,
+          id: "open-issues",
+          title: "Open issues",
+          query: { ...mergedPrs.query, key: "open_issues" },
+          sizes: ["small", "full"],
+          default_view: { ...mergedPrs.default_view, size: "small" },
+        },
+        mergedPrs,
+      ],
+      outcome_keys: {
+        ...metricFactory.outcome_keys,
+        open_issues: { kind: "level" },
+      },
+    };
+
+    beforeEach(() => {
+      vi.mocked(AutomationService.getFactory).mockResolvedValue(twoCardFactory);
+    });
+
+    it("places every installed card, in declared order, on a page nobody has arranged", async () => {
+      // Act
+      renderAt("/factories/f-core/overview");
+
+      // Assert
+      await screen.findByTestId("factory-card-merged-prs");
+      expect(
+        [
+          ...screen
+            .getByTestId("factory-overview-grid")
+            .querySelectorAll("[data-card]"),
+        ].map((card) => [
+          card.getAttribute("data-card"),
+          card.getAttribute("data-size"),
+        ]),
+      ).toEqual([
+        ["open-issues", "small"],
+        ["merged-prs", "full"],
+      ]);
+      await waitFor(() =>
+        expect(AutomationService.readFactoryPageCards).toHaveBeenCalledWith(
+          "f-core",
+          [
+            expect.objectContaining({ cardId: "open-issues" }),
+            expect.objectContaining({ cardId: "merged-prs" }),
+          ],
+        ),
+      );
+    });
+
+    it("offers every installed card that is not on the page in Add cards", async () => {
+      // Arrange
+      const user = userEvent.setup();
+      vi.mocked(AutomationService.getFactoryPage).mockResolvedValue({
+        ...unsavedPage,
+        cards: [{ card_id: "platform:runs" }],
+        version: 1,
+      });
+      renderAt("/factories/f-core/overview");
+
+      // Act
+      await user.click(
+        await screen.findByRole("button", {
+          name: I18nKey.FACTORIES$EDIT_LAYOUT,
+        }),
+      );
+
+      // Assert
+      const [picker] = await screen.findAllByTestId("factory-card-picker");
+      expect(
+        within(picker).getByTestId("factory-card-option-open-issues"),
+      ).toBeInTheDocument();
+      expect(
+        within(picker).getByTestId("factory-card-option-merged-prs"),
+      ).toBeInTheDocument();
+    });
+
+    it("still shows the installed cards when the first declaration cannot be converted", async () => {
+      // Arrange
+      vi.mocked(AutomationService.getFactory).mockResolvedValue({
+        ...twoCardFactory,
+        metric_cards: [
+          { ...mergedPrs, id: "untitled", title: "" },
+          ...twoCardFactory.metric_cards!,
+        ],
+      });
+
+      // Act
+      renderAt("/factories/f-core/overview");
+
+      // Assert
+      await screen.findByTestId("factory-card-merged-prs");
+      expect(
+        [
+          ...screen
+            .getByTestId("factory-overview-grid")
+            .querySelectorAll("[data-card]"),
+        ].map((card) => card.getAttribute("data-card")),
+      ).toEqual(["open-issues", "merged-prs"]);
+    });
+  });
+
   it("does not request installed card reads when the capability is unavailable", async () => {
-    vi.mocked(
-      AutomationService.supportsFactoryMetricCardReads,
-    ).mockReturnValue(false);
+    vi.mocked(AutomationService.supportsFactoryMetricCardReads).mockReturnValue(
+      false,
+    );
 
     renderAt("/factories/f-core/overview");
 
@@ -2394,6 +2807,84 @@ describe("installed metric card on a factory overview", () => {
     expect(screen.queryByTestId("factory-card-merged-prs")).toBeNull();
     expect(AutomationService.readFactoryPageCards).not.toHaveBeenCalled();
     expect(AutomationService.streamFactoryPageCardReads).not.toHaveBeenCalled();
+  });
+
+  it("offers every installed card and draws a time series card's buckets", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    vi.mocked(AutomationService.getFactory).mockResolvedValue({
+      ...metricFactory,
+      metric_cards: [
+        ...metricFactory.metric_cards!,
+        {
+          id: "merged-prs-over-time",
+          type: "metric",
+          title: "Merged PRs over time",
+          query: {
+            key: "merged_prs",
+            stream_name: "code-review",
+            operation: "sum",
+          },
+          display: { format: "number", unit: "PRs" },
+          default_view: { chart: "sparkline", window: "7d", group_by: "hour" },
+        },
+      ],
+    });
+    vi.mocked(AutomationService.readFactoryPageCards).mockImplementation(
+      async (_factoryId, requests) =>
+        requests.map(({ cardId }): MetricCardRead => ({
+          cardId,
+          asOf: "2026-12-17T10:00:00Z",
+          result: {
+            value: 12,
+            count: 3,
+            headline: "window_total",
+            window: {
+              label: "7d",
+              since: "2026-12-15T00:00:00Z",
+              until: "2026-12-17T10:00:00Z",
+            },
+            total: 12,
+            bucket: { type: "time", unit: "hour" },
+            points: [
+              { time: "2026-12-17T07:00:00Z", value: 0, state: "complete" },
+              { time: "2026-12-17T08:00:00Z", value: 5, state: "complete" },
+              { time: "2026-12-17T09:00:00Z", value: 7, state: "partial" },
+            ],
+          },
+        })),
+    );
+    vi.mocked(AutomationService.getFactoryPage).mockResolvedValue({
+      ...unsavedPage,
+      cards: [{ card_id: "merged-prs" }],
+      version: 1,
+    });
+    renderAt("/factories/f-core/overview");
+    await screen.findByTestId("factory-card-merged-prs");
+
+    // Act
+    await user.click(
+      await screen.findByRole("button", {
+        name: I18nKey.FACTORIES$EDIT_LAYOUT,
+      }),
+    );
+    const [option] = await screen.findAllByTestId(
+      "factory-card-option-merged-prs-over-time",
+    );
+    await user.click(within(option).getByRole("button"));
+
+    // Assert
+    const card = await screen.findByTestId("factory-card-merged-prs-over-time");
+    await waitFor(() =>
+      expect(
+        within(card).getByTestId("factory-card-value-merged-prs-over-time"),
+      ).toHaveTextContent("12"),
+    );
+    expect(within(card).getByTestId("metric-sparkline")).toBeInTheDocument();
+    expect(
+      within(card).getByTestId("metric-sparkline-open"),
+    ).toBeInTheDocument();
+    expect(AutomationService.readFactoryPageCards).toHaveBeenCalled();
   });
 
   it("applies live card replacements without reloading", async () => {

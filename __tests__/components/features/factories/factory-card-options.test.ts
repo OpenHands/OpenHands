@@ -95,6 +95,33 @@ describe("card view options", () => {
     expect(view.window).toBe("all");
   });
 
+  it("preserves an installed hourly bucket choice", () => {
+    // Arrange
+    const card = metricCard("sample:tokens-per-day");
+    const declaration = {
+      ...card.declaration,
+      view: {
+        ...card.declaration.view,
+        chart: "sparkline" as const,
+        bucket: "hour" as const,
+      },
+    };
+
+    // Act
+    const choices = choicesFor(declaration, "tall", { bucket: ["hour"] });
+    const view = resolveCardView(
+      { ...card, declaration, viewChoices: { bucket: ["hour"] } },
+      "tall",
+      undefined,
+    );
+    const request = readRequest(declaration, view);
+
+    // Assert
+    expect(choices.bucket).toEqual(["hour"]);
+    expect(view.bucket).toBe("hour");
+    expect(request).toMatchObject({ cardId: declaration.id, bucket: "hour" });
+  });
+
   it("asks for no buckets when the card has no chart and no bucket headline", () => {
     // Arrange
     const card = metricCard("sample:pr-merge-median");
@@ -158,6 +185,66 @@ describe("a saved page", () => {
       { id: "platform:failed", size: "large" },
       { id: "platform:runs", size: "small" },
       { id: "platform:completed", size: "small" },
+    ]);
+  });
+
+  it.each([
+    {
+      name: "a title",
+      sent: { title: "All runs" },
+      view: { title: "All runs" },
+    },
+    {
+      name: "a trimmed title",
+      sent: { title: "  All runs " },
+      view: { title: "All runs" },
+    },
+    { name: "no blank title", sent: { title: "   " }, view: undefined },
+    { name: "a footer", sent: { footer: "none" }, view: { footer: "none" } },
+  ] as const)("shows $name saved with a card", ({ sent, view }) => {
+    // Act
+    const [card] = layoutFromPlacements(
+      [{ card_id: "platform:runs", view: { size: "small", ...sent } }],
+      testCards,
+    );
+
+    // Assert
+    expect(card).toEqual({
+      id: "platform:runs",
+      size: "small",
+      ...(view && { view }),
+    });
+  });
+
+  it.each([
+    {
+      name: "a trimmed title and a footer",
+      display: true,
+      view: { title: "  All runs ", footer: "as_of" },
+      saved: { title: "All runs", footer: "as_of" },
+    },
+    {
+      name: "a footer without a blank title",
+      display: true,
+      view: { title: "   ", footer: "none" },
+      saved: { footer: "none" },
+    },
+    {
+      name: "no title or footer to a service without them",
+      display: false,
+      view: { title: "All runs", footer: "none" },
+      saved: {},
+    },
+  ] as const)("saves $name", ({ display, view, saved }) => {
+    // Act
+    const placements = placementsFor(
+      [{ id: "platform:runs", size: "tall", view: { ...view, window: "24h" } }],
+      { display },
+    );
+
+    // Assert: the service has no other view option of the dashboard.
+    expect(placements).toEqual([
+      { card_id: "platform:runs", view: { size: "tall", ...saved } },
     ]);
   });
 
