@@ -3,6 +3,7 @@ import type { SettingsSchema } from "#/types/settings";
 import {
   applyFallbackProfileNames,
   dedupeProfileNames,
+  getFallbackProfileMode,
   getFallbackProfileNames,
   sameProfileNameList,
   schemaSupportsFallbackStrategy,
@@ -99,6 +100,41 @@ describe("llm-profile-fallback", () => {
       "omp-deepseek",
       "omp-sol",
     ]);
+  });
+
+  it("reads and writes the sticky-session fallback mode", () => {
+    expect(
+      getFallbackProfileMode({
+        fallback_strategy: {
+          fallback_llms: ["backup"],
+          mode: "sticky_session",
+        },
+      }),
+    ).toBe("sticky_session");
+    expect(getFallbackProfileMode({ fallback_strategy: "invalid" })).toBe(
+      "retry_primary",
+    );
+
+    const sticky = applyFallbackProfileNames(
+      {
+        model: "openai/gpt-4o",
+        fallback_strategy: { fallback_llms: ["backup"] },
+      },
+      ["backup"],
+      "sticky_session",
+    );
+    expect(sticky.fallback_strategy).toEqual({
+      fallback_llms: ["backup"],
+      mode: "sticky_session",
+    });
+    expect(getFallbackProfileMode(sticky)).toBe("sticky_session");
+
+    const retry = applyFallbackProfileNames(
+      sticky,
+      ["backup"],
+      "retry_primary",
+    );
+    expect(retry.fallback_strategy).toEqual({ fallback_llms: ["backup"] });
   });
 
   it("removes fallback_strategy when the chain is cleared", () => {

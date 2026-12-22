@@ -1,5 +1,28 @@
 import type { SettingsSchema } from "#/types/settings";
 
+export type FallbackProfileMode = "retry_primary" | "sticky_session";
+
+/**
+ * Return the fallback persistence policy stored in a profile's
+ * `fallback_strategy.mode`.
+ */
+export function getFallbackProfileMode(
+  config: Record<string, unknown> | null | undefined,
+): FallbackProfileMode {
+  if (!config) return "retry_primary";
+  const strategy = config.fallback_strategy;
+  if (
+    typeof strategy !== "object" ||
+    strategy === null ||
+    Array.isArray(strategy)
+  ) {
+    return "retry_primary";
+  }
+  return (strategy as Record<string, unknown>).mode === "sticky_session"
+    ? "sticky_session"
+    : "retry_primary";
+}
+
 /**
  * Ordered fallback LLM profile names stored in a profile's
  * `fallback_strategy.fallback_llms` config.
@@ -65,6 +88,7 @@ export function sameProfileNameList(
 export function applyFallbackProfileNames(
   config: Record<string, unknown>,
   names: readonly string[],
+  mode?: FallbackProfileMode,
 ): Record<string, unknown> {
   const next = { ...config };
   const rawStrategy = config.fallback_strategy;
@@ -81,10 +105,21 @@ export function applyFallbackProfileNames(
     return next;
   }
 
-  next.fallback_strategy = {
+  const effectiveMode =
+    mode ??
+    (existingStrategy.mode === "sticky_session"
+      ? "sticky_session"
+      : "retry_primary");
+  const strategy: Record<string, unknown> = {
     ...existingStrategy,
     fallback_llms: fallbackLlms,
   };
+  if (effectiveMode === "sticky_session") {
+    strategy.mode = "sticky_session";
+  } else {
+    delete strategy.mode;
+  }
+  next.fallback_strategy = strategy;
   return next;
 }
 

@@ -6,6 +6,7 @@ import type { ProfileInfo } from "#/api/profiles-service/profiles-service.api";
 import { I18nKey } from "#/i18n/declaration";
 import { cn } from "#/utils/utils";
 import { settingsListIconActionButtonClassName } from "#/utils/settings-list-classes";
+import type { FallbackProfileMode } from "#/utils/llm-profile-fallback";
 
 interface FallbackProfilesEditorProps {
   /** Ordered fallback profile names. */
@@ -15,6 +16,9 @@ interface FallbackProfilesEditorProps {
   /** Profile names that cannot be chosen (the profile being edited). */
   excludedNames?: string[];
   onChange: (next: string[]) => void;
+  /** Fallback persistence policy after a successful fallback. */
+  mode?: FallbackProfileMode;
+  onModeChange?: (next: FallbackProfileMode) => void;
   isDisabled?: boolean;
 }
 
@@ -29,6 +33,8 @@ export function FallbackProfilesEditor({
   profiles,
   excludedNames = [],
   onChange,
+  mode = "retry_primary",
+  onModeChange,
   isDisabled = false,
 }: FallbackProfilesEditorProps) {
   const { t } = useTranslation("openhands");
@@ -65,6 +71,37 @@ export function FallbackProfilesEditor({
       <p className="text-xs leading-5 text-tertiary-alt">
         {t(I18nKey.SETTINGS$FALLBACK_PROFILES_DESCRIPTION)}
       </p>
+
+      {onModeChange ? (
+        <div className="flex flex-col gap-1.5">
+          <label
+            htmlFor="fallback-mode-select"
+            className="text-sm font-medium text-contrast"
+          >
+            {t(I18nKey.SETTINGS$FALLBACK_MODE_LABEL)}
+          </label>
+          <select
+            id="fallback-mode-select"
+            data-testid="fallback-mode-select"
+            value={mode}
+            disabled={isDisabled}
+            onChange={(event) =>
+              onModeChange(event.target.value as FallbackProfileMode)
+            }
+            className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-contrast disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <option value="retry_primary">
+              {t(I18nKey.SETTINGS$FALLBACK_MODE_RETRY_PRIMARY)}
+            </option>
+            <option value="sticky_session">
+              {t(I18nKey.SETTINGS$FALLBACK_MODE_STICKY_SESSION)}
+            </option>
+          </select>
+          <p className="text-xs leading-5 text-tertiary-alt">
+            {t(I18nKey.SETTINGS$FALLBACK_MODE_DESCRIPTION)}
+          </p>
+        </div>
+      ) : null}
 
       {value.length === 0 ? (
         <p data-testid="fallback-profiles-empty" className="text-sm text-muted">

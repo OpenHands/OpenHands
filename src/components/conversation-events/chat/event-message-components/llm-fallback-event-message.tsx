@@ -112,6 +112,14 @@ export function LlmFallbackEventMessage({
       <span className="flex min-w-0 flex-col gap-0.5">
         <span className="text-sm font-medium text-contrast">{title}</span>
         <span className="leading-5">{detail}</span>
+        {view.pinnedForSession ? (
+          <span
+            data-testid="llm-fallback-pinned"
+            className={cn("font-medium", statusToneTextClassName.success)}
+          >
+            {t(I18nKey.LLM_FALLBACK$PINNED_FOR_SESSION)}
+          </span>
+        ) : null}
       </span>
     </div>
   );

@@ -21,6 +21,7 @@ describe("llm-fallback-event view adapter", () => {
       total_fallbacks: 2,
       primary_error_type: "LLMServiceUnavailableError",
       error_type: null,
+      pinned_for_session: true,
     };
 
     expect(getLlmFallbackEventView(event)).toEqual({
@@ -36,6 +37,7 @@ describe("llm-fallback-event view adapter", () => {
       totalFallbacks: 2,
       primaryErrorType: "LLMServiceUnavailableError",
       errorType: null,
+      pinnedForSession: true,
     });
     expect(isLlmFallbackEvent(event)).toBe(true);
   });

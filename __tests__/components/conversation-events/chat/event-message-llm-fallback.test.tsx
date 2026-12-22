@@ -17,6 +17,8 @@ const TEMPLATES: Record<string, string> = {
     "Attempt {{attempt}} of {{total}}: {{target}} failed with {{error}} after {{primary}} failed with {{primaryError}}.",
   LLM_FALLBACK$DETAIL_EXHAUSTED:
     "Primary {{primary}} failed with {{error}}; all {{total}} fallback profiles were exhausted.",
+  LLM_FALLBACK$PINNED_FOR_SESSION:
+    "Using this fallback for the rest of the session.",
 };
 
 vi.mock("react-i18next", async () => {
@@ -54,6 +56,7 @@ interface FallbackEventFields {
   total_fallbacks?: number;
   primary_error_type?: string | null;
   error_type?: string | null;
+  pinned_for_session?: boolean;
 }
 
 const makeFallbackEvent = (fields: FallbackEventFields): OpenHandsEvent =>
@@ -108,6 +111,22 @@ describe("EventMessage - LLMFallbackEvent", () => {
     expect(note).toHaveTextContent("LLMNoResponseError");
     expect(screen.queryByTestId("environment-message")).not.toBeInTheDocument();
     expect(screen.queryByTestId("agent-message")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("llm-fallback-pinned")).toBeNull();
+  });
+
+  it("shows a pinned note when the fallback is sticky for the session", () => {
+    renderEvent(
+      makeFallbackEvent({
+        outcome: "succeeded",
+        fallback_profile: "omp-deepseek",
+        fallback_model: "deepseek/deepseek-v4.1-flash",
+        pinned_for_session: true,
+      }),
+    );
+
+    expect(screen.getByTestId("llm-fallback-pinned")).toHaveTextContent(
+      "Using this fallback for the rest of the session.",
+    );
   });
 
   it("renders a failed fallback attempt with both error types", () => {

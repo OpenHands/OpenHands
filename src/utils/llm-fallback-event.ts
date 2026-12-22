@@ -21,6 +21,7 @@ export interface LlmFallbackEventView {
   totalFallbacks: number;
   primaryErrorType: string | null;
   errorType: string | null;
+  pinnedForSession: boolean;
 }
 
 export const LLM_FALLBACK_EVENT_KIND = "LLMFallbackEvent";
@@ -70,6 +71,7 @@ export function getLlmFallbackEventView(
     totalFallbacks: readCount(record.total_fallbacks),
     primaryErrorType: readString(record.primary_error_type),
     errorType: readString(record.error_type),
+    pinnedForSession: record.pinned_for_session === true,
   };
 }
 

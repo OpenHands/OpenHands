@@ -39,9 +39,11 @@ import {
 import { FallbackProfilesEditor } from "./fallback-profiles-editor";
 import {
   applyFallbackProfileNames,
+  getFallbackProfileMode,
   getFallbackProfileNames,
   sameProfileNameList,
   schemaSupportsFallbackStrategy,
+  type FallbackProfileMode,
 } from "#/utils/llm-profile-fallback";
 import {
   LLM_AUTH_TYPE_API_KEY,
@@ -175,6 +177,8 @@ export function LlmSettingsLocalView({
   const [fallbackProfileNames, setFallbackProfileNames] = useState<string[]>(
     [],
   );
+  const [fallbackMode, setFallbackMode] =
+    useState<FallbackProfileMode>("retry_primary");
   // Whether the user typed the current create-mode name. Until they do (or
   // after they clear it), the name is auto-derived from the selected model.
   const [isProfileNameUserEdited, setIsProfileNameUserEdited] = useState(false);
@@ -229,6 +233,7 @@ export function LlmSettingsLocalView({
     automaticCreateBooleanKeys.current = null;
     setProfileName("");
     setFallbackProfileNames([]);
+    setFallbackMode("retry_primary");
     setIsProfileNameUserEdited(false);
     setEditingProfile(null);
     setViewMode("create");
@@ -250,6 +255,7 @@ export function LlmSettingsLocalView({
 
         setEditingProfile({ profile, baseConfig: config });
         setFallbackProfileNames(getFallbackProfileNames(config));
+        setFallbackMode(getFallbackProfileMode(config));
         setProfileName(profile.name);
         setViewMode("edit");
       } catch (error) {
@@ -276,6 +282,7 @@ export function LlmSettingsLocalView({
     setEditingProfile(null);
     setProfileName("");
     setFallbackProfileNames([]);
+    setFallbackMode("retry_primary");
     setSaveControl(null);
   }, [createInAgent, onCancel]);
 
@@ -387,7 +394,11 @@ export function LlmSettingsLocalView({
       isCloud: backend.kind === "cloud",
     });
     const llmConfig = supportsFallbackStrategy
-      ? applyFallbackProfileNames(builtLlmConfig, fallbackProfileNames)
+      ? applyFallbackProfileNames(
+          builtLlmConfig,
+          fallbackProfileNames,
+          fallbackMode,
+        )
       : builtLlmConfig;
     if (
       !supportsFallbackStrategy &&
@@ -475,6 +486,7 @@ export function LlmSettingsLocalView({
     supportsConnections,
     supportsFallbackStrategy,
     fallbackProfileNames,
+    fallbackMode,
     profileName,
     viewMode,
     editingProfile,
@@ -508,9 +520,13 @@ export function LlmSettingsLocalView({
   const initialFallbackProfileNames = getFallbackProfileNames(
     viewMode === "edit" ? editingProfile?.baseConfig : undefined,
   );
+  const initialFallbackMode = getFallbackProfileMode(
+    viewMode === "edit" ? editingProfile?.baseConfig : undefined,
+  );
   const isFallbackDirty =
     supportsFallbackStrategy &&
-    !sameProfileNameList(fallbackProfileNames, initialFallbackProfileNames);
+    (!sameProfileNameList(fallbackProfileNames, initialFallbackProfileNames) ||
+      fallbackMode !== initialFallbackMode);
   const profileEditorDescription =
     viewMode === "edit" && editingProfile
       ? t(I18nKey.SETTINGS$PROFILE_LOADED, {
@@ -586,6 +602,8 @@ export function LlmSettingsLocalView({
             editingProfile?.profile.name ?? "",
           ].filter(Boolean)}
           onChange={setFallbackProfileNames}
+          mode={fallbackMode}
+          onModeChange={setFallbackMode}
           isDisabled={isSaving || isValidating}
         />
       ) : null}

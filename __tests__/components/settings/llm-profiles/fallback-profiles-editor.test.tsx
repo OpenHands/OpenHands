@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "test-utils";
 import { FallbackProfilesEditor } from "#/components/features/settings/llm-profiles/fallback-profiles-editor";
 import type { ProfileInfo } from "#/api/profiles-service/profiles-service.api";
+import type { FallbackProfileMode } from "#/utils/llm-profile-fallback";
 
 const PROFILES: ProfileInfo[] = [
   {
@@ -30,15 +31,20 @@ function renderEditor(
   value: string[],
   onChange = vi.fn(),
   excludedNames: string[] = ["primary"],
+  mode: FallbackProfileMode = "retry_primary",
+  onModeChange = vi.fn(),
 ) {
   return {
     onChange,
+    onModeChange,
     ...renderWithProviders(
       <FallbackProfilesEditor
         value={value}
         profiles={PROFILES}
         excludedNames={excludedNames}
         onChange={onChange}
+        mode={mode}
+        onModeChange={onModeChange}
       />,
     ),
   };
@@ -56,6 +62,23 @@ describe("FallbackProfilesEditor", () => {
 
     expect(onChange).toHaveBeenCalledWith(["backup-a"]);
     expect(screen.queryByRole("option", { name: /primary/ })).toBeNull();
+  });
+
+  it("lets the user choose session-sticky fallback", async () => {
+    const user = userEvent.setup();
+    const onModeChange = vi.fn();
+    renderEditor(
+      ["backup-a"],
+      vi.fn(),
+      ["primary"],
+      "retry_primary",
+      onModeChange,
+    );
+
+    const select = screen.getByTestId("fallback-mode-select");
+    expect(select).toHaveValue("retry_primary");
+    await user.selectOptions(select, "sticky_session");
+    expect(onModeChange).toHaveBeenCalledWith("sticky_session");
   });
 
   it("reorders and removes fallback profiles", async () => {

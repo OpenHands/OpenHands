@@ -1277,6 +1277,10 @@ describe("LlmSettingsLocalView", () => {
       await user.click(
         screen.getByTestId("fallback-profile-up-deepseek-backup"),
       );
+      await user.selectOptions(
+        screen.getByTestId("fallback-mode-select"),
+        "sticky_session",
+      );
 
       await waitFor(() => {
         expect(screen.getByTestId("save-profile-btn")).not.toBeDisabled();
@@ -1289,6 +1293,7 @@ describe("LlmSettingsLocalView", () => {
       expect(savedLlm.reasoning_effort).toBe("high");
       expect(savedLlm.fallback_strategy).toEqual({
         fallback_llms: ["deepseek-backup", "claude-profile"],
+        mode: "sticky_session",
         profile_store_dir: "/legacy/profiles",
       });
       expect(ProfilesService.validateProfile).toHaveBeenCalledWith(
@@ -1297,6 +1302,7 @@ describe("LlmSettingsLocalView", () => {
           llm: expect.objectContaining({
             fallback_strategy: {
               fallback_llms: ["deepseek-backup", "claude-profile"],
+              mode: "sticky_session",
               profile_store_dir: "/legacy/profiles",
             },
           }),
