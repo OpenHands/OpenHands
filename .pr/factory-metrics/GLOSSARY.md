@@ -101,7 +101,8 @@ What a card measures (`query`, `display`) cannot be changed on a placed card. Ho
 | rate of | `rate_of`: `sum` `count` | Whether a rate divides the sum or the count | Proposed | |
 | compare | `compare`: `none` `previous_window` | Adds `previous` to the read | Proposed (DRAFT 2, 3) | |
 | max rows | `max_rows` | How many table rows are shown | Proposed (#877) | |
-| card read | `POST /factories/{id}/pages/{page_id}/reads` with `{window?, cards?: [{card_id, view?}]}`. The answer has one entry per card: `{card_id, as_of, result}` or `{card_id, as_of, error}`. | The values for a page's cards. With no `cards`, it reads the page's layout. A `view` in the request is laid over the saved one, so edit mode can show real values for a change that is not saved. One refused card does not fail the others. | Decided | `GET` with no views; one request per card |
+| card read | `POST /factories/{id}/pages/{page_id}/reads` with `{window?, cards?: [{card_id, placement_id?, view?}]}`. The answer has one entry per placement: `{placement_id, card_id, as_of, result}` or `{placement_id, card_id, as_of, error}`. | The values for a page's placements. With no `cards`, it reads the page's layout. A `view` in the request is laid over the saved one, so edit mode can show real values for a change that is not saved. One refused placement does not fail the others. | Decided; `placement_id` automation#946, released in 2.2.0 | `GET` with no views; one request per card; an answer keyed only by `card_id` |
+| placement id (in a read) | `placement_id` in each entry of `cards`, and in each answer entry | The placement that a read is for. Section 7 defines it. A request entry with no `placement_id` reads the placement known by its `card_id`, and its answer has `placement_id` equal to `card_id`. A `placement_id` can be in a request only once. The read stream sends one update per placement. | Decided (automation#946, released in 2.2.0) | `placementId` on the wire |
 
 ## 5. How a card's view is worked out
 
@@ -109,14 +110,15 @@ What a card measures (`query`, `display`) cannot be changed on a placed card. Ho
 
 ```jsonc
 // declaration:  "default_view": { "size": "small", "chart": "sparkline", "headline": "rate", "per": "day" }
-// placement:    { "card_id": "throughput", "view": { "size": "large", "chart": "bars" } }
-// shown as:     large, bars, rate per day
+// placement:    { "card_id": "throughput", "placement_id": "throughput-2", "view": { "size": "large" } }
+// card options: { "placement_id": "throughput-2", "card_id": "throughput", "options": { "headline": "window_total" } }  (Proposed, automation#954)
+// shown as:     large, sparkline, window total
 ```
 
-1. A card's view is its `default_view`, then the placement's `view` on top, then the `view` in a card read request on top. Each layer replaces only the settings it names.
+1. A card's view is its `default_view`, then the placement's saved view on top, then the `view` in a card read request on top. Each layer replaces only the settings it names. In 2.2.0 the saved view is the placement's `view` in the layout (automation#950). Proposed (automation#954): the saved view is the placement's card options, on top of any legacy `view` left in the layout.
 2. A plugin update changes every setting that the user has not changed.
 3. When the result is not valid for the key (for example `headline: rate` on a level key), the read drops each changed setting that makes it invalid and uses the default for it. If the result is still not valid, it uses `default_view`. It never fails the page.
-4. "Reset" on a card removes its `view`. "Reset" on one setting removes that setting.
+4. "Reset" on a card removes its saved settings, and "Reset" on one setting removes that setting. A reset keeps the placement's `size`, because `size` is part of the layout. In 2.2.0 a reset changes the placement's `view`. Proposed (automation#954): "Reset" on a card deletes its card options (`DELETE .../card-options/{placement_id}`), and "Reset" on one setting sends that setting as `null` in a `PATCH`.
 5. The edit UI marks each setting that the user changed. A value that follows the plugin is then not a surprise.
 
 ## 6. Card parts in the UI
@@ -144,9 +146,11 @@ From [OHE-4444](https://linear.app/all-hands-ai/issue/OHE-4444) (agreed on 16 De
 | Term | Wire name | Means | Status | Do not use |
 | --- | --- | --- | --- | --- |
 | page | `GET /factories/{id}/pages/{page_id}` → `{id, name, window?, cards}` | One named page of a factory's cards. The first page, `default` ("Default"), is made when it is first read. The UI shows one page in M1. | Decided (OHE-4444) | "dashboard" for the saved object |
-| layout | `cards`: `null`, or `[{card_id, view?}]` in order | The cards on one page and their order. Each page has one layout. `null` means nobody has arranged the page, so the cards and their order come from the declarations. `[]` means the page was emptied on purpose. | Decided (OHE-4444) | "multiple layouts" (there is one per page) |
-| placement | One entry of `cards` | One card on the page, and the view settings changed on it | Decided | `PlacedCard {id}`, `cardId` |
-| library | The declared cards with no placement on the page | Cards that can be added | Decided (OHE-4444) | |
+| layout | `cards`: `null`, or `[{card_id, placement_id?, view?}]` in order | The placements on one page, their placement ids, their order and their `size`. Each page has one layout. `null` means nobody has arranged the page, so the cards and their order come from the declarations. `[]` means the page was emptied on purpose. In 2.2.0 the `view` can also hold other view settings, including `title` and `footer` (automation#952). | Decided (OHE-4444; `placement_id` automation#946, released in 2.2.0). The `view` holds only `size`: Proposed (automation#954). | "multiple layouts" (there is one per page) |
+| placement | One entry of `cards` | One card on the page. The same card can have more than one placement. Its settings other than `size` are its card options. | Decided (automation#946, released in 2.2.0). Settings in card options: Proposed (automation#954). | `PlacedCard {id}`, `cardId`. A placement is identified by `placementId`, not `id`. |
+| placement id | `placement_id` on a layout entry, optional. It has the shape of a card id, up to 73 characters. | Tells apart the placements of one card. It is unique on the page, and the client chooses it. Canvas uses `<card_id>`, `<card_id>-2`, `<card_id>-3`, and so on. A placement saved without one is known by its `card_id`, so pages saved before it still load. Canvas sends `placement_id` only when it differs from `card_id`. Card reads and card options are keyed by it. | Decided (automation#946, released in 2.2.0; Canvas #20944, draft) | `placementId` on the wire; `id` for a placement |
+| card options | `GET`, `PATCH`, `DELETE` `.../pages/default/card-options[/{placement_id}]`; table `factory_page_card_options`; capability `factoryPageCardOptions` | The saved settings of one placement, other than `size`. They include `title` and `footer`. One row per placement holds only the settings someone changed. Reordering the page and editing a card's settings do not conflict. | Proposed (automation#954) | `title`, `footer` or other settings in the layout's `view`; options keyed by `card_id` |
+| library | All the cards: the declared cards and the platform cards | Cards that can be added. A card stays in the library after it is placed, so it can be placed again. | Decided (OHE-4444; #20910, Canvas #20944, draft) | "the declared cards with no placement on the page" |
 | card picker | UI only | The panel in edit mode that shows the library | Decided | |
 | page window | `window` on the page | The window a card uses when its view has no `window` | Proposed (DRAFT 3) | |
 | card origin | `origin`: `platform` `factory` | Whether the platform or the factory plugin supplies the card | Proposed | `source`, `builtin`, `automation` |
@@ -197,5 +201,5 @@ Settled since the first version of this page: "page" and "layout", not "dashboar
 | `/metrics/reads` | `/pages/{page_id}/reads` | DRAFT 2 (archived), the first version of this page |
 | `FactoryCard.kind` | `type` | Vasco's branch |
 | `FactoryCard.source: builtin` / `automation` | `origin: platform` / `factory` | Vasco's branch |
-| `PlacedCard {id, size}` | placement `{card_id, view}` | Vasco's branch |
+| `PlacedCard {id, size}` | placement `{card_id, placement_id?, view: {size}}`. Its other settings are card options (Proposed, automation#954). | Vasco's branch |
 | `wide` for 4 × 2 | `wide` is kept for a later 4 × 2. The 4 × 3 size is `full`. | Vasco's branch |
