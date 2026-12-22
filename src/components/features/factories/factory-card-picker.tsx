@@ -25,9 +25,6 @@ export function FactoryCardPicker({
   layout: FactoryLayout;
 }) {
   const { t } = useTranslation("openhands");
-  const available = cardsCatalog.filter(
-    (card) => !layout.cards.some(({ id }) => id === card.id),
-  );
 
   return (
     <section
@@ -43,62 +40,57 @@ export function FactoryCardPicker({
         </p>
       </div>
       {GROUPS.map(({ source, label }) => {
-        const cards = available.filter((card) => card.source === source);
+        const cards = cardsCatalog.filter((card) => card.source === source);
+        if (cards.length === 0) return null;
         return (
           <div key={source} className="flex flex-col gap-2">
             <h3 className="px-2 text-xs text-muted">{t(label)}</h3>
-            {cards.length === 0 ? (
-              <p className="px-2 text-xs text-text-dim">
-                {t(I18nKey.FACTORIES$ALL_CARDS_ADDED)}
-              </p>
-            ) : (
-              <ul className="flex flex-col gap-2">
-                {cards.map((card) => {
-                  const name =
-                    "key" in card.title ? t(card.title.key) : card.title.text;
-                  return (
-                    <li
-                      key={card.id}
-                      draggable
-                      data-testid={`factory-card-option-${card.id}`}
-                      onDragStart={(event) => {
-                        const { dataTransfer } = event;
-                        dataTransfer.effectAllowed = "move";
-                        dataTransfer.setData("text/plain", card.id);
-                        layout.setDraggedId(card.id);
-                      }}
-                      onDragEnd={() => layout.setDraggedId(null)}
-                      className={cn(
-                        extensionModuleCardSurfaceClassName,
-                        "flex cursor-grab items-center gap-3 p-2 active:cursor-grabbing",
-                      )}
+            <ul className="flex flex-col gap-2">
+              {cards.map((card) => {
+                const name =
+                  "key" in card.title ? t(card.title.key) : card.title.text;
+                return (
+                  <li
+                    key={card.id}
+                    draggable
+                    data-testid={`factory-card-option-${card.id}`}
+                    onDragStart={(event) => {
+                      const { dataTransfer } = event;
+                      dataTransfer.effectAllowed = "move";
+                      dataTransfer.setData("text/plain", card.id);
+                      layout.setDragged({ kind: "card", cardId: card.id });
+                    }}
+                    onDragEnd={() => layout.setDragged(null)}
+                    className={cn(
+                      extensionModuleCardSurfaceClassName,
+                      "flex cursor-grab items-center gap-3 p-2 active:cursor-grabbing",
+                    )}
+                  >
+                    <span className="flex w-6 shrink-0 justify-center text-muted">
+                      <FactoryCardSizeGlyph size={card.sizes[0]} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-content">
+                        {name}
+                      </span>
+                      <span className="block truncate text-xs text-muted">
+                        {t(CARD_SIZE_LABEL[card.sizes[0]])}
+                        {isSampleCardId(card.id) &&
+                          ` · ${t(I18nKey.FACTORIES$CARD_SAMPLE)}`}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={t(I18nKey.FACTORIES$ADD_CARD, { name })}
+                      onClick={() => layout.add(card.id, null)}
+                      className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md bg-surface-raised text-content hover:bg-interactive-hover focus:outline-none focus-visible:ring-1 focus-visible:ring-focus"
                     >
-                      <span className="flex w-6 shrink-0 justify-center text-muted">
-                        <FactoryCardSizeGlyph size={card.sizes[0]} />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-content">
-                          {name}
-                        </span>
-                        <span className="block truncate text-xs text-muted">
-                          {t(CARD_SIZE_LABEL[card.sizes[0]])}
-                          {isSampleCardId(card.id) &&
-                            ` · ${t(I18nKey.FACTORIES$CARD_SAMPLE)}`}
-                        </span>
-                      </span>
-                      <button
-                        type="button"
-                        aria-label={t(I18nKey.FACTORIES$ADD_CARD, { name })}
-                        onClick={() => layout.place(card.id, null)}
-                        className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md bg-surface-raised text-content hover:bg-interactive-hover focus:outline-none focus-visible:ring-1 focus-visible:ring-focus"
-                      >
-                        <Plus className="size-4" aria-hidden />
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
+                      <Plus className="size-4" aria-hidden />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
           </div>
         );
       })}

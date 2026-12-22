@@ -18,6 +18,7 @@ vi.mock("#/api/automation-service/automation-service.api", () => ({
 
 const liveRequest: MetricCardReadRequest = {
   cardId: "merged-prs",
+  placementId: "merged-prs",
   key: { name: "merged_prs", kind: "flow", reporting: "events" },
   operation: "sum",
   window: "7d",
@@ -27,6 +28,7 @@ const liveRequest: MetricCardReadRequest = {
 
 const sampleRequest: MetricCardReadRequest = {
   cardId: "sample:tokens-per-day",
+  placementId: "sample:tokens-per-day",
   key: { name: "tokens", kind: "flow", reporting: "periods", grain: "hour" },
   operation: "sum",
   window: "all",
@@ -44,6 +46,7 @@ describe("factory card API", () => {
     const reads: MetricCardRead[] = [
       {
         cardId: "merged-prs",
+        placementId: "merged-prs",
         asOf: "2026-12-17T00:00:00Z",
         result: {
           value: 1,
@@ -86,6 +89,7 @@ describe("factory card API", () => {
     const liveReads: MetricCardRead[] = [
       {
         cardId: "merged-prs",
+        placementId: "merged-prs",
         asOf: "2026-12-17T00:00:00Z",
         result: {
           value: 1,

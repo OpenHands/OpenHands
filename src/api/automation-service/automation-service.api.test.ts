@@ -1049,6 +1049,89 @@ describe("AutomationService factories", () => {
     );
   });
 
+  describe("factory page card reads", () => {
+    const request = (placementId: string) => ({
+      cardId: "merged-prs",
+      placementId,
+      key: {
+        name: "merged_prs",
+        kind: "flow" as const,
+        reporting: "events" as const,
+      },
+      operation: "sum" as const,
+      window: "7d" as const,
+      bucket: null,
+      headline: "window_total" as const,
+    });
+    const entry = (placementId?: string) => ({
+      card_id: "merged-prs",
+      ...(placementId && { placement_id: placementId }),
+      as_of: "2026-12-18T00:00:00Z",
+      result: {
+        type: "scalar",
+        value: 7,
+        count: 1,
+        window: { label: "7d", until: "2026-12-18T00:00:00Z" },
+      },
+    });
+
+    it("names each placement of a card, and sends no placement id for a card placed once", async () => {
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
+      callCloudProxy.mockResolvedValueOnce({ cards: [entry("merged-prs")] });
+
+      await AutomationService.readFactoryPageCards("factory-1", [
+        request("merged-prs"),
+        request("merged-prs-2"),
+      ]);
+
+      expect(callCloudProxy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          body: {
+            window: "7d",
+            cards: [
+              { card_id: "merged-prs" },
+              { card_id: "merged-prs", placement_id: "merged-prs-2" },
+            ],
+          },
+        }),
+      );
+    });
+
+    it("answers each placement with its own read", async () => {
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
+      callCloudProxy.mockResolvedValueOnce({
+        cards: [entry("merged-prs"), entry("merged-prs-2")],
+      });
+
+      const reads = await AutomationService.readFactoryPageCards("factory-1", [
+        request("merged-prs"),
+        request("merged-prs-2"),
+      ]);
+
+      expect(reads.map(({ placementId }) => placementId)).toEqual([
+        "merged-prs",
+        "merged-prs-2",
+      ]);
+    });
+
+    it("takes a read from a service that predates placement ids as the card's own", async () => {
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
+      callCloudProxy.mockResolvedValueOnce({ cards: [entry()] });
+
+      const [read] = await AutomationService.readFactoryPageCards("factory-1", [
+        request("merged-prs"),
+      ]);
+
+      expect(read).toMatchObject({
+        cardId: "merged-prs",
+        placementId: "merged-prs",
+      });
+    });
+  });
+
   it("streams factory card updates through the cloud proxy", async () => {
     setRegisteredBackends([cloudBackend]);
     setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
@@ -1075,6 +1158,7 @@ describe("AutomationService factories", () => {
       [
         {
           cardId: "merged-prs",
+          placementId: "merged-prs",
           key: { name: "merged_prs", kind: "flow", reporting: "events" },
           operation: "sum",
           window: "7d",
@@ -1111,6 +1195,7 @@ describe("AutomationService factories", () => {
       overrides: Partial<ScalarMetricCardReadRequest> = {},
     ): ScalarMetricCardReadRequest => ({
       cardId: "merged-prs-over-time",
+      placementId: "merged-prs-over-time",
       key: { name: "merged_prs", kind: "flow", reporting: "events" },
       operation: "sum",
       window: "7d",
@@ -1167,6 +1252,7 @@ describe("AutomationService factories", () => {
       // Assert
       expect(read).toEqual({
         cardId: "merged-prs-over-time",
+        placementId: "merged-prs-over-time",
         asOf: "2026-12-18T11:00:00Z",
         result: {
           value: 15,
@@ -1276,6 +1362,56 @@ describe("AutomationService factories", () => {
       });
     });
 
+    it("reads each placement of a time series card with the headline its own request asks for", async () => {
+      // Arrange
+      localAxios.post.mockResolvedValueOnce({
+        data: {
+          cards: [
+            { ...seriesEntry(mergedPrs), placement_id: "merged-prs-over-time" },
+            {
+              ...seriesEntry(mergedPrs),
+              placement_id: "merged-prs-over-time-2",
+            },
+          ],
+        },
+      });
+
+      // Act
+      const reads = await AutomationService.readFactoryPageCards("factory-1", [
+        seriesRequest(),
+        seriesRequest({
+          placementId: "merged-prs-over-time-2",
+          headline: "last_full_bucket",
+        }),
+      ]);
+
+      // Assert
+      expect(localAxios.post).toHaveBeenCalledWith(expect.any(String), {
+        window: "7d",
+        cards: [
+          { card_id: "merged-prs-over-time" },
+          {
+            card_id: "merged-prs-over-time",
+            placement_id: "merged-prs-over-time-2",
+          },
+        ],
+      });
+      expect(reads).toMatchObject([
+        {
+          placementId: "merged-prs-over-time",
+          result: { value: 15, headline: "window_total" },
+        },
+        {
+          placementId: "merged-prs-over-time-2",
+          result: {
+            value: 3,
+            headline: "last_full_bucket",
+            headlineBucket: "2026-12-17T00:00:00Z",
+          },
+        },
+      ]);
+    });
+
     it("streams a time series card with the headline its request asks for", async () => {
       // Arrange
       setRegisteredBackends([cloudBackend]);
@@ -1334,11 +1470,16 @@ describe("AutomationService factories", () => {
 
     await expect(
       AutomationService.readFactoryPageCards("factory-1", [
-        { cardId: "active-conversations", window: "7d" },
+        {
+          cardId: "active-conversations",
+          placementId: "active-conversations",
+          window: "7d",
+        },
       ]),
     ).resolves.toEqual([
       {
         cardId: "active-conversations",
+        placementId: "active-conversations",
         asOf: "2026-12-18T13:10:00Z",
         result: {
           type: "table",

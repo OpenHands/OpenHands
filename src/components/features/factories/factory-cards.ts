@@ -62,7 +62,10 @@ export type FactoryCard =
   MetricFactoryCard | TableFactoryCard | RunsPerDayFactoryCard;
 
 export interface PlacedCard {
+  /** The card this places. */
   id: string;
+  /** This placement on the page. A card placed once has its card id. */
+  placementId: string;
   size: CardSize;
   /** View options chosen while editing. Absent ones come from the card's declaration. */
   view?: Partial<Omit<MetricCardView, "size">>;
@@ -369,6 +372,7 @@ export function defaultLayoutFor(cards: readonly FactoryCard[]): PlacedCard[] {
   return (installedCards.length ? installedCards : BUILTIN_CARDS).map(
     (card) => ({
       id: card.id,
+      placementId: card.id,
       size: defaultSize(card),
     }),
   );
@@ -380,8 +384,9 @@ export const findFactoryCard = (
 ) => cards.find((card) => card.id === id);
 
 /**
- * The cards of a saved page. Drops unknown and repeated cards, and gives a card
- * its default size when the saved one does not fit it.
+ * The cards of a saved page. Drops unknown cards and repeated placements, and
+ * gives a card its default size when the saved one does not fit it. A placement
+ * saved without an id is known by its card id.
  */
 export function layoutFromPlacements(
   placements: readonly FactoryPagePlacement[],
@@ -390,7 +395,8 @@ export function layoutFromPlacements(
   const layout: PlacedCard[] = [];
   for (const placement of placements) {
     const card = findFactoryCard(placement.card_id, cards);
-    if (card && !layout.some(({ id }) => id === card.id)) {
+    const placementId = placement.placement_id ?? placement.card_id;
+    if (card && !layout.some((placed) => placed.placementId === placementId)) {
       const size = card.sizes.find(
         (candidate) => candidate === placement.view?.size,
       );
@@ -399,6 +405,7 @@ export function layoutFromPlacements(
       const view = { ...(title && { title }), ...(footer && { footer }) };
       layout.push({
         id: card.id,
+        placementId,
         size: size ?? defaultSize(card),
         ...(Object.keys(view).length > 0 && { view }),
       });
@@ -411,9 +418,11 @@ export function layoutFromPlacements(
 export const CARD_TITLE_MAX_LENGTH = 80;
 
 /**
- * What the service saves of a layout: the cards, in order, with their sizes,
- * and their titles and footers when the service saves them. It has no fields
- * for the other view options and does not know sample cards.
+ * What the service saves of a layout: the placements, in order, with their
+ * sizes, and their titles and footers when the service saves them. It has no
+ * fields for the other view options and does not know sample cards. A
+ * placement id equal to its card id is left out, so a page with each card once
+ * saves as it did before placement ids, and an older service takes it.
  */
 export function placementsFor(
   layout: readonly PlacedCard[],
@@ -421,39 +430,75 @@ export function placementsFor(
 ): FactoryPagePlacement[] {
   return layout
     .filter(({ id }) => !isSampleCardId(id))
-    .map(({ id, size, view }) => {
-      if (!display) return { card_id: id, view: { size } };
-      const title = view?.title?.trim();
-      const footer = view?.footer;
+    .map(({ id, placementId, size, view }) => {
+      const title = display ? view?.title?.trim() : undefined;
+      const footer = display ? view?.footer : undefined;
       return {
         card_id: id,
+        ...(placementId !== id && { placement_id: placementId }),
         view: { size, ...(title && { title }), ...(footer && { footer }) },
       };
     });
 }
 
 export interface DropPlace {
+  /** The placement the card lands next to. */
   id: string;
   position: "before" | "after";
 }
 
-/** Puts a card next to another one, or at the end. Moves it when it is already on the page. */
-export function placeCard(
+/** The placement id for one more placement of a card: its card id, else the first free `-2`, `-3`, … */
+function nextPlacementId(layout: readonly PlacedCard[], cardId: string) {
+  const taken = new Set(layout.map(({ placementId }) => placementId));
+  let candidate = cardId;
+  for (let count = 2; taken.has(candidate); count += 1) {
+    candidate = `${cardId}-${count}`;
+  }
+  return candidate;
+}
+
+function insertAt(
+  layout: readonly PlacedCard[],
+  placed: PlacedCard,
+  place: DropPlace | null,
+): PlacedCard[] {
+  const next = layout.filter(
+    ({ placementId }) => placementId !== placed.placementId,
+  );
+  const target = next.findIndex(({ placementId }) => placementId === place?.id);
+  const index =
+    target < 0 ? next.length : target + (place?.position === "after" ? 1 : 0);
+  next.splice(index, 0, placed);
+  return next;
+}
+
+/** Puts one more placement of a card next to another placement, or at the end. */
+export function addCard(
   layout: readonly PlacedCard[],
   cardId: string,
   place: DropPlace | null,
   cards: readonly FactoryCard[] = FACTORY_CARDS,
 ): PlacedCard[] {
   const card = findFactoryCard(cardId, cards);
-  if (!card || place?.id === cardId) return [...layout];
-  const placed = layout.find(({ id }) => id === cardId) ?? {
-    id: card.id,
-    size: defaultSize(card),
-  };
-  const next = layout.filter(({ id }) => id !== cardId);
-  const target = next.findIndex(({ id }) => id === place?.id);
-  const index =
-    target < 0 ? next.length : target + (place?.position === "after" ? 1 : 0);
-  next.splice(index, 0, placed);
-  return next;
+  if (!card) return [...layout];
+  return insertAt(
+    layout,
+    {
+      id: card.id,
+      placementId: nextPlacementId(layout, card.id),
+      size: defaultSize(card),
+    },
+    place,
+  );
+}
+
+/** Moves a placement next to another one, or to the end. */
+export function moveCard(
+  layout: readonly PlacedCard[],
+  placementId: string,
+  place: DropPlace | null,
+): PlacedCard[] {
+  const placed = layout.find((entry) => entry.placementId === placementId);
+  if (!placed || place?.id === placementId) return [...layout];
+  return insertAt(layout, placed, place);
 }

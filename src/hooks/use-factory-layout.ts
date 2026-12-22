@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
 import {
+  addCard,
   defaultLayoutFor,
   layoutFromPlacements,
-  placeCard,
+  moveCard,
   placementsFor,
   type CardSize,
   type FactoryCard,
@@ -16,6 +17,10 @@ import {
 } from "#/hooks/query/use-factories";
 import { getErrorStatus } from "#/hooks/query/use-settings";
 import type { MetricCardView } from "#/types/factory-cards";
+
+/** What is being dragged: a card from the picker, which adds a placement, or a placement on the page. */
+export type Dragged =
+  { kind: "card"; cardId: string } | { kind: "placement"; placementId: string };
 
 interface Draft {
   factoryId: string;
@@ -50,7 +55,7 @@ export function useFactoryLayout(
     [cardsCatalog, savedPlacements],
   );
   const [anyDraft, setDraft] = useState<Draft | null>(null);
-  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [dragged, setDragged] = useState<Dragged | null>(null);
   const draft = anyDraft?.factoryId === factoryId ? anyDraft : null;
   const cards = (draft ? draft.cards : saved) ?? defaultLayoutFor(cardsCatalog);
   const version = draft?.version ?? page.data?.version ?? 0;
@@ -78,8 +83,8 @@ export function useFactoryLayout(
     isSaving: savePage.isPending,
     /** Someone else saved the page after these changes started. */
     hasConflict: draft !== null && getErrorStatus(savePage.error) === 409,
-    draggedId,
-    setDraggedId,
+    dragged,
+    setDragged,
     edit: () => {
       // A save that was refused on another factory says nothing about this one.
       savePage.reset();
@@ -119,48 +124,57 @@ export function useFactoryLayout(
       void page.refetch();
     },
     reset: () => change(null),
-    place: (id: string, place: DropPlace | null) =>
-      change(placeCard(cards, id, place, cardsCatalog)),
+    /** One more placement of a card, next to another placement or at the end. */
+    add: (cardId: string, place: DropPlace | null) =>
+      change(addCard(cards, cardId, place, cardsCatalog)),
+    /** Moves a placement next to another one, or to the end. */
+    place: (placementId: string, place: DropPlace | null) =>
+      change(moveCard(cards, placementId, place)),
     /** One place earlier (-1) or later (1). */
-    move: (id: string, step: -1 | 1) => {
-      const neighbour = cards[cards.findIndex((card) => card.id === id) + step];
+    move: (placementId: string, step: -1 | 1) => {
+      const neighbour =
+        cards[
+          cards.findIndex((card) => card.placementId === placementId) + step
+        ];
       if (!neighbour) return;
       change(
-        placeCard(
-          cards,
-          id,
-          {
-            id: neighbour.id,
-            position: step < 0 ? "before" : "after",
-          },
-          cardsCatalog,
-        ),
+        moveCard(cards, placementId, {
+          id: neighbour.placementId,
+          position: step < 0 ? "before" : "after",
+        }),
       );
     },
-    remove: (id: string) => change(cards.filter((card) => card.id !== id)),
-    resize: (id: string, size: CardSize) =>
-      change(cards.map((card) => (card.id === id ? { ...card, size } : card))),
-    resetView: (id: string) =>
+    remove: (placementId: string) =>
+      change(cards.filter((card) => card.placementId !== placementId)),
+    resize: (placementId: string, size: CardSize) =>
       change(
         cards.map((card) =>
-          card.id === id ? { id: card.id, size: card.size } : card,
+          card.placementId === placementId ? { ...card, size } : card,
+        ),
+      ),
+    resetView: (placementId: string) =>
+      change(
+        cards.map((card) =>
+          card.placementId === placementId
+            ? { id: card.id, placementId: card.placementId, size: card.size }
+            : card,
         ),
       ),
     /** Sets one view option. Undefined goes back to the declared default. */
     setView: <K extends keyof NonNullable<PlacedCard["view"]>>(
-      id: string,
+      placementId: string,
       option: K,
       value: MetricCardView[K] | undefined,
     ) =>
       change(
         cards.map((card) => {
-          if (card.id !== id) return card;
+          if (card.placementId !== placementId) return card;
           const { [option]: _, ...rest } = card.view ?? {};
           const view =
             value === undefined ? rest : { ...rest, [option]: value };
           return Object.keys(view).length
             ? { ...card, view }
-            : { id: card.id, size: card.size };
+            : { id: card.id, placementId: card.placementId, size: card.size };
         }),
       ),
   };

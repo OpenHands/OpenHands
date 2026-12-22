@@ -495,11 +495,14 @@ export const AUTOMATION_HANDLERS = [
           { status: 404 },
         );
       }
-      const body = (await request.json()) as { cards: { card_id: string }[] };
+      const body = (await request.json()) as {
+        cards: { card_id: string; placement_id?: string }[];
+      };
       const asOf = new Date();
-      const cards = body.cards.map(({ card_id: cardId }) =>
-        mockFactoryCardRead(factory, cardId, asOf),
-      );
+      const cards = body.cards.map(({ card_id: cardId, placement_id }) => ({
+        placement_id: placement_id ?? cardId,
+        ...mockFactoryCardRead(factory, cardId, asOf),
+      }));
       if (!request.headers.get("accept")?.includes("text/event-stream")) {
         return HttpResponse.json({ cards });
       }

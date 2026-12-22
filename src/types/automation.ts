@@ -452,6 +452,8 @@ export interface FactoryListResponse {
 /** One card on a factory page, as the automation service saves it. */
 export interface FactoryPagePlacement {
   card_id: string;
+  /** Tells two placements of one card apart. Absent: the placement is known by its `card_id`. */
+  placement_id?: string | null;
   /** A declared view's fields, plus a title and footer on services that save them. */
   view?:
     | (NonNullable<FactoryInstalledMetricCard["default_view"]> & {

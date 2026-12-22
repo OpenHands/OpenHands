@@ -37,6 +37,7 @@ const backend: Backend = {
 
 const request: MetricCardReadRequest = {
   cardId: "merged-prs",
+  placementId: "merged-prs",
   key: { name: "merged_prs", kind: "flow", reporting: "events" },
   operation: "sum",
   window: "7d",
@@ -45,9 +46,14 @@ const request: MetricCardReadRequest = {
 };
 const requests = [request];
 
-function read(value: number, asOf: string): MetricCardRead {
+function read(
+  value: number,
+  asOf: string,
+  placementId = "merged-prs",
+): MetricCardRead {
   return {
     cardId: "merged-prs",
+    placementId,
     asOf,
     result: {
       value,
@@ -111,6 +117,40 @@ describe("useFactoryCardReads", () => {
     await waitFor(() => expect(readFactoryCards).toHaveBeenCalledTimes(2));
 
     expect(signal?.aborted).toBe(false);
+    client.clear();
+  });
+
+  it("keeps the reads of two placements of one card apart", async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const both = [request, { ...request, placementId: "merged-prs-2" }];
+    vi.mocked(readFactoryCards).mockResolvedValue([
+      read(1, "2026-12-17T00:00:00Z"),
+      read(5, "2026-12-17T00:00:00Z", "merged-prs-2"),
+    ]);
+    vi.mocked(streamFactoryCards).mockImplementation(
+      async (_factory, _requests, options) => {
+        options.onCard(read(2, "2026-12-17T00:01:00Z", "merged-prs-2"));
+        return new Promise(() => {});
+      },
+    );
+
+    const { result } = renderHook(
+      () => useFactoryCardReads("factory-1", both),
+      {
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={client}>
+            <ActiveBackendProvider>{children}</ActiveBackendProvider>
+          </QueryClientProvider>
+        ),
+      },
+    );
+
+    await waitFor(() =>
+      expect(readValue(result.current.reads.get("merged-prs-2"))).toBe(2),
+    );
+    expect(readValue(result.current.reads.get("merged-prs"))).toBe(1);
     client.clear();
   });
 

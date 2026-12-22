@@ -141,6 +141,7 @@ export function readFixtureCards(
     if (!isScalarRequest(request)) {
       return {
         cardId: request.cardId,
+        placementId: request.placementId,
         asOf: new Date().toISOString(),
         error: {
           code: "fixture_table_unsupported",
@@ -152,6 +153,7 @@ export function readFixtureCards(
     if (!series) {
       return {
         cardId: request.cardId,
+        placementId: request.placementId,
         asOf: new Date().toISOString(),
         error: {
           code: "unknown_key",
@@ -161,6 +163,7 @@ export function readFixtureCards(
     }
     return {
       cardId: request.cardId,
+      placementId: request.placementId,
       asOf: series.asOf,
       result: readFixture(series, request),
     };
