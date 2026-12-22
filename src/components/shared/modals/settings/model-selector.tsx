@@ -95,11 +95,12 @@ export function ModelSelector({
   );
 
   // Existing profiles may name a custom alias the backend model catalog does
-  // not list (for example `openai/deepseek/deepseek-v4.1-flash`). Keep the
-  // selected model selectable and visible in the picker instead of letting the
-  // combobox reset to an empty value on edit.
+  // not list (for example `openai/deepseek/deepseek-v4.1-flash`). Once the
+  // catalog has loaded, keep the selected model selectable and visible in the
+  // picker instead of letting the combobox reset to an empty value on edit.
   const modelsWithCurrent = React.useMemo(() => {
     if (
+      isLoadingModels ||
       !selectedProvider ||
       !selectedModel ||
       providerModels.some((model) => model.name === selectedModel)
@@ -116,7 +117,7 @@ export function ModelSelector({
         default: false,
       },
     ];
-  }, [providerModels, selectedModel, selectedProvider]);
+  }, [isLoadingModels, providerModels, selectedModel, selectedProvider]);
 
   const verifiedModels = React.useMemo(
     () => modelsWithCurrent.filter((m) => m.verified),

@@ -333,7 +333,12 @@ describe("LlmSettingsScreen", () => {
       agent_settings_diff: {
         llm: {
           auth_type: "subscription",
+          capability_overrides: {},
+          extended_thinking_budget: 200000,
+          fallback_strategy: null,
+          max_output_tokens: null,
           model: "gpt-5.6-luna",
+          reasoning_effort: "high",
           subscription_vendor: "openai",
           temperature: null,
         },
