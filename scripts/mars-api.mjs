@@ -114,6 +114,31 @@ function trimTrailingSlash(value) {
 }
 
 /**
+ * Validate and percent-encode a single MARS resource identifier path segment
+ * (`sessionId` or `configId`). Rejects path-traversal dot segments (`.` / `..`),
+ * URL delimiters (`/`, `\`, `?`, `#`), and ASCII control characters while
+ * preserving opaque string IDs (e.g. `sess_a`, `cfg_1`, UUIDs).
+ *
+ * @param {unknown} value
+ * @param {string} [label]
+ * @returns {string}
+ */
+export function encodeMarsPathSegment(value, label = "identifier") {
+  if (
+    typeof value !== "string" ||
+    value.length === 0 ||
+    value === "." ||
+    value === ".." ||
+    /[/?#\\]/.test(value) ||
+    // eslint-disable-next-line no-control-regex
+    /[\u0000-\u001f\u007f]/.test(value)
+  ) {
+    throw new MarsApiError(`Invalid MARS ${label}.`, { status: 400 });
+  }
+  return encodeURIComponent(value);
+}
+
+/**
  * Build a fully-qualified MARS URL. Any path prefix on `baseUrl` is preserved
  * so non-production edges (`https://host/edge`) keep routing correctly, which
  * mirrors how doctl derives its endpoints from `--api-url`.
@@ -214,7 +239,8 @@ export function createMarsApiClient({
 
     /** @param {{ signal?: AbortSignal }} [options] */
     async getSession(sessionId, { signal } = {}) {
-      const body = await request("GET", `${SESSIONS_PATH}/${sessionId}`, {
+      const id = encodeMarsPathSegment(sessionId, "session ID");
+      const body = await request("GET", `${SESSIONS_PATH}/${id}`, {
         signal,
       });
       return body?.session ?? null;
@@ -249,7 +275,8 @@ export function createMarsApiClient({
 
     /** Full config, including the parsed `manifest` the list omits. */
     async getAgentConfig(configId) {
-      const body = await request("GET", `${CONFIGS_PATH}/${configId}`);
+      const id = encodeMarsPathSegment(configId, "agent config ID");
+      const body = await request("GET", `${CONFIGS_PATH}/${id}`);
       return body?.config ?? null;
     },
 
@@ -259,9 +286,10 @@ export function createMarsApiClient({
      * 200, so an empty list here does NOT mean the config is gone.
      */
     async listConfigSessions(configId, { pageSize, pageToken, status } = {}) {
+      const id = encodeMarsPathSegment(configId, "agent config ID");
       const body = await request(
         "GET",
-        `${CONFIGS_PATH}/${configId}${CONFIG_SESSIONS_SUBPATH}`,
+        `${CONFIGS_PATH}/${id}${CONFIG_SESSIONS_SUBPATH}`,
         { query: { page_size: pageSize, page_token: pageToken, status } },
       );
       return {
@@ -294,12 +322,14 @@ export function createMarsApiClient({
     },
 
     async pauseSession(sessionId) {
-      await request("POST", `${SESSIONS_PATH}/${sessionId}/pause`);
+      const id = encodeMarsPathSegment(sessionId, "session ID");
+      await request("POST", `${SESSIONS_PATH}/${id}/pause`);
     },
 
     /** @param {{ signal?: AbortSignal }} [options] */
     async resumeSession(sessionId, { signal } = {}) {
-      await request("POST", `${SESSIONS_PATH}/${sessionId}/resume`, {
+      const id = encodeMarsPathSegment(sessionId, "session ID");
+      await request("POST", `${SESSIONS_PATH}/${id}/resume`, {
         signal,
       });
     },
@@ -310,7 +340,8 @@ export function createMarsApiClient({
      * holds the session (retry later); 423 for a staff-locked session.
      */
     async destroySession(sessionId) {
-      await request("DELETE", `${SESSIONS_PATH}/${sessionId}`);
+      const id = encodeMarsPathSegment(sessionId, "session ID");
+      await request("DELETE", `${SESSIONS_PATH}/${id}`);
     },
 
     /**
@@ -319,7 +350,8 @@ export function createMarsApiClient({
      * but no new ones can be created from the config.
      */
     async deleteAgentConfig(configId) {
-      await request("DELETE", `${CONFIGS_PATH}/${configId}`);
+      const id = encodeMarsPathSegment(configId, "agent config ID");
+      await request("DELETE", `${CONFIGS_PATH}/${id}`);
     },
 
     /**

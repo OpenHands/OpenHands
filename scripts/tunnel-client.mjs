@@ -39,6 +39,7 @@ import {
   DEFAULT_MARS_API_BASE_URL,
   SESSIONS_PATH,
   buildMarsUrl,
+  encodeMarsPathSegment,
 } from "./mars-api.mjs";
 
 const REJECTION_BODY_MAX = 300;
@@ -66,10 +67,11 @@ const RECORDED_CLOSE_CODES = new Set([
 ]);
 
 function buildTunnelWsUrl(apiUrl, sessionId, remotePort) {
+  const encodedSessionId = encodeMarsPathSegment(sessionId, "session ID");
   const url = new URL(
     buildMarsUrl(
       apiUrl,
-      `${SESSIONS_PATH}/${sessionId}/port-forward/${remotePort}`,
+      `${SESSIONS_PATH}/${encodedSessionId}/port-forward/${remotePort}`,
     ),
   );
   if (url.protocol !== "http:" && url.protocol !== "https:") {
@@ -167,9 +169,19 @@ export async function startPortForwardTunnel({
       return;
     }
 
-    const ws = new WebSocketImpl(wsUrl, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    let ws;
+    try {
+      ws = new WebSocketImpl(wsUrl, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+    } catch (error) {
+      refuse(
+        localSocket,
+        null,
+        error instanceof Error ? error.message : String(error),
+      );
+      return;
+    }
     let rejected = false;
 
     // Fires when the server answers the handshake with a non-101 status
