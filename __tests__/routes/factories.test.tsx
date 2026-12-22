@@ -3713,6 +3713,73 @@ describe("installed metric card on a factory overview", () => {
     );
   });
 
+  it("applies saved card options to every placement of a page read in more than one batch", async () => {
+    // Arrange
+    const placementIds = Array.from({ length: 21 }, (_, index) =>
+      index === 0 ? "merged-prs" : `merged-prs-${index + 1}`,
+    );
+    vi.mocked(AutomationService.supportsFactoryPageCardOptions).mockReturnValue(
+      true,
+    );
+    vi.mocked(AutomationService.getFactoryPage).mockResolvedValue({
+      ...unsavedPage,
+      cards: placementIds.map((placementId, index) => ({
+        card_id: "merged-prs",
+        ...(index > 0 && { placement_id: placementId }),
+        view: { size: "full" },
+      })),
+      version: 1,
+    });
+    vi.mocked(AutomationService.getFactoryCardOptions).mockResolvedValue({
+      options: placementIds.map((placementId, index) => ({
+        placement_id: placementId,
+        card_id: "merged-prs",
+        options: { title: `Merged ${index + 1}`, window: "30d" },
+      })),
+    });
+    vi.mocked(AutomationService.readFactoryPageCards).mockImplementation(
+      async (_factoryId, batch) =>
+        batch.map(({ cardId, placementId }) => ({
+          cardId,
+          placementId,
+          asOf: "2026-12-17T00:00:00Z",
+          result: {
+            value: 5,
+            count: 5,
+            headline: "latest" as const,
+            window: { label: "30d" as const, until: "2026-12-17T00:00:00Z" },
+            total: 5,
+          },
+        })),
+    );
+
+    // Act
+    renderAt("/factories/f-core/overview");
+
+    // Assert
+    await waitFor(() =>
+      expect(
+        screen.getByTestId("factory-card-value-merged-prs-21"),
+      ).toHaveTextContent("5"),
+    );
+    placementIds.forEach((placementId, index) => {
+      expect(
+        within(screen.getByTestId(`factory-card-${placementId}`)).getByText(
+          `Merged ${index + 1}`,
+        ),
+      ).toBeInTheDocument();
+    });
+    const batches = vi
+      .mocked(AutomationService.readFactoryPageCards)
+      .mock.calls.map(([, batch]) => batch);
+    expect(batches.map((batch) => batch.length)).toEqual([20, 1]);
+    expect(batches.flat()).toEqual(
+      placementIds.map((placementId) =>
+        expect.objectContaining({ placementId, previewWindow: "30d" }),
+      ),
+    );
+  });
+
   it("applies live card replacements without reloading", async () => {
     // Arrange
     vi.mocked(AutomationService.streamFactoryPageCardReads).mockImplementation(
