@@ -152,7 +152,7 @@
     "@testing-library/user-event": "14.6.15",
     "@types/mdast": "4.0.4",
     "@types/node": "26.6.12",
-    "@types/react": "19.3.3",
+    "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@types/react-syntax-highlighter": "15.5.13",
     "@types/ws": "8.18.2",
