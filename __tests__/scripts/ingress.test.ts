@@ -8,6 +8,11 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { server as mswServer } from "#/mocks/node";
+import {
+  buildConfig,
+  parseArgs,
+  startIngress,
+} from "../../scripts/ingress.mjs";
 
 beforeAll(() => mswServer.close());
 afterAll(() => mswServer.listen({ onUnhandledFrame: "bypass" }));
@@ -263,6 +268,113 @@ describe("ingress.mjs CLI", () => {
     expect(output).toContain("http://localhost:8000");
     expect(output).toContain("/static");
     expect(output).toContain("http://localhost:3000");
+  });
+
+  it("uses INGRESS_PORT when --port is omitted", async () => {
+    const port = await getFreePort();
+    const child = spawn(
+      process.execPath,
+      [ingressScript, "--default", "http://127.0.0.1:3001"],
+      {
+        cwd: repoRoot,
+        env: { ...process.env, INGRESS_PORT: port.toString() },
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
+
+    let output = "";
+    child.stdout.on("data", (chunk) => {
+      output += chunk.toString();
+    });
+
+    try {
+      await waitForPort(port, child);
+      expect(output).toContain("http://localhost:" + port + "/");
+    } finally {
+      await stopChild(child);
+    }
+  });
+
+  it("gives --port precedence over INGRESS_PORT", async () => {
+    const flagPort = await getFreePort();
+    const envPort = await getFreePort();
+    const child = spawn(
+      process.execPath,
+      [
+        ingressScript,
+        "--port",
+        flagPort.toString(),
+        "--default",
+        "http://127.0.0.1:3001",
+      ],
+      {
+        cwd: repoRoot,
+        env: { ...process.env, INGRESS_PORT: envPort.toString() },
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
+
+    let output = "";
+    child.stdout.on("data", (chunk) => {
+      output += chunk.toString();
+    });
+
+    try {
+      await waitForPort(flagPort, child);
+      expect(output).toContain("http://localhost:" + flagPort + "/");
+    } finally {
+      await stopChild(child);
+    }
+  });
+
+  it("resolves --port, INGRESS_PORT, port 0, and default 8000 in buildConfig", () => {
+    expect(buildConfig(parseArgs([]), {}).port).toBe(8000);
+    expect(buildConfig(parseArgs([]), { INGRESS_PORT: "18420" }).port).toBe(
+      18420,
+    );
+    expect(
+      buildConfig(parseArgs(["--port", "19000"]), { INGRESS_PORT: "18420" })
+        .port,
+    ).toBe(19000);
+    expect(buildConfig(parseArgs(["--port", "0"]), {}).port).toBe(0);
+    expect(
+      buildConfig(parseArgs(["--port", "0"]), { INGRESS_PORT: "18420" }).port,
+    ).toBe(0);
+    expect(buildConfig(parseArgs([]), { INGRESS_PORT: "0" }).port).toBe(0);
+    expect(buildConfig(parseArgs([]), { INGRESS_PORT: "invalid" }).port).toBe(
+      8000,
+    );
+  });
+
+  it("binds an OS-assigned ephemeral port when --port 0 or INGRESS_PORT=0 is used", async () => {
+    const flagServer = startIngress(
+      buildConfig(
+        parseArgs(["--port", "0", "--default", "http://127.0.0.1:3001"]),
+        {},
+      ),
+    );
+    try {
+      await once(flagServer, "listening");
+      const boundPort = serverPort(flagServer);
+      expect(boundPort).toBeGreaterThan(0);
+      expect(boundPort).not.toBe(8000);
+    } finally {
+      await closeServer(flagServer);
+    }
+
+    const envServer = startIngress(
+      buildConfig(parseArgs(["--default", "http://127.0.0.1:3001"]), {
+        INGRESS_PORT: "0",
+      }),
+    );
+    try {
+      await once(envServer, "listening");
+      const boundPort = serverPort(envServer);
+      expect(boundPort).toBeGreaterThan(0);
+      expect(boundPort).not.toBe(8000);
+    } finally {
+      await closeServer(envServer);
+    }
   });
 });
 
