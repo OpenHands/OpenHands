@@ -50,6 +50,10 @@ const LLM_EXCLUDED_KEYS = new Set([
   "llm.api_key",
   "llm.base_url",
   "llm.stream",
+  // Profiles edit their ordered fallback chain with the dedicated
+  // FallbackProfilesEditor; keep the raw strategy object out of the generic
+  // schema renderer so it cannot be duplicated or edited as arbitrary JSON.
+  "llm.fallback_strategy",
   LLM_PROVIDER_CONNECTION_KEY,
   LLM_AUTH_TYPE_KEY,
   LLM_SUBSCRIPTION_VENDOR_KEY,

@@ -45,6 +45,7 @@ import { ACPToolCallEvent } from "./core/events/acp-tool-call-event";
 import { StreamingDeltaEvent } from "./core/events/streaming-delta-event";
 import { SystemPromptEvent } from "./core/events/system-event";
 import { CondensationEvent } from "./core/events/condensation-event";
+import { getLlmFallbackEventView } from "#/utils/llm-fallback-event";
 
 // Every event source the typescript-client contract allows. `satisfies`
 // keeps this list in step with the client's EventSource union.
@@ -295,6 +296,14 @@ export const isConversationErrorEvent = (
   event: OpenHandsEvent,
 ): event is ConversationErrorEvent =>
   "kind" in event && event.kind === "ConversationErrorEvent";
+
+/**
+ * Type guard for SDK `LLMFallbackEvent` observability events (#6047 / #7721).
+ * The published client does not export the event type yet, so this checks the
+ * runtime payload through the shared fallback view adapter.
+ */
+export const isLLMFallbackEvent = (event: OpenHandsEvent): boolean =>
+  getLlmFallbackEventView(event) !== null;
 
 /**
  * Type guard function to check if an event is a server error event

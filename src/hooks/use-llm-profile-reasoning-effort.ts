@@ -38,21 +38,56 @@ const REASONING_EFFORT_I18N_KEYS: Record<LlmReasoningEffort, I18nKey> = {
   xhigh: I18nKey.SCHEMA$LLM$REASONING_EFFORT$CHOICE$XHIGH,
 };
 
+export function isLlmReasoningEffort(
+  value: unknown,
+): value is LlmReasoningEffort {
+  return (
+    value === "none" ||
+    value === "low" ||
+    value === "medium" ||
+    value === "high" ||
+    value === "xhigh"
+  );
+}
+
 export function normalizeReasoningEffort(
   value: unknown,
 ): LlmReasoningEffort | null {
   if (typeof value !== "string") return null;
   const normalized = value.trim().toLowerCase();
+  return isLlmReasoningEffort(normalized) ? normalized : null;
+}
+
+/**
+ * Ordered accepted effort values declared by the SDK capability layer in a
+ * profile's `capability_overrides.reasoning_effort_levels` (#7718 / #7720).
+ * Returns null when the profile declares no value set.
+ */
+export function getDeclaredReasoningEffortLevels(
+  config: Record<string, unknown> | null | undefined,
+): string[] | null {
+  if (!config) return null;
+  const overrides = config.capability_overrides;
   if (
-    normalized === "none" ||
-    normalized === "low" ||
-    normalized === "medium" ||
-    normalized === "high" ||
-    normalized === "xhigh"
+    typeof overrides !== "object" ||
+    overrides === null ||
+    Array.isArray(overrides)
   ) {
-    return normalized;
+    return null;
   }
-  return null;
+  const levels = (overrides as Record<string, unknown>).reasoning_effort_levels;
+  if (!Array.isArray(levels)) return null;
+
+  const seen = new Set<string>();
+  const normalized: string[] = [];
+  for (const level of levels) {
+    if (typeof level !== "string") continue;
+    const value = level.trim().toLowerCase();
+    if (!value || seen.has(value)) continue;
+    seen.add(value);
+    normalized.push(value);
+  }
+  return normalized.length > 0 ? normalized : null;
 }
 
 export function getReasoningEffortLabel(
@@ -180,10 +215,12 @@ export function useLlmProfileReasoningEffort({
     meta: { disableToast: true },
   });
 
+  const profileConfig =
+    (detailQuery.data?.config as Record<string, unknown> | undefined) ?? null;
   const profileSavedEffort = normalizeReasoningEffort(
-    (detailQuery.data?.config as Record<string, unknown> | undefined)
-      ?.reasoning_effort,
+    profileConfig?.reasoning_effort,
   );
+  const declaredEffortLevels = getDeclaredReasoningEffortLevels(profileConfig);
 
   const runtimeEffort = shouldFetchCloudRuntimeEffort
     ? cloudRuntimeQuery.data
@@ -199,9 +236,17 @@ export function useLlmProfileReasoningEffort({
     if (!enabled || isTaskRoute) return [];
     if (isHome) {
       if (!profileName) return [];
-      return LLM_REASONING_EFFORT_OPTIONS.map((level) => ({
+      // Prefer the profile's declared accepted values (SDK capability layer).
+      // The Home picker sends `selected_reasoning_effort`, whose published
+      // launch contract still accepts the five core levels; declared values
+      // outside that set remain usable in active conversations, where the
+      // server reports the full available effort list.
+      const levels = declaredEffortLevels
+        ? declaredEffortLevels.filter(isLlmReasoningEffort)
+        : LLM_REASONING_EFFORT_OPTIONS;
+      return levels.map((level) => ({
         value: level,
-        label: t(REASONING_EFFORT_I18N_KEYS[level]),
+        label: getReasoningEffortLabel(level, [], t) ?? level,
       }));
     }
     if (conversation?.agent_kind === "acp") return [];
@@ -214,6 +259,7 @@ export function useLlmProfileReasoningEffort({
   }, [
     activeChoices,
     conversation?.agent_kind,
+    declaredEffortLevels,
     enabled,
     isHome,
     isTaskRoute,
@@ -233,7 +279,10 @@ export function useLlmProfileReasoningEffort({
       ) {
         return homeReasoningSelection.effort;
       }
-      return profileSavedEffort;
+      const savedIsOffered =
+        profileSavedEffort !== null &&
+        effortChoices.some((choice) => choice.value === profileSavedEffort);
+      return savedIsOffered ? profileSavedEffort : null;
     }
     return activeEffort ?? null;
   }, [
@@ -254,14 +303,17 @@ export function useLlmProfileReasoningEffort({
   // has no explicit reasoning effort.
   const defaultOption = useMemo<{ value: null; label: string } | null>(() => {
     if (effortChoices.length === 0) return null;
-    if (isInConversation || (isHome && profileSavedEffort === null)) {
+    const savedIsOffered =
+      profileSavedEffort !== null &&
+      effortChoices.some((choice) => choice.value === profileSavedEffort);
+    if (isInConversation || (isHome && !savedIsOffered)) {
       return {
         value: null,
         label: t(I18nKey.SETTINGS$AGENT_MODEL_AGENT_DEFAULT),
       };
     }
     return null;
-  }, [effortChoices.length, isHome, isInConversation, profileSavedEffort, t]);
+  }, [effortChoices, isHome, isInConversation, profileSavedEffort, t]);
 
   const reasoningEffortLabel = useMemo(
     () => getReasoningEffortLabel(reasoningEffort, effortChoices, t),
@@ -288,7 +340,7 @@ export function useLlmProfileReasoningEffort({
         const effort = normalizeReasoningEffort(next);
         if (effort === null || effort === profileSavedEffort) {
           setHomeReasoningSelection(null);
-        } else {
+        } else if (isLlmReasoningEffort(effort)) {
           setHomeReasoningSelection({ profileName, effort });
         }
         return;

@@ -137,6 +137,85 @@ const MOCK_AGENT_SETTINGS_SCHEMA: NonNullable<
           secret: false,
           required: false,
         },
+        {
+          key: "llm.reasoning_effort",
+          label: "Reasoning Effort",
+          description:
+            "Provider-neutral reasoning effort. Common values include 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', and 'max'.",
+          section: "llm",
+          section_label: "LLM",
+          value_type: "string",
+          default: "high",
+          choices: [
+            { label: "none", value: "none" },
+            { label: "low", value: "low" },
+            { label: "medium", value: "medium" },
+            { label: "high", value: "high" },
+            { label: "xhigh", value: "xhigh" },
+          ],
+          depends_on: [],
+          prominence: "minor",
+          secret: false,
+          required: false,
+        },
+        {
+          key: "llm.capability_overrides",
+          label: "Capability Overrides",
+          description:
+            "Explicit model capability overrides. reasoning_effort_levels declares the ordered list of accepted reasoning_effort values.",
+          section: "llm",
+          section_label: "LLM",
+          value_type: "object",
+          default: {},
+          choices: [],
+          depends_on: [],
+          prominence: "minor",
+          secret: false,
+          required: false,
+        },
+        {
+          key: "llm.max_output_tokens",
+          label: "Max Output Tokens",
+          description: "The maximum number of output tokens.",
+          section: "llm",
+          section_label: "LLM",
+          value_type: "integer",
+          default: null,
+          choices: [],
+          depends_on: [],
+          prominence: "minor",
+          secret: false,
+          required: false,
+        },
+        {
+          key: "llm.extended_thinking_budget",
+          label: "Extended Thinking Budget",
+          description: "Legacy token budget for manual extended thinking.",
+          section: "llm",
+          section_label: "LLM",
+          value_type: "integer",
+          default: 200000,
+          choices: [],
+          depends_on: [],
+          prominence: "minor",
+          secret: false,
+          required: false,
+        },
+        {
+          key: "llm.fallback_strategy",
+          label: "Fallback LLM profiles",
+          description:
+            "Optional ordered fallback chain of LLM profile names for retryable transient provider failures.",
+          section: "llm",
+          section_label: "LLM",
+          value_type: "object",
+          default: null,
+          choices: [],
+          depends_on: [],
+          prominence: "major",
+          secret: false,
+          required: false,
+        },
       ],
     },
     {
@@ -579,13 +658,120 @@ interface MockLlmProfile {
   api_key_set: boolean;
 }
 
-const MOCK_LLM_PROFILES: {
+interface MockLlmProfilesState {
   profiles: Map<string, MockLlmProfile>;
   activeProfile: string | null;
-} = {
+}
+
+const MOCK_LLM_PROFILES_STORAGE_KEY = "openhands-mock-llm-profiles";
+
+const MOCK_LLM_PROFILES: MockLlmProfilesState = {
   profiles: new Map(),
   activeProfile: null,
 };
+
+function mockLlmProfilesStorage(): Storage | null {
+  if (import.meta.env.VITE_MOCK_API !== "true") return null;
+  try {
+    return typeof globalThis.sessionStorage === "undefined"
+      ? null
+      : globalThis.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+function isStoredSettingsValue(value: unknown): value is SettingsValue {
+  if (value === null) return true;
+  if (
+    typeof value === "boolean" ||
+    typeof value === "number" ||
+    typeof value === "string"
+  ) {
+    return true;
+  }
+  if (Array.isArray(value)) {
+    return value.every(isStoredSettingsValue);
+  }
+  if (typeof value === "object") {
+    return Object.values(value).every(isStoredSettingsValue);
+  }
+  return false;
+}
+
+function isStoredSettingsConfig(
+  value: unknown,
+): value is Record<string, SettingsValue> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  return Object.values(value).every(isStoredSettingsValue);
+}
+
+function persistMockLlmProfiles(): void {
+  const storage = mockLlmProfilesStorage();
+  if (!storage) return;
+  try {
+    storage.setItem(
+      MOCK_LLM_PROFILES_STORAGE_KEY,
+      JSON.stringify({
+        profiles: Array.from(MOCK_LLM_PROFILES.profiles.entries()),
+        activeProfile: MOCK_LLM_PROFILES.activeProfile,
+      }),
+    );
+  } catch {
+    // Keep the in-memory store as the fallback when storage is unavailable.
+  }
+}
+
+function restoreMockLlmProfiles(): void {
+  const storage = mockLlmProfilesStorage();
+  if (!storage) return;
+  try {
+    const raw = storage.getItem(MOCK_LLM_PROFILES_STORAGE_KEY);
+    if (!raw) return;
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      typeof parsed !== "object" ||
+      parsed === null ||
+      Array.isArray(parsed) ||
+      !("profiles" in parsed) ||
+      !Array.isArray(parsed.profiles)
+    ) {
+      return;
+    }
+    for (const entry of parsed.profiles) {
+      if (!Array.isArray(entry) || entry.length !== 2) continue;
+      const [name, profile] = entry;
+      if (
+        typeof name !== "string" ||
+        typeof profile !== "object" ||
+        profile === null ||
+        !("config" in profile) ||
+        !isStoredSettingsConfig(profile.config) ||
+        !("name" in profile) ||
+        typeof profile.name !== "string" ||
+        !("api_key_set" in profile) ||
+        typeof profile.api_key_set !== "boolean"
+      ) {
+        continue;
+      }
+      MOCK_LLM_PROFILES.profiles.set(name, {
+        name: profile.name,
+        config: profile.config,
+        api_key_set: profile.api_key_set,
+      });
+    }
+    MOCK_LLM_PROFILES.activeProfile =
+      "activeProfile" in parsed && typeof parsed.activeProfile === "string"
+        ? parsed.activeProfile
+        : null;
+  } catch {
+    // Ignore corrupt mock state and start with an empty profile store.
+  }
+}
+
+restoreMockLlmProfiles();
 
 let mockOpenAISubscriptionConnected = false;
 
@@ -659,6 +845,7 @@ const saveMockProfile = (name: string, request: SaveProfileRequest) => {
   };
 
   MOCK_LLM_PROFILES.profiles.set(name, profile);
+  persistMockLlmProfiles();
 
   if (MOCK_LLM_PROFILES.activeProfile === name) {
     applyProfileToMockSettings(profile);
@@ -671,6 +858,14 @@ export const resetTestHandlersMockSettings = () => {
   MOCK_USER_PREFERENCES.settings = structuredClone(MOCK_DEFAULT_USER_SETTINGS);
   MOCK_LLM_PROFILES.profiles.clear();
   MOCK_LLM_PROFILES.activeProfile = null;
+  const storage = mockLlmProfilesStorage();
+  if (storage) {
+    try {
+      storage.removeItem(MOCK_LLM_PROFILES_STORAGE_KEY);
+    } catch {
+      // Ignore unavailable storage.
+    }
+  }
   mockOpenAISubscriptionConnected = false;
 };
 
@@ -694,6 +889,7 @@ const MOCK_MODELS = [
   "openai/gpt-6-astra",
   "openhands/deepseek-v4-flash",
   "openhands/glm-5.2",
+  "deepseek/deepseek-v4.1-flash",
   "sambanova/Meta-Llama-3.1-8B-Instruct",
 ];
 
@@ -710,6 +906,7 @@ const MOCK_VERIFIED_MODELS = new Set([
   "openai/gpt-6-astra",
   "openhands/deepseek-v4-flash",
   "openhands/glm-5.2",
+  "deepseek/deepseek-v4.1-flash",
 ]);
 
 // DB-driven free / default flags for the OpenHands provider. Mirrors the
@@ -984,6 +1181,7 @@ export const SETTINGS_HANDLERS = [
     if (MOCK_LLM_PROFILES.activeProfile === name) {
       MOCK_LLM_PROFILES.activeProfile = null;
     }
+    persistMockLlmProfiles();
 
     return HttpResponse.json({
       name,
@@ -1021,6 +1219,7 @@ export const SETTINGS_HANDLERS = [
     MOCK_LLM_PROFILES.profiles.delete(name);
     const renamedProfile = { ...profile, name: newName };
     MOCK_LLM_PROFILES.profiles.set(newName, renamedProfile);
+    persistMockLlmProfiles();
 
     if (MOCK_LLM_PROFILES.activeProfile === name) {
       MOCK_LLM_PROFILES.activeProfile = newName;
@@ -1045,6 +1244,7 @@ export const SETTINGS_HANDLERS = [
     }
 
     MOCK_LLM_PROFILES.activeProfile = name;
+    persistMockLlmProfiles();
     applyProfileToMockSettings(profile);
 
     return HttpResponse.json({

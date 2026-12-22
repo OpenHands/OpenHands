@@ -1,0 +1,38 @@
+{
+  "result": {
+    "deepseekBasic": {
+      "provider": "DeepSeek",
+      "model": "deepseek-v4.1-flash"
+    },
+    "savedFallbackRows": [
+      "1\nomp-deepseek\ndeepseek/deepseek-v4.1-flash"
+    ],
+    "reloadedBasic": {
+      "name": "omp-deepseek",
+      "provider": "DeepSeek",
+      "model": "deepseek-v4.1-flash"
+    },
+    "reloadedCapabilities": {
+      "overrides": "{\n  \"supports_reasoning_effort\": true,\n  \"reasoning_effort_levels\": [\n    \"low\",\n    \"medium\",\n    \"high\"\n  ]\n}",
+      "max_output_tokens": "8192",
+      "extended_thinking_budget": "4096"
+    },
+    "reloadedFallbackRows": [
+      "1\nomp-deepseek\ndeepseek/deepseek-v4.1-flash"
+    ],
+    "pageErrors": []
+  },
+  "checks": {
+    "deepseekProvider": true,
+    "deepseekModel": true,
+    "savedFallback": true,
+    "reloadedName": true,
+    "reloadedProvider": true,
+    "reloadedModel": true,
+    "reloadedOverrides": true,
+    "reloadedMaxOutput": true,
+    "reloadedBudget": true,
+    "reloadedFallback": true,
+    "noPageErrors": true
+  }
+}

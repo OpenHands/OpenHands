@@ -19,6 +19,7 @@ export const MAP_PROVIDER = {
   fireworks_ai: "Fireworks AI",
   cloudflare: "Cloudflare Workers AI",
   deepinfra: "DeepInfra",
+  deepseek: "DeepSeek",
   ai21: "AI21",
   replicate: "Replicate",
   voyage: "Voyage AI",

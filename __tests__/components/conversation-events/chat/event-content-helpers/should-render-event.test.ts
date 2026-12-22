@@ -399,3 +399,21 @@ describe("shouldRenderEvent - message edits", () => {
     expect(shouldRenderEvent(edit)).toBe(false);
   });
 });
+
+describe("shouldRenderEvent - LLMFallbackEvent", () => {
+  it("renders SDK fallback observability events", () => {
+    const event = {
+      id: "fallback-1",
+      kind: "LLMFallbackEvent",
+      timestamp: "2026-12-22T12:00:00Z",
+      source: "environment",
+      primary_model: "openai/gpt-4o",
+      fallback_model: "deepseek/deepseek-v4.1-flash",
+      attempt: 1,
+      total_fallbacks: 1,
+      outcome: "succeeded",
+    } as unknown as OpenHandsEvent;
+
+    expect(shouldRenderEvent(event)).toBe(true);
+  });
+});

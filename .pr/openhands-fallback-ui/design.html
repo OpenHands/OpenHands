@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Native LLM fallback profiles and DeepSeek capabilities in Agent Canvas</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #ffffff;
+      --fg: #111827;
+      --muted: #4b5563;
+      --border: #d1d5db;
+      --panel: #f9fafb;
+      --accent: #0f766e;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b0f14;
+        --fg: #e5e7eb;
+        --muted: #9ca3af;
+        --border: #374151;
+        --panel: #111827;
+        --accent: #5eead4;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font: 16px/1.55 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    }
+
+    main {
+      width: min(980px, 100%);
+      margin: 0 auto;
+      padding: 40px 24px 72px;
+    }
+
+    h1 {
+      font-size: 2rem;
+      line-height: 1.15;
+      margin: 0 0 8px;
+    }
+
+    h2 {
+      margin-top: 36px;
+      font-size: 1.25rem;
+    }
+
+    p,
+    li {
+      color: var(--muted);
+    }
+
+    code {
+      color: var(--fg);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 1px 5px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0;
+    }
+
+    th,
+    td {
+      text-align: left;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th {
+      color: var(--fg);
+      background: var(--panel);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-top: 16px;
+    }
+
+    .card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+      background: var(--panel);
+    }
+
+    .card h3 {
+      margin: 0 0 8px;
+      color: var(--fg);
+    }
+
+    figure {
+      margin: 18px 0;
+    }
+
+    figure img {
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    figcaption {
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .tag {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    @media (max-width: 720px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <main>
+    <h1>Native LLM fallback profiles and DeepSeek capabilities in Agent Canvas</h1>
+    <p>
+      This is the Agent Canvas integration for the native SDK fallback stack:
+      <code>OpenHands/software-agent-sdk#7719</code> (reasoning-only retries),
+      <code>#7720</code> (declared reasoning effort levels), and <code>#7721</code>
+      (LLM profile fallback chains and <code>LLMFallbackEvent</code>).
+    </p>
+
+    <h2>Before / after</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>Before</h3>
+        <ul>
+          <li>Fallback chains had to live in an external OpenAI-compatible sidecar.</li>
+          <li>Agent Canvas had no profile-level fallback editor or <code>fallback_strategy</code> persistence path.</li>
+          <li>A custom profile alias absent from the model catalog could appear blank in the editor.</li>
+          <li>Native DeepSeek had no friendly provider label or mock-mode selectable model.</li>
+          <li><code>LLMFallbackEvent</code> transitions had no conversation row.</li>
+          <li>The Home effort picker hard-coded the five global levels instead of respecting declared profile levels.
+          </li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>After</h3>
+        <ul>
+          <li>The LLM profile editor manages an ordered fallback profile chain saved as
+            <code>llm.fallback_strategy.fallback_llms</code>.
+          </li>
+          <li>Fallback editing is schema-gated on local agent servers that advertise <code>llm.fallback_strategy</code>;
+            stale/missing profile references stay visible until removed.</li>
+          <li>Native DeepSeek is a first-class provider label and selectable catalog model; existing custom aliases
+            remain visible when editing.</li>
+          <li>SDK capability declarations (<code>capability_overrides.reasoning_effort_levels</code>,
+            <code>max_output_tokens</code>, <code>extended_thinking_budget</code>) round-trip through the schema-driven
+            profile form.
+          </li>
+          <li>Conversation events render <code>LLMFallbackEvent</code> as a neutral note with primary error, attempt,
+            fallback profile/model/provider, and succeeded/failed/exhausted outcome.</li>
+          <li>The Home effort picker prefers profile-declared levels and treats an undeclared saved effort as default.
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <h2>Data flow and ownership</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Layer</th>
+          <th>Owner</th>
+          <th>Contract used by Canvas</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>LLM capability validation</td>
+          <td><code>software-agent-sdk</code> #7720</td>
+          <td><code>LLM.capability_overrides.reasoning_effort_levels</code>; <code>max_output_tokens</code>;
+            <code>extended_thinking_budget</code>
+          </td>
+        </tr>
+        <tr>
+          <td>Fallback resolution / events</td>
+          <td><code>software-agent-sdk</code> #7721</td>
+          <td><code>FallbackStrategy.fallback_llms</code>; <code>LLMFallbackEvent</code> fields</td>
+        </tr>
+        <tr>
+          <td>Reasoning-only retry</td>
+          <td><code>software-agent-sdk</code> #7719</td>
+          <td><code>LLMNoResponseError</code> becomes retryable and fallback-eligible in the SDK runtime</td>
+        </tr>
+        <tr>
+          <td>Profile editing / event rendering</td>
+          <td><code>OpenHands/OpenHands</code> (this PR)</td>
+          <td>Published profile APIs and settings schema; narrow runtime view adapter for the pending client event type
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>Contract dependencies and temporary boundaries</h2>
+    <ul>
+      <li>The pinned <code>@openhands/typescript-client</code> does not yet export <code>LLMFallbackEvent</code> or the
+        serialized <code>LlmOutput.fallback_strategy</code> field. The event view adapter in
+        <code>src/utils/llm-fallback-event.ts</code> reads the runtime payload once and should be replaced with the
+        published client type after the next client release.
+      </li>
+      <li>#7720's generated TypeScript schema still types <code>capability_overrides</code> as <code>{ [key: string]:
+          boolean | string }</code> rather than including <code>list[str]</code>. Canvas keeps these values in the
+        generic schema-driven form, but the SDK client schema must be regenerated before Canvas can import a typed array
+        union.</li>
+      <li>Fallback UI is local-backend only; Cloud profiles do not resolve local profile-store names, so the editor
+        stays hidden there.</li>
+    </ul>
+
+    <h2>Visual evidence from the mock-mode smoke</h2>
+    <figure>
+      <img src="01-deepseek-basic.png" alt="DeepSeek provider and model selected in the LLM profile editor" />
+      <figcaption>Native DeepSeek provider and model selection in the profile editor.</figcaption>
+    </figure>
+    <figure>
+      <img src="02-deepseek-capabilities.png"
+        alt="DeepSeek capability overrides, output token budget, and extended thinking budget" />
+      <figcaption>SDK capability declarations and output/reasoning budgets saved on the DeepSeek profile.</figcaption>
+    </figure>
+    <figure>
+      <img src="04-neon-fallback-after-reload.png" alt="omp-neon fallback chain after page reload" />
+      <figcaption>After reload, <code>omp-neon</code> still renders its ordered <code>omp-deepseek</code> fallback
+        profile.</figcaption>
+    </figure>
+  </main>
+</body>
+
+</html>

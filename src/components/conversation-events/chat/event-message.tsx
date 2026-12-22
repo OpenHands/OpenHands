@@ -21,6 +21,7 @@ import {
   isConversationStateUpdateEvent,
   isGoalConversationStateUpdateEvent,
   isMessageEvent,
+  isLLMFallbackEvent,
 } from "#/types/agent-server/type-guards";
 import { useConfig } from "#/hooks/query/use-config";
 import { useConversationStore } from "#/stores/conversation-store";
@@ -37,6 +38,7 @@ import { ThoughtEventMessage } from "./event-message-components/thought-event-me
 import { CollapsibleThinking } from "./event-message-components/collapsible-thinking";
 import { HookExecutionEventMessage } from "./event-message-components/hook-execution-event-message";
 import { CorrectiveNudgeMessage } from "./event-message-components/corrective-nudge-message";
+import { LlmFallbackEventMessage } from "./event-message-components/llm-fallback-event-message";
 import {
   createSkillReadyEvent,
   shouldShowSkillReadyEvent,
@@ -207,6 +209,12 @@ function EventMessageComponent({
   // Hook execution events
   if (isHookExecutionEvent(event)) {
     return <HookExecutionEventMessage event={event} />;
+  }
+
+  // SDK fallback observability events: show the observed provider/model
+  // transition without faking an agent message or changing agent state.
+  if (isLLMFallbackEvent(event)) {
+    return <LlmFallbackEventMessage event={event} />;
   }
 
   // ACP sub-agent tool call events (Claude Code, Codex, Gemini CLI, …)
