@@ -14,6 +14,7 @@ import { useAutomationPermissions } from "#/hooks/use-automation-permissions";
 import { useSharedConversationDiscovery } from "#/hooks/query/use-shared-conversation-discovery";
 import { useBackendScopedPath } from "#/hooks/use-backend-scoped-path";
 import { usePaginatedConversations } from "#/hooks/query/use-paginated-conversations";
+import { launchableAgentProfiles } from "#/api/agent-profiles-service/agent-profile-scope";
 import { useAgentProfiles } from "#/hooks/query/use-agent-profiles";
 import { useResolvedWorkspaces } from "#/hooks/query/use-resolved-workspaces";
 import { useStartTasks } from "#/hooks/query/use-start-tasks";
@@ -384,7 +385,7 @@ export function ConversationPanel({
   const { data: agentProfilesData } = useAgentProfiles();
   const agentProfileNames = React.useMemo(() => {
     const names = new Map<string, string>();
-    for (const profile of agentProfilesData?.profiles ?? []) {
+    for (const profile of launchableAgentProfiles(agentProfilesData)) {
       if (profile.id) names.set(profile.id, profile.name);
     }
     return names;

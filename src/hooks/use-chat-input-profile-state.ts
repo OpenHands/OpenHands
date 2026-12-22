@@ -1,6 +1,10 @@
 import { useCallback } from "react";
 import { useIsMutating } from "@tanstack/react-query";
 import type { AgentProfileSummary } from "#/api/agent-profiles-service/agent-profiles-service.api";
+import {
+  launchableAgentProfiles,
+  type ScopedAgentProfileSummary,
+} from "#/api/agent-profiles-service/agent-profile-scope";
 import { getStoredConversationMetadata } from "#/api/conversation-metadata-store";
 import { useNavigation } from "#/context/navigation-context";
 import { useAgentProfiles } from "#/hooks/query/use-agent-profiles";
@@ -19,7 +23,8 @@ import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availabil
 import { useModelStore } from "#/stores/model-store";
 
 export interface ChatInputProfileState {
-  profiles: AgentProfileSummary[];
+  /** Personal profiles, then on Cloud the organization's. */
+  profiles: ScopedAgentProfileSummary[];
   currentProfileId: string | null;
   currentProfileName: string | null;
   isInConversation: boolean;
@@ -49,7 +54,7 @@ export function useChatInputProfileState(): ChatInputProfileState {
     isTaskRoute || activatingProfiles > 0 || creatingConversations > 0;
 
   const isProjectAgentProfile = useIsProjectAgentProfile();
-  const allProfiles = agentProfiles?.profiles ?? [];
+  const allProfiles = launchableAgentProfiles(agentProfiles);
   // A project's coordinator and worker profiles are not for normal
   // conversations, but a conversation that runs one still names it.
   const profiles = allProfiles.filter(

@@ -14,6 +14,7 @@ import { Provider } from "#/types/settings";
 import { useTracking } from "#/hooks/use-tracking";
 import { useLlmProfiles } from "#/hooks/query/use-llm-profiles";
 import { useAgentProfiles } from "#/hooks/query/use-agent-profiles";
+import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
 import { useSettings } from "#/hooks/query/use-settings";
 import { useMetaProfiles } from "#/hooks/query/use-meta-profiles";
 import { useActiveBackend } from "#/contexts/active-backend-context";
@@ -105,6 +106,7 @@ export const useCreateConversation = ({
   const { backend, orgId } = useActiveBackend();
   useLlmProfiles();
   useAgentProfiles();
+  const agentProfilesAvailable = useAgentProfileAvailability();
   // Read the "Run on first message" toggle from the warmed settings
   // query so the cloud path can stamp the router instruction without a
   // settings round-trip at conversation creation. The local path reads the
@@ -156,6 +158,7 @@ export const useCreateConversation = ({
           backendId: backend.id,
           orgId,
           isCloud: backend.kind === "cloud",
+          agentProfilesAvailable,
           agentProfileId,
         },
         {

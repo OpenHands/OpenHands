@@ -7,10 +7,16 @@ import { useAcpModelContext } from "#/hooks/use-acp-model-context";
 import { resolveConversationLaunch } from "#/hooks/mutation/resolve-conversation-launch";
 import { AGENT_PROFILES_QUERY_KEYS } from "#/hooks/query/query-keys";
 
-const { listProfilesMock, settingsKind, backendKind } = vi.hoisted(() => ({
-  listProfilesMock: vi.fn(),
-  settingsKind: { value: "openhands" as "openhands" | "acp" },
-  backendKind: { value: "local" as "local" | "cloud" },
+const { listProfilesMock, settingsKind, backendKind, config } = vi.hoisted(
+  () => ({
+    config: { value: undefined as Record<string, unknown> | undefined },
+    listProfilesMock: vi.fn(),
+    settingsKind: { value: "openhands" as "openhands" | "acp" },
+    backendKind: { value: "local" as "local" | "cloud" },
+  }),
+);
+vi.mock("#/hooks/query/use-cloud-integrations-config", () => ({
+  useCloudIntegrationsConfig: () => ({ data: config.value }),
 }));
 
 vi.mock("#/api/agent-profiles-service/agent-profiles-service.api", () => ({
@@ -172,5 +178,38 @@ describe("active agent profile after a failed refetch", () => {
     await expect(launch(queryClient)).resolves.not.toHaveProperty(
       "agentProfileId",
     );
+  });
+});
+
+describe("an active organization agent profile", () => {
+  afterEach(() => {
+    listProfilesMock.mockReset();
+    backendKind.value = "local";
+    settingsKind.value = "openhands";
+    config.value = undefined;
+  });
+
+  it.each([
+    ["resolves with Agent Profiles on", true, "org-1", "openhands"],
+    ["is ignored with Agent Profiles off", false, undefined, "acp"],
+  ])("%s", async (_case, isAgentProfilesEnabled, activeId, agentKind) => {
+    backendKind.value = "cloud";
+    // Left behind by an earlier ACP onboarding.
+    settingsKind.value = "acp";
+    config.value = { deploymentMode: "self_hosted", isAgentProfilesEnabled };
+    listProfilesMock.mockResolvedValue({
+      profiles: [OPENHANDS],
+      launchable_profiles: [
+        OPENHANDS,
+        { ...OPENHANDS, id: "org-1", scope: "org" },
+      ],
+      active_agent_profile_id: "org-1",
+    });
+
+    const { result } = renderActiveAgent(new QueryClient());
+
+    await waitFor(() => expect(result.current.active.isLoading).toBe(false));
+    expect(result.current.active.activeProfile?.id).toBe(activeId);
+    expect(result.current.active.agentKind).toBe(agentKind);
   });
 });
