@@ -7,6 +7,7 @@ import {
 } from "#/stores/pending-task-attachments-store";
 import { I18nKey } from "#/i18n/declaration";
 import { sendMessageWithAttachments } from "#/utils/send-message-with-attachments";
+import { useConversationStore } from "#/stores/conversation-store";
 
 /**
  * Sends attachments queued during cloud start-task provisioning once the
@@ -41,6 +42,10 @@ export async function flushPendingTaskAttachments(
         conversationId,
         requireAllAttachments: true,
         t: i18n.getFixedT(null, OPENHANDS_I18N_NAMESPACE),
+        onFileProgress: (fileName, percent) =>
+          useConversationStore
+            .getState()
+            .setFileUploadProgress(fileName, percent),
       });
       consumePendingTaskAttachments(taskId);
     } catch (error) {
@@ -55,6 +60,7 @@ export async function flushPendingTaskAttachments(
       });
       throw error;
     } finally {
+      useConversationStore.getState().clearAllFileUploadProgress();
       inFlight.delete(taskId);
     }
   })();

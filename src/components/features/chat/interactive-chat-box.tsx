@@ -17,7 +17,11 @@ import { isTaskPolling } from "#/utils/utils";
 import { setConversationState } from "#/utils/conversation-local-storage";
 
 interface InteractiveChatBoxProps {
-  onSubmit: (message: string, images: File[], files: File[]) => void;
+  onSubmit: (
+    message: string,
+    images: File[],
+    files: File[],
+  ) => void | Promise<unknown>;
   disabled?: boolean;
   hasStartedConversation?: boolean;
   showGitControlBar?: boolean;
@@ -34,13 +38,8 @@ export function InteractiveChatBox({
   placeholder,
   persistDraft = true,
 }: InteractiveChatBoxProps) {
-  const {
-    images,
-    files,
-    imagesMarkedUploadAsFile,
-    clearAllFiles,
-    subConversationTaskId,
-  } = useConversationStore();
+  const { images, files, imagesMarkedUploadAsFile, subConversationTaskId } =
+    useConversationStore();
   const { curAgentState } = useAgentState();
   const { data: conversation } = useActiveConversation();
   const { conversationId: routeConversationId } = useOptionalConversationId();
@@ -62,8 +61,10 @@ export function InteractiveChatBox({
       images,
       imagesMarkedUploadAsFile,
     );
-    onSubmit(message, imagesToEmbed, [...files, ...imagesAsFiles]);
-    clearAllFiles();
+    // Keep the attachment cards (and their upload progress) visible until the
+    // submit handler settles. The chat interface clears them once the message
+    // is handed off to the agent; a failed upload keeps them for a retry.
+    return onSubmit(message, imagesToEmbed, [...files, ...imagesAsFiles]);
   });
   const handleAfterPlanMode = usePlanModeInterceptor(
     conversationId,
@@ -81,13 +82,14 @@ export function InteractiveChatBox({
   const handleSubmit = useCallback(
     (message: string) => {
       sentToAgentRef.current = false;
-      handleInterceptedSubmit(message);
+      const submission = handleInterceptedSubmit(message);
       // A sent message's saved draft is cleared when the agent echoes it back.
       // A command handled here (such as /model) is never echoed, so clear its
       // draft now, or the cleared composer would restore it on return.
       if (!sentToAgentRef.current && persistDraft && routeConversationId) {
         setConversationState(routeConversationId, { draftMessage: null });
       }
+      return submission;
     },
     [handleInterceptedSubmit, persistDraft, routeConversationId],
   );

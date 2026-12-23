@@ -1,6 +1,7 @@
 import { useOptionalConversationId } from "#/hooks/use-conversation-id";
 import { useSessionActivities } from "#/hooks/use-session-activities";
 import { useSessionActivityStore } from "#/stores/session-activity-store";
+import { useConversationStore } from "#/stores/conversation-store";
 import { EventGroup } from "#/components/conversation-events/chat/event-message-components/event-group";
 import { SessionActivityDetails } from "#/components/conversation-events/chat/event-message-components/session-activity";
 import { useId, useState } from "react";
@@ -57,11 +58,42 @@ export function ConversationStartupProgress({
       className="h-3.5 w-3.5 shrink-0 animate-spin motion-reduce:animate-none"
     />
   ) : null;
+  const fileUploadProgress = useConversationStore(
+    (state) => state.fileUploadProgress,
+  );
+  const progressValues = Object.values(fileUploadProgress);
+  const aggregateProgress =
+    progressValues.length > 0
+      ? Math.round(
+          progressValues.reduce((total, value) => total + value, 0) /
+            progressValues.length,
+        )
+      : null;
+  const uploadProgressBar =
+    aggregateProgress !== null ? (
+      <span
+        className="flex items-center gap-1.5"
+        data-testid="startup-upload-progress"
+      >
+        <span className="h-1 w-12 overflow-hidden rounded-full bg-interactive-active">
+          <span
+            className="block h-full w-(--upload-progress) rounded-full bg-primary transition-all duration-200 ease-out"
+            style={
+              {
+                "--upload-progress": `${aggregateProgress}%`,
+              } as React.CSSProperties
+            }
+          />
+        </span>
+        <span className="text-4xs text-muted">{`${aggregateProgress}%`}</span>
+      </span>
+    ) : null;
   return (
     <div
       className={session ? "w-full" : "mt-2 w-full"}
       data-testid="conversation-startup-progress"
     >
+      {uploadProgressBar}
       {session ? (
         <EventGroup
           events={[]}

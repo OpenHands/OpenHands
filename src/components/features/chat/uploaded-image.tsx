@@ -12,6 +12,8 @@ interface UploadedImageProps {
   showUploadAsFileToggle?: boolean;
   uploadAsFileActive?: boolean;
   onToggleUploadAsFile?: () => void;
+  /** Upload progress percentage (0-100) for images submitted as files. */
+  uploadProgress?: number;
 }
 
 export function UploadedImage({
@@ -21,8 +23,12 @@ export function UploadedImage({
   showUploadAsFileToggle = false,
   uploadAsFileActive = false,
   onToggleUploadAsFile,
+  uploadProgress,
 }: UploadedImageProps) {
   const { t } = useTranslation("openhands");
+  const isUploading =
+    uploadProgress !== undefined && uploadProgress >= 0 && uploadProgress < 100;
+  const progressPercent = isUploading ? Math.round(uploadProgress) : null;
   const [imageUrl, setImageUrl] = React.useState<string>("");
 
   React.useEffect(() => {
@@ -61,6 +67,23 @@ export function UploadedImage({
           active={uploadAsFileActive}
           onToggle={onToggleUploadAsFile}
         />
+      )}
+      {isUploading && progressPercent !== null && (
+        <div
+          className="absolute inset-x-0.5 bottom-0.5 flex flex-col gap-0.5"
+          data-testid={`upload-progress-${image.name}`}
+        >
+          <div className="h-0.5 w-full overflow-hidden rounded-full bg-interactive-active">
+            <div
+              className="h-full w-(--upload-progress) rounded-full bg-primary transition-all duration-200 ease-out"
+              style={
+                {
+                  "--upload-progress": `${progressPercent}%`,
+                } as React.CSSProperties
+              }
+            />
+          </div>
+        </div>
       )}
     </div>
   );

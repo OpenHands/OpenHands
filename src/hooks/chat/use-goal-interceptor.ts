@@ -20,7 +20,7 @@ const MAX_FLAG = /^--max(?:=|\s+)(\d+)\s*/;
  */
 export const useGoalInterceptor = (
   conversationId: string | null | undefined,
-  onSubmit: (message: string) => void,
+  onSubmit: (message: string) => void | Promise<unknown>,
 ) => {
   const { t } = useTranslation();
 
@@ -30,8 +30,7 @@ export const useGoalInterceptor = (
       const isGoal =
         trimmed === GOAL_COMMAND || trimmed.startsWith(GOAL_PREFIX);
       if (!conversationId || !isGoal) {
-        onSubmit(message);
-        return;
+        return onSubmit(message);
       }
 
       let rest = trimmed.slice(GOAL_COMMAND.length).trim();

@@ -49,7 +49,7 @@ const documentFile = new File(["notes"], "notes.txt", {
   type: "text/plain",
 });
 
-function options() {
+function options(overrides: Record<string, unknown> = {}) {
   return {
     conversationId: "conversation-1",
     content: "Please inspect these files",
@@ -57,6 +57,7 @@ function options() {
     files: [documentFile],
     imagesMarkedUploadAsFile: ["large.png"],
     t: translate as never,
+    ...overrides,
   };
 }
 
@@ -90,10 +91,12 @@ describe("sendMessageWithAttachments", () => {
       documentFile,
       imageFile,
     ]);
-    expect(mocks.upload).toHaveBeenCalledWith("conversation-1", [
-      documentFile,
-      imageFile,
-    ]);
+    expect(mocks.upload).toHaveBeenCalledWith(
+      "conversation-1",
+      [documentFile, imageFile],
+      undefined,
+      { onFileProgress: undefined },
+    );
     expect(mocks.toast).toHaveBeenCalledWith("large.png was skipped");
     expect(mocks.sendMessage).toHaveBeenCalledWith(
       "conversation-1",
@@ -128,6 +131,18 @@ describe("sendMessageWithAttachments", () => {
     ).rejects.toThrow("large.png was skipped");
     expect(mocks.sendMessage).not.toHaveBeenCalled();
     expect(mocks.toast).not.toHaveBeenCalled();
+  });
+
+  it("forwards onFileProgress to the upload call", async () => {
+    const onFileProgress = vi.fn();
+    await sendMessageWithAttachments(options({ onFileProgress }));
+
+    expect(mocks.upload).toHaveBeenCalledWith(
+      "conversation-1",
+      [documentFile, imageFile],
+      undefined,
+      { onFileProgress },
+    );
   });
 
   it("does not send the prompt after changing organization during upload", async () => {

@@ -26,7 +26,7 @@ export interface CustomChatInputProps {
    * it off for composers that must not share the Home draft.
    */
   persistDraft?: boolean;
-  onSubmit: (message: string) => void;
+  onSubmit: (message: string) => void | Promise<unknown>;
   onFocus?: () => void;
   onBlur?: () => void;
   onFilesPaste?: (
@@ -126,13 +126,16 @@ export function CustomChatInput({
     messageToSend,
   );
 
-  const { handleSubmit } = useChatSubmission(
+  const { handleSubmit, isSubmitting } = useChatSubmission(
     chatInputRef as React.RefObject<HTMLDivElement | null>,
     fileInputRef as React.RefObject<HTMLInputElement | null>,
     smartResize,
     onSubmit,
     resetManualResize,
   );
+  // While an attachment upload is pending the editor stays visible but must
+  // not accept further input or repeated Enter submissions.
+  const isSubmissionBlocked = isDisabled || isSubmitting;
   const handleSubmitAndSync = React.useCallback(() => {
     handleSubmit();
     syncCanSubmit();
@@ -190,7 +193,14 @@ export function CustomChatInput({
       />
 
       {/* Container with grip */}
-      <div className="relative w-full">
+      <div
+        className={cn(
+          "relative w-full transition-opacity",
+          isSubmitting && "opacity-60 pointer-events-none",
+        )}
+        data-testid="chat-composer-uploading"
+        data-uploading={isSubmitting || undefined}
+      >
         <ChatInputGrip
           canResize={canResize}
           handleGripMouseDown={handleGripMouseDown}
@@ -200,10 +210,11 @@ export function CustomChatInput({
         <ChatInputContainer
           chatContainerRef={chatContainerRef}
           isDragOver={isDragOver}
-          disabled={isDisabled}
+          disabled={isSubmissionBlocked}
           canSubmit={canSubmit}
           hasStartedConversation={hasStartedConversation}
           isNewConversationPending={isNewConversationPending}
+          isReadOnly={isSubmitting}
           showButton={showButton}
           showModelSelector={showModelSelector}
           buttonClassName={buttonClassName}
@@ -225,7 +236,12 @@ export function CustomChatInput({
           onKeyDown={(e) => {
             if (handleSlashKeyDown(e)) return;
             if (handleMentionKeyDown(e)) return;
-            handleKeyDown(e, isDisabled, handleSubmitAndSync);
+            handleKeyDown(
+              e,
+              isSubmissionBlocked,
+              handleSubmitAndSync,
+              isSubmitting,
+            );
           }}
           onFocus={handleFocus}
           onBlur={() => {
