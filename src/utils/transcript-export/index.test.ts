@@ -165,6 +165,11 @@ describe("conversation transcript export", () => {
       answer: { action: "decline" },
       shown: "ASK_USER$SKIPPED",
     },
+    {
+      kind: "AskUserAction",
+      answer: { action: "cancel" },
+      shown: "ASK_USER$CANCELLED",
+    },
     { kind: "AskUserAction", answer: "older server", shown: "Older words" },
   ])(
     "exports a complete decision exchange in both formats: %j",

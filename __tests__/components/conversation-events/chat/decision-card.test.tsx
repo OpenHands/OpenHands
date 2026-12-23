@@ -587,3 +587,52 @@ it("skips the question: declines, and shows it as skipped", async () => {
     within(card).queryByRole("img", { name: "ASK_USER$ANSWERED" }),
   ).not.toBeInTheDocument();
 });
+
+it("submits a literal skip option and its note as a choice", async () => {
+  useEventStore.getState().clearEventsForConversation("test-conversation-id");
+  useEventStore.getState().addEvents([
+    {
+      ...question,
+      action: {
+        ...question.action,
+        options: [
+          { label: "skip", consequence: "Keep existing records" },
+          { label: "overwrite", consequence: "Replace existing records" },
+        ],
+      },
+    },
+    result,
+  ]);
+  const answer = vi
+    .spyOn(ConversationClient.prototype, "answerUserInput")
+    .mockResolvedValue(
+      answered("answer-1", "2026-11-15T12:00:02Z", picked("skip", "Keep both")),
+    );
+  renderWithProviders(<Transcript />);
+  const user = userEvent.setup();
+  await user.type(await screen.findByRole("textbox"), "Keep both");
+  await user.click(
+    screen.getByRole("button", { name: /Keep existing records/ }),
+  );
+  expect(answer).toHaveBeenCalledWith(
+    "test-conversation-id",
+    question.id,
+    picked("skip", "Keep both"),
+  );
+  expect(await screen.findByText("ASK_USER$ANSWERED")).toBeVisible();
+});
+
+it("shows a delivered cancellation as closed without an answer", async () => {
+  useEventStore
+    .getState()
+    .addEvents([
+      answered("cancel", "2026-11-15T12:00:02Z", { action: "cancel" }),
+      delivery("delivery-1", "The user closed the question without answering."),
+    ]);
+  renderWithProviders(<Transcript />);
+  const card = await screen.findByTestId("decision-card");
+  expect(within(card).getByRole("status")).toHaveTextContent(
+    "ASK_USER$CANCELLED",
+  );
+  expect(within(card).queryByRole("button")).not.toBeInTheDocument();
+});

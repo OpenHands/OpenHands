@@ -125,6 +125,24 @@
     "ca": "Omesa. Decideix l'agent.",
     "id": "Dilewati. Agen yang memutuskan."
   },
+  "ASK_USER$CANCELLED": {
+    "en": "Closed without an answer.",
+    "ja": "回答せずに閉じました。",
+    "zh-CN": "已关闭，未作答。",
+    "zh-TW": "已關閉，未作答。",
+    "ko-KR": "답변하지 않고 닫았습니다.",
+    "no": "Lukket uten svar.",
+    "it": "Domanda chiusa senza risposta.",
+    "pt": "Pergunta fechada sem resposta.",
+    "es": "Pregunta cerrada sin respuesta.",
+    "ar": "أُغلق السؤال دون إجابة.",
+    "fr": "Question fermée sans réponse.",
+    "tr": "Yanıt verilmeden kapatıldı.",
+    "de": "Ohne Antwort geschlossen.",
+    "uk": "Закрито без відповіді.",
+    "ca": "Pregunta tancada sense resposta.",
+    "id": "Ditutup tanpa jawaban."
+  },
   "ASK_USER$SUPERSEDED": {
     "en": "This question is no longer pending.",
     "ja": "この質問は回答待ちではありません。",

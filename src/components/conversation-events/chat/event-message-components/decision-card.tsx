@@ -17,6 +17,7 @@ import { useEventStore } from "#/stores/use-event-store";
 import type { AskUserAction } from "#/types/agent-server/core/base/action";
 import { isMessageEvent } from "#/types/agent-server/type-guards";
 import {
+  CARD_ANSWER_STATUS,
   type DecisionClosure,
   isCardAnswerEvent,
   readCardAnswer,
@@ -56,7 +57,7 @@ export const DecisionCard = React.memo(function DecisionCard({
   const [sending, setSending] = React.useState(false);
   const [errorKey, setErrorKey] = React.useState<I18nKey>();
   /** What the user sent, once the server saved it. */
-  const [saved, setSaved] = React.useState<"answer" | "skip">();
+  const [saved, setSaved] = React.useState<UserInputAnswer["action"]>();
   const inFlight = React.useRef(false);
   const textId = React.useId();
   const questionId = React.useId();
@@ -69,22 +70,27 @@ export const DecisionCard = React.memo(function DecisionCard({
   const read =
     closing && isCardAnswerEvent(closing) ? readCardAnswer(closing) : undefined;
   const answer = read?.requestId === askId ? read : undefined;
+  const answerAction = answer?.action ?? saved;
   const answeredInChat = closing && isMessageEvent(closing);
   const pending = !closing && !saved;
   const canAnswer =
     pending && enabled && !planner && !readOnly && !!conversationId;
 
   /** Pick an option (with any words), send the words alone, or skip. */
-  const submit = async (choice?: string | "skip") => {
+  const submit = async (intent: "accept" | "decline", choice?: string) => {
     const words = text.trim();
-    if (!canAnswer || inFlight.current || (choice === undefined && !words))
+    if (
+      !canAnswer ||
+      inFlight.current ||
+      (intent === "accept" && choice === undefined && !words)
+    )
       return;
     const content = {
-      ...(choice === undefined || choice === "skip" ? {} : { choice }),
+      ...(choice === undefined ? {} : { choice }),
       ...(words ? { words } : {}),
     };
     const body: UserInputAnswer =
-      choice === "skip" ? { action: "decline" } : { action: "accept", content };
+      intent === "decline" ? { action: intent } : { action: intent, content };
     const store = useEventStore.getState();
     const scope = store.loadedConversationScope;
     inFlight.current = true;
@@ -109,10 +115,10 @@ export const DecisionCard = React.memo(function DecisionCard({
       ) {
         current.addEvent(answerEvent);
       }
-      setSaved(choice === "skip" ? "skip" : "answer");
+      setSaved(intent);
     } catch (error) {
       const capacity = error instanceof HttpError && error.status === 429;
-      if (capacity) setSaved(choice === "skip" ? "skip" : "answer");
+      if (capacity) setSaved(intent);
       setErrorKey(
         capacity
           ? I18nKey.ASK_USER$SAVED_NOT_RUNNING
@@ -145,7 +151,7 @@ export const DecisionCard = React.memo(function DecisionCard({
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            void submit();
+            void submit("accept");
           }}
           className="flex flex-col gap-3"
           aria-busy={sending}
@@ -159,7 +165,7 @@ export const DecisionCard = React.memo(function DecisionCard({
               <button
                 key={index}
                 type="button"
-                onClick={() => void submit(option.label)}
+                onClick={() => void submit("accept", option.label)}
                 className="min-w-0 cursor-pointer rounded-lg border border-control p-3 text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus hover:bg-interactive-hover disabled:cursor-wait disabled:opacity-60"
               >
                 <span className="min-w-0 wrap-anywhere">
@@ -206,7 +212,7 @@ export const DecisionCard = React.memo(function DecisionCard({
               type="button"
               testId="decision-card-skip"
               isDisabled={sending}
-              onClick={() => void submit("skip")}
+              onClick={() => void submit("decline")}
               className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
             >
               {t(I18nKey.ASK_USER$SKIP)}
@@ -248,19 +254,17 @@ export const DecisionCard = React.memo(function DecisionCard({
           )}
           <p className="text-muted" role="status">
             {t(
-              answer?.skipped || (!answer && saved === "skip")
-                ? I18nKey.ASK_USER$SKIPPED
-                : answer || saved
-                  ? I18nKey.ASK_USER$ANSWERED
-                  : answeredInChat
-                    ? I18nKey.ASK_USER$ANSWERED_IN_CHAT
-                    : closing
-                      ? I18nKey.ASK_USER$SUPERSEDED
-                      : planner
-                        ? I18nKey.ASK_USER$PLANNER
-                        : readOnly
-                          ? I18nKey.ASK_USER$WAITING
-                          : I18nKey.ASK_USER$DISABLED,
+              answerAction
+                ? CARD_ANSWER_STATUS[answerAction]
+                : answeredInChat
+                  ? I18nKey.ASK_USER$ANSWERED_IN_CHAT
+                  : closing
+                    ? I18nKey.ASK_USER$SUPERSEDED
+                    : planner
+                      ? I18nKey.ASK_USER$PLANNER
+                      : readOnly
+                        ? I18nKey.ASK_USER$WAITING
+                        : I18nKey.ASK_USER$DISABLED,
             )}
           </p>
           {answer && reactions.visible && (

@@ -2,8 +2,10 @@ import {
   isAskUserAnswerEvent,
   isUserInputAnswerEvent,
   type AskUserAnswerEvent,
+  type UserInputAnswer,
   type UserInputAnswerEvent,
 } from "@openhands/typescript-client";
+import { I18nKey } from "#/i18n/declaration";
 import type { OHEvent } from "#/stores/use-event-store";
 import type { MessageEvent } from "#/types/agent-server/core";
 import {
@@ -43,9 +45,14 @@ export interface CardAnswer {
   label?: string;
   /** The user's own words. */
   words?: string;
-  /** The user skipped the question and left the choice to the agent. */
-  skipped: boolean;
+  action: UserInputAnswer["action"];
 }
+
+export const CARD_ANSWER_STATUS: Record<UserInputAnswer["action"], I18nKey> = {
+  accept: I18nKey.ASK_USER$ANSWERED,
+  decline: I18nKey.ASK_USER$SKIPPED,
+  cancel: I18nKey.ASK_USER$CANCELLED,
+};
 
 const text = (value: unknown): string | undefined =>
   typeof value === "string" && value.trim() ? value.trim() : undefined;
@@ -56,7 +63,7 @@ export function readCardAnswer(event: CardAnswerEvent): CardAnswer {
       requestId: event.ask_id,
       label: event.option_label ?? undefined,
       words: text(event.text),
-      skipped: false,
+      action: "accept",
     };
   }
   const content = event.answer.content ?? {};
@@ -64,7 +71,7 @@ export function readCardAnswer(event: CardAnswerEvent): CardAnswer {
     requestId: event.request_id,
     label: text(content.choice),
     words: text(content.words),
-    skipped: event.answer.action !== "accept",
+    action: event.answer.action,
   };
 }
 

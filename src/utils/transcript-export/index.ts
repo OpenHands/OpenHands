@@ -1,4 +1,5 @@
 import {
+  CARD_ANSWER_STATUS,
   deliveredAnswerIds,
   isCardAnswerEvent,
   readCardAnswer,
@@ -336,9 +337,10 @@ const buildTranscriptEntries = (
         entries.push({
           kind: "message",
           author: "user",
-          content: answer.skipped
-            ? i18n.t(I18nKey.ASK_USER$SKIPPED)
-            : [answer.label, answer.words].filter(Boolean).join("\n\n"),
+          content:
+            answer.action === "accept"
+              ? [answer.label, answer.words].filter(Boolean).join("\n\n")
+              : i18n.t(CARD_ANSWER_STATUS[answer.action]),
           timestamp: event.timestamp ?? "",
         });
         continue;
