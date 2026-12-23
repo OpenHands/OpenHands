@@ -293,7 +293,11 @@ export function FactoryPage({
               {t(I18nKey.FACTORIES$EDIT_LAYOUT)}
             </h1>
             <p className="mt-1 text-sm text-muted">
-              {t(I18nKey.FACTORIES$EDIT_LAYOUT_HINT)}
+              {t(
+                layout.savesDisplay
+                  ? I18nKey.FACTORIES$EDIT_LAYOUT_HINT_WITH_DISPLAY
+                  : I18nKey.FACTORIES$EDIT_LAYOUT_HINT,
+              )}
             </p>
             {layout.hasConflict && (
               <p

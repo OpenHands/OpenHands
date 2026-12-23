@@ -2261,6 +2261,7 @@ describe("a factory's saved overview layout", () => {
       within(picker).getByTestId("factory-card-option-platform:runs-per-day"),
     ).toBeInTheDocument();
   });
+
   it("shows a card placed twice and removes only the placement that was chosen", async () => {
     // Arrange
     const user = userEvent.setup();
@@ -2314,6 +2315,41 @@ describe("a factory's saved overview layout", () => {
     });
     expect(shownCards()).toEqual([["platform:runs-2", "tall"]]);
   });
+
+  it.each([
+    {
+      service: "saves titles and footers",
+      display: true,
+      hint: I18nKey.FACTORIES$EDIT_LAYOUT_HINT_WITH_DISPLAY,
+      other: I18nKey.FACTORIES$EDIT_LAYOUT_HINT,
+    },
+    {
+      service: "saves sizes only",
+      display: false,
+      hint: I18nKey.FACTORIES$EDIT_LAYOUT_HINT,
+      other: I18nKey.FACTORIES$EDIT_LAYOUT_HINT_WITH_DISPLAY,
+    },
+  ])(
+    "says what Save keeps when the service $service",
+    async ({ display, hint, other }) => {
+      // Arrange
+      const user = userEvent.setup();
+      vi.mocked(
+        AutomationService.supportsFactoryPageCardDisplay,
+      ).mockReturnValue(display);
+      vi.mocked(AutomationService.getFactoryPage).mockResolvedValue(
+        failedThenRuns,
+      );
+      renderAt("/factories/f-core/overview");
+
+      // Act
+      await editLayout(user);
+
+      // Assert
+      expect(screen.getByText(hint)).toBeInTheDocument();
+      expect(screen.queryByText(other)).not.toBeInTheDocument();
+    },
+  );
 
   it("offers the runs per day card every size, small to full like the other cards, and resizes it", async () => {
     // Arrange

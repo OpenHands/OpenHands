@@ -23,6 +23,7 @@ import {
   MOCK_AUTOMATIONS_RESPONSE,
   MOCK_FACTORIES,
   MOCK_MERGED_PRS_PER_DAY,
+  MOCK_OPEN_PRS_ROWS,
 } from "./automations.mock";
 import { MOCK_AUTOMATION_RUNS } from "./automation-runs.mock";
 import { randomUUID } from "#/utils/random-uuid";
@@ -304,6 +305,20 @@ function mockFactoryCardRead(factory: Factory, cardId: string, asOf: Date) {
       as_of: asOfIso,
       result: null,
       error: { code: "card_not_found", message: `No card ${cardId}` },
+    };
+  }
+  if (card.type === "table") {
+    return {
+      card_id: cardId,
+      as_of: asOfIso,
+      result: {
+        type: "table",
+        rows: MOCK_OPEN_PRS_ROWS,
+        total_rows: 5,
+        snapshot_at: asOfIso,
+        headline: 5,
+      },
+      error: null,
     };
   }
   if (card.default_view?.group_by === "day") {
