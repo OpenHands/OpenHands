@@ -2190,6 +2190,9 @@ describe("a factory's saved overview layout", () => {
   it("keeps a card in the picker after it is placed, and places it again", async () => {
     // Arrange
     const user = userEvent.setup();
+    vi.mocked(AutomationService.supportsFactoryPageCardDisplay).mockReturnValue(
+      true,
+    );
     vi.mocked(AutomationService.getFactoryPage).mockResolvedValue(
       failedThenRuns,
     );
@@ -2241,6 +2244,32 @@ describe("a factory's saved overview layout", () => {
     ]);
   });
 
+  it("lists only the cards that are not on the page when the service takes no repeated card", async () => {
+    // Arrange: a service from before 2.2.0 refuses `placement_id`.
+    const user = userEvent.setup();
+    vi.mocked(AutomationService.supportsFactoryPageCardDisplay).mockReturnValue(
+      false,
+    );
+    vi.mocked(AutomationService.getFactoryPage).mockResolvedValue(
+      failedThenRuns,
+    );
+    renderAt("/factories/f-core/overview");
+
+    // Act
+    await editLayout(user);
+    const [picker] = await screen.findAllByTestId("factory-card-picker");
+
+    // Assert: the cards on the page are not offered again.
+    expect(
+      within(picker).queryByTestId("factory-card-option-platform:runs"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(picker).queryByTestId("factory-card-option-platform:failed"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(picker).getByTestId("factory-card-option-platform:runs-per-day"),
+    ).toBeInTheDocument();
+  });
   it("shows a card placed twice and removes only the placement that was chosen", async () => {
     // Arrange
     const user = userEvent.setup();
