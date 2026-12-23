@@ -2,6 +2,9 @@ import type {
   MetricCardDeclaration,
   MetricCardView,
   OutcomeKeyRef,
+  TableCardDeclaration,
+  TableCell,
+  TableColumn,
 } from "#/types/factory-cards";
 
 /** One stored day of a fixture key. */
@@ -263,6 +266,92 @@ export const FIXTURE_DECLARATIONS: MetricCardDeclaration[] = [
     },
     sizes: SCALAR_SIZES,
     view: { ...SCALAR_VIEW, chart: "share", footer: "none" },
+  },
+];
+
+/** One stored `table.v1` snapshot of a fixture key. */
+export interface FixtureTable {
+  asOf: string;
+  columns: TableColumn[];
+  rows: TableCell[][];
+  /** The second key's value, for a headline the rows cannot give. */
+  headline: number;
+}
+
+const shown = (v: number, f: string): TableCell => ({ v, f });
+
+const TABLE_AS_OF = "2026-11-03T13:10:00Z";
+
+/** maven-2 run values, from the Table card sheet (`table-card.html`, step 7). Rows are written largest first, as a plugin would. */
+export const FIXTURE_TABLES: Record<string, FixtureTable> = {
+  tokens_per_worker: {
+    asOf: TABLE_AS_OF,
+    columns: [
+      { name: "source", title: "Source", type: "string" },
+      { name: "tokens", title: "Tokens", type: "number" },
+      { name: "flag", title: "Flag", type: "string" },
+      { name: "mistagged", title: "Mistagged", type: "boolean" },
+    ],
+    rows: [
+      ["qwen · implementation", shown(13.8e6, "13.8M"), "", false],
+      ["qwen · testing", shown(6.1e6, "6.1M"), "", false],
+      ["qwen · expansion", shown(4.9e6, "4.9M"), "", false],
+      ["qwen · orchestrator", shown(4.5e6, "4.5M"), "", false],
+      ["glm (mistagged, n=2)", shown(2.0e6, "2.0M"), "watch", true],
+    ],
+    headline: 33.3e6,
+  },
+  stage_duration_minutes: {
+    asOf: TABLE_AS_OF,
+    columns: [
+      { name: "stage", title: "Stage", type: "string" },
+      { name: "duration", title: "Duration", type: "number" },
+    ],
+    rows: [
+      ["Expansion", shown(11.5, "11.5m")],
+      ["Implementation", shown(36.3, "36.3m")],
+      ["Testing", shown(24.7, "24.7m")],
+      ["Merge", shown(10.0, "10.0m")],
+    ],
+    headline: 36.3 * 60,
+  },
+};
+
+const COMPACT_SIZES: TableCardDeclaration["sizes"] = ["tall", "large", "full"];
+
+export const FIXTURE_TABLE_DECLARATIONS: TableCardDeclaration[] = [
+  {
+    id: "sample:spend-by-worker-type",
+    type: "table",
+    query: { key: "tokens_per_worker" },
+    display: {
+      title: "Spend by worker type",
+      format: "number",
+      unit: "median / issue",
+    },
+    columns: FIXTURE_TABLES.tokens_per_worker.columns,
+    rowStyle: {
+      compact: true,
+      barColumn: "tokens",
+      flagColumn: "flag",
+      mutedColumn: "mistagged",
+    },
+    sizes: COMPACT_SIZES,
+    view: { size: "tall", window: "all" },
+  },
+  {
+    id: "sample:duration-by-stage",
+    type: "table",
+    query: { key: "stage_duration_minutes" },
+    display: {
+      title: "Duration by stage, median",
+      format: "duration",
+      unit: "implementation",
+    },
+    columns: FIXTURE_TABLES.stage_duration_minutes.columns,
+    rowStyle: { compact: true, barColumn: "duration" },
+    sizes: COMPACT_SIZES,
+    view: { size: "tall", window: "all" },
   },
 ];
 

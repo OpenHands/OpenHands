@@ -1,5 +1,6 @@
 import {
   FIXTURE_DECLARATIONS,
+  FIXTURE_TABLE_DECLARATIONS,
   isSampleCardId,
 } from "#/api/factory-cards/fixtures";
 import { I18nKey } from "#/i18n/declaration";
@@ -134,16 +135,24 @@ export const BUILTIN_CARDS: FactoryCard[] = [
 ];
 
 /** Preview only: installed declarations now come from Automation, but samples preserve the parent Overview demo catalog. */
-const SAMPLE_AUTOMATION_CARDS: FactoryCard[] = FIXTURE_DECLARATIONS.map(
-  (declaration) => ({
+const SAMPLE_AUTOMATION_CARDS: FactoryCard[] = [
+  ...FIXTURE_DECLARATIONS.map((declaration): FactoryCard => ({
     id: declaration.id,
     source: "automation",
     kind: "metric",
     title: { text: declaration.display.title },
     sizes: declaration.sizes,
     declaration,
-  }),
-);
+  })),
+  ...FIXTURE_TABLE_DECLARATIONS.map((declaration): FactoryCard => ({
+    id: declaration.id,
+    source: "automation",
+    kind: "table",
+    title: { text: declaration.display.title },
+    sizes: declaration.sizes,
+    declaration,
+  })),
+];
 
 const isCardSize = (value: unknown): value is CardSize =>
   value === "small" ||

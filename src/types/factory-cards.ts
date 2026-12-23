@@ -112,6 +112,21 @@ export type TableCell =
   | TableCellValue
   | { v: TableCellValue; f?: string | null; href?: string | null };
 
+/**
+ * Compact rows (build step 7): which columns play a part, by column name.
+ * Every field is optional, and a name that matches no column is ignored.
+ */
+export interface TableRowStyle {
+  /** Shorter rows. */
+  compact?: boolean;
+  /** A numeric column drawn with a bar, scaled to the column's largest value. */
+  barColumn?: string;
+  /** A string column drawn as a badge when a row's value is not empty. */
+  flagColumn?: string;
+  /** A boolean column: a row where it is true is drawn muted. The column is not shown. */
+  mutedColumn?: string;
+}
+
 /** What a Table card's view holds: a table has no operation, so no headline mode, chart, bucket or footer. */
 export type TableCardView = Pick<MetricCardView, "size" | "window" | "title">;
 
@@ -128,6 +143,7 @@ export interface TableCardDeclaration {
     "title" | "description" | "format" | "unit" | "precision" | "currency"
   >;
   columns: TableColumn[];
+  rowStyle?: TableRowStyle;
   sizes: [CardSize, ...CardSize[]];
   view: TableCardView;
 }
