@@ -371,12 +371,15 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   );
 
   const conversationModel = conversation?.llm_model || null;
-  // A pending or failed post-switch refetch can still carry the old model.
-  const conversationModelConfirmed =
-    conversationModel !== null &&
+  // A pending, failed or paused conversation query can still carry the old
+  // model; every site that reconciles against it waits for the same state.
+  const conversationSettled =
     !isConversationFetching &&
     !isConversationError &&
     conversationFetchStatus !== "paused";
+  // A pending or failed post-switch refetch can still carry the old model.
+  const conversationModelConfirmed =
+    conversationModel !== null && conversationSettled;
   const routerStatusSettled = modelRouterQuery.fetchStatus === "idle";
   const conversationProfilesSettled =
     conversationProfilesResolved &&
@@ -539,9 +542,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     !isSwitching &&
     Boolean(
       (routerSelectionConfirmed &&
-        !isConversationFetching &&
-        !isConversationError &&
-        conversationFetchStatus !== "paused" &&
+        conversationSettled &&
         conversationProfilesSettled &&
         routerActiveProfile &&
         rawOptimistic &&
@@ -593,9 +594,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     // the conversation has not reported a model yet.
     if (
       !isSwitching &&
-      !isConversationFetching &&
-      !isConversationError &&
-      conversationFetchStatus !== "paused" &&
+      conversationSettled &&
       conversationProfilesSettled &&
       routerSelectionConfirmed &&
       routerActiveProfile
@@ -651,9 +650,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     canValidateConversationProfile,
     conversationModel,
     conversationProfilesSettled,
-    conversationFetchStatus,
-    isConversationFetching,
-    isConversationError,
+    conversationSettled,
     isRouterEnabled,
     isStampConflicting,
     isSwitching,
@@ -720,7 +717,10 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
       if (!canSwitchProfile) return;
       const selectedProfile = profiles.find((p) => p.name === profileName);
       // A confirmed router selection names the running profile even before the
-      // conversation reports a model.
+      // conversation reports a model. With routing off and no confirmed model,
+      // the optimistic pick or the stamp is what the pill itself names, so
+      // re-selecting that row is a no-op whether the profile list has settled
+      // or not.
       const isAlreadyRunningInConversation =
         conversationId &&
         profileName === currentProfileName &&
@@ -731,9 +731,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
               selectedProfile))) ||
           (!canValidateConversationProfile &&
             !isRouterEnabled &&
-            (rawOptimistic === profileName ||
-              (!conversationProfilesSettled &&
-                stampedProfile === profileName)) &&
+            (rawOptimistic === profileName || stampedProfile === profileName) &&
             selectedProfile) ||
           (routerSelectionConfirmed && routerActiveProfile === profileName));
       if (
@@ -789,7 +787,6 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
       canValidateConversationProfile,
       conversationId,
       conversationModel,
-      conversationProfilesSettled,
       stampedProfile,
       currentProfileName,
       isRouterEnabled,

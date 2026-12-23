@@ -2256,6 +2256,195 @@ describe("useChatInputLlmProfileState", () => {
         expect(result.current.currentProfileName).toBe(BARE_PROFILE.name);
       });
     });
+
+    describe("before the conversation reports a model", () => {
+      // Cells of the "no reported model yet" dimension. With routing off the
+      // pill can only name what the browser itself recorded (the optimistic
+      // pick or the stamp), else it falls back to the account default; the
+      // single row, the stored pick/stamp and re-selection have to agree with
+      // whichever of those it names.
+      const stampedAt = "2026-11-24T00:00:00.000Z";
+
+      it.each([null, ""])(
+        "does not switch on re-selecting the stamped profile a settled list still holds (%j)",
+        async (llmModel) => {
+          const stamp = {
+            selected_repository: null,
+            selected_branch: null,
+            git_provider: null,
+            active_profile: BARE_PROFILE.name,
+            stamped_at: stampedAt,
+          };
+          mockProfileLists([BARE_PROFILE, PROFILES[1]], PROFILES[1].name);
+          mockRouterDisabled();
+          setStoredConversationMetadata("c1", stamp);
+          useActiveConversationMock.mockReturnValue({
+            data: { active_profile: BARE_PROFILE.name, llm_model: llmModel },
+            isFetching: false,
+          });
+
+          const { result } = await renderSettled([BARE_PROFILE]);
+          expect(result.current.currentProfileName).toBe(BARE_PROFILE.name);
+          expect(getStoredConversationMetadata("c1")).toEqual(stamp);
+          expect(
+            modelStoreState.activeProfileByConversation.c1,
+          ).toBeUndefined();
+          result.current.selectProfile(BARE_PROFILE.name);
+          expect(switchAndLog).not.toHaveBeenCalled();
+        },
+      );
+
+      it.each([null, ""])(
+        "falls back to the account default once the stamped profile is gone from the settled list, and still switches on re-select (%j)",
+        async (llmModel) => {
+          // The stamp only records the user's last pick. Once the settled list
+          // shows that profile deleted it names nothing the conversation can
+          // run, so the account default is a guess rather than a confirmed
+          // running profile, and re-selecting it still switches.
+          mockProfileLists([PROFILES[1]], PROFILES[1].name);
+          mockRouterDisabled();
+          useActiveConversationMock.mockReturnValue({
+            data: { active_profile: "Deleted", llm_model: llmModel },
+            isFetching: false,
+          });
+
+          const { result } = await renderSettled([PROFILES[1]]);
+          expect(result.current.currentProfileName).toBe(PROFILES[1].name);
+          result.current.selectProfile(PROFILES[1].name);
+          expect(switchAndLog).toHaveBeenCalledTimes(1);
+          expect(switchAndLog).toHaveBeenCalledWith("c1", PROFILES[1].name);
+        },
+      );
+
+      it.each([null, ""])(
+        "names the account default with nothing stamped or picked, and still switches on re-select (%j)",
+        async (llmModel) => {
+          mockProfileLists([PROFILES[1]], PROFILES[1].name);
+          mockRouterDisabled();
+          useActiveConversationMock.mockReturnValue({
+            data: { llm_model: llmModel },
+            isFetching: false,
+          });
+
+          const { result } = await renderSettled([PROFILES[1]]);
+          expect(result.current.currentProfileName).toBe(PROFILES[1].name);
+          result.current.selectProfile(PROFILES[1].name);
+          expect(switchAndLog).toHaveBeenCalledTimes(1);
+          expect(switchAndLog).toHaveBeenCalledWith("c1", PROFILES[1].name);
+        },
+      );
+
+      it.each([null, ""])(
+        "keeps the picked row a confirmed router selection names, and does not switch on re-select (%j)",
+        async (llmModel) => {
+          mockProfileLists([BARE_PROFILE, PROFILES[1]], PROFILES[1].name);
+          modelStoreState.activeProfileByConversation.c1 = BARE_PROFILE.name;
+          useActiveConversationMock.mockReturnValue({
+            data: { llm_model: llmModel },
+            isFetching: false,
+          });
+          getModelRouterMock.mockResolvedValue({
+            enabled: true,
+            routes: [BARE_PROFILE, PROFILES[1]],
+            selection: { mode: "manual", manual_route_name: BARE_PROFILE.name },
+            last_route_name: null,
+          });
+
+          const { queryClient, result } = renderState();
+          await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+          expect(result.current.currentProfileName).toBe(BARE_PROFILE.name);
+          expect(result.current.profiles.map((p) => p.name)).toEqual([
+            BARE_PROFILE.name,
+            PROFILES[1].name,
+          ]);
+          expect(modelStoreState.activeProfileByConversation.c1).toBe(
+            BARE_PROFILE.name,
+          );
+          result.current.selectProfile(BARE_PROFILE.name);
+          expect(switchAndLog).not.toHaveBeenCalled();
+          result.current.selectProfile(PROFILES[1].name);
+          expect(switchAndLog).toHaveBeenCalledTimes(1);
+          expect(switchAndLog).toHaveBeenCalledWith("c1", PROFILES[1].name);
+        },
+      );
+
+      it.each([
+        { outcome: "still pending", rejected: false },
+        { outcome: "failed", rejected: true },
+      ])(
+        "keeps the picked row while the router status is $outcome without a model, and does not switch on re-select",
+        async ({ rejected }) => {
+          // Without a router status routing counts as off, so the picked row
+          // is the pill's own provisional name and re-selecting it is a no-op.
+          mockProfileLists([BARE_PROFILE, PROFILES[1]], PROFILES[1].name);
+          modelStoreState.activeProfileByConversation.c1 = BARE_PROFILE.name;
+          useActiveConversationMock.mockReturnValue({
+            data: { llm_model: null },
+            isFetching: false,
+          });
+          if (rejected) {
+            getModelRouterMock.mockRejectedValue(
+              new Error("router unavailable"),
+            );
+          } else {
+            getModelRouterMock.mockReturnValue(new Promise(() => {}));
+          }
+
+          const { result } = renderState();
+          await waitFor(() =>
+            expect(result.current.profiles).toEqual([BARE_PROFILE]),
+          );
+          expect(result.current.currentProfileName).toBe(BARE_PROFILE.name);
+          expect(modelStoreState.activeProfileByConversation.c1).toBe(
+            BARE_PROFILE.name,
+          );
+          result.current.selectProfile(BARE_PROFILE.name);
+          expect(switchAndLog).not.toHaveBeenCalled();
+        },
+      );
+
+      it("keeps the picked row while the router status refetches with a stale route, but still switches on re-select", async () => {
+        // Until the router settles, a stale route cannot confirm that the
+        // picked row is the running profile, so re-selecting it is honoured
+        // as a switch instead of being swallowed as a no-op.
+        mockProfileLists([BARE_PROFILE, PROFILES[1]], PROFILES[1].name);
+        modelStoreState.activeProfileByConversation.c1 = BARE_PROFILE.name;
+        useActiveConversationMock.mockReturnValue({
+          data: { llm_model: null },
+          isFetching: false,
+        });
+        const routerKey = CONVERSATION_CONFIGURATION_QUERY_KEYS.modelRouter(
+          backendKind.id,
+          undefined,
+          "c1",
+          null,
+        );
+
+        const { queryClient, result, rerender } = renderState();
+        queryClient.setQueryData(routerKey, {
+          enabled: true,
+          routes: [BARE_PROFILE, PROFILES[1]],
+          selection: { mode: "manual", manual_route_name: PROFILES[1].name },
+          last_route_name: null,
+        });
+        getModelRouterMock.mockReturnValue(new Promise(() => {}));
+        const refetch = queryClient.refetchQueries({ queryKey: routerKey });
+        rerender();
+        await waitFor(() => expect(queryClient.isFetching()).toBe(1));
+        expect(result.current.currentProfileName).toBe(BARE_PROFILE.name);
+        expect(result.current.profiles.map((p) => p.name)).toEqual([
+          BARE_PROFILE.name,
+          PROFILES[1].name,
+        ]);
+        expect(modelStoreState.activeProfileByConversation.c1).toBe(
+          BARE_PROFILE.name,
+        );
+        result.current.selectProfile(BARE_PROFILE.name);
+        expect(switchAndLog).toHaveBeenCalledTimes(1);
+        expect(switchAndLog).toHaveBeenCalledWith("c1", BARE_PROFILE.name);
+        void refetch;
+      });
+    });
   });
 
   it("issues a switch when re-selecting the backend-consistent profile instead of falsely no-oping", async () => {
