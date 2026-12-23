@@ -101,7 +101,11 @@ const SCALAR_VIEW: MetricCardView = {
 
 const SCALAR_SIZES: MetricCardDeclaration["sizes"] = ["small", "tall", "large"];
 
-/** What a factory plugin would declare: build step 1's cards. */
+/**
+ * What a factory plugin would declare: build step 1's cards. Their ids are
+ * saved in factory layouts, so renaming or removing one drops that card from
+ * every page that placed it.
+ */
 export const FIXTURE_DECLARATIONS: MetricCardDeclaration[] = [
   {
     id: "sample:merged-prs-per-day",

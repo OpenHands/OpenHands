@@ -89,6 +89,7 @@ import {
   FACTORY_METRIC_CARD_READS_FEATURE,
   FACTORY_PAGE_CARD_DISPLAY_FEATURE,
   FACTORY_PAGE_CARD_OPTIONS_FEATURE,
+  FACTORY_PAGE_SAMPLE_CARDS_FEATURE,
   MAX_BUDGET_PER_RUN_FEATURE,
 } from "#/constants/automation-form";
 import { AutomationImportRunBudgetError } from "#/utils/automation-export";
@@ -1786,6 +1787,15 @@ class AutomationService {
   ): boolean {
     return Boolean(
       capabilities?.features?.includes(FACTORY_PAGE_CARD_OPTIONS_FEATURE),
+    );
+  }
+
+  /** Whether the active deployment saves sample cards in a factory page. */
+  static supportsFactoryPageSampleCards(
+    capabilities: DeploymentCapabilities | null | undefined,
+  ): boolean {
+    return Boolean(
+      capabilities?.features?.includes(FACTORY_PAGE_SAMPLE_CARDS_FEATURE),
     );
   }
 
