@@ -35,7 +35,8 @@ export type MetricWindow = "24h" | "7d" | "30d" | "all";
 
 export type MetricBucket = "hour" | "day" | "week";
 
-export type MetricChart = "none" | "sparkline" | "bars";
+/** `share` draws the headline as a 0 to 100% bar; offered on a `percent` card. */
+export type MetricChart = "none" | "sparkline" | "bars" | "share";
 
 export type MetricHeadline = "window_total" | "last_full_bucket" | "latest";
 
@@ -60,6 +61,8 @@ export interface MetricCardDisplay {
   /** ISO 4217 code for `currency`. */
   currency?: string;
   direction?: MetricDirection;
+  /** Noun the denominator counts in a share bar's "x of y" line, for example "merged PRs". */
+  denominatorUnit?: string;
 }
 
 /** How the dashboard shows a card. Saved per card in the layout. */
@@ -157,6 +160,8 @@ export interface MetricResult {
   window: MetricResolvedWindow;
   /** The window total, for the `total` footer. */
   total: number | null;
+  /** The two counts behind a `ratio` headline, for the "x of y" line. */
+  ratio?: { numerator: number; denominator: number };
   bucket?: { type: "time"; unit: MetricBucket };
   points?: MetricPoint[];
 }

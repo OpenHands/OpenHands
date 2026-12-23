@@ -12,6 +12,7 @@ import { formatMetric } from "#/utils/factory-cards/format-metric";
 import { cn } from "#/utils/utils";
 import { HeadlineLoading, HeadlineRow } from "./headline-row";
 import { MetricChart } from "./metric-chart";
+import { ShareBar, ShareCounts } from "./share-bar";
 import { hasInlineDescription } from "./table-metric-card";
 
 const DASH = "\u2014";
@@ -168,7 +169,9 @@ export function MetricCard({
   const descriptionInline =
     hasValue && !!display.description && hasInlineDescription(view.size);
   const points = result.points ?? [];
-  const showChart = view.chart !== "none" && points.length > 0;
+  const isShare = view.chart === "share" && result.value !== null;
+  const showChart =
+    view.chart !== "none" && view.chart !== "share" && points.length > 0;
 
   return (
     <>
@@ -187,6 +190,12 @@ export function MetricCard({
           />
         ) : null}
       </HeadlineRow>
+      {isShare && result.ratio ? (
+        <ShareCounts
+          ratio={result.ratio}
+          denominatorUnit={display.denominatorUnit}
+        />
+      ) : null}
       {hasValue ? (
         display.description && !descriptionInline ? (
           <p
@@ -201,7 +210,9 @@ export function MetricCard({
           {t(I18nKey.FACTORY_CARDS$NO_DATA)}
         </p>
       )}
-      {showChart && view.chart !== "none" ? (
+      {isShare && result.value !== null ? (
+        <ShareBar value={result.value} title={title} />
+      ) : showChart && view.chart !== "none" && view.chart !== "share" ? (
         <MetricChart
           chart={view.chart}
           points={points}

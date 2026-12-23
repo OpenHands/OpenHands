@@ -99,6 +99,33 @@ describe("card view options", () => {
     expect(view.chart).toBe("none");
   });
 
+  it("offers the share bar only on a percent card", () => {
+    // Arrange
+    const percent = metricCard("sample:rework-rate");
+    const count = metricCard("sample:tokens-per-day");
+
+    // Act
+    const percentCharts = choicesFor(percent.declaration, "small").chart;
+    const countCharts = choicesFor(count.declaration, "large").chart;
+
+    // Assert
+    expect(percentCharts).toContain("share");
+    expect(countCharts).not.toContain("share");
+  });
+
+  it("reads one total for a share bar, with no buckets", () => {
+    // Arrange
+    const card = metricCard("sample:rework-rate");
+    const view = resolveCardView(card, "small", undefined);
+
+    // Act
+    const request = readRequest(card.declaration, view, "p1");
+
+    // Assert
+    expect(view.chart).toBe("share");
+    expect("bucket" in request && request.bucket).toBeNull();
+  });
+
   it("keeps a built-in run card to the options its run counts can answer", () => {
     // Arrange
     const card = metricCard("platform:runs");
