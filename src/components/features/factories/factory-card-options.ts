@@ -1,13 +1,16 @@
 import type {
   CardSize,
   MetricBucket,
+  FactoryMetricCardDeclaration,
   MetricCardDeclaration,
   MetricCardReadRequest,
   MetricCardView,
+  TableCardDeclaration,
   MetricChart,
   MetricFooter,
   MetricHeadline,
   MetricWindow,
+  TableCardView,
 } from "#/types/factory-cards";
 
 export type ViewOption = Exclude<keyof MetricCardView, "size" | "title">;
@@ -45,9 +48,9 @@ export function choicesFor(
     footer: FOOTERS,
   };
   for (const option of Object.keys(limits ?? {}) as ViewOption[]) {
-    choices[option] = choices[option].filter((value) =>
-      limits?.[option]?.includes(value),
-    );
+    const allowed = limits?.[option] ?? [];
+    const filtered = choices[option].filter((value) => allowed.includes(value));
+    choices[option] = filtered.length > 0 ? filtered : allowed;
   }
   return choices;
 }
@@ -60,8 +63,9 @@ export function resolveView(
   declaration: MetricCardDeclaration,
   size: CardSize,
   saved: Partial<MetricCardView> | undefined,
+  limits?: Partial<Record<ViewOption, readonly string[]>>,
 ): MetricCardView {
-  const choices = choicesFor(declaration, size);
+  const choices = choicesFor(declaration, size, limits);
   const pick = <K extends ViewOption>(
     option: K,
     from: readonly string[] = choices[option],
@@ -79,7 +83,7 @@ export function resolveView(
     bucket: pick("bucket"),
     headline: pick(
       "headline",
-      choicesFor(declaration, size, undefined, window).headline,
+      choicesFor(declaration, size, limits, window).headline,
     ),
     footer: pick("footer"),
     ...(saved?.title?.trim() && { title: saved.title.trim() }),
@@ -109,14 +113,32 @@ export function resolveCardView(
       return !limit || limit.includes(value as string);
     }),
   ) as Partial<MetricCardView>;
-  return resolveView(card.declaration, size, allowed);
+  return resolveView(card.declaration, size, allowed, card.viewChoices);
+}
+
+export function resolveTableCardView(
+  declaration: TableCardDeclaration,
+  size: CardSize,
+  saved: Partial<MetricCardView> | undefined,
+): TableCardView {
+  return {
+    ...declaration.view,
+    size,
+    ...(saved?.title?.trim() && { title: saved.title.trim() }),
+  };
 }
 
 /** The read a placed card asks the service for. */
 export function readRequest(
-  declaration: MetricCardDeclaration,
-  view: MetricCardView,
+  declaration: FactoryMetricCardDeclaration,
+  view: MetricCardView | TableCardView,
 ): MetricCardReadRequest {
+  if (declaration.type === "table") {
+    return { cardId: declaration.id, window: view.window };
+  }
+  if (!("headline" in view)) {
+    throw new Error(`Metric card ${declaration.id} has a table view`);
+  }
   return {
     cardId: declaration.id,
     key: declaration.key,

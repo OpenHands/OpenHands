@@ -1,3 +1,5 @@
+import type { MetricFooter } from "#/types/factory-cards";
+
 export interface AutomationTrigger {
   /**
    * Trigger kind. Known values are the schedule aliases "cron" / "schedule"
@@ -126,6 +128,13 @@ export interface Automation {
    * it as `organization`.
    */
   visibility?: AutomationVisibility;
+  /**
+   * All Hands Mode: every member of the organization can send follow-up
+   * messages to the conversations this automation's runs start. Only an
+   * automation that runs as a service account can have it on. Absent on an
+   * automation service older than All Hands Mode; treat it as off.
+   */
+  all_hands_mode?: boolean;
   /**
    * Single repository in the import/export file's shape. The automation
    * service does not return it; read `repositories` for what an automation
@@ -383,13 +392,14 @@ export interface AutomationRunExportRow {
 /** A named group of automations (`GET /v1/factories`). */
 export interface FactoryInstalledMetricCard {
   id: string;
-  type: "metric" | string;
+  type: "metric" | "table" | string;
   title: string;
   description?: string | null;
   query?: {
     key?: string | null;
     stream_name?: string | null;
     operation?: string | null;
+    headline_key?: string | null;
   } | null;
   display?: {
     format?: string | null;
@@ -404,6 +414,7 @@ export interface FactoryInstalledMetricCard {
     window?: string | null;
     group_by?: string | null;
     headline?: string | null;
+    max_rows?: number | null;
   } | null;
 }
 
@@ -418,7 +429,14 @@ export interface Factory {
   /** Outcome key registry; used to infer basic card capabilities. */
   outcome_keys?: Record<
     string,
-    { kind?: string | null; semantics?: string | null; grain?: string | null }
+    {
+      type?: string | null;
+      kind?: string | null;
+      semantics?: string | null;
+      grain?: string | null;
+      shape?: string | null;
+      columns?: import("#/types/factory-cards").TableColumn[] | null;
+    }
   > | null;
   /** Live (not soft-deleted) automations in the factory. */
   automation_count: number;
@@ -434,7 +452,13 @@ export interface FactoryListResponse {
 /** One card on a factory page, as the automation service saves it. */
 export interface FactoryPagePlacement {
   card_id: string;
-  view?: FactoryInstalledMetricCard["default_view"];
+  /** A declared view's fields, plus a title and footer on services that save them. */
+  view?:
+    | (NonNullable<FactoryInstalledMetricCard["default_view"]> & {
+        title?: string | null;
+        footer?: MetricFooter | null;
+      })
+    | null;
 }
 
 /** A factory page (`GET /v1/factories/{id}/pages/default`). */

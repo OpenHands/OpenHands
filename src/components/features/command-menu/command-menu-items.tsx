@@ -7,6 +7,7 @@ import {
   FolderKanban,
   Home,
   Keyboard,
+  KeyRound,
   ListTodo,
   FlaskConical,
   PanelsTopLeft,
@@ -61,6 +62,7 @@ export type CommandMenuItemId =
   | "automations"
   | "settings"
   | "agent-settings"
+  | "provider-connections-settings"
   | "meta-llm-settings"
   | "condenser-settings"
   | "agent-context-settings"
@@ -131,6 +133,7 @@ export const createCommandMenuItems = ({
   turnIntoProject,
   agentProfilesAvailable,
   hasMemberSignIn = false,
+  providerConnectionsAvailable = true,
 }: {
   toggleSidebar: () => void;
   backendKind: BackendKind;
@@ -138,6 +141,7 @@ export const createCommandMenuItems = ({
   agentProfilesAvailable: boolean;
   /** Someone is signed in as a member of this Canvas host (Members page). */
   hasMemberSignIn?: boolean;
+  providerConnectionsAvailable?: boolean;
   /** The open conversation's Turn into project command, while Projects is on. */
   turnIntoProject?: TurnIntoProjectCommand;
 }): CommandMenuItemDefinition[] => {
@@ -201,6 +205,18 @@ export const createCommandMenuItems = ({
       descriptionKey: I18nKey.COMMAND_MENU$AGENT_SETTINGS_DESCRIPTION,
       keywordsKey: I18nKey.COMMAND_MENU$AGENT_SETTINGS_KEYWORDS,
       icon: <Bot size={ICON_SIZE} />,
+      to: COMMAND_MENU_ROUTE.agentSettings,
+    },
+    // Provider connections are listed and edited on the Agent page, below
+    // the agent profile list, so this entry lands where they are managed.
+    {
+      id: "provider-connections-settings",
+      group: "settings",
+      titleKey: I18nKey.COMMAND_MENU$PROVIDER_CONNECTIONS_SETTINGS_TITLE,
+      descriptionKey:
+        I18nKey.COMMAND_MENU$PROVIDER_CONNECTIONS_SETTINGS_DESCRIPTION,
+      keywordsKey: I18nKey.COMMAND_MENU$PROVIDER_CONNECTIONS_SETTINGS_KEYWORDS,
+      icon: <KeyRound size={ICON_SIZE} />,
       to: COMMAND_MENU_ROUTE.agentSettings,
     },
     {
@@ -316,6 +332,8 @@ export const createCommandMenuItems = ({
           item.to !== COMMAND_MENU_ROUTE.metaLlmSettings)) &&
       (agentProfilesAvailable ||
         item.to !== COMMAND_MENU_ROUTE.agentSettings) &&
+      (providerConnectionsAvailable ||
+        item.id !== "provider-connections-settings") &&
       // Experimental features live on a local agent server.
       (!isCloud || item.to !== COMMAND_MENU_ROUTE.experimentalSettings) &&
       (hasMemberSignIn || item.to !== COMMAND_MENU_ROUTE.membersSettings) &&

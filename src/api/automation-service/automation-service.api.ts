@@ -58,8 +58,16 @@ import { withPresetSources } from "#/utils/automation-preset-sources";
 import { base64ToBytes } from "#/utils/base64";
 import { downloadBlob } from "#/utils/utils";
 import type {
+  BucketState,
+  MetricBucket,
   MetricCardRead,
   MetricCardReadRequest,
+  MetricOperation,
+  MetricResult,
+  MetricWindow,
+  ScalarMetricCardReadRequest,
+  TableCell,
+  TableColumn,
 } from "#/types/factory-cards";
 import type { Backend, ResolvedActiveBackend } from "../backend-registry/types";
 import {
@@ -76,6 +84,7 @@ import {
   AUTOMATION_DRAFTS_FEATURE,
   FACTORIES_FEATURE,
   FACTORY_METRIC_CARD_READS_FEATURE,
+  FACTORY_PAGE_CARD_DISPLAY_FEATURE,
   MAX_BUDGET_PER_RUN_FEATURE,
 } from "#/constants/automation-form";
 import { AutomationImportRunBudgetError } from "#/utils/automation-export";
@@ -223,15 +232,41 @@ export interface AutomationVersionInfo {
   sdkVersion: string | null;
 }
 
+interface FactoryPageCardReadWirePoint {
+  time: string;
+  value: number | null;
+  count: number;
+  state: BucketState;
+  reported?: number | null;
+  expected?: number | null;
+}
+
 interface FactoryPageCardReadWireEntry {
   card_id: string;
   as_of: string;
-  result?: {
-    type?: string;
-    value: number | null;
-    count?: number | null;
-    window?: { label?: string; since?: string; until?: string };
-  } | null;
+  result?:
+    | {
+        type?: "scalar";
+        value: number | null;
+        count?: number | null;
+        window?: { label?: string; since?: string; until?: string };
+      }
+    | {
+        type: "time_series";
+        group_by?: string;
+        points?: FactoryPageCardReadWirePoint[];
+        window?: { label?: string; since?: string; until?: string };
+      }
+    | {
+        type: "table";
+        columns?: TableColumn[] | null;
+        rows?: TableCell[][] | null;
+        total_rows?: number | null;
+        snapshot_at?: string | null;
+        headline?: number | null;
+        window?: { label?: string; since?: string; until?: string };
+      }
+    | null;
   error?: { code: string; message: string } | null;
 }
 
@@ -239,7 +274,83 @@ interface FactoryPageCardReadWireResponse {
   cards: FactoryPageCardReadWireEntry[];
 }
 
-function toMetricCardRead(entry: FactoryPageCardReadWireEntry): MetricCardRead {
+const isMetricBucket = (value: unknown): value is MetricBucket =>
+  value === "hour" || value === "day" || value === "week";
+
+/** Combines bucket values the way the card's operation combines facts. */
+function combineBuckets(
+  operation: MetricOperation,
+  points: readonly FactoryPageCardReadWirePoint[],
+): number | null {
+  const values = points.map((point) => point.value as number);
+  if (values.length === 0) return null;
+  if (operation === "sum" || operation === "count") {
+    return values.reduce((a, b) => a + b, 0);
+  }
+  if (operation === "avg") {
+    // A bucket's average stands for `count` facts.
+    const facts = points.reduce((a, point) => a + point.count, 0);
+    if (facts === 0) return null;
+    return (
+      points.reduce(
+        (a, point) => a + (point.value as number) * point.count,
+        0,
+      ) / facts
+    );
+  }
+  if (operation === "min") return Math.min(...values);
+  if (operation === "max") return Math.max(...values);
+  return null;
+}
+
+/** A time series has no headline of its own, so the card's headline is read from its buckets. */
+function seriesResult(
+  points: readonly FactoryPageCardReadWirePoint[],
+  request: ScalarMetricCardReadRequest | undefined,
+): Pick<
+  MetricResult,
+  "value" | "count" | "headline" | "headlineBucket" | "total"
+> {
+  const headline = request?.headline ?? "window_total";
+  const operation = request?.operation ?? "sum";
+  const reported = points.filter(
+    (point) => point.value !== null && point.count > 0,
+  );
+  const total =
+    operation === "sum" || operation === "count"
+      ? combineBuckets("sum", reported)
+      : null;
+  if (headline === "last_full_bucket") {
+    const full = points.filter((point) => point.state === "complete").at(-1);
+    return {
+      value: full?.value ?? null,
+      count: full?.count ?? 0,
+      headline,
+      ...(full && { headlineBucket: full.time }),
+      total,
+    };
+  }
+  if (headline === "latest") {
+    const latest = reported.at(-1);
+    return {
+      value: latest?.value ?? null,
+      count: latest?.count ?? 0,
+      headline,
+      total,
+    };
+  }
+  return {
+    value: combineBuckets(operation, reported),
+    count: reported.reduce((a, point) => a + point.count, 0),
+    headline,
+    total,
+  };
+}
+
+function toMetricCardRead(
+  entry: FactoryPageCardReadWireEntry,
+  request?: MetricCardReadRequest,
+): MetricCardRead {
   if (entry.error) {
     return {
       cardId: entry.card_id,
@@ -248,6 +359,50 @@ function toMetricCardRead(entry: FactoryPageCardReadWireEntry): MetricCardRead {
     };
   }
   const result = entry.result;
+  const window = {
+    label: (result?.window?.label ?? "7d") as MetricWindow,
+    ...(result?.window?.since && { since: result.window.since }),
+    until: result?.window?.until ?? entry.as_of,
+  };
+  if (result?.type === "time_series") {
+    const points = result.points ?? [];
+    return {
+      cardId: entry.card_id,
+      asOf: entry.as_of,
+      result: {
+        ...seriesResult(
+          points,
+          request && "headline" in request ? request : undefined,
+        ),
+        window,
+        ...(isMetricBucket(result.group_by) && {
+          bucket: { type: "time" as const, unit: result.group_by },
+        }),
+        points: points.map(({ time, value, state, reported, expected }) => ({
+          time,
+          value,
+          state,
+          ...(typeof reported === "number" && { reported }),
+          ...(typeof expected === "number" && { expected }),
+        })),
+      },
+    };
+  }
+  if (result?.type === "table") {
+    return {
+      cardId: entry.card_id,
+      asOf: entry.as_of,
+      result: {
+        type: "table",
+        columns: result.columns ?? [],
+        rows: result.rows ?? [],
+        totalRows: result.total_rows ?? result.rows?.length ?? 0,
+        ...(result.snapshot_at && { snapshotAt: result.snapshot_at }),
+        headline: result.headline ?? null,
+        window,
+      },
+    };
+  }
   return {
     cardId: entry.card_id,
     asOf: entry.as_of,
@@ -255,14 +410,22 @@ function toMetricCardRead(entry: FactoryPageCardReadWireEntry): MetricCardRead {
       value: result?.value ?? null,
       count: result?.count ?? 0,
       headline: "window_total",
-      window: {
-        label: (result?.window?.label ?? "7d") as "24h" | "7d" | "30d" | "all",
-        ...(result?.window?.since && { since: result.window.since }),
-        until: result?.window?.until ?? entry.as_of,
-      },
+      window,
       total: result?.value ?? null,
     },
   };
+}
+
+function toMetricCardReads(
+  entries: readonly FactoryPageCardReadWireEntry[],
+  requests: readonly MetricCardReadRequest[],
+): MetricCardRead[] {
+  return entries.map((entry) =>
+    toMetricCardRead(
+      entry,
+      requests.find((request) => request.cardId === entry.card_id),
+    ),
+  );
 }
 
 function metricReadRequestBody(requests: readonly MetricCardReadRequest[]) {
@@ -274,6 +437,7 @@ function metricReadRequestBody(requests: readonly MetricCardReadRequest[]) {
 
 async function readFactoryCardStream(
   response: Response,
+  requests: readonly MetricCardReadRequest[],
   options: {
     signal?: AbortSignal;
     onCard: (card: MetricCardRead) => void;
@@ -298,8 +462,12 @@ async function readFactoryCardStream(
           .map((line) => line.slice(5).trimStart())
           .join("\n");
         if (!data) continue;
+        const entry = JSON.parse(data) as FactoryPageCardReadWireEntry;
         options.onCard(
-          toMetricCardRead(JSON.parse(data) as FactoryPageCardReadWireEntry),
+          toMetricCardRead(
+            entry,
+            requests.find((request) => request.cardId === entry.card_id),
+          ),
         );
       }
     }
@@ -1545,6 +1713,15 @@ class AutomationService {
     );
   }
 
+  /** Whether the active deployment saves card titles and footers with a factory page. */
+  static supportsFactoryPageCardDisplay(
+    capabilities: DeploymentCapabilities | null | undefined,
+  ): boolean {
+    return Boolean(
+      capabilities?.features?.includes(FACTORY_PAGE_CARD_DISPLAY_FEATURE),
+    );
+  }
+
   /**
    * Validate a draft without creating it. An invalid draft is a 200 carrying
    * field-addressed errors; only a malformed envelope is a 4xx.
@@ -1983,7 +2160,7 @@ class AutomationService {
         body,
         headers: await buildAutomationRequestHeaders(),
       });
-      return response.cards.map(toMetricCardRead);
+      return toMetricCardReads(response.cards, requests);
     }
 
     const { data } =
@@ -1991,7 +2168,7 @@ class AutomationService {
         path,
         body,
       );
-    return data.cards.map(toMetricCardRead);
+    return toMetricCardReads(data.cards, requests);
   }
 
   static async streamFactoryPageCardReads(
@@ -2021,7 +2198,7 @@ class AutomationService {
         headers,
         signal: options.signal,
       });
-      await readFactoryCardStream(response, options);
+      await readFactoryCardStream(response, requests, options);
       return;
     }
 
@@ -2038,7 +2215,7 @@ class AutomationService {
     });
     if (!response.ok)
       throw new Error(`Factory card stream failed: ${response.status}`);
-    await readFactoryCardStream(response, options);
+    await readFactoryCardStream(response, requests, options);
   }
 
   static async checkHealth(): Promise<AutomationHealthResponse> {
