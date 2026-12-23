@@ -300,7 +300,9 @@ export function FactoryPage({
               {t(
                 layout.savesCardOptions
                   ? I18nKey.FACTORIES$EDIT_LAYOUT_HINT_CARD_OPTIONS
-                  : I18nKey.FACTORIES$EDIT_LAYOUT_HINT,
+                  : layout.savesDisplay
+                    ? I18nKey.FACTORIES$EDIT_LAYOUT_HINT_WITH_DISPLAY
+                    : I18nKey.FACTORIES$EDIT_LAYOUT_HINT,
               )}
             </p>
             {layout.hasConflict && (

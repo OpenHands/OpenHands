@@ -239,6 +239,8 @@ export function useFactoryLayout(
     isSaving: savePage.isPending || saveOptions.isPending,
     /** Why a placement's options were not saved, by placement id. */
     optionErrors,
+    /** Without card options, Save also keeps each card's title and footer, not only its size. */
+    savesDisplay,
     /** Someone else saved the page after these changes started. */
     hasConflict: draft !== null && getErrorStatus(savePage.error) === 409,
     dragged,
