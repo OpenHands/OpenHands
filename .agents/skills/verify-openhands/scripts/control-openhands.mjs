@@ -24,7 +24,7 @@ import {
 import { createConnection } from "node:net";
 import { freemem, tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { deflateSync, gunzipSync } from "node:zlib";
 import { buildIdentity } from "./lib/build-id.mjs";
 import { groupAlive, privatePurgeAllowed } from "./lib/process-groups.mjs";
@@ -591,6 +591,12 @@ async function cmdLaunch({ flags }) {
   // and run.json of a run that may still be live. `restart` reuses a run.
   const requestedRunId = flags["run-id"];
   if (requestedRunId !== undefined) checkNewRunId(requestedRunId);
+  // The launcher refuses --members with --public; say so before building.
+  if (flags.members && flags.public)
+    usage(
+      "--members cannot be combined with --public.",
+      "control-openhands launch --new --members",
+    );
   let lockedCloud;
   if (flags["lock-to-cloud"] !== undefined) {
     try {
@@ -841,6 +847,9 @@ async function cmdLaunch({ flags }) {
     String(ports.ingress),
   ];
   if (flags.public) launcherArgs.push("--public");
+  // Member sign-in (opt-in): the front takes the ingress's port, no
+  // automation runs, and the session key keeps working for this CLI.
+  if (flags.members) launcherArgs.push("--members");
   const savedEnv = { ...env };
   delete savedEnv.LOCAL_BACKEND_API_KEY;
   delete savedEnv.OH_SECRET_KEY;
@@ -855,7 +864,7 @@ async function cmdLaunch({ flags }) {
     revision,
     buildId: currentBuildId,
     builtThisRun: built,
-    mode: flags.public ? "public" : "local",
+    mode: flags.members ? "members" : flags.public ? "public" : "local",
     baseUrl: `http://127.0.0.1:${ports.ingress}`,
     // The same ingress under a name that is not loopback: a plain-HTTP origin
     // the browser does not treat as a secure context (see lanUrlOf).
@@ -937,9 +946,9 @@ async function cmdLaunch({ flags }) {
     next: [
       `export OH_VERIFY_RUN=${dir}`,
       "control-openhands doctor",
-      run.mode === "public"
-        ? "control-openhands login"
-        : "control-openhands onboard --skip",
+      run.mode === "local"
+        ? "control-openhands onboard --skip"
+        : "control-openhands login",
     ],
   });
 }
@@ -960,15 +969,23 @@ async function waitForStack(run, timeoutSec) {
       });
     }
     try {
+      // Member sign-in runs no automation, and sends a signed-out page to
+      // /auth/sign-in (302): the front answering it is the page being up.
+      const members = run.mode === "members";
       const [settings, automation, html] = await Promise.all([
         http(run, "GET", "/api/settings", { timeout: 4000 }),
-        http(run, "GET", "/api/automation/health", { timeout: 4000 }),
-        http(run, "GET", "/", { auth: false, timeout: 4000 }),
+        members
+          ? { status: "off" }
+          : http(run, "GET", "/api/automation/health", { timeout: 4000 }),
+        http(run, "GET", members ? "/auth/sign-in" : "/", {
+          auth: false,
+          timeout: 4000,
+        }),
       ]);
       last = `settings=${settings.status} automation=${automation.status} ui=${html.status}`;
       if (
         settings.status === 200 &&
-        automation.status === 200 &&
+        (members || automation.status === 200) &&
         html.status === 200
       )
         return;
@@ -1489,8 +1506,10 @@ async function cmdDoctor({ flags }) {
       cmd.includes("agent-canvas.mjs"),
       cmd.slice(0, 120),
     );
+  const members = run.mode === "members";
   for (const [name, port] of Object.entries(run.ports)) {
     if (name === "vscode") continue;
+    if (name === "automation" && members) continue;
     const open = await portOpen(port);
     add(`port ${name}:${port} listening`, open, open ? "open" : "closed");
   }
@@ -1567,11 +1586,19 @@ async function cmdDoctor({ flags }) {
           "warn",
         );
       const automation = await http(run, "GET", "/api/automation/health");
-      add(
-        "automation healthy",
-        automation.status === 200,
-        `status=${automation.status}`,
-      );
+      if (members)
+        add(
+          "automation off (member sign-in)",
+          automation.status === 404,
+          `status=${automation.status}`,
+          "info",
+        );
+      else
+        add(
+          "automation healthy",
+          automation.status === 200,
+          `status=${automation.status}`,
+        );
       if (run.overrides?.MARS_WEB === "1") {
         const mars = await http(run, "GET", "/mars/health", { auth: false });
         add(
@@ -2032,8 +2059,66 @@ async function visible(run, selector) {
   return (await browserCall(run, "visible", { selector })).visible;
 }
 
+/**
+ * A one-time sign-in link for a --members run's local write member ("This
+ * computer"), minted the way the launcher mints the one in its banner
+ * (front/launch.mjs localSignInLink) on the run's own state folder. A new
+ * link ends every earlier unused one, the banner's included.
+ */
+async function localSignInLink(run) {
+  const saved = JSON.parse(
+    readFileSync(join(run.dir, "private", "launcher-env.json"), "utf8"),
+  );
+  const { localSignInLink: mint } = await import(
+    pathToFileURL(join(run.repo ?? repoRoot, "front", "launch.mjs")).href
+  );
+  const link = mint(launcherEnvFor(saved, process.env, PASS_ENV), {
+    host: "127.0.0.1",
+    port: Number(new URL(run.baseUrl).port),
+  });
+  if (!link)
+    throw new CliError("This run's front has no local sign-in link.", {
+      code: 3,
+    });
+  return link;
+}
+
+// A --members run: sign the browser in as a person would on this computer,
+// by opening a fresh one-time link like the one the launcher prints.
+async function loginWithLocalLink(run, flags) {
+  const link = await localSignInLink(run);
+  if (flags["print-link"]) {
+    // For HTTP checks of the link itself; it works once.
+    out({ ok: true, link, uses: 1 });
+    return;
+  }
+  const { pathname, search } = new URL(link);
+  await browserCall(run, "goto", { target: `${pathname}${search}` });
+  for (let i = 0; i < 40; i += 1) {
+    if (
+      (await visible(run, "testid=root-layout")) ||
+      (await visible(run, "testid=telemetry-consent-form")) ||
+      (await visible(run, "testid=first-run-onboarding-screen"))
+    ) {
+      out({
+        ok: true,
+        loggedIn: true,
+        via: "one-time local sign-in link",
+        as: "This computer (local write member)",
+        next: "control-openhands onboard --skip",
+      });
+      return;
+    }
+    await delay(500);
+  }
+  throw new CliError("The page did not open after the local sign-in link.", {
+    hint: "Inspect with `control-openhands browser url` and `browser snapshot`.",
+  });
+}
+
 async function cmdLogin({ flags }) {
   const run = loadRun(flags);
+  if (run.mode === "members") return loginWithLocalLink(run, flags);
   if (run.mode !== "public") {
     out({
       ok: true,
@@ -5109,11 +5194,18 @@ async function cmdMap({ positional, flags }) {
 // Help and dispatch.
 // ---------------------------------------------------------------------------
 const HELP = {
-  login: `control-openhands login
+  login: `control-openhands login [--print-link]
 
-Public-mode runs only: types the run's session key into whichever prompt the UI
+Public-mode runs: types the run's session key into whichever prompt the UI
 shows (the onboarding "Add a backend" step, or api-key-entry-screen, filling
 Host Name when empty). Never prints the key. Local-mode runs need no login.
+
+Member sign-in runs (launch --members): mints a fresh one-time sign-in link
+for this computer's write member ("This computer"), as the launcher's banner
+does (front/launch.mjs localSignInLink), and opens it in the run's browser.
+A new link ends every earlier unused one, the banner's included.
+--print-link prints the link instead of opening it (it works once). Other
+people sign in through fixtures/sign-in-standin.mjs.
 `,
   restart: `control-openhands restart [--rebuild] [--rotate-key] [--timeout SEC]
 
@@ -5176,7 +5268,7 @@ Arrange (preconditions, never UI proof)
   fixture       git-repo | git-remote | folder | image | file | tarball | skill | mcp-server — disposable fixtures in the run
 
 Essential pathways (driven through the real UI)
-  login         Public mode: enter the session key on the API-key screen
+  login         Public mode: enter the session key; --members: one-time local link
   onboard       Telemetry consent + onboarding modal (--skip, or walk it with --agent)
   workspace     open PATH — pick a folder through Open Workspace (folder browser)
   conversation  start --prompt "..." [--wait] [--workspace PATH] | send | wait | status | list | events | pause
@@ -5205,7 +5297,7 @@ Examples:
   control-openhands browser screenshot --feature F14.create --name form
   control-openhands stop
 `,
-  launch: `control-openhands launch [--public] [--new] [--print-run] [--port N | --port-from N] [--build auto|always|never] [--min-free-mb 2000]
+  launch: `control-openhands launch [--public | --members] [--new] [--print-run] [--port N | --port-from N] [--build auto|always|never] [--min-free-mb 2000]
                          [--no-browser] [--timeout SEC] [--sdk-path DIR | --sdk-ref REF | --sdk-version V]
                          [--automation-path DIR | --automation-ref REF | --automation-version V] [--run-id ID] [--vscode]
                          [--mars-web] [--lock-to-cloud URL]
@@ -5219,6 +5311,11 @@ ports, only when the checkout's launcher serves VS Code. Where that is opt-in
 is bundled (before #17660, or since #18048), it is always reserved and --vscode
 changes nothing. Waits for authenticated settings, automation health and the
 SPA, then starts the browser daemon.
+--members starts the launcher with member sign-in (run mode "members"): the
+front (front/server.mjs) takes the ingress port, no automation service runs
+(doctor reports it off), and pages need a sign-in (\`control-openhands
+login\`). The CLI's own API calls keep using the session key, which still
+works beside it.
 --mars-web starts the launcher with MARS_WEB=1, so the run's ingress hosts the
 DigitalOcean Managed Agents web bridge (/mars/*) and Add Backend offers the
 Providers tab; doctor checks /mars/health.

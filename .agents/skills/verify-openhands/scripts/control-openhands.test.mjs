@@ -546,6 +546,22 @@ test("launch refuses a run id that already exists or escapes the run home", () =
   assert.ok(!existsSync(join(home, "..", "outside")));
 });
 
+test("launch --members is documented and refuses --public before starting anything", () => {
+  const home = mkdtempSync(join(tmpdir(), "members-"));
+  const both = run(["launch", "--new", "--members", "--public"], {
+    OH_VERIFY_HOME: home,
+  });
+  assert.equal(both.status, 2, both.stderr);
+  assert.match(both.json.error, /--members cannot be combined with --public/);
+  assert.deepEqual(readdirSync(home), []);
+  for (const command of ["launch", "login"]) {
+    const help = spawnSync(process.execPath, [cli, "help", command], {
+      encoding: "utf8",
+    });
+    assert.match(help.stdout, /--members/);
+  }
+});
+
 test("build inputs cover every file the frontend imports from outside src", () => {
   const repo = resolve(here, "../../../..");
   const covered = (path) =>

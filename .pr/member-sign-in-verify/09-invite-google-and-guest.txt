@@ -1,0 +1,27 @@
+$ control-openhands browser eval "fetch('/auth/sign-out',{method:'POST',headers:{'X-OH-Auth':'1'}}).then(r=>r.status)" | jq .value; control-openhands browser goto /auth/config >/dev/null; control-openhands browser goto "$(cat $OH_VERIFY_RUN/private/google-invite.url)" >/dev/null; sleep 1; control-openhands browser url | jq -r .url; control-openhands browser snapshot | jq -r .snapshot | head -6
+204
+http://127.0.0.1:18800/auth/sign-in
+- main:
+  - heading "Sign in to OpenHands" [level=1]
+  - paragraph: Continue to your workspace and conversations.
+  - paragraph: You are invited as a read member (Google qa-google@example.test).
+  - button "Sign in with Google"
+
+$ node $SI as qa-google-other >/dev/null; control-openhands browser click 'role=button[name="Sign in with Google"]' --timeout 10000 >/dev/null; sleep 2; control-openhands browser text main | jq -r .text | head -3
+Sign-in could not be completed
+
+This invite is for someone else, or it is no longer valid.
+
+$ control-openhands browser goto /auth/config >/dev/null; control-openhands browser goto "$(cat $OH_VERIFY_RUN/private/google-invite.url)" >/dev/null; node $SI as qa-google-unverified >/dev/null; control-openhands browser click 'role=button[name="Sign in with Google"]' --timeout 10000 >/dev/null; sleep 2; control-openhands browser text main | jq -r .text | head -3
+Sign-in could not be completed
+
+This Google account's email address is not verified.
+
+$ control-openhands browser goto /auth/config >/dev/null; control-openhands browser goto "$(cat $OH_VERIFY_RUN/private/google-invite.url)" >/dev/null; node $SI as qa-google >/dev/null; control-openhands browser click 'role=button[name="Sign in with Google"]' --expect-url '18800/$' | jq .ok; sleep 2; control-openhands browser eval "fetch('/auth/me').then(r=>r.json()).then(j=>j.member.display_name+':'+j.member.role)" | jq -r .value
+true
+QA Google:read
+
+$ control-openhands browser eval "fetch('/auth/sign-out',{method:'POST',headers:{'X-OH-Auth':'1'}}).then(r=>r.status)" | jq .value; control-openhands browser goto /auth/config >/dev/null; control-openhands browser goto "$(cat $OH_VERIFY_RUN/private/google-invite.url)" >/dev/null; sleep 1; control-openhands browser snapshot | jq -r .snapshot | grep -i invite
+204
+  - paragraph: This invite is no longer valid. Ask for a new one.
+

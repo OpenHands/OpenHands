@@ -90,7 +90,11 @@ control-openhands stop                         # stops only this run; evidence s
   `~/.openhands` or another run. `launch --new` starts a second independent run
   (for a baseline, or to drive two backends); `--public` exercises the API-key
   login screen (`control-openhands login`). It still binds to 127.0.0.1; it only
-  stops injecting the session key into the page. `--sdk-version`, `--sdk-ref` or
+  stops injecting the session key into the page. `--members` starts member
+  sign-in instead (run mode `members`, [F34](references/feature-map/F34-member-sign-in.md)):
+  the front takes the ingress port, no automation runs (doctor reports it
+  off), and pages need a sign-in (`control-openhands login` opens a one-time
+  local link); the CLI's own API calls keep the session key. `--sdk-version`, `--sdk-ref` or
   `--sdk-path` (and the `--automation-*` equivalents) choose other backends;
   record them. Version variables exported in your shell are not forwarded.
   The block includes the VS Code editor port (`ports.vscode`) only when the
@@ -151,7 +155,9 @@ control-openhands stop                         # stops only this run; evidence s
   An outside service a run cannot use is stood in by a server in
   `scripts/fixtures/`, which Canvas reaches the way it reaches the real one:
   `digitalocean-standin.mjs` for DigitalOcean's Managed Agents
-  ([F25](references/feature-map/F25-backends-and-cloud.md)). Evidence from a
+  ([F25](references/feature-map/F25-backends-and-cloud.md)) and
+  `sign-in-standin.mjs` for GitHub's and Google's sign-in
+  ([F34](references/feature-map/F34-member-sign-in.md)). Evidence from a
   stand-in says so.
 - **Essential pathways** are single commands so recipes can start from a known
   state: `onboard`, `llm preset|set`, `conversation start --prompt ... --wait`

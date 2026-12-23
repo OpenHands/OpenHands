@@ -1,0 +1,6 @@
+$ echo '(LLM is set: llm preset deepseek earlier)'; control-openhands browser reset >/dev/null; control-openhands browser goto / >/dev/null; node $SI as qa-writer >/dev/null; control-openhands browser click 'role=button[name="Sign in with GitHub"]' --expect-url '18800/$' | jq -c .ok; sleep 5; control-openhands browser testids | jq -c '[.testids[].testid] | {home:(index("home-screen")!=null), shown:[.[]|select(.=="first-run-onboarding-screen" or .=="onboarding-modal" or .=="telemetry-consent-form")]}'; control-openhands browser eval "localStorage.getItem('openhands-onboarded')" | jq .value
+(LLM is set: llm preset deepseek earlier)
+true
+{"home":true,"shown":[]}
+"1"
+

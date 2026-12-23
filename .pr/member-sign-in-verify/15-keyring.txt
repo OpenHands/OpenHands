@@ -1,0 +1,22 @@
+$ export DBUS_SESSION_BUS_ADDRESS=$(jq -r .DBUS_SESSION_BUS_ADDRESS $OH_VERIFY_RUN/private/launcher-env.json); node auth/secrets.mjs status; K1=$(curl -s $B/auth/jwks.json | jq -r '.keys[0].kid'); echo $K1 > /tmp/vt-kid; secret-tool clear service openhands-agent-canvas account canvas-auth-github-client-secret; node auth/secrets.mjs status | grep github
+keyring: Secret Service
+github-client-secret (canvas-auth-github-client-secret): stored
+google-client-secret (canvas-auth-google-client-secret): stored
+signing-key (canvas-auth-signing-key): stored in Secret Service
+github-client-secret (canvas-auth-github-client-secret): entry missing
+
+$ control-openhands restart | jq -c '{ok}'; curl -s $B/auth/config | jq -c .providers; code -X POST -H "Origin: $B" -H 'X-OH-Auth: 1' -H 'Content-Type: application/json' -d '{}' $B/auth/github/begin
+{"ok":true}
+["google"]
+404
+
+$ export DBUS_SESSION_BUS_ADDRESS=$(jq -r .DBUS_SESSION_BUS_ADDRESS $OH_VERIFY_RUN/private/launcher-env.json); printf %s stand-in-secret | node auth/secrets.mjs set github-client-secret; control-openhands restart | jq -c '{ok}'; curl -s $B/auth/config | jq -c .providers; [ "$(curl -s $B/auth/jwks.json | jq -r '.keys[0].kid')" = "$(cat /tmp/vt-kid)" ] && echo 'same kid'
+github-client-secret stored in Secret Service.
+{"ok":true}
+["github","google"]
+same kid
+
+$ env -u DBUS_SESSION_BUS_ADDRESS bash -c 'printf x | node auth/secrets.mjs set github-client-secret; echo exit=$?' 2>&1 | cut -c1-160
+No keyring: there is no D-Bus session (DBUS_SESSION_BUS_ADDRESS is unset). Run the host in a session with an unlocked Secret Service, e.g. gnome-keyring-daemon 
+exit=1
+

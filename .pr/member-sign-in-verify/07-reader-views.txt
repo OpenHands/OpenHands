@@ -1,0 +1,49 @@
+$ node $SI as qa-reader; control-openhands browser goto / >/dev/null; control-openhands browser click "role=button[name=\"Sign in with GitHub\"]" --expect-url "18800/$" | jq -c .ok; sleep 4; control-openhands browser text "testid=read-only-member-banner" | jq -r .text; control-openhands browser eval "!!document.querySelector(\"[data-testid=open-plugin-picker]\")?.closest(\"[inert]\") && !!document.querySelector(\"[data-testid=chat-input]\")?.closest(\"[inert]\")" | jq .value; control-openhands browser count "testid=conversation-panel-new-thread-picker" | jq .count
+{"ok":true,"as":"qa-reader","provider":"github"}
+true
+Read access
+
+You can read conversations. Starting one needs write access.
+false
+0
+
+$ control-openhands browser screenshot --feature F34.read-only-launcher --name reader-home | jq -r .path
+/tmp/oh-verify-runs/members-1/evidence/F34.read-only-launcher/reader-home.png
+
+$ control-openhands browser goto /settings/members >/dev/null; control-openhands browser wait "testid=members-read-only-note" | jq .ok; control-openhands browser snapshot "testid=members-settings-screen" | jq -r .snapshot; control-openhands browser count "testid=invite-form" | jq .count
+true
+- heading "Members" [level=2]
+- paragraph: People who can sign in to this Canvas, and their access
+- paragraph: You have read access. Members with write access manage members and invites.
+- table:
+  - rowgroup:
+    - row "Member Access":
+      - columnheader "Member"
+      - columnheader "Access"
+  - rowgroup:
+    - row "QA Reader You Read":
+      - cell "QA Reader You"
+      - cell "Read"
+    - row "QA Writer Write":
+      - cell "QA Writer"
+      - cell "Write"
+    - row "This computer Write":
+      - cell "This computer"
+      - cell "Write"
+    - row "verify harness (read) Agent Read":
+      - cell "verify harness (read) Agent"
+      - cell "Read"
+    - row "verify harness (write) Agent Write":
+      - cell "verify harness (write) Agent"
+      - cell "Write"
+0
+
+$ control-openhands browser eval "fetch(\"/auth/members\").then(r=>r.json()).then(j=>Object.keys(j.members[0]).join(\",\"))" | jq -r .value; control-openhands browser eval "fetch(\"/auth/invites\").then(r=>r.status)" | jq .value
+id,display_name,avatar_url,role,is_guest,is_agent
+403
+
+$ echo "(no plugin picker on this Home: no automation/plugins; check the composer and workspace controls instead)"; control-openhands browser eval "[\"home-launcher-mode-toggle\",\"chat-input\",\"submit-button\",\"open-workspace-button\"].every(id=>!!document.querySelector(\"[data-testid=\"+id+\"]\")?.closest(\"[inert]\"))" | jq .value; control-openhands browser click "testid=chat-input" --timeout 3000 2>&1 | jq -c "{ok,error}" | cut -c1-160
+(no plugin picker on this Home: no automation/plugins; check the composer and workspace controls instead)
+true
+{"ok":false,"error":"locator.click: Timeout 3000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByTestId('chat-input')\u001b[22m\n\u001b[2m    - locator re
+
