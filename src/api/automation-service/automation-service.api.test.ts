@@ -1098,6 +1098,48 @@ describe("AutomationService factories", () => {
       );
     });
 
+    it("sends a placement's chosen window and buckets as its preview view", async () => {
+      // Arrange
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
+      callCloudProxy.mockResolvedValueOnce({ cards: [] });
+
+      // Act
+      await AutomationService.readFactoryPageCards("factory-1", [
+        request("merged-prs"),
+        {
+          ...request("merged-prs-2"),
+          window: "24h",
+          bucket: "hour",
+          previewWindow: "24h",
+          previewGroupBy: "hour",
+        },
+        { ...request("merged-prs-3"), previewGroupBy: "none" },
+      ]);
+
+      // Assert
+      expect(callCloudProxy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          body: {
+            window: "7d",
+            cards: [
+              { card_id: "merged-prs" },
+              {
+                card_id: "merged-prs",
+                placement_id: "merged-prs-2",
+                view: { window: "24h", group_by: "hour" },
+              },
+              {
+                card_id: "merged-prs",
+                placement_id: "merged-prs-3",
+                view: { group_by: "none" },
+              },
+            ],
+          },
+        }),
+      );
+    });
+
     it("answers each placement with its own read", async () => {
       setRegisteredBackends([cloudBackend]);
       setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });

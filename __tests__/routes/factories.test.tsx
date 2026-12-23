@@ -3215,6 +3215,95 @@ describe("a factory's card options, saved per placement", () => {
     expect(AutomationService.deleteFactoryCardOptions).not.toHaveBeenCalled();
   });
 
+  it("lets an installed card's chart, bucket and window be changed, saves them, and reads them back", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const saved: Saved = new Map();
+    vi.mocked(AutomationService.getFactory).mockResolvedValue({
+      ...metricFactory,
+      metric_cards: [
+        {
+          id: "merged-prs",
+          type: "metric",
+          title: "Merged PRs",
+          query: { key: "merged_prs", operation: "sum" },
+          default_view: { chart: "sparkline", window: "7d", group_by: "day" },
+        },
+      ],
+      outcome_keys: { merged_prs: { kind: "flow" } },
+    });
+    vi.mocked(AutomationService.getFactoryPage).mockResolvedValue({
+      ...unsavedPage,
+      cards: [{ card_id: "merged-prs", view: { size: "tall" } }],
+      version: 1,
+    });
+    vi.mocked(AutomationService.getFactoryCardOptions).mockImplementation(
+      async () => ({ options: [...saved.values()] }),
+    );
+    vi.mocked(AutomationService.patchFactoryCardOptions).mockImplementation(
+      async (_factoryId, placementId, options) => {
+        const stored = {
+          placement_id: placementId,
+          card_id: "merged-prs",
+          options: options as FactoryCardOptionsEntry["options"],
+        };
+        saved.set(placementId, stored);
+        return stored;
+      },
+    );
+    const { unmount } = renderAt("/factories/f-core/overview");
+    await editLayout(user);
+
+    // Act
+    await user.click(screen.getByTestId("factory-card-options-merged-prs"));
+    const popover = await screen.findByTestId("factory-card-options-popover");
+    await user.selectOptions(
+      within(popover).getByTestId("factory-card-option-window"),
+      "24h",
+    );
+    await user.selectOptions(
+      within(popover).getByTestId("factory-card-option-bucket"),
+      "hour",
+    );
+    await user.selectOptions(
+      within(popover).getByTestId("factory-card-option-chart"),
+      "none",
+    );
+    await user.selectOptions(
+      within(popover).getByTestId("factory-card-option-chart"),
+      "sparkline",
+    );
+    await user.click(screen.getByTestId("factory-card-options-merged-prs"));
+    await user.click(saveButton()!);
+    await waitFor(() => expect(saveButton()).not.toBeInTheDocument());
+    unmount();
+    vi.mocked(AutomationService.readFactoryPageCards).mockClear();
+    renderAt("/factories/f-core/overview");
+
+    // Assert: saved as card options, and read back with the chosen buckets.
+    expect(AutomationService.saveFactoryPage).not.toHaveBeenCalled();
+    expect(AutomationService.patchFactoryCardOptions).toHaveBeenCalledWith(
+      "f-core",
+      "merged-prs",
+      { window: "24h", group_by: "hour" },
+    );
+    await screen.findByTestId("factory-card-merged-prs");
+    await waitFor(() =>
+      expect(AutomationService.readFactoryPageCards).toHaveBeenCalledWith(
+        "f-core",
+        [
+          expect.objectContaining({
+            placementId: "merged-prs",
+            window: "24h",
+            bucket: "hour",
+            previewWindow: "24h",
+            previewGroupBy: "hour",
+          }),
+        ],
+      ),
+    );
+  });
+
   it("shows saved options to someone who cannot change them", async () => {
     // Arrange
     permissionMocks.canManage = false;
