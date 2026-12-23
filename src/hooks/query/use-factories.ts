@@ -6,7 +6,14 @@ import {
   FACTORY_DASHBOARDS_EXPERIMENTAL_FEATURE,
 } from "#/constants/factories";
 import { hasAutomationInterface } from "#/manifests/automation-interface";
-import type { FactoryPagePlacement } from "#/types/automation";
+import type {
+  FactoryCardOptions,
+  FactoryCardOptionsEntry,
+  FactoryCardOptionsList,
+  FactoryPage,
+  FactoryPagePlacement,
+} from "#/types/automation";
+import type { CardOptionsChange } from "#/components/features/factories/factory-cards";
 import { retryTransientRequest } from "#/utils/transient-error-retry";
 import { useCloudLicenseStatus } from "./use-cloud-license-status";
 import { useDeploymentSwitch } from "./use-deployment-switch";
@@ -84,6 +91,19 @@ export function useFactoryPageCardDisplaySupported() {
   return AutomationService.supportsFactoryPageCardDisplay(capabilities.data);
 }
 
+/** Whether each placement's card options are saved apart from the layout. */
+export function useFactoryPageCardOptionsSupported() {
+  const capabilities = useDeploymentCapabilities({
+    enabled: hasAutomationInterface(),
+  });
+  return {
+    isLoading: capabilities.isLoading,
+    isSupported: AutomationService.supportsFactoryPageCardOptions(
+      capabilities.data,
+    ),
+  };
+}
+
 /**
  * The org's factories, newest first. Factory mutations invalidate this query,
  * so a caller that mounts many times can pass a `staleTime` to reuse the list.
@@ -157,6 +177,140 @@ export function useSaveFactoryPage() {
     meta: { disableToast: true },
     onSuccess: (page, { factoryId }) =>
       queryClient.setQueryData(factoryPageQueryKey(factoryId, active), page),
+  });
+}
+
+const factoryCardOptionsQueryKey = (
+  id: string,
+  active: ReturnType<typeof useActiveBackend>,
+) => [
+  ...FACTORIES_QUERY_KEY,
+  id,
+  "pages",
+  "default",
+  "card-options",
+  active.backend.id,
+  active.orgId,
+];
+
+/** The saved options of the placements on a factory's default page. */
+export function useFactoryCardOptions(id: string, { enabled = true } = {}) {
+  const active = useActiveBackend();
+  return useQuery({
+    queryKey: factoryCardOptionsQueryKey(id, active),
+    queryFn: () => AutomationService.getFactoryCardOptions(id),
+    staleTime: 0,
+    enabled: enabled && id !== "",
+    retry: retryTransientRequest,
+    meta: { disableToast: true },
+  });
+}
+
+/**
+ * A placement's `view` with the title and footer a write changed. The cached
+ * page can still show an old one, which counts until the placement has its own.
+ */
+function withWrittenDisplayOptions(
+  placement: FactoryPagePlacement,
+  options: FactoryCardOptions | null,
+): FactoryPagePlacement {
+  if (!placement.view) return placement;
+  const view = { ...placement.view };
+  for (const field of ["title", "footer"] as const) {
+    const value = options === null ? null : options[field];
+    if (value === undefined) continue;
+    if (value === null) delete view[field];
+    else Object.assign(view, { [field]: value });
+  }
+  return { ...placement, view };
+}
+
+/** How one placement's options write ended. */
+export type CardOptionsResult =
+  | { placementId: string; ok: true; entry: FactoryCardOptionsEntry | null }
+  | { placementId: string; ok: false; error: unknown };
+
+/**
+ * Sends one request per placement, all at once: different placements never
+ * conflict. Each one is answered on its own, so one refused card does not
+ * stop the others, and every answer updates the saved options.
+ */
+export function useSaveFactoryCardOptions() {
+  const queryClient = useQueryClient();
+  const active = useActiveBackend();
+  return useMutation({
+    mutationFn: async ({
+      factoryId,
+      changes,
+    }: {
+      factoryId: string;
+      changes: readonly CardOptionsChange[];
+    }): Promise<CardOptionsResult[]> => {
+      const queryKey = factoryCardOptionsQueryKey(factoryId, active);
+      const store = (
+        placementId: string,
+        entry: FactoryCardOptionsEntry | null,
+        written: FactoryCardOptions | null,
+      ) => {
+        // The refetch after a save takes a while. Until then the cached page
+        // would bring a cleared title back, and the next save would write it.
+        queryClient.setQueryData<FactoryPage>(
+          factoryPageQueryKey(factoryId, active),
+          (page) =>
+            page?.cards
+              ? {
+                  ...page,
+                  cards: page.cards.map((placement) =>
+                    (placement.placement_id ?? placement.card_id) ===
+                    placementId
+                      ? withWrittenDisplayOptions(placement, written)
+                      : placement,
+                  ),
+                }
+              : page,
+        );
+        queryClient.setQueryData<FactoryCardOptionsList>(queryKey, (list) => {
+          const others = (list?.options ?? []).filter(
+            (saved) => saved.placement_id !== placementId,
+          );
+          return {
+            options:
+              entry && Object.keys(entry.options).length > 0
+                ? [...others, entry]
+                : others,
+          };
+        });
+      };
+      return Promise.all(
+        changes.map(async ({ placementId, options }) => {
+          try {
+            let entry: FactoryCardOptionsEntry | null = null;
+            if (options === null) {
+              await AutomationService.deleteFactoryCardOptions(
+                factoryId,
+                placementId,
+              );
+            } else {
+              entry = await AutomationService.patchFactoryCardOptions(
+                factoryId,
+                placementId,
+                options,
+              );
+            }
+            store(placementId, entry, options);
+            return { placementId, ok: true as const, entry };
+          } catch (error) {
+            return { placementId, ok: false as const, error };
+          }
+        }),
+      );
+    },
+    meta: { disableToast: true },
+    // A saved layout can drop placements, and the service drops their options.
+    onSettled: (_results, _error, { factoryId }) =>
+      queryClient.invalidateQueries({
+        queryKey: factoryCardOptionsQueryKey(factoryId, active),
+      }),
   });
 }
 

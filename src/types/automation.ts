@@ -463,6 +463,36 @@ export interface FactoryPagePlacement {
     | null;
 }
 
+/**
+ * The saved options of one placement: every field of a placement's `view`
+ * except `size`. In a change, `null` clears a field and a field left out is
+ * not touched.
+ */
+export interface FactoryCardOptions {
+  title?: string | null;
+  footer?: MetricFooter | null;
+  chart?: string | null;
+  window?: string | null;
+  group_by?: string | null;
+  headline?: string | null;
+  per?: string | null;
+  rate_of?: string | null;
+  compare?: string | null;
+  max_rows?: number | null;
+}
+
+/** One placement's saved options (`.../pages/default/card-options`). */
+export interface FactoryCardOptionsEntry {
+  placement_id: string;
+  card_id: string;
+  options: FactoryCardOptions;
+}
+
+/** Only placements that have options and are still on the layout. */
+export interface FactoryCardOptionsList {
+  options: FactoryCardOptionsEntry[];
+}
+
 /** A factory page (`GET /v1/factories/{id}/pages/default`). */
 export interface FactoryPage {
   id: string;

@@ -5,6 +5,8 @@ import {
 import { I18nKey } from "#/i18n/declaration";
 import type {
   Factory,
+  FactoryCardOptions,
+  FactoryCardOptionsEntry,
   FactoryInstalledMetricCard,
   FactoryPagePlacement,
 } from "#/types/automation";
@@ -160,6 +162,13 @@ const isMetricFormat = (value: unknown): value is MetricFormat =>
   value === "percent" ||
   value === "duration";
 
+const FOOTER_VALUES: readonly MetricFooter[] = [
+  "count",
+  "total",
+  "as_of",
+  "none",
+];
+
 const isMetricWindow = (value: unknown): value is MetricWindow =>
   value === "24h" || value === "7d" || value === "30d" || value === "all";
 
@@ -309,9 +318,13 @@ function toTableDeclaration(
   };
 }
 
+/**
+ * `savesCardOptions`: the service saves each placement's options, so an
+ * installed metric card's window can be chosen for that placement.
+ */
 export function factoryCardsFor(
   factory: Factory | undefined,
-  { includeInstalledMetricCards = true } = {},
+  { includeInstalledMetricCards = true, savesCardOptions = false } = {},
 ): FactoryCard[] {
   const automationCards: FactoryCard[] = factory
     ? installedDeclarations(factory)
@@ -345,7 +358,9 @@ export function factoryCardsFor(
                 chart: [declaration.view.chart],
                 bucket: [declaration.view.bucket],
                 headline: [declaration.view.headline],
-                window: [declaration.view.window],
+                ...(!savesCardOptions && {
+                  window: [declaration.view.window],
+                }),
               },
             },
           ];
@@ -439,6 +454,161 @@ export function placementsFor(
         view: { size, ...(title && { title }), ...(footer && { footer }) },
       };
     });
+}
+
+/** Canvas headline modes and the service's names for them. */
+const HEADLINE_TO_OPTION: Partial<Record<MetricHeadline, string>> = {
+  window_total: "window_total",
+  latest: "last",
+};
+
+/**
+ * A placement's view as the service saves it in card options. A choice the
+ * service has no value for (bars, a last-full-bucket headline) is not saved.
+ */
+export function cardOptionsFromView(
+  view: PlacedCard["view"],
+): FactoryCardOptions {
+  const title = view?.title?.trim();
+  const chart =
+    view?.chart === "none" || view?.chart === "sparkline"
+      ? view.chart
+      : undefined;
+  const groupBy =
+    view?.bucket && view.bucket !== "auto" ? view.bucket : undefined;
+  const headline = view?.headline && HEADLINE_TO_OPTION[view.headline];
+  return {
+    ...(title && { title }),
+    ...(view?.footer && { footer: view.footer }),
+    ...(chart && { chart }),
+    ...(view?.window && { window: view.window }),
+    ...(groupBy && { group_by: groupBy }),
+    ...(headline && { headline }),
+  };
+}
+
+/** Saved card options as a placement's view. Values Canvas does not show are left out. */
+export function viewFromCardOptions(
+  options: FactoryCardOptions,
+): NonNullable<PlacedCard["view"]> {
+  const title = options.title?.trim();
+  const footer = FOOTER_VALUES.find((value) => value === options.footer);
+  const chart = isMetricChart(options.chart) ? options.chart : undefined;
+  const window = isMetricWindow(options.window) ? options.window : undefined;
+  const bucket = metricBucket(options.group_by) ?? undefined;
+  const headline =
+    options.headline === "window_total" || options.headline === "last"
+      ? (metricHeadline(options.headline) ?? undefined)
+      : undefined;
+  return {
+    ...(title && { title }),
+    ...(footer && { footer }),
+    ...(chart && { chart }),
+    ...(window && { window }),
+    ...(bucket && { bucket }),
+    ...(headline && { headline }),
+  };
+}
+
+/**
+ * A layout with each placement's saved options over it. A title or footer
+ * still in the layout's view counts until the placement has its own.
+ */
+export function withCardOptions(
+  layout: readonly PlacedCard[],
+  entries: readonly FactoryCardOptionsEntry[],
+): PlacedCard[] {
+  return layout.map((placed) => {
+    const entry = entries.find(
+      ({ placement_id: placementId, card_id: cardId }) =>
+        placementId === placed.placementId && cardId === placed.id,
+    );
+    if (!entry) return placed;
+    const view = { ...placed.view, ...viewFromCardOptions(entry.options) };
+    return Object.keys(view).length > 0 ? { ...placed, view } : placed;
+  });
+}
+
+const OPTION_FIELDS = [
+  "title",
+  "footer",
+  "chart",
+  "window",
+  "group_by",
+  "headline",
+] as const satisfies readonly (keyof FactoryCardOptions)[];
+
+/** What one save sends for a placement: a change, or `null` to reset it to its declaration. */
+export interface CardOptionsChange {
+  placementId: string;
+  options: FactoryCardOptions | null;
+}
+
+/**
+ * The card-options requests that make the saved options match a layout: a
+ * field set to a new value, `null` for one taken back to the declaration, and
+ * a reset for a placement left with none. Only fields Canvas shows are
+ * compared, so a saved value it cannot show is never cleared. Sample cards
+ * are not saved, and the service drops the options of removed placements.
+ */
+export function cardOptionChanges(
+  layout: readonly PlacedCard[],
+  saved: readonly FactoryCardOptionsEntry[],
+): CardOptionsChange[] {
+  return layout
+    .filter(({ id }) => !isSampleCardId(id))
+    .flatMap(({ id, placementId, view }): CardOptionsChange[] => {
+      const entry = saved.find(
+        ({ placement_id: savedId, card_id: cardId }) =>
+          savedId === placementId && cardId === id,
+      );
+      const before = cardOptionsFromView(
+        entry ? viewFromCardOptions(entry.options) : undefined,
+      );
+      const after = cardOptionsFromView(view);
+      const options: FactoryCardOptions = {};
+      for (const field of OPTION_FIELDS) {
+        if (after[field] !== undefined && after[field] !== before[field]) {
+          Object.assign(options, { [field]: after[field] });
+        } else if (after[field] === undefined && before[field] !== undefined) {
+          options[field] = null;
+        }
+      }
+      if (Object.keys(options).length === 0) return [];
+      const keepsAny = Object.entries({ ...entry?.options, ...options }).some(
+        ([, value]) => value !== null && value !== undefined,
+      );
+      return [{ placementId, options: keepsAny ? options : null }];
+    });
+}
+
+/**
+ * Whether a layout differs from the saved one in what the layout keeps: its
+ * placements, their order and their sizes. Every other view field is a card
+ * option, even one a saved layout still shows in its `view`. Null is the
+ * default layout, which a page nobody arranged shows.
+ */
+export function layoutChanges(
+  next: readonly PlacedCard[] | null,
+  saved: readonly FactoryPagePlacement[] | null,
+  cards: readonly FactoryCard[],
+): boolean {
+  if (next === null) return saved !== null;
+  const before = saved
+    ? layoutFromPlacements(saved, cards)
+    : defaultLayoutFor(cards);
+  const after = next.filter(({ id }) => !isSampleCardId(id));
+  return (
+    after.length !== before.length ||
+    after.some((placed, index) => {
+      const was = before[index];
+      return (
+        was.placementId !== placed.placementId ||
+        was.id !== placed.id ||
+        was.size !== placed.size
+      );
+    })
+  );
 }
 
 export interface DropPlace {

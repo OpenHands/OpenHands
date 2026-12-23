@@ -43,6 +43,12 @@ export const FACTORY_PAGE_CARD_DISPLAY_FEATURE = "factoryPageCardDisplay";
 
 /**
  * The capabilities feature flag the automation service advertises when it
+ * saves each placement's card options apart from the page layout.
+ */
+export const FACTORY_PAGE_CARD_OPTIONS_FEATURE = "factoryPageCardOptions";
+
+/**
+ * The capabilities feature flag the automation service advertises when it
  * enforces `max_budget_per_run` on built-in prompt automations whose runs
  * start a fresh conversation.
  */

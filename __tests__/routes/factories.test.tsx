@@ -43,7 +43,12 @@ import FactoryDescription from "#/routes/factory-description";
 import FactoryDetail from "#/routes/factory-detail";
 import FactoryOverview from "#/routes/factory-overview";
 import type { Backend } from "#/api/backend-registry/types";
-import type { Automation, Factory, FactoryPage } from "#/types/automation";
+import type {
+  Automation,
+  Factory,
+  FactoryCardOptionsEntry,
+  FactoryPage,
+} from "#/types/automation";
 import type { MetricCardRead } from "#/types/factory-cards";
 
 vi.mock("#/manifests/manifest-sources", async (importOriginal) => {
@@ -101,10 +106,14 @@ vi.mock("#/api/automation-service/automation-service.api", () => ({
     supportsFactories: vi.fn(),
     supportsFactoryMetricCardReads: vi.fn(),
     supportsFactoryPageCardDisplay: vi.fn(),
+    supportsFactoryPageCardOptions: vi.fn(),
     listFactories: vi.fn(),
     getFactory: vi.fn(),
     getFactoryPage: vi.fn(),
     saveFactoryPage: vi.fn(),
+    getFactoryCardOptions: vi.fn(),
+    patchFactoryCardOptions: vi.fn(),
+    deleteFactoryCardOptions: vi.fn(),
     readFactoryPageCards: vi.fn(),
     streamFactoryPageCardReads: vi.fn(),
     createFactory: vi.fn(),
@@ -2725,6 +2734,506 @@ describe("a factory's saved overview layout", () => {
   });
 });
 
+describe("a factory's card options, saved per placement", () => {
+  const twoRuns: FactoryPage = {
+    ...unsavedPage,
+    cards: [
+      { card_id: "platform:runs", view: { size: "small" } },
+      {
+        card_id: "platform:runs",
+        placement_id: "platform:runs-2",
+        view: { size: "small" },
+      },
+    ],
+    version: 2,
+  };
+  type Saved = Map<string, FactoryCardOptionsEntry>;
+
+  const saveButton = () =>
+    screen.queryByRole("button", { name: I18nKey.BUTTON$SAVE });
+
+  const shownPlacements = () =>
+    [
+      ...screen
+        .getByTestId("factory-overview-grid")
+        .querySelectorAll("[data-card]"),
+    ].map((card) => card.getAttribute("data-card"));
+
+  async function editLayout(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(
+      await screen.findByRole("button", {
+        name: I18nKey.FACTORIES$EDIT_LAYOUT,
+      }),
+    );
+  }
+
+  async function setOptions(
+    user: ReturnType<typeof userEvent.setup>,
+    placementId: string,
+    { title, footer }: { title?: string; footer?: string },
+  ) {
+    await user.click(screen.getByTestId(`factory-card-options-${placementId}`));
+    if (title !== undefined) {
+      const field = screen.getByTestId("factory-card-option-title");
+      await user.clear(field);
+      if (title) await user.type(field, title);
+    }
+    if (footer) {
+      await user.selectOptions(
+        screen.getByTestId("factory-card-option-footer"),
+        footer,
+      );
+    }
+    await user.click(screen.getByTestId(`factory-card-options-${placementId}`));
+  }
+
+  const entry = (
+    placementId: string,
+    options: FactoryCardOptionsEntry["options"],
+  ): [string, FactoryCardOptionsEntry] => [
+    placementId,
+    { placement_id: placementId, card_id: "platform:runs", options },
+  ];
+
+  /** A card-options service in memory: PATCH merges and drops nulls, DELETE resets. */
+  function serveCardOptions(saved: Saved = new Map()) {
+    vi.mocked(AutomationService.getFactoryCardOptions).mockImplementation(
+      async () => ({ options: [...saved.values()] }),
+    );
+    vi.mocked(AutomationService.patchFactoryCardOptions).mockImplementation(
+      async (_factoryId, placementId, options) => {
+        const merged = Object.fromEntries(
+          Object.entries({
+            ...saved.get(placementId)?.options,
+            ...options,
+          }).filter(([, value]) => value !== null),
+        );
+        const [, saving] = entry(placementId, merged);
+        saved.set(placementId, saving);
+        return saving;
+      },
+    );
+    vi.mocked(AutomationService.deleteFactoryCardOptions).mockImplementation(
+      async (_factoryId, placementId) => {
+        saved.delete(placementId);
+      },
+    );
+    return saved;
+  }
+
+  beforeEach(() => {
+    vi.mocked(AutomationService.supportsFactoryPageCardDisplay).mockReturnValue(
+      true,
+    );
+    vi.mocked(AutomationService.supportsFactoryPageCardOptions).mockReturnValue(
+      true,
+    );
+    vi.mocked(AutomationService.getFactoryPage).mockResolvedValue(twoRuns);
+    vi.mocked(AutomationService.saveFactoryPage).mockImplementation(
+      async (_factoryId, body) => ({
+        ...unsavedPage,
+        cards: body.cards,
+        version: body.version + 1,
+      }),
+    );
+  });
+
+  it("saves each placement's own title and footer as card options, and shows them after a reload", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const saved = serveCardOptions();
+    const { unmount } = renderAt("/factories/f-core/overview");
+    await editLayout(user);
+
+    // Act
+    await setOptions(user, "platform:runs", {
+      title: "Runs this week",
+      footer: "as_of",
+    });
+    await setOptions(user, "platform:runs-2", {
+      title: "Runs today",
+      footer: "total",
+    });
+    await user.click(saveButton()!);
+    await waitFor(() => expect(saveButton()).not.toBeInTheDocument());
+    unmount();
+    renderAt("/factories/f-core/overview");
+
+    // Assert: the layout did not change, so only the options were written.
+    expect(AutomationService.saveFactoryPage).not.toHaveBeenCalled();
+    expect(AutomationService.patchFactoryCardOptions).toHaveBeenCalledWith(
+      "f-core",
+      "platform:runs",
+      { title: "Runs this week", footer: "as_of" },
+    );
+    expect(AutomationService.patchFactoryCardOptions).toHaveBeenCalledWith(
+      "f-core",
+      "platform:runs-2",
+      { title: "Runs today", footer: "total" },
+    );
+    expect(saved.size).toBe(2);
+    const first = await screen.findByTestId("factory-card-platform:runs");
+    const second = screen.getByTestId("factory-card-platform:runs-2");
+    expect(
+      await within(first).findByText("Runs this week"),
+    ).toBeInTheDocument();
+    expect(
+      await within(first).findByTestId("metric-card-footer"),
+    ).toHaveTextContent(I18nKey.FACTORY_CARDS$FOOTER_AS_OF);
+    expect(within(second).getByText("Runs today")).toBeInTheDocument();
+    expect(
+      await within(second).findByTestId("metric-card-footer"),
+    ).toHaveTextContent(I18nKey.FACTORY_CARDS$FOOTER_TOTAL);
+  });
+
+  it("sends null for a field set back to its declaration, and a reset for a placement left with none", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    serveCardOptions(
+      new Map([
+        entry("platform:runs", { title: "Runs this week", footer: "as_of" }),
+        entry("platform:runs-2", { title: "Runs today" }),
+      ]),
+    );
+    renderAt("/factories/f-core/overview");
+    await editLayout(user);
+
+    // Act
+    await setOptions(user, "platform:runs", { title: "" });
+    await user.click(
+      screen.getByTestId("factory-card-options-platform:runs-2"),
+    );
+    await user.click(screen.getByTestId("factory-card-options-reset"));
+    await user.click(saveButton()!);
+
+    // Assert
+    await waitFor(() => expect(saveButton()).not.toBeInTheDocument());
+    expect(AutomationService.patchFactoryCardOptions).toHaveBeenCalledTimes(1);
+    expect(AutomationService.patchFactoryCardOptions).toHaveBeenCalledWith(
+      "f-core",
+      "platform:runs",
+      { title: null },
+    );
+    expect(AutomationService.deleteFactoryCardOptions).toHaveBeenCalledWith(
+      "f-core",
+      "platform:runs-2",
+    );
+    const second = screen.getByTestId("factory-card-platform:runs-2");
+    expect(within(second).queryByText("Runs today")).toBeNull();
+    expect(
+      within(second).getByText(I18nKey.AUTOMATIONS$DETAIL$RUNS),
+    ).toBeInTheDocument();
+  });
+
+  it("shows a title the layout has until the placement has its own, and saves the new one as an option", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    serveCardOptions();
+    vi.mocked(AutomationService.getFactoryPage).mockResolvedValue({
+      ...twoRuns,
+      cards: [
+        { card_id: "platform:runs", view: { size: "small", title: "Legacy" } },
+      ],
+    });
+    renderAt("/factories/f-core/overview");
+    const card = await screen.findByTestId("factory-card-platform:runs");
+    expect(await within(card).findByText("Legacy")).toBeInTheDocument();
+    await editLayout(user);
+
+    // Act
+    await setOptions(user, "platform:runs", { title: "New title" });
+    await user.click(saveButton()!);
+
+    // Assert: the layout keeps only placements and sizes, so it is not written.
+    await waitFor(() => expect(saveButton()).not.toBeInTheDocument());
+    expect(AutomationService.saveFactoryPage).not.toHaveBeenCalled();
+    expect(AutomationService.patchFactoryCardOptions).toHaveBeenCalledWith(
+      "f-core",
+      "platform:runs",
+      { title: "New title" },
+    );
+    expect(within(card).getByText("New title")).toBeInTheDocument();
+  });
+
+  it("does not bring a cleared title back while the page is read again", async () => {
+    // Arrange: the saved layout still shows a title that the options replace.
+    const user = userEvent.setup();
+    serveCardOptions(new Map([entry("platform:runs", { title: "Mine" })]));
+    const legacy = {
+      ...twoRuns,
+      cards: [
+        { card_id: "platform:runs", view: { size: "small", title: "Legacy" } },
+      ],
+    };
+    vi.mocked(AutomationService.getFactoryPage)
+      .mockResolvedValueOnce(legacy)
+      .mockImplementation(() => new Promise<FactoryPage>(() => {}));
+    renderAt("/factories/f-core/overview");
+    await editLayout(user);
+
+    // Act
+    await setOptions(user, "platform:runs", { title: "" });
+    await user.click(saveButton()!);
+
+    // Assert
+    await waitFor(() => expect(saveButton()).not.toBeInTheDocument());
+    const card = screen.getByTestId("factory-card-platform:runs");
+    expect(within(card).queryByText("Legacy")).toBeNull();
+    expect(within(card).queryByText("Mine")).toBeNull();
+  });
+
+  it("saves a new placement on the layout before its options", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const saved = serveCardOptions();
+    vi.mocked(AutomationService.getFactoryPage).mockResolvedValue({
+      ...twoRuns,
+      cards: [{ card_id: "platform:runs", view: { size: "small" } }],
+    });
+    let layoutSaved = false;
+    vi.mocked(AutomationService.saveFactoryPage).mockImplementation(
+      async (_factoryId, body) => {
+        layoutSaved = true;
+        return { ...unsavedPage, cards: body.cards, version: 3 };
+      },
+    );
+    const patch = vi.mocked(AutomationService.patchFactoryCardOptions);
+    const write = patch.getMockImplementation()!;
+    // The service answers 404 for a placement that is not on the saved layout.
+    patch.mockImplementation(async (...args) => {
+      if (!layoutSaved) throw new Error("That placement is not on the page");
+      return write(...args);
+    });
+    renderAt("/factories/f-core/overview");
+    await editLayout(user);
+    const [picker] = await screen.findAllByTestId("factory-card-picker");
+
+    // Act
+    await user.click(
+      within(
+        within(picker).getByTestId("factory-card-option-platform:runs"),
+      ).getByRole("button", { name: I18nKey.FACTORIES$ADD_CARD }),
+    );
+    await setOptions(user, "platform:runs-2", { title: "Runs again" });
+    await user.click(saveButton()!);
+
+    // Assert
+    await waitFor(() => expect(saveButton()).not.toBeInTheDocument());
+    expect(AutomationService.saveFactoryPage).toHaveBeenCalledWith("f-core", {
+      cards: [
+        { card_id: "platform:runs", view: { size: "small" } },
+        {
+          card_id: "platform:runs",
+          placement_id: "platform:runs-2",
+          view: { size: "small" },
+        },
+      ],
+      version: 2,
+    });
+    expect(saved.get("platform:runs-2")?.options).toEqual({
+      title: "Runs again",
+    });
+  });
+
+  it("shows a refused option on its own card and still saves the other cards' options", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const saved = serveCardOptions();
+    const reason = "A rate headline does not apply to outcome key 'runs'";
+    const patch = vi.mocked(AutomationService.patchFactoryCardOptions);
+    const write = patch.getMockImplementation()!;
+    patch.mockImplementation(async (factoryId, placementId, options) => {
+      if (placementId !== "platform:runs") {
+        return write(factoryId, placementId, options);
+      }
+      throw new AxiosError(
+        "Unprocessable",
+        "ERR_BAD_REQUEST",
+        undefined,
+        undefined,
+        {
+          status: 422,
+          data: {
+            detail: [
+              {
+                type: "view_not_supported",
+                loc: ["body", "options"],
+                msg: reason,
+              },
+            ],
+          },
+        } as AxiosResponse,
+      );
+    });
+    renderAt("/factories/f-core/overview");
+    await editLayout(user);
+
+    // Act
+    await setOptions(user, "platform:runs", { title: "Refused" });
+    await setOptions(user, "platform:runs-2", { title: "Kept" });
+    await user.click(saveButton()!);
+
+    // Assert
+    const alert = await screen.findByTestId(
+      "factory-card-options-error-platform:runs",
+    );
+    expect(alert).toHaveTextContent(I18nKey.FACTORY_CARDS$OPTIONS_SAVE_ERROR);
+    expect(alert).toHaveTextContent(reason);
+    expect(
+      screen.queryByTestId("factory-card-options-error-platform:runs-2"),
+    ).toBeNull();
+    expect(saved.get("platform:runs-2")?.options).toEqual({ title: "Kept" });
+    // Still editing, with the refused change kept to try again.
+    expect(saveButton()).toBeInTheDocument();
+    expect(displayErrorToast).not.toHaveBeenCalled();
+  });
+
+  it("reports a refused layout on its own, and saves only the options of placements already on it", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const saved = serveCardOptions();
+    vi.mocked(AutomationService.saveFactoryPage).mockRejectedValue(
+      new AxiosError("Server error", "ERR_BAD_RESPONSE", undefined, undefined, {
+        status: 500,
+        data: { detail: "The database is down" },
+      } as AxiosResponse),
+    );
+    renderAt("/factories/f-core/overview");
+    await editLayout(user);
+    const [picker] = await screen.findAllByTestId("factory-card-picker");
+
+    // Act
+    await user.click(
+      within(
+        within(picker).getByTestId("factory-card-option-platform:runs"),
+      ).getByRole("button", { name: I18nKey.FACTORIES$ADD_CARD }),
+    );
+    await setOptions(user, "platform:runs", { title: "Runs this week" });
+    await setOptions(user, "platform:runs-3", { title: "Not on the page" });
+    await user.click(saveButton()!);
+
+    // Assert: the new placement's options wait until its layout is saved.
+    await waitFor(() =>
+      expect(displayErrorToast).toHaveBeenCalledWith("The database is down"),
+    );
+    await waitFor(() =>
+      expect(saved.get("platform:runs")?.options).toEqual({
+        title: "Runs this week",
+      }),
+    );
+    expect(AutomationService.patchFactoryCardOptions).not.toHaveBeenCalledWith(
+      "f-core",
+      "platform:runs-3",
+      expect.anything(),
+    );
+    expect(saveButton()).toBeInTheDocument();
+    expect(
+      screen.getByTestId("factory-card-platform:runs-3"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("factory-card-options-error-platform:runs"),
+    ).toBeNull();
+  });
+
+  it("keeps another person's reordering when only a card option changed, with no conflict", async () => {
+    // Arrange: someone else reorders the page while this edit is open.
+    const user = userEvent.setup();
+    serveCardOptions();
+    renderAt("/factories/f-core/overview");
+    await editLayout(user);
+    vi.mocked(AutomationService.getFactoryPage).mockResolvedValue({
+      ...twoRuns,
+      cards: [...twoRuns.cards!].reverse(),
+      version: 3,
+    });
+
+    // Act
+    await setOptions(user, "platform:runs", { title: "Mine" });
+    await user.click(saveButton()!);
+
+    // Assert
+    await waitFor(() => expect(saveButton()).not.toBeInTheDocument());
+    expect(AutomationService.saveFactoryPage).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("factory-layout-conflict")).toBeNull();
+    await waitFor(() =>
+      expect(shownPlacements()).toEqual(["platform:runs-2", "platform:runs"]),
+    );
+    expect(
+      within(screen.getByTestId("factory-card-platform:runs")).getByText(
+        "Mine",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("says card options are saved, and sample cards are not", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    serveCardOptions();
+    renderAt("/factories/f-core/overview");
+
+    // Act
+    await editLayout(user);
+
+    // Assert
+    expect(
+      screen.getByText(I18nKey.FACTORIES$EDIT_LAYOUT_HINT_CARD_OPTIONS),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(I18nKey.FACTORIES$EDIT_LAYOUT_HINT)).toBeNull();
+  });
+
+  it("keeps titles and footers in the layout and sends no card-options request to a service without them", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    vi.mocked(AutomationService.supportsFactoryPageCardOptions).mockReturnValue(
+      false,
+    );
+    renderAt("/factories/f-core/overview");
+    await editLayout(user);
+
+    // Act
+    await setOptions(user, "platform:runs-2", {
+      title: "Runs today",
+      footer: "total",
+    });
+    await user.click(saveButton()!);
+
+    // Assert
+    await waitFor(() => expect(saveButton()).not.toBeInTheDocument());
+    expect(AutomationService.saveFactoryPage).toHaveBeenCalledWith("f-core", {
+      cards: [
+        { card_id: "platform:runs", view: { size: "small" } },
+        {
+          card_id: "platform:runs",
+          placement_id: "platform:runs-2",
+          view: { size: "small", title: "Runs today", footer: "total" },
+        },
+      ],
+      version: 2,
+    });
+    expect(AutomationService.getFactoryCardOptions).not.toHaveBeenCalled();
+    expect(AutomationService.patchFactoryCardOptions).not.toHaveBeenCalled();
+    expect(AutomationService.deleteFactoryCardOptions).not.toHaveBeenCalled();
+  });
+
+  it("shows saved options to someone who cannot change them", async () => {
+    // Arrange
+    permissionMocks.canManage = false;
+    serveCardOptions(
+      new Map([entry("platform:runs-2", { title: "Runs today" })]),
+    );
+
+    // Act
+    renderAt("/factories/f-core/overview");
+
+    // Assert
+    const card = await screen.findByTestId("factory-card-platform:runs-2");
+    expect(await within(card).findByText("Runs today")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: I18nKey.FACTORIES$EDIT_LAYOUT }),
+    ).toBeNull();
+  });
+});
+
 describe("installed metric card on a factory overview", () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -3293,6 +3802,73 @@ describe("installed metric card on a factory overview", () => {
           placementId: "merged-prs-2",
         }),
       ],
+    );
+  });
+
+  it("applies saved card options to every placement of a page read in more than one batch", async () => {
+    // Arrange
+    const placementIds = Array.from({ length: 21 }, (_, index) =>
+      index === 0 ? "merged-prs" : `merged-prs-${index + 1}`,
+    );
+    vi.mocked(AutomationService.supportsFactoryPageCardOptions).mockReturnValue(
+      true,
+    );
+    vi.mocked(AutomationService.getFactoryPage).mockResolvedValue({
+      ...unsavedPage,
+      cards: placementIds.map((placementId, index) => ({
+        card_id: "merged-prs",
+        ...(index > 0 && { placement_id: placementId }),
+        view: { size: "full" },
+      })),
+      version: 1,
+    });
+    vi.mocked(AutomationService.getFactoryCardOptions).mockResolvedValue({
+      options: placementIds.map((placementId, index) => ({
+        placement_id: placementId,
+        card_id: "merged-prs",
+        options: { title: `Merged ${index + 1}`, window: "30d" },
+      })),
+    });
+    vi.mocked(AutomationService.readFactoryPageCards).mockImplementation(
+      async (_factoryId, batch) =>
+        batch.map(({ cardId, placementId }) => ({
+          cardId,
+          placementId,
+          asOf: "2026-12-17T00:00:00Z",
+          result: {
+            value: 5,
+            count: 5,
+            headline: "latest" as const,
+            window: { label: "30d" as const, until: "2026-12-17T00:00:00Z" },
+            total: 5,
+          },
+        })),
+    );
+
+    // Act
+    renderAt("/factories/f-core/overview");
+
+    // Assert
+    await waitFor(() =>
+      expect(
+        screen.getByTestId("factory-card-value-merged-prs-21"),
+      ).toHaveTextContent("5"),
+    );
+    placementIds.forEach((placementId, index) => {
+      expect(
+        within(screen.getByTestId(`factory-card-${placementId}`)).getByText(
+          `Merged ${index + 1}`,
+        ),
+      ).toBeInTheDocument();
+    });
+    const batches = vi
+      .mocked(AutomationService.readFactoryPageCards)
+      .mock.calls.map(([, batch]) => batch);
+    expect(batches.map((batch) => batch.length)).toEqual([20, 1]);
+    expect(batches.flat()).toEqual(
+      placementIds.map((placementId) =>
+        expect.objectContaining({ placementId, previewWindow: "30d" }),
+      ),
     );
   });
 

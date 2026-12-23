@@ -200,6 +200,8 @@ export interface ScalarMetricCardReadRequest {
   window: MetricWindow;
   bucket: MetricBucket | null;
   headline: MetricHeadline;
+  /** A window this placement chose over its declaration's, saved or not yet. */
+  previewWindow?: MetricWindow;
 }
 
 export interface TableMetricCardReadRequest {
