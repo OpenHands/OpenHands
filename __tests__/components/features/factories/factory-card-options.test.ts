@@ -132,6 +132,22 @@ describe("card view options", () => {
     expect(request).toMatchObject({ cardId: declaration.id, bucket: "hour" });
   });
 
+  it("names the chosen window even when it is the declared one, if the service saves card options", () => {
+    // Arrange
+    const card = metricCard("sample:merged-prs-per-day");
+    const view = resolveCardView(card, "small", undefined);
+
+    // Act
+    const saving = readRequest(card.declaration, view, card.id, {
+      savesCardOptions: true,
+    });
+    const notSaving = readRequest(card.declaration, view, card.id);
+
+    // Assert
+    expect(saving).toMatchObject({ previewWindow: view.window });
+    expect(notSaving).not.toHaveProperty("previewWindow");
+  });
+
   it("asks for no buckets when the card has no chart and no bucket headline", () => {
     // Arrange
     const card = metricCard("sample:pr-merge-median");
@@ -187,6 +203,36 @@ describe("an installed metric card's options", () => {
     );
     if (card?.kind !== "metric") throw new Error(id);
     return card;
+  };
+  const installedFrom = (
+    card: Partial<NonNullable<Factory["metric_cards"]>[number]>,
+    defaultView: NonNullable<Factory["metric_cards"]>[number]["default_view"],
+    outcomeKeys: NonNullable<Factory["outcome_keys"]> = {
+      merged_prs: { kind: "flow" },
+      queue: { kind: "level" },
+    },
+  ) => {
+    const found = findFactoryCard(
+      "extra",
+      factoryCardsFor(
+        {
+          ...factory,
+          metric_cards: [
+            {
+              id: "extra",
+              type: "metric",
+              title: "Extra",
+              default_view: defaultView,
+              ...card,
+            },
+          ],
+          outcome_keys: outcomeKeys,
+        },
+        { savesCardOptions: true },
+      ),
+    );
+    if (found?.kind !== "metric") throw new Error("extra");
+    return found;
   };
   const offered = (
     card: MetricFactoryCard,
@@ -262,38 +308,91 @@ describe("an installed metric card's options", () => {
     expect(offered(spend).bucket).toEqual(["auto", "day", "week"]);
   });
 
-  it("reads a changed chart or bucket as a preview, and nothing extra for the declared one", () => {
+  it("sends the chosen buckets for a placement when the service saves card options, and none when it does not", () => {
     // Arrange
     const merged = installed("merged-prs", true);
     const spend = installed("spend", true);
+    const send = { savesCardOptions: true };
 
     // Act
     const declared = readRequest(
       merged.declaration,
       resolveCardView(merged, "tall", undefined),
       merged.id,
+      send,
     );
     const weekly = readRequest(
       merged.declaration,
       resolveCardView(merged, "tall", { bucket: "week" }),
       merged.id,
+      send,
     );
     const total = readRequest(
       merged.declaration,
       resolveCardView(merged, "tall", { chart: "none" }),
       merged.id,
+      send,
     );
     const charted = readRequest(
       spend.declaration,
       resolveCardView(spend, "tall", { chart: "sparkline" }),
       spend.id,
+      send,
+    );
+    const unsaved = readRequest(
+      merged.declaration,
+      resolveCardView(merged, "tall", undefined),
+      merged.id,
     );
 
-    // Assert
-    expect(declared).not.toHaveProperty("previewGroupBy");
+    // Assert: the declared bucket is sent too, or the saved one would win.
+    expect(declared).toMatchObject({ bucket: "day", previewGroupBy: "day" });
     expect(weekly).toMatchObject({ bucket: "week", previewGroupBy: "week" });
     expect(total).toMatchObject({ bucket: null, previewGroupBy: "none" });
     expect(charted).toMatchObject({ bucket: "day", previewGroupBy: "day" });
+    expect(unsaved).not.toHaveProperty("previewGroupBy");
+  });
+
+  it("keeps the headline a card declares, and shows a level's latest value when it declares none", () => {
+    // Arrange
+    const lastOfSum = installedFrom(
+      { query: { key: "merged_prs", operation: "sum" } },
+      { headline: "last" },
+    );
+    const level = installedFrom(
+      { query: { key: "queue", operation: "last" } },
+      {},
+    );
+
+    // Act
+    const view = resolveCardView(lastOfSum, "tall", {
+      headline: "window_total",
+    });
+
+    // Assert
+    expect(offered(lastOfSum).headline).toEqual(["latest"]);
+    expect(view.headline).toBe("latest");
+    expect(level.declaration.view.headline).toBe("latest");
+    expect(offered(level).headline).toEqual(["latest"]);
+  });
+
+  it("offers only the buckets a weekly key can be read in, and reads it by week unless told otherwise", () => {
+    // Arrange
+    const weekly = installedFrom(
+      { query: { key: "velocity", operation: "sum" } },
+      { chart: "sparkline" },
+      { velocity: { kind: "flow", grain: "week" } },
+    );
+
+    // Act
+    const view = resolveCardView(weekly, "tall", undefined);
+    const request = readRequest(weekly.declaration, view, weekly.id, {
+      savesCardOptions: true,
+    });
+
+    // Assert
+    expect(offered(weekly).bucket).toEqual(["auto", "week"]);
+    expect(request).toMatchObject({ bucket: "week", previewGroupBy: "week" });
   });
 
   it("offers every size when the spec names none, starting at its declared size", () => {

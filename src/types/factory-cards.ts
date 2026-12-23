@@ -13,7 +13,7 @@ export type CardSize = "small" | "tall" | "large" | "full";
 
 export type OutcomeKind = "flow" | "level";
 export type OutcomeReporting = "events" | "periods";
-export type OutcomeGrain = "hour" | "day";
+export type OutcomeGrain = "hour" | "day" | "week" | "month";
 
 export interface OutcomeKeyRef {
   name: string;

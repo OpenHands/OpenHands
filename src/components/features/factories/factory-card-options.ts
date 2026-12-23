@@ -10,6 +10,7 @@ import type {
   MetricFooter,
   MetricHeadline,
   MetricWindow,
+  OutcomeGrain,
   TableCardView,
 } from "#/types/factory-cards";
 
@@ -26,15 +27,31 @@ export const BUCKETS: (MetricBucket | "auto")[] = [
 /** Hourly points over a longer window pass the service's cap of 366 points. */
 const HOURLY_WINDOWS: readonly MetricWindow[] = ["24h", "7d"];
 
-/** A bucket finer than a key's period would split one report; an hour needs a short window. */
+const BUCKET_RANK: Record<MetricBucket, number> = { hour: 0, day: 1, week: 2 };
+const GRAIN_RANK: Record<OutcomeGrain, number> = {
+  hour: 0,
+  day: 1,
+  week: 2,
+  month: 3,
+};
+
+/**
+ * A bucket finer than a key's period would split one report, and the service
+ * refuses it. An hour also needs a short window.
+ */
 function bucketsFor(
   declaration: Pick<MetricCardDeclaration, "key">,
   window?: MetricWindow,
 ): (MetricBucket | "auto")[] {
-  const allowsHour =
-    declaration.key.grain !== "day" &&
-    (window === undefined || HOURLY_WINDOWS.includes(window));
-  return BUCKETS.filter((bucket) => bucket !== "hour" || allowsHour);
+  const { grain } = declaration.key;
+  return BUCKETS.filter(
+    (bucket) =>
+      bucket === "auto" ||
+      ((!grain || BUCKET_RANK[bucket] >= GRAIN_RANK[grain]) &&
+        (bucket !== "hour" ||
+          window === undefined ||
+          HOURLY_WINDOWS.includes(window))),
+  );
 }
 export const CHARTS: MetricChart[] = ["none", "sparkline", "bars"];
 export const FOOTERS: MetricFooter[] = ["count", "total", "as_of", "none"];
@@ -107,12 +124,19 @@ export function resolveView(
   };
 }
 
-/** The bucket a chart or a "last full bucket" headline reads: the window's own, unless one is chosen. */
-export function bucketOf(view: MetricCardView): MetricBucket | null {
+/**
+ * The bucket a chart or a "last full bucket" headline reads: a day unless one
+ * is chosen, or a week for a key reported by week, which a day would split.
+ */
+export function bucketOf(
+  view: MetricCardView,
+  grain?: OutcomeGrain,
+): MetricBucket | null {
   if (view.chart === "none" && view.headline !== "last_full_bucket") {
     return null;
   }
-  return view.bucket === "auto" ? "day" : view.bucket;
+  if (view.bucket !== "auto") return view.bucket;
+  return grain === "week" ? "week" : "day";
 }
 
 /** A card's own limits on top of what its key allows (built-in cards answer fewer options). */
@@ -150,6 +174,7 @@ export function readRequest(
   declaration: FactoryMetricCardDeclaration,
   view: MetricCardView | TableCardView,
   placementId: string,
+  { savesCardOptions = false }: { savesCardOptions?: boolean } = {},
 ): MetricCardReadRequest {
   if (declaration.type === "table") {
     return { cardId: declaration.id, placementId, window: view.window };
@@ -157,7 +182,7 @@ export function readRequest(
   if (!("headline" in view)) {
     throw new Error(`Metric card ${declaration.id} has a table view`);
   }
-  const bucket = bucketOf(view);
+  const bucket = bucketOf(view, declaration.key.grain);
   return {
     cardId: declaration.id,
     placementId,
@@ -166,10 +191,11 @@ export function readRequest(
     window: view.window,
     bucket,
     headline: view.headline,
-    ...(view.window !== declaration.view.window && {
+    // Always sent when the service saves card options: left out, the service
+    // reads the window and buckets saved for the placement, not the ones just
+    // picked.
+    ...(savesCardOptions && {
       previewWindow: view.window,
-    }),
-    ...(bucket !== bucketOf(declaration.view) && {
       previewGroupBy: bucket ?? "none",
     }),
   };

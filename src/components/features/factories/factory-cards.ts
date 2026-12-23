@@ -22,6 +22,7 @@ import type {
   MetricHeadline,
   MetricOperation,
   MetricWindow,
+  OutcomeGrain,
 } from "#/types/factory-cards";
 import type { ViewOption } from "./factory-card-options";
 
@@ -205,6 +206,9 @@ function installedDeclarations(factory: Factory | undefined) {
   return factory?.metric_cards ?? [];
 }
 
+const isOutcomeGrain = (value: unknown): value is OutcomeGrain =>
+  value === "hour" || value === "day" || value === "week" || value === "month";
+
 function toMetricDeclaration(
   card: FactoryInstalledMetricCard,
   factory: Factory,
@@ -226,8 +230,11 @@ function toMetricDeclaration(
   const window = isMetricWindow(card.default_view?.window)
     ? card.default_view.window
     : "7d";
+  const kind =
+    (outcome?.kind ?? outcome?.semantics) === "level" ? "level" : "flow";
   const headline =
-    metricHeadline(card.default_view?.headline) ?? "window_total";
+    metricHeadline(card.default_view?.headline) ??
+    (kind === "level" ? "latest" : "window_total");
   const operation = isMetricOperation(card.query?.operation)
     ? card.query.operation
     : "sum";
@@ -241,12 +248,9 @@ function toMetricDeclaration(
     type: "metric",
     key: {
       name: key,
-      kind:
-        (outcome?.kind ?? outcome?.semantics) === "level" ? "level" : "flow",
+      kind,
       reporting: outcome?.grain ? "periods" : "events",
-      ...(outcome?.grain === "hour" || outcome?.grain === "day"
-        ? { grain: outcome.grain }
-        : {}),
+      ...(isOutcomeGrain(outcome?.grain) ? { grain: outcome.grain } : {}),
     },
     operation,
     display: {
@@ -322,14 +326,16 @@ function toTableDeclaration(
 /**
  * The options of an installed metric card that the service can save and read:
  * its card options have no bars and no last-full-bucket headline. "From the
- * window" has no saved value, so it is offered only when it is the declared bucket.
+ * window" has no saved value, so it is offered only when it is the declared
+ * bucket. The headline stays as declared: it says what the card's number means
+ * for its operation, so a sum card that declares the last value keeps it.
  */
 function savableViewChoices(
   declaration: MetricCardDeclaration,
 ): MetricFactoryCard["viewChoices"] {
   return {
     chart: ["none", "sparkline"],
-    headline: ["window_total", "latest"],
+    headline: [declaration.view.headline],
     bucket:
       declaration.view.bucket === "auto"
         ? ["auto", "hour", "day", "week"]
