@@ -133,6 +133,7 @@ export function readRequest(
   declaration: FactoryMetricCardDeclaration,
   view: MetricCardView | TableCardView,
   placementId: string,
+  { savesCardOptions = false }: { savesCardOptions?: boolean } = {},
 ): MetricCardReadRequest {
   if (declaration.type === "table") {
     return { cardId: declaration.id, placementId, window: view.window };
@@ -148,8 +149,8 @@ export function readRequest(
     window: view.window,
     bucket: bucketOf(view),
     headline: view.headline,
-    ...(view.window !== declaration.view.window && {
-      previewWindow: view.window,
-    }),
+    // Always sent when the service saves card options: left out, the service
+    // reads the window saved for the placement, not the one just picked.
+    ...(savesCardOptions && { previewWindow: view.window }),
   };
 }

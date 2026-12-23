@@ -129,6 +129,22 @@ describe("card view options", () => {
     expect(request).toMatchObject({ cardId: declaration.id, bucket: "hour" });
   });
 
+  it("names the chosen window even when it is the declared one, if the service saves card options", () => {
+    // Arrange
+    const card = metricCard("sample:merged-prs-per-day");
+    const view = resolveCardView(card, "small", undefined);
+
+    // Act
+    const saving = readRequest(card.declaration, view, card.id, {
+      savesCardOptions: true,
+    });
+    const notSaving = readRequest(card.declaration, view, card.id);
+
+    // Assert
+    expect(saving).toMatchObject({ previewWindow: view.window });
+    expect(notSaving).not.toHaveProperty("previewWindow");
+  });
+
   it("asks for no buckets when the card has no chart and no bucket headline", () => {
     // Arrange
     const card = metricCard("sample:pr-merge-median");

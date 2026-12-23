@@ -184,14 +184,17 @@ export function FactoryRunOverview({
       ),
     [cardsCatalog, layout.cards],
   );
+  const { savesCardOptions } = layout;
   const requests = useMemo<MetricCardReadRequest[]>(
     () =>
       placed
         .filter(({ card }) => card.source === "automation")
         .map(({ card, placementId, view }) =>
-          readRequest(card.declaration, view, placementId),
+          readRequest(card.declaration, view, placementId, {
+            savesCardOptions,
+          }),
         ),
-    [placed],
+    [placed, savesCardOptions],
   );
   const cardReads = useFactoryCardReads(factoryId, requests);
 

@@ -7,8 +7,10 @@ import {
 } from "#/constants/factories";
 import { hasAutomationInterface } from "#/manifests/automation-interface";
 import type {
+  FactoryCardOptions,
   FactoryCardOptionsEntry,
   FactoryCardOptionsList,
+  FactoryPage,
   FactoryPagePlacement,
 } from "#/types/automation";
 import type { CardOptionsChange } from "#/components/features/factories/factory-cards";
@@ -204,6 +206,25 @@ export function useFactoryCardOptions(id: string, { enabled = true } = {}) {
   });
 }
 
+/**
+ * A placement's `view` with the title and footer a write changed. The cached
+ * page can still show an old one, which counts until the placement has its own.
+ */
+function withWrittenDisplayOptions(
+  placement: FactoryPagePlacement,
+  options: FactoryCardOptions | null,
+): FactoryPagePlacement {
+  if (!placement.view) return placement;
+  const view = { ...placement.view };
+  for (const field of ["title", "footer"] as const) {
+    const value = options === null ? null : options[field];
+    if (value === undefined) continue;
+    if (value === null) delete view[field];
+    else Object.assign(view, { [field]: value });
+  }
+  return { ...placement, view };
+}
+
 /** How one placement's options write ended. */
 export type CardOptionsResult =
   | { placementId: string; ok: true; entry: FactoryCardOptionsEntry | null }
@@ -229,7 +250,25 @@ export function useSaveFactoryCardOptions() {
       const store = (
         placementId: string,
         entry: FactoryCardOptionsEntry | null,
-      ) =>
+        written: FactoryCardOptions | null,
+      ) => {
+        // The refetch after a save takes a while. Until then the cached page
+        // would bring a cleared title back, and the next save would write it.
+        queryClient.setQueryData<FactoryPage>(
+          factoryPageQueryKey(factoryId, active),
+          (page) =>
+            page?.cards
+              ? {
+                  ...page,
+                  cards: page.cards.map((placement) =>
+                    (placement.placement_id ?? placement.card_id) ===
+                    placementId
+                      ? withWrittenDisplayOptions(placement, written)
+                      : placement,
+                  ),
+                }
+              : page,
+        );
         queryClient.setQueryData<FactoryCardOptionsList>(queryKey, (list) => {
           const others = (list?.options ?? []).filter(
             (saved) => saved.placement_id !== placementId,
@@ -241,6 +280,7 @@ export function useSaveFactoryCardOptions() {
                 : others,
           };
         });
+      };
       return Promise.all(
         changes.map(async ({ placementId, options }) => {
           try {
@@ -257,7 +297,7 @@ export function useSaveFactoryCardOptions() {
                 options,
               );
             }
-            store(placementId, entry);
+            store(placementId, entry, options);
             return { placementId, ok: true as const, entry };
           } catch (error) {
             return { placementId, ok: false as const, error };

@@ -2919,6 +2919,33 @@ describe("a factory's card options, saved per placement", () => {
     expect(within(card).getByText("New title")).toBeInTheDocument();
   });
 
+  it("does not bring a cleared title back while the page is read again", async () => {
+    // Arrange: the saved layout still shows a title that the options replace.
+    const user = userEvent.setup();
+    serveCardOptions(new Map([entry("platform:runs", { title: "Mine" })]));
+    const legacy = {
+      ...twoRuns,
+      cards: [
+        { card_id: "platform:runs", view: { size: "small", title: "Legacy" } },
+      ],
+    };
+    vi.mocked(AutomationService.getFactoryPage)
+      .mockResolvedValueOnce(legacy)
+      .mockImplementation(() => new Promise<FactoryPage>(() => {}));
+    renderAt("/factories/f-core/overview");
+    await editLayout(user);
+
+    // Act
+    await setOptions(user, "platform:runs", { title: "" });
+    await user.click(saveButton()!);
+
+    // Assert
+    await waitFor(() => expect(saveButton()).not.toBeInTheDocument());
+    const card = screen.getByTestId("factory-card-platform:runs");
+    expect(within(card).queryByText("Legacy")).toBeNull();
+    expect(within(card).queryByText("Mine")).toBeNull();
+  });
+
   it("saves a new placement on the layout before its options", async () => {
     // Arrange
     const user = userEvent.setup();
