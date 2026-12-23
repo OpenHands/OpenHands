@@ -98,3 +98,25 @@ export function deliveredAnswerIds(events: readonly OHEvent[]): Set<string> {
   }
   return ids;
 }
+
+/**
+ * Whether the agent's latest question to the user is still unanswered, read
+ * as the server reads it (see indexDecisionClosures): only the user's own
+ * message, a delivered answer or a newer question closes it. A relayed
+ * message, or an answer event whose generated message never followed, leaves
+ * it open.
+ */
+export function hasOpenQuestion(events: readonly OHEvent[]): boolean {
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const event = events[index];
+    if (
+      !event.isFromPlanningAgent &&
+      isObservationEvent(event) &&
+      event.observation.kind === "AskUserObservation" &&
+      !event.observation.is_error
+    ) {
+      return !indexDecisionClosures(events).has(event.id);
+    }
+  }
+  return false;
+}
