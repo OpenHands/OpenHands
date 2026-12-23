@@ -1118,7 +1118,10 @@ describe("AutomationService factories", () => {
       headline: "window_total",
       ...overrides,
     });
-    const seriesEntry = (points: Record<string, unknown>[]) => ({
+    const seriesEntry = (
+      points: Record<string, unknown>[],
+      extra: Record<string, unknown> = {},
+    ) => ({
       card_id: "merged-prs-over-time",
       as_of: "2026-12-18T11:00:00Z",
       result: {
@@ -1130,6 +1133,7 @@ describe("AutomationService factories", () => {
           until: "2026-12-18T11:00:00Z",
         },
         points,
+        ...extra,
       },
       error: null,
     });
@@ -1211,28 +1215,52 @@ describe("AutomationService factories", () => {
       });
     });
 
-    it("does not add up the buckets of a ratio, which the service alone can divide", async () => {
-      // Arrange
-      localAxios.post.mockResolvedValueOnce({
-        data: {
-          cards: [
-            seriesEntry([
-              point(16, 0.6, 10),
-              point(17, 0.4, 10),
-              point(18, 0.5, 10),
-            ]),
-          ],
-        },
+    describe("window total of a ratio", () => {
+      const ratioBuckets = [
+        point(16, 0.6, 10),
+        point(17, 0.4, 10),
+        point(18, 0.5, 10),
+      ];
+
+      it("shows the service's ratio of the window totals, not the sum of the buckets", async () => {
+        // Arrange
+        localAxios.post.mockResolvedValueOnce({
+          data: {
+            cards: [seriesEntry(ratioBuckets, { window_value: 0.5 })],
+          },
+        });
+
+        // Act
+        const [read] = await AutomationService.readFactoryPageCards(
+          "factory-1",
+          [seriesRequest({ operation: "ratio" })],
+        );
+
+        // Assert
+        expect(read).toMatchObject({
+          result: { value: 0.5, headline: "window_total" },
+        });
       });
 
-      // Act
-      const [read] = await AutomationService.readFactoryPageCards("factory-1", [
-        seriesRequest({ operation: "ratio" }),
-      ]);
+      it.each([
+        ["an older service that sends no window_value", {}],
+        ["a null window_value", { window_value: null }],
+      ])("is empty for %s", async (_name, extra) => {
+        // Arrange
+        localAxios.post.mockResolvedValueOnce({
+          data: { cards: [seriesEntry(ratioBuckets, extra)] },
+        });
 
-      // Assert
-      expect(read).toMatchObject({
-        result: { value: null, headline: "window_total" },
+        // Act
+        const [read] = await AutomationService.readFactoryPageCards(
+          "factory-1",
+          [seriesRequest({ operation: "ratio" })],
+        );
+
+        // Assert
+        expect(read).toMatchObject({
+          result: { value: null, headline: "window_total" },
+        });
       });
     });
 
@@ -1241,11 +1269,14 @@ describe("AutomationService factories", () => {
       localAxios.post.mockResolvedValueOnce({
         data: {
           cards: [
-            seriesEntry([
-              point(16, 0.6, 10),
-              point(17, 0.4, 10),
-              point(18, 0.5, 10, "partial"),
-            ]),
+            seriesEntry(
+              [
+                point(16, 0.6, 10),
+                point(17, 0.4, 10),
+                point(18, 0.5, 10, "partial"),
+              ],
+              { window_value: 0.5 },
+            ),
           ],
         },
       });
