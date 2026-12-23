@@ -345,6 +345,7 @@ beforeEach(() => {
   vi.mocked(AutomationService.readFactoryPageCards).mockResolvedValue([
     {
       cardId: "merged-prs",
+      placementId: "merged-prs",
       asOf: "2026-12-17T00:00:00Z",
       result: {
         value: 1,
@@ -2093,6 +2094,228 @@ describe("a factory's saved overview layout", () => {
       ).toBe(display);
     },
   );
+
+  it("keeps each placement's own title and footer through a save and a reload", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    vi.mocked(AutomationService.supportsFactoryPageCardDisplay).mockReturnValue(
+      true,
+    );
+    vi.mocked(AutomationService.getFactoryPage).mockResolvedValue({
+      ...unsavedPage,
+      cards: [
+        { card_id: "platform:runs", view: { size: "small" } },
+        {
+          card_id: "platform:runs",
+          placement_id: "platform:runs-2",
+          view: { size: "small" },
+        },
+      ],
+      version: 2,
+    });
+    let saved: FactoryPage | undefined;
+    vi.mocked(AutomationService.saveFactoryPage).mockImplementation(
+      async (_factoryId, body) => {
+        saved = { ...unsavedPage, cards: body.cards, version: 3 };
+        return saved;
+      },
+    );
+    const { unmount } = renderAt("/factories/f-core/overview");
+    await editLayout(user);
+    const setDisplay = async (
+      placementId: string,
+      title: string,
+      footer: string,
+    ) => {
+      await user.click(
+        screen.getByTestId(`factory-card-options-${placementId}`),
+      );
+      await user.type(screen.getByTestId("factory-card-option-title"), title);
+      await user.selectOptions(
+        screen.getByTestId("factory-card-option-footer"),
+        footer,
+      );
+      await user.click(
+        screen.getByTestId(`factory-card-options-${placementId}`),
+      );
+    };
+
+    // Act
+    await setDisplay("platform:runs", "Runs this week", "as_of");
+    await setDisplay("platform:runs-2", "Runs today", "total");
+    await user.click(saveButton()!);
+    await waitFor(() => expect(saveButton()).not.toBeInTheDocument());
+    unmount();
+    vi.mocked(AutomationService.getFactoryPage).mockResolvedValue(saved!);
+    renderAt("/factories/f-core/overview");
+
+    // Assert
+    expect(AutomationService.saveFactoryPage).toHaveBeenCalledWith("f-core", {
+      cards: [
+        {
+          card_id: "platform:runs",
+          view: { size: "small", title: "Runs this week", footer: "as_of" },
+        },
+        {
+          card_id: "platform:runs",
+          placement_id: "platform:runs-2",
+          view: { size: "small", title: "Runs today", footer: "total" },
+        },
+      ],
+      version: 2,
+    });
+    const first = await screen.findByTestId("factory-card-platform:runs");
+    const second = screen.getByTestId("factory-card-platform:runs-2");
+    expect(within(first).getByText("Runs this week")).toBeInTheDocument();
+    expect(within(first).queryByText("Runs today")).toBeNull();
+    expect(
+      await within(first).findByTestId("metric-card-footer"),
+    ).toHaveTextContent(I18nKey.FACTORY_CARDS$FOOTER_AS_OF);
+    expect(within(second).getByText("Runs today")).toBeInTheDocument();
+    expect(within(second).queryByText("Runs this week")).toBeNull();
+    expect(
+      await within(second).findByTestId("metric-card-footer"),
+    ).toHaveTextContent(I18nKey.FACTORY_CARDS$FOOTER_TOTAL);
+  });
+
+  it("keeps a card in the picker after it is placed, and places it again", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    vi.mocked(AutomationService.supportsFactoryPageCardDisplay).mockReturnValue(
+      true,
+    );
+    vi.mocked(AutomationService.getFactoryPage).mockResolvedValue(
+      failedThenRuns,
+    );
+    vi.mocked(AutomationService.saveFactoryPage).mockImplementation(
+      async (_factoryId, body) => ({
+        ...unsavedPage,
+        cards: body.cards,
+        version: 3,
+      }),
+    );
+    renderAt("/factories/f-core/overview");
+    await editLayout(user);
+    const [picker] = await screen.findAllByTestId("factory-card-picker");
+
+    // Act
+    await user.click(
+      within(
+        within(picker).getByTestId("factory-card-option-platform:runs"),
+      ).getByRole("button", { name: I18nKey.FACTORIES$ADD_CARD }),
+    );
+    expect(shownCards().map(([id]) => id)).toEqual([
+      "platform:failed",
+      "platform:runs",
+      "platform:runs-2",
+    ]);
+    expect(
+      within(picker).getByTestId("factory-card-option-platform:runs"),
+    ).toBeInTheDocument();
+    await user.click(saveButton()!);
+
+    // Assert: the page has the card twice, and the picker still lists it.
+    await waitFor(() => expect(saveButton()).not.toBeInTheDocument());
+    expect(AutomationService.saveFactoryPage).toHaveBeenCalledWith("f-core", {
+      cards: [
+        { card_id: "platform:failed", view: { size: "large" } },
+        { card_id: "platform:runs", view: { size: "small" } },
+        {
+          card_id: "platform:runs",
+          placement_id: "platform:runs-2",
+          view: { size: "small" },
+        },
+      ],
+      version: 2,
+    });
+    expect(shownCards()).toEqual([
+      ["platform:failed", "large"],
+      ["platform:runs", "small"],
+      ["platform:runs-2", "small"],
+    ]);
+  });
+
+  it("lists only the cards that are not on the page when the service takes no repeated card", async () => {
+    // Arrange: a service from before 2.2.0 refuses `placement_id`.
+    const user = userEvent.setup();
+    vi.mocked(AutomationService.supportsFactoryPageCardDisplay).mockReturnValue(
+      false,
+    );
+    vi.mocked(AutomationService.getFactoryPage).mockResolvedValue(
+      failedThenRuns,
+    );
+    renderAt("/factories/f-core/overview");
+
+    // Act
+    await editLayout(user);
+    const [picker] = await screen.findAllByTestId("factory-card-picker");
+
+    // Assert: the cards on the page are not offered again.
+    expect(
+      within(picker).queryByTestId("factory-card-option-platform:runs"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(picker).queryByTestId("factory-card-option-platform:failed"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(picker).getByTestId("factory-card-option-platform:runs-per-day"),
+    ).toBeInTheDocument();
+  });
+
+  it("shows a card placed twice and removes only the placement that was chosen", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    vi.mocked(AutomationService.getFactoryPage).mockResolvedValue({
+      ...unsavedPage,
+      cards: [
+        { card_id: "platform:runs", view: { size: "small" } },
+        {
+          card_id: "platform:runs",
+          placement_id: "platform:runs-2",
+          view: { size: "tall" },
+        },
+      ],
+      version: 4,
+    });
+    vi.mocked(AutomationService.saveFactoryPage).mockImplementation(
+      async (_factoryId, body) => ({
+        ...unsavedPage,
+        cards: body.cards,
+        version: 5,
+      }),
+    );
+    renderAt("/factories/f-core/overview");
+    await screen.findByTestId("factory-card-platform:runs-2");
+    expect(shownCards()).toEqual([
+      ["platform:runs", "small"],
+      ["platform:runs-2", "tall"],
+    ]);
+    await editLayout(user);
+
+    // Act
+    await user.click(
+      within(screen.getByTestId("factory-card-platform:runs")).getByRole(
+        "button",
+        { name: I18nKey.FACTORIES$REMOVE_CARD },
+      ),
+    );
+    await user.click(saveButton()!);
+
+    // Assert: the second placement, with its own size and id, is what stays.
+    await waitFor(() => expect(saveButton()).not.toBeInTheDocument());
+    expect(AutomationService.saveFactoryPage).toHaveBeenCalledWith("f-core", {
+      cards: [
+        {
+          card_id: "platform:runs",
+          placement_id: "platform:runs-2",
+          view: { size: "tall" },
+        },
+      ],
+      version: 4,
+    });
+    expect(shownCards()).toEqual([["platform:runs-2", "tall"]]);
+  });
+
   it.each([
     {
       service: "saves titles and footers",
@@ -2576,6 +2799,7 @@ describe("installed metric card on a factory overview", () => {
     vi.mocked(AutomationService.readFactoryPageCards).mockResolvedValueOnce([
       {
         cardId: "active-conversations",
+        placementId: "active-conversations",
         asOf: "2026-12-18T13:10:00Z",
         result: {
           type: "table",
@@ -2611,6 +2835,7 @@ describe("installed metric card on a factory overview", () => {
       async (_factoryId, _requests, options) => {
         options.onCard({
           cardId: "active-conversations",
+          placementId: "active-conversations",
           asOf: "2026-12-18T13:11:00Z",
           result: {
             type: "table",
@@ -2650,7 +2875,91 @@ describe("installed metric card on a factory overview", () => {
     );
     expect(AutomationService.readFactoryPageCards).toHaveBeenCalledWith(
       "f-table",
-      [{ cardId: "active-conversations", window: "7d" }],
+      [
+        {
+          cardId: "active-conversations",
+          placementId: "active-conversations",
+          window: "7d",
+        },
+      ],
+    );
+  });
+
+  it("reads each placement of a table card on its own", async () => {
+    // Arrange
+    vi.mocked(AutomationService.getFactory).mockImplementation(async (id) => {
+      if (id === tableFactory.id) return tableFactory;
+      throw Object.assign(new Error("Not found"), { status: 404 });
+    });
+    vi.mocked(AutomationService.getFactoryPage).mockResolvedValue({
+      ...unsavedPage,
+      cards: [
+        { card_id: "active-conversations", view: { size: "full" } },
+        {
+          card_id: "active-conversations",
+          placement_id: "active-conversations-2",
+          view: { size: "full", title: "Still running" },
+        },
+      ],
+      version: 1,
+    });
+    const tableRead = (
+      placementId: string,
+      repo: string,
+      headline: number,
+    ) => ({
+      cardId: "active-conversations",
+      placementId,
+      asOf: "2026-12-18T13:10:00Z",
+      result: {
+        type: "table" as const,
+        columns: [{ name: "repo", title: "Repo", type: "string" as const }],
+        rows: [[repo]],
+        totalRows: 1,
+        headline,
+        window: { label: "7d" as const, until: "2026-12-18T13:10:00Z" },
+      },
+    });
+    vi.mocked(AutomationService.readFactoryPageCards).mockResolvedValue([
+      tableRead("active-conversations", "maven-1", 4),
+      tableRead("active-conversations-2", "maven-2", 9),
+    ]);
+
+    // Act
+    renderAt("/factories/f-table/overview");
+
+    // Assert
+    const second = await screen.findByTestId(
+      "factory-card-active-conversations-2",
+    );
+    const first = screen.getByTestId("factory-card-active-conversations");
+    await waitFor(() =>
+      expect(within(second).getByText("maven-2")).toBeInTheDocument(),
+    );
+    expect(
+      within(second).getByTestId("factory-card-value-active-conversations-2"),
+    ).toHaveTextContent("9");
+    expect(within(second).getByText("Still running")).toBeInTheDocument();
+    expect(within(second).queryByText("maven-1")).toBeNull();
+    expect(within(first).getByText("maven-1")).toBeInTheDocument();
+    expect(
+      within(first).getByTestId("factory-card-value-active-conversations"),
+    ).toHaveTextContent("4");
+    expect(within(first).getByText("Active conversations")).toBeInTheDocument();
+    expect(AutomationService.readFactoryPageCards).toHaveBeenCalledWith(
+      "f-table",
+      [
+        {
+          cardId: "active-conversations",
+          placementId: "active-conversations",
+          window: "7d",
+        },
+        {
+          cardId: "active-conversations",
+          placementId: "active-conversations-2",
+          window: "7d",
+        },
+      ],
     );
   });
 
@@ -2867,8 +3176,9 @@ describe("installed metric card on a factory overview", () => {
     });
     vi.mocked(AutomationService.readFactoryPageCards).mockImplementation(
       async (_factoryId, requests) =>
-        requests.map(({ cardId }): MetricCardRead => ({
+        requests.map(({ cardId, placementId }): MetricCardRead => ({
           cardId,
+          placementId,
           asOf: "2026-12-17T10:00:00Z",
           result: {
             value: 12,
@@ -2922,12 +3232,77 @@ describe("installed metric card on a factory overview", () => {
     expect(AutomationService.readFactoryPageCards).toHaveBeenCalled();
   });
 
+  it("reads each placement of an installed card on its own", async () => {
+    // Arrange
+    vi.mocked(AutomationService.getFactoryPage).mockResolvedValue({
+      ...unsavedPage,
+      cards: [
+        { card_id: "merged-prs", view: { size: "full" } },
+        {
+          card_id: "merged-prs",
+          placement_id: "merged-prs-2",
+          view: { size: "full" },
+        },
+      ],
+      version: 1,
+    });
+    const asOf = "2026-12-17T00:00:00Z";
+    const result = (value: number) => ({
+      value,
+      count: value,
+      headline: "latest" as const,
+      window: { label: "7d" as const, until: asOf },
+      total: value,
+    });
+    vi.mocked(AutomationService.readFactoryPageCards).mockResolvedValue([
+      {
+        cardId: "merged-prs",
+        placementId: "merged-prs",
+        asOf,
+        result: result(1),
+      },
+      {
+        cardId: "merged-prs",
+        placementId: "merged-prs-2",
+        asOf,
+        result: result(2),
+      },
+    ]);
+
+    // Act
+    renderAt("/factories/f-core/overview");
+
+    // Assert: each placement shows its own read.
+    await waitFor(() =>
+      expect(
+        screen.getByTestId("factory-card-value-merged-prs"),
+      ).toHaveTextContent("1"),
+    );
+    expect(
+      screen.getByTestId("factory-card-value-merged-prs-2"),
+    ).toHaveTextContent("2");
+    expect(AutomationService.readFactoryPageCards).toHaveBeenCalledWith(
+      "f-core",
+      [
+        expect.objectContaining({
+          cardId: "merged-prs",
+          placementId: "merged-prs",
+        }),
+        expect.objectContaining({
+          cardId: "merged-prs",
+          placementId: "merged-prs-2",
+        }),
+      ],
+    );
+  });
+
   it("applies live card replacements without reloading", async () => {
     // Arrange
     vi.mocked(AutomationService.streamFactoryPageCardReads).mockImplementation(
       async (_factoryId, _requests, options) => {
         options.onCard({
           cardId: "merged-prs",
+          placementId: "merged-prs",
           asOf: "2026-12-17T00:01:00Z",
           result: {
             value: 2,

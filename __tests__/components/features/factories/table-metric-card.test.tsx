@@ -57,6 +57,7 @@ function tableRead({
   // The service has already cut the rows to max_rows (5 here).
   return {
     cardId: declaration.id,
+    placementId: declaration.id,
     asOf: "2026-12-19T09:00:00Z",
     result: {
       type: "table",
@@ -276,6 +277,7 @@ describe("TableMetricCard states and links", () => {
     // Act
     renderTable("full", {
       cardId: declaration.id,
+      placementId: declaration.id,
       asOf: "2026-12-19T09:00:00Z",
       error: { code: "snapshot_invalid", message: "Columns changed" },
     });
@@ -375,7 +377,9 @@ describe("MetricCard description", () => {
 
   function renderMetric(size: CardSize) {
     const view = resolveView(card, size, { size });
-    const [read] = readFixtureCards("test-factory", [readRequest(card, view)]);
+    const [read] = readFixtureCards("test-factory", [
+      readRequest(card, view, card.id),
+    ]);
     render(
       <MetricCard
         declaration={card}

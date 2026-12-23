@@ -132,15 +132,17 @@ export function resolveTableCardView(
 export function readRequest(
   declaration: FactoryMetricCardDeclaration,
   view: MetricCardView | TableCardView,
+  placementId: string,
 ): MetricCardReadRequest {
   if (declaration.type === "table") {
-    return { cardId: declaration.id, window: view.window };
+    return { cardId: declaration.id, placementId, window: view.window };
   }
   if (!("headline" in view)) {
     throw new Error(`Metric card ${declaration.id} has a table view`);
   }
   return {
     cardId: declaration.id,
+    placementId,
     key: declaration.key,
     operation: declaration.operation,
     window: view.window,

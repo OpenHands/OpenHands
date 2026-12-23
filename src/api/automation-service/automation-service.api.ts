@@ -243,6 +243,8 @@ interface FactoryPageCardReadWirePoint {
 
 interface FactoryPageCardReadWireEntry {
   card_id: string;
+  /** Absent from a service that predates placement ids: the card id stands in. */
+  placement_id?: string;
   as_of: string;
   result?:
     | {
@@ -351,9 +353,11 @@ function toMetricCardRead(
   entry: FactoryPageCardReadWireEntry,
   request?: MetricCardReadRequest,
 ): MetricCardRead {
+  const placementId = placementIdOf(entry);
   if (entry.error) {
     return {
       cardId: entry.card_id,
+      placementId,
       asOf: entry.as_of,
       error: entry.error,
     };
@@ -368,6 +372,7 @@ function toMetricCardRead(
     const points = result.points ?? [];
     return {
       cardId: entry.card_id,
+      placementId,
       asOf: entry.as_of,
       result: {
         ...seriesResult(
@@ -391,6 +396,7 @@ function toMetricCardRead(
   if (result?.type === "table") {
     return {
       cardId: entry.card_id,
+      placementId,
       asOf: entry.as_of,
       result: {
         type: "table",
@@ -405,6 +411,7 @@ function toMetricCardRead(
   }
   return {
     cardId: entry.card_id,
+    placementId,
     asOf: entry.as_of,
     result: {
       value: result?.value ?? null,
@@ -416,22 +423,39 @@ function toMetricCardRead(
   };
 }
 
+/** A service that predates placement ids answers with the card id alone. */
+const placementIdOf = (entry: FactoryPageCardReadWireEntry) =>
+  entry.placement_id ?? entry.card_id;
+
+/** The request an entry answers. Two placements of one card can ask for different headlines. */
+const requestFor = (
+  entry: FactoryPageCardReadWireEntry,
+  requests: readonly MetricCardReadRequest[],
+) => {
+  const placementId = placementIdOf(entry);
+  return requests.find((request) => request.placementId === placementId);
+};
+
 function toMetricCardReads(
   entries: readonly FactoryPageCardReadWireEntry[],
   requests: readonly MetricCardReadRequest[],
 ): MetricCardRead[] {
   return entries.map((entry) =>
-    toMetricCardRead(
-      entry,
-      requests.find((request) => request.cardId === entry.card_id),
-    ),
+    toMetricCardRead(entry, requestFor(entry, requests)),
   );
 }
 
 function metricReadRequestBody(requests: readonly MetricCardReadRequest[]) {
   return {
     window: requests[0]?.window ?? "7d",
-    cards: requests.map((request) => ({ card_id: request.cardId })),
+    cards: requests.map((request) => ({
+      card_id: request.cardId,
+      // A service that predates placement ids refuses the field, and a card
+      // placed once needs none.
+      ...(request.placementId !== request.cardId && {
+        placement_id: request.placementId,
+      }),
+    })),
   };
 }
 
@@ -463,12 +487,7 @@ async function readFactoryCardStream(
           .join("\n");
         if (!data) continue;
         const entry = JSON.parse(data) as FactoryPageCardReadWireEntry;
-        options.onCard(
-          toMetricCardRead(
-            entry,
-            requests.find((request) => request.cardId === entry.card_id),
-          ),
-        );
+        options.onCard(toMetricCardRead(entry, requestFor(entry, requests)));
       }
     }
   } finally {

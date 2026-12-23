@@ -8,8 +8,10 @@ import {
 } from "#/components/features/factories/factory-card-options";
 import {
   BUILTIN_CARDS,
+  addCard,
   findFactoryCard,
   layoutFromPlacements,
+  moveCard,
   placementsFor,
   type MetricFactoryCard,
 } from "#/components/features/factories/factory-cards";
@@ -114,7 +116,7 @@ describe("card view options", () => {
       "tall",
       undefined,
     );
-    const request = readRequest(declaration, view);
+    const request = readRequest(declaration, view, declaration.id);
 
     // Assert
     expect(choices.bucket).toEqual(["hour"]);
@@ -128,7 +130,7 @@ describe("card view options", () => {
     const view = resolveCardView(card, "small", undefined);
 
     // Act
-    const request = readRequest(card.declaration, view);
+    const request = readRequest(card.declaration, view, card.id);
 
     // Assert
     expect(bucketOf(view)).toBeNull();
@@ -182,9 +184,13 @@ describe("a saved page", () => {
 
     // Assert: a run card does not fit `full`, so it has its default size.
     expect(layout).toEqual([
-      { id: "platform:failed", size: "large" },
-      { id: "platform:runs", size: "small" },
-      { id: "platform:completed", size: "small" },
+      { id: "platform:failed", placementId: "platform:failed", size: "large" },
+      { id: "platform:runs", placementId: "platform:runs", size: "small" },
+      {
+        id: "platform:completed",
+        placementId: "platform:completed",
+        size: "small",
+      },
     ]);
   });
 
@@ -211,9 +217,58 @@ describe("a saved page", () => {
     // Assert
     expect(card).toEqual({
       id: "platform:runs",
+      placementId: "platform:runs",
       size: "small",
       ...(view && { view }),
     });
+  });
+
+  it("shows one card as often as it is placed, each with its own size, title and footer", () => {
+    // Act
+    const layout = layoutFromPlacements(
+      [
+        {
+          card_id: "platform:runs",
+          view: { size: "small", title: "Runs this week", footer: "count" },
+        },
+        {
+          card_id: "platform:runs",
+          placement_id: "platform:runs-2",
+          view: { size: "tall", title: "Runs by day", footer: "none" },
+        },
+      ],
+      testCards,
+    );
+
+    // Assert
+    expect(layout).toEqual([
+      {
+        id: "platform:runs",
+        placementId: "platform:runs",
+        size: "small",
+        view: { title: "Runs this week", footer: "count" },
+      },
+      {
+        id: "platform:runs",
+        placementId: "platform:runs-2",
+        size: "tall",
+        view: { title: "Runs by day", footer: "none" },
+      },
+    ]);
+  });
+
+  it("drops a placement that repeats another one's id", () => {
+    // Act
+    const layout = layoutFromPlacements(
+      [
+        { card_id: "platform:runs", placement_id: "same" },
+        { card_id: "platform:failed", placement_id: "same" },
+      ],
+      testCards,
+    );
+
+    // Assert
+    expect(layout.map(({ id }) => id)).toEqual(["platform:runs"]);
   });
 
   it.each([
@@ -238,7 +293,14 @@ describe("a saved page", () => {
   ] as const)("saves $name", ({ display, view, saved }) => {
     // Act
     const placements = placementsFor(
-      [{ id: "platform:runs", size: "tall", view: { ...view, window: "24h" } }],
+      [
+        {
+          id: "platform:runs",
+          placementId: "platform:runs",
+          size: "tall",
+          view: { ...view, window: "24h" },
+        },
+      ],
       { display },
     );
 
@@ -248,18 +310,172 @@ describe("a saved page", () => {
     ]);
   });
 
+  it("saves each placement of a card with its own title and footer, and reads them back", () => {
+    // Arrange
+    const layout = [
+      {
+        id: "platform:runs",
+        placementId: "platform:runs",
+        size: "small" as const,
+        view: { title: "Runs this week", footer: "count" as const },
+      },
+      {
+        id: "platform:runs",
+        placementId: "platform:runs-2",
+        size: "tall" as const,
+        view: { title: "Runs by day", footer: "none" as const },
+      },
+    ];
+
+    // Act
+    const placements = placementsFor(layout, { display: true });
+
+    // Assert
+    expect(placements).toEqual([
+      {
+        card_id: "platform:runs",
+        view: { size: "small", title: "Runs this week", footer: "count" },
+      },
+      {
+        card_id: "platform:runs",
+        placement_id: "platform:runs-2",
+        view: { size: "tall", title: "Runs by day", footer: "none" },
+      },
+    ]);
+    expect(layoutFromPlacements(placements, testCards)).toEqual(layout);
+  });
+
   it("saves the cards with their sizes, without sample cards and other view options", () => {
     // Act
     const placements = placementsFor([
-      { id: "platform:runs", size: "tall", view: { title: "All runs" } },
-      { id: "sample:tokens-per-day", size: "large" },
-      { id: "merged-prs", size: "small" },
+      {
+        id: "platform:runs",
+        placementId: "platform:runs",
+        size: "tall",
+        view: { title: "All runs" },
+      },
+      {
+        id: "sample:tokens-per-day",
+        placementId: "sample:tokens-per-day",
+        size: "large",
+      },
+      { id: "merged-prs", placementId: "merged-prs", size: "small" },
     ]);
 
     // Assert
     expect(placements).toEqual([
       { card_id: "platform:runs", view: { size: "tall" } },
       { card_id: "merged-prs", view: { size: "small" } },
+    ]);
+  });
+
+  it("saves a placement id only for the placements that need one", () => {
+    // Act
+    const placements = placementsFor([
+      { id: "platform:runs", placementId: "platform:runs", size: "small" },
+      { id: "platform:runs", placementId: "platform:runs-2", size: "tall" },
+    ]);
+
+    // Assert
+    expect(placements).toEqual([
+      { card_id: "platform:runs", view: { size: "small" } },
+      {
+        card_id: "platform:runs",
+        placement_id: "platform:runs-2",
+        view: { size: "tall" },
+      },
+    ]);
+  });
+});
+
+describe("placing a card more than once", () => {
+  const runs = {
+    id: "platform:runs",
+    placementId: "platform:runs",
+    size: "small" as const,
+  };
+  const failed = {
+    id: "platform:failed",
+    placementId: "platform:failed",
+    size: "small" as const,
+  };
+
+  it("adds a second placement of a card that is already on the page", () => {
+    // Act
+    const layout = addCard([runs, failed], "platform:runs", null, testCards);
+
+    // Assert
+    expect(layout.map(({ id, placementId }) => [id, placementId])).toEqual([
+      ["platform:runs", "platform:runs"],
+      ["platform:failed", "platform:failed"],
+      ["platform:runs", "platform:runs-2"],
+    ]);
+  });
+
+  it("gives each further placement an id that is free", () => {
+    // Arrange: the second placement was removed, so `-2` is free again.
+    const withThird = addCard(
+      [runs, { ...runs, placementId: "platform:runs-3" }],
+      "platform:runs",
+      null,
+      testCards,
+    );
+
+    // Assert
+    expect(withThird.map(({ placementId }) => placementId)).toEqual([
+      "platform:runs",
+      "platform:runs-3",
+      "platform:runs-2",
+    ]);
+  });
+
+  it("adds the placement next to the one it was dropped on", () => {
+    // Act
+    const layout = addCard(
+      [runs, failed],
+      "platform:runs",
+      { id: "platform:runs", position: "after" },
+      testCards,
+    );
+
+    // Assert
+    expect(layout.map(({ placementId }) => placementId)).toEqual([
+      "platform:runs",
+      "platform:runs-2",
+      "platform:failed",
+    ]);
+  });
+
+  it("adds nothing for a card that does not exist", () => {
+    expect(addCard([runs], "removed-card", null, testCards)).toEqual([runs]);
+  });
+
+  it("moves one placement and leaves the other placement of the same card", () => {
+    // Arrange
+    const second = { ...runs, placementId: "platform:runs-2" };
+
+    // Act
+    const layout = moveCard([runs, second, failed], "platform:runs-2", {
+      id: "platform:runs",
+      position: "before",
+    });
+
+    // Assert
+    expect(layout.map(({ placementId }) => placementId)).toEqual([
+      "platform:runs-2",
+      "platform:runs",
+      "platform:failed",
+    ]);
+  });
+
+  it("moves a placement to the end when it is dropped past the last one", () => {
+    // Act
+    const layout = moveCard([runs, failed], "platform:runs", null);
+
+    // Assert
+    expect(layout.map(({ placementId }) => placementId)).toEqual([
+      "platform:failed",
+      "platform:runs",
     ]);
   });
 });

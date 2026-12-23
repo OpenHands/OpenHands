@@ -49,7 +49,7 @@ export function FactoryCardFrame({
   /** The saved title override, else the card's own. */
   title: string;
   layout: FactoryLayout;
-  onMoveWithKeyboard: (id: string, step: -1 | 1) => void;
+  onMoveWithKeyboard: (placementId: string, step: -1 | 1) => void;
   /** Where the dragged card would land, drawn on this edge. */
   dropLine: "left" | "right" | "top" | "bottom" | null;
   children: ReactNode;
@@ -60,15 +60,17 @@ export function FactoryCardFrame({
 
   return (
     <li
-      data-card={card.id}
+      data-card={placed.placementId}
       data-size={size}
-      data-testid={`factory-card-${card.id}`}
+      data-testid={`factory-card-${placed.placementId}`}
       className={cn(
         extensionModuleCardSurfaceClassName,
         "relative flex min-w-0 flex-col p-4",
         SIZE_CLASS[size],
         layout.isEditing && "inset-ring inset-ring-border",
-        layout.draggedId === card.id && "opacity-40",
+        layout.dragged?.kind === "placement" &&
+          layout.dragged.placementId === placed.placementId &&
+          "opacity-40",
       )}
     >
       {dropLine ? (
@@ -94,22 +96,25 @@ export function FactoryCardFrame({
             role="button"
             tabIndex={0}
             draggable
-            data-card-handle={card.id}
+            data-card-handle={placed.placementId}
             aria-label={t(I18nKey.FACTORIES$MOVE_CARD, { name })}
             onDragStart={(event) => {
               const { dataTransfer, currentTarget } = event;
               dataTransfer.effectAllowed = "move";
-              dataTransfer.setData("text/plain", card.id);
+              dataTransfer.setData("text/plain", placed.placementId);
               const frame = currentTarget.closest("li");
               if (frame) dataTransfer.setDragImage(frame, 24, 24);
-              layout.setDraggedId(card.id);
+              layout.setDragged({
+                kind: "placement",
+                placementId: placed.placementId,
+              });
             }}
-            onDragEnd={() => layout.setDraggedId(null)}
+            onDragEnd={() => layout.setDragged(null)}
             onKeyDown={(event) => {
               const step = STEP_BY_KEY[event.key];
               if (!step) return;
               event.preventDefault();
-              onMoveWithKeyboard(card.id, step);
+              onMoveWithKeyboard(placed.placementId, step);
             }}
             className={cn(
               CONTROL_CLASS,
@@ -125,7 +130,7 @@ export function FactoryCardFrame({
               aria-label={`${name}: ${t(CARD_SIZE_LABEL[option])}`}
               title={t(CARD_SIZE_LABEL[option])}
               aria-pressed={option === size}
-              onClick={() => layout.resize(card.id, option)}
+              onClick={() => layout.resize(placed.placementId, option)}
               className={cn(
                 CONTROL_CLASS,
                 option === size && "bg-surface-raised text-content",
@@ -147,7 +152,7 @@ export function FactoryCardFrame({
             <button
               type="button"
               aria-label={t(I18nKey.FACTORIES$REMOVE_CARD, { name })}
-              onClick={() => layout.remove(card.id)}
+              onClick={() => layout.remove(placed.placementId)}
               className={cn(CONTROL_CLASS, "ml-1")}
             >
               <X className="size-4" aria-hidden />

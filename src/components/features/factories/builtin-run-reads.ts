@@ -32,6 +32,7 @@ export function builtinRunReads(
   const asOf = new Date().toISOString();
   const read = (cardId: string, value: number | null): MetricCardRead => ({
     cardId,
+    placementId: cardId,
     asOf,
     result: {
       value,

@@ -24,7 +24,7 @@ function fixtureRead(
   card: MetricCardDeclaration,
   view: MetricCardView,
 ): MetricCardRead {
-  const [read] = readFixtureCards("test-factory", [readRequest(card, view)]);
+  const [read] = readFixtureCards("test-factory", [readRequest(card, view, card.id)]);
   if (!read) throw new Error(`No fixture read for ${card.id}`);
   return read;
 }
@@ -129,6 +129,7 @@ describe("MetricCard", () => {
           status: "read",
           read: {
             cardId: card.id,
+            placementId: card.id,
             asOf: "2026-11-03T13:10:00Z",
             result: {
               value: null,
