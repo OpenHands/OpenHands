@@ -183,15 +183,20 @@ let projects: MockProject[] = seed();
 const defaultFeatures = (): Record<string, boolean> => ({
   projects: import.meta.env.MODE !== "test",
   marketplace: import.meta.env.MODE !== "test",
-  conversation_reactions: false,
+  factories: import.meta.env.MODE !== "test",
+  factory_dashboards: import.meta.env.MODE !== "test",
 });
 
 let features = defaultFeatures();
 
 const FEATURE_TEXT: Record<string, { label: string; description: string }> = {
-  conversation_reactions: {
-    label: "Conversation reactions",
-    description: "The agent and you can react to messages with an emoji.",
+  factories: {
+    label: "Factories",
+    description: "Group automations into factories with an Overview page.",
+  },
+  factory_dashboards: {
+    label: "Factory dashboards",
+    description: "Shows a factory's Overview.",
   },
   marketplace: {
     label: "Marketplace",

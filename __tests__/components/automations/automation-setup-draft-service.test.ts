@@ -139,6 +139,7 @@ const baseForm: AutomationSetupFormValues = {
   agentProfileId: "",
   showTimeout: false,
   timeoutSeconds: "",
+  runBudgetUsd: "",
   kind: "prompt",
 };
 
@@ -254,6 +255,24 @@ describe("setupDraftFromServerDraft", () => {
     expect(draft.form?.visibility).toBe("private");
   });
 
+  it("reopens a draft with All Hands Mode on", () => {
+    // Arrange
+    const saved = {
+      ...baseSavedDraft,
+      draft: {
+        prompt: "Triage issues",
+        run_as_user_id: "sa-1",
+        all_hands_mode: true,
+      },
+    } satisfies AutomationDraftApiResponse;
+
+    // Act
+    const draft = setupDraftFromServerDraft(saved);
+
+    // Assert
+    expect(draft.form?.allHandsMode).toBe(true);
+  });
+
   it("keeps a private automation private when its saved draft does not say", () => {
     // Arrange: a draft saved without a visibility, restored over the form of
     // a private automation that is being edited.
@@ -270,5 +289,38 @@ describe("setupDraftFromServerDraft", () => {
 
     // Assert
     expect(form.visibility).toBe("private");
+  });
+
+  it("reopens a saved draft with its run budget", () => {
+    // Arrange
+    const saved = {
+      ...baseSavedDraft,
+      draft: { prompt: "Triage issues", max_budget_per_run: 2.5 },
+    } satisfies AutomationDraftApiResponse;
+
+    // Act
+    const draft = setupDraftFromServerDraft(saved);
+    const form = formFromServerDraft(saved, baseForm);
+
+    // Assert
+    expect(draft.form?.runBudgetUsd).toBe("2.5");
+    expect(form.runBudgetUsd).toBe("2.5");
+  });
+
+  it("restores no run budget from a saved draft without one", () => {
+    // Arrange
+    const saved = {
+      ...baseSavedDraft,
+      draft: { prompt: "Triage issues" },
+    } satisfies AutomationDraftApiResponse;
+
+    // Act
+    const form = formFromServerDraft(saved, {
+      ...baseForm,
+      runBudgetUsd: "9",
+    });
+
+    // Assert
+    expect(form.runBudgetUsd).toBe("");
   });
 });

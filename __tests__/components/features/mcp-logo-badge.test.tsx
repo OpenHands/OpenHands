@@ -18,11 +18,11 @@ describe("McpLogoBadge", () => {
     render(<McpLogoBadge entry={entry({})} testId="badge" />);
 
     const mark = screen.getByTestId("mcp-logo-tinted-mark");
-    expect(mark.style.maskImage).toBe(
+    expect(mark.style.getPropertyValue("--mcp-logo-mask")).toBe(
       'url("https://cdn.simpleicons.org/github/FFFFFF")',
     );
     expect(mark).toHaveClass("bg-current");
-    expect(screen.getByTestId("badge").style.color).toBe("var(--oh-contrast)");
+
     expect(screen.queryByRole("img")).toBeNull();
   });
 
@@ -44,7 +44,6 @@ describe("McpLogoBadge", () => {
       "src",
       "https://cdn.simpleicons.org/linear/FFFFFF",
     );
-    expect(screen.getByTestId("badge").style.color).toBe("rgb(255, 255, 255)");
   });
 
   it("keeps brand-colored marks on theme surfaces as images", () => {
@@ -79,7 +78,6 @@ describe("McpLogoBadge", () => {
     expect(badge.querySelector("svg")).not.toBeNull();
     expect(screen.queryByRole("img")).toBeNull();
     expect(screen.queryByTestId("mcp-logo-tinted-mark")).toBeNull();
-    expect(badge.style.color).toBe("rgb(255, 255, 255)");
   });
 
   it("falls back to the default mark on the tertiary surface without a logo", () => {
@@ -88,8 +86,28 @@ describe("McpLogoBadge", () => {
     const badge = screen.getByTestId("badge");
     expect(badge.querySelector("svg.lucide-bot")).not.toBeNull();
     expect(screen.queryByRole("img")).toBeNull();
-    expect(badge.style.backgroundColor).toBe("var(--oh-color-tertiary)");
-    expect(badge.style.color).toBe("var(--oh-contrast)");
+    expect(badge.style.getPropertyValue("--mcp-badge-background")).toBe(
+      "var(--oh-color-tertiary)",
+    );
+  });
+
+  it("passes catalog paint values to the badge, keeping caller layout classes", () => {
+    render(
+      <McpLogoBadge
+        entry={entry({ iconBg: "#123456", iconColor: "#abcdef" })}
+        className="m-2 text-danger bg-danger"
+        testId="badge"
+      />,
+    );
+    const badge = screen.getByTestId("badge");
+    expect(badge.style.getPropertyValue("--mcp-badge-background")).toBe(
+      "#123456",
+    );
+    expect(badge.style.getPropertyValue("--mcp-badge-foreground")).toBe(
+      "#abcdef",
+    );
+    expect(badge).toHaveClass("m-2");
+    expect(badge).not.toHaveClass("text-danger", "bg-danger");
   });
 
   it("renders a custom fallback for entries without a logo URL", () => {

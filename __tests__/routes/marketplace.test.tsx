@@ -52,9 +52,11 @@ const linear = INTEGRATION_CATALOG.find((entry) => entry.id === "linear")!;
 const withSetup = AUTOMATION_CATALOG.find((automation) =>
   SETUP_REGISTRY.findById(automation.id),
 )!;
-const withoutSetup = AUTOMATION_CATALOG.find(
-  (automation) => !SETUP_REGISTRY.findById(automation.id),
-)!;
+
+const withoutSetup = {
+  id: "unregistered-automation",
+  name: "Unregistered automation",
+};
 
 function source(overrides: Partial<MarketplaceSource>): MarketplaceSource {
   return {

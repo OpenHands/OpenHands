@@ -15,6 +15,7 @@ import {
   useAcpSessionModels,
 } from "#/hooks/query/use-acp-session-models";
 import {
+  ACP_CUSTOM_PRESET_KEY,
   acpEffortOf,
   getAcpPreferredDefaultModel,
   getAcpProvider,
@@ -24,6 +25,7 @@ import {
   type ACPEffortChoice,
   type ACPModelOption,
 } from "#/constants/acp-providers";
+import { parseCommand } from "#/utils/acp-command";
 import { I18nKey } from "#/i18n/declaration";
 
 export interface ChatInputModelState {
@@ -78,14 +80,31 @@ export function useChatInputModelState(): ChatInputModelState {
       ? (activeAcpProfile?.acp_server ?? settingsAcpServerKey)
       : null;
   const acpProvider = isAcpContext ? getAcpProvider(acpServerKey) : undefined;
+  const customAcpCommand =
+    isHomeAcp && acpServerKey === ACP_CUSTOM_PRESET_KEY
+      ? parseCommand(activeAcpProfile?.acp_command ?? "")
+      : [];
+  const customAcpArgs =
+    isHomeAcp &&
+    acpServerKey === ACP_CUSTOM_PRESET_KEY &&
+    Array.isArray(activeAcpProfile?.acp_args)
+      ? activeAcpProfile.acp_args
+      : [];
+  const discoveryProviderKey = acpProvider
+    ? acpServerKey
+    : acpServerKey === ACP_CUSTOM_PRESET_KEY && customAcpCommand.length > 0
+      ? acpServerKey
+      : null;
   // The agent's models depend on the secrets it may use: the ones the
   // conversation launched with, or the next launch's from the active profile.
-  const discovered = useAcpModelDiscovery(acpProvider ? acpServerKey : null, {
+  const discovered = useAcpModelDiscovery(discoveryProviderKey, {
     enabled: isActiveAcpConversation || !!activeAcpProfile,
     secretRefs:
       (isActiveAcpConversation
         ? conversation?.launched_agent_profile?.secret_refs
         : activeAcpProfile?.secret_refs) ?? null,
+    ...(customAcpCommand.length > 0 ? { command: customAcpCommand } : {}),
+    ...(customAcpArgs.length > 0 ? { args: customAcpArgs } : {}),
   });
   // The session's own list arrives only after it starts.
   const sessionModels = useAcpSessionModels(
@@ -174,7 +193,11 @@ export function useChatInputModelState(): ChatInputModelState {
   const showAcpPicker =
     isAcpContext && availableAcpModels.length > 0 && canPersistHomeAcpModel;
   let agentDefaultLabel: string | null = null;
-  if (isHomeAcp && acpProvider && !getAcpPreferredDefaultModel(acpServerKey)) {
+  if (
+    isHomeAcp &&
+    (acpProvider || discoveryProviderKey === ACP_CUSTOM_PRESET_KEY) &&
+    !getAcpPreferredDefaultModel(acpServerKey)
+  ) {
     const defaultModelLabel = labelForAcpModel(
       discovered.defaultModelId,
       liveModels,

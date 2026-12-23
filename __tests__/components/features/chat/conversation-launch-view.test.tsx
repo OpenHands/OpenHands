@@ -179,7 +179,7 @@ describe("pending conversation navigation", () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
-  it("restores the selected automation and unsaved form when editing a failed start", () => {
+  it("restores the selected automation and unsaved form, not the message, when editing a failed start", () => {
     const draft = {
       kind: "plugin" as const,
       prompt: "Review PRs",
@@ -201,10 +201,11 @@ describe("pending conversation navigation", () => {
     expect(getAutomationFormSession(PENDING_AUTOMATION_SETUP_ID)).toMatchObject(
       draft,
     );
-    expect(useConversationStore.getState().messageToSend).toMatchObject({
-      text: "Add docs reviews",
-      target: "home",
-    });
+    // The setup page asks for help from a button, so the message is not
+    // left behind in the Home composer.
+    expect(useConversationStore.getState().messageToSend?.text).not.toBe(
+      "Add docs reviews",
+    );
     expect(navigate).toHaveBeenCalledWith("/automations/setup");
   });
 

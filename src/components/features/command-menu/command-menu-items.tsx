@@ -3,9 +3,11 @@ import {
   Bot,
   Brain,
   Container,
+  Gauge,
   FolderKanban,
   Home,
   Keyboard,
+  KeyRound,
   ListTodo,
   FlaskConical,
   PanelsTopLeft,
@@ -42,6 +44,7 @@ export const COMMAND_MENU_ROUTE = {
   condenserSettings: "/settings/condenser",
   agentContextSettings: "/settings/agent-context",
   verificationSettings: "/settings/verification",
+  conversationLimitsSettings: "/settings/conversation-limits",
   runtimeSettings: "/settings/runtime",
   appSettings: "/settings/app",
   experimentalSettings: "/settings/experimental",
@@ -54,10 +57,12 @@ export type CommandMenuItemId =
   | "automations"
   | "settings"
   | "agent-settings"
+  | "provider-connections-settings"
   | "meta-llm-settings"
   | "condenser-settings"
   | "agent-context-settings"
   | "verification-settings"
+  | "conversation-limits-settings"
   | "runtime-settings"
   | "app-settings"
   | "experimental-settings"
@@ -121,11 +126,13 @@ export const createCommandMenuItems = ({
   includeDesktopSidebarToggle,
   turnIntoProject,
   agentProfilesAvailable,
+  providerConnectionsAvailable = true,
 }: {
   toggleSidebar: () => void;
   backendKind: BackendKind;
   includeDesktopSidebarToggle: boolean;
   agentProfilesAvailable: boolean;
+  providerConnectionsAvailable?: boolean;
   /** The open conversation's Turn into project command, while Projects is on. */
   turnIntoProject?: TurnIntoProjectCommand;
 }): CommandMenuItemDefinition[] => {
@@ -191,6 +198,18 @@ export const createCommandMenuItems = ({
       icon: <Bot size={ICON_SIZE} />,
       to: COMMAND_MENU_ROUTE.agentSettings,
     },
+    // Provider connections are listed and edited on the Agent page, below
+    // the agent profile list, so this entry lands where they are managed.
+    {
+      id: "provider-connections-settings",
+      group: "settings",
+      titleKey: I18nKey.COMMAND_MENU$PROVIDER_CONNECTIONS_SETTINGS_TITLE,
+      descriptionKey:
+        I18nKey.COMMAND_MENU$PROVIDER_CONNECTIONS_SETTINGS_DESCRIPTION,
+      keywordsKey: I18nKey.COMMAND_MENU$PROVIDER_CONNECTIONS_SETTINGS_KEYWORDS,
+      icon: <KeyRound size={ICON_SIZE} />,
+      to: COMMAND_MENU_ROUTE.agentSettings,
+    },
     {
       id: "meta-llm-settings",
       group: "settings",
@@ -226,6 +245,15 @@ export const createCommandMenuItems = ({
       keywordsKey: I18nKey.COMMAND_MENU$VERIFICATION_SETTINGS_KEYWORDS,
       icon: <ShieldCheck size={ICON_SIZE} />,
       to: COMMAND_MENU_ROUTE.verificationSettings,
+    },
+    {
+      id: "conversation-limits-settings",
+      group: "settings",
+      titleKey: I18nKey.SETTINGS$NAV_CONVERSATION_LIMITS,
+      descriptionKey: I18nKey.SETTINGS$PAGE_CONVERSATION_LIMITS_SUBLINE,
+      keywordsKey: I18nKey.COMMAND_MENU$CONVERSATION_LIMITS_SETTINGS_KEYWORDS,
+      icon: <Gauge size={ICON_SIZE} />,
+      to: COMMAND_MENU_ROUTE.conversationLimitsSettings,
     },
     {
       id: "runtime-settings",
@@ -286,6 +314,8 @@ export const createCommandMenuItems = ({
           item.to !== COMMAND_MENU_ROUTE.metaLlmSettings)) &&
       (agentProfilesAvailable ||
         item.to !== COMMAND_MENU_ROUTE.agentSettings) &&
+      (providerConnectionsAvailable ||
+        item.id !== "provider-connections-settings") &&
       // Experimental features live on a local agent server.
       (!isCloud || item.to !== COMMAND_MENU_ROUTE.experimentalSettings) &&
       (!isLockedToCloud ||
