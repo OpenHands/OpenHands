@@ -444,7 +444,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     ) {
       return [optimistic];
     }
-    if (!canValidateConversationProfile && conversationModel) {
+    if (!canValidateConversationProfile) {
       // Until validation is possible, the optimistic pick can outlive a
       // profile-list snapshot. An unverified stored stamp is provisional too.
       const name =
@@ -532,6 +532,10 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     !isSwitching &&
     Boolean(
       (routerSelectionConfirmed &&
+        !isConversationFetching &&
+        !isConversationError &&
+        conversationFetchStatus !== "paused" &&
+        conversationProfilesSettled &&
         routerActiveProfile &&
         rawOptimistic &&
         rawOptimistic !== routerActiveProfile) ||
@@ -568,8 +572,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     !isSameRunningModel(stampedProfileObj.model, conversationModel),
   );
   const conversationProfile =
-    (stampedProfileObj ||
-      (!conversationProfilesSettled && conversationModel)) &&
+    (stampedProfileObj || (!conversationProfilesSettled && stampedProfile)) &&
     !isStampConflicting
       ? stampedProfile
       : null;
@@ -719,6 +722,12 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
             (!canValidateConversationProfile &&
               !isRouterEnabled &&
               selectedProfile))) ||
+          (!canValidateConversationProfile &&
+            !isRouterEnabled &&
+            (rawOptimistic === profileName ||
+              (!conversationProfilesSettled &&
+                stampedProfile === profileName)) &&
+            selectedProfile) ||
           (routerSelectionConfirmed && routerActiveProfile === profileName));
       if (
         profileName === currentProfileName &&
@@ -765,11 +774,14 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
       canValidateConversationProfile,
       conversationId,
       conversationModel,
+      conversationProfilesSettled,
+      stampedProfile,
       currentProfileName,
       isRouterEnabled,
       profiles,
       routerActiveProfile,
       routerSelectionConfirmed,
+      rawOptimistic,
       setHomeLlmProfile,
       switchAndLog,
       ownsHomeLlm,

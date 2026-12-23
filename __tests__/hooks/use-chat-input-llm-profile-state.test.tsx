@@ -1609,6 +1609,66 @@ describe("useChatInputLlmProfileState", () => {
       },
     );
 
+    it.each([null, ""])(
+      "keeps a missing optimistic pick as the only row without a model (%j)",
+      async (llmModel) => {
+        mockProfileLists([PROFILES[1]], PROFILES[1].name);
+        mockRouterDisabled();
+        modelStoreState.activeProfileByConversation.c1 = BARE_PROFILE.name;
+        useActiveConversationMock.mockReturnValue({
+          data: { llm_model: llmModel },
+          isFetching: false,
+        });
+        const { queryClient, result } = renderState();
+        await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+        expect(result.current.currentProfileName).toBe(BARE_PROFILE.name);
+        expect(result.current.profiles.map((p) => p.name)).toEqual([
+          BARE_PROFILE.name,
+        ]);
+        result.current.selectProfile(BARE_PROFILE.name);
+        expect(switchAndLog).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      { isFetching: true, isError: false, fetchStatus: "fetching" },
+      { isFetching: false, isError: true, fetchStatus: "idle" },
+      { isFetching: false, isError: false, fetchStatus: "paused" },
+    ])(
+      "keeps an optimistic pick over a router selection while conversation is unsettled: $fetchStatus $isError",
+      async (queryState) => {
+        mockProfileLists([BARE_PROFILE, PROFILES[1]], PROFILES[1].name);
+        modelStoreState.activeProfileByConversation.c1 = BARE_PROFILE.name;
+        useActiveConversationMock.mockReturnValue({
+          data: { llm_model: PROFILES[1].model },
+          ...queryState,
+        });
+        getModelRouterMock.mockResolvedValue({
+          enabled: true,
+          routes: [BARE_PROFILE, PROFILES[1]],
+          selection: { mode: "manual", manual_route_name: PROFILES[1].name },
+          last_route_name: null,
+        });
+        const { queryClient, result, rerender } = renderState();
+        await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+        expect(result.current.currentProfileName).toBe(BARE_PROFILE.name);
+        expect(modelStoreState.activeProfileByConversation.c1).toBe(
+          BARE_PROFILE.name,
+        );
+        useActiveConversationMock.mockReturnValue({
+          data: { llm_model: PROFILES[1].model },
+          isFetching: false,
+          isError: false,
+          fetchStatus: "idle",
+        });
+        rerender();
+        await waitFor(() =>
+          expect(result.current.currentProfileName).toBe(PROFILES[1].name),
+        );
+        expect(modelStoreState.activeProfileByConversation.c1).toBeUndefined();
+      },
+    );
+
     it("does not reconcile the old model when the post-switch refetch fails", async () => {
       mockProfileLists([BARE_PROFILE, PROFILES[1]], PROFILES[1].name);
       mockRouterDisabled();
@@ -1695,7 +1755,9 @@ describe("useChatInputLlmProfileState", () => {
         await waitFor(() => {
           expect(queryClient.isFetching()).toBe(0);
           expect(result.current.currentProfileName).toBe(other.name);
-          expect(modelStoreState.activeProfileByConversation.c1).toBeUndefined();
+          expect(
+            modelStoreState.activeProfileByConversation.c1,
+          ).toBeUndefined();
         });
       },
     );
@@ -1754,7 +1816,9 @@ describe("useChatInputLlmProfileState", () => {
           expect(queryClient.isFetching()).toBe(0);
           expect(result.current.currentProfileName).toBe(BARE_PROFILE.name);
         });
-        result.current.selectProfile(currentRow ? BARE_PROFILE.name : other.name);
+        result.current.selectProfile(
+          currentRow ? BARE_PROFILE.name : other.name,
+        );
 
         expect(switchAndLog).toHaveBeenCalledTimes(currentRow ? 0 : 1);
       },
@@ -2015,6 +2079,32 @@ describe("useChatInputLlmProfileState", () => {
         return (list: typeof PROFILES) =>
           resolveList({ profiles: list, active_profile: EXACT.name });
       };
+
+      it.each([null, ""])(
+        "keeps a runtime-only stamp without a model while the list loads (%j)",
+        async (llmModel) => {
+          const resolveList = mockPendingConversationList();
+          useActiveConversationMock.mockReturnValue({
+            data: {
+              id: "c1",
+              active_profile: PICKED.name,
+              llm_model: llmModel,
+            },
+            isFetching: false,
+          });
+          const { result } = renderState();
+          expect(result.current.currentProfileName).toBe(PICKED.name);
+          expect(result.current.profiles.map((p) => p.name)).toEqual([
+            PICKED.name,
+          ]);
+          result.current.selectProfile(PICKED.name);
+          expect(switchAndLog).not.toHaveBeenCalled();
+          resolveList([PICKED, EXACT]);
+          await waitFor(() =>
+            expect(result.current.profiles).toEqual([PICKED]),
+          );
+        },
+      );
 
       it("keeps a stamped profile and its timestamp until the list has loaded", async () => {
         const resolveList = mockPendingConversationList();
