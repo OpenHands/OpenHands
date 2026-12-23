@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -269,4 +269,58 @@ describe("LLM profile creation with the real embedded form", () => {
       expect(save.mock.calls[0][1].llm.force_string_serializer).toBe(expected);
     },
   );
+
+  it("persists SDK capability declarations and output/reasoning budgets", async () => {
+    const save = vi
+      .spyOn(ProfilesService, "saveProfile")
+      .mockResolvedValue({ name: "QA_Capabilities", message: "Saved" });
+    const user = userEvent.setup();
+    renderWithProviders(<LlmSettingsLocalView />);
+
+    await user.click(await screen.findByTestId("add-llm-profile"));
+    await user.click(await screen.findByTestId("sdk-section-all-toggle"));
+
+    expect(screen.getByTestId("fallback-profiles-editor")).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("sdk-settings-llm.fallback_strategy"),
+    ).not.toBeInTheDocument();
+
+    const overrides = screen.getByTestId(
+      "sdk-settings-llm.capability_overrides",
+    );
+    fireEvent.change(overrides, {
+      target: {
+        value: JSON.stringify({
+          supports_reasoning_effort: true,
+          reasoning_effort_levels: ["low", "medium", "high"],
+        }),
+      },
+    });
+    fireEvent.change(screen.getByTestId("sdk-settings-llm.max_output_tokens"), {
+      target: { value: "8192" },
+    });
+    fireEvent.change(
+      screen.getByTestId("sdk-settings-llm.extended_thinking_budget"),
+      { target: { value: "4096" } },
+    );
+    await user.clear(screen.getByTestId("profile-name-input"));
+    await user.type(
+      screen.getByTestId("profile-name-input"),
+      "QA_Capabilities",
+    );
+    await user.type(screen.getByTestId("llm-api-key-input"), "new-profile-key");
+    await user.click(screen.getByTestId("save-profile-btn"));
+
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect(save.mock.calls[0][1].llm).toEqual(
+      expect.objectContaining({
+        capability_overrides: {
+          supports_reasoning_effort: true,
+          reasoning_effort_levels: ["low", "medium", "high"],
+        },
+        max_output_tokens: 8192,
+        extended_thinking_budget: 4096,
+      }),
+    );
+  });
 });

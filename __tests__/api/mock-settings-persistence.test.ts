@@ -138,6 +138,18 @@ describe("mock settings schemas and state", () => {
         secret: true,
       }),
       "llm.base_url": contract("llm", "string", null, "critical"),
+      "llm.reasoning_effort": contract("llm", "string", "high", "minor", {
+        choices: ["none", "low", "medium", "high", "xhigh"],
+      }),
+      "llm.capability_overrides": contract("llm", "object", {}, "minor"),
+      "llm.max_output_tokens": contract("llm", "integer", null, "minor"),
+      "llm.extended_thinking_budget": contract(
+        "llm",
+        "integer",
+        200000,
+        "minor",
+      ),
+      "llm.fallback_strategy": contract("llm", "object", null, "major"),
       "llm.temperature": contract("llm", "number", null, "minor"),
       "verification.critic_enabled": contract(
         "verification",

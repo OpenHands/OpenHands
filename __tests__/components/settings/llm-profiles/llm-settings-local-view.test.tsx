@@ -1215,6 +1215,101 @@ describe("LlmSettingsLocalView", () => {
       expect(screen.getByTestId("save-profile-btn")).toBeInTheDocument();
     });
   });
+
+  describe("Fallback profile chain", () => {
+    it("edits, orders, and saves the chain from profile detail", async () => {
+      const user = userEvent.setup();
+      vi.mocked(useLlmProfilesHook.useLlmProfiles).mockReturnValue(
+        createMockLlmProfilesReturn({
+          data: {
+            profiles: [
+              ...mockProfiles,
+              {
+                name: "deepseek-backup",
+                model: "deepseek/deepseek-v4.1-flash",
+                base_url: null,
+                api_key_set: true,
+              },
+            ],
+            active_profile: "gpt-4-profile",
+          },
+        }),
+      );
+      vi.mocked(ProfilesService.getProfile).mockResolvedValue({
+        name: "gpt-4-profile",
+        api_key_set: true,
+        config: {
+          model: "openai/deepseek/deepseek-v4.1-flash",
+          api_key: "gAAAA_encrypted_key",
+          reasoning_effort: "high",
+          fallback_strategy: {
+            fallback_llms: ["claude-profile"],
+            profile_store_dir: "/legacy/profiles",
+          },
+        },
+      });
+      vi.mocked(ProfilesService.validateProfile).mockResolvedValue({
+        valid: true,
+      });
+      mockSaveMutateAsync.mockResolvedValueOnce({ success: true });
+
+      renderWithProviders(<LlmSettingsLocalView />);
+
+      await user.click(screen.getAllByTestId("profile-menu-trigger")[0]);
+      await user.click(screen.getByTestId("profile-edit"));
+      await waitFor(() => {
+        expect(screen.getByTestId("profile-name-input")).toHaveValue(
+          "gpt-4-profile",
+        );
+      });
+
+      expect(
+        screen.getByTestId("fallback-profiles-editor"),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByTestId("fallback-profile-row-claude-profile"),
+      ).toBeInTheDocument();
+
+      await user.click(screen.getByTestId("fallback-profile-add"));
+      await user.click(
+        await screen.findByRole("option", { name: /deepseek-backup/ }),
+      );
+      await user.click(
+        screen.getByTestId("fallback-profile-up-deepseek-backup"),
+      );
+      await user.selectOptions(
+        screen.getByTestId("fallback-mode-select"),
+        "sticky_session",
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId("save-profile-btn")).not.toBeDisabled();
+      });
+      await user.click(screen.getByTestId("save-profile-btn"));
+
+      await waitFor(() => expect(mockSaveMutateAsync).toHaveBeenCalled());
+      const savedLlm = mockSaveMutateAsync.mock.calls[0][0].request.llm;
+      expect(savedLlm.model).toBe("openai/deepseek/deepseek-v4.1-flash");
+      expect(savedLlm.reasoning_effort).toBe("high");
+      expect(savedLlm.fallback_strategy).toEqual({
+        fallback_llms: ["deepseek-backup", "claude-profile"],
+        mode: "sticky_session",
+        profile_store_dir: "/legacy/profiles",
+      });
+      expect(ProfilesService.validateProfile).toHaveBeenCalledWith(
+        "gpt-4-profile",
+        expect.objectContaining({
+          llm: expect.objectContaining({
+            fallback_strategy: {
+              fallback_llms: ["deepseek-backup", "claude-profile"],
+              mode: "sticky_session",
+              profile_store_dir: "/legacy/profiles",
+            },
+          }),
+        }),
+      );
+    });
+  });
 });
 
 describe("shouldReapplyProfileAfterSave", () => {
@@ -1323,5 +1418,15 @@ describe("LlmSettingsLocalView - OpenHands provider on cloud", () => {
     expect(request.llm.model).toBe("openhands/kimi-k3");
     expect(request.llm).not.toHaveProperty("api_key");
     expect(request.llm).not.toHaveProperty("base_url");
+  });
+
+  it("keeps the local profile-store fallback editor hidden on cloud", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<LlmSettingsLocalView />);
+
+    await user.click(screen.getByTestId("add-llm-profile"));
+    expect(
+      screen.queryByTestId("fallback-profiles-editor"),
+    ).not.toBeInTheDocument();
   });
 });

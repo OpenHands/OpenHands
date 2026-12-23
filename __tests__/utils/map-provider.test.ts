@@ -20,6 +20,7 @@ test("mapProvider", () => {
   expect(mapProvider("fireworks_ai")).toBe("Fireworks AI");
   expect(mapProvider("cloudflare")).toBe("Cloudflare Workers AI");
   expect(mapProvider("deepinfra")).toBe("DeepInfra");
+  expect(mapProvider("deepseek")).toBe("DeepSeek");
   expect(mapProvider("ai21")).toBe("AI21");
   expect(mapProvider("replicate")).toBe("Replicate");
   expect(mapProvider("voyage")).toBe("Voyage AI");
@@ -33,5 +34,6 @@ test("getProviderId round-trips the display name back to the provider id", () =>
   // display name must map back to that id, not to a misspelling of it.
   expect(getProviderId("Perplexity AI")).toBe("perplexity");
   expect(getProviderId("OpenAI")).toBe("openai");
+  expect(getProviderId("DeepSeek")).toBe("deepseek");
   expect(getProviderId("Some New Provider")).toBe("Some New Provider");
 });

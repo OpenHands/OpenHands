@@ -309,6 +309,53 @@ describe("ChatInputAgentModelPicker", () => {
     expect(useModelStore.getState().homeReasoningSelection).toBeNull();
   });
 
+  it("uses profile-declared reasoning effort levels and treats an undeclared saved effort as default", async () => {
+    vi.spyOn(ProfilesService, "getProfile").mockResolvedValue({
+      name: "sonnet-5",
+      config: {
+        model: "deepseek/deepseek-v4.1-flash",
+        api_key: "encrypted-secret",
+        reasoning_effort: "high",
+        capability_overrides: {
+          supports_reasoning_effort: true,
+          reasoning_effort_levels: ["low", "medium"],
+        },
+      },
+      api_key_set: true,
+    });
+
+    renderWithProviders(<ChatInputAgentModelPicker />, {
+      navigation: { conversationId: null },
+    });
+
+    await waitFor(() => {
+      expect(ProfilesService.getProfile).toHaveBeenCalled();
+    });
+
+    fireEvent.click(screen.getByTestId("chat-input-agent-model-picker"));
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId("chat-input-llm-effort-option-high"),
+      ).not.toBeInTheDocument();
+    });
+    const effortSection = screen.getByTestId("chat-input-llm-effort-section");
+    expect(
+      Array.from(effortSection.querySelectorAll("button")).map((button) =>
+        button.getAttribute("data-testid"),
+      ),
+    ).toEqual([
+      "chat-input-llm-effort-option-default",
+      "chat-input-llm-effort-option-low",
+      "chat-input-llm-effort-option-medium",
+    ]);
+
+    fireEvent.click(screen.getByTestId("chat-input-llm-effort-option-low"));
+    expect(useModelStore.getState().homeReasoningSelection).toEqual({
+      profileName: "sonnet-5",
+      effort: "low",
+    });
+  });
+
   it("uses server-reported native reasoning efforts in an active conversation and switches conversation-scoped", async () => {
     useActiveConversationMock.mockReturnValue({
       data: {

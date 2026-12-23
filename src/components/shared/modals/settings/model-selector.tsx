@@ -94,20 +94,45 @@ export function ModelSelector({
     [providers],
   );
 
+  // Existing profiles may name a custom alias the backend model catalog does
+  // not list (for example `openai/deepseek/deepseek-v4.1-flash`). Once the
+  // catalog has loaded, keep the selected model selectable and visible in the
+  // picker instead of letting the combobox reset to an empty value on edit.
+  const modelsWithCurrent = React.useMemo(() => {
+    if (
+      isLoadingModels ||
+      !selectedProvider ||
+      !selectedModel ||
+      providerModels.some((model) => model.name === selectedModel)
+    ) {
+      return providerModels;
+    }
+    return [
+      ...providerModels,
+      {
+        provider: selectedProvider,
+        name: selectedModel,
+        verified: false,
+        free: false,
+        default: false,
+      },
+    ];
+  }, [isLoadingModels, providerModels, selectedModel, selectedProvider]);
+
   const verifiedModels = React.useMemo(
-    () => providerModels.filter((m) => m.verified),
-    [providerModels],
+    () => modelsWithCurrent.filter((m) => m.verified),
+    [modelsWithCurrent],
   );
   const unverifiedModels = React.useMemo(
-    () => providerModels.filter((m) => !m.verified),
-    [providerModels],
+    () => modelsWithCurrent.filter((m) => !m.verified),
+    [modelsWithCurrent],
   );
 
   // DB-driven set of free model names for the selected provider. Mirrors the
   // `verified` flag: the frontend no longer hardcodes which models are free.
   const freeModelNames = React.useMemo(
-    () => providerModels.filter((m) => m.free).map((m) => m.name),
-    [providerModels],
+    () => modelsWithCurrent.filter((m) => m.free).map((m) => m.name),
+    [modelsWithCurrent],
   );
   const freeModelNameSet = React.useMemo(
     () => new Set(freeModelNames),

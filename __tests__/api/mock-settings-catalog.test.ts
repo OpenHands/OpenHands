@@ -108,6 +108,7 @@ describe("mock agent-server discovery", () => {
       "deepseek-v4-flash",
       "glm-5.2",
     ]);
+    expect(verified.models.deepseek).toEqual(["deepseek-v4.1-flash"]);
 
     const providers = await fetchJson<{ providers: string[] }>(
       "/api/llm/providers",
@@ -116,6 +117,7 @@ describe("mock agent-server discovery", () => {
       "anthropic",
       "openai",
       "openhands",
+      "deepseek",
       "sambanova",
     ]);
   });
@@ -130,6 +132,7 @@ describe("mock agent-server discovery", () => {
       { name: "anthropic", verified: true },
       { name: "openai", verified: true },
       { name: "openhands", verified: true },
+      { name: "deepseek", verified: true },
       { name: "sambanova", verified: false },
     ]);
 

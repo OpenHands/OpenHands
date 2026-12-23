@@ -36,6 +36,15 @@ import {
   buildProfileLlmConfig,
   profileConfigToFormValues,
 } from "./llm-profile-form";
+import { FallbackProfilesEditor } from "./fallback-profiles-editor";
+import {
+  applyFallbackProfileNames,
+  getFallbackProfileMode,
+  getFallbackProfileNames,
+  sameProfileNameList,
+  schemaSupportsFallbackStrategy,
+  type FallbackProfileMode,
+} from "#/utils/llm-profile-fallback";
 import {
   LLM_AUTH_TYPE_API_KEY,
   LLM_AUTH_TYPE_KEY,
@@ -45,7 +54,6 @@ import {
 import {
   buildSdkSettingsPayload,
   getAgentSettingValue,
-  SettingsFormValues,
 } from "#/utils/sdk-settings-schema";
 import { BackNavButton } from "#/components/shared/buttons/back-nav-button";
 import { Typography } from "#/ui/typography";
@@ -55,7 +63,6 @@ type ViewMode = "list" | "create" | "edit";
 
 interface EditingProfile {
   profile: ProfileInfo;
-  initialValues: SettingsFormValues;
   /**
    * The profile's full LLM config (flat keys; `api_key` is the encrypted
    * token). Used as the merge base on save so fields the user did not touch —
@@ -156,11 +163,22 @@ export function LlmSettingsLocalView({
   const { backend, orgId } = useActiveBackend();
   const supportsConnections =
     backend.kind === "local" || (backend.kind === "cloud" && !!orgId);
+  // The SDK publishes `llm.fallback_strategy` in the settings schema once
+  // profile fallback chains are supported; older servers omit the field.
+  // Fallback resolution is local profile-store based, so keep this surface on
+  // local backends where the profile store is the source of truth.
+  const supportsFallbackStrategy =
+    backend.kind === "local" && schemaSupportsFallbackStrategy(agentSchema);
 
   const [viewMode, setViewMode] = useState<ViewMode>(
     createInAgent ? (initialProfile ? "edit" : "create") : "list",
   );
   const [profileName, setProfileName] = useState("");
+  const [fallbackProfileNames, setFallbackProfileNames] = useState<string[]>(
+    [],
+  );
+  const [fallbackMode, setFallbackMode] =
+    useState<FallbackProfileMode>("retry_primary");
   // Whether the user typed the current create-mode name. Until they do (or
   // after they clear it), the name is auto-derived from the selected model.
   const [isProfileNameUserEdited, setIsProfileNameUserEdited] = useState(false);
@@ -173,6 +191,13 @@ export function LlmSettingsLocalView({
   const automaticCreateBooleanKeys = useRef<Set<string> | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isValidating, setIsValidating] = useState(false);
+  // Derive edit-mode form values from the profile detail and current schema.
+  // If the schema arrives after the detail, the form key below changes and
+  // remounts with the schema-backed values instead of ignoring them.
+  const editingInitialValues = useMemo(() => {
+    if (!editingProfile) return null;
+    return profileConfigToFormValues(agentSchema, editingProfile.baseConfig);
+  }, [agentSchema, editingProfile]);
 
   useEffect(() => {
     if (createInAgent) return undefined;
@@ -207,6 +232,8 @@ export function LlmSettingsLocalView({
   const handleAddProfile = useCallback(() => {
     automaticCreateBooleanKeys.current = null;
     setProfileName("");
+    setFallbackProfileNames([]);
+    setFallbackMode("retry_primary");
     setIsProfileNameUserEdited(false);
     setEditingProfile(null);
     setViewMode("create");
@@ -226,17 +253,9 @@ export function LlmSettingsLocalView({
         // (NOT nested under a "llm" key)
         const config = (detail.config ?? {}) as Record<string, unknown>;
 
-        // Seed every llm.* form field from the profile config so all tabs —
-        // including "All" — reflect the profile's real values rather than the
-        // active settings. Fields absent from the schema are still preserved
-        // on save via `baseConfig`. Read the schema from the ref so a schema
-        // that loaded during the `getProfile` await above is used.
-        const initialValues = profileConfigToFormValues(
-          agentSchemaRef.current,
-          config,
-        );
-
-        setEditingProfile({ profile, initialValues, baseConfig: config });
+        setEditingProfile({ profile, baseConfig: config });
+        setFallbackProfileNames(getFallbackProfileNames(config));
+        setFallbackMode(getFallbackProfileMode(config));
         setProfileName(profile.name);
         setViewMode("edit");
       } catch (error) {
@@ -262,6 +281,8 @@ export function LlmSettingsLocalView({
     setViewMode("list");
     setEditingProfile(null);
     setProfileName("");
+    setFallbackProfileNames([]);
+    setFallbackMode("retry_primary");
     setSaveControl(null);
   }, [createInAgent, onCancel]);
 
@@ -361,7 +382,7 @@ export function LlmSettingsLocalView({
       return;
     }
 
-    const { llmConfig, connectionId } = buildProfileLlmConfig({
+    const { llmConfig: builtLlmConfig, connectionId } = buildProfileLlmConfig({
       baseConfig:
         viewMode === "edit" && editingProfile?.baseConfig
           ? editingProfile.baseConfig
@@ -372,6 +393,20 @@ export function LlmSettingsLocalView({
       supportsConnections,
       isCloud: backend.kind === "cloud",
     });
+    const llmConfig = supportsFallbackStrategy
+      ? applyFallbackProfileNames(
+          builtLlmConfig,
+          fallbackProfileNames,
+          fallbackMode,
+        )
+      : builtLlmConfig;
+    if (
+      !supportsFallbackStrategy &&
+      (llmConfig.fallback_strategy === null ||
+        llmConfig.fallback_strategy === undefined)
+    ) {
+      delete llmConfig.fallback_strategy;
+    }
 
     const model = typeof llmConfig.model === "string" ? llmConfig.model : "";
     if (!model) {
@@ -449,6 +484,9 @@ export function LlmSettingsLocalView({
     agentSchema,
     isNameValid,
     supportsConnections,
+    supportsFallbackStrategy,
+    fallbackProfileNames,
+    fallbackMode,
     profileName,
     viewMode,
     editingProfile,
@@ -479,6 +517,16 @@ export function LlmSettingsLocalView({
     viewMode === "edit"
       ? t(I18nKey.SETTINGS$EDIT_LLM_PROFILE)
       : t(I18nKey.SETTINGS$ADD_LLM_PROFILE);
+  const initialFallbackProfileNames = getFallbackProfileNames(
+    viewMode === "edit" ? editingProfile?.baseConfig : undefined,
+  );
+  const initialFallbackMode = getFallbackProfileMode(
+    viewMode === "edit" ? editingProfile?.baseConfig : undefined,
+  );
+  const isFallbackDirty =
+    supportsFallbackStrategy &&
+    (!sameProfileNameList(fallbackProfileNames, initialFallbackProfileNames) ||
+      fallbackMode !== initialFallbackMode);
   const profileEditorDescription =
     viewMode === "edit" && editingProfile
       ? t(I18nKey.SETTINGS$PROFILE_LOADED, {
@@ -520,32 +568,45 @@ export function LlmSettingsLocalView({
       />
 
       {/* Profile form - key ensures form remounts when switching profiles.
-          In create mode, wait for the DB default query to settle before
-          mounting the keyed form; otherwise SdkSectionPage would hydrate with
-          the static fallback and ignore the eventual DB default. Edit mode is
-          seeded from the existing profile, so it does not need the gate. */}
+          Create mode waits for the DB default query. Edit mode remounts if
+          the settings schema arrives after the profile detail so schema-backed
+          fields hydrate with their real values rather than defaults. */}
       {viewMode === "create" && !isDefaultModelReady ? (
         <LlmSettingsInputsSkeleton />
       ) : (
         <LlmSettingsScreen
           key={
             viewMode === "edit"
-              ? `edit-${editingProfile?.profile.name}`
+              ? `edit-${editingProfile?.profile.name}-${agentSchema ? "schema" : "bootstrap"}`
               : "new-profile"
           }
           embedded
           hideSaveButton
           markInitialOverridesDirty={false}
           initialValueOverrides={
-            viewMode === "edit" && editingProfile?.initialValues
-              ? // Edit mode: use the existing profile values
-                editingProfile.initialValues
+            viewMode === "edit" && editingInitialValues
+              ? editingInitialValues
               : createProfileInitialValues
           }
           showProviderConnection={supportsConnections}
           onSaveControlChange={handleSaveControlChange}
         />
       )}
+
+      {supportsFallbackStrategy ? (
+        <FallbackProfilesEditor
+          value={fallbackProfileNames}
+          profiles={profilesData?.profiles ?? []}
+          excludedNames={[
+            profileName,
+            editingProfile?.profile.name ?? "",
+          ].filter(Boolean)}
+          onChange={setFallbackProfileNames}
+          mode={fallbackMode}
+          onModeChange={setFallbackMode}
+          isDisabled={isSaving || isValidating}
+        />
+      ) : null}
 
       {/* Action buttons */}
       <div className="flex justify-start gap-3 pt-4">
@@ -570,6 +631,7 @@ export function LlmSettingsLocalView({
             !(
               viewMode === "create" ||
               saveControl.isDirty ||
+              isFallbackDirty ||
               profileName !== editingProfile?.profile.name
             )
           }

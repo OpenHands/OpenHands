@@ -13,6 +13,7 @@ import {
   isACPToolCallEvent,
   isStreamingDeltaEvent,
   isUserRejectObservation,
+  isLLMFallbackEvent,
 } from "#/types/agent-server/type-guards";
 
 // Prefixes of the SDK goal-loop re-prompts (FOLLOWUP_PROMPT / RESUME_PROMPT in
@@ -112,6 +113,10 @@ export const isMessageEditResult = (event: OpenHandsEvent): boolean =>
   !(event.observation as { is_error?: boolean }).is_error;
 
 export const shouldRenderEvent = (event: OpenHandsEvent) => {
+  if (isLLMFallbackEvent(event)) {
+    return true;
+  }
+
   if (isConversationStateUpdateEvent(event)) {
     // A finished `/goal` loop renders inline so it settles into the
     // conversation; the live (active) banner is shown separately by

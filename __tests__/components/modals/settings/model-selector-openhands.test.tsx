@@ -20,6 +20,16 @@ vi.mock("react-i18next", () => ({
 // The "Free" badge is DB-driven: the backend model list carries a `free` flag
 // per item (the same channel as `verified`). These tests drive the selector
 // through the model list rather than the (free-less) local /api/llm channel.
+const DEEPSEEK_MODELS: LLMModel[] = [
+  {
+    provider: "deepseek",
+    name: "deepseek-v4.1-flash",
+    verified: true,
+    free: false,
+    default: true,
+  },
+];
+
 const OPENHANDS_MODELS: LLMModel[] = [
   {
     provider: "openhands",
@@ -53,7 +63,12 @@ const OPENHANDS_MODELS: LLMModel[] = [
 
 vi.mock("#/hooks/query/use-provider-models", () => ({
   useProviderModels: (provider: string | null) => ({
-    data: provider === "openhands" ? OPENHANDS_MODELS : [],
+    data:
+      provider === "openhands"
+        ? OPENHANDS_MODELS
+        : provider === "deepseek"
+          ? DEEPSEEK_MODELS
+          : [],
     isLoading: false,
     error: null,
   }),
@@ -158,12 +173,59 @@ describe("ModelSelector — OpenHands provider display", () => {
       ).toEqual([
         "OpenHands",
         "Anthropic",
-        "deepseek",
+        "DeepSeek",
         "OpenAI",
         "AWS Bedrock",
         "Azure",
         "Mistral AI",
       ]);
+    });
+  });
+
+  it("shows native DeepSeek provider and selectable model", async () => {
+    server.use(
+      http.get("*/api/llm/providers", () =>
+        HttpResponse.json({
+          providers: ["openhands", "deepseek"],
+        }),
+      ),
+      http.get("*/api/llm/models/verified", () =>
+        HttpResponse.json({
+          models: {
+            openhands: [],
+            deepseek: ["deepseek-v4.1-flash"],
+          },
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderWithQuery(
+      <ModelSelector currentModel="deepseek/deepseek-v4.1-flash" />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("LLM$PROVIDER")).toHaveValue("DeepSeek");
+      expect(screen.getByLabelText("LLM$MODEL")).toHaveValue(
+        "deepseek-v4.1-flash",
+      );
+    });
+
+    await user.click(screen.getByLabelText("LLM$PROVIDER"));
+    expect(
+      await screen.findByRole("option", { name: "DeepSeek" }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps an existing custom alias model visible even when it is not in the catalog", async () => {
+    renderWithQuery(
+      <ModelSelector currentModel="openai/deepseek/deepseek-v4.1-flash" />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("LLM$PROVIDER")).toHaveValue("OpenAI");
+      expect(screen.getByLabelText("LLM$MODEL")).toHaveValue(
+        "deepseek/deepseek-v4.1-flash",
+      );
     });
   });
 
