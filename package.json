@@ -20,7 +20,7 @@
     "node": ">=24"
   },
   "dependencies": {
-    "@heroui/react": "3.2.8",
+    "@heroui/react": "3.2.9",
     "@heroui/styles": "3.2.9",
     "@microlink/react-json-view": "1.31.58",
     "@monaco-editor/react": "4.7.0",
@@ -52,8 +52,8 @@
     "posthog-js": "1.460.0",
     "qrcode-generator": "2.0.4",
     "react": "19.3.1",
-    "react-aria": "3.53.1",
-    "react-aria-components": "1.22.1",
+    "react-aria": "3.54.0",
+    "react-aria-components": "1.23.0",
     "react-dom": "19.3.1",
     "react-hot-toast": "2.6.1",
     "react-i18next": "18.0.3",
