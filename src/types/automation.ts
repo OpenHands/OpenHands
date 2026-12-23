@@ -389,6 +389,13 @@ export interface AutomationRunExportRow {
   phase: string | null;
 }
 
+/** One side of a ratio query. */
+export interface FactoryInstalledMetricCardOperand {
+  key: string;
+  stream_name?: string | null;
+  operation: string;
+}
+
 /** A named group of automations (`GET /v1/factories`). */
 export interface FactoryInstalledMetricCard {
   id: string;
@@ -400,6 +407,9 @@ export interface FactoryInstalledMetricCard {
     stream_name?: string | null;
     operation?: string | null;
     headline_key?: string | null;
+    /** A ratio query has these two in place of `key` and `stream_name`. */
+    numerator?: FactoryInstalledMetricCardOperand | null;
+    denominator?: FactoryInstalledMetricCardOperand | null;
   } | null;
   display?: {
     format?: string | null;

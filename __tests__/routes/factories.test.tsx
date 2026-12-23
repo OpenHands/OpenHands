@@ -3363,6 +3363,70 @@ describe("installed metric card on a factory overview", () => {
     );
   });
 
+  describe("an installed ratio declaration", () => {
+    const ratioFactory = createFactory({
+      id: "f-core",
+      name: "Core SDLC",
+      metric_cards: [
+        {
+          id: "llm-cache-hit-rate",
+          type: "metric",
+          title: "LLM cache hit rate",
+          query: {
+            operation: "ratio",
+            numerator: { key: "cache_hits", operation: "sum" },
+            denominator: { key: "cache_lookups", operation: "sum" },
+          },
+          sizes: ["small", "full"],
+          default_view: { size: "small", window: "7d" },
+        },
+      ],
+      outcome_keys: {
+        cache_hits: { kind: "flow" },
+        cache_lookups: { kind: "flow" },
+      },
+    });
+
+    it("asks for a ratio of the numerator's key and shows the answer as a percent", async () => {
+      // Arrange
+      vi.mocked(AutomationService.getFactory).mockResolvedValue(ratioFactory);
+      vi.mocked(AutomationService.readFactoryPageCards).mockResolvedValue([
+        {
+          cardId: "llm-cache-hit-rate",
+          asOf: "2026-12-17T00:00:00Z",
+          result: {
+            value: 0.958,
+            count: 120,
+            headline: "window_total",
+            window: { label: "7d", until: "2026-12-17T00:00:00Z" },
+            total: 0.958,
+          },
+        },
+      ]);
+
+      // Act
+      renderAt("/factories/f-core/overview");
+
+      // Assert
+      const card = await screen.findByTestId("factory-card-llm-cache-hit-rate");
+      await waitFor(() =>
+        expect(
+          within(card).getByTestId("factory-card-value-llm-cache-hit-rate"),
+        ).toHaveTextContent("95.8%"),
+      );
+      expect(AutomationService.readFactoryPageCards).toHaveBeenCalledWith(
+        "f-core",
+        [
+          expect.objectContaining({
+            cardId: "llm-cache-hit-rate",
+            key: expect.objectContaining({ name: "cache_hits" }),
+            operation: "ratio",
+          }),
+        ],
+      );
+    });
+  });
+
   it.each([
     ["medium", "large"],
     ["full", "full"],

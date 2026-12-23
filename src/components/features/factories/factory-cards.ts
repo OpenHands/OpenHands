@@ -193,7 +193,8 @@ const isMetricOperation = (value: unknown): value is MetricOperation =>
   value === "avg" ||
   value === "min" ||
   value === "max" ||
-  value === "last";
+  value === "last" ||
+  value === "ratio";
 
 const metricBucket = (value: unknown): MetricBucket | null => {
   if (value === "hour" || value === "day" || value === "week") {
@@ -214,7 +215,7 @@ function toMetricDeclaration(
   factory: Factory,
 ): MetricCardDeclaration | null {
   if (card.type !== "metric" || !card.id || !card.title) return null;
-  const key = card.query?.key ?? card.id;
+  const key = card.query?.key ?? card.query?.numerator?.key ?? card.id;
   const outcome = factory.outcome_keys?.[key];
   const sizes = [
     ...new Set((card.sizes ?? []).flatMap((value) => cardSize(value) ?? [])),
@@ -241,7 +242,9 @@ function toMetricDeclaration(
   const bucket = metricBucket(card.default_view?.group_by) ?? "auto";
   const format = isMetricFormat(card.display?.format)
     ? card.display.format
-    : "number";
+    : operation === "ratio"
+      ? "percent"
+      : "number";
   const footer: MetricFooter = "count";
   return {
     id: card.id,

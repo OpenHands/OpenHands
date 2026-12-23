@@ -261,6 +261,8 @@ interface FactoryPageCardReadWireEntry {
         type: "time_series";
         group_by?: string;
         points?: FactoryPageCardReadWirePoint[];
+        /** A ratio's operand totals divided over the window; absent on older services. */
+        window_value?: number | null;
         window?: { label?: string; since?: string; until?: string };
       }
     | {
@@ -313,6 +315,7 @@ function combineBuckets(
 function seriesResult(
   points: readonly FactoryPageCardReadWirePoint[],
   request: ScalarMetricCardReadRequest | undefined,
+  windowValue: number | null | undefined,
 ): Pick<
   MetricResult,
   "value" | "count" | "headline" | "headlineBucket" | "total"
@@ -346,7 +349,11 @@ function seriesResult(
     };
   }
   return {
-    value: combineBuckets(operation, reported),
+    // Buckets of a ratio cannot be combined; only the service can divide the window's totals.
+    value:
+      operation === "ratio"
+        ? (windowValue ?? null)
+        : combineBuckets(operation, reported),
     count: reported.reduce((a, point) => a + point.count, 0),
     headline,
     total,
@@ -382,6 +389,7 @@ function toMetricCardRead(
         ...seriesResult(
           points,
           request && "headline" in request ? request : undefined,
+          result.window_value,
         ),
         window,
         ...(isMetricBucket(result.group_by) && {
