@@ -256,4 +256,151 @@ describe("MetricCard", () => {
     expect(screen.getByTestId("value")).toHaveTextContent("\u2014");
     expect(screen.queryByTestId("metric-share-bar")).toBeNull();
   });
+
+  describe("change against the previous window", () => {
+    const withPrevious = (
+      format: MetricCardDeclaration["display"]["format"],
+      value: number,
+      previous: number | null,
+      direction?: MetricCardDeclaration["display"]["direction"],
+    ) => {
+      const card: MetricCardDeclaration = {
+        ...declaration("sample:host-occupancy"),
+        display: { title: "Rate", format, direction },
+      };
+      const view = resolveView(card, "small", undefined);
+      render(
+        <MetricCard
+          declaration={card}
+          view={{ ...view, compare: "previous_window" }}
+          title="Rate"
+          testId="value"
+          state={{
+            status: "read",
+            read: {
+              cardId: card.id,
+              placementId: card.id,
+              asOf: "2026-11-03T13:10:00Z",
+              result: {
+                value,
+                count: 20,
+                headline: "latest",
+                window: { label: "7d", until: "2026-11-03T13:10:00Z" },
+                total: value,
+                previous: { value: previous },
+              },
+            },
+          }}
+        />,
+      );
+    };
+
+    it("compares a day with the day before and does not judge it when direction is neutral", async () => {
+      // Act
+      await renderCard(declaration("sample:tokens-per-day"));
+
+      // Assert
+      expect(screen.getByTestId("metric-card-change")).toHaveTextContent(
+        "\u25B2 1.59B \u00B7 +131%",
+      );
+      expect(screen.getByTestId("metric-card-change")).toHaveAttribute(
+        "data-tone",
+        "neutral",
+      );
+      expect(screen.getByTestId("metric-card-compare")).toHaveTextContent(
+        `${I18nKey.FACTORY_CARDS$COMPARE_DAY} \u00B7 1.21B`,
+      );
+    });
+
+    it("compares the last 7 days with the 7 before, in the headline's unit, good when down is good", async () => {
+      // Act
+      await renderCard(declaration("sample:pr-merge-median"));
+
+      // Assert
+      expect(screen.getByTestId("value")).toHaveTextContent("1.6h");
+      expect(screen.getByTestId("metric-card-change")).toHaveTextContent(
+        "\u25BC 0.7h \u00B7 -30.4%",
+      );
+      expect(screen.getByTestId("metric-card-change")).toHaveAttribute(
+        "data-tone",
+        "good",
+      );
+      expect(screen.getByTestId("metric-card-compare")).toHaveTextContent(
+        `${I18nKey.FACTORY_CARDS$COMPARE_7D} \u00B7 2.3h`,
+      );
+    });
+
+    it("colours a move against the direction as bad", () => {
+      // Act
+      withPrevious("number", 12, 10, "down_is_good");
+
+      // Assert
+      expect(screen.getByTestId("metric-card-change")).toHaveAttribute(
+        "data-tone",
+        "bad",
+      );
+    });
+
+    it("shows a percent's change in percentage points, with no relative change", () => {
+      // Act
+      withPrevious("percent", 0.14, 0.1, "up_is_good");
+
+      // Assert
+      expect(screen.getByTestId("metric-card-change")).toHaveTextContent(
+        `\u25B2 ${I18nKey.FACTORY_CARDS$CHANGE_POINTS}`,
+      );
+      expect(screen.getByTestId("metric-card-change")).not.toHaveTextContent(
+        "%",
+      );
+    });
+
+    it("says no change under 0.5%", () => {
+      // Act
+      withPrevious("number", 1002, 1000, "up_is_good");
+
+      // Assert
+      expect(screen.getByTestId("metric-card-change")).toHaveTextContent(
+        I18nKey.FACTORY_CARDS$CHANGE_UNCHANGED,
+      );
+    });
+
+    it("hides the chip when nothing was reported before", () => {
+      // Act
+      withPrevious("number", 5, null, "up_is_good");
+
+      // Assert
+      expect(screen.queryByTestId("metric-card-change")).toBeNull();
+      expect(screen.getByTestId("metric-card-compare")).toHaveTextContent(
+        I18nKey.FACTORY_CARDS$CHANGE_NO_PRIOR,
+      );
+    });
+
+    it("shows no change when the card does not ask to compare", async () => {
+      // Act
+      await renderCard(declaration("sample:tick-cadence-median"));
+
+      // Assert
+      expect(screen.queryByTestId("metric-card-change")).toBeNull();
+      expect(screen.queryByTestId("metric-card-compare")).toBeNull();
+    });
+
+    it("keeps a small card's sparkline tall by putting the chip in the footer line", async () => {
+      // Act
+      await renderCard(declaration("sample:pr-merge-median"), {
+        size: "small",
+        chart: "sparkline",
+      });
+
+      // Assert
+      expect(screen.getByTestId("metric-sparkline")).toBeInTheDocument();
+      expect(screen.queryByTestId("metric-card-change-row")).toBeNull();
+      expect(screen.getByTestId("metric-card-change")).toHaveTextContent(
+        "\u25BC 0.7h",
+      );
+      expect(screen.getByTestId("metric-card-change")).toHaveAttribute(
+        "title",
+        `${I18nKey.FACTORY_CARDS$COMPARE_7D} \u00B7 2.3h`,
+      );
+    });
+  });
 });

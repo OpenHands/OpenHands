@@ -59,8 +59,8 @@ export const FIXTURE_SERIES: Record<string, FixtureSeries> = {
   pr_merge_seconds_median: {
     key: periodKey("pr_merge_seconds_median"),
     asOf: "2026-11-03T13:10:00Z",
-    firstDay: "2026-10-28",
-    days: daily([2.6, 2.3, 2.1, 1.9, 1.7, 1.6], () => 20).map((day) => ({
+    firstDay: "2026-10-27",
+    days: daily([2.3, 2.6, 2.3, 2.1, 1.9, 1.7, 1.6], () => 20).map((day) => ({
       ...day,
       value: (day.value ?? 0) * HOUR,
     })),
@@ -148,7 +148,11 @@ export const FIXTURE_DECLARATIONS: MetricCardDeclaration[] = [
     type: "metric",
     key: FIXTURE_SERIES.tokens.key,
     operation: "sum",
-    display: { title: "Tokens per day", format: "number" },
+    display: {
+      title: "Tokens per day",
+      format: "number",
+      direction: "neutral",
+    },
     link: { url: "#tokens" },
     sizes: ["tall", "large", "full", "small"],
     view: {
@@ -158,6 +162,7 @@ export const FIXTURE_DECLARATIONS: MetricCardDeclaration[] = [
       bucket: "auto",
       headline: "last_full_bucket",
       footer: "total",
+      compare: "previous_window",
     },
   },
   {
@@ -165,10 +170,14 @@ export const FIXTURE_DECLARATIONS: MetricCardDeclaration[] = [
     type: "metric",
     key: FIXTURE_SERIES.pr_merge_seconds_median.key,
     operation: "last",
-    display: { title: "PR → merge, median", format: "duration" },
+    display: {
+      title: "PR → merge, median",
+      format: "duration",
+      direction: "down_is_good",
+    },
     link: { url: "#pr-merge" },
     sizes: SCALAR_SIZES,
-    view: SCALAR_VIEW,
+    view: { ...SCALAR_VIEW, window: "7d", compare: "previous_window" },
   },
   {
     id: "sample:pr-tokens-median",

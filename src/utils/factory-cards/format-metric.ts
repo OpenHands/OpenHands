@@ -4,11 +4,15 @@ const COMPACT_FROM = 10_000;
 const BILLION = 1e9;
 const DASH = "\u2014";
 
-/** A missing value is an em dash, never 0. */
+/**
+ * A missing value is an em dash, never 0. A duration picks its unit from
+ * `unitLike` when given, so a change of 42 minutes beside 1.6h reads 0.7h.
+ */
 export function formatMetric(
   value: number | null,
   display: Pick<MetricCardDisplay, "format" | "precision" | "currency">,
   locale: string,
+  unitLike?: number,
 ): string {
   if (value === null || !Number.isFinite(value)) return DASH;
   const compact = Math.abs(value) >= COMPACT_FROM;
@@ -26,7 +30,8 @@ export function formatMetric(
       maximumFractionDigits: display.precision ?? 2,
     }).format(value);
   }
-  if (display.format === "duration") return formatDuration(value, locale);
+  if (display.format === "duration")
+    return formatDuration(value, locale, unitLike ?? value);
   if (!compact) {
     return new Intl.NumberFormat(locale, {
       maximumFractionDigits: display.precision ?? 2,
@@ -42,7 +47,11 @@ export function formatMetric(
 }
 
 /** Seconds as 45s, 16.0m, 1.6h or 2.5d. */
-function formatDuration(seconds: number, locale: string): string {
+function formatDuration(
+  seconds: number,
+  locale: string,
+  unitLike: number,
+): string {
   const unit = (amount: number, name: "second" | "minute" | "hour" | "day") => {
     const digits = name === "second" ? 0 : 1;
     return new Intl.NumberFormat(locale, {
@@ -53,8 +62,9 @@ function formatDuration(seconds: number, locale: string): string {
       maximumFractionDigits: digits,
     }).format(amount);
   };
-  if (seconds < 60) return unit(seconds, "second");
-  if (seconds < 3600) return unit(seconds / 60, "minute");
-  if (seconds < 48 * 3600) return unit(seconds / 3600, "hour");
+  const scale = Math.abs(unitLike);
+  if (scale < 60) return unit(seconds, "second");
+  if (scale < 3600) return unit(seconds / 60, "minute");
+  if (scale < 48 * 3600) return unit(seconds / 3600, "hour");
   return unit(seconds / 86400, "day");
 }

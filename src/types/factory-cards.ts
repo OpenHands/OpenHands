@@ -40,6 +40,9 @@ export type MetricChart = "none" | "sparkline" | "bars" | "share";
 
 export type MetricHeadline = "window_total" | "last_full_bucket" | "latest";
 
+/** `previous_window`: the same length of time just before the headline's. */
+export type MetricCompare = "none" | "previous_window";
+
 export type MetricFooter = "count" | "total" | "as_of" | "none";
 
 export type MetricFormat = "number" | "currency" | "percent" | "duration";
@@ -75,6 +78,8 @@ export interface MetricCardView {
   bucket: MetricBucket | "auto";
   headline: MetricHeadline;
   footer: MetricFooter;
+  /** Not yet a dashboard option: only a declaration sets it. */
+  compare?: MetricCompare;
   /** Overrides the declared title. */
   title?: string;
 }
@@ -150,6 +155,14 @@ export interface MetricPoint {
   expected?: number;
 }
 
+/** What the headline is compared with. */
+export interface MetricPrevious {
+  /** null: nothing was reported in the previous window. */
+  value: number | null;
+  /** Absent when no window comes before this one, as for `all`. */
+  window?: { since: string; until: string };
+}
+
 export interface MetricResult {
   /** null: no facts in the window. */
   value: number | null;
@@ -162,6 +175,8 @@ export interface MetricResult {
   total: number | null;
   /** The two counts behind a `ratio` headline, for the "x of y" line. */
   ratio?: { numerator: number; denominator: number };
+  /** Only when the request asked to compare. */
+  previous?: MetricPrevious;
   bucket?: { type: "time"; unit: MetricBucket };
   points?: MetricPoint[];
 }
@@ -210,6 +225,7 @@ export interface ScalarMetricCardReadRequest {
   window: MetricWindow;
   bucket: MetricBucket | null;
   headline: MetricHeadline;
+  compare?: MetricCompare;
   /** A window this placement chose over its declaration's, saved or not yet. */
   previewWindow?: MetricWindow;
   /** The buckets this placement reads when its chart or bucket differs from its declaration's; `none` reads one total. */

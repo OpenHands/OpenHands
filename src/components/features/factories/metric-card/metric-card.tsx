@@ -9,7 +9,9 @@ import type {
   MetricResult,
 } from "#/types/factory-cards";
 import { formatMetric } from "#/utils/factory-cards/format-metric";
+import { metricChange } from "#/utils/factory-cards/metric-change";
 import { cn } from "#/utils/utils";
+import { compareLabelKey, MetricChangeView } from "./change-chip";
 import { HeadlineLoading, HeadlineRow } from "./headline-row";
 import { MetricChart } from "./metric-chart";
 import { ShareBar, ShareCounts } from "./share-bar";
@@ -152,6 +154,11 @@ export function MetricCard({
     );
   }
   const hasValue = result.value !== null;
+  // A change row would squeeze a small card's sparkline, so it joins the footer line.
+  const isChangeInFooter =
+    view.size === "small" &&
+    view.chart === "sparkline" &&
+    (result.points?.length ?? 0) > 0;
   // A card with no footer still says which period its number covers.
   const periodLabel =
     view.footer === "none"
@@ -172,6 +179,27 @@ export function MetricCard({
   const isShare = view.chart === "share" && result.value !== null;
   const showChart =
     view.chart !== "none" && view.chart !== "share" && points.length > 0;
+  const previous =
+    view.compare === "previous_window" && hasValue
+      ? result.previous
+      : undefined;
+  const labelKey = compareLabelKey(result);
+  const changeView =
+    previous && result.value !== null ? (
+      <MetricChangeView
+        change={metricChange(
+          result.value,
+          previous.value,
+          display.format,
+          display.direction,
+        )}
+        display={display}
+        value={result.value}
+        previousValue={previous.value}
+        compareLabel={labelKey ? t(labelKey) : null}
+        placement={isChangeInFooter ? "inline" : "row"}
+      />
+    ) : null;
 
   return (
     <>
@@ -210,6 +238,7 @@ export function MetricCard({
           {t(I18nKey.FACTORY_CARDS$NO_DATA)}
         </p>
       )}
+      {isChangeInFooter ? null : changeView}
       {isShare && result.value !== null ? (
         <ShareBar value={result.value} title={title} />
       ) : showChart && view.chart !== "none" && view.chart !== "share" ? (
@@ -231,16 +260,23 @@ export function MetricCard({
           {t(I18nKey.FACTORIES$CARD_SAMPLE)}
         </p>
       ) : null}
-      {footerText || footnote ? (
-        <p
-          data-testid="metric-card-footer"
+      {isChangeInFooter || footerText || footnote ? (
+        <div
           className={cn(
-            "truncate text-right text-xs text-muted",
+            "flex min-w-0 items-center justify-between gap-2",
             isSample ? "mt-0.5" : "mt-2",
           )}
         >
-          {[footnote, footerText].filter(Boolean).join(" · ")}
-        </p>
+          {isChangeInFooter ? changeView : null}
+          {footerText || footnote ? (
+            <p
+              data-testid="metric-card-footer"
+              className="min-w-0 flex-1 truncate text-right text-xs text-muted"
+            >
+              {[footnote, footerText].filter(Boolean).join(" · ")}
+            </p>
+          ) : null}
+        </div>
       ) : null}
     </>
   );
