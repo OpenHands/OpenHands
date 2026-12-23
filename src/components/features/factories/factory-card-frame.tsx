@@ -85,7 +85,10 @@ export function FactoryCardFrame({
         />
       ) : null}
       {layout.isEditing ? (
-        <div className="-mx-1 -mt-1 mb-1 flex items-center">
+        // A row too narrow for every control (a table card at Small or Tall)
+        // wraps Options and Remove, together, onto a line of their own at the
+        // right, so none of them leaves the card.
+        <div className="-mx-1 -mt-1 mb-1 flex flex-wrap items-center justify-end gap-y-1">
           {/* Not a <button>: Firefox does not start a drag on one. */}
           <div
             role="button"
@@ -131,23 +134,25 @@ export function FactoryCardFrame({
               <FactoryCardSizeGlyph size={option} />
             </button>
           ))}
-          {card.kind === "metric" || card.kind === "table" ? (
-            <FactoryCardOptionsPopover
-              card={card}
-              placed={placed}
-              name={name}
-              layout={layout}
-              controlClassName={cn(CONTROL_CLASS, "ml-1")}
-            />
-          ) : null}
-          <button
-            type="button"
-            aria-label={t(I18nKey.FACTORIES$REMOVE_CARD, { name })}
-            onClick={() => layout.remove(card.id)}
-            className={cn(CONTROL_CLASS, "ml-1")}
-          >
-            <X className="size-4" aria-hidden />
-          </button>
+          <div className="flex items-center">
+            {card.kind === "metric" || card.kind === "table" ? (
+              <FactoryCardOptionsPopover
+                card={card}
+                placed={placed}
+                name={name}
+                layout={layout}
+                controlClassName={cn(CONTROL_CLASS, "ml-1")}
+              />
+            ) : null}
+            <button
+              type="button"
+              aria-label={t(I18nKey.FACTORIES$REMOVE_CARD, { name })}
+              onClick={() => layout.remove(card.id)}
+              className={cn(CONTROL_CLASS, "ml-1")}
+            >
+              <X className="size-4" aria-hidden />
+            </button>
+          </div>
         </div>
       ) : null}
       <h3 className="truncate text-sm text-muted">{name}</h3>

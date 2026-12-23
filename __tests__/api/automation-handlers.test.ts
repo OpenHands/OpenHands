@@ -133,7 +133,7 @@ describe("Automation MSW Handlers", () => {
   });
 
   describe("POST /api/automation/v1/factories/:id/pages/default/reads", () => {
-    it("answers a day series for a card with group_by and a scalar otherwise", async () => {
+    it("answers a day series for a card with group_by, a table for a table card and a scalar otherwise", async () => {
       // Act
       const res = await fetch(
         `/api/automation/v1/factories/${MOCK_METRICS_FACTORY_ID}/pages/default/reads`,
@@ -145,6 +145,7 @@ describe("Automation MSW Handlers", () => {
             cards: [
               { card_id: "merged-prs" },
               { card_id: "merged-prs-over-time" },
+              { card_id: "open-prs" },
             ],
           }),
         },
@@ -166,6 +167,12 @@ describe("Automation MSW Handlers", () => {
           .slice(0, -1)
           .every((point: { state: string }) => point.state === "complete"),
       ).toBe(true);
+      expect(cards[2].result).toMatchObject({
+        type: "table",
+        headline: 5,
+        total_rows: 5,
+      });
+      expect(cards[2].result.rows).toHaveLength(3);
     });
   });
 

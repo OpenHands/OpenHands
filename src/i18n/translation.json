@@ -48959,6 +48959,24 @@
     "ca": "Tothom veu la disposició que deses: les targetes, el seu ordre i les seves mides. Les altres opcions de les targetes i les targetes d'exemple encara no es desen.",
     "id": "Semua orang melihat tata letak yang Anda simpan: kartu, urutan, dan ukurannya. Opsi kartu lainnya dan kartu contoh belum disimpan."
   },
+  "FACTORIES$EDIT_LAYOUT_HINT_WITH_DISPLAY": {
+    "en": "Everyone sees the layout you save: the cards, their order, their sizes, titles and footers. Other card options and sample cards are not saved yet.",
+    "zh-CN": "所有人都会看到您保存的布局：卡片、顺序、大小、标题和页脚。其他卡片选项和示例卡片暂不保存。",
+    "zh-TW": "所有人都會看到您儲存的版面配置：卡片、順序、大小、標題和頁尾。其他卡片選項和範例卡片暫不儲存。",
+    "de": "Alle sehen das Layout, das du speicherst: die Karten, ihre Reihenfolge, ihre Größen, Titel und Fußzeilen. Andere Kartenoptionen und Beispielkarten werden noch nicht gespeichert.",
+    "ko-KR": "저장한 레이아웃은 모두에게 표시됩니다: 카드, 순서, 크기, 제목, 바닥글. 다른 카드 옵션과 샘플 카드는 아직 저장되지 않습니다.",
+    "no": "Alle ser oppsettet du lagrer: kortene, rekkefølgen, størrelsene, titlene og bunntekstene. Andre kortvalg og eksempelkort lagres ikke ennå.",
+    "it": "Tutti vedono il layout che salvi: le schede, il loro ordine, le loro dimensioni, i titoli e i piè di pagina. Le altre opzioni delle schede e le schede di esempio non vengono ancora salvate.",
+    "pt": "Todos veem o layout que você salva: os cartões, a ordem, os tamanhos, os títulos e os rodapés. As outras opções dos cartões e os cartões de exemplo ainda não são salvos.",
+    "es": "Todos ven el diseño que guardas: las tarjetas, su orden, sus tamaños, títulos y pies. Las demás opciones de las tarjetas y las tarjetas de ejemplo aún no se guardan.",
+    "ar": "يرى الجميع التخطيط الذي تحفظه: البطاقات وترتيبها وأحجامها وعناوينها وتذييلاتها. خيارات البطاقات الأخرى والبطاقات النموذجية لا تُحفظ بعد.",
+    "fr": "Tout le monde voit la disposition que vous enregistrez : les cartes, leur ordre, leurs tailles, leurs titres et leurs pieds de carte. Les autres options des cartes et les cartes d'exemple ne sont pas encore enregistrées.",
+    "tr": "Kaydettiğiniz düzeni herkes görür: kartlar, sıraları, boyutları, başlıkları ve alt bilgileri. Diğer kart seçenekleri ve örnek kartlar henüz kaydedilmez.",
+    "ja": "保存したレイアウトは全員に表示されます：カード、その順序、サイズ、タイトルとフッター。その他のカードオプションとサンプルカードはまだ保存されません。",
+    "uk": "Усі бачать макет, який ви зберігаєте: картки, їхній порядок, розміри, назви й нижні рядки. Інші параметри карток і зразкові картки поки не зберігаються.",
+    "ca": "Tothom veu la disposició que deses: les targetes, el seu ordre, les seves mides, els títols i els peus. Les altres opcions de les targetes i les targetes d'exemple encara no es desen.",
+    "id": "Semua orang melihat tata letak yang Anda simpan: kartu, urutan, ukuran, judul, dan catatan bawahnya. Opsi kartu lainnya dan kartu contoh belum disimpan."
+  },
   "FACTORIES$LAYOUT_CONFLICT": {
     "en": "Someone else changed this layout while you were editing. Loading the latest version drops your changes.",
     "zh-CN": "在您编辑期间，其他人更改了此布局。加载最新版本会丢弃您的更改。",

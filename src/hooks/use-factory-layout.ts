@@ -75,6 +75,8 @@ export function useFactoryLayout(
     /** Only a page the service answered for can be saved. */
     canEdit: page.data !== undefined,
     isEditing: draft !== null,
+    /** Save also keeps each card's title and footer, not only its size. */
+    savesDisplay,
     isSaving: savePage.isPending,
     /** Someone else saved the page after these changes started. */
     hasConflict: draft !== null && getErrorStatus(savePage.error) === 409,
