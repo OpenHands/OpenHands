@@ -18,8 +18,13 @@ import { useDraftPersistence } from "./use-draft-persistence";
  */
 export const useChatInputLogic = ({
   persistDraft = true,
-}: { persistDraft?: boolean } = {}) => {
-  const chatInputRef = useRef<HTMLDivElement | null>(null);
+  inputRef,
+}: {
+  persistDraft?: boolean;
+  inputRef?: React.RefObject<HTMLDivElement | null>;
+} = {}) => {
+  const ownInputRef = useRef<HTMLDivElement | null>(null);
+  const chatInputRef = inputRef ?? ownInputRef;
   // Optional because the chat input also renders on the home page, where no
   // conversation route is mounted yet. Draft persistence is conversation-
   // scoped, so it no-ops when this is undefined.

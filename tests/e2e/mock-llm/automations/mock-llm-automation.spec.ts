@@ -730,7 +730,7 @@ test.describe("mock-LLM automation lifecycle", () => {
       ).toBeTruthy();
       if (runConversationId) {
         const runLinks = page.locator(
-          `a[href="/conversations/${runConversationId}"]`,
+          `a[href*="/conversations/${runConversationId}"]`,
         );
         // There may be multiple matching links (e.g. header + activity row);
         // assert at least one exists and click the first.

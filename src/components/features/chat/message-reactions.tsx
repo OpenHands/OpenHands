@@ -5,7 +5,6 @@ import type { ReactionEmoji } from "@openhands/typescript-client";
 import { useShallow } from "zustand/react/shallow";
 import { conversationReactionsService } from "#/api/conversation-reactions-service/conversation-reactions-service.api";
 import { useOptionalConversationId } from "#/hooks/use-conversation-id";
-import { useIsExperimentalFeatureEnabled } from "#/hooks/query/use-experimental-features";
 import { useClickOutsideElement } from "#/hooks/use-click-outside-element";
 import { useCloseOnEscape } from "#/hooks/use-close-on-escape";
 import { I18nKey } from "#/i18n/declaration";
@@ -13,9 +12,6 @@ import { useEventStore, type OHEvent } from "#/stores/use-event-store";
 import { cn } from "#/utils/utils";
 import { displayApiErrorToast } from "#/utils/custom-toast-handlers";
 import { useIsReadMember } from "#/hooks/query/use-member-sign-in";
-
-export const CONVERSATION_REACTIONS_EXPERIMENTAL_FEATURE =
-  "conversation_reactions";
 
 const EMOJI_GLYPHS: Record<ReactionEmoji, string> = {
   eyes: "👀",
@@ -109,15 +105,11 @@ export function useMessageReactions(
   const key = useEventStore((state) =>
     eventId ? (reactionIndex(state.events).get(eventId) ?? "") : "",
   );
-  const enabled = useIsExperimentalFeatureEnabled(
-    CONVERSATION_REACTIONS_EXPERIMENTAL_FEATURE,
-  );
   const { conversationId } = useOptionalConversationId();
   // A read member (Guest included) sees reactions but cannot add one.
   const readOnly = useIsReadMember();
   const canReact =
     !!eventId &&
-    enabled &&
     !!conversationId &&
     author === "agent" &&
     !isFromPlanningAgent &&
@@ -150,7 +142,7 @@ function visibleBounds(element: HTMLElement): { left: number; right: number } {
 /**
  * Emoji reactions under a chat message: the agent's (from its `react` tool)
  * and the user's. On the agent's messages the user can add or take off
- * their own reaction while the "Conversation reactions" feature is on.
+ * their own reaction.
  */
 export function MessageReactions({
   state: { eventId, author, key, canReact, conversationId },
@@ -346,9 +338,7 @@ export function MessageReactions({
               className={cn(
                 "absolute z-10 flex gap-0.5 rounded-full border border-border bg-base-secondary px-1 py-0.5 shadow-sm",
                 placement.above
-                  ? // A measured shift, so it has no theme-scale value.
-                    // eslint-disable-next-line shadcn/no-arbitrary-values
-                    "bottom-full left-[var(--picker-shift)] mb-1"
+                  ? "bottom-full left-(--picker-shift) mb-1"
                   : "left-7 top-1/2 -translate-y-1/2",
               )}
             >

@@ -26,7 +26,7 @@ export function ToggleButton({
       )}
     >
       <div className="flex items-center">
-        <Typography.Text className="font-bold text-content-2">
+        <Typography.Text weight="bold" className="text-content-2">
           {title}
         </Typography.Text>
       </div>
