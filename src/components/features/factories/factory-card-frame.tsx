@@ -5,6 +5,10 @@ import {
   CARD_SIZE_LABEL,
   FactoryCardSizeGlyph,
 } from "#/components/features/factories/factory-card-size-glyph";
+import {
+  FactoryCardLink,
+  type CardLink,
+} from "#/components/features/factories/factory-card-link";
 import { FactoryCardOptionsPopover } from "#/components/features/factories/factory-card-options-popover";
 import {
   sizesInOrder,
@@ -41,6 +45,7 @@ export function FactoryCardFrame({
   placed,
   title,
   layout,
+  link,
   onMoveWithKeyboard,
   dropLine,
   children,
@@ -50,6 +55,8 @@ export function FactoryCardFrame({
   /** The saved title override, else the card's own. */
   title: string;
   layout: FactoryLayout;
+  /** Makes the whole card a link. Null: the card is not clickable. */
+  link: CardLink | null;
   onMoveWithKeyboard: (placementId: string, step: -1 | 1) => void;
   /** Where the dragged card would land, drawn on this edge. */
   dropLine: "left" | "right" | "top" | "bottom" | null;
@@ -70,6 +77,7 @@ export function FactoryCardFrame({
         "relative flex min-w-0 flex-col p-4",
         SIZE_CLASS[size],
         layout.isEditing && "inset-ring inset-ring-border",
+        link && "isolate hover:bg-interactive-hover-low",
         layout.dragged?.kind === "placement" &&
           layout.dragged.placementId === placed.placementId &&
           "opacity-40",
@@ -172,7 +180,9 @@ export function FactoryCardFrame({
           {getApiErrorMessage(optionError, "")}
         </p>
       ) : null}
-      <h3 className="truncate text-sm text-muted">{name}</h3>
+      <h3 className="truncate text-sm text-muted">
+        {link ? <FactoryCardLink link={link}>{name}</FactoryCardLink> : name}
+      </h3>
       <div
         className={cn(
           "flex min-h-0 flex-1 flex-col",

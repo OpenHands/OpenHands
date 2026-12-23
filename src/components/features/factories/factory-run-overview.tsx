@@ -9,6 +9,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { isSampleCardId } from "#/api/factory-cards/fixtures";
 import { ErrorState } from "#/components/features/automations/error-state";
+import { resolveCardLink } from "#/components/features/factories/factory-card-link";
 import { FactoryCardFrame } from "#/components/features/factories/factory-card-frame";
 import { builtinRunReads } from "#/components/features/factories/builtin-run-reads";
 import {
@@ -236,6 +237,12 @@ export function FactoryRunOverview({
     return { status: "loading" };
   };
 
+  // While editing, a card is arranged, not opened.
+  const linkOf = (card: FactoryCard) =>
+    layout.isEditing || card.kind !== "metric"
+      ? null
+      : resolveCardLink(card.declaration.link?.url);
+
   const renderBody = (
     card: FactoryCard,
     placementId: string,
@@ -270,6 +277,7 @@ export function FactoryRunOverview({
         view={entry.view}
         title={title}
         state={stateOf(card, placementId)}
+        link={linkOf(card)}
         isSample={isSampleCardId(card.id)}
         testId={
           card.source === "builtin"
@@ -331,6 +339,7 @@ export function FactoryRunOverview({
               placed={entry}
               title={cardTitle(card, entry)}
               layout={layout}
+              link={linkOf(card)}
               dropLine={
                 layout.dragged && drop?.place.id === placementId
                   ? drop.line

@@ -42,6 +42,7 @@ async function renderCard(
       view={view}
       title={card.display.title}
       state={{ status: "read", read }}
+      link={null}
       testId="value"
       isSample={isSample}
     />,
@@ -125,6 +126,7 @@ describe("MetricCard", () => {
         view={resolveView(card, "small", undefined)}
         title={card.display.title}
         testId="value"
+        link={null}
         state={{
           status: "read",
           read: {

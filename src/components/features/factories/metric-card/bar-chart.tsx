@@ -69,7 +69,7 @@ export function BarChart({
                 data-testid={bar.testId}
                 data-state={bar.state}
                 aria-label={bar.ariaLabel}
-                className="relative flex h-full min-w-0 flex-1 cursor-default flex-col justify-end pb-2 focus:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+                className="relative z-20 flex h-full min-w-0 flex-1 cursor-default flex-col justify-end pb-2 focus:outline-none focus-visible:ring-1 focus-visible:ring-focus"
               >
                 {bar.state === "missing" ? (
                   <span className="block h-1.5 w-full rounded-t-xs border border-dotted border-text-dim" />
