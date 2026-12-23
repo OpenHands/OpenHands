@@ -202,6 +202,8 @@ export interface ScalarMetricCardReadRequest {
   headline: MetricHeadline;
   /** A window this placement chose over its declaration's, saved or not yet. */
   previewWindow?: MetricWindow;
+  /** The buckets this placement reads when its chart or bucket differs from its declaration's; `none` reads one total. */
+  previewGroupBy?: MetricBucket | "none";
 }
 
 export interface TableMetricCardReadRequest {

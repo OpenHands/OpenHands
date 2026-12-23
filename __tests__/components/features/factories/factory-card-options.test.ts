@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FIXTURE_DECLARATIONS } from "#/api/factory-cards/fixtures";
-import type { FactoryPagePlacement } from "#/types/automation";
+import type { Factory, FactoryPagePlacement } from "#/types/automation";
+import type { MetricCardView } from "#/types/factory-cards";
 import {
   bucketOf,
   choicesFor,
@@ -11,11 +12,13 @@ import {
   BUILTIN_CARDS,
   addCard,
   cardOptionChanges,
+  factoryCardsFor,
   findFactoryCard,
   layoutChanges,
   layoutFromPlacements,
   moveCard,
   placementsFor,
+  sizesInOrder,
   withCardOptions,
   type MetricFactoryCard,
   type PlacedCard,
@@ -147,6 +150,162 @@ describe("card view options", () => {
       headline: "latest",
       bucket: null,
     });
+  });
+});
+
+describe("an installed metric card's options", () => {
+  const factory: Factory = {
+    id: "f-core",
+    name: "Core",
+    automation_count: 0,
+    created_at: "2026-12-01T00:00:00Z",
+    updated_at: "2026-12-01T00:00:00Z",
+    metric_cards: [
+      {
+        id: "merged-prs",
+        type: "metric",
+        title: "Merged PRs",
+        query: { key: "merged_prs", operation: "sum" },
+        default_view: { size: "tall", chart: "sparkline", group_by: "day" },
+      },
+      {
+        id: "spend",
+        type: "metric",
+        title: "Spend",
+        query: { key: "spend", operation: "sum" },
+      },
+    ],
+    outcome_keys: {
+      merged_prs: { kind: "flow" },
+      spend: { kind: "flow", grain: "day" },
+    },
+  };
+  const installed = (id: string, savesCardOptions: boolean) => {
+    const card = findFactoryCard(
+      id,
+      factoryCardsFor(factory, { savesCardOptions }),
+    );
+    if (card?.kind !== "metric") throw new Error(id);
+    return card;
+  };
+  const offered = (
+    card: MetricFactoryCard,
+    saved?: Partial<MetricCardView>,
+  ) => {
+    const view = resolveCardView(card, "tall", saved);
+    return choicesFor(card.declaration, "tall", card.viewChoices, view.window);
+  };
+
+  it("starts from what the spec declares, and lets each choice be changed when the service saves card options", () => {
+    // Arrange
+    const card = installed("merged-prs", true);
+
+    // Act
+    const view = resolveCardView(card, "tall", undefined);
+
+    // Assert
+    expect(view).toMatchObject({
+      size: "tall",
+      chart: "sparkline",
+      bucket: "day",
+      window: "7d",
+      headline: "window_total",
+    });
+    expect(offered(card)).toMatchObject({
+      chart: ["none", "sparkline"],
+      window: ["24h", "7d", "30d", "all"],
+      bucket: ["hour", "day", "week"],
+      headline: ["window_total"],
+    });
+  });
+
+  it("keeps every choice as declared when the service does not save card options", () => {
+    // Arrange
+    const card = installed("merged-prs", false);
+
+    // Act
+    const view = resolveCardView(card, "tall", {
+      chart: "none",
+      window: "30d",
+      bucket: "week",
+    });
+
+    // Assert
+    expect(view).toMatchObject({
+      chart: "sparkline",
+      window: "7d",
+      bucket: "day",
+    });
+    expect(offered(card)).toMatchObject({
+      chart: ["sparkline"],
+      window: ["7d"],
+      bucket: ["day"],
+      headline: ["window_total"],
+    });
+  });
+
+  it("offers hours only over a short window, and none for a key reported by day", () => {
+    // Arrange
+    const merged = installed("merged-prs", true);
+    const spend = installed("spend", true);
+
+    // Act
+    const overMonth = resolveCardView(merged, "tall", {
+      bucket: "hour",
+      window: "30d",
+    });
+
+    // Assert
+    expect(offered(merged, { window: "24h" }).bucket).toContain("hour");
+    expect(offered(merged, { window: "30d" }).bucket).not.toContain("hour");
+    expect(overMonth.bucket).toBe("day");
+    expect(offered(spend).bucket).toEqual(["auto", "day", "week"]);
+  });
+
+  it("reads a changed chart or bucket as a preview, and nothing extra for the declared one", () => {
+    // Arrange
+    const merged = installed("merged-prs", true);
+    const spend = installed("spend", true);
+
+    // Act
+    const declared = readRequest(
+      merged.declaration,
+      resolveCardView(merged, "tall", undefined),
+      merged.id,
+    );
+    const weekly = readRequest(
+      merged.declaration,
+      resolveCardView(merged, "tall", { bucket: "week" }),
+      merged.id,
+    );
+    const total = readRequest(
+      merged.declaration,
+      resolveCardView(merged, "tall", { chart: "none" }),
+      merged.id,
+    );
+    const charted = readRequest(
+      spend.declaration,
+      resolveCardView(spend, "tall", { chart: "sparkline" }),
+      spend.id,
+    );
+
+    // Assert
+    expect(declared).not.toHaveProperty("previewGroupBy");
+    expect(weekly).toMatchObject({ bucket: "week", previewGroupBy: "week" });
+    expect(total).toMatchObject({ bucket: null, previewGroupBy: "none" });
+    expect(charted).toMatchObject({ bucket: "day", previewGroupBy: "day" });
+  });
+
+  it("offers every size when the spec names none, starting at its declared size", () => {
+    // Arrange
+    const merged = installed("merged-prs", true);
+    const spend = installed("spend", true);
+
+    // Assert
+    expect(sizesInOrder(merged)).toEqual(["small", "tall", "large", "full"]);
+    expect(merged.declaration.view.size).toBe("tall");
+    expect(sizesInOrder(spend)).toEqual(["small", "tall", "large", "full"]);
+    expect(spend.declaration.view.size).toBe("small");
   });
 });
 

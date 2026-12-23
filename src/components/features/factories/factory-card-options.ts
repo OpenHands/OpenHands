@@ -16,7 +16,26 @@ import type {
 export type ViewOption = Exclude<keyof MetricCardView, "size" | "title">;
 
 export const WINDOWS: MetricWindow[] = ["24h", "7d", "30d", "all"];
-export const BUCKETS: (MetricBucket | "auto")[] = ["auto", "day", "week"];
+export const BUCKETS: (MetricBucket | "auto")[] = [
+  "auto",
+  "hour",
+  "day",
+  "week",
+];
+
+/** Hourly points over a longer window pass the service's cap of 366 points. */
+const HOURLY_WINDOWS: readonly MetricWindow[] = ["24h", "7d"];
+
+/** A bucket finer than a key's period would split one report; an hour needs a short window. */
+function bucketsFor(
+  declaration: Pick<MetricCardDeclaration, "key">,
+  window?: MetricWindow,
+): (MetricBucket | "auto")[] {
+  const allowsHour =
+    declaration.key.grain !== "day" &&
+    (window === undefined || HOURLY_WINDOWS.includes(window));
+  return BUCKETS.filter((bucket) => bucket !== "hour" || allowsHour);
+}
 export const CHARTS: MetricChart[] = ["none", "sparkline", "bars"];
 export const FOOTERS: MetricFooter[] = ["count", "total", "as_of", "none"];
 
@@ -40,7 +59,7 @@ export function choicesFor(
     // A sparkline is the small card's chart; bars need the room of a bigger one.
     chart: size === "small" ? ["none", "sparkline"] : CHARTS,
     window: WINDOWS,
-    bucket: BUCKETS,
+    bucket: bucketsFor(declaration, window),
     // A 24 hour window holds only today, which is never a full bucket.
     headline: headlinesFor(declaration).filter(
       (headline) => !(window === "24h" && headline === "last_full_bucket"),
@@ -76,15 +95,13 @@ export function resolveView(
     return (from.includes(fallback) ? fallback : from[0]) as MetricCardView[K];
   };
   const window = pick("window");
+  const inWindow = choicesFor(declaration, size, limits, window);
   return {
     size,
     chart: pick("chart"),
     window,
-    bucket: pick("bucket"),
-    headline: pick(
-      "headline",
-      choicesFor(declaration, size, limits, window).headline,
-    ),
+    bucket: pick("bucket", inWindow.bucket),
+    headline: pick("headline", inWindow.headline),
     footer: pick("footer"),
     ...(saved?.title?.trim() && { title: saved.title.trim() }),
   };
@@ -140,16 +157,20 @@ export function readRequest(
   if (!("headline" in view)) {
     throw new Error(`Metric card ${declaration.id} has a table view`);
   }
+  const bucket = bucketOf(view);
   return {
     cardId: declaration.id,
     placementId,
     key: declaration.key,
     operation: declaration.operation,
     window: view.window,
-    bucket: bucketOf(view),
+    bucket,
     headline: view.headline,
     ...(view.window !== declaration.view.window && {
       previewWindow: view.window,
+    }),
+    ...(bucket !== bucketOf(declaration.view) && {
+      previewGroupBy: bucket ?? "none",
     }),
   };
 }

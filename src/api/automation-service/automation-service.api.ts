@@ -457,19 +457,30 @@ function metricReadRequestBody(requests: readonly MetricCardReadRequest[]) {
       requests.find(
         (request) => !("previewWindow" in request && request.previewWindow),
       )?.window ?? "7d",
-    cards: requests.map((request) => ({
-      card_id: request.cardId,
-      // A service that predates placement ids refuses the field, and a card
-      // placed once needs none.
-      ...(request.placementId !== request.cardId && {
-        placement_id: request.placementId,
-      }),
-      // Only a service that saves card options lets a placement choose a
-      // window, and it reads this unsaved preview over the saved one.
-      ...("previewWindow" in request &&
-        request.previewWindow && { view: { window: request.previewWindow } }),
-    })),
+    cards: requests.map((request) => {
+      const view = previewView(request);
+      return {
+        card_id: request.cardId,
+        // A service that predates placement ids refuses the field, and a card
+        // placed once needs none.
+        ...(request.placementId !== request.cardId && {
+          placement_id: request.placementId,
+        }),
+        // Only a service that saves card options lets a placement choose a
+        // window or buckets, and it reads this preview over the saved view.
+        ...(view && { view }),
+      };
+    }),
   };
+}
+
+function previewView(request: MetricCardReadRequest) {
+  if (!("headline" in request)) return null;
+  const view = {
+    ...(request.previewWindow && { window: request.previewWindow }),
+    ...(request.previewGroupBy && { group_by: request.previewGroupBy }),
+  };
+  return Object.keys(view).length > 0 ? view : null;
 }
 
 async function readFactoryCardStream(

@@ -259,7 +259,8 @@ function toMetricDeclaration(
       }),
       ...(card.display?.currency && { currency: card.display.currency }),
     },
-    sizes: (sizes.length ? sizes : [size]) as [CardSize, ...CardSize[]],
+    // A spec that names no sizes gets every size, as a table card does.
+    sizes: (sizes.length ? sizes : SIZE_ORDER) as [CardSize, ...CardSize[]],
     view: {
       size,
       chart,
@@ -319,8 +320,27 @@ function toTableDeclaration(
 }
 
 /**
+ * The options of an installed metric card that the service can save and read:
+ * its card options have no bars and no last-full-bucket headline. "From the
+ * window" has no saved value, so it is offered only when it is the declared bucket.
+ */
+function savableViewChoices(
+  declaration: MetricCardDeclaration,
+): MetricFactoryCard["viewChoices"] {
+  return {
+    chart: ["none", "sparkline"],
+    headline: ["window_total", "latest"],
+    bucket:
+      declaration.view.bucket === "auto"
+        ? ["auto", "hour", "day", "week"]
+        : ["hour", "day", "week"],
+  };
+}
+
+/**
  * `savesCardOptions`: the service saves each placement's options, so an
- * installed metric card's window can be chosen for that placement.
+ * installed metric card's chart, window, bucket and headline can be chosen
+ * for that placement. Otherwise they stay as declared.
  */
 export function factoryCardsFor(
   factory: Factory | undefined,
@@ -354,14 +374,14 @@ export function factoryCardsFor(
               title: { text: declaration.display.title },
               sizes: declaration.sizes,
               declaration,
-              viewChoices: {
-                chart: [declaration.view.chart],
-                bucket: [declaration.view.bucket],
-                headline: [declaration.view.headline],
-                ...(!savesCardOptions && {
-                  window: [declaration.view.window],
-                }),
-              },
+              viewChoices: savesCardOptions
+                ? savableViewChoices(declaration)
+                : {
+                    chart: [declaration.view.chart],
+                    bucket: [declaration.view.bucket],
+                    headline: [declaration.view.headline],
+                    window: [declaration.view.window],
+                  },
             },
           ];
         })
