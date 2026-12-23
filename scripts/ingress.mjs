@@ -151,8 +151,7 @@ function parsePort(value) {
   if (value === undefined || value === null || value === "") {
     return undefined;
   }
-  const parsed =
-    typeof value === "number" ? value : Number.parseInt(value, 10);
+  const parsed = typeof value === "number" ? value : Number.parseInt(value, 10);
   return Number.isInteger(parsed) && parsed >= 0 && parsed <= 65535
     ? parsed
     : undefined;
