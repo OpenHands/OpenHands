@@ -46,17 +46,42 @@ function addRecordValues(
   }
 }
 
+function decodeUrlComponent(value: string): string | undefined {
+  try {
+    return decodeURIComponent(value.replace(/\+/g, " "));
+  } catch {
+    return undefined;
+  }
+}
+
 function addUrlSecrets(values: Set<string>, rawUrl: string | undefined): void {
   if (!rawUrl) return;
   try {
     const url = new URL(rawUrl);
     addValue(values, url.username);
     addValue(values, url.password);
-    addValue(values, decodeURIComponent(url.username));
-    addValue(values, decodeURIComponent(url.password));
-    url.searchParams.forEach((value, name) => {
-      if (SECRETLIKE_PARAM_NAME.test(name)) addValue(values, value);
-    });
+    const decodedUsername = decodeUrlComponent(url.username);
+    const decodedPassword = decodeUrlComponent(url.password);
+    addValue(values, decodedUsername);
+    addValue(values, decodedPassword);
+
+    const queryStart = rawUrl.indexOf("?");
+    if (queryStart === -1) return;
+    const fragmentStart = rawUrl.indexOf("#", queryStart + 1);
+    const rawQuery = rawUrl.slice(
+      queryStart + 1,
+      fragmentStart === -1 ? undefined : fragmentStart,
+    );
+    for (const pair of rawQuery.split("&")) {
+      if (!pair) continue;
+      const separator = pair.indexOf("=");
+      const rawName = separator === -1 ? pair : pair.slice(0, separator);
+      const rawValue = separator === -1 ? "" : pair.slice(separator + 1);
+      const name = decodeUrlComponent(rawName) ?? rawName;
+      if (!SECRETLIKE_PARAM_NAME.test(name)) continue;
+      addValue(values, rawValue);
+      addValue(values, decodeUrlComponent(rawValue));
+    }
   } catch {
     // Not a parseable URL — nothing to collect.
   }
