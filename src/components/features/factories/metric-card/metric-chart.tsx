@@ -1,14 +1,15 @@
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
-import { Tooltip } from "#/components/shared/tooltip";
 import { I18nKey } from "#/i18n/declaration";
 import type {
+  MetricBucket,
   MetricCardDisplay,
   MetricChart as MetricChartType,
   MetricPoint,
 } from "#/types/factory-cards";
 import { formatMetric } from "#/utils/factory-cards/format-metric";
 import { cn } from "#/utils/utils";
+import { BarChart, type BarSpec } from "./bar-chart";
 
 const SPARK_W = 100;
 const SPARK_H = 32;
@@ -20,15 +21,31 @@ const isUnderReported = (point: MetricPoint) =>
   point.reported < point.expected;
 
 /** The lines a bucket's tooltip and label say, state included. */
-function usePointText(display: MetricCardDisplay, asOf: string) {
+function usePointText(
+  display: MetricCardDisplay,
+  asOf: string,
+  bucketUnit?: MetricBucket,
+) {
   const { t, i18n } = useTranslation("openhands");
   const locale = i18n.language;
-  const date = (point: MetricPoint) =>
-    new Date(point.time).toLocaleDateString(locale, {
+  const date = (point: MetricPoint) => {
+    const at = new Date(point.time);
+    if (bucketUnit === "hour") {
+      return at.toLocaleString(locale, {
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23",
+        timeZone: "UTC",
+      });
+    }
+    return at.toLocaleDateString(locale, {
       month: "short",
       day: "numeric",
       timeZone: "UTC",
     });
+  };
   const describe = (point: MetricPoint) => {
     const lines = [
       `${date(point)} · ${formatMetric(point.value, display, locale)}`,
@@ -62,84 +79,41 @@ function Bars({
   points,
   display,
   asOf,
+  bucketUnit,
 }: {
   points: MetricPoint[];
   display: MetricCardDisplay;
   asOf: string;
+  bucketUnit?: MetricBucket;
 }) {
-  const { date, describe } = usePointText(display, asOf);
-  const max = Math.max(0, ...points.map((point) => point.value ?? 0));
-  const share = (value: number | null) =>
-    max === 0 ? "0%" : `${((value ?? 0) / max) * 100}%`;
+  const { date, describe } = usePointText(display, asOf, bucketUnit);
   const first = points[0];
   const last = points.at(-1);
+  if (!first || !last) return null;
+
+  const bars: BarSpec[] = points.map((point) => {
+    const lines = describe(point);
+    return {
+      key: point.time,
+      testId: "metric-bar",
+      state: point.state,
+      ariaLabel: lines.join(", "),
+      tooltip: lines.map((line) => <span key={line}>{line}</span>),
+      segments: [
+        { id: "value", value: point.value ?? 0, color: "text-content-2" },
+      ],
+      marker: isUnderReported(point) ? (
+        <span
+          aria-hidden="true"
+          data-testid="metric-bar-under-reported"
+          className="absolute bottom-0 left-1/2 size-1 -translate-x-1/2 rounded-xs bg-text-dim"
+        />
+      ) : null,
+    };
+  });
 
   return (
-    <div className="mt-3 flex min-h-0 flex-1 flex-col">
-      <div
-        className={cn(
-          "flex min-h-0 flex-1 items-stretch",
-          // A 4 px gap leaves no room for bars past a few dozen days.
-          points.length > 30 ? "gap-px" : "gap-1",
-        )}
-      >
-        {points.map((point) => {
-          const lines = describe(point);
-          return (
-            <Tooltip
-              key={point.time}
-              placement="top"
-              className="rounded-xl border border-border bg-base-secondary p-3 text-contrast shadow-xl"
-              content={
-                <div className="flex flex-col gap-1 text-xs">
-                  {lines.map((line) => (
-                    <span key={line}>{line}</span>
-                  ))}
-                </div>
-              }
-            >
-              <button
-                type="button"
-                data-testid="metric-bar"
-                data-state={point.state}
-                aria-label={lines.join(", ")}
-                className="relative flex h-full min-w-0 flex-1 cursor-default flex-col justify-end pb-2 focus:outline-none focus-visible:ring-1 focus-visible:ring-focus"
-              >
-                {point.state === "missing" ? (
-                  <span className="block h-1.5 w-full rounded-t-xs border border-dotted border-text-dim" />
-                ) : (
-                  <span
-                    style={{ "--share": share(point.value) } as CSSProperties}
-                    className={cn(
-                      "block h-(--share) min-h-0.5 w-full rounded-t-xs",
-                      point.state === "complete"
-                        ? "bg-content-2"
-                        : "metric-bar-partial border border-content-2",
-                    )}
-                  />
-                )}
-                {isUnderReported(point) ? (
-                  <span
-                    aria-hidden="true"
-                    data-testid="metric-bar-under-reported"
-                    className="absolute bottom-0 left-1/2 size-1 -translate-x-1/2 rounded-xs bg-text-dim"
-                  />
-                ) : null}
-              </button>
-            </Tooltip>
-          );
-        })}
-      </div>
-      {first && last ? (
-        <div
-          aria-hidden="true"
-          className="mt-1 flex justify-between text-xs text-muted"
-        >
-          <span>{date(first)}</span>
-          <span>{date(last)}</span>
-        </div>
-      ) : null}
-    </div>
+    <BarChart bars={bars} firstLabel={date(first)} lastLabel={date(last)} />
   );
 }
 
@@ -234,16 +208,25 @@ export function MetricChart({
   display,
   asOf,
   title,
+  bucketUnit,
 }: {
   chart: Exclude<MetricChartType, "none">;
   points: MetricPoint[];
   display: MetricCardDisplay;
   asOf: string;
   title: string;
+  bucketUnit?: MetricBucket;
 }) {
-  const { describe } = usePointText(display, asOf);
+  const { describe } = usePointText(display, asOf, bucketUnit);
   if (chart === "bars") {
-    return <Bars points={points} display={display} asOf={asOf} />;
+    return (
+      <Bars
+        points={points}
+        display={display}
+        asOf={asOf}
+        bucketUnit={bucketUnit}
+      />
+    );
   }
   const label = `${title}: ${points
     .map((point) => describe(point).join(", "))
