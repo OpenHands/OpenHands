@@ -7,6 +7,7 @@ import {
 } from "#/components/features/factories/factory-card-size-glyph";
 import type { FactoryCard } from "#/components/features/factories/factory-cards";
 import type { FactoryLayout } from "#/hooks/use-factory-layout";
+import { useFactoryPageCardDisplaySupported } from "#/hooks/query/use-factories";
 import { I18nKey } from "#/i18n/declaration";
 import { extensionModuleCardSurfaceClassName } from "#/utils/extension-module-card-classes";
 import { cn } from "#/utils/utils";
@@ -16,7 +17,12 @@ const GROUPS: { source: FactoryCard["source"]; label: I18nKey }[] = [
   { source: "automation", label: I18nKey.FACTORIES$CARDS_FROM_AUTOMATIONS },
 ];
 
-/** The cards that are not on the page. Add one with its button, or drag it onto the page. */
+/**
+ * The cards to add, with a button or by dragging them onto the page. A service
+ * that lists `factoryPageCardDisplay` takes the same card more than once, so
+ * every card stays listed. An older one does not know `placement_id` and
+ * refuses the page, so only the cards that are not on it are listed.
+ */
 export function FactoryCardPicker({
   cardsCatalog,
   layout,
@@ -25,6 +31,12 @@ export function FactoryCardPicker({
   layout: FactoryLayout;
 }) {
   const { t } = useTranslation("openhands");
+  const allowsRepeats = useFactoryPageCardDisplaySupported();
+  const available = allowsRepeats
+    ? cardsCatalog
+    : cardsCatalog.filter(
+        (card) => !layout.cards.some(({ id }) => id === card.id),
+      );
 
   return (
     <section
@@ -36,15 +48,24 @@ export function FactoryCardPicker({
           {t(I18nKey.FACTORIES$ADD_CARDS)}
         </h2>
         <p className="mt-1 text-xs text-muted">
-          {t(I18nKey.FACTORIES$ADD_CARDS_HINT)}
+          {t(
+            allowsRepeats
+              ? I18nKey.FACTORIES$ADD_CARDS_HINT_REPEAT
+              : I18nKey.FACTORIES$ADD_CARDS_HINT,
+          )}
         </p>
       </div>
       {GROUPS.map(({ source, label }) => {
-        const cards = cardsCatalog.filter((card) => card.source === source);
-        if (cards.length === 0) return null;
+        const cards = available.filter((card) => card.source === source);
+        if (cards.length === 0 && allowsRepeats) return null;
         return (
           <div key={source} className="flex flex-col gap-2">
             <h3 className="px-2 text-xs text-muted">{t(label)}</h3>
+            {cards.length === 0 && (
+              <p className="px-2 text-xs text-text-dim">
+                {t(I18nKey.FACTORIES$ALL_CARDS_ADDED)}
+              </p>
+            )}
             <ul className="flex flex-col gap-2">
               {cards.map((card) => {
                 const name =
