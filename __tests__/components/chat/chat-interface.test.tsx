@@ -1076,6 +1076,105 @@ describe("ChatInterface - Saved draft after submit", () => {
   });
 });
 
+describe("ChatInterface - Send follows text Canvas writes into the composer (#21065)", () => {
+  let listProfilesSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    // jsdom has no innerText, which the composer reads its text from.
+    Object.defineProperty(HTMLElement.prototype, "innerText", {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.textContent ?? "";
+      },
+    });
+    localStorage.clear();
+    useConversationStore.setState(useConversationStore.getInitialState());
+    (useConfig as unknown as ReturnType<typeof vi.fn>).mockReturnValue({
+      data: {},
+    });
+    (
+      useUnifiedUploadFiles as unknown as ReturnType<typeof vi.fn>
+    ).mockReturnValue({ mutateAsync: vi.fn(), isLoading: false });
+    listProfilesSpy = vi
+      .spyOn(ProfilesService, "listProfiles")
+      .mockResolvedValue({
+        profiles: [],
+        active_profile: null,
+      } as Awaited<ReturnType<typeof ProfilesService.listProfiles>>);
+  });
+
+  afterEach(() => {
+    cleanup();
+    Reflect.deleteProperty(HTMLElement.prototype, "innerText");
+    listProfilesSpy.mockRestore();
+  });
+
+  const openConversation = (conversationId: string) => {
+    vi.mocked(useConversationId).mockReturnValue({ conversationId });
+    vi.mocked(useOptionalConversationId).mockReturnValue({ conversationId });
+  };
+
+  const interfaceAt = (conversationId: string) => (
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={[`/${conversationId}`]}>
+        <Routes>
+          <Route path=":conversationId" element={<ChatInterface />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+
+  it("enables Send when a prompt is filled in through setMessageToSend", async () => {
+    // Arrange
+    openConversation("conv-fill");
+    render(interfaceAt("conv-fill"));
+    expect(screen.getByTestId("submit-button")).toBeDisabled();
+
+    // Act — what a suggestion chip, a macro or a Git action does.
+    act(() => {
+      useConversationStore.getState().setMessageToSend("Fix the README");
+    });
+
+    // Assert — no typing or blur is needed.
+    expect(screen.getByTestId("chat-input")).toHaveTextContent(
+      "Fix the README",
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("submit-button")).toBeEnabled(),
+    );
+  });
+
+  it("follows the composer when switching between a drafted and an empty conversation", async () => {
+    // Arrange — a typed draft in the first conversation.
+    openConversation("conv-drafted");
+    const { rerender } = render(interfaceAt("conv-drafted"));
+    const input = screen.getByTestId("chat-input");
+    input.textContent = "QA draft";
+    fireEvent.input(input);
+    expect(screen.getByTestId("submit-button")).toBeEnabled();
+
+    // Act — switch to a conversation without a draft.
+    openConversation("conv-empty");
+    rerender(interfaceAt("conv-empty"));
+
+    // Assert — the field is cleared and Send follows it.
+    expect(screen.getByTestId("chat-input")).toHaveTextContent("");
+    await waitFor(() =>
+      expect(screen.getByTestId("submit-button")).toBeDisabled(),
+    );
+
+    // Act — switch back; the saved draft is restored.
+    openConversation("conv-drafted");
+    rerender(interfaceAt("conv-drafted"));
+
+    // Assert
+    expect(screen.getByTestId("chat-input")).toHaveTextContent("QA draft");
+    await waitFor(() =>
+      expect(screen.getByTestId("submit-button")).toBeEnabled(),
+    );
+  });
+});
+
 describe("ChatInterface - Auto-scroll on submit (issue #817)", () => {
   let queryClient: QueryClient;
 
