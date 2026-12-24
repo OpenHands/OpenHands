@@ -1098,6 +1098,48 @@ describe("AutomationService factories", () => {
       );
     });
 
+    it("sends a placement's chosen window and buckets as its preview view", async () => {
+      // Arrange
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
+      callCloudProxy.mockResolvedValueOnce({ cards: [] });
+
+      // Act
+      await AutomationService.readFactoryPageCards("factory-1", [
+        request("merged-prs"),
+        {
+          ...request("merged-prs-2"),
+          window: "24h",
+          bucket: "hour",
+          previewWindow: "24h",
+          previewGroupBy: "hour",
+        },
+        { ...request("merged-prs-3"), previewGroupBy: "none" },
+      ]);
+
+      // Assert
+      expect(callCloudProxy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          body: {
+            window: "7d",
+            cards: [
+              { card_id: "merged-prs" },
+              {
+                card_id: "merged-prs",
+                placement_id: "merged-prs-2",
+                view: { window: "24h", group_by: "hour" },
+              },
+              {
+                card_id: "merged-prs",
+                placement_id: "merged-prs-3",
+                view: { group_by: "none" },
+              },
+            ],
+          },
+        }),
+      );
+    });
+
     it("answers each placement with its own read", async () => {
       setRegisteredBackends([cloudBackend]);
       setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
@@ -1203,7 +1245,10 @@ describe("AutomationService factories", () => {
       headline: "window_total",
       ...overrides,
     });
-    const seriesEntry = (points: Record<string, unknown>[]) => ({
+    const seriesEntry = (
+      points: Record<string, unknown>[],
+      extra: Record<string, unknown> = {},
+    ) => ({
       card_id: "merged-prs-over-time",
       as_of: "2026-12-18T11:00:00Z",
       result: {
@@ -1215,6 +1260,7 @@ describe("AutomationService factories", () => {
           until: "2026-12-18T11:00:00Z",
         },
         points,
+        ...extra,
       },
       error: null,
     });
@@ -1294,6 +1340,83 @@ describe("AutomationService factories", () => {
           headline: "last_full_bucket",
           headlineBucket: "2026-12-17T00:00:00Z",
         },
+      });
+    });
+
+    describe("window total of a ratio", () => {
+      const ratioBuckets = [
+        point(16, 0.6, 10),
+        point(17, 0.4, 10),
+        point(18, 0.5, 10),
+      ];
+
+      it("shows the service's ratio of the window totals, not the sum of the buckets", async () => {
+        // Arrange
+        localAxios.post.mockResolvedValueOnce({
+          data: {
+            cards: [seriesEntry(ratioBuckets, { window_value: 0.5 })],
+          },
+        });
+
+        // Act
+        const [read] = await AutomationService.readFactoryPageCards(
+          "factory-1",
+          [seriesRequest({ operation: "ratio" })],
+        );
+
+        // Assert
+        expect(read).toMatchObject({
+          result: { value: 0.5, headline: "window_total" },
+        });
+      });
+
+      it.each([
+        ["an older service that sends no window_value", {}],
+        ["a null window_value", { window_value: null }],
+      ])("is empty for %s", async (_name, extra) => {
+        // Arrange
+        localAxios.post.mockResolvedValueOnce({
+          data: { cards: [seriesEntry(ratioBuckets, extra)] },
+        });
+
+        // Act
+        const [read] = await AutomationService.readFactoryPageCards(
+          "factory-1",
+          [seriesRequest({ operation: "ratio" })],
+        );
+
+        // Assert
+        expect(read).toMatchObject({
+          result: { value: null, headline: "window_total" },
+        });
+      });
+    });
+
+    it("reads the newest complete bucket of a ratio as its last full bucket", async () => {
+      // Arrange
+      localAxios.post.mockResolvedValueOnce({
+        data: {
+          cards: [
+            seriesEntry(
+              [
+                point(16, 0.6, 10),
+                point(17, 0.4, 10),
+                point(18, 0.5, 10, "partial"),
+              ],
+              { window_value: 0.5 },
+            ),
+          ],
+        },
+      });
+
+      // Act
+      const [read] = await AutomationService.readFactoryPageCards("factory-1", [
+        seriesRequest({ operation: "ratio", headline: "last_full_bucket" }),
+      ]);
+
+      // Assert
+      expect(read).toMatchObject({
+        result: { value: 0.4, headline: "last_full_bucket" },
       });
     });
 

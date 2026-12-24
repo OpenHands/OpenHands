@@ -261,6 +261,8 @@ interface FactoryPageCardReadWireEntry {
         type: "time_series";
         group_by?: string;
         points?: FactoryPageCardReadWirePoint[];
+        /** A ratio's operand totals divided over the window; absent on older services. */
+        window_value?: number | null;
         window?: { label?: string; since?: string; until?: string };
       }
     | {
@@ -313,6 +315,7 @@ function combineBuckets(
 function seriesResult(
   points: readonly FactoryPageCardReadWirePoint[],
   request: ScalarMetricCardReadRequest | undefined,
+  windowValue: number | null | undefined,
 ): Pick<
   MetricResult,
   "value" | "count" | "headline" | "headlineBucket" | "total"
@@ -346,7 +349,11 @@ function seriesResult(
     };
   }
   return {
-    value: combineBuckets(operation, reported),
+    // Buckets of a ratio cannot be combined; only the service can divide the window's totals.
+    value:
+      operation === "ratio"
+        ? (windowValue ?? null)
+        : combineBuckets(operation, reported),
     count: reported.reduce((a, point) => a + point.count, 0),
     headline,
     total,
@@ -382,6 +389,7 @@ function toMetricCardRead(
         ...seriesResult(
           points,
           request && "headline" in request ? request : undefined,
+          result.window_value,
         ),
         window,
         ...(isMetricBucket(result.group_by) && {
@@ -457,19 +465,30 @@ function metricReadRequestBody(requests: readonly MetricCardReadRequest[]) {
       requests.find(
         (request) => !("previewWindow" in request && request.previewWindow),
       )?.window ?? "7d",
-    cards: requests.map((request) => ({
-      card_id: request.cardId,
-      // A service that predates placement ids refuses the field, and a card
-      // placed once needs none.
-      ...(request.placementId !== request.cardId && {
-        placement_id: request.placementId,
-      }),
-      // Only a service that saves card options lets a placement choose a
-      // window, and it reads this unsaved preview over the saved one.
-      ...("previewWindow" in request &&
-        request.previewWindow && { view: { window: request.previewWindow } }),
-    })),
+    cards: requests.map((request) => {
+      const view = previewView(request);
+      return {
+        card_id: request.cardId,
+        // A service that predates placement ids refuses the field, and a card
+        // placed once needs none.
+        ...(request.placementId !== request.cardId && {
+          placement_id: request.placementId,
+        }),
+        // Only a service that saves card options lets a placement choose a
+        // window or buckets, and it reads this preview over the saved view.
+        ...(view && { view }),
+      };
+    }),
   };
+}
+
+function previewView(request: MetricCardReadRequest) {
+  if (!("headline" in request)) return null;
+  const view = {
+    ...(request.previewWindow && { window: request.previewWindow }),
+    ...(request.previewGroupBy && { group_by: request.previewGroupBy }),
+  };
+  return Object.keys(view).length > 0 ? view : null;
 }
 
 async function readFactoryCardStream(

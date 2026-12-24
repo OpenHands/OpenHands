@@ -13,7 +13,7 @@ export type CardSize = "small" | "tall" | "large" | "full";
 
 export type OutcomeKind = "flow" | "level";
 export type OutcomeReporting = "events" | "periods";
-export type OutcomeGrain = "hour" | "day";
+export type OutcomeGrain = "hour" | "day" | "week" | "month";
 
 export interface OutcomeKeyRef {
   name: string;
@@ -23,8 +23,13 @@ export interface OutcomeKeyRef {
   grain?: OutcomeGrain;
 }
 
-/** `last` reads the newest value, for example a median the automation writes. */
-export type MetricOperation = "sum" | "count" | "avg" | "min" | "max" | "last";
+/**
+ * `last` reads the newest value, for example a median the automation writes.
+ * `ratio` divides one aggregate by another; the service does the division, so
+ * a ratio cannot be rebuilt by adding up its buckets.
+ */
+export type MetricOperation =
+  "sum" | "count" | "avg" | "min" | "max" | "last" | "ratio";
 
 export type MetricWindow = "24h" | "7d" | "30d" | "all";
 
@@ -202,6 +207,8 @@ export interface ScalarMetricCardReadRequest {
   headline: MetricHeadline;
   /** A window this placement chose over its declaration's, saved or not yet. */
   previewWindow?: MetricWindow;
+  /** The buckets this placement reads when its chart or bucket differs from its declaration's; `none` reads one total. */
+  previewGroupBy?: MetricBucket | "none";
 }
 
 export interface TableMetricCardReadRequest {
