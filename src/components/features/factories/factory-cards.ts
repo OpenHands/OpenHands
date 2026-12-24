@@ -61,8 +61,16 @@ export interface RunsPerDayFactoryCard extends CardBase {
   kind: "runs-per-day";
 }
 
+/** Recent conversations tagged with this factory's automations. */
+export interface ConversationsFactoryCard extends CardBase {
+  kind: "conversations";
+}
+
 export type FactoryCard =
-  MetricFactoryCard | TableFactoryCard | RunsPerDayFactoryCard;
+  | MetricFactoryCard
+  | TableFactoryCard
+  | RunsPerDayFactoryCard
+  | ConversationsFactoryCard;
 
 export interface PlacedCard {
   /** The card this places. */
@@ -130,6 +138,13 @@ export const BUILTIN_CARDS: FactoryCard[] = [
     kind: "runs-per-day",
     title: { key: I18nKey.FACTORIES$OVERVIEW_RUNS_PER_DAY },
     sizes: ["full", "large", "tall", "small"],
+  },
+  {
+    id: "platform:conversations",
+    source: "builtin",
+    kind: "conversations",
+    title: { key: I18nKey.FACTORIES$OVERVIEW_CONVERSATIONS },
+    sizes: ["tall", "large", "full", "small"],
   },
 ];
 

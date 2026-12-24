@@ -18,6 +18,7 @@ import {
 } from "#/components/features/factories/factory-card-options";
 import {
   findFactoryCard,
+  type CardSize,
   type DropPlace,
   type FactoryCard,
   type MetricFactoryCard,
@@ -30,6 +31,7 @@ import {
 } from "#/components/features/factories/metric-card/metric-card";
 import { TableMetricCard } from "#/components/features/factories/metric-card/table-metric-card";
 import { useFactoryCardReads } from "#/hooks/query/use-factory-card-reads";
+import { FactoryConversationsCard } from "#/components/features/factories/factory-conversations-card";
 import { FactoryRunsPerDay } from "#/components/features/factories/factory-runs-per-day";
 import { useAutomationRunSummaries } from "#/hooks/query/use-automation-run-summaries";
 import { useAutomations } from "#/hooks/query/use-automations";
@@ -240,12 +242,23 @@ export function FactoryRunOverview({
     card: FactoryCard,
     placementId: string,
     title: string,
+    size: CardSize,
   ) => {
     if (card.kind === "runs-per-day") {
       return (
         <FactoryRunsPerDay
           automations={automations}
           isLoading={isListLoading}
+        />
+      );
+    }
+    if (card.kind === "conversations") {
+      return (
+        <FactoryConversationsCard
+          automationIds={automations.map((automation) => automation.id)}
+          isAutomationsLoading={isListLoading}
+          size={size}
+          testId={`factory-card-value-${placementId}`}
         />
       );
     }
@@ -341,7 +354,12 @@ export function FactoryRunOverview({
                 layout.move(id, step);
               }}
             >
-              {renderBody(card, placementId, cardTitle(card, entry))}
+              {renderBody(
+                card,
+                placementId,
+                cardTitle(card, entry),
+                entry.size,
+              )}
             </FactoryCardFrame>
           ) : null;
         })}
