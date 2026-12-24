@@ -175,7 +175,7 @@
     "husky": "9.1.7",
     "jsdom": "31.3.0",
     "lint-staged": "17.7.0",
-    "msw": "3.0.10",
+    "msw": "3.0.11",
     "oxlint": "1.97.0",
     "oxlint-plugin-query": "0.3.0",
     "oxlint-tsgolint": "7.0.2009",
