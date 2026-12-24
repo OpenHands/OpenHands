@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
+import { useRowsThatFit } from "#/components/features/factories/use-rows-that-fit";
 import { useBackendScopedPath } from "#/hooks/use-backend-scoped-path";
 import { I18nKey } from "#/i18n/declaration";
 import type {
@@ -114,42 +115,6 @@ export function hasInlineDescription(size: CardSize) {
   return size === "large" || size === "full";
 }
 
-/**
- * How many body rows fit the table's box, so a row is never cut off and the
- * footer counts only rows the reader can see. Null until measured (and in
- * test DOMs that have no layout), which shows every row.
- */
-function useRowsThatFit(rowCount: number) {
-  const boxRef = useRef<HTMLDivElement>(null);
-  // Kept across renders: when no row fits there is no row left to measure.
-  const rowHeightRef = useRef(0);
-  const [fit, setFit] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    const box = boxRef.current;
-    if (!box || typeof ResizeObserver === "undefined") return undefined;
-    const measure = () => {
-      const head = box.querySelector("thead")?.getBoundingClientRect().height;
-      const row = box.querySelector("tbody tr")?.getBoundingClientRect().height;
-      if (row) rowHeightRef.current = row;
-      if (!head || !rowHeightRef.current) {
-        setFit(null);
-        return;
-      }
-      setFit(
-        Math.max(
-          0,
-          Math.floor((box.clientHeight - head) / rowHeightRef.current),
-        ),
-      );
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(box);
-    return () => observer.disconnect();
-  }, [rowCount]);
-  return { boxRef, fit };
-}
-
 function formatAsOf(value: string, locale: string) {
   return new Date(value).toLocaleTimeString(locale, {
     hour: "2-digit",
@@ -180,7 +145,11 @@ export function TableMetricCard({
     read && "result" in read && isTableResult(read.result)
       ? read.result.rows.length
       : 0;
-  const { boxRef, fit } = useRowsThatFit(allowedRows);
+  const { boxRef, fit } = useRowsThatFit(allowedRows, {
+    rowSelector: "tbody tr",
+    headerSelector: "thead",
+    enabled: size !== "small",
+  });
 
   if (state.status === "loading" || !read) {
     return (

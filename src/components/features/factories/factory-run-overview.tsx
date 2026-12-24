@@ -9,6 +9,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { isSampleCardId } from "#/api/factory-cards/fixtures";
 import { ErrorState } from "#/components/features/automations/error-state";
+import { FactoryConversationsCard } from "#/components/features/factories/conversations-card";
 import { FactoryCardFrame } from "#/components/features/factories/factory-card-frame";
 import { builtinRunReads } from "#/components/features/factories/builtin-run-reads";
 import {
@@ -18,6 +19,7 @@ import {
 } from "#/components/features/factories/factory-card-options";
 import {
   findFactoryCard,
+  type CardSize,
   type DropPlace,
   type FactoryCard,
   type MetricFactoryCard,
@@ -150,6 +152,10 @@ export function FactoryRunOverview({
       ),
     [data?.automations],
   );
+  const automationIds = useMemo(
+    () => automations.map((automation) => automation.id),
+    [automations],
+  );
   const runSummaries = [...useAutomationRunSummaries(automations).values()];
   const cardTitle = (card: FactoryCard, entry: PlacedCard) =>
     entry.view?.title ??
@@ -240,12 +246,24 @@ export function FactoryRunOverview({
     card: FactoryCard,
     placementId: string,
     title: string,
+    size: CardSize,
   ) => {
     if (card.kind === "runs-per-day") {
       return (
         <FactoryRunsPerDay
           automations={automations}
           isLoading={isListLoading}
+        />
+      );
+    }
+    if (card.kind === "conversations") {
+      return (
+        <FactoryConversationsCard
+          factoryId={factoryId}
+          automationIds={automationIds}
+          isAutomationsLoading={isListLoading}
+          size={size}
+          testId={`factory-card-value-${placementId}`}
         />
       );
     }
@@ -341,7 +359,12 @@ export function FactoryRunOverview({
                 layout.move(id, step);
               }}
             >
-              {renderBody(card, placementId, cardTitle(card, entry))}
+              {renderBody(
+                card,
+                placementId,
+                cardTitle(card, entry),
+                entry.size,
+              )}
             </FactoryCardFrame>
           ) : null;
         })}
