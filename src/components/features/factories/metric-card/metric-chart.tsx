@@ -210,7 +210,7 @@ export function MetricChart({
   title,
   bucketUnit,
 }: {
-  chart: Exclude<MetricChartType, "none">;
+  chart: Exclude<MetricChartType, "none" | "share">;
   points: MetricPoint[];
   display: MetricCardDisplay;
   asOf: string;

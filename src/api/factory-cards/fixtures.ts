@@ -6,8 +6,9 @@ import type {
 
 /** One stored day of a fixture key. */
 export interface FixtureDay {
+  /** For a boolean key, the facts that were true: the ratio's numerator. */
   value: number | null;
-  /** Facts behind the value: the card's `n`. */
+  /** Facts behind the value: the card's `n`, and a boolean key's denominator. */
   count: number;
   /** Hours reported, for a key reported per hour. */
   reported?: number;
@@ -81,6 +82,25 @@ export const FIXTURE_SERIES: Record<string, FixtureSeries> = {
     asOf: "2026-11-03T13:10:00Z",
     firstDay: "2026-10-28",
     days: daily([6.4, 6.8, 7.1, 6.9, 7.3, 7.52], () => 1),
+  },
+  needed_fix_round: {
+    key: { name: "needed_fix_round", kind: "flow", reporting: "events" },
+    asOf: "2026-11-03T13:10:00Z",
+    firstDay: "2026-10-29",
+    days: [
+      { value: 0, count: 2 },
+      { value: 1, count: 3 },
+      { value: 0, count: 4 },
+      { value: 1, count: 3 },
+      { value: 1, count: 5 },
+      { value: 0, count: 3 },
+    ],
+  },
+  llm_cache_hit_rate: {
+    key: periodKey("llm_cache_hit_rate"),
+    asOf: "2026-11-03T13:10:00Z",
+    firstDay: "2026-10-29",
+    days: daily([0.957, 0.959, 0.958, 0.956, 0.96, 0.958], () => 1),
   },
   tick_cadence_seconds_median: {
     key: periodKey("tick_cadence_seconds_median"),
@@ -206,6 +226,34 @@ export const FIXTURE_DECLARATIONS: MetricCardDeclaration[] = [
     },
     sizes: SCALAR_SIZES,
     view: SCALAR_VIEW,
+  },
+  {
+    id: "sample:rework-rate",
+    type: "metric",
+    key: FIXTURE_SERIES.needed_fix_round.key,
+    operation: "ratio",
+    display: {
+      title: "Rework rate · needed a fix round",
+      format: "percent",
+      precision: 0,
+      denominatorUnit: "merged PRs",
+    },
+    link: { url: "#rework" },
+    sizes: SCALAR_SIZES,
+    view: { ...SCALAR_VIEW, chart: "share", headline: "window_total" },
+  },
+  {
+    id: "sample:llm-cache-hit-rate",
+    type: "metric",
+    key: FIXTURE_SERIES.llm_cache_hit_rate.key,
+    operation: "last",
+    display: {
+      title: "LLM cache hit rate",
+      format: "percent",
+      footnote: "percent the automation writes",
+    },
+    sizes: SCALAR_SIZES,
+    view: { ...SCALAR_VIEW, chart: "share", footer: "none" },
   },
 ];
 

@@ -33,6 +33,12 @@ function aggregate(
     .map((day) => day.value)
     .filter((value): value is number => value !== null);
   if (values.length === 0) return null;
+  if (operation === "ratio") {
+    const denominator = days.reduce((a, d) => a + d.count, 0);
+    return denominator === 0
+      ? null
+      : values.reduce((a, b) => a + b, 0) / denominator;
+  }
   if (operation === "sum") return values.reduce((a, b) => a + b, 0);
   if (operation === "count") return days.reduce((a, d) => a + d.count, 0);
   if (operation === "avg") {
@@ -126,6 +132,12 @@ function readFixture(
       until: series.asOf,
     },
     total: aggregate("sum", inWindow),
+    ...(request.operation === "ratio" && {
+      ratio: {
+        numerator: inWindow.reduce((a, d) => a + (d.value ?? 0), 0),
+        denominator: inWindow.reduce((a, d) => a + d.count, 0),
+      },
+    }),
     ...(request.bucket && {
       bucket: { type: "time", unit: request.bucket },
       points,

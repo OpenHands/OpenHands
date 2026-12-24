@@ -54,6 +54,7 @@ const VALUE_LABEL: Record<ViewOption, Record<string, I18nKey>> = {
     none: I18nKey.FACTORY_CARDS$CHART_NONE,
     sparkline: I18nKey.FACTORY_CARDS$CHART_SPARKLINE,
     bars: I18nKey.FACTORY_CARDS$CHART_BARS,
+    share: I18nKey.FACTORY_CARDS$CHART_SHARE,
   },
   footer: {
     count: I18nKey.FACTORY_CARDS$FOOTER_OPTION_COUNT,

@@ -24,7 +24,9 @@ function fixtureRead(
   card: MetricCardDeclaration,
   view: MetricCardView,
 ): MetricCardRead {
-  const [read] = readFixtureCards("test-factory", [readRequest(card, view, card.id)]);
+  const [read] = readFixtureCards("test-factory", [
+    readRequest(card, view, card.id),
+  ]);
   if (!read) throw new Error(`No fixture read for ${card.id}`);
   return read;
 }
@@ -187,5 +189,71 @@ describe("MetricCard", () => {
     expect(screen.getByTestId("metric-card-footer")).toHaveTextContent(
       I18nKey.FACTORY_CARDS$WINDOW_7D,
     );
+  });
+
+  it("draws a ratio as a share bar with its x of y line", async () => {
+    // Act
+    await renderCard(declaration("sample:rework-rate"));
+
+    // Assert
+    expect(screen.getByTestId("value")).toHaveTextContent("15%");
+    expect(screen.getByTestId("metric-share-bar")).toHaveAttribute(
+      "aria-valuenow",
+      "15",
+    );
+    expect(screen.getByTestId("metric-share-counts")).toHaveTextContent(
+      `${I18nKey.FACTORY_CARDS$SHARE_OF} merged PRs`,
+    );
+    expect(screen.getByTestId("metric-card-footer")).toHaveTextContent(
+      I18nKey.FACTORY_CARDS$FOOTER_COUNT,
+    );
+    expect(screen.queryByTestId("metric-bar")).toBeNull();
+  });
+
+  it("draws a percent the automation writes as a bar with no x of y line", async () => {
+    // Act
+    await renderCard(declaration("sample:llm-cache-hit-rate"));
+
+    // Assert
+    expect(screen.getByTestId("value")).toHaveTextContent("95.8%");
+    expect(screen.getByTestId("metric-share-bar")).toHaveAttribute(
+      "aria-valuenow",
+      "96",
+    );
+    expect(screen.queryByTestId("metric-share-counts")).toBeNull();
+  });
+
+  it("draws no bar when the share has no data", () => {
+    // Arrange
+    const card = declaration("sample:rework-rate");
+
+    // Act
+    render(
+      <MetricCard
+        declaration={card}
+        view={resolveView(card, "small", undefined)}
+        title={card.display.title}
+        testId="value"
+        state={{
+          status: "read",
+          read: {
+            cardId: card.id,
+            placementId: card.id,
+            asOf: "2026-11-03T13:10:00Z",
+            result: {
+              value: null,
+              count: 0,
+              headline: "window_total",
+              window: { label: "all", until: "2026-11-03T13:10:00Z" },
+              total: null,
+            },
+          },
+        }}
+      />,
+    );
+
+    // Assert
+    expect(screen.getByTestId("value")).toHaveTextContent("\u2014");
+    expect(screen.queryByTestId("metric-share-bar")).toBeNull();
   });
 });
