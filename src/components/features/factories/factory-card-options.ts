@@ -14,7 +14,10 @@ import type {
   TableCardView,
 } from "#/types/factory-cards";
 
-export type ViewOption = Exclude<keyof MetricCardView, "size" | "title">;
+export type ViewOption = Exclude<
+  keyof MetricCardView,
+  "size" | "title" | "compare"
+>;
 
 export const WINDOWS: MetricWindow[] = ["24h", "7d", "30d", "all"];
 export const BUCKETS: (MetricBucket | "auto")[] = [
@@ -54,6 +57,19 @@ function bucketsFor(
   );
 }
 export const CHARTS: MetricChart[] = ["none", "sparkline", "bars"];
+
+/** A share bar draws a 0 to 100% value, so only a percent card offers it. */
+const chartsFor = (
+  declaration: Pick<MetricCardDeclaration, "display">,
+  size: CardSize,
+): MetricChart[] => {
+  // A sparkline is the small card's chart; bars need the room of a bigger one.
+  const charts: MetricChart[] =
+    size === "small" ? ["none", "sparkline"] : CHARTS;
+  return declaration.display.format === "percent"
+    ? [...charts, "share"]
+    : charts;
+};
 export const FOOTERS: MetricFooter[] = ["count", "total", "as_of", "none"];
 
 /** A window total adds up a flow. A level has no total, so it shows its latest value. */
@@ -71,10 +87,10 @@ export function choicesFor(
   size: CardSize,
   limits?: Partial<Record<ViewOption, readonly string[]>>,
   window?: MetricWindow,
+  drawn?: Pick<MetricCardView, "chart" | "headline">,
 ): Record<ViewOption, readonly string[]> {
   const choices: Record<ViewOption, readonly string[]> = {
-    // A sparkline is the small card's chart; bars need the room of a bigger one.
-    chart: size === "small" ? ["none", "sparkline"] : CHARTS,
+    chart: chartsFor(declaration, size),
     window: WINDOWS,
     bucket: bucketsFor(declaration, window),
     // A 24 hour window holds only today, which is never a full bucket.
@@ -88,8 +104,26 @@ export function choicesFor(
     const filtered = choices[option].filter((value) => allowed.includes(value));
     choices[option] = filtered.length > 0 ? filtered : allowed;
   }
+  // A card drawn from buckets reads in a bucket it can name, so "from the
+  // window" is offered only when nothing is bucketed. A card whose buckets
+  // cannot be chosen keeps it: Canvas picks the bucket when it reads.
+  const named = choices.bucket.filter((bucket) => bucket !== "auto");
+  if (drawn && drawsBuckets(drawn) && named.length > 0) {
+    choices.bucket = named;
+  }
   return choices;
 }
+
+/** Whether a view is drawn from buckets: a chart, or a last-full-bucket headline. */
+export const drawsBuckets = (
+  view: Pick<MetricCardView, "chart" | "headline">,
+): boolean =>
+  (view.chart !== "none" && view.chart !== "share") ||
+  view.headline === "last_full_bucket";
+
+/** The bucket a card drawn from buckets reads in when none is chosen. */
+const defaultBucket = (grain?: OutcomeGrain): MetricBucket =>
+  grain === "week" ? "week" : "day";
 
 /**
  * The card's view: its declared defaults, then the saved choices the key and
@@ -105,21 +139,31 @@ export function resolveView(
   const pick = <K extends ViewOption>(
     option: K,
     from: readonly string[] = choices[option],
+    preferred?: string,
   ): MetricCardView[K] => {
     const value = saved?.[option] ?? declaration.view[option];
     if (from.includes(value)) return value;
-    const fallback = declaration.view[option];
-    return (from.includes(fallback) ? fallback : from[0]) as MetricCardView[K];
+    const fallback = [declaration.view[option], preferred].find(
+      (candidate) => candidate !== undefined && from.includes(candidate),
+    );
+    return (fallback ?? from[0]) as MetricCardView[K];
   };
   const window = pick("window");
   const inWindow = choicesFor(declaration, size, limits, window);
+  const chart = pick("chart");
+  const headline = pick("headline", inWindow.headline);
+  const buckets = choicesFor(declaration, size, limits, window, {
+    chart,
+    headline,
+  }).bucket;
   return {
     size,
-    chart: pick("chart"),
+    chart,
     window,
-    bucket: pick("bucket", inWindow.bucket),
-    headline: pick("headline", inWindow.headline),
+    bucket: pick("bucket", buckets, defaultBucket(declaration.key.grain)),
+    headline,
     footer: pick("footer"),
+    ...(declaration.view.compare && { compare: declaration.view.compare }),
     ...(saved?.title?.trim() && { title: saved.title.trim() }),
   };
 }
@@ -132,11 +176,48 @@ export function bucketOf(
   view: MetricCardView,
   grain?: OutcomeGrain,
 ): MetricBucket | null {
-  if (view.chart === "none" && view.headline !== "last_full_bucket") {
-    return null;
-  }
+  if (!drawsBuckets(view)) return null;
   if (view.bucket !== "auto") return view.bucket;
-  return grain === "week" ? "week" : "day";
+  return defaultBucket(grain);
+}
+
+/** View options to set on a placement; undefined goes back to the declared default. */
+export type ViewChanges = {
+  [K in keyof Omit<MetricCardView, "size">]?: MetricCardView[K] | undefined;
+};
+
+/**
+ * What one choice in a card's options saves. A value equal to the declared
+ * default is not saved, so a later default change reaches the card. A card
+ * that now draws from buckets also saves the bucket it shows when its
+ * declaration names none: the service draws a chart or a last-full-bucket
+ * headline only from a bucket it is given.
+ */
+export function viewChanges<K extends ViewOption>(
+  card: {
+    declaration: MetricCardDeclaration;
+    viewChoices?: Partial<Record<ViewOption, readonly string[]>>;
+  },
+  size: CardSize,
+  saved: Partial<MetricCardView> | undefined,
+  option: K,
+  value: MetricCardView[K],
+): ViewChanges {
+  const { declaration } = card;
+  const changes: ViewChanges = {
+    [option]: value === declaration.view[option] ? undefined : value,
+  };
+  const next = { ...saved, ...changes };
+  if (option === "bucket" || next.bucket !== undefined) return changes;
+  const view = resolveCardView(card, size, next);
+  if (
+    drawsBuckets(view) &&
+    view.bucket !== "auto" &&
+    view.bucket !== declaration.view.bucket
+  ) {
+    changes.bucket = view.bucket;
+  }
+  return changes;
 }
 
 /** A card's own limits on top of what its key allows (built-in cards answer fewer options). */
@@ -191,6 +272,7 @@ export function readRequest(
     window: view.window,
     bucket,
     headline: view.headline,
+    ...(view.compare === "previous_window" && { compare: view.compare }),
     // Always sent when the service saves card options: left out, the service
     // reads the window and buckets saved for the placement, not the ones just
     // picked.

@@ -7,11 +7,14 @@ import {
   choicesFor,
   readRequest,
   resolveCardView,
+  viewChanges,
 } from "#/components/features/factories/factory-card-options";
 import {
   BUILTIN_CARDS,
   addCard,
   cardOptionChanges,
+  cardOptionsFromView,
+  defaultLayoutFor,
   factoryCardsFor,
   findFactoryCard,
   layoutChanges,
@@ -51,8 +54,12 @@ describe("card view options", () => {
     // Act
     const view = resolveCardView(card, "tall", undefined);
 
-    // Assert
-    expect(view).toEqual({ ...card.declaration.view, size: "tall" });
+    // Assert: a chart shows the bucket it is read in, not "from the window".
+    expect(view).toEqual({
+      ...card.declaration.view,
+      size: "tall",
+      bucket: "day",
+    });
   });
 
   it("offers no window total for a level key", () => {
@@ -90,6 +97,33 @@ describe("card view options", () => {
       "sparkline",
     ]);
     expect(view.chart).toBe("none");
+  });
+
+  it("offers the share bar only on a percent card", () => {
+    // Arrange
+    const percent = metricCard("sample:rework-rate");
+    const count = metricCard("sample:tokens-per-day");
+
+    // Act
+    const percentCharts = choicesFor(percent.declaration, "small").chart;
+    const countCharts = choicesFor(count.declaration, "large").chart;
+
+    // Assert
+    expect(percentCharts).toContain("share");
+    expect(countCharts).not.toContain("share");
+  });
+
+  it("reads one total for a share bar, with no buckets", () => {
+    // Arrange
+    const card = metricCard("sample:rework-rate");
+    const view = resolveCardView(card, "small", undefined);
+
+    // Act
+    const request = readRequest(card.declaration, view, "p1");
+
+    // Assert
+    expect(view.chart).toBe("share");
+    expect("bucket" in request && request.bucket).toBeNull();
   });
 
   it("keeps a built-in run card to the options its run counts can answer", () => {
@@ -395,6 +429,96 @@ describe("an installed metric card's options", () => {
     expect(request).toMatchObject({ bucket: "week", previewGroupBy: "week" });
   });
 
+  it("saves the bucket a chart is read in when the spec names none, so the service can draw it", () => {
+    // Arrange
+    const spend = installed("spend", true);
+    const weekly = installedFrom(
+      { query: { key: "velocity", operation: "sum" } },
+      {},
+      { velocity: { kind: "flow", grain: "week" } },
+    );
+
+    // Act
+    const charted = viewChanges(spend, "tall", undefined, "chart", "sparkline");
+    const chartedWeekly = viewChanges(
+      weekly,
+      "tall",
+      undefined,
+      "chart",
+      "sparkline",
+    );
+    const view = resolveCardView(spend, "tall", charted);
+
+    // Assert
+    expect(charted).toEqual({ chart: "sparkline", bucket: "day" });
+    expect(chartedWeekly).toEqual({ chart: "sparkline", bucket: "week" });
+    expect(cardOptionsFromView(charted)).toEqual({
+      chart: "sparkline",
+      group_by: "day",
+    });
+    expect(
+      choicesFor(
+        spend.declaration,
+        "tall",
+        spend.viewChoices,
+        view.window,
+        view,
+      ).bucket,
+    ).toEqual(["day", "week"]);
+  });
+
+  it("keeps reading from the window, and saves no bucket, while nothing is bucketed", () => {
+    // Arrange
+    const spend = installed("spend", true);
+
+    // Act
+    const changes = viewChanges(spend, "tall", undefined, "window", "30d");
+    const view = resolveCardView(spend, "tall", changes);
+
+    // Assert
+    expect(changes).toEqual({ window: "30d" });
+    expect(view.bucket).toBe("auto");
+    expect(offered(spend).bucket).toContain("auto");
+  });
+
+  it("shows the bucket of a chart saved without one, and saves it with the next choice", () => {
+    // Arrange: options saved before the bucket was saved with the chart.
+    const spend = installed("spend", true);
+    const saved = { chart: "sparkline" } as const;
+
+    // Act
+    const view = resolveCardView(spend, "tall", saved);
+    const changes = viewChanges(spend, "tall", saved, "window", "30d");
+
+    // Assert
+    expect(view.bucket).toBe("day");
+    expect(
+      readRequest(spend.declaration, view, spend.id, {
+        savesCardOptions: true,
+      }),
+    ).toMatchObject({ bucket: "day", previewGroupBy: "day" });
+    expect(changes).toEqual({ window: "30d", bucket: "day" });
+  });
+
+  it("saves no bucket when the spec declares one, and no value the spec declares", () => {
+    // Arrange
+    const merged = installed("merged-prs", true);
+
+    // Act
+    const window = viewChanges(merged, "tall", undefined, "window", "30d");
+    const declared = viewChanges(
+      merged,
+      "tall",
+      { chart: "none" },
+      "chart",
+      "sparkline",
+    );
+
+    // Assert
+    expect(window).toEqual({ window: "30d" });
+    expect(declared).toEqual({ chart: undefined });
+  });
+
   it("offers every size when the spec names none, starting at its declared size", () => {
     // Arrange
     const merged = installed("merged-prs", true);
@@ -632,6 +756,27 @@ describe("a saved page", () => {
     ]);
   });
 
+  it("saves sample cards for a service that takes them", () => {
+    // Arrange
+    const layout: PlacedCard[] = [
+      { id: "platform:runs", placementId: "platform:runs", size: "tall" },
+      {
+        id: "sample:tokens-per-day",
+        placementId: "sample:tokens-per-day",
+        size: "large",
+      },
+    ];
+
+    // Act
+    const placements = placementsFor(layout, { savesSamples: true });
+
+    // Assert
+    expect(placements).toEqual([
+      { card_id: "platform:runs", view: { size: "tall" } },
+      { card_id: "sample:tokens-per-day", view: { size: "large" } },
+    ]);
+  });
+
   it("saves a placement id only for the placements that need one", () => {
     // Act
     const placements = placementsFor([
@@ -849,6 +994,71 @@ describe("card options saved per placement", () => {
 
     // Assert
     expect(changes).toEqual([{ placementId: "platform:runs", options: null }]);
+  });
+
+  it("sends the options of a sample card only to a service that saves them", () => {
+    // Arrange
+    const sample: PlacedCard = {
+      id: "sample:tokens-per-day",
+      placementId: "sample:tokens-per-day",
+      size: "large",
+      view: { title: "Tokens" },
+    };
+
+    // Act
+    const dropped = cardOptionChanges([sample], []);
+    const kept = cardOptionChanges([sample], [], { savesSamples: true });
+
+    // Assert
+    expect(dropped).toEqual([]);
+    expect(kept).toEqual([
+      {
+        placementId: "sample:tokens-per-day",
+        options: { title: "Tokens" },
+      },
+    ]);
+  });
+
+  it("counts a sample card as a layout change only for a service that saves them", () => {
+    // Arrange
+    const saved: FactoryPagePlacement[] = [
+      { card_id: "platform:runs", view: { size: "small" } },
+    ];
+    const withSample: PlacedCard[] = [
+      { id: "platform:runs", placementId: "platform:runs", size: "small" },
+      {
+        id: "sample:tokens-per-day",
+        placementId: "sample:tokens-per-day",
+        size: "large",
+      },
+    ];
+
+    // Act / Assert
+    expect(layoutChanges(withSample, saved, testCards)).toBe(false);
+    expect(
+      layoutChanges(withSample, saved, testCards, { savesSamples: true }),
+    ).toBe(true);
+  });
+
+  it("shows a saved sample card, and no sample card on a page nobody arranged", () => {
+    // Arrange
+    const saved: FactoryPagePlacement[] = [
+      { card_id: "sample:tokens-per-day", view: { size: "tall" } },
+    ];
+
+    // Act
+    const shown = layoutFromPlacements(saved, testCards);
+    const defaults = defaultLayoutFor(testCards);
+
+    // Assert
+    expect(shown).toEqual([
+      {
+        id: "sample:tokens-per-day",
+        placementId: "sample:tokens-per-day",
+        size: "tall",
+      },
+    ]);
+    expect(defaults.some(({ id }) => id.startsWith("sample:"))).toBe(false);
   });
 
   it("keeps the layout as it is when only card options changed", () => {

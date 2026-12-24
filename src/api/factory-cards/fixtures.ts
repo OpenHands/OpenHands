@@ -2,12 +2,16 @@ import type {
   MetricCardDeclaration,
   MetricCardView,
   OutcomeKeyRef,
+  TableCardDeclaration,
+  TableCell,
+  TableColumn,
 } from "#/types/factory-cards";
 
 /** One stored day of a fixture key. */
 export interface FixtureDay {
+  /** For a boolean key, the facts that were true: the ratio's numerator. */
   value: number | null;
-  /** Facts behind the value: the card's `n`. */
+  /** Facts behind the value: the card's `n`, and a boolean key's denominator. */
   count: number;
   /** Hours reported, for a key reported per hour. */
   reported?: number;
@@ -58,8 +62,8 @@ export const FIXTURE_SERIES: Record<string, FixtureSeries> = {
   pr_merge_seconds_median: {
     key: periodKey("pr_merge_seconds_median"),
     asOf: "2026-11-03T13:10:00Z",
-    firstDay: "2026-10-28",
-    days: daily([2.6, 2.3, 2.1, 1.9, 1.7, 1.6], () => 20).map((day) => ({
+    firstDay: "2026-10-27",
+    days: daily([2.3, 2.6, 2.3, 2.1, 1.9, 1.7, 1.6], () => 20).map((day) => ({
       ...day,
       value: (day.value ?? 0) * HOUR,
     })),
@@ -82,6 +86,25 @@ export const FIXTURE_SERIES: Record<string, FixtureSeries> = {
     firstDay: "2026-10-28",
     days: daily([6.4, 6.8, 7.1, 6.9, 7.3, 7.52], () => 1),
   },
+  needed_fix_round: {
+    key: { name: "needed_fix_round", kind: "flow", reporting: "events" },
+    asOf: "2026-11-03T13:10:00Z",
+    firstDay: "2026-10-29",
+    days: [
+      { value: 0, count: 2 },
+      { value: 1, count: 3 },
+      { value: 0, count: 4 },
+      { value: 1, count: 3 },
+      { value: 1, count: 5 },
+      { value: 0, count: 3 },
+    ],
+  },
+  llm_cache_hit_rate: {
+    key: periodKey("llm_cache_hit_rate"),
+    asOf: "2026-11-03T13:10:00Z",
+    firstDay: "2026-10-29",
+    days: daily([0.957, 0.959, 0.958, 0.956, 0.96, 0.958], () => 1),
+  },
   tick_cadence_seconds_median: {
     key: periodKey("tick_cadence_seconds_median"),
     asOf: "2026-11-03T13:10:00Z",
@@ -101,7 +124,11 @@ const SCALAR_VIEW: MetricCardView = {
 
 const SCALAR_SIZES: MetricCardDeclaration["sizes"] = ["small", "tall", "large"];
 
-/** What a factory plugin would declare: build step 1's cards. */
+/**
+ * What a factory plugin would declare: build step 1's cards. Their ids are
+ * saved in factory layouts, so renaming or removing one drops that card from
+ * every page that placed it.
+ */
 export const FIXTURE_DECLARATIONS: MetricCardDeclaration[] = [
   {
     id: "sample:merged-prs-per-day",
@@ -124,7 +151,11 @@ export const FIXTURE_DECLARATIONS: MetricCardDeclaration[] = [
     type: "metric",
     key: FIXTURE_SERIES.tokens.key,
     operation: "sum",
-    display: { title: "Tokens per day", format: "number" },
+    display: {
+      title: "Tokens per day",
+      format: "number",
+      direction: "neutral",
+    },
     link: { url: "#tokens" },
     sizes: ["tall", "large", "full", "small"],
     view: {
@@ -134,6 +165,7 @@ export const FIXTURE_DECLARATIONS: MetricCardDeclaration[] = [
       bucket: "auto",
       headline: "last_full_bucket",
       footer: "total",
+      compare: "previous_window",
     },
   },
   {
@@ -141,10 +173,14 @@ export const FIXTURE_DECLARATIONS: MetricCardDeclaration[] = [
     type: "metric",
     key: FIXTURE_SERIES.pr_merge_seconds_median.key,
     operation: "last",
-    display: { title: "PR → merge, median", format: "duration" },
+    display: {
+      title: "PR → merge, median",
+      format: "duration",
+      direction: "down_is_good",
+    },
     link: { url: "#pr-merge" },
     sizes: SCALAR_SIZES,
-    view: SCALAR_VIEW,
+    view: { ...SCALAR_VIEW, window: "7d", compare: "previous_window" },
   },
   {
     id: "sample:pr-tokens-median",
@@ -202,6 +238,120 @@ export const FIXTURE_DECLARATIONS: MetricCardDeclaration[] = [
     },
     sizes: SCALAR_SIZES,
     view: SCALAR_VIEW,
+  },
+  {
+    id: "sample:rework-rate",
+    type: "metric",
+    key: FIXTURE_SERIES.needed_fix_round.key,
+    operation: "ratio",
+    display: {
+      title: "Rework rate · needed a fix round",
+      format: "percent",
+      precision: 0,
+      denominatorUnit: "merged PRs",
+    },
+    link: { url: "#rework" },
+    sizes: SCALAR_SIZES,
+    view: { ...SCALAR_VIEW, chart: "share", headline: "window_total" },
+  },
+  {
+    id: "sample:llm-cache-hit-rate",
+    type: "metric",
+    key: FIXTURE_SERIES.llm_cache_hit_rate.key,
+    operation: "last",
+    display: {
+      title: "LLM cache hit rate",
+      format: "percent",
+      footnote: "percent the automation writes",
+    },
+    sizes: SCALAR_SIZES,
+    view: { ...SCALAR_VIEW, chart: "share", footer: "none" },
+  },
+];
+
+/** One stored `table.v1` snapshot of a fixture key. */
+export interface FixtureTable {
+  asOf: string;
+  columns: TableColumn[];
+  rows: TableCell[][];
+  /** The second key's value, for a headline the rows cannot give. */
+  headline: number;
+}
+
+const shown = (v: number, f: string): TableCell => ({ v, f });
+
+const TABLE_AS_OF = "2026-11-03T13:10:00Z";
+
+/** maven-2 run values, from the Table card sheet (`table-card.html`, step 7). Rows are written largest first, as a plugin would. */
+export const FIXTURE_TABLES: Record<string, FixtureTable> = {
+  tokens_per_worker: {
+    asOf: TABLE_AS_OF,
+    columns: [
+      { name: "source", title: "Source", type: "string" },
+      { name: "tokens", title: "Tokens", type: "number" },
+      { name: "flag", title: "Flag", type: "string" },
+      { name: "mistagged", title: "Mistagged", type: "boolean" },
+    ],
+    rows: [
+      ["qwen · implementation", shown(13.8e6, "13.8M"), "", false],
+      ["qwen · testing", shown(6.1e6, "6.1M"), "", false],
+      ["qwen · expansion", shown(4.9e6, "4.9M"), "", false],
+      ["qwen · orchestrator", shown(4.5e6, "4.5M"), "", false],
+      ["glm (mistagged, n=2)", shown(2.0e6, "2.0M"), "watch", true],
+    ],
+    headline: 33.3e6,
+  },
+  stage_duration_minutes: {
+    asOf: TABLE_AS_OF,
+    columns: [
+      { name: "stage", title: "Stage", type: "string" },
+      { name: "duration", title: "Duration", type: "number" },
+    ],
+    rows: [
+      ["Expansion", shown(11.5, "11.5m")],
+      ["Implementation", shown(36.3, "36.3m")],
+      ["Testing", shown(24.7, "24.7m")],
+      ["Merge", shown(10.0, "10.0m")],
+    ],
+    headline: 36.3 * 60,
+  },
+};
+
+const COMPACT_SIZES: TableCardDeclaration["sizes"] = ["tall", "large", "full"];
+
+export const FIXTURE_TABLE_DECLARATIONS: TableCardDeclaration[] = [
+  {
+    id: "sample:spend-by-worker-type",
+    type: "table",
+    query: { key: "tokens_per_worker" },
+    display: {
+      title: "Spend by worker type",
+      format: "number",
+      unit: "median / issue",
+    },
+    columns: FIXTURE_TABLES.tokens_per_worker.columns,
+    rowStyle: {
+      compact: true,
+      barColumn: "tokens",
+      flagColumn: "flag",
+      mutedColumn: "mistagged",
+    },
+    sizes: COMPACT_SIZES,
+    view: { size: "tall", window: "all" },
+  },
+  {
+    id: "sample:duration-by-stage",
+    type: "table",
+    query: { key: "stage_duration_minutes" },
+    display: {
+      title: "Duration by stage, median",
+      format: "duration",
+      unit: "implementation",
+    },
+    columns: FIXTURE_TABLES.stage_duration_minutes.columns,
+    rowStyle: { compact: true, barColumn: "duration" },
+    sizes: COMPACT_SIZES,
+    view: { size: "tall", window: "all" },
   },
 ];
 

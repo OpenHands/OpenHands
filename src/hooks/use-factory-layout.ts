@@ -18,6 +18,7 @@ import {
   useFactoryPage,
   useFactoryPageCardDisplaySupported,
   useFactoryPageCardOptionsSupported,
+  useFactoryPageSampleCardsSupported,
   useSaveFactoryCardOptions,
   useSaveFactoryPage,
 } from "#/hooks/query/use-factories";
@@ -27,7 +28,7 @@ import type {
   FactoryPage,
   FactoryPagePlacement,
 } from "#/types/automation";
-import type { MetricCardView } from "#/types/factory-cards";
+import type { ViewChanges } from "#/components/features/factories/factory-card-options";
 
 /** What is being dragged: a card from the picker, which adds a placement, or a placement on the page. */
 export type Dragged =
@@ -57,7 +58,8 @@ interface Draft {
  * after the layout, so two people editing different cards never conflict.
  * On an older service the layout also keeps titles and footers when it can,
  * and the other options last only until the changes are saved or cancelled.
- * Sample cards are never saved.
+ * Sample cards are saved only by a service that lists `factoryPageSampleCards`;
+ * for an older one they are left out of every request.
  */
 export function useFactoryLayout(
   factoryId: string,
@@ -68,6 +70,7 @@ export function useFactoryLayout(
   const savePage = useSaveFactoryPage();
   const saveOptions = useSaveFactoryCardOptions();
   const savesDisplay = useFactoryPageCardDisplaySupported();
+  const savesSamples = useFactoryPageSampleCardsSupported();
   const { isSupported: savesOptions } = useFactoryPageCardOptionsSupported();
   const cardOptions = useFactoryCardOptions(factoryId, {
     enabled: enabled && savesOptions,
@@ -153,11 +156,17 @@ export function useFactoryLayout(
     const defaults = defaultLayoutFor(cardsCatalog);
     let layoutPage: FactoryPage | null = null;
     let layoutFailed = false;
-    if (layoutChanges(startedFrom.cards, savedLayout, cardsCatalog)) {
+    if (
+      layoutChanges(startedFrom.cards, savedLayout, cardsCatalog, {
+        savesSamples,
+      })
+    ) {
       try {
         layoutPage = await savePage.mutateAsync({
           factoryId,
-          cards: startedFrom.cards && placementsFor(startedFrom.cards),
+          cards:
+            startedFrom.cards &&
+            placementsFor(startedFrom.cards, { savesSamples }),
           version: startedFrom.version,
         });
       } catch (error) {
@@ -184,6 +193,7 @@ export function useFactoryLayout(
         onSavedLayout.has(`${id}\n${placementId}`),
       ),
       startedFrom.baseOptions,
+      { savesSamples },
     );
     const results = changes.length
       ? await saveOptions.mutateAsync({ factoryId, changes })
@@ -235,6 +245,8 @@ export function useFactoryLayout(
       (!savesOptions || cardOptions.data !== undefined),
     /** Card options are saved for each placement, apart from the layout. */
     savesCardOptions: savesOptions,
+    /** Sample cards are saved with the page, not dropped from it. */
+    savesSamples,
     isEditing: draft !== null,
     isSaving: savePage.isPending || saveOptions.isPending,
     /** Why a placement's options were not saved, by placement id. */
@@ -269,7 +281,10 @@ export function useFactoryLayout(
           factoryId,
           cards:
             draft.cards &&
-            placementsFor(draft.cards, { display: savesDisplay }),
+            placementsFor(draft.cards, {
+              display: savesDisplay,
+              savesSamples,
+            }),
           version: draft.version,
         },
         {
@@ -324,19 +339,23 @@ export function useFactoryLayout(
         ),
       );
     },
-    /** Sets one view option. Undefined goes back to the declared default. */
-    setView: <K extends keyof NonNullable<PlacedCard["view"]>>(
-      placementId: string,
-      option: K,
-      value: MetricCardView[K] | undefined,
-    ) => {
+    /**
+     * Sets view options, in one change so that options chosen together are
+     * saved together. Undefined goes back to the declared default.
+     */
+    setView: (placementId: string, changes: ViewChanges) => {
       clearOptionError(placementId);
       change(
         cards.map((card) => {
           if (card.placementId !== placementId) return card;
-          const { [option]: _, ...rest } = card.view ?? {};
-          const view =
-            value === undefined ? rest : { ...rest, [option]: value };
+          const view: NonNullable<PlacedCard["view"]> = { ...card.view };
+          for (const [option, value] of Object.entries(changes)) {
+            if (value === undefined) {
+              delete view[option as keyof typeof view];
+            } else {
+              Object.assign(view, { [option]: value });
+            }
+          }
           return Object.keys(view).length
             ? { ...card, view }
             : { id: card.id, placementId: card.placementId, size: card.size };
