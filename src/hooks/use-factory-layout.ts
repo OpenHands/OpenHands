@@ -27,7 +27,7 @@ import type {
   FactoryPage,
   FactoryPagePlacement,
 } from "#/types/automation";
-import type { MetricCardView } from "#/types/factory-cards";
+import type { ViewChanges } from "#/components/features/factories/factory-card-options";
 
 /** What is being dragged: a card from the picker, which adds a placement, or a placement on the page. */
 export type Dragged =
@@ -324,19 +324,23 @@ export function useFactoryLayout(
         ),
       );
     },
-    /** Sets one view option. Undefined goes back to the declared default. */
-    setView: <K extends keyof NonNullable<PlacedCard["view"]>>(
-      placementId: string,
-      option: K,
-      value: MetricCardView[K] | undefined,
-    ) => {
+    /**
+     * Sets view options, in one change so that options chosen together are
+     * saved together. Undefined goes back to the declared default.
+     */
+    setView: (placementId: string, changes: ViewChanges) => {
       clearOptionError(placementId);
       change(
         cards.map((card) => {
           if (card.placementId !== placementId) return card;
-          const { [option]: _, ...rest } = card.view ?? {};
-          const view =
-            value === undefined ? rest : { ...rest, [option]: value };
+          const view: NonNullable<PlacedCard["view"]> = { ...card.view };
+          for (const [option, value] of Object.entries(changes)) {
+            if (value === undefined) {
+              delete view[option as keyof typeof view];
+            } else {
+              Object.assign(view, { [option]: value });
+            }
+          }
           return Object.keys(view).length
             ? { ...card, view }
             : { id: card.id, placementId: card.placementId, size: card.size };

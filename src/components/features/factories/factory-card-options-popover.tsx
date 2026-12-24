@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import {
   choicesFor,
   resolveCardView,
+  viewChanges,
   type ViewOption,
 } from "#/components/features/factories/factory-card-options";
 import {
@@ -105,6 +106,7 @@ export function FactoryCardOptionsPopover({
           placed.size,
           card.viewChoices,
           metricView.window,
+          metricView,
         )
       : null;
   const options = choices
@@ -116,11 +118,13 @@ export function FactoryCardOptionsPopover({
     card.kind === "metric" &&
     layout.setView(
       placed.placementId,
-      option,
-      // The declared default is not saved, so a later default change reaches the card.
-      value === card.declaration.view[option]
-        ? undefined
-        : (value as MetricCardView[K]),
+      viewChanges(
+        card,
+        placed.size,
+        placed.view,
+        option,
+        value as MetricCardView[K],
+      ),
     );
 
   return (
@@ -175,11 +179,10 @@ export function FactoryCardOptionsPopover({
               maxLength={CARD_TITLE_MAX_LENGTH}
               placeholder={name}
               onChange={(event) =>
-                layout.setView(
-                  placed.placementId,
-                  "title",
-                  event.target.value === "" ? undefined : event.target.value,
-                )
+                layout.setView(placed.placementId, {
+                  title:
+                    event.target.value === "" ? undefined : event.target.value,
+                })
               }
               className={FIELD_CLASS}
             />
