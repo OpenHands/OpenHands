@@ -23,16 +23,21 @@ export function ShareCounts({
     denominator: ratio.denominator.toLocaleString(i18n.language),
   });
   return (
+    // Kept whole: the card gives up space under it before this line.
     <p
       data-testid="metric-share-counts"
-      className="mt-1 truncate text-xs text-muted"
+      className="mt-1 shrink-0 truncate text-xs text-muted"
     >
       {denominatorUnit ? `${text} ${denominatorUnit}` : text}
     </p>
   );
 }
 
-/** A share drawn as a 0 to 100% bar (build step 6, sheet 06 of the Metric card sheet). */
+/**
+ * A share drawn as a 0 to 100% bar (build step 6, sheet 06 of the Metric card
+ * sheet). It sits at the bottom of the space left, with no gap of its own, so a
+ * small card still fits its counts line and a "Sample data" line.
+ */
 export function ShareBar({
   value,
   title,
@@ -45,7 +50,7 @@ export function ShareBar({
 }) {
   const percent = Math.min(1, Math.max(0, value)) * 100;
   return (
-    <div className="mt-3 flex flex-1 flex-col justify-end">
+    <div className="flex flex-1 flex-col justify-end">
       <div
         role="meter"
         aria-label={title}
