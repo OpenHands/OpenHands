@@ -76,7 +76,9 @@ A bucket and a point are two sides of one slice. `group_by` asks for buckets, an
 | card id | `id` in a declaration; `card_id` everywhere else | A slug, unique within the factory | Decided | `cardId` on the wire |
 | card type | `type`: `metric` `table` | Which component draws the card | Decided | `stat`, `time_series`, `event_table`, `kind` |
 | query | Metric card: `query {key, stream_name?, operation}`. Table card: `query {key, stream_name?}`. | The key a card reads, and for a Metric card the operation. The names match the aggregate route's parameters. | Decided | `query.source`, `query.result` |
-| headline key | `query.headline_key` (Table card) | A second key that gives a Table card its headline (DRAFT 3, step 4) | Proposed | |
+| headline key | `query.headline_key` (Table card) | A second key that gives a Table card its headline (DRAFT 3, step 4). The headline is one number and `display.unit`: it has no template and is not computed from a column. | Decided | |
+| table bar | `bar {column, scale, min?, max?}` (Table card declaration) | A bar on one numeric column. `scale`: `max` (100% is the largest value), `total` (100% is the sum) or `fixed` (100% is `max`, from `min`). There is no default scale. The dashboard cannot change it. | Bar in the declaration only: Decided. The three scales: Proposed. | `row_style`, `barColumn` |
+| denominator unit | `display.denominator_unit` | The noun after the counts of a ratio: "3 of 20 merged PRs". Not `count_unit`, which is the noun in the footer. | Proposed | |
 | title | `title` | The card's default title | Proposed (#874) | `display.title` |
 | description | `description` | Text about the card. Where it is shown is Open (section 8). | Proposed (#874) | |
 | link | `link {url}` | Makes the whole card a link | Proposed (DRAFT 1, 2) | |
@@ -95,7 +97,7 @@ What a card measures (`query`, `display`) cannot be changed on a placed card. Ho
 | --- | --- | --- | --- | --- |
 | view | `view {size, chart, window, group_by, headline, per, rate_of, compare, max_rows, title, target}` | How one placed card shows its data | Proposed (DRAFT 3) | |
 | size | `size`: `small` `tall` `large` `full`. Design sheets: S, T, L, F. | The card's shape. On the 4-column grid: 1×1, 1×2, 2×2, 4×3. `wide` is kept for a later full-width size two rows high. | Decided (OHE-4444 for `small` `tall` `large`; OHE-4483 and automation#930 for `full`) | Spans or letters on the wire |
-| chart | `chart`: `none` `sparkline` `bars` `share_bar` | What draws the points or the ratio | Proposed (DRAFT 3) | `line`, `bar` |
+| chart | `chart`: `none` `sparkline` `bars` `share_bar` | What draws the points or the ratio. A share bar fills value × 100%, so its scale is fixed 0 to 1. It is for a `percent` card, with no `group_by`. The wire name is Open: the Canvas samples use `share`. | Proposed (DRAFT 3) | `line`, `bar` |
 | headline mode | `headline`: `window_total` `rate` `last_full_bucket` `last` | Which number the headline shows | Proposed (DRAFT 3) | `latest` |
 | rate unit | `per`: `hour` `day` `week` | The time unit of a rate | Proposed (DRAFT 3) | `unit` for a rate |
 | rate of | `rate_of`: `sum` `count` | Whether a rate divides the sum or the count | Proposed | |

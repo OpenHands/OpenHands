@@ -95,13 +95,14 @@ Pattern numbers are used on the ingestion sheet.
 | 4 | A tag convention: every conversation carries `factory_id`, `worker` and `pr`, so that Laminar and the OpenHands API can attribute tokens, cost and duration | #13, #14, #16 to #18, #21, #22, #28 to #30 |
 | 5 | Data quality states: `missing` apart from zero, stale data (`as_of` older than the grain implies), small `n`, `partial` buckets, reported-of-expected counts | Every card with a chart or an `n` |
 | 6 | Value formats: compact token counts (39.1M, 2.80B), durations (1.6h, 16.0m), currency, percentage points | All |
-| 7 | Check view options against the key when the layout saves them: rate only on a flow key, a bucket no finer than the grain, a share bar only on a ratio, whole periods for a key reported by period | All |
+| 7 | Check view options against the key when the layout saves them: rate only on a flow key, a bucket no finer than the grain, a share bar only on a percent card, whole periods for a key reported by period | All |
 | 8 | A single-writer guard in the automation service | #23 |
 
 ## 5. Not in M1
 
 - Weekly keys, and grouping by dimension (`breakdown` on any key). Breakdown cards use `table.v1` instead.
 - Progress to target card (MC-05) and variant comparison card (MC-07).
+- A flag column and a muted row on a Table card. A headline from a column, or a headline template.
 - The month bucket, `90d`, `ytd`, compare against an era, ratio of two keys and a median in the service. The Metric card sheet 06 shows what M1 ships in their place.
 
 ## 6. Open questions that no sheet shows
@@ -109,7 +110,7 @@ Pattern numbers are used on the ingestion sheet.
 1. Can the card picker (PRD-227) build a card from any declared key, or only from declared cards?
 2. Can Laminar add up spans by conversation tag over a time range? Can the Cloud app server's API filter conversations by tag? (Section 3)
 
-The other open questions are marked **Open** on the sheets (share bar and compact rows as options or types, the median, who owns a target, small samples), and in glossary section 8.
+The other open questions are marked **Open** on the sheets (the median, who owns a target, small samples; the share bar's name and scale, section 8), and in glossary section 8.
 
 ## 7. Problems in the sample page
 
@@ -122,3 +123,33 @@ These need a fix before the page is used for renderings:
 - #18 shows "/ —" where p90 would go, because there is no p90 yet.
 
 The card sheets already correct #8's rate (26.1 / day, not 70) and #31's comparison (against the previous day, not a chosen day).
+
+## 8. Changes from building M1
+
+These came from building the sample cards ([#21035](https://github.com/OpenHands/OpenHands/pull/21035), [#21036](https://github.com/OpenHands/OpenHands/pull/21036), [#21037](https://github.com/OpenHands/OpenHands/pull/21037)) and the service ([automation#976](https://github.com/OpenHands/automation/pull/976) and the pull requests that follow it). The sheets and the glossary are updated to match.
+
+**Decided.** The Table card has no flag column and no muted row. Nothing needs a flag. A muted row needs a value in the written table, and the service has no way to write one.
+
+**Decided.** Compact rows are not a declaration and not a saved option. Row height follows the card size, in the Canvas only. A Table card has no `compact` setting, and the Breakdown type is not needed.
+
+**Decided.** The table bar is set in the declaration only: `bar {column, scale}`. The dashboard can show a bar, but cannot change what 100% means.
+
+**Decided.** No headline templates in M1. A Table card headline is a second key and the declaration's `unit`. #18 reads its largest stage from `slowest_stage_minutes`, and its headline text no longer names the stage.
+
+**Proposed.** The table bar scale is named and has no default: `max`, `total` or `fixed`. Sheet 02 of the Table card sheet shows each. `max` is what #18 draws today.
+
+**Proposed.** The share bar is a value of `chart` on the Metric card. It fills value × 100%. The scale is named, and M1 allows one: fixed 0 to 1.
+
+- It applies to `percent` cards only, with no `group_by`.
+- A ratio under it must be `count_true` over `count`, so it cannot pass 1. A value over 1 fills the bar, and the text shows the real number.
+- The result of a ratio carries `numerator` and `denominator`, for the "x of y" line. A fraction the automation writes has no counts and no such line.
+- A written percent is stored as a fraction: 0.958, not 95.8. #21 and #22 on the ingestion sheet now write fractions.
+- `display.denominator_unit` names the noun after the counts. It is not `count_unit`.
+
+**Open.** The wire name of the share bar: the glossary says `share_bar` and the Canvas samples use `share`.
+
+**Open.** Where the share bar's scale lives: the declaration or the view.
+
+**Open.** #32's headline says "12 running now · 2 repos · 6 worker types". With no template, only the number and the `unit` can come from the declaration, so the rest has no source.
+
+The screenshots in `screenshots/` still show the earlier cards: #16 with a "watch" badge and a muted row, and #18 with "implementation" in its headline. They need a new capture.

@@ -26,8 +26,8 @@ CONV_COLS = [("Repo", "", "76px"), ("Issue", "", "60px"), ("PR", "", "60px"), ("
              ("Conv", "", "76px"), ("Worker", "", "116px"), ("Started", "r", "60px")]
 WORKERS = [("worker:expansion", 61), ("orchestrator", 41), ("worker:implementation", 47), ("worker:testing", 40),
            ("reviewer", 23), ("worker:merge", 21)]
-SPEND = [("qwen · implementation", "13.8M", ""), ("qwen · testing", "6.1M", ""), ("qwen · expansion", "4.9M", ""),
-         ("qwen · orchestrator", "4.5M", ""), ("glm (mistagged, n=2)", "2.0M", "watch")]
+SPEND = [("qwen · implementation", "13.8M"), ("qwen · testing", "6.1M"), ("qwen · expansion", "4.9M"),
+         ("qwen · orchestrator", "4.5M"), ("glm (mistagged, n=2)", "2.0M")]
 STAGES = [("Expansion", 11.5), ("Implementation", 36.3), ("Testing", 24.7), ("Merge", 10.0)]
 LOAD = [("%user", "1.16%", "1.13x"), ("%system", "0.66%", "1.53x"), ("%iowait", "0.05%", "2.32x"), ("%idle", "95.89%", "—")]
 
@@ -55,7 +55,7 @@ def anatomy():
     art = board(active(p), "Table card · W (4 columns x 3 rows) · 1:1")
     rows = [
         (pin(1), "Title", "<code>display.title</code>, or the card's title override", D + ", " + P, ref("tables")),
-        (pin(2), "Headline", "A second key's value, or a value computed from a column. Absent: no headline row.", D + ", " + O, ref("tables")),
+        (pin(2), "Headline", "A second key's value. Absent: no headline row.", D + ", " + O, ref("tables")),
         (pin(3), "Headline text", "<code>display.unit</code>, or text the plugin writes next to the headline", D, ref("tables")),
         (pin(4), "Cell", "A plain value, as this title, or <code>{v, f, href}</code>: raw value, display text, link (<code>table.v1</code>). The Conv cells use <code>{v, f, href}</code>.", "Plugin, at write", ref("tables")),
         (pin(5), "Columns", "<code>columns[].title</code>. Numbers are right-aligned. The dashboard picks which columns show.", D + ", " + P, ref("tables")),
@@ -94,12 +94,12 @@ def t20():
 
 def t16():
     return table_card("Spend by worker type", value="33.3M", unit="median / issue", link=True, n=16,
-                      rows_html=rows_table([("Source", "", None), ("Tokens", "r", "56px"), ("", "", "48px")],
-                                           SPEND, compact=True, flag_col=2, muted=(4,)))
+                      rows_html=rows_table([("Source", "", None), ("Tokens", "r", "56px")],
+                                           SPEND, compact=True))
 
 
 def t18():
-    return table_card("Duration by stage, median", value="36.3m", unit="implementation", link=True, n=18,
+    return table_card("Duration by stage, median", value="36.3m", unit="slowest stage", link=True, n=18,
                       rows_html=rows_table([("Stage", "", "96px"), ("Duration", "", None)],
                                            [(n, (v, f"{v}m")) for n, v in STAGES], compact=True, bar_col=1))
 
@@ -108,17 +108,23 @@ def levels():
     tables = section(4, table(["Needs", ""], [
         ("Read", "<code>latest</code>: the newest value of the key (<code>/outcomes/values?limit=1</code>). DRAFT 2 finding 3: <code>last</code> is refused on a json key."),
         ("Rows", "Column titles, numbers right-aligned, display text and links. Up to 20 rows. More rows than fit show \"x of y rows\"."),
-        ("Headline", "Its own value, because a headline often cannot be computed from the rows: a second key (#17, #20, #32), "
-                     "or a column's sum, max, or the row with the max. #17 reads 251, though its rows add up to 233."),
+        ("Headline", "Its own value, because a headline often cannot be computed from the rows: a second key (#16, #17, #18, #20, #32). "
+                     "A headline is one number and the declaration's <code>unit</code>. It is not computed from a column and has no template. "
+                     "#17 reads 251, though its rows add up to 233."),
         ("Size W", "All 4 columns wide and 3 rows tall. At 2 grid columns, W spans the row. At 1 column it scrolls sideways.")])
         + table(["Size", "Span", "Height (px)"], [("S", "1 x 1", "160"), ("T", "1 x 2", "336"), ("L", "2 x 2", "336"), ("W", "4 x 3, the full row", "512")])
         + "<p>#17 is sorted largest first. Until the dashboard has a sort option, the plugin writes the rows in that order.</p>",
         board(active(), "Step 4 · W") + board(t17() + t20(), "Step 4 · T", style="grid-template-columns:repeat(2,276px)"))
-    compact = section(7, table(["Option", ""], [
-        ("Bar column", "Scaled to the column's largest value, as #18. A share of the total, as MC-06, needs the column to sum to the headline."),
-        ("Flag column", "An enum column drawn as a small dashed badge (#16's \"watch\")"),
-        ("Muted row", "A row the plugin marks, drawn hatched and dim (#16's mistagged glm row)")])
-        + f"<p>{status('open')} Compact rows as a Table card option (drawn here), or a separate Breakdown type.</p>",
+    compact = section(7, table(["Part", ""], [
+        ("Bar", "<code>bar {column, scale}</code>, in the declaration only. The column is a <code>number</code> or <code>integer</code> column of the key. "
+                "The scale is required, with no default, and the dashboard cannot change it. The card names the scale in a hint."),
+        ("Scale <code>max</code>", "100% is the column's largest value, and the other rows show how near they come to it. Fits #18 and #16: values with no ceiling and no meaningful sum."),
+        ("Scale <code>total</code>", "100% is the sum of the column. For counts that add up, as #17. Wrong for medians: the plugin author chooses it knowingly."),
+        ("Scale <code>fixed</code>", "100% is a stated range, <code>min</code> to <code>max</code>, such as 0 to 1 for a fraction the plugin writes."),
+        ("Row height", "Follows the card size. Display logic: a plugin cannot declare it and the dashboard does not save it.")])
+        + f"<p>{status('decided')} No flag column and no muted row. Compact rows are neither a Table card option nor a Breakdown type.</p>"
+        + f"<p>{status('decided')} The bar is set in the declaration only.</p>"
+        + f"<p>{status('proposed')} The three scales. Only <code>max</code> is drawn here.</p>",
         board(t18() + t16(), "Step 7 · T", style="grid-template-columns:repeat(2,276px)"))
     out = [pointer(1), pointer(2), pointer(3), tables, pointer(5), pointer(6), compact, pointer(8)]
     body = order_table("table") + "".join(out) + card_table("table")
@@ -127,23 +133,23 @@ def levels():
 
 def one_table():
     cols = [("worker", "Worker", "string"), ("conversations", "Conversations", "number"), ("tokens_med", "Tokens (med.)", "number"),
-            ("duration_med", "Duration (med.)", "number"), ("flag", "Flag", "string")]
-    data = [("worker:implementation", 47, "13.8M", "36.3m", ""), ("worker:testing", 40, "6.1M", "24.7m", ""),
-            ("worker:expansion", 61, "4.9M", "11.5m", ""), ("orchestrator", 41, "4.5M", "—", ""),
-            ("worker:merge", 21, "—", "10.0m", ""), ("glm (mistagged)", 2, "2.0M", "—", "watch")]
+            ("duration_med", "Duration (med.)", "number")]
+    data = [("worker:implementation", 47, "13.8M", "36.3m"), ("worker:testing", 40, "6.1M", "24.7m"),
+            ("worker:expansion", 61, "4.9M", "11.5m"), ("orchestrator", 41, "4.5M", "—"),
+            ("worker:merge", 21, "—", "10.0m"), ("glm (mistagged)", 2, "2.0M", "—")]
     a = table_card("Spend by worker type", value="33.3M", unit="median / issue", link=True, n=16,
-                   rows_html=rows_table([("Worker", "", None), ("Tokens", "r", "56px"), ("", "", "48px")],
-                                        [(r[0], r[2], r[4]) for r in data], compact=True, flag_col=2, muted=(5,)))
+                   rows_html=rows_table([("Worker", "", None), ("Tokens", "r", "56px")],
+                                        [(r[0], r[2]) for r in data], compact=True))
     b = table_card("Conversations by worker type", value="251", unit="whole period", link=True, n=17,
                    rows_html=rows_table([("Worker", "", None), ("Conv", "r", "56px")],
                                         sorted([(r[0], r[1]) for r in data[:5]] + [("reviewer", 23)], key=lambda x: -x[1]), compact=True))
-    c = table_card("Duration by stage, median", value="36.3m", unit="implementation", link=True, n=18,
+    c = table_card("Duration by stage, median", value="36.3m", unit="slowest stage", link=True, n=18,
                    rows_html=rows_table([("Stage", "", "96px"), ("Duration", "", None)],
                                         [(n, (v, f"{v}m")) for n, v in STAGES], compact=True, bar_col=1))
     art = board(a + b + c, "One table, three saved views", style="grid-template-columns:repeat(3,276px)")
-    rows = [("#16", "Worker, Tokens, Flag", "—", "Flag column, muted row", "<code>tokens_per_issue_med</code> (second key)"),
+    rows = [("#16", "Worker, Tokens", "—", "—", "<code>tokens_per_issue_med</code> (second key)"),
             ("#17", "Worker, Conversations", "—", "Sorted largest first", "<code>conversations</code> (second key)"),
-            ("#18", "Stage, Duration", "Duration", "—", "Row with the max of Duration")]
+            ("#18", "Stage, Duration", "Duration, scale <code>max</code>", "—", "<code>slowest_stage_minutes</code> (second key)")]
     schema = """{ "key": "worker_stats", "type": "json", "shape": "table.v1", "reporting": "periods", "grain": "day",
   "columns": [""" + ",\n              ".join(f'{{ "name": "{n}", "title": "{t}", "type": "{ty}" }}' for n, t, ty in cols) + " ] }"
     body = (f"<p>#16, #17 and #18 can read one table the automation writes once a day. Each card is a saved view: which columns, which column has a bar, and which headline. "
@@ -158,10 +164,10 @@ def options_list():
     rows = [
         ("Size", "T, L, W", "W only for wide tables. S is too small for rows.", status("proposed")),
         ("Columns shown", "Any of the key's columns, in any order", "Default: all, in the key's order", status("proposed")),
-        ("Rows shown", "Up to the size's room; the footer says \"x of y rows\"", "T: about 8 compact rows. W: 12 rows.", status("proposed")),
+        ("Rows shown", "Up to the size's room; the footer says \"x of y rows\"", "T: about 8 compact rows. W: 12 rows. Row height follows the size, so it is not an option.", status("proposed")),
         ("Sort", "The plugin's order, or by one column", "#17 should sort largest first", status("proposed")),
-        ("Bar column", "None, or one numeric column", "Scaled to the column's largest value", status("proposed")),
-        ("Headline", "None, a second key, or from a column (sum, max, row with the max)", "The declaration names the second key", status("proposed")),
+        ("Bar", "None, or one numeric column with a scale", "Declaration only. The dashboard cannot change it.", status("decided")),
+        ("Headline", "None, or a second key", "The declaration names the second key. No template and no value from a column.", status("decided")),
         ("Title", "Default from the declaration, or an override", "", status("proposed")),
         ("Window", "Not used. A Table card shows the latest value.", "No history in M1: no compare, no change per row", status("proposed")),
     ]

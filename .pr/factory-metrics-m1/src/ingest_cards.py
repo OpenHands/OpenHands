@@ -57,8 +57,8 @@ HOURLY_USAGE = {
         v("llm_calls", "number", 1839),
         v("tool_calls", "number", 1857),
         v("llm_tokens", "number", 145500000),
-        v("llm_cache_hit_pct", "number", 95.8),
-        v("tool_error_pct", "number", 7.3),
+        v("llm_cache_hit_pct", "number", 0.958),
+        v("tool_error_pct", "number", 0.073),
     ],
     "period": "2026-10-26T12",
 }
@@ -269,17 +269,16 @@ CARDS = {
         gaps=["M1 has no ratio of two keys, so the automation writes a percent per hour. The mean of hourly percents is not the true "
               "ratio over the window. Writing <code>llm_cached_tokens</code> and <code>llm_prompt_tokens</code> as well keeps the "
               "true ratio possible later.",
-              "Open: a percent from 0 to 100, as here, or a fraction from 0 to 1. <code>display.format: percent</code> must match."],
+              "Proposed: the automation writes a fraction from 0 to 1 (0.958), because <code>display.format: percent</code> and a share bar both read it as one."],
         writes=[("In the hourly usage submission (see #28)", "outcome", None)],
     ),
     "22": dict(same_as="21", keys={"tool_error_pct": LEVEL_HOURLY},
                read="M1: <code>avg</code> of <code>tool_error_pct</code>. Later: tool errors divided by tool calls.",
                note="#22, #21 might come from laminar"),
     "16": dict(
-        keys={"spend_by_worker": table_key(col("source", "Source"), col("tokens", "Tokens", "number"),
-                                           col("flag", "Flag", "string", enum=["watch"])),
+        keys={"spend_by_worker": table_key(col("source", "Source"), col("tokens", "Tokens", "number")),
               "spend_per_issue_median": LEVEL_HOURLY},
-        read="The newest fact of <code>spend_by_worker</code>, compact rows, the <code>flag</code> column as a badge. The headline is "
+        read="The newest fact of <code>spend_by_worker</code>. The headline is "
              "<code>last</code> of <code>spend_per_issue_median</code>.",
         sources=[("a", "Laminar."), ("b", "An automation that reads the OpenHands API or traces. Conversations are tagged by worker.")],
         shape="One <code>table.v1</code> per period. The headline is a second key.", writer="An automation", compromise="none",
@@ -289,20 +288,21 @@ CARDS = {
              "Then we are computing token stats from the conversations with that tag, presumably at some period of time.",
         gaps=["Needs the tag convention (README section 4, item 4). The mistagged <code>glm</code> row shows what a wrong tag looks like."],
         writes=[("Each hour: the spend table", "outcome",
-                 {"values": [v("spend_by_worker", "json", {"rows": [["qwen · implementation", {"v": 13800000, "f": "13.8M"}, None],
-                                                                    ["glm (mistagged, n=2)", {"v": 2000000, "f": "2.0M"}, "watch"]],
+                 {"values": [v("spend_by_worker", "json", {"rows": [["qwen · implementation", {"v": 13800000, "f": "13.8M"}],
+                                                                    ["glm (mistagged, n=2)", {"v": 2000000, "f": "2.0M"}]],
                                                            "total_rows": 5})]}),
                 ("And its headline", "outcome", {"values": [v("spend_per_issue_median", "number", 33300000)], "period": "2026-10-26T12"})],
     ),
     "18": dict(
         keys={"duration_by_stage": table_key(col("stage", "Stage"), col("minutes", "Duration", "number")),
+              "slowest_stage_minutes": LEVEL_HOURLY,
               "worker_duration_minutes": FLOW_EVENTS},
-        read="The newest fact of <code>duration_by_stage</code>, with a bar on <code>minutes</code>. The headline is the row with the "
-             "max, so there is no second key.",
+        read="The newest fact of <code>duration_by_stage</code>, with a bar on <code>minutes</code>, scale <code>max</code>. The headline is "
+             "<code>last</code> of <code>slowest_stage_minutes</code>, a second key the automation writes with the table.",
         sources=[("", "Same as #16. Duration is the last event's timestamp minus the first (<code>events/search</code>, "
                       "<code>sort_order</code> <code>TIMESTAMP</code> or <code>TIMESTAMP_DESC</code>, <code>limit=1</code>), or the time "
                       "spent <code>running</code>. Count finished conversations only.")],
-        shape="Same as #16. The headline is the row with the max.",
+        shape="Same as #16. The headline is a second key. A headline has no template, so its text is the declaration's <code>unit</code>, \"slowest stage\", and it does not name the row.",
         writer="An automation, or each worker writes its own duration when it finishes", compromise="none",
         note="18 -- This is looking at conversation lengths (wall clock time) by worker tag. I am not sure if conversation duration is "
              "provided by an OpenHands api call or if we can get that from laminar or if we need to extract it from a trace or "
@@ -313,6 +313,8 @@ CARDS = {
         writes=[("Each hour: the median duration of each stage, from an automation", "outcome",
                  {"values": [v("duration_by_stage", "json", {"rows": [["Expansion", {"v": 11.5, "f": "11.5m"}],
                                                                       ["Implementation", {"v": 36.3, "f": "36.3m"}]]})]}),
+                ("And its headline, the largest stage", "outcome",
+                 {"values": [v("slowest_stage_minutes", "number", 36.3)], "period": "2026-10-26T12"}),
                 ("Option: each worker, when it finishes. Not enough on its own for M1.", "outcome",
                  {"values": [v("worker_duration_minutes", "number", 36.3)], "effective_at": NOW,
                   "dedupe_key": "conversation:40c6ecb", "dimensions": {"stage": "implementation"}})],

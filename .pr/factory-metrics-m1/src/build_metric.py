@@ -147,10 +147,13 @@ def levels():
             ("Chart", "Each point in the rate unit. The open hour is dashed. The page's 24 hours are drawn with the last one open, to show the state.")]),
             art(5)),
         section(6, needs([
-            ("Operation", "<code>ratio</code>, numerator <code>count_true</code>, denominator <code>count</code>"),
-            ("Read", "<code>numerator</code> and <code>denominator</code> on the result"),
-            ("Bar", "Always 0 to 100%. Neutral fill until step 8.")])
-            + f"<p>{status('open')} Share bar as a Metric card option (drawn here) or a separate Percent type.</p>", art(6)),
+            ("Operation", "<code>ratio</code>, numerator <code>count_true</code>, denominator <code>count</code>. Or a fraction the automation writes (#21, #22), read as <code>last</code>."),
+            ("Read", "<code>numerator</code> and <code>denominator</code> on the scalar result of a ratio. A written fraction has no counts and no \"x of y\" line."),
+            ("Scale", "Named, not implied. M1 has one scale: fixed 0 to 1, so the bar fills value × 100%. A written percent is stored as a fraction: 0.958, not 95.8."),
+            ("Limits", "Percent cards only. One total, so no <code>group_by</code>. A ratio under a share bar must be <code>count_true</code> over <code>count</code>, so it cannot pass 1. A value over 1 fills the bar, and the text shows the real number."),
+            ("Bar", "0 to 100%. Neutral fill until step 8."),
+            ("Names", "<code>display.denominator_unit</code> is the noun in \"3 of 20 merged PRs\". It is not <code>count_unit</code>, the noun in the footer.")])
+            + f"<p>{status('proposed')} The share bar is a value of <code>chart</code> on the Metric card, not a separate Percent type.</p>", art(6)),
         pointer(7),
         section(8, needs([
             ("Target", "<code>target: { value, direction }</code>. No warn and critical levels in M1: those were for MC-05."),

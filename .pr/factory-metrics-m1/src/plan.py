@@ -21,8 +21,8 @@ STEPS = [
      "The latest <code>table.v1</code> value with its headline, and the new W size."),
     ("hour", "Hour bucket", "metric", "Hourly points for a <code>24h</code> window."),
     ("share", "Share bar", "metric",
-     "A ratio of one boolean key, drawn as a 0 to 100% bar with an \"x of y\" line."),
-    ("compact", "Compact rows", "table", "Shorter rows, a bar on one numeric column, a flag column, a muted row."),
+     "A ratio of one boolean key, or a fraction the automation writes, drawn as a 0 to 100% bar. A ratio also gets an \"x of y\" line."),
+    ("compact", "Table bar", "table", "A bar on one numeric column, with a named scale. Row height follows the card size."),
     ("target", "Target", "metric",
      "One target number and a direction, drawn as a badge. A share bar takes the badge's tone."),
 ]

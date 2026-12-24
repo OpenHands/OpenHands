@@ -82,7 +82,7 @@ TABLE_CSS = """
 """
 
 
-def rows_table(columns, rows, compact=False, bar_col=None, flag_col=None, muted=()):
+def rows_table(columns, rows, compact=False, bar_col=None):
     """A table body. columns: [(title, align, width or None)]. With bar_col, that
     column's numbers also draw a bar scaled to its largest value."""
     head = "".join(f'<th class="{"r" if a == "r" else ""}"{f" style=\"width:{w}\"" if w else ""}>{t}</th>'
@@ -96,12 +96,9 @@ def rows_table(columns, rows, compact=False, bar_col=None, flag_col=None, muted=
                 v, txt = cell
                 cells += f'<td><span class="ctrk"><i style="width:{v / hi * 100:.0f}%"></i></span></td><td class="r">{txt}</td>'
                 continue
-            if j == flag_col:
-                cells += f'<td>{f"<span class=\"b n\">{cell}</span>" if cell else ""}</td>'
-                continue
             cls = "r" if a == "r" else ("dim" if cell in ("—", "") else "")
             cells += f'<td class="{cls}">{cell if cell != "" else "—"}</td>'
-        body += f'<tr class="{"muted hatch" if i in muted else ""}">{cells}</tr>'
+        body += f"<tr>{cells}</tr>"
     if bar_col is not None:
         t, a, w = columns[bar_col]
         head = head.replace(f'<th class="{"r" if a == "r" else ""}"{f" style=\"width:{w}\"" if w else ""}>{t}</th>',
