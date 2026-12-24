@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { ChevronDown, Plus } from "lucide-react";
 import { isSampleCardId } from "#/api/factory-cards/fixtures";
 import { useTranslation } from "react-i18next";
@@ -40,6 +40,15 @@ const GROUPS: {
 ];
 
 /**
+ * In the sticky desktop column the picker is at most a screen tall, less the
+ * column's top offset and as much again below it, and scrolls as a whole past
+ * that. An open group's list is as long as its cards.
+ */
+const PICKER_MAX_HEIGHT = {
+  "--factory-card-picker-max-height": "calc(100dvh - 4rem)",
+} as CSSProperties;
+
+/**
  * The cards to add, with a button or by dragging them onto the page, in three
  * groups of which one is open at a time: the picker sits in a narrow column
  * and the groups together are taller than a screen. The first group with a
@@ -70,7 +79,8 @@ export function FactoryCardPicker({
   return (
     <section
       data-testid="factory-card-picker"
-      className="flex flex-col gap-4 text-sm"
+      className="custom-scrollbar flex flex-col gap-4 text-sm lg:max-h-(--factory-card-picker-max-height) lg:overflow-y-auto"
+      style={PICKER_MAX_HEIGHT}
     >
       <div className="px-2">
         <h2 className="font-medium text-contrast">
@@ -111,7 +121,7 @@ export function FactoryCardPicker({
                   {t(I18nKey.FACTORIES$ALL_CARDS_ADDED)}
                 </p>
               )}
-              <ul className="flex max-h-96 flex-col gap-2 overflow-y-auto">
+              <ul className="flex flex-col gap-2">
                 {cards.map((card) => {
                   const name =
                     "key" in card.title ? t(card.title.key) : card.title.text;
