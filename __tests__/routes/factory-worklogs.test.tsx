@@ -49,6 +49,7 @@ vi.mock("#/api/automation-service/automation-service.api", () => ({
     supportsFactoryMetricCardReads: vi.fn(),
     supportsFactoryPageCardDisplay: vi.fn(),
     supportsFactoryPageCardOptions: vi.fn(),
+    supportsFactoryPageSampleCards: vi.fn(),
     getFactory: vi.fn(),
     getAutomations: vi.fn(),
     getAutomationRuns: vi.fn(),
