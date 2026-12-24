@@ -7,6 +7,8 @@ import {
   choicesFor,
   readRequest,
   resolveCardView,
+  resolveTableCardView,
+  rowChoicesFor,
 } from "#/components/features/factories/factory-card-options";
 import {
   BUILTIN_CARDS,
@@ -406,6 +408,52 @@ describe("an installed metric card's options", () => {
     expect(sizesInOrder(spend)).toEqual(["small", "tall", "large", "full"]);
     expect(spend.declaration.view.size).toBe("small");
   });
+});
+
+describe("a Table card's row count", () => {
+  const tableDeclaring = (maxRows?: number) => {
+    const factory = {
+      metric_cards: [
+        {
+          id: "open-prs",
+          type: "table",
+          title: "Open PRs",
+          query: { key: "open_prs" },
+          default_view: { max_rows: maxRows },
+        },
+      ],
+      outcome_keys: { open_prs: { type: "json", shape: "table.v1" } },
+    } as unknown as Factory;
+    const card = findFactoryCard("open-prs", factoryCardsFor(factory));
+    if (card?.kind !== "table") throw new Error("open-prs");
+    return card.declaration;
+  };
+
+  it.each([
+    { declared: 10, saved: undefined, rows: 10, choices: [3, 5, 10] },
+    { declared: 8, saved: undefined, rows: 8, choices: [3, 5, 8] },
+    // None declared: the service returns up to 20.
+    { declared: undefined, saved: 5, rows: 5, choices: [3, 5, 10, 20] },
+    // Saved by another client.
+    { declared: 10, saved: 4, rows: 4, choices: [3, 4, 5, 10] },
+    { declared: 10, saved: 15, rows: 10, choices: [3, 5, 10] },
+    { declared: 2, saved: undefined, rows: 2, choices: [2] },
+  ])(
+    "offers $choices and shows $rows with $declared declared and $saved saved",
+    ({ declared, saved, rows, choices }) => {
+      // Arrange
+      const declaration = tableDeclaring(declared);
+
+      // Act
+      const { maxRows } = resolveTableCardView(declaration, "full", {
+        maxRows: saved,
+      });
+
+      // Assert
+      expect(maxRows).toBe(rows);
+      expect(rowChoicesFor(declaration, maxRows)).toEqual(choices);
+    },
+  );
 });
 
 describe("last full bucket in a 24 hour window", () => {

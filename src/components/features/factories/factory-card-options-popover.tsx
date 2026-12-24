@@ -4,6 +4,8 @@ import { useTranslation } from "react-i18next";
 import {
   choicesFor,
   resolveCardView,
+  resolveTableCardView,
+  rowChoicesFor,
   type ViewOption,
 } from "#/components/features/factories/factory-card-options";
 import {
@@ -67,7 +69,8 @@ const FIELD_CLASS =
 
 /**
  * The card's view options while the layout is edited. Only choices the card's
- * key allows are offered; a Table card has its title only.
+ * key allows are offered; a Table card has its title and, on a service that
+ * saves card options, its row count.
  */
 export function FactoryCardOptionsPopover({
   card,
@@ -82,7 +85,7 @@ export function FactoryCardOptionsPopover({
   layout: FactoryLayout;
   controlClassName: string;
 }) {
-  const { t } = useTranslation("openhands");
+  const { t, i18n } = useTranslation("openhands");
   const id = useId();
   const [isOpen, setIsOpen] = useState(false);
   const [opensRight, setOpensRight] = useState(false);
@@ -93,7 +96,6 @@ export function FactoryCardOptionsPopover({
   );
   useCloseOnEscape(isOpen, () => setIsOpen(false), triggerRef);
 
-  // A Table card has no view choices: its only option is the title.
   const metricView =
     card.kind === "metric"
       ? resolveCardView(card, placed.size, placed.view)
@@ -110,6 +112,14 @@ export function FactoryCardOptionsPopover({
   const options = choices
     ? OPTION_ORDER.filter((option) => choices[option].length > 1)
     : [];
+  const rows =
+    card.kind === "table" && layout.savesCardOptions
+      ? resolveTableCardView(card.declaration, placed.size, placed.view).maxRows
+      : null;
+  const rowChoices =
+    card.kind === "table" && rows !== null
+      ? rowChoicesFor(card.declaration, rows)
+      : [];
   const label = t(I18nKey.FACTORY_CARDS$CARD_OPTIONS, { name });
 
   const set = <K extends ViewOption>(option: K, value: string) =>
@@ -121,6 +131,14 @@ export function FactoryCardOptionsPopover({
       value === card.declaration.view[option]
         ? undefined
         : (value as MetricCardView[K]),
+    );
+
+  const setRows = (value: number) =>
+    card.kind === "table" &&
+    layout.setView(
+      placed.placementId,
+      "maxRows",
+      value === card.declaration.view.maxRows ? undefined : value,
     );
 
   return (
@@ -203,6 +221,25 @@ export function FactoryCardOptionsPopover({
               </select>
             </label>
           ))}
+          {rows !== null && rowChoices.length > 1 ? (
+            <label className="flex flex-col gap-1">
+              <span className="text-xs text-muted">
+                {t(I18nKey.FACTORY_CARDS$OPTION_ROWS)}
+              </span>
+              <select
+                data-testid="factory-card-option-rows"
+                value={rows}
+                onChange={(event) => setRows(Number(event.target.value))}
+                className={FIELD_CLASS}
+              >
+                {rowChoices.map((value) => (
+                  <option key={value} value={value}>
+                    {value.toLocaleString(i18n.language)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           <div className="flex justify-between gap-2 pt-1">
             <button
               type="button"

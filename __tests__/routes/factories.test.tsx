@@ -2790,13 +2790,14 @@ describe("a factory's card options, saved per placement", () => {
   const entry = (
     placementId: string,
     options: FactoryCardOptionsEntry["options"],
+    cardId = "platform:runs",
   ): [string, FactoryCardOptionsEntry] => [
     placementId,
-    { placement_id: placementId, card_id: "platform:runs", options },
+    { placement_id: placementId, card_id: cardId, options },
   ];
 
   /** A card-options service in memory: PATCH merges and drops nulls, DELETE resets. */
-  function serveCardOptions(saved: Saved = new Map()) {
+  function serveCardOptions(saved: Saved = new Map(), cardId?: string) {
     vi.mocked(AutomationService.getFactoryCardOptions).mockImplementation(
       async () => ({ options: [...saved.values()] }),
     );
@@ -2808,7 +2809,7 @@ describe("a factory's card options, saved per placement", () => {
             ...options,
           }).filter(([, value]) => value !== null),
         );
-        const [, saving] = entry(placementId, merged);
+        const [, saving] = entry(placementId, merged, cardId);
         saved.set(placementId, saving);
         return saving;
       },
@@ -3302,6 +3303,128 @@ describe("a factory's card options, saved per placement", () => {
         ],
       ),
     );
+  });
+
+  describe("a Table card's row count", () => {
+    const placementId = "active-conversations";
+    const [tableCard] = tableFactory.metric_cards!;
+    const tenRows: Factory = {
+      ...tableFactory,
+      metric_cards: [{ ...tableCard, default_view: { max_rows: 10 } }],
+    };
+
+    beforeEach(() => {
+      vi.mocked(AutomationService.getFactory).mockResolvedValue(tenRows);
+      vi.mocked(AutomationService.getFactoryPage).mockResolvedValue(
+        unsavedPage,
+      );
+      vi.mocked(AutomationService.readFactoryPageCards).mockResolvedValue([]);
+      vi.mocked(
+        AutomationService.streamFactoryPageCardReads,
+      ).mockImplementation(() => new Promise(() => {}));
+    });
+
+    const lastRead = () =>
+      vi.mocked(AutomationService.readFactoryPageCards).mock.lastCall?.[1][0];
+
+    const read = (previewMaxRows?: number) => ({
+      cardId: placementId,
+      placementId,
+      window: "7d",
+      ...(previewMaxRows && { previewMaxRows }),
+    });
+
+    async function chooseRows(
+      user: ReturnType<typeof userEvent.setup>,
+      rows: string,
+    ) {
+      await editLayout(user);
+      await user.click(
+        screen.getByTestId(`factory-card-options-${placementId}`),
+      );
+      await user.selectOptions(
+        screen.getByRole("combobox", {
+          name: I18nKey.FACTORY_CARDS$OPTION_ROWS,
+        }),
+        rows,
+      );
+    }
+
+    async function save(user: ReturnType<typeof userEvent.setup>) {
+      await user.click(saveButton()!);
+      await waitFor(() => expect(saveButton()).not.toBeInTheDocument());
+    }
+
+    it("is read while it is edited, saved for the placement, and read again after a reload", async () => {
+      // Arrange
+      const user = userEvent.setup();
+      serveCardOptions(new Map(), placementId);
+      const { unmount } = renderAt("/factories/f-table/overview");
+      await waitFor(() => expect(lastRead()).toEqual(read()));
+
+      // Act
+      await chooseRows(user, "3");
+
+      // Assert
+      await waitFor(() => expect(lastRead()).toEqual(read(3)));
+
+      // Act
+      await save(user);
+      unmount();
+      vi.mocked(AutomationService.readFactoryPageCards).mockClear();
+      renderAt("/factories/f-table/overview");
+
+      // Assert
+      expect(AutomationService.patchFactoryCardOptions).toHaveBeenCalledWith(
+        "f-table",
+        placementId,
+        { max_rows: 3 },
+      );
+      await waitFor(() => expect(lastRead()).toEqual(read(3)));
+    });
+
+    it("previews the declared count over the saved one, and clears it on save", async () => {
+      // Arrange: left out of the read, the service would still use the saved 3.
+      const user = userEvent.setup();
+      const saved = serveCardOptions(
+        new Map([entry(placementId, { max_rows: 3 }, placementId)]),
+      );
+      renderAt("/factories/f-table/overview");
+      await waitFor(() => expect(lastRead()).toEqual(read(3)));
+
+      // Act
+      await chooseRows(user, "10");
+
+      // Assert
+      await waitFor(() => expect(lastRead()).toEqual(read(10)));
+
+      // Act
+      await save(user);
+
+      // Assert
+      expect(saved.size).toBe(0);
+      await waitFor(() => expect(lastRead()).toEqual(read()));
+    });
+
+    it("is not offered or read on a service that does not save card options", async () => {
+      // Arrange
+      const user = userEvent.setup();
+      vi.mocked(
+        AutomationService.supportsFactoryPageCardOptions,
+      ).mockReturnValue(false);
+      renderAt("/factories/f-table/overview");
+
+      // Act
+      await editLayout(user);
+      await user.click(
+        screen.getByTestId(`factory-card-options-${placementId}`),
+      );
+
+      // Assert
+      expect(screen.getByTestId("factory-card-option-title")).toBeVisible();
+      expect(screen.queryByRole("combobox")).toBeNull();
+      expect(lastRead()).toEqual(read());
+    });
   });
 
   it("shows saved options to someone who cannot change them", async () => {

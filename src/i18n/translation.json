@@ -54143,6 +54143,24 @@
     "ca": "Peu",
     "id": "Catatan bawah"
   },
+  "FACTORY_CARDS$OPTION_ROWS": {
+    "en": "Rows",
+    "zh-CN": "行数",
+    "zh-TW": "列數",
+    "de": "Zeilen",
+    "ko-KR": "행 수",
+    "no": "Rader",
+    "it": "Righe",
+    "pt": "Linhas",
+    "es": "Filas",
+    "ar": "الصفوف",
+    "fr": "Lignes",
+    "tr": "Satırlar",
+    "ja": "行数",
+    "uk": "Рядки",
+    "ca": "Files",
+    "id": "Baris"
+  },
   "FACTORY_CARDS$OPTIONS_RESET": {
     "en": "Use defaults",
     "zh-CN": "使用默认值",

@@ -42,7 +42,7 @@ const declaration: TableCardDeclaration = {
   },
   columns,
   sizes: ["small", "tall", "large", "full"],
-  view: { size: "full", window: "7d" },
+  view: { size: "full", window: "7d", maxRows: 5 },
 };
 
 const rows = (count: number): TableCell[][] =>

@@ -184,7 +184,7 @@ export function FactoryRunOverview({
       ),
     [cardsCatalog, layout.cards],
   );
-  const { savesCardOptions } = layout;
+  const { savesCardOptions, savedCardOptions } = layout;
   const requests = useMemo<MetricCardReadRequest[]>(
     () =>
       placed
@@ -192,9 +192,15 @@ export function FactoryRunOverview({
         .map(({ card, placementId, view }) =>
           readRequest(card.declaration, view, placementId, {
             savesCardOptions,
+            hasSavedRows: savedCardOptions.some(
+              ({ placement_id: savedId, card_id: cardId, options }) =>
+                savedId === placementId &&
+                cardId === card.id &&
+                options.max_rows != null,
+            ),
           }),
         ),
-    [placed, savesCardOptions],
+    [placed, savedCardOptions, savesCardOptions],
   );
   const cardReads = useFactoryCardReads(factoryId, requests);
 

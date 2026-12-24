@@ -23,6 +23,7 @@ import type {
   MetricOperation,
   MetricWindow,
   OutcomeGrain,
+  TableCardView,
 } from "#/types/factory-cards";
 import type { ViewOption } from "./factory-card-options";
 
@@ -71,7 +72,7 @@ export interface PlacedCard {
   placementId: string;
   size: CardSize;
   /** View options chosen while editing. Absent ones come from the card's declaration. */
-  view?: Partial<Omit<MetricCardView, "size">>;
+  view?: Partial<Omit<MetricCardView, "size"> & Pick<TableCardView, "maxRows">>;
 }
 
 const runCount = (
@@ -286,6 +287,17 @@ const TABLE_CARD_SIZES: [CardSize, ...CardSize[]] = [
   "full",
 ];
 
+/** The most rows a `table.v1` value holds, and what a card that declares no `max_rows` shows. */
+const MAX_TABLE_ROWS = 20;
+
+const tableRowCount = (value: number | null | undefined) =>
+  typeof value === "number" &&
+  Number.isInteger(value) &&
+  value >= 1 &&
+  value <= MAX_TABLE_ROWS
+    ? value
+    : undefined;
+
 function toTableDeclaration(
   card: FactoryInstalledMetricCard,
   factory: Factory,
@@ -322,7 +334,11 @@ function toTableDeclaration(
     columns: outcome.columns ?? [],
     sizes: TABLE_CARD_SIZES,
     // The service applies max_rows; the card shows the rows it returns.
-    view: { size, window: "7d" },
+    view: {
+      size,
+      window: "7d",
+      maxRows: tableRowCount(card.default_view?.max_rows) ?? MAX_TABLE_ROWS,
+    },
   };
 }
 
@@ -513,6 +529,7 @@ export function cardOptionsFromView(
     ...(view?.window && { window: view.window }),
     ...(groupBy && { group_by: groupBy }),
     ...(headline && { headline }),
+    ...(view?.maxRows && { max_rows: view.maxRows }),
   };
 }
 
@@ -529,6 +546,7 @@ export function viewFromCardOptions(
     options.headline === "window_total" || options.headline === "last"
       ? (metricHeadline(options.headline) ?? undefined)
       : undefined;
+  const maxRows = tableRowCount(options.max_rows);
   return {
     ...(title && { title }),
     ...(footer && { footer }),
@@ -536,6 +554,7 @@ export function viewFromCardOptions(
     ...(window && { window }),
     ...(bucket && { bucket }),
     ...(headline && { headline }),
+    ...(maxRows && { maxRows }),
   };
 }
 
@@ -565,6 +584,7 @@ const OPTION_FIELDS = [
   "window",
   "group_by",
   "headline",
+  "max_rows",
 ] as const satisfies readonly (keyof FactoryCardOptions)[];
 
 /** What one save sends for a placement: a change, or `null` to reset it to its declaration. */

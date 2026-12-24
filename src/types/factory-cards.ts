@@ -105,7 +105,13 @@ export type TableCell =
   | { v: TableCellValue; f?: string | null; href?: string | null };
 
 /** What a Table card's view holds: a table has no operation, so no headline mode, chart, bucket or footer. */
-export type TableCardView = Pick<MetricCardView, "size" | "window" | "title">;
+export interface TableCardView extends Pick<
+  MetricCardView,
+  "size" | "window" | "title"
+> {
+  /** The most rows the service returns. */
+  maxRows: number;
+}
 
 export interface TableCardDeclaration {
   id: string;
@@ -215,6 +221,8 @@ export interface TableMetricCardReadRequest {
   cardId: string;
   placementId: string;
   window: MetricWindow;
+  /** The row count to read instead of the one declared or saved for the placement. */
+  previewMaxRows?: number;
 }
 
 /** What the page asks the service for, one per placed card. */

@@ -1140,6 +1140,50 @@ describe("AutomationService factories", () => {
       );
     });
 
+    it("sends a table placement's row count as its preview view, in JSON and in the stream", async () => {
+      // Arrange
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
+      callCloudProxy.mockResolvedValueOnce({ cards: [] });
+      callCloudProxyStream.mockResolvedValueOnce(new Response(""));
+      const requests = [
+        { cardId: "open-prs", placementId: "open-prs", window: "7d" as const },
+        {
+          cardId: "open-prs",
+          placementId: "open-prs-2",
+          window: "7d" as const,
+          previewMaxRows: 3,
+        },
+      ];
+
+      // Act
+      await AutomationService.readFactoryPageCards("factory-1", requests);
+      await AutomationService.streamFactoryPageCardReads(
+        "factory-1",
+        requests,
+        { onCard: vi.fn() },
+      );
+
+      // Assert
+      const body = {
+        window: "7d",
+        cards: [
+          { card_id: "open-prs" },
+          {
+            card_id: "open-prs",
+            placement_id: "open-prs-2",
+            view: { max_rows: 3 },
+          },
+        ],
+      };
+      expect(callCloudProxy).toHaveBeenCalledWith(
+        expect.objectContaining({ body }),
+      );
+      expect(callCloudProxyStream).toHaveBeenCalledWith(
+        expect.objectContaining({ body }),
+      );
+    });
+
     it("answers each placement with its own read", async () => {
       setRegisteredBackends([cloudBackend]);
       setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });

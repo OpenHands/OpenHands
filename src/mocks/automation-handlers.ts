@@ -299,7 +299,12 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * The service's answer for one installed card (`POST .../pages/default/reads`).
  * Cards with `default_view.group_by` answer a day series ending today.
  */
-function mockFactoryCardRead(factory: Factory, cardId: string, asOf: Date) {
+function mockFactoryCardRead(
+  factory: Factory,
+  cardId: string,
+  asOf: Date,
+  maxRows?: number,
+) {
   const card = factory.metric_cards?.find(({ id }) => id === cardId);
   const asOfIso = asOf.toISOString();
   const until = asOf.getTime();
@@ -317,7 +322,7 @@ function mockFactoryCardRead(factory: Factory, cardId: string, asOf: Date) {
       as_of: asOfIso,
       result: {
         type: "table",
-        rows: MOCK_OPEN_PRS_ROWS,
+        rows: MOCK_OPEN_PRS_ROWS.slice(0, maxRows),
         total_rows: 5,
         snapshot_at: asOfIso,
         headline: 5,
@@ -603,13 +608,19 @@ export const AUTOMATION_HANDLERS = [
         );
       }
       const body = (await request.json()) as {
-        cards: { card_id: string; placement_id?: string }[];
+        cards: {
+          card_id: string;
+          placement_id?: string;
+          view?: { max_rows?: number };
+        }[];
       };
       const asOf = new Date();
-      const cards = body.cards.map(({ card_id: cardId, placement_id }) => ({
-        placement_id: placement_id ?? cardId,
-        ...mockFactoryCardRead(factory, cardId, asOf),
-      }));
+      const cards = body.cards.map(
+        ({ card_id: cardId, placement_id, view }) => ({
+          placement_id: placement_id ?? cardId,
+          ...mockFactoryCardRead(factory, cardId, asOf, view?.max_rows),
+        }),
+      );
       if (!request.headers.get("accept")?.includes("text/event-stream")) {
         return HttpResponse.json({ cards });
       }
