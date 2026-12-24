@@ -18,7 +18,12 @@ console.log(
     pid: process.pid,
   }),
 );
-const backend = createServer((_req, res) => res.end("ok"));
+const backend = createServer((_req, res) => {
+  // Plain HTTP now uses one upstream socket per request. Omit the hop-by-hop
+  // header so httpxy keeps the client's independent connection alive.
+  res.removeHeader("Connection");
+  res.end("ok");
+});
 backend.listen(0, "127.0.0.1");
 await once(backend, "listening");
 const reserve = createServer();

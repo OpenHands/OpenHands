@@ -27,7 +27,7 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Prepare the unpatched control
         run: |
-          git worktree add --detach "$RUNNER_TEMP/proxy-base" 9979fa2591681d0801f6b5c1d66fd87ea7230de4
+          git worktree add --detach "$RUNNER_TEMP/proxy-base" 9af6a0b67e51ffde998e596289cc35e97142d814
           npm ci --ignore-scripts --prefix "$RUNNER_TEMP/proxy-base"
       - name: Compare real ingress and downstream deadlines
         shell: bash

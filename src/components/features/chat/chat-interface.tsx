@@ -4,23 +4,28 @@ import { ChatProgressContext } from "#/context/chat-progress-context";
 import {
   CHAT_BODY_CLASS_NAME,
   CHAT_SCROLL_CLASS_NAME,
+  CHAT_SCROLL_BOTTOM_PADDING_CLASS_NAME,
   CHAT_COMPOSER_CLASS_NAME,
 } from "./chat-layout";
 import { TaskStartupProgress } from "./task-startup-progress";
 import React from "react";
-import { createPortal } from "react-dom";
-import { useNavigate } from "react-router";
+import { AppearancePortal } from "#/components/shared/appearance-portal";
 import { useTracking } from "#/hooks/use-tracking";
 import { useTranslation } from "react-i18next";
-import { isAcpAuthErrorCode } from "#/utils/acp-error-codes";
-import { getLockedCloudHost } from "#/api/agent-server-config";
 import { convertImageToBase64 } from "#/utils/convert-image-to-base-64";
 import { createChatMessage } from "#/services/chat-service";
 import { BtwMessages } from "./btw-messages";
+import { QueuedMessages } from "./queued-messages";
 import { GoalStatusBanner } from "./goal-status-banner";
 import { ModelMessages } from "./model-messages";
 import { useModelStore } from "#/stores/model-store";
 import { useGoalStore } from "#/stores/goal-store";
+import { useMessageDeliveryStore } from "#/stores/message-delivery-store";
+import { addQueuedDraft, type QueuedDraft } from "#/utils/queued-drafts";
+import {
+  useSendQueuedMessages,
+  type QueuedDeliveryResult,
+} from "#/hooks/chat/use-send-queued-messages";
 import { InteractiveChatBox } from "./interactive-chat-box";
 import { AgentState } from "#/types/agent-state";
 import { useFilteredEvents } from "#/hooks/use-filtered-events";
@@ -28,6 +33,12 @@ import { useScrollToBottom } from "#/hooks/use-scroll-to-bottom";
 import { useIsRevealingStreamedText } from "#/hooks/use-streamed-text";
 import { useLoadOlderEvents } from "#/hooks/use-load-older-events";
 import { useClampDragSelection } from "#/hooks/chat/use-clamp-drag-selection";
+import {
+  type ScrollAnchor,
+  captureScrollAnchor,
+  scrollAnchorOffset,
+  virtualAnchorOffset,
+} from "./scroll-anchor";
 import { useAutoRefreshFilesOnEdit } from "#/hooks/use-auto-refresh-files-on-edit";
 import { WorkspaceFilesForChatProvider } from "./chat-markdown-path-code";
 import { ChatSuggestions } from "./chat-suggestions";
@@ -47,9 +58,15 @@ import { SERVER_CONNECTION_ERROR_MESSAGE } from "#/constants/server-connection-e
 import { ErrorMessageBanner } from "./error-message-banner";
 import { ConnectionRecoveryNotice } from "./connection-recovery-notice";
 import { SkillInstallRestartBanner } from "./skill-install-restart-banner";
+import { ResolvedConversationBanner } from "./resolved-conversation-banner";
 import { LlmNotConfiguredBanner } from "#/components/features/home/llm-not-configured-banner";
 import { useLlmConfigured } from "#/hooks/use-llm-configured";
-import { Messages } from "#/components/conversation-events/chat/messages";
+import { useBudgetLimitError } from "#/hooks/use-budget-limit-error";
+import { useAcpReauthAction } from "#/hooks/use-acp-reauth-action";
+import {
+  Messages,
+  type MessagesHandle,
+} from "#/components/conversation-events/chat/messages";
 import { PendingUserMessages } from "./pending-user-messages";
 import { useUnifiedUploadFiles } from "#/hooks/mutation/use-unified-upload-files";
 import { validateFiles } from "#/utils/file-validation";
@@ -59,10 +76,13 @@ import { useTaskPolling } from "#/hooks/query/use-task-polling";
 import { matchesPendingConversationId } from "#/utils/pending-task-message-link";
 import { useConversationWebSocket } from "#/contexts/conversation-websocket-context";
 import ChatStatusIndicator from "./chat-status-indicator";
-import { getStatusColor, getStatusText } from "#/utils/utils";
+import { getStatusColor, getStatusText, cn } from "#/utils/utils";
 import { useNewConversationCommand } from "#/hooks/mutation/use-new-conversation-command";
 import { useOptionalConversationId } from "#/hooks/use-conversation-id";
-import { setConversationState } from "#/utils/conversation-local-storage";
+import {
+  getConversationDraftRevision,
+  setConversationState,
+} from "#/utils/conversation-local-storage";
 import { useActiveConversation } from "#/hooks/query/use-active-conversation";
 import { I18nKey } from "#/i18n/declaration";
 import { hasConversationStarted } from "./components/resolve-picker-kind";
@@ -101,6 +121,7 @@ export function ChatInterface({
   composerPlaceholder?: string;
 } = {}) {
   useAutoRefreshFilesOnEdit();
+  const composerInputRef = React.useRef<HTMLDivElement>(null);
 
   const { trackInitialQuerySubmitted, trackUserMessageSent } = useTracking();
   const { setMessageToSend, conversationMode, planContent } =
@@ -113,7 +134,8 @@ export function ChatInterface({
     removeErrorMessage,
     setErrorMessage,
   } = useErrorMessageStore();
-  const navigate = useNavigate();
+  const budgetLimitError = useBudgetLimitError(errorMessage);
+  const acpReauth = useAcpReauthAction(errorCode);
   const { isTask, taskStatus, taskDetail } = useTaskPolling();
   // Hide empty-state chrome for the entire `/conversations/task-{uuid}` route,
   // including the brief READY window before redirect completes.
@@ -133,12 +155,29 @@ export function ChatInterface({
   const markPendingMessageError = useOptimisticUserMessageStore(
     (state) => state.markPendingMessageError,
   );
+  const removePendingMessage = useOptimisticUserMessageStore(
+    (state) => state.removePendingMessage,
+  );
   const pendingMessages = useOptimisticUserMessageStore(
     (state) => state.pendingMessages,
   );
   const { t } = useTranslation("openhands");
   const scrollRef = React.useRef<HTMLDivElement>(null);
   useClampDragSelection(scrollRef);
+  // The message list virtualizes against this element, so it needs the DOM
+  // node itself (a ref owned here would never re-render `Messages` once
+  // populated). The callback is stable so React attaches it once per mount
+  // instead of detaching and re-attaching it on every render.
+  const [scrollElement, setScrollElement] =
+    React.useState<HTMLDivElement | null>(null);
+  const setScrollNode = React.useCallback((node: HTMLDivElement | null) => {
+    scrollRef.current = node;
+    setScrollElement(node);
+  }, []);
+  // The list's imperative handle: the "load older" anchor restore uses it to
+  // drop a scroll correction still buffered from the prepended rows'
+  // measurement, which would otherwise apply the same shift a second time.
+  const messagesRef = React.useRef<MessagesHandle>(null);
   // A streamed reply grows inside one event as it is revealed, so follow it
   // frame by frame while it does.
   const isRevealingStreamedText = useIsRevealingStreamedText();
@@ -267,17 +306,81 @@ export function ChatInterface({
   //                 as more pages arrive until there's overflow or the
   //                 server runs out of older events.
   const SCROLL_TOP_THRESHOLD_PX = 80;
+  // Frames the "load older" restore may spend scrolling to an anchored row that
+  // is outside the virtual window before giving up (see `restoreScrollAnchor`).
+  const MAX_ANCHOR_RESTORE_ATTEMPTS = 3;
   const preserveScrollPosition = React.useRef<{
     scrollHeight: number;
     scrollTop: number;
   } | null>(null);
+  // Row anchor captured with the height delta. The height delta is exact only
+  // while the list is plain; once it virtualizes, the prepended rows are still
+  // at the estimate in the commit that applies it, so the reader lands off by
+  // the rows' (measured - estimate) sum. A second pass puts the anchored row
+  // back once the rows have settled (see the effect below).
+  const preserveScrollAnchor = React.useRef<ScrollAnchor | null>(null);
+  // The oldest event id when a load started. The older page is known to have
+  // landed once this changes; an event arriving mid-fetch leaves it untouched,
+  // so the restore is not run (and its anchor not cleared) against the position
+  // captured before the page, which would leave the page with no second pass.
+  const oldestEventIdRef = React.useRef<string | undefined>(undefined);
+  oldestEventIdRef.current = allConversationEvents[0]?.id;
+  const oldestEventIdAtLoadRef = React.useRef<string | undefined>(undefined);
+  // A follow-up frame of the restore below, scheduled when the anchored row was
+  // outside the virtual window. Cancelled when a new load starts, on a
+  // conversation switch and on unmount.
+  const anchorRetryFrameRef = React.useRef<number | null>(null);
+  const cancelAnchorRetry = React.useCallback(() => {
+    if (anchorRetryFrameRef.current === null) return;
+    cancelAnimationFrame(anchorRetryFrameRef.current);
+    anchorRetryFrameRef.current = null;
+  }, []);
+  const restoreScrollAnchor = React.useCallback(() => {
+    const anchor = preserveScrollAnchor.current;
+    const element = scrollRef.current;
+    preserveScrollAnchor.current = null;
+    if (!anchor || !element) return;
+    const run = (attempt: number) => {
+      anchorRetryFrameRef.current = null;
+      const next = scrollAnchorOffset(element, anchor);
+      if (next !== null) {
+        element.scrollTop = next;
+        // The anchor restore already accounts for the prepended rows' real
+        // heights. A correction still buffered from measuring those same rows
+        // describes the very shift just undone, so applying it on the next
+        // frame would move the reader a second time. The restore is
+        // authoritative.
+        messagesRef.current?.clearPendingScrollCorrection();
+        return;
+      }
+      // No candidate is mounted: the prepended rows came out taller than the
+      // estimate by more than the window, pushing the anchored row out of it.
+      // Scroll to where the virtualizer places the row, which mounts it, and
+      // restore it exactly from the DOM on the next frame.
+      if (attempt >= MAX_ANCHOR_RESTORE_ATTEMPTS) return;
+      const virtualNext = virtualAnchorOffset(
+        anchor,
+        (key) => messagesRef.current?.getRowScrollStart(key) ?? null,
+      );
+      if (virtualNext === null) return;
+      element.scrollTop = virtualNext;
+      messagesRef.current?.clearPendingScrollCorrection();
+      anchorRetryFrameRef.current = requestAnimationFrame(() =>
+        run(attempt + 1),
+      );
+    };
+    run(0);
+  }, []);
 
   React.useEffect(() => {
     // A pending history load may be discarded during a conversation switch.
     // Do not let the previous conversation's saved scroll geometry affect the
     // next conversation's scroll restoration.
     preserveScrollPosition.current = null;
-  }, [conversationId]);
+    preserveScrollAnchor.current = null;
+    cancelAnchorRetry();
+  }, [conversationId, cancelAnchorRetry]);
+  React.useEffect(() => cancelAnchorRetry, [cancelAnchorRetry]);
 
   const maybeLoadOlder = React.useCallback(
     (target: HTMLElement) => {
@@ -294,8 +397,14 @@ export function ChatInterface({
         scrollHeight: target.scrollHeight,
         scrollTop: target.scrollTop,
       };
+      // Captured for both list shapes: the plain path restores from the height
+      // delta, the virtualized path also uses it for the settling second pass.
+      cancelAnchorRetry();
+      preserveScrollAnchor.current = captureScrollAnchor(target);
+      oldestEventIdAtLoadRef.current = oldestEventIdRef.current;
       loadOlder().catch((error) => {
         preserveScrollPosition.current = null;
+        preserveScrollAnchor.current = null;
         const message =
           error instanceof Error && error.message
             ? error.message
@@ -304,6 +413,7 @@ export function ChatInterface({
       });
     },
     [
+      cancelAnchorRetry,
       hasMoreOlderEvents,
       isLoadingOlderEvents,
       isProvisioningTask,
@@ -430,6 +540,8 @@ export function ChatInterface({
     originalImages: File[],
     originalFiles: File[],
   ) => {
+    // Read before the first await: the composer clears it right after submit.
+    const { queueNext } = useMessageDeliveryStore.getState();
     // Handle /new command for V1 conversations
     if (content.trim() === "/new") {
       if (!conversationId) {
@@ -449,6 +561,11 @@ export function ChatInterface({
       newConversationCommand();
       return;
     }
+
+    // Capture before attachment conversion/upload can yield to a new edit.
+    const draftRevision = conversationId
+      ? getConversationDraftRevision(conversationId)
+      : undefined;
 
     // Create mutable copies of the arrays
     const images = [...originalImages];
@@ -477,8 +594,6 @@ export function ChatInterface({
     const promises = images.map((image) => convertImageToBase64(image));
     const imageUrls = await Promise.all(promises);
 
-    const timestamp = new Date().toISOString();
-
     const { skipped_files: skippedFiles, uploaded_files: uploadedFiles } =
       files.length > 0
         ? await uploadFiles({ conversationId: conversationId!, files })
@@ -497,6 +612,68 @@ export function ChatInterface({
     const prompt =
       uploadedFiles.length > 0 ? `${content}\n\n${filePrompt}` : content;
 
+    if (queueNext && isAgentRunning && conversationId) {
+      // Held in this browser until the agent finishes its turn; the queue
+      // above the composer shows it, and useSendQueuedMessages sends it.
+      const queued = addQueuedDraft(conversationId, {
+        text: content,
+        prompt,
+        imageUrls,
+        fileUrls: uploadedFiles,
+      });
+      if (!queued) {
+        // Not stored: give the message back to the composer.
+        const composer = useConversationStore.getState();
+        composer.addImages(originalImages);
+        composer.addFiles(originalFiles);
+        composer.setMessageToSend(content, "conversation");
+        displayErrorToast(t(I18nKey.CHAT_INTERFACE$QUEUE_SAVE_FAILED));
+        return;
+      }
+      // Uploads may have taken a while: clear the composer and its saved
+      // draft only if they still hold what was submitted, not a newer draft.
+      if (getConversationDraftRevision(conversationId) === draftRevision) {
+        setConversationState(
+          conversationId,
+          { draftMessage: null },
+          draftRevision ?? undefined,
+        );
+        setMessageToSend("");
+      }
+      return;
+    }
+
+    await deliverMessage({
+      text: content,
+      prompt,
+      imageUrls,
+      fileUrls: uploadedFiles,
+      draftRevision,
+    });
+  };
+
+  /**
+   * Send a prepared message: a "sending" bubble at once, then the request.
+   * Used for messages sent now and for queued ones whose turn has come. A
+   * queued one leaves the composer alone (the user may be typing) and, when
+   * the request fails, drops its bubble: the queue keeps it and shows why.
+   */
+  const deliverMessage = async ({
+    text,
+    prompt,
+    imageUrls,
+    fileUrls,
+    draftRevision,
+    fromQueue = false,
+  }: {
+    text: string;
+    prompt: string;
+    imageUrls: string[];
+    fileUrls: string[];
+    draftRevision?: string | null;
+    fromQueue?: boolean;
+  }): Promise<QueuedDeliveryResult> => {
+    const timestamp = new Date().toISOString();
     // Enqueue the message into the local pending queue with status "sending"
     // so the user immediately sees it in the chat with a faded treatment. The
     // entry is removed when the WebSocket echoes back the corresponding
@@ -508,33 +685,42 @@ export function ChatInterface({
       // actually hand to the server (the prompt may include an appended
       // "Files uploaded: …" block) and is what the echo will be matched
       // against. They're different when there are file attachments.
-      text: content,
+      text,
       content: prompt,
+      draftRevision,
       imageUrls,
-      fileUrls: uploadedFiles,
+      fileUrls,
       timestamp,
     });
     // Submitting a new prompt should always pull the chat back to the
     // latest message even if the user had scrolled up. This also re-arms
     // autoScroll so the streamed agent reply auto-follows.
     scrollDomToBottom();
-    setMessageToSend("");
+    if (!fromQueue) setMessageToSend("");
 
     try {
-      await send(
-        createChatMessage(prompt, imageUrls, uploadedFiles, timestamp),
+      const result = await send(
+        createChatMessage(prompt, imageUrls, fileUrls, timestamp),
       );
       const errors = useErrorMessageStore.getState();
       if (errors.errorCode === STARTUP_UPLOAD_ERROR_CODE)
         errors.removeErrorMessage();
+      return { ok: true, held: result.queued };
     } catch (sendError) {
       const sendErrorMessage =
         sendError instanceof Error
           ? sendError.message
           : t(I18nKey.CHAT_INTERFACE$FAILED_TO_SEND_MESSAGE);
-      markPendingMessageError(pendingId, sendErrorMessage);
+      if (fromQueue) removePendingMessage(pendingId);
+      else markPendingMessageError(pendingId, sendErrorMessage);
+      return { ok: false, error: sendErrorMessage };
     }
   };
+
+  const deliverQueuedDraft = (draft: QueuedDraft) =>
+    deliverMessage({ ...draft, fromQueue: true });
+
+  useSendQueuedMessages(conversationId, deliverQueuedDraft);
 
   // Auto-scroll to bottom when new messages arrive — but only if the user is
   // already pinned to the bottom. Scrolling up to load older events also
@@ -542,8 +728,15 @@ export function ChatInterface({
   // bottom in that case.
   React.useEffect(() => {
     // If a "load older" was just triggered, restore the scroll position so
-    // the conversation appears to extend upward instead of jumping.
-    if (preserveScrollPosition.current && scrollRef.current) {
+    // the conversation appears to extend upward instead of jumping. Gate on the
+    // older page having landed (the oldest id changed): an event arriving during
+    // the fetch must not consume the restore against the pre-page position, or
+    // the page then lands with nothing left to run the second pass.
+    if (
+      preserveScrollPosition.current &&
+      scrollRef.current &&
+      oldestEventIdRef.current !== oldestEventIdAtLoadRef.current
+    ) {
       const { scrollHeight: prevHeight, scrollTop: prevTop } =
         preserveScrollPosition.current;
       const dom = scrollRef.current;
@@ -566,6 +759,23 @@ export function ChatInterface({
     activeGoalScrollKey,
     scrollDomToBottom,
   ]);
+
+  // Second pass for the "load older" restore above. The height delta it applies
+  // is exact only while the list is plain; once it virtualizes the prepended
+  // rows are still at the estimate in that commit, so the reader lands off by
+  // their (measured - estimate) sum. Once the prepended rows have reported
+  // their sizes (the virtualizer's total height settles), put the anchored row
+  // back at its recorded offset. Gated on the older page having landed, and
+  // `restoreScrollAnchor` clears the anchor on the first run, so this fires once
+  // per load. The anchor is captured for both list shapes, but the plain path
+  // already restored from the height delta and holds no drift, so re-applying it
+  // is a no-op.
+  React.useLayoutEffect(() => {
+    if (!preserveScrollAnchor.current) return;
+    if (oldestEventIdRef.current === oldestEventIdAtLoadRef.current) return;
+    const id = requestAnimationFrame(restoreScrollAnchor);
+    return () => cancelAnimationFrame(id);
+  }, [renderableEvents.length, hasPendingUserMessages, restoreScrollAnchor]);
 
   // Auto-load older events when the chat content doesn't overflow the
   // scroll area (no scrollbar to drag, no wheel events past 0). We
@@ -652,6 +862,7 @@ export function ChatInterface({
         minimal={isMinimalComposer}
       >
         <InteractiveChatBox
+          inputRef={composerInputRef}
           onSubmit={(content, images, files) => {
             if (isComposerDocked) onDockedComposerSubmit?.();
             return handleSendMessage(content, images, files);
@@ -668,9 +879,13 @@ export function ChatInterface({
       </ComposerDockedProvider>
     </ChatProgressContext.Provider>
   );
-  const dockedOrInlineComposer = composerDockTarget
-    ? createPortal(composer, composerDockTarget)
-    : composer;
+  const dockedOrInlineComposer = composerDockTarget ? (
+    <AppearancePortal container={composerDockTarget}>
+      {composer}
+    </AppearancePortal>
+  ) : (
+    composer
+  );
 
   return (
     <WorkspaceFilesForChatProvider>
@@ -698,14 +913,17 @@ export function ChatInterface({
           {/* Note: We only hide chat suggestions when there's a user message */}
 
           <div
-            ref={scrollRef}
+            ref={setScrollNode}
             data-testid="chat-scroll-container"
             onScroll={(e) => {
               onChatBodyScroll(e.currentTarget);
               maybeLoadOlder(e.currentTarget);
             }}
             onWheel={handleWheelForPagination}
-            className={CHAT_SCROLL_CLASS_NAME}
+            className={cn(
+              CHAT_SCROLL_CLASS_NAME,
+              CHAT_SCROLL_BOTTOM_PADDING_CLASS_NAME,
+            )}
           >
             {isChatLoading && isReturningToConversation && (
               <ChatMessagesSkeleton />
@@ -750,11 +968,13 @@ export function ChatInterface({
 
             {!isTask && showConversationMessages && (
               <Messages
+                ref={messagesRef}
                 hasOlderEvents={hasMoreOlderEvents}
                 messages={renderableEvents}
                 allEvents={allConversationEvents}
                 pendingMessages={pendingUserMessages}
                 pendingSessionId={isSessionStarting ? session?.id : undefined}
+                scrollParent={scrollElement}
               />
             )}
             {isTask && (
@@ -772,6 +992,13 @@ export function ChatInterface({
           <div className={CHAT_COMPOSER_CLASS_NAME}>
             <SkillInstallRestartBanner conversationId={conversationId} />
             <BtwMessages conversationId={conversationId} />
+            {!isArchivedConversation && (
+              <QueuedMessages
+                conversationId={conversationId}
+                inputRef={composerInputRef}
+                onSendNow={deliverQueuedDraft}
+              />
+            )}
             {recoveryAgentState === AgentState.RUNNING &&
               !errorMessage &&
               !isArchivedConversation &&
@@ -784,7 +1011,13 @@ export function ChatInterface({
               )}
             {errorMessage && !hideConnectionError && (
               <ErrorMessageBanner
-                message={errorMessage}
+                message={
+                  budgetLimitError?.message ??
+                  (acpReauth.hint
+                    ? `${errorMessage}\n${acpReauth.hint}`
+                    : errorMessage)
+                }
+                link={budgetLimitError?.link ?? acpReauth.link}
                 code={errorCode}
                 classification={errorClassification}
                 onDismiss={removeErrorMessage}
@@ -793,19 +1026,15 @@ export function ChatInterface({
                     ? () => conversationWebSocket?.reconnect()
                     : undefined
                 }
-                // Locked-to-Cloud blocks the Canvas agent settings page
-                // (OHE-3457).
-                onReauth={
-                  isAcpAuthErrorCode(errorCode) && getLockedCloudHost() === null
-                    ? () => navigate("/settings/agents")
-                    : undefined
-                }
+                onReauth={acpReauth.onReauth}
               />
             )}
 
             {llmBlocked && !isArchivedConversation && (
               <LlmNotConfiguredBanner />
             )}
+
+            {!isArchivedConversation && <ResolvedConversationBanner />}
 
             {isArchivedConversation ? (
               // Archived / sandbox-error: show a read-only notice in place of

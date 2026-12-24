@@ -16,6 +16,9 @@ node scripts/repro/proxy-timeout/timeout-repro.mjs /path/to/either-checkout
 `repro.mjs` sends 20 sequential requests over one verified TCP connection. It
 captures and forwards child stdout/stderr, waits for the child streams to close,
 and asserts the expected presence or absence of `MaxListenersExceededWarning`.
+The local backend omits the hop-by-hop Connection header so httpxy can
+honor the downstream keep-alive request even with one upstream socket per
+request (#20785). The probe counts actual client sockets.
 A startup failure, unsuccessful response, connection replacement or unexpected
 warning result fails the command.
 
@@ -26,10 +29,10 @@ setting and Node's separate after-response keep-alive timeout.
 
 ## Recorded comparison
 
-`results-20261107.txt` is raw output from the same two scripts on macOS arm64,
+`results-20261224.txt` is raw output from the same two scripts on macOS arm64,
 Node 24.22.1, in this order:
 
-1. Current upstream main at `9979fa2591681d0801f6b5c1d66fd87ea7230de4`.
+1. Current upstream main at `9af6a0b67e51ffde998e596289cc35e97142d814`.
 2. This branch's working tree after merging that main (scripts and fix as committed
    alongside this log).
 3. The npm package `@openhands/agent-canvas@1.15.0` referenced in the original report.

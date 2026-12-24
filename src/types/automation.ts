@@ -1,3 +1,5 @@
+import type { MetricFooter } from "#/types/factory-cards";
+
 export interface AutomationTrigger {
   /**
    * Trigger kind. Known values are the schedule aliases "cron" / "schedule"
@@ -52,6 +54,12 @@ export type ChangeRunAsRequest =
 /** What kind of identity an automation runs as. */
 export type AutomationRunAsKind = "user" | "service";
 
+/**
+ * Who in the organization can see an automation: every member, or only the
+ * person it runs as plus Owners and Admins.
+ */
+export type AutomationVisibility = "organization" | "private";
+
 export interface AutomationPluginSpec {
   plugin: { source: string; ref?: string; repo_path?: string };
   config: Record<string, unknown>;
@@ -65,6 +73,8 @@ export interface Automation {
   plugin_spec?: AutomationPluginSpec | null;
   id: string;
   name: string;
+  /** The factory this automation belongs to, or null/absent when it has none. */
+  factory_id?: string | null;
   trigger: AutomationTrigger;
   enabled: boolean;
   /** Backend automation lifecycle state. Prefer this over deprecated `enabled` when present. */
@@ -113,6 +123,19 @@ export interface Automation {
    */
   created_by_user_id?: string;
   /**
+   * Who can see the automation. Only one that runs as a person can be
+   * `private`. Absent on an automation service older than visibility; treat
+   * it as `organization`.
+   */
+  visibility?: AutomationVisibility;
+  /**
+   * All Hands Mode: every member of the organization can send follow-up
+   * messages to the conversations this automation's runs start. Only an
+   * automation that runs as a service account can have it on. Absent on an
+   * automation service older than All Hands Mode; treat it as off.
+   */
+  all_hands_mode?: boolean;
+  /**
    * Single repository in the import/export file's shape. The automation
    * service does not return it; read `repositories` for what an automation
    * clones.
@@ -139,6 +162,14 @@ export interface Automation {
    * does not expose it.
    */
   keep_alive?: boolean | null;
+  /**
+   * Run budget in USD: each run stops once its LLM cost reaches it, so the
+   * last step can cross it. Only a built-in prompt automation whose runs start
+   * a fresh conversation takes one. `null` means none; absent from an
+   * automation service that does not advertise `maxBudgetPerRun`. In a PATCH,
+   * a number sets it, `null` clears it and omitting it keeps it.
+   */
+  max_budget_per_run?: number | null;
 
   created_at: string;
   updated_at: string;
@@ -233,10 +264,11 @@ export interface AutomationsResponse {
 }
 
 /**
- * Mirrors the list endpoint's `created_by` query param: the caller's
- * automations (`me`) or the rest of the org's (`others`).
+ * Mirrors the list endpoint's `run_as` query param: automations that run as
+ * the caller (`me`), as another person (`others`), or as a service account
+ * (`service`).
  */
-export type AutomationCreatedByFilter = "me" | "others";
+export type AutomationRunAsFilter = "me" | "others" | "service";
 
 /** Mirrors `RunStatus` in the automation service's OpenAPI schema. */
 export enum AutomationRunStatus {
@@ -313,6 +345,7 @@ export interface AutomationRun {
    * service older than phase reporting.
    */
   current_phase?: string | null;
+  created_at?: string;
   started_at: string;
   completed_at: string | null;
 }
@@ -354,4 +387,152 @@ export interface AutomationRunExportRow {
    * The run's `current_phase` as stored. Null only when the run has no phase.
    */
   phase: string | null;
+}
+
+/** One side of a ratio query. */
+export interface FactoryInstalledMetricCardOperand {
+  key: string;
+  stream_name?: string | null;
+  operation: string;
+}
+
+/** A named group of automations (`GET /v1/factories`). */
+export interface FactoryInstalledMetricCard {
+  id: string;
+  type: "metric" | "table" | string;
+  title: string;
+  description?: string | null;
+  query?: {
+    key?: string | null;
+    stream_name?: string | null;
+    operation?: string | null;
+    headline_key?: string | null;
+    /** A ratio query has these two in place of `key` and `stream_name`. */
+    numerator?: FactoryInstalledMetricCardOperand | null;
+    denominator?: FactoryInstalledMetricCardOperand | null;
+  } | null;
+  display?: {
+    format?: string | null;
+    unit?: string | null;
+    precision?: number | null;
+    currency?: string | null;
+  } | null;
+  sizes?: string[] | null;
+  default_view?: {
+    size?: string | null;
+    chart?: string | null;
+    window?: string | null;
+    group_by?: string | null;
+    headline?: string | null;
+    max_rows?: number | null;
+  } | null;
+}
+
+/** A named group of automations (`GET /v1/factories`). */
+export interface Factory {
+  id: string;
+  name: string;
+  /** Markdown from the factory plugin's FACTORY.md; absent on older services. */
+  description?: string | null;
+  /** Ordered installed metric card declarations; absent on older services. */
+  metric_cards?: FactoryInstalledMetricCard[] | null;
+  /** Outcome key registry; used to infer basic card capabilities. */
+  outcome_keys?: Record<
+    string,
+    {
+      type?: string | null;
+      kind?: string | null;
+      semantics?: string | null;
+      grain?: string | null;
+      shape?: string | null;
+      columns?: import("#/types/factory-cards").TableColumn[] | null;
+    }
+  > | null;
+  /** Live (not soft-deleted) automations in the factory. */
+  automation_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface FactoryListResponse {
+  factories: Factory[];
+  total: number;
+}
+
+/** One card on a factory page, as the automation service saves it. */
+export interface FactoryPagePlacement {
+  card_id: string;
+  /** Tells two placements of one card apart. Absent: the placement is known by its `card_id`. */
+  placement_id?: string | null;
+  /** A declared view's fields, plus a title and footer on services that save them. */
+  view?:
+    | (NonNullable<FactoryInstalledMetricCard["default_view"]> & {
+        title?: string | null;
+        footer?: MetricFooter | null;
+      })
+    | null;
+}
+
+/**
+ * The saved options of one placement: every field of a placement's `view`
+ * except `size`. In a change, `null` clears a field and a field left out is
+ * not touched.
+ */
+export interface FactoryCardOptions {
+  title?: string | null;
+  footer?: MetricFooter | null;
+  chart?: string | null;
+  window?: string | null;
+  group_by?: string | null;
+  headline?: string | null;
+  per?: string | null;
+  rate_of?: string | null;
+  compare?: string | null;
+  max_rows?: number | null;
+}
+
+/** One placement's saved options (`.../pages/default/card-options`). */
+export interface FactoryCardOptionsEntry {
+  placement_id: string;
+  card_id: string;
+  options: FactoryCardOptions;
+}
+
+/** Only placements that have options and are still on the layout. */
+export interface FactoryCardOptionsList {
+  options: FactoryCardOptionsEntry[];
+}
+
+/** A factory page (`GET /v1/factories/{id}/pages/default`). */
+export interface FactoryPage {
+  id: string;
+  name: string;
+  /** Null until someone arranges the page; an empty list is a page with no cards. */
+  cards: FactoryPagePlacement[] | null;
+  /** Sent back with a save, so that a save over someone else's change is refused. */
+  version: number;
+}
+
+/** One page of an automation's key-value store keys. */
+export interface AutomationKvKeysResponse {
+  keys: string[];
+  count: number;
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+/** A key of an automation's key-value store with its decoded JSON value. */
+export interface AutomationKvEntry {
+  key: string;
+  value: unknown;
+  version: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/** The result of an atomic batch write to an automation's key-value store. */
+export interface AutomationKvBatchResponse {
+  version: number;
+  results: Array<Record<string, unknown>>;
 }

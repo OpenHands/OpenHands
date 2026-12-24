@@ -131,23 +131,26 @@ async function getJson(url: string) {
 }
 
 async function getText(url: string, agent?: Agent) {
-  return new Promise<{ status: number; body: string }>((resolve, reject) => {
-    const req = request(url, { method: "GET", agent }, (res) => {
-      let body = "";
-      res.setEncoding("utf8");
-      res.on("data", (chunk) => {
-        body += chunk;
-      });
-      res.on("end", () => {
-        resolve({
-          status: res.statusCode ?? 0,
-          body,
+  return new Promise<{ status: number; body: string; reused: boolean }>(
+    (resolve, reject) => {
+      const req = request(url, { method: "GET", agent }, (res) => {
+        let body = "";
+        res.setEncoding("utf8");
+        res.on("data", (chunk) => {
+          body += chunk;
+        });
+        res.on("end", () => {
+          resolve({
+            status: res.statusCode ?? 0,
+            body,
+            reused: req.reusedSocket,
+          });
         });
       });
-    });
-    req.on("error", reject);
-    req.end();
-  });
+      req.on("error", reject);
+      req.end();
+    },
+  );
 }
 
 async function stopChild(child?: ChildProcess) {
@@ -278,6 +281,8 @@ describe("ingress proxy functionality", () => {
   beforeAll(async () => {
     // Create mock backend 1
     backend1 = createServer((req, res) => {
+      // Keep the downstream reuse check independent of upstream pooling.
+      if (req.url?.startsWith("/request-")) res.removeHeader("Connection");
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ backend: 1, path: req.url }));
     });
@@ -332,6 +337,7 @@ describe("ingress proxy functionality", () => {
           agent,
         );
         expect(response.status).toBe(200);
+        expect(response.reused).toBe(index > 0);
       }
       await delay(50);
       expect(ingressStderr).not.toContain("MaxListenersExceededWarning");
@@ -764,6 +770,71 @@ describe("ingress socket-error resilience", () => {
   });
 });
 
+describe("ingress upstream connection reuse", () => {
+  // An upstream that answers and then closes the connection without having
+  // said `Connection: close` (uvicorn after an unhandled-exception 500). The
+  // request after it must reach the upstream, not get a 502 (#20784).
+  let upstream: Server;
+  let ingressProcess: ChildProcess;
+  let ingressPort: number;
+  const seen: string[] = [];
+
+  beforeAll(async () => {
+    upstream = createServer((req, res) => {
+      seen.push(`${req.method} ${req.url}`);
+      req.resume();
+      if (req.url === "/fail") {
+        res.writeHead(500, {
+          "Content-Type": "application/json",
+          Connection: "keep-alive",
+        });
+        res.end('{"detail":"Internal Server Error"}', () => {
+          setTimeout(() => req.socket.destroy(), 5);
+        });
+        return;
+      }
+      res.writeHead(200, { "Content-Type": "text/plain" });
+      res.end("ok");
+    });
+    const upstreamPort = await listenOnLoopback(upstream);
+    ingressPort = await getFreePort();
+    ingressProcess = spawn(
+      process.execPath,
+      [
+        ingressScript,
+        "--port",
+        ingressPort.toString(),
+        "--default",
+        originForPort(upstreamPort),
+      ],
+      { cwd: repoRoot, stdio: ["ignore", "ignore", "ignore"] },
+    );
+    await waitForPort(ingressPort, ingressProcess);
+  });
+
+  afterAll(async () => {
+    await stopChild(ingressProcess);
+    upstream.closeAllConnections();
+    await closeServer(upstream);
+  });
+
+  it("forwards the request after an upstream 500 that closed its connection", async () => {
+    const statuses: number[] = [];
+    for (let i = 0; i < 10; i++) {
+      for (const path of ["/fail", "/next"]) {
+        const res = await fetch(`${originForPort(ingressPort)}${path}`, {
+          method: "POST",
+          body: "{}",
+        });
+        await res.text();
+        statuses.push(res.status);
+      }
+    }
+    expect(statuses).toEqual(Array(10).fill([500, 200]).flat());
+    expect(seen.filter((line) => line === "POST /next")).toHaveLength(10);
+  });
+});
+
 describe("ingress --no-referrer-prefix", () => {
   // The editor is advertised as `<origin><prefix>/?tkn=<token>`, and
   // agent-server derives that token from session_api_keys[0] — the same secret
@@ -831,5 +902,164 @@ describe("ingress --no-referrer-prefix", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("referrer-policy")).toBeNull();
+  });
+});
+
+describe("ingress loopback Host and Origin protection", () => {
+  let backend: Server | undefined;
+  let ingressProcess: ChildProcess | undefined;
+  let ingressPort: number;
+  let backendHits = 0;
+  let backendUpgrades = 0;
+
+  function rawHttp(
+    pathName: string,
+    headers: Record<string, string>,
+    method = "GET",
+  ) {
+    return new Promise<{ status: number; body: string }>((resolve, reject) => {
+      const req = request(
+        {
+          host: "127.0.0.1",
+          port: ingressPort,
+          path: pathName,
+          method,
+          headers,
+        },
+        (res) => {
+          let body = "";
+          res.setEncoding("utf8");
+          res.on("data", (chunk) => {
+            body += chunk;
+          });
+          res.on("end", () => resolve({ status: res.statusCode ?? 0, body }));
+        },
+      );
+      req.on("error", reject);
+      req.end();
+    });
+  }
+
+  function rawUpgrade(pathName: string, headers: Record<string, string>) {
+    return new Promise<{ status: number; upgraded: boolean }>(
+      (resolve, reject) => {
+        const req = request({
+          host: "127.0.0.1",
+          port: ingressPort,
+          path: pathName,
+          headers: {
+            Connection: "Upgrade",
+            Upgrade: "websocket",
+            "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+            "Sec-WebSocket-Version": "13",
+            ...headers,
+          },
+        });
+        req.on("upgrade", (_res, socket) => {
+          socket.destroy();
+          resolve({ status: 101, upgraded: true });
+        });
+        req.on("response", (res) => {
+          res.resume();
+          resolve({ status: res.statusCode ?? 0, upgraded: false });
+        });
+        req.on("error", reject);
+        req.end();
+      },
+    );
+  }
+
+  beforeAll(async () => {
+    backend = createServer((_req, res) => {
+      backendHits += 1;
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: true }));
+    });
+    backend.on("upgrade", (_req, socket) => {
+      backendUpgrades += 1;
+      socket.write(
+        "HTTP/1.1 101 Switching Protocols\r\n" +
+          "Upgrade: websocket\r\n" +
+          "Connection: Upgrade\r\n" +
+          "Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n",
+      );
+      socket.end();
+    });
+    const backendPort = await listenOnLoopback(backend);
+
+    ingressPort = await getFreePort();
+    ingressProcess = spawn(
+      process.execPath,
+      [
+        ingressScript,
+        "--port",
+        ingressPort.toString(),
+        "--host",
+        "127.0.0.1",
+        "--route",
+        `/api=${originForPort(backendPort)}`,
+        "--route",
+        `/sockets=${originForPort(backendPort)}`,
+        "--default",
+        originForPort(backendPort),
+      ],
+      { cwd: repoRoot, stdio: ["ignore", "pipe", "pipe"] },
+    );
+
+    await waitForPort(ingressPort, ingressProcess);
+  });
+
+  afterAll(async () => {
+    await stopChild(ingressProcess);
+    await closeServer(backend);
+  });
+
+  it("rejects DNS-rebound and userinfo-spoofed Host headers before forwarding upstream", async () => {
+    for (const badHost of [
+      "evil.example:8000",
+      `evil.example@127.0.0.1:${ingressPort}`,
+      ".localhost:8000",
+    ]) {
+      const apiRes = await rawHttp("/api/health", { Host: badHost });
+      expect(apiRes.status).toBe(403);
+
+      const defaultRes = await rawHttp("/", { Host: badHost });
+      expect(defaultRes.status).toBe(403);
+
+      const wsRes = await rawUpgrade("/sockets/events", { Host: badHost });
+      expect(wsRes).toEqual({ status: 403, upgraded: false });
+    }
+    expect(backendHits).toBe(0);
+    expect(backendUpgrades).toBe(0);
+  });
+
+  it("rejects cross-origin WebSocket upgrades and unsafe POSTs while permitting loopback traffic", async () => {
+    expect(
+      await rawUpgrade("/sockets/events", {
+        Host: `127.0.0.1:${ingressPort}`,
+        Origin: "https://evil.example",
+      }),
+    ).toEqual({ status: 403, upgraded: false });
+
+    const crossPost = await rawHttp(
+      "/api/conversations",
+      { Host: `127.0.0.1:${ingressPort}`, Origin: "https://evil.example" },
+      "POST",
+    );
+    expect(crossPost.status).toBe(403);
+    expect(backendHits).toBe(0);
+    expect(backendUpgrades).toBe(0);
+
+    expect(
+      await rawHttp("/", { Host: `localhost:${ingressPort}` }),
+    ).toMatchObject({ status: 200 });
+    expect(
+      await rawUpgrade("/sockets/events", {
+        Host: `127.0.0.1:${ingressPort}`,
+        Origin: `http://localhost:${ingressPort}`,
+      }),
+    ).toEqual({ status: 101, upgraded: true });
+    expect(backendHits).toBe(1);
+    expect(backendUpgrades).toBe(1);
   });
 });

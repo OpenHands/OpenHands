@@ -50,6 +50,7 @@ export interface SetupFormFieldProps {
   error?: string;
   /** Declared options, or the ones the deployment supplied. */
   options: SetupFieldOption[];
+  compactDropdown?: boolean;
   /** Whether dynamic options for this field are still loading. */
   isOptionsLoading?: boolean;
   /** The picked repository, kept so the picker can show what is selected. */
@@ -74,6 +75,7 @@ export function SetupFormField({
   value,
   error,
   options,
+  compactDropdown,
   isOptionsLoading = false,
   repository,
   disabled,
@@ -176,6 +178,7 @@ export function SetupFormField({
     return (
       <div className="flex w-full flex-col gap-2.5">
         <SettingsDropdownInput
+          compact={compactDropdown}
           testId={testId}
           name={name}
           label={<FieldLabelText field={field} />}
@@ -219,7 +222,7 @@ export function SetupFormField({
           onBlur={onBlur}
           className={cn(
             formControlMultilineFieldClassName,
-            error && "border-semantic-danger",
+            error && "border-semantic-danger dark:border-semantic-danger",
           )}
         />
         <FieldError testId={testId} error={error} />
@@ -246,7 +249,7 @@ export function SetupFormField({
           className={cn(
             formControlSettingsFieldClassName,
             "file:mr-3 file:rounded-md file:border-0 file:bg-interactive-hover file:px-3 file:py-1.5 file:text-sm file:text-contrast",
-            error && "border-semantic-danger",
+            error && "border-semantic-danger dark:border-semantic-danger",
           )}
         />
         {fieldText(value) && (
@@ -274,7 +277,7 @@ export function SetupFormField({
           onBlur={onBlur}
           className={cn(
             formControlMultilineFieldClassName,
-            error && "border-semantic-danger",
+            error && "border-semantic-danger dark:border-semantic-danger",
           )}
         />
         <FieldError testId={testId} error={error} />

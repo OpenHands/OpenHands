@@ -10,10 +10,12 @@ import {
   VALID_CONVERSATION_OVERVIEW_GIT_PARTS,
   VALID_CONVERSATION_OVERVIEW_SECTIONS,
 } from "#/components/features/conversation/conversation-overview-sections";
+import { isAppConversationTab } from "#/components/features/conversation/conversation-tabs/conversation-tab-ids";
 
 export const LOCAL_STORAGE_KEYS = {
   CONVERSATION_STATE: "conversation-state",
   PENDING_TASK_DRAFT: "pending-task-draft",
+  CONVERSATION_DRAFT_REVISION: "conversation-draft-revision",
 } as const;
 
 const CONVERSATION_STATE_UPDATED_EVENT = "conversation-state-updated";
@@ -34,6 +36,41 @@ type ConversationStateUpdatedDetail = {
  * builds wrote a `rightPanelShown` field into this blob; we accept and
  * silently ignore that field on read so we don't churn old localStorage.
  */
+/** A message held in the browser until the agent finishes its turn. */
+export interface QueuedDraft {
+  id: string;
+  /** What the user typed, shown in the queue and restored by Edit. */
+  text: string;
+  /** What reaches the agent: `text` plus the paths of uploaded files. */
+  prompt: string;
+  /** Attached images as data URLs. */
+  imageUrls: string[];
+  /** Paths of files already uploaded to the workspace. */
+  fileUrls: string[];
+  /**
+   * Set while a tab sends it: the message stays queued, and blocks the next
+   * one, until the conversation shows it arrived and the agent took it up.
+   */
+  sending?: QueuedDraftSending;
+  /** Why the last send failed; a failed message waits for Send now. */
+  failed?: string;
+}
+
+export interface QueuedDraftSending {
+  /** When the send started (epoch ms). */
+  at: number;
+  /** The newest event Canvas had when the send started; the echo comes after it. */
+  after: string | null;
+  /** The tab that claimed it; a claim another tab overwrote is given up. */
+  by?: string;
+  /**
+   * No echo by the deadline, and the tab that sent it is gone. It may still
+   * arrive, so it is not sent again on its own: it waits for Send now or
+   * Remove, and leaves the queue if its echo turns up.
+   */
+  lost?: boolean;
+}
+
 export interface ConversationState {
   selectedTab: ConversationTab | null;
   unpinnedTabs: string[];
@@ -42,6 +79,12 @@ export interface ConversationState {
   conversationMode: ConversationMode;
   subConversationTaskId: string | null;
   draftMessage: string | null;
+  /**
+   * Messages the user queued to send once the agent finishes its turn
+   * (experimental `message_queue`), oldest first. They live only in this
+   * browser, like the draft.
+   */
+  queuedMessages?: QueuedDraft[];
   rightPanelShown?: boolean;
   /**
    * Legacy Files-tab Diff/Files toggle preference. Kept for blob
@@ -67,6 +110,7 @@ const DEFAULT_CONVERSATION_STATE: ConversationState = {
   conversationMode: "code",
   subConversationTaskId: null,
   draftMessage: null,
+  queuedMessages: [],
   rightPanelShown: false,
   filesTabDiffView: null,
   filesTabContentViewMode: "rich",
@@ -83,6 +127,7 @@ const VALID_CONVERSATION_TABS: ReadonlySet<ConversationTab> = new Set([
   "planner",
   "tasklist",
   "usage",
+  "project",
 ]);
 
 // Tab keys that *used to* exist and were removed during the Files tab
@@ -103,6 +148,34 @@ const REMOVED_CONVERSATION_TABS: ReadonlySet<string> = new Set([
 
 const VALID_VIEW_MODES: ReadonlySet<ViewMode> = new Set(["rich", "plain"]);
 
+const isStringArray = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === "string");
+
+const isSending = (value: unknown): value is QueuedDraftSending => {
+  if (typeof value !== "object" || value === null) return false;
+  const sending = value as Record<string, unknown>;
+  return (
+    typeof sending.at === "number" &&
+    (sending.after === null || typeof sending.after === "string") &&
+    (sending.by === undefined || typeof sending.by === "string") &&
+    (sending.lost === undefined || typeof sending.lost === "boolean")
+  );
+};
+
+const isQueuedDraft = (value: unknown): value is QueuedDraft => {
+  if (typeof value !== "object" || value === null) return false;
+  const draft = value as Record<string, unknown>;
+  return (
+    typeof draft.id === "string" &&
+    typeof draft.text === "string" &&
+    typeof draft.prompt === "string" &&
+    isStringArray(draft.imageUrls) &&
+    isStringArray(draft.fileUrls) &&
+    (draft.failed === undefined || typeof draft.failed === "string") &&
+    (draft.sending === undefined || isSending(draft.sending))
+  );
+};
+
 function sanitizeStoredState(
   stored: Record<string, unknown>,
 ): Partial<ConversationState> {
@@ -112,7 +185,10 @@ function sanitizeStoredState(
     result.selectedTab != null &&
     (REMOVED_CONVERSATION_TABS.has(result.selectedTab) ||
       (result.selectedTab as string) === "changes" ||
-      !VALID_CONVERSATION_TABS.has(result.selectedTab as ConversationTab))
+      !(
+        VALID_CONVERSATION_TABS.has(result.selectedTab as ConversationTab) ||
+        isAppConversationTab(result.selectedTab)
+      ))
   ) {
     const selectedTab = result.selectedTab as string;
     result = { ...result };
@@ -201,6 +277,14 @@ function sanitizeStoredState(
     delete result.filesTabSelectedPath;
   }
 
+  if (result.queuedMessages !== undefined) {
+    const queued: unknown = result.queuedMessages;
+    const valid = Array.isArray(queued) ? queued.filter(isQueuedDraft) : [];
+    if (!Array.isArray(queued) || valid.length !== queued.length) {
+      result = { ...result, queuedMessages: valid };
+    }
+  }
+
   return result;
 }
 
@@ -249,20 +333,65 @@ export function getConversationState(
   }
 }
 
+// Draft identities need uniqueness, not cryptographic randomness. Keep drafts
+// available when Canvas is hosted over HTTP without randomUUID support.
+const createDraftRevision = (): string =>
+  `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+const getDraftRevisionKey = (conversationId: string): string =>
+  `${LOCAL_STORAGE_KEYS.CONVERSATION_DRAFT_REVISION}-${conversationId}`;
+
+export function getConversationDraftRevision(
+  conversationId: string,
+): string | null {
+  if (shouldSkipPersistence(conversationId)) return null;
+  try {
+    return localStorage.getItem(getDraftRevisionKey(conversationId));
+  } catch {
+    return null;
+  }
+}
+
+/** Invalidate confirmations immediately without serializing the debounced text. */
+export function markConversationDraftEdited(conversationId: string): string {
+  const revision = createDraftRevision();
+  if (!shouldSkipPersistence(conversationId)) {
+    try {
+      localStorage.setItem(getDraftRevisionKey(conversationId), revision);
+    } catch {
+      // Draft persistence is best effort when storage is unavailable.
+    }
+  }
+  return revision;
+}
+
 /**
  * Set the conversation state in localStorage, merging with existing state.
+ * Returns whether the update was stored (false when storage refused it, for
+ * example over its quota, or the update was skipped).
  */
 export function setConversationState(
   conversationId: string,
   updates: Partial<ConversationState>,
-): void {
+  draftRevision?: string,
+): boolean {
   if (shouldSkipPersistence(conversationId)) {
-    return;
+    return false;
   }
   try {
+    // An older debounce/flush must not overwrite a newer edit or a confirmed clear.
+    if (
+      "draftMessage" in updates &&
+      draftRevision !== undefined &&
+      getConversationDraftRevision(conversationId) !== draftRevision
+    )
+      return false;
     const key = `${LOCAL_STORAGE_KEYS.CONVERSATION_STATE}-${conversationId}`;
     const currentState = getConversationState(conversationId);
     const newState = { ...currentState, ...updates };
+    if ("draftMessage" in updates && draftRevision === undefined) {
+      markConversationDraftEdited(conversationId);
+    }
     localStorage.setItem(key, JSON.stringify(newState));
     if (typeof window !== "undefined") {
       window.dispatchEvent(
@@ -272,8 +401,25 @@ export function setConversationState(
         ),
       );
     }
+    return true;
   } catch (err) {
     console.warn("Failed to set conversation localStorage", err);
+    return false;
+  }
+}
+
+/** Clear only the submitted edit confirmed by a locally tracked message. */
+export function clearConfirmedConversationDraft(
+  conversationId: string,
+  confirmed: { text: string; draftRevision?: string | null } | null,
+): void {
+  if (confirmed?.draftRevision === undefined) return;
+  const current = getConversationState(conversationId);
+  if (
+    getConversationDraftRevision(conversationId) === confirmed.draftRevision &&
+    current.draftMessage === confirmed.text.trim()
+  ) {
+    setConversationState(conversationId, { draftMessage: null });
   }
 }
 
@@ -312,6 +458,7 @@ export function clearConversationLocalStorage(conversationId: string) {
   try {
     const key = `${LOCAL_STORAGE_KEYS.CONVERSATION_STATE}-${conversationId}`;
     localStorage.removeItem(key);
+    localStorage.removeItem(getDraftRevisionKey(conversationId));
     if (typeof window !== "undefined") {
       window.dispatchEvent(
         new CustomEvent<ConversationStateUpdatedDetail>(
@@ -343,7 +490,7 @@ export function useConversationLocalStorageState(conversationId: string): {
   setUnpinnedOverviewSections?: (sections: string[]) => void;
   setUnpinnedOverviewGitParts?: (parts: string[]) => void;
   setConversationMode: (mode: ConversationMode) => void;
-  setDraftMessage: (message: string | null) => void;
+  setDraftMessage: (message: string | null, draftRevision?: string) => void;
   setRightPanelShown?: (shown: boolean) => void;
   setFilesTabDiffView: (diffView: boolean | null) => void;
   setFilesTabContentViewMode: (mode: ViewMode) => void;
@@ -399,7 +546,10 @@ export function useConversationLocalStorageState(conversationId: string): {
     };
   }, [conversationId]);
 
-  const updateState = (updates: Partial<ConversationState>) => {
+  const updateState = (
+    updates: Partial<ConversationState>,
+    draftRevision?: string,
+  ) => {
     if (shouldSkipPersistence(conversationId)) {
       // No durable storage for this id (empty / task placeholder), but the
       // hook is still useful as ephemeral in-memory state — update the
@@ -408,7 +558,7 @@ export function useConversationLocalStorageState(conversationId: string): {
       setState((prev) => ({ ...prev, ...updates }));
       return;
     }
-    setConversationState(conversationId, updates);
+    setConversationState(conversationId, updates, draftRevision);
   };
 
   return {
@@ -420,7 +570,8 @@ export function useConversationLocalStorageState(conversationId: string): {
     setUnpinnedOverviewGitParts: (parts) =>
       updateState({ unpinnedOverviewGitParts: parts }),
     setConversationMode: (mode) => updateState({ conversationMode: mode }),
-    setDraftMessage: (message) => updateState({ draftMessage: message }),
+    setDraftMessage: (message, draftRevision) =>
+      updateState({ draftMessage: message }, draftRevision),
     setRightPanelShown: (shown) => updateState({ rightPanelShown: shown }),
     setFilesTabDiffView: (diffView) =>
       updateState({ filesTabDiffView: diffView }),

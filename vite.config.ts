@@ -10,10 +10,14 @@ import { reactRouter } from "@react-router/dev/vite";
 import { configDefaults } from "vitest/config";
 import tailwindcss from "@tailwindcss/vite";
 import prefixer from "postcss-prefix-selector";
+import { NODE_TEST_SUITES } from "./vitest.node-suites";
+import { FORK_TEST_SUITES } from "./vitest.fork-suites";
 import {
   AGENT_SERVER_UI_SCOPE_SELECTOR,
   transformAgentServerUISelector,
 } from "./src/styles/agent-server-ui-style-scope";
+import { resolveFeaturePolicy } from "./scripts/feature-policy.mjs";
+import { resolvePackageVersion } from "./scripts/resolve-package-version.mjs";
 
 const LIB_ENTRY = fileURLToPath(new URL("./src/index.ts", import.meta.url));
 const LIB_EXTERNALS = [
@@ -26,18 +30,6 @@ const LIB_EXTERNALS = [
   "framer-motion",
 ];
 const APP_CHUNK_MAX_BYTES = 450 * 1024;
-
-// Suites verified to be DOM-free: they import pure functions only, touch no
-// DOM, Web Storage, timers or network, and therefore need neither the jsdom
-// environment nor the shared `vitest.setup.ts`. They run in a separate Node
-// project instead, which is measurably faster. See docs/DEVELOPMENT.md →
-// "Unit test environments" for the classification rules a suite must meet
-// before it is added here, and for how to roll the pilot back.
-const NODE_ENV_PILOT_TESTS = [
-  "__tests__/utils/file-language.test.ts",
-  "__tests__/utils/format-model-name.test.ts",
-  "__tests__/utils/parse-terminal-output.test.ts",
-];
 
 const normalizeBasePath = (value?: string) => {
   const raw = value?.trim();
@@ -52,6 +44,14 @@ const normalizeBasePath = (value?: string) => {
 // real filesystem paths to the Python agent-server (which uses them to
 // resolve bundled skill resources like scripts/ and references/).
 const _require = createRequire(import.meta.url);
+const EXTENSIONS_PACKAGE_VERSION = resolvePackageVersion(
+  "@openhands/extensions",
+  _require.resolve("@openhands/extensions"),
+);
+const TYPESCRIPT_CLIENT_PACKAGE_VERSION = resolvePackageVersion(
+  "@openhands/typescript-client",
+  _require.resolve("@openhands/typescript-client"),
+);
 const EXTENSIONS_SKILLS_DIR = resolve(
   dirname(_require.resolve("@openhands/extensions/package.json")),
   "skills",
@@ -63,6 +63,11 @@ const appBuildConfig = {
     output: {
       codeSplitting: {
         groups: [
+          {
+            // Motion's top-level recipes must not capture helpers before a cyclic chunk initializes.
+            name: "vendor-motion",
+            test: /node_modules[\\/](framer-motion|motion-dom|motion-utils)[\\/]/,
+          },
           {
             // Keep the styling core (HeroUI + tailwind-variants + its
             // tailwind-merge/clsx deps) in one un-size-split chunk. When the
@@ -102,7 +107,7 @@ const appBuildConfig = {
   },
 };
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   const {
     VITE_BACKEND_HOST = "127.0.0.1:8000",
     VITE_USE_TLS = "false",
@@ -134,8 +139,41 @@ export default defineConfig(({ mode }) => {
       __EXTENSIONS_SKILLS_DIR__: JSON.stringify(
         isLibraryBuild ? "" : EXTENSIONS_SKILLS_DIR,
       ),
+      // The Vite dev server has no static-server to inject the operator's
+      // feature policy, so resolve the same env vars here. Builds never bake a
+      // policy in: static-server injects it at runtime. Vitest also runs with
+      // command === "serve", so skip it there: tests must not inherit (or fail
+      // to start because of) a policy the developer happens to have exported.
+      __AGENT_CANVAS_DEV_FEATURE_POLICY__: JSON.stringify(
+        command === "serve" && !process.env.VITEST
+          ? resolveFeaturePolicy(process.env)
+          : null,
+      ),
+      __OPENHANDS_TYPESCRIPT_CLIENT_VERSION__: JSON.stringify(
+        TYPESCRIPT_CLIENT_PACKAGE_VERSION,
+      ),
+      __OPENHANDS_EXTENSIONS_VERSION__: JSON.stringify(
+        EXTENSIONS_PACKAGE_VERSION,
+      ),
     },
     plugins: [
+      {
+        name: "bundle-newsreader-license",
+        apply: "build",
+        async generateBundle() {
+          this.emitFile({
+            type: "asset",
+            fileName: "assets/newsreader-OFL.txt",
+            source: await readFile(
+              new URL(
+                "./src/themes/color-theme/definitions/paper/newsreader-OFL.txt",
+                import.meta.url,
+              ),
+              "utf8",
+            ),
+          });
+        },
+      },
       {
         name: "suppress-chrome-devtools-well-known",
         apply: "serve",
@@ -291,6 +329,8 @@ export default defineConfig(({ mode }) => {
         "prop-types",
         "react-is",
         "@heroui/react",
+        "react-aria",
+        "react-aria-components",
         "lucide-react",
         "@microlink/react-json-view",
         // These are discovered when launching conversations:
@@ -485,30 +525,91 @@ export default defineConfig(({ mode }) => {
     },
     clearScreen: false,
     test: {
+      vmMemoryLimit: "1024MB",
+      deps: {
+        optimizer: {
+          client: {
+            enabled: true,
+            include: [],
+            exclude: [
+              "react",
+              "react/jsx-runtime",
+              "react/jsx-dev-runtime",
+              "react-dom",
+              "framer-motion",
+              "react-router",
+              "react-i18next",
+              "zustand",
+              "@tanstack/react-query",
+              "posthog-js",
+              "@openhands/typescript-client",
+            ],
+          },
+        },
+      },
       projects: [
         {
           extends: true,
           test: {
             name: "jsdom",
-            environment: "jsdom",
+            pool: "vmForks",
+            environment: "./vitest.environment.ts",
             setupFiles: ["vitest.setup.ts"],
-            // The pilot suites are excluded here so they run exactly once,
-            // in the Node project below.
+            // Each explicitly classified suite runs in exactly one project.
             exclude: [
               ...configDefaults.exclude,
               "tests",
-              ...NODE_ENV_PILOT_TESTS,
+              ...NODE_TEST_SUITES,
+              ...FORK_TEST_SUITES,
+              "__tests__/vite-config.test.ts",
             ],
           },
         },
         {
           extends: true,
           test: {
+            name: "forks",
+            pool: "forks",
+            environment: "jsdom",
+            include: [...FORK_TEST_SUITES],
+            exclude: [
+              ...configDefaults.exclude,
+              ...NODE_TEST_SUITES,
+              "__tests__/vite-config.test.ts",
+            ],
+            setupFiles: ["vitest.setup.ts"],
+          },
+        },
+        {
+          extends: true,
+          test: {
             name: "node",
+            pool: "vmForks",
             environment: "node",
-            include: [...NODE_ENV_PILOT_TESTS],
-            // These suites exercise pure functions, so they need none of the
-            // jsdom / Testing Library / MSW wiring in vitest.setup.ts.
+            include: [...NODE_TEST_SUITES],
+            exclude: [...configDefaults.exclude, ...FORK_TEST_SUITES],
+            // These suites own their fixtures and need no shared browser setup.
+            setupFiles: [],
+          },
+        },
+        {
+          extends: true,
+          test: {
+            name: "node-forks",
+            pool: "forks",
+            environment: "node",
+            include: NODE_TEST_SUITES.filter((suite) =>
+              FORK_TEST_SUITES.includes(suite),
+            ),
+            setupFiles: [],
+          },
+        },
+        {
+          extends: true,
+          test: {
+            name: "config",
+            environment: "node",
+            include: ["__tests__/vite-config.test.ts"],
             setupFiles: [],
           },
         },
@@ -521,11 +622,6 @@ export default defineConfig(({ mode }) => {
       // production behavior.
       testTimeout: 30000,
       hookTimeout: 30000,
-      server: {
-        deps: {
-          inline: ["@openhands/typescript-client"],
-        },
-      },
       coverage: {
         reporter: ["text", "json", "html", "lcov", "text-summary"],
         reportsDirectory: "coverage",

@@ -81,7 +81,7 @@ export function AlertBanner({
 
     if (hasMaintenanceAlert && localTime) {
       messages.push(
-        <Typography.Paragraph key="maintenance" className="text-sm font-medium">
+        <Typography.Paragraph size="sm" key="maintenance" weight="medium">
           {t(I18nKey.MAINTENANCE$SCHEDULED_MESSAGE, { time: localTime })}
         </Typography.Paragraph>,
       );
@@ -89,10 +89,7 @@ export function AlertBanner({
 
     if (hasFaultyModels) {
       messages.push(
-        <Typography.Paragraph
-          key="faulty-models"
-          className="text-sm font-medium"
-        >
+        <Typography.Paragraph size="sm" key="faulty-models" weight="medium">
           {t(I18nKey.ALERT$FAULTY_MODELS_MESSAGE)} {faultyModels!.join(", ")}
         </Typography.Paragraph>,
       );
@@ -100,10 +97,7 @@ export function AlertBanner({
 
     if (hasErrorMessage && translatedErrorMessage) {
       messages.push(
-        <Typography.Paragraph
-          key="error-message"
-          className="text-sm font-medium"
-        >
+        <Typography.Paragraph size="sm" key="error-message" weight="medium">
           {translatedErrorMessage}
         </Typography.Paragraph>,
       );
@@ -136,7 +130,7 @@ export function AlertBanner({
           "bg-canvas-base rounded-full w-5 h-5 flex items-center justify-center cursor-pointer",
         )}
       >
-        <CloseIcon />
+        <CloseIcon className="text-contrast dark:text-white" />
       </button>
     </div>
   );

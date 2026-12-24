@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -14,6 +14,9 @@ import {
   BACKENDS_STORAGE_KEY,
 } from "#/api/backend-registry/storage";
 import type { Backend } from "#/api/backend-registry/types";
+import CanvasExtensionsService from "#/api/canvas-extensions-service";
+import { CanvasExtensionsRuntimeProvider } from "#/components/features/canvas-extensions/canvas-extensions-runtime";
+import type { CanvasExtensionHost } from "#/types/canvas-extension";
 
 const TASK_CONVERSATION_ID = "task-ec03fb2ab8604517b24af632b058c2fd";
 const REAL_CONVERSATION_ID = "conv-abc123";
@@ -31,6 +34,11 @@ vi.mock("#/hooks/use-task-list", () => ({
     hasTaskList: mockHasTaskList,
     taskList: [],
   }),
+}));
+
+let mockProjectId: string | undefined;
+vi.mock("#/hooks/query/use-conversation-project", () => ({
+  useConversationProjectId: () => mockProjectId,
 }));
 
 const mockRefetchGitChanges = vi.fn();
@@ -109,7 +117,7 @@ function seedActiveBackend(backend: Backend): void {
   __resetActiveStoreForTests();
 }
 
-const setActiveTabState = (tab: "files" | "planner") => {
+const setActiveTabState = (tab: "files" | "planner" | "usage") => {
   seedConversationState(REAL_CONVERSATION_ID, {
     selectedTab: tab,
     rightPanelShown: true,
@@ -121,6 +129,79 @@ const setActiveTabState = (tab: "files" | "planner") => {
   });
 };
 
+describe("ConversationTabs with an App panel", () => {
+  const APP_TAB = "app:game-studio:play";
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.resetAllMocks();
+    mockConversationId = REAL_CONVERSATION_ID;
+    mockHasTaskList = false;
+    mockProjectId = undefined;
+    seedActiveBackend({
+      id: "local",
+      name: "Local",
+      host: "http://127.0.0.1:8000",
+      apiKey: "",
+      kind: "local",
+    });
+    useConversationStore.setState({
+      selectedTab: null,
+      isRightPanelShown: false,
+      hasRightPanelToggled: false,
+    });
+    vi.spyOn(CanvasExtensionsService, "listInstalled").mockResolvedValue([
+      {
+        name: "game-studio",
+        version: "0.1.0",
+        enabled: true,
+        source: "github:example/apps",
+        installed_at: "2026-12-01T00:00:00Z",
+        install_path: "/tmp/game-studio",
+      },
+    ]);
+    vi.spyOn(CanvasExtensionsService, "fetchBundle").mockResolvedValue(
+      "fixture source",
+    );
+    vi.spyOn(
+      CanvasExtensionsService,
+      "createAppBackendViewClient",
+    ).mockResolvedValue(null);
+  });
+
+  it("adds the panel after the conversation's own tabs and opens it", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const moduleLoader = vi.fn().mockResolvedValue({
+      activate: (host: CanvasExtensionHost) => {
+        host.registerConversationPanel({
+          id: "play",
+          title: "Play",
+          mount: () => undefined,
+        });
+      },
+    });
+    const Wrapper = createWrapper(REAL_CONVERSATION_ID);
+    render(
+      <Wrapper>
+        <CanvasExtensionsRuntimeProvider moduleLoader={moduleLoader}>
+          <ConversationTabs />
+        </CanvasExtensionsRuntimeProvider>
+      </Wrapper>,
+    );
+    const appTab = await screen.findByTestId(`conversation-tab-${APP_TAB}`);
+
+    // Act
+    await user.click(appTab);
+
+    // Assert
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs.at(-1)).toHaveAccessibleName("Play");
+    expect(useConversationStore.getState().selectedTab).toBe(APP_TAB);
+    expect(useConversationStore.getState().isRightPanelShown).toBe(true);
+  });
+});
+
 describe("ConversationTabs localStorage behavior", () => {
   beforeEach(() => {
     localStorage.clear();
@@ -130,6 +211,7 @@ describe("ConversationTabs localStorage behavior", () => {
     mockHandleBuildPlanClick.mockReset();
     mockConversationId = TASK_CONVERSATION_ID;
     mockHasTaskList = false;
+    mockProjectId = undefined;
     mockIsFetchingGitChanges = false;
     mockCurAgentState = AgentState.AWAITING_USER_INPUT;
     useConversationStore.setState({
@@ -137,6 +219,35 @@ describe("ConversationTabs localStorage behavior", () => {
       isRightPanelShown: false,
       hasRightPanelToggled: false,
       planContent: null,
+    });
+  });
+
+  describe("Project tab", () => {
+    it("is absent outside projects", () => {
+      mockConversationId = REAL_CONVERSATION_ID;
+      render(<ConversationTabs />, {
+        wrapper: createWrapper(REAL_CONVERSATION_ID),
+      });
+      expect(screen.queryByTestId("conversation-tab-project")).toBeNull();
+    });
+
+    it("leads the strip in a project conversation and opens the panel on it", async () => {
+      mockConversationId = REAL_CONVERSATION_ID;
+      mockProjectId = "aa000000000040008000000000000001";
+      const user = userEvent.setup();
+      render(<ConversationTabs />, {
+        wrapper: createWrapper(REAL_CONVERSATION_ID),
+      });
+
+      const tabs = screen
+        .getAllByRole("tab")
+        .map((tab) => tab.getAttribute("data-testid"));
+      expect(tabs[0]).toBe("conversation-tab-project");
+      expect(tabs[1]).toBe("conversation-tab-files");
+
+      await user.click(screen.getByTestId("conversation-tab-project"));
+      expect(useConversationStore.getState().selectedTab).toBe("project");
+      expect(useConversationStore.getState().isRightPanelShown).toBe(true);
     });
   });
 
@@ -788,6 +899,47 @@ describe("ConversationTabs localStorage behavior", () => {
       // Wraps around the start of the strip.
       await user.keyboard("{ArrowLeft}{ArrowLeft}");
       expect(screen.getByTestId("conversation-tab-usage")).toHaveFocus();
+    });
+
+    it("keeps a later selected tab visible when the strip overflows", async () => {
+      setActiveTabState("usage");
+      const originalRect = HTMLElement.prototype.getBoundingClientRect;
+      vi.spyOn(
+        HTMLElement.prototype,
+        "getBoundingClientRect",
+      ).mockImplementation(function getTabRect(this: HTMLElement) {
+        const element = this;
+        if (element.dataset.tabMeasure === "true") {
+          return { width: 40 } as DOMRect;
+        }
+        if (element.className.includes("w-full min-w-0 flex-nowrap")) {
+          return { width: 245 } as DOMRect;
+        }
+        if (element.querySelector('[data-testid="ellipsis-button"]')) {
+          return { width: 40 } as DOMRect;
+        }
+        if (element.querySelector('[data-testid="drawer-vscode-link"]')) {
+          return { width: 0 } as DOMRect;
+        }
+        return originalRect.call(element);
+      });
+
+      render(<ConversationTabs />, {
+        wrapper: createWrapper(REAL_CONVERSATION_ID),
+      });
+
+      await waitFor(() =>
+        expect(screen.getByTestId("conversation-tab-usage")).toHaveAttribute(
+          "aria-selected",
+          "true",
+        ),
+      );
+
+      const tablist = screen.getByRole("tablist");
+      expect(
+        within(tablist).getByRole("tab", { name: "COMMON$USAGE" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByTestId("conversation-tab-browser")).toBeNull();
     });
 
     it("activates the focused tab with Enter", async () => {

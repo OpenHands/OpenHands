@@ -131,6 +131,22 @@ describe("ImportAutomationModal", () => {
     expect(markup).not.toContain(I18nKey.AUTOMATIONS$PROMPT);
   });
 
+  it("previews the run budget the import keeps", () => {
+    const markup = renderToStaticMarkup(
+      <ImportAutomationModal
+        isOpen
+        spec={{ ...spec, max_budget_per_run: 0.025 }}
+        isImporting={false}
+        onClose={vi.fn()}
+        onImport={vi.fn()}
+        onFile={vi.fn()}
+      />,
+    );
+
+    expect(markup).toContain(I18nKey.AUTOMATIONS$DETAIL$RUN_BUDGET);
+    expect(markup).toContain("$0.025");
+  });
+
   it("does not render when closed", () => {
     const markup = renderToStaticMarkup(
       <ImportAutomationModal

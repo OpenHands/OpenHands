@@ -1,5 +1,7 @@
 // @vitest-environment node
 import viteConfig from "../vite.config";
+import { NODE_TEST_SUITES } from "../vitest.node-suites";
+import { FORK_TEST_SUITES } from "../vitest.fork-suites";
 import { build } from "vite";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, writeFile, symlink, rm } from "node:fs/promises";
@@ -8,6 +10,17 @@ import { join, resolve } from "node:path";
 import { Script } from "node:vm";
 import { parse, type AnyNode, type AtRule, type Rule } from "postcss";
 import { afterEach, describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import {
+  H1,
+  H2,
+  H3,
+  Text,
+  Paragraph,
+  CodeBlock,
+  Typography,
+} from "../src/ui/typography";
 
 afterEach(() => {
   delete process.env.BUILD_LIB;
@@ -24,6 +37,8 @@ describe("vite optimizeDeps", () => {
         "react/jsx-runtime",
         "react-dom/client",
         "react-router/dom",
+        "react-aria",
+        "react-aria-components",
       ]),
     );
   });
@@ -37,6 +52,7 @@ describe("vitest environment projects", () => {
       test?: {
         name?: string;
         environment?: string;
+        pool?: string;
         setupFiles?: string[];
         include?: string[];
         exclude?: string[];
@@ -49,33 +65,38 @@ describe("vitest environment projects", () => {
     name: string,
   ) => projects.find((project) => project.test?.name === name)?.test;
 
-  it("runs the DOM-free pilot suites in the Node environment without the jsdom setup", async () => {
+  it("runs the setup-free suites in the Node environment without the jsdom setup", async () => {
     const nodeProject = findProject(await getProjects(), "node");
 
     expect(nodeProject?.environment).toBe("node");
-    // The pilot suites are pure functions: no DOM, no Web Storage, no MSW.
+    // Each suite owns its fixtures; none needs the shared browser setup.
     expect(nodeProject?.setupFiles).toEqual([]);
-    expect(nodeProject?.include).toEqual([
-      "__tests__/utils/file-language.test.ts",
-      "__tests__/utils/format-model-name.test.ts",
-      "__tests__/utils/parse-terminal-output.test.ts",
-    ]);
+    expect(nodeProject?.include).toEqual(NODE_TEST_SUITES);
+    expect(new Set(NODE_TEST_SUITES).size).toBe(NODE_TEST_SUITES.length);
   });
 
-  it("keeps every other suite in jsdom with the shared setup", async () => {
+  it("keeps browser suites in jsdom with the shared setup", async () => {
     const jsdomProject = findProject(await getProjects(), "jsdom");
 
-    expect(jsdomProject?.environment).toBe("jsdom");
+    expect(jsdomProject?.environment).toBe("./vitest.environment.ts");
+    expect(jsdomProject?.pool).toBe("vmForks");
     expect(jsdomProject?.setupFiles).toEqual(["vitest.setup.ts"]);
   });
 
-  it("excludes the pilot suites from jsdom so they run exactly once", async () => {
+  it("routes native contracts to forks without duplicating setup-free suites", async () => {
     const projects = await getProjects();
     const nodeInclude = findProject(projects, "node")?.include ?? [];
     const jsdomExclude = findProject(projects, "jsdom")?.exclude ?? [];
 
     expect(nodeInclude.length).toBeGreaterThan(0);
     expect(jsdomExclude).toEqual(expect.arrayContaining(nodeInclude));
+    expect(jsdomExclude).toEqual(expect.arrayContaining(FORK_TEST_SUITES));
+    const forks = findProject(projects, "forks");
+    expect(forks?.pool).toBe("forks");
+    expect(forks?.environment).toBe("jsdom");
+    expect(forks?.include).toEqual(FORK_TEST_SUITES);
+    expect(forks?.exclude).toEqual(expect.arrayContaining(nodeInclude));
+    expect(new Set(FORK_TEST_SUITES).size).toBe(FORK_TEST_SUITES.length);
   });
 });
 
@@ -181,6 +202,12 @@ describe("vite library build", () => {
     };
 
     const css = file("styles.css");
+    // The library inlines the local font; its license must ship alongside it.
+    const fontLicense = file("assets/newsreader-OFL.txt");
+    expect(fontLicense).toContain(
+      "Copyright 2020 The Newsreader Project Authors",
+    );
+    expect(fontLicense).toContain("SIL OPEN FONT LICENSE Version 1.1");
     const stylesheet = parse(css);
     const declarations = (rule: Rule) => {
       const values: Record<string, string> = {};
@@ -236,18 +263,495 @@ describe("vite library build", () => {
       expect(matches, `Single scoped recipe: ${name}`).toHaveLength(1);
       return matches[0];
     };
+
+    // Read classes from real heading renders, then check their declarations in
+    // the shipped scoped stylesheet. No copied component recipe can pass if a
+    // variant stops reaching the rendered semantic heading or its CSS is lost.
+    for (const [component, props, tag, expected] of [
+      [
+        H1,
+        {},
+        "h1",
+        {
+          "font-size": "32px",
+          "line-height": "calc(var(--spacing) * 5)",
+          color: "var(--oh-contrast)",
+        },
+      ],
+      [
+        H1,
+        { size: "compact", className: "mb-4 text-center" },
+        "h1",
+        {
+          "font-size": "var(--text-2xl)",
+          "line-height": "var(--tw-leading,var(--text-2xl--line-height))",
+          color: "var(--oh-contrast)",
+          "margin-bottom": "calc(var(--spacing) * 4)",
+          "text-align": "center",
+        },
+      ],
+      [
+        H1,
+        { leading: "normal", className: "w-full text-center" },
+        "h1",
+        {
+          "font-size": "32px",
+          "line-height": "var(--leading-normal)",
+          width: "100%",
+          "text-align": "center",
+        },
+      ],
+      [
+        H2,
+        {},
+        "h2",
+        {
+          "font-size": "var(--text-xl)",
+          "line-height": "calc(var(--spacing) * 6)",
+          color: "var(--oh-contrast)",
+          "letter-spacing": "-.02em",
+        },
+      ],
+      [
+        H3,
+        {},
+        "h3",
+        {
+          "font-size": "var(--text-sm)",
+          "line-height": "var(--tw-leading,var(--text-sm--line-height))",
+          color: "var(--oh-text-tertiary)",
+        },
+      ],
+      [
+        H2,
+        { className: "pr-6 text-muted" },
+        "h2",
+        {
+          "font-size": "var(--text-xl)",
+          "line-height": "calc(var(--spacing) * 6)",
+          "padding-right": "calc(var(--spacing) * 6)",
+          color: "var(--oh-muted)",
+          "letter-spacing": "-.02em",
+        },
+      ],
+      [
+        H3,
+        { className: "mb-2 text-contrast" },
+        "h3",
+        {
+          "font-size": "var(--text-sm)",
+          "line-height": "var(--tw-leading,var(--text-sm--line-height))",
+          color: "var(--oh-contrast)",
+        },
+      ],
+    ] as const) {
+      const markup = renderToStaticMarkup(
+        createElement(component, { ...props, children: "Title" }),
+      );
+      expect(markup).toMatch(new RegExp(`^<${tag} `));
+      const renderedClasses = markup.match(/class="([^"]+)"/)?.[1].split(" ");
+      expect(renderedClasses).toBeDefined();
+      const headingStyle = Object.assign(
+        {},
+        ...renderedClasses!.map((name) => declarations(recipe(name))),
+      );
+      // Font-size utilities use --tw-leading when an explicit heading leading
+      // utility is present, regardless of utility/class serialization order.
+      if (headingStyle["--tw-leading"])
+        headingStyle["line-height"] = headingStyle["--tw-leading"];
+      expect(headingStyle).toMatchObject({
+        ...expected,
+        "font-weight": "var(--font-weight-medium)",
+      });
+    }
+    // Resolve actual body renders against the emitted library CSS, in CSS
+    // source order. Custom menu utilities coexist with text-sm and deliberately
+    // preserve their fixed-pixel font size rather than a host-overridable token.
+    const bodyCases = [
+      [
+        createElement(Text, { children: "Body" }),
+        "span",
+        {
+          "font-size": "var(--text-sm)",
+          "line-height": "calc(var(--spacing) * 5.5)",
+          "font-weight": "var(--font-weight-normal)",
+          color: "var(--oh-contrast)",
+        },
+      ],
+      [
+        createElement(Text, { size: "sm", children: "Explicit size" }),
+        "span",
+        {
+          "font-size": "var(--text-sm)",
+          "line-height": "var(--tw-leading,var(--text-sm--line-height))",
+          "font-weight": "var(--font-weight-normal)",
+        },
+      ],
+      [
+        createElement(Paragraph, { children: "Body" }),
+        "p",
+        {
+          "font-size": "var(--text-sm)",
+          "line-height": "calc(var(--spacing) * 5.5)",
+          "font-weight": "var(--font-weight-normal)",
+          color: "var(--oh-contrast)",
+        },
+      ],
+      [
+        createElement(CodeBlock, { children: "a\n  b" }),
+        "codeBlock",
+        {
+          "font-family": "var(--font-mono)",
+          "font-size": "var(--text-sm)",
+          "line-height": "var(--leading-relaxed)",
+          color: "var(--oh-text-tertiary)",
+          "white-space": "pre-wrap",
+        },
+      ],
+      [
+        createElement(Text, {
+          size: "xs",
+          weight: "medium",
+          family: "mono",
+          leading: "4",
+          tracking: "metadata",
+          casing: "uppercase",
+          fontStyle: "normal",
+          className: "px-2 truncate text-center text-muted",
+          children: "Body",
+        }),
+        "span",
+        {
+          "font-size": "var(--text-xs)",
+          "font-weight": "var(--font-weight-medium)",
+          "font-family": "var(--font-mono)",
+          "line-height": "calc(var(--spacing) * 4)",
+          "letter-spacing": ".11px",
+          "text-transform": "uppercase",
+          "font-style": "normal",
+          "padding-inline": "calc(var(--spacing) * 2)",
+          "text-overflow": "ellipsis",
+          "white-space": "nowrap",
+          overflow: "hidden",
+          "text-align": "center",
+          color: "var(--oh-muted)",
+        },
+      ],
+      [
+        createElement(Paragraph, {
+          size: "xs",
+          leading: "5",
+          className: "text-tertiary-alt",
+          children: "Help",
+        }),
+        "p",
+        {
+          "font-size": "var(--text-xs)",
+          "line-height": "calc(var(--spacing) * 5)",
+          color: "var(--oh-text-dim)",
+        },
+      ],
+      [
+        createElement(Text, {
+          size: "2xs",
+          weight: "medium",
+          leading: "5",
+          tracking: "wide",
+          casing: "uppercase",
+          children: "Section",
+        }),
+        "span",
+        {
+          "font-size": "11px",
+          "line-height": "calc(var(--spacing) * 5)",
+          "letter-spacing": "var(--tracking-wide)",
+          "text-transform": "uppercase",
+          "font-weight": "var(--font-weight-medium)",
+        },
+      ],
+      [
+        createElement(Text, {
+          size: "3xs",
+          weight: "bold",
+          leading: "normal",
+          children: "Notes",
+        }),
+        "span",
+        {
+          "font-size": "10px",
+          "font-weight": "var(--font-weight-bold)",
+          "line-height": "var(--leading-normal)",
+        },
+      ],
+      [
+        createElement(Text, {
+          size: "base",
+          weight: "semibold",
+          leading: "relaxed",
+          tracking: "label",
+          casing: "normal",
+          fontStyle: "italic",
+          children: "Plugin",
+        }),
+        "span",
+        {
+          "font-size": "var(--text-base)",
+          "font-weight": "var(--font-weight-semibold)",
+          "line-height": "var(--leading-relaxed)",
+          "letter-spacing": ".01em",
+          "text-transform": "none",
+          "font-style": "italic",
+        },
+      ],
+      [
+        createElement(Text, {
+          size: "menuCaption",
+          weight: "semibold",
+          leading: "4",
+          casing: "uppercase",
+          tracking: "wide",
+          children: "Model",
+        }),
+        "span",
+        {
+          "font-size": "11px",
+          "font-weight": "var(--font-weight-semibold)",
+          "line-height": "calc(var(--spacing) * 4)",
+          "text-transform": "uppercase",
+          "letter-spacing": "var(--tracking-wide)",
+        },
+      ],
+      [
+        createElement(Text, {
+          size: "menuDetail",
+          weight: "normal",
+          className: "text-muted whitespace-pre-wrap break-words",
+          children: "Description",
+        }),
+        "span",
+        {
+          "font-size": "10px",
+          "font-weight": "var(--font-weight-normal)",
+          "line-height": "calc(var(--spacing) * 5.5)",
+          "white-space": "pre-wrap",
+          "overflow-wrap": "break-word",
+          color: "var(--oh-muted)",
+        },
+      ],
+      [
+        createElement(Typography, {
+          variant: "p",
+          size: "xs",
+          weight: "bold",
+          leading: "4",
+          children: "Generic",
+        }),
+        "p",
+        {
+          "font-size": "var(--text-xs)",
+          "font-weight": "var(--font-weight-bold)",
+          "line-height": "calc(var(--spacing) * 4)",
+        },
+      ],
+    ] as const;
+    for (const [element, tag, expected] of bodyCases) {
+      const markup = renderToStaticMarkup(element);
+      expect(markup).toMatch(new RegExp(`^<${tag} `));
+      const classes = markup.match(/class="([^"]+)"/)?.[1].split(" ") ?? [];
+      expect(classes.length).toBeGreaterThan(0);
+      const selectors = new Set(classes.map((name) => recipe(name).selector));
+      const style: Record<string, string> = {};
+      stylesheet.walkRules((rule) => {
+        if (selectors.has(rule.selector))
+          Object.assign(style, declarations(rule));
+      });
+      if (style["--tw-leading"]) style["line-height"] = style["--tw-leading"];
+      expect(style, markup).toMatchObject(expected);
+      if (tag === "codeBlock") expect(style["font-weight"]).toBeUndefined();
+    }
+    // These aliases resolve the exact public Canvas variables, including host overrides.
+    expect(declarations(recipe("top-(--settings-menu-top)"))).toEqual({
+      top: "var(--settings-menu-top)",
+    });
+    expect(declarations(recipe("right-(--settings-menu-right)"))).toEqual({
+      right: "var(--settings-menu-right)",
+    });
+    expect(declarations(recipe("z-9999"))).toEqual({ "z-index": "9999" });
+    expect(declarations(recipe("w-max"))).toEqual({ width: "max-content" });
+    expect(declarations(recipe("bg-canvas-background"))).toEqual({
+      "background-color": "var(--oh-background)",
+    });
+    expect(declarations(recipe("border-planning-accent"))["border-color"]).toBe(
+      "#597ff4",
+    );
+    expect(
+      declarations(recipe("bg-planning-accent-surface"))["background-color"],
+    ).toBe("#4a67bd");
+    expect(declarations(recipe("mcp-logo-mask"))).toMatchObject({
+      "mask-image": "var(--mcp-logo-mask)",
+      "mask-size": "contain",
+      "mask-repeat": "no-repeat",
+      "mask-position": "50%",
+    });
+    expect(declarations(recipe("bg-(--mcp-badge-background)"))).toEqual({
+      "background-color": "var(--mcp-badge-background)",
+    });
+    expect(declarations(recipe("text-(--mcp-badge-foreground)"))).toEqual({
+      color: "var(--mcp-badge-foreground)",
+    });
+    expect(declarations(recipe("text-planning-accent-surface")).color).toBe(
+      "#4a67bd",
+    );
+
+    expect(declarations(recipe("composer-overflow-anchor"))).toEqual({
+      transform: "translateY(-100%)",
+    });
+    expect(declarations(recipe("top-(--composer-menu-top)"))).toEqual({
+      top: "var(--composer-menu-top)",
+    });
+    expect(declarations(recipe("left-(--composer-menu-left)"))).toEqual({
+      left: "var(--composer-menu-left)",
+    });
+    expect(declarations(recipe("text-on-accent"))).toEqual({
+      color: "var(--oh-accent-foreground)",
+    });
+    expect(declarations(recipe("file-strip-scrollbar-hidden"))).toMatchObject({
+      "scrollbar-width": "none",
+      "-ms-overflow-style": "none",
+    });
+    expect(
+      declarations(
+        recipe("file-strip-scrollbar-hidden", "::-webkit-scrollbar"),
+      ),
+    ).toMatchObject({ display: "none" });
+    expect(declarations(recipe("file-discovery-viewport-height"))).toEqual({
+      "max-height": "90vh",
+    });
+
+    // A named gradient stop retains the existing ancestor override/fallback.
+    const scrollFade = recipe("from-scroll-fade");
+    expect(declarations(scrollFade)["--tw-gradient-from"]).toBe(
+      "var(--oh-scroll-fade-from,var(--oh-color-base))",
+    );
+    expect(declarations(recipe("scroll-fade-surface"))).toEqual({
+      "--oh-scroll-fade-from": "var(--oh-surface)",
+    });
+    expect(declarations(recipe("scroll-fade-tertiary"))).toEqual({
+      "--oh-scroll-fade-from": "var(--oh-color-tertiary)",
+    });
+    // Keep code padding relative to its own font size in embedded roots.
+    expect(declarations(recipe("px-code-inline-x"))).toEqual({
+      "padding-inline": ".4em",
+    });
+    expect(declarations(recipe("py-code-inline-y"))).toEqual({
+      "padding-block": ".2em",
+    });
+    expect(declarations(recipe("p-code-block"))).toEqual({ padding: "1em" });
+    // The drop illustration uses fixed SVG pixel coordinates even in embeds.
+    expect(declarations(recipe("file-drop-image"))).toEqual({
+      top: "-40px",
+      left: "-10px",
+      rotate: "-27deg",
+    });
+    expect(declarations(recipe("file-drop-arrow"))).toEqual({
+      top: "-16px",
+      left: "-20px",
+    });
+    // Typography recipes retain signed values and their original units.
+    for (const [name, value] of [
+      ["tracking-metadata", ".11px"],
+      ["tracking-label", ".01em"],
+      ["tracking-title", "-.01em"],
+      ["tracking-heading", "-.02em"],
+      ["tracking-auth-code", ".08em"],
+      ["tracking-device-code", ".3em"],
+    ]) {
+      expect(declarations(recipe(name))).toEqual({
+        "--tw-tracking": value,
+        "letter-spacing": value,
+      });
+    }
+    // Message wrapping must retain the legacy word-break behavior; the standard
+    // overflow utility controls the independent min-content wrapping contract.
+    const shimmer = recipe("text-shimmer!");
+    expect(declarations(shimmer)).toMatchObject({
+      "background-size": "200% 100%",
+      "background-repeat": "no-repeat",
+      "background-clip": "text",
+      color: "#0000",
+      animation: "oh-text-shimmer var(--text-shimmer-duration) linear infinite",
+    });
+    expect(declarations(shimmer)["background-image"]).toContain(
+      "repeating-linear-gradient",
+    );
+    shimmer.walkDecls((declaration) =>
+      expect(declaration.important).toBe(true),
+    );
+    const shimmerFrames: AtRule[] = [];
+    stylesheet.walkAtRules("keyframes", (frame) => {
+      if (frame.params === "oh-text-shimmer") shimmerFrames.push(frame);
+    });
+    expect(shimmerFrames).toHaveLength(1);
+    expect(shimmerFrames[0].toString()).toContain("16%");
+    expect(declarations(recipe("message-word-break"))).toEqual({
+      "word-break": "break-word",
+    });
+    expect(declarations(recipe("wrap-anywhere"))).toEqual({
+      "overflow-wrap": "anywhere",
+    });
     // Scoped to the Canvas root so it never restyles the host page.
     expect(css).toContain("[data-agent-server-ui] .flex{display:flex}");
     expect(css).not.toMatch(/(^|[{},])\.flex\{/);
     expect(css).toContain("[data-agent-server-ui] .xterm");
     expect(css).toContain("fonts.googleapis.com");
 
+    // Inset recipes retain direction, absolute pixels and public color hooks.
+    expect(
+      recipes("shadow-badge-inset")
+        .map((rule) => declarations(rule)["--tw-shadow"]?.replace(/,\s+/g, ","))
+        .filter(Boolean)
+        .at(-1),
+    ).toBe(
+      "inset 0 1px 0 var(--tw-shadow-color,color-mix(in srgb,var(--oh-contrast) 18%,transparent))",
+    );
+    for (const [name, offset] of [
+      ["shadow-reorder-before", "2px"],
+      ["shadow-reorder-after", "-2px"],
+    ]) {
+      expect(declarations(recipe(name))["--tw-shadow"]).toBe(
+        `inset 0 ${offset} 0 0 var(--tw-shadow-color,var(--oh-focus))`,
+      );
+    }
     // Extension dialogs keep their viewport limits in the shipped library.
     expect(declarations(recipe("extension-dialog-viewport"))).toMatchObject({
       "max-width": "90vw",
       "max-height": "85vh",
     });
     expect(css).not.toMatch(/(^|[{},])\.extension-dialog-viewport\{/);
+
+    expect(declarations(recipe("project-sidebar-height"))).toEqual({
+      "max-height": "40vh",
+    });
+    for (const edge of ["top", "left", "right"]) {
+      expect(declarations(recipe(`${edge}-(--project-menu-${edge})`))).toEqual({
+        [edge]: `var(--project-menu-${edge})`,
+      });
+    }
+    expect(declarations(recipe("z-100000"))).toEqual({ "z-index": "100000" });
+    expect(
+      declarations(recipe("settings-combobox-list-height"))["max-height"],
+    ).toBe("18rem");
+    expect(declarations(recipe("agent-inline-llm-editor-height"))).toEqual({
+      "max-height": "70vh",
+    });
+    expect(
+      declarations(recipe("left-(--selected-model-badge-left)")).left,
+    ).toBe("var(--selected-model-badge-left)");
+
+    expect(declarations(recipe("w-commit-sha")).width).toBe("7ch");
+    expect(declarations(recipe("h-(--editor-height)")).height).toBe(
+      "var(--editor-height)",
+    );
 
     // Require the setup rail and editor geometry in the extracted stylesheet;
     // every recipe must remain a scoped utility even inside media conditions.
@@ -266,6 +770,33 @@ describe("vite library build", () => {
       "border-radius": "15px",
       "margin-bottom": "-15px",
     });
+    expect(declarations(recipe("rounded-sparkline-bar"))["border-radius"]).toBe(
+      "1px",
+    );
+    for (const variant of [
+      "group-hover/spark-bar",
+      "group-focus-visible/spark-bar",
+    ]) {
+      for (const [axis, percent] of [
+        ["x", "140"],
+        ["y", "115"],
+      ]) {
+        const classSelector = `.${`${variant}:scale-${axis}-${percent}`.replace(/([^\w-])/g, "\\$1")}`;
+        const matches: Rule[] = [];
+        stylesheet.walkRules((rule) => {
+          if (rule.selector.includes(classSelector)) matches.push(rule);
+        });
+        expect(matches).toHaveLength(1);
+        expect(matches[0].selector).toContain("[data-agent-server-ui]");
+        expect(declarations(matches[0])[`--tw-scale-${axis}`]).toBe(
+          `${percent}%`,
+        );
+        expect(declarations(matches[0]).scale).toBe(
+          "var(--tw-scale-x) var(--tw-scale-y)",
+        );
+      }
+    }
+
     const tray = declarations(recipe("automation-setup-joined-tray"));
     expect(tray).toMatchObject({
       "border-bottom-right-radius": "15px",
@@ -312,9 +843,7 @@ describe("vite library build", () => {
     const repositoryMenu = declarations(
       recipe("automation-setup-repository-menu"),
     );
-    expect(repositoryMenu.width.replace(/\s/g, "")).toBe(
-      "min(28rem,100vw-3rem)",
-    );
+    expect(repositoryMenu.width.replace(/\s/g, "")).toBe("min(28rem,100cqw)");
 
     // Fields consume row-owned rem widths after merging shared form classes.
     const scheduleRow = recipe("automation-setup-schedule-row");
@@ -380,10 +909,10 @@ describe("vite library build", () => {
     const commandBackdrop = declarations(recipe("command-menu-backdrop"));
     expect(commandBackdrop["--tw-backdrop-blur"]).toBe("blur(2px)");
     expect(commandBackdrop["backdrop-filter"]).toContain(
-      "var(--tw-backdrop-blur,)",
+      "var(--tw-backdrop-blur, )",
     );
     expect(commandBackdrop["backdrop-filter"]).toContain(
-      "var(--tw-backdrop-brightness,)",
+      "var(--tw-backdrop-brightness, )",
     );
     expect(commandBackdrop["-webkit-backdrop-filter"]).toBe(
       commandBackdrop["backdrop-filter"],
@@ -406,8 +935,66 @@ describe("vite library build", () => {
       }
     }
 
+    const contextTrackMix =
+      "color-mix(in srgb,var(--oh-context-window-foreground) var(--oh-context-window-track-weight),transparent)";
+    for (const [className, property] of [
+      ["stroke-context-window-track", "stroke"],
+      ["border-context-window-track", "border-color"],
+    ] as const) {
+      const track = Object.assign({}, ...recipes(className).map(declarations));
+      expect(track[property]?.replace(/,\s*/g, ",")).toBe(contextTrackMix);
+    }
+    expect(declarations(recipe("w-(--context-fill-width)")).width).toBe(
+      "var(--context-fill-width)",
+    );
+
     // Connection chooser disclosures retain exact fractional tracks and their
     // motion override after extraction and library selector scoping.
+    const transitionProperties = {
+      "transition-control-shell":
+        "background-color,border-color,box-shadow,opacity",
+      "!transition-control-shell":
+        "background-color,border-color,box-shadow,opacity",
+      "transition-control-transform": "transform",
+      "transition-context-ring": "stroke-dashoffset,stroke",
+      "transition-panel-width": "width",
+      "transition-sidebar-width": "width,min-width",
+    };
+    for (const [name, properties] of Object.entries(transitionProperties)) {
+      const motion = recipe(name);
+      expect(declarations(motion)).toEqual({
+        "transition-property": properties,
+        "transition-timing-function":
+          "var(--tw-ease,var(--default-transition-timing-function))",
+        "transition-duration":
+          "var(--tw-duration,var(--default-transition-duration))",
+      });
+      motion.walkDecls((declaration) => {
+        expect(Boolean(declaration.important)).toBe(name.startsWith("!"));
+      });
+    }
+    expect(declarations(recipe("w-(--conversation-chat-width)"))).toEqual({
+      width: "var(--conversation-chat-width)",
+    });
+    expect(declarations(recipe("w-(--conversation-tools-width)"))).toEqual({
+      width: "var(--conversation-tools-width)",
+    });
+    expect(declarations(recipe("transition-panel-reveal"))).toEqual({
+      "transition-property": "opacity,transform",
+    });
+
+    expect(declarations(recipe("animate-chat-status-pulse"))).toEqual({
+      animation: "1.2s ease-in-out infinite pulse",
+    });
+    const pulseFrames: Record<string, Record<string, string>> = {};
+    stylesheet.walkAtRules("keyframes", (frames) => {
+      if (frames.params === "pulse")
+        frames.walkRules((frame) => {
+          pulseFrames[frame.selector] = declarations(frame);
+        });
+    });
+    expect(pulseFrames).toEqual({ "50%": { opacity: ".5" } });
+
     const disclosure = recipe("backend-chooser-disclosure");
     expect(declarations(disclosure)).toMatchObject({
       "transition-property": "grid-template-rows",
@@ -442,6 +1029,10 @@ describe("vite library build", () => {
     expect(reducedMotion.source?.start?.offset).toBeGreaterThan(
       disclosure.source?.start?.offset ?? Infinity,
     );
+
+    expect(
+      declarations(recipe("dark:border-git-control", ":is(.dark *)")),
+    ).toEqual({ "border-color": "#474a5480" });
 
     // Preserve relative typography/geometry and distinct Add/Edit viewport
     // semantics, including the Cloud panel's grayscale pseudo-element halo.
@@ -479,6 +1070,11 @@ describe("vite library build", () => {
       name: "media",
       params: "(width>=48rem)",
     });
+    expect(declarations(recipe("font-medium"))["font-weight"]).toBe(
+      "var(--font-weight-medium)",
+    );
+    expect(declarations(recipe("meta-profile-menu-width")).width).toBe("160px");
+
     expect(declarations(recipe("workspace-section-label"))).toMatchObject({
       "font-size": "11px",
     });
@@ -488,17 +1084,118 @@ describe("vite library build", () => {
     expect(declarations(recipe("z-9999"))).toMatchObject({
       "z-index": "9999",
     });
+    expect(declarations(recipe("home-launcher-top-space"))).toMatchObject({
+      "padding-top": "max(4rem,28vh)",
+    });
+
     expect(declarations(recipe("home-dropdown-sticky-list"))).toMatchObject({
       "max-height": "12rem",
     });
 
     // Floating surfaces retain their stacking and compiled SVG stroke width.
     expect(declarations(recipe("z-200"))).toMatchObject({ "z-index": "200" });
+    for (const [name, property, variable] of [
+      [
+        "top-(--new-conversation-menu-top)",
+        "top",
+        "--new-conversation-menu-top",
+      ],
+      [
+        "left-(--new-conversation-menu-left)",
+        "left",
+        "--new-conversation-menu-left",
+      ],
+      [
+        "w-(--new-conversation-menu-width)",
+        "width",
+        "--new-conversation-menu-width",
+      ],
+      ["top-(--git-actions-top)", "top", "--git-actions-top"],
+      ["right-(--git-actions-right)", "right", "--git-actions-right"],
+      ["top-(--overview-menu-top)", "top", "--overview-menu-top"],
+      ["right-(--overview-menu-right)", "right", "--overview-menu-right"],
+      ["top-(--tabs-menu-top)", "top", "--tabs-menu-top"],
+      ["bottom-(--tabs-menu-bottom)", "bottom", "--tabs-menu-bottom"],
+      ["left-(--tabs-menu-left)", "left", "--tabs-menu-left"],
+      ["top-(--name-menu-top)", "top", "--name-menu-top"],
+      ["bottom-(--name-menu-bottom)", "bottom", "--name-menu-bottom"],
+      ["left-(--name-menu-left)", "left", "--name-menu-left"],
+      ["top-(--overview-peek-top)", "top", "--overview-peek-top"],
+      ["left-(--overview-peek-left)", "left", "--overview-peek-left"],
+      ["w-(--overview-peek-width)", "width", "--overview-peek-width"],
+    ])
+      expect(declarations(recipe(name))).toEqual({
+        [property]: `var(${variable})`,
+      });
+    expect(declarations(recipe("conversation-share-toggle-on"))).toMatchObject({
+      "--tw-translate-x": "calc(1rem - 1px)",
+      translate: "var(--tw-translate-x) var(--tw-translate-y)",
+    });
+    expect(
+      declarations(recipe("conversation-name-mobile-offset")),
+    ).toMatchObject({
+      "--tw-translate-x": "34%",
+      translate: "var(--tw-translate-x) var(--tw-translate-y)",
+    });
+
     expect(declarations(recipe("context-menu-icon-stroke"))).toMatchObject({
       "stroke-width": "1.75px",
     });
+    expect(declarations(recipe("catalog-remove-icon-stroke"))).toMatchObject({
+      "stroke-width": "2.5px",
+    });
 
     // Preserve exact menu units and text metrics in the shipped scoped CSS.
+    for (const [name, property] of [
+      ["top-(--automation-menu-top)", "top"],
+      ["bottom-(--automation-menu-bottom)", "bottom"],
+      ["right-(--automation-menu-right)", "right"],
+      ["top-(--home-menu-top)", "top"],
+      ["bottom-(--home-menu-bottom)", "bottom"],
+      ["right-(--home-menu-right)", "right"],
+    ]) {
+      const variable = name.slice(name.indexOf("(") + 1, -1);
+      expect(declarations(recipe(name))[property]).toBe(`var(${variable})`);
+    }
+    expect(declarations(recipe("z-100000"))).toEqual({ "z-index": "100000" });
+    expect(declarations(recipe("top-(--overflow-popover-top)"))).toEqual({
+      top: "var(--overflow-popover-top)",
+    });
+    expect(declarations(recipe("left-(--overflow-popover-left)"))).toEqual({
+      left: "var(--overflow-popover-left)",
+    });
+
+    expect(declarations(recipe("conversation-tabs-measure-offset"))).toEqual({
+      left: "-10000px",
+    });
+    for (const edge of ["top", "right"]) {
+      expect(
+        declarations(recipe(`${edge}-(--conversation-card-menu-${edge})`)),
+      ).toEqual({ [edge]: `var(--conversation-card-menu-${edge})` });
+    }
+    expect(declarations(recipe("conversation-preview-width"))).toMatchObject({
+      "max-width": "min(280px,90vw)",
+    });
+    expect(
+      declarations(recipe("conversation-overview-value-width")),
+    ).toMatchObject({
+      "max-width": "45%",
+    });
+
+    expect(declarations(recipe("mcp-editor-viewport-height"))).toMatchObject({
+      "max-height": "90vh",
+    });
+
+    expect(declarations(recipe("btw-messages-height"))["max-height"]).toBe(
+      "40vh",
+    );
+    expect(
+      declarations(recipe("overview-mobile-content-height"))["max-height"],
+    ).toBe("min(50vh,420px)");
+    expect(declarations(recipe("dialog-scroll-height"))["max-height"]).toBe(
+      "60vh",
+    );
+
     const menuGeometryContracts = {
       "tools-menu-offset": {
         left: "-16px",
@@ -509,9 +1206,6 @@ describe("vite library build", () => {
       "tools-git-submenu-offset": {
         top: "-6px",
       },
-      "profile-menu-height": {
-        "max-height": "60vh",
-      },
       "menu-caption-text": {
         "font-size": "11px",
       },
@@ -519,6 +1213,9 @@ describe("vite library build", () => {
         "z-index": "60",
       },
       "new-conversation-menu-height": {
+        "max-height": "40vh",
+      },
+      "managed-agent-menu-height": {
         "max-height": "40vh",
       },
       "menu-detail-text": {
@@ -560,12 +1257,80 @@ describe("vite library build", () => {
       expect(declarations(recipe(name))).toMatchObject(expected);
     }
 
+    expect(declarations(recipe("conversation-status-dot-inset"))).toMatchObject(
+      {
+        "margin-left": "3.5px",
+      },
+    );
+
+    expect(declarations(recipe("bg-canvas-app-error-panel"))).toMatchObject({
+      "background-color": "#0a0a0a",
+    });
+
+    expect(declarations(recipe("mobile-sidebar-width"))).toMatchObject({
+      width: "min(300px,85vw)",
+    });
+    expect(declarations(recipe("sidebar-section-bleed-width"))).toMatchObject({
+      width: "calc(100% + .625rem)",
+    });
+    expect(
+      declarations(recipe("sidebar-backend-popover-offset")),
+    ).toMatchObject({
+      bottom: "-4px",
+    });
+    expect(declarations(recipe("mcp-logo-image-inset"))).toEqual({
+      padding: "22%",
+    });
+
+    expect(declarations(recipe("backend-manager-height"))).toMatchObject({
+      "max-height": "70vh",
+    });
+    expect(declarations(recipe("managed-agents-dialog-height"))).toMatchObject({
+      height: "80vh",
+    });
+
+    expect(declarations(recipe("ring-automation-streaming/80"))).toEqual({
+      "--tw-ring-color": "oklab(82.2037% -.0214523 .112672/.8)",
+    });
+    expect(
+      declarations(recipe("shadow-automation-streaming"))["--tw-shadow"],
+    ).toBe("0 0 24px var(--tw-shadow-color,#d5c76b3d)");
+    const readyHalo = recipes("shadow-session-ready").map(declarations);
+    expect(readyHalo).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          "--tw-shadow":
+            "0 0 0 3px var(--tw-shadow-color,var(--oh-status-success))",
+        }),
+        expect.objectContaining({
+          "--tw-shadow":
+            "0 0 0 3px var(--tw-shadow-color,color-mix(in srgb,var(--oh-status-success) 22%,transparent))",
+        }),
+      ]),
+    );
+    expect(declarations(recipe("bg-automation-pending"))).toEqual({
+      "background-image":
+        "repeating-linear-gradient(-45deg,var(--oh-muted) 0 1.5px,var(--oh-border) 1.5px 3px)",
+    });
+    for (const width of [25, 60, 45, 65, 35, 50, 30, 75, 55]) {
+      expect(declarations(recipe(`w-chat-skeleton-${width}`))).toEqual({
+        width: `${width}%`,
+      });
+    }
+
     const dialogContracts = {
+      "image-lightbox-bounds": {
+        "max-height": "90vh",
+        "max-width": "90vw",
+      },
       "dialog-viewport-width": {
         "max-width": "90vw",
       },
       "onboarding-viewport-height": {
         "max-height": "90vh",
+      },
+      "onboarding-step-height": {
+        "max-height": "calc(90vh - 7rem)",
       },
       "dialog-content-height": {
         "max-height": "80vh",
@@ -578,6 +1343,9 @@ describe("vite library build", () => {
       },
       "automation-import-width": {
         width: "min(36rem,100vw - 2rem)",
+      },
+      "settings-list-height": {
+        "max-height": "min(70vh,39rem)",
       },
       "dialog-scroll-height": {
         "max-height": "60vh",
@@ -624,6 +1392,23 @@ describe("vite library build", () => {
       name: "media",
       params: "(width>=40rem)",
     });
+
+    expect(declarations(recipe("text-on-accent"))).toMatchObject({
+      color: "var(--oh-accent-foreground)",
+    });
+
+    expect(declarations(recipe("text-on-warning")).color).toBe(
+      "var(--oh-warning-foreground)",
+    );
+    expect(
+      declarations(recipe("dark:text-acp-settings-muted", ":is(.dark *)"))
+        .color,
+    ).toBe("#717888");
+    expect(
+      declarations(recipe("dark:border-acp-settings-divider", ":is(.dark *)"))[
+        "border-color"
+      ],
+    ).toBe("#3d4046");
 
     const radiusContracts = {
       "rounded-pill": "100px",

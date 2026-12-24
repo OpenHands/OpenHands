@@ -1,3 +1,4 @@
+import React from "react";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { compile } from "@tailwindcss/node";
@@ -9,11 +10,15 @@ import {
   within,
   waitFor,
 } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Sidebar } from "#/components/features/sidebar/sidebar";
 import { SidebarMobileNavProvider } from "#/components/features/sidebar/sidebar-mobile-nav-context";
 import { SidebarMobileMenuBar } from "#/components/features/sidebar/sidebar-mobile-menu-bar";
+import { CommandMenu } from "#/components/features/command-menu/command-menu";
+import { useCommandMenuStore } from "#/stores/command-menu-store";
+import { useCloseOnEscape } from "#/hooks/use-close-on-escape";
 import { useSidebarStore } from "#/stores/sidebar-store";
 import {
   NavigationProvider,
@@ -21,6 +26,10 @@ import {
 } from "#/context/navigation-context";
 import { getPinnedHomeRouteKey } from "#/hooks/use-pinned-home-route";
 import translations from "#/i18n/translation.json";
+
+const sidebarConversationListMockState = vi.hoisted(() => ({
+  renderNestedEscapeMenu: false,
+}));
 
 // The global `useTranslation` mock in `vitest.setup.ts` returns the key
 // as-is. Override it here so `t(...)` resolves keys via the source-of-truth
@@ -41,6 +50,15 @@ vi.mock("react-i18next", async () => {
     }),
   };
 });
+
+const factoriesSupport = vi.hoisted(() => ({ isSupported: false }));
+
+vi.mock("#/hooks/query/use-factories", () => ({
+  useFactoriesSupported: () => ({
+    isLoading: false,
+    isSupported: factoriesSupport.isSupported,
+  }),
+}));
 
 vi.mock("#/hooks/query/use-config", () => ({
   useConfig: () => ({ data: { feature_flags: {} } }),
@@ -193,9 +211,37 @@ vi.mock("#/components/features/backends/manage-backends-modal", () => ({
 }));
 
 vi.mock("#/components/features/sidebar/sidebar-conversation-list", () => ({
-  SidebarConversationList: () => (
-    <div data-testid="sidebar-conversation-list" />
-  ),
+  SidebarConversationList: () => {
+    const [menuOpen, setMenuOpen] = React.useState(false);
+    const triggerRef = React.useRef<HTMLButtonElement>(null);
+    useCloseOnEscape(
+      sidebarConversationListMockState.renderNestedEscapeMenu && menuOpen,
+      () => setMenuOpen(false),
+      triggerRef,
+    );
+
+    if (!sidebarConversationListMockState.renderNestedEscapeMenu) {
+      return <div data-testid="sidebar-conversation-list" />;
+    }
+
+    return (
+      <div data-testid="sidebar-conversation-list">
+        <button
+          ref={triggerRef}
+          type="button"
+          data-testid="nested-menu-trigger"
+          onClick={() => setMenuOpen(true)}
+        >
+          Open nested menu
+        </button>
+        {menuOpen ? (
+          <button type="button" data-testid="nested-menu-item">
+            Nested menu item
+          </button>
+        ) : null}
+      </div>
+    );
+  },
 }));
 
 vi.mock("#/hooks/use-settings-nav-items", () => ({
@@ -214,10 +260,11 @@ function getDesktopSidebar(collapsed?: boolean): HTMLElement {
   return sidebar;
 }
 
-function renderSidebar(currentPath: string) {
+function renderSidebar(currentPath: string, currentSearch = "") {
   const navigate = vi.fn();
   const value: NavigationContextValue = {
     currentPath,
+    currentSearch,
     conversationId: null,
     isNavigating: false,
     navigate,
@@ -229,6 +276,7 @@ function renderSidebar(currentPath: string) {
         <SidebarMobileNavProvider>
           <Sidebar />
           <SidebarMobileMenuBar />
+          <CommandMenu />
         </SidebarMobileNavProvider>
       </NavigationProvider>
     </QueryClientProvider>,
@@ -243,12 +291,53 @@ describe("Sidebar", () => {
     // Zustand store is a module singleton; reset it so collapsed state from
     // a prior test doesn't bleed into this one.
     useSidebarStore.setState({ collapsed: false });
+    sidebarConversationListMockState.renderNestedEscapeMenu = false;
+    factoriesSupport.isSupported = false;
   });
 
   afterEach(() => {
     window.localStorage.clear();
     useSidebarStore.setState({ collapsed: false });
+    useCommandMenuStore.setState({ isOpen: false });
+    sidebarConversationListMockState.renderNestedEscapeMenu = false;
   });
+
+  it.each([
+    [
+      "its Search commands row",
+      () =>
+        fireEvent.click(
+          within(screen.getByTestId("sidebar-mobile-drawer")).getByTestId(
+            "command-menu-trigger",
+          ),
+        ),
+    ],
+    ["Ctrl+K", () => fireEvent.keyDown(window, { key: "k", ctrlKey: true })],
+  ])(
+    "keeps focus in the command menu opened over the mobile drawer from %s",
+    async (_opener, openCommandMenu) => {
+      const user = userEvent.setup();
+      const { navigate } = renderSidebar("/conversations");
+      fireEvent.click(screen.getByTestId("sidebar-mobile-menu-toggle"));
+      const drawer = screen.getByTestId("sidebar-mobile-drawer");
+
+      openCommandMenu();
+      const search = within(screen.getByTestId("command-menu")).getByRole(
+        "combobox",
+      );
+      // Types into whatever has focus, so the drawer must not have taken it.
+      await user.keyboard("secrets");
+
+      expect(search).toHaveFocus();
+      expect(search).toHaveValue("secrets");
+
+      await user.keyboard("{Enter}");
+
+      expect(navigate).toHaveBeenCalledWith("/agents");
+      expect(screen.queryByTestId("command-menu")).not.toBeInTheDocument();
+      expect(drawer).toContainElement(document.activeElement as HTMLElement);
+    },
+  );
 
   it("opens and closes the mobile navigation drawer from the menu button", async () => {
     renderSidebar("/conversations");
@@ -270,6 +359,16 @@ describe("Sidebar", () => {
         screen.queryByTestId("sidebar-mobile-drawer"),
       ).not.toBeInTheDocument();
     });
+  });
+
+  it("applies safe-area padding to the fixed mobile drawer", () => {
+    renderSidebar("/conversations");
+
+    fireEvent.click(screen.getByTestId("sidebar-mobile-menu-toggle"));
+
+    const drawer = screen.getByTestId("sidebar-mobile-drawer");
+    expect(drawer).toHaveClass("mobile-sidebar-drawer-safe-area");
+    expect(drawer).not.toHaveClass("pb-2", "pl-2.5", "pr-0");
   });
 
   it("keeps the CSS drawer and backdrop timing in step with removal", async () => {
@@ -387,6 +486,29 @@ describe("Sidebar", () => {
     });
 
     expect(toggle).toHaveAttribute("aria-expanded", "true");
+
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("lets a nested Escape layer close before the mobile drawer", () => {
+    sidebarConversationListMockState.renderNestedEscapeMenu = true;
+    renderSidebar("/conversations");
+    const toggle = screen.getByTestId("sidebar-mobile-menu-toggle");
+    fireEvent.click(toggle);
+
+    const drawer = screen.getByTestId("sidebar-mobile-drawer");
+    const nestedTrigger = within(drawer).getByTestId("nested-menu-trigger");
+    fireEvent.click(nestedTrigger);
+    expect(within(drawer).getByTestId("nested-menu-item")).toBeInTheDocument();
+
+    fireEvent.keyDown(document.body, { key: "Escape" });
+
+    expect(
+      within(drawer).queryByTestId("nested-menu-item"),
+    ).not.toBeInTheDocument();
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(document.activeElement).toBe(nestedTrigger);
 
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -637,17 +759,88 @@ describe("Sidebar", () => {
     ).toBeTruthy();
   });
 
+  it("hides the Factories link when the automation service has no factories", () => {
+    renderSidebar("/conversations");
+
+    expect(
+      screen.queryByTestId("sidebar-factories-link"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("links to the factories list when the automation service has factories", () => {
+    factoriesSupport.isSupported = true;
+
+    renderSidebar("/conversations");
+
+    const link = screen.getByTestId("sidebar-factories-link");
+    expect(link).toHaveTextContent("Factories");
+    expect(link).toHaveAttribute("href", "/factories");
+  });
+
+  it("keeps Factories selected on an automation page opened from a factory", () => {
+    factoriesSupport.isSupported = true;
+
+    renderSidebar("/automations/setup", "?factory=factory-1");
+
+    expect(screen.getByTestId("sidebar-factories-link")).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByTestId("sidebar-automations-link")).toHaveAttribute(
+      "aria-current",
+      "false",
+    );
+  });
+
+  it("selects Automate on the same pages when no factory is in play", () => {
+    factoriesSupport.isSupported = true;
+
+    renderSidebar("/automations/setup");
+
+    expect(screen.getByTestId("sidebar-automations-link")).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByTestId("sidebar-factories-link")).not.toHaveAttribute(
+      "aria-current",
+    );
+  });
+
   it("renders icons for every top-level nav item so they remain meaningful in the collapsed rail", () => {
     renderSidebar("/conversations");
 
     for (const testId of [
       "sidebar-conversations-link",
+      "sidebar-agents-link",
       "sidebar-automations-link",
       "sidebar-skills-link",
     ]) {
       const link = screen.getByTestId(testId);
       expect(link.querySelector("svg")).not.toBeNull();
     }
+  });
+
+  it("shows Agents beside Customize in desktop and mobile navigation", () => {
+    renderSidebar("/agents");
+
+    const desktop = getDesktopSidebar();
+    const agent = within(desktop).getByTestId("sidebar-agents-link");
+    const customize = within(desktop).getByTestId("sidebar-skills-link");
+    expect(agent).toHaveAttribute("href", "/agents");
+    expect(agent).toHaveTextContent("Agents");
+    expect(agent).toHaveAttribute("aria-current", "page");
+    expect(customize).not.toHaveAttribute("aria-current");
+    expect(
+      agent.compareDocumentPosition(customize) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("sidebar-mobile-menu-toggle"));
+    const mobile = screen.getByTestId("sidebar-mobile-drawer");
+    expect(within(mobile).getByTestId("sidebar-agents-link")).toHaveAttribute(
+      "href",
+      "/agents",
+    );
   });
 
   it("renders the renamed top-level nav labels", () => {
@@ -658,6 +851,9 @@ describe("Sidebar", () => {
     expect(screen.getByTestId("sidebar-conversations-link")).toHaveTextContent(
       "New Chat",
     );
+    expect(screen.getByTestId("sidebar-agents-link")).toHaveTextContent(
+      "Agents",
+    );
     expect(screen.getByTestId("sidebar-skills-link")).toHaveTextContent(
       "Customize",
     );
@@ -666,7 +862,7 @@ describe("Sidebar", () => {
     );
   });
 
-  it.each(["/customize", "/mcp", "/skills", "/plugins", "/apps"])(
+  it.each(["/customize", "/marketplace", "/plugins", "/apps"])(
     "marks the Customize row as the current page on %s",
     (path) => {
       renderSidebar(path);
@@ -677,6 +873,12 @@ describe("Sidebar", () => {
       );
     },
   );
+
+  it("reaches the Marketplace through Customize, with no rail entry of its own", () => {
+    renderSidebar("/marketplace");
+
+    expect(screen.queryByTestId("sidebar-marketplace-link")).toBeNull();
+  });
 
   it.each(["/conversations", "/automations"])(
     "does not mark the Customize row as current on %s",

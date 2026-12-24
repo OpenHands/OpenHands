@@ -1,18 +1,18 @@
 import React from "react";
-import ReactDOM from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Cpu } from "lucide-react";
 import { AgentStatus } from "#/components/features/controls/agent-status";
 import { ChangeAgentButton } from "../change-agent-button";
-import { ChatInputAgentProfilePicker } from "./chat-input-profile-picker";
-import { ChatInputModel, ChatInputModelMenuContent } from "./chat-input-model";
-import {
-  ChatInputLlmProfilePicker,
-  ChatInputLlmProfileMenuContent,
-} from "./chat-input-llm-profile-picker";
+import { ChatInputAgentModelPicker } from "./chat-input-agent-model-picker";
+import { ChatInputModelMenuContent } from "./chat-input-model";
+import { ChatInputLlmProfileMenuContent } from "./chat-input-llm-profile-picker";
 import { resolvePickerKind } from "./resolve-picker-kind";
-import { ChatAddFileButton } from "../chat-add-file-button";
+import {
+  ChatAddFileButton,
+  type ChatPlusMenuAction,
+} from "../chat-add-file-button";
 import { ChatSendButton } from "../chat-send-button";
+import { ChatSendControl } from "../chat-send-control";
 import { ChatDictationButton } from "../chat-dictation-button";
 import { ContextWindowMeter } from "./context-window-meter";
 import CarretRightFillIcon from "#/icons/carret-right-fill.svg?react";
@@ -21,10 +21,16 @@ import ThreeDotsVerticalIcon from "#/icons/three-dots-vertical.svg?react";
 import { CodePillIcon } from "#/icons/code-pill";
 import { useUnifiedPauseConversation } from "#/hooks/mutation/use-unified-stop-conversation";
 import { useOptionalConversationId } from "#/hooks/use-conversation-id";
+import { useActiveConversation } from "#/hooks/query/use-active-conversation";
+import { useIsArchivedConversation } from "#/hooks/use-is-archived-conversation";
+import {
+  useConversationConfigurationCapability,
+  useConversationLlmCapabilities,
+} from "#/hooks/query/use-conversation-configuration-capability";
+import type { ConversationConfigurationSection } from "../conversation-configuration-modal";
 import { usePauseConversation } from "#/hooks/mutation/use-pause-conversation";
 import { useResumeConversation } from "#/hooks/mutation/use-resume-conversation";
 import { useActiveBackend } from "#/contexts/active-backend-context";
-import { useAgentProfiles } from "#/hooks/query/use-agent-profiles";
 import { useChatInputModelState } from "#/hooks/use-chat-input-model-state";
 import { useChatInputLlmProfileState } from "#/hooks/use-chat-input-llm-profile-state";
 import { getLockedCloudHost } from "#/api/agent-server-config";
@@ -45,6 +51,13 @@ import {
   chatInputIconButtonClassName,
   formControlTransitionClassName,
 } from "#/utils/form-control-classes";
+import { AppearancePortal } from "#/components/shared/appearance-portal";
+
+const ConversationConfigurationModal = React.lazy(() =>
+  import("../conversation-configuration-modal").then((module) => ({
+    default: module.ConversationConfigurationModal,
+  })),
+);
 
 interface ChatInputActionsProps {
   disabled: boolean;
@@ -52,11 +65,13 @@ interface ChatInputActionsProps {
   hasStartedConversation?: boolean;
   onAddFileClick?: () => void;
   showButton?: boolean;
+  showModelSelector?: boolean;
   buttonClassName?: string;
   handleSubmit?: () => void;
   onDictationTranscript?: (text: string) => void;
   /** Tracks the text field's editability, not submit availability. */
   isDictationDisabled?: boolean;
+  plusMenuActions?: ChatPlusMenuAction[];
 }
 
 export function ChatInputActions({
@@ -65,10 +80,12 @@ export function ChatInputActions({
   hasStartedConversation,
   onAddFileClick = () => {},
   showButton = true,
+  showModelSelector = true,
   buttonClassName = "",
   handleSubmit = () => {},
   onDictationTranscript,
   isDictationDisabled = false,
+  plusMenuActions,
 }: ChatInputActionsProps) {
   const { t } = useTranslation("openhands");
   const isComposerDockedMinimal = useComposerDockedMinimal();
@@ -76,25 +93,17 @@ export function ChatInputActions({
   const pauseConversationMutation = usePauseConversation();
   const resumeConversationMutation = useResumeConversation();
   const { conversationId } = useOptionalConversationId();
+  const { data: conversation } = useActiveConversation();
   const { backend } = useActiveBackend();
+  const isArchived = useIsArchivedConversation();
   const isCloud = backend.kind === "cloud";
   const modelState = useChatInputModelState();
   const llmProfileState = useChatInputLlmProfileState();
-  // Agent-profile switching lives in the "+" tools menu while the conversation
-  // hasn't started (OSS-5735) — the pill itself is always an LLM selector. The
-  // gate is computed here (not in the menu) so ToolsContextMenu only mounts the
-  // profile submenu when it can actually be used: pre-start, not on a task
-  // route, and only when the backend has profiles (#1571 fallback). Fetch is
-  // limited to the pre-start window.
-  const isPreStart = !conversationId || hasStartedConversation === false;
-  const agentProfilesForStart = useAgentProfiles({ enabled: isPreStart });
-  const showAgentProfileSwitch =
-    isPreStart &&
-    !(conversationId?.startsWith("task-") ?? false) &&
-    (agentProfilesForStart.data?.profiles?.length ?? 0) > 0;
-  // Code/Plan mode switching is a cloud OpenHands feature — it doesn't apply
-  // to ACP conversations (which have no "plan" mode), so hide it when ACP.
-  const showChangeAgentButton = isCloud && !modelState.isAcpContext;
+  // Code/Plan mode switching is an active-conversation cloud OpenHands feature:
+  // hide on Home (where HomeLauncherModeToggle already owns Code | Automate)
+  // and hide for ACP conversations (which have no "plan" mode).
+  const showChangeAgentButton =
+    isCloud && Boolean(conversationId) && !modelState.isAcpContext;
   const webSocketStatus = useUnifiedWebSocketStatus();
   const { curAgentState } = useAgentState();
   const { conversationMode, setConversationMode } = useConversationStore();
@@ -105,22 +114,59 @@ export function ChatInputActions({
   const addFileRef = React.useRef<HTMLDivElement>(null);
   const codeRef = React.useRef<HTMLDivElement>(null);
   const modelRef = React.useRef<HTMLDivElement>(null);
-  const agentProfileRef = React.useRef<HTMLDivElement>(null);
   const overflowTriggerRef = React.useRef<HTMLButtonElement>(null);
   const [actionsRowWidth, setActionsRowWidth] = React.useState<number>(
     Number.POSITIVE_INFINITY,
   );
   const [rightSectionWidth, setRightSectionWidth] = React.useState(0);
-  const [addFileWidth, setAddFileWidth] = React.useState(32);
-  const [codeWidth, setCodeWidth] = React.useState(96);
-  const [modelWidth, setModelWidth] = React.useState(120);
-  const [agentProfileWidth, setAgentProfileWidth] = React.useState(110);
+  const [addFileWidth, setAddFileWidth] = React.useState(28);
+  const [codeWidth, setCodeWidth] = React.useState(88);
+  const [modelWidth, setModelWidth] = React.useState(150);
   const [isOverflowOpen, setIsOverflowOpen] = React.useState(false);
   const [activeSubmenu, setActiveSubmenu] = React.useState<
     "agent" | "model" | null
   >(null);
-  const [overflowPortalStyle, setOverflowPortalStyle] =
-    React.useState<React.CSSProperties>();
+  const [overflowPortalPosition, setOverflowPortalPosition] = React.useState<{
+    top: number;
+    left: number;
+  }>();
+  const [configurationSection, setConfigurationSection] =
+    React.useState<ConversationConfigurationSection | null>(null);
+
+  const canAddConfiguration =
+    !!conversationId &&
+    conversation?.id === conversationId &&
+    !disabled &&
+    !isArchived;
+  const conversationRuntime = React.useMemo(
+    () => ({
+      conversationUrl: conversation?.conversation_url,
+      sessionApiKey: conversation?.session_api_key,
+      sandboxStatus: conversation?.sandbox_status,
+    }),
+    [
+      conversation?.conversation_url,
+      conversation?.session_api_key,
+      conversation?.sandbox_status,
+    ],
+  );
+  const { data: canConfigureConversation } =
+    useConversationConfigurationCapability(
+      canAddConfiguration,
+      conversationRuntime,
+    );
+  const { canRoute: canConfigureLlmRoutes } = useConversationLlmCapabilities(
+    canAddConfiguration,
+    conversationRuntime,
+  );
+  const canAddProfileToConversation = Boolean(
+    canConfigureConversation &&
+    canConfigureLlmRoutes &&
+    conversation?.agent_kind !== "acp",
+  );
+  const openAddProfileToConversation = React.useCallback(() => {
+    setConfigurationSection("models");
+  }, []);
 
   React.useEffect(() => {
     const rowEl = actionsRowRef.current;
@@ -128,13 +174,12 @@ export function ChatInputActions({
     const addEl = addFileRef.current;
     const codeEl = codeRef.current;
     const modelEl = modelRef.current;
-    const agentProfileEl = agentProfileRef.current;
 
     if (
       !rowEl ||
       !rightEl ||
       !addEl ||
-      !modelEl ||
+      (showModelSelector && !modelEl) ||
       (showChangeAgentButton && !codeEl) ||
       typeof ResizeObserver === "undefined"
     ) {
@@ -145,20 +190,17 @@ export function ChatInputActions({
       const nextRowWidth = rowEl.getBoundingClientRect().width;
       const nextRightWidth = rightEl.getBoundingClientRect().width;
       const nextAddWidth = addEl.getBoundingClientRect().width;
-      const nextModelWidth = modelEl.getBoundingClientRect().width;
-
       if (nextRowWidth > 0) setActionsRowWidth(nextRowWidth);
       if (nextRightWidth > 0) setRightSectionWidth(nextRightWidth);
       if (nextAddWidth > 0) setAddFileWidth(nextAddWidth);
-      if (nextModelWidth > 0) setModelWidth(nextModelWidth);
+      if (modelEl) {
+        const nextModelWidth = modelEl.getBoundingClientRect().width;
+        if (nextModelWidth > 0) setModelWidth(nextModelWidth);
+      }
 
       if (codeEl) {
         const nextCodeWidth = codeEl.getBoundingClientRect().width;
         if (nextCodeWidth > 0) setCodeWidth(nextCodeWidth);
-      }
-      if (agentProfileEl) {
-        const nextAgentWidth = agentProfileEl.getBoundingClientRect().width;
-        if (nextAgentWidth > 0) setAgentProfileWidth(nextAgentWidth);
       }
     };
 
@@ -169,18 +211,17 @@ export function ChatInputActions({
     observer.observe(rowEl);
     observer.observe(rightEl);
     observer.observe(addEl);
-    observer.observe(modelEl);
+    if (modelEl) {
+      observer.observe(modelEl);
+    }
     if (codeEl) {
       observer.observe(codeEl);
-    }
-    if (agentProfileEl) {
-      observer.observe(agentProfileEl);
     }
 
     syncWidths();
 
     return () => observer.disconnect();
-  }, [showChangeAgentButton, showAgentProfileSwitch]);
+  }, [showChangeAgentButton, showModelSelector]);
 
   const handlePauseAgent = () => {
     if (!conversationId) return;
@@ -196,7 +237,7 @@ export function ChatInputActions({
     unifiedPauseMutation.isPending || pauseConversationMutation.isPending;
 
   const OVERFLOW_BUTTON_WIDTH = 28;
-  const INLINE_GAP = 12;
+  const INLINE_GAP = 6;
   const ROOT_GAP = 8;
 
   const fitOptionalItems = React.useCallback(
@@ -205,7 +246,6 @@ export function ChatInputActions({
       const next = {
         showCodeInline: false,
         showModelInline: false,
-        showAgentProfileInline: false,
       };
 
       if (showChangeAgentButton && remaining >= codeWidth) {
@@ -213,25 +253,13 @@ export function ChatInputActions({
         remaining -= codeWidth + INLINE_GAP;
       }
 
-      if (remaining >= modelWidth) {
+      if (showModelSelector && remaining >= modelWidth) {
         next.showModelInline = true;
-        remaining -= modelWidth + INLINE_GAP;
-      }
-
-      // Drops first: the "+" menu also switches the agent profile.
-      if (showAgentProfileSwitch && remaining >= agentProfileWidth) {
-        next.showAgentProfileInline = true;
       }
 
       return next;
     },
-    [
-      showChangeAgentButton,
-      codeWidth,
-      modelWidth,
-      showAgentProfileSwitch,
-      agentProfileWidth,
-    ],
+    [showChangeAgentButton, codeWidth, modelWidth, showModelSelector],
   );
 
   const leftBaseWidth =
@@ -240,7 +268,7 @@ export function ChatInputActions({
   const fitWithoutOverflow = fitOptionalItems(leftBaseWidth);
   const allOptionalFit =
     (!showChangeAgentButton || fitWithoutOverflow.showCodeInline) &&
-    fitWithoutOverflow.showModelInline;
+    (!showModelSelector || fitWithoutOverflow.showModelInline);
 
   const fitWithOverflow = allOptionalFit
     ? fitWithoutOverflow
@@ -250,7 +278,6 @@ export function ChatInputActions({
     ? false
     : fitWithOverflow.showCodeInline;
   const showModelInline = fitWithOverflow.showModelInline;
-  const showAgentProfileInline = fitWithOverflow.showAgentProfileInline;
   const showAddFileInline = true;
   // Below this width the status label is visually hidden, but the status
   // control itself (Stop, Resume, progress) always stays in the row.
@@ -266,12 +293,15 @@ export function ChatInputActions({
   const hasModelMenuRows =
     pickerKind === "model"
       ? modelState.showAcpPicker || Boolean(modelState.displayModel)
-      : (llmProfileState.canSwitchProfile &&
+      : Boolean(canAddProfileToConversation) ||
+        (llmProfileState.canSwitchProfile &&
           llmProfileState.profiles.length > 0) ||
         (!llmProfileState.canSwitchProfile &&
           Boolean(llmProfileState.currentProfileName));
   const showOverflowModel =
-    !showModelInline && (getLockedCloudHost() === null || hasModelMenuRows);
+    showModelSelector &&
+    !showModelInline &&
+    (getLockedCloudHost() === null || hasModelMenuRows);
 
   const hasOverflowItems =
     !showAddFileInline ||
@@ -331,12 +361,9 @@ export function ChatInputActions({
     const updatePosition = () => {
       const rect = trigger.getBoundingClientRect();
       const GAP = 8;
-      setOverflowPortalStyle({
-        position: "fixed",
+      setOverflowPortalPosition({
         top: rect.top - GAP,
         left: rect.left,
-        transform: "translateY(-100%)",
-        zIndex: 9999,
       });
     };
 
@@ -382,7 +409,7 @@ export function ChatInputActions({
           {!isAgentSwitcherDisabled && (
             <div
               className={cn(
-                "absolute left-full top-[-4px] z-60 opacity-0 invisible pointer-events-none transition-all duration-200 ml-px",
+                "absolute left-full tools-submenu-offset z-60 opacity-0 invisible pointer-events-none transition-all duration-200 ml-px",
                 "group-hover/overflow-agent:opacity-100 group-hover/overflow-agent:visible group-hover/overflow-agent:pointer-events-auto",
                 "hover:opacity-100 hover:visible hover:pointer-events-auto",
                 activeSubmenu === "agent" &&
@@ -448,7 +475,7 @@ export function ChatInputActions({
           </ContextMenuListItem>
           <div
             className={cn(
-              "absolute left-full top-[-4px] z-60 opacity-0 invisible pointer-events-none transition-all duration-200 ml-px",
+              "absolute left-full tools-submenu-offset z-60 opacity-0 invisible pointer-events-none transition-all duration-200 ml-px",
               "group-hover/overflow-model:opacity-100 group-hover/overflow-model:visible group-hover/overflow-model:pointer-events-auto",
               "hover:opacity-100 hover:visible hover:pointer-events-auto",
               activeSubmenu === "model" &&
@@ -462,7 +489,7 @@ export function ChatInputActions({
                 + Settings link. Revisit if floating children are added here. */}
             <ContextMenu
               testId="overflow-model-submenu"
-              className="min-w-55 max-w-80 max-h-[60vh] overflow-y-auto gap-0"
+              className="min-w-55 max-w-80 dialog-scroll-height overflow-y-auto gap-0"
             >
               {pickerKind === "model" ? (
                 <ChatInputModelMenuContent
@@ -478,6 +505,11 @@ export function ChatInputActions({
                   dividerInset="menu"
                   settingsLinkClassName={overflowSettingsLinkClassName}
                   settingsIconClassName={overflowSettingsIconClassName}
+                  onAddProfileToConversation={
+                    canAddProfileToConversation
+                      ? openAddProfileToConversation
+                      : undefined
+                  }
                 />
               )}
             </ContextMenu>
@@ -510,12 +542,12 @@ export function ChatInputActions({
       className="w-full min-w-0 flex items-center justify-between gap-2"
     >
       <div className="flex min-w-0 items-center gap-1">
-        <div className="flex min-w-0 items-center gap-3">
+        <div className="flex min-w-0 items-center gap-1.5">
           <div ref={addFileRef} className={cn(!showAddFileInline && "hidden")}>
             <ChatAddFileButton
               disabled={disabled}
               handleFileIconClick={onAddFileClick}
-              showAgentProfileSwitch={showAgentProfileSwitch}
+              extraActions={plusMenuActions}
             />
           </div>
           {showChangeAgentButton && (
@@ -523,30 +555,25 @@ export function ChatInputActions({
               <ChangeAgentButton />
             </div>
           )}
-          {showAgentProfileSwitch && (
-            <div
-              ref={agentProfileRef}
-              className={cn(!showAgentProfileInline && "hidden")}
-            >
-              <ChatInputAgentProfilePicker />
+          {showModelSelector && (
+            <div ref={modelRef} className={cn(!showModelInline && "hidden")}>
+              <ChatInputAgentModelPicker
+                hasStartedConversation={hasStartedConversation}
+                onAddProfileToConversation={
+                  canAddProfileToConversation
+                    ? openAddProfileToConversation
+                    : undefined
+                }
+              />
             </div>
           )}
-          <div ref={modelRef} className={cn(!showModelInline && "hidden")}>
-            {/* Picker depends on backend + ACP context; see the `pickerKind`
-                cases above. */}
-            {pickerKind === "model" ? (
-              <ChatInputModel />
-            ) : (
-              <ChatInputLlmProfilePicker />
-            )}
-          </div>
 
           {hasOverflowItems && (
             <div className="relative shrink-0">
               <button
                 ref={overflowTriggerRef}
                 type="button"
-                className={cn(chatInputIconButtonClassName, "size-6")}
+                className={cn(chatInputIconButtonClassName, "size-7")}
                 aria-label={t(I18nKey.CHAT_INTERFACE$MORE_INPUT_ACTIONS)}
                 aria-expanded={isOverflowOpen}
                 aria-haspopup="menu"
@@ -565,10 +592,20 @@ export function ChatInputActions({
 
               {isOverflowOpen &&
                 typeof document !== "undefined" &&
-                overflowPortalStyle &&
-                ReactDOM.createPortal(
-                  <div style={overflowPortalStyle}>{overflowMenu}</div>,
-                  document.body,
+                overflowPortalPosition && (
+                  <AppearancePortal>
+                    <div
+                      className="fixed z-9999 composer-overflow-anchor top-(--composer-menu-top) left-(--composer-menu-left)"
+                      style={
+                        {
+                          "--composer-menu-top": `${overflowPortalPosition.top}px`,
+                          "--composer-menu-left": `${overflowPortalPosition.left}px`,
+                        } as React.CSSProperties
+                      }
+                    >
+                      {overflowMenu}
+                    </div>
+                  </AppearancePortal>
                 )}
             </div>
           )}
@@ -576,7 +613,7 @@ export function ChatInputActions({
       </div>
       <div
         ref={rightSectionRef}
-        className="ml-auto flex shrink-0 items-center gap-2"
+        className="ml-auto flex shrink-0 items-center gap-1.5"
       >
         {conversationId && (
           <AgentStatus
@@ -595,13 +632,25 @@ export function ChatInputActions({
           />
         )}
         {showButton && (
-          <ChatSendButton
+          <ChatSendControl
             buttonClassName={buttonClassName}
             handleSubmit={handleSubmit}
             disabled={disabled || !canSubmit}
           />
         )}
       </div>
+      {configurationSection &&
+        canConfigureConversation &&
+        conversationId === conversation?.id && (
+          <React.Suspense fallback={null}>
+            <ConversationConfigurationModal
+              key={`${conversationId}:${configurationSection}`}
+              conversationId={conversationId}
+              section={configurationSection}
+              onClose={() => setConfigurationSection(null)}
+            />
+          </React.Suspense>
+        )}
     </div>
   );
 }

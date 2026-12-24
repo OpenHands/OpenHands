@@ -42,6 +42,15 @@ export interface AutomationRunSummary {
    * and the count is null — unknowable, never guessed — otherwise.
    */
   completedTotal: number | null;
+  /** Lifetime FAILED-run count, known exactly when `completedTotal` is. */
+  failedTotal: number | null;
+  /**
+   * Lifetime PENDING (queued, not yet dispatched) run count, with the same
+   * provenance as {@link completedTotal}: from `status_counts` when the
+   * service reports it, from the sample exactly when it holds the whole
+   * history, and null — unknowable, never guessed — otherwise.
+   */
+  pendingTotal: number | null;
   latestRun: AutomationRun | null;
   /** Newest-first sample used by the list sparkline (same page as the summary). */
   recentRuns: AutomationRun[];
@@ -90,12 +99,22 @@ export function summarizeAutomationRuns(
   const completed = terminal.filter(isTaskSuccessful).length;
 
   let completedTotal: number | null;
+  let failedTotal: number | null;
+  let pendingTotal: number | null;
   if (response.status_counts) {
     completedTotal = response.status_counts[AutomationRunStatus.COMPLETED] ?? 0;
+    failedTotal = response.status_counts[AutomationRunStatus.FAILED] ?? 0;
+    pendingTotal = response.status_counts[AutomationRunStatus.PENDING] ?? 0;
   } else if (response.total <= response.runs.length) {
     completedTotal = completed;
+    failedTotal = terminal.length - completed;
+    pendingTotal = response.runs.filter(
+      (run) => run.status === AutomationRunStatus.PENDING,
+    ).length;
   } else {
     completedTotal = null;
+    failedTotal = null;
+    pendingTotal = null;
   }
 
   const durations = terminal.flatMap((run) => {
@@ -108,6 +127,8 @@ export function summarizeAutomationRuns(
   return {
     total: response.total,
     completedTotal,
+    failedTotal,
+    pendingTotal,
     latestRun: response.runs[0] ?? null,
     recentRuns: response.runs,
     recentSuccessRate:
@@ -188,15 +209,24 @@ const TRIGGER_PREDICATES: Record<
   schedule: (automation) => automation.trigger.type !== "event",
 };
 
+// Who an automation runs as (`user_id`, `run_as_kind`), not who created it.
 // The caller's id is non-null whenever these run; applyDashboardView skips the
-// creator check until identity resolves, so "me" is an exact match and
-// "others" is everything else, including creator-less automations.
+// owner check until identity resolves. "me" and "others" are people only — an
+// automation without `run_as_kind` (an older service) runs as a person — so
+// "others" takes in identity-less automations, and "service" is every
+// automation that runs as a service account.
+const runsAsServiceAccount = (automation: Automation): boolean =>
+  automation.run_as_kind === "service";
+
 const CREATED_BY_PREDICATES: Record<
   Exclude<DashboardCreatedByValue, "all">,
   (automation: Automation, currentUserId: string) => boolean
 > = {
-  me: (automation, currentUserId) => automation.user_id === currentUserId,
-  others: (automation, currentUserId) => automation.user_id !== currentUserId,
+  me: (automation, currentUserId) =>
+    !runsAsServiceAccount(automation) && automation.user_id === currentUserId,
+  others: (automation, currentUserId) =>
+    !runsAsServiceAccount(automation) && automation.user_id !== currentUserId,
+  service: runsAsServiceAccount,
 };
 
 function runCount(automation: Automation, byId: Summaries): number {
@@ -257,7 +287,7 @@ export function applyDashboardView(
         return false;
       }
       // With no caller id (local backend, personal workspace, or /me
-      // loading), the creator filter is inert.
+      // loading), the owner filter is inert.
       if (
         view.currentUserId !== null &&
         view.createdBy !== "all" &&

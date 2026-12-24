@@ -10,6 +10,7 @@ import {
 } from "#/api/backend-registry/active-store";
 import { useConversationLaunchStore } from "#/stores/conversation-launch-store";
 import { useConversationStore } from "#/stores/conversation-store";
+import { useGitLabRelayHandoffStore } from "#/stores/gitlab-relay-handoff-store";
 import {
   clearAutomationFormSession,
   getAutomationFormSession,
@@ -30,13 +31,13 @@ vi.mock(
 );
 
 const navigate = vi.fn();
-function view(id: string) {
+function view(id: string, currentPath = `/conversations/${id}`) {
   return (
     <ActiveBackendProvider>
       <NavigationProvider
         value={{
           navigate,
-          currentPath: `/conversations/${id}`,
+          currentPath,
           conversationId: id,
           isNavigating: false,
         }}
@@ -58,6 +59,7 @@ function begin() {
 beforeEach(() => {
   navigate.mockClear();
   useConversationLaunchStore.setState({ launches: {} });
+  useGitLabRelayHandoffStore.setState({ intent: null });
   useConversationStore.getState().clearAllFiles();
   useConversationStore.getState().clearMessageToSend();
   clearAutomationFormSession(PENDING_AUTOMATION_SETUP_ID);
@@ -130,7 +132,54 @@ describe("pending conversation navigation", () => {
     expect(useConversationLaunchStore.getState().launches[id]).toBeUndefined();
   });
 
-  it("restores the selected automation and unsaved form when editing a failed start", () => {
+  it("hands the launch's GitLab relay choice back to the home launcher on Edit", () => {
+    const gitlabRelay = {
+      scopeKey:
+        '["cloud","org-1","gitlab","gitlab","42","group/private","main"]',
+      access: "read" as const,
+      gitProviderId: 7,
+      rejected: true,
+    };
+    const id = useConversationLaunchStore.getState().begin({
+      backendId: "cloud",
+      orgId: "org-1",
+      message: "Fix the build",
+      files: [],
+      gitlabRelay,
+    });
+    const page = render(view(id));
+    act(() =>
+      useConversationLaunchStore
+        .getState()
+        .update(id, { error: "The GitLab relay is not available." }),
+    );
+    expect(useGitLabRelayHandoffStore.getState().intent).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "BUTTON$EDIT" }));
+    expect(useGitLabRelayHandoffStore.getState().intent).toEqual(gitlabRelay);
+    expect(navigate).toHaveBeenCalledWith("/conversations");
+    page.unmount();
+    // The launch entry goes, the handoff stays for the remounted launcher.
+    expect(useConversationLaunchStore.getState().launches[id]).toBeUndefined();
+    expect(useGitLabRelayHandoffStore.getState().intent).toEqual(gitlabRelay);
+  });
+
+  it("does not yank focus to the new conversation when the user has already navigated away", () => {
+    const id = begin();
+    const { rerender } = render(view(id));
+    // The user switches to another conversation in the sidebar while the
+    // launch is still resolving. In the route tree this unmounts the launch
+    // view; here we mirror that by repointing `currentPath` at the other
+    // conversation before `targetId` lands.
+    rerender(view(id, "/conversations/another-conversation"));
+    act(() =>
+      useConversationLaunchStore
+        .getState()
+        .update(id, { targetId: "task-123" }),
+    );
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("restores the selected automation and unsaved form, not the message, when editing a failed start", () => {
     const draft = {
       kind: "plugin" as const,
       prompt: "Review PRs",
@@ -152,10 +201,11 @@ describe("pending conversation navigation", () => {
     expect(getAutomationFormSession(PENDING_AUTOMATION_SETUP_ID)).toMatchObject(
       draft,
     );
-    expect(useConversationStore.getState().messageToSend).toMatchObject({
-      text: "Add docs reviews",
-      target: "home",
-    });
+    // The setup page asks for help from a button, so the message is not
+    // left behind in the Home composer.
+    expect(useConversationStore.getState().messageToSend?.text).not.toBe(
+      "Add docs reviews",
+    );
     expect(navigate).toHaveBeenCalledWith("/automations/setup");
   });
 

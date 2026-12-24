@@ -1,27 +1,34 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import ReactDOM from "react-dom";
-import { ChevronDown, FileUp, Plus } from "lucide-react";
+import { ChevronDown, FileUp, ListPlus, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ContextMenuListItem } from "#/components/features/context-menu/context-menu-list-item";
 import { BrandButton } from "#/components/features/settings/brand-button";
 import { I18nKey } from "#/i18n/declaration";
 import { ContextMenu } from "#/ui/context-menu";
 import { KebabMenuItemContent } from "./kebab-menu-item-content";
+import { AppearancePortal } from "#/components/shared/appearance-portal";
 
 interface AddAutomationMenuProps {
   onAdd: () => void;
   onImport: () => void;
+  /** When provided, the menu also offers adding existing automations to a factory. */
+  onAddExisting?: () => void;
   isAddDisabled?: boolean;
 }
 
 export function AddAutomationMenu({
   onAdd,
   onImport,
+  onAddExisting,
   isAddDisabled = false,
 }: AddAutomationMenuProps) {
   const { t } = useTranslation("openhands");
   const [open, setOpen] = useState(false);
-  const [portalStyle, setPortalStyle] = useState<React.CSSProperties>();
+  const [portalPosition, setPortalPosition] = useState<{
+    top?: number;
+    bottom?: number;
+    right: number;
+  }>();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLUListElement>(null);
 
@@ -32,9 +39,7 @@ export function AddAutomationMenu({
       const rect = triggerRef.current?.getBoundingClientRect();
       if (!rect) return;
 
-      setPortalStyle({
-        position: "fixed",
-        zIndex: 9999,
+      setPortalPosition({
         top: rect.bottom + 2,
         right: window.innerWidth - rect.right,
       });
@@ -83,7 +88,7 @@ export function AddAutomationMenu({
   };
 
   const menu =
-    open && portalStyle ? (
+    open && portalPosition ? (
       <ContextMenu
         ref={menuRef}
         testId="automations-add-automation-menu"
@@ -109,6 +114,20 @@ export function AddAutomationMenu({
             />
           </ContextMenuListItem>
         </li>
+        {onAddExisting && (
+          <li>
+            <ContextMenuListItem
+              testId="automations-add-existing-automations"
+              className="group"
+              onClick={() => closeAnd(onAddExisting)}
+            >
+              <KebabMenuItemContent
+                icon={<ListPlus className="size-4" aria-hidden />}
+                label={t(I18nKey.FACTORIES$ADD_AUTOMATIONS)}
+              />
+            </ContextMenuListItem>
+          </li>
+        )}
         <li>
           <ContextMenuListItem
             testId="automations-import-automation"
@@ -140,12 +159,28 @@ export function AddAutomationMenu({
         <ChevronDown className="size-4 shrink-0" aria-hidden />
       </BrandButton>
 
-      {open && portalStyle && typeof document !== "undefined"
-        ? ReactDOM.createPortal(
-            <div style={portalStyle}>{menu}</div>,
-            document.body,
-          )
-        : null}
+      {open && portalPosition && typeof document !== "undefined" ? (
+        <AppearancePortal>
+          <div
+            className="fixed z-9999 top-(--automation-menu-top) bottom-(--automation-menu-bottom) right-(--automation-menu-right)"
+            style={
+              {
+                "--automation-menu-top":
+                  portalPosition.top === undefined
+                    ? undefined
+                    : `${portalPosition.top}px`,
+                "--automation-menu-bottom":
+                  portalPosition.bottom === undefined
+                    ? undefined
+                    : `${portalPosition.bottom}px`,
+                "--automation-menu-right": `${portalPosition.right}px`,
+              } as React.CSSProperties
+            }
+          >
+            {menu}
+          </div>
+        </AppearancePortal>
+      ) : null}
     </>
   );
 }
