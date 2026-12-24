@@ -140,10 +140,11 @@ function Sparkline({
 }) {
   const max = Math.max(0, ...points.map((point) => point.value ?? 0));
   const step = points.length > 1 ? SPARK_W / (points.length - 1) : 0;
+  // A bucket without a value, null or left out, is a gap in the line.
   const coords = points.map((point, index) => ({
     x: index * step,
     y:
-      point.value === null || max === 0
+      point.value == null || max === 0
         ? null
         : SPARK_H - (point.value / max) * SPARK_H,
   }));

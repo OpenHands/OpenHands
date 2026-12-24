@@ -1565,6 +1565,43 @@ describe("AutomationService factories", () => {
         }),
       );
     });
+
+    it("streams a bucket the service sends without a value as a gap", async () => {
+      // Arrange: the reads stream leaves `value` out of an empty bucket.
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
+      const onCard = vi.fn();
+      const { value: _empty, ...emptyDay } = point(16, null, 0);
+      const latency = [point(15, 30, 1), emptyDay, point(17, 20, 1)];
+      callCloudProxyStream.mockResolvedValueOnce(
+        new Response(
+          `event: card\ndata: ${JSON.stringify(seriesEntry(latency))}\n\n`,
+          { headers: { "content-type": "text/event-stream" } },
+        ),
+      );
+
+      // Act
+      await AutomationService.streamFactoryPageCardReads(
+        "factory-1",
+        [seriesRequest({ operation: "avg" })],
+        { onCard },
+      );
+
+      // Assert
+      expect(onCard).toHaveBeenCalledWith(
+        expect.objectContaining({
+          result: expect.objectContaining({
+            value: 25,
+            count: 2,
+            points: [
+              { time: "2026-12-15T00:00:00Z", value: 30, state: "complete" },
+              { time: "2026-12-16T00:00:00Z", value: null, state: "complete" },
+              { time: "2026-12-17T00:00:00Z", value: 20, state: "complete" },
+            ],
+          }),
+        }),
+      );
+    });
   });
 
   it("maps table factory card reads", async () => {
