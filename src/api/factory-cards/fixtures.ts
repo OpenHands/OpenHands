@@ -6,8 +6,9 @@ import type {
 
 /** One stored day of a fixture key. */
 export interface FixtureDay {
+  /** For a boolean key, the facts that were true: the ratio's numerator. */
   value: number | null;
-  /** Facts behind the value: the card's `n`. */
+  /** Facts behind the value: the card's `n`, and a boolean key's denominator. */
   count: number;
   /** Hours reported, for a key reported per hour. */
   reported?: number;
@@ -58,8 +59,8 @@ export const FIXTURE_SERIES: Record<string, FixtureSeries> = {
   pr_merge_seconds_median: {
     key: periodKey("pr_merge_seconds_median"),
     asOf: "2026-11-03T13:10:00Z",
-    firstDay: "2026-10-28",
-    days: daily([2.6, 2.3, 2.1, 1.9, 1.7, 1.6], () => 20).map((day) => ({
+    firstDay: "2026-10-27",
+    days: daily([2.3, 2.6, 2.3, 2.1, 1.9, 1.7, 1.6], () => 20).map((day) => ({
       ...day,
       value: (day.value ?? 0) * HOUR,
     })),
@@ -82,6 +83,25 @@ export const FIXTURE_SERIES: Record<string, FixtureSeries> = {
     firstDay: "2026-10-28",
     days: daily([6.4, 6.8, 7.1, 6.9, 7.3, 7.52], () => 1),
   },
+  needed_fix_round: {
+    key: { name: "needed_fix_round", kind: "flow", reporting: "events" },
+    asOf: "2026-11-03T13:10:00Z",
+    firstDay: "2026-10-29",
+    days: [
+      { value: 0, count: 2 },
+      { value: 1, count: 3 },
+      { value: 0, count: 4 },
+      { value: 1, count: 3 },
+      { value: 1, count: 5 },
+      { value: 0, count: 3 },
+    ],
+  },
+  llm_cache_hit_rate: {
+    key: periodKey("llm_cache_hit_rate"),
+    asOf: "2026-11-03T13:10:00Z",
+    firstDay: "2026-10-29",
+    days: daily([0.957, 0.959, 0.958, 0.956, 0.96, 0.958], () => 1),
+  },
   tick_cadence_seconds_median: {
     key: periodKey("tick_cadence_seconds_median"),
     asOf: "2026-11-03T13:10:00Z",
@@ -101,7 +121,11 @@ const SCALAR_VIEW: MetricCardView = {
 
 const SCALAR_SIZES: MetricCardDeclaration["sizes"] = ["small", "tall", "large"];
 
-/** What a factory plugin would declare: build step 1's cards. */
+/**
+ * What a factory plugin would declare: build step 1's cards. Their ids are
+ * saved in factory layouts, so renaming or removing one drops that card from
+ * every page that placed it.
+ */
 export const FIXTURE_DECLARATIONS: MetricCardDeclaration[] = [
   {
     id: "sample:merged-prs-per-day",
@@ -124,7 +148,11 @@ export const FIXTURE_DECLARATIONS: MetricCardDeclaration[] = [
     type: "metric",
     key: FIXTURE_SERIES.tokens.key,
     operation: "sum",
-    display: { title: "Tokens per day", format: "number" },
+    display: {
+      title: "Tokens per day",
+      format: "number",
+      direction: "neutral",
+    },
     link: { url: "#tokens" },
     sizes: ["tall", "large", "full", "small"],
     view: {
@@ -134,6 +162,7 @@ export const FIXTURE_DECLARATIONS: MetricCardDeclaration[] = [
       bucket: "auto",
       headline: "last_full_bucket",
       footer: "total",
+      compare: "previous_window",
     },
   },
   {
@@ -141,10 +170,14 @@ export const FIXTURE_DECLARATIONS: MetricCardDeclaration[] = [
     type: "metric",
     key: FIXTURE_SERIES.pr_merge_seconds_median.key,
     operation: "last",
-    display: { title: "PR → merge, median", format: "duration" },
+    display: {
+      title: "PR → merge, median",
+      format: "duration",
+      direction: "down_is_good",
+    },
     link: { url: "#pr-merge" },
     sizes: SCALAR_SIZES,
-    view: SCALAR_VIEW,
+    view: { ...SCALAR_VIEW, window: "7d", compare: "previous_window" },
   },
   {
     id: "sample:pr-tokens-median",
@@ -202,6 +235,34 @@ export const FIXTURE_DECLARATIONS: MetricCardDeclaration[] = [
     },
     sizes: SCALAR_SIZES,
     view: SCALAR_VIEW,
+  },
+  {
+    id: "sample:rework-rate",
+    type: "metric",
+    key: FIXTURE_SERIES.needed_fix_round.key,
+    operation: "ratio",
+    display: {
+      title: "Rework rate · needed a fix round",
+      format: "percent",
+      precision: 0,
+      denominatorUnit: "merged PRs",
+    },
+    link: { url: "#rework" },
+    sizes: SCALAR_SIZES,
+    view: { ...SCALAR_VIEW, chart: "share", headline: "window_total" },
+  },
+  {
+    id: "sample:llm-cache-hit-rate",
+    type: "metric",
+    key: FIXTURE_SERIES.llm_cache_hit_rate.key,
+    operation: "last",
+    display: {
+      title: "LLM cache hit rate",
+      format: "percent",
+      footnote: "percent the automation writes",
+    },
+    sizes: SCALAR_SIZES,
+    view: { ...SCALAR_VIEW, chart: "share", footer: "none" },
   },
 ];
 

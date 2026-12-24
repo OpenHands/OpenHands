@@ -4,6 +4,7 @@ import type {
   MetricCardReadRequest,
   MetricOperation,
   MetricPoint,
+  MetricPrevious,
   MetricResult,
   MetricWindow,
   ScalarMetricCardReadRequest,
@@ -33,6 +34,12 @@ function aggregate(
     .map((day) => day.value)
     .filter((value): value is number => value !== null);
   if (values.length === 0) return null;
+  if (operation === "ratio") {
+    const denominator = days.reduce((a, d) => a + d.count, 0);
+    return denominator === 0
+      ? null
+      : values.reduce((a, b) => a + b, 0) / denominator;
+  }
   if (operation === "sum") return values.reduce((a, b) => a + b, 0);
   if (operation === "count") return days.reduce((a, d) => a + d.count, 0);
   if (operation === "avg") {
@@ -41,6 +48,39 @@ function aggregate(
   if (operation === "min") return Math.min(...values);
   if (operation === "max") return Math.max(...values);
   return values[values.length - 1];
+}
+
+/** The same length of time just before the headline's: the bucket before the last full one, or the window before this one. */
+function readPrevious(
+  all: readonly Day[],
+  request: ScalarMetricCardReadRequest,
+  current: { windowStart: number; headlineBucket?: number },
+): MetricPrevious {
+  let span: number;
+  let end: number;
+  if (request.headline === "last_full_bucket") {
+    if (current.headlineBucket === undefined) return { value: null };
+    span = request.bucket === "week" ? 7 : 1;
+    end = current.headlineBucket;
+  } else if (request.window === "all") {
+    return { value: null };
+  } else {
+    span = WINDOW_DAYS[request.window];
+    end = current.windowStart;
+  }
+  const start = end - span * DAY_MS;
+  const days = all.filter((day) => day.time >= start && day.time < end);
+  const value =
+    request.headline === "latest"
+      ? (days.filter((day) => day.value !== null).at(-1)?.value ?? null)
+      : aggregate(request.operation, days);
+  return {
+    value,
+    window: {
+      since: new Date(start).toISOString(),
+      until: new Date(end).toISOString(),
+    },
+  };
 }
 
 const startOfWeek = (time: number) => {
@@ -126,6 +166,18 @@ function readFixture(
       until: series.asOf,
     },
     total: aggregate("sum", inWindow),
+    ...(request.operation === "ratio" && {
+      ratio: {
+        numerator: inWindow.reduce((a, d) => a + (d.value ?? 0), 0),
+        denominator: inWindow.reduce((a, d) => a + d.count, 0),
+      },
+    }),
+    ...(request.compare === "previous_window" && {
+      previous: readPrevious(all, request, {
+        windowStart,
+        headlineBucket: headlineBucket ? Date.parse(headlineBucket) : undefined,
+      }),
+    }),
     ...(request.bucket && {
       bucket: { type: "time", unit: request.bucket },
       points,
