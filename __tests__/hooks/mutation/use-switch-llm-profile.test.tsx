@@ -7,6 +7,7 @@ import { useSwitchLlmProfile } from "#/hooks/mutation/use-switch-llm-profile";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import SettingsService from "#/api/settings-service/settings-service.api";
 import {
+  CONVERSATION_CONFIGURATION_QUERY_KEYS,
   LLM_PROFILES_QUERY_KEYS,
   SETTINGS_QUERY_KEYS,
 } from "#/hooks/query/query-keys";
@@ -120,6 +121,34 @@ describe("useSwitchLlmProfile", () => {
     invalidateCacheSpy.mockRestore();
   });
 
+  it("passes runtime context to the per-conversation switch service", async () => {
+    vi.mocked(AgentServerConversationService.switchProfile).mockResolvedValue(
+      undefined as never,
+    );
+    const runtime = {
+      conversationUrl: "https://runtime.example/api/conversations/conv-1",
+      sessionApiKey: "runtime-key",
+    };
+
+    const { result } = renderSwitchHook();
+
+    result.current.mutate({
+      conversationId: "conv-1",
+      profileName: "my-profile",
+      runtime,
+    });
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+
+    expect(AgentServerConversationService.switchProfile).toHaveBeenCalledWith(
+      "conv-1",
+      "my-profile",
+      runtime,
+    );
+  });
+
   it("does not touch the settings cache for the per-conversation switch path", async () => {
     vi.mocked(AgentServerConversationService.switchProfile).mockResolvedValue(
       undefined as never,
@@ -143,6 +172,9 @@ describe("useSwitchLlmProfile", () => {
     });
     expect(invalidateQueriesSpy).toHaveBeenCalledWith({
       queryKey: ["user", "conversation", "conv-1"],
+    });
+    expect(invalidateQueriesSpy).toHaveBeenCalledWith({
+      queryKey: CONVERSATION_CONFIGURATION_QUERY_KEYS.modelRouterAll,
     });
     expect(invalidateQueriesSpy).not.toHaveBeenCalledWith({
       queryKey: SETTINGS_QUERY_KEYS.personal(),

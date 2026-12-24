@@ -1,7 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { HttpError } from "@openhands/typescript-client";
 
-import ProjectsService from "#/api/projects-service/projects-service.api";
+import ProjectsService, {
+  type Project,
+  type ProjectConversation,
+} from "#/api/projects-service/projects-service.api";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { needsUser } from "#/utils/project-conversation-state";
 import { useIsExperimentalFeatureEnabled } from "./use-experimental-features";
@@ -76,26 +79,74 @@ export function useProjectConversations(projectId: string | undefined) {
   });
 }
 
+/** A project as the sidebar lists it. */
+export interface ProjectNavItem {
+  project: Project;
+  /** How many of its conversations need the user, the coordinator included. */
+  needsYou: number;
+  /** Whether any of its conversations is working. */
+  working: boolean;
+  /** When its latest conversation last changed, else when the project did (ms). */
+  lastActive: number;
+}
+
+type ProjectConversations = Awaited<
+  ReturnType<typeof ProjectsService.listConversations>
+>;
+
+const summarize = (
+  project: Project,
+  board: ProjectConversations | undefined,
+): ProjectNavItem => {
+  const conversations = board
+    ? [board.coordinator, ...board.conversations].filter(
+        (c): c is ProjectConversation => c !== null,
+      )
+    : [];
+  const time = (iso: string) => Date.parse(iso) || 0;
+  const lastActive = Math.max(
+    time(project.updated_at),
+    ...conversations.map((c) => time(c.updated_at)),
+  );
+  return {
+    project,
+    needsYou: conversations.filter(needsUser).length,
+    working: conversations.some((c) => c.attention === "working"),
+    lastActive,
+  };
+};
+
 /**
- * How many of a project's conversations need the user, its coordinator
- * included, for the Projects list. Polled more slowly than an open board.
+ * The active backend's projects for the sidebar: those that need the user
+ * first, then the most recently active. Each project's board is polled
+ * slowly, and shares its cache with the project's own page.
  */
-export function useProjectNeedsYouCount(projectId: string): number {
+export function useProjectNavItems(): {
+  items: ProjectNavItem[];
+  isLoaded: boolean;
+} {
   const { backend } = useActiveBackend();
   const enabled = useProjectsEnabled();
-  const { data } = useQuery({
-    queryKey: [...projectsQueryRoot(backend), "conversations", projectId],
-    queryFn: () => ProjectsService.listConversations(projectId),
-    enabled,
-    staleTime: 10_000,
-    refetchInterval: 20_000,
-    refetchIntervalInBackground: false,
-    meta: { disableToast: true },
+  const { data: projects, isSuccess } = useProjects();
+  const boards = useQueries({
+    queries: (projects ?? []).map((project) => ({
+      queryKey: [...projectsQueryRoot(backend), "conversations", project.id],
+      queryFn: () => ProjectsService.listConversations(project.id),
+      enabled,
+      staleTime: 10_000,
+      refetchInterval: 20_000,
+      refetchIntervalInBackground: false,
+      meta: { disableToast: true },
+    })),
   });
-  if (!data) return 0;
-  return [data.coordinator, ...data.conversations].filter(
-    (c) => c && needsUser(c),
-  ).length;
+  const items = (projects ?? [])
+    .map((project, index) => summarize(project, boards[index]?.data))
+    .sort(
+      (a, b) =>
+        Number(b.needsYou > 0) - Number(a.needsYou > 0) ||
+        b.lastActive - a.lastActive,
+    );
+  return { items, isLoaded: isSuccess };
 }
 
 export function useProjectMemory(projectId: string | undefined) {

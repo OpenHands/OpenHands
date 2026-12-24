@@ -194,13 +194,18 @@ export function ChatMessage({
         type === "agent" && "mt-6 w-full max-w-full bg-transparent",
         isFromPlanningAgent &&
           type === "agent" &&
-          "border border-[#597ff4] bg-tertiary scroll-fade-tertiary p-4 mt-2",
+          "border border-planning-accent bg-tertiary scroll-fade-tertiary p-4 mt-2",
         pendingStatus === "error" && "border border-status-error/40",
       )}
     >
       <div
+        data-testid="chat-message-actions"
         className={cn(
-          "absolute -top-2.5 -right-2.5 z-10",
+          // Below md the chat column has no side padding (CHAT_SCROLL_CLASS_NAME's
+          // px-0), so an overhang past the bubble's right edge is clipped by the
+          // scroll container's overflow-x-hidden. Keep the bar inside the bubble
+          // there; md:px-4 leaves room for the overhang on wider screens.
+          "absolute -top-2.5 right-0 md:-right-2.5 z-10",
           !isHovering || pendingStatus === "sending" ? "hidden" : "flex",
           "items-center gap-1",
         )}

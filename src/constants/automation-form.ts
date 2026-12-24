@@ -28,3 +28,35 @@ export const SERVICE_ACCOUNT_RUN_AS_FEATURE = "serviceAccountRunAs";
  * `OpenHands/automation` PR #751).
  */
 export const FACTORIES_FEATURE = "factories";
+
+/**
+ * The capabilities feature flag the automation service advertises when it can
+ * answer the factory metric card reads endpoint.
+ */
+export const FACTORY_METRIC_CARD_READS_FEATURE = "factoryMetricCardReads";
+
+/**
+ * The capabilities feature flag the automation service advertises when a card
+ * placed on a factory page can be saved with its own title and footer.
+ */
+export const FACTORY_PAGE_CARD_DISPLAY_FEATURE = "factoryPageCardDisplay";
+
+/**
+ * The capabilities feature flag the automation service advertises when it
+ * saves each placement's card options apart from the page layout.
+ */
+export const FACTORY_PAGE_CARD_OPTIONS_FEATURE = "factoryPageCardOptions";
+
+/**
+ * The capabilities feature flag the automation service advertises when a
+ * factory page can place sample cards (`sample:` ids). A service without it
+ * refuses the whole page save that names one.
+ */
+export const FACTORY_PAGE_SAMPLE_CARDS_FEATURE = "factoryPageSampleCards";
+
+/**
+ * The capabilities feature flag the automation service advertises when it
+ * enforces `max_budget_per_run` on built-in prompt automations whose runs
+ * start a fresh conversation.
+ */
+export const MAX_BUDGET_PER_RUN_FEATURE = "maxBudgetPerRun";
