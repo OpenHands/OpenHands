@@ -298,11 +298,13 @@ export function FactoryPage({
             </h1>
             <p className="mt-1 text-sm text-muted">
               {t(
-                layout.savesCardOptions
-                  ? I18nKey.FACTORIES$EDIT_LAYOUT_HINT_CARD_OPTIONS
-                  : layout.savesDisplay
-                    ? I18nKey.FACTORIES$EDIT_LAYOUT_HINT_WITH_DISPLAY
-                    : I18nKey.FACTORIES$EDIT_LAYOUT_HINT,
+                layout.savesSamples
+                  ? I18nKey.FACTORIES$EDIT_LAYOUT_HINT_CARD_OPTIONS_SAMPLES
+                  : layout.savesCardOptions
+                    ? I18nKey.FACTORIES$EDIT_LAYOUT_HINT_CARD_OPTIONS
+                    : layout.savesDisplay
+                      ? I18nKey.FACTORIES$EDIT_LAYOUT_HINT_WITH_DISPLAY
+                      : I18nKey.FACTORIES$EDIT_LAYOUT_HINT,
               )}
             </p>
             {layout.hasConflict && (

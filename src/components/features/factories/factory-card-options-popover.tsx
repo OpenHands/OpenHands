@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import {
   choicesFor,
   resolveCardView,
+  viewChanges,
   type ViewOption,
 } from "#/components/features/factories/factory-card-options";
 import {
@@ -53,6 +54,7 @@ const VALUE_LABEL: Record<ViewOption, Record<string, I18nKey>> = {
     none: I18nKey.FACTORY_CARDS$CHART_NONE,
     sparkline: I18nKey.FACTORY_CARDS$CHART_SPARKLINE,
     bars: I18nKey.FACTORY_CARDS$CHART_BARS,
+    share: I18nKey.FACTORY_CARDS$CHART_SHARE,
   },
   footer: {
     count: I18nKey.FACTORY_CARDS$FOOTER_OPTION_COUNT,
@@ -105,6 +107,7 @@ export function FactoryCardOptionsPopover({
           placed.size,
           card.viewChoices,
           metricView.window,
+          metricView,
         )
       : null;
   const options = choices
@@ -116,11 +119,13 @@ export function FactoryCardOptionsPopover({
     card.kind === "metric" &&
     layout.setView(
       placed.placementId,
-      option,
-      // The declared default is not saved, so a later default change reaches the card.
-      value === card.declaration.view[option]
-        ? undefined
-        : (value as MetricCardView[K]),
+      viewChanges(
+        card,
+        placed.size,
+        placed.view,
+        option,
+        value as MetricCardView[K],
+      ),
     );
 
   return (
@@ -175,11 +180,10 @@ export function FactoryCardOptionsPopover({
               maxLength={CARD_TITLE_MAX_LENGTH}
               placeholder={name}
               onChange={(event) =>
-                layout.setView(
-                  placed.placementId,
-                  "title",
-                  event.target.value === "" ? undefined : event.target.value,
-                )
+                layout.setView(placed.placementId, {
+                  title:
+                    event.target.value === "" ? undefined : event.target.value,
+                })
               }
               className={FIELD_CLASS}
             />

@@ -104,6 +104,14 @@ export function useFactoryPageCardOptionsSupported() {
   };
 }
 
+/** Whether a saved page keeps sample cards. A service without it refuses them. */
+export function useFactoryPageSampleCardsSupported() {
+  const capabilities = useDeploymentCapabilities({
+    enabled: hasAutomationInterface(),
+  });
+  return AutomationService.supportsFactoryPageSampleCards(capabilities.data);
+}
+
 /**
  * The org's factories, newest first. Factory mutations invalidate this query,
  * so a caller that mounts many times can pass a `staleTime` to reuse the list.
