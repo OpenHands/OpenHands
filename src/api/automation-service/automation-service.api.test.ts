@@ -1453,6 +1453,43 @@ describe("AutomationService factories", () => {
       });
     });
 
+    it.each([
+      [
+        "a trailing partial bucket",
+        [point(16, 5, 2), point(17, 3, 1), point(18, 7, 1, "partial")],
+        7,
+      ],
+      [
+        "a missing bucket after the newest bucket with data",
+        [point(16, 5, 2), point(17, 3, 1), point(18, null, 0, "missing")],
+        3,
+      ],
+      [
+        "a bucket with no facts after the newest bucket with data",
+        [point(16, 5, 2), point(17, 3, 1), point(18, 0, 0)],
+        3,
+      ],
+    ])(
+      "takes the last value from the newest bucket with data, past %s",
+      async (_name, buckets, expected) => {
+        // Arrange
+        localAxios.post.mockResolvedValueOnce({
+          data: { cards: [seriesEntry(buckets)] },
+        });
+
+        // Act
+        const [read] = await AutomationService.readFactoryPageCards(
+          "factory-1",
+          [seriesRequest({ operation: "last" })],
+        );
+
+        // Assert
+        expect(read).toMatchObject({
+          result: { value: expected, headline: "window_total" },
+        });
+      },
+    );
+
     it("keeps the reported periods of a key reported by period", async () => {
       // Arrange
       localAxios.post.mockResolvedValueOnce({
