@@ -462,18 +462,29 @@ export function layoutFromPlacements(
 export const CARD_TITLE_MAX_LENGTH = 80;
 
 /**
+ * Whether a service that does not take sample cards would leave this
+ * placement out of what it saves. A service that takes them keeps all.
+ */
+const isKept = (id: string, savesSamples: boolean) =>
+  savesSamples || !isSampleCardId(id);
+
+/**
  * What the service saves of a layout: the placements, in order, with their
  * sizes, and their titles and footers when the service saves them. It has no
- * fields for the other view options and does not know sample cards. A
- * placement id equal to its card id is left out, so a page with each card once
- * saves as it did before placement ids, and an older service takes it.
+ * fields for the other view options. A service that does not list
+ * `factoryPageSampleCards` refuses sample cards, so they are left out for it.
+ * A placement id equal to its card id is left out, so a page with each card
+ * once saves as it did before placement ids, and an older service takes it.
  */
 export function placementsFor(
   layout: readonly PlacedCard[],
-  { display = false }: { display?: boolean } = {},
+  {
+    display = false,
+    savesSamples = false,
+  }: { display?: boolean; savesSamples?: boolean } = {},
 ): FactoryPagePlacement[] {
   return layout
-    .filter(({ id }) => !isSampleCardId(id))
+    .filter(({ id }) => isKept(id, savesSamples))
     .map(({ id, placementId, size, view }) => {
       const title = display ? view?.title?.trim() : undefined;
       const footer = display ? view?.footer : undefined;
@@ -578,14 +589,16 @@ export interface CardOptionsChange {
  * field set to a new value, `null` for one taken back to the declaration, and
  * a reset for a placement left with none. Only fields Canvas shows are
  * compared, so a saved value it cannot show is never cleared. Sample cards
- * are not saved, and the service drops the options of removed placements.
+ * are included only for a service that saves them, and the service drops the
+ * options of removed placements.
  */
 export function cardOptionChanges(
   layout: readonly PlacedCard[],
   saved: readonly FactoryCardOptionsEntry[],
+  { savesSamples = false } = {},
 ): CardOptionsChange[] {
   return layout
-    .filter(({ id }) => !isSampleCardId(id))
+    .filter(({ id }) => isKept(id, savesSamples))
     .flatMap(({ id, placementId, view }): CardOptionsChange[] => {
       const entry = saved.find(
         ({ placement_id: savedId, card_id: cardId }) =>
@@ -621,12 +634,13 @@ export function layoutChanges(
   next: readonly PlacedCard[] | null,
   saved: readonly FactoryPagePlacement[] | null,
   cards: readonly FactoryCard[],
+  { savesSamples = false } = {},
 ): boolean {
   if (next === null) return saved !== null;
   const before = saved
     ? layoutFromPlacements(saved, cards)
     : defaultLayoutFor(cards);
-  const after = next.filter(({ id }) => !isSampleCardId(id));
+  const after = next.filter(({ id }) => isKept(id, savesSamples));
   return (
     after.length !== before.length ||
     after.some((placed, index) => {

@@ -14,6 +14,7 @@ import {
   addCard,
   cardOptionChanges,
   cardOptionsFromView,
+  defaultLayoutFor,
   factoryCardsFor,
   findFactoryCard,
   layoutChanges,
@@ -728,6 +729,27 @@ describe("a saved page", () => {
     ]);
   });
 
+  it("saves sample cards for a service that takes them", () => {
+    // Arrange
+    const layout: PlacedCard[] = [
+      { id: "platform:runs", placementId: "platform:runs", size: "tall" },
+      {
+        id: "sample:tokens-per-day",
+        placementId: "sample:tokens-per-day",
+        size: "large",
+      },
+    ];
+
+    // Act
+    const placements = placementsFor(layout, { savesSamples: true });
+
+    // Assert
+    expect(placements).toEqual([
+      { card_id: "platform:runs", view: { size: "tall" } },
+      { card_id: "sample:tokens-per-day", view: { size: "large" } },
+    ]);
+  });
+
   it("saves a placement id only for the placements that need one", () => {
     // Act
     const placements = placementsFor([
@@ -945,6 +967,71 @@ describe("card options saved per placement", () => {
 
     // Assert
     expect(changes).toEqual([{ placementId: "platform:runs", options: null }]);
+  });
+
+  it("sends the options of a sample card only to a service that saves them", () => {
+    // Arrange
+    const sample: PlacedCard = {
+      id: "sample:tokens-per-day",
+      placementId: "sample:tokens-per-day",
+      size: "large",
+      view: { title: "Tokens" },
+    };
+
+    // Act
+    const dropped = cardOptionChanges([sample], []);
+    const kept = cardOptionChanges([sample], [], { savesSamples: true });
+
+    // Assert
+    expect(dropped).toEqual([]);
+    expect(kept).toEqual([
+      {
+        placementId: "sample:tokens-per-day",
+        options: { title: "Tokens" },
+      },
+    ]);
+  });
+
+  it("counts a sample card as a layout change only for a service that saves them", () => {
+    // Arrange
+    const saved: FactoryPagePlacement[] = [
+      { card_id: "platform:runs", view: { size: "small" } },
+    ];
+    const withSample: PlacedCard[] = [
+      { id: "platform:runs", placementId: "platform:runs", size: "small" },
+      {
+        id: "sample:tokens-per-day",
+        placementId: "sample:tokens-per-day",
+        size: "large",
+      },
+    ];
+
+    // Act / Assert
+    expect(layoutChanges(withSample, saved, testCards)).toBe(false);
+    expect(
+      layoutChanges(withSample, saved, testCards, { savesSamples: true }),
+    ).toBe(true);
+  });
+
+  it("shows a saved sample card, and no sample card on a page nobody arranged", () => {
+    // Arrange
+    const saved: FactoryPagePlacement[] = [
+      { card_id: "sample:tokens-per-day", view: { size: "tall" } },
+    ];
+
+    // Act
+    const shown = layoutFromPlacements(saved, testCards);
+    const defaults = defaultLayoutFor(testCards);
+
+    // Assert
+    expect(shown).toEqual([
+      {
+        id: "sample:tokens-per-day",
+        placementId: "sample:tokens-per-day",
+        size: "tall",
+      },
+    ]);
+    expect(defaults.some(({ id }) => id.startsWith("sample:"))).toBe(false);
   });
 
   it("keeps the layout as it is when only card options changed", () => {

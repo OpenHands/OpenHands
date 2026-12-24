@@ -107,6 +107,7 @@ vi.mock("#/api/automation-service/automation-service.api", () => ({
     supportsFactoryMetricCardReads: vi.fn(),
     supportsFactoryPageCardDisplay: vi.fn(),
     supportsFactoryPageCardOptions: vi.fn(),
+    supportsFactoryPageSampleCards: vi.fn(),
     listFactories: vi.fn(),
     getFactory: vi.fn(),
     getFactoryPage: vi.fn(),
@@ -3165,7 +3166,7 @@ describe("a factory's card options, saved per placement", () => {
     ).toBeInTheDocument();
   });
 
-  it("says card options are saved, and sample cards are not", async () => {
+  it("says sample cards are not saved when the service does not take them", async () => {
     // Arrange
     const user = userEvent.setup();
     serveCardOptions();
@@ -3179,6 +3180,204 @@ describe("a factory's card options, saved per placement", () => {
       screen.getByText(I18nKey.FACTORIES$EDIT_LAYOUT_HINT_CARD_OPTIONS),
     ).toBeInTheDocument();
     expect(screen.queryByText(I18nKey.FACTORIES$EDIT_LAYOUT_HINT)).toBeNull();
+  });
+
+  describe("sample cards", () => {
+    const addSampleCard = async (
+      user: ReturnType<typeof userEvent.setup>,
+      cardId: string,
+    ) => {
+      const [picker] = await screen.findAllByTestId("factory-card-picker");
+      await user.click(within(picker).getByTestId("factory-card-group-sample"));
+      await user.click(
+        within(
+          await within(picker).findByTestId(`factory-card-option-${cardId}`),
+        ).getByRole("button", { name: I18nKey.FACTORIES$ADD_CARD }),
+      );
+    };
+
+    it("saves a sample card added in the picker for a service that takes them", async () => {
+      // Arrange
+      const user = userEvent.setup();
+      serveCardOptions();
+      vi.mocked(
+        AutomationService.supportsFactoryPageSampleCards,
+      ).mockReturnValue(true);
+      renderAt("/factories/f-core/overview");
+      await editLayout(user);
+
+      // Act
+      await addSampleCard(user, "sample:tokens-per-day");
+      await user.click(saveButton()!);
+
+      // Assert
+      await waitFor(() => expect(saveButton()).not.toBeInTheDocument());
+      expect(AutomationService.saveFactoryPage).toHaveBeenCalledWith("f-core", {
+        cards: [
+          { card_id: "platform:runs", view: { size: "small" } },
+          {
+            card_id: "platform:runs",
+            placement_id: "platform:runs-2",
+            view: { size: "small" },
+          },
+          { card_id: "sample:tokens-per-day", view: { size: "tall" } },
+        ],
+        version: 2,
+      });
+    });
+
+    it("saves a layout whose only change is a sample card", async () => {
+      // Arrange
+      const user = userEvent.setup();
+      serveCardOptions();
+      vi.mocked(
+        AutomationService.supportsFactoryPageSampleCards,
+      ).mockReturnValue(true);
+      renderAt("/factories/f-core/overview");
+      await editLayout(user);
+
+      // Act
+      await addSampleCard(user, "sample:host-occupancy");
+      await user.click(saveButton()!);
+
+      // Assert
+      await waitFor(() => expect(saveButton()).not.toBeInTheDocument());
+      expect(AutomationService.saveFactoryPage).toHaveBeenCalledTimes(1);
+    });
+
+    it("says sample cards are saved only when the service takes them", async () => {
+      // Arrange
+      const user = userEvent.setup();
+      serveCardOptions();
+      vi.mocked(
+        AutomationService.supportsFactoryPageSampleCards,
+      ).mockReturnValue(true);
+      renderAt("/factories/f-core/overview");
+
+      // Act
+      await editLayout(user);
+
+      // Assert
+      expect(
+        screen.getByText(
+          I18nKey.FACTORIES$EDIT_LAYOUT_HINT_CARD_OPTIONS_SAMPLES,
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(I18nKey.FACTORIES$EDIT_LAYOUT_HINT_CARD_OPTIONS),
+      ).toBeNull();
+    });
+
+    it("sends no sample card to a service that refuses them, and still saves the other changes", async () => {
+      // Arrange
+      const user = userEvent.setup();
+      serveCardOptions();
+      vi.mocked(
+        AutomationService.supportsFactoryPageSampleCards,
+      ).mockReturnValue(false);
+      renderAt("/factories/f-core/overview");
+      await editLayout(user);
+
+      // Act
+      await addSampleCard(user, "sample:tokens-per-day");
+      const [picker] = await screen.findAllByTestId("factory-card-picker");
+      await user.click(
+        within(picker).getByTestId("factory-card-group-builtin"),
+      );
+      await user.click(
+        within(
+          await within(picker).findByTestId(
+            "factory-card-option-platform:failed",
+          ),
+        ).getByRole("button", { name: I18nKey.FACTORIES$ADD_CARD }),
+      );
+      await user.click(saveButton()!);
+
+      // Assert
+      await waitFor(() => expect(saveButton()).not.toBeInTheDocument());
+      const [, body] = vi.mocked(AutomationService.saveFactoryPage).mock
+        .calls[0];
+      expect(body.cards?.map(({ card_id: id }) => id)).toEqual([
+        "platform:runs",
+        "platform:runs",
+        "platform:failed",
+      ]);
+    });
+  });
+
+  describe("card picker groups", () => {
+    const groupOpen = (picker: HTMLElement, group: string) =>
+      within(picker)
+        .getByTestId(`factory-card-group-${group}`)
+        .getAttribute("aria-expanded") === "true";
+
+    it("opens the built-in cards first when the factory declares none, and the samples closed", async () => {
+      // Arrange
+      const user = userEvent.setup();
+      serveCardOptions();
+      renderAt("/factories/f-core/overview");
+
+      // Act
+      await editLayout(user);
+
+      // Assert
+      const [picker] = await screen.findAllByTestId("factory-card-picker");
+      expect(
+        within(picker).queryByTestId("factory-card-group-factory"),
+      ).toBeNull();
+      expect(groupOpen(picker, "builtin")).toBe(true);
+      expect(groupOpen(picker, "sample")).toBe(false);
+      expect(
+        within(picker).getByTestId("factory-card-option-platform:failed"),
+      ).toBeInTheDocument();
+      expect(
+        within(picker).queryByTestId(
+          "factory-card-option-sample:tokens-per-day",
+        ),
+      ).toBeNull();
+    });
+
+    it("opens one group at a time", async () => {
+      // Arrange
+      const user = userEvent.setup();
+      serveCardOptions();
+      renderAt("/factories/f-core/overview");
+      await editLayout(user);
+      const [picker] = await screen.findAllByTestId("factory-card-picker");
+
+      // Act
+      await user.click(within(picker).getByTestId("factory-card-group-sample"));
+
+      // Assert
+      expect(groupOpen(picker, "sample")).toBe(true);
+      await waitFor(() =>
+        expect(
+          within(picker).queryByTestId("factory-card-option-platform:failed"),
+        ).toBeNull(),
+      );
+      expect(groupOpen(picker, "builtin")).toBe(false);
+      expect(
+        within(picker).getByTestId("factory-card-option-sample:tokens-per-day"),
+      ).toBeInTheDocument();
+    });
+
+    it("closes the open group when its heading is chosen again", async () => {
+      // Arrange
+      const user = userEvent.setup();
+      serveCardOptions();
+      renderAt("/factories/f-core/overview");
+      await editLayout(user);
+      const [picker] = await screen.findAllByTestId("factory-card-picker");
+
+      // Act
+      await user.click(
+        within(picker).getByTestId("factory-card-group-builtin"),
+      );
+
+      // Assert
+      expect(groupOpen(picker, "builtin")).toBe(false);
+      expect(groupOpen(picker, "sample")).toBe(false);
+    });
   });
 
   it("keeps titles and footers in the layout and sends no card-options request to a service without them", async () => {
