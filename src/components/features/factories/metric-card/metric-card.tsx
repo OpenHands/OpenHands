@@ -1,5 +1,8 @@
-import { ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import {
+  CardLinkMark,
+  type CardLink,
+} from "#/components/features/factories/factory-card-link";
 import { I18nKey } from "#/i18n/declaration";
 import type {
   MetricCardDeclaration,
@@ -101,6 +104,7 @@ export function MetricCard({
   view,
   title,
   state,
+  link,
   testId,
   isSample = false,
 }: {
@@ -108,6 +112,8 @@ export function MetricCard({
   view: MetricCardView;
   title: string;
   state: MetricCardState;
+  /** Where the frame sends a click on the card. Null: no mark is drawn. */
+  link: CardLink | null;
   /** The headline's test id. */
   testId?: string;
   /** The numbers are invented, not read from a factory. */
@@ -180,12 +186,7 @@ export function MetricCard({
         valueClassName={hasValue ? "text-content" : "text-text-dim"}
         inlineDescription={descriptionInline ? display.description : undefined}
       >
-        {declaration.link ? (
-          <ChevronRight
-            aria-hidden
-            className="ml-auto size-4 shrink-0 self-center text-muted"
-          />
-        ) : null}
+        {link ? <CardLinkMark kind={link.kind} /> : null}
       </HeadlineRow>
       {hasValue ? (
         display.description && !descriptionInline ? (

@@ -386,6 +386,7 @@ describe("MetricCard description", () => {
         view={view}
         title={card.display.title}
         state={{ status: "read", read: read as MetricCardRead }}
+        link={null}
         testId="value"
       />,
     );

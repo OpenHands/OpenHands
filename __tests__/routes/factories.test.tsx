@@ -4066,3 +4066,118 @@ describe("installed metric card on a factory overview", () => {
     );
   });
 });
+
+describe("a metric card's link", () => {
+  const layoutOf = (...cardIds: string[]): FactoryPage => ({
+    ...unsavedPage,
+    cards: cardIds.map((card_id) => ({ card_id, view: { size: "tall" } })),
+    version: 1,
+  });
+
+  async function renderCards(...cardIds: string[]) {
+    vi.mocked(AutomationService.getFactoryPage).mockResolvedValue(
+      layoutOf(...cardIds),
+    );
+    renderAt("/factories/f-core/overview", <LocationProbe testId="location" />);
+    return screen.findByTestId(`factory-card-${cardIds[0]}`);
+  }
+
+  it("opens a Canvas path in the app when the card is clicked", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const card = await renderCards("sample:tokens-per-day");
+
+    // Act
+    await user.click(
+      within(card).getByRole("link", { name: "Tokens per day" }),
+    );
+
+    // Assert
+    expect(screen.getByTestId("location")).toHaveTextContent(
+      /^\/conversations/,
+    );
+  });
+
+  it("opens the link from the keyboard", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const card = await renderCards("sample:tokens-per-day");
+    within(card).getByRole("link", { name: "Tokens per day" }).focus();
+
+    // Act
+    await user.keyboard("{Enter}");
+
+    // Assert
+    expect(screen.getByTestId("location")).toHaveTextContent(
+      /^\/conversations/,
+    );
+  });
+
+  it("opens an outside URL in a new tab that cannot reach the opener", async () => {
+    // Arrange
+    const card = await renderCards("sample:pr-tokens-median");
+
+    // Act
+    const link = within(card).getByRole("link", {
+      name: "Cost per merged PR, tokens",
+    });
+
+    // Assert
+    expect(link).toHaveAttribute(
+      "href",
+      "https://github.com/OpenHands/OpenHands/pulls",
+    );
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
+  it("marks each linked card, whether the link stays in Canvas or leaves it", async () => {
+    // Arrange
+    const inside = await renderCards(
+      "sample:tokens-per-day",
+      "sample:pr-tokens-median",
+    );
+    const outside = screen.getByTestId("factory-card-sample:pr-tokens-median");
+
+    // Assert
+    expect(
+      await within(inside).findByTestId("metric-card-link-mark"),
+    ).toBeInTheDocument();
+    expect(
+      await within(outside).findByTestId("metric-card-link-mark"),
+    ).toBeInTheDocument();
+  });
+
+  it("is no link and draws no mark on a card without one", async () => {
+    // Arrange
+    const card = await renderCards("sample:merged-prs-per-day");
+
+    // Assert
+    await within(card).findByTestId(
+      "factory-card-value-sample:merged-prs-per-day",
+    );
+    expect(within(card).queryByRole("link")).toBeNull();
+    expect(within(card).queryByTestId("metric-card-link-mark")).toBeNull();
+  });
+
+  it("is no link while the layout is edited, so the controls only arrange the card", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const card = await renderCards("sample:tokens-per-day");
+    await user.click(
+      await screen.findByRole("button", {
+        name: I18nKey.FACTORIES$EDIT_LAYOUT,
+      }),
+    );
+
+    // Act
+    await user.click(
+      within(card).getByTitle(I18nKey.FACTORIES$CARD_SIZE_LARGE),
+    );
+
+    // Assert
+    expect(within(card).queryByRole("link")).toBeNull();
+    expect(within(card).queryByTestId("metric-card-link-mark")).toBeNull();
+    expect(screen.getByTestId("location")).toHaveTextContent(/^\/factories/);
+  });
+});
