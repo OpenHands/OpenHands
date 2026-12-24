@@ -148,14 +148,14 @@ export function FactoryCardFrame({
                 placed={placed}
                 name={name}
                 layout={layout}
-                controlClassName={cn(CONTROL_CLASS, "ml-1")}
+                controlClassName={CONTROL_CLASS}
               />
             ) : null}
             <button
               type="button"
               aria-label={t(I18nKey.FACTORIES$REMOVE_CARD, { name })}
               onClick={() => layout.remove(placed.placementId)}
-              className={cn(CONTROL_CLASS, "ml-1")}
+              className={CONTROL_CLASS}
             >
               <X className="size-4" aria-hidden />
             </button>
