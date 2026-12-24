@@ -1284,6 +1284,76 @@ describe("AutomationService factories", () => {
       point(18, 7, 1, "partial"),
     ];
 
+    it("maps an empty bucket that omits value to a null point", async () => {
+      // Arrange
+      localAxios.post.mockResolvedValueOnce({
+        data: {
+          cards: [
+            seriesEntry([
+              { time: "2026-12-15T00:00:00Z", count: 0, state: "complete" },
+              point(16, 5, 2),
+              point(17, 3, 1, "partial"),
+            ]),
+          ],
+        },
+      });
+
+      // Act
+      const [read] = await AutomationService.readFactoryPageCards("factory-1", [
+        seriesRequest(),
+      ]);
+
+      // Assert
+      expect(read).toMatchObject({
+        result: {
+          value: 8,
+          count: 3,
+          points: [
+            { time: "2026-12-15T00:00:00Z", value: null, state: "complete" },
+            { time: "2026-12-16T00:00:00Z", value: 5, state: "complete" },
+            { time: "2026-12-17T00:00:00Z", value: 3, state: "partial" },
+          ],
+        },
+      });
+    });
+
+    it("streams an empty bucket that omits value as a null point", async () => {
+      // Arrange
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
+      const onCard = vi.fn();
+      callCloudProxyStream.mockResolvedValueOnce(
+        new Response(
+          `event: card\ndata: ${JSON.stringify(
+            seriesEntry([
+              { time: "2026-12-15T00:00:00Z", count: 0, state: "complete" },
+              point(16, 5, 2),
+            ]),
+          )}\n\n`,
+          { headers: { "content-type": "text/event-stream" } },
+        ),
+      );
+
+      // Act
+      await AutomationService.streamFactoryPageCardReads(
+        "factory-1",
+        [seriesRequest()],
+        { onCard },
+      );
+
+      // Assert
+      expect(onCard).toHaveBeenCalledWith(
+        expect.objectContaining({
+          result: expect.objectContaining({
+            points: [
+              { time: "2026-12-15T00:00:00Z", value: null, state: "complete" },
+              { time: "2026-12-16T00:00:00Z", value: 5, state: "complete" },
+            ],
+          }),
+        }),
+      );
+    });
+
     it("keeps the buckets and adds up the window for the headline", async () => {
       // Arrange
       localAxios.post.mockResolvedValueOnce({
