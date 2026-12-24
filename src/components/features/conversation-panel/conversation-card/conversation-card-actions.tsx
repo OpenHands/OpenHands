@@ -4,11 +4,15 @@ import { cn } from "#/utils/utils";
 import { I18nKey } from "#/i18n/declaration";
 import { ExecutionStatus } from "#/types/agent-server/core/base/common";
 import { canStopRuntime, isExecutionPaused } from "#/utils/status";
-import type { SandboxStatus } from "#/api/conversation-service/agent-server-conversation-service.types";
+import type {
+  SandboxStatus,
+  SandboxWorkspace,
+} from "#/api/conversation-service/agent-server-conversation-service.types";
 import { useCloseOnEscape } from "#/hooks/use-close-on-escape";
 import { ConversationCardContextMenu } from "./conversation-card-context-menu";
 import { EllipsisButton } from "../ellipsis-button";
 import { AppearancePortal } from "#/components/shared/appearance-portal";
+import type { TurnIntoProjectAction } from "#/hooks/mutation/use-turn-into-project";
 
 interface ConversationCardActionsProps {
   contextMenuOpen: boolean;
@@ -19,11 +23,16 @@ interface ConversationCardActionsProps {
   onStop?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onNewConversationInSandbox?: (
     event: React.MouseEvent<HTMLButtonElement>,
+    sandboxWorkspace: SandboxWorkspace,
   ) => void;
   onEdit?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onEditTags?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  onTurnIntoProject?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  turnIntoProjectAction?: TurnIntoProjectAction;
   onDownloadViaVSCode?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onDownloadConversation?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  isShared?: boolean;
+  onToggleShared?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   executionStatus?: ExecutionStatus | null;
   sandboxStatus?: SandboxStatus | null;
   conversationId?: string;
@@ -40,8 +49,12 @@ export function ConversationCardActions({
   onNewConversationInSandbox,
   onEdit,
   onEditTags,
+  onTurnIntoProject,
+  turnIntoProjectAction,
   onDownloadViaVSCode,
   onDownloadConversation,
+  isShared,
+  onToggleShared,
   executionStatus,
   sandboxStatus,
   conversationId,
@@ -82,7 +95,7 @@ export function ConversationCardActions({
     };
   }, [contextMenuOpen]);
 
-  const floatingStyle: React.CSSProperties | undefined = (() => {
+  const floatingPosition: { top: number; right: number } | undefined = (() => {
     if (!contextMenuOpen || !anchorRef.current) return undefined;
     const rect = anchorRef.current.getBoundingClientRect();
     const vw = Number(window.innerWidth) || 0;
@@ -101,10 +114,8 @@ export function ConversationCardActions({
       ? Math.max(gutter, rect.top - ESTIMATED_MENU_HEIGHT - 4)
       : bottom + 4;
     return {
-      position: "fixed",
       top,
       right: Math.max(gutter, vw - rectRight),
-      zIndex: 100_000,
     };
   })();
 
@@ -122,11 +133,11 @@ export function ConversationCardActions({
         ariaLabel={t(I18nKey.COMMON$MORE_OPTIONS)}
         className={cn(isPaused && "opacity-60")}
       />
-      {contextMenuOpen && floatingStyle && portalTarget ? (
+      {contextMenuOpen && floatingPosition && portalTarget ? (
         <AppearancePortal container={portalTarget}>
           <ConversationCardContextMenu
             ignoreOutsideClickRef={anchorRef}
-            floatingStyle={floatingStyle}
+            floatingPosition={floatingPosition}
             onClose={() => onContextMenuToggle(false)}
             onDelete={onDelete}
             onArchive={onArchive}
@@ -135,12 +146,16 @@ export function ConversationCardActions({
             onNewConversationInSandbox={onNewConversationInSandbox}
             onEdit={onEdit}
             onEditTags={onEditTags}
+            onTurnIntoProject={onTurnIntoProject}
+            turnIntoProjectAction={turnIntoProjectAction}
             onDownloadViaVSCode={
               conversationId && showOptions ? onDownloadViaVSCode : undefined
             }
             onDownloadConversation={
               conversationId ? onDownloadConversation : undefined
             }
+            isShared={isShared}
+            onToggleShared={onToggleShared}
             position="bottom"
           />
         </AppearancePortal>

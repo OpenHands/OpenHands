@@ -14,6 +14,18 @@ export interface CloudOrganization {
    * "visible" — only an explicit `false` hides an org.
    */
   is_visible?: boolean;
+  /**
+   * Whether members can discover the conversations shared with the org in
+   * the Shared list. An Org Admin turns it off on Settings > Organization.
+   * An app-server that predates the setting omits it, which means "on".
+   */
+  enable_shared_conversation_discovery?: boolean;
+  /**
+   * Whether an Org Admin turned All Hands Mode on for the org, on Settings >
+   * Organization. Off by default, and an app-server that predates the setting
+   * omits it, which also means "off".
+   */
+  enable_all_hands_mode?: boolean;
 }
 
 export interface CloudOrganizationsResponse {

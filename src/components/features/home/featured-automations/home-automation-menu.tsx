@@ -82,7 +82,8 @@ export function HomeAutomationMenu({
     itemRefs.current[activeIndex]?.focus();
   }, [activeIndex, menuOpen]);
 
-  const floatingStyle = (() => {
+  const floatingPosition:
+    { top?: number; bottom?: number; right: number } | undefined = (() => {
     if (!menuOpen || !anchorRef.current) return undefined;
     const rect = anchorRef.current.getBoundingClientRect();
     const gutter = 8;
@@ -100,7 +101,6 @@ export function HomeAutomationMenu({
       menuRef.current?.getBoundingClientRect().height ?? estimatedHeight;
     const overflowsBelow = rect.bottom + 4 + menuHeight + gutter > vh;
     return {
-      position: "fixed" as const,
       // When the menu would clip at the viewport bottom, flip it above the
       // trigger. Bottom-anchoring (rather than an estimated `top`) keeps
       // the panel hugging the trigger whatever its actual height.
@@ -108,7 +108,6 @@ export function HomeAutomationMenu({
         ? { bottom: vh - rect.top + 4 }
         : { top: rect.bottom + 4 }),
       right: Math.max(gutter, vw - rect.right),
-      zIndex: 100_000,
     };
   })();
 
@@ -137,7 +136,7 @@ export function HomeAutomationMenu({
         }}
       />
 
-      {menuOpen && floatingStyle && portalTarget ? (
+      {menuOpen && floatingPosition && portalTarget ? (
         <AppearancePortal container={portalTarget}>
           <ContextMenu
             ref={menuRef}
@@ -146,8 +145,20 @@ export function HomeAutomationMenu({
             position="none"
             alignment="none"
             spacing="none"
-            style={floatingStyle}
-            className="min-w-40"
+            style={
+              {
+                "--home-menu-top":
+                  floatingPosition.top === undefined
+                    ? undefined
+                    : `${floatingPosition.top}px`,
+                "--home-menu-bottom":
+                  floatingPosition.bottom === undefined
+                    ? undefined
+                    : `${floatingPosition.bottom}px`,
+                "--home-menu-right": `${floatingPosition.right}px`,
+              } as React.CSSProperties
+            }
+            className="min-w-40 fixed z-100000 top-(--home-menu-top) bottom-(--home-menu-bottom) right-(--home-menu-right)"
             onKeyDown={(event) => {
               if (event.key === "Escape") {
                 event.preventDefault();

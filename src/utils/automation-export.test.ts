@@ -123,6 +123,24 @@ describe("automation export files", () => {
     expect(parseAutomationFile(exported).timeout).toBe(900);
   });
 
+  it("keeps a disabled automation's run budget through an export/import round-trip", () => {
+    const capped: Automation = {
+      ...cronAutomation,
+      enabled: false,
+      max_budget_per_run: 0.025,
+    };
+
+    const imported = parseAutomationFile(serializeAutomation(capped));
+
+    expect(imported).toMatchObject({
+      enabled: false,
+      max_budget_per_run: 0.025,
+    });
+    expect(
+      serializeAutomation({ ...cronAutomation, max_budget_per_run: null }).spec,
+    ).not.toHaveProperty("max_budget_per_run");
+  });
+
   it("reports every malformed field with its path", () => {
     const malformed = {
       version: 2,
@@ -135,6 +153,7 @@ describe("automation export files", () => {
         plugins: ["github:openhands/extensions", 42],
         model: false,
         timeout: -5,
+        max_budget_per_run: 0,
       },
     };
 
@@ -160,6 +179,7 @@ describe("automation export files", () => {
           "spec.plugins: expected an array of non-empty strings",
           "spec.model: expected a non-empty string or null",
           "spec.timeout: expected a positive integer",
+          "spec.max_budget_per_run: expected a positive number or null",
         ]),
       );
     }

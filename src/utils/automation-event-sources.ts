@@ -1,4 +1,88 @@
-import type { DeploymentCapabilities } from "#/manifests/types";
+import type { CustomWebhook } from "#/api/automation-service/automation-service.api";
+import type {
+  AutomationEventOption,
+  DeploymentCapabilities,
+} from "#/manifests/types";
+
+/**
+ * The automation service's built-in providers. It reserves these as source
+ * names, so a custom webhook never registers under one of them.
+ */
+export const BUILT_IN_EVENT_SOURCES: readonly string[] = [
+  "github",
+  "azure_devops",
+  "bitbucket_data_center",
+  "jira_dc",
+];
+
+/** How a custom webhook source must be registered to carry a provider's events. */
+export interface CustomWebhookRequirements {
+  eventKeyExpr: string;
+  signatureHeader: string;
+  signatureScheme: "standard_webhooks";
+  /** The first provider release that signs webhook deliveries this way. */
+  minimumVersion: string;
+}
+
+/**
+ * What a custom webhook source must be registered with before a template for a
+ * provider without a built-in source can read its payloads. The extensions
+ * READMEs state these as setup steps (`skills/gitlab-mr-reviewer/README.md`):
+ * the runner matches on GitLab's `object_kind` and the payload is only trusted
+ * when GitLab signs it with a Standard Webhooks signing token.
+ */
+export const CUSTOM_WEBHOOK_REQUIREMENTS: Readonly<
+  Record<string, CustomWebhookRequirements>
+> = {
+  gitlab: {
+    eventKeyExpr: "object_kind",
+    signatureHeader: "webhook-signature",
+    signatureScheme: "standard_webhooks",
+    minimumVersion: "19.0",
+  },
+};
+
+export type EventSourceStatus =
+  /** Registered the way the template's runner needs. */
+  | { kind: "ready" }
+  | { kind: "disabled" }
+  /** A custom webhook registered some other way. */
+  | { kind: "mismatch"; webhook: CustomWebhook }
+  /** Another provider's built-in source, whose payloads the runner cannot read. */
+  | { kind: "builtIn" }
+  /** Received here, but how it was registered could not be read. */
+  | { kind: "unchecked" }
+  /** Not received here yet: it still has to be registered. */
+  | { kind: "unregistered" };
+
+/**
+ * Where a template's chosen event source stands. Null when there is nothing
+ * to say: no source yet, the deployment's sources are unknown, or the provider
+ * has no registration requirements and the source is received.
+ */
+export function eventSourceStatus(
+  source: string,
+  provider: string | undefined,
+  reported: readonly string[] | null,
+  webhooks: readonly CustomWebhook[] | undefined,
+): EventSourceStatus | null {
+  const name = source.trim();
+  if (!name || !reported) return null;
+  const required = provider ? CUSTOM_WEBHOOK_REQUIREMENTS[provider] : undefined;
+  if (name !== provider && BUILT_IN_EVENT_SOURCES.includes(name)) {
+    return required ? { kind: "builtIn" } : null;
+  }
+  const webhook = webhooks?.find((item) => item.source === name);
+  if (required && webhook) {
+    if (!webhook.enabled) return { kind: "disabled" };
+    const matches =
+      webhook.event_key_expr.trim() === required.eventKeyExpr &&
+      webhook.signature_scheme === required.signatureScheme;
+    return matches ? { kind: "ready" } : { kind: "mismatch", webhook };
+  }
+  if (!reported.includes(name)) return { kind: "unregistered" };
+  return required ? { kind: "unchecked" } : null;
+}
 
 /**
  * What Canvas knows about a built-in event source beyond what the automation
@@ -12,7 +96,7 @@ export interface EventSourceGuide {
   /** Top-level payload field that names the event; its value is the event key. */
   eventKeyField: string;
   /** A payload shaped like the source's webhook for `eventKey`. */
-  samplePayload: (eventKey: string) => Record<string, unknown>;
+  samplePayload: (eventKey?: string) => Record<string, unknown>;
   /**
    * A trigger that an automation template for the source ships or has
    * shipped, so it has been run.
@@ -81,16 +165,37 @@ export const EVENT_SOURCE_GUIDES: Readonly<Record<string, EventSourceGuide>> = {
   },
 };
 
+/**
+ * A source's entry in a per-source catalog. Custom source names are free
+ * text, so a name such as `constructor` must not resolve to an inherited
+ * property of the catalog object.
+ */
+function sourceCatalogEntry<T>(
+  catalog: Record<string, T[]> | undefined,
+  source: string,
+): T[] | null {
+  const entry = catalog && Object.hasOwn(catalog, source) && catalog[source];
+  return Array.isArray(entry) ? entry : null;
+}
+
 /** The event key patterns a deployment reports for one source, if any. */
-function reportedEventKeys(
-  capabilities: DeploymentCapabilities,
+export function reportedEventKeys(
+  capabilities: DeploymentCapabilities | undefined,
   source: string,
 ): string[] | null {
-  if (capabilities.eventTypesBySource) {
-    return capabilities.eventTypesBySource[source] ?? null;
+  if (capabilities?.eventTypesBySource) {
+    return sourceCatalogEntry(capabilities.eventTypesBySource, source);
   }
   // Older services list GitHub's only.
-  return source === "github" ? capabilities.eventTypes : null;
+  return source === "github" ? (capabilities?.eventTypes ?? null) : null;
+}
+
+/** The friendly event choices a deployment suggests for one source. */
+export function reportedEventOptions(
+  capabilities: DeploymentCapabilities | undefined,
+  source: string,
+): AutomationEventOption[] {
+  return sourceCatalogEntry(capabilities?.eventOptionsBySource, source) ?? [];
 }
 
 function describeEventSource(
@@ -105,6 +210,12 @@ function describeEventSource(
       ? `event keys ${keys.join(", ")}.`
       : "any event key the source delivers.",
   ];
+  const options = reportedEventOptions(capabilities, source);
+  if (options.length) {
+    parts.push(
+      `Suggested events: ${options.map((option) => `${option.label} (${option.key})`).join(", ")}.`,
+    );
+  }
   if (guide) {
     parts.push(`The payload names the event in "${guide.eventKeyField}".`);
   }

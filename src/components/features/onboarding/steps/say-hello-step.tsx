@@ -79,7 +79,7 @@ export function SayHelloStep({
   return (
     <div
       data-testid="onboarding-step-say-hello"
-      className="flex max-h-[calc(90vh-7rem)] flex-col"
+      className="flex onboarding-step-height flex-col"
     >
       <header className="flex shrink-0 flex-col gap-2">
         <h2 className="text-2xl font-medium text-contrast">
@@ -111,9 +111,7 @@ export function SayHelloStep({
               }}
               placeholder={defaultMessage}
               disabled={isLaunching}
-              // Keep a fixed 16px input size; text-base scales with the host root font size.
-              // eslint-disable-next-line shadcn/no-arbitrary-values
-              className="min-h-5 w-full flex-1 bg-transparent text-[16px] font-normal leading-5 text-contrast outline-none placeholder:text-text-tertiary disabled:cursor-not-allowed disabled:opacity-50"
+              className="min-h-5 w-full flex-1 bg-transparent text-composer font-normal leading-5 text-contrast outline-none placeholder:text-text-tertiary disabled:cursor-not-allowed disabled:opacity-50"
             />
           </div>
         </div>

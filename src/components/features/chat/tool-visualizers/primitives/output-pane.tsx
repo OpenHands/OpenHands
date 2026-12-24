@@ -1,4 +1,3 @@
-import React from "react";
 import { useTranslation } from "react-i18next";
 import { I18nKey } from "#/i18n/declaration";
 import { CodeBlock } from "./code-block";
@@ -35,7 +34,7 @@ export function OutputPane({
   return (
     <div className="flex flex-col gap-1">
       {showExitBadge && (
-        <span className="self-start rounded bg-status-fail-bg px-1.5 py-0.5 font-mono text-xs text-status-fail-text">
+        <span className="self-start rounded bg-tool-failure-surface px-1.5 py-0.5 font-mono text-xs text-tool-failure">
           {t(I18nKey.OBSERVATION$EXIT_CODE, { code: exitCode })}
         </span>
       )}

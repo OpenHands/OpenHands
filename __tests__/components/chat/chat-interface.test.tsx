@@ -1,8 +1,9 @@
 import { useLayoutEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, test, vi } from "vitest";
 import {
-  fireEvent,
+  act,
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -47,7 +48,6 @@ import {
   useSessionActivityStore,
 } from "#/stores/session-activity-store";
 import { useGoalStore } from "#/stores/goal-store";
-import { act } from "@testing-library/react";
 import ProfilesService from "#/api/profiles-service/profiles-service.api";
 import {
   getConversationState,
@@ -56,6 +56,7 @@ import {
 } from "#/utils/conversation-local-storage";
 
 import { makeDefaultLocalBackend } from "#/api/backend-registry/default-backend";
+import { experimentalFeaturesQueryKey } from "#/hooks/query/use-experimental-features";
 import { NO_BACKEND } from "#/api/backend-registry/active-store";
 import { SERVER_CONNECTION_ERROR_MESSAGE } from "#/constants/server-connection-error";
 import { I18nKey } from "#/i18n/declaration";
@@ -935,6 +936,11 @@ describe("ChatInterface - Pending message queue", () => {
   });
 
   function seedResolvedConversation(sandboxStatus = "RUNNING") {
+    // The banner belongs to Projects, an experimental feature.
+    queryClient.setQueryData(
+      experimentalFeaturesQueryKey(makeDefaultLocalBackend() ?? NO_BACKEND),
+      [{ key: "projects", label: "Projects", description: "", enabled: true }],
+    );
     queryClient.setQueryData(
       [
         "user",
@@ -2342,4 +2348,144 @@ describe("ChatInterface - Budget limit error", () => {
       screen.getByTestId("error-message-banner-content"),
     ).toHaveTextContent("Contact #it-help");
   });
+});
+
+describe("ChatInterface - ACP authentication error recovery", () => {
+  beforeEach(() => {
+    (useConfig as unknown as ReturnType<typeof vi.fn>).mockReturnValue({
+      data: {},
+    });
+    (
+      useUnifiedUploadFiles as unknown as ReturnType<typeof vi.fn>
+    ).mockReturnValue({ mutateAsync: vi.fn(), isLoading: false });
+    vi.spyOn(ProfilesService, "listProfiles").mockResolvedValue({
+      profiles: [],
+      active_profile: null,
+    } as Awaited<ReturnType<typeof ProfilesService.listProfiles>>);
+    window.localStorage.clear();
+    __resetActiveStoreForTests();
+    setRegisteredBackends([
+      {
+        id: "cloud",
+        name: "OpenHands Cloud",
+        host: "https://cloud.example.com/",
+        apiKey: "bearer-token",
+        kind: "cloud",
+      },
+    ]);
+    setActiveSelection({ backendId: "cloud", orgId: "org-1" });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    useErrorMessageStore.getState().removeErrorMessage();
+    window.localStorage.clear();
+    __resetActiveStoreForTests();
+  });
+
+  const renderWithError = (errorCode: string) => {
+    useErrorMessageStore.setState({
+      errorMessage: "Agent rejected the credentials",
+      errorType: "conversation",
+      errorCode,
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ActiveBackendProvider>
+          <MemoryRouter initialEntries={["/test-conversation-id"]}>
+            <Routes>
+              <Route path=":conversationId" element={<ChatInterface />} />
+              <Route
+                path="/settings/agents"
+                element={<div data-testid="canvas-agent-settings" />}
+              />
+            </Routes>
+          </MemoryRouter>
+        </ActiveBackendProvider>
+      </QueryClientProvider>,
+    );
+  };
+
+  it("opens the Canvas agent settings when the canvas is not locked to Cloud", () => {
+    renderWithError("ACPAuthRequired");
+
+    fireEvent.click(screen.getByTestId("error-message-banner-reauth"));
+
+    expect(screen.getByTestId("canvas-agent-settings")).toBeInTheDocument();
+  });
+
+  it("links to the Cloud agent settings in the same tab when locked to Cloud", () => {
+    vi.stubEnv("VITE_LOCK_TO_CLOUD", "https://cloud.example.com");
+
+    renderWithError("ACPAuthRequired");
+
+    const link = screen.getByRole("link", {
+      name: I18nKey.ERROR$ACP_UPDATE_CREDENTIALS,
+    });
+    expect(link).toHaveAttribute(
+      "href",
+      "https://cloud.example.com/settings/agent?org=org-1",
+    );
+    expect(link).not.toHaveAttribute("target");
+    expect(
+      screen.queryByTestId("error-message-banner-reauth"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("omits the org from the Cloud link when no org is selected", () => {
+    vi.stubEnv("VITE_LOCK_TO_CLOUD", "https://cloud.example.com");
+    setActiveSelection({ backendId: "cloud", orgId: null });
+
+    renderWithError("ACPAuthRequired");
+
+    expect(screen.getByTestId("error-message-banner-link")).toHaveAttribute(
+      "href",
+      "https://cloud.example.com/settings/agent",
+    );
+  });
+
+  it("names the Cloud agent settings page when no Cloud backend is active", () => {
+    vi.stubEnv("VITE_LOCK_TO_CLOUD", "https://cloud.example.com");
+    setRegisteredBackends([
+      {
+        id: "local",
+        name: "Local",
+        host: "http://localhost:3001",
+        apiKey: "local-key",
+        kind: "local",
+      },
+    ]);
+    setActiveSelection({ backendId: "local" });
+
+    renderWithError("ACPAuthRequired");
+
+    expect(screen.getByTestId("error-message-banner")).toHaveTextContent(
+      I18nKey.ERROR$ACP_UPDATE_CREDENTIALS_CLOUD_HINT,
+    );
+    expect(
+      screen.queryByTestId("error-message-banner-link"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("error-message-banner-reauth"),
+    ).not.toBeInTheDocument();
+  });
+
+  it.each([false, true])(
+    "offers no credential action for a non-ACP error (locked: %s)",
+    (locked) => {
+      if (locked) vi.stubEnv("VITE_LOCK_TO_CLOUD", "https://cloud.example.com");
+
+      renderWithError("LLMAuthenticationError");
+
+      expect(screen.getByTestId("error-message-banner")).toBeVisible();
+      expect(
+        screen.queryByTestId("error-message-banner-reauth"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId("error-message-banner-link"),
+      ).not.toBeInTheDocument();
+    },
+  );
 });

@@ -11,12 +11,17 @@ import { ChatInputContainer } from "./components/chat-input-container";
 import { HiddenFileInput } from "./components/hidden-file-input";
 import { useConversationStore } from "#/stores/conversation-store";
 import { cn } from "#/utils/utils";
+import { useMessageQueueAvailable } from "#/hooks/use-message-queue-available";
+import { submitQueued } from "#/stores/message-delivery-store";
+import type { ChatPlusMenuAction } from "./chat-add-file-button";
 
 export interface CustomChatInputProps {
+  inputRef?: React.RefObject<HTMLDivElement | null>;
   disabled?: boolean;
   isNewConversationPending?: boolean;
   hasStartedConversation?: boolean;
   showButton?: boolean;
+  showModelSelector?: boolean;
   /** Overrides the input's default placeholder text. */
   placeholder?: string;
   /**
@@ -33,13 +38,17 @@ export interface CustomChatInputProps {
   ) => void;
   className?: React.HTMLAttributes<HTMLDivElement>["className"];
   buttonClassName?: React.HTMLAttributes<HTMLButtonElement>["className"];
+  /** Extra actions for the composer's + menu. */
+  plusMenuActions?: ChatPlusMenuAction[];
 }
 
 export function CustomChatInput({
+  inputRef,
   disabled = false,
   isNewConversationPending = false,
   hasStartedConversation,
   showButton = true,
+  showModelSelector = true,
   placeholder,
   persistDraft = true,
   onSubmit,
@@ -48,8 +57,10 @@ export function CustomChatInput({
   onFilesPaste,
   className = "",
   buttonClassName = "",
+  plusMenuActions,
 }: CustomChatInputProps) {
   const [canSubmit, setCanSubmit] = React.useState(false);
+  const queueAvailable = useMessageQueueAvailable();
   const {
     submittedMessage,
     clearAllFiles,
@@ -89,7 +100,7 @@ export function CustomChatInput({
 
   // Custom hooks
   const { chatInputRef, messageToSend, checkIsContentEmpty, saveDraft } =
-    useChatInputLogic({ persistDraft });
+    useChatInputLogic({ persistDraft, inputRef });
 
   const syncCanSubmit = React.useCallback(() => {
     const text = chatInputRef.current?.innerText ?? "";
@@ -199,6 +210,7 @@ export function CustomChatInput({
           hasStartedConversation={hasStartedConversation}
           isNewConversationPending={isNewConversationPending}
           showButton={showButton}
+          showModelSelector={showModelSelector}
           buttonClassName={buttonClassName}
           chatInputRef={chatInputRef}
           placeholder={placeholder}
@@ -218,6 +230,19 @@ export function CustomChatInput({
           onKeyDown={(e) => {
             if (handleSlashKeyDown(e)) return;
             if (handleMentionKeyDown(e)) return;
+            // Alt+Enter: send when the agent finishes its turn. While the
+            // agent is not working it is a plain Enter.
+            if (
+              e.key === "Enter" &&
+              e.altKey &&
+              queueAvailable &&
+              !e.nativeEvent.isComposing
+            ) {
+              submitQueued(() =>
+                handleKeyDown(e, isDisabled, handleSubmitAndSync),
+              );
+              return;
+            }
             handleKeyDown(e, isDisabled, handleSubmitAndSync);
           }}
           onFocus={handleFocus}
@@ -235,6 +260,7 @@ export function CustomChatInput({
           mentionItems={mentionItems}
           mentionSelectedIndex={mentionSelectedIndex}
           onMentionSelect={selectMentionItem}
+          plusMenuActions={plusMenuActions}
         />
       </div>
     </div>

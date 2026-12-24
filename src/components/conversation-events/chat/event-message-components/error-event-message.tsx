@@ -1,4 +1,3 @@
-import React from "react";
 import { AgentErrorEvent } from "#/types/agent-server/core";
 import { isAgentErrorEvent } from "#/types/agent-server/type-guards";
 import { ErrorMessage } from "../../../features/chat/error-message";
