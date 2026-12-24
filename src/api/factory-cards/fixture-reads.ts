@@ -8,9 +8,13 @@ import type {
   MetricResult,
   MetricWindow,
   ScalarMetricCardReadRequest,
+  TableMetricResult,
 } from "#/types/factory-cards";
 import {
   FIXTURE_SERIES,
+  FIXTURE_TABLES,
+  FIXTURE_TABLE_DECLARATIONS,
+  type FixtureTable,
   type FixtureDay,
   type FixtureSeries,
 } from "./fixtures";
@@ -185,20 +189,47 @@ function readFixture(
   };
 }
 
+function readFixtureTable(
+  table: FixtureTable,
+  window: MetricWindow,
+): TableMetricResult {
+  return {
+    type: "table",
+    columns: table.columns,
+    rows: table.rows,
+    totalRows: table.rows.length,
+    snapshotAt: table.asOf,
+    headline: table.headline,
+    window: { label: window, until: table.asOf },
+  };
+}
+
 export function readFixtureCards(
   factoryId: string,
   requests: readonly MetricCardReadRequest[],
 ): MetricCardRead[] {
   return requests.map((request) => {
     if (!isScalarRequest(request)) {
+      const key = FIXTURE_TABLE_DECLARATIONS.find(
+        ({ id }) => id === request.cardId,
+      )?.query.key;
+      const table = key ? FIXTURE_TABLES[key] : undefined;
+      if (!table) {
+        return {
+          cardId: request.cardId,
+          placementId: request.placementId,
+          asOf: new Date().toISOString(),
+          error: {
+            code: "fixture_table_unsupported",
+            message: `${factoryId} sample data has no table fixture for ${request.cardId}`,
+          },
+        };
+      }
       return {
         cardId: request.cardId,
         placementId: request.placementId,
-        asOf: new Date().toISOString(),
-        error: {
-          code: "fixture_table_unsupported",
-          message: `${factoryId} sample data has no table fixture`,
-        },
+        asOf: table.asOf,
+        result: readFixtureTable(table, request.window),
       };
     }
     const series = FIXTURE_SERIES[request.key.name];

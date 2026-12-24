@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { useBackendScopedPath } from "#/hooks/use-backend-scoped-path";
@@ -11,6 +11,7 @@ import type {
   TableCell,
   TableColumn,
   TableMetricResult,
+  TableRowStyle,
 } from "#/types/factory-cards";
 import { formatMetric } from "#/utils/factory-cards/format-metric";
 import { cn } from "#/utils/utils";
@@ -51,6 +52,61 @@ function cellHref(cell: TableCell) {
 
 function isNumericColumn(column: TableColumn) {
   return column.type === "number" || column.type === "integer";
+}
+
+function numericValue(cell: TableCell) {
+  const value = cellValue(cell);
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+/** The column's largest value, which a full bar stands for. */
+function columnMax(rows: readonly TableCell[][], index: number) {
+  return Math.max(
+    0,
+    ...rows.map((row) => numericValue(row[index] ?? null) ?? 0),
+  );
+}
+
+function BarCell({
+  label,
+  value,
+  max,
+}: {
+  label: string;
+  value: number | null;
+  max: number;
+}) {
+  const share = value !== null && max > 0 ? Math.max(0, value) / max : 0;
+  return (
+    <div className="flex items-center justify-end gap-2">
+      <span
+        data-testid="table-metric-card-bar"
+        role="presentation"
+        className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-border"
+      >
+        <span
+          className="block h-full w-(--table-bar-share) rounded-full bg-content"
+          style={{ "--table-bar-share": `${share * 100}%` } as CSSProperties}
+        />
+      </span>
+      <span className="shrink-0">{label}</span>
+    </div>
+  );
+}
+
+function FlagBadge({ label }: { label: string }) {
+  return (
+    <span
+      data-testid="table-metric-card-flag"
+      className="rounded border border-dashed border-text-dim px-1 text-2xs uppercase tracking-wide text-muted"
+    >
+      {label}
+    </span>
+  );
+}
+
+function rowIsMuted(row: readonly TableCell[], index: number) {
+  return index >= 0 && cellValue(row[index] ?? null) === true;
 }
 
 /** Large and full cards have room for the description on the headline line. */
@@ -166,8 +222,16 @@ export function TableMetricCard({
   }
 
   const { result } = read;
-  const columns =
+  const allColumns =
     result.columns.length > 0 ? result.columns : declaration.columns;
+  const rowStyle: TableRowStyle = declaration.rowStyle ?? {};
+  const indexOf = (name: string | undefined) =>
+    allColumns.findIndex((column) => column.name === name);
+  const barIndex = indexOf(rowStyle.barColumn);
+  const flagIndex = indexOf(rowStyle.flagColumn);
+  const mutedIndex = indexOf(rowStyle.mutedColumn);
+  const barMax = barIndex >= 0 ? columnMax(result.rows, barIndex) : 0;
+  const columns = allColumns.filter((_, index) => index !== mutedIndex);
   const visibleRows = result.rows.slice(
     0,
     Math.min(allowedRows, fit ?? allowedRows),
@@ -206,7 +270,7 @@ export function TableMetricCard({
               )}
             </span>
             {declaration.display.unit ? (
-              <span className="shrink-0 text-sm text-muted">
+              <span className="min-w-0 truncate text-sm text-muted">
                 {declaration.display.unit}
               </span>
             ) : null}
@@ -240,7 +304,16 @@ export function TableMetricCard({
             {formatMetric(result.headline, declaration.display, i18n.language)}
           </span>
           {declaration.display.unit ? (
-            <span className="shrink-0 text-sm text-muted">
+            // As in a Metric card's headline: the unit gives way only to an
+            // inline description; otherwise it is cut short within the card.
+            <span
+              className={cn(
+                "text-sm text-muted",
+                descriptionInline && description
+                  ? "shrink-0"
+                  : "min-w-0 truncate",
+              )}
+            >
               {declaration.display.unit}
             </span>
           ) : null}
@@ -292,23 +365,39 @@ export function TableMetricCard({
               {visibleRows.map((row, rowIndex) => (
                 <tr
                   key={`${rowIndex}-${cellLabel(row[0] ?? null)}`}
-                  className="border-b border-border last:border-b-0"
+                  data-muted={rowIsMuted(row, mutedIndex) || undefined}
+                  className={cn(
+                    "border-b border-border last:border-b-0",
+                    rowIsMuted(row, mutedIndex) && "text-text-dim opacity-60",
+                  )}
                 >
-                  {columns.map((column, columnIndex) => {
-                    const cell = row[columnIndex] ?? null;
+                  {columns.map((column) => {
+                    const cellIndex = allColumns.indexOf(column);
+                    const cell = row[cellIndex] ?? null;
                     const href = cellHref(cell);
                     const label = cellLabel(cell);
                     return (
                       <td
                         key={column.name}
                         className={cn(
-                          "truncate px-2 py-1.5 align-top",
+                          "truncate px-2 align-top",
+                          rowStyle.compact ? "py-0.5" : "py-1.5",
                           isNumericColumn(column) && "text-right tabular-nums",
                           label === DASH && "text-text-dim",
                         )}
                         title={label}
                       >
-                        {href?.startsWith("/") ? (
+                        {cellIndex === barIndex ? (
+                          <BarCell
+                            label={label}
+                            value={numericValue(cell)}
+                            max={barMax}
+                          />
+                        ) : cellIndex === flagIndex ? (
+                          label === DASH ? null : (
+                            <FlagBadge label={label} />
+                          )
+                        ) : href?.startsWith("/") ? (
                           // A path is a Canvas route, so the router adds the app's base path.
                           <Link
                             className={LINK_CLASS}

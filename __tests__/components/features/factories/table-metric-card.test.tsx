@@ -10,9 +10,13 @@ import { BACKEND_QUERY_PARAM } from "#/api/backend-registry/url-selection";
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFixtureCards } from "#/api/factory-cards/fixture-reads";
-import { FIXTURE_DECLARATIONS } from "#/api/factory-cards/fixtures";
+import {
+  FIXTURE_DECLARATIONS,
+  FIXTURE_TABLE_DECLARATIONS,
+} from "#/api/factory-cards/fixtures";
 import {
   readRequest,
+  resolveTableCardView,
   resolveView,
 } from "#/components/features/factories/factory-card-options";
 import { MetricCard } from "#/components/features/factories/metric-card/metric-card";
@@ -366,6 +370,107 @@ describe("TableMetricCard states and links", () => {
     const external = screen.getByRole("link", { name: "docs" });
     expect(external).toHaveAttribute("target", "_blank");
     expect(external).toHaveAttribute("rel", "noopener noreferrer");
+  });
+});
+
+function renderSampleTable(
+  id: string,
+  overrides: Partial<TableCardDeclaration> = {},
+) {
+  const found = FIXTURE_TABLE_DECLARATIONS.find((entry) => entry.id === id);
+  if (!found) throw new Error(`No sample table ${id}`);
+  const sample = { ...found, ...overrides };
+  const view = resolveTableCardView(sample, "tall", undefined);
+  const [read] = readFixtureCards("test-factory", [
+    readRequest(sample, view, sample.id),
+  ]);
+  render(
+    <MemoryRouter basename="/canvas" initialEntries={["/canvas/factories"]}>
+      <TableMetricCard
+        declaration={sample}
+        size="tall"
+        title={sample.display.title}
+        state={{ status: "read", read: read as MetricCardRead }}
+        testId="value"
+      />
+    </MemoryRouter>,
+  );
+}
+
+const barWidths = () =>
+  screen
+    .getAllByTestId("table-metric-card-bar")
+    .map((bar) =>
+      (bar.firstElementChild as HTMLElement).style.getPropertyValue(
+        "--table-bar-share",
+      ),
+    );
+
+describe("TableMetricCard compact rows", () => {
+  it("scales each bar to the column's largest value, largest row first", () => {
+    // Act
+    renderSampleTable("sample:spend-by-worker-type");
+
+    // Assert
+    const widths = barWidths();
+    expect(widths).toHaveLength(5);
+    expect(widths[0]).toBe("100%");
+    expect(parseFloat(widths[4])).toBeCloseTo((2.0 / 13.8) * 100, 2);
+    expect(widths.map(parseFloat)).toEqual(
+      [...widths.map(parseFloat)].sort((a, b) => b - a),
+    );
+  });
+
+  it("flags only the rows with a flag value and mutes only the muted row", () => {
+    // Act
+    renderSampleTable("sample:spend-by-worker-type");
+
+    // Assert
+    expect(screen.getAllByTestId("table-metric-card-flag")).toHaveLength(1);
+    const rows = screen.getAllByRole("row").slice(1);
+    const glm = rows.find((row) => row.textContent?.includes("glm"));
+    expect(glm).toHaveAttribute("data-muted", "true");
+    expect(
+      within(glm as HTMLElement).getByTestId("table-metric-card-flag"),
+    ).toHaveTextContent("watch");
+    expect(rows.filter((row) => row.hasAttribute("data-muted"))).toHaveLength(
+      1,
+    );
+  });
+
+  it("shows the muted column to nobody", () => {
+    // Act
+    renderSampleTable("sample:spend-by-worker-type");
+
+    // Assert
+    expect(
+      screen.getAllByRole("columnheader").map((header) => header.textContent),
+    ).toEqual(["Source", "Tokens", "Flag"]);
+  });
+
+  it("draws the Duration by stage bars with no flag or muted row", () => {
+    // Act
+    renderSampleTable("sample:duration-by-stage");
+
+    // Assert
+    expect(barWidths()[1]).toBe("100%");
+    expect(screen.queryByTestId("table-metric-card-flag")).toBeNull();
+    expect(
+      screen.getAllByRole("row").some((row) => row.hasAttribute("data-muted")),
+    ).toBe(false);
+  });
+
+  it("ignores a column name the table does not have", () => {
+    // Act
+    renderSampleTable("sample:duration-by-stage", {
+      rowStyle: { barColumn: "missing", flagColumn: "missing" },
+    });
+
+    // Assert
+    expect(screen.queryByTestId("table-metric-card-bar")).toBeNull();
+    expect(
+      within(screen.getByTestId("table-metric-card-table")).getByText("36.3m"),
+    ).toBeInTheDocument();
   });
 });
 
