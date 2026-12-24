@@ -270,7 +270,7 @@ export function TableMetricCard({
               )}
             </span>
             {declaration.display.unit ? (
-              <span className="shrink-0 text-sm text-muted">
+              <span className="min-w-0 truncate text-sm text-muted">
                 {declaration.display.unit}
               </span>
             ) : null}
@@ -304,7 +304,16 @@ export function TableMetricCard({
             {formatMetric(result.headline, declaration.display, i18n.language)}
           </span>
           {declaration.display.unit ? (
-            <span className="shrink-0 text-sm text-muted">
+            // As in a Metric card's headline: the unit gives way only to an
+            // inline description; otherwise it is cut short within the card.
+            <span
+              className={cn(
+                "text-sm text-muted",
+                descriptionInline && description
+                  ? "shrink-0"
+                  : "min-w-0 truncate",
+              )}
+            >
               {declaration.display.unit}
             </span>
           ) : null}
