@@ -3808,6 +3808,36 @@ describe("AutomationSetupPanel", () => {
       completed_at: null,
     };
 
+    it("loads terminal history once without a new dispatch", async () => {
+      mockSavedDraftEcho({ materializedAutomationId: "automation-1" });
+      const list = vi
+        .mocked(AutomationService.listAutomationRuns)
+        .mockResolvedValueOnce({
+          runs: [
+            {
+              ...pending,
+              id: "cancelled",
+              status: AutomationRunStatus.CANCELLED,
+            },
+            { ...pending, id: "skipped", status: AutomationRunStatus.SKIPPED },
+          ],
+          total: 2,
+        });
+      renderPanel();
+      vi.useFakeTimers();
+      await act(async () => {
+        fireEvent.click(screen.getByTestId("automation-setup-save-draft"));
+      });
+      fireEvent.click(screen.getByTestId("automation-setup-view-test-runs"));
+
+      const rows = screen.getAllByTestId("automation-setup-draft-run");
+      expect(rows[0]).toHaveTextContent("AUTOMATIONS$DETAIL$CANCELLED");
+      expect(rows[1]).toHaveTextContent("AUTOMATIONS$DETAIL$SKIPPED");
+      await act(() => vi.advanceTimersByTimeAsync(6000));
+      expect(list).toHaveBeenCalledTimes(1);
+      expect(AutomationService.dispatchServerDraft).not.toHaveBeenCalled();
+    });
+
     it("refreshes the dispatched run despite delayed history and stops at completion", async () => {
       mockSavedDraftEcho({ materializedAutomationId: "automation-1" });
       const finished = { ...pending, status: AutomationRunStatus.COMPLETED };

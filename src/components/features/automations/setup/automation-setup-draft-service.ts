@@ -318,6 +318,12 @@ function draftRunFinishedWithFailure(run: AutomationRun): boolean {
   return status === "FAILED" || status === "CANCELLED" || status === "SKIPPED";
 }
 
+export function isDraftRunInFlight(run: AutomationRun): boolean {
+  return (
+    !draftRunFinishedSuccessfully(run) && !draftRunFinishedWithFailure(run)
+  );
+}
+
 export function getDraftExecutionStatusText(
   draft: AutomationDraftApiResponse,
   runs: AutomationRun[],

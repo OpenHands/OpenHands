@@ -20,7 +20,6 @@ import {
   parseAutomationEventKeys,
 } from "#/api/automation-setup-events";
 import {
-  AutomationRunStatus,
   type AutomationUpdate,
   type Automation,
   type AutomationRun,
@@ -152,6 +151,7 @@ import {
   getDraftExecutionStatusText,
   getResponseStatus,
   isDraftEndpointUnavailable,
+  isDraftRunInFlight,
   presetKindForEndpoint,
 } from "./automation-setup-draft-service";
 import {
@@ -2073,11 +2073,7 @@ export function AutomationSetupPanel({
     const automationId = serverDraft?.materializedAutomationId;
     if (!automationId) return undefined;
 
-    const inFlight = draftRuns.some(
-      ({ status }) =>
-        status === AutomationRunStatus.PENDING ||
-        status === AutomationRunStatus.RUNNING,
-    );
+    const inFlight = draftRuns.some(isDraftRunInFlight);
     if (draftRuns.length && !inFlight) return undefined;
 
     let cancelled = false;
@@ -2107,8 +2103,9 @@ export function AutomationSetupPanel({
     if (inFlight) timer = setTimeout(refresh, DRAFT_RUN_POLL_MS);
     else void refresh();
 
-    // A dispatch replaces draftRuns even when the automation ID stays the
-    // same. Its new row must survive a late response for the previous list.
+    // An empty list loads history once, even if all previous runs have finished.
+    // Dispatch replaces the list without changing the automation ID, so a late
+    // history response must not overwrite the newly dispatched run.
     return () => {
       cancelled = true;
       clearTimeout(timer);
