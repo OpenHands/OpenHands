@@ -42,6 +42,7 @@ import {
   useFactoriesSupported,
   useFactoryDashboardsSupported,
   useFactoryMetricCardReadsSupported,
+  useFactoryPageCardOptionsSupported,
   useRenameFactory,
 } from "#/hooks/query/use-factories";
 import { useWorklogsSupported } from "#/hooks/query/use-worklogs";
@@ -102,12 +103,15 @@ export function FactoryPage({
     isLoading: isMetricCardReadsLoading,
     isSupported: isMetricCardReadsSupported,
   } = useFactoryMetricCardReadsSupported();
+  const { isSupported: savesCardOptions } =
+    useFactoryPageCardOptionsSupported();
   const cardsCatalog = useMemo(
     () =>
       factoryCardsFor(factory, {
         includeInstalledMetricCards: isMetricCardReadsSupported,
+        savesCardOptions,
       }),
-    [factory, isMetricCardReadsSupported],
+    [factory, isMetricCardReadsSupported, savesCardOptions],
   );
   const layout = useFactoryLayout(factoryId, cardsCatalog, {
     enabled: isSupported && isDashboardsSupported && section === "overview",
@@ -293,7 +297,13 @@ export function FactoryPage({
               {t(I18nKey.FACTORIES$EDIT_LAYOUT)}
             </h1>
             <p className="mt-1 text-sm text-muted">
-              {t(I18nKey.FACTORIES$EDIT_LAYOUT_HINT)}
+              {t(
+                layout.savesCardOptions
+                  ? I18nKey.FACTORIES$EDIT_LAYOUT_HINT_CARD_OPTIONS
+                  : layout.savesDisplay
+                    ? I18nKey.FACTORIES$EDIT_LAYOUT_HINT_WITH_DISPLAY
+                    : I18nKey.FACTORIES$EDIT_LAYOUT_HINT,
+              )}
             </p>
             {layout.hasConflict && (
               <p

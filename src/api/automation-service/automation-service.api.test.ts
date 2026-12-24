@@ -6,6 +6,7 @@ import {
 } from "#/api/backend-registry/active-store";
 import type { Backend } from "#/api/backend-registry/types";
 import type { Automation, AutomationSpec } from "#/types/automation";
+import type { ScalarMetricCardReadRequest } from "#/types/factory-cards";
 import type { GitSyncStatus } from "#/types/git-sync";
 import { AutomationImportRunBudgetError } from "#/utils/automation-export";
 import { bytesToBase64 } from "#/utils/base64";
@@ -1048,6 +1049,131 @@ describe("AutomationService factories", () => {
     );
   });
 
+  describe("factory page card reads", () => {
+    const request = (placementId: string) => ({
+      cardId: "merged-prs",
+      placementId,
+      key: {
+        name: "merged_prs",
+        kind: "flow" as const,
+        reporting: "events" as const,
+      },
+      operation: "sum" as const,
+      window: "7d" as const,
+      bucket: null,
+      headline: "window_total" as const,
+    });
+    const entry = (placementId?: string) => ({
+      card_id: "merged-prs",
+      ...(placementId && { placement_id: placementId }),
+      as_of: "2026-12-18T00:00:00Z",
+      result: {
+        type: "scalar",
+        value: 7,
+        count: 1,
+        window: { label: "7d", until: "2026-12-18T00:00:00Z" },
+      },
+    });
+
+    it("names each placement of a card, and sends no placement id for a card placed once", async () => {
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
+      callCloudProxy.mockResolvedValueOnce({ cards: [entry("merged-prs")] });
+
+      await AutomationService.readFactoryPageCards("factory-1", [
+        request("merged-prs"),
+        request("merged-prs-2"),
+      ]);
+
+      expect(callCloudProxy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          body: {
+            window: "7d",
+            cards: [
+              { card_id: "merged-prs" },
+              { card_id: "merged-prs", placement_id: "merged-prs-2" },
+            ],
+          },
+        }),
+      );
+    });
+
+    it("sends a placement's chosen window and buckets as its preview view", async () => {
+      // Arrange
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
+      callCloudProxy.mockResolvedValueOnce({ cards: [] });
+
+      // Act
+      await AutomationService.readFactoryPageCards("factory-1", [
+        request("merged-prs"),
+        {
+          ...request("merged-prs-2"),
+          window: "24h",
+          bucket: "hour",
+          previewWindow: "24h",
+          previewGroupBy: "hour",
+        },
+        { ...request("merged-prs-3"), previewGroupBy: "none" },
+      ]);
+
+      // Assert
+      expect(callCloudProxy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          body: {
+            window: "7d",
+            cards: [
+              { card_id: "merged-prs" },
+              {
+                card_id: "merged-prs",
+                placement_id: "merged-prs-2",
+                view: { window: "24h", group_by: "hour" },
+              },
+              {
+                card_id: "merged-prs",
+                placement_id: "merged-prs-3",
+                view: { group_by: "none" },
+              },
+            ],
+          },
+        }),
+      );
+    });
+
+    it("answers each placement with its own read", async () => {
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
+      callCloudProxy.mockResolvedValueOnce({
+        cards: [entry("merged-prs"), entry("merged-prs-2")],
+      });
+
+      const reads = await AutomationService.readFactoryPageCards("factory-1", [
+        request("merged-prs"),
+        request("merged-prs-2"),
+      ]);
+
+      expect(reads.map(({ placementId }) => placementId)).toEqual([
+        "merged-prs",
+        "merged-prs-2",
+      ]);
+    });
+
+    it("takes a read from a service that predates placement ids as the card's own", async () => {
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
+      callCloudProxy.mockResolvedValueOnce({ cards: [entry()] });
+
+      const [read] = await AutomationService.readFactoryPageCards("factory-1", [
+        request("merged-prs"),
+      ]);
+
+      expect(read).toMatchObject({
+        cardId: "merged-prs",
+        placementId: "merged-prs",
+      });
+    });
+  });
+
   it("streams factory card updates through the cloud proxy", async () => {
     setRegisteredBackends([cloudBackend]);
     setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
@@ -1074,6 +1200,7 @@ describe("AutomationService factories", () => {
       [
         {
           cardId: "merged-prs",
+          placementId: "merged-prs",
           key: { name: "merged_prs", kind: "flow", reporting: "events" },
           operation: "sum",
           window: "7d",
@@ -1103,6 +1230,394 @@ describe("AutomationService factories", () => {
         result: expect.objectContaining({ value: 7, count: 1 }),
       }),
     );
+  });
+
+  describe("time series card reads", () => {
+    const seriesRequest = (
+      overrides: Partial<ScalarMetricCardReadRequest> = {},
+    ): ScalarMetricCardReadRequest => ({
+      cardId: "merged-prs-over-time",
+      placementId: "merged-prs-over-time",
+      key: { name: "merged_prs", kind: "flow", reporting: "events" },
+      operation: "sum",
+      window: "7d",
+      bucket: "day",
+      headline: "window_total",
+      ...overrides,
+    });
+    const seriesEntry = (
+      points: Record<string, unknown>[],
+      extra: Record<string, unknown> = {},
+    ) => ({
+      card_id: "merged-prs-over-time",
+      as_of: "2026-12-18T11:00:00Z",
+      result: {
+        type: "time_series",
+        group_by: "day",
+        window: {
+          label: "7d",
+          since: "2026-12-15T00:00:00Z",
+          until: "2026-12-18T11:00:00Z",
+        },
+        points,
+        ...extra,
+      },
+      error: null,
+    });
+    const point = (
+      day: number,
+      value: number | null,
+      count: number,
+      state = "complete",
+    ) => ({
+      time: `2026-12-${day}T00:00:00Z`,
+      value,
+      count,
+      state,
+      reported: null,
+      expected: null,
+    });
+    const mergedPrs = [
+      point(15, 0, 0),
+      point(16, 5, 2),
+      point(17, 3, 1),
+      point(18, 7, 1, "partial"),
+    ];
+
+    it("keeps the buckets and adds up the window for the headline", async () => {
+      // Arrange
+      localAxios.post.mockResolvedValueOnce({
+        data: { cards: [seriesEntry(mergedPrs)] },
+      });
+
+      // Act
+      const [read] = await AutomationService.readFactoryPageCards("factory-1", [
+        seriesRequest(),
+      ]);
+
+      // Assert
+      expect(read).toEqual({
+        cardId: "merged-prs-over-time",
+        placementId: "merged-prs-over-time",
+        asOf: "2026-12-18T11:00:00Z",
+        result: {
+          value: 15,
+          count: 4,
+          headline: "window_total",
+          total: 15,
+          window: {
+            label: "7d",
+            since: "2026-12-15T00:00:00Z",
+            until: "2026-12-18T11:00:00Z",
+          },
+          bucket: { type: "time", unit: "day" },
+          points: [
+            { time: "2026-12-15T00:00:00Z", value: 0, state: "complete" },
+            { time: "2026-12-16T00:00:00Z", value: 5, state: "complete" },
+            { time: "2026-12-17T00:00:00Z", value: 3, state: "complete" },
+            { time: "2026-12-18T00:00:00Z", value: 7, state: "partial" },
+          ],
+        },
+      });
+    });
+
+    it("reads a last full bucket headline from the newest complete bucket", async () => {
+      // Arrange
+      localAxios.post.mockResolvedValueOnce({
+        data: { cards: [seriesEntry(mergedPrs)] },
+      });
+
+      // Act
+      const [read] = await AutomationService.readFactoryPageCards("factory-1", [
+        seriesRequest({ headline: "last_full_bucket" }),
+      ]);
+
+      // Assert
+      expect(read).toMatchObject({
+        result: {
+          value: 3,
+          count: 1,
+          headline: "last_full_bucket",
+          headlineBucket: "2026-12-17T00:00:00Z",
+        },
+      });
+    });
+
+    describe("window total of a ratio", () => {
+      const ratioBuckets = [
+        point(16, 0.6, 10),
+        point(17, 0.4, 10),
+        point(18, 0.5, 10),
+      ];
+
+      it("shows the service's ratio of the window totals, not the sum of the buckets", async () => {
+        // Arrange
+        localAxios.post.mockResolvedValueOnce({
+          data: {
+            cards: [seriesEntry(ratioBuckets, { window_value: 0.5 })],
+          },
+        });
+
+        // Act
+        const [read] = await AutomationService.readFactoryPageCards(
+          "factory-1",
+          [seriesRequest({ operation: "ratio" })],
+        );
+
+        // Assert
+        expect(read).toMatchObject({
+          result: { value: 0.5, headline: "window_total" },
+        });
+      });
+
+      it.each([
+        ["an older service that sends no window_value", {}],
+        ["a null window_value", { window_value: null }],
+      ])("is empty for %s", async (_name, extra) => {
+        // Arrange
+        localAxios.post.mockResolvedValueOnce({
+          data: { cards: [seriesEntry(ratioBuckets, extra)] },
+        });
+
+        // Act
+        const [read] = await AutomationService.readFactoryPageCards(
+          "factory-1",
+          [seriesRequest({ operation: "ratio" })],
+        );
+
+        // Assert
+        expect(read).toMatchObject({
+          result: { value: null, headline: "window_total" },
+        });
+      });
+    });
+
+    it("reads the newest complete bucket of a ratio as its last full bucket", async () => {
+      // Arrange
+      localAxios.post.mockResolvedValueOnce({
+        data: {
+          cards: [
+            seriesEntry(
+              [
+                point(16, 0.6, 10),
+                point(17, 0.4, 10),
+                point(18, 0.5, 10, "partial"),
+              ],
+              { window_value: 0.5 },
+            ),
+          ],
+        },
+      });
+
+      // Act
+      const [read] = await AutomationService.readFactoryPageCards("factory-1", [
+        seriesRequest({ operation: "ratio", headline: "last_full_bucket" }),
+      ]);
+
+      // Assert
+      expect(read).toMatchObject({
+        result: { value: 0.4, headline: "last_full_bucket" },
+      });
+    });
+
+    it("weights bucket averages by their facts and skips missing buckets", async () => {
+      // Arrange
+      localAxios.post.mockResolvedValueOnce({
+        data: {
+          cards: [
+            seriesEntry([
+              point(16, 2, 1),
+              point(17, null, 0, "missing"),
+              point(18, 5, 3, "partial"),
+            ]),
+          ],
+        },
+      });
+
+      // Act
+      const [read] = await AutomationService.readFactoryPageCards("factory-1", [
+        seriesRequest({ operation: "avg" }),
+      ]);
+
+      // Assert
+      expect(read).toMatchObject({
+        result: {
+          value: 4.25,
+          count: 4,
+          points: [
+            { value: 2, state: "complete" },
+            { value: null, state: "missing" },
+            { value: 5, state: "partial" },
+          ],
+        },
+      });
+    });
+
+    it("keeps the reported periods of a key reported by period", async () => {
+      // Arrange
+      localAxios.post.mockResolvedValueOnce({
+        data: {
+          cards: [
+            seriesEntry([
+              { ...point(17, 40, 20), reported: 20, expected: 24 },
+              { ...point(18, 12, 6, "partial"), reported: 6, expected: 24 },
+            ]),
+          ],
+        },
+      });
+
+      // Act
+      const [read] = await AutomationService.readFactoryPageCards("factory-1", [
+        seriesRequest({ operation: "max", headline: "latest" }),
+      ]);
+
+      // Assert
+      expect(read).toMatchObject({
+        result: {
+          value: 12,
+          count: 6,
+          headline: "latest",
+          points: [
+            { value: 40, reported: 20, expected: 24 },
+            { value: 12, reported: 6, expected: 24 },
+          ],
+        },
+      });
+    });
+
+    it("reads each placement of a time series card with the headline its own request asks for", async () => {
+      // Arrange
+      localAxios.post.mockResolvedValueOnce({
+        data: {
+          cards: [
+            { ...seriesEntry(mergedPrs), placement_id: "merged-prs-over-time" },
+            {
+              ...seriesEntry(mergedPrs),
+              placement_id: "merged-prs-over-time-2",
+            },
+          ],
+        },
+      });
+
+      // Act
+      const reads = await AutomationService.readFactoryPageCards("factory-1", [
+        seriesRequest(),
+        seriesRequest({
+          placementId: "merged-prs-over-time-2",
+          headline: "last_full_bucket",
+        }),
+      ]);
+
+      // Assert
+      expect(localAxios.post).toHaveBeenCalledWith(expect.any(String), {
+        window: "7d",
+        cards: [
+          { card_id: "merged-prs-over-time" },
+          {
+            card_id: "merged-prs-over-time",
+            placement_id: "merged-prs-over-time-2",
+          },
+        ],
+      });
+      expect(reads).toMatchObject([
+        {
+          placementId: "merged-prs-over-time",
+          result: { value: 15, headline: "window_total" },
+        },
+        {
+          placementId: "merged-prs-over-time-2",
+          result: {
+            value: 3,
+            headline: "last_full_bucket",
+            headlineBucket: "2026-12-17T00:00:00Z",
+          },
+        },
+      ]);
+    });
+
+    it("streams a time series card with the headline its request asks for", async () => {
+      // Arrange
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
+      const onCard = vi.fn();
+      callCloudProxyStream.mockResolvedValueOnce(
+        new Response(
+          `event: card\ndata: ${JSON.stringify(seriesEntry(mergedPrs))}\n\n`,
+          { headers: { "content-type": "text/event-stream" } },
+        ),
+      );
+
+      // Act
+      await AutomationService.streamFactoryPageCardReads(
+        "factory-1",
+        [seriesRequest({ headline: "last_full_bucket" })],
+        { onCard },
+      );
+
+      // Assert
+      expect(onCard).toHaveBeenCalledWith(
+        expect.objectContaining({
+          result: expect.objectContaining({
+            value: 3,
+            headlineBucket: "2026-12-17T00:00:00Z",
+            bucket: { type: "time", unit: "day" },
+          }),
+        }),
+      );
+    });
+  });
+
+  it("maps table factory card reads", async () => {
+    localAxios.post.mockResolvedValueOnce({
+      data: {
+        cards: [
+          {
+            card_id: "active-conversations",
+            as_of: "2026-12-18T13:10:00Z",
+            result: {
+              type: "table",
+              columns: [
+                { name: "repo", title: "Repo", type: "string" },
+                { name: "started", title: "Started", type: "number" },
+              ],
+              rows: [["OpenHands", 12]],
+              total_rows: 4,
+              snapshot_at: "2026-12-18T13:09:00Z",
+              headline: 12,
+              window: { label: "7d", until: "2026-12-18T13:10:00Z" },
+            },
+          },
+        ],
+      },
+    });
+
+    await expect(
+      AutomationService.readFactoryPageCards("factory-1", [
+        {
+          cardId: "active-conversations",
+          placementId: "active-conversations",
+          window: "7d",
+        },
+      ]),
+    ).resolves.toEqual([
+      {
+        cardId: "active-conversations",
+        placementId: "active-conversations",
+        asOf: "2026-12-18T13:10:00Z",
+        result: {
+          type: "table",
+          columns: [
+            { name: "repo", title: "Repo", type: "string" },
+            { name: "started", title: "Started", type: "number" },
+          ],
+          rows: [["OpenHands", 12]],
+          totalRows: 4,
+          snapshotAt: "2026-12-18T13:09:00Z",
+          headline: 12,
+          window: { label: "7d", until: "2026-12-18T13:10:00Z" },
+        },
+      },
+    ]);
   });
 
   it("gets one factory by id", async () => {

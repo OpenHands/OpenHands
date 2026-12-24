@@ -7,16 +7,19 @@ function createLocalCommandMenuItems({
   includeDesktopSidebarToggle = true,
   toggleSidebar = vi.fn(),
   agentProfilesAvailable = true,
+  providerConnectionsAvailable = true,
 }: {
   includeDesktopSidebarToggle?: boolean;
   toggleSidebar?: () => void;
   agentProfilesAvailable?: boolean;
+  providerConnectionsAvailable?: boolean;
 } = {}) {
   return createCommandMenuItems({
     toggleSidebar,
     backendKind: "local",
     includeDesktopSidebarToggle,
     agentProfilesAvailable,
+    providerConnectionsAvailable,
   });
 }
 
@@ -63,6 +66,7 @@ describe("the command menu settings group", () => {
     expect(settingsItemIds(items)).toEqual([
       "settings",
       "agent-settings",
+      "provider-connections-settings",
       "agent-context-settings",
       "verification-settings",
       "conversation-limits-settings",
@@ -83,6 +87,23 @@ describe("the command menu settings group", () => {
           (to) => to !== "/settings/condenser" && to !== "/settings/meta-llm",
         ),
       ),
+    );
+  });
+
+  it("offers provider connections from the page where Settings → Agent lists them", () => {
+    // Act
+    const items = createLocalCommandMenuItems();
+    const providerConnections = items.find(
+      (item) => item.id === "provider-connections-settings",
+    );
+    // The translated keyword list is exercised end to end by the CommandMenu
+    // search test; here only the route and copy wiring matter.
+    const keywords = providerConnections?.keywordsKey;
+
+    // Assert
+    expect(providerConnections?.to).toBe("/agents");
+    expect(keywords).toBe(
+      "COMMAND_MENU$PROVIDER_CONNECTIONS_SETTINGS_KEYWORDS",
     );
   });
 
@@ -137,5 +158,20 @@ describe("the command menu sidebar action", () => {
     // Assert
     expect(toggleItem).toBeDefined();
     expect(toggleSidebar).toHaveBeenCalledOnce();
+  });
+});
+
+describe("provider connections command visibility", () => {
+  it("hides the command when the Agent page cannot show its controls", () => {
+    // Act
+    const items = createLocalCommandMenuItems({
+      providerConnectionsAvailable: false,
+    });
+
+    // Assert
+    expect(
+      items.some((item) => item.id === "provider-connections-settings"),
+    ).toBe(false);
+    expect(items.some((item) => item.id === "agent-settings")).toBe(true);
   });
 });

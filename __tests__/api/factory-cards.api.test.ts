@@ -18,6 +18,7 @@ vi.mock("#/api/automation-service/automation-service.api", () => ({
 
 const liveRequest: MetricCardReadRequest = {
   cardId: "merged-prs",
+  placementId: "merged-prs",
   key: { name: "merged_prs", kind: "flow", reporting: "events" },
   operation: "sum",
   window: "7d",
@@ -27,6 +28,7 @@ const liveRequest: MetricCardReadRequest = {
 
 const sampleRequest: MetricCardReadRequest = {
   cardId: "sample:tokens-per-day",
+  placementId: "sample:tokens-per-day",
   key: { name: "tokens", kind: "flow", reporting: "periods", grain: "hour" },
   operation: "sum",
   window: "all",
@@ -44,6 +46,7 @@ describe("factory card API", () => {
     const reads: MetricCardRead[] = [
       {
         cardId: "merged-prs",
+        placementId: "merged-prs",
         asOf: "2026-12-17T00:00:00Z",
         result: {
           value: 1,
@@ -86,6 +89,7 @@ describe("factory card API", () => {
     const liveReads: MetricCardRead[] = [
       {
         cardId: "merged-prs",
+        placementId: "merged-prs",
         asOf: "2026-12-17T00:00:00Z",
         result: {
           value: 1,
@@ -115,6 +119,70 @@ describe("factory card API", () => {
       "f-core",
       [liveRequest],
     );
+  });
+
+  it("reads more than 20 placements in batches the service accepts", async () => {
+    // Arrange
+    const requests = Array.from({ length: 21 }, (_, index) => ({
+      ...liveRequest,
+      placementId: index === 0 ? "merged-prs" : `merged-prs-${index + 1}`,
+    }));
+    vi.mocked(AutomationService.readFactoryPageCards).mockImplementation(
+      async (_factoryId, batch) =>
+        batch.map((request) => ({
+          cardId: request.cardId,
+          placementId: request.placementId,
+          asOf: "2026-12-17T00:00:00Z",
+          error: { code: "unknown_key", message: "" },
+        })),
+    );
+
+    // Act
+    const result = await readFactoryCards("f-core", requests);
+
+    // Assert
+    expect(
+      vi
+        .mocked(AutomationService.readFactoryPageCards)
+        .mock.calls.map(([, batch]) => batch.length),
+    ).toEqual([20, 1]);
+    expect(result.map((read) => read.placementId)).toEqual(
+      requests.map((request) => request.placementId),
+    );
+  });
+
+  it("streams more than 20 placements in batches, and stops them all when one fails", async () => {
+    // Arrange
+    const requests = Array.from({ length: 21 }, (_, index) => ({
+      ...liveRequest,
+      placementId: `merged-prs-${index + 1}`,
+    }));
+    const signals: AbortSignal[] = [];
+    vi.mocked(AutomationService.streamFactoryPageCardReads).mockImplementation(
+      (_factoryId, batch, { signal }) => {
+        signals.push(signal!);
+        return batch.length === 1 || batch.length > 20
+          ? Promise.reject(new Error("stream failed"))
+          : new Promise<void>((resolve) => {
+              signal!.addEventListener("abort", () => resolve());
+            });
+      },
+    );
+
+    // Act
+    const streaming = streamFactoryCards("f-core", requests, {
+      signal: new AbortController().signal,
+      onCard: vi.fn(),
+    });
+
+    // Assert
+    await expect(streaming).rejects.toThrow("stream failed");
+    expect(
+      vi
+        .mocked(AutomationService.streamFactoryPageCardReads)
+        .mock.calls.map(([, batch]) => batch.length),
+    ).toEqual([20, 1]);
+    expect(signals.every((signal) => signal.aborted)).toBe(true);
   });
 
   it("streams card replacements through the automation service", async () => {

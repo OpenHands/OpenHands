@@ -24,11 +24,11 @@ function keepNewestReads(
   currentReads: readonly MetricCardRead[] | undefined,
 ) {
   if (!currentReads) return nextReads;
-  const readsById = new Map(nextReads.map((read) => [read.cardId, read]));
+  const readsById = new Map(nextReads.map((read) => [read.placementId, read]));
   for (const current of currentReads) {
-    const next = readsById.get(current.cardId);
+    const next = readsById.get(current.placementId);
     if (!next || isAfter(current.asOf, next.asOf)) {
-      readsById.set(current.cardId, current);
+      readsById.set(current.placementId, current);
     }
   }
   return [...readsById.values()];
@@ -88,7 +88,7 @@ export function useFactoryCardReads(
           queryClient.setQueryData<MetricCardRead[]>(queryKey, (current) => {
             const reads = current ?? [];
             const index = reads.findIndex(
-              (read) => read.cardId === card.cardId,
+              (read) => read.placementId === card.placementId,
             );
             if (index === -1) return [...reads, card];
             if (isAfter(reads[index].asOf, card.asOf)) return reads;
@@ -119,7 +119,7 @@ export function useFactoryCardReads(
   }, [factoryId, hasLoadedReads, queryClient, queryKey, requests]);
 
   const byId = new Map<string, MetricCardRead>(
-    (query.data ?? []).map((read) => [read.cardId, read]),
+    (query.data ?? []).map((read) => [read.placementId, read]),
   );
   return { reads: byId, isLoading: query.isLoading, isError: query.isError };
 }

@@ -1,3 +1,5 @@
+import type { MetricFooter } from "#/types/factory-cards";
+
 export interface AutomationTrigger {
   /**
    * Trigger kind. Known values are the schedule aliases "cron" / "schedule"
@@ -387,16 +389,27 @@ export interface AutomationRunExportRow {
   phase: string | null;
 }
 
+/** One side of a ratio query. */
+export interface FactoryInstalledMetricCardOperand {
+  key: string;
+  stream_name?: string | null;
+  operation: string;
+}
+
 /** A named group of automations (`GET /v1/factories`). */
 export interface FactoryInstalledMetricCard {
   id: string;
-  type: "metric" | string;
+  type: "metric" | "table" | string;
   title: string;
   description?: string | null;
   query?: {
     key?: string | null;
     stream_name?: string | null;
     operation?: string | null;
+    headline_key?: string | null;
+    /** A ratio query has these two in place of `key` and `stream_name`. */
+    numerator?: FactoryInstalledMetricCardOperand | null;
+    denominator?: FactoryInstalledMetricCardOperand | null;
   } | null;
   display?: {
     format?: string | null;
@@ -411,6 +424,7 @@ export interface FactoryInstalledMetricCard {
     window?: string | null;
     group_by?: string | null;
     headline?: string | null;
+    max_rows?: number | null;
   } | null;
 }
 
@@ -425,7 +439,14 @@ export interface Factory {
   /** Outcome key registry; used to infer basic card capabilities. */
   outcome_keys?: Record<
     string,
-    { kind?: string | null; semantics?: string | null; grain?: string | null }
+    {
+      type?: string | null;
+      kind?: string | null;
+      semantics?: string | null;
+      grain?: string | null;
+      shape?: string | null;
+      columns?: import("#/types/factory-cards").TableColumn[] | null;
+    }
   > | null;
   /** Live (not soft-deleted) automations in the factory. */
   automation_count: number;
@@ -441,7 +462,45 @@ export interface FactoryListResponse {
 /** One card on a factory page, as the automation service saves it. */
 export interface FactoryPagePlacement {
   card_id: string;
-  view?: FactoryInstalledMetricCard["default_view"];
+  /** Tells two placements of one card apart. Absent: the placement is known by its `card_id`. */
+  placement_id?: string | null;
+  /** A declared view's fields, plus a title and footer on services that save them. */
+  view?:
+    | (NonNullable<FactoryInstalledMetricCard["default_view"]> & {
+        title?: string | null;
+        footer?: MetricFooter | null;
+      })
+    | null;
+}
+
+/**
+ * The saved options of one placement: every field of a placement's `view`
+ * except `size`. In a change, `null` clears a field and a field left out is
+ * not touched.
+ */
+export interface FactoryCardOptions {
+  title?: string | null;
+  footer?: MetricFooter | null;
+  chart?: string | null;
+  window?: string | null;
+  group_by?: string | null;
+  headline?: string | null;
+  per?: string | null;
+  rate_of?: string | null;
+  compare?: string | null;
+  max_rows?: number | null;
+}
+
+/** One placement's saved options (`.../pages/default/card-options`). */
+export interface FactoryCardOptionsEntry {
+  placement_id: string;
+  card_id: string;
+  options: FactoryCardOptions;
+}
+
+/** Only placements that have options and are still on the layout. */
+export interface FactoryCardOptionsList {
+  options: FactoryCardOptionsEntry[];
 }
 
 /** A factory page (`GET /v1/factories/{id}/pages/default`). */

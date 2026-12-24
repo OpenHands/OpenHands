@@ -6,6 +6,7 @@ import type {
   MetricPoint,
   MetricResult,
   MetricWindow,
+  ScalarMetricCardReadRequest,
 } from "#/types/factory-cards";
 import {
   FIXTURE_SERIES,
@@ -47,9 +48,15 @@ const startOfWeek = (time: number) => {
   return time - weekday * DAY_MS;
 };
 
+function isScalarRequest(
+  request: MetricCardReadRequest,
+): request is ScalarMetricCardReadRequest {
+  return "key" in request;
+}
+
 function readFixture(
   series: FixtureSeries,
-  request: MetricCardReadRequest,
+  request: ScalarMetricCardReadRequest,
 ): MetricResult {
   const first = Date.parse(`${series.firstDay}T00:00:00Z`);
   const asOf = Date.parse(series.asOf);
@@ -131,10 +138,22 @@ export function readFixtureCards(
   requests: readonly MetricCardReadRequest[],
 ): MetricCardRead[] {
   return requests.map((request) => {
+    if (!isScalarRequest(request)) {
+      return {
+        cardId: request.cardId,
+        placementId: request.placementId,
+        asOf: new Date().toISOString(),
+        error: {
+          code: "fixture_table_unsupported",
+          message: `${factoryId} sample data has no table fixture`,
+        },
+      };
+    }
     const series = FIXTURE_SERIES[request.key.name];
     if (!series) {
       return {
         cardId: request.cardId,
+        placementId: request.placementId,
         asOf: new Date().toISOString(),
         error: {
           code: "unknown_key",
@@ -144,6 +163,7 @@ export function readFixtureCards(
     }
     return {
       cardId: request.cardId,
+      placementId: request.placementId,
       asOf: series.asOf,
       result: readFixture(series, request),
     };
