@@ -19,7 +19,7 @@ export const MOCK_FACTORY_ID = "f1000000-0000-0000-0000-000000000001";
 
 export const MOCK_METRICS_FACTORY_ID = "f1000000-0000-0000-0000-000000000002";
 
-/** Merged PRs per day, oldest first; the last day is today. */
+/** Merged PRs per bucket, oldest first; the last bucket is the open one. */
 export const MOCK_MERGED_PRS_PER_DAY = [0, 5, 3, 0, 4, 6, 2, 7];
 
 /** The newest snapshot of the merged PRs factory's Open PRs table card. */
@@ -73,6 +73,25 @@ export const MOCK_FACTORIES: Factory[] = [
         },
         display: { format: "number", unit: "PRs" },
         default_view: { chart: "sparkline", window: "7d", group_by: "day" },
+      },
+      {
+        id: "merged-prs-per-hour",
+        type: "metric",
+        title: "Merged PRs per hour",
+        description:
+          "Merged pull requests per hour recorded by the QA fixture.",
+        query: {
+          key: "merged_prs",
+          stream_name: "code-review",
+          operation: "sum",
+        },
+        display: { format: "number", unit: "PRs" },
+        default_view: {
+          chart: "bars",
+          window: "24h",
+          group_by: "hour",
+          size: "large",
+        },
       },
       {
         id: "reviewed-prs",

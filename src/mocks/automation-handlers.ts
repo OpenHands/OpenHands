@@ -293,11 +293,13 @@ interface MockDraft {
 
 const drafts = new Map<string, MockDraft>();
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+const BUCKET_MS = { day: DAY_MS, hour: HOUR_MS } as const;
 
 /**
  * The service's answer for one installed card (`POST .../pages/default/reads`).
- * Cards with `default_view.group_by` answer a day series ending today.
+ * Cards with `default_view.group_by` of `day` or `hour` answer a series ending in the open bucket.
  */
 function mockFactoryCardRead(factory: Factory, cardId: string, asOf: Date) {
   const card = factory.metric_cards?.find(({ id }) => id === cardId);
@@ -325,22 +327,24 @@ function mockFactoryCardRead(factory: Factory, cardId: string, asOf: Date) {
       error: null,
     };
   }
-  if (card.default_view?.group_by === "day") {
-    const today = until - (until % DAY_MS);
-    const first = today - (MOCK_MERGED_PRS_PER_DAY.length - 1) * DAY_MS;
+  const groupBy = card.default_view?.group_by;
+  if (groupBy === "day" || groupBy === "hour") {
+    const step = BUCKET_MS[groupBy];
+    const open = until - (until % step);
+    const first = open - (MOCK_MERGED_PRS_PER_DAY.length - 1) * step;
     return {
       card_id: cardId,
       as_of: asOfIso,
       result: {
         type: "time_series",
-        group_by: "day",
+        group_by: groupBy,
         window: {
-          label: "7d",
+          label: groupBy === "hour" ? "24h" : "7d",
           since: new Date(first).toISOString(),
           until: asOfIso,
         },
         points: MOCK_MERGED_PRS_PER_DAY.map((value, index) => ({
-          time: new Date(first + index * DAY_MS).toISOString(),
+          time: new Date(first + index * step).toISOString(),
           value,
           count: value > 0 ? 1 : 0,
           state:
