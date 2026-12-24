@@ -3392,6 +3392,7 @@ describe("installed metric card on a factory overview", () => {
       vi.mocked(AutomationService.getFactory).mockResolvedValue(ratioFactory);
       vi.mocked(AutomationService.readFactoryPageCards).mockResolvedValue([
         {
+          placementId: "llm-cache-hit-rate",
           cardId: "llm-cache-hit-rate",
           asOf: "2026-12-17T00:00:00Z",
           result: {
