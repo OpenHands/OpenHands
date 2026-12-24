@@ -27,7 +27,6 @@ import type {
   FactoryPage,
   FactoryPagePlacement,
 } from "#/types/automation";
-import type { MetricCardView } from "#/types/factory-cards";
 
 /** What is being dragged: a card from the picker, which adds a placement, or a placement on the page. */
 export type Dragged =
@@ -235,6 +234,8 @@ export function useFactoryLayout(
       (!savesOptions || cardOptions.data !== undefined),
     /** Card options are saved for each placement, apart from the layout. */
     savesCardOptions: savesOptions,
+    /** The saved card options the page, or the edit in progress, started from. */
+    savedCardOptions: baseOptions,
     isEditing: draft !== null,
     isSaving: savePage.isPending || saveOptions.isPending,
     /** Why a placement's options were not saved, by placement id. */
@@ -328,7 +329,7 @@ export function useFactoryLayout(
     setView: <K extends keyof NonNullable<PlacedCard["view"]>>(
       placementId: string,
       option: K,
-      value: MetricCardView[K] | undefined,
+      value: NonNullable<PlacedCard["view"]>[K] | undefined,
     ) => {
       clearOptionError(placementId);
       change(

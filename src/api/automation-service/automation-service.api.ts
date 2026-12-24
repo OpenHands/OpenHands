@@ -475,7 +475,7 @@ function metricReadRequestBody(requests: readonly MetricCardReadRequest[]) {
           placement_id: request.placementId,
         }),
         // Only a service that saves card options lets a placement choose a
-        // window or buckets, and it reads this preview over the saved view.
+        // window, buckets or rows, and it reads this preview over the saved view.
         ...(view && { view }),
       };
     }),
@@ -483,7 +483,9 @@ function metricReadRequestBody(requests: readonly MetricCardReadRequest[]) {
 }
 
 function previewView(request: MetricCardReadRequest) {
-  if (!("headline" in request)) return null;
+  if (!("headline" in request)) {
+    return request.previewMaxRows ? { max_rows: request.previewMaxRows } : null;
+  }
   const view = {
     ...(request.previewWindow && { window: request.previewWindow }),
     ...(request.previewGroupBy && { group_by: request.previewGroupBy }),

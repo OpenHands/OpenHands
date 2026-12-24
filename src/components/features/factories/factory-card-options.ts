@@ -157,16 +157,32 @@ export function resolveCardView(
   return resolveView(card.declaration, size, allowed, card.viewChoices);
 }
 
+/** A saved row count above the declared one falls back to the declared one. */
 export function resolveTableCardView(
   declaration: TableCardDeclaration,
   size: CardSize,
-  saved: Partial<MetricCardView> | undefined,
+  saved: Partial<TableCardView> | undefined,
 ): TableCardView {
+  const declared = declaration.view.maxRows;
   return {
     ...declaration.view,
     size,
     ...(saved?.title?.trim() && { title: saved.title.trim() }),
+    maxRows:
+      saved?.maxRows && saved.maxRows < declared ? saved.maxRows : declared,
   };
+}
+
+const ROW_CHOICES = [3, 5, 10];
+
+/** The row counts a Table card offers: its declared count, fewer, and the one in use. */
+export function rowChoicesFor(
+  declaration: TableCardDeclaration,
+  current: number,
+): number[] {
+  const declared = declaration.view.maxRows;
+  const fewer = ROW_CHOICES.filter((rows) => rows < declared);
+  return [...new Set([...fewer, current, declared])].sort((a, b) => a - b);
 }
 
 /** The read a placed card asks the service for. */
@@ -174,10 +190,25 @@ export function readRequest(
   declaration: FactoryMetricCardDeclaration,
   view: MetricCardView | TableCardView,
   placementId: string,
-  { savesCardOptions = false }: { savesCardOptions?: boolean } = {},
+  {
+    savesCardOptions = false,
+    hasSavedRows = false,
+  }: { savesCardOptions?: boolean; hasSavedRows?: boolean } = {},
 ): MetricCardReadRequest {
   if (declaration.type === "table") {
-    return { cardId: declaration.id, placementId, window: view.window };
+    if (!("maxRows" in view)) {
+      throw new Error(`Table card ${declaration.id} has a metric view`);
+    }
+    // The declared count is sent only over a saved one: left out, the service
+    // reads the saved count, even when the edit just took it back.
+    const isChosen = view.maxRows !== declaration.view.maxRows;
+    return {
+      cardId: declaration.id,
+      placementId,
+      window: view.window,
+      ...(savesCardOptions &&
+        (isChosen || hasSavedRows) && { previewMaxRows: view.maxRows }),
+    };
   }
   if (!("headline" in view)) {
     throw new Error(`Metric card ${declaration.id} has a table view`);

@@ -147,6 +147,11 @@ describe("Automation MSW Handlers", () => {
               { card_id: "merged-prs" },
               { card_id: "merged-prs-over-time" },
               { card_id: "open-prs" },
+              {
+                card_id: "open-prs",
+                placement_id: "open-prs-2",
+                view: { max_rows: 2 },
+              },
             ],
           }),
         },
@@ -174,6 +179,7 @@ describe("Automation MSW Handlers", () => {
         total_rows: 5,
       });
       expect(cards[2].result.rows).toHaveLength(3);
+      expect(cards[3].result.rows).toHaveLength(2);
     });
   });
 
