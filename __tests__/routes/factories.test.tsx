@@ -2483,6 +2483,7 @@ describe("a factory's saved overview layout", () => {
       "platform:failed",
       "platform:success-rate",
       "platform:runs-per-day",
+      "platform:conversations",
     ]);
   });
 
