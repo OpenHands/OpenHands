@@ -1835,6 +1835,75 @@ describe("AutomationSetupPanel", () => {
     ).toBeInTheDocument();
   });
 
+  it("holds Save draft and Create until an agent update has streamed into the form", async () => {
+    // Arrange
+    vi.useFakeTimers();
+    vi.mocked(AutomationService.createAutomationDraft).mockResolvedValue({
+      id: "automation-1",
+    });
+    const conversationId = "conv-agent-update-save";
+    const draft: AutomationSetupDraft = { prompt: "", kind: "prompt" };
+    initializeAutomationFormSession(conversationId, draft);
+    renderPanel(draft, conversationId);
+    const save = screen.getByTestId("automation-setup-save-draft");
+    const create = screen.getByTestId("automation-setup-create");
+    expect(save).toBeEnabled();
+    expect(create).toBeEnabled();
+
+    // Act — the agent fills the form; its fields stream in one by one.
+    await act(async () => {
+      handleAutomationFormUpdateAction(
+        {
+          kind: AUTOMATION_FORM_UPDATE_ACTION_KIND,
+          fields: {
+            name: "QA Defect",
+            prompt: "Reply pong. Do not run any tools.",
+            frequency: "custom",
+            customSchedule: "0 0 1 1 *",
+            timezone: "UTC",
+          },
+        },
+        conversationId,
+        "agent-event-save",
+        "2026-01-01T00:00:00.000Z",
+      );
+      await vi.advanceTimersByTimeAsync(
+        AGENT_FIELD_STREAM_CHARACTER_DELAY_MS * 3,
+      );
+    });
+
+    // Assert — the form still trails the agent, so neither can persist it.
+    expect(screen.getByTestId("automation-setup-prompt")).not.toHaveValue(
+      "Reply pong. Do not run any tools.",
+    );
+    expect(save).toBeDisabled();
+    expect(create).toBeDisabled();
+
+    // Act — the last field lands; then create.
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+    expect(save).toBeEnabled();
+    expect(create).toBeEnabled();
+    vi.useRealTimers();
+    fireEvent.click(create);
+
+    // Assert — the request carries everything the agent filled.
+    await waitFor(() =>
+      expect(AutomationService.createAutomationDraft).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: "QA Defect",
+          prompt: "Reply pong. Do not run any tools.",
+          trigger: expect.objectContaining({
+            schedule: "0 0 1 1 *",
+            timezone: "UTC",
+          }),
+        }),
+        expect.anything(),
+      ),
+    );
+  });
+
   it("keeps agent-filled fields after leaving the conversation and returning", async () => {
     const conversationId = "conv-return-after-agent-fill";
     const draft: AutomationSetupDraft = { prompt: "", kind: "prompt" };
