@@ -7,11 +7,13 @@ import {
   choicesFor,
   readRequest,
   resolveCardView,
+  viewChanges,
 } from "#/components/features/factories/factory-card-options";
 import {
   BUILTIN_CARDS,
   addCard,
   cardOptionChanges,
+  cardOptionsFromView,
   factoryCardsFor,
   findFactoryCard,
   layoutChanges,
@@ -51,8 +53,12 @@ describe("card view options", () => {
     // Act
     const view = resolveCardView(card, "tall", undefined);
 
-    // Assert
-    expect(view).toEqual({ ...card.declaration.view, size: "tall" });
+    // Assert: a chart shows the bucket it is read in, not "from the window".
+    expect(view).toEqual({
+      ...card.declaration.view,
+      size: "tall",
+      bucket: "day",
+    });
   });
 
   it("offers no window total for a level key", () => {
@@ -393,6 +399,96 @@ describe("an installed metric card's options", () => {
     // Assert
     expect(offered(weekly).bucket).toEqual(["auto", "week"]);
     expect(request).toMatchObject({ bucket: "week", previewGroupBy: "week" });
+  });
+
+  it("saves the bucket a chart is read in when the spec names none, so the service can draw it", () => {
+    // Arrange
+    const spend = installed("spend", true);
+    const weekly = installedFrom(
+      { query: { key: "velocity", operation: "sum" } },
+      {},
+      { velocity: { kind: "flow", grain: "week" } },
+    );
+
+    // Act
+    const charted = viewChanges(spend, "tall", undefined, "chart", "sparkline");
+    const chartedWeekly = viewChanges(
+      weekly,
+      "tall",
+      undefined,
+      "chart",
+      "sparkline",
+    );
+    const view = resolveCardView(spend, "tall", charted);
+
+    // Assert
+    expect(charted).toEqual({ chart: "sparkline", bucket: "day" });
+    expect(chartedWeekly).toEqual({ chart: "sparkline", bucket: "week" });
+    expect(cardOptionsFromView(charted)).toEqual({
+      chart: "sparkline",
+      group_by: "day",
+    });
+    expect(
+      choicesFor(
+        spend.declaration,
+        "tall",
+        spend.viewChoices,
+        view.window,
+        view,
+      ).bucket,
+    ).toEqual(["day", "week"]);
+  });
+
+  it("keeps reading from the window, and saves no bucket, while nothing is bucketed", () => {
+    // Arrange
+    const spend = installed("spend", true);
+
+    // Act
+    const changes = viewChanges(spend, "tall", undefined, "window", "30d");
+    const view = resolveCardView(spend, "tall", changes);
+
+    // Assert
+    expect(changes).toEqual({ window: "30d" });
+    expect(view.bucket).toBe("auto");
+    expect(offered(spend).bucket).toContain("auto");
+  });
+
+  it("shows the bucket of a chart saved without one, and saves it with the next choice", () => {
+    // Arrange: options saved before the bucket was saved with the chart.
+    const spend = installed("spend", true);
+    const saved = { chart: "sparkline" } as const;
+
+    // Act
+    const view = resolveCardView(spend, "tall", saved);
+    const changes = viewChanges(spend, "tall", saved, "window", "30d");
+
+    // Assert
+    expect(view.bucket).toBe("day");
+    expect(
+      readRequest(spend.declaration, view, spend.id, {
+        savesCardOptions: true,
+      }),
+    ).toMatchObject({ bucket: "day", previewGroupBy: "day" });
+    expect(changes).toEqual({ window: "30d", bucket: "day" });
+  });
+
+  it("saves no bucket when the spec declares one, and no value the spec declares", () => {
+    // Arrange
+    const merged = installed("merged-prs", true);
+
+    // Act
+    const window = viewChanges(merged, "tall", undefined, "window", "30d");
+    const declared = viewChanges(
+      merged,
+      "tall",
+      { chart: "none" },
+      "chart",
+      "sparkline",
+    );
+
+    // Assert
+    expect(window).toEqual({ window: "30d" });
+    expect(declared).toEqual({ chart: undefined });
   });
 
   it("offers every size when the spec names none, starting at its declared size", () => {
