@@ -18,6 +18,7 @@ import {
 import { I18nKey } from "#/i18n/declaration";
 import { Settings, SettingsSchema, SettingsScope } from "#/types/settings";
 import { extractModelAndProvider } from "#/utils/extract-model-and-provider";
+import { providerForLlmSelection } from "#/utils/provider-upload-limits";
 import {
   inferInitialView,
   type SettingsFormValues,
@@ -185,7 +186,9 @@ export function LlmSettingsScreen({
     null,
   );
   // Seed the provider from the persisted model so the note is correct before
-  // the user touches the selector.
+  // the user touches the selector. A subscription profile stores a bare model
+  // id, so the auth type and vendor name the provider there; a bare api-key
+  // model stays ambiguous and leaves the note hidden.
   React.useEffect(() => {
     const persistedModel =
       (typeof initialValueOverrides?.["llm.model"] === "string"
@@ -195,9 +198,22 @@ export function LlmSettingsScreen({
         ? persistedLlmSettings.model
         : undefined);
     if (!persistedModel) return;
-    const { provider } = extractModelAndProvider(persistedModel);
+    const provider = providerForLlmSelection({
+      model: persistedModel,
+      authType:
+        initialValueOverrides?.[LLM_AUTH_TYPE_KEY] ??
+        persistedLlmSettings?.auth_type,
+      subscriptionVendor:
+        initialValueOverrides?.[LLM_SUBSCRIPTION_VENDOR_KEY] ??
+        persistedLlmSettings?.subscription_vendor,
+    });
     if (provider) setSelectedProvider(provider);
-  }, [initialValueOverrides?.["llm.model"], persistedLlmSettings?.model]);
+  }, [
+    initialValueOverrides?.["llm.model"],
+    persistedLlmSettings?.model,
+    persistedLlmSettings?.auth_type,
+    persistedLlmSettings?.subscription_vendor,
+  ]);
   const { data: subscriptionModels } = useOpenAISubscriptionModels({
     enabled: enableSubscriptionModels,
   });

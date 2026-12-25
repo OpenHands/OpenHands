@@ -106,7 +106,9 @@ export function parseArgs(argv = process.argv.slice(2), env = process.env) {
     basePath: "/",
     vscodeBasePath: null,
     // Deployment overrides for the per-provider image upload limits, as JSON.
-    providerUploadLimits: null,
+    // `undefined` means "not given"; an explicit empty flag sets `null`, which
+    // suppresses the environment fallback below.
+    providerUploadLimits: undefined,
     // Also settable via the --disable-telemetry flag below.
     disableTelemetry: isEnvFlagEnabled(env.AGENT_CANVAS_DISABLE_TELEMETRY),
     // Resolved after the argument loop so a bad policy cannot break --help.
@@ -153,6 +155,9 @@ export function parseArgs(argv = process.argv.slice(2), env = process.env) {
         config.lockToCloud = argv[++i] || null;
         break;
       case "--provider-upload-limits":
+        // `|| null` and not `??`: an explicitly empty value (`""`) is recorded
+        // as `null`, which disables the environment fallback below. The
+        // default stays `undefined`, so "not given" still takes the env var.
         config.providerUploadLimits = argv[++i] || null;
         break;
       case "--base-path":
@@ -202,6 +207,7 @@ export function parseArgs(argv = process.argv.slice(2), env = process.env) {
       case "--help":
         showHelp();
         process.exit(0);
+        break;
       default:
         throw new Error(`Unknown flag: ${flag}`);
     }
@@ -224,7 +230,10 @@ export function parseArgs(argv = process.argv.slice(2), env = process.env) {
   // environment, as JSON (e.g. '{"anthropic": 10}'). The flag wins over the
   // environment, and an unparsable value is ignored rather than fatal, so a
   // typo cannot take the whole server down.
-  if (!config.providerUploadLimits && env.AGENT_CANVAS_PROVIDER_UPLOAD_LIMITS) {
+  if (
+    config.providerUploadLimits === undefined &&
+    env.AGENT_CANVAS_PROVIDER_UPLOAD_LIMITS
+  ) {
     config.providerUploadLimits = env.AGENT_CANVAS_PROVIDER_UPLOAD_LIMITS;
   }
 

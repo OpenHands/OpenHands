@@ -1440,6 +1440,14 @@ describe("ChatInterface - Tracking", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    // These cases seed composer images, so UploadedImage creates a preview
+    // object URL. jsdom's Blob cannot be read by Vitest, so replace just the
+    // two URL methods (a full global swap would also undo the shared
+    // ResizeObserver stub) the way the uploaded-image tests do.
+    vi.spyOn(URL, "createObjectURL").mockImplementation(
+      (file: File | MediaSource) => `blob:preview/${(file as File).name}`,
+    );
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
     mockSend.mockResolvedValue({ queued: false });
     queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
@@ -1458,6 +1466,10 @@ describe("ChatInterface - Tracking", () => {
       isLoading: false,
     });
     useEventStore.setState({ events: [], eventIds: new Set(), uiEvents: [] });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   function renderInterface() {

@@ -137,6 +137,12 @@ export function validateIndividualFileSizes(
  * selection whose every file passed individually can never exceed the sum of
  * those same ceilings. Taking the maximum keeps the check meaningful while
  * staying consistent with the individual one.
+ *
+ * The ceiling is derived from the files being **added**, never from the ones
+ * already attached. Existing files were accepted against their own limits, and
+ * an already-attached image must not raise the ceiling a new PDF is measured
+ * against: the provider never receives that PDF, so the generic attachment
+ * limit still bounds it.
  */
 function aggregateLimitFor(
   files: File[],
@@ -167,10 +173,7 @@ export function validateTotalFileSize(
   const newFilesSize = newFiles.reduce((sum, file) => sum + file.size, 0);
   const totalSize = currentTotalSize + newFilesSize;
 
-  const { limitBytes, limitMb } = aggregateLimitFor(
-    [...existingFiles, ...newFiles],
-    limits,
-  );
+  const { limitBytes, limitMb } = aggregateLimitFor(newFiles, limits);
 
   if (totalSize > limitBytes) {
     const totalSizeMB = (totalSize / (1024 * 1024)).toFixed(1);

@@ -18,6 +18,7 @@ import {
   hasProviderImageLimit,
   isImageAttachment,
   listProviderImageLimits,
+  providerForLlmSelection,
   providerForModelId,
 } from "#/utils/provider-upload-limits";
 import {
@@ -99,6 +100,46 @@ describe("provider ids the app actually passes in", () => {
     expect(providerForModelId("/claude")).toBeNull();
     expect(providerForModelId("/")).toBeNull();
     expect(providerForModelId("")).toBeNull();
+  });
+});
+
+describe("providerForLlmSelection resolves a persisted LLM config", () => {
+  it("prefers the model's provider prefix", () => {
+    expect(
+      providerForLlmSelection({ model: "anthropic/claude-sonnet-4-5" }),
+    ).toBe("anthropic");
+  });
+
+  it("resolves a bare subscription model from its vendor", () => {
+    // Subscription profiles persist the id verbatim, with no prefix.
+    expect(
+      providerForLlmSelection({
+        model: "gpt-5.6-sol",
+        authType: "subscription",
+        subscriptionVendor: "openai",
+      }),
+    ).toBe("openai");
+  });
+
+  it("defaults a subscription to openai when the vendor is absent", () => {
+    expect(
+      providerForLlmSelection({
+        model: "gpt-5.6-sol",
+        authType: "subscription",
+      }),
+    ).toBe("openai");
+  });
+
+  it("stays null for a bare api-key model, which genuinely has no provider", () => {
+    expect(
+      providerForLlmSelection({ model: "gpt-4o", authType: "api_key" }),
+    ).toBeNull();
+    expect(providerForLlmSelection({ model: "gpt-4o" })).toBeNull();
+  });
+
+  it("stays null with no model at all", () => {
+    expect(providerForLlmSelection(null)).toBeNull();
+    expect(providerForLlmSelection({})).toBeNull();
   });
 });
 
@@ -321,6 +362,38 @@ describe("aggregate ceiling across mixed file kinds", () => {
       resolveUploadLimits("gemini"),
     );
     expect(result.isValid).toBe(true);
+  });
+
+  it("does not let an existing image raise the ceiling a new PDF is held to", () => {
+    // The provider never receives a PDF, so it is bounded by the generic 3MB
+    // limit. An already-attached image must not lift that ceiling: a 3.5MB PDF
+    // is over its own limit even though the existing image passed the
+    // provider's.
+    const result = validateFiles(
+      [fileWithSize("report.pdf", 3.5 * MB, "application/pdf")],
+      [fileWithSize("existing.png", 3.5 * MB)],
+      resolveUploadLimits("anthropic"),
+    );
+    expect(result.isValid).toBe(false);
+    expect(result.errorMessage).toContain("Files exceeding 3MB");
+  });
+
+  it("does not let an existing image lift the ceiling for a new non-image batch", () => {
+    // The provider's image ceiling must not bound the generic 3MB limit a new
+    // batch of PDFs is held to: without scoping the ceiling to the new files,
+    // an already-attached 10MB image would let 13MB of new PDFs through.
+    const result = validateFiles(
+      [
+        fileWithSize("a.pdf", 1 * MB, "application/pdf"),
+        fileWithSize("b.pdf", 1 * MB, "application/pdf"),
+        fileWithSize("c.pdf", 1 * MB, "application/pdf"),
+        fileWithSize("d.pdf", 1 * MB, "application/pdf"),
+      ],
+      [fileWithSize("existing.png", 10 * MB)],
+      resolveUploadLimits("gemini"),
+    );
+    expect(result.isValid).toBe(false);
+    expect(result.errorMessage).toContain("Total file size would be 14.0MB");
   });
 
   it("runs the individual check before the aggregate check", () => {

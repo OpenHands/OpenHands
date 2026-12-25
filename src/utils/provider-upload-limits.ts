@@ -1,3 +1,9 @@
+import {
+  LLM_AUTH_TYPE_SUBSCRIPTION,
+  OPENAI_SUBSCRIPTION_VENDOR,
+  resolveLlmAuthType,
+} from "#/constants/llm-subscription";
+
 /**
  * Maximum attachment size per LLM provider.
  *
@@ -268,13 +274,46 @@ export function getEmbeddedImagePayloadLimitBytes(limits: {
  * Resolve the provider for a model id, for the callers that only have the id.
  *
  * A prefixed id (`anthropic/claude-sonnet-4-5`) names its provider. A bare id
- * does not, and Canvas persists OpenAI models bare, so the provider cannot be
- * recovered from the id alone — the caller that knows the selection must pass
- * it in. This helper therefore returns null for a bare id instead of guessing.
+ * does not, so the provider cannot be recovered from the id alone — the caller
+ * that knows the selection must pass it in. This helper therefore returns null
+ * for a bare id instead of guessing.
  */
 export function providerForModelId(model: string | null): string | null {
   if (!model) return null;
   const separator = model.indexOf("/");
   if (separator <= 0) return null;
   return model.slice(0, separator);
+}
+
+/** The bits of a persisted LLM configuration that name its provider. */
+export interface LlmProviderSelection {
+  model?: string | null;
+  authType?: unknown;
+  subscriptionVendor?: unknown;
+}
+
+/**
+ * Resolve the provider for a persisted LLM configuration.
+ *
+ * A prefixed model id is authoritative. When the id is bare — subscription
+ * profiles and the advanced-view custom model input store the id verbatim,
+ * without a provider prefix — the auth type still names the provider: a
+ * subscription runs against its vendor (OpenAI today), so the bare id is not
+ * ambiguous. Only an api-key profile with a bare custom model genuinely lacks
+ * a provider, and it returns null so the caller falls back instead of guessing.
+ */
+export function providerForLlmSelection(
+  selection: LlmProviderSelection | null | undefined,
+): string | null {
+  const fromModel = providerForModelId(selection?.model ?? null);
+  if (fromModel) return fromModel;
+
+  if (resolveLlmAuthType(selection?.authType) === LLM_AUTH_TYPE_SUBSCRIPTION) {
+    const vendor = selection?.subscriptionVendor;
+    return typeof vendor === "string" && vendor.length > 0
+      ? vendor
+      : OPENAI_SUBSCRIPTION_VENDOR;
+  }
+
+  return null;
 }

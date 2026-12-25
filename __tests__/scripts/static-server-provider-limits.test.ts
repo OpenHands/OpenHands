@@ -74,6 +74,15 @@ describe("static-server.mjs provider upload limits", () => {
     expect(config.providerUploadLimits).toBe('{"gemini":25}');
   });
 
+  it("treats an explicitly empty flag as disabling the environment fallback", () => {
+    // Operators disable overrides by passing the flag empty; the exported env
+    // var they may have set for other tooling must not sneak back in.
+    const config = parseArgs(["--provider-upload-limits", ""], {
+      AGENT_CANVAS_PROVIDER_UPLOAD_LIMITS: '{"gemini":25}',
+    } as NodeJS.ProcessEnv);
+    expect(config.providerUploadLimits).toBeNull();
+  });
+
   it("prefers the flag over the environment variable", () => {
     const config = parseArgs(["--provider-upload-limits", '{"anthropic":10}'], {
       AGENT_CANVAS_PROVIDER_UPLOAD_LIMITS: '{"gemini":25}',

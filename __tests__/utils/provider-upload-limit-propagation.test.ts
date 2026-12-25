@@ -20,7 +20,11 @@ const sendMessageWithAttachments = vi.fn();
 const conversationState: { data: { llm_model?: string } | undefined } = {
   data: undefined,
 };
-const settingsState: { data: { llm_model?: string } | undefined } = {
+const settingsState: {
+  data:
+    | { llm_model?: string; agent_settings?: Record<string, unknown> }
+    | undefined;
+} = {
   data: undefined,
 };
 
@@ -107,6 +111,23 @@ describe("the provider survives to the send path", () => {
 
     expect(result.current.provider).toBeNull();
     expect(result.current.imageLimitMb).toBe(3);
+  });
+
+  it("resolves a bare subscription model to its vendor", () => {
+    // Subscription profiles persist bare model ids, so the auth type and vendor
+    // name the provider. The bare id alone would otherwise fall back to 3MB.
+    conversationState.data = { llm_model: "gpt-5.6-sol" };
+    settingsState.data = {
+      llm_model: "gpt-5.6-sol",
+      agent_settings: {
+        llm: { model: "gpt-5.6-sol", auth_type: "subscription" },
+      },
+    };
+
+    const { result } = renderHook(() => useCurrentUploadLimits());
+
+    expect(result.current.provider).toBe("openai");
+    expect(result.current.imageLimitMb).toBe(getProviderImageLimitMb("openai"));
   });
 
   it("prefers the conversation model over the global setting", () => {
