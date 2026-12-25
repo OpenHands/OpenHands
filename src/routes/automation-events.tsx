@@ -22,6 +22,16 @@ import { copyToClipboard } from "#/utils/copy-to-clipboard";
 
 const PAGE_SIZE = 50;
 
+type CustomWebhookSignatureScheme =
+  "hmac_sha256_hex" | "standard_webhooks" | "slack_v0";
+
+const DEFAULT_SIGNATURE_SCHEME: CustomWebhookSignatureScheme =
+  "hmac_sha256_hex";
+const DEFAULT_EVENT_KEY_EXPR = "type";
+const DEFAULT_SIGNATURE_HEADER = "X-Signature-256";
+const SLACK_EVENT_KEY_EXPR = "event.type";
+const SLACK_SIGNATURE_HEADER = "X-Slack-Signature";
+
 export const clientLoader = () => {
   if (!getEventsPageSpec()) {
     throw new Response(null, { status: 404, statusText: "Not Found" });
@@ -51,6 +61,13 @@ function EventsContent({
   const [generatedSecret, setGeneratedSecret] = useState<string | null>(null);
   const [copyMessage, setCopyMessage] = useState<string | null>(null);
   const [suppliedSecretNotice, setSuppliedSecretNotice] = useState(false);
+  const [signatureScheme, setSignatureScheme] =
+    useState<CustomWebhookSignatureScheme>(DEFAULT_SIGNATURE_SCHEME);
+  const [signatureHeader, setSignatureHeader] = useState(
+    DEFAULT_SIGNATURE_HEADER,
+  );
+  const [eventKeyExpr, setEventKeyExpr] = useState(DEFAULT_EVENT_KEY_EXPR);
+  const isSlackV0 = signatureScheme === "slack_v0";
   const [action, setAction] = useState<{
     kind: "edit" | "delete";
     source: CustomWebhook;
@@ -161,25 +178,49 @@ function EventsContent({
     }
   }
 
+  function resetCustomWebhookFields() {
+    setSignatureScheme(DEFAULT_SIGNATURE_SCHEME);
+    setSignatureHeader(DEFAULT_SIGNATURE_HEADER);
+    setEventKeyExpr(DEFAULT_EVENT_KEY_EXPR);
+  }
+
+  function changeSignatureScheme(next: CustomWebhookSignatureScheme) {
+    setSignatureScheme(next);
+    if (next === "slack_v0") {
+      setSignatureHeader(SLACK_SIGNATURE_HEADER);
+      setEventKeyExpr(SLACK_EVENT_KEY_EXPR);
+      return;
+    }
+    // Leaving Slack v0 only rewrites the values it prefilled, so a header or
+    // expression the user typed themselves survives the switch.
+    setSignatureHeader((current) =>
+      current === SLACK_SIGNATURE_HEADER ? DEFAULT_SIGNATURE_HEADER : current,
+    );
+    setEventKeyExpr((current) =>
+      current === SLACK_EVENT_KEY_EXPR ? DEFAULT_EVENT_KEY_EXPR : current,
+    );
+  }
+
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canManage || isCreating) return;
     const form = event.currentTarget;
     const data = new FormData(form);
     const secret = String(data.get("webhook_secret") ?? "");
+    if (isSlackV0 && !secret.trim()) return;
     setCreating(true);
     setCreateError(null);
     try {
       const result = await AutomationService.createCustomWebhook({
         name: String(data.get("name") ?? "").trim(),
         source: String(data.get("source") ?? "").trim(),
-        event_key_expr: String(data.get("event_key_expr") ?? "type").trim(),
-        signature_header: String(
-          data.get("signature_header") ?? "X-Signature-256",
-        ).trim(),
+        event_key_expr: eventKeyExpr.trim(),
+        signature_header: signatureHeader.trim(),
+        signature_scheme: signatureScheme,
         ...(secret ? { webhook_secret: secret } : {}),
       });
       form.reset();
+      resetCustomWebhookFields();
       setFormOpen(false);
       setGeneratedSecret(result.webhook_secret || null);
       setSuppliedSecretNotice(!!secret && !result.webhook_secret);
@@ -219,6 +260,7 @@ function EventsContent({
             onClick={() => {
               setFormOpen((open) => !open);
               setCreateError(null);
+              resetCustomWebhookFields();
             }}
           >
             {t(
@@ -359,7 +401,8 @@ function EventsContent({
                 {t(I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_EVENT_KEY_EXPR)}
                 <input
                   name="event_key_expr"
-                  defaultValue="type"
+                  value={eventKeyExpr}
+                  onChange={(event) => setEventKeyExpr(event.target.value)}
                   required
                   maxLength={500}
                   className="rounded border border-border p-2"
@@ -369,24 +412,67 @@ function EventsContent({
                 {t(I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SIGNATURE_HEADER)}
                 <input
                   name="signature_header"
-                  defaultValue="X-Signature-256"
+                  value={signatureHeader}
+                  onChange={(event) => setSignatureHeader(event.target.value)}
                   required
                   maxLength={100}
                   className="rounded border border-border p-2"
                 />
               </label>
+              <div className="flex flex-col gap-1 text-sm">
+                <label htmlFor="webhook-signature-scheme-id">
+                  {t(I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SIGNATURE_SCHEME)}
+                </label>
+                <select
+                  id="webhook-signature-scheme-id"
+                  name="signature_scheme"
+                  value={signatureScheme}
+                  onChange={(event) =>
+                    changeSignatureScheme(
+                      event.target.value as CustomWebhookSignatureScheme,
+                    )
+                  }
+                  className="rounded border border-border p-2"
+                >
+                  <option value="hmac_sha256_hex">
+                    {t(
+                      I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SIGNATURE_SCHEME_HMAC,
+                    )}
+                  </option>
+                  <option value="standard_webhooks">
+                    {t(
+                      I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SIGNATURE_SCHEME_STANDARD,
+                    )}
+                  </option>
+                  <option value="slack_v0">
+                    {t(
+                      I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SIGNATURE_SCHEME_SLACK,
+                    )}
+                  </option>
+                </select>
+              </div>
               <label className="flex flex-col gap-1 text-sm">
-                {t(I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SECRET)}
+                {t(
+                  isSlackV0
+                    ? I18nKey.AUTOMATIONS$EVENTS$SLACK_SIGNING_SECRET
+                    : I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SECRET,
+                )}
                 <input
                   name="webhook_secret"
                   type="password"
+                  required={isSlackV0}
+                  pattern={isSlackV0 ? ".*\\S.*" : undefined}
                   minLength={8}
                   maxLength={255}
                   autoComplete="new-password"
                   className="rounded border border-border p-2"
                 />
                 <span className="text-muted">
-                  {t(I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SECRET_HELP)}
+                  {t(
+                    isSlackV0
+                      ? I18nKey.AUTOMATIONS$EVENTS$SLACK_SIGNING_SECRET_HELP
+                      : I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_SECRET_HELP,
+                  )}
                 </span>
               </label>
               {createError && (
