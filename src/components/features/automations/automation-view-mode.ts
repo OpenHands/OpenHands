@@ -7,12 +7,26 @@ export function readStoredAutomationViewMode(): AutomationViewMode {
     return "grid";
   }
 
-  const stored = window.localStorage.getItem(AUTOMATIONS_VIEW_MODE_STORAGE_KEY);
-  return stored === "list" ? "list" : "grid";
+  try {
+    const stored = window.localStorage.getItem(
+      AUTOMATIONS_VIEW_MODE_STORAGE_KEY,
+    );
+    return stored === "list" ? "list" : "grid";
+  } catch {
+    return "grid";
+  }
 }
 
 export function writeStoredAutomationViewMode(view: AutomationViewMode): void {
-  window.localStorage.setItem(AUTOMATIONS_VIEW_MODE_STORAGE_KEY, view);
+  if (typeof window === "undefined") {
+    return;
+  }
+
+  try {
+    window.localStorage.setItem(AUTOMATIONS_VIEW_MODE_STORAGE_KEY, view);
+  } catch {
+    // Ignore storage quota or security errors in restricted environments.
+  }
 }
 
 /** Shared chrome for the dashboard list and the home activity list. */
