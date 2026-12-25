@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   getActionContent: vi.fn(),
   getObservationContent: vi.fn(),
   getACPToolCallContent: vi.fn(),
+  getACPToolCallImageSrcs: vi.fn<() => string[]>(),
   getACPToolCallTitleKey: vi.fn(),
   stripRedundantTitlePrefix: vi.fn(),
   resolveVisualizerBody: vi.fn(),
@@ -43,6 +44,7 @@ vi.mock("./get-observation-content", () => ({
 
 vi.mock("./get-acp-tool-call-content", () => ({
   getACPToolCallContent: mocks.getACPToolCallContent,
+  getACPToolCallImageSrcs: mocks.getACPToolCallImageSrcs,
   getACPToolCallTitleKey: mocks.getACPToolCallTitleKey,
   stripRedundantTitlePrefix: mocks.stripRedundantTitlePrefix,
 }));
@@ -179,6 +181,7 @@ beforeEach(() => {
   mocks.translate.mockImplementation((key) => `translated:${key}`);
   mocks.getActionContent.mockReturnValue("action details");
   mocks.getObservationContent.mockReturnValue("observation details");
+  mocks.getACPToolCallImageSrcs.mockReturnValue([]);
   mocks.resolveVisualizerBody.mockReturnValue(null);
 });
 

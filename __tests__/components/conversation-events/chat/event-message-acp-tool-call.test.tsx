@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "test-utils";
 import { EventMessage } from "#/components/conversation-events/chat/event-message";
@@ -15,6 +15,10 @@ vi.mock("#/hooks/use-conversation-id", () => ({
   useOptionalConversationId: () => ({ conversationId: "test-conversation-id" }),
   useConversationId: () => ({ conversationId: "test-conversation-id" }),
 }));
+
+const PNG_BASE64 =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+const PNG_DATA_URI = `data:image/png;base64,${PNG_BASE64}`;
 
 const makeEvent = (
   overrides: Partial<ACPToolCallEvent> = {},
@@ -141,6 +145,7 @@ describe("EventMessage - ACPToolCallEvent dispatch", () => {
     // Markdown renderer wraps code blocks but the plain text survives.
     expect(screen.getByText(/gh pr diff 490/)).toBeInTheDocument();
     expect(screen.getByText(/diff output here/)).toBeInTheDocument();
+    expect(screen.queryByTestId("image-preview")).not.toBeInTheDocument();
   });
 
   it("shows the diff from content instead of the model-facing raw_output for an edit", async () => {
@@ -200,5 +205,162 @@ describe("EventMessage - ACPToolCallEvent dispatch", () => {
 
     await user.hover(screen.getByText(/diff output here/));
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+
+  it("renders mixed text and snake_case image blocks and opens/closes the full-size lightbox", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <EventMessage
+        event={makeEvent({
+          title: "Read desktop-screenshot.png",
+          tool_kind: "read",
+          raw_input: null,
+          raw_output: null,
+          content: [
+            {
+              type: "content",
+              content: {
+                type: "text",
+                text: "Captured 1920x1080 desktop screenshot",
+              },
+            },
+            {
+              type: "content",
+              content: {
+                type: "image",
+                mime_type: "image/png",
+                data: PNG_BASE64,
+              },
+            },
+          ],
+        })}
+        isLastMessage={false}
+        isInLast10Actions={false}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "BUTTON$EXPAND" }));
+
+    expect(
+      screen.getByText(/Captured 1920x1080 desktop screenshot/),
+    ).toBeInTheDocument();
+    const preview = screen.getByTestId("image-preview");
+    expect(within(preview).getByRole("img")).toHaveAttribute(
+      "src",
+      PNG_DATA_URI,
+    );
+    expect(screen.queryByTestId("image-lightbox")).not.toBeInTheDocument();
+
+    await user.click(screen.getByTestId("expand-image-button"));
+    const lightbox = screen.getByTestId("image-lightbox");
+    expect(within(lightbox).getByRole("img")).toHaveAttribute(
+      "src",
+      PNG_DATA_URI,
+    );
+
+    await user.click(screen.getByTestId("image-lightbox-close"));
+    expect(screen.queryByTestId("image-lightbox")).not.toBeInTheDocument();
+
+    await user.click(screen.getByTestId("expand-image-button"));
+    expect(screen.getByTestId("image-lightbox")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByTestId("image-lightbox")).not.toBeInTheDocument();
+  });
+
+  it("renders image-only output and accepts ACP wire camelCase mimeType", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <EventMessage
+        event={makeEvent({
+          title: "Read desktop-screenshot.png",
+          tool_kind: "read",
+          raw_input: null,
+          raw_output: null,
+          content: [
+            {
+              type: "content",
+              content: {
+                type: "image",
+                mimeType: "image/png",
+                data: PNG_BASE64,
+              },
+            },
+          ],
+        })}
+        isLastMessage={false}
+        isInLast10Actions={false}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "BUTTON$EXPAND" }));
+
+    const preview = screen.getByTestId("image-preview");
+    expect(within(preview).getByRole("img")).toHaveAttribute(
+      "src",
+      PNG_DATA_URI,
+    );
+    expect(
+      screen.queryByText(/OBSERVATION\$COMMAND_NO_OUTPUT/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("skips malformed or unusable image blocks without hiding remaining text and diff output", async () => {
+    const user = userEvent.setup();
+    const { container } = renderWithProviders(
+      <EventMessage
+        event={makeEvent({
+          title: "Edit and inspect app.ts",
+          tool_kind: "edit",
+          raw_input: null,
+          raw_output: null,
+          content: [
+            {
+              type: "content",
+              content: null,
+            },
+            {
+              type: "content",
+              content: "not-an-object",
+            },
+            {
+              type: "content",
+              content: { type: "image", mime_type: "image/png", data: "   " },
+            },
+            {
+              type: "content",
+              content: { type: "image", data: PNG_BASE64 },
+            },
+            {
+              type: "content",
+              content: {
+                type: "image",
+                mime_type: "text/html",
+                data: "PGgxPg==",
+              },
+            },
+            {
+              type: "diff",
+              path: "/workspace/app.ts",
+              old_text: "const ok = false;",
+              new_text: "const ok = true;",
+            },
+            {
+              type: "content",
+              content: { type: "text", text: "Updated app.ts cleanly" },
+            },
+          ],
+        })}
+        isLastMessage={false}
+        isInLast10Actions={false}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "BUTTON$EXPAND" }));
+
+    expect(screen.queryByTestId("image-preview")).not.toBeInTheDocument();
+    expect(container).toHaveTextContent(
+      "/workspace/app.ts - const ok = false; + const ok = true;",
+    );
+    expect(screen.getByText(/Updated app\.ts cleanly/)).toBeInTheDocument();
   });
 });

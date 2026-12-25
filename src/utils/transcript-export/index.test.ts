@@ -592,4 +592,38 @@ describe("conversation transcript export", () => {
     expect(markdown).toContain("/workspace/main.py");
     expect(html).toContain("/workspace/main.py");
   });
+
+  it("exports ACP tool calls containing image blocks as text without errors", () => {
+    const imageACPEvent: ACPToolCallEvent = {
+      id: "acp-3",
+      timestamp,
+      source: "agent",
+      kind: "ACPToolCallEvent",
+      tool_call_id: "call-3",
+      title: "Read /workspace/desktop-screenshot.png",
+      status: "completed",
+      tool_kind: "read",
+      raw_input: null,
+      raw_output: null,
+      content: [
+        {
+          type: "content",
+          content: {
+            type: "image",
+            mime_type: "image/png",
+            data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+          },
+        },
+      ],
+      is_error: false,
+    };
+
+    const markdown = eventsToMarkdown([imageACPEvent], defaultOptions);
+    const html = eventsToHtml([imageACPEvent], defaultOptions);
+
+    expect(markdown).toContain("/workspace/desktop-screenshot.png");
+    expect(markdown).not.toContain("iVBORw0KGgo");
+    expect(html).toContain("/workspace/desktop-screenshot.png");
+    expect(html).not.toContain("iVBORw0KGgo");
+  });
 });
