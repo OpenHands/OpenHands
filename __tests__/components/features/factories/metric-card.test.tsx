@@ -12,6 +12,7 @@ import type {
   MetricCardDeclaration,
   MetricCardRead,
   MetricCardView,
+  MetricPoint,
 } from "#/types/factory-cards";
 
 const declaration = (id: string) => {
@@ -103,6 +104,59 @@ describe("MetricCard", () => {
     // Assert
     expect(screen.getByTestId("metric-sparkline")).toBeInTheDocument();
     expect(screen.getByTestId("metric-sparkline-open")).toBeInTheDocument();
+  });
+
+  it("draws a bucket without a value as a gap in the sparkline", () => {
+    // Arrange: the first bucket came without a value.
+    const card = declaration("sample:merged-prs-per-day");
+    const view = resolveView(card, "small", {
+      chart: "sparkline",
+      window: "7d",
+    });
+    const points = [
+      { time: "2026-12-15T00:00:00Z", state: "complete" } as MetricPoint,
+      { time: "2026-12-16T00:00:00Z", value: 30, state: "complete" },
+      { time: "2026-12-17T00:00:00Z", value: 20, state: "complete" },
+      { time: "2026-12-18T00:00:00Z", value: 10, state: "partial" },
+    ] satisfies MetricPoint[];
+
+    // Act
+    render(
+      <MetricCard
+        declaration={card}
+        view={view}
+        title={card.display.title}
+        testId="value"
+        state={{
+          status: "read",
+          read: {
+            cardId: card.id,
+            placementId: card.id,
+            asOf: "2026-12-18T11:00:00Z",
+            result: {
+              value: 60,
+              count: 3,
+              headline: "window_total",
+              window: { label: "7d", until: "2026-12-18T11:00:00Z" },
+              total: 60,
+              bucket: { type: "time", unit: "day" },
+              points,
+            },
+          },
+        }}
+      />,
+    );
+
+    // Assert: the line starts at the first bucket with a value.
+    const sparkline = screen.getByTestId("metric-sparkline");
+    expect(sparkline.querySelector("path")).toHaveAttribute(
+      "d",
+      "M33.33 0.00 L66.67 10.67",
+    );
+    expect(screen.getByTestId("metric-sparkline-open")).toHaveAttribute(
+      "d",
+      "M66.67 10.67 L100.00 21.33",
+    );
   });
 
   it("formats a median duration and puts its footnote before n", async () => {

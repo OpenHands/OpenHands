@@ -239,7 +239,8 @@ export interface AutomationVersionInfo {
 
 interface FactoryPageCardReadWirePoint {
   time: string;
-  value: number | null;
+  /** The reads event stream leaves it out of an empty bucket; JSON reads send null. */
+  value?: number | null;
   count: number;
   state: BucketState;
   reported?: number | null;
@@ -381,7 +382,11 @@ function toMetricCardRead(
     until: result?.window?.until ?? entry.as_of,
   };
   if (result?.type === "time_series") {
-    const points = result.points ?? [];
+    // An empty bucket is a gap, whether it says `value: null` or leaves it out.
+    const points = (result.points ?? []).map((point) => ({
+      ...point,
+      value: point.value ?? null,
+    }));
     return {
       cardId: entry.card_id,
       placementId,
