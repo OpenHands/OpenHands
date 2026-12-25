@@ -206,6 +206,19 @@ describe("content-editable helpers", () => {
     expect(isContentEmpty(element)).toBe(true);
   });
 
+  it("checks emptiness via textContent without triggering layout-forcing innerText reads", () => {
+    const element = document.createElement("div");
+    element.textContent = "typed text";
+    const innerTextGetter = vi.fn(() => "typed text");
+    Object.defineProperty(element, "innerText", {
+      configurable: true,
+      get: innerTextGetter,
+    });
+
+    expect(isContentEmpty(element)).toBe(false);
+    expect(innerTextGetter).not.toHaveBeenCalled();
+  });
+
   it("clears only empty editable content", () => {
     clearEmptyContent(null);
     const nonempty = document.createElement("div");
@@ -267,6 +280,18 @@ describe("content-editable helpers", () => {
     range.getBoundingClientRect = vi.fn(() => ({ bottom: 100 }) as DOMRect);
     ensureCursorVisible(element);
     expect(element.scrollTop).toBe(0);
+  });
+
+  it("skips layout measurements when overflowY is hidden", () => {
+    const element = document.createElement("div");
+    element.style.overflowY = "hidden";
+    const rectSpy = vi.spyOn(element, "getBoundingClientRect");
+    const selectionSpy = vi.spyOn(window, "getSelection");
+
+    ensureCursorVisible(element);
+
+    expect(selectionSpy).not.toHaveBeenCalled();
+    expect(rectSpy).not.toHaveBeenCalled();
   });
 
   it("returns safely when cursor geometry is unavailable", () => {

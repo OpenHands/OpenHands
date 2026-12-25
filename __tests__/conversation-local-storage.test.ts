@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
   clearConversationLocalStorage,
   clearConfirmedConversationDraft,
@@ -51,6 +51,34 @@ describe("conversation localStorage utilities", () => {
     expect(getConversationDraftRevision(conversationId)).not.toBeNull();
     clearConversationLocalStorage(conversationId);
     expect(getConversationDraftRevision(conversationId)).toBeNull();
+  });
+
+  it("reuses an unobserved pending draft revision across keystrokes and mints a fresh one after observation", () => {
+    const conversationId = "conv-typing-burst";
+    const setItemSpy = vi.spyOn(Storage.prototype, "setItem");
+
+    const firstRevision = markConversationDraftEdited(conversationId);
+    expect(setItemSpy).toHaveBeenCalledTimes(1);
+
+    // Subsequent keystrokes in the same unobserved burst reuse the revision
+    // without touching localStorage again.
+    const secondRevision = markConversationDraftEdited(
+      conversationId,
+      firstRevision,
+    );
+    expect(secondRevision).toBe(firstRevision);
+    expect(setItemSpy).toHaveBeenCalledTimes(1);
+
+    // Once a submission captures the revision, the next edit must mint a fresh one.
+    expect(getConversationDraftRevision(conversationId)).toBe(firstRevision);
+    const afterSubmitRevision = markConversationDraftEdited(
+      conversationId,
+      firstRevision,
+    );
+    expect(afterSubmitRevision).not.toBe(firstRevision);
+    expect(setItemSpy).toHaveBeenCalledTimes(2);
+
+    setItemSpy.mockRestore();
   });
 
   describe("isTaskConversationId", () => {
