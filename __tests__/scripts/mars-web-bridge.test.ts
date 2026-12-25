@@ -402,6 +402,7 @@ describe("createMarsWebBridge", () => {
     expect(await (await fetch(`${web.origin}/mars/health`)).json()).toEqual({
       ok: true,
       authRequired: false,
+      canPair: false,
     });
     expect((await fetch(`${web.origin}/elsewhere`)).status).toBe(404);
     expect(await (await fetch(`${web.origin}/elsewhere`)).text()).toBe(
@@ -752,6 +753,7 @@ describe("createMarsWebBridge with a session key", () => {
     expect(await (await fetch(`${web.origin}/mars/health`)).json()).toEqual({
       ok: true,
       authRequired: true,
+      canPair: true,
     });
     expect((await rpc(web.origin, "getAuthState")).status).toBe(401);
     expect(
@@ -1703,6 +1705,9 @@ describe("createMarsWebBridge pairing a new device", () => {
     expect(body.error.message).toBe(
       "Pairing is off because this Canvas has a separate MARS_WEB_KEY. Enter the session key on the new device instead.",
     );
+    expect(
+      await (await fetch(`${web.origin}/mars/health`)).json(),
+    ).toMatchObject({ ok: true, canPair: false });
     await close();
   });
 
