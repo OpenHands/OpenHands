@@ -609,9 +609,15 @@ function redirectToMountedPath(req, res, urlPath, basePath) {
     return false;
   }
 
-  const [, query = ""] = (req.url ?? "/").split("?", 2);
-  const path = urlPath === "/" ? "/" : urlPath;
-  const location = `${basePath}${path}${query ? `?${query}` : ""}`;
+  // Preserve the raw percent-encoded path and full query string (including
+  // any subsequent `?`) so non-Latin1 UTF-8 paths do not throw ERR_INVALID_CHAR
+  // in the Location header and encoded `#`/`?` characters stay intact.
+  const rawUrl = req.url ?? "/";
+  const queryIndex = rawUrl.indexOf("?");
+  const rawPath = queryIndex === -1 ? rawUrl : rawUrl.slice(0, queryIndex);
+  const rawQuery = queryIndex === -1 ? "" : rawUrl.slice(queryIndex);
+  const normalizedPath = rawPath.startsWith("/") ? rawPath : `/${rawPath}`;
+  const location = `${basePath}${normalizedPath}${rawQuery}`;
   res.writeHead(308, { Location: location });
   res.end();
   return true;
