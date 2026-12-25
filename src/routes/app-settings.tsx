@@ -13,6 +13,7 @@ import { LanguageInput } from "#/components/features/settings/app-settings/langu
 import { ThemeInput } from "#/components/features/settings/app-settings/theme-input";
 import { GettingStartedChecklistSwitch } from "#/components/features/settings/app-settings/getting-started-checklist-switch";
 import { RecommendedAutomationsSwitch } from "#/components/features/settings/app-settings/recommended-automations-switch";
+import { useDesktopNotificationsStore } from "#/stores/desktop-notifications-store";
 import { VoiceInputSettings } from "#/components/features/settings/app-settings/voice-input-settings";
 import { RunningVersionsSection } from "#/components/features/settings/app-settings/running-versions-section";
 import {
@@ -69,6 +70,34 @@ function AppSettingsForm() {
   const [titleLlmProfileInput, setTitleLlmProfileInput] = React.useState<
     string | null | undefined
   >(undefined);
+
+  // Desktop notifications are a local, opt-in preference: the browser asks for
+  // permission only when the user switches them on, and the switch stays off
+  // and disabled once permission has been denied.
+  const desktopNotificationsEnabled = useDesktopNotificationsStore(
+    (state) => state.enabled,
+  );
+  const setDesktopNotificationsEnabled = useDesktopNotificationsStore(
+    (state) => state.setEnabled,
+  );
+  const permissionDenied =
+    typeof Notification !== "undefined" && Notification.permission === "denied";
+  const desktopNotificationsUnavailable =
+    permissionDenied && !desktopNotificationsEnabled;
+  const handleDesktopNotificationsToggle = (checked: boolean) => {
+    if (!checked) {
+      setDesktopNotificationsEnabled(false);
+      return;
+    }
+    if (typeof Notification === "undefined") return;
+    if (Notification.permission === "granted") {
+      setDesktopNotificationsEnabled(true);
+      return;
+    }
+    void Notification.requestPermission().then((permission) => {
+      if (permission === "granted") setDesktopNotificationsEnabled(true);
+    });
+  };
 
   const storedTitleLlmProfile = React.useMemo(() => {
     const preference = settings?.title_llm_profile ?? null;
@@ -239,6 +268,21 @@ function AppSettingsForm() {
             onToggle={checkIfSoundNotificationsSwitchHasChanged}
           >
             {t(I18nKey.SETTINGS$SOUND_NOTIFICATIONS)}
+          </SettingsSwitch>
+
+          <SettingsSwitch
+            testId="desktop-notifications-switch"
+            name="desktop-notifications-switch"
+            isToggled={desktopNotificationsEnabled}
+            isDisabled={desktopNotificationsUnavailable}
+            onToggle={handleDesktopNotificationsToggle}
+          >
+            {t(I18nKey.SETTINGS$DESKTOP_NOTIFICATIONS)}
+            {desktopNotificationsUnavailable && (
+              <span className="text-xs text-muted">
+                {t(I18nKey.SETTINGS$DESKTOP_NOTIFICATIONS_UNAVAILABLE)}
+              </span>
+            )}
           </SettingsSwitch>
 
           {/* Locked-to-Cloud never shows the checklist (OHE-3683). */}

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { useAgentNotification } from "#/hooks/use-agent-notification";
 import { AgentState } from "#/types/agent-state";
+import { useDesktopNotificationsStore } from "#/stores/desktop-notifications-store";
 
 // Mock useSettings to control the sound notification setting
 vi.mock("#/hooks/query/use-settings", () => ({
@@ -102,5 +103,64 @@ describe("useAgentNotification", () => {
     rerender({ state: AgentState.RUNNING });
 
     expect(mockPlay).not.toHaveBeenCalled();
+  });
+});
+
+describe("useAgentNotification desktop notifications", () => {
+  const notify = vi.fn();
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.clearAllMocks();
+    // Same sound stub as the suite above, restored here because the case
+    // after this one calls `vi.unstubAllGlobals`.
+    vi.stubGlobal("Audio", MockAudio);
+    vi.stubGlobal("Notification", notify as unknown as typeof Notification);
+    Object.assign(globalThis.Notification, {
+      permission: "granted",
+      requestPermission: vi.fn(),
+    });
+    useDesktopNotificationsStore.getState().setEnabled(true);
+    // The notification only fires while the tab is in the background.
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => "hidden",
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    useDesktopNotificationsStore.getState().setEnabled(false);
+    vi.unstubAllGlobals();
+  });
+
+  it("raises a desktop notification when the agent finishes and the setting is on", () => {
+    // Arrange
+    const { rerender } = renderHook(
+      ({ state }) => useAgentNotification(state),
+      { initialProps: { state: AgentState.RUNNING } },
+    );
+
+    // Act
+    rerender({ state: AgentState.FINISHED });
+
+    // Assert
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify.mock.calls[0][0]).toBe("AGENT_STATUS$WAITING_FOR_TASK");
+  });
+
+  it("stays quiet when the setting is off", () => {
+    // Arrange
+    useDesktopNotificationsStore.getState().setEnabled(false);
+    const { rerender } = renderHook(
+      ({ state }) => useAgentNotification(state),
+      { initialProps: { state: AgentState.RUNNING } },
+    );
+
+    // Act
+    rerender({ state: AgentState.AWAITING_USER_INPUT });
+
+    // Assert
+    expect(notify).not.toHaveBeenCalled();
   });
 });
