@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   McpLogoBadge,
   type McpLogoEntry,
@@ -14,6 +14,10 @@ const entry = (overrides: Partial<McpLogoEntry>): McpLogoEntry => ({
 });
 
 describe("McpLogoBadge", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("paints a white mark on a theme surface with the theme ink", () => {
     render(<McpLogoBadge entry={entry({})} testId="badge" />);
 
@@ -121,5 +125,47 @@ describe("McpLogoBadge", () => {
     expect(screen.getByTestId("custom-fallback")).toBeInTheDocument();
     expect(screen.queryByRole("img")).toBeNull();
     expect(screen.queryByTestId("mcp-logo-tinted-mark")).toBeNull();
+  });
+
+  it("shows the default mark when a brand logo fails to load", () => {
+    render(
+      <McpLogoBadge
+        entry={entry({
+          id: "superhuman-mail",
+          name: "Superhuman Mail",
+          iconBg: "#FF5C28",
+          logoUrl: "https://cdn.simpleicons.org/superhuman/FFFFFF",
+        })}
+        testId="badge"
+      />,
+    );
+
+    fireEvent.error(screen.getByAltText("Superhuman Mail logo"));
+
+    const badge = screen.getByTestId("badge");
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(badge.querySelector("svg.lucide-bot")).not.toBeNull();
+  });
+
+  it("shows the caller's fallback when a tinted mark fails to load", () => {
+    class FailingImage {
+      onerror: (() => void) | null = null;
+
+      set src(_url: string) {
+        queueMicrotask(() => this.onerror?.());
+      }
+    }
+    vi.stubGlobal("Image", FailingImage);
+
+    render(
+      <McpLogoBadge
+        entry={entry({})}
+        fallback={<span data-testid="custom-fallback" />}
+      />,
+    );
+
+    return screen.findByTestId("custom-fallback").then(() => {
+      expect(screen.queryByTestId("mcp-logo-tinted-mark")).toBeNull();
+    });
   });
 });
