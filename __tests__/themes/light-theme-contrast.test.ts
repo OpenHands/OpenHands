@@ -70,6 +70,21 @@ describe.each(["light-plus", "solarized-light", "paper"] as const)(
   },
 );
 
+describe.each(ALL_THEMES.filter((key) => !LIGHT_THEMES.includes(key)))(
+  "%s muted text contrast contract",
+  (theme) => {
+    it("renders text-muted at WCAG AA on every panel surface", () => {
+      const muted = utilityColor(theme, "text-muted");
+      for (const surface of PANEL_SURFACES) {
+        const backdrop = surfaceColor(theme, surface);
+        expect
+          .soft(contrast(over(muted, backdrop), backdrop), `on ${surface}`)
+          .toBeGreaterThanOrEqual(4.5);
+      }
+    });
+  },
+);
+
 // These surface choices belong to the Light+/Solarized contrast pass. Paper
 // keeps its own flatter surface hierarchy.
 const CONTRAST_PASS_THEMES = ["light-plus", "solarized-light"] as const;
