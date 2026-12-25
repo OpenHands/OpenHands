@@ -288,7 +288,7 @@ def test_draft_still_requires_other_template_fields():
     body = NONVISUAL_BUG_BODY.replace("## Summary", "## Overview").replace(
         "I reproduced the shutdown failure and verified the corrected exit status.", ""
     )
-    errors = validate_pr_body(body, draft=True)
+    errors = validate_pr_body(body, note_waits=True)
     assert "Keep the `## Summary` section from the PR template." in errors
     assert "Add a short human-written note between `HUMAN:` and `AGENT:`." not in errors
 

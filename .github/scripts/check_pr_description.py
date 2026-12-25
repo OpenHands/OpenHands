@@ -36,6 +36,10 @@ from markdown_sections import find_headings, without_fenced_code_blocks
 
 # Reject placeholders while allowing a concise human-written sentence.
 MIN_HUMAN_NOTE_CHARS = 20
+# The events that send a draft to review. They are where the human note is due:
+# while the PR is a draft its body is still a moving target, so the note waits,
+# and a review request under any of these re-checks it.
+NOTE_DUE_ACTIONS: tuple[str, ...] = ("ready_for_review",)
 # These are the only PR-template sections that must remain and contain content.
 REQUIRED_TEMPLATE_FIELDS: tuple[str, ...] = ("Why", "Summary", "How to Test")
 
@@ -370,14 +374,15 @@ def validate_linked_issue_ready(
 
 
 def validate_pr_body(
-    body: str, files: list[str] | None = None, *, draft: bool = False
+    body: str, files: list[str] | None = None, *, note_waits: bool = False
 ) -> list[str]:
     errors: list[str] = []
 
     if first_visible_line(body) != "HUMAN:":
         errors.append("The first visible line of the PR description must be `HUMAN:`.")
 
-    if not draft and len(extract_human_note(body)) < MIN_HUMAN_NOTE_CHARS:
+    human_note = extract_human_note(body)
+    if not note_waits and len(human_note) < MIN_HUMAN_NOTE_CHARS:
         errors.append("Add a short human-written note between `HUMAN:` and `AGENT:`.")
 
     if AGENT_HEADING_RE.search(without_fenced_code_blocks(body)) is None:
@@ -396,13 +401,26 @@ def validate_pr_body(
     return errors
 
 
-def body_and_draft_from_event(event_path: Path) -> tuple[str, bool]:
+def draft_waits_for_review(payload: dict) -> bool:
+    """Return whether the note may wait: a draft that is not being sent to review.
+
+    A draft's body is a moving target, so the note waits; a review request is
+    what re-checks it, so it is not deferred there.
+    """
+    pull_request = payload.get("pull_request")
+    if not isinstance(pull_request, dict) or pull_request.get("draft") is not True:
+        return False
+
+    return payload.get("action") not in NOTE_DUE_ACTIONS
+
+
+def body_and_note_waits_from_event(event_path: Path) -> tuple[str, bool]:
     payload = json.loads(event_path.read_text())
     pull_request = payload.get("pull_request")
     if not isinstance(pull_request, dict):
         raise ValueError("GitHub event payload does not contain a pull_request object")
     body = pull_request.get("body")
-    return body if isinstance(body, str) else "", pull_request.get("draft") is True
+    return body if isinstance(body, str) else "", draft_waits_for_review(payload)
 
 
 def pr_number_from_event(event_path: Path) -> int | None:
@@ -479,12 +497,12 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
-    draft = False
+    note_waits = False
     if args.body_file is not None:
         body = args.body_file.read_text()
         files: list[str] = []
     elif args.event_path is not None:
-        body, draft = body_and_draft_from_event(args.event_path)
+        body, note_waits = body_and_note_waits_from_event(args.event_path)
     else:
         raise SystemExit("Pass --body-file or set GITHUB_EVENT_PATH.")
 
@@ -499,7 +517,7 @@ def main() -> int:
     else:
         files = []
 
-    errors = validate_pr_body(body, files, draft=draft)
+    errors = validate_pr_body(body, files, note_waits=note_waits)
 
     repo = None
     token = os.environ.get("GITHUB_TOKEN")
