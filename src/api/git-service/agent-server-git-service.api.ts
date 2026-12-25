@@ -69,7 +69,8 @@ async function getFromRuntime<T>(
   apiPath: string,
   params: { path: string } & Record<string, string>,
 ): Promise<T> {
-  if (getActiveBackend().backend.kind === "cloud" && !conversationUrl) {
+  const isCloud = getActiveBackend().backend.kind === "cloud";
+  if (isCloud && !conversationUrl) {
     throw new Error(
       "AgentServerGitService.getFromRuntime requires a conversation URL on cloud backends",
     );
@@ -78,7 +79,10 @@ async function getFromRuntime<T>(
   const response = await new RemoteWorkspace(
     getAgentServerClientOptions({ conversationUrl, sessionApiKey }),
   ).client.get<T>(apiPath, {
-    params: { ...params, path: toAbsoluteRuntimePath(params.path) },
+    params: {
+      ...params,
+      path: isCloud ? toAbsoluteRuntimePath(params.path) : params.path,
+    },
   });
   return response.data;
 }
