@@ -46,6 +46,15 @@ export function ConversationGitActionsMenu({
   const setMessageToSend = useConversationStore(
     (state) => state.setMessageToSend,
   );
+  const composerDraftText = useConversationStore(
+    (state) => state.composerDraftText,
+  );
+  // A preset must not throw away what the user had already typed (#20814): the
+  // prompt goes first and the draft follows it, so both are visible and editable.
+  const queuePrompt = (prompt: string) => {
+    const draft = composerDraftText.trim();
+    setMessageToSend(draft ? `${prompt}\n\n${draft}` : prompt);
+  };
   const [portalStyle, setPortalStyle] = useState<{
     top: number;
     right: number;
@@ -75,27 +84,27 @@ export function ConversationGitActionsMenu({
   }, [anchorRef]);
 
   const handleCommit = () => {
-    setMessageToSend(getGitCommitPrompt());
+    queuePrompt(getGitCommitPrompt());
     onClose();
   };
 
   const handlePull = () => {
-    setMessageToSend(getGitPullPrompt());
+    queuePrompt(getGitPullPrompt());
     onClose();
   };
 
   const handlePush = () => {
-    setMessageToSend(getGitPushPrompt(gitProvider));
+    queuePrompt(getGitPushPrompt(gitProvider));
     onClose();
   };
 
   const handleCreatePr = () => {
-    setMessageToSend(getCreatePRPrompt(gitProvider));
+    queuePrompt(getCreatePRPrompt(gitProvider));
     onClose();
   };
 
   const handleCreateNewBranch = () => {
-    setMessageToSend(getCreateNewBranchPrompt());
+    queuePrompt(getCreateNewBranchPrompt());
     onClose();
   };
 
