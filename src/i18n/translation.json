@@ -20663,6 +20663,24 @@
     "ca": "No s'ha pogut iniciar la conversa des de la tasca.",
     "id": "Gagal memulai percakapan dari tugas."
   },
+  "CONVERSATION$FAILED_TO_RESUME_SANDBOX": {
+    "en": "Failed to resume the sandbox.",
+    "ja": "サンドボックスの再開に失敗しました。",
+    "zh-CN": "无法恢复沙箱。",
+    "zh-TW": "無法恢復沙箱。",
+    "ko-KR": "샌드박스를 재개하지 못했습니다.",
+    "no": "Kunne ikke gjenoppta sandkassen.",
+    "it": "Impossibile riprendere la sandbox.",
+    "pt": "Falha ao retomar o sandbox.",
+    "es": "No se pudo reanudar el entorno aislado.",
+    "ar": "فشل استئناف بيئة الاختبار.",
+    "fr": "Échec de la reprise du bac à sable.",
+    "tr": "Korumalı alan sürdürülemedi.",
+    "de": "Sandbox konnte nicht fortgesetzt werden.",
+    "uk": "Не вдалося відновити пісочницю.",
+    "ca": "No s'ha pogut reprendre l'entorn aïllat.",
+    "id": "Gagal melanjutkan sandbox."
+  },
   "CONVERSATION$NOT_EXIST_OR_NO_PERMISSION": {
     "en": "This conversation does not exist, or you do not have permission to access it. If this is your conversation, try switching to the workspace where it was created.",
     "ja": "この会話は存在しないか、アクセスする権限がありません。あなたの会話であれば、作成したワークスペースに切り替えてみてください。",
