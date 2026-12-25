@@ -96,7 +96,7 @@ export function ConversationName() {
 
     if (inputRef.current?.value && conversationId) {
       const trimmed = inputRef.current.value.trim();
-      if (trimmed !== displayTitle) {
+      if (trimmed && trimmed !== displayTitle) {
         updateConversation(
           { conversationId, newTitle: trimmed },
           {
@@ -105,6 +105,10 @@ export function ConversationName() {
             },
           },
         );
+      } else if (!trimmed) {
+        // A whitespace-only title is not a rename. Keep the old title instead
+        // of saving an empty one, the way the sidebar rename path does.
+        inputRef.current.value = displayTitle;
       }
     } else if (inputRef.current) {
       // reset the value if it's empty
