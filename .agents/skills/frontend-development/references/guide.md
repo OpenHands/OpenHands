@@ -296,7 +296,7 @@ Automation popover widths, run-phase limits and conversation hover-action reserv
 
 ## Measured settings menu anchors
 
-Agent, LLM, provider-connection and model-router menus retain their 8px gap, fixed positioning, z-index 9999 and max-content portal width. Keep top/right measurements and resize/scroll listeners with each owner; only numeric pixel coordinates cross into CSS custom properties. Unanchored rendering and keyboard/focus behavior remain unchanged. These four menu owners reject inline style properties.
+Agent, LLM, provider-connection and model-router menus retain their 8px gap, fixed positioning, z-index 9999 and max-content portal width. `SettingsActionsMenu` owns all of that for the four menus, plus the top/right measurements, resize/scroll listeners, outside-click and keyboard/focus behavior; each menu only lists its items. Only numeric pixel coordinates cross into CSS custom properties. The owner rejects inline style properties.
 
 ## Settings control recipes
 
