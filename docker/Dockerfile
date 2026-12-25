@@ -210,8 +210,11 @@ RUN mkdir -p /home/openhands/.openhands/agent-canvas/conversations \
              /home/openhands/.openhands/agent-canvas/bash_events \
              /home/openhands/.openhands/agent-canvas/workspaces \
              /home/openhands/.openhands/automation \
-             /projects && \
+             /projects \
+             /tmp \
+             /var/tmp && \
     chmod 755 /home/openhands && \
+    chmod 1777 /tmp /var/tmp && \
     chown -R openhands:openhands /home/openhands/.openhands /projects
 
 USER openhands

@@ -43,4 +43,13 @@ describe("Docker workspace persistence", () => {
 
     expect(created).toContain(bakedWorkingDir);
   });
+
+  it("ensures /tmp and /var/tmp are world-writable with sticky bit for non-root startup", () => {
+    const finalStage = stages.at(-1) ?? "";
+    const chmodIdx = finalStage.indexOf("chmod 1777 /tmp /var/tmp");
+    const userIdx = finalStage.indexOf("USER openhands");
+
+    expect(chmodIdx).toBeGreaterThan(-1);
+    expect(userIdx).toBeGreaterThan(chmodIdx);
+  });
 });
