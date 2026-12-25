@@ -53999,6 +53999,24 @@
     "ca": "Cap fila",
     "id": "Tidak ada baris"
   },
+  "FACTORY_CARDS$CONVERSATIONS_EMPTY": {
+    "en": "No conversations match the filter criteria.",
+    "zh-CN": "没有符合筛选条件的对话。",
+    "zh-TW": "沒有符合篩選條件的對話。",
+    "de": "Keine Gespräche entsprechen den Filterkriterien.",
+    "ko-KR": "필터 조건에 일치하는 대화가 없습니다.",
+    "no": "Ingen samtaler samsvarer med filterkriteriene.",
+    "it": "Nessuna conversazione corrisponde ai criteri di filtro.",
+    "pt": "Nenhuma conversa corresponde aos critérios de filtro.",
+    "es": "Ninguna conversación coincide con los criterios de filtro.",
+    "ar": "لا توجد محادثات تطابق معايير التصفية.",
+    "fr": "Aucune conversation ne correspond aux critères de filtrage.",
+    "tr": "Filtre ölçütleriyle eşleşen konuşma yok.",
+    "ja": "フィルター条件に一致する会話はありません。",
+    "uk": "Жодна розмова не відповідає критеріям фільтра.",
+    "ca": "Cap conversa coincideix amb els criteris de filtre.",
+    "id": "Tidak ada percakapan yang cocok dengan kriteria filter."
+  },
   "FACTORY_CARDS$BUCKET_PARTIAL": {
     "en": "in progress, as of {{time}}",
     "zh-CN": "进行中，截至 {{time}}",

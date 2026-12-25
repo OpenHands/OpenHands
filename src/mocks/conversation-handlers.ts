@@ -133,6 +133,24 @@ const conversations: MockConversation[] = [
     execution_status: "idle",
     workspace: { working_dir: "/workspace/project" },
   },
+  // Conversations linked to maven-2 factory automations (MOCK_FACTORY_ID) so
+  // mock mode and E2E can exercise the built-in Factory Overview conversations card.
+  {
+    id: "factory-conv-running",
+    title: "PR Triage Digest — #412",
+    created_at: new Date(now - 5 * 60 * 1000).toISOString(),
+    updated_at: new Date(now - 2 * 60 * 1000).toISOString(),
+    execution_status: "running",
+    tags: { automationid: "a1000000-0000-0000-0000-000000000001" },
+  },
+  {
+    id: "factory-conv-finished",
+    title: "PR Review on Open — #409",
+    created_at: new Date(now - 60 * 60 * 1000).toISOString(),
+    updated_at: new Date(now - 45 * 60 * 1000).toISOString(),
+    execution_status: "finished",
+    tags: { automationid: "a1000000-0000-0000-0000-000000000006" },
+  },
 ];
 
 const CONVERSATIONS = new Map<string, MockConversation>(

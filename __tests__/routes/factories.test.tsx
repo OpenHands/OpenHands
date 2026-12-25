@@ -18,6 +18,8 @@ import {
 } from "react-router";
 
 import AutomationService from "#/api/automation-service/automation-service.api";
+import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
+import { AUTOMATION_ID_TAG_KEY } from "#/api/agent-server-adapter";
 import { experimentalFeaturesService } from "#/api/experimental-features-service/experimental-features-service.api";
 import {
   displayErrorToast,
@@ -43,6 +45,8 @@ import FactoryDescription from "#/routes/factory-description";
 import FactoryDetail from "#/routes/factory-detail";
 import FactoryOverview from "#/routes/factory-overview";
 import type { Backend } from "#/api/backend-registry/types";
+import type { AppConversation } from "#/api/conversation-service/agent-server-conversation-service.types";
+import { ExecutionStatus } from "#/types/agent-server/core/base/common";
 import type {
   Automation,
   Factory,
@@ -290,6 +294,10 @@ function renderAt(path: string, beside?: React.ReactNode) {
               <Route
                 path="/automations/:automationId"
                 element={<LocationProbe testId="detail-route" />}
+              />
+              <Route
+                path="/conversations/:conversationId"
+                element={<LocationProbe testId="conversation-route" />}
               />
             </Routes>
           </RouterNavigation>
@@ -4337,5 +4345,132 @@ describe("installed metric card on a factory overview", () => {
     expect(AutomationService.streamFactoryPageCardReads).toHaveBeenCalledTimes(
       1,
     );
+  });
+});
+
+describe("factory overview conversations card", () => {
+  function makeConversation(
+    overrides: Partial<AppConversation> & { id: string },
+  ): AppConversation {
+    return {
+      created_by_user_id: null,
+      selected_repository: null,
+      selected_branch: null,
+      git_provider: null,
+      title: `Conversation ${overrides.id}`,
+      trigger: null,
+      pr_number: [],
+      llm_model: null,
+      metrics: null,
+      created_at: "2026-12-23T09:00:00Z",
+      updated_at: "2026-12-23T09:00:00Z",
+      execution_status: ExecutionStatus.FINISHED,
+      conversation_url: `http://localhost:3000/api/conversations/${overrides.id}`,
+      session_api_key: null,
+      sandbox_id: null,
+      sub_conversation_ids: [],
+      ...overrides,
+    };
+  }
+
+  it("can be added from built-in cards, renders matching factory conversations, and navigates to /conversations/:id", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const searchSpy = vi
+      .spyOn(AgentServerConversationService, "searchConversations")
+      .mockResolvedValue({
+        items: [
+          makeConversation({
+            id: "conv-running",
+            title: "Active PR review",
+            execution_status: ExecutionStatus.RUNNING,
+            updated_at: "2026-12-23T11:00:00Z",
+            tags: { [AUTOMATION_ID_TAG_KEY]: reviewer.id },
+          }),
+          makeConversation({
+            id: "conv-other",
+            title: "Unrelated chat",
+            updated_at: "2026-12-23T11:05:00Z",
+          }),
+        ],
+        next_page_id: null,
+      });
+
+    vi.mocked(AutomationService.getFactoryPage).mockResolvedValue({
+      ...unsavedPage,
+      cards: [{ card_id: "platform:runs", view: { size: "small" } }],
+      version: 1,
+    });
+    vi.mocked(AutomationService.saveFactoryPage).mockImplementation(
+      async (_factoryId, body) => ({
+        ...unsavedPage,
+        cards: body.cards,
+        version: 2,
+      }),
+    );
+
+    renderAt("/factories/f-core/overview");
+    await screen.findByTestId("factory-card-platform:runs");
+    // A saved factory without platform:conversations renders without querying conversations.
+    expect(searchSpy).not.toHaveBeenCalled();
+
+    // Act: add Conversations from the built-in card picker and save
+    await user.click(
+      screen.getByRole("button", { name: I18nKey.FACTORIES$EDIT_LAYOUT }),
+    );
+    const [picker] = await screen.findAllByTestId("factory-card-picker");
+    await user.click(
+      within(
+        within(picker).getByTestId(
+          "factory-card-option-platform:conversations",
+        ),
+      ).getByRole("button", { name: I18nKey.FACTORIES$ADD_CARD }),
+    );
+    await user.click(screen.getByRole("button", { name: I18nKey.BUTTON$SAVE }));
+
+    // Assert: card displays only matching factory conversation with running dot
+    const card = await screen.findByTestId(
+      "factory-card-platform:conversations",
+    );
+    const rowLink = await within(card).findByRole("link", {
+      name: /Active PR review/,
+    });
+    expect(
+      within(card).getByTestId("conversation-status-working"),
+    ).toBeInTheDocument();
+    expect(within(card).queryByText("Unrelated chat")).toBeNull();
+
+    // Act: clicking a row navigates to /conversations/:id
+    await user.click(rowLink);
+    expect(screen.getByTestId("conversation-route")).toHaveTextContent(
+      "/conversations/conv-running",
+    );
+  });
+
+  it("shows the centered empty state when no conversations match the factory", async () => {
+    // Arrange
+    vi.spyOn(
+      AgentServerConversationService,
+      "searchConversations",
+    ).mockResolvedValue({
+      items: [],
+      next_page_id: null,
+    });
+    vi.mocked(AutomationService.getFactoryPage).mockResolvedValue({
+      ...unsavedPage,
+      cards: [{ card_id: "platform:conversations", view: { size: "large" } }],
+      version: 1,
+    });
+
+    // Act
+    renderAt("/factories/f-core/overview");
+
+    // Assert
+    const card = await screen.findByTestId(
+      "factory-card-platform:conversations",
+    );
+    expect(
+      await within(card).findByTestId("conversations-card-empty"),
+    ).toHaveTextContent(I18nKey.FACTORY_CARDS$CONVERSATIONS_EMPTY);
   });
 });
