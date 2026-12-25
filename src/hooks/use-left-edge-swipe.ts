@@ -8,26 +8,43 @@ import {
 const EDGE_SWIPE_SYSTEM_GUTTER_PX = 24;
 /** A swipe must begin within this fraction of the element's width. */
 const EDGE_SWIPE_START_ZONE_FRACTION = 1 / 3;
-/** Rightward travel required before the gesture counts as a swipe. */
-const EDGE_SWIPE_MIN_DISTANCE_PX = 56;
+/** Rightward travel before the touch counts as a drag rather than a tap. */
+const EDGE_SWIPE_DRAG_START_PX = 10;
 /** Vertical travel tolerated before the touch is treated as a scroll. */
 const EDGE_SWIPE_VERTICAL_SLOP_PX = 10;
 /** Horizontal travel must exceed vertical travel by this factor. */
 const EDGE_SWIPE_HORIZONTAL_RATIO = 1.5;
+/** Release speed is measured over the touch's last moves within this time. */
+const EDGE_SWIPE_VELOCITY_WINDOW_MS = 100;
 
 const TEXT_ENTRY_SELECTOR =
   "input, textarea, select, [contenteditable]:not([contenteditable='false'])";
 const HORIZONTAL_SCROLL_OVERFLOW = new Set(["auto", "scroll", "overlay"]);
 
+interface Sample {
+  x: number;
+  time: number;
+}
+
 interface SwipeStart {
   identifier: number;
   x: number;
   y: number;
+  dragging: boolean;
+  samples: Sample[];
+}
+
+/** A drag from the edge: rightward travel in px, release speed in px/ms. */
+export interface LeftEdgeSwipeDrag {
+  start: () => void;
+  move: (offset: number) => void;
+  end: (offset: number, velocity: number) => void;
+  cancel: () => void;
 }
 
 interface UseLeftEdgeSwipeOptions {
   enabled: boolean;
-  onSwipe: () => void;
+  drag: LeftEdgeSwipeDrag;
 }
 
 export interface LeftEdgeSwipeHandlers {
@@ -62,28 +79,46 @@ function isInHorizontalScroller(target: Element, boundary: Element) {
   return false;
 }
 
-function isRightwardSwipe(deltaX: number, deltaY: number) {
+function isRightwardDrag(deltaX: number, deltaY: number) {
   return (
-    deltaX >= EDGE_SWIPE_MIN_DISTANCE_PX &&
+    deltaX >= EDGE_SWIPE_DRAG_START_PX &&
     deltaX >= Math.abs(deltaY) * EDGE_SWIPE_HORIZONTAL_RATIO
   );
 }
 
+/** Speed over the recent samples, in px/ms; zero for a single sample. */
+function releaseVelocity(samples: Sample[]) {
+  const last = samples.at(-1);
+  if (!last) return 0;
+  const first =
+    samples.find(
+      (sample) => last.time - sample.time <= EDGE_SWIPE_VELOCITY_WINDOW_MS,
+    ) ?? last;
+  const elapsed = last.time - first.time;
+  return elapsed > 0 ? (last.x - first.x) / elapsed : 0;
+}
+
 /**
- * Touch handlers that call `onSwipe` for a deliberate rightward swipe that
- * starts in the element's left third, clear of the outer strip the OS uses for
- * its back gesture. Vertical scrolls, short or diagonal swipes, multi-touch,
- * text-entry controls and horizontal scrollers keep their native behaviour.
- * Spread the result onto the element that owns the edge.
+ * Touch handlers that report a deliberate rightward drag that starts in the
+ * element's left third, clear of the outer strip the OS uses for its back
+ * gesture, so the caller can follow the finger and settle on release.
+ * Vertical scrolls, diagonal swipes, multi-touch, text-entry controls and
+ * horizontal scrollers keep their native behaviour. Spread the result onto
+ * the element that owns the edge.
  */
 export function useLeftEdgeSwipe({
   enabled,
-  onSwipe,
+  drag,
 }: UseLeftEdgeSwipeOptions): LeftEdgeSwipeHandlers {
   const startRef = useRef<SwipeStart | null>(null);
 
-  const onTouchStart = (event: ReactTouchEvent<HTMLElement>) => {
+  const cancel = () => {
+    if (startRef.current?.dragging) drag.cancel();
     startRef.current = null;
+  };
+
+  const onTouchStart = (event: ReactTouchEvent<HTMLElement>) => {
+    cancel();
     if (!enabled || event.touches.length !== 1) return;
 
     const container = event.currentTarget;
@@ -111,7 +146,35 @@ export function useLeftEdgeSwipe({
       identifier: touch.identifier,
       x: touch.clientX,
       y: touch.clientY,
+      dragging: false,
+      samples: [{ x: touch.clientX, time: event.timeStamp }],
     };
+  };
+
+  /** Follows the touch to `x, y`; false once it stops being an edge drag. */
+  const follow = (x: number, y: number, time: number) => {
+    const start = startRef.current;
+    if (!start) return false;
+    const deltaX = x - start.x;
+    const deltaY = y - start.y;
+    if (!start.dragging) {
+      if (
+        Math.abs(deltaY) > EDGE_SWIPE_VERTICAL_SLOP_PX &&
+        Math.abs(deltaY) >= Math.abs(deltaX)
+      ) {
+        // The browser is scrolling; leave the rest of this touch alone.
+        startRef.current = null;
+        return false;
+      }
+      if (!isRightwardDrag(deltaX, deltaY)) return true;
+      start.dragging = true;
+      drag.start();
+    }
+    start.samples = [...start.samples, { x, time }].filter(
+      (sample) => time - sample.time <= EDGE_SWIPE_VELOCITY_WINDOW_MS,
+    );
+    drag.move(Math.max(0, deltaX));
+    return true;
   };
 
   const onTouchMove = (event: ReactTouchEvent<HTMLElement>) => {
@@ -123,44 +186,29 @@ export function useLeftEdgeSwipe({
         ? findTouch(event.touches, start.identifier)
         : null;
     if (!touch) {
-      startRef.current = null;
+      cancel();
       return;
     }
-
-    const deltaX = touch.clientX - start.x;
-    const deltaY = touch.clientY - start.y;
-    if (
-      Math.abs(deltaY) > EDGE_SWIPE_VERTICAL_SLOP_PX &&
-      Math.abs(deltaY) >= Math.abs(deltaX)
-    ) {
-      // The browser is scrolling; leave the rest of this touch alone.
-      startRef.current = null;
-      return;
-    }
-
-    if (isRightwardSwipe(deltaX, deltaY)) {
-      startRef.current = null;
-      onSwipe();
-    }
+    follow(touch.clientX, touch.clientY, event.timeStamp);
   };
 
   const onTouchEnd = (event: ReactTouchEvent<HTMLElement>) => {
     const start = startRef.current;
-    startRef.current = null;
     if (!start) return;
 
     const touch = findTouch(event.changedTouches, start.identifier);
-    if (
-      touch &&
-      isRightwardSwipe(touch.clientX - start.x, touch.clientY - start.y)
-    ) {
-      onSwipe();
+    // A browser may coalesce the whole swipe into its release.
+    if (!touch || !follow(touch.clientX, touch.clientY, event.timeStamp)) {
+      cancel();
+      return;
     }
-  };
-
-  const onTouchCancel = () => {
     startRef.current = null;
+    if (!start.dragging) return;
+    drag.end(
+      Math.max(0, touch.clientX - start.x),
+      releaseVelocity(start.samples),
+    );
   };
 
-  return { onTouchStart, onTouchMove, onTouchEnd, onTouchCancel };
+  return { onTouchStart, onTouchMove, onTouchEnd, onTouchCancel: cancel };
 }
