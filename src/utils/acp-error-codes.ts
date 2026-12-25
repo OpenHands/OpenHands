@@ -7,6 +7,9 @@ import { I18nKey } from "#/i18n/declaration";
  */
 export const ACP_AUTH_REQUIRED_CODE = "ACPAuthRequired";
 
+/** Generic error code emitted by the environment when an ACP request fails. */
+export const REQUEST_ERROR_CODE = "RequestError";
+
 const ACP_ERROR_HEADER_KEYS: Record<string, I18nKey> = {
   ACPAuthRequired: I18nKey.ERROR$ACP_AUTH_REQUIRED_TITLE,
   // Spawn/init/prompt/usage-policy failures share the generic "Agent error"
