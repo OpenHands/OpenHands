@@ -250,9 +250,17 @@ export function OnboardingModal({
   const startedTrackedRef = React.useRef(false);
   React.useEffect(() => {
     if (isPreview || !analyticsEnabled || startedTrackedRef.current) return;
-    if (window.sessionStorage.getItem(ONBOARDING_STARTED_TRACKED_KEY)) return;
+    try {
+      if (window.sessionStorage.getItem(ONBOARDING_STARTED_TRACKED_KEY)) return;
+    } catch {
+      // sessionStorage may be unavailable in restricted environments.
+    }
     startedTrackedRef.current = true;
-    window.sessionStorage.setItem(ONBOARDING_STARTED_TRACKED_KEY, "1");
+    try {
+      window.sessionStorage.setItem(ONBOARDING_STARTED_TRACKED_KEY, "1");
+    } catch {
+      // Ignore storage quota or security errors.
+    }
     trackOnboardingStarted();
   }, [isPreview, analyticsEnabled]);
 
