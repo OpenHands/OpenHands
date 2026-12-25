@@ -1276,7 +1276,11 @@ function startAutomationBackend(config) {
     automation: true,
   });
 
-  return spawnService(
+  const dbPath = join(
+    dirname(config.stateDir),
+    SHARED_DEFAULTS.paths.automationDb,
+  );
+  const proc = spawnService(
     "automation",
     automationCmd.command,
     [...automationCmd.args, ...buildAutomationLogArgs(config)],
@@ -1316,7 +1320,7 @@ function startAutomationBackend(config) {
           : {}),
         AUTOMATION_AGENT_SERVER_API_KEY: config.sessionApiKey,
         // ~/.openhands/automation/automations.db — matches docker/entrypoint.sh.
-        AUTOMATION_DB_URL: `sqlite+aiosqlite:///${join(dirname(config.stateDir), SHARED_DEFAULTS.paths.automationDb)}`,
+        AUTOMATION_DB_URL: `sqlite+aiosqlite:///${dbPath}`,
         // The automation backend uses this as its publicly-reachable base
         // URL: it's appended to callback URLs and injected into each
         // sandbox as `AUTOMATION_API_URL` (consumed by setup.sh for
@@ -1357,6 +1361,38 @@ function startAutomationBackend(config) {
       color: c.green,
     },
   );
+
+  // Keep startup recognition separate from the display log's chunk formatting.
+  // The Alembic line can span chunks or arrive after the child's exit event.
+  let revision;
+  const streams = [proc.stdout, proc.stderr].map((stream) => {
+    let tail = "";
+    const onData = (data) => {
+      if (revision) return;
+      const text = tail + data.toString();
+      revision = text.match(
+        /Can't locate revision identified by ['"]([a-zA-Z0-9_-]{1,128})['"]/,
+      )?.[1];
+      tail = text.slice(-256);
+    };
+    stream.on("data", onData);
+    return { stream, onData };
+  });
+  const closed = new Promise((resolve) => proc.once("close", resolve));
+  const stopCapture = () => {
+    for (const { stream, onData } of streams) stream.off("data", onData);
+  };
+  return {
+    proc,
+    source: automationCmd.source,
+    dbPath,
+    stopCapture,
+    async readMissingRevision() {
+      // A descendant may hold a pipe open. Do not block failure handling on it.
+      await Promise.race([closed, delay(500, undefined, { ref: false })]);
+      return revision;
+    },
+  };
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1409,25 +1445,40 @@ function shutdown() {
  * a healthy start is not delayed; a failure stops every service and then calls
  * `onFailure`. A slow start (first-run download) only logs a timeout.
  */
-async function watchAutomationStartup(config, proc, timeoutMs, onFailure) {
-  const ready = await waitForService(
-    "automation",
-    `http://127.0.0.1:${config.autoBackendPort}${AUTOMATION_ROUTE_PREFIX}/health`,
-    timeoutMs,
-    proc,
-  );
-  if (ready || isProcessRunning(proc) || shuttingDown) return;
+async function watchAutomationStartup(
+  config,
+  automation,
+  timeoutMs,
+  onFailure,
+) {
+  const { proc, source, dbPath, readMissingRevision, stopCapture } = automation;
+  try {
+    const ready = await waitForService(
+      "automation",
+      `http://127.0.0.1:${config.autoBackendPort}${AUTOMATION_ROUTE_PREFIX}/health`,
+      timeoutMs,
+      proc,
+    );
+    if (ready || isProcessRunning(proc) || shuttingDown) return;
 
-  const exit =
-    proc.exitCode !== null
-      ? `code ${proc.exitCode}`
-      : `signal ${proc.signalCode}`;
-  const message =
-    `The automation backend exited during startup (${exit}). ` +
-    "Its [automation] log lines show why.";
-  logError(message);
-  await stopServices();
-  onFailure(new Error(message));
+    const revision = await readMissingRevision();
+    if (shuttingDown) return;
+    const exit =
+      proc.exitCode !== null
+        ? `code ${proc.exitCode}`
+        : `signal ${proc.signalCode}`;
+    const detail = revision
+      ? `The resolved automation source ${source} cannot find database revision '${revision}'. ` +
+        "Start with an automation version that supports the existing database (OH_AUTOMATION_VERSION for PyPI releases), " +
+        `or back up "${dbPath}" before manually resetting it.`
+      : "Its [automation] log lines show why.";
+    const message = `The automation backend exited during startup (${exit}). ${detail}`;
+    logError(message);
+    await stopServices();
+    onFailure(new Error(message));
+  } finally {
+    stopCapture();
+  }
 }
 
 /**
@@ -2028,7 +2079,7 @@ async function main(options = {}) {
   }
 
   // 3. Start automation backend
-  const automationProc = config.launchAutomation
+  const automation = config.launchAutomation
     ? startAutomationBackend(config)
     : null;
 
@@ -2060,10 +2111,10 @@ async function main(options = {}) {
 
   // 7. Watch the automation backend in the background: if it exits before it
   //    is healthy, stop the stack and report the failure.
-  if (automationProc) {
+  if (automation) {
     void watchAutomationStartup(
       config,
-      automationProc,
+      automation,
       agentServerReadyTimeoutMs,
       onStackFailure,
     );
