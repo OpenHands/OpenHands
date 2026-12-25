@@ -54,7 +54,11 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 
-import { isExternalBrowsableUrl, isLoopbackAppUrl } from "./lib/window-url-policy.mjs";
+import {
+  isExternalBrowsableUrl,
+  isLoopbackAppUrl,
+  resolveAppBaseUrl,
+} from "./lib/window-url-policy.mjs";
 import { resolveBundledRuntimeDir } from "./lib/bundled-runtime-dir.mjs";
 import { formatStartupFailureSummary } from "./lib/startup-failure-summary.mjs";
 
@@ -415,7 +419,7 @@ function createMainWindow() {
   mainWin.on("enter-full-screen", sendFullScreenState);
   mainWin.on("leave-full-screen", sendFullScreenState);
 
-  mainWin.loadURL("http://localhost:8000");
+  mainWin.loadURL(appBaseUrl);
 
   mainWin.once("ready-to-show", () => {
     loadingWin?.destroy();
@@ -709,8 +713,10 @@ async function startStack() {
         "Check your internet connection and try again.",
     );
   }
+  return result;
 }
 
+let appBaseUrl = resolveAppBaseUrl();
 let startupFailed = false;
 
 /**
@@ -792,11 +798,12 @@ app.whenReady().then(async () => {
 
   try {
     setBootPhase("Starting backend services…");
-    await startStack();
+    const stack = await startStack();
+    appBaseUrl = resolveAppBaseUrl(stack?.config);
 
     // Stage 1: ingress proxy is bound (anything < 500 on /).
     setBootPhase("Waiting for proxy…");
-    await waitForUrl("http://localhost:8000");
+    await waitForUrl(appBaseUrl);
 
     // Stage 2: the agent-server behind the proxy is actually serving
     // requests. `startStack()` already waited for this internally, but we
@@ -804,7 +811,7 @@ app.whenReady().then(async () => {
     // window between processes binding, we still open the main window with
     // a live backend. Cheap (a single 200 response) when everything is up.
     setBootPhase("Connecting to agent server…");
-    await waitForAgentServer("http://localhost:8000/server_info", 60_000);
+    await waitForAgentServer(`${appBaseUrl}/server_info`, 60_000);
 
     if (startupFailed) return;
     setBootPhase("Ready.");

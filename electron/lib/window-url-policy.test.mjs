@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   isExternalBrowsableUrl,
   isLoopbackAppUrl,
+  resolveAppBaseUrl,
 } from "./window-url-policy.mjs";
 
 describe("isLoopbackAppUrl", () => {
@@ -58,5 +59,24 @@ describe("isExternalBrowsableUrl", () => {
     "",
   ])("denies everything the OS must not handle: %s", (url) => {
     expect(isExternalBrowsableUrl(url)).toBe(false);
+  });
+});
+
+describe("resolveAppBaseUrl", () => {
+  it("uses the configured ingressPort when valid", () => {
+    expect(resolveAppBaseUrl({ ingressPort: 18555 })).toBe(
+      "http://localhost:18555",
+    );
+  });
+
+  it.each([
+    undefined,
+    null,
+    {},
+    { ingressPort: 0 },
+    { ingressPort: 18555.5 },
+    { ingressPort: 70000 },
+  ])("falls back to port 8000 for missing or invalid config: %o", (config) => {
+    expect(resolveAppBaseUrl(config)).toBe("http://localhost:8000");
   });
 });

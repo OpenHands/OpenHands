@@ -16,6 +16,27 @@
 
 const LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
 
+export const DEFAULT_INGRESS_PORT = 8000;
+
+/**
+ * Build the local Electron app origin from the launcher's resolved config,
+ * falling back to port 8000 when no valid ingressPort is provided.
+ *
+ * @param {{ ingressPort?: unknown } | null | undefined} config
+ * @returns {string}
+ */
+export function resolveAppBaseUrl(config) {
+  const rawPort = config?.ingressPort;
+  const port =
+    typeof rawPort === "number" &&
+    Number.isInteger(rawPort) &&
+    rawPort > 0 &&
+    rawPort <= 65535
+      ? rawPort
+      : DEFAULT_INGRESS_PORT;
+  return `http://localhost:${port}`;
+}
+
 // Schemes `shell.openExternal` may be given. Kept in sync with the `href`
 // protocols the renderer's markdown sanitizer accepts
 // (`MARKDOWN_SANITIZE_SCHEMA` in
