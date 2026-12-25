@@ -7,6 +7,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FileContentViewer } from "#/components/features/files-tab/file-content-viewer";
+import { HighlightedSourceView } from "#/components/features/files-tab/highlighted-source-view";
+import {
+  MAX_HIGHLIGHT_CHARS,
+  MAX_HIGHLIGHT_LINE_LENGTH,
+  MAX_HIGHLIGHT_LINES,
+  exceedsSyntaxHighlightBudget,
+} from "#/components/features/markdown/syntax-highlighter";
 import type { ViewMode } from "#/components/features/files-tab/view-mode";
 import { useWorkspaceMutationCounter } from "#/stores/use-workspace-mutation-counter";
 import { AGENT_SERVER_UI_DEFAULT_CSS_VARIABLES } from "#/styles/agent-server-ui-style-scope";
@@ -379,5 +386,62 @@ describe("FileContentViewer", () => {
       document.body.removeAttribute("data-agent-server-ui");
       act(() => applyColorTheme(DEFAULT_COLOR_THEME));
     }
+  });
+
+  it("falls back to plain <pre> for large source files exceeding the highlight budget", async () => {
+    const largeSource = Array.from(
+      { length: MAX_HIGHLIGHT_LINES + 1 },
+      (_, idx) => `const line${idx} = ${idx};`,
+    ).join("\n");
+
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      arrayBuffer: async () => new TextEncoder().encode(largeSource).buffer,
+    });
+
+    renderViewer("big.ts", "rich");
+
+    const plain = await screen.findByTestId("file-content-viewer-plain");
+    expect(plain).toBeInTheDocument();
+    expect(plain.textContent).toContain("const line0 = 0;");
+    expect(
+      screen.queryByTestId("file-content-viewer-highlighted"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("enforces char, line, and single-line length highlight budgets", () => {
+    expect(exceedsSyntaxHighlightBudget("const x = 1;\n")).toBe(false);
+    expect(
+      exceedsSyntaxHighlightBudget("x".repeat(MAX_HIGHLIGHT_CHARS + 1)),
+    ).toBe(true);
+    expect(
+      exceedsSyntaxHighlightBudget("a\n".repeat(MAX_HIGHLIGHT_LINES)),
+    ).toBe(true);
+    expect(
+      exceedsSyntaxHighlightBudget("a".repeat(MAX_HIGHLIGHT_LINE_LENGTH + 1)),
+    ).toBe(true);
+  });
+
+  it("memoizes HighlightedSourceView across unrelated parent re-renders", () => {
+    const sampleSource = "const answer = 42;";
+    function Harness({ tick }: { tick: number }) {
+      return (
+        <div data-tick={tick}>
+          <HighlightedSourceView path="app.ts" text={sampleSource} />
+        </div>
+      );
+    }
+
+    const { rerender } = render(<Harness tick={0} />);
+    const initialEl = screen.getByTestId("file-content-viewer-highlighted");
+    const initialCodeNode = initialEl.querySelector("code");
+
+    rerender(<Harness tick={1} />);
+    expect(
+      screen
+        .getByTestId("file-content-viewer-highlighted")
+        .querySelector("code"),
+    ).toBe(initialCodeNode);
   });
 });
